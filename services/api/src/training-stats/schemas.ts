@@ -62,7 +62,8 @@ export type RecordsResponse = { zone: string; items: RecordEvent[]; nextBefore: 
 export type ExerciseSeriesPoint = {
   date: string; sessionId: string; status: 'active' | 'completed'; confirmedSets: number;
   topWeightKg: number | null; topReps: number | null; e1rmKg: number | null; volumeKg: number | null;
-  isRecord: boolean; coverage?: StatsCoverage;
+  /** Separate: a heavier set can be the weight record while its estimated maximum is lower. */
+  isWeightRecord: boolean; isE1rmRecord: boolean; coverage?: StatsCoverage;
 };
 export type ExerciseSeriesResponse = { exerciseId: string; zone: string; items: ExerciseSeriesPoint[]; e1rm: E1rmBasis };
 export type GroupStatus = 'below' | 'within' | 'above';

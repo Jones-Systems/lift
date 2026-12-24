@@ -261,7 +261,7 @@ test('training statistics decode exactly, with missing figures only where covera
   rejectsMutations(records, codec.decodeStatsRecords, [v => { v.items[1].kind = 'weight'; }, v => { v.items[0].reps = 0; }, v => { v.e1rm.label = 'measured'; },
     v => { v.nextBefore = 'not a cursor'; }]);
   const lift = () => ({ exerciseId: 'squat', zone: 'UTC', items: [{ date: '2026-11-03', sessionId: 's1', status: 'completed', confirmedSets: 1,
-    topWeightKg: 0, topReps: 20, e1rmKg: null, volumeKg: 0, isRecord: false }], e1rm: { ...basis } });
+    topWeightKg: 0, topReps: 20, e1rmKg: null, volumeKg: 0, isWeightRecord: false, isE1rmRecord: false }], e1rm: { ...basis } });
   assert.deepEqual(codec.decodeExerciseSeries(lift()), lift());
   rejectsMutations(lift, codec.decodeExerciseSeries, [v => { v.items.push({ ...v.items[0] }); }, v => { v.items[0].confirmedSets = 0; }]);
   const week = () => ({ week: '2026-11-02', zone: 'UTC', basis: 'movement_pattern_default', typicalRange: { min: 10, max: 20 },

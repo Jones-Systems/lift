@@ -13,6 +13,18 @@ export function deviceZone(): string | null {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
 }
 
+/** The civil date now in the zone; the week and month it falls in name the periods a loaded answer was for. */
+export function civilToday(zone: string, now: Date): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const part = (type: string) => parts.find(x => x.type === type)?.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+export function periodKey(zone: string, today: string): string {
+  const monday = new Date(`${today}T12:00:00.000Z`);
+  monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+  return `${zone} ${monday.toISOString().slice(0, 10)} ${today.slice(0, 7)}`;
+}
+
 /** Civil dates are formatted as dates, never as instants, so the phone's offset cannot shift the day. */
 function civil(date: string, options: Intl.DateTimeFormatOptions): string {
   return new Date(`${date}T12:00:00.000Z`).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
@@ -90,7 +102,7 @@ export function liftPoints(series: ExerciseSeries, metric: LiftMetric, unit: Loa
     if (raw === null) return [];
     const value = metric === 'reps' ? raw : displayLoad(raw, unit);
     return [{ key: point.sessionId, date: dayLabel(point.date), value, text: metric === 'reps' ? plural(raw, 'rep', 'reps') : loadLabel(raw, unit),
-      record: point.isRecord && metric !== 'volume' && metric !== 'reps' }];
+      record: metric === 'e1rm' ? point.isE1rmRecord : metric === 'heaviest' && point.isWeightRecord }];
   });
 }
 

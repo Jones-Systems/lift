@@ -22,14 +22,23 @@ test('one point per finished or active session with a confirmed set, oldest firs
   const result = stats.exerciseSeries(one, 'floor-press', { zone, limit: 60 });
   assert.equal(result.exerciseId, 'floor-press');
   assert.deepEqual(result.items.map(x => ({ ...x, sessionId: undefined })), [
-    { date: '2026-10-01', sessionId: undefined, status: 'completed', confirmedSets: 2, topWeightKg: 25, topReps: 6, e1rmKg: 30, volumeKg: 350, isRecord: true },
-    { date: '2026-10-08', sessionId: undefined, status: 'completed', confirmedSets: 1, topWeightKg: 22.5, topReps: 4, e1rmKg: 25.5, volumeKg: 90, isRecord: false },
-    { date: '2026-11-03', sessionId: undefined, status: 'active', confirmedSets: 2, topWeightKg: 25.5, topReps: 15, e1rmKg: null, volumeKg: 757.5, isRecord: true },
+    { date: '2026-10-01', sessionId: undefined, status: 'completed', confirmedSets: 2, topWeightKg: 25, topReps: 6, e1rmKg: 30, volumeKg: 350, isWeightRecord: true, isE1rmRecord: true },
+    { date: '2026-10-08', sessionId: undefined, status: 'completed', confirmedSets: 1, topWeightKg: 22.5, topReps: 4, e1rmKg: 25.5, volumeKg: 90, isWeightRecord: false, isE1rmRecord: false },
+    { date: '2026-11-03', sessionId: undefined, status: 'active', confirmedSets: 2, topWeightKg: 25.5, topReps: 15, e1rmKg: null, volumeKg: 757.5, isWeightRecord: true, isE1rmRecord: false },
   ]);
   assert.deepEqual(result.items.map(x => x.sessionId), [a.id, b.id, active.id]);
   assert.deepEqual(stats.exerciseSeries(one, 'floor-press', { zone, limit: 2 }).items.map(x => x.date), ['2026-10-08', '2026-11-03'], 'limit keeps the newest');
   assert.deepEqual(stats.exerciseSeries(one, 'calf-raise', { zone, limit: 60 }).items, []);
   assert.throws(() => stats.exerciseSeries(one, 'unknown-movement', { zone, limit: 60 }), { status: 404 });
+}));
+
+test('a heavier set that lowers the estimated maximum is a weight record only', () => withFixture(f => {
+  const one = f.account('one'), stats = createTrainingStatsService(f.db, { now });
+  f.session(one, '2026-10-20T14:00:00.000Z').set('goblet-squat', '2026-10-20T14:01:00.000Z', 12, 20); // estimate 28
+  f.session(one, '2026-10-27T14:00:00.000Z').set('goblet-squat', '2026-10-27T14:01:00.000Z', 3, 24); // estimate 26.4
+  f.session(one, '2026-11-02T14:00:00.000Z').set('goblet-squat', '2026-11-02T14:01:00.000Z', 12, 22); // estimate 30.8
+  assert.deepEqual(stats.exerciseSeries(one, 'goblet-squat', { zone, limit: 5 }).items.map(x => [x.topWeightKg, x.isWeightRecord, x.e1rmKg, x.isE1rmRecord]),
+    [[20, true, 28, true], [24, true, 26.4, false], [22, false, 30.8, true]]);
 }));
 
 test('the top set breaks weight ties by repetitions; the e1RM is the best set, not the top set', () => withFixture(f => {
@@ -49,5 +58,5 @@ test('a session with only unknown-load source sets has null load figures and cov
   s.sourceSet('dumbbell-hinge', '2026-11-02T14:02:00.000Z', 10);
   const [point] = stats.exerciseSeries(one, 'dumbbell-hinge', { zone, limit: 5 }).items;
   assert.deepEqual({ ...point, sessionId: undefined }, { date: '2026-11-02', sessionId: undefined, status: 'completed', confirmedSets: 2,
-    topWeightKg: null, topReps: 10, e1rmKg: null, volumeKg: null, isRecord: false, coverage: { repetitionSets: 2, loadSets: 0, practiceSets: 0 } });
+    topWeightKg: null, topReps: 10, e1rmKg: null, volumeKg: null, isWeightRecord: false, isE1rmRecord: false, coverage: { repetitionSets: 2, loadSets: 0, practiceSets: 0 } });
 }, { sourceSets: true }));

@@ -332,7 +332,7 @@ test('legacy-only data still mounts legacy screens through the same closed resou
   const legacy = sessionFor(legacyPlan(), 'legacy_workout', true);
   const f = fixture({ plans: [legacyPlan()], history: { items: [legacy], nextBefore: null } });
   await f.ready(); const today = find(f.read(), 'TodayScreen'); assert.ok(today);
-  assert.deepEqual(today.props.history.value.items, [legacy]); assert.equal(today.props.stats.value.volumeKg, 0);
+  assert.equal(today.props.week.status, 'loading'); assert.equal(today.props.activePlan.id, legacyPlan().id);
   assert.equal(find(f.read(), 'SourcePresenter'), undefined); assert.equal(f.acquisitions(), 1); f.unmount();
 });
 

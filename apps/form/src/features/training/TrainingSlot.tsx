@@ -312,7 +312,8 @@ function TrainingHome(ctx: TrainingProps) {
   const route = progress[progress.length - 1];
   const lifts = useMemo(() => stats.status !== 'ready' ? []
     : [...stats.value.byExercise].sort((a, b) => b.confirmedSets - a.confirmedSets).map(x => x.exerciseId), [stats]);
-  const trends = useTrends({ resources, visible: tab === 'progress' && route.name === 'trends', lifts, isCurrent, onUnauthenticated: unauthenticated });
+  const trends = useTrends({ resources, visible: tab === 'progress' && route.name === 'trends',
+    week: tab === 'today' && appMode === 'advanced', lifts, isCurrent, onUnauthenticated: unauthenticated });
   const openTrends = () => { if (isCurrent()) { setTab('progress'); setProgress(r => [...r, { name: 'trends' }]); } };
   const needsSource = ctx.storedPlans.some(isSourcePlan) || !!selectedSource
     || (history.status === 'ready' && history.value.items.some(isSourceSession))
@@ -360,7 +361,7 @@ function TrainingHome(ctx: TrainingProps) {
     }) : <Notice kind="info" text="Source training display is unavailable." />;
   } else if (tab === 'today') {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} active={activeSession}
-      history={legacyPages} stats={numericStats} onSettings={ctx.openSettings} entries={entries}
+      week={trends.week} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} />;
   } else if (tab === 'workout') {

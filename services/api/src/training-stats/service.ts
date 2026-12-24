@@ -1,7 +1,7 @@
 import type { Sqlite } from '../storage.js';
 import { DomainError } from '../errors.js';
-import { addCalendarDays, assertCivilDate, isoWeekday } from '../activity/calendar.js';
-import { e1rmBasis, estimateOneRepMax, roundKg } from './e1rm.js';
+import { addCalendarDays, assertCivilDate, firstInstantOnOrAfter, isoWeekday } from '../activity/calendar.js';
+import { E1RM_MAX_REPS, e1rmBasis, estimateOneRepMax, roundKg } from './e1rm.js';
 import type {
   BucketMetrics, ExerciseSeriesPoint, ExerciseSeriesResponse, RecordEvent, RecordsResponse, SeriesItem, SeriesResponse,
   StatsBucket, StatsCoverage, Streak,
@@ -9,12 +9,16 @@ import type {
 
 // Read-only aggregation over `performed_sets`, `session_occurrences` and `workout_sessions`. Only
 // `confirmed` sets count; draft and voided sets never do. Confirmed sets in an active session count,
-// as in `GET /v1/stats`. The account's confirmed sets are read once per request through the existing
-// `confirmed_sets(account_id,status,session_id)` index; no migration or new index is required.
+// as in `GET /v1/stats`. SQLite does the totalling, so a long history is never copied into JavaScript.
+//
+// Bounds: a set is logged while its session is active, so sets in a period belong to sessions that
+// started before its end and had not finished before its start. Those sessions are found through
+// `workout_history(account_id,started_at)` and their sets through `confirmed_sets(account_id,status,
+// session_id)`; no migration or new index is required.
 //
 // Dates: a set is dated by when it was logged (`created_at`); a finished workout by `completed_at`;
-// an exercise-series point by its session's `started_at`. Each becomes a civil date in the requested
-// IANA zone, so a daylight-saving change never moves an instant into another bucket. Weeks run Monday
+// an exercise-series point by its session's `started_at`. Periods begin at the first instant of a
+// civil date in the requested IANA zone, so a daylight-saving change never moves an instant into another bucket. Weeks run Monday
 // to Sunday.
 //
 // Load: legacy sets carry `weight_kg`. Source-prescription sets have no `weight_kg`, so they add to
@@ -24,9 +28,7 @@ import type {
 export type ConfirmedSet = {
   setId: string; sessionId: string; createdAt: string; exerciseId: string;
   reps: number | null; weightKg: number | null; source: boolean; practice: boolean;
-  startedAt: string; sessionStatus: 'active' | 'completed';
 };
-type SessionRow = { id: string; status: 'active' | 'completed'; startedAt: string; completedAt: string | null };
 
 /**
  * Streak inputs. A week counts when it holds at least one finished workout, judged by the date it was
@@ -74,55 +76,84 @@ export function civilDates(zone: string): (instant: string | number) => string {
   };
 }
 
-class Totals {
-  confirmedSets = 0; repetitionSets = 0; repetitions = 0; loadSets = 0; volume = 0; sourceSets = 0; practiceSets = 0;
-  add(set: ConfirmedSet): void {
-    this.confirmedSets++;
-    if (set.source) this.sourceSets++;
-    if (set.practice) this.practiceSets++;
-    if (set.reps !== null) { this.repetitionSets++; this.repetitions += set.reps; }
-    if (set.weightKg !== null && set.reps !== null) { this.loadSets++; this.volume += set.reps * set.weightKg; }
-  }
-  coverage(): StatsCoverage { return { repetitionSets: this.repetitionSets, loadSets: this.loadSets, practiceSets: this.practiceSets }; }
-  present(): BucketMetrics {
-    return { confirmedSets: this.confirmedSets,
-      repetitions: this.repetitionSets === this.confirmedSets ? this.repetitions : null,
-      volumeKg: this.loadSets === this.confirmedSets ? roundKg(this.volume) : null,
-      ...(this.sourceSets > 0 ? { coverage: this.coverage() } : {}) };
-  }
-}
+type Metrics = { confirmedSets: number; repetitionSets: number; repetitions: number; loadSets: number; volumeKg: number; sourceSets: number; practiceSets: number };
+const noMetrics: Metrics = { confirmedSets: 0, repetitionSets: 0, repetitions: 0, loadSets: 0, volumeKg: 0, sourceSets: 0, practiceSets: 0 };
+const coverageOf = (value: Metrics): StatsCoverage => ({ repetitionSets: value.repetitionSets, loadSets: value.loadSets, practiceSets: value.practiceSets });
+const present = (value: Metrics): BucketMetrics => ({ confirmedSets: value.confirmedSets,
+  repetitions: value.repetitionSets === value.confirmedSets ? value.repetitions : null,
+  volumeKg: value.loadSets === value.confirmedSets ? roundKg(value.volumeKg) : null,
+  ...(value.sourceSets > 0 ? { coverage: coverageOf(value) } : {}) });
 
-export function readConfirmedSets(db: Sqlite, accountId: string, exerciseId?: string): ConfirmedSet[] {
+/** SQL for one set `s`. Databases without the source-prescription migration have no `performance` column. */
+function setColumns(db: Sqlite) {
   const source = (db.prepare('PRAGMA table_info(performed_sets)').all() as { name: string }[]).some(column => column.name === 'performance');
   const reps = source ? "CASE WHEN s.performance IS NULL THEN s.reps WHEN json_extract(s.performance,'$.kind')='repetitions' THEN json_extract(s.performance,'$.reps') END" : 's.reps';
-  const rows = db.prepare(`SELECT s.id AS setId,s.session_id AS sessionId,s.created_at AS createdAt,o.exercise_id AS exerciseId,
-      ${reps} AS reps,s.weight_kg AS weightKg,${source ? 's.performance IS NOT NULL' : '0'} AS source,
-      ${source ? "coalesce(json_extract(s.performance,'$.kind')='controlled-practice',0)" : '0'} AS practice,
-      w.started_at AS startedAt,w.status AS sessionStatus
-    FROM performed_sets s
-    JOIN session_occurrences o ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
-    JOIN workout_sessions w ON w.account_id=s.account_id AND w.id=s.session_id
-    WHERE s.account_id=? AND s.status='confirmed' AND (? IS NULL OR o.exercise_id=?)
-    ORDER BY s.created_at,s.id`).all(accountId, exerciseId ?? null, exerciseId ?? null) as (Omit<ConfirmedSet, 'source' | 'practice'> & { source: number; practice: number })[];
-  return rows.map(row => ({ ...row, source: !!row.source, practice: !!row.practice }));
+  const isSource = source ? 's.performance IS NOT NULL' : '0';
+  const practice = source ? "coalesce(json_extract(s.performance,'$.kind')='controlled-practice',0)" : '0';
+  return { reps, isSource, practice, metrics: `count(*) AS confirmedSets,count(${reps}) AS repetitionSets,coalesce(sum(${reps}),0) AS repetitions,
+    count(s.weight_kg*${reps}) AS loadSets,coalesce(sum(s.weight_kg*${reps}),0) AS volumeKg,
+    coalesce(sum(${isSource}),0) AS sourceSets,coalesce(sum(${practice}),0) AS practiceSets` };
 }
-function readSessions(db: Sqlite, accountId: string): SessionRow[] {
-  return db.prepare('SELECT id,status,started_at AS startedAt,completed_at AS completedAt FROM workout_sessions WHERE account_id=? ORDER BY started_at,id')
-    .all(accountId) as SessionRow[];
+function allMetrics(db: Sqlite, accountId: string): Metrics {
+  return db.prepare(`SELECT ${setColumns(db).metrics} FROM performed_sets s WHERE s.account_id=? AND s.status='confirmed'`).get(accountId) as Metrics;
 }
 
-/** Records in logged order, so a later lighter set is never a record. The first loaded set of a movement sets its baseline record (`previousKg: null`). */
-export function detectRecords(sets: readonly ConfirmedSet[], date: (instant: string) => string): RecordEvent[] {
-  const best = new Map<string, { weight: number | null; e1rm: number | null }>(), events: RecordEvent[] = [];
+/** Sets logged from `@from` up to `@to`, reached through the sessions that were open in that time. `CROSS JOIN` keeps SQLite to that order. */
+const setsBetween = `workout_sessions w INDEXED BY workout_history CROSS JOIN performed_sets s ON s.account_id=w.account_id AND s.status='confirmed' AND s.session_id=w.id
+  WHERE w.account_id=@accountId AND w.started_at<@to AND (w.completed_at IS NULL OR w.completed_at>=@from) AND s.created_at>=@from AND s.created_at<@to`;
+
+/** The first instant of a civil date in the zone, in the stored timestamp format. */
+export const instantOf = (date: string, zone: string): string => new Date(firstInstantOnOrAfter(date, zone)).toISOString();
+
+export function countSetsByExercise(db: Sqlite, accountId: string, from: string, to: string): { exerciseId: string; confirmedSets: number }[] {
+  return db.prepare(`SELECT o.exercise_id AS exerciseId,sum(x.n) AS confirmedSets FROM
+      (SELECT s.session_id,s.occurrence_id,count(*) AS n FROM ${setsBetween} GROUP BY s.session_id,s.occurrence_id) x
+      CROSS JOIN session_occurrences o ON o.account_id=@accountId AND o.session_id=x.session_id AND o.id=x.occurrence_id
+    GROUP BY o.exercise_id ORDER BY o.exercise_id`).all({ accountId, from, to }) as { exerciseId: string; confirmedSets: number }[];
+}
+
+function readSessionSets(db: Sqlite, accountId: string, exerciseId: string, sessionId: string): ConfirmedSet[] {
+  const { reps, isSource, practice } = setColumns(db);
+  const rows = db.prepare(`SELECT s.id AS setId,s.session_id AS sessionId,s.created_at AS createdAt,o.exercise_id AS exerciseId,
+      ${reps} AS reps,s.weight_kg AS weightKg,${isSource} AS source,${practice} AS practice
+    FROM performed_sets s JOIN session_occurrences o ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
+    WHERE s.account_id=? AND s.status='confirmed' AND s.session_id=? AND o.exercise_id=? ORDER BY s.created_at,s.id`)
+    .all(accountId, sessionId, exerciseId) as (Omit<ConfirmedSet, 'source' | 'practice'> & { source: number; practice: number })[];
+  return rows.map(row => ({ ...row, source: !!row.source, practice: !!row.practice }));
+}
+function totalSets(sets: readonly ConfirmedSet[]): Metrics {
+  const total = { ...noMetrics };
   for (const set of sets) {
-    if (set.weightKg === null || set.reps === null || set.weightKg <= 0) continue;
-    const state = best.get(set.exerciseId) ?? { weight: null, e1rm: null }; best.set(set.exerciseId, state);
-    const e1rmKg = estimateOneRepMax(set.weightKg, set.reps), base = { exerciseId: set.exerciseId, date: date(set.createdAt),
-      sessionId: set.sessionId, setId: set.setId, weightKg: set.weightKg, reps: set.reps, e1rmKg };
-    if (state.weight === null || set.weightKg > state.weight) { events.push({ ...base, kind: 'weight', previousKg: state.weight }); state.weight = set.weightKg; }
-    if (e1rmKg !== null && (state.e1rm === null || e1rmKg > state.e1rm)) { events.push({ ...base, kind: 'e1rm', previousKg: state.e1rm }); state.e1rm = e1rmKg; }
+    total.confirmedSets++;
+    if (set.source) total.sourceSets++;
+    if (set.practice) total.practiceSets++;
+    if (set.reps !== null) { total.repetitionSets++; total.repetitions += set.reps; }
+    if (set.weightKg !== null && set.reps !== null) { total.loadSets++; total.volumeKg += set.reps * set.weightKg; }
   }
-  return events;
+  return total;
+}
+
+/**
+ * Records, newest first. Each set is compared with every earlier set of its movement in logged order,
+ * so a later lighter set is never a record, and the first loaded set is the baseline (`previousKg: null`).
+ * Weight and estimated maximum are separate records: a heavier set can lower the estimate.
+ */
+export function readRecords(db: Sqlite, accountId: string, exerciseId: string | null = null): Omit<RecordEvent & { createdAt: string }, 'date'>[] {
+  // The same Epley estimate as `estimateOneRepMax`, so equal lifts compare equal.
+  const rounded = (value: string) => `CAST((${value})*100+0.5 AS INTEGER)/100.0`;
+  const rows = db.prepare(`WITH loaded AS (SELECT s.id AS setId,s.session_id AS sessionId,s.created_at AS createdAt,o.exercise_id AS exerciseId,s.reps,s.weight_kg AS weightKg,
+      CASE WHEN s.reps=1 THEN ${rounded('s.weight_kg')} WHEN s.reps BETWEEN 2 AND ${E1RM_MAX_REPS} THEN ${rounded('s.weight_kg*(1+s.reps/30.0)')} END AS e1rmKg
+      FROM performed_sets s CROSS JOIN session_occurrences o ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
+      WHERE s.account_id=@accountId AND s.status='confirmed' AND s.weight_kg>0 AND s.reps IS NOT NULL AND (@exerciseId IS NULL OR o.exercise_id=@exerciseId)),
+    compared AS (SELECT *,max(weightKg) OVER earlier AS weightBefore,max(e1rmKg) OVER earlier AS e1rmBefore FROM loaded
+      WINDOW earlier AS (PARTITION BY exerciseId ORDER BY createdAt,setId ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING))
+    SELECT * FROM compared WHERE weightBefore IS NULL OR weightKg>weightBefore OR (e1rmKg IS NOT NULL AND (e1rmBefore IS NULL OR e1rmKg>e1rmBefore))
+    ORDER BY createdAt DESC,setId DESC`).all({ accountId, exerciseId }) as
+    { setId: string; sessionId: string; createdAt: string; exerciseId: string; reps: number; weightKg: number; e1rmKg: number | null; weightBefore: number | null; e1rmBefore: number | null }[];
+  return rows.flatMap(({ weightBefore, e1rmBefore, ...set }) => [
+    ...(set.e1rmKg !== null && (e1rmBefore === null || set.e1rmKg > e1rmBefore) ? [{ ...set, kind: 'e1rm' as const, previousKg: e1rmBefore }] : []),
+    ...(weightBefore === null || set.weightKg > weightBefore ? [{ ...set, kind: 'weight' as const, previousKg: weightBefore }] : []),
+  ]);
 }
 
 type Cursor = { setId: string; kind: 'weight' | 'e1rm' };
@@ -150,29 +181,25 @@ export function createTrainingStatsService(db: Sqlite, options: TrainingStatsOpt
         const date = civilDates(query.zone), today = date(now());
         const starts: string[] = [bucketStart(today, query.bucket)];
         while (starts.length < query.count) starts.unshift(previousBucket(starts[0]!, query.bucket));
-        const buckets = new Map(starts.map(start => [start, { totals: new Totals(), completedSessions: 0 }]));
-        const allTime = new Totals(); let completedSessions = 0;
-        for (const set of readConfirmedSets(db, accountId)) {
-          allTime.add(set); buckets.get(bucketStart(date(set.createdAt), query.bucket))?.totals.add(set);
-        }
-        const completions: StreakCompletion[] = [];
-        for (const session of readSessions(db, accountId)) {
-          if (session.status !== 'completed' || !session.completedAt) continue;
-          const finished = date(session.completedAt); completedSessions++; completions.push({ date: finished });
-          const bucket = buckets.get(bucketStart(finished, query.bucket)); if (bucket) bucket.completedSessions++;
-        }
-        const items: SeriesItem[] = starts.map(start => {
-          const bucket = buckets.get(start)!;
-          return { start, completedSessions: bucket.completedSessions, ...bucket.totals.present() };
-        });
+        // Each period runs from its first instant to the next period's; later periods never hold a set.
+        const from = starts.map(start => instantOf(start, query.zone)), to = instantOf(addCalendarDays(today, 1), query.zone);
+        const bounds = Object.fromEntries(from.map((instant, i) => [`b${i}`, instant]));
+        const period = (column: string) => `CASE ${from.map((_, i) => `WHEN ${column}>=@b${i} THEN ${i}`).reverse().join(' ')} END`;
+        const metrics = new Map((db.prepare(`SELECT ${period('s.created_at')} AS period,${setColumns(db).metrics} FROM ${setsBetween} GROUP BY period`)
+          .all({ ...bounds, accountId, from: from[0], to }) as (Metrics & { period: number })[]).map(row => [row.period, row]));
+        const finished = new Map((db.prepare(`SELECT ${period('completed_at')} AS period,count(*) AS sessions FROM workout_sessions
+          WHERE account_id=@accountId AND status='completed' AND completed_at>=@from AND completed_at<@to GROUP BY period`)
+          .all({ ...bounds, accountId, from: from[0], to }) as { period: number; sessions: number }[]).map(row => [row.period, row.sessions]));
+        const items: SeriesItem[] = starts.map((start, i) => ({ start, completedSessions: finished.get(i) ?? 0, ...present(metrics.get(i) ?? noMetrics) }));
+        const completions = (db.prepare("SELECT completed_at FROM workout_sessions WHERE account_id=? AND status='completed' AND completed_at IS NOT NULL")
+          .pluck().all(accountId) as string[]).map(instant => ({ date: date(instant) }));
         return { bucket: query.bucket, zone: query.zone, items, streak: weeklyStreak(completions, today),
-          allTime: { completedSessions, ...allTime.present() }, units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true };
+          allTime: { completedSessions: completions.length, ...present(allMetrics(db, accountId)) }, units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true };
       });
     },
     records(accountId: string, query: { zone: string; limit: number; before?: string | undefined }): RecordsResponse {
       return read(() => {
-        const date = civilDates(query.zone), sets = readConfirmedSets(db, accountId);
-        const newest = detectRecords(sets, date).reverse();
+        const date = civilDates(query.zone), newest = readRecords(db, accountId);
         let from = 0;
         if (query.before !== undefined) {
           const cursor = decodeCursor(query.before);
@@ -180,40 +207,38 @@ export function createTrainingStatsService(db: Sqlite, options: TrainingStatsOpt
           if (index < 0) throw new DomainError(422, 'invalid_cursor');
           from = index + 1;
         }
-        const items = newest.slice(from, from + query.limit), last = items.at(-1);
-        const totals = new Totals(); for (const set of sets) totals.add(set);
+        const items = newest.slice(from, from + query.limit).map(({ createdAt, ...event }): RecordEvent => ({ ...event, date: date(createdAt) })), last = items.at(-1);
+        const totals = allMetrics(db, accountId);
         return { zone: query.zone, items, nextBefore: from + query.limit < newest.length && last ? encodeCursor({ setId: last.setId, kind: last.kind }) : null,
-          e1rm: { ...e1rmBasis }, ...(totals.sourceSets > 0 ? { coverage: totals.coverage() } : {}) };
+          e1rm: { ...e1rmBasis }, ...(totals.sourceSets > 0 ? { coverage: coverageOf(totals) } : {}) };
       });
     },
     exerciseSeries(accountId: string, exerciseId: string, query: { zone: string; limit: number }): ExerciseSeriesResponse {
       return read(() => {
         if (!db.prepare('SELECT 1 FROM exercises WHERE id=?').get(exerciseId)) throw new DomainError(404, 'not_found');
-        const date = civilDates(query.zone), sets = readConfirmedSets(db, accountId, exerciseId);
-        const recordSessions = new Set(detectRecords(sets, date).map(event => event.sessionId));
-        const sessions = new Map<string, { startedAt: string; status: 'active' | 'completed'; sets: ConfirmedSet[] }>();
-        for (const set of sets) {
-          const entry = sessions.get(set.sessionId) ?? { startedAt: set.startedAt, status: set.sessionStatus, sets: [] };
-          entry.sets.push(set); sessions.set(set.sessionId, entry);
-        }
-        const points: ExerciseSeriesPoint[] = [...sessions.entries()]
-          .sort(([a, x], [b, y]) => x.startedAt < y.startedAt ? -1 : x.startedAt > y.startedAt ? 1 : a < b ? -1 : a > b ? 1 : 0)
-          .map(([sessionId, entry]) => {
-            const totals = new Totals(); let top: ConfirmedSet | null = null, e1rmKg: number | null = null, mostReps: number | null = null;
-            for (const set of entry.sets) {
-              totals.add(set);
+        const date = civilDates(query.zone), records = readRecords(db, accountId, exerciseId);
+        const recordSessions = (kind: RecordEvent['kind']) => new Set(records.filter(event => event.kind === kind).map(event => event.sessionId));
+        const weightRecords = recordSessions('weight'), e1rmRecords = recordSessions('e1rm');
+        const sessions = db.prepare(`SELECT w.id,w.status,w.started_at AS startedAt FROM workout_sessions w WHERE w.account_id=? AND EXISTS (
+            SELECT 1 FROM session_occurrences o JOIN performed_sets s ON s.account_id=o.account_id AND s.status='confirmed' AND s.session_id=o.session_id AND s.occurrence_id=o.id
+            WHERE o.account_id=w.account_id AND o.session_id=w.id AND o.exercise_id=?)
+          ORDER BY w.started_at DESC,w.id DESC LIMIT ?`).all(accountId, exerciseId, query.limit) as { id: string; status: 'active' | 'completed'; startedAt: string }[];
+        const items = sessions.reverse().map((session): ExerciseSeriesPoint => {
+            const sets = readSessionSets(db, accountId, exerciseId, session.id);
+            let top: ConfirmedSet | null = null, e1rmKg: number | null = null, mostReps: number | null = null;
+            for (const set of sets) {
               if (set.reps !== null) mostReps = Math.max(mostReps ?? 0, set.reps);
               if (set.weightKg === null || set.reps === null) continue;
               if (!top || set.weightKg > top.weightKg! || (set.weightKg === top.weightKg && set.reps > top.reps!)) top = set;
               const estimate = estimateOneRepMax(set.weightKg, set.reps);
               if (estimate !== null && set.weightKg > 0) e1rmKg = Math.max(e1rmKg ?? 0, estimate);
             }
-            const metrics = totals.present();
-            return { date: date(entry.startedAt), sessionId, status: entry.status, confirmedSets: metrics.confirmedSets,
+            const metrics = present(totalSets(sets));
+            return { date: date(session.startedAt), sessionId: session.id, status: session.status, confirmedSets: metrics.confirmedSets,
               topWeightKg: top ? top.weightKg : null, topReps: top ? top.reps : mostReps, e1rmKg, volumeKg: metrics.volumeKg,
-              isRecord: recordSessions.has(sessionId), ...(metrics.coverage ? { coverage: metrics.coverage } : {}) };
+              isWeightRecord: weightRecords.has(session.id), isE1rmRecord: e1rmRecords.has(session.id), ...(metrics.coverage ? { coverage: metrics.coverage } : {}) };
           });
-        return { exerciseId, zone: query.zone, items: points.slice(-query.limit), e1rm: { ...e1rmBasis } };
+        return { exerciseId, zone: query.zone, items, e1rm: { ...e1rmBasis } };
       });
     },
   });

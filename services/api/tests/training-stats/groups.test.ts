@@ -19,7 +19,7 @@ test('the map and the typical range are the documented general-fitness defaults'
 
 test('counts match a hand-worked week; each confirmed set counts once per mapped group', () => withFixture(f => {
   const one = f.account('one'), groups = createMovementGroupStats(f.db, { now });
-  const s = f.session(one, '2026-11-02T14:00:00.000Z');
+  const s = f.session(one, '2026-11-02T04:00:00.000Z', null); // left open across both week edges
   for (let i = 0; i < 4; i++) s.set('goblet-squat', `2026-11-02T14:0${i}:00.000Z`, 10, 20); // quads 4, glutes 4
   for (let i = 0; i < 3; i++) s.set('dumbbell-hinge', `2026-11-03T14:0${i}:00.000Z`, 8, 30); // hamstrings 3, glutes 3, back 3
   for (let i = 0; i < 2; i++) s.set('supported-row', `2026-11-04T14:0${i}:00.000Z`, 10, 20); // back 2, biceps 2

@@ -336,13 +336,12 @@ function statsRecords(value: unknown): StatsRecords {
     ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, Number.MAX_SAFE_INTEGER) } : {}) };
 }
 function exerciseSeriesPoint(value: unknown): ExerciseSeriesPoint {
-  const row = object(value, ['date', 'sessionId', 'status', 'confirmedSets', 'topWeightKg', 'topReps', 'e1rmKg', 'volumeKg', 'isRecord'], ['coverage']);
+  const row = object(value, ['date', 'sessionId', 'status', 'confirmedSets', 'topWeightKg', 'topReps', 'e1rmKg', 'volumeKg', 'isWeightRecord', 'isE1rmRecord'], ['coverage']);
   const confirmedSets = num(row.confirmedSets, 1);
-  if (typeof row.isRecord !== 'boolean') return invalid();
   return { date: civilDate(row.date), sessionId: id(row.sessionId), status: literal(row.status, ['active', 'completed']), confirmedSets,
     topWeightKg: nullable(row.topWeightKg, kg), topReps: nullable(row.topReps, value => num(value, 1, 100)),
     e1rmKg: nullable(row.e1rmKg, value => kg(value, 5000)), volumeKg: nullable(row.volumeKg, value => kg(value, confirmedSets * 50000)),
-    isRecord: row.isRecord, ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, confirmedSets) } : {}) };
+    isWeightRecord: bool(row.isWeightRecord), isE1rmRecord: bool(row.isE1rmRecord), ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, confirmedSets) } : {}) };
 }
 const movementGroupNames: readonly MovementGroup[] = ['quads', 'glutes', 'hamstrings', 'chest', 'shoulders', 'triceps', 'back', 'biceps', 'calves'];
 function movementGroupWeek(value: unknown): MovementGroupWeek {
