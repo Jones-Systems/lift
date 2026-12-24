@@ -19,8 +19,9 @@ const schedule = load('schedule.ts', none);
 const port = load('port.ts', none);
 const memory = load('memory.ts', none);
 const sync = load('sync.ts', name => name === './port' ? port : name === './schedule' ? schedule : none(name));
-function loadNative(reactNative = { Platform: { OS: 'ios' }, Linking: { openSettings: async () => {} } }) {
-  return load('native.ts', name => name === 'react-native' ? reactNative : name === './port' ? port
+const choices = load('choices.ts', name => name === './schedule' ? schedule : none(name));
+function loadNative(reactNative = { Platform: { OS: 'ios' }, Linking: { openSettings: async () => {} } }, components = () => ({})) {
+  return load('native.ts', name => name === 'react-native' ? reactNative : name === 'expo' ? { requireOptionalNativeModule: components } : name === './port' ? port
     : name === './schedule' ? schedule : none(name));
 }
 const prefs = (overrides = {}) => ({ remindersEnabled: true, trainingDaysPerWeek: 3, ...overrides });
@@ -38,16 +39,76 @@ test('training days spread across the week and plans exist only when reminders a
   assert.equal(schedule.describePlan(plan), 'Mon, Wed and Fri at 6:00 PM');
   assert.equal(schedule.describePlan(schedule.reminderPlan(prefs({ trainingDaysPerWeek: 7 }))), 'Every day at 6:00 PM');
   assert.equal(schedule.describePlan(schedule.reminderPlan(prefs({ trainingDaysPerWeek: 1 }))), 'Mon at 6:00 PM');
-  // A future explicit schedule (weekdays and time) wins; invalid parts fall back.
-  const explicit = schedule.reminderPlan(prefs(), { weekdays: [7, 2, 2, 9], time: { hour: 7, minute: 5 } });
+  // Picked days and time win over the spread, but never turn reminders on.
+  const picked = { weekdays: [7, 2], hour: 7, minute: 5 };
+  assert.equal(schedule.reminderPlan(prefs({ remindersEnabled: false }), picked), null);
+  const explicit = schedule.reminderPlan(prefs(), picked);
   assert.deepEqual([...explicit.weekdays], [2, 7]);
   assert.equal(schedule.describePlan(explicit), 'Tue and Sun at 7:05 AM');
-  assert.equal(schedule.planKey(schedule.reminderPlan(prefs(), { time: { hour: 24, minute: 0 } })), '1,3,5@18:0');
   assert.equal(schedule.formatReminderTime({ hour: 0, minute: 0 }), '12:00 AM');
   assert.equal(schedule.formatReminderTime({ hour: 12, minute: 30 }), '12:30 PM');
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(schedule.nativeWeekday), [2, 3, 4, 5, 6, 7, 1]);
   assert.equal(port.canDeliver('granted') && port.canDeliver('provisional'), true);
   assert.equal(['denied', 'undetermined', 'unsupported'].some(port.canDeliver), false);
+});
+
+function phoneStorage() {
+  const items = new Map();
+  return { items, async getItem(key) { return items.get(key) ?? null; }, async setItem(key, value) { items.set(key, value); },
+    async deleteItem(key) { items.delete(key); } };
+}
+
+test('picked days and time are stored per account and only when valid', async () => {
+  const storage = phoneStorage();
+  const store = choices.createReminderChoices(storage);
+  assert.equal(await store.load('a'), null);
+  await store.save('a', { weekdays: [2, 6], hour: 7, minute: 15 });
+  assert.deepEqual(await store.load('a'), { weekdays: [2, 6], hour: 7, minute: 15 });
+  assert.equal(await store.load('b'), null); // another account never inherits them
+  for (const bad of [null, { weekdays: [], hour: 7, minute: 0 }, { weekdays: [8], hour: 7, minute: 0 }, { weekdays: [1, 1], hour: 7, minute: 0 },
+    { weekdays: [1], hour: 24, minute: 0 }, { weekdays: [1], hour: 7, minute: 60 }]) {
+    assert.equal(schedule.isReminderChoice(bad), false);
+    await assert.rejects(store.save('a', bad), /reminder_choice_invalid/);
+    storage.items.set(choices.REMINDER_CHOICE_KEY, JSON.stringify({ accountId: 'a', choice: bad }));
+    assert.equal(await store.load('a'), null);
+  }
+  storage.items.set(choices.REMINDER_CHOICE_KEY, '{');
+  assert.equal(await store.load('a'), null);
+});
+
+test('an edit replaces the schedule, and turning off or signing out leaves nothing scheduled', async () => {
+  const device = memory.createMemoryReminders({ permission: 'granted' });
+  const store = choices.createReminderChoices(phoneStorage());
+  const s = sync.createReminderSync(device, store);
+  await store.save('a', { weekdays: [6], hour: 7, minute: 30 });
+  await s.observe({ phase: 'ready', account: account('a', { remindersEnabled: false }) });
+  assert.deepEqual(device.scheduled, []); // picking times alone schedules nothing
+  await s.observe({ phase: 'ready', account: account('a') });
+  assert.deepEqual(device.scheduled.map(schedule.planKey), ['6@7:30']);
+  await store.save('a', { weekdays: [2, 4], hour: 20, minute: 0 }); await s.refresh();
+  assert.deepEqual(device.scheduled.map(schedule.planKey), ['2,4@20:0']);
+  await s.observe({ phase: 'ready', account: account('a', { trainingDaysPerWeek: 6 }) });
+  assert.deepEqual(device.scheduled.map(schedule.planKey), ['2,4@20:0']); // picked days win over training days
+  await s.observe({ phase: 'ready', account: account('a', { remindersEnabled: false }) });
+  assert.deepEqual(device.scheduled, []);
+  await s.observe({ phase: 'ready', account: account('a') });
+  await s.observe({ phase: 'signed-out', account: null }); await s.refresh();
+  assert.deepEqual(device.scheduled, []); // returning to the app signed out does not bring them back
+  await s.observe({ phase: 'ready', account: account('b') });
+  assert.deepEqual(device.scheduled.map(schedule.planKey), ['1,3,5@18:0']);
+});
+
+test('unreadable picked times keep the current schedule but never block turning off', async () => {
+  const device = memory.createMemoryReminders({ permission: 'granted' });
+  let locked = false;
+  const store = { load: async () => { if (locked) throw new Error('storage locked'); return { weekdays: [6], hour: 7, minute: 30 }; } };
+  const s = sync.createReminderSync(device, store);
+  await s.observe({ phase: 'ready', account: account('a') });
+  locked = true; await s.refresh();
+  assert.equal(s.state().error, 'storage locked');
+  assert.deepEqual(device.scheduled.map(schedule.planKey), ['6@7:30']);
+  await s.observe({ phase: 'ready', account: account('a', { remindersEnabled: false }) });
+  assert.deepEqual(device.scheduled, []); assert.equal(s.state().error, null);
 });
 
 test('sync schedules from saved preferences, reschedules on change and cancels on sign-out or account change', async () => {
@@ -183,11 +244,44 @@ test('native adapter degrades to unsupported on web, a missing module or a throw
   assert.equal(await web.permission(), 'unsupported'); assert.equal(await web.requestPermission(), 'unsupported');
   await web.cancelAll(); await assert.rejects(web.replaceSchedule(schedule.reminderPlan(prefs())), /not supported/);
   assert.equal(loaded, false);
-  const missing = native.createNativeReminders({ platform: 'ios', load: () => { throw new Error('native module missing'); } });
-  assert.equal(await missing.permission(), 'unsupported');
+  const failing = native.createNativeReminders({ platform: 'ios', load: () => { throw new Error('native module missing'); } });
+  assert.equal(await failing.permission(), 'unsupported');
   const throwing = native.createNativeReminders({ platform: 'ios', load: () => ({ ...fakeNotifications(() => null).module,
     getPermissionsAsync: async () => { throw new Error('bridge error'); } }) });
   assert.equal(await throwing.permission(), 'unsupported');
+});
+
+test('an installed app without the notifications component never loads the package', async () => {
+  // Metro turns an error thrown while a lazy require loads into a fatal crash, so the load itself must not be attempted.
+  for (const components of [() => null, name => name === 'ExpoNotificationScheduler' ? {} : null,
+    () => { throw new Error('native registry unavailable'); }]) {
+    const native = loadNative(undefined, components);
+    let loads = 0;
+    const device = native.createNativeReminders({ load: () => { loads++; throw new Error('must not load'); } });
+    assert.equal(await device.permission(), 'unsupported'); assert.equal(await device.requestPermission(), 'unsupported');
+    const s = sync.createReminderSync(device);
+    await s.observe({ phase: 'ready', account: account('a') }); // reminders saved on from a newer app
+    await s.observe({ phase: 'signed-out', account: null });
+    assert.deepEqual(s.state(), { applied: 'none', accountId: null, permission: 'unsupported', error: null });
+    assert.equal(loads, 0);
+  }
+});
+
+test('a time zone or clock change keeps the picked local time and is re-applied on return to the app', async t => {
+  const zone = process.env.TZ;
+  t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+  const fake = fakeNotifications(() => ({ status: 'granted', ios: { status: 2 } }));
+  const s = sync.createReminderSync(loadNative().createNativeReminders({ load: () => fake.module }),
+    { load: async () => ({ weekdays: [1], hour: 6, minute: 45 }) });
+  const applied = [];
+  for (const TZ of ['America/New_York', 'Asia/Tokyo', 'Pacific/Kiritimati']) {
+    process.env.TZ = TZ; fake.calls.length = 0;
+    if (applied.length) await s.refresh(); else await s.observe({ phase: 'ready', account: account('a') });
+    assert.deepEqual(fake.calls.map(call => call[0]), ['get', 'get', 'cancelAll', 'schedule']);
+    applied.push(fake.calls.at(-1)[1].trigger);
+  }
+  // Wall-clock fields only: no instant, offset or zone that would pin the reminder to where it was set.
+  for (const trigger of applied) assert.deepEqual(trigger, { type: 'weekly', weekday: 2, hour: 6, minute: 45 });
 });
 
 test('app config links expo-notifications for local reminders only, with the push entitlement removed', () => {
@@ -199,11 +293,11 @@ test('app config links expo-notifications for local reminders only, with the pus
   assert.equal(app.ios.entitlements?.['aps-environment'], undefined);
   assert.equal(app.ios.infoPlist.UIBackgroundModes, undefined); // no remote-notification background mode
   const pkg = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'package.json'), 'utf8'));
-  assert.match(pkg.dependencies['expo-notifications'], /^~57\./);
+  assert.match(pkg.dependencies['expo-notifications'], /^~?57\./);
   const plugin = readFileSync(join(__dirname, '..', '..', '..', 'plugins', 'withLocalNotificationsOnly.js'), 'utf8');
   assert.match(plugin, /withFinalizedMod/); assert.match(plugin, /'aps-environment'/);
   // No push token or remote registration path exists in the reminders sources.
-  for (const file of ['native.ts', 'port.ts', 'sync.ts', 'schedule.ts', 'memory.ts']) {
+  for (const file of ['native.ts', 'port.ts', 'sync.ts', 'schedule.ts', 'choices.ts', 'memory.ts']) {
     assert.doesNotMatch(readFileSync(join(__dirname, '..', file), 'utf8'), /PushToken|registerForPush|getDevicePushToken/);
   }
 });

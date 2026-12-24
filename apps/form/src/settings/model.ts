@@ -2,7 +2,7 @@ import type { Account, AnimationStyle, AppMode, MascotVariant, Preferences, Prof
 import type { AccountSettings } from '../api/settings';
 import type { SaveResult, SettingsEditTarget, SettingsSlotContext } from '../features/contract';
 import { appModeFrom } from './appMode';
-import { describePlan, reminderPlan } from '../reminders/schedule';
+import { describePlan, reminderTimes, type ReminderChoice } from '../reminders/schedule';
 
 export type ServerError = { status: number; code: string; message: string; effectUnknown: boolean };
 export type Remote<T> =
@@ -21,7 +21,7 @@ export type SettingsRow =
   | 'profile.name' | 'profile.age' | 'profile.body' | 'profile.background' | 'profile.goals' | 'profile.injuries'
   | 'training.plans' | 'training.schedule' | 'training.equipment' | 'training.coach' | 'training.cues'
   | 'privacy' | 'access' | 'promo' | 'about.sources' | 'community.privacy' | 'community.featureRequests';
-/** The delivered shell context remains the public prop shape; reminders permission arrives through ctx.reminders. */
+/** The delivered shell context remains the public prop shape; reminders arrive through ctx.reminders. */
 export type SettingsScreenProps = SettingsSlotContext;
 type PreferenceChanges = Partial<Omit<Preferences, 'revision'>>;
 type ProfileChanges = Partial<Omit<Profile, 'revision'>>;
@@ -31,8 +31,9 @@ export type SettingsScreenEvents = {
   onRetryAppMode(): void;
   onSetPreference<K extends PreferenceField>(field: K, value: Preferences[K]): void;
   onSetReminders(enabled: boolean): void;
-  onConfirmReminderPrimer(): void;
-  onDismissReminderPrimer(): void;
+  onEditReminders(): void;
+  onConfirmReminders(choice: ReminderChoice): void;
+  onDismissReminders(): void;
   onOpenNotificationSettings(): void;
   onOpenSystemSettings(): void;
   onRow(row: SettingsRow): void;
@@ -80,39 +81,50 @@ function validPreferences(changes: PreferenceChanges, allowReminders = false): b
   });
 }
 
-/** Device notification permission as Settings last read it, plus the priming and request steps. */
+/** Notification permission and picked times as Settings last read them, plus the sheet that changes them. */
 export type ReminderAccess = {
   permission: NotificationPermission | 'checking';
-  /** The explanation shown before the system prompt; set only after the person turns reminders on. */
-  primer: boolean;
+  /** The days and time picked on this phone; null uses the training days at the default time. */
+  choice: ReminderChoice | null;
+  /** turnOn also explains the system prompt that follows; it opens only after the person turns reminders on. */
+  sheet: 'turnOn' | 'edit' | null;
   requesting: boolean;
+  /** The last choice could not be stored or scheduled; the sheet stays open to try again. */
+  saveFailed: boolean;
   /** The person tried to turn reminders on while the system refuses notifications. */
   deniedAttempt: boolean;
 };
-const noReminderAccess: ReminderAccess = Object.freeze({ permission: 'unsupported', primer: false, requesting: false, deniedAttempt: false });
+const noReminderAccess: ReminderAccess = Object.freeze({ permission: 'unsupported', choice: null, sheet: null,
+  requesting: false, saveFailed: false, deniedAttempt: false });
 
 function reminderFacts(prefs: Preferences, access: ReminderAccess): SettingsFacts['reminders'] {
   const value = typeof prefs.remindersEnabled === 'boolean' ? prefs.remindersEnabled : null;
-  const plan = reminderPlan({ remindersEnabled: true, trainingDaysPerWeek: prefs.trainingDaysPerWeek });
+  const plan = reminderTimes(prefs.trainingDaysPerWeek, access.choice);
   const when = plan ? describePlan(plan) : null;
+  // Nothing can be scheduled here, so an account preference saved on another phone must not read as "On".
   if (access.permission === 'unsupported') {
-    return { value, interactive: false, blocked: false, description: "Reminders aren't available on this device." };
+    return { value: null, when, interactive: false, blocked: false,
+      description: "Reminders aren't available in this version of Form. You may need to update the app." };
   }
   if (access.permission === 'checking') {
-    return { value, interactive: false, blocked: false, description: 'Checking notification permission…' };
+    return { value, when, interactive: false, blocked: false, description: 'Checking notification permission…' };
   }
   const denied = access.permission === 'denied';
   if (value === true && denied) {
-    return { value, interactive: true, blocked: true,
+    return { value, when, interactive: true, blocked: true,
       description: "Notifications for Form are off in iPhone Settings, so reminders can't arrive. Turn them on in Settings." };
   }
-  if (value === true) {
-    return { value, interactive: true, blocked: false,
-      description: when ? `${when}, on your training days.` : 'Set your training days to get reminders.' };
+  if (value === true && access.permission === 'undetermined') {
+    return { value: false, when, interactive: true, blocked: false,
+      description: 'Reminders are on for your account, but not on this phone yet. Turn them on to get them here.' };
   }
-  return { value, interactive: true, blocked: false, description: denied
+  if (value === true) {
+    return { value, when, interactive: true, blocked: false,
+      description: "Reminders follow this phone's clock, including when you travel." };
+  }
+  return { value, when, interactive: true, blocked: false, description: denied
     ? 'Notifications for Form are off in iPhone Settings. Turn them on there to get reminders.'
-    : when ? `Get a reminder on your training days: ${when}.` : 'Get a reminder on your training days.' };
+    : 'Get a reminder to train on the days and at the time you pick.' };
 }
 
 export type SettingsFacts = {
@@ -124,6 +136,8 @@ export type SettingsFacts = {
   notificationPermission: NotificationPermission;
   reminders: {
     value: boolean | null; interactive: boolean; description: string;
+    /** The days and time in use, or those that turning on would start with. */
+    when: string | null;
     /** Saved on, but the system will not deliver: show the Open Settings recovery path. */
     blocked: boolean;
   };
@@ -158,7 +172,7 @@ export function settingsFacts(ctx: SettingsScreenProps, reminderAccess: Reminder
     notificationPermission: ctx.reminders && reminderAccess.permission !== 'checking' ? reminderAccess.permission : 'unsupported',
     reminders: ctx.reminders ? reminderFacts(prefs, reminderAccess) : {
       value: typeof prefs.remindersEnabled === 'boolean' ? prefs.remindersEnabled : null,
-      interactive: false, blocked: false, description: settings?.policies?.reminders?.effect === 'preferenceOnly'
+      when: null, interactive: false, blocked: false, description: settings?.policies?.reminders?.effect === 'preferenceOnly'
         ? 'Saved to your account only. Notification permission, scheduling and delivery are not verified.'
         : 'Reminder details are not available yet.' },
     sessionCommands: commands,
@@ -222,10 +236,15 @@ export function createSettingsController(initial: SettingsScreenProps) {
   async function readReminderPermission(g = generation) {
     const port = ctx?.reminders;
     if (!current(g) || !port) return;
-    let permission: NotificationPermission;
-    try { permission = await port.permission(); } catch { permission = 'unsupported'; }
+    const accountId = account!.accountId;
+    const [permission, choice] = await Promise.all([
+      port.permission().catch((): NotificationPermission => 'unsupported'),
+      // Times that cannot be read keep what is already shown.
+      port.loadChoice(accountId).catch(() => reminderAccess.choice),
+    ]);
     if (!current(g)) return;
-    reminderAccess = { ...reminderAccess, permission,
+    // A choice being saved is newer than this read.
+    reminderAccess = { ...reminderAccess, permission, choice: reminderAccess.requesting ? reminderAccess.choice : choice,
       deniedAttempt: permission === 'denied' ? reminderAccess.deniedAttempt : false };
     emit();
   }
@@ -235,24 +254,37 @@ export function createSettingsController(initial: SettingsScreenProps) {
     if (!enabled) { await savePreferences({ remindersEnabled: false }, g, true); return; }
     const permission = reminderAccess.permission;
     if (permission === 'granted' || permission === 'provisional') { await savePreferences({ remindersEnabled: true }, g, true); return; }
-    if (permission === 'undetermined') { reminderAccess = { ...reminderAccess, primer: true }; emit(); return; }
+    if (permission === 'undetermined') { reminderAccess = { ...reminderAccess, sheet: 'turnOn', saveFailed: false }; emit(); return; }
     if (permission === 'denied') { reminderAccess = { ...reminderAccess, deniedAttempt: true }; emit(); }
   }
-  async function confirmReminderPrimer(g = generation) {
+  function editReminders(g = generation) {
+    if (!available(g) || !ctx?.reminders || reminderAccess.requesting || !account?.preferences.remindersEnabled) return;
+    reminderAccess = { ...reminderAccess, sheet: 'edit', saveFailed: false }; emit();
+  }
+  async function confirmReminders(choice: ReminderChoice, g = generation) {
     const port = ctx?.reminders;
-    if (!current(g) || !port || !reminderAccess.primer || reminderAccess.requesting) return;
-    reminderAccess = { ...reminderAccess, requesting: true }; emit();
+    const sheet = reminderAccess.sheet;
+    if (!current(g) || !port || !account || !sheet || reminderAccess.requesting) return;
+    reminderAccess = { ...reminderAccess, requesting: true, saveFailed: false }; emit();
+    try { await port.saveChoice(account.accountId, choice); }
+    catch {
+      if (!current(g)) return;
+      reminderAccess = { ...reminderAccess, requesting: false, saveFailed: true }; emit(); return;
+    }
+    if (!current(g)) return;
+    reminderAccess = { ...reminderAccess, choice };
+    if (sheet === 'edit') { reminderAccess = { ...reminderAccess, requesting: false, sheet: null }; emit(); return; }
     let permission: NotificationPermission;
     try { permission = await port.requestPermission(); } catch { permission = 'unsupported'; }
     if (!current(g)) return;
     const granted = permission === 'granted' || permission === 'provisional';
-    reminderAccess = { permission, primer: false, requesting: false, deniedAttempt: permission === 'denied' };
+    reminderAccess = { ...reminderAccess, permission, sheet: null, requesting: false, deniedAttempt: permission === 'denied' };
     emit();
     if (granted) await savePreferences({ remindersEnabled: true }, g, true);
   }
-  function dismissReminderPrimer(g = generation) {
-    if (!current(g) || reminderAccess.requesting || !reminderAccess.primer) return;
-    reminderAccess = { ...reminderAccess, primer: false }; emit();
+  function dismissReminders(g = generation) {
+    if (!current(g) || reminderAccess.requesting || !reminderAccess.sheet) return;
+    reminderAccess = { ...reminderAccess, sheet: null, saveFailed: false }; emit();
   }
   function update(next: SettingsScreenProps) {
     if (!ctx || !account) return;
@@ -367,10 +399,11 @@ export function createSettingsController(initial: SettingsScreenProps) {
       onSelectAppMode: mode => { void savePreferences({ appMode: mode }, g); },
       onRetryAppMode: () => { if (pending?.field === 'appMode') void retryCommand(g); },
       onSetPreference: (field, value) => { void savePreferences({ [field]: value } as PreferenceChanges, g); },
-      // Without ctx.reminders the row is a static preference fact; with it, turning on primes before any system prompt.
+      // Without ctx.reminders the row is a static preference fact; with it, turning on explains and asks for times before any system prompt.
       onSetReminders: enabled => { void setReminders(enabled, g); },
-      onConfirmReminderPrimer: () => { void confirmReminderPrimer(g); },
-      onDismissReminderPrimer: () => dismissReminderPrimer(g),
+      onEditReminders: () => editReminders(g),
+      onConfirmReminders: choice => { void confirmReminders(choice, g); },
+      onDismissReminders: () => dismissReminders(g),
       onOpenNotificationSettings: () => act(c => { void c.reminders?.openSettings().catch(() => {}); }),
       onOpenSystemSettings: () => act(c => c.openSystemSettings?.()),
       onRow: row => act(c => {

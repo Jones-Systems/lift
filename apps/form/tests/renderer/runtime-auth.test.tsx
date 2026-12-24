@@ -11,6 +11,17 @@ import { SettingsScreen } from '../../src/settings/SettingsScreen';
 import { BuildInfo, buildStamp } from '../../src/features/shared/BuildInfo';
 import { createMemoryReminders, type MemoryReminders } from '../../src/reminders/memory';
 
+// An installed app that predates the notifications component: the registry has no such module and the package throws.
+const mockNotifications = { installed: true, probes: 0, loads: 0 };
+jest.mock('expo', () => {
+  const actual = jest.requireActual<typeof import('expo')>('expo');
+  return Object.create(actual, { requireOptionalNativeModule: { enumerable: true, value: (name: string) => {
+    if (mockNotifications?.installed !== false || !name.startsWith('ExpoNotification')) return actual.requireOptionalNativeModule(name);
+    mockNotifications.probes++; return null;
+  } } });
+});
+jest.mock('expo-notifications', () => { mockNotifications.loads++; throw new Error('Cannot find native module'); });
+
 const origin = 'https://form.renderer.invalid';
 const pendingCleanup: (() => Promise<void>)[] = [];
 function deferred<T>() {
@@ -53,7 +64,7 @@ function account(id: string): Account {
 }
 
 async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: number; signOutUnknown?: boolean;
-  reminders?: MemoryReminders; remindersEnabled?: boolean } = {}) {
+  reminders?: MemoryReminders; nativeReminders?: boolean; remindersEnabled?: boolean } = {}) {
   const calls: { path: string; authorization: string | null }[] = [];
   const storageEvents: { kind: string; value: string | null }[] = [];
   const appSubscriptions = new Set<() => void>();
@@ -124,7 +135,7 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: 
     authSubscriptions.add(remove); return { remove };
   });
   const resources = new FormResources(api);
-  const result = await render(<FormRuntime resources={resources} reminders={options.reminders ?? null}
+  const result = await render(<FormRuntime resources={resources} reminders={options.nativeReminders ? undefined : options.reminders ?? null}
     renderAccountSecurity={ctx => { security = ctx; return <View testID="screen-security-slot" />; }}
     renderSettings={ctx => { settings = ctx; return <SettingsScreen {...ctx} />; }} />);
   await screen.findByTestId('screen-today');
@@ -523,5 +534,18 @@ test('local reminders follow the saved preference and are cancelled when the acc
   expect(screen.getByTestId('screen-sign-in')).toBeTruthy();
   expect(device.scheduled).toEqual([]);
   expect(device.calls.at(-1)).toBe('cancelAll');
+  await f.unmount(); expectSubscriptionsRemoved(f);
+});
+
+test('an app update on a phone without the notifications component keeps working with reminders unavailable', async () => {
+  mockNotifications.installed = false;
+  const f = await mountRuntime({ nativeReminders: true, remindersEnabled: true });
+  expect(mockNotifications.probes).toBeGreaterThan(0);
+  expect(screen.queryByLabelText('Workout reminders')).toBeNull();
+  expect(screen.getByText('Not available')).toBeTruthy();
+  expect(screen.getByText(/aren't available in this version of Form/)).toBeTruthy();
+  await act(async () => { expect(await f.settings().signOut()).toEqual({ status: 'saved', value: null }); });
+  expect(screen.getByTestId('screen-sign-in')).toBeTruthy();
+  expect(mockNotifications.loads).toBe(0); // loading the package without its component is what would crash
   await f.unmount(); expectSubscriptionsRemoved(f);
 });

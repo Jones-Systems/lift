@@ -277,12 +277,17 @@ test('missing session action members remain absent-safe and optional routes use 
 
 function reminderPort(permission, answer = 'granted') {
   const calls = [];
-  return { calls, port: {
+  let choice = null;
+  const port = {
     permission: async () => { calls.push('permission'); return permission; },
     requestPermission: async () => { calls.push('request'); if (permission === 'undetermined') permission = answer; return permission; },
     openSettings: async () => { calls.push('openSettings'); },
-  } };
+    loadChoice: async () => choice,
+    saveChoice: async (accountId, next) => { if (port.saveFails) throw new Error('synthetic'); calls.push(['choice', accountId, next]); choice = next; },
+  };
+  return { calls, port };
 }
+const picked = { weekdays: [2], hour: 7, minute: 30 };
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('reminders prime before the system prompt, then save the preference only after permission is granted', async () => {
@@ -296,13 +301,14 @@ test('reminders prime before the system prompt, then save the preference only af
   assert.deepEqual(r.calls, ['permission']); // no prompt at load
   assert.equal(m.snapshot().facts.notificationPermission, 'undetermined');
   assert.equal(m.snapshot().facts.reminders.interactive, true);
-  assert.match(m.snapshot().facts.reminders.description, /Mon, Wed and Fri at 6:00 PM/);
+  assert.equal(m.snapshot().facts.reminders.when, 'Mon, Wed and Fri at 6:00 PM');
   m.events().onSetReminders(true); await settle();
-  assert.equal(m.snapshot().reminderAccess.primer, true); assert.deepEqual(r.calls, ['permission']); assert.deepEqual(calls, []);
-  m.events().onDismissReminderPrimer();
-  assert.equal(m.snapshot().reminderAccess.primer, false); assert.deepEqual(calls, []);
-  m.events().onSetReminders(true); m.events().onConfirmReminderPrimer(); await settle(); await settle();
-  assert.deepEqual(r.calls, ['permission', 'request']);
+  assert.equal(m.snapshot().reminderAccess.sheet, 'turnOn'); assert.deepEqual(r.calls, ['permission']); assert.deepEqual(calls, []);
+  m.events().onDismissReminders();
+  assert.equal(m.snapshot().reminderAccess.sheet, null); assert.deepEqual(calls, []);
+  m.events().onSetReminders(true); m.events().onConfirmReminders(picked); await settle(); await settle();
+  assert.deepEqual(r.calls, ['permission', ['choice', 'synthetic-a', picked], 'request']); // times are stored before iPhone asks
+  assert.equal(m.snapshot().facts.reminders.when, 'Tue at 7:30 AM');
   assert.deepEqual(calls, [['preferences', { remindersEnabled: true }]]);
   assert.equal(m.snapshot().account.preferences.remindersEnabled, true);
   assert.equal(m.snapshot().facts.reminders.blocked, false);
@@ -315,13 +321,13 @@ test('denied reminders permission shows an Open Settings recovery path and never
   const { c, calls } = ctx({ reminders: r.port, account: { accountId: 'synthetic-a', profile: profile(),
     preferences: { ...prefs(), remindersEnabled: false } } });
   const m = model.createSettingsController(c); await settle();
-  m.events().onSetReminders(true); m.events().onConfirmReminderPrimer(); await settle(); await settle();
+  m.events().onSetReminders(true); m.events().onConfirmReminders(picked); await settle(); await settle();
   assert.deepEqual(calls, []);
   assert.equal(m.snapshot().reminderAccess.permission, 'denied'); assert.equal(m.snapshot().reminderAccess.deniedAttempt, true);
   m.events().onSetReminders(true); await settle();
-  assert.deepEqual(r.calls, ['permission', 'request']); assert.equal(m.snapshot().reminderAccess.primer, false);
+  assert.deepEqual(r.calls, ['permission', ['choice', 'synthetic-a', picked], 'request']); assert.equal(m.snapshot().reminderAccess.sheet, null);
   m.events().onOpenNotificationSettings(); await settle();
-  assert.deepEqual(r.calls, ['permission', 'request', 'openSettings']);
+  assert.equal(r.calls.at(-1), 'openSettings');
 
   // Saved on elsewhere, but the system refuses: the row says so and stays recoverable.
   const saved = reminderPort('denied');
@@ -338,8 +344,36 @@ test('unsupported devices keep reminders read-only and never prompt', async () =
   const r = reminderPort('unsupported');
   const { c, calls } = ctx({ reminders: r.port });
   const m = model.createSettingsController(c); await settle();
-  m.events().onSetReminders(true); m.events().onConfirmReminderPrimer(); await settle();
+  m.events().onSetReminders(true); m.events().onConfirmReminders(picked); await settle();
   assert.equal(m.snapshot().facts.reminders.interactive, false);
-  assert.match(m.snapshot().facts.reminders.description, /aren't available on this device/);
+  assert.match(m.snapshot().facts.reminders.description, /aren't available in this version of Form/);
   assert.deepEqual(r.calls, ['permission']); assert.deepEqual(calls, []);
+});
+
+test('times can be edited while reminders are on, and a failed save keeps the sheet open', async () => {
+  const r = reminderPort('granted');
+  const { c, calls } = ctx({ reminders: r.port });
+  const m = model.createSettingsController(c); await settle();
+  m.events().onConfirmReminders(picked); await settle();
+  assert.deepEqual(r.calls, ['permission']); // nothing is saved without an open sheet
+  m.events().onEditReminders();
+  assert.equal(m.snapshot().reminderAccess.sheet, 'edit');
+  r.port.saveFails = true;
+  m.events().onConfirmReminders(picked); await settle();
+  assert.equal(m.snapshot().reminderAccess.sheet, 'edit'); assert.equal(m.snapshot().reminderAccess.saveFailed, true);
+  assert.equal(m.snapshot().facts.reminders.when, 'Mon, Wed and Fri at 6:00 PM');
+  r.port.saveFails = false;
+  m.events().onConfirmReminders(picked); await settle();
+  assert.equal(m.snapshot().reminderAccess.sheet, null); assert.equal(m.snapshot().facts.reminders.when, 'Tue at 7:30 AM');
+  assert.deepEqual(r.calls, ['permission', ['choice', 'synthetic-a', picked]]); // no prompt
+  assert.deepEqual(calls, []); // the account preference is untouched
+});
+
+test('on for the account but never allowed on this phone reads as off and can be turned on here', async () => {
+  const r = reminderPort('undetermined');
+  const m = model.createSettingsController(ctx({ reminders: r.port }).c); await settle();
+  assert.equal(m.snapshot().facts.reminders.value, false);
+  assert.match(m.snapshot().facts.reminders.description, /not on this phone yet/);
+  m.events().onSetReminders(true); await settle();
+  assert.equal(m.snapshot().reminderAccess.sheet, 'turnOn');
 });

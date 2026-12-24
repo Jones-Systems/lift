@@ -1,7 +1,8 @@
-// Keeps scheduled reminders equal to the signed-in account's saved reminder preference and training days.
+// Keeps scheduled reminders equal to the signed-in account's saved reminder preference, training days and picked times.
 // The runtime feeds it every shell snapshot; it is the only writer of the device schedule.
 import type { Account } from '../api/domain';
 import { canDeliver, type ReminderPermission, type RemindersPort } from './port';
+import type { ReminderChoiceStore } from './choices';
 import { planKey, reminderPlan, type ReminderPlan } from './schedule';
 
 export type ReminderSyncSnapshot = Readonly<{ phase: string; account: Account | null }>;
@@ -13,18 +14,24 @@ export type ReminderSyncState = Readonly<{
   error: string | null;
 }>;
 
-type Desired = { accountId: string | null; plan: ReminderPlan | null } | null;
+type Desired = { accountId: string | null; preferences: Account['preferences'] | null } | null;
 
 function desiredFor(snapshot: ReminderSyncSnapshot): Desired {
-  if (snapshot.phase === 'signed-out') return { accountId: null, plan: null };
+  if (snapshot.phase === 'signed-out') return { accountId: null, preferences: null };
   if ((snapshot.phase === 'ready' || snapshot.phase === 'onboarding') && snapshot.account) {
-    return { accountId: snapshot.account.accountId, plan: reminderPlan(snapshot.account.preferences) };
+    return { accountId: snapshot.account.accountId, preferences: snapshot.account.preferences };
   }
   // restoring, loading and error keep whatever was scheduled until the account is known again.
   return null;
 }
 
-export function createReminderSync(port: RemindersPort) {
+/** Same account, switch and training days. Picked times change through refresh(). */
+function same(a: Desired, b: Desired): boolean {
+  const key = (desired: Desired) => desired?.preferences ? planKey(reminderPlan(desired.preferences)) : 'none';
+  return !!a && !!b && a.accountId === b.accountId && key(a) === key(b);
+}
+
+export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderChoiceStore, 'load'>) {
   let desired: Desired = null;
   let state: ReminderSyncState = { applied: 'unknown', accountId: null, permission: null, error: null };
   let queue: Promise<void> = Promise.resolve();
@@ -33,17 +40,21 @@ export function createReminderSync(port: RemindersPort) {
   async function apply(force: boolean) {
     const target = desired;
     if (disposed || !target) return;
-    const key = target.plan ? planKey(target.plan) : 'none';
-    if (!force && state.applied === key && state.accountId === target.accountId && state.error === null) return;
     try {
-      if (!target.plan) {
+      // An unreadable choice throws here and keeps the existing schedule instead of moving it to the default time.
+      const choice = target.accountId && target.preferences?.remindersEnabled === true
+        ? await choices?.load(target.accountId) ?? null : null;
+      const plan: ReminderPlan | null = target.preferences ? reminderPlan(target.preferences, choice) : null;
+      const key = planKey(plan);
+      if (!force && state.applied === key && state.accountId === target.accountId && state.error === null) return;
+      if (!plan) {
         await port.cancelAll();
         state = { applied: 'none', accountId: target.accountId, permission: state.permission, error: null };
         return;
       }
       const permission = await port.permission();
       if (canDeliver(permission)) {
-        await port.replaceSchedule(target.plan);
+        await port.replaceSchedule(plan);
         state = { applied: key, accountId: target.accountId, permission, error: null };
       } else {
         // Nothing can be delivered; leave no stale schedule. Settings shows the recovery path.
@@ -64,14 +75,14 @@ export function createReminderSync(port: RemindersPort) {
     observe(snapshot: ReminderSyncSnapshot) {
       const next = desiredFor(snapshot);
       if (!next) return queue;
-      const changed = !desired || desired.accountId !== next.accountId || planKey(desired.plan) !== planKey(next.plan);
+      const changed = !same(desired, next);
       desired = next;
       return changed || state.error !== null ? enqueue(false) : queue;
     },
-    /** Re-check permission and re-apply, e.g. after a permission prompt or returning from the Settings app. */
+    /** Re-check permission and re-apply, after a permission prompt, new times or returning to the app. */
     refresh() { return enqueue(true); },
     /** Explicit cancellation for account deletion or sign-out paths that bypass a snapshot. */
-    cancelAll() { desired = { accountId: null, plan: null }; return enqueue(true); },
+    cancelAll() { desired = { accountId: null, preferences: null }; return enqueue(true); },
     state(): ReminderSyncState { return state; },
     idle() { return queue; },
     dispose() { disposed = true; },

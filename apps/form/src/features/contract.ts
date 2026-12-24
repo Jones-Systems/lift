@@ -22,6 +22,7 @@ import type { createContextConfirmation, ContextConfirmationResult } from '../in
 import type { SavedFirstPlanDestination } from '../integration/savedFirstPlanDestination';
 import type { ReviewedSpeechText, SpeechAvailability, SpeechDraft, SpeechPermissions } from '../native/speech.types';
 import type { ReminderPermission } from '../reminders/port';
+import type { ReminderChoice } from '../reminders/schedule';
 
 export type { AppMode, StandardCoachingSession, ManualProgressController };
 
@@ -86,11 +87,15 @@ export type FormAccountAppProps = {
 
 export type SessionAction = 'revokeOtherSessions' | 'revokeAllSessions';
 
-/** Permission seam for Settings' reminders row. requestPermission shows the system prompt only when undetermined. */
+/** Reminders seam for Settings. requestPermission shows the system prompt only when undetermined. */
 export type SettingsReminders = {
   permission(): Promise<ReminderPermission>;
   requestPermission(): Promise<ReminderPermission>;
   openSettings(): Promise<void>;
+  /** The days and time picked on this phone, or null when none are. */
+  loadChoice(accountId: string): Promise<ReminderChoice | null>;
+  /** Stores the choice and moves any scheduled reminders to it. Rejects when either step fails. */
+  saveChoice(accountId: string, choice: ReminderChoice): Promise<void>;
 };
 
 export type PlanDraft = Pick<Plan, 'name' | 'minutes' | 'items'>;
@@ -152,8 +157,8 @@ export type SettingsSlotContext = {
   /** Body lane privacy summary; absent → unavailable. Settings displays it and never interprets body data. */
   bodyPrivacy?: BodyPrivacySummary;
   /**
-   * Local workout reminders (AS-10). Absent: the reminders row stays a read-only preference fact. Settings only reads
-   * and requests permission; the runtime schedules from the saved remindersEnabled preference and training days.
+   * Local workout reminders. Absent: the reminders row stays a read-only preference fact. Settings asks for permission
+   * and edits the choices; the runtime owns the device schedule.
    */
   reminders?: SettingsReminders;
   openBodyChoice?: (row: 'photos' | 'derived' | 'improvement') => void;

@@ -1,6 +1,7 @@
 // expo-notifications adapter: repeating local notifications only. Form registers no push token and has no
 // APNs entitlement (see plugins/withLocalNotificationsOnly.js). The native module loads on first use, so importing
-// this file never touches the device and a missing module degrades to 'unsupported' instead of crashing.
+// this file never touches the device.
+import { requireOptionalNativeModule } from 'expo';
 import { Linking, Platform } from 'react-native';
 import type * as ExpoNotifications from 'expo-notifications';
 import { canDeliver, type ReminderPermission, type RemindersPort } from './port';
@@ -11,6 +12,17 @@ type Notifications = Pick<typeof ExpoNotifications, 'getPermissionsAsync' | 'req
 type PermissionStatus = Awaited<ReturnType<Notifications['getPermissionsAsync']>>;
 
 export const REMINDER_ID_PREFIX = 'form-reminder-';
+
+/**
+ * Whether the installed app was built with the notifications component. An app update can reach an older build without
+ * it. Ask before loading expo-notifications: Metro reports an error thrown while a lazy require loads as fatal, before
+ * the caller's catch runs, so in a release build try/catch alone would not prevent a crash.
+ */
+export function notificationsInstalled(): boolean {
+  try {
+    return ['ExpoNotificationScheduler', 'ExpoNotificationPermissionsModule'].every(name => requireOptionalNativeModule(name) !== null);
+  } catch { return false; }
+}
 
 export function permissionFrom(status: PermissionStatus | null | undefined): ReminderPermission {
   // iOS UNAuthorizationStatus: 0 not determined, 1 denied, 2 authorized, 3 provisional, 4 ephemeral.
@@ -26,6 +38,7 @@ export function permissionFrom(status: PermissionStatus | null | undefined): Rem
 }
 
 export function createNativeReminders(options: {
+  installed?: () => boolean;
   load?: () => Notifications;
   openSettings?: () => Promise<void>;
   platform?: string;
@@ -38,7 +51,7 @@ export function createNativeReminders(options: {
     if (module !== undefined) return module;
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      module = supported ? (options.load ?? (() => require('expo-notifications') as Notifications))() : null;
+      module = supported && (options.installed ?? notificationsInstalled)() ? (options.load ?? (() => require('expo-notifications') as Notifications))() : null;
     } catch { module = null; }
     return module;
   };

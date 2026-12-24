@@ -30,7 +30,9 @@ import type { LocalTeardownResult, TeardownReason } from './voice-coaching/contr
 import { resolvePresentationPolicy } from './integration/presentationPolicy';
 import { observeSystemMotion } from './integration/systemMotion';
 import { appModeFrom } from './settings/appMode';
+import { createReminderChoices } from './reminders/choices';
 import { createNativeReminders } from './reminders/native';
+import { deviceSecureItems } from './features/onboarding/draft';
 import { createReminderSync } from './reminders/sync';
 import type { RemindersPort } from './reminders/port';
 import {
@@ -142,7 +144,8 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
   useEffect(() => observeSystemMotion(AccessibilityInfo, setReduceMotion), []);
   // One reminders owner per runtime: it schedules from saved preferences and cancels on sign-out or account change.
   const [reminderPort] = useState(() => reminders === undefined ? createNativeReminders() : reminders);
-  const [reminderSync] = useState(() => reminderPort ? createReminderSync(reminderPort) : null);
+  const [reminderChoices] = useState(() => createReminderChoices(deviceSecureItems));
+  const [reminderSync] = useState(() => reminderPort ? createReminderSync(reminderPort, reminderChoices) : null);
   const settingsReminders = useMemo<SettingsReminders | undefined>(() => reminderPort && reminderSync ? {
     permission: () => reminderPort.permission(),
     async requestPermission() {
@@ -151,10 +154,17 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
       return permission;
     },
     openSettings: () => reminderPort.openSettings(),
-  } : undefined, [reminderPort, reminderSync]);
+    loadChoice: accountId => reminderChoices.load(accountId),
+    async saveChoice(accountId, choice) {
+      await reminderChoices.save(accountId, choice);
+      await reminderSync.refresh();
+      const { error } = reminderSync.state();
+      if (error !== null) throw new Error(error);
+    },
+  } : undefined, [reminderPort, reminderSync, reminderChoices]);
   useEffect(() => {
     if (!reminderSync) return;
-    // Permission can change in the Settings app while Form is in the background.
+    // Permission, the time zone or the clock can change while Form is in the background.
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') void reminderSync.refresh(); });
     return () => { subscription.remove(); };
   }, [reminderSync]);
