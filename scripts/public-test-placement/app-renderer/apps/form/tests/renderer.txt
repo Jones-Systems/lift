@@ -1,5 +1,6 @@
 apps/form/tests/renderer/account-closure.test.tsx
 apps/form/tests/renderer/account-security.test.tsx
+apps/form/tests/renderer/activity-presentation.test.tsx
 apps/form/tests/renderer/adaptive-coach.test.tsx
 apps/form/tests/renderer/body-details-save.test.tsx
 apps/form/tests/renderer/coach-navigation.test.tsx
@@ -19,6 +20,7 @@ apps/form/tests/renderer/policy-links.test.tsx
 apps/form/tests/renderer/runtime-auth.test.tsx
 apps/form/tests/renderer/settings-details.test.tsx
 apps/form/tests/renderer/settings-privacy.test.tsx
+apps/form/tests/renderer/settings-reminders.test.tsx
 apps/form/tests/renderer/signed-out-recovery.test.tsx
 apps/form/tests/renderer/starter-recovery.test.tsx
 apps/form/tests/renderer/toast.test.tsx

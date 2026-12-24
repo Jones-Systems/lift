@@ -33,6 +33,11 @@
       "reason": "Recursive explicit discovery retains nested voice tests and requires their portable app source."
     },
     {
+      "id": "website-api",
+      "placement": "breadth",
+      "reason": "Website suites that load real API sources need the API source hook and dependencies, which the dependency-free website group must not require."
+    },
+    {
       "id": "adapter-unit",
       "placement": "breadth",
       "reason": "Existing adapter npm test runs its four public unit modules without the donor-qualified integration suite."

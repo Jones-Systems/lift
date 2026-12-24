@@ -25,7 +25,7 @@ HELPER = "scripts/run-public-breadth.py"
 CONTRACT_TEST = "scripts/run-public-breadth.test.py"
 WORKFLOW_TESTS = ("scripts/native-impact.test.py", "scripts/ci-placement.test.py", "scripts/public-boundary.test.py")
 API, APP, WEBSITE, ADAPTER = "services/api", "apps/form", "apps/form-website", "packages/chatgpt-adapter"
-GROUP_IDS = ("breadth-contract", "api-breadth", "app-breadth", "app-renderer", "website", "adapter-unit")
+GROUP_IDS = ("breadth-contract", "api-breadth", "app-breadth", "app-renderer", "website", "website-api", "adapter-unit")
 EXCLUDED_DIRS = {"node_modules", "dist", ".scratch", ".expo", ".git", "__pycache__"}
 ADDITIONAL_PEAK_BYTES = 6 * 1024 ** 3
 RESERVE_BYTES = 2 * 1024 ** 3
@@ -334,6 +334,11 @@ def selection(root):
     website = groups["website"]["files"]
     add("website", WEBSITE, ["node", "--experimental-transform-types", "--test", "--test-reporter=tap",
                              "--test-concurrency=1", *[p.removeprefix(WEBSITE + "/") for p in website]], website, "tap")
+    website_api = groups["website-api"]["files"]
+    add("website-api", WEBSITE, ["node", "--experimental-transform-types", "--import",
+                                 "../../services/api/scripts/integration/source-hook.mjs", "--test",
+                                 "--test-reporter=tap", "--test-concurrency=1",
+                                 *[p.removeprefix(WEBSITE + "/") for p in website_api]], website_api, "tap")
     adapter = groups["adapter-unit"]["files"]
     package = json.loads((root / ADAPTER / "package.json").read_text())
     expected = "node --test --test-concurrency=1 " + " ".join(p.removeprefix(ADAPTER + "/") for p in adapter)
@@ -388,7 +393,8 @@ def command_dependencies(commands):
         required = set()
         if group in ("install", "breadth-contract", "website"):
             pass
-        elif group == "api-compile":
+        elif group in ("api-compile", "website-api"):
+            # The website API suite loads API sources through the source hook, so it needs no emitted JavaScript.
             if api_install is not None:
                 required.add(api_install)
         elif group == "api-breadth":
