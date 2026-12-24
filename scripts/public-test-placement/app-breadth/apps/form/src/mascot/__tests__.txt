@@ -1,0 +1,1 @@
+apps/form/src/mascot/__tests__/lifecycle.test.cjs

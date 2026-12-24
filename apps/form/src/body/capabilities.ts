@@ -90,7 +90,9 @@ export function retentionGate(
 export type BodyChoiceRow = { label: string; value: string };
 export type BodyPrivacySummary =
   | { status: 'unavailable'; reason: string }
-  | { status: 'ready'; photos: BodyChoiceRow; derived: BodyChoiceRow; improvement: BodyChoiceRow };
+  | { status: 'ready'; photos: BodyChoiceRow; derived: BodyChoiceRow; improvement: BodyChoiceRow;
+      /** True only when this build offers Body Scan, whose results a person can save and delete. */
+      bodyScan?: boolean };
 
 const NOT_AVAILABLE = 'Not available yet';
 const NOT_OFFERED = 'Not offered';
@@ -98,13 +100,15 @@ const NOT_OFFERED = 'Not offered';
 /** Labels come from real state: nothing here is chosen, so no row reads as on or consented. */
 export function bodyPrivacySummary(
   capabilities: Readonly<Record<BodyCapabilityId, Readonly<BodyCapability>>> = BODY_CAPABILITIES,
+  { bodyScan = false }: { bodyScan?: boolean } = {},
 ): BodyPrivacySummary {
   const value = (capability: BodyCapability) =>
     capability.status === 'qualified' ? 'Not chosen' : capability.reason === 'not_offered' ? NOT_OFFERED : NOT_AVAILABLE;
   return {
     status: 'ready',
     photos: { label: 'Save progress photos', value: value(capabilities.retainedPhotos) },
-    derived: { label: 'Save measurements and results', value: value(capabilities.retainedMeasurements) },
+    derived: { label: 'Save lengths you enter', value: value(capabilities.retainedMeasurements) },
     improvement: { label: 'Help improve Form', value: value(capabilities.improvementContribution) },
+    bodyScan,
   };
 }
