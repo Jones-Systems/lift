@@ -241,6 +241,31 @@ test('hostile prototypes, symbols, hidden fields, sparse arrays and cyclic data 
 test('malformed write receipts stay effect-unknown and expose no retry or replacement command', () => {
   rejectsMutations(() => ({ set: session().sets[0], sessionRevision: 11 }), decodeSetReceipt, [v => { v.sessionRevision = -1; },
     v => { delete v.set; }, v => { v.set.performance.reps = null; }, v => { v.retry = true; }]);
-  assert.deepEqual(Object.keys(codec).sort(), ['decodeHistory', 'decodePerformedSet', 'decodePlan', 'decodeSetReceipt', 'decodeSourcePerformance', 'decodeStats', 'decodeWorkoutSession'].sort());
+  assert.deepEqual(Object.keys(codec).sort(), ['decodeExerciseSeries', 'decodeHistory', 'decodeMovementGroupWeek', 'decodePerformedSet', 'decodePlan', 'decodeSetReceipt', 'decodeSourcePerformance',
+    'decodeStats', 'decodeStatsRecords', 'decodeStatsSeries', 'decodeWorkoutSession'].sort());
   for (const decode of Object.values(codec)) for (const value of [null, [], undefined, 1, 'response']) assert.throws(() => decode(value), unknown);
+});
+
+test('training statistics decode exactly, with missing figures only where coverage explains them', () => {
+  const units = { load: 'kg', volume: 'kg-repetitions' }, basis = { formula: 'epley', maxReps: 12, label: 'estimated' };
+  const series = () => ({ bucket: 'week', zone: 'America/New_York', items: [
+    { start: '2026-10-26', completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0 },
+    { start: '2026-11-02', completedSessions: 1, confirmedSets: 2, repetitions: 22, volumeKg: null, coverage: { repetitionSets: 2, loadSets: 1, practiceSets: 0 } }],
+  streak: { weeks: 1, activeThisWeek: true }, allTime: { completedSessions: 1, confirmedSets: 1, repetitions: 10, volumeKg: 200.5 }, units, includesActiveConfirmedSets: true });
+  assert.deepEqual(codec.decodeStatsSeries(series()), series());
+  rejectsMutations(series, codec.decodeStatsSeries, [v => { v.items.reverse(); }, v => { delete v.items[1].coverage; }, v => { v.items[0].volumeKg = null; },
+    v => { v.items[0].start = '2026-02-30'; }, v => { v.units.load = 'lb'; }, v => { v.streak.weeks = -1; }, v => { v.items = []; }]);
+  const record = { exerciseId: 'squat', date: '2026-11-03', sessionId: 's1', setId: 'set1', kind: 'weight', weightKg: 102.058, reps: 5, e1rmKg: 119.07, previousKg: null };
+  const records = () => ({ zone: 'UTC', items: [{ ...record }, { ...record, kind: 'e1rm' }], nextBefore: 'cursor_1', e1rm: { ...basis } });
+  assert.deepEqual(codec.decodeStatsRecords(records()), records());
+  rejectsMutations(records, codec.decodeStatsRecords, [v => { v.items[1].kind = 'weight'; }, v => { v.items[0].reps = 0; }, v => { v.e1rm.label = 'measured'; },
+    v => { v.nextBefore = 'not a cursor'; }]);
+  const lift = () => ({ exerciseId: 'squat', zone: 'UTC', items: [{ date: '2026-11-03', sessionId: 's1', status: 'completed', confirmedSets: 1,
+    topWeightKg: 0, topReps: 20, e1rmKg: null, volumeKg: 0, isRecord: false }], e1rm: { ...basis } });
+  assert.deepEqual(codec.decodeExerciseSeries(lift()), lift());
+  rejectsMutations(lift, codec.decodeExerciseSeries, [v => { v.items.push({ ...v.items[0] }); }, v => { v.items[0].confirmedSets = 0; }]);
+  const week = () => ({ week: '2026-11-02', zone: 'UTC', basis: 'movement_pattern_default', typicalRange: { min: 10, max: 20 },
+    items: [{ group: 'quads', confirmedSets: 4, status: 'below', intensity: 0.2 }], unmapped: [{ exerciseId: 'carry', confirmedSets: 1 }] });
+  assert.deepEqual(codec.decodeMovementGroupWeek(week()), week());
+  rejectsMutations(week, codec.decodeMovementGroupWeek, [v => { v.items[0].group = 'neck'; }, v => { v.typicalRange.min = 30; }, v => { v.items[0].intensity = 2; }]);
 });

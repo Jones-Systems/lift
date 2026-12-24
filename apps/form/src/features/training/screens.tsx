@@ -13,6 +13,7 @@ import {
   AccountRow, Art, ChoiceRow, Choices, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Spinner, StatusLine,
   Subtitle, Title, Txt, Wordmark,
 } from '../shared/ui';
+import { PC } from '../progress/copy';
 import { TC, trainingErrorCopy } from './copy';
 import {
   completedPerWeek, historyCovers, loadLabel, orderedOccurrences, plural, repsRange, sessionDate, sessionMinutes, sessionTotals,
@@ -159,11 +160,11 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
 
 /* ---------------- Stats (Progress tab root) ---------------- */
 
-export function StatsScreen({ appMode, stats, history, active, exercises, loadUnit, onRefresh, onOpenHistory, onOpenSession,
+export function StatsScreen({ appMode, stats, history, active, exercises, loadUnit, onRefresh, onOpenTrends, onOpenHistory, onOpenSession,
   onStartWorkout, movement = null }: {
   appMode: AppMode; stats: Remote<Stats>; history: Remote<History>; active: WorkoutSession | null;
   exercises: Record<string, Exercise>; loadUnit: LoadUnit;
-  onRefresh: () => void; onOpenHistory: () => void; onOpenSession: (id: string) => void; onStartWorkout: () => void;
+  onRefresh: () => void; onOpenTrends?: () => void; onOpenHistory: () => void; onOpenSession: (id: string) => void; onStartWorkout: () => void;
   /** Form Check seams; absent means no Movement capabilities section. */
   movement?: MovementPorts | null;
 }) {
@@ -217,6 +218,9 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
           ) : null}
         </>
       )}
+      {onOpenTrends ? (
+        <Section tight><AccountRow label={PC.entry} detail={PC.entryDetail} testID="a-progress-trends" onPress={onOpenTrends} last /></Section>
+      ) : null}
       {movement ? <Section><MovementCapabilitiesSection ports={movement} /></Section> : null}
       <Section>
         <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>

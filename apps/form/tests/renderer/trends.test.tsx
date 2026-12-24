@@ -1,0 +1,182 @@
+import 'react-native-gesture-handler/jestSetup';
+import React from 'react';
+import { afterEach, expect, jest, test } from '@jest/globals';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import type { Account, AppMode, Plan } from '../../src/api/domain';
+import { FormResources } from '../../src/api/resources';
+import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
+import { FormTransport } from '../../src/api/transport';
+import { trendExercises, trendGroups, trendLift, trendRecords, trendSeries } from '../../src/features/progress/fixtures';
+import { bars, dayLabel, liftMetrics, liftPoints, periodLabel, recordRows } from '../../src/features/progress/model';
+import { FoundationProvider } from '../../src/features/shared/foundation';
+import { TrainingSlot } from '../../src/features/training/TrainingSlot';
+
+jest.mock('expo-crypto', () => ({
+  ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
+  randomUUID: () => require('node:crypto').randomUUID(),
+}));
+
+type Kind = 'full' | 'one' | 'none';
+const at = '2026-01-02T12:00:00.000Z';
+const plan: Plan = { id: 'plan', revision: 1, name: 'Morning session', minutes: 30, archived: false, createdAt: at, updatedAt: at,
+  items: [{ id: 'item', exerciseId: 'goblet-squat', setTarget: 2, repMin: 6, repMax: 8, targetKg: 10 }] };
+const account = (appMode: AppMode, loadUnit: 'kg' | 'lb'): Account => ({
+  accountId: 'synthetic', appAccountToken: 'synthetic-token',
+  onboarding: { revision: 1, status: 'completed', completedAt: at, step: 'review', answers: {}, preferences: {} },
+  profile: { revision: 1, name: 'Sam', age: null, heightCm: null, weightKg: null, trainingBackground: null, goals: [], injuryHistory: '' },
+  preferences: { revision: 1, appMode, mascot: 'none', animationStyle: 'short', loadUnit, heightUnit: 'cm', coachVoice: 'calm', communication: 'concise',
+    trainingDaysPerWeek: 3, sessionMinutes: 30, equipment: [], remindersEnabled: false },
+});
+function json(value: unknown) {
+  const text = JSON.stringify(value), response = new Response(text);
+  response.json = async () => JSON.parse(text);
+  return response;
+}
+
+async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg' }: { kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb' } = {}) {
+  const state = { offline: false, fail: null as string | null, kind };
+  const calls: URL[] = [];
+  const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, async url => {
+    const target = new URL(String(url)), path = target.pathname;
+    if (path.startsWith('/v1/stats/')) calls.push(target);
+    if (state.offline || (state.fail && path.endsWith(state.fail))) throw new Error('Synthetic network loss');
+    if (path === '/v1/history') return json({ items: [], nextBefore: null });
+    if (path === '/v1/stats') {
+      const totals = trendSeries('week', state.kind).allTime;
+      return json({ ...totals, byExercise: totals.confirmedSets ? [{ exerciseId: 'goblet-squat', confirmedSets: totals.confirmedSets, repetitions: totals.repetitions,
+        volumeKg: totals.volumeKg, maxWeightKg: 30 }] : [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
+    }
+    if (path === '/v1/stats/series') return json(trendSeries(target.searchParams.get('bucket') as 'week', state.kind));
+    if (path === '/v1/stats/records') return json(trendRecords(state.kind));
+    if (path === '/v1/stats/groups') return json(trendGroups(state.kind));
+    if (path.startsWith('/v1/stats/exercises/')) return json(trendLift('goblet-squat', state.kind));
+    throw new Error(`Unexpected request ${path}`);
+  });
+  const auth = api.captureAuthContext(), resources = new FormResources(api);
+  resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => undefined);
+  const props: React.ComponentProps<typeof TrainingSlot> = {
+    account: account(appMode, loadUnit), resources, appMode, sessionGeneration: 'first', isCurrentSession: auth.isCurrent,
+    plans: [plan], storedPlans: [plan], activePlan: plan, exercises: Object.values(trendExercises), entitlements: null,
+    openAccount() {}, openPlans() {}, openPlan() {}, openCues() {}, openSettings() {}, savedFirstPlanDestination: () => null, async reload() {},
+  };
+  await render(<TrainingSlot {...props} />, { wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider> });
+  return { state, calls };
+}
+const tab = (name: string) => fireEvent.press(screen.getByRole('tab', { name }));
+async function open() {
+  await tab('Progress');
+  await fireEvent.press(await screen.findByTestId('a-progress-trends'));
+  await act(async () => {});
+}
+afterEach(async () => { await cleanup(); });
+
+test('Progress opens Trends; nothing is requested before that, and every request names the phone zone', async () => {
+  const { calls } = await mount();
+  await tab('Progress');
+  await screen.findByTestId('a-progress-trends');
+  expect(calls).toHaveLength(0);
+  await open();
+  expect(await screen.findByLabelText('This week: 2 workouts finished')).toBeTruthy();
+  expect(calls.map(url => url.pathname).sort()).toEqual(['/v1/stats/exercises/goblet-squat/series', '/v1/stats/groups', '/v1/stats/records', '/v1/stats/series']);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  expect(new Set(calls.map(url => url.searchParams.get('zone')))).toEqual(new Set([zone]));
+  expect(screen.getByLabelText('3 weeks in a row')).toBeTruthy();
+  expect(screen.getByLabelText(/^Goblet squat, 30 kg × 8 \(was 28 kg\), Estimated 1-rep max 38 kg \(was 35.5 kg\), Dec 22, 2026$/)).toBeTruthy();
+  expect(screen.getByLabelText('Glutes, 22 sets, 2 above typical')).toBeTruthy();
+  expect(screen.getByLabelText('Chest, 6 sets, 4 below typical')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('a-back'));
+  expect(screen.getByTestId('screen-stats')).toBeTruthy();
+});
+
+test('ranges show that period’s own totals; All uses the all-time block and draws no chart', async () => {
+  await mount();
+  await open();
+  await fireEvent.press(await screen.findByTestId('a-trends-range-month'));
+  expect(await screen.findByLabelText('This month: 10 workouts finished')).toBeTruthy();
+  expect(screen.getByLabelText(/^Workouts finished, last 6 months\. Jul: 0, Aug: 5, .*Dec: 10\.$/)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('a-trends-range-all'));
+  expect(await screen.findByLabelText('All time: 47 workouts finished')).toBeTruthy();
+  expect(screen.queryByTestId('a-trends-chart')).toBeNull();
+});
+
+test('first use shows an invitation, not zero charts, and one workout reads in the singular', async () => {
+  const { state } = await mount({ kind: 'none' });
+  await open();
+  expect(await screen.findByTestId('a-trends-empty')).toBeTruthy();
+  expect(screen.queryByTestId('a-trends-chart')).toBeNull();
+  expect(screen.queryByTestId('a-trends-range')).toBeNull();
+  await fireEvent.press(screen.getByTestId('a-back'));
+  state.kind = 'one';
+  await tab('Today');
+  await open();
+  expect(await screen.findByLabelText('This week: 1 workout finished')).toBeTruthy();
+  expect(screen.getByLabelText('1 week in a row')).toBeTruthy();
+  expect(screen.getByLabelText(/First logged$/)).toBeTruthy();
+  expect(screen.getByTestId('a-trends-lift-value').props.children).toBe('38 kg');
+});
+
+test('offline first load explains itself and recovers; a later loss keeps the loaded numbers', async () => {
+  const { state } = await mount();
+  await tab('Progress');
+  await screen.findByTestId('a-progress-trends');
+  state.offline = true;
+  await open();
+  expect(await screen.findByText('Can’t reach Form. Check your connection and try again.')).toBeTruthy();
+  expect(screen.queryByTestId('a-trends-totals')).toBeNull();
+  state.offline = false;
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByLabelText('This week: 2 workouts finished')).toBeTruthy();
+  state.offline = true;
+  await tab('Workout');
+  await tab('Progress');
+  expect(await screen.findByText('Couldn’t refresh. Showing your last loaded stats.')).toBeTruthy();
+  expect(screen.getByLabelText('This week: 2 workouts finished')).toBeTruthy();
+});
+
+test('one failed section keeps the rest and retries alone', async () => {
+  const { state, calls } = await mount();
+  state.fail = '/records';
+  await open();
+  expect(await screen.findByLabelText('This week: 2 workouts finished')).toBeTruthy();
+  expect(screen.getByLabelText('Glutes, 22 sets, 2 above typical')).toBeTruthy();
+  state.fail = null;
+  const before = calls.length;
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByTestId('a-record-set-3')).toBeTruthy();
+  expect(calls.slice(before).map(url => url.pathname)).toEqual(['/v1/stats/records']);
+});
+
+test('returning to Trends rereads, so an edited or removed set cannot leave old totals', async () => {
+  const { state } = await mount();
+  await open();
+  await screen.findByLabelText('This week: 2 workouts finished');
+  await tab('Today');
+  state.kind = 'one';
+  await tab('Progress');
+  expect(await screen.findByLabelText('This week: 1 workout finished')).toBeTruthy();
+});
+
+test('Basic leaves out the movement chart and metric choices', async () => {
+  await mount({ appMode: 'basic', loadUnit: 'lb' });
+  await open();
+  expect(await screen.findByLabelText(/^Goblet squat, 66 lb × 8 \(was 61.5 lb\)/)).toBeTruthy();
+  expect(screen.queryByTestId('a-trends-lift-chart')).toBeNull();
+  expect(screen.queryByTestId('a-trends-metric-sets')).toBeNull();
+  expect(within(screen.getByTestId('screen-trends')).getByTestId('a-trends-volume').props.children).toBe('6,658 lb total volume');
+});
+
+test('dates never shift with the phone zone, and bodyweight or unknown loads are never charted as zero', () => {
+  expect(dayLabel('2026-11-02')).toBe('Nov 2, 2026');
+  expect([periodLabel('2026-11-02', 'week'), periodLabel('2026-11-01', 'month'), periodLabel('2026-01-01', 'year')]).toEqual(['11/2', 'Nov', '2026']);
+  const calves = trendLift('calf-raise');
+  expect(liftMetrics(calves)).toEqual(['reps']);
+  expect(liftPoints(calves, 'reps', 'lb')[0]).toMatchObject({ value: 12, text: '12 reps', record: false });
+  expect(liftMetrics(trendLift('goblet-squat', 'none'))).toEqual([]);
+  const unknown = trendSeries('week');
+  unknown.items[5] = { ...unknown.items[5]!, volumeKg: null, coverage: { repetitionSets: 18, loadSets: 0, practiceSets: 0 } };
+  expect(bars(unknown, 'volume', 'kg')[5]).toMatchObject({ value: null, text: '—' });
+  expect(bars(trendSeries('year'), 'workouts', 'kg').map(bar => bar.label)).toEqual(['2025', '2026']);
+  // A gain too small to see in this unit is not shown as "was 38 kg" beside 38 kg.
+  const [tiny] = recordRows([{ exerciseId: 'x', date: '2026-11-02', sessionId: 's', setId: 'a', kind: 'e1rm', weightKg: 30, reps: 8, e1rmKg: 38.1, previousKg: 38 }], 'kg');
+  expect(tiny!.e1rm).toEqual({ label: '38 kg', previous: '' });
+});

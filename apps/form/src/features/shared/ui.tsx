@@ -243,17 +243,18 @@ export function ChipSet({ children }: { children: ReactNode }) {
 
 /* ---------------- unit toggle ---------------- */
 
-export function Segmented<T extends string>({ items, selected, onSelect, testID }: {
-  items: readonly { value: T; label: string }[]; selected: T; onSelect: (value: T) => void; testID?: string;
+/** `fill` shares the full row equally, so three or four short labels fit a narrow phone. */
+export function Segmented<T extends string>({ items, selected, onSelect, testID, fill }: {
+  items: readonly { value: T; label: string }[]; selected: T; onSelect: (value: T) => void; testID?: string; fill?: boolean;
 }) {
   return (
-    <View testID={testID} accessibilityRole="radiogroup" style={s.segmented}>
+    <View testID={testID} accessibilityRole="radiogroup" style={[s.segmented, fill && s.segmentedFill]}>
       {items.map((item) => {
         const on = item.value === selected;
         return (
           <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined}
             accessibilityRole="radio" accessibilityState={{ checked: on }}
-            onPress={() => { selectionHaptic(); onSelect(item.value); }} style={[s.segment, on && s.segmentSelected]}>
+            onPress={() => { selectionHaptic(); onSelect(item.value); }} style={[s.segment, fill && s.segmentFill, on && s.segmentSelected]}>
             <Txt role="bodyStrong">{item.label}</Txt>
           </Pressable>
         );
@@ -549,6 +550,8 @@ const s = StyleSheet.create({
     padding: L.segmented.padding, flexDirection: 'row', alignSelf: 'flex-start',
   },
   segment: { minWidth: L.segmented.segmentMinWidth, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', paddingHorizontal: t.space.s16 },
+  segmentedFill: { alignSelf: 'stretch' },
+  segmentFill: { flex: 1, minWidth: t.space.s0, paddingHorizontal: t.space.s0 },
   segmentSelected: { backgroundColor: t.color.surface, borderWidth: t.stroke.selection, borderColor: t.color.ink },
   fields: { flexDirection: 'row', gap: L.field.pairGap },
   fieldsLarge: { flexDirection: 'column' },

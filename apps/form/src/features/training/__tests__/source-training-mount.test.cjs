@@ -56,6 +56,7 @@ function loader(react, key, appState) {
       if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice' };
       if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar' };
       if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
+      if (specifier === '../progress/TrendsScreen') return { TrendsScreen: 'TrendsScreen' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
       if (specifier === './pendingSets') return { pendingSetStore: () => null };
       if (specifier === '../movement/ports') return { movementPortsFor: () => null };
