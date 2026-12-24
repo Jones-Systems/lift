@@ -26,7 +26,7 @@ RATCHET_TEST = "scripts/static-ratchet.test.py"
 RATCHET_BASELINE = "scripts/static-ratchet-baseline.json"
 SOURCE_HOOK = "scripts/integration/source-hook.mjs"
 SOURCE_RESOLVER = "scripts/integration/source-resolution.mjs"
-GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic")
+GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report")
 BASELINE_HEALTH = (
     "tests/wearables/app.test.mjs", "tests/wearables/ingestion.test.mjs",
     "tests/wearables/providers.test.mjs", "tests/wearables/suggestions.test.mjs",
@@ -50,6 +50,7 @@ APP_TESTS = {
     "form208": ("src/voice-coaching/standard/tests/wire-codec.test.cjs",),
 }
 API_TESTS = {
+    "cohort-report": ("tests/cohort-report.test.ts",),
     "grounding-synthetic": ("tests/grounding/ranked-matching.test.ts",),
     "plan-revision": ("tests/planning/plan-revision-port.test.ts", "tests/backend.test.ts"),
     "lifecycle-wire-v2": ("tests/lifecycle-wire-v2.test.ts",),
@@ -199,7 +200,7 @@ def selection(root, requested):
     if chosen - set(GROUP_IDS):
         raise ValueError("Unknown public check group")
     # Interop, native E2E smoke tests and board workers load fresh emitted API JavaScript.
-    if chosen & {"form196", "form208", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic"}:
+    if chosen & {"form196", "form208", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report"}:
         chosen.add("api-compile")
     groups = [group for group in GROUP_IDS if group in chosen]
     health = sorted(str(path.relative_to(root / API)) for directory in
@@ -228,6 +229,9 @@ def selection(root, requested):
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
                 [test, "app.json", "app.config.ts", "scripts/ship-config.cjs", "scripts/native-fingerprint.mjs",
                  "scripts/public-leak-guard.mjs", "modules/form-google-sign-in/app.plugin.js", "package-lock.json"])
+            test = "scripts/app-config.test.cjs"
+            add(group, APP, ["node", "--test", "--test-concurrency=1", test],
+                [test, "app.config.js", "plugins/without-form-health.js"])
             add(group, APP, ["npm", "run", "typecheck"])
             add(group, APP, ["npm", "run", "check:tokens"])
             tokens = "scripts/check-token-styles.test.cjs"

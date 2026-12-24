@@ -7,6 +7,7 @@
       "placement": "existing-hosted",
       "reason": "The public runner, native identity, CI placement and public boundary tests already run in hosted workflows.",
       "files": [
+        "apps/form/scripts/app-config.test.cjs",
         "apps/form/scripts/check-token-styles.test.cjs",
         "apps/form/scripts/ci-ios-simulator.test.py",
         "apps/form/scripts/ios_e2e.test.py",
@@ -29,6 +30,7 @@
         "scripts/static-ratchet.test.py",
         "services/api/tests/backend.test.ts",
         "services/api/tests/bug-intake/lifecycle-chain.test.ts",
+        "services/api/tests/cohort-report.test.ts",
         "services/api/tests/community/board/board.test.ts",
         "services/api/tests/community/board/correction.test.ts",
         "services/api/tests/community/board/persistence-races.test.ts",
