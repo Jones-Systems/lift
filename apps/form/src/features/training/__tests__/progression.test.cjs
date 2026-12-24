@@ -9,7 +9,7 @@ const loaded = { exports: {} };
 new Function('require', 'module', 'exports', transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
 }))(name => { throw new Error(`Unexpected import: ${name}`); }, loaded, loaded.exports);
-const { liftRecords, nextLine, nextTarget, nextWorkout, stepKg } = loaded.exports;
+const { liftRecords, lightestKg, nextLine, nextTarget, nextWorkout, stepKg } = loaded.exports;
 
 const DAY = 86400000, now = Date.parse('2026-06-30T12:00:00.000Z');
 const target = { setTarget: 3, repMin: 8, repMax: 12 };
@@ -40,6 +40,17 @@ test('time off brings a lighter start and never an increase', () => {
   const top = days => [ago(days + 3, 20, 12, 12, 12), ago(days, 20, 12, 12, 12)];
   assert.deepEqual([13, 14, 21, 42, 84].map(days => pick(next(top(days)))), [['offer_step_up', 20, 22], ['same', 20, undefined],
     ['lighter', 18, undefined], ['much_lighter', 16, undefined], ['find_weight', null, undefined]]);
+});
+
+test('a suggested barbell weight is never below the empty bar, unless the person has lifted a lighter one', () => {
+  const bar = records => nextTarget(target, 'weight', records, now, 2.5, lightestKg('Whole bar', 'kg'));
+  const top = (kg, days) => [ago(days + 3, kg, 10, 10, 10), ago(days, kg, 10, 10, 10)];
+  assert.deepEqual([22, 43].map(days => pick(bar(top(22.5, days)))), [['lighter', 20, undefined], ['much_lighter', 20, undefined]]);
+  assert.deepEqual([22, 43].map(days => pick(bar(top(20, days)))), [['same', 20, undefined], ['same', 20, undefined]]);
+  assert.deepEqual(pick(bar([ago(6, 20, 7, 7, 6), ago(3, 20, 7, 7, 6)])), ['same', 20, undefined]);
+  assert.deepEqual(pick(bar([ago(9, 15, 10, 10, 10), ...top(20, 43)])), ['much_lighter', 15, undefined]);
+  assert.deepEqual(['Whole bar', 'Each dumbbell', 'Machine setting', undefined].map(label => lightestKg(label, 'kg')), [20, 0, 0, 0]);
+  assert.equal(lightestKg('Whole bar', 'lb'), 45 * 0.45359237);
 });
 
 test('records that cannot be trusted are not built on', () => {
@@ -81,17 +92,49 @@ test('steps follow the equipment and the unit, and only confirmed sets of finish
     [{ date: '2026-06-01T01:00:00.000Z', sets: [{ reps: 8, weightKg: 20 }] }]);
 });
 
+// The server saves the starter workouts together: the second, third and fourth, then the first.
+const saved = (place, { week = 'a', of = 3, items = [`starter-w${place}of${of}-x`], updatedAt = '2026-06-01' } = {}) => ({ id: `${week}${place}`, updatedAt,
+  createdAt: `2026-0${week === 'a' ? 6 : 5}-01T00:00:00.0${place === 1 ? 9 : place}0Z`, items: items.map(id => ({ id })) });
+const done = (id, day, items) => ({ planId: id, completedAt: `2026-06-0${day}T00:00:00.000Z`, sets: [{ status: 'confirmed' }], ...(items ? { planSnapshot: { items: items.map(id => ({ id })) } } : {}) });
+
 test('workouts take turns by when each was last finished; a missed day, a removed one or a personal plan is respected', () => {
-  const plan = (place, updatedAt = '2026-06-01') => ({ id: `w${place}`, updatedAt, items: [{ id: `starter-w${place}of3-x` }] });
-  const done = (place, day) => ({ planId: `w${place}`, completedAt: `2026-06-0${day}T00:00:00.000Z`, sets: [{ status: 'confirmed' }] });
-  const all = [plan(1), plan(2), plan(3)];
-  assert.equal(nextWorkout(all, []).id, 'w1');
-  assert.equal(nextWorkout(all, [done(1, 1), { planId: 'w2', completedAt: null, sets: [] }]).id, 'w2');
+  const all = [saved(1), saved(2), saved(3)];
+  assert.equal(nextWorkout(all, []).id, 'a1');
+  assert.equal(nextWorkout(all, [done('a1', 1), { planId: 'a2', completedAt: null, sets: [] }]).id, 'a2');
   // Finishing a workout opened by mistake, with nothing logged, does not use up its turn.
-  assert.equal(nextWorkout(all, [{ ...done(1, 1), sets: [] }, { ...done(1, 1), sets: [{ status: 'voided' }] }]).id, 'w1');
-  assert.equal(nextWorkout(all, [done(1, 1), done(2, 3), done(3, 5)]).id, 'w1');
-  assert.equal(nextWorkout([plan(1), plan(3)], [done(1, 1)]).id, 'w3');
-  const own = { id: 'mine', updatedAt: '2026-06-09', items: [{ id: 'item-1' }] };
+  assert.equal(nextWorkout(all, [{ ...done('a1', 1), sets: [] }, { ...done('a1', 1), sets: [{ status: 'voided' }] }]).id, 'a1');
+  assert.equal(nextWorkout(all, [done('a1', 1), done('a2', 3), done('a3', 5)]).id, 'a1');
+  assert.equal(nextWorkout([saved(1), saved(3)], [done('a1', 1)]).id, 'a3');
+  const own = { id: 'mine', updatedAt: '2026-06-09', createdAt: '2026-06-09T00:00:00.000Z', items: [{ id: 'item-1' }] };
   assert.equal(nextWorkout([own, ...all], []).id, 'mine');
   assert.equal(nextWorkout([], []), null);
+});
+
+test('replacing every movement in a starter workout keeps its turn', () => {
+  for (const place of [1, 2, 3]) {
+    const edited = saved(place, { items: ['mine-1', 'mine-2'], updatedAt: '2026-06-09' });
+    const all = [edited, ...[1, 2, 3].filter(other => other !== place).map(other => saved(other))];
+    assert.equal(nextWorkout(all, []).id, 'a1');
+    assert.equal(nextWorkout(all, [done('a1', 1)]).id, 'a2');
+    assert.equal(nextWorkout(all, [done('a1', 1), done('a2', 2)]).id, 'a3');
+    assert.equal(nextWorkout(all, [done('a1', 1), done('a2', 2), done('a3', 3)]).id, 'a1');
+  }
+  // Even with all of them replaced, a finished workout still shows that they came as a week.
+  const replaced = [3, 1, 2].map(place => saved(place, { items: [`mine-${place}`] }));
+  assert.equal(nextWorkout(replaced, [done('a1', 1, ['starter-w1of3-x'])]).id, 'a2');
+});
+
+test('moving a movement between two starter workouts does not swap or drop a turn', () => {
+  const all = [saved(2, { items: ['starter-w1of3-y', 'starter-w2of3-x', 'starter-w2of3-z'], updatedAt: '2026-06-09' }), saved(1), saved(3)];
+  assert.equal(nextWorkout(all, [done('a1', 1)]).id, 'a2');
+  assert.equal(nextWorkout(all, [done('a1', 1), done('a2', 2)]).id, 'a3');
+  assert.equal(nextWorkout(all, []).id, 'a1');
+  assert.equal(nextWorkout(all, [done('a2', 2), done('a3', 3)]).id, 'a1');
+});
+
+test('archiving a starter workout does not bring back one from an older week', () => {
+  const old = [1, 2, 3].map(place => saved(place, { week: 'b', updatedAt: '2026-05-01' }));
+  const left = [saved(1), saved(3), ...old];
+  assert.equal(nextWorkout(left, [done('a1', 1)]).id, 'a3');
+  assert.equal(nextWorkout(left, [done('a1', 1), done('a3', 2)]).id, 'a1');
 });

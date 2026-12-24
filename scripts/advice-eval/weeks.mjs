@@ -15,7 +15,7 @@ if (mode === 'plans') {
   const plans = new Map(read(input).map(row => [row.id, row.plan]));
   writeFileSync(output, JSON.stringify(cases.map(answers => ({ id: answers.id, answers, workouts: [plans.get(answers.id)] }))));
 } else {
-  const { nextTarget, nextLine } = await load('apps/form/src/features/training/progression.ts');
+  const { nextTarget, nextLine, lightestKg } = await load('apps/form/src/features/training/progression.ts');
   const plans = new Map(read(input).map(row => [row.id, row.workouts]));
   writeFileSync(output, JSON.stringify(cases.map(answers => ({ id: answers.id, card: show(answers, plans.get(answers.id)) })), null, 1));
   function kind(id) { const label = exercises.get(id).loadLabel; return /^Bodyweight/.test(label) ? 'body' : /^Band/.test(label) ? 'band' : 'weight'; }
@@ -53,12 +53,12 @@ if (mode === 'plans') {
     for (const { week, day, workout } of sessions) for (const item of workout.items) {
       const id = item.exerciseId, group = family(id); if (!group || (rows.has(group) && rows.get(group).id !== id)) continue;
       const row = rows.get(group) ?? { id, weeks: [] }; rows.set(group, row);
-      const type = kind(id), size = step(id), at = Date.UTC(2026, 0, 5 + week * 7 + day), past = records.get(id) ?? [];
+      const type = kind(id), size = step(id), lightest = lightestKg(exercises.get(id).loadLabel, 'kg'), at = Date.UTC(2026, 0, 5 + week * 7 + day), past = records.get(id) ?? [];
       const strong = maximum(id) * (1 + gain * (week + day / 7) / 4) * (0.96 + 0.08 * draw(`${id}${week}${day}`));
       let weight = 0, aim = item.repMax;
       if (type === 'weight') {
-        const next = policy === 'app' ? nextTarget(item, type, past, at, size) : byCard(item, past, size);
-        weight = next.weightKg ?? Math.max(size, Math.floor(maximum(id) * first * (item.repMax <= 10 ? 1.06 : 1) / size) * size);
+        const next = policy === 'app' ? nextTarget(item, type, past, at, size, lightest) : byCard(item, past, size);
+        weight = next.weightKg ?? Math.max(size, lightest, Math.floor(maximum(id) * first * (item.repMax <= 10 ? 1.06 : 1) / size) * size);
         if (next.offerKg && 30 * (strong / next.offerKg - 1) - 2 >= item.repMin) weight = next.offerKg;
         if (next.action === 'more_reps_beyond_range') aim = next.aim;
       }

@@ -20,8 +20,8 @@ function workingWeight(sets: readonly LiftSet[], repMin: number): number {
   return made.length ? Math.max(...made) : Math.min(...sets.map(set => set.weightKg));
 }
 
-/** `records` are finished workouts containing this movement, oldest first, with confirmed sets only. */
-export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly LiftRecord[], now: number, stepKg: number): NextTarget {
+/** `records` are finished workouts containing this movement, oldest first, with confirmed sets only. `lightest` is the least the equipment can weigh. */
+export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly LiftRecord[], now: number, stepKg: number, lightest = 0): NextTarget {
   const { repMin, repMax, setTarget } = target;
   const usable = records.filter(({ date, sets }) => Number.isFinite(Date.parse(date)) && Date.parse(date) <= now && sets.length > 0
     && (kind !== 'weight' || sets.every(set => set.weightKg > 0)));
@@ -30,9 +30,11 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
   if (!last || last !== records.at(-1)) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'first' };
   const weight = workingWeight(last.sets, repMin), at = kind === 'weight' ? weight : null;
   const result = (action: NextAction, reason: NextReason, aim: number, weightKg: number | null = at): NextTarget => ({ action, reason, aim, weightKg });
+  // Someone who has lifted less than an ordinary empty bar has a lighter one.
+  const floor = Math.max(stepKg, Math.min(lightest, ...usable.flatMap(record => record.sets.map(set => set.weightKg))));
   const easier = (share: number, reason: NextReason): NextTarget => kind !== 'weight' ? result('easier_version', reason, repMin)
-    : weight <= stepKg ? result('same', reason, repMin)
-      : result(share > 0.15 ? 'much_lighter' : 'lighter', reason, repMin, Math.max(stepKg, Math.min(tidy(weight - stepKg), downTo(weight * (1 - share), stepKg))));
+    : weight <= floor ? result('same', reason, repMin)
+      : result(share > 0.15 ? 'much_lighter' : 'lighter', reason, repMin, Math.max(floor, Math.min(tidy(weight - stepKg), downTo(weight * (1 - share), stepKg))));
 
   const days = (now - Date.parse(last.date)) / DAY;
   if (days >= 84) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'long_break' };
@@ -69,13 +71,20 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
   return { ...result('offer_step_up', 'ready', repMin), offerKg: tidy(weight + stepKg) };
 }
 
-export type RotationPlan = Readonly<{ id: string; updatedAt: string; items: readonly Readonly<{ id: string }>[] }>;
-export type FinishedWorkout = Readonly<{ planId: string; completedAt: string | null; sets: readonly Readonly<{ status: string }>[] }>;
+type Items = readonly Readonly<{ id: string }>[];
+export type RotationPlan = Readonly<{ id: string; createdAt: string; updatedAt: string; items: Items }>;
+export type FinishedWorkout = Readonly<{ planId: string; completedAt: string | null; sets: readonly Readonly<{ status: string }>[];
+  planSnapshot?: Readonly<{ items: Items }> }>;
 
 /** The usual next step for a movement in kilograms, from its catalog load label. A guess: nobody is asked which weights they own. */
 export function stepKg(loadLabel: string | undefined, unit: 'kg' | 'lb'): number {
   const [kg, lb] = /machine/i.test(loadLabel ?? '') ? [5, 10] : /bar\b/i.test(loadLabel ?? '') ? [2.5, 5] : [2, 5];
   return unit === 'kg' ? kg : lb * 0.45359237;
+}
+
+/** An ordinary empty bar. Lighter ones exist, so a lighter weight in the person's own log takes over. */
+export function lightestKg(loadLabel: string | undefined, unit: 'kg' | 'lb'): number {
+  return !/\bbar\b/i.test(loadLabel ?? '') ? 0 : unit === 'kg' ? 20 : 45 * 0.45359237;
 }
 
 type LoggedWorkout = Readonly<{
@@ -95,31 +104,40 @@ export function liftRecords(history: readonly LoggedWorkout[], exerciseId: strin
   }).sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** A starter workout's place in its set, kept in its item ids so it survives edits. */
-export function starterPlace(plan: RotationPlan): { place: number; of: number } | null {
-  for (const { id } of plan.items) {
-    const match = /^starter-w([1-4])of([2-4])-/.exec(id);
-    if (match) return { place: Number(match[1]), of: Number(match[2]) };
+/** A starter workout's place in its week, from most of its item ids, so moving one movement in from another workout changes nothing. */
+function starterPlace(items: Items): { place: number; of: number } | null {
+  const votes = new Map<string, number>();
+  for (const { id } of items) {
+    const found = /^starter-w([1-4]of[2-4])-/.exec(id)?.[1];
+    if (found) votes.set(found, (votes.get(found) ?? 0) + 1);
   }
-  return null;
+  const best = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+  return best ? { place: Number(best[0]), of: Number(best.at(-1)) } : null;
 }
 
+// The server saves a starter week in one step, so its workouts are created moments apart. Nothing else is.
+const savedTogetherMs = 5000;
+
 /**
- * The workout to offer: the starter workout finished longest ago, where finished means at least one confirmed set. A missed day never skips one, and a removed one is
- * simply left out. When the most recently saved plan is not a starter workout, that plan is offered as before.
+ * The workout to offer: the one of the starter week finished longest ago, where finished means at least one confirmed set. A missed day never skips one,
+ * and a removed one is simply left out. When the most recently saved plan is not from a starter week, that plan is offered as before.
  */
 export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P | null {
   const first = plans[0];
-  const own = first && starterPlace(first);
-  if (!first || !own) return first ?? null;
-  const newest = new Map<number, P>();
-  for (const plan of [...plans].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
-    const place = starterPlace(plan);
-    if (place && place.of === own.of && !newest.has(place.place)) newest.set(place.place, plan);
-  }
+  if (!first) return null;
+  const week = plans.filter(plan => plan === first || Math.abs(Date.parse(plan.createdAt) - Date.parse(first.createdAt)) <= savedTogetherMs)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // Replacing every movement removes the place from the plan, but not from a workout already finished with it.
+  const known = week.map(plan => starterPlace(plan.items)
+    ?? history.flatMap(row => row.planId === plan.id && row.planSnapshot ? starterPlace(row.planSnapshot.items) ?? [] : [])[0] ?? null);
+  const of = known.find(Boolean)?.of;
+  if (!of) return first;
+  // The first workout is saved last. Workouts that lost their place take the free ones in that order.
+  const free = [...Array.from({ length: of - 1 }, (_, i) => i + 2), 1].filter(place => !known.some(row => row?.place === place));
   const finished = (plan: P) => history.reduce((latest, row) =>
     row.planId === plan.id && row.completedAt && row.sets.some(set => set.status === 'confirmed') ? Math.max(latest, Date.parse(row.completedAt)) : latest, 0);
-  return [...newest].sort(([a, x], [b, y]) => finished(x) - finished(y) || a - b)[0]![1];
+  return week.map((plan, i) => ({ plan, at: finished(plan), place: known[i]?.place ?? free.shift() ?? of }))
+    .sort((a, b) => a.at - b.at || a.place - b.place)[0]!.plan;
 }
 
 /** One plain line for the workout screen. `load` formats kilograms in the person's unit. */

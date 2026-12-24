@@ -21,7 +21,7 @@ import {
   repsRange, sessionTotals, setsOf, toServerError, type Remote,
 } from './model';
 import { loadKind, startGuide, targetLoad } from '../shared/copy';
-import { liftRecords, nextLine, nextTarget, stepKg } from './progression';
+import { liftRecords, lightestKg, nextLine, nextTarget, stepKg } from './progression';
 import { rowStatus, SetLogRow, TargetTable, type TargetRow } from './parts';
 import type { SetCommand, useWorkout } from './useWorkout';
 
@@ -86,7 +86,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const kind = loadKind(exercise?.loadLabel);
   const records = history && exercise && active && target.targetKg === 0
     ? liftRecords(history.items.filter((x) => x.id !== session.id), occurrence.exerciseId) : [];
-  const suggested = records.length ? nextTarget(target, kind, records, Date.now(), stepKg(exercise?.loadLabel, loadUnit)) : null;
+  const suggested = records.length ? nextTarget(target, kind, records, Date.now(), stepKg(exercise?.loadLabel, loadUnit), lightestKg(exercise?.loadLabel, loadUnit)) : null;
   const suggestion = suggested && nextLine(suggested, kind, target, records.at(-1)!, (kg) => loadLabel(kg, loadUnit));
   const baseReps = last?.reps ?? suggested?.aim ?? target.repMax;
   const baseKg = last?.weightKg ?? suggested?.weightKg ?? target.targetKg;
