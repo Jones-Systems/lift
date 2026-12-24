@@ -1,3 +1,4 @@
+import { assertTimeZone } from '../activity/calendar.js';
 import { DomainError } from '../errors.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import { usageMetrics } from './types.js';
@@ -15,7 +16,9 @@ export const usageOperationKinds = ['standard_voice_turn', 'coach_message', 'wor
 export type UsageOperationKind = typeof usageOperationKinds[number];
 export type UsagePeriodRule =
   | Readonly<{ kind: 'calendar_month_utc' }>
-  | Readonly<{ kind: 'calendar_month_zone'; timeZone: string }>;
+  | Readonly<{ kind: 'calendar_month_zone'; timeZone: string }>
+  /** Each account's own saved time zone; `fallbackTimeZone` covers people who have not saved one. */
+  | Readonly<{ kind: 'calendar_month_account'; fallbackTimeZone: string }>;
 export type UsagePolicyConfig = Readonly<{
   policyId: string;
   period: UsagePeriodRule;
@@ -61,7 +64,9 @@ const isLimit = (value: unknown): value is number => typeof value === 'number' &
 
 type ParsedPeriodRule =
   | Readonly<{ kind: 'calendar_month_utc' }>
-  | Readonly<{ kind: 'calendar_month_zone'; timeZone: string; formatter: Intl.DateTimeFormat }>;
+  | Readonly<{ kind: 'calendar_month_zone' | 'calendar_month_account'; timeZone: string; formatter: Intl.DateTimeFormat }>;
+const zoneFormatter = (timeZone: string) =>
+  new Intl.DateTimeFormat('en-US-u-ca-gregory-nu-latn', { timeZone, year: 'numeric', month: 'numeric' });
 
 function parsePeriodRule(rule: unknown): ParsedPeriodRule {
   if (!isPlainRecord(rule)) return refuse('usage_policy_period_invalid');
@@ -69,15 +74,13 @@ function parsePeriodRule(rule: unknown): ParsedPeriodRule {
     if (!hasExactKeys(rule, ['kind'])) return refuse('usage_policy_period_invalid');
     return Object.freeze({ kind: 'calendar_month_utc' });
   }
-  if (rule.kind === 'calendar_month_zone') {
-    const timeZone = rule.timeZone;
-    if (!hasExactKeys(rule, ['kind', 'timeZone']) || typeof timeZone !== 'string'
+  if (rule.kind === 'calendar_month_zone' || rule.kind === 'calendar_month_account') {
+    const zoneKey = rule.kind === 'calendar_month_zone' ? 'timeZone' : 'fallbackTimeZone', timeZone = rule[zoneKey];
+    if (!hasExactKeys(rule, ['kind', zoneKey]) || typeof timeZone !== 'string'
       || timeZone.length > MAX_ZONE_LENGTH || !zonePattern.test(timeZone)) return refuse('usage_policy_period_invalid');
     let formatter: Intl.DateTimeFormat;
-    try {
-      formatter = new Intl.DateTimeFormat('en-US-u-ca-gregory-nu-latn', { timeZone, year: 'numeric', month: 'numeric' });
-    } catch { return refuse('usage_policy_period_invalid'); }
-    return Object.freeze({ kind: 'calendar_month_zone', timeZone, formatter });
+    try { formatter = zoneFormatter(timeZone); } catch { return refuse('usage_policy_period_invalid'); }
+    return Object.freeze({ kind: rule.kind, timeZone, formatter });
   }
   return refuse('usage_policy_period_invalid');
 }
@@ -85,6 +88,7 @@ function parsePeriodRule(rule: unknown): ParsedPeriodRule {
 /** Policy id that fences a stored account to one period rule; the zone is the exact configured string. */
 export function usagePeriodPolicyId(rule: UsagePeriodRule): string {
   const parsed = parsePeriodRule(rule);
+  if (parsed.kind === 'calendar_month_account') return 'calendar-month-v1:account';
   return parsed.kind === 'calendar_month_utc' ? 'calendar-month-v1:UTC' : `calendar-month-v1:${parsed.timeZone}`;
 }
 
@@ -97,21 +101,8 @@ function assertInstant(atMs: unknown): asserts atMs is number {
   if (typeof atMs !== 'number' || !Number.isSafeInteger(atMs) || atMs < 0 || atMs > MAX_PERIOD_INSTANT_MS) refuse('usage_period_invalid');
 }
 
-/**
- * Half-open calendar-month periods `[B(k), B(k+1))` for the configured rule. `B(k)` is the earliest instant at which the
- * rule's local month reaches `k`, so adjacent periods are contiguous even across skipped or repeated local midnights.
- * Only `getUTC*` and an explicit-zone `Intl` formatter are used; the host's local time zone never participates.
- */
-export function calendarMonthPeriodResolver(rule: UsagePeriodRule): (atMs: number) => UsagePeriod {
-  const parsed = parsePeriodRule(rule);
-  if (parsed.kind === 'calendar_month_utc') {
-    return (atMs: number): UsagePeriod => {
-      assertInstant(atMs);
-      const date = new Date(atMs), year = date.getUTCFullYear(), month = date.getUTCMonth();
-      return Object.freeze({ id: periodId('UTC', year * 12 + month), startMs: Date.UTC(year, month, 1), endMs: Date.UTC(year, month + 1, 1) });
-    };
-  }
-  const { formatter, timeZone } = parsed;
+type ZoneMonths = Readonly<{ monthIndex(atMs: number): number; boundary(monthKey: number): number }>;
+function zoneMonths(formatter: Intl.DateTimeFormat): ZoneMonths {
   const monthIndex = (atMs: number): number => {
     let year: number | undefined, month: number | undefined;
     for (const part of formatter.formatToParts(new Date(atMs))) {
@@ -141,6 +132,25 @@ export function calendarMonthPeriodResolver(rule: UsagePeriodRule): (atMs: numbe
     cache.set(monthKey, found);
     return found;
   };
+  return { monthIndex, boundary };
+}
+
+/**
+ * Half-open calendar-month periods `[B(k), B(k+1))` for the configured rule. `B(k)` is the earliest instant at which the
+ * rule's local month reaches `k`, so adjacent periods are contiguous even across skipped or repeated local midnights.
+ * Only `getUTC*` and an explicit-zone `Intl` formatter are used; the host's local time zone never participates.
+ */
+export function calendarMonthPeriodResolver(rule: UsagePeriodRule): (atMs: number) => UsagePeriod {
+  const parsed = parsePeriodRule(rule);
+  if (parsed.kind === 'calendar_month_utc') {
+    return (atMs: number): UsagePeriod => {
+      assertInstant(atMs);
+      const date = new Date(atMs), year = date.getUTCFullYear(), month = date.getUTCMonth();
+      return Object.freeze({ id: periodId('UTC', year * 12 + month), startMs: Date.UTC(year, month, 1), endMs: Date.UTC(year, month + 1, 1) });
+    };
+  }
+  const { formatter, timeZone } = parsed;
+  const { monthIndex, boundary } = zoneMonths(formatter);
   return (atMs: number): UsagePeriod => {
     assertInstant(atMs);
     let key = monthIndex(atMs), start = boundary(key), end = boundary(key + 1);
@@ -154,6 +164,46 @@ export function calendarMonthPeriodResolver(rule: UsagePeriodRule): (atMs: numbe
     }
     if (start < 0 || start > atMs || atMs >= end) return refuse('usage_period_invalid');
     return Object.freeze({ id: periodId(timeZone, key), startMs: start, endMs: end });
+  };
+}
+
+const periodMonthPattern = /:(\d{4,})-(\d{2})$/;
+const ZONE_CACHE_LIMIT = 64;
+
+/**
+ * Calendar months in each account's own zone. Periods never overlap or leave a gap a person could use twice: after a
+ * zone change the next period starts where the previous one ended. If the new zone is still in the month that was just
+ * used up, those last hours join the following month instead of granting a separate allowance.
+ */
+function accountMonthPeriodResolver(fallbackTimeZone: string): NonNullable<UsagePolicy['accountPeriodResolver']> {
+  const zones = new Map<string, ZoneMonths>();
+  const monthsIn = (timeZone: string): ZoneMonths => {
+    const cached = zones.get(timeZone);
+    if (cached) return cached;
+    const months = zoneMonths(zoneFormatter(timeZone));
+    if (zones.size >= ZONE_CACHE_LIMIT) zones.clear();
+    zones.set(timeZone, months);
+    return months;
+  };
+  return (atMs, savedTimeZone, previous) => {
+    assertInstant(atMs);
+    let timeZone = fallbackTimeZone;
+    if (savedTimeZone !== undefined) {
+      try { timeZone = assertTimeZone(savedTimeZone); } catch { /* An unusable saved zone resets on the fallback. */ }
+    }
+    const { monthIndex, boundary } = monthsIn(timeZone);
+    let key = monthIndex(atMs);
+    // A repeated local midnight can briefly read as the old month after the new one has started.
+    if (atMs >= boundary(key + 1)) key += 1;
+    let startMs = boundary(key);
+    if (previous) {
+      const match = periodMonthPattern.exec(previous.id);
+      if (!match) return refuse('usage_period_invalid');
+      const previousKey = Number(match[1]) * 12 + Number(match[2]) - 1;
+      if (previousKey >= key) { key = previousKey + 1; startMs = previous.endMs; }
+      else startMs = Math.max(startMs, previous.endMs);
+    }
+    return Object.freeze({ id: periodId(timeZone, key), startMs, endMs: boundary(key + 1) });
   };
 }
 
@@ -194,8 +244,11 @@ export function createUsagePolicy(config: UsagePolicyConfig): UsagePolicy {
   }
   if (names.some(name => !Object.hasOwn(derived, name))) return refuse('usage_policy_config_invalid');
   // The ledger applies policyCopy again; this builder is strictly narrower, so anything returned here is accepted there.
+  const rule = period as UsagePeriodRule;
   return policyCopy({
-    id: policyId, periodPolicyId, periodResolver, periodAllocation: 'reservation_period', liveRounding: 'exact_milliseconds',
+    id: policyId, periodPolicyId, periodResolver,
+    ...(rule.kind === 'calendar_month_account' ? { accountPeriodResolver: accountMonthPeriodResolver(rule.fallbackTimeZone) } : {}),
+    periodAllocation: 'reservation_period', liveRounding: 'exact_milliseconds',
     liveMessageCounting,
     limits: { live_voice_ms: liveVoiceMs, coach_messages: coachMessages, workout_generations: workoutGenerations },
     operations: derived,

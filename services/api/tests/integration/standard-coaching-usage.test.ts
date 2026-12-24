@@ -9,9 +9,8 @@ import type { createGroundedAnswerHost } from '../../src/integration/grounded-an
 import { createStandardCoachingRoutes } from '../../src/integration/standard-coaching/routes.js';
 import type { StandardCoachingConfiguration, StandardCoachingTurnRequest } from '../../src/integration/standard-coaching/composition.js';
 import {
-  createStandardTurnUsageBinding, standardNoStageSucceededEvidenceId, standardVoiceTurnOperation,
+  createStandardTurnUsageBinding, standardUndeliveredEvidenceId, standardVoiceTurnOperation,
 } from '../../src/integration/standard-coaching/usage-binding.js';
-import type { StandardPartialTurnCounting } from '../../src/integration/standard-coaching/usage-binding.js';
 import { createUsageLedger, createUsageLimitsConfiguration, usageMigrationSql, usageOwnedTables } from '../../src/usage-limits/index.js';
 import type { UsageIntent, UsageLedger, UsageReservationResult } from '../../src/usage-limits/index.js';
 import type { StandardOutcome, StandardProvider, StandardSpeech } from '../../src/voice-coaching/standard/index.js';
@@ -53,7 +52,7 @@ function refusal(action: () => unknown, code: string, status: number, label: str
 }
 
 type Row = { operation: string; state: string; idempotency_key: string; account_epoch: number; evidence_id: string | null };
-function fixture(t: TestContext, options: { cap?: number; counting?: StandardPartialTurnCounting; configured?: boolean } = {}) {
+function fixture(t: TestContext, options: { cap?: number; configured?: boolean } = {}) {
   const db = new Database(':memory:');
   t.after(() => { if (db.open) db.close(); });
   db.pragma('foreign_keys = ON');
@@ -107,7 +106,6 @@ function fixture(t: TestContext, options: { cap?: number; counting?: StandardPar
   const host = { configured: true, answer(received: AccountContext, _request: unknown, assertCurrent: (actor: AccountContext) => void) {
     assertCurrent(received); return { status: 'informative' };
   } } as unknown as ReturnType<typeof createGroundedAnswerHost>;
-  const counting = options.counting ?? 'settle_one';
   const configurationForRoutes: StandardCoachingConfiguration = { limits, deadlineMs: 5000, forTurn(scope, turn) {
     scopes.push(scope); turnRequests.push(turn);
     const authority = { authorized: true }; turns.push(authority);
@@ -118,7 +116,7 @@ function fixture(t: TestContext, options: { cap?: number; counting?: StandardPar
         maxTextCharacters: 32_000, maxProviderTextBytes: 200_000,
         assertAuthorized(received) { received.assertCurrent(); }, assertDisclosureAllowed(received) { received.assertCurrent(); } },
       provider,
-      ...createStandardTurnUsageBinding({ ledger: wrapped, turn, subjectId: 'synthetic-subject', partialTurnCounting: counting }),
+      ...createStandardTurnUsageBinding({ ledger: wrapped, turn, subjectId: 'synthetic-subject' }),
     };
   } };
   const app = new Hono();
@@ -224,15 +222,15 @@ test('a reached cap is a distinct usage_limit_reached outcome, pins the 429 at t
   assert.deepEqual(f.rows().map(row => [row.idempotency_key, row.state]), [['key-cap-0001', 'settled'], ['key-cap-0002', 'settled']]);
 });
 
-test('a definitely rejected first stage releases the reservation with the no-stage evidence', async t => {
+test('a definitely rejected first stage releases the reservation as undelivered', async t => {
   const f = fixture(t, { cap: 5 });
   f.script.transcribe = failed('rejected');
   const result = await decode(await f.send('key-reject-001'));
   assert.equal(result.outcome.kind, 'rejected'); assert.equal(result.accounting, 'not_consumed');
   assert.deepEqual(f.calls, ['transcribe']);
   assert.deepEqual(f.rows(), [{ operation: 'standard_voice_turn', state: 'released', idempotency_key: 'key-reject-001', account_epoch: 1,
-    evidence_id: 'standard-turn-no-stage-succeeded-v1' }]);
-  assert.equal(standardNoStageSucceededEvidenceId, 'standard-turn-no-stage-succeeded-v1');
+    evidence_id: 'standard-turn-undelivered-v1' }]);
+  assert.equal(standardUndeliveredEvidenceId, 'standard-turn-undelivered-v1');
   assert.deepEqual(f.metrics().coach_messages, { limit: 5, settled: 0, reserved: 0, unknown: 0, remaining: 5 });
   delete f.script.transcribe;
   assert.equal((await decode(await f.send('key-reject-002'))).accounting, 'settled');
@@ -240,69 +238,81 @@ test('a definitely rejected first stage releases the reservation with the no-sta
   assertNoTimeCharged(f);
 });
 
-test('an unknown or thrown completion keeps the unit held until trusted reconciliation', async t => {
-  for (const mode of ['unknown', 'thrown'] as const) {
-    const f = fixture(t, { cap: 5 });
-    f.script.complete = mode === 'unknown' ? failed('unknown') : () => { throw new Error('synthetic provider failure'); };
-    const result = await decode(await f.send(`key-unknown-${mode}`));
-    assert.equal(result.outcome.kind, 'unknown', mode); assert.equal(result.accounting, 'unknown', mode);
-    assert.deepEqual(f.calls, ['transcribe', 'complete'], mode);
-    assert.deepEqual(f.metrics().coach_messages, { limit: 5, settled: 0, reserved: 0, unknown: 1, remaining: 4 }, mode);
-    const row = f.rows()[0] ?? assert.fail('a reservation row exists');
-    assert.equal(row.state, 'unknown', mode);
-    const reservationId = (f.db.prepare('SELECT id FROM usage_reservations').get() as { id: string }).id;
-    const handle = f.ledger.trusted.recover(actor, reservationId);
-    refusal(() => f.ledger.trusted.release(handle), 'usage_release_requires_reconciliation', 409, mode);
-    const settled = f.ledger.trusted.reconcile(handle, { outcome: 'settled', evidenceId: 'synthetic-reconciliation-evidence',
-      settlement: { charges: [{ metric: 'coach_messages', amount: 1 }] } });
-    assert.deepEqual(settled.metrics?.coach_messages, { limit: 5, settled: 1, reserved: 0, unknown: 0, remaining: 4 }, mode);
+const uncharged = { limit: 5, settled: 0, reserved: 0, unknown: 0, remaining: 5 };
+
+test('a turn that fails at any stage, in any way, is not charged and the unit can be used again', async t => {
+  for (const stage of stageList) for (const mode of ['rejected', 'unknown', 'thrown'] as const) {
+    const label = `${stage} ${mode}`, f = fixture(t, { cap: 5 });
+    f.script[stage] = mode === 'thrown' ? () => { throw new Error('synthetic provider failure'); } : failed(mode);
+    const result = await decode(await f.send('key-failed-0001'));
+    assert.equal(result.outcome.kind, mode === 'rejected' ? 'rejected' : 'unknown', label);
+    assert.equal(result.accounting, 'not_consumed', label);
+    assert.deepEqual(f.rows().map(row => [row.state, row.evidence_id]), [['released', 'standard-turn-undelivered-v1']], label);
+    assert.deepEqual(f.metrics().coach_messages, uncharged, label);
+    delete f.script[stage];
+    assert.equal((await decode(await f.send('key-failed-0002'))).accounting, 'settled', label);
+    assert.equal(f.metrics().coach_messages.settled, 1, label);
     assertNoTimeCharged(f);
   }
 });
 
-test('a partly failed turn follows the explicit counting mode and never silently releases', async t => {
-  const expected = {
-    settle_one: { accounting: 'settled', state: 'settled', counters: { settled: 1, reserved: 0, unknown: 0 } },
-    settle_zero: { accounting: 'settled', state: 'settled', counters: { settled: 0, reserved: 0, unknown: 0 } },
-    retain_unknown: { accounting: 'unknown', state: 'unknown', counters: { settled: 0, reserved: 0, unknown: 1 } },
-  } as const;
-  for (const counting of ['settle_one', 'settle_zero', 'retain_unknown'] as const) {
-    const f = fixture(t, { cap: 5, counting });
-    f.script.complete = failed('rejected');
-    const result = await decode(await f.send(`key-partial-${counting}`));
-    assert.equal(result.outcome.kind, 'rejected', counting); assert.equal(result.accounting, expected[counting].accounting, counting);
-    assert.deepEqual(f.calls, ['transcribe', 'complete'], counting);
-    assert.equal(f.rows()[0]?.state, expected[counting].state, counting); assert.equal(f.rows()[0]?.evidence_id, null, counting);
-    const { limit, remaining, ...counters } = f.metrics().coach_messages;
-    assert.deepEqual(counters, expected[counting].counters, counting);
-    assert.equal(limit, 5); assert.equal(remaining, 5 - counters.settled - counters.unknown, counting);
-    assertNoTimeCharged(f);
+test('a cancelled turn is not charged at any stage, whether the provider then fails or succeeds', async t => {
+  for (const stage of stageList) for (const mode of ['fails', 'succeeds'] as const) {
+    const label = `${stage} ${mode}`, f = fixture(t, { cap: 5 }), gate = deferred(), abort = new AbortController();
+    f.gates[stage] = gate.promise;
+    const pending = f.send('key-abort-0001', defaultRequest, abort.signal);
+    await until(() => f.calls.includes(stage)); abort.abort();
+    const response = await pending;
+    assert.equal(response.status, 503, label); assert.equal((await body(response)).error.code, 'standard_coaching_interrupted', label);
+    if (mode === 'fails') gate.reject(new Error('synthetic provider failure')); else gate.resolve();
+    await drain();
+    assert.equal(f.calls.at(-1), stage, 'no later stage starts after a cancellation');
+    assert.deepEqual(f.rows().map(row => row.state), ['released'], label);
+    assert.deepEqual(f.metrics().coach_messages, uncharged, label);
   }
 });
 
-test('a client abort during the first stage ends in unknown when the provider then fails and follows the counting mode when it succeeds', async t => {
-  const failing = fixture(t, { cap: 5, counting: 'settle_one' }), gate = deferred();
-  failing.gates.transcribe = gate.promise;
-  const abort = new AbortController(), pending = failing.send('key-abort-fail-1', defaultRequest, abort.signal);
-  await until(() => failing.calls.includes('transcribe')); abort.abort();
-  const response = await pending;
-  assert.equal(response.status, 503); assert.equal((await body(response)).error.code, 'standard_coaching_interrupted');
-  gate.reject(new Error('synthetic provider failure')); await drain();
-  assert.equal(failing.rows()[0]?.state, 'unknown'); assert.equal(failing.metrics().coach_messages.unknown, 1);
-  assert.deepEqual(failing.calls, ['transcribe']);
+test('two turns at once cannot both take the last unit, and a failed one gives it back', async t => {
+  const f = fixture(t, { cap: 1 }), gate = deferred();
+  f.gates.transcribe = gate.promise;
+  const first = f.send('key-race-0001');
+  await until(() => f.calls.includes('transcribe'));
+  const second = await decode(await f.send('key-race-0002'));
+  assert.deepEqual(second, { outcome: { kind: 'not_dispatched', reason: 'usage_limit_reached' }, accounting: 'not_reserved' });
+  assert.equal(f.calls.length, 1, 'the refused turn never reaches the provider');
+  f.script.transcribe = failed('rejected'); gate.resolve();
+  assert.equal((await decode(await first)).accounting, 'not_consumed');
+  delete f.script.transcribe;
+  assert.equal((await decode(await f.send('key-race-0002'))).accounting, 'settled');
+  assert.deepEqual(f.metrics().coach_messages, { limit: 1, settled: 1, reserved: 0, unknown: 0, remaining: 0 });
+});
 
-  for (const counting of ['settle_one', 'retain_unknown'] as const) {
-    const succeeding = fixture(t, { cap: 5, counting }), open = deferred();
-    succeeding.gates.transcribe = open.promise;
-    const controller = new AbortController(), request = succeeding.send('key-abort-ok-001', defaultRequest, controller.signal);
-    await until(() => succeeding.calls.includes('transcribe')); controller.abort();
-    assert.equal((await request).status, 503, counting);
-    open.resolve(); await drain();
-    assert.deepEqual(succeeding.calls, ['transcribe'], counting);
-    assert.equal(succeeding.rows()[0]?.state, counting === 'settle_one' ? 'settled' : 'unknown', counting);
-    assert.equal(succeeding.metrics().coach_messages[counting === 'settle_one' ? 'settled' : 'unknown'], 1, counting);
-    assertNoTimeCharged(succeeding);
+test('a retry sent while the first attempt is still running neither dispatches nor counts again', async t => {
+  const f = fixture(t, { cap: 5 }), gate = deferred();
+  f.gates.complete = gate.promise;
+  const first = f.send('key-inflight-01');
+  await until(() => f.calls.includes('complete'));
+  assert.equal((await decode(await f.send('key-inflight-01'))).accounting, 'replay');
+  gate.resolve();
+  assert.equal((await decode(await first)).accounting, 'settled');
+  assert.equal(f.calls.length, 3); assert.equal(f.metrics().coach_messages.settled, 1);
+});
+
+test('units held by turns a restart cut off are returned once, without touching finished or live work', async t => {
+  const f = fixture(t, { cap: 5 });
+  await f.send('key-finished-01');
+  const intent = f.intents[0] ?? assert.fail('the finished intent exists');
+  f.ledger.usage.reserve(actor, { ...intent, idempotencyKey: 'key-cut-reserved' });
+  for (const key of ['key-cut-dispatch', 'key-cut-unknown']) {
+    const cut = f.ledger.usage.reserve(actor, { ...intent, idempotencyKey: key });
+    f.ledger.usage.markDispatching(cut.handle, 'transcribe');
+    if (key === 'key-cut-unknown') f.ledger.trusted.markUnknown(cut.handle);
   }
+  assert.equal(f.metrics().coach_messages.remaining, 1);
+  assert.equal(f.ledger.releaseInterrupted('live_voice_session', 'restart'), 0);
+  assert.equal(f.ledger.releaseInterrupted(standardVoiceTurnOperation, standardUndeliveredEvidenceId), 3);
+  assert.deepEqual(f.metrics().coach_messages, { limit: 5, settled: 1, reserved: 0, unknown: 0, remaining: 4 });
+  assert.equal(f.ledger.releaseInterrupted(standardVoiceTurnOperation, standardUndeliveredEvidenceId), 0);
 });
 
 test('trusted per-turn authority revoked right after reservation releases the unit before any provider call', async t => {
@@ -336,21 +346,15 @@ test('session, epoch and lifecycle fences hold through the real ledger', async t
   assert.deepEqual(await decode(other), { outcome: { kind: 'not_dispatched', reason: 'usage_key_conflict' }, accounting: 'not_reserved' });
   assert.equal(sessions.calls.length, calls); assert.deepEqual(sessions.snapshot(), before);
 
-  const expected = { settle_one: ['settled', 1, 0], settle_zero: ['settled', 0, 0], retain_unknown: ['unknown', 0, 1] } as const;
-  for (const counting of ['settle_one', 'settle_zero', 'retain_unknown'] as const) {
-    const f = fixture(t, { cap: 5, counting });
-    f.script.synthesize = () => { f.state.epoch = 2; return { kind: 'succeeded', value: speech }; };
-    const bumped = await f.send('key-epoch-0001');
-    assert.equal(bumped.status, 403, counting); assert.equal((await body(bumped)).error.code, 'test_actor_revoked', counting);
-    const [state, settled, unknown] = expected[counting];
-    assert.deepEqual(f.rows().map(row => [row.state, row.account_epoch]), [[state, 1]], counting);
-    const counters = f.db.prepare("SELECT settled,unknown FROM usage_counters WHERE metric='coach_messages'").get();
-    assert.deepEqual(counters, { settled, unknown }, counting);
-    delete f.script.synthesize; f.state.actor = { ...actor, epoch: 2 };
-    assert.equal((await decode(await f.send('key-epoch-0002'))).accounting, 'settled', counting);
-    assert.deepEqual(f.rows().map(row => row.account_epoch), [1, 2], counting);
-    assertNoTimeCharged(f);
-  }
+  const f = fixture(t, { cap: 5 });
+  f.script.synthesize = () => { f.state.epoch = 2; return { kind: 'succeeded', value: speech }; };
+  const bumped = await f.send('key-epoch-0001');
+  assert.equal(bumped.status, 403); assert.equal((await body(bumped)).error.code, 'test_actor_revoked');
+  assert.deepEqual(f.rows().map(row => [row.state, row.account_epoch]), [['released', 1]]);
+  delete f.script.synthesize; f.state.actor = { ...actor, epoch: 2 };
+  assert.equal((await decode(await f.send('key-epoch-0002'))).accounting, 'settled');
+  assert.deepEqual(f.rows().map(row => row.account_epoch), [1, 2]);
+  assertNoTimeCharged(f);
 
   const inactive = fixture(t, { cap: 5 });
   inactive.state.active = false;
@@ -452,7 +456,7 @@ const stageEvidence = (...outcomes: StandardTurnStageEvidence['outcome'][]): Sta
 function binding(overrides: Partial<Parameters<typeof createStandardTurnUsageBinding>[0]> = {}) {
   const unused = { usage: {}, trusted: {} } as unknown as Pick<UsageLedger, 'usage' | 'trusted'>;
   return createStandardTurnUsageBinding({ ledger: unused, turn: { idempotencyKey: 'binding-key-1', requestSha256: 'a'.repeat(64) },
-    subjectId: 'synthetic-subject', partialTurnCounting: 'settle_one', ...overrides });
+    subjectId: 'synthetic-subject', ...overrides });
 }
 
 test('the binding builds the exact message-only intent and refuses incomplete composition', () => {
@@ -468,31 +472,16 @@ test('the binding builds the exact message-only intent and refuses incomplete co
   const invalid = 'standard_coaching_usage_binding_invalid';
   refusal(() => binding({ subjectId: 'has space' }), invalid, 503, 'subject');
   refusal(() => binding({ subjectId: '' }), invalid, 503, 'empty subject');
-  refusal(() => binding({ partialTurnCounting: undefined as unknown as StandardPartialTurnCounting }), invalid, 503, 'no counting mode');
-  refusal(() => binding({ partialTurnCounting: 'settle_all' as StandardPartialTurnCounting }), invalid, 503, 'unknown counting mode');
   refusal(() => binding({ turn: { idempotencyKey: 'binding-key-1', requestSha256: 'A'.repeat(64) } }), invalid, 503, 'digest');
   refusal(() => binding({ ledger: undefined as never }), invalid, 503, 'no ledger');
   refusal(() => binding({ turn: { idempotencyKey: undefined, requestSha256: 'a'.repeat(64) }, subjectId: 'has space' }), invalid, 503, 'composition fault outranks the missing key');
 });
 
-test('the binding resolves every evidence shape to a message-only decision', () => {
-  const settle = (amount: number) => ({ kind: 'settle', settlement: { charges: [{ metric: 'coach_messages', amount }] } });
-  const notConsumed = { kind: 'not_consumed', evidenceId: 'standard-turn-no-stage-succeeded-v1' };
+test('the binding charges a completed turn once and nothing else', () => {
+  const policy = binding().policy ?? assert.fail('a policy is bound');
   const all: StandardTurnEvidence = { completed: true, stages: stageList.map(stage => ({ stage, permit: 'granted', outcome: 'succeeded' })) };
-  const cases: [string, StandardTurnEvidence][] = [['completed', all], ['no stage', stageEvidence()], ['first rejected', stageEvidence('rejected')],
-    ['first not dispatched', stageEvidence('not_dispatched')], ['first ok then rejected', stageEvidence('succeeded', 'rejected')],
-    ['two ok then rejected', stageEvidence('succeeded', 'succeeded', 'rejected')], ['first ok then not dispatched', stageEvidence('succeeded', 'not_dispatched')]];
-  const expected: Record<StandardPartialTurnCounting, unknown[]> = {
-    settle_one: [settle(1), notConsumed, notConsumed, notConsumed, settle(1), settle(1), settle(1)],
-    settle_zero: [settle(1), notConsumed, notConsumed, notConsumed, settle(0), settle(0), settle(0)],
-    retain_unknown: [settle(1), notConsumed, notConsumed, notConsumed, { kind: 'unknown' }, { kind: 'unknown' }, { kind: 'unknown' }],
-  };
-  for (const counting of ['settle_one', 'settle_zero', 'retain_unknown'] as const) {
-    const policy = binding({ partialTurnCounting: counting }).policy ?? assert.fail('a policy is bound');
-    cases.forEach(([label, evidence], index) => {
-      const decision = policy.resolve(evidence);
-      assert.deepEqual(decision, expected[counting][index], `${counting}: ${label}`);
-      if (decision.kind === 'settle') assert.ok(decision.settlement.charges.every(charge => charge.metric === 'coach_messages'), `${counting}: ${label}`);
-    });
-  }
+  assert.deepEqual(policy.resolve(all), { kind: 'settle', settlement: { charges: [{ metric: 'coach_messages', amount: 1 }] } });
+  for (const evidence of [stageEvidence(), stageEvidence('rejected'), stageEvidence('succeeded', 'rejected'), stageEvidence('succeeded', 'succeeded', 'unknown')])
+    assert.deepEqual(policy.resolve(evidence), { kind: 'not_consumed', evidenceId: 'standard-turn-undelivered-v1' });
+  assert.equal(policy.undeliveredEvidenceId, 'standard-turn-undelivered-v1');
 });

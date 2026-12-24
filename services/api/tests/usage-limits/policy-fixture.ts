@@ -4,6 +4,7 @@ import { createUsageLedger, createUsageLimitsConfiguration, usageOperationKinds 
 import type {
   UsageGrantsConfig, UsageIntent, UsageLedger, UsageLimitsConfiguration, UsageOperationKind, UsagePolicyConfig,
 } from '../../src/usage-limits/index.js';
+import type { UsageLimitsSettings } from '../../src/usage-limits/settings.js';
 import { fixture } from './fixture.js';
 import type { UsageFixture } from './fixture.js';
 
@@ -84,4 +85,15 @@ export function standardIntent(key: string): UsageIntent {
 export function generationIntent(key: string): UsageIntent {
   return { operation: 'workout_generation', idempotencyKey: key, intentHash: 'd'.repeat(64), subjectId: 'subject-generation',
     charges: [{ metric: 'workout_generations', amount: 1 }], dispatchStages: ['effect'] };
+}
+
+/** Synthetic deployment settings: two coaching turns a month for accounts holding `form_plus`, none for anyone else. */
+export function usageSettings(): UsageLimitsSettings {
+  return {
+    policy: { policyId: 'synthetic-settings-v1', period: { kind: 'calendar_month_account', fallbackTimeZone: 'America/New_York' },
+      liveMessageCounting: 'excluded', limits: { live_voice_ms: 9_000_000, coach_messages: 2, workout_generations: 0 },
+      operations: { standard_voice_turn: { capability: 'cap.standard' } } },
+    grants: { grantPolicyId: 'synthetic-settings-grants-v1', operations: ['standard_voice_turn'], everyone: [],
+      entitlements: { form_plus: ['cap.standard'] } },
+  };
 }

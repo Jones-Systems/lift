@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { DomainError } from '../../errors.js';
+import type { UsageLedger } from '../../usage-limits/types.js';
 import type { CoachingRequestScope } from '../../voice-coaching/contracts.js';
 import { createGroundedCompletionPreparation } from '../../voice-coaching/grounded-preparation.js';
 import { createStandardTurnController } from '../../voice-coaching/turn-controller.js';
@@ -16,14 +17,16 @@ export type StandardCoachingTurnBindings = Omit<ControllerBindings, 'prepareComp
 }>;
 /** Per-turn facts a trusted factory may bind to usage: the optional client key and the SHA-256 of the exact wire request string. */
 export type StandardCoachingTurnRequest = Readonly<{ idempotencyKey: string | undefined; requestSha256: string }>;
+/** The server's own ledger, present when its storage has usage tables. */
+export type StandardCoachingLedger = Pick<UsageLedger, 'usage' | 'trusted'>;
 export type StandardCoachingConfiguration = Readonly<{
   limits: StandardWireLimits;
   deadlineMs: number;
-  forTurn(scope: CoachingRequestScope, turn: StandardCoachingTurnRequest): StandardCoachingTurnBindings | undefined;
+  forTurn(scope: CoachingRequestScope, turn: StandardCoachingTurnRequest, ledger?: StandardCoachingLedger): StandardCoachingTurnBindings | undefined;
 }>;
 
 /** Trusted factories supply a new intent and authorization context for every independently admitted turn. */
-export function createStandardCoachingComposition(configuration?: StandardCoachingConfiguration) {
+export function createStandardCoachingComposition(configuration?: StandardCoachingConfiguration, ledger?: StandardCoachingLedger) {
   if (!configuration) return undefined;
   const limits = Object.freeze({ ...configuration.limits });
   const deadlineMs = configuration.deadlineMs, forTurn = configuration.forTurn;
@@ -58,7 +61,7 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
       const handler = createStandardWireHandler({ limits, controller: {
         async run(receivedScope, audio) {
           receivedScope.assertCurrent();
-          const bindings = forTurn(receivedScope, turn);
+          const bindings = forTurn(receivedScope, turn, ledger);
           if (!bindings) throw new DomainError(503, 'standard_coaching_unavailable');
           if (typeof bindings.assertCurrent !== 'function') throw new DomainError(503, 'standard_coaching_currentness_required');
           assertTurnCurrent = bindings.assertCurrent.bind(bindings);

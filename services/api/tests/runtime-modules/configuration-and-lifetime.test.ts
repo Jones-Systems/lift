@@ -13,7 +13,8 @@ import { canonicalPath, fileDigest } from '../../src/runtime-modules/files.js';
 import { runtimeMigrations } from '../../src/runtime-modules/migrations.js';
 import { migrations } from '../../src/storage.js';
 import { createServer } from '../../src/server.js';
-import { deployment, provision, start, readAdmission, origin, secret } from './fixture.js';
+import { deployment, login, provision, request, start, readAdmission, origin, secret, emails } from './fixture.js';
+import { usageSettings } from '../usage-limits/policy-fixture.js';
 
 test('startup config preflight reports sanitized config and rejects invalid inputs without runtime effects', t => {
   const root = mkdtempSync(join(tmpdir(), 'form-startup-config-test-'));
@@ -49,7 +50,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   const defaults = {
     check: 'startup-config-preflight', valid: true, registration: 'closed', runtimeModulesConfigured: false,
     promosConfigured: false, browserOriginsConfigured: false, trustedProxyConfigured: false, starterPlanEnabled: false, googleConfigured: false, appleSignInConfigured: false,
-    grokTranscriptionConfigured: false, phoneConfigured: false, applePurchasesConfigured: false,
+    grokTranscriptionConfigured: false, phoneConfigured: false, applePurchasesConfigured: false, usageLimitsConfigured: false,
   };
   function assertSuccess(result: ReturnType<typeof check>, expected: typeof defaults) {
     assert.equal(result.status, 0, result.stderr);
@@ -79,10 +80,11 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     FORM_APPLE_PURCHASES: JSON.stringify({ bundleId: 'invalid.synthetic.form',
       products: [{ productId: 'synthetic.product', type: 'Non-Consumable', entitlement: 'form_plus' }] }),
     FORM_RUNTIME_MODULES: JSON.stringify(modules),
+    FORM_USAGE_LIMITS: JSON.stringify(usageSettings()),
   }), {
     ...defaults, registration: 'allowlist', runtimeModulesConfigured: true, promosConfigured: true,
     browserOriginsConfigured: true, trustedProxyConfigured: true, googleConfigured: true, appleSignInConfigured: true,
-    grokTranscriptionConfigured: true, phoneConfigured: true, applePurchasesConfigured: true,
+    grokTranscriptionConfigured: true, phoneConfigured: true, applePurchasesConfigured: true, usageLimitsConfigured: true,
   });
 
   const failure = { status: 1, stdout: '', stderr: 'Form startup config preflight failed\n' };
@@ -91,6 +93,12 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   for (const proxy of [{}, { addresses: [] }, { addresses: ['10.0.0.0/8'] }, { addresses: ['*'] }, { addresses: ['proxy.invalid'] },
     { addresses: ['127.0.0.1'], header: 'x-form-peer-ip' }, { addresses: ['127.0.0.1'], trustAll: true }])
     assert.deepEqual(check({ FORM_TRUSTED_PROXY: JSON.stringify(proxy) }), failure, `trusted proxy ${JSON.stringify(proxy)}`);
+  const limits = usageSettings(), withModules = { FORM_RUNTIME_MODULES: JSON.stringify(modules) };
+  assert.deepEqual(check({ FORM_USAGE_LIMITS: JSON.stringify(limits) }), failure, 'limits without the storage that counts them');
+  for (const invalid of [{}, { policy: limits.policy }, { ...limits, enabled: true },
+    { ...limits, policy: { ...limits.policy, limits: { ...limits.policy.limits, coach_messages: -1 } } },
+    { ...limits, grants: { ...limits.grants, operations: ['live_voice_session'] } }])
+    assert.deepEqual(check({ ...withModules, FORM_USAGE_LIMITS: JSON.stringify(invalid) }), failure, `limits ${JSON.stringify(invalid)}`);
   assert.deepEqual(check({ FORM_DATABASE_PATH: fileURLToPath(new URL('./preflight.sqlite', cli)) }), failure, 'database inside source');
   assert.deepEqual(check({ FORM_RUNTIME_MODULES: JSON.stringify({ ...modules, authorityDirectory: fileURLToPath(new URL('./authority', cli)) }) }),
     failure, 'authority inside source');
@@ -117,6 +125,16 @@ test('canonical existing paths reject link aliases, mode and UID mismatch',async
 test('missing main is never recreated; repeated init is exclusive and partial init held',async t=>{
  const d=await deployment(t);await provision(d);assert.throws(()=>initializeAuthority({configuration:d.configuration,mainPath:d.path,expectedMainDigest:fileDigest(d.path,d.configuration.ownerUid),operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest}));
  unlinkSync(d.path);assert.throws(()=>new RuntimeOwner(d.configuration,d.path));assert.equal(existsSync(d.path),false);
+});
+test('usage limits are off by default and turn on for the runtime only through their setting',async t=>{
+ const d=await deployment(t);await provision(d);
+ const off=await start(d),user=await login(off.server,emails[0],true);
+ assert.equal((await request(off.server,'/v1/usage',user)).status,404);
+ await off.server.close();
+ const on=await start(d,{usageLimits:usageSettings()});
+ assert.equal((await request(on.server,'/v1/usage')).status,401);
+ const after=await (await request(on.server,'/v1/usage',user)).json() as {configured:boolean;metrics:{coach_messages:object}};assert.equal(after.configured,true);assert.deepEqual(after.metrics.coach_messages,{limit:2,settled:0,reserved:0,unknown:0,remaining:2});
+ await on.server.close();
 });
 test('runtime and raw source injection cannot be mixed; acquired owner is closed as failed',async t=>{
  const d=await deployment(t);await provision(d);const owner=new RuntimeOwner(d.configuration,d.path);

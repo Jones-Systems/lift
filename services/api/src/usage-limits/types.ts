@@ -79,6 +79,11 @@ export type UsagePolicy = Readonly<{
   id: string;
   periodPolicyId: string;
   periodResolver: (atMs: number) => UsagePeriod;
+  /**
+   * When present, the ledger uses this instead of `periodResolver`, so each account resets in its own time zone.
+   * `previous` is the account's latest stored period that has already ended.
+   */
+  accountPeriodResolver?: (atMs: number, timeZone: string | undefined, previous: UsagePeriod | null) => UsagePeriod;
   periodAllocation: 'reservation_period';
   liveRounding: 'exact_milliseconds';
   liveMessageCounting: 'included' | 'excluded';
@@ -95,6 +100,8 @@ export type UsageLedgerOptions = Readonly<{
   lifecycle: LifecycleBindings;
   policy?: UsagePolicy;
   resolveRights?: (actor: AccountContext) => UsageRights;
+  /** The account's saved time zone, read only when the policy has an `accountPeriodResolver`. */
+  timeZoneFor?: (accountId: string) => string | undefined;
   lifecycleControl?: Readonly<{
     assertSuppression: (accountId: string, epoch: number) => void;
     assertPurge: (requestId: string, accountId: string) => void;
@@ -105,4 +112,9 @@ export type UsageLedger = Readonly<{
   usage: UsageLimitsPort;
   trusted: TrustedUsageControls;
   lifecycle: LifecycleAdapter;
+  /**
+   * Returns every unfinished unit of one operation to its account, for all accounts. Call only at startup, before
+   * serving, for an operation whose result cannot be delivered after a restart.
+   */
+  releaseInterrupted: (operation: string, evidenceId: string) => number;
 }>;

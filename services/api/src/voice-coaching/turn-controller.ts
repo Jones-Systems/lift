@@ -38,6 +38,11 @@ export type StandardTurnResolution =
 export type StandardTurnPolicy = Readonly<{
   intent: UsageIntent;
   resolve(evidence: StandardTurnEvidence): StandardTurnResolution;
+  /**
+   * When set, a turn whose reply never reached the person (failed, cancelled or uncertain) is closed without a charge
+   * under this evidence id. Without it, uncertain provider effects stay held as `unknown` for reconciliation.
+   */
+  undeliveredEvidenceId?: string;
 }>;
 export type StandardTurnAccounting = 'not_reserved' | 'replay' | 'released' | 'settled'
   | 'not_consumed' | 'unknown' | 'unresolved';
@@ -99,6 +104,7 @@ export function createStandardTurnController(options: Readonly<{
     dispatchStages: Object.freeze([...supplied.intent.dispatchStages]),
   });
   const resolve = supplied?.resolve;
+  const undeliveredEvidenceId = supplied?.undeliveredEvidenceId;
   const prepareCompletion = options.prepareCompletion;
   const observeStages = options.observeStages;
   const configured = intent !== undefined && typeof resolve === 'function' && typeof prepareCompletion === 'function'
@@ -215,6 +221,14 @@ export function createStandardTurnController(options: Readonly<{
       function account(): StandardTurnAccounting {
         if (!permitAttempted) {
           try { trusted.release(handle); return 'released'; } catch { return 'unresolved'; }
+        }
+        if (undeliveredEvidenceId !== undefined && !evidence.completed) {
+          // A refused first permit leaves the reservation undispatched, which the ledger closes by release only.
+          if (!stages.some(stage => stage.permit === 'granted')) {
+            try { trusted.release(handle); return 'released'; } catch { /* The permit may have committed. */ }
+          }
+          try { trusted.reconcile(handle, { outcome: 'not_consumed', evidenceId: undeliveredEvidenceId }); return 'not_consumed'; }
+          catch { return 'unresolved'; }
         }
         if (stages.some(stage => stage.permit === 'uncertain' || stage.outcome === 'unknown')) return markUnknown(handle);
         let decision: StandardTurnResolution;

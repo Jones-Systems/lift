@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { DomainError } from '../../src/errors.js';
 import type { AccountContext } from '../../src/lifecycle/types.js';
 import {
@@ -11,7 +11,7 @@ import type {
 } from '../../src/usage-limits/index.js';
 import type { Sqlite } from '../../src/storage.js';
 import { policyCopy } from '../../src/usage-limits/validation.js';
-import { actor, otherActor } from './fixture.js';
+import { actor, fixture, otherActor } from './fixture.js';
 import {
   configuredLedger, exampleGrantState, exampleGrants, exampleUsagePolicyConfig, generationIntent, ledgerOn, liveIntent,
   liveStage, standardIntent,
@@ -465,4 +465,77 @@ test('changing the period rule after an account holds usage fails closed', t => 
   assert.equal(first.ledger.usage.status(actor).metrics?.coach_messages.reserved, 1);
   const unusedAccount = second.ledger.usage.status(otherActor);
   assert.equal(unusedAccount.period?.id.startsWith('cal-month:America/New_York:'), true);
+});
+
+// Per-account time zones --------------------------------------------------------------------------------------------------
+
+const accountPeriods = exampleUsagePolicyConfig({ period: { kind: 'calendar_month_account', fallbackTimeZone: 'America/New_York' },
+  limits: { live_voice_ms: 9_000_000, coach_messages: 1, workout_generations: 100 } });
+function zonedLedger(t: TestContext) {
+  const f = fixture(t), zones: Record<string, string | undefined> = {};
+  const configuration = createUsageLimitsConfiguration({ policy: accountPeriods, grants: exampleGrants(exampleGrantState()) });
+  const { policy, resolveRights } = configuration ?? assert.fail('configured');
+  const ledger = createUsageLedger({ ...f.options(f.db, policy), resolveRights, timeZoneFor: id => zones[id] });
+  const at = (iso: string) => { f.state.now = Date.parse(iso); };
+  const use = (who: AccountContext, key: string) => {
+    const { handle } = ledger.usage.reserve(who, standardIntent(key));
+    ledger.usage.markDispatching(handle, 'transcribe');
+    return ledger.trusted.settle(handle, { charges: [{ metric: 'coach_messages', amount: 1 }] });
+  };
+  const resets = (who: AccountContext) => new Date(ledger.usage.status(who).period?.endMs ?? Number.NaN).toISOString();
+  return { f, zones, ledger, at, use, resets };
+}
+const limitReached = (error: unknown) => (error as { code?: string }).code === 'usage_limit_exceeded';
+
+test('each account resets at midnight on the first of the month in its own zone; the fallback covers the rest', t => {
+  const { zones, at, use, resets } = zonedLedger(t);
+  zones[actor.accountId] = 'Asia/Tokyo';
+  at('2026-10-15T00:00:00Z');
+  use(actor, 'tokyo-october'); use(otherActor, 'fallback-october');
+  assert.equal(resets(actor), '2026-10-31T15:00:00.000Z');
+  assert.equal(resets(otherActor), '2026-11-01T04:00:00.000Z', 'New York is still on daylight time');
+  at('2026-10-31T14:59:59.999Z');
+  assert.throws(() => use(actor, 'tokyo-early'), limitReached);
+  at('2026-10-31T15:00:00Z');
+  use(actor, 'tokyo-november');
+  assert.throws(() => use(otherActor, 'fallback-early'), limitReached);
+  at('2026-11-01T04:00:00Z');
+  use(otherActor, 'fallback-november');
+  assert.equal(resets(otherActor), '2026-12-01T05:00:00.000Z', 'New York is back on standard time');
+});
+
+test('changing time zone keeps the current reset and never grants a second allowance or a gap', t => {
+  const { f, zones, at, use, resets } = zonedLedger(t), id = actor.accountId;
+  zones[id] = 'Asia/Tokyo';
+  at('2026-10-15T00:00:00Z'); use(actor, 'october');
+  zones[id] = 'America/Los_Angeles';
+  assert.equal(resets(actor), '2026-10-31T15:00:00.000Z', 'the open period keeps the end the person was shown');
+  assert.throws(() => use(actor, 'october-again'), limitReached);
+  // Tokyo's October has ended while Los Angeles still reads October: those hours belong to November.
+  at('2026-10-31T16:00:00Z'); use(actor, 'november');
+  assert.equal(resets(actor), '2026-12-01T08:00:00.000Z');
+  at('2026-11-02T00:00:00Z');
+  assert.throws(() => use(actor, 'november-again'), limitReached);
+  // Moving east again: December starts where November ended, not at the earlier Tokyo midnight.
+  zones[id] = 'Asia/Tokyo';
+  at('2026-12-01T07:59:59Z'); assert.throws(() => use(actor, 'december-early'), limitReached);
+  at('2026-12-01T08:00:00Z'); use(actor, 'december');
+  assert.equal(resets(actor), '2026-12-31T15:00:00.000Z');
+  const periods = f.db.prepare('SELECT start_ms,end_ms FROM usage_periods WHERE account_id=? ORDER BY start_ms').all(id) as { start_ms: number; end_ms: number }[];
+  assert.equal(periods.length, 3);
+  periods.slice(1).forEach((period, index) => assert.equal(period.start_ms, periods[index]?.end_ms));
+});
+
+test('months without any coaching are skipped, and an unusable or UTC saved zone still resets', t => {
+  const { zones, at, use, resets } = zonedLedger(t), id = actor.accountId;
+  zones[id] = 'UTC';
+  at('2026-10-15T00:00:00Z'); use(actor, 'october');
+  at('2027-02-10T00:00:00Z'); use(actor, 'february');
+  assert.equal(resets(actor), '2027-03-01T00:00:00.000Z');
+  zones[id] = 'Not a zone';
+  at('2027-03-10T00:00:00Z'); use(actor, 'march');
+  assert.equal(resets(actor), '2027-04-01T04:00:00.000Z', 'falls back to New York');
+  for (const period of [{ kind: 'calendar_month_account' }, { kind: 'calendar_month_account', fallbackTimeZone: 'nowhere' },
+    { kind: 'calendar_month_account', timeZone: 'Asia/Tokyo' }])
+    assert.throws(() => createUsagePolicy(exampleUsagePolicyConfig({ period: period as never })), /usage_policy_period_invalid/);
 });

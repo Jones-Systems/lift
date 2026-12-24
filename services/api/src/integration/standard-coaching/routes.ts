@@ -3,16 +3,17 @@ import { DomainError } from '../../errors.js';
 import type { AccountContext, LifecycleBindings } from '../../lifecycle/types.js';
 import { createCoachingRequestScope } from '../../voice-coaching/request-scope.js';
 import { StandardWireError } from '../../voice-coaching/standard/wire-codec.js';
-import { createStandardCoachingComposition, type StandardCoachingConfiguration } from './composition.js';
+import { createStandardCoachingComposition, type StandardCoachingConfiguration, type StandardCoachingLedger } from './composition.js';
 
 /** Unmounted source router. Mount under /v1/coaching/standard after independent authenticated account middleware. */
 export function createStandardCoachingRoutes<E extends Env>(bindings: Readonly<{
   context(context: Context<E>): AccountContext;
   lifecycle: Pick<LifecycleBindings, 'assertActive'>;
   configuration?: StandardCoachingConfiguration;
+  ledger?: StandardCoachingLedger;
 }>): Hono<E> {
   const app = new Hono<E>();
-  const composition = createStandardCoachingComposition(bindings.configuration);
+  const composition = createStandardCoachingComposition(bindings.configuration, bindings.ledger);
   app.post('/turn', async c => {
     const actor = bindings.context(c);
     if (!actor || !actor.accountId || !actor.authUserId || !actor.sessionId || !Number.isSafeInteger(actor.epoch) || actor.epoch < 0)

@@ -7,6 +7,7 @@ import { registration, promoDefinition } from './schemas.js';
 import { browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration } from './configuration.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
+import { parseUsageLimitsSettings } from './usage-limits/settings.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
 
 function jsonConfiguration(name: string, fallback: unknown): unknown {
@@ -45,6 +46,9 @@ function readStartupConfiguration() {
   const appleInput = jsonConfiguration('FORM_APPLE_PURCHASES', undefined);
   const applePurchases = appleInput === undefined ? undefined : validateAppleConfiguration(appleInput);
   const modules = parseRuntimeModules(jsonConfiguration('FORM_RUNTIME_MODULES', undefined), true);
+  const usageInput = jsonConfiguration('FORM_USAGE_LIMITS', undefined);
+  const usageLimits = usageInput === undefined ? undefined : parseUsageLimitsSettings(usageInput);
+  if (usageLimits && !modules) throw new Error('Usage limits require configured runtime storage');
   if (appleSandboxCheckout && (!modules || !applePurchases))
     throw new Error('Sandbox checkout requires configured purchases and runtime storage');
   if (modules) {
@@ -52,7 +56,7 @@ function readStartupConfiguration() {
       throw new Error('Authority must be outside deployment source');
     assertSeparate(modules.authorityDirectory, dbPath);
   }
-  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules };
+  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules };
 }
 
 async function start(): Promise<void> {
@@ -61,7 +65,7 @@ async function start(): Promise<void> {
   const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, trustedProxy, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, modules } = readStartupConfiguration();
+    grok, trustedOrigins, trustedProxy, phone, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules } = readStartupConfiguration();
 
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
   let server: Awaited<ReturnType<typeof createServer>>;
@@ -70,7 +74,7 @@ async function start(): Promise<void> {
       starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
-      }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}), ...(applePurchases ? { applePurchases } : {}) });
+      }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}), ...(applePurchases ? { applePurchases } : {}), ...(usageLimits ? { usageLimits } : {}) });
   } catch (error) {
     owner?.close(false);
     throw error;
@@ -111,6 +115,7 @@ if (args.length === 0) {
       grokTranscriptionConfigured: config.grok !== undefined,
       phoneConfigured: config.phone !== undefined,
       applePurchasesConfigured: config.applePurchases !== undefined,
+      usageLimitsConfigured: config.usageLimits !== undefined,
     }) + '\n');
   } catch {
     process.stderr.write('Form startup config preflight failed\n');

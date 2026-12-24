@@ -65,6 +65,21 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
     if (collision.some(row => row.period_id !== period.id || row.start_ms !== period.startMs || row.end_ms !== period.endMs))
       fail('usage_period_changed', 503);
   };
+  const currentPeriod = (accountId: string, atMs: number): UsagePeriod => {
+    if (!policy) return fail('usage_unconfigured', 503);
+    const resolveAccount = policy.accountPeriodResolver;
+    let period: UsagePeriod;
+    if (resolveAccount) {
+      // An open period keeps its end when the person changes time zone; the new zone applies from the next period.
+      const find = (condition: string) => db.prepare(`SELECT period_id AS id,start_ms AS startMs,end_ms AS endMs
+        FROM usage_periods WHERE account_id=@accountId AND ${condition} ORDER BY end_ms DESC LIMIT 1`)
+        .get({ accountId, atMs }) as UsagePeriod | undefined;
+      period = periodCopy(policy, atMs, find('start_ms<=@atMs AND end_ms>@atMs')
+        ?? resolveAccount(atMs, options.timeZoneFor?.(accountId), find('end_ms<=@atMs') ?? null));
+    } else period = periodCopy(policy, atMs);
+    validatePeriodBinding(accountId, period);
+    return period;
+  };
   const snapshot = (accountId: string, period: UsagePeriod | null, atMs = now()): UsageSnapshot => ({
     schemaVersion: 1, configured, policyId: configured ? policy.id : null,
     serverTimeMs: atMs, period,
@@ -150,8 +165,7 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
           if (!policy) fail('usage_unconfigured', 503);
           if (intent.charges.length !== rule.metrics.length || intent.charges.some(entry => !rule.metrics.includes(entry.metric)))
             fail('usage_charge_policy_mismatch');
-          const atMs = now(), period = periodCopy(policy, atMs);
-          validatePeriodBinding(actor.accountId, period);
+          const atMs = now(), period = currentPeriod(actor.accountId, atMs);
           const live = intent.charges.find(entry => entry.metric === 'live_voice_ms');
           if (live && live.amount > period.endMs - atMs) fail('usage_period_boundary', 409);
           for (const entry of intent.charges) {
@@ -204,8 +218,7 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
       status(inputActor) {
         const actor = actorCopy(inputActor);
         return active(actor, () => {
-          const atMs = now(), period = configured ? periodCopy(policy, atMs) : null;
-          if (period) validatePeriodBinding(actor.accountId, period);
+          const atMs = now(), period = configured ? currentPeriod(actor.accountId, atMs) : null;
           return snapshot(actor.accountId, period, atMs);
         });
       },
@@ -252,6 +265,15 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
           return resolve(row, evidence.outcome === 'settled' ? evidence.settlement : null, evidence.evidenceId);
         });
       },
+    },
+    releaseInterrupted(operation, evidenceId) {
+      identifier(operation); identifier(evidenceId);
+      return transaction(() => {
+        const rows = db.prepare(`SELECT * FROM usage_reservations WHERE operation=?
+          AND state IN ('reserved','dispatching','unknown')`).all(operation) as Reservation[];
+        for (const row of rows) resolve(row, null, evidenceId);
+        return rows.length;
+      });
     },
     lifecycle: {
       category,

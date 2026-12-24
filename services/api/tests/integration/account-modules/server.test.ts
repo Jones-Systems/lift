@@ -15,6 +15,10 @@ import { selectAccountModuleMigrations } from '../../../src/integration/account-
 import type { SourcePrescriptionPlanFields } from '../../../src/schemas.js';
 import { hash, migrations } from '../../../src/storage.js';
 import { baseMigrations, selectedMigrations, selector, moduleMigrations, requestConfiguration, suppressionLedger, reportInput } from './fixture.js';
+import type { StandardCoachingConfiguration } from '../../../src/integration/standard-coaching/composition.js';
+import { createStandardTurnUsageBinding } from '../../../src/integration/standard-coaching/usage-binding.js';
+import { createStandardWireCodec } from '../../../src/voice-coaching/standard/wire-codec.js';
+import { usageSettings } from '../../usage-limits/policy-fixture.js';
 import { copyMigratedTemplate, copySeededStorageTemplateWithState } from '../../template-db.js';
 
 const origin = 'http://127.0.0.1:47835';
@@ -151,9 +155,61 @@ test('default server retains its existing schema and has no usage or bug source 
   assert.equal(f.server.db.prepare("SELECT name FROM sqlite_master WHERE name IN('usage_accounts','bug_intake_reports')").get(), undefined);
   const user = await f.signup('one');
   assert.equal((await f.request('/v1/bug-reports', user.token)).status, 404);
+  assert.equal((await f.request('/v1/usage', user.token)).status, 404);
   const training = await f.request('/v1/training-feedback', user.token);
   assert.equal(training.status, 503); assert.equal(training.body.error.code, 'training_feedback_unavailable');
 }, false));
+
+test('a server with usage limits charges finished coaching turns, honours the plan and the saved time zone, and recovers after a restart', () => {
+  const limits = { maxAudioBytes: 128, maxEnvelopeBytes: 4096, maxTextCharacters: 128 }, codec = createStandardWireCodec(limits);
+  const audio = { audio: new Uint8Array([1, 2, 3]), mediaType: 'audio/wav' as const };
+  let failing = false;
+  const coaching: StandardCoachingConfiguration = { limits, deadlineMs: 5000, forTurn(_scope, turn, ledger) {
+    assert.ok(ledger, 'the server hands its own ledger to the coaching factory');
+    return {
+      assertCurrent() {},
+      // Structural fake: the real grounded host needs a private projection that Lift does not carry.
+      grounding: { host: { configured: true, answer: () => ({ status: 'informative' }) } as never,
+        request: { retrieval: { query: 'FLE-S01', topic: 'EXU-B5', access: 'full', limit: 1 },
+          context: { revision: 'synthetic:1', facts: [], supersedesRevision: null } },
+        maxTextCharacters: 32_000, maxProviderTextBytes: 200_000, assertAuthorized() {}, assertDisclosureAllowed() {} },
+      provider: { enabled: true,
+        transcribe: async () => ({ kind: 'succeeded', value: 'question' }),
+        complete: async () => failing ? { kind: 'rejected', reason: 'synthetic' } : { kind: 'succeeded', value: 'answer' },
+        synthesize: async () => ({ kind: 'succeeded', value: audio }) },
+      ...createStandardTurnUsageBinding({ ledger, turn, subjectId: 'synthetic-subject' }),
+    };
+  } };
+  return fixture(async f => {
+    const user = await f.signup('one');
+    const send = async (key: string) => {
+      const reply = await f.request('/v1/coaching/standard/turn', user.token, JSON.parse(codec.encodeRequest(audio)), key);
+      assert.equal(reply.status, 200); return codec.decodeResult(JSON.stringify(reply.body));
+    };
+    const usage = async () => (await f.request('/v1/usage', user.token)).body;
+    const refused = await send('turn-no-plan-1');
+    assert.deepEqual(refused, { outcome: { kind: 'not_dispatched', reason: 'usage_not_entitled' }, accounting: 'not_reserved' });
+    assert.equal((await f.request('/v1/promo-redemptions', user.token, { code: 'SYNTHETIC' }, 'redeem-key-1')).status, 201);
+    const zone = 'Asia/Tokyo';
+    assert.equal((await f.request('/v1/schedule/template', user.token, { expectedRevision: 0, zone, template: [] }, 'zone-key-1', 'PUT')).status, 200);
+    assert.equal(new Intl.DateTimeFormat('en-GB', { timeZone: zone, day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .format((await usage()).period.endMs), '1, 00:00');
+    failing = true;
+    assert.equal((await send('turn-failed-01')).accounting, 'not_consumed');
+    failing = false;
+    assert.equal((await send('turn-success-1')).accounting, 'settled');
+    assert.equal((await send('turn-success-1')).accounting, 'replay');
+    assert.deepEqual((await usage()).metrics.coach_messages, { limit: 2, settled: 1, reserved: 0, unknown: 0, remaining: 1 });
+    // A turn cut off by a shutdown holds the last unit until the server starts again.
+    f.server.sourceAccountModules!.usage.reserve(user.actor, { operation: 'standard_voice_turn', idempotencyKey: 'turn-cut-off-1',
+      intentHash: 'a'.repeat(64), subjectId: 'synthetic-subject', charges: [{ metric: 'coach_messages', amount: 1 }],
+      dispatchStages: ['transcribe', 'complete', 'synthesize'] });
+    assert.deepEqual((await send('turn-blocked-1')).outcome, { kind: 'not_dispatched', reason: 'usage_limit_reached' });
+    const again = client(await f.reopen());
+    assert.equal((await again.request('/v1/usage', user.token)).body.metrics.coach_messages.remaining, 1);
+  }, true, config => ({ ...config, usageLimits: usageSettings(), sourceStandardCoaching: coaching,
+    promos: [{ code: 'SYNTHETIC', entitlement: 'form_plus', days: 7, maxRedemptions: 1, expiresAt: '2099-01-01T00:00:00Z' }] }));
+});
 
 test('explicit older16 18 and19 server selections retain legacy board and deny correction without20', async () => {
   for (const selection of [selector, trainingSelector, prescriptionSelector]) await fixture(async f => {
