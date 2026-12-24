@@ -30,16 +30,15 @@ function ErrorNotice({ remote, onRetry }: { remote: Remote<unknown>; onRetry: ()
 }
 
 /** The movements a shortened workout will start, and the way back to the whole plan. */
-function ShortMovements({ short, exercises, locked, onRestore, captureId }: {
-  short: ShortSession; exercises: Record<string, Exercise>; locked: boolean; onRestore: () => void; captureId: string;
+function ShortMovements({ short, exercises, onRestore, captureId }: {
+  short: ShortSession; exercises: Record<string, Exercise>; onRestore: () => void; captureId: string;
 }) {
   return (
     <View style={s.targets} testID={`${captureId}-movements`}>
       {short.items.map((item) => (
         <Txt key={item.id} role="body">{`${exercises[item.exerciseId]?.name ?? 'Movement'} · ${plural(item.setTarget, 'set', 'sets')}`}</Txt>
       ))}
-      {/* A start whose result is unknown is retried as sent, so the choice holds until that settles. */}
-      <PlainAction label={TC.shortRestore} captureId={captureId} chevron={null} lead="undo-2" disabled={locked} onPress={onRestore} />
+      <PlainAction label={TC.shortRestore} captureId={captureId} chevron={null} lead="undo-2" onPress={onRestore} />
     </View>
   );
 }
@@ -47,13 +46,13 @@ function ShortMovements({ short, exercises, locked, onRestore, captureId }: {
 /* ---------------- Today ---------------- */
 
 export function TodayScreen({ name, appMode, activePlan, active, week, onRetryWeek, onSettings, onStart, onResume, onCreatePlan,
-  entries, exercises, short, shortOffered, shortLocked, onShorten, onRestore }: {
+  entries, exercises, short, shortOffered, onShorten, onRestore }: {
   name: string; appMode: AppMode; activePlan: Plan | null; active: WorkoutSession | null;
   /** The server's weekly totals, as Trends shows them. */
   week: Remote<StatsSeries>; onRetryWeek: () => void;
   onSettings: () => void; onStart: () => void; onResume: (session: WorkoutSession) => void; onCreatePlan: () => void;
   entries: { label: string; onPress: () => void; testID: string }[];
-  exercises: Record<string, Exercise>; short: ShortSession | null; shortOffered: boolean; shortLocked: boolean;
+  exercises: Record<string, Exercise>; short: ShortSession | null; shortOffered: boolean;
   onShorten: () => void; onRestore: () => void;
 }) {
   const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -88,8 +87,8 @@ export function TodayScreen({ name, appMode, activePlan, active, week, onRetryWe
               ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, activePlan.items.length)]
               : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />
             <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
-            {short ? <ShortMovements short={short} exercises={exercises} locked={shortLocked} onRestore={onRestore} captureId="a-today-restore" />
-              : shortOffered && !shortLocked
+            {short ? <ShortMovements short={short} exercises={exercises} onRestore={onRestore} captureId="a-today-restore" />
+              : shortOffered
                 ? <PlainAction label={TC.shortOffer} captureId="a-today-short" chevron={null} placement="centered" onPress={onShorten} /> : null}
           </>
         ) : (
@@ -117,27 +116,34 @@ export function TodayScreen({ name, appMode, activePlan, active, week, onRetryWe
 /* ---------------- Workout start (tab root) ---------------- */
 
 export function WorkoutStartScreen({ appMode, plans, exercises, active, selectedId, start, onSelect, onStart, onRetryStart, onResume,
-  onOpenPlans, onRetryLoad, short, shortLocked, onRestore }: {
+  onOpenPlans, onRetryLoad, short, shortExpired, reopenedStart, onRestore }: {
   appMode: AppMode; plans: Plan[]; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
-  start: PendingCommand<{ planId: string; expectedPlanRevision: number }> | null;
+  start: PendingCommand<{ planId: string; expectedPlanRevision: number; itemIds?: readonly string[] }> | null;
   onSelect: (planId: string) => void; onStart: (plan: Plan, itemIds?: readonly string[]) => void; onRetryStart: () => void;
   onResume: (session: WorkoutSession) => void; onOpenPlans: () => void; onRetryLoad: () => void;
-  short: ShortSession | null; shortLocked: boolean; onRestore: () => void;
+  short: ShortSession | null; shortExpired: boolean;
+  /** The app closed before a start was answered, and the server's workouts have not been read since. */
+  reopenedStart: boolean; onRestore: () => void;
 }) {
   const advanced = appMode === 'advanced';
   const selected = plans.find((p) => p.id === selectedId) ?? plans[0] ?? null;
   const shortened = short && short.planId === selected?.id ? short : null;
   // Start sends exactly the movements listed here.
-  const begin = () => selected && (shortened ? onStart(selected, shortened.items.map((item) => item.id)) : onStart(selected));
+  const itemIds = shortened?.items.map((item) => item.id);
+  const begin = () => selected && onStart(selected, itemIds);
   const resume = active.status === 'ready' ? active.value : null;
   const startState = start?.state;
+  // Try again repeats the unanswered start, so it is offered only while the screen shows that same start.
+  const unanswered = startState?.status === 'unknown' && start?.payload.planId === selected?.id && start?.payload.itemIds?.join() === itemIds?.join();
   const meta = (p: Plan) => p.id === short?.planId ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, p.items.length)] : [`${p.minutes} min`,
     ...(advanced ? [plural(p.items.length, 'movement', 'movements'), plural(p.items.reduce((n, i) => n + i.setTarget, 0), 'set', 'sets')] : [])];
   return (
     <Screen testID="screen-workout-start" nav={<Nav leading={<Txt role="bodyStrong">Workout</Txt>} />}>
       <Gutter><Title text="Workout" testID="a-workout-start-title" /></Gutter>
       <Section>
-        <ErrorNotice remote={active} onRetry={onRetryLoad} />
+        {reopenedStart && active.status === 'error'
+          ? <Notice kind="info" text={TC.startUnchecked} announce action={{ label: TC.tryAgain, onPress: onRetryLoad }} />
+          : <ErrorNotice remote={active} onRetry={onRetryLoad} />}
         {active.status === 'loading' ? <LoadingSkeleton /> : null}
         {resume ? (
           <>
@@ -157,10 +163,10 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
           <Choices>
             {plans.map((p) => (
               <ChoiceRow key={p.id} title={p.name} detail={meta(p).join(' · ')} selected={selected?.id === p.id}
-                testID={`a-start-plan-${p.id}`} disabled={shortLocked} onPress={() => onSelect(p.id)} />
+                testID={`a-start-plan-${p.id}`} onPress={() => onSelect(p.id)} />
             ))}
           </Choices>
-          {shortened ? <ShortMovements short={shortened} exercises={exercises} locked={shortLocked} onRestore={onRestore} captureId="a-start-restore" /> : null}
+          {shortened ? <ShortMovements short={shortened} exercises={exercises} onRestore={onRestore} captureId="a-start-restore" /> : null}
           {advanced && selected && !shortened ? (
             <View style={s.targets}>
               {selected.items.map((item) => (
@@ -170,16 +176,16 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
               ))}
             </View>
           ) : null}
-          {startState?.status === 'unknown' ? (
+          {unanswered ? (
             <Notice kind="warning" text={TC.writeUnknown} announce action={{ label: TC.tryAgain, onPress: onRetryStart }} />
           ) : null}
           {startState?.status === 'failed' || startState?.status === 'conflict' ? (
-            <Notice kind="error" text={trainingErrorCopy(startState.error, true)} announce />
+            <Notice kind="error" text={start?.payload.itemIds && startState.error.code === 'invalid_request' ? TC.shortRefused : trainingErrorCopy(startState.error, true)} announce />
           ) : null}
+          {shortExpired && !shortened ? <Notice kind="info" text={TC.shortExpired} announce /> : null}
           {selected ? (resume
-            ? <PlainAction label={`Start ${selected.name}`} captureId="a-start" disabled={startState?.status === 'pending' || startState?.status === 'unknown'} onPress={begin} />
-            : <PrimaryAction label="Start" captureId="a-start" loading={startState?.status === 'pending'}
-              disabled={startState?.status === 'unknown'} onPress={begin} />) : null}
+            ? <PlainAction label={`Start ${selected.name}`} captureId="a-start" disabled={startState?.status === 'pending'} onPress={begin} />
+            : <PrimaryAction label="Start" captureId="a-start" loading={startState?.status === 'pending'} onPress={begin} />) : null}
           {resume ? <Txt role="meta" tone="secondary">{TC.resumeFootnote}</Txt> : null}
         </Section>
       )}

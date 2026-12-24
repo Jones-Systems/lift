@@ -58,8 +58,8 @@ function loader(react, key, appState) {
       if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
       if (specifier === '../progress/TrendsScreen') return { TrendsScreen: 'TrendsScreen' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
-      if (specifier === './pendingStart') return { pendingStartStore: () => ({ load: async () => null, save: async () => undefined }) };
-      if (specifier === './shortSession') return { estimatedMinutes: () => 0, shortChoiceStore: () => null, useShortSession: () => ({ offered: false, short: null, choose() {}, clear() {} }) };
+      if (specifier === './accountItem') return { pendingStartStore: () => ({ load: async () => null, save: async () => undefined }) };
+      if (specifier === './shortSession') return { shortChoiceStore: () => null, useShortSession: () => ({ offered: false, short: null, choose() {}, clear() {}, stillToday: () => true }) };
       if (specifier === './pendingSets') return { pendingSetStore: () => null };
       if (specifier === '../movement/ports') return { movementPortsFor: () => null };
       if (specifier === '../cues/CuesScreen') return { normalizeCues: unexpected };
@@ -192,8 +192,8 @@ test('saved source selection starts only on explicit action, retaining the entir
   assert.equal(find(f.read(), f.activeType), undefined); f.unmount();
 });
 
-test('unknown source start remains sticky after later rejection, then accepts the exact original full snapshot', async () => {
-  for (const status of [422, 500]) {
+test('an unanswered source start keeps its key through failed retries and does not stop another selection, then accepts the exact original full snapshot', async () => {
+  for (const status of [401, 500]) {
     let sends = 0; const original = sessionFor();
     const f = fixture({ respond(call, { ApiError }) {
       if (call.url === '/v1/workout-sessions' && call.method === 'POST') {
@@ -201,10 +201,11 @@ test('unknown source start remains sticky after later rejection, then accepts th
         if (sends === 2) throw new ApiError(status, 'rejected', 'Rejected');
         return original;
       }
+      if (call.url === `/v1/workout-sessions/${original.id}`) return original;
     } });
     await f.ready(); f.register()(f.plans[0]); f.navigation().startSelected(); await drain();
     const first = f.navigation().start; f.navigation().retryStart(); f.navigation().retryStart(); await drain();
-    assert.equal(f.navigation().start.state.status, 'unknown'); assert.equal(f.register()(sourcePlan()), false);
+    assert.equal(f.navigation().start.state.status, 'unknown'); assert.equal(f.register()(sourcePlan()), true);
     f.navigation().retryStart(); await drain();
     assert.deepEqual(f.workout().workout.session, original);
     assert.deepEqual(f.calls.filter(call => call.method === 'POST').map(call => [call.body, call.key]),

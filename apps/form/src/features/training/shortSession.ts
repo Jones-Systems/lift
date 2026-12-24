@@ -2,9 +2,8 @@
 // the civil day, never the movements, so an edited plan is shortened again from what it now contains.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import * as Crypto from 'expo-crypto';
 import type { Plan, PlanItem } from '../../api/domain';
-import { deviceSecureItems, type SecureItemPort } from '../onboarding/draft';
+import { accountItem, type AccountItem, type AccountScope } from './accountItem';
 
 export const SHORT_MINUTES = 20;
 const MIN_MOVEMENTS = 2;
@@ -28,41 +27,15 @@ export function shorten(plan: Pick<Plan, 'items' | 'minutes'>): Shortened | null
 export const civilDate = (at: Date) =>
   `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 
-export type ShortChoiceStore = { load(): Promise<ShortChoice | null>; save(choice: ShortChoice | null): Promise<void> };
-
-// One queue for every owner: a remounted screen must not read ahead of the previous one's write.
-let tail: Promise<unknown> = Promise.resolve();
-function serialize<T>(operation: () => Promise<T>): Promise<T> {
-  const result = tail.then(operation);
-  tail = result.catch(() => undefined);
-  return result;
-}
-
-/** One this-device-only item per account. Its name is a digest, so it does not reveal the account. */
-export function shortChoiceStore(scope: { baseURL: string; accountId: string }, items: SecureItemPort = deviceSecureItems): ShortChoiceStore {
-  const key = async () => `form.workout.short.v1.${await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,
-    JSON.stringify([scope.baseURL, scope.accountId]))}`;
-  return {
-    load: () => serialize(async () => {
-      const text = await items.getItem(await key());
-      if (text === null) return null;
-      try {
-        const value = JSON.parse(text) as Partial<ShortChoice> | null;
-        if (typeof value?.planId === 'string' && typeof value.date === 'string') return { planId: value.planId, date: value.date };
-      } catch { /* unreadable: treated as no choice */ }
-      return null;
-    }),
-    save: choice => serialize(async () => {
-      const name = await key();
-      await (choice ? items.setItem(name, JSON.stringify(choice)) : items.deleteItem(name));
-    }),
-  };
-}
+export const shortChoiceStore = (scope: AccountScope): AccountItem<ShortChoice> => accountItem('form.workout.short.v1', scope, value => {
+  const { planId, date } = (value ?? {}) as Partial<ShortChoice>;
+  return typeof planId === 'string' && typeof date === 'string' ? { planId, date } : null;
+});
 
 /** Today's choice for one signed-in account. It ends with the day, with Restore, once a workout starts, or on sign-out. */
 export function useShortSession({ store, plan, isCurrentSession, now = () => new Date() }: {
-  store: ShortChoiceStore; plan: Plan | null; isCurrentSession: () => boolean; now?: () => Date;
-}): { offered: boolean; short: ShortSession | null; choose: () => void; clear: () => void } {
+  store: AccountItem<ShortChoice>; plan: Plan | null; isCurrentSession: () => boolean; now?: () => Date;
+}): { offered: boolean; short: ShortSession | null; choose: () => void; clear: () => void; stillToday: () => boolean } {
   const [choice, setChoice] = useState<ShortChoice | null>(null);
   const [, wake] = useState(0);
   const touched = useRef(false);
@@ -89,5 +62,10 @@ export function useShortSession({ store, plan, isCurrentSession, now = () => new
     offered: !!shortened, short: chosen ? { ...shortened, planId: plan.id } : null,
     choose: () => { if (plan && shortened) change({ planId: plan.id, date: civilDate(now()) }); },
     clear: () => change(null),
+    /** Checked when Start is tapped: a screen left open past midnight still shows yesterday's choice. */
+    stillToday: () => {
+      if (choice?.date === civilDate(now())) return true;
+      change(null); return false;
+    },
   };
 }
