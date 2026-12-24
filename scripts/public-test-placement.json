@@ -356,6 +356,7 @@
         "apps/form/tests/renderer/settings-details.test.tsx",
         "apps/form/tests/renderer/starter-recovery.test.tsx",
         "apps/form/tests/renderer/toast.test.tsx",
+        "apps/form/tests/renderer/voice-permission-recovery.test.tsx",
         "apps/form/tests/renderer/workout-recovery.test.tsx"
       ]
     },
