@@ -97,10 +97,14 @@ export function removeSplit(result: DraftResult, itemId: string, splitId: string
 export function resolveIssue(result: DraftResult, id: string, resolution: IssueResolution): DraftResult {
   return invalidateReview(resolveDraftIssue(result, id, resolution));
 }
+/** iOS types the region's decimal mark, so "5,5" means 5.5. "1,500" could be either and stays invalid for the person to fix. */
+export function typedNumber(text: string): number {
+  return Number(/^\s*\d*,\d{1,2}\s*$/.test(text) ? text.replace(',', '.') : text);
+}
 export function optionalNumber<T extends object, K extends keyof T>(object: T, key: K, text: string): T {
   const next = { ...object };
   if (text.trim() === '') delete next[key];
-  else next[key] = Number(text) as T[K];
+  else next[key] = typedNumber(text) as T[K];
   return next;
 }
 export function reviewProblems(result: DraftResult) {
