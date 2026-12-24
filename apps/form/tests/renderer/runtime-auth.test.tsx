@@ -9,6 +9,7 @@ import type { Account } from '../../src/api/domain';
 import type { AccountSecuritySlotContext, SaveResult, SettingsSlotContext } from '../../src/features/contract';
 import { SettingsScreen } from '../../src/settings/SettingsScreen';
 import { BuildInfo, buildStamp } from '../../src/features/shared/BuildInfo';
+import { testHome } from './testHome';
 
 const origin = 'https://form.renderer.invalid';
 const pendingCleanup: (() => Promise<void>)[] = [];
@@ -121,7 +122,7 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: 
     authSubscriptions.add(remove); return { remove };
   });
   const resources = new FormResources(api);
-  const result = await render(<FormRuntime resources={resources}
+  const result = await render(<FormRuntime renderHome={testHome} resources={resources}
     renderAccountSecurity={ctx => { security = ctx; return <View testID="screen-security-slot" />; }}
     renderSettings={ctx => { settings = ctx; return <SettingsScreen {...ctx} />; }} />);
   await screen.findByTestId('screen-today');
@@ -178,7 +179,7 @@ test('a ledger-disabled account can reach signed-out closure status after a rest
     if (path === '/v1/capabilities') return denied();
     throw new Error('Unexpected request');
   });
-  await render(<FormRuntime resources={new FormResources(api)} accountClosure="source-only" renderSettings={() => null} />);
+  await render(<FormRuntime renderHome={testHome} resources={new FormResources(api)} accountClosure="source-only" renderSettings={() => null} />);
   await fireEvent.press(await screen.findByText('Check an account closure request'));
   expect(await screen.findByTestId('screen-signed-out-recovery')).toBeTruthy();
   expect(saved).toBeNull();
@@ -240,10 +241,10 @@ test('only explicit source-only closure exposes a cold-start status lookup witho
     return denied();
   });
   const resources = new FormResources(api);
-  const runtime = await render(<FormRuntime resources={resources} renderSettings={() => null} />);
+  const runtime = await render(<FormRuntime renderHome={testHome} resources={resources} renderSettings={() => null} />);
   expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
   expect(screen.queryByText('Check an account closure request')).toBeNull();
-  await runtime.rerender(<FormRuntime resources={resources} accountClosure="source-only" renderSettings={() => null} />);
+  await runtime.rerender(<FormRuntime renderHome={testHome} resources={resources} accountClosure="source-only" renderSettings={() => null} />);
   await fireEvent.press(await screen.findByText('Check an account closure request'));
   expect(await screen.findByTestId('screen-signed-out-recovery')).toBeTruthy();
   expect(screen.getByLabelText('Request ID').props.value).toBe('');
@@ -270,7 +271,7 @@ test.each(['allowlist', 'closed'] as const)('empty-session startup applies defer
     return response.promise;
   });
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
-  await render(<FormRuntime resources={new FormResources(api)} renderSettings={() => null} />);
+  await render(<FormRuntime renderHome={testHome} resources={new FormResources(api)} renderSettings={() => null} />);
   expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
   expect(screen.queryByText('Check an account closure request')).toBeNull();
   await fireEvent.press(screen.getByTestId('a-signin-email'));
@@ -321,7 +322,7 @@ test.each(['/v1/me', '/v1/entitlements', '/v1/me/settings'])(
       if (route === '/v1/entitlements') return json({ accountId: 'original', grants: [], active: [] });
       throw new Error('Unexpected path ' + route);
     });
-    const result = await render(<FormRuntime resources={new FormResources(api)}
+    const result = await render(<FormRuntime renderHome={testHome} resources={new FormResources(api)}
       renderSettings={ctx => <SettingsScreen {...ctx} />} />);
     const expectSignedOut = () => {
       expect(screen.getByTestId('screen-sign-in')).toBeTruthy();

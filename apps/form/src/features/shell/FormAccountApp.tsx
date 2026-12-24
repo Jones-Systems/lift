@@ -5,7 +5,7 @@
 // its actor (epoch + account) before it starts and rechecks it before EVERY state commit, error, navigation and retry.
 // Obsolete responses are ignored, and an unknown result from an earlier session is never replayed under a new token.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 import { ApiError, commandKey } from '../../api/client';
 import type { Account, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan } from '../../api/domain';
 import { decodePlan } from '../../api/trainingCodec';
@@ -28,10 +28,10 @@ import { CuesScreen } from '../cues/CuesScreen';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
 import { PlanEditScreen, PlansScreen } from '../plans/PlansScreens';
 import { asApiError, guardedSave } from '../shared/commands';
-import { COPY, errorCopy, movementWord, setWord } from '../shared/copy';
-import { L, t } from '../shared/tokens';
+import { COPY, errorCopy } from '../shared/copy';
+import { t } from '../shared/tokens';
 import {
-  AccountRow, Art, Gutter, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
+  AccountRow, Gutter, Nav, Notice, Screen, Section, Spinner, Subtitle, Title, Wordmark,
 } from '../shared/ui';
 
 type Route =
@@ -42,7 +42,7 @@ type Route =
   | { name: 'source-plan-detail'; context: SourcePlanDetailSlotContext; render: NonNullable<FormAccountAppProps['renderSourcePlanDetail']> }
   | { name: 'cues-index'; back: string }
   | { name: 'cues'; exerciseId: string; back: string }
-  | { name: 'access' }
+  | { name: 'access'; back: string }
   | { name: 'settings' }
   | { name: 'account-security'; admission: ReturnType<typeof captureAccountSecuritySession>; context: AccountSecuritySlotContext;
       render: NonNullable<FormAccountAppProps['renderAccountSecurity']> }
@@ -782,7 +782,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     account, appMode, resources: scopedResources, settings: data.settings, capabilities, entitlements: data.entitlements,
     savePreferences: scopedSavePreferences, saveProfile: scopedSaveProfile, signOut: scopedSignOut,
     ...(scopedSessionAction ? { sessionAction: scopedSessionAction } : {}),
-    openAccess: () => push({ name: 'access' }),
+    openAccess: () => push({ name: 'access', back: 'Settings' }),
     openPlans: () => push({ name: 'plans', back: 'Settings' }),
     openAccount: () => push({ name: 'account' }),
     ...(openEdit ? { openEdit } : {}),
@@ -796,7 +796,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   };
 
   const rendererGenerations = accountRenderers.current.generations;
-  const openAccountFeature = (name: 'membership' | 'health', render: FormAccountAppProps['renderMembership']) => {
+  const openAccountFeature = (name: 'membership' | 'health', render: FormAccountAppProps['renderMembership'], backLabel?: string) => {
     if (!render || !currentView() || contextNavigationBlocked() || accountRenderers.current[name] !== render ||
       accountRenderers.current.generations[name] !== rendererGenerations[name]) return;
     let live = true;
@@ -807,7 +807,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       return live;
     };
     const context = Object.freeze({ ...featureCtx, resources: resources.boundTo(current), isCurrentSession: current,
-      close() { if (current()) { live = false; pop(); } } });
+      ...(backLabel ? { backLabel } : {}), close() { if (current()) { live = false; pop(); } } });
     destination = { name, context, render };
     push(destination);
   };
@@ -876,9 +876,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
     push(destination);
   };
 
+  // A host port keeps priority; otherwise Form access offers memberships whenever the membership screen is switched on.
+  const openMemberships = props.onMemberships ? () => { if (currentView()) props.onMemberships?.(); }
+    : props.renderMembership ? () => openAccountFeature('membership', props.renderMembership, 'Form access') : undefined;
+
   // The home slot stays mounted under pushed screens so a workout's queued or unresolved commands survive navigation.
   // Its key is the session, so a new sign-in (even of the same account) starts with empty account-scoped state.
-  const home = props.renderHome ? props.renderHome(homeCtx) : <TodayEntry ctx={homeCtx} />;
+  const home = props.renderHome?.(homeCtx) ?? null;
 
   let screen: ReactNode = null;
   switch (route.name) {
@@ -896,7 +900,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
         <AccountScreen account={account} settings={data.settings} capabilities={capabilities} entitlements={data.entitlements}
           planCount={availablePlans.length} hasBodySeam={!!props.renderBody} onBack={pop}
           onRow={(row: AccountRowId) => push(row === 'plans' ? { name: 'plans', back: 'Account' }
-            : row === 'cues' ? { name: 'cues-index', back: 'Account' } : row === 'access' ? { name: 'access' }
+            : row === 'cues' ? { name: 'cues-index', back: 'Account' } : row === 'access' ? { name: 'access', back: 'Account' }
               : row === 'settings' ? { name: 'settings' } : { name: 'body' })}
           savePreferences={scopedSavePreferences} saveProfile={scopedSaveProfile} signOut={scopedSignOut} />
       );
@@ -948,8 +952,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'access':
       screen = (
-        <AccessScreen resources={scopedResources} entitlements={data.entitlements} onBack={pop} onUnauthenticated={unauthenticated}
-          onMemberships={props.onMemberships ? () => { if (currentView()) props.onMemberships?.(); } : undefined}
+        <AccessScreen resources={scopedResources} entitlements={data.entitlements} backLabel={route.back} onBack={pop}
+          onUnauthenticated={unauthenticated} onMemberships={openMemberships}
           onChanged={(entitlements) => { if (currentView() && entitlements.accountId === who.accountId) commitFor(who, (d) => ({ ...d, entitlements })); }} />
       );
       break;
@@ -1010,43 +1014,6 @@ function sortPlans(plans: StoredPlan[]): StoredPlan[] {
   return [...plans].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-/* ---------------- fallback home: today.account-entry without a workout start (training leaf owns it) ---------------- */
-
-function TodayEntry({ ctx }: { ctx: HomeSlotContext }) {
-  const { account, activePlan } = ctx;
-  const name = account.profile.name;
-  const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  const sets = activePlan?.items.reduce((n, i) => n + i.setTarget, 0) ?? 0;
-  return (
-    <Screen testID="screen-today" nav={(
-      <Nav leading={<Wordmark />} trailing={(
-        <View style={s.navTrail}>
-          <Txt role="meta" tone="secondary">{today}</Txt>
-          <Pressable testID="a-account-entry" accessibilityRole="button" accessibilityLabel={`Settings, ${name}`} onPress={ctx.openSettings} style={s.avatar}>
-            <Txt role="bodyStrong">{(name.trim()[0] ?? '·').toUpperCase()}</Txt>
-          </Pressable>
-        </View>
-      )} />
-    )}>
-      <Gutter>
-        <Title display text={`Hello, ${name}.`} testID="a-today-title" />
-        <Subtitle text="Let’s make room to move." />
-      </Gutter>
-      <Gutter style={s.gap32}><Art /></Gutter>
-      <Gutter style={s.gap32}>
-        {activePlan ? (
-          <View style={s.session}>
-            <Txt role="sectionTitle">{activePlan.name}</Txt>
-            <MetaLine items={[`${activePlan.minutes} minutes`, movementWord(activePlan.items.length), setWord(sets)]} />
-          </View>
-        ) : (
-          <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={ctx.openPlans} />
-        )}
-      </Gutter>
-    </Screen>
-  );
-}
-
 /** DGR-016: the Cues movement list; v1 does not draw one. Movements from the account's plans come first. */
 function CuesIndex({ plans, exercises, backLabel, onBack, onOpen }: {
   plans: Plan[]; exercises: Exercise[]; backLabel: string; onBack: () => void; onOpen: (exerciseId: string) => void;
@@ -1067,11 +1034,4 @@ const s = StyleSheet.create({
   fill: { flex: 1, backgroundColor: t.color.canvas },
   hidden: { display: 'none' },
   layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: t.color.canvas },
-  gap32: { marginTop: t.space.s32 },
-  session: { gap: t.space.s8 },
-  navTrail: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 },
-  avatar: {
-    width: L.account.avatar, height: L.account.avatar, borderRadius: t.radius.capsule, backgroundColor: t.color.selection,
-    alignItems: 'center', justifyContent: 'center',
-  },
 });

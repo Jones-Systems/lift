@@ -7,6 +7,7 @@ import { FormResources } from '../../src/api/resources';
 import { FormTransport } from '../../src/api/transport';
 import { FormRuntime } from '../../src/FormRuntime';
 import { SettingsSlot } from '../../src/settings';
+import { testHome } from './testHome';
 
 // The real shell, resources and Settings run against an in-memory account that checks revisions like the server.
 const origin = 'https://form.renderer.invalid';
@@ -64,7 +65,7 @@ async function openSettings() {
       default: throw new Error(`Unexpected synthetic request: ${path}`);
     }
   });
-  await render(<FormRuntime resources={new FormResources(api)} renderSettings={ctx => <SettingsSlot {...ctx} />} />);
+  await render(<FormRuntime renderHome={testHome} resources={new FormResources(api)} renderSettings={ctx => <SettingsSlot {...ctx} />} />);
   await screen.findByTestId('screen-today');
   await fireEvent.press(screen.getByTestId('a-account-entry'));
   return { account, writes, replies, holds };

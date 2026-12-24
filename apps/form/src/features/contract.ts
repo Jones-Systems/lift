@@ -38,7 +38,7 @@ export type FormAccountAppProps = {
   /** The transaction observer belongs to a signed-in account, across route changes. */
   wrapMembership?: (ctx: FeatureSlotContext, changed: (value: Entitlements) => void, children: ReactNode) => ReactNode;
   renderHealth?: (ctx: FeatureSlotContext) => ReactNode;
-  /** Home root (training leaf). Without it the v1 today.account-entry is shown, with no workout start. */
+  /** Home root (training leaf). FormRuntime requires it; without one the home is blank. */
   renderHome?: (ctx: HomeSlotContext) => ReactNode;
   /**
    * Optional Context consumer: retain one initial capture promise per admitted entry across rerenders/effect reattachment.
@@ -226,6 +226,8 @@ export type FeatureSlotContext = {
   commandOwner?: CommandOwner;
   presentation?: PresentationPolicy;
   account: Account; appMode: AppMode; resources: FormResources; close(): void;
+  /** What the screen's back button names, when it was not opened from Settings. */
+  backLabel?: string;
   /** Memory-only identity for this sign-in, including a fresh sign-in of the same account. */
   sessionGeneration: string;
   voiceScope?: SharedVoiceScope;
