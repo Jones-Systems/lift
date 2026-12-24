@@ -50,6 +50,7 @@ import { usageOwnedTables } from './usage-limits/migration.js';
 import { createNutritionController, createRetainedNutritionController, type NutritionController } from './integration/nutrition-conversation/host.js';
 import { createNutritionConversationRoutes } from './integration/nutrition-conversation/routes.js';
 import { DomainError } from './errors.js';
+import { writeLine } from './safe-output.js';
 import { createErrorLog } from './error-log.js';
 import * as s from './schemas.js';
 import { openStorage, command, type CommandResult, type Sqlite, type Migration } from './storage.js';
@@ -290,7 +291,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     // An intentionally disabled source host must never fall through to the bare service.
     const staged = closureHost ? closureHost.requests : lifecycle;
     const deletion = config.accountDeletion && lifecycle ? new AccountDeletionExecutor(db, lifecycle, config.accountDeletion, config.accountDeletion.report ??
-      (event => console.error(`Account deletion needs attention: ${event.code}${event.requestId ? ` (request ${event.requestId})` : ''}`))) : undefined;
+      (event => writeLine(`Account deletion needs attention: ${event.code}${event.requestId ? ` (request ${event.requestId})` : ''}`))) : undefined;
     const runtimeReadiness = () => ({ configured:!!runtime, independentActivity:!!requestFactories?.activityIntegration,
       legacyAvailable:false, legacyCoverage:'unknown', pendingBoard:config.sourceRequestFactories?.communityModules==='b2-b4-b5'||!!runtime,
       textModeration:!!config.sourceRequestFactories?.communityExtension?.textModeration,

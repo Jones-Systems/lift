@@ -22,7 +22,10 @@ const expected = {
   FORM_RUNTIME_MODULES: 'the version 1 private-modules JSON object, with authorityDirectory outside the server’s folder and apart from the database and its backups',
 } as const;
 
-export class SettingError extends Error {
+/** A reason the server did not start, in Form's own fixed words. */
+export class StartupError extends Error {}
+
+export class SettingError extends StartupError {
   constructor(name: string, expectation: string) { super(`${name} must be ${expectation}`); this.name = 'SettingError'; }
 }
 

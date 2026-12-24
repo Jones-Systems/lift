@@ -10,8 +10,8 @@ import { createCredentialMail, credentialMailConfiguration } from './credentials
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
-import { reportCrashes } from './safe-output.js';
-import { SettingError, setting } from './startup-settings.js';
+import { operatorReason, reportCrashes } from './safe-output.js';
+import { SettingError, StartupError, setting } from './startup-settings.js';
 
 function jsonConfiguration(name: string, fallback: unknown): unknown {
   const value = process.env[name];
@@ -77,6 +77,12 @@ function readStartupConfiguration() {
   return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion };
 }
 
+async function openDeletion(configuration: NonNullable<ReturnType<typeof readStartupConfiguration>['accountDeletion']>, dbPath: string) {
+  const { openAccountDeletion } = await import('./lifecycle/deletion-composition.js');
+  // The operator has to know which file to restore or which command to run.
+  try { return openAccountDeletion(configuration, dbPath); } catch (error) { throw new StartupError(operatorReason(error)); }
+}
+
 async function start(): Promise<void> {
   const { startListener } = await import('./runtime-modules/composition.js');
   const { RuntimeOwner } = await import('./runtime-modules/admission.js');
@@ -86,7 +92,7 @@ async function start(): Promise<void> {
     grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion } = readStartupConfiguration();
 
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
-  const deletion = accountDeletion ? (await import('./lifecycle/deletion-composition.js')).openAccountDeletion(accountDeletion, dbPath) : undefined;
+  const deletion = accountDeletion ? await openDeletion(accountDeletion, dbPath) : undefined;
   let server: Awaited<ReturnType<typeof createServer>>;
   try {
     server = await createServer({ dbPath, secret, baseURL, ...(release ? { release } : {}), ...(owner ? { runtimeOwner: owner } : {}), ...deletion?.server,
@@ -119,7 +125,7 @@ reportCrashes('Form stopped');
 const args = process.argv.slice(2);
 if (args.length === 0) {
   try { await start(); } catch (error) {
-    if (!(error instanceof SettingError)) throw error;
+    if (!(error instanceof StartupError)) throw error;
     process.stderr.write(`Form did not start: ${error.message}\n`);
     process.exitCode = 1;
   }
@@ -154,7 +160,7 @@ if (args.length === 0) {
     const { setUpAccountDeletion } = await import('./lifecycle/deletion-composition.js');
     process.stdout.write(JSON.stringify({ setUp: 'account-deletion', ...setUpAccountDeletion(accountDeletion, dbPath) }) + '\n');
   } catch (error) {
-    process.stderr.write(`Account deletion was not set up: ${error instanceof Error && !(error instanceof z.ZodError) ? error.message : 'the settings are not valid'}\n`);
+    process.stderr.write(`Account deletion was not set up: ${error instanceof SettingError ? error.message : operatorReason(error)}\n`);
     process.exitCode = 1;
   }
 } else {

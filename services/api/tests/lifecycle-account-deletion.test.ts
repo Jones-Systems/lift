@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
+import { withClosedConsole } from '../src/safe-output.js';
 import { createServer, type FormServer, type ServerConfig } from '../src/server.js';
 import { openAccountDeletion, setUpAccountDeletion } from '../src/lifecycle/deletion-composition.js';
 import { witnessPath } from '../src/configuration.js';
@@ -60,7 +61,7 @@ function mentions(db: Sqlite, ...needles: string[]): Record<string, unknown[]> {
   return found;
 }
 
-async function fixture(t: TestContext, options: { deletion?: boolean; server?: Partial<ServerConfig> } = {}) {
+async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?: boolean; server?: Partial<ServerConfig> } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'form-account-deletion-')); chmodSync(root, 0o700);
   const dbPath = join(root, 'data', 'main.sqlite'), ledgerPath = join(root, 'ledger', 'closed-accounts.sqlite');
   mkdirSync(join(root, 'data'), { mode: 0o700 });
@@ -74,7 +75,7 @@ async function fixture(t: TestContext, options: { deletion?: boolean; server?: P
     const composed = deletion ? openAccountDeletion({ ledgerPath, ...deletion }, dbPath) : undefined;
     closeLedger = composed?.close;
     backend = await createServer({ dbPath, baseURL: base, secret, registration: { mode: 'allowlist', emails: [first.email, second.email] }, starterFirstPlan: true,
-      ...composed?.server, ...(composed ? { accountDeletion: { ...composed.server.accountDeletion, report: event => events.push(event) } } : {}), ...options.server });
+      ...composed?.server, ...(composed && !options.ownReport ? { accountDeletion: { ...composed.server.accountDeletion, report: event => events.push(event) } } : {}), ...options.server });
     return backend;
   };
   await start();
@@ -406,6 +407,15 @@ test('nothing is removed or reported as finished until the note beside the datab
   assert.equal((await status()).complete, true); assert.equal(JSON.parse(readFileSync(note, 'utf8')).closedAccounts, 1); assertErased(f, one);
 });
 
+test('the operator is told about a waiting deletion even while a sign-in library has the console closed', async t => {
+  const f = await fixture(t, { ownReport: true });
+  const one = await f.join(first), note = witnessPath(f.dbPath); rmSync(note); mkdirSync(note);
+  const lines: string[] = [], write = t.mock.method(process.stderr, 'write', (line: string) => { lines.push(String(line)); return true; });
+  let requestId = '';
+  try { ({ requestId } = await withClosedConsole(() => {}, () => f.erase(one))); } finally { write.mock.restore(); }
+  assert.deepEqual(lines, [`Account deletion needs attention: account_deletion_note_not_saved (request ${requestId})\n`]);
+});
+
 test('the note beside the database only moves forward and never changes ledger', async t => {
   const f = await fixture(t); await f.stop();
   const note = witnessPath(f.dbPath), { server, close } = openAccountDeletion({ ledgerPath: f.ledgerPath, acceptRequests: true }, f.dbPath); t.after(close);
@@ -710,4 +720,15 @@ test('the startup setting is strict, stays apart from the database and refuses r
   const started = await new Promise<{ failed: boolean; stderr: string }>(resolve => execFile(process.execPath, [cli], { encoding: 'utf8', timeout: 15_000,
     env: { FORM_DATABASE_PATH: join(root, 'data', 'main.sqlite'), BETTER_AUTH_SECRET: secret, FORM_BASE_URL: base, FORM_PORT: '47834' } }, (error, _stdout, stderr) => resolve({ failed: !!error && !error.killed, stderr })));
   assert.equal(started.failed, true); assert.match(started.stderr, /^Form did not start: FORM_ACCOUNT_DELETION must be set, because account deletion was set up/); assert.deepEqual(readdirSync(root, { recursive: true }), before);
+  // The operator learns which file to restore. An error from the system gives only its code, never a path.
+  const start = () => new Promise<string>(resolve => execFile(process.execPath, [cli], { encoding: 'utf8', timeout: 15_000,
+    env: { FORM_DATABASE_PATH: join(root, 'data', 'main.sqlite'), BETTER_AUTH_SECRET: secret, FORM_BASE_URL: base, FORM_PORT: '47834', FORM_ACCOUNT_DELETION } }, (_error, _stdout, stderr) => resolve(stderr)));
+  renameSync(ledgerPath, `${ledgerPath}.away`);
+  const missing = 'The account deletion ledger is missing. Restore it; a new one would reopen closed accounts.';
+  assert.equal(await start(), `Form did not start: ${missing}\n`);
+  assert.equal((await setUp({ FORM_ACCOUNT_DELETION })).stderr, `Account deletion was not set up: ${missing}\n`);
+  writeFileSync(join(root, 'file'), '');
+  rmSync(witnessPath(join(root, 'data', 'main.sqlite')));
+  assert.equal((await setUp({ FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'file', 'inner', 'closed.sqlite') }) })).stderr, 'Account deletion was not set up: ENOTDIR\n');
+  assert.match((await setUp({ FORM_ACCOUNT_DELETION: '{}' })).stderr, /^Account deletion was not set up: FORM_ACCOUNT_DELETION must be a JSON object with ledgerPath/);
 });
