@@ -3,21 +3,23 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Preferences, Profile } from '../api/domain';
-import { useSheetSave } from '../features/account/AccountScreens';
+import { BodySheet, CoachSheet, InjurySheet, useSheetSave } from '../features/account/AccountScreens';
 import type { SaveResult, SettingsSlotContext } from '../features/contract';
-import { GOALS, TEXT_LIMITS } from '../features/onboarding/model';
+import { GOALS, TEXT_LIMITS, parseInjury } from '../features/onboarding/model';
 import {
   QUESTION, ageAnswer, daysAnswer, equipmentAnswer, experienceAnswer, experienceNoteAnswer, goalsAnswer, minutesAnswer, nameAnswer,
 } from '../features/onboarding/questions';
 import { t } from '../features/shared/tokens';
 import { PlainAction, PrimaryAction, Sheet, Txt } from '../features/shared/ui';
 
-export type Detail = 'name' | 'age' | 'experience' | 'goals' | 'schedule' | 'equipment';
+type OwnDetail = 'name' | 'age' | 'experience' | 'goals' | 'schedule' | 'equipment';
+/** Body details, injuries and coach style reuse the Account page's own sheets. */
+export type Detail = OwnDetail | 'body' | 'injuries' | 'coach';
 
 export function DetailSheets({ open, profile, preferences, onClose, saveProfile, savePreferences, reload }: {
   open: Detail | null; profile: Profile; preferences: Preferences; onClose: () => void;
 } & Pick<SettingsSlotContext, 'saveProfile' | 'savePreferences' | 'reload'>) {
-  const sheet = (id: Detail, closeTestID: string) => ({ id, closeTestID, visible: open === id, onClose, reload });
+  const sheet = (id: OwnDetail, closeTestID: string) => ({ id, closeTestID, visible: open === id, onClose, reload });
   return <>
     <DetailSheet {...sheet('name', 'a-name-close')} title={QUESTION.name} saved={{ name: profile.name }} save={saveProfile}
       clean={(changes) => ({ name: changes.name?.trim() })}
@@ -67,13 +69,17 @@ export function DetailSheets({ open, profile, preferences, onClose, saveProfile,
     <DetailSheet {...sheet('equipment', 'a-equipment-close')} title={QUESTION.equipment} saved={{ equipment: preferences.equipment }} save={savePreferences}>
       {({ equipment }, change) => equipmentAnswer(equipment, (next) => change({ equipment: next }))}
     </DetailSheet>
+    <BodySheet visible={open === 'body'} profile={profile} preferences={preferences} onClose={onClose}
+      saveProfile={saveProfile} savePreferences={savePreferences} />
+    <InjurySheet visible={open === 'injuries'} answer={parseInjury(profile.injuryHistory)} onClose={onClose} save={saveProfile} />
+    <CoachSheet visible={open === 'coach'} preferences={preferences} onClose={onClose} save={savePreferences} />
   </>;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 function DetailSheet<V extends object, T extends V | Profile | Preferences>({ id, closeTestID, visible, title, large, saved, clean, valid, save, onClose, reload, children }: {
-  id: Detail; closeTestID: string; visible: boolean; title: string; large?: boolean;
+  id: OwnDetail; closeTestID: string; visible: boolean; title: string; large?: boolean;
   saved: V;
   /** Matches the server's own trimming, so an unchanged answer is recognized. */
   clean?: (changes: Partial<V>) => Partial<V>;

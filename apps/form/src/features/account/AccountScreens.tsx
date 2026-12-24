@@ -61,7 +61,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
 
   return (
     <>
-      <Screen testID="screen-account" nav={<Nav back="Today" onBack={onBack} />}>
+      <Screen testID="screen-account" nav={<Nav back="Settings" onBack={onBack} />}>
         <Gutter>
           <Title text="Account" testID="a-account-title" />
           <Subtitle text={[profile.name, email].filter(Boolean).join(', ')} />
@@ -375,8 +375,8 @@ export function InjurySheet({ visible, answer, onClose, save }: {
 
 /* ---------------- access ---------------- */
 
-export function AccessScreen({ resources, entitlements, onBack, onChanged, onMemberships, onUnauthenticated }: {
-  resources: FormResources; entitlements: Entitlements | null; onBack: () => void;
+export function AccessScreen({ resources, entitlements, backLabel, onBack, onChanged, onMemberships, onUnauthenticated }: {
+  resources: FormResources; entitlements: Entitlements | null; backLabel: string; onBack: () => void;
   onChanged: (entitlements: Entitlements) => void; onMemberships?: () => void; onUnauthenticated: () => void;
 }) {
   const [code, setCode] = useState('');
@@ -409,7 +409,7 @@ export function AccessScreen({ resources, entitlements, onBack, onChanged, onMem
   });
 
   return (
-    <Screen testID="screen-access" nav={<Nav back="Account" onBack={onBack} />}>
+    <Screen testID="screen-access" nav={<Nav back={backLabel} onBack={onBack} />}>
       <Gutter><Title text="Form access" testID="a-access-title" /></Gutter>
       {grant ? (
         <Section>
