@@ -9,7 +9,7 @@ import { createStandardWireCodec, type StandardWireLimits } from '../../voice-co
 
 type ControllerBindings = Parameters<typeof createStandardTurnController>[0];
 type GroundingBinding = NonNullable<Parameters<typeof createGroundedCompletionPreparation>[0]>;
-export type StandardCoachingTurnBindings = Omit<ControllerBindings, 'prepareCompletion'> & Readonly<{
+export type StandardCoachingTurnBindings = Omit<ControllerBindings, 'prepareCompletion' | 'canDeliver'> & Readonly<{
   grounding: Omit<GroundingBinding, 'scope'>;
   /** Synchronously checks this turn's authorization, resource/context revisions and disclosure permission.
    * Capture trusted state in the factory; do not call the supplied scope.assertCurrent from this guard. */
@@ -32,7 +32,8 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
   const deadlineMs = configuration.deadlineMs, forTurn = configuration.forTurn;
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs <= 0 || deadlineMs > 2_147_483_647 || typeof forTurn !== 'function')
     throw new DomainError(503, 'standard_coaching_configuration_required');
-  createStandardWireCodec(limits);
+  const codec = createStandardWireCodec(limits);
+  const canDeliver: NonNullable<ControllerBindings['canDeliver']> = result => { codec.encodeResult(result); return true; };
   return Object.freeze({ limits, deadlineMs,
     async run(scope: CoachingRequestScope, request: string, options?: Readonly<{ idempotencyKey: string }>): Promise<string> {
       const signal = scope.signal, assertScopeCurrent = scope.assertCurrent.bind(scope);
@@ -68,7 +69,7 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
           receivedScope.assertCurrent();
           // Preparation and controller must retain precisely the wire handler's frozen scope identity.
           const prepareCompletion = createGroundedCompletionPreparation({ ...bindings.grounding, scope: receivedScope });
-          const controller = createStandardTurnController({ provider: bindings.provider, usage: bindings.usage, trusted: bindings.trusted,
+          const controller = createStandardTurnController({ provider: bindings.provider, usage: bindings.usage, trusted: bindings.trusted, canDeliver,
             ...(bindings.policy ? { policy: bindings.policy } : {}),
             ...(bindings.observeStages ? { observeStages: bindings.observeStages } : {}),
             ...(prepareCompletion ? { prepareCompletion } : {}),

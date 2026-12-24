@@ -9,6 +9,8 @@ export const standardWireUsageReasons = Object.freeze({
   usage_unconfigured: Object.freeze({ outcome: 'unconfigured', accounting: 'not_reserved' }),
   usage_key_conflict: Object.freeze({ outcome: 'key_conflict', accounting: 'not_reserved' }),
   usage_reservation_unavailable: Object.freeze({ outcome: 'unavailable', accounting: 'unresolved' }),
+  usage_replay_charged: Object.freeze({ outcome: 'replayed_charged', accounting: 'replay' }),
+  usage_replay_not_charged: Object.freeze({ outcome: 'replayed_not_charged', accounting: 'replay' }),
   usage_replay_no_dispatch: Object.freeze({ outcome: 'replayed', accounting: 'replay' }),
 } as const);
 export type StandardWireUsageReason = keyof typeof standardWireUsageReasons;

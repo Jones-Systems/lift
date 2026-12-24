@@ -1,6 +1,6 @@
 import type { CoachingRequestScope, ProviderOutcome } from './contracts.js';
 import type { AccountContext } from '../lifecycle/types.js';
-import { standardUsageRefusal } from './usage-refusal.js';
+import { replayReason, standardUsageRefusal } from './usage-refusal.js';
 import type {
   StandardAudioInput, StandardOutcome, StandardProvider, StandardProviderMetadata, StandardSpeech, StandardTextInput,
 } from './standard/index.js';
@@ -39,8 +39,9 @@ export type StandardTurnPolicy = Readonly<{
   intent: UsageIntent;
   resolve(evidence: StandardTurnEvidence): StandardTurnResolution;
   /**
-   * When set, a turn whose reply never reached the person (failed, cancelled or uncertain) is closed without a charge
-   * under this evidence id. Without it, uncertain provider effects stay held as `unknown` for reconciliation.
+   * When set, a turn that returns no written reply (failed, cancelled or uncertain) is closed without a charge under
+   * this evidence id, and a turn that returns one is resolved by `resolve`, even when its speech failed. Without it,
+   * uncertain provider effects stay held as `unknown` for reconciliation.
    */
   undeliveredEvidenceId?: string;
 }>;
@@ -90,6 +91,8 @@ export function createStandardTurnController(options: Readonly<{
   policy?: StandardTurnPolicy;
   prepareCompletion?: StandardCompletionPreparation;
   observeStages?: StandardTurnObserver;
+  /** Checked before accounting, so an answer the response cannot carry is dropped and not charged. */
+  canDeliver?(result: StandardTurnResult): boolean;
 }>): StandardTurnController {
   const provider = Object.freeze({ ...options.provider });
   const usage = Object.freeze({ ...options.usage });
@@ -107,6 +110,7 @@ export function createStandardTurnController(options: Readonly<{
   const undeliveredEvidenceId = supplied?.undeliveredEvidenceId;
   const prepareCompletion = options.prepareCompletion;
   const observeStages = options.observeStages;
+  const canDeliver = options.canDeliver;
   const configured = intent !== undefined && typeof resolve === 'function' && typeof prepareCompletion === 'function'
     && intent.dispatchStages.length === standardTurnStages.length
     && standardTurnStages.every((stage, index) => intent.dispatchStages[index] === stage);
@@ -115,6 +119,19 @@ export function createStandardTurnController(options: Readonly<{
     scope.signal.throwIfAborted();
     scope.assertCurrent();
     scope.signal.throwIfAborted();
+  }
+  /**
+   * Stops waiting one tick after the turn is cancelled, so a result already arriving keeps its metering evidence.
+   * Work that ends later is ignored and can never reach accounting.
+   */
+  function untilCancelled<T>(scope: CoachingRequestScope, work: Promise<T>): Promise<T> {
+    return new Promise<T>((resolveWork, rejectWork) => {
+      let grace: NodeJS.Immediate | undefined;
+      const cancelled = () => { grace = setImmediate(() => rejectWork(new Error('scope_not_current'))); };
+      const finished = () => { scope.signal.removeEventListener('abort', cancelled); if (grace) clearImmediate(grace); };
+      if (scope.signal.aborted) cancelled(); else scope.signal.addEventListener('abort', cancelled, { once: true });
+      work.then(value => { finished(); resolveWork(value); }, error => { finished(); rejectWork(error); });
+    });
   }
 
   return Object.freeze({
@@ -131,7 +148,7 @@ export function createStandardTurnController(options: Readonly<{
         return { outcome: { kind: 'not_dispatched', reason: refusal.reason }, accounting: refusal.accounting };
       }
       if (reservation.kind === 'replay') {
-        return { outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay' };
+        return { outcome: { kind: 'not_dispatched', reason: replayReason(reservation.state) }, accounting: 'replay' };
       }
       const handle = reservation.handle;
       const observationIdentity = Object.freeze({
@@ -165,7 +182,7 @@ export function createStandardTurnController(options: Readonly<{
         stages[index] = { stage, permit: 'granted', outcome: 'not_dispatched' };
         try { current(scope); } catch { return { kind: 'not_dispatched', reason: 'scope_not_current' }; }
         let outcome: StandardOutcome<T>;
-        try { outcome = await call(); } catch { outcome = { kind: 'unknown', reason: 'provider_outcome_unknown' }; }
+        try { outcome = await untilCancelled(scope, call()); } catch { outcome = { kind: 'unknown', reason: 'provider_outcome_unknown' }; }
         const metadata = snapshotMetadata(stage, outcome.metadata);
         stages[index] = { stage, permit: 'granted', outcome: outcome.kind, ...(metadata ? { metadata } : {}) };
         try { current(scope); } catch { return { kind: 'unknown', reason: 'scope_not_current' }; }
@@ -177,7 +194,7 @@ export function createStandardTurnController(options: Readonly<{
         try { current(scope); } catch { return { kind: 'not_dispatched', reason: 'scope_not_current' }; }
         let result: ProviderOutcome<StandardTextInput>;
         try {
-          const prepared = await prepareCompletion!(scope, Object.freeze({ transcript }));
+          const prepared = await untilCancelled(scope, prepareCompletion!(scope, Object.freeze({ transcript })));
           const text = prepared?.text;
           result = typeof text === 'string' && text.trim().length > 0
             ? { kind: 'succeeded', value: Object.freeze({ text }) }
@@ -215,6 +232,18 @@ export function createStandardTurnController(options: Readonly<{
       // Best effort only: no awaiting, retry, settlement authority, or durable-delivery claim.
       try { void Promise.resolve(observeStages?.(observation)).catch(() => {}); } catch {}
 
+      function deliverable(): boolean {
+        const fits = () => {
+          try { return canDeliver?.({ outcome, accounting: 'settled', ...(review ? { review } : {}) }) !== false; }
+          catch { return false; }
+        };
+        try { current(scope); } catch { return false; }
+        // Without its audio the written reply may still fit.
+        if (!fits() && outcome.kind === 'succeeded') outcome = { kind: 'unknown', reason: 'standard_speech_undeliverable' };
+        if (!fits()) { outcome = { kind: 'unknown', reason: 'standard_reply_undeliverable' }; review = undefined; }
+        return review?.reply !== undefined;
+      }
+      const delivered = deliverable();
       function markUnknown(original: UsageReservationHandle): StandardTurnAccounting {
         try { trusted.markUnknown(original); return 'unknown'; } catch { return 'unresolved'; }
       }
@@ -222,7 +251,7 @@ export function createStandardTurnController(options: Readonly<{
         if (!permitAttempted) {
           try { trusted.release(handle); return 'released'; } catch { return 'unresolved'; }
         }
-        if (undeliveredEvidenceId !== undefined && !evidence.completed) {
+        if (undeliveredEvidenceId !== undefined && !delivered) {
           // A refused first permit leaves the reservation undispatched, which the ledger closes by release only.
           if (!stages.some(stage => stage.permit === 'granted')) {
             try { trusted.release(handle); return 'released'; } catch { /* The permit may have committed. */ }
@@ -230,7 +259,8 @@ export function createStandardTurnController(options: Readonly<{
           try { trusted.reconcile(handle, { outcome: 'not_consumed', evidenceId: undeliveredEvidenceId }); return 'not_consumed'; }
           catch { return 'unresolved'; }
         }
-        if (stages.some(stage => stage.permit === 'uncertain' || stage.outcome === 'unknown')) return markUnknown(handle);
+        if (undeliveredEvidenceId === undefined
+          && stages.some(stage => stage.permit === 'uncertain' || stage.outcome === 'unknown')) return markUnknown(handle);
         let decision: StandardTurnResolution;
         try { decision = resolve!(evidence); } catch { return markUnknown(handle); }
         if (decision.kind === 'unknown') return markUnknown(handle);

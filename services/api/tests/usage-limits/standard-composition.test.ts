@@ -166,7 +166,7 @@ test('the same immutable controller intent replays without provider HTTP or a se
   assert.equal((await run.controller.run(f.scope, input())).accounting, 'settled');
   const before = f.snapshot(), originalObservation = run.observation();
   assert.deepEqual(await run.controller.run(f.scope, input()), {
-    outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay',
+    outcome: { kind: 'not_dispatched', reason: 'usage_replay_charged' }, accounting: 'replay',
   });
   assert.deepEqual(run.reservations.map(reservation => reservation.kind), ['new', 'replay']);
   assert.equal(run.calls.length, 3); assert.equal(run.evidence.length, 1);

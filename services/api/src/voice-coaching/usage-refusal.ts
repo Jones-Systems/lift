@@ -1,7 +1,14 @@
 import { DomainError } from '../errors.js';
+import type { ReservationState } from '../usage-limits/types.js';
 import { standardWireUsageReasons, type StandardWireUsageReason } from './standard/wire-usage.js';
 
-export type StandardUsageRefusalReason = Exclude<StandardWireUsageReason, 'usage_replay_no_dispatch'>;
+export type StandardUsageRefusalReason = Exclude<StandardWireUsageReason, StandardReplayReason>;
+type StandardReplayReason = 'usage_replay_charged' | 'usage_replay_not_charged' | 'usage_replay_no_dispatch';
+
+/** Says what became of the turn a repeated key belongs to; `usage_replay_no_dispatch` means it is not decided yet. */
+export function replayReason(state: ReservationState): StandardReplayReason {
+  return state === 'settled' ? 'usage_replay_charged' : state === 'released' ? 'usage_replay_not_charged' : 'usage_replay_no_dispatch';
+}
 
 // Exact (status, code) pairs thrown by the ledger inside its reserve transaction, before any row is written.
 const classified: ReadonlyMap<string, StandardUsageRefusalReason> = new Map<string, StandardUsageRefusalReason>([

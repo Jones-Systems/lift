@@ -8,7 +8,8 @@ import type { StandardCoachingTurnBindings, StandardCoachingTurnRequest } from '
 /**
  * Binds one Standard coaching turn to the real usage ledger as a single `coach_messages` unit.
  *
- * A turn is charged only when its reply is complete; a failed, cancelled or interrupted turn costs the person nothing.
+ * A turn is charged when its written reply is returned, with or without speech. A turn that returns no reply, because it
+ * failed, was cancelled or was interrupted, costs the person nothing.
  * This module never emits a `live_voice_ms` charge, so Standard can never be charged time. It chooses no policy, grant
  * or limit; the ledger's configured policy decides admission.
  */
@@ -41,9 +42,9 @@ export function createStandardTurnUsageBinding(options: Readonly<{
         subjectId, charges: [{ metric: 'coach_messages', amount: 1 }], dispatchStages: [...standardTurnStages],
       },
       undeliveredEvidenceId: standardUndeliveredEvidenceId,
-      // Reached only for a completed turn: the controller closes every other turn as undelivered.
+      // Reached only when a written reply is returned: the controller closes every other turn as undelivered.
       resolve(evidence: StandardTurnEvidence): StandardTurnResolution {
-        return evidence.completed
+        return evidence.stages.some(stage => stage.stage === 'complete' && stage.outcome === 'succeeded')
           ? { kind: 'settle', settlement: { charges: [{ metric: 'coach_messages', amount: 1 }] } }
           : { kind: 'not_consumed', evidenceId: standardUndeliveredEvidenceId };
       },

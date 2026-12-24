@@ -52,7 +52,7 @@ function refusal(action: () => unknown, code: string, status: number, label: str
 }
 
 type Row = { operation: string; state: string; idempotency_key: string; account_epoch: number; evidence_id: string | null };
-function fixture(t: TestContext, options: { cap?: number; configured?: boolean } = {}) {
+function fixture(t: TestContext, options: { cap?: number; configured?: boolean; deadlineMs?: number } = {}) {
   const db = new Database(':memory:');
   t.after(() => { if (db.open) db.close(); });
   db.pragma('foreign_keys = ON');
@@ -106,7 +106,7 @@ function fixture(t: TestContext, options: { cap?: number; configured?: boolean }
   const host = { configured: true, answer(received: AccountContext, _request: unknown, assertCurrent: (actor: AccountContext) => void) {
     assertCurrent(received); return { status: 'informative' };
   } } as unknown as ReturnType<typeof createGroundedAnswerHost>;
-  const configurationForRoutes: StandardCoachingConfiguration = { limits, deadlineMs: 5000, forTurn(scope, turn) {
+  const configurationForRoutes: StandardCoachingConfiguration = { limits, deadlineMs: options.deadlineMs ?? 5000, forTurn(scope, turn) {
     scopes.push(scope); turnRequests.push(turn);
     const authority = { authorized: true }; turns.push(authority);
     return {
@@ -164,7 +164,7 @@ test('a retry with the same key and body replays without any provider call or le
   const before = f.snapshot();
   const response = await f.send('key-replay-1');
   assert.equal(response.status, 200);
-  assert.deepEqual(await decode(response), { outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay' });
+  assert.deepEqual(await decode(response), { outcome: { kind: 'not_dispatched', reason: 'usage_replay_charged' }, accounting: 'replay' });
   assert.equal(f.calls.length, 3); assert.deepEqual(f.snapshot(), before);
   assert.equal(f.scopes.length, 2);
 });
@@ -240,8 +240,8 @@ test('a definitely rejected first stage releases the reservation as undelivered'
 
 const uncharged = { limit: 5, settled: 0, reserved: 0, unknown: 0, remaining: 5 };
 
-test('a turn that fails at any stage, in any way, is not charged and the unit can be used again', async t => {
-  for (const stage of stageList) for (const mode of ['rejected', 'unknown', 'thrown'] as const) {
+test('a turn that fails before its written reply, in any way, is not charged and the unit can be used again', async t => {
+  for (const stage of ['transcribe', 'complete'] as const) for (const mode of ['rejected', 'unknown', 'thrown'] as const) {
     const label = `${stage} ${mode}`, f = fixture(t, { cap: 5 });
     f.script[stage] = mode === 'thrown' ? () => { throw new Error('synthetic provider failure'); } : failed(mode);
     const result = await decode(await f.send('key-failed-0001'));
@@ -257,19 +257,77 @@ test('a turn that fails at any stage, in any way, is not charged and the unit ca
 });
 
 test('a cancelled turn is not charged at any stage, whether the provider then fails or succeeds', async t => {
-  for (const stage of stageList) for (const mode of ['fails', 'succeeds'] as const) {
+  for (const stage of stageList) for (const mode of ['fails', 'succeeds', 'never finishes'] as const) {
     const label = `${stage} ${mode}`, f = fixture(t, { cap: 5 }), gate = deferred(), abort = new AbortController();
     f.gates[stage] = gate.promise;
     const pending = f.send('key-abort-0001', defaultRequest, abort.signal);
     await until(() => f.calls.includes(stage)); abort.abort();
     const response = await pending;
     assert.equal(response.status, 503, label); assert.equal((await body(response)).error.code, 'standard_coaching_interrupted', label);
-    if (mode === 'fails') gate.reject(new Error('synthetic provider failure')); else gate.resolve();
+    // The unit is back before the provider finishes, and whatever it does afterwards changes nothing.
     await drain();
+    assert.deepEqual(f.rows().map(row => row.state), ['released'], label);
+    assert.deepEqual(f.metrics().coach_messages, uncharged, label);
+    const before = f.snapshot();
+    if (mode === 'fails') gate.reject(new Error('synthetic provider failure')); else if (mode === 'succeeds') gate.resolve();
+    await drain();
+    assert.deepEqual(f.snapshot(), before, label);
     assert.equal(f.calls.at(-1), stage, 'no later stage starts after a cancellation');
     assert.deepEqual(f.rows().map(row => row.state), ['released'], label);
     assert.deepEqual(f.metrics().coach_messages, uncharged, label);
   }
+});
+
+test('a written reply is charged and returned even when its speech fails, in any way', async t => {
+  for (const mode of ['rejected', 'unknown', 'thrown'] as const) {
+    const f = fixture(t, { cap: 5 });
+    f.script.synthesize = mode === 'thrown' ? () => { throw new Error('synthetic provider failure'); } : failed(mode);
+    const result = await decode(await f.send('key-speech-0001'));
+    assert.equal(result.outcome.kind, mode === 'rejected' ? 'rejected' : 'unknown', mode);
+    assert.equal(result.accounting, 'settled', mode);
+    assert.deepEqual(result.review, { transcript: markers.transcript, reply: markers.reply }, mode);
+    assert.deepEqual(f.metrics().coach_messages, { limit: 5, settled: 1, reserved: 0, unknown: 0, remaining: 4 }, mode);
+    assertNoTimeCharged(f);
+  }
+});
+
+test('an answer the response cannot carry is not charged, and oversized speech still returns the written reply', async t => {
+  const long = fixture(t, { cap: 5 });
+  long.script.complete = () => ({ kind: 'succeeded', value: 'x'.repeat(limits.maxTextCharacters + 1) });
+  assert.deepEqual(await decode(await long.send('key-large-0001')),
+    { outcome: { kind: 'unknown', reason: 'standard_reply_undeliverable' }, accounting: 'not_consumed' });
+  assert.deepEqual(long.metrics().coach_messages, uncharged);
+  const loud = fixture(t, { cap: 5 });
+  loud.script.synthesize = () => ({ kind: 'succeeded', value: { audio: new Uint8Array(limits.maxAudioBytes + 1), mediaType: 'audio/wav' } });
+  assert.deepEqual(await decode(await loud.send('key-large-0002')), { outcome: { kind: 'unknown', reason: 'standard_speech_undeliverable' },
+    accounting: 'settled', review: { transcript: markers.transcript, reply: markers.reply } });
+  assert.equal(loud.metrics().coach_messages.settled, 1);
+});
+
+test('a provider that never finishes is cut off at the deadline without a charge', async t => {
+  const f = fixture(t, { cap: 1, deadlineMs: 30 });
+  f.gates.complete = new Promise<void>(() => {});
+  const response = await f.send('key-deadline-01');
+  assert.equal(response.status, 503); assert.equal((await body(response)).error.code, 'standard_coaching_interrupted');
+  await drain();
+  assert.deepEqual(f.metrics().coach_messages, { limit: 1, settled: 0, reserved: 0, unknown: 0, remaining: 1 });
+  assert.equal((await decode(await f.send('key-deadline-01'))).outcome.kind, 'not_dispatched');
+  delete f.gates.complete;
+  assert.equal((await decode(await f.send('key-deadline-02'))).accounting, 'settled');
+});
+
+test('a repeated key says whether the first turn was charged, was not charged, or is undecided', async t => {
+  const f = fixture(t, { cap: 5 }), gate = deferred();
+  const again = async (key: string) => (await decode(await f.send(key))).outcome;
+  await f.send('key-again-0001');
+  assert.deepEqual(await again('key-again-0001'), { kind: 'not_dispatched', reason: 'usage_replay_charged' });
+  f.script.complete = failed(); await f.send('key-again-0002'); delete f.script.complete;
+  assert.deepEqual(await again('key-again-0002'), { kind: 'not_dispatched', reason: 'usage_replay_not_charged' });
+  f.gates.complete = gate.promise;
+  const calls = f.calls.length, first = f.send('key-again-0003');
+  await until(() => f.calls.length === calls + 2);
+  assert.deepEqual(await again('key-again-0003'), { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' });
+  gate.resolve(); await first;
 });
 
 test('two turns at once cannot both take the last unit, and a failed one gives it back', async t => {
@@ -395,7 +453,7 @@ test('the client turn key shape std-turn:<id> is accepted and a duplicate delive
   const f = fixture(t, { cap: 5 });
   assert.equal((await decode(await f.send(uuid))).accounting, 'settled');
   const before = f.snapshot();
-  assert.deepEqual(await decode(await f.send(uuid)), { outcome: { kind: 'not_dispatched', reason: 'usage_replay_no_dispatch' }, accounting: 'replay' });
+  assert.deepEqual(await decode(await f.send(uuid)), { outcome: { kind: 'not_dispatched', reason: 'usage_replay_charged' }, accounting: 'replay' });
   assert.equal(f.calls.length, 3); assert.deepEqual(f.snapshot(), before);
   assert.deepEqual(f.rows().map(row => [row.idempotency_key, row.state]), [[uuid, 'settled']]);
 });
@@ -477,11 +535,13 @@ test('the binding builds the exact message-only intent and refuses incomplete co
   refusal(() => binding({ turn: { idempotencyKey: undefined, requestSha256: 'a'.repeat(64) }, subjectId: 'has space' }), invalid, 503, 'composition fault outranks the missing key');
 });
 
-test('the binding charges a completed turn once and nothing else', () => {
+test('the binding charges a turn with a written reply once and nothing else', () => {
   const policy = binding().policy ?? assert.fail('a policy is bound');
   const all: StandardTurnEvidence = { completed: true, stages: stageList.map(stage => ({ stage, permit: 'granted', outcome: 'succeeded' })) };
   assert.deepEqual(policy.resolve(all), { kind: 'settle', settlement: { charges: [{ metric: 'coach_messages', amount: 1 }] } });
-  for (const evidence of [stageEvidence(), stageEvidence('rejected'), stageEvidence('succeeded', 'rejected'), stageEvidence('succeeded', 'succeeded', 'unknown')])
+  for (const speechOutcome of ['rejected', 'unknown', 'not_dispatched'] as const)
+    assert.deepEqual(policy.resolve(stageEvidence('succeeded', 'succeeded', speechOutcome)), policy.resolve(all));
+  for (const evidence of [stageEvidence(), stageEvidence('rejected'), stageEvidence('succeeded', 'rejected'), stageEvidence('succeeded', 'unknown')])
     assert.deepEqual(policy.resolve(evidence), { kind: 'not_consumed', evidenceId: 'standard-turn-undelivered-v1' });
   assert.equal(policy.undeliveredEvidenceId, 'standard-turn-undelivered-v1');
 });
