@@ -30,9 +30,13 @@ import type { LocalTeardownResult, TeardownReason } from './voice-coaching/contr
 import { resolvePresentationPolicy } from './integration/presentationPolicy';
 import { observeSystemMotion } from './integration/systemMotion';
 import { appModeFrom } from './settings/appMode';
+import { createReminderChoices } from './reminders/choices';
+import { createNativeReminders } from './reminders/native';
+import { createReminderSync } from './reminders/sync';
+import type { RemindersPort } from './reminders/port';
 import {
   FormAccountApp, type FormAccountAppProps, type FormAccountSnapshot,
-  type SaveResult, type SessionAction, type FeatureSlotContext, type SpeechPort,
+  type SaveResult, type SessionAction, type FeatureSlotContext, type SettingsReminders, type SpeechPort,
 } from './features';
 
 type RuntimeProps = Omit<FormAccountAppProps,
@@ -42,6 +46,8 @@ type RuntimeProps = Omit<FormAccountAppProps,
   standardNative?: SharedVoiceStandardConfiguration;
   standardTurn?: StandardClientTurnPort;
   standardTransport?: StandardCoachingTransportConfiguration;
+  /** Local workout reminders. Omitted: the native expo-notifications adapter. null: reminders stay read-only. */
+  reminders?: RemindersPort | null;
   validateConfirmation?: CommandConfirmationValidator;
   renderBody?: (ctx: FeatureSlotContext) => ReactNode;
   renderActivity?: (ctx: ActivityRuntimeContext) => ReactNode;
@@ -55,7 +61,7 @@ export type ActivityRuntimeContext = FeatureSlotContext & {
 export type FeatureBoardRuntimeContext = FeatureSlotContext & { board: FeatureBoardResources };
 export type CommunityRuntimeContext = FeatureSlotContext & { community: CommunityResources };
 
-export function FormRuntime({ resources = formResources, accountClosure, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, ...slots }: RuntimeProps) {
+export function FormRuntime({ resources = formResources, accountClosure, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, reminders, ...slots }: RuntimeProps) {
   const bodyRenderer = useRef(renderBody);
   const bodyPresentationEnd = useRef<(() => void) | null>(null);
   if (bodyRenderer.current !== renderBody) {
@@ -135,10 +141,37 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
   const [appMode, setAppMode] = useState<AppMode>('basic');
   const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
   useEffect(() => observeSystemMotion(AccessibilityInfo, setReduceMotion), []);
+  // One reminders owner per runtime: it schedules from saved preferences and cancels on sign-out or account change.
+  const [reminderPort] = useState(() => reminders === undefined ? createNativeReminders() : reminders);
+  const [reminderChoices] = useState(() => createReminderChoices());
+  const [reminderSync] = useState(() => reminderPort ? createReminderSync(reminderPort, reminderChoices) : null);
+  const settingsReminders = useMemo<SettingsReminders | undefined>(() => reminderPort && reminderSync ? {
+    permission: () => reminderPort.permission(),
+    async requestPermission() {
+      const permission = await reminderPort.requestPermission();
+      void reminderSync.refresh();
+      return permission;
+    },
+    openSettings: () => reminderPort.openSettings(),
+    loadChoice: accountId => reminderChoices.load(accountId),
+    async saveChoice(accountId, choice) {
+      await reminderChoices.save(accountId, choice);
+      await reminderSync.refresh();
+      const { error } = reminderSync.state();
+      if (error !== null) throw new Error(error);
+    },
+  } : undefined, [reminderPort, reminderSync, reminderChoices]);
+  useEffect(() => {
+    if (!reminderSync) return;
+    // Permission, the time zone or the clock can change while Form is in the background.
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') void reminderSync.refresh(); });
+    return () => { subscription.remove(); };
+  }, [reminderSync]);
   const receiveSnapshot = useCallback((snapshot: FormAccountSnapshot) => {
     setAppMode(appModeFrom(snapshot.account));
+    void reminderSync?.observe(snapshot);
     onSnapshot?.(snapshot);
-  }, [onSnapshot]);
+  }, [onSnapshot, reminderSync]);
 
   const runtimeIdentity = useMemo(() => identity ?? (resources === formResources ? {
     apple: signInWithApple,
@@ -201,7 +234,8 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
       retainDisposal={retainDisposal}
     /> : undefined}
     renderSettings={(ctx) => renderSettings({ ...ctx, bodyPrivacy: bodyPrivacySummary(undefined, { bodyScan: guidedPhotos === true }),
-      presentation: resolvePresentationPolicy(ctx.account.preferences, reduceMotion) })}
+      presentation: resolvePresentationPolicy(ctx.account.preferences, reduceMotion),
+      ...(settingsReminders ? { reminders: settingsReminders } : {}) })}
     renderBody={(ctx) => renderBody ? <ManualProgressBoundary
       key={ctx.sessionGeneration} ctx={ctx} render={renderBody} retainDisposal={retainDisposal}
       rendererCurrent={() => bodyRenderer.current === renderBody} retainPresentation={retainBodyPresentation}
