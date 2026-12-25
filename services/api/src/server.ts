@@ -47,6 +47,8 @@ import type { FeedbackSourceKey } from './training-feedback/ledger-types.js';
 import { createBugIntakeRoutes } from './bug-intake/index.js';
 import { bugIntakeOwnedTables } from './bug-intake/migration.js';
 import { usageOwnedTables } from './usage-limits/migration.js';
+import { bindUsageLimits, parseUsageLimitsSettings, type UsageLimitsSettings } from './usage-limits/settings.js';
+import { createUsageStatusRoutes } from './usage-limits/status-routes.js';
 import { createNutritionController, createRetainedNutritionController, type NutritionController } from './integration/nutrition-conversation/host.js';
 import { createNutritionConversationRoutes } from './integration/nutrition-conversation/routes.js';
 import { DomainError } from './errors.js';
@@ -87,6 +89,8 @@ export type ServerConfig = {
   sourceAccountClosure?: SourceClosureConfiguration;
   sourceGroundedAnswers?: { projectionBytes: Uint8Array };
   sourceStandardCoaching?: StandardCoachingConfiguration;
+  /** Coaching usage limits. Absent means no limits are configured and nothing is counted. */
+  usageLimits?: UsageLimitsSettings;
   moduleMigrations?: { activity: Migration; community: Migration; additions?: CommunityAdditiveMigrations };
   lifecycle?: { ledger: SuppressionLedger; adapters?: readonly LifecycleAdapter[]; createAdapters?: (db: Sqlite, bindings: LifecycleBindings) => readonly LifecycleAdapter[] };
   /** Shown by /health so releases can be told apart. */
@@ -171,6 +175,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   const promos = z.array(s.promoDefinition).max(100).parse(config.promos ?? []);
   if (config.grok && (config.grok.allowCloudRequests !== true || !config.grok.apiKey || config.grok.apiKey.length > 8192))
     throw new Error('Grok requires explicit cloud-request enablement and a supplied bounded key');
+  const usageSettings = config.usageLimits ? parseUsageLimitsSettings(config.usageLimits) : undefined;
+  if (usageSettings && !config.lifecycle) throw new Error('Usage limits require account lifecycle storage');
   const phone = config.phone ? phoneConfiguration.parse(config.phone) : undefined;
   if (config.appleLifecycle && (!config.applePurchases || !config.lifecycle || config.testCommerce))
     throw new Error('Apple lifecycle requires one configured Sandbox owner and lifecycle storage');
@@ -255,8 +261,12 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
       retentionAllowedWithinWrite: config.sourceTraining.retentionAllowedWithinWrite } : undefined;
+    const activeEntitlements = (actor: AccountContext): string[] => [...new Set([...domain.entitlements(actor.accountId).active,
+      ...(commerce ? commerce.entitlements(actor) : purchases.entitlements(actor.accountId)).active])];
+    const usageLimits = usageSettings ? bindUsageLimits(db, usageSettings, activeEntitlements) : undefined;
     const lifecycleAccountModules = config.lifecycle && (config.sourceAccountModules ||
-      [...usageOwnedTables, ...bugIntakeOwnedTables].some(tableInstalled)) ? createSourceAccountModules(db, bindings, training) : undefined;
+      [...usageOwnedTables, ...bugIntakeOwnedTables].some(tableInstalled)) ? createSourceAccountModules(db, bindings, training, usageLimits) : undefined;
+    if (usageLimits && !lifecycleAccountModules) throw new Error('Usage limits require usage storage');
     const accountModules = config.sourceAccountModules ? lifecycleAccountModules : undefined;
     const trainingAdapters = config.lifecycle && [...progressComparisonOwnedTables, ...feedbackOwnedTables].some(tableInstalled)
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
@@ -410,7 +420,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.route('/v1/coaching/standard', createStandardCoachingRoutes<Env>({
       context: c => c.get('accountContext'), lifecycle: bindings,
       ...(config.sourceStandardCoaching ? { configuration: config.sourceStandardCoaching } : {}),
+      ...(usageLimits && lifecycleAccountModules ? { ledger: { usage: lifecycleAccountModules.usage, trusted: lifecycleAccountModules.trusted } } : {}),
     }));
+    if (usageLimits && lifecycleAccountModules) app.route('/v1/usage', createUsageStatusRoutes<Env>({
+      context: c => c.get('accountContext'), usage: lifecycleAccountModules.usage }));
     app.route('/v1/training-feedback', createTrainingFeedbackRoutes<Env>({
       context: c => c.get('accountContext'), assertActive: actor => assertActive(db, actor), training: accountModules?.trainingFeedback,
     }));
@@ -750,8 +763,15 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(await transcription.transcribe(account(c), c.req.header('idempotency-key'), new Uint8Array(await c.req.arrayBuffer()), c.get('accountContext')), 201);
     });
     app.get('/v1/transcriptions/:attemptId', c => c.json(transcription.get(account(c), id(c, 'attemptId'))));
+    // With limits on or off. Only the runtime owner's exclusive lock proves that no other server is using this database.
+    // A failure here holds up neither the start nor a deletion: the same turns are closed again at the next chance.
+    const closeAbandonedTurns = (othersStopped: boolean) => {
+      try { lifecycleAccountModules?.recoverInterrupted(othersStopped); }
+      catch { writeLine('Interrupted coaching turns could not be closed. The server will try again.'); }
+    };
+    closeAbandonedTurns(runtime !== undefined);
     deletion?.resume();
-    const deletionTimer = deletion ? setInterval(() => deletion.resume(), deletionRetryMs) : undefined;
+    const deletionTimer = deletion ? setInterval(() => { closeAbandonedTurns(false); deletion.resume(); }, deletionRetryMs) : undefined;
     deletionTimer?.unref();
     return { ...(lifecycle?{lifecycle}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
       handleRequest: (request, peerAddress) => {

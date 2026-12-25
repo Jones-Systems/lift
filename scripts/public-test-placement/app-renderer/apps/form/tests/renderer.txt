@@ -22,13 +22,16 @@ apps/form/tests/renderer/number-fields.test.tsx
 apps/form/tests/renderer/paper-figure.test.tsx
 apps/form/tests/renderer/phone-recovery.test.tsx
 apps/form/tests/renderer/plan-leave.test.tsx
+apps/form/tests/renderer/plan-words.test.tsx
 apps/form/tests/renderer/policy-links.test.tsx
 apps/form/tests/renderer/runtime-auth.test.tsx
 apps/form/tests/renderer/settings-details.test.tsx
 apps/form/tests/renderer/settings-privacy.test.tsx
 apps/form/tests/renderer/settings-reminders.test.tsx
 apps/form/tests/renderer/signed-out-recovery.test.tsx
+apps/form/tests/renderer/spoken-coaching.test.tsx
 apps/form/tests/renderer/starter-recovery.test.tsx
 apps/form/tests/renderer/toast.test.tsx
+apps/form/tests/renderer/unavailable-button.test.tsx
 apps/form/tests/renderer/voice-permission-recovery.test.tsx
 apps/form/tests/renderer/workout-recovery.test.tsx

@@ -4,7 +4,7 @@
 // frames or landmarks. Physical units (cm, m/s) appear only with a confirmed plate. A live set with no replay is
 // reviewed from the native tracker's own per-rep measurements and saves the same way (no video file is involved).
 import {
-  analyzeLiftSet, computeMovementCapability, critiqueLiftSet, POSE_COPY, withheldSentence, type BodyProportionsInput, type CheckId,
+  analyzeLiftSet, computeMovementCapability, critiqueLiftSet, POSE_COPY, unseenChecks, withheldSentence, type BodyProportionsInput, type CheckId,
   type ExerciseKind, type LiftSetAnalysis, type LiftSetInput, type PlateCalibration, type PoseFrame,
 } from '../../pose';
 import { cueFor, degText, issueSentence, passSentence, repsText, summaryText, withConfidence, type FindingFacts } from '../../pose/copy';
@@ -85,6 +85,8 @@ export type MovementReview = {
   reps: readonly ReviewRep[];
   strengths: readonly string[];
   issues: readonly ReviewIssue[];
+  /** Checks the camera couldn't follow, named with the reason. */
+  notSeen: readonly string[];
   notes: readonly string[];
   scores: ReviewScores;
   replay: Replay | null;
@@ -186,9 +188,10 @@ export function reviewFromInput(input: LiftSetInput, options: AnalysisOptions): 
   const capability = computeMovementCapability(analysis);
   const calibrated = analysis.calibration.calibrated && !!input.calibration?.calibrated;
   const plateDiameterMm = calibrated && input.calibration?.calibrated ? input.calibration.plateDiameterMm : null;
-  const reps: ReviewRep[] = analysis.reps.map((rep, i) => ({
+  const statusOf = (i: number): ReviewStatus => critique.rows[i]?.status ?? 'withheld';
+  const reps: ReviewRep[] = analysis.reps.map((rep, i) => statusOf(i) === 'withheld' ? unmeasuredRep(rep.index + 1) : ({
     rep: rep.index + 1,
-    status: critique.rows[i]?.status ?? 'withheld',
+    status: statusOf(i),
     kneeAngleDeg: rep.measures.minKneeAngleDeg,
     thighAngleDeg: rep.measures.bottomThighAngleDeg,
     elbowAngleDeg: rep.measures.minElbowAngleDeg,
@@ -213,7 +216,7 @@ export function reviewFromInput(input: LiftSetInput, options: AnalysisOptions): 
     calibration: { calibrated, plateDiameterMm },
     trackerMode: analysis.bar.source === 'tracker' ? 'pose_and_plate' : 'pose_only',
     proportionAdjusted: analysis.proportions.source === 'body_scan',
-    reps, strengths: critique.wentWell, issues, notes: critique.notes, scores,
+    reps, strengths: critique.wentWell, issues, notSeen: unseenChecks(analysis), notes: critique.notes, scores,
     replay: critique.status === 'reviewed' ? replayOf(analysis, input.frames) : null,
     saveInput: null, saveBlocked: null, savedId: null, createdAt: null,
   };
@@ -250,6 +253,7 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
     ...(issue.reps.length ? { reps: issue.reps.filter(r => r >= 1 && r <= repCount) } : {}),
   }));
   const velocities = shown.map(r => r.velocityMps);
+  const shape = review.replay?.aspectRatio ?? null, [narrowest, widest] = MOVEMENT_LIMITS.aspectRatio;
   const input: MovementAssessmentInput = {
     schemaVersion: 1,
     exerciseKind: review.exercise,
@@ -263,6 +267,7 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
     captureProtocol: {
       cameraView: 'side', fps: clamp(facts.fps, 1, 240), trackerMode: review.trackerMode,
       plateCalibrated: calibrated, plateDiameterMm: calibrated ? review.calibration.plateDiameterMm : null, protocolFingerprint: fingerprint,
+      ...(shape !== null && shape >= narrowest && shape <= widest ? { aspectRatio: round(shape, 4) } : {}),
     },
     summary: {
       repCount,
@@ -333,10 +338,12 @@ export function reviewFromRecord(record: MovementAssessmentRecord): MovementRevi
     reps, strengths: record.critique.strengths,
     issues: record.critique.issues.map(issue => ({ code: issue.code, title: issue.title, severity: issue.severity === 'high' ? 'issue' : 'warn',
       reps: issue.reps ?? [], seen: null, cue: issue.cue, note: null })),
+    // A saved check keeps no reasons, but it has no range score exactly when the depth or finish wasn't seen.
+    notSeen: record.capability.romScore === null ? [`${MC.scores.rom}: ${withheldSentence('joints_not_seen')}`] : [],
     notes: calibrated ? [] : [POSE_COPY.review.speedWithheld],
     scores: { overall: record.capability.overallScore, depth: record.capability.depthConsistency, tempo: record.capability.tempoControl,
       barPath: record.capability.barPathEfficiency, rom: record.capability.romScore },
-    replay: paths.length ? { aspectRatio: 9 / 16, family, side: 'left', paths, frames: [], reps: [] } : null,
+    replay: paths.length ? { aspectRatio: record.captureProtocol.aspectRatio ?? 9 / 16, family, side: 'left', paths, frames: [], reps: [] } : null,
     saveInput: null, saveBlocked: null, savedId: record.id, createdAt: record.createdAt,
   };
 }
@@ -377,7 +384,7 @@ function gradeLiveRep(rep: LiveRep, exercise: ExerciseKind): LiveGrades {
   };
 }
 
-/** A rep the tracker barely saw: counted, with no numbers beside "Not measured". */
+/** A rep with nothing measured: counted, with no numbers beside "Not measured". */
 const unmeasuredRep = (rep: number): ReviewRep => ({ rep, status: 'withheld', kneeAngleDeg: null, thighAngleDeg: null, elbowAngleDeg: null,
   torsoLeanDeg: null, eccentricS: null, pauseS: null, concentricS: null, driftPct: null, driftCm: null, velocityMps: null });
 
@@ -414,11 +421,15 @@ function liveCritique(reps: readonly LiveRep[], grades: readonly LiveGrades[], e
   const tempo = TEMPO_TARGETS[exercise];
   const strengths: string[] = [];
   const issues: ReviewIssue[] = [];
+  const notSeen: string[] = [];
   for (const check of LIVE_CHECKS) {
     const graded = grades.map(g => g[check]);
     if (graded.every(g => g === null)) continue;
     const flagged = graded.flatMap((g, i) => (g === 'warn' || g === 'issue' ? [i] : []));
-    if (!flagged.length && graded.some(g => g === null)) continue;
+    if (!flagged.length && graded.some(g => g === null)) {
+      notSeen.push(`${check === 'zone' ? MC.targetDepth : POSE_COPY.labels[check]}: ${withheldSentence('joints_not_seen')}`);
+      continue;
+    }
     const chosen = flagged.length ? flagged : graded.map((_, i) => i);
     const picked = chosen.map(i => reps[i]!);
     const confidence = mean(picked.map(r => r.meanPoseConfidence))! >= HIGH_CONFIDENCE_JOINT ? 'high' : 'medium';
@@ -445,7 +456,7 @@ function liveCritique(reps: readonly LiveRep[], grades: readonly LiveGrades[], e
         note: check === 'torsoLean' && adapted ? POSE_COPY.review.proportionsNote : null });
   }
   issues.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'issue' ? -1 : 1));
-  return { strengths, issues };
+  return { strengths, issues, notSeen };
 }
 
 /**
@@ -470,7 +481,7 @@ export function reviewFromLiveSummary(summary: MovementSetSummary, options: {
     proportionAdjusted: options.proportionAdjusted, notes: [], replay: null, saveInput: null, savedId: null, createdAt: null,
   };
   const abstain = (text: string): MovementReview => ({ ...base, status: 'abstained', summary: text, reps: [], strengths: [], issues: [],
-    notes: [], scores: NO_SCORES, saveBlocked: MC.saveAbstained });
+    notSeen: [], notes: [], scores: NO_SCORES, saveBlocked: MC.saveAbstained });
   if (!liveReps.length) return abstain(POSE_COPY.withheld.no_reps);
   if (coverage < MIN_TRACKED_FRAME_SHARE) return abstain(withheldSentence('joints_not_seen'));
 
@@ -484,10 +495,10 @@ export function reviewFromLiveSummary(summary: MovementSetSummary, options: {
     velocityMps: calibrated ? rep.meanConcentricVelocityMps : null,
   }));
   const scores = liveScores(liveReps, grades, exercise);
-  const { strengths, issues } = liveCritique(liveReps, grades, exercise, options.proportionAdjusted, calibrated);
+  const { strengths, issues, notSeen } = liveCritique(liveReps, grades, exercise, options.proportionAdjusted, calibrated);
   const review: MovementReview = {
-    ...base, status: 'reviewed', summary: summaryText(exercise, reps.length, issues.length, strengths.length),
-    reps, strengths, issues, notes: [MC.liveSummaryOnly, ...(calibrated ? [] : [POSE_COPY.review.speedWithheld])], scores, saveBlocked: null,
+    ...base, status: 'reviewed', summary: summaryText(exercise, reps.length, issues.length, strengths.length, notSeen.length),
+    reps, strengths, issues, notSeen, notes: [MC.liveSummaryOnly, ...(calibrated ? [] : [POSE_COPY.review.speedWithheld])], scores, saveBlocked: null,
   };
   if (scores.overall === null) return { ...review, saveBlocked: MC.saveAbstained };
   const fingerprint = assessmentFingerprint(['engine:' + ENGINE_VERSION + '-live', `lift:${exercise}`, 'view:side', 'bar:none',

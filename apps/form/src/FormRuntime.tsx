@@ -36,7 +36,7 @@ import { createReminderSync } from './reminders/sync';
 import type { RemindersPort } from './reminders/port';
 import {
   FormAccountApp, type FormAccountAppProps, type FormAccountSnapshot,
-  type SaveResult, type SessionAction, type FeatureSlotContext, type SettingsReminders, type SpeechPort,
+  type HomeSlotContext, type SaveResult, type SessionAction, type FeatureSlotContext, type SettingsReminders, type SpeechPort,
 } from './features';
 
 type RuntimeProps = Omit<FormAccountAppProps,
@@ -214,6 +214,8 @@ export function FormRuntime({ resources = formResources, guidedPhotos, standardN
     onSnapshot={receiveSnapshot}
     renderHome={slots.renderHome ? (ctx) => slots.renderHome!({
       ...ctx, presentation: resolvePresentationPolicy(ctx.account.preferences, reduceMotion),
+      ...(configuredStandardTurn ? { renderSpokenCoaching: fallback => <SpokenCoachingBoundary key={ctx.sessionGeneration}
+        ctx={ctx} fallback={fallback} retainDisposal={retainDisposal} standardHost={voice} standardTurn={configuredStandardTurn} /> } : {}),
     }) : undefined}
     renderCommunity={renderCommunity ? (ctx) => <CommunityBoundary
       key={ctx.sessionGeneration}
@@ -412,6 +414,36 @@ function FeatureBoardBoundary({ ctx, render, retainDisposal }: {
   }, [ctx.sessionGeneration, ctx.resources, retainDisposal]);
   return binding && binding.resources === ctx.resources && binding.generation === ctx.sessionGeneration && ctx.isCurrentSession()
     ? <>{render({ ...ctx, board: binding.board })}</> : null;
+}
+
+/** Owns one visit to the Coach tab: leaving it, signing out or switching account stops the audio and cancels the request. */
+function SpokenCoachingBoundary({ ctx, fallback, retainDisposal, standardHost, standardTurn }: {
+  ctx: Pick<HomeSlotContext, 'account' | 'resources' | 'sessionGeneration' | 'voiceScope' | 'isCurrentSession'>;
+  fallback: ReactNode;
+  retainDisposal: RetainAccountDisposal;
+  standardHost: StandardVoiceHost;
+  standardTurn: StandardClientTurnPort;
+}) {
+  const { resources, sessionGeneration, voiceScope, isCurrentSession } = ctx, { accountId } = ctx.account;
+  const [coaching, setCoaching] = useState<ReturnType<typeof createStandardCoachingProducer> | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    const next = createStandardCoachingProducer({ resources, accountId, sessionGeneration, scope: voiceScope,
+      isCurrentSession: () => mounted && isCurrentSession(), host: standardHost, turn: standardTurn, newSessionId: commandKey });
+    setCoaching(next);
+    const dispose = async () => {
+      mounted = false;
+      const receipt = await next.dispose();
+      if (receipt.status !== 'released' || receipt.failedSteps.length > 0) throw receipt;
+    };
+    const release = retainDisposal(sessionGeneration, dispose, next.stop,
+      next.scope ? { scope: next.scope, stopInvalidated: next.stopInvalidated } : undefined);
+    return () => { release(); setCoaching(null); void dispose().catch(() => {}); };
+  }, [resources, accountId, sessionGeneration, voiceScope, isCurrentSession, retainDisposal, standardHost, standardTurn]);
+  if (!coaching) return <>{fallback}</>;
+  const { StandardCoach } = require('./features/adaptive/StandardCoach') as typeof import('./features/adaptive/StandardCoach');
+  return <StandardCoach canRecord={async () => await standardHost.standardReady?.() === true}
+    readUsage={() => resources.api.request('/v1/usage')} create={coaching.create} fallback={fallback} />;
 }
 
 function ActivityBoundary({ ctx, render, speech, retainDisposal, standardHost, standardTurn }: {

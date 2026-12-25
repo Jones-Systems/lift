@@ -10,7 +10,7 @@ import { SessionDetailScreen, StatsScreen } from '../../../src/features/training
 import type { useWorkout } from '../../../src/features/training/useWorkout';
 import { WorkoutScreen } from '../../../src/features/training/WorkoutScreen';
 import { toLiftSetInput } from '../../../src/native/movementVision';
-import { CLIP, clipResult, emptyCapabilities, fakeNative, fakeStore, ports, record } from './harness';
+import { CLIP, clipResult, deferred, emptyCapabilities, fakeNative, fakeStore, ports, record } from './harness';
 
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
@@ -108,17 +108,66 @@ test('Workout: deleting a check straight after saving it stops saying Saved, dro
   expect(store.deleteMovementAssessment).toHaveBeenCalledWith('saved-1', expect.any(String));
   expect(screen.queryByTestId('movement-saved')).toBeNull();
   expect(screen.queryByTestId('movement-delete')).toBeNull();
+  expect(screen.getByText(MC.deleted)).toBeTruthy();
 
   // The review is still open, so it can be saved again as a new check with a new command key.
   await press('movement-save');
   expect(store.saveMovementAssessment).toHaveBeenCalledTimes(2);
   const [first, second] = store.saveMovementAssessment.mock.calls;
   expect(second![1]).not.toBe(first![1]);
+  expect(screen.queryByText(MC.deleted)).toBeNull();
   await press('movement-delete');
   await press('movement-delete-confirm-action');
   await press('movement-close');
   expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
   expect(screen.queryByTestId('a-form-check-badge-saved-2')).toBeNull();
+});
+
+test('Workout: a list of saved checks that was already loading never takes away the badge of a check just saved', async () => {
+  const kept = savedFor('a-1', 'set-1');
+  const { store, items } = fakeStore([kept]);
+  const fake = fakeNative();
+  // The first answer is what the server knew when the screen opened, and arrives only after the new check is saved.
+  const slow = deferred<MovementAssessmentRecord[]>();
+  store.listMovementAssessments.mockImplementationOnce(() => slow.promise);
+  await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
+    stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
+  await press('a-form-check-start');
+  await press('movement-choose-video');
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
+  const before = [...items];
+  await press('movement-save');
+  await press('movement-close');
+  expect(screen.getByTestId('a-form-check-badge-saved-1')).toBeTruthy();
+  await act(async () => { slow.resolve(before); });
+  expect(screen.getByTestId('a-form-check-badge-saved-1')).toBeTruthy();
+  expect(screen.getByTestId('a-form-check-badge-a-1')).toBeTruthy();
+});
+
+test('Workout: a list of saved checks that was already loading never brings back the badge of a check just deleted', async () => {
+  const { store, items } = fakeStore();
+  const fake = fakeNative();
+  const slow = deferred<MovementAssessmentRecord[]>();
+  store.listMovementAssessments.mockImplementationOnce(async () => { throw new Error('offline'); }).mockImplementationOnce(() => slow.promise);
+  await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
+    stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
+  await act(async () => {});
+  await press('a-form-check-start');
+  await press('movement-choose-video');
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
+  await press('movement-save');
+  await press('movement-close');
+  // Trying the failed list again is slow, and its answer still holds the check deleted meanwhile.
+  await fireEvent.press(screen.getByText(MC.tryAgain));
+  const before = [...items];
+  await press('a-form-check-badge-saved-1');
+  await press('movement-delete');
+  await press('movement-delete-confirm-action');
+  expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
+  await act(async () => { slow.resolve(before); });
+  expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
 });
 
 test('Workout: checking a different lift from the one being logged is never saved against that lift\'s set', async () => {
