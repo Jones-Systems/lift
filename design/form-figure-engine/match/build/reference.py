@@ -120,7 +120,8 @@ def resample(X, W, parts, band):
                 if w.sum() < 0.6 or w.sum() < 0.25 * c.sum(): continue
                 A = np.stack([np.ones(len(idx)), pr - level], 1)
                 for _ in range(3):                         # a few rounds of down-weighting frames that jumped
-                    N = (A * w[:, None]).T @ A + np.diag([1e-9, 0.02 * w.sum()])
+                    # Frames crowd at the ends of a rep. The slope makes up for that, so it is damped only a little.
+                    N = (A * w[:, None]).T @ A + np.diag([1e-9, 0.02 * band ** 2 * w.sum()])
                     B = np.linalg.solve(N, (A * w[:, None]).T @ X[idx, j, s])
                     r = np.linalg.norm(X[idx, j, s] - A @ B, axis=1)
                     m = np.sqrt((w * r ** 2).sum() / w.sum()) + 1e-4

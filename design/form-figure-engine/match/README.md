@@ -60,6 +60,9 @@ people. Never commit them, the clips, or the frames.**
    bent figure moves the result by less than half a degree.
 3. The rep is cut into even steps by how far the bar or body has travelled, with
    both ends pinned. A rep that is too shallow stays wrong.
+   Lifters linger at the ends of a rep, so frames crowd there. The fit at each
+   step allows for that: the 10% step used to show the body at 4%, and now shows
+   it at 8 to 10%.
 4. Our joints go through the same camera. Each limb is compared as a direction,
    with the athlete's own limb length, so build does not matter. A limb may be
    6% longer or shorter than solved, once per athlete and not per moment.
@@ -69,7 +72,7 @@ people. Never commit them, the clips, or the frames.**
 ## Can it be trusted?
 
 - **A known pose comes back.** Our own figure, "filmed" by the same cameras with
-  the same hidden joints and some noise, scores 2.5° to 4.9° against itself.
+  the same hidden joints and some noise, scores 2.3° to 4.6° against itself.
   That is the error of the measuring alone (`build/check.py`).
 - **Damage is caught.** `wreck.mjs` flares or tucks the elbows, narrows the grip,
   tips the trunk, leans the forearms, and swings the elbows only in mid-rep, in

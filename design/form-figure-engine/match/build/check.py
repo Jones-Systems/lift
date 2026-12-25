@@ -3,6 +3,7 @@ joints and a little tracker noise, run it through the whole method, and score th
 gives 0. The solver starts from the real athlete's body, not from ours, so it gets no help.
 
 usage: check.py <scratch folder> <output folder> [lift ...]; then score with score.mjs --against <output folder>
+The figure is the one in guess.json, so run guess.mjs first if an exercise file has changed since.
 """
 import json, os, sys
 import numpy as np
