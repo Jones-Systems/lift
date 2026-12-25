@@ -111,6 +111,26 @@ test.each(['lose-request', 'lose-reply'] as const)('an unconfirmed save (%s) is 
   expect(f.account.profile).toMatchObject({ age: 41, revision: 5 });
 });
 
+test.each(['lose-request', 'lose-reply'] as const)('a mode change whose answer was lost (%s) is not blamed on another device', async reply => {
+  const f = await openSettings();
+  f.replies.push(reply);
+  await press('a-mode-advanced');
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(screen.queryByText(/another device/)).toBeNull();
+  expect(screen.getByTestId('a-mode-advanced')).toBeChecked();
+  expect(f.account.preferences).toMatchObject({ appMode: 'advanced', revision: 8 });
+});
+
+test('a mode change whose answer was lost still says when another device changed the settings since', async () => {
+  const f = await openSettings();
+  f.replies.push('lose-reply');
+  await press('a-mode-advanced');
+  f.account.preferences = { ...f.account.preferences, sessionMinutes: 45, revision: 9 }; // another device
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(screen.getByText(/another device/)).toBeTruthy();
+  shows('a-row-schedule', '3 days · 45 min');
+});
+
 test('closing an unconfirmed save shows what the account really holds', async () => {
   const f = await openSettings();
   f.replies.push('lose-reply');

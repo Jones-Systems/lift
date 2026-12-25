@@ -27,7 +27,7 @@ import type {
 import { CuesScreen } from '../cues/CuesScreen';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
 import { PlanEditScreen, PlansScreen } from '../plans/PlansScreens';
-import { asApiError, guardedSave } from '../shared/commands';
+import { asApiError, guardedSave, suppliedMatches } from '../shared/commands';
 import { COPY, errorCopy, movementWord, setWord } from '../shared/copy';
 import { L, t } from '../shared/tokens';
 import {
@@ -519,7 +519,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     }, async () => {
       if (!accountSession.isCurrentSession()) throw sessionChanged();
       return (await accountSession.resources.account()).preferences;
-    });
+    }, saved => saved.revision === current.revision + 1 && suppliedMatches(changes, saved));
     return settle(who, result, (r) => {
       if (r.status === 'saved') commitAnswers(who, { preferences: r.value });
       if (r.status === 'stale') commitAnswers(who, { preferences: r.latest });
