@@ -371,6 +371,13 @@ class PublicChecksTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             checks.selection(self.root, ["native-e2e-app"])
 
+    def test_app_journey_runs_against_the_server_compiled_in_the_same_run(self):
+        contract = checks.selection(ROOT, ["app-journey"])
+        self.assertEqual(contract["groups"], ["api-compile", "app-journey"])
+        self.assertEqual(contract["commands"][1]["argv"], ["npm", "run", "test:renderer", "--", "--runTestsByPath",
+                                                           "tests/renderer/journey.test.tsx"])
+        self.assertEqual(checks.command_dependencies(contract["commands"])[1], frozenset({0}))
+
     def test_simulator_portable_requires_both_driver_and_e2e_helper_tests(self):
         contract = checks.selection(ROOT, ["simulator-portable"])
         self.assertEqual([command["argv"][2] for command in contract["commands"]],
@@ -817,6 +824,8 @@ raise SystemExit(status)
                 self.assertEqual(deps[index], frozenset(expected))
             elif group == "native-e2e-app" and cmd["runner"] == "jest":
                 self.assertEqual(deps[index], frozenset({app_install}))
+            elif group == "app-journey":
+                self.assertEqual(deps[index], frozenset({app_install, api_compile}))
             elif group in ("form208", "native-e2e-app", "lifecycle-wire-v2") and cwd == checks.APP and cmd["runner"] != "jest":
                 self.assertEqual(deps[index], frozenset({app_install, api_compile}), (group, cmd["argv"]))
             elif group in ("lifecycle-runtime", "plan-revision", "grounding-synthetic", "cohort-report", "native-e2e-backend") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):
