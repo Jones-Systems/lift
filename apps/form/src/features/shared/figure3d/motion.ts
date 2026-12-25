@@ -146,7 +146,7 @@ export function createClip(body: Body, e: Exercise): Clip {
   const grab = (bones: Bones, bar: Vec, d: number): number => {
     let spare = Infinity;
     for (const S of SIDES) {
-      const c: HandContact = { at: [(S === 'L' ? 1 : -1) * half, bar[1], bar[2]], bar: barDir, wristExtension: ch('wrist', d, hold === 'press' ? 35 : 0), hold, loaded: !('from' in h && h.from === 'back'), trail: read(trail, d) };
+      const c: HandContact = { at: [(S === 'L' ? 1 : -1) * half, bar[1], bar[2]], bar: barDir, wristExtension: ch('wrist', d, hold === 'press' ? 32 : 0), hold, loaded: !('from' in h && h.from === 'back'), trail: read(trail, d) };
       spare = Math.min(spare, solveArm(body, bones, S, c, shoulderAt(bones, S, d)));
     }
     return spare;

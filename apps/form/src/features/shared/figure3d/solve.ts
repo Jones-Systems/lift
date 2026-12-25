@@ -224,7 +224,7 @@ export type Grasp = Record<string, Quat>;
 /** The joints of a finger bend no further than this, in degrees: knuckle, middle joint, last joint. */
 const FINGER_LIMIT = [100, 108, 85];
 /** Closed fingers press against the middle one: degrees each leans toward it at the knuckle, and half as much beyond. */
-const TOGETHER = { i: -4, m: 0, r: 4, l: 8 };
+const TOGETHER = { i: -4, m: 0, r: 4, l: 12 };
 /** Metres that the flesh gives way under a weight. */
 const GIVE = 0.0015;
 /**
