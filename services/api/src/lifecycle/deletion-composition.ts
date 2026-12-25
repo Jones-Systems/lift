@@ -8,8 +8,9 @@ import { moduleMigrations } from '../runtime-modules/migrations.js';
 import { syncDirectory } from '../runtime-modules/files.js';
 import { witnessPath } from '../configuration.js';
 import { operatorReason, writeLine } from '../safe-output.js';
+import { openToRead } from '../storage.js';
 import { ledgerBindingTable } from './account-deletion.js';
-import { assertLedgerCustody, assertLedgerFolder, ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
+import { assertLedgerChangeable, assertLedgerCustody, assertLedgerFolder, ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
 import type { SuppressionLedger } from './types.js';
 
 type Configuration = Readonly<{ ledgerPath: string; acceptRequests: boolean }>;
@@ -47,7 +48,7 @@ export function writeWitness(dbPath: string, witness: Witness, place: (draft: st
 function recorded(dbPath: string, readonly = false): Readonly<{ ledger: string | null; closures: readonly Closure[] }> {
   if (!existsSync(dbPath)) return { ledger: null, closures: [] };
   // Writable for the server, although nothing is written here: SQLite can then finish or undo a write that a crash interrupted.
-  const db = new Database(dbPath, { fileMustExist: true, readonly });
+  const db = readonly ? openToRead(dbPath) : new Database(dbPath, { fileMustExist: true });
   try {
     const has = (table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
     return { ledger: has(ledgerBindingTable) ? db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() as string | undefined ?? null : null,
@@ -143,7 +144,7 @@ export function setUpAccountDeletion(configuration: Pick<Configuration, 'ledgerP
 
 /** Every request needs the ledger, and without it everyone is refused. The log says so once, and once more when it works again. */
 function watched(ledger: ExistingSuppressionLedger): SuppressionLedger {
-  let usable = true;
+  let usable = true, changeable = true;
   const lost = (error: unknown) => {
     if (usable) writeLine(`The account deletion ledger cannot be used, so the server refuses everyone. Restart it to see what to change. (${operatorReason(error)})`);
     usable = false;
@@ -155,11 +156,21 @@ function watched(ledger: ExistingSuppressionLedger): SuppressionLedger {
     back(); return result;
   };
   // These two also fail for reasons of their own, so the ledger itself is asked.
-  const change = <T>(effect: () => T): T => {
-    try { return effect(); } catch (error) { try { ledger.currentSequence(); } catch (reason) { lost(reason); } throw error; }
+  const change = <T>(effect: () => T, failed: (error: unknown) => void = () => {}): T => {
+    try { return effect(); } catch (error) {
+      try { ledger.currentSequence(); } catch (reason) { lost(reason); throw error; }
+      failed(error); throw error;
+    }
+  };
+  const recordDisable: SuppressionLedger['recordDisable'] = input => {
+    const entry = change(() => ledger.recordDisable(input), error => {
+      if (changeable && error instanceof Database.SqliteError) { changeable = false; writeLine(`The account deletion ledger cannot be changed, so accounts cannot be deleted now. (${operatorReason(error)})`); }
+    });
+    if (!changeable) { changeable = true; writeLine('The account deletion ledger can be changed again.'); }
+    return entry;
   };
   return Object.freeze({ currentSequence: () => read(() => ledger.currentSequence()), lookup: id => read(() => ledger.lookup(id)),
-    lookupUser: id => read(() => ledger.lookupUser(id)), recordDisable: input => change(() => ledger.recordDisable(input)),
+    lookupUser: id => read(() => ledger.lookupUser(id)), recordDisable,
     reconcileRestore: apply => change(() => ledger.reconcileRestore(apply)) } satisfies SuppressionLedger);
 }
 
@@ -174,7 +185,14 @@ export function openAccountDeletion(configuration: Configuration, dbPath: string
     throw new Error(witness || known.ledger !== null || known.closures.length ? ledgerMissing : setUpFirst);
   }
   if (!witness) throw new Error(setUpFirst);
+  assertLedgerChangeable(configuration.ledgerPath);
   const { id, ledger: file } = openLedger(configuration.ledgerPath, dbPath, witness, readonly), ledger = watched(file);
+  // Before the first start there is no database yet. Once somebody is closed there was one.
+  const closed = file.currentSequence();
+  if (closed > 0 && !existsSync(dbPath)) {
+    file.close();
+    throw new Error(`The database is missing, although its account deletion ledger lists ${closed} closed ${closed === 1 ? 'account' : 'accounts'}. Put it back or restore a backup. To start with an empty database, use a new FORM_DATABASE_PATH and ledgerPath.`);
+  }
   let said = -1;
   const witnessLedger = () => {
     const closedAccounts = ledger.currentSequence(), noted = readWitness(dbPath);

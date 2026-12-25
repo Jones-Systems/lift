@@ -246,7 +246,11 @@ function TrainingHome(ctx: TrainingProps) {
   const refreshAll = useCallback(() => { void loadHistory(); void loadStats(); }, [loadHistory, loadStats]);
   // A set can be confirmed, edited or removed on the server after the person has left the workout for a screen of totals.
   const refreshTrends = useRef(() => {});
-  const setsChanged = useCallback((session: StoredWorkoutSession | WorkoutSession) => { learn(session); refreshAll(); refreshTrends.current(); }, [learn, refreshAll]);
+  // Behind the open workout nothing shows the history, and every way from there to a screen that does reads it again.
+  const inWorkout = useRef(false);
+  const setsChanged = useCallback((session: StoredWorkoutSession | WorkoutSession) => {
+    learn(session); if (inWorkout.current) void loadStats(); else refreshAll(); refreshTrends.current();
+  }, [learn, loadStats, refreshAll]);
   useEffect(() => { refreshAll(); }, [refreshAll]);
 
   /** Shown from what is already known, so a read that fails or arrives late cannot hide or replace it. */
@@ -385,6 +389,7 @@ function TrainingHome(ctx: TrainingProps) {
   const trends = useTrends({ resources, isCurrent, onUnauthenticated: unauthenticated,
     shown: tab === 'progress' && route.name === 'trends' ? 'trends' : appMode === 'advanced' && (tab === 'today' || (tab === 'progress' && route.name === 'stats')) ? 'weeks' : null });
   refreshTrends.current = trends.refreshShown.current;
+  inWorkout.current = tab === 'workout' && !!openSession;
   const openTrends = () => { if (isCurrent()) { setTab('progress'); setProgress(r => [...r, { name: 'trends' }]); } };
   const needsSource = ctx.storedPlans.some(isSourcePlan) || !!selectedSource
     || (history.status === 'ready' && history.value.items.some(isSourceSession))

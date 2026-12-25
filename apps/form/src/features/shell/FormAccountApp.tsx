@@ -27,7 +27,7 @@ import type {
 import { CuesScreen } from '../cues/CuesScreen';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
 import { PlanEditScreen, PlansScreen } from '../plans/PlansScreens';
-import { asApiError, guardedSave } from '../shared/commands';
+import { asApiError, guardedSave, suppliedMatches } from '../shared/commands';
 import { COPY, errorCopy } from '../shared/copy';
 import { t } from '../shared/tokens';
 import {
@@ -443,7 +443,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       latest.current = { ...EMPTY, account, entitlements, settings };
       setNotice(null);
       // Existing accounts with completed onboarding go straight home; no onboarding or purchase step repeats.
-      setPhase(account.onboarding.status === 'completed' ? 'ready' : 'onboarding');
+      // Only a first plan that is still missing is asked for again.
+      setPhase(account.onboarding.status === 'completed' && !account.firstPlanPending ? 'ready' : 'onboarding');
       void loadPlans(who);
     } catch (error) {
       if (!isCurrent({ epoch, accountId: null })) return;
@@ -519,7 +520,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     }, async () => {
       if (!accountSession.isCurrentSession()) throw sessionChanged();
       return (await accountSession.resources.account()).preferences;
-    });
+    }, saved => saved.revision === current.revision + 1 && suppliedMatches(changes, saved));
     return settle(who, result, (r) => {
       if (r.status === 'saved') commitAnswers(who, { preferences: r.value });
       if (r.status === 'stale') commitAnswers(who, { preferences: r.latest });

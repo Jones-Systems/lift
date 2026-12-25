@@ -10,7 +10,7 @@ import type { Account, Exercise, Onboarding, Preferences, Profile, StoredPlan } 
 import type { FormResources } from '../../api/resources';
 import { easeOut, useAccessibilityPrefs } from '../../variants/a/theme';
 import type { FirstPlanCommand, PlanDraft, SaveResult, SpeechPort } from '../contract';
-import { guardedSave, useBusy, useCommandKey } from '../shared/commands';
+import { equal, guardedSave, suppliedMatches, useBusy, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, movementWord } from '../shared/copy';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
@@ -71,12 +71,15 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     return !expired.current;
   };
   const planSettled = useRef(false);
+  // Setup was finished earlier, and only its first plan is missing. The saved details count now, not the answers given then.
+  const [resumed] = useState(() => !!account.firstPlanPending && !!firstPlanCommand);
+  const draft = resumed ? null : account.onboarding;
   const [current, setCurrent] = useState<Onboarding>(account.onboarding);
-  const [answers, setAnswers] = useState<Answers>(() => ({ name: account.profile.name || undefined, ...account.onboarding.answers }));
-  const [prefs, setPrefs] = useState<Prefs>(() => ({ ...account.preferences, ...account.onboarding.preferences }));
-  const [injury, setInjury] = useState<InjuryAnswer>(() => parseInjury(account.onboarding.answers.injuryHistory));
+  const [answers, setAnswers] = useState<Answers>(() => ({ name: account.profile.name || undefined, ...draft?.answers }));
+  const [prefs, setPrefs] = useState<Prefs>(() => ({ ...account.preferences, ...draft?.preferences }));
+  const [injury, setInjury] = useState<InjuryAnswer>(() => parseInjury((draft?.answers ?? account.profile).injuryHistory));
   const [experienceNote, setExperienceNote] = useState(() => account.onboarding.answers.trainingContext ?? account.profile.trainingContext ?? '');
-  const [stack, setStack] = useState<OnboardingScreen[]>(() => [account.onboarding.status === 'completed' ? 'ready' : resumeScreen(account.onboarding.step)]);
+  const [stack, setStack] = useState<OnboardingScreen[]>(() => [resumed ? 'plan' : account.onboarding.status === 'completed' ? 'ready' : resumeScreen(account.onboarding.step)]);
   const { busy, run: single } = useBusy();
   const [banner, setBanner] = useState<Banner>(null);
   const [voiceTarget, setVoiceTarget] = useState<{ apply: (text: string) => void; maxLength: number } | null>(null);
@@ -84,17 +87,17 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const [urgent, setUrgent] = useState(false);
   // Only an explicit null permits manual creation. An unconfirmed write remains undefined.
   const [plan, setPlan] = useState<StoredPlan | null>();
-  const settlePlan = (result: StoredPlan | null) => {
+  const settlePlan = (result: StoredPlan | null | undefined) => {
     planSettled.current = true;
     setPlan(result);
   };
   // The saved details, once they are no longer the answers given here. The person checks them before a plan is built.
-  const [latest, setLatest] = useState<Account | null>(null);
+  const [latest, setLatest] = useState<Account | null>(resumed ? account : null);
   const complete = useCommandKey();
   const createPlan = useCommandKey();
   const unresolved = useRef<(() => void) | null>(null);
-  // The first plan is unresolved, but the server keeps refusing it, so setup may end without an answer.
-  const mayLeave = useRef(false);
+  // The first plan is unresolved, but the server keeps refusing it or setup was finished earlier, so setup may end without an answer.
+  const mayLeave = useRef(resumed);
   const commandInFlight = useRef(false);
   const localDraft = useRef({ answers, prefs, injury, experienceNote });
   localDraft.current = { answers, prefs, injury, experienceNote };
@@ -276,6 +279,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     if (!firstPlanCommand || planSettled.current || !isCurrent()) return;
     let fresh: Account;
     let confirmation: ReturnType<typeof captureFirstPlanConfirmation>;
+    let made: boolean;
     try {
       fresh = await resources.account();
       if (!isCurrent()) return;
@@ -290,6 +294,9 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       }
       confirmation = captureFirstPlanConfirmation({ profileRevision: fresh.profile.revision,
         preferencesRevision: fresh.preferences.revision });
+      // Another phone may have made a plan from other details. If those are older than these, the plan is in this list.
+      // If they are newer, the server refuses this request.
+      made = (await resources.plans()).items.length > 0;
     } catch (error) {
       if (!isCurrent()) return;
       if (error instanceof ApiError && error.status === 401) { onUnauthenticated(); return; }
@@ -297,17 +304,18 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         retry: () => void run(() => makePersistedFirstPlan(draft)) });
       return;
     }
-    const key = createPlan.keyFor({ op: 'persisted-first-plan', ...confirmation });
+    // The same details have the same key, also on another phone or after a restart, so the server makes one plan from them.
+    const key = `setup-first-plan-${confirmation.profileRevision}-${confirmation.preferencesRevision}`;
     const command = firstPlanCommand;
-    const settle = (receipt: FirstPlanReceipt | null, notice: Banner) => {
+    const settle = (saved: StoredPlan | null | undefined, notice: Banner) => {
       if (!isCurrent() || planSettled.current) return;
       unresolved.current = null;
-      createPlan.settle();
-      settlePlan(receipt?.plan ?? null);
+      settlePlan(saved);
       setBanner(notice);
       onAccount(fresh);
       if (isCurrent()) setStack(['ready']);
     };
+    if (made) { settle(undefined, null); return; } // Today loads it.
     let unknown = false, refusals = 0;
     const send = async () => {
       if (!isCurrent() || planSettled.current) return;
@@ -335,7 +343,6 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           return;
         }
         unresolved.current = null;
-        createPlan.settle();
         if (error instanceof ApiError && error.status === 401) { onUnauthenticated(); return; }
         if (error instanceof ApiError && error.code === 'first_plan_confirmation_stale') {
           const changed = await resources.account().catch(() => null);
@@ -346,10 +353,12 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         return;
       }
       const starter = receipt.provenance.sources.some(source => source.id === 'form-generic-starter');
-      settle(receipt, starter ? { kind: 'info', text: 'This starter uses editable defaults for sets, reps and weight. Review them before you start.' } : null);
+      settle(receipt.plan, starter ? { kind: 'info', text: 'This starter uses editable defaults for sets, reps and weight. Review them before you start.' } : null);
     };
     await send();
   };
+  // The person already asked for this plan, so opening the app again asks without another tap.
+  useEffect(() => { if (resumed) void run(() => makePersistedFirstPlan(current)); }, []);
 
   const makeFirstPlan = async (acct: Account) => {
     if (planSettled.current || !isCurrent()) return;
@@ -714,7 +723,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           </>
         );
         footer = <StepFooter label="Build my plan" testID="a-build" loading={busy} disabled={waiting}
-          onPress={() => void run(() => makePersistedFirstPlan(current))} />;
+          onPress={() => void run(() => makePersistedFirstPlan(current))}
+          secondary={resumed && !busy ? 'Go to Today' : undefined} onSecondary={() => leave(() => onDone(null))} />;
         break;
       }
       const days = prefs.trainingDaysPerWeek;
@@ -894,15 +904,6 @@ function UrgentCareSheet({ visible, onClose }: { visible: boolean; onClose: () =
 }
 
 /* ---------------- helpers ---------------- */
-
-const equal = (left: unknown, right: unknown): boolean => {
-  if (Object.is(left, right)) return true;
-  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
-  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
-  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
-};
-const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
-  value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
 
 function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboarding, schedule: Prefs): boolean {
   return fresh.accountId === accountId && fresh.onboarding.status === 'completed' &&

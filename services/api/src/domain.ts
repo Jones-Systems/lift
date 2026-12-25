@@ -8,6 +8,7 @@ import { planFields, planItem, sourcePrescriptionPlanFields, sourcePrescriptionI
 import type { z } from 'zod';
 import { assertSourceReportedLoadHistory, type SourceMigrationReceipt } from './integration/account-modules/migrations.js';
 import { sourcePrescriptionMigration } from './source-prescription-migration.js';
+import { newPromos } from './promos.js';
 import { canonical, hash, type Sqlite } from './storage.js';
 
 type DocumentRow = { revision: number; data: string };
@@ -521,14 +522,9 @@ export class Domain {
     }).immediate();
     return this.cues(accountId, exerciseId);
   }
-  configurePromos(definitions: PromoDefinition[]): void {
+  configurePromos(definitions: readonly PromoDefinition[]): void {
     this.db.transaction(() => {
-      for (const definition of definitions) {
-        const { code, ...terms } = definition, codeHash = hash(code.toUpperCase());
-        const current = this.db.prepare('SELECT definition FROM promos WHERE code_hash=?').get(codeHash) as { definition: string } | undefined;
-        if (current && current.definition !== canonical(terms)) throw new Error('A configured promo conflicts with durable terms');
-        if (!current) this.db.prepare('INSERT INTO promos VALUES (?,?,0)').run(codeHash, canonical(terms));
-      }
+      for (const [codeHash, terms] of newPromos(this.db, definitions)) this.db.prepare('INSERT INTO promos VALUES (?,?,0)').run(codeHash, terms);
     }).immediate();
   }
   redeem(accountId: string, code: string) {
