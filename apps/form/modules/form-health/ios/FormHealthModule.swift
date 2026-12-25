@@ -38,6 +38,11 @@ public final class FormHealthModule: Module, @unchecked Sendable {
       self.queryEngine.reconcile(contextId: contextId, checkpoint: checkpoint, promise: promise)
     }.runOnQueue(.main)
 
+    AsyncFunction("discardQueryPage") { (contextId: String, checkpoint: [String: Any], promise: Promise) in
+      guard !self.destroyed, !self.backgrounded else { promise.reject(healthFailure("health_context_unavailable")); return }
+      self.queryEngine.discardPage(contextId: contextId, checkpoint: checkpoint, promise: promise)
+    }.runOnQueue(.main)
+
     AsyncFunction("forgetQueryContext") { (context: [String: Any], journalId: String, serial: Int64, receipt: String, promise: Promise) in
       guard !self.destroyed else { promise.reject(healthFailure("health_module_destroyed")); return }
       self.queryEngine.forget(context: context, journalId: journalId, expectedSerial: serial, receipt: receipt, promise: promise)

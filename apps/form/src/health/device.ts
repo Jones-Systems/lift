@@ -23,6 +23,9 @@ export type HealthDeviceRecord = {
   /** The server's time when the current round began, and when the last finished one did. */
   since?: string | null;
   syncedAt?: string | null;
+  /** Types whose last read failed, and those among them that only reconnecting can help. */
+  failed?: HealthType[];
+  lost?: HealthType[];
   /** Syncs in a row that got nowhere, and this phone's time at the last sync. */
   tries?: number;
   triedAt?: number;
