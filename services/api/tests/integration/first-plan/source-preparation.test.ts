@@ -124,7 +124,8 @@ function contextFor(f: Fixture): PlanningContext {
       sessionMinutes: preferences.sessionMinutes, trainingDaysPerWeek: preferences.trainingDaysPerWeek } };
 }
 function noWrites(f: Fixture) {
-  for (const table of ['plans', 'plan_revisions', 'plan_item_ids', 'command_receipts'] as const) assert.equal(f.count(table), 0);
+  for (const table of ['plans', 'plan_revisions', 'plan_item_ids'] as const) assert.equal(f.count(table), 0);
+  assert.equal(f.db.prepare('SELECT count(*) FROM command_receipts WHERE status<400').pluck().get(), 0, 'only a refusal may be saved');
 }
 function captureWith(f: Fixture, transform: (value: OperationalSourceFirstPlanPacket) => OperationalSourceFirstPlanPacket | null) {
   f.source.capture = async (actor, context) => { f.state.captures++; return f.state.packet = transform(packet(actor, context)); };
@@ -169,7 +170,7 @@ function packetEquipment(value: OperationalSourceFirstPlanPacket): Mutable<Group
   return equipment as Mutable<GroupedEquipmentRequirements>;
 }
 function storedPlans(f: Fixture) {
-  return Object.fromEntries(['plans', 'plan_revisions', 'plan_item_ids', 'command_receipts'].map(table =>
+  return Object.fromEntries(['plans', 'plan_revisions', 'plan_item_ids', 'command_receipts WHERE status<400'].map(table =>
     [table, f.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()]));
 }
 
