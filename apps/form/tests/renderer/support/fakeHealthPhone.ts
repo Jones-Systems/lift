@@ -16,10 +16,12 @@ function dayAfter(start: string, zone: string): string {
   while (clock(next) < clock(from)) next += 900000;
   return dayStart(localDay(next, zone), zone);
 }
-type Page = { inputCursor: string | null; output: any };
 type Published = { signature: string; ids: string[] };
-type Stream = { context: any; cursor: string | null; sent: boolean; prepared: Page | null; published: Map<string, Published> };
-type Journal = { id: string; serial: number; revision: number; firstDay: string; streams: Map<string, Stream> };
+type Page = { inputCursor: string | null; output: any; before: Map<string, Published> };
+type Stream = { context: any; cursor: string | null; sent: boolean; prepared: Page | null; withheld?: boolean; published: Map<string, Published> };
+/** What a journal's marker says about its owner: the account, nothing because an older version wrote it, or nothing legible. */
+type Marker = 'account' | 'legacy' | 'damaged';
+type Journal = { id: string; accountId: string; marker: Marker; damaged?: boolean; serial: number; revision: number; firstDay: string; streams: Map<string, Stream> };
 /** Without a day, a record belongs to the first day the connection reads. */
 export type PhoneRecord = { type: string; metric: string; unit: string; aggregation: string; value: number; originalId?: string; day?: string };
 
@@ -38,6 +40,22 @@ export function createFakeHealthPhone(options: { records?: PhoneRecord[]; status
     if (cursor === stream.cursor) return;
     if (!stream.prepared || !stream.sent || stream.prepared.output.anchor !== cursor) refuse('health_checkpoint_mismatch');
     stream.cursor = cursor; stream.prepared = null; stream.sent = false; journal.serial += 1;
+  }
+  /** As the Swift: the marker names the owner, or else what the journal itself holds proves it. */
+  function owner(namespace: string, journal: Journal): string | null {
+    if (journal.marker === 'account') return journal.accountId;
+    const context = journal.damaged ? null : [...journal.streams.values()][0]?.context;
+    if (!context || namespaceOf(context) !== namespace) return null;
+    if (journal.marker === 'legacy') { journal.marker = 'account'; journal.accountId = context.accountId; }
+    return context.accountId;
+  }
+  function forEachOf(accountId: string, work: (namespace: string, journal: Journal) => void) {
+    let unproved = false;
+    for (const [namespace, journal] of [...journals]) {
+      const found = owner(namespace, journal);
+      if (found === null) unproved = true; else if (found === accountId) work(namespace, journal);
+    }
+    if (unproved) refuse('health_journal_owner_unknown');
   }
   function receipt(journal: Journal, stream: Stream) {
     return { version: 1, context: { ...stream.context }, contextId: keyOf(stream.context), journalId: journal.id, journalSerial: journal.serial,
@@ -58,7 +76,7 @@ export function createFakeHealthPhone(options: { records?: PhoneRecord[]; status
       const namespace = namespaceOf(context), key = keyOf(context);
       if (mode === 'create_connection') {
         if (journals.has(namespace) || retired.has(namespace)) refuse('health_journal_exists');
-        journals.set(namespace, { id: uuid(), serial: 0, revision: 0, firstDay: localDay(Date.parse(context.from), context.timeZone), streams: new Map() });
+        journals.set(namespace, { id: uuid(), accountId: context.accountId, marker: 'account', serial: 0, revision: 0, firstDay: localDay(Date.parse(context.from), context.timeZone), streams: new Map() });
       }
       const journal = journals.get(namespace) ?? refuse('health_journal_missing');
       if (journal.streams.has(key)) { if (mode !== 'resume') refuse('health_context_mismatch'); }
@@ -75,6 +93,8 @@ export function createFakeHealthPhone(options: { records?: PhoneRecord[]; status
       }
       const stream = journal.streams.get(key)!;
       reconcile(journal, stream, checkpoint.cursor);
+      if (stream.withheld && stream.prepared) { stream.published = stream.prepared.before; stream.prepared = null; stream.sent = false; journal.serial += 1; }
+      stream.withheld = false;
       bound = { namespace, key };
       return receipt(journal, stream);
     },
@@ -93,7 +113,7 @@ export function createFakeHealthPhone(options: { records?: PhoneRecord[]; status
       if (!stream.prepared) {
         // Apple Health itself failed, before any page was saved.
         if (state.failScan === stream.context.type) refuse('health_read_failed');
-        const c = stream.context, groups = new Map<string, PhoneRecord[]>(), records: any[] = [], tombstones: any[] = [];
+        const c = stream.context, groups = new Map<string, PhoneRecord[]>(), before = new Map(stream.published), records: any[] = [], tombstones: any[] = [];
         for (const r of state.records.filter(item => item.type === c.type)) {
           const day = r.day ?? journal.firstDay, start = dayStart(day, c.timeZone), group = `${day} ${r.originalId ?? ''}`;
           if (start >= c.from && start < c.to) groups.set(group, [...(groups.get(group) ?? []), r]);
@@ -119,7 +139,7 @@ export function createFakeHealthPhone(options: { records?: PhoneRecord[]; status
           closed(stream.context.type);
           return { records, tombstones, anchor: input.anchor, more: false, logicalBucketsComplete: true };
         }
-        stream.prepared = { inputCursor: stream.cursor, output: { records, tombstones, anchor: `hk1:${journal.id}:${uuid()}`, more: false, logicalBucketsComplete: true } };
+        stream.prepared = { inputCursor: stream.cursor, before, output: { records, tombstones, anchor: `hk1:${journal.id}:${uuid()}`, more: false, logicalBucketsComplete: true } };
         journal.serial += 1;
       }
       stream.sent = true;
@@ -133,14 +153,24 @@ export function createFakeHealthPhone(options: { records?: PhoneRecord[]; status
       const namespace = namespaceOf(identity);
       if (journals.delete(namespace)) retired.set(namespace, receiptId);
     },
+    async eraseAccountPositions(accountId: string, receiptId: string) {
+      bound = null;
+      if (state.failErase) refuse('health_journal_effect_unknown');
+      forEachOf(accountId, namespace => { journals.delete(namespace); retired.set(namespace, receiptId); });
+    },
+    async withholdAccountPages(accountId: string) {
+      forEachOf(accountId, (_, journal) => { for (const stream of journal.streams.values()) if (stream.prepared && !stream.withheld) {
+        stream.withheld = true; stream.prepared.output = { ...stream.prepared.output, records: [], tombstones: [] }; journal.serial += 1;
+      } });
+    },
     async waitingQuery(identity: any) {
       const journal = journals.get(namespaceOf(identity)) ?? refuse('health_journal_missing');
       const held = [...journal.streams.values()].find(stream => stream.prepared)?.context;
       return held ? { type: held.type, from: held.from, to: held.to } : null;
     },
   };
-  /** Health values saved on this phone and not yet confirmed by the server. */
-  const waitingValues = () => [...journals.values()].flatMap(journal => [...journal.streams.values()]).filter(stream => stream.prepared).length;
+  /** Batches with health values saved on this phone and not yet confirmed by the server. */
+  const waitingValues = () => [...journals.values()].flatMap(journal => [...journal.streams.values()]).filter(stream => stream.prepared && !stream.withheld).length;
   /** Puts back streams whose window a test has rewritten, under the identity that window has. */
   function adopt(streams: Stream[]) { for (const stream of streams) journals.get(namespaceOf(stream.context))!.streams.set(keyOf(stream.context), stream); }
   return { module, state, adopt, waitingValues };

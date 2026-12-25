@@ -74,7 +74,8 @@ final class HealthQueryEngine: @unchecked Sendable {
   private var run: HealthQueryRun?
   private var epoch: UInt64 = 0
   private var opening = false
-  private let files = DispatchQueue(label: "form.health.files", qos: .userInitiated)
+  // Shared by every engine in the app, so a save by one that is closing can't land after another's erase.
+  private static let files = DispatchQueue(label: "form.health.files", qos: .userInitiated)
 
   init(healthStore: @escaping () -> HKHealthStore) { self.healthStore = healthStore }
 
@@ -83,7 +84,7 @@ final class HealthQueryEngine: @unchecked Sendable {
   // A cancelled operation may still finish its file work. That is no different from the app closing just after a save:
   // the next bind reads whatever is there, and an erased connection cannot be written again.
   private func onFiles<T>(_ work: @escaping () throws -> T, then: @escaping (Result<T, Error>) -> Void) {
-    files.async {
+    Self.files.async {
       let result = Result { try work() }
       DispatchQueue.main.async { then(result) }
     }
@@ -125,7 +126,7 @@ final class HealthQueryEngine: @unchecked Sendable {
     var journal: HealthJournal
     if mode == "create_connection" {
       guard checkpoint.cursor == nil else { throw healthFailure("health_checkpoint_mismatch") }
-      journal = try store.create(context.namespace)
+      journal = try store.create(context.namespace, accountId: context.accountId)
     } else {
       guard mode == "resume" || mode == "create_stream" else { throw healthFailure("health_invalid_context") }
       journal = try store.load(context.namespace)
@@ -140,7 +141,31 @@ final class HealthQueryEngine: @unchecked Sendable {
       journal.streams[context.contextId] = HealthStreamJournal(context: context, cursor: nil, anchor: nil, members: [:], buckets: [:], prepared: nil)
       journal = try store.save(journal, expectedSerial: journal.serial)
     }
-    return try reconcile(journal, context: context, checkpoint: checkpoint, store: store)
+    let settled = try reconcile(journal, context: context, checkpoint: checkpoint, store: store)
+    guard settled.streams[context.contextId]?.prepared?.withheld == true else { return settled }
+    return try drop(settled, context: context, store: store)
+  }
+
+  // Lets go of saved pages the server does not have. The position in Apple Health is still the one from before them, so
+  // the next read finds their entries again. What confirmed pages of the same batch published stays known, so nothing is
+  // published twice or left behind.
+  private static func drop(_ journal: HealthJournal, context: HealthQueryContext, store: HealthQueryJournalStore) throws -> HealthJournal {
+    var next = journal
+    guard var stream = next.streams[context.contextId], let prepared = stream.prepared else { return journal }
+    for page in prepared.pages.prefix(prepared.acknowledgedThrough + 1) {
+      for id in page.output.records.map(\.id) + page.output.tombstones.map(\.id) {
+        // "hk1:<bucket>:<incarnation>", and for a tombstone ":<metric>".
+        let parts = id.split(separator: ":")
+        guard parts.count >= 3 else { throw healthFailure("health_journal_invalid") }
+        let bucket = String(parts[1])
+        next.ledger[bucket] = prepared.ledger[bucket]
+      }
+    }
+    stream.members.merge(prepared.members) { _, new in new }
+    stream.buckets.merge(prepared.buckets) { _, new in new }
+    stream.prepared = nil
+    next.streams[context.contextId] = stream
+    return try store.save(next, expectedSerial: journal.serial)
   }
 
   // Windows of one type run end to end and only forward, so no day is ever published under two windows.
@@ -228,6 +253,20 @@ final class HealthQueryEngine: @unchecked Sendable {
     } catch { promise.reject(error) }
   }
 
+  /// The account is gone, or nothing on the phone can say which connection's files are here.
+  func eraseAccount(_ accountId: String, receipt: String, promise: Promise) {
+    guard !accountId.isEmpty, accountId.utf8.count <= 200, !receipt.isEmpty, receipt.utf8.count <= 200 else {
+      promise.reject(healthFailure("health_purge_mismatch")); return
+    }
+    cancel("health_context_forgotten")
+    onFiles({ try HealthQueryJournalStore().eraseAccount(accountId, receipt: receipt) }) { Self.settle(promise, $0) }
+  }
+
+  /// The person signed out. What was read but not sent does not stay behind.
+  func withholdPages(_ accountId: String, promise: Promise) {
+    onFiles({ try HealthQueryJournalStore().withholdPages(of: accountId) }) { Self.settle(promise, $0) }
+  }
+
   /// The read whose page is saved here but not yet confirmed by the server. Every other read waits for it.
   func waiting(identity raw: [String: Any], promise: Promise) {
     do {
@@ -282,6 +321,7 @@ final class HealthQueryEngine: @unchecked Sendable {
       throw healthFailure("health_pending_other_context")
     }
     if var prepared = stream.prepared {
+      guard prepared.withheld != true else { throw healthFailure("health_reconciliation_required") }
       let index = prepared.acknowledgedThrough + 1
       guard prepared.limit == input.limit, index >= 0, index < prepared.pages.count,
         prepared.pages[index].inputCursor == input.anchor else { throw healthFailure("health_replay_mismatch") }

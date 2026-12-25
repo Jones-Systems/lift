@@ -580,3 +580,22 @@ test('choosing a time zone reads the question that has to be confirmed', async (
   await tap('Set up Activity'); await type('Time zone', 'America/New_York'); await tap('Use this time zone');
   expect(said.at(-1)).toBe('Count your days in New York time?');
 });
+
+test('with two exercises, no two weight choices or number fields sound the same', async () => {
+  await mount(); await draft();
+  await tap('Add another exercise');
+  for (const button of screen.getAllByText('Press').slice(1)) if (button.props.accessibilityRole !== 'header') { await fireEvent.press(button); break; }
+  await act(async () => {});
+  for (const index of [0, 1]) {
+    const more = screen.queryByTestId(`activity-details-${index}`);
+    if (more) await fireEvent.press(more);
+    await act(async () => { await fireEvent.press(screen.getByTestId(`activity-add-set-${index}`)); });
+    await act(async () => { await fireEvent.press(screen.getByTestId(`activity-add-set-${index}`)); });
+  }
+  const name = (node: { props: Record<string, unknown> }) => String(node.props.accessibilityLabel);
+  const chips = screen.getAllByRole('checkbox').map(name), fields = screen.getAllByLabelText(/ reps/).map(name);
+  expect(fields).toHaveLength(4);
+  expect(chips.length).toBeGreaterThanOrEqual(12);
+  expect(new Set(chips).size).toBe(chips.length);
+  expect(new Set(fields).size).toBe(fields.length);
+});

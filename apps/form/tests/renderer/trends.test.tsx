@@ -1,8 +1,8 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { AppState } from 'react-native';
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react-native';
 import type { Account, AppMode, Plan } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
@@ -302,6 +302,30 @@ test('the last 4 weeks on Progress are the server’s, whatever part of the hist
   await mount();
   await tab('Progress');
   expect(await screen.findByLabelText('Workouts finished per week. Week of Nov 30: 0, Week of Dec 7: 3, Week of Dec 14: 4, Week of Dec 21: 2.')).toBeTruthy();
+});
+
+test('a new range, more records, another movement and a failed refresh are said aloud; opening the page says only its title', async () => {
+  const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+  const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+  try {
+    const { state } = await mount();
+    await tab('Progress'); await screen.findByTestId('a-progress-trends'); await act(async () => {});
+    said.mockClear();
+    await open(); await screen.findByLabelText('This week: 2 workouts finished');
+    await waitFor(() => expect((focus.mock.calls.at(-1)![0] as unknown as { props: { testID: string } }).props.testID).toBe('a-trends-title'));
+    expect(said).not.toHaveBeenCalled();
+    const heard = async (press: string, text: string) => { said.mockClear(); await fireEvent.press(screen.getByTestId(press)); await waitFor(() => expect(said.mock.calls).toEqual([[text]])); };
+    await heard('a-trends-range-month', 'This month: 10 workouts finished');
+    await heard('a-trends-lift-calf-raise', 'Showing Calf raise');
+    state.offline = true;
+    await heard('a-trends-range-week', 'Couldn’t refresh. Showing your last loaded stats.');
+  } finally { said.mockRestore(); focus.mockRestore(); }
+});
+
+test('each choice says what it answers', async () => {
+  await mount(); await open(); await screen.findByLabelText('This week: 2 workouts finished');
+  for (const name of ['Week, Period', 'Workouts, Chart', 'Heaviest, Measure']) expect(screen.getByRole('radio', { name })).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'Goblet squat, Movement' })).toBeTruthy();
 });
 
 test('returning to Trends rereads, so an edited or removed set cannot leave old totals', async () => {

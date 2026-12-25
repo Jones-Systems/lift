@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, StatsSeries } from '../../api/domain';
 import { EmptyBlock, LoadingSkeleton, SummaryRow } from '../../variants/a/components';
 import { loadLabel, plural } from '../training/model';
+import { useAnnounce } from '../shared/announce';
 import { L, t } from '../shared/tokens';
 import { ChipChoice, ChipSet, Gutter, Nav, Notice, PlainAction, Screen, Section, Segmented, Spinner, Title, Txt } from '../shared/ui';
 import { LiftLine, PeriodBars, RangeBar } from './charts';
@@ -27,6 +28,9 @@ const METRICS: readonly { value: PeriodMetric; label: string }[] = [
 const TOP_LIFTS = 6;
 const metricLabel = (metric: LiftMetric) => metric === 'e1rm' ? 'Est. 1RM' : LIFT_METRIC_NAMES[metric];
 
+const totalsText = (value: StatsSeries, range: TrendRange) =>
+  `${PERIOD_TITLES[range]}: ${plural(totalsFor(value, range).completedSessions, 'workout', 'workouts')} finished`;
+
 function Heading({ text }: { text: string }) { return <Txt role="sectionTitle" accessibilityRole="header">{text}</Txt>; }
 
 export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpenSession, onStartWorkout }: {
@@ -36,28 +40,35 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
   const [metric, setMetric] = useState<PeriodMetric>('workouts');
   const [liftMetric, setLiftMetric] = useState<LiftMetric>('e1rm');
   const [allLifts, setAllLifts] = useState(false);
+  const [asked, setAsked] = useState<'range' | 'records' | 'lift' | null>(null);
   const { trends, range, bucket, refresh } = view;
   const advanced = appMode === 'advanced';
   const nameOf = (id: string) => exercises[id]?.name ?? 'Movement';
+  // A choice changes the page further down in silence, so say what it brought. Notices speak for themselves.
+  const answer = trends.status === 'ready' ? trends.value : null;
+  useAnnounce(!answer ? null
+    : asked === 'range' && answer.series.bucket === bucket ? totalsText(answer.series, range)
+    : asked === 'records' && (!answer.records.hasMore || answer.records.items.length >= view.recordLimit) ? PC.recordsShown(recordRows(answer.records.items, loadUnit).length)
+    : asked === 'lift' && answer.exercise?.exerciseId === view.exercise ? PC.liftShown(nameOf(answer.exercise!.exerciseId)) : null);
   const frame = (children: ReactNode) => (
     <Screen testID="screen-trends" nav={<Nav back="Progress" onBack={onBack} />}>
       <Gutter><Title text={PC.title} testID="a-trends-title" /></Gutter>
       {children}
     </Screen>
   );
-  const picker = <Section><Segmented items={RANGES} selected={range} onSelect={view.selectRange} testID="a-trends-range" fill /></Section>;
+  const picker = <Section><Segmented items={RANGES} label="Period" selected={range} onSelect={value => { setAsked('range'); view.selectRange(value); }} testID="a-trends-range" fill /></Section>;
   if (trends.status === 'loading') return frame(<>{picker}<Section><LoadingSkeleton /></Section></>);
   if (trends.status === 'error') {
     return frame(<>{picker}<Section><Notice kind="error" text={trendsErrorCopy(trends.error)} announce action={{ label: TC.tryAgain, onPress: refresh }} /></Section></>);
   }
   const { series, records: page, groups: week, exercise: lift } = trends.value, lifts = trends.value.exercises.map(x => x.exerciseId);
-  const stale = trends.refreshError ? <Section tight><Notice kind="info" text={TC.statsStale} action={{ label: 'Retry', onPress: refresh }} /></Section> : null;
+  const stale = trends.refreshError ? <Section tight><Notice kind="info" announce text={TC.statsStale} action={{ label: 'Retry', onPress: refresh }} /></Section> : null;
   if (isEmpty(series)) {
     return frame(<>{stale}<Section><EmptyBlock title={TC.statsEmptyTitle} body={PC.empty} action={TC.statsEmptyAction} onAction={onStartWorkout}
       captureId="a-trends-empty" actionId="a-trends-empty-action" /></Section></>);
   }
   // What was just chosen shows as chosen while it loads; when that failed, the notice above offers Retry.
-  const waiting = (missing: boolean) => !missing ? null : trends.refreshing ? <Spinner /> : <Txt role="body" tone="secondary">{PC.notLoaded}</Txt>;
+  const waiting = (missing: boolean, what: string) => !missing ? null : trends.refreshing ? <Spinner label={`Loading ${what}`} /> : <Txt role="body" tone="secondary">{PC.notLoaded}</Txt>;
   const liftId = view.exercise !== undefined && lifts.includes(view.exercise) ? view.exercise : lift?.exerciseId;
   // Most-logged movements first; the chosen one always stays in view.
   const shownLifts = allLifts ? lifts : lifts.filter((id, i) => i < TOP_LIFTS || id === liftId);
@@ -69,7 +80,7 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
     <>
       {picker}
       {stale}
-      {waiting(series.bucket !== bucket) ? <Section><Heading text={PERIOD_TITLES[range]} />{waiting(true)}</Section>
+      {series.bucket !== bucket ? <Section><Heading text={PERIOD_TITLES[range]} />{waiting(true, 'totals')}</Section>
         : <Totals value={series} range={range} advanced={advanced} metric={metric} onMetric={setMetric} loadUnit={loadUnit} />}
       <Section>
         <Heading text="Records" />
@@ -92,9 +103,9 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
                 );
               })}
             </View>
-            {!page.hasMore ? null : page.items.length < view.recordLimit ? waiting(true)
+            {!page.hasMore ? null : page.items.length < view.recordLimit ? waiting(true, 'more records')
               : view.recordLimit >= MAX_RECORDS ? <Txt role="meta" tone="secondary">{PC.recordsLimit(rows.length)}</Txt>
-                : <PlainAction label="Show more" captureId="a-records-more" chevron="chevron-down" onPress={view.showMoreRecords} />}
+                : <PlainAction label="Show more" captureId="a-records-more" chevron="chevron-down" onPress={() => { setAsked('records'); view.showMoreRecords(); }} />}
             <Txt role="meta" tone="secondary">{PC.estimated(page.e1rm.maxReps)}</Txt>
             {page.coverage ? <Txt role="meta" tone="secondary">{PC.recordsUnknown}</Txt> : null}
           </>
@@ -103,15 +114,15 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
       {advanced && lift && liftId ? (
         <Section>
           <Heading text="One movement" />
-          <ChipSet>{shownLifts.map(id => <ChipChoice key={id} label={nameOf(id)} selected={liftId === id} testID={`a-trends-lift-${id}`}
-            onPress={() => view.selectLift(id)} />)}</ChipSet>
+          <ChipSet label="Movement">{shownLifts.map(id => <ChipChoice key={id} label={nameOf(id)} selected={liftId === id} testID={`a-trends-lift-${id}`}
+            onPress={() => { setAsked('lift'); view.selectLift(id); }} />)}</ChipSet>
           {shownLifts.length < lifts.length ? <PlainAction label={`Show all ${lifts.length} movements`} captureId="a-trends-lifts-all" chevron="chevron-down" onPress={() => setAllLifts(true)} /> : null}
-          {waiting(lift.exerciseId !== liftId) ?? (!chosen ? <Txt role="body" tone="secondary">{PC.liftEmpty}</Txt> : (
+          {waiting(lift.exerciseId !== liftId, 'this movement') ?? (!chosen ? <Txt role="body" tone="secondary">{PC.liftEmpty}</Txt> : (
             <>
               {/* Four choices do not fit on one line of a small phone, so they wrap. */}
-              {metrics.length > 3 ? <ChipSet>{metrics.map(item => <ChipChoice key={item} label={metricLabel(item)} selected={chosen === item}
+              {metrics.length > 3 ? <ChipSet label="Measure">{metrics.map(item => <ChipChoice key={item} label={metricLabel(item)} selected={chosen === item}
                 testID={`a-trends-lift-metric-${item}`} onPress={() => setLiftMetric(item)} />)}</ChipSet>
-                : metrics.length > 1 ? <Segmented items={metrics.map(item => ({ value: item, label: metricLabel(item) }))}
+                : metrics.length > 1 ? <Segmented label="Measure" items={metrics.map(item => ({ value: item, label: metricLabel(item) }))}
                   selected={chosen} onSelect={setLiftMetric} testID="a-trends-lift-metric" fill /> : null}
               <Txt role="meta" tone="secondary">{LIFT_METRIC_NAMES[chosen]}</Txt>
               <LiftLine points={liftPoints(lift, chosen, loadUnit)} name={`${nameOf(lift.exerciseId)}, ${LIFT_METRIC_NAMES[chosen]}`} testID="a-trends-lift-chart" />
@@ -155,7 +166,7 @@ function Totals({ value, range, advanced, metric, onMetric, loadUnit }: {
     <>
       <Section>
         <Heading text={PERIOD_TITLES[range]} />
-        <View testID="a-trends-totals" accessible accessibilityLabel={`${PERIOD_TITLES[range]}: ${plural(totals.completedSessions, 'workout', 'workouts')} finished`} style={s.stat}>
+        <View testID="a-trends-totals" accessible accessibilityLabel={totalsText(value, range)} style={s.stat}>
           <Txt role="stat">{String(totals.completedSessions)}</Txt>
           <Txt role="body" style={s.shrink}>{totals.completedSessions === 1 ? 'workout finished' : 'workouts finished'}</Txt>
         </View>
@@ -168,7 +179,7 @@ function Totals({ value, range, advanced, metric, onMetric, loadUnit }: {
         <Section>
           <Heading text={chartTitle} />
           {advanced ? (
-            <Segmented items={METRICS} selected={metric} onSelect={onMetric} testID="a-trends-metric" fill />
+            <Segmented label="Chart" items={METRICS} selected={metric} onSelect={onMetric} testID="a-trends-metric" fill />
           ) : null}
           <Txt role="meta" tone="secondary">{chartWord}</Txt>
           <PeriodBars bars={columns} summary={`${chartWord}, ${chartTitle.toLowerCase()}.`} testID="a-trends-chart" />

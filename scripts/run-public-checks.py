@@ -74,6 +74,7 @@ API_TESTS = {
         "tests/lifecycle-reauthentication.test.ts",
         "tests/lifecycle.test.ts",
         "tests/lifecycle/account-closure.test.ts",
+        "tests/limits-with-account-deletion.test.ts",
         "tests/purchases/purchases.test.ts",
         "tests/purchases/receipt-recovery.test.ts",
         "tests/purchases/reconciliation.test.ts",
@@ -100,7 +101,7 @@ API_TESTS = {
     "form208": ("tests/voice-coaching/standard-wire.test.ts", "tests/voice-coaching/turn-controller.test.ts",
                 "tests/usage-limits/standard-observation.test.ts", "tests/usage-limits/standard-composition.test.ts",
                 "tests/usage-limits/live-composition.test.ts", "tests/usage-limits/ledger.test.ts",
-                "tests/usage-limits/policy.test.ts", "tests/integration/standard-coaching-usage.test.ts"),
+                "tests/usage-limits/policy.test.ts", "tests/usage-limits/settings.test.ts", "tests/integration/standard-coaching-usage.test.ts"),
 }
 # Observed VPS Node 24 seconds per lifecycle-runtime file under --test-isolation=none (other files weigh 1).
 # They only balance the whole-file shards below; every file still runs exactly once, serially inside its shard.
@@ -109,6 +110,7 @@ API_TESTS = {
 LIFECYCLE_RUNTIME_SHARDS = 7
 LIFECYCLE_RUNTIME_SECONDS = {
     "tests/lifecycle-account-deletion.test.ts": 18,
+    "tests/limits-with-account-deletion.test.ts": 8,
     "tests/purchases/status-source.test.ts": 19, "tests/purchases/status-projection.test.ts": 12,
     "tests/lifecycle-evidence.test.ts": 11, "tests/runtime-modules/closed-read-admission.test.ts": 9,
     "tests/integration/account-modules/server.test.ts": 7, "tests/runtime-modules/late-boundary-regression.test.ts": 7,

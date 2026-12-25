@@ -8,10 +8,26 @@ export type StandardWireExchange = (request: string, signal: AbortSignal, turn: 
 
 // The server accepts 8-128 characters of this alphabet; the fixed prefix leaves 112 for the session id.
 const sessionKeyPattern = /^[A-Za-z0-9_.:-]{1,112}$/;
-/** One key per user turn: `std-turn:` plus that turn's session id. Refuses an id that is not key-safe. */
+/** 128 bits that differ for different ids (cyrb128). It names a turn and protects nothing. */
+function digest(text: string): string {
+  let a = 1779033703, b = 3144134277, c = 1013904242, d = 2773480762;
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    a = b ^ Math.imul(a ^ unit, 597399067); b = c ^ Math.imul(b ^ unit, 2869860233);
+    c = d ^ Math.imul(c ^ unit, 951274213); d = a ^ Math.imul(d ^ unit, 2716044179);
+  }
+  a = Math.imul(c ^ (a >>> 18), 597399067); b = Math.imul(d ^ (b >>> 22), 2869860233);
+  c = Math.imul(a ^ (c >>> 17), 951274213); d = Math.imul(b ^ (d >>> 19), 2716044179);
+  const all = a ^ b ^ c ^ d;
+  return [all, b ^ all, c ^ all, d ^ all].map(part => (part >>> 0).toString(16).padStart(8, '0')).join('');
+}
+/**
+ * One key per user turn: `std-turn:` plus that turn's session id. An id the server would not accept in a key, such as
+ * `turn/42`, gets `std-turn-id:` plus its digest instead, so every id a turn may have still works.
+ */
 export function standardTurnIdempotencyKey(sessionId: string): string {
-  if (typeof sessionId !== 'string' || !sessionKeyPattern.test(sessionId)) throw new Error('standard_wire_key_invalid');
-  return `std-turn:${sessionId}`;
+  if (typeof sessionId !== 'string' || !sessionId.trim() || sessionId.length > 128) throw new Error('standard_wire_key_invalid');
+  return sessionKeyPattern.test(sessionId) ? `std-turn:${sessionId}` : `std-turn-id:${digest(sessionId)}`;
 }
 
 /**

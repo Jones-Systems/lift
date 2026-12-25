@@ -13,7 +13,7 @@ import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import { TrendsScreen } from '../progress/TrendsScreen';
 import { useTrends } from '../progress/useTrends';
 import { useCommandKey } from '../shared/commands';
-import { Notice } from '../shared/ui';
+import { HiddenScreens, Notice } from '../shared/ui';
 import { t } from '../shared/tokens';
 import {
   activeFrom, commandStateFrom, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ServerError,
@@ -392,7 +392,7 @@ function TrainingHome(ctx: TrainingProps) {
   // Queue identity excludes tab, route and renderer: hidden or absent presentation cannot discard command keys.
   return <View style={s.fill}>
     {openSession ? <View style={[s.fill, !workoutShown && s.hidden]} accessibilityElementsHidden={!workoutShown}
-      importantForAccessibility={workoutShown ? 'auto' : 'no-hide-descendants'}>
+      importantForAccessibility={workoutShown ? 'auto' : 'no-hide-descendants'}><HiddenScreens hidden={!workoutShown}>
       {isSourceSession(openSession) && port.current
         ? <ActiveSourceWorkout key={`${ctx.sessionGeneration}:${openSession.id}`} ctx={ctx} resources={port.current}
             feedback={feedback}
@@ -400,7 +400,7 @@ function TrainingHome(ctx: TrainingProps) {
         : !isSourceSession(openSession) ? <ActiveWorkout key={openSession.id} ctx={ctx} initial={openSession} exercises={exercises} loadUnit={loadUnit}
             stats={numericStats.status === 'ready' ? numericStats.value : null} onUnauthenticated={unauthenticated} onChanged={setsChanged}
             onLeave={leave} onCompleted={completedLegacy} movement={movement} /> : null}
-    </View> : null}
+    </HiddenScreens></View> : null}
     {coach}
     {coachVisible ? spokenCoaching : null}
     {workoutShown || coachVisible ? null : <View style={s.fill}>{screen}</View>}
@@ -458,7 +458,7 @@ function ActiveWorkout({ ctx, initial, exercises, loadUnit, stats, onUnauthentic
   // Leaving cannot discard a queued command or an unresolved completion key.
   const unresolved = workout.commands.length > 0 || workout.complete?.state.status === 'unknown' || workout.complete?.state.status === 'pending';
   return <WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
-    stats={stats} onLeave={unresolved ? () => undefined : onLeave} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')}
+    stats={stats} onLeave={unresolved ? () => undefined : onLeave} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} cueEdits={ctx.cueEdits}
     movement={movement} />;
 }
 

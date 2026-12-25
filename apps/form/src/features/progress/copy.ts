@@ -16,6 +16,8 @@ export const PC = {
   streakActive: 'You’ve finished a workout this week.',
   notLoaded: 'This part didn’t load.',
   recordsEmpty: 'Your best sets appear here once you log a set with weight.',
+  recordsShown: (n: number) => `Showing ${n} ${n === 1 ? 'record' : 'records'}`,
+  liftShown: (name: string) => `Showing ${name}`,
   recordsLimit: (n: number) => `Showing your ${n} most recent records.`,
   recordsUnknown: 'Sets without a recorded weight aren’t compared.',
   first: 'First logged',

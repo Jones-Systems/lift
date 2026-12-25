@@ -286,6 +286,76 @@ test('a restored backup with Community data keeps the account closed and leaves 
   assert.deepEqual(f.events.map(event => event.code), ['account_deletion_waiting:community']);
 });
 
+/** Changes a stopped copy of a database behind the server's back, as if it had been made at another moment. */
+function editCopy(path: string, change: (db: Sqlite) => void) {
+  const db = new Database(path);
+  try {
+    const triggers = db.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger'").all() as { name: string; sql: string }[];
+    db.pragma('foreign_keys = OFF'); for (const { name } of triggers) db.exec(`DROP TRIGGER "${name}"`);
+    change(db); for (const { sql } of triggers) db.exec(sql);
+    assert.deepEqual(db.pragma('foreign_key_check'), []); db.pragma('wal_checkpoint(TRUNCATE)');
+  } finally { db.close(); }
+}
+const rename = (db: Sqlite, from: string, to: string) => {
+  db.prepare('UPDATE form_accounts SET id=? WHERE id=?').run(to, from);
+  for (const table of tables(db)) if ((db.pragma(`table_info(${table})`) as { name: string }[]).some(column => column.name === 'account_id')) db.prepare(`UPDATE ${table} SET account_id=? WHERE account_id=?`).run(to, from);
+};
+
+test('a closed person stays closed under another account ID, and a new sign-up with the same address does not', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second); await f.fill(one, first.email); await f.stop();
+  // Restored from before first use, the same sign-in gets a new account ID the next time the person opens the app.
+  const otherId = randomUUID(), renamed = await f.backup('renamed.sqlite'); editCopy(renamed, db => rename(db, one.accountId, otherId));
+  await f.start(); const { requestId, confirmed } = await f.erase(one); assert.equal(confirmed.value.complete, true); await f.stop();
+
+  f.restore(renamed); await f.start();
+  assert.equal((await f.request('/v1/me', one.token)).status, 401); assertErased(f, { ...one, accountId: otherId });
+  assert.equal(f.db.prepare('SELECT phase FROM account_deletion_requests WHERE id=?').pluck().get(requestId), 'complete'); assert.deepEqual(f.events, []);
+  // The address is free again. The new person is somebody else to the ledger, also after a restart.
+  const again = await f.join(first); assert.notEqual(again.authUserId, one.authUserId);
+  await f.start(); assert.equal((await f.request('/v1/me', again.token)).status, 200); assert.equal((await f.request('/v1/me', two.token)).status, 200);
+  assert.equal((await f.erase(again)).confirmed.value.complete, true); assertErased(f, again);
+});
+
+test('when the ledger and the database disagree about whose account is whose, both people are refused and nothing is erased', async t => {
+  const third = { email: 'uninvolved@synthetic.invalid', name: 'Uninvolved Third' }, late = { email: 'latecomer@synthetic.invalid', name: 'Later Arrival' };
+  const f = await fixture(t, { server: { registration: { mode: 'allowlist', emails: [first.email, second.email, third.email, late.email] } } });
+  const one = await f.join(first), two = await f.join(second), three = await f.join(third);
+  await f.fill(one, first.email); await f.fill(two, second.email); await f.stop();
+  const copies = { crossed: await f.backup('crossed.sqlite'), taken: await f.backup('taken.sqlite'), listed: await f.backup('listed.sqlite') };
+  await f.start(); const four = await f.join(late);
+  const requests = [await f.erase(one), await f.erase(four)].map(({ requestId, confirmed }) => { assert.equal(confirmed.value.complete, true); return requestId; }); await f.stop();
+  const holds = (db: Sqlite, accountId: string, authUserId: string) => db.prepare('UPDATE form_accounts SET auth_user_id=? WHERE id=?').run(authUserId, accountId);
+  const cases = [
+    // Each has the other's sign-in.
+    { copy: copies.crossed, change: (db: Sqlite) => { holds(db, one.accountId, 'parked'); holds(db, two.accountId, one.authUserId); holds(db, one.accountId, two.authUserId); }, conflicts: [requests[0]] },
+    // The closed account belongs to somebody else's sign-in, and the closed person's sign-in has no account.
+    { copy: copies.taken, change: (db: Sqlite) => { rename(db, two.accountId, 'spare'); holds(db, one.accountId, 'parked'); holds(db, 'spare', 'parked-too'); holds(db, one.accountId, two.authUserId);
+      for (const table of tables(db)) if ((db.pragma(`table_info(${table})`) as { name: string }[]).some(column => column.name === 'account_id')) db.prepare(`DELETE FROM ${table} WHERE account_id='spare'`).run();
+      db.prepare("DELETE FROM form_accounts WHERE id='spare'").run(); }, conflicts: [requests[0]] },
+    // The closed person has a new account ID, as after a real restore, but the ledger lists that ID for someone else.
+    { copy: copies.listed, change: (db: Sqlite) => rename(db, one.accountId, four.accountId), conflicts: requests },
+  ];
+  for (const { copy, change, conflicts } of cases) {
+    editCopy(copy, change); f.restore(copy); f.events.length = 0;
+    const everything = (db: Sqlite) => mentions(db, one.accountId, one.authUserId, two.accountId, two.authUserId, four.accountId, first.email, second.email);
+    const before = new Database(copy, { readonly: true }); let stored; try { stored = everything(before); } finally { before.close(); }
+    assert.ok(stored.documents?.length && stored.plans?.length);
+    // Twice, because a restart must neither forget it nor go further.
+    for (let start = 0; start < 2; start++) {
+      await f.start(); assert.deepEqual(everything(f.db), stored, copy);
+      assert.deepEqual(f.events.splice(0), conflicts.map(requestId => ({ requestId, code: 'account_deletion_id_conflict' })));
+      const refused = copy === copies.listed ? [{ ...one, ...first }] : [{ ...one, ...first }, { ...two, ...second }];
+      for (const { token, email } of refused) {
+        assert.notEqual((await f.request('/v1/me', token)).status, 200, copy);
+        assert.notEqual((await f.request('/api/auth/sign-in/email', undefined, 'POST', { email, password })).status, 200, copy);
+      }
+      assert.equal((await f.request('/v1/me', three.token)).status, 200, 'everyone else carries on');
+      assert.deepEqual(everything(f.db), stored, copy); await f.stop();
+    }
+  }
+});
+
 test('a table nobody classified turns the offer off, and any reference to an account counts, whatever its name', async t => {
   const f = await fixture(t);
   const one = await f.join(first);

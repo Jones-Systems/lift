@@ -24,7 +24,7 @@ import { AccountDeletionExecutor, createCommunityHoldAdapter, deletionOffer as o
 import { createDerivedResultAdapter, derivedResultTables } from './lifecycle/derived-results.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
 import { AccountLifecycle, actionGrantRequest, deletionRequest, deletionConfirmation, deletionStatusRequest, exportRequest } from './lifecycle/service.js';
-import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority } from './lifecycle/guards.js';
+import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority, ledgerForDatabase } from './lifecycle/guards.js';
 import type { AccountContext, AdultEligibility, LifecycleAdapter, LifecycleBindings, SuppressionLedger } from './lifecycle/types.js';
 import { readAccountSettings } from './settings.js';
 import { bodyCapabilities, rejectBodyOperation, type BodyOperation } from './body/index.js';
@@ -228,7 +228,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   let nutrition: NutritionController | undefined;
   try {
     runtime?.attachMain(db);
-    if (config.lifecycle) bindSuppressionAuthority(db, config.lifecycle.ledger);
+    const lifecycleLedger = config.lifecycle && (config.accountDeletion ? ledgerForDatabase(db, config.lifecycle.ledger) : config.lifecycle.ledger);
+    if (lifecycleLedger) bindSuppressionAuthority(db, lifecycleLedger);
     const writer = createCanonicalAccountWriter(db), bindings = writer.lifecycle;
     const commerce = await prepareCommerce(storage, writer,
       actor => domain.entitlements(actor.accountId).active.includes('form_plus'));
@@ -284,7 +285,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const assertDeletable = (actor: AccountContext): void => {
       if (config.accountDeletion && deletionOffer(actor.accountId, actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
     };
-    let lifecycle = closureHost?.lifecycle ?? (config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger,
+    let lifecycle = closureHost?.lifecycle ?? (lifecycleLedger && !runtime ? new AccountLifecycle(db, adapters, lifecycleLedger,
       undefined, undefined, undefined, config.accountDeletion ? { assertDeletable } : undefined) : undefined);
     if (hasLifecycleSchema(db) && !lifecycle && !runtime) throw new DomainError(503, 'suppression_authority_required');
     domain.configurePromos(promos);
@@ -663,7 +664,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     });
     app.get('/v1/workout-sessions/:sessionId', c => c.json(domain.session(account(c), id(c, 'sessionId'))));
     app.post('/v1/workout-sessions/:sessionId/sets', async c => {
-      const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate]));
+      const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate, s.nextSetCreate, s.nextSourceSetCreate]));
       return receipt(c, `set.create:${sessionId}`, input, () => domain.authorizeOccurrence(account(c), sessionId, input.occurrenceId),
         () => ({ status: 201, body: changed(c, () => domain.createSet(account(c), sessionId, input), () => [{ kind: 'session', id: sessionId }]) }));
     });
@@ -773,6 +774,12 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       try { lifecycleAccountModules?.recoverInterrupted(othersStopped); }
       catch { writeLine('Interrupted coaching turns could not be closed. The server will try again.'); }
     };
+    // An earlier version may not know how to close a turn left behind, and a turn left behind blocks that account's deletion.
+    const finishOwnTurns = () => {
+      let left: number | undefined;
+      try { left = lifecycleAccountModules?.finishOwnTurns() ?? 0; } catch { /* Not known, so the operator is told. */ }
+      if (left !== 0) writeLine(`${left ?? 'Some'} coaching turns may be unfinished. Before going back to an earlier version, start this one again and stop it after five minutes.`);
+    };
     closeAbandonedTurns(runtime !== undefined);
     deletion?.resume();
     const deletionTimer = deletion ? setInterval(() => { closeAbandonedTurns(false); deletion.resume(); }, deletionRetryMs) : undefined;
@@ -796,10 +803,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         stopping=true;
         for(const end=performance.now()+waitMs; activeRequests && performance.now()<end;) await delay(20);
         // A request that never ends must not keep the server from starting again. Once the database is closed it can save nothing.
-        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close();
+        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); finishOwnTurns();
         if(runtime) runtime.close(true); else if(db.open) db.close();
       }, close: (clean=true) => {
-        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close();
+        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); if(clean) finishOwnTurns();
         if(activeRequests) { runtime?.close(false); if(db.open) db.close(); throw new Error('Requests must drain before clean close'); }
         if(runtime) runtime.close(clean); else if(db.open) db.close();
       } };

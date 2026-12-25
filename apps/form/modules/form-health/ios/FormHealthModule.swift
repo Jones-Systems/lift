@@ -48,6 +48,16 @@ public final class FormHealthModule: Module, @unchecked Sendable {
       self.queryEngine.erase(identity: identity, receipt: receipt, promise: promise)
     }.runOnQueue(.main)
 
+    AsyncFunction("eraseAccountPositions") { (accountId: String, receipt: String, promise: Promise) in
+      guard !self.destroyed else { promise.reject(healthFailure("health_module_destroyed")); return }
+      self.queryEngine.eraseAccount(accountId, receipt: receipt, promise: promise)
+    }.runOnQueue(.main)
+
+    AsyncFunction("withholdAccountPages") { (accountId: String, promise: Promise) in
+      guard !self.destroyed else { promise.reject(healthFailure("health_module_destroyed")); return }
+      self.queryEngine.withholdPages(accountId, promise: promise)
+    }.runOnQueue(.main)
+
     AsyncFunction("waitingQuery") { (identity: [String: Any], promise: Promise) in
       guard !self.destroyed, !self.backgrounded else { promise.reject(healthFailure("health_context_unavailable")); return }
       self.queryEngine.waiting(identity: identity, promise: promise)
