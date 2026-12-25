@@ -10,7 +10,7 @@ truth. The numbers are in [RESULTS.md](RESULTS.md).
 ```
 
 Use a work folder outside the repository. The first run downloads about 400 MB (3 GB with `--real`), draws about 3,300
-photos and takes 15 to 25 minutes on an idle Mac. Later runs reuse the photos and only score again, in a few seconds. It
+photos and takes about 10 minutes after that. Later runs reuse the photos and only score again, in a few seconds. It
 needs macOS, Xcode, Node 24 or newer and Python 3 with numpy; `--real` also needs ffmpeg. Apple can change the pose reader
 in any macOS release, so small differences from RESULTS.md on another version are expected.
 

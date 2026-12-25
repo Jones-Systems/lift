@@ -126,7 +126,8 @@ const AVERAGE_THIGH_TO_SHIN = 1.04;
 
 /**
  * The pose model's points are not joint centres, so each length needs one constant: true length ÷ seen length.
- * Made-up bodies and two separate recordings of real people gave the same constants to within 1%.
+ * Made-up bodies and recordings of real people gave the same leg constant to within 1%. The arm constant assumes arms held
+ * out about as straight as people manage: perfectly straight arms would read about 3% long.
  */
 const LENGTHS = Object.freeze({
   /**
