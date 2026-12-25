@@ -27,8 +27,8 @@ older builds) Body Scan stays unavailable and manual entry is unchanged.
 - Photos are opaque handles. Bytes, paths and image metadata never cross to JavaScript.
 - The camera stays open for at most 5 minutes while no photo is held. The first photo replaces that with 3 minutes for
   the rest of the visit. Retakes and later rounds never extend it. JavaScript keeps the same two limits; a test compares them.
-- A burst that cannot fill in 15 seconds ends the visit. All held frames together may use 96 MiB. Sixty frames of
-  1024 × 1024 (two views, three rounds, ten frames) fit.
+- A burst that cannot fill in 15 seconds ends the visit. All held frames together may use 96 MiB. A scan holds twenty
+  frames of 1024 × 1024 (two rounds of ten), about 30 MiB. Sixty fit.
 - Photos are released when the result exists, and on cancel, expiry, background, sign-in change and unmount.
 - A frame read for an earlier burst or an earlier view can never answer a newer one.
 - The source calls no file-write, Photos-library, upload or logging API; a test scans for them. Release is not forensic
@@ -38,6 +38,19 @@ older builds) Body Scan stays unavailable and manual entry is unchanged.
 - `cancel` answers `released` or `unknown`. Unknown keeps the original identity and is never retried automatically.
 - The module never asks for camera permission by itself. `permissionRetirement` reports whether iOS answered the original
   request; an unanswered one stays `unknown`.
+
+## What a scan takes
+
+The front view only, in two rounds of ten frames, with a step away in between. Three settings in
+`../../src/body/capture/` decide this:
+
+| Setting | Now | Why |
+| --- | --- | --- |
+| `SCAN_VIEWS` in `limits.ts` | `front` | The side view added nothing to either length. Add `side` to bring it back; everything follows |
+| `GUIDE.stands` in `guide.ts` | 2 | Arm error went from 4.6 to 3.6 cm with a second round, and to 3.4 cm with a third |
+| `NEAR_DISTANCE_M` in `framing.ts` | 2.8 m | Arm error was 4.2 cm beyond this and 5.8 cm under 2 m. Form asks once for more room and never insists |
+
+Those errors come from `design/body-scan-bench`: made-up people, not real ones.
 
 ## Camera
 
@@ -66,6 +79,19 @@ If `SCAN_LIMITS.minBodySpan` changes, change `PhotoFraming.bodyShare` too. A tes
 Frames are analysed at up to 1024 px and never enlarged. On the same recordings, image heights above about 500 px changed
 torso ÷ leg by under 0.25%, so more pixels would only cost memory.
 
+### Dark photos
+
+Vision often misses a point, or doubts it, on dark skin and in dim rooms. When a needed point is missing or scores under
+0.40, or nobody can be framed, the same frame is read once more from a copy with its shadows lifted
+(`CIHighlightShadowAdjust`, amount 1, radius 20). The second reading is used only if it is surer. This holds for live checks
+and for measuring. The copy is only read: it is never held, shown or saved. A second person is never read away.
+
+On the bench's made-up people this cut "no result" from 21% to 15%, and from 36% to 24% for the three darkest skin tones.
+Through this module, 45 of its hardest photos went from 10 usable to 22, and none of the 75 tried got worse. The gap
+between skin tones is smaller, not closed, and nobody has tested it on real people.
+
+A second reading takes longer: 22 ms a frame instead of 16 on a Mac. No iPhone has been timed.
+
 ## Sound and light
 
 The voice switch says it plays in silent mode, so speech uses playback audio. Other audio gets quieter while Form speaks
@@ -83,7 +109,7 @@ saved, and the file is inside `#if targetEnvironment(simulator)`.
 
 | Checked | How |
 | --- | --- |
-| Crop, size, intrinsics, depth lookup, burst and late-frame rules | `tests/main.swift`, run on macOS by `src/body/capture/__tests__/native.test.cjs` with made-up frames |
+| Crop, size, intrinsics, depth lookup, dark photos, burst and late-frame rules | `tests/main.swift`, run on macOS by `src/body/capture/__tests__/native.test.cjs` with made-up frames |
 | Vision, crop and live checks on real people | The same source on COMFI video: 18 people, two fixed cameras, 950 checks. Private; not in this repository |
 | Guide, limits, consent and release | `src/body/capture/__tests__`, `tests/renderer/guided-photo.test.tsx`, `tests/renderer/body/guided-photo-*.test.tsx` |
 | Screens | Simulator with the stick figure |

@@ -19,7 +19,10 @@ func buffer(_ width: Int, _ height: Int, _ format: OSType) -> CVPixelBuffer {
 final class FakeReader: PhotoFrameReader {
   var nose = CGPoint(x: 720, y: 600), ankle = 1300.0, bystanders = 0
   var during: (() -> Void)?
-  var wholeReads = 0
+  var wholeReads = 0, reads = 0
+  /// In the dark the wrists score this much, or are not found at all, until the shadows are lifted.
+  var dark: Double?, darkWhole = false, brighter = 0.6
+  private(set) var copies: [CVPixelBuffer] = []
   func found(_ crop: PhotoCrop) -> PhotoDetection {
     var result = PhotoDetection(people: 1, poses: 1, aligned: true, confidence: 0.9)
     func put(_ name: String, _ x: Double, _ y: Double) {
@@ -30,14 +33,31 @@ final class FakeReader: PhotoFrameReader {
     for (side, dx) in [("left", 60.0), ("right", -60.0)] {
       put("\(side)Shoulder", nose.x + dx, nose.y + 90); put("\(side)Hip", nose.x + dx * 0.7, (nose.y + ankle) / 2)
       put("\(side)Knee", nose.x + dx * 0.7, nose.y + (ankle - nose.y) * 0.75); put("\(side)Ankle", nose.x + dx * 0.7, ankle)
+      put("\(side)Elbow", nose.x + dx * 3, nose.y + 90); put("\(side)Wrist", nose.x + dx * 5, nose.y + 90)
     }
     return result
   }
-  func detect(_ input: PhotoInput, view: String) throws -> PhotoDetection {
-    wholeReads += 1
-    var result = found(.whole(input.size.width, input.size.height)); result.people += bystanders; return result
+  func detect(_ image: CVPixelBuffer, crop: PhotoCrop, view: String) throws -> PhotoDetection {
+    let whole = crop == .whole(1440, 1920), bright = copies.contains { $0 === image }
+    reads += 1
+    if whole { wholeReads += 1 } else { during?() }
+    var result = found(crop)
+    if whole { result.people += bystanders }
+    if whole, darkWhole, !bright { return PhotoDetection() }
+    if let dark {
+      for name in ["leftWrist", "rightWrist"] {
+        result.joints[name] = result.joints[name].flatMap {
+          let score = bright ? brighter : dark
+          return score > 0 ? PhotoPoint(x: $0.x, y: $0.y, confidence: score) : nil
+        }
+      }
+    }
+    return result
   }
-  func detect(_ image: CVPixelBuffer, crop: PhotoCrop, view: String) throws -> PhotoDetection { during?(); return found(crop) }
+  func lifted(_ image: CVPixelBuffer) -> CVPixelBuffer? {
+    let copy = buffer(CVPixelBufferGetWidth(image), CVPixelBufferGetHeight(image), kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+    copies.append(copy); return copy
+  }
   func detect(_ frame: PhotoLeasedFrame) throws -> PhotoDetection { PhotoDetection() }
   func render(_ input: PhotoInput, crop: PhotoCrop, width: Int, height: Int) -> CVPixelBuffer? {
     buffer(width, height, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
@@ -161,6 +181,45 @@ do {
   check(finished == 4, "nothing after the visit ends")
 }
 
+// Dark photos: read once more with lifted shadows, only when a point is missing or doubtful, and never kept that way.
+do {
+  func one(_ set: (FakeReader) -> Void) -> (reader: FakeReader, scores: [String: Double], capture: [String: Any], people: Int) {
+    let reader = FakeReader(), pipeline = PhotoFramePipeline(); set(reader)
+    var seen: [String: Any] = [:]
+    pipeline.begin(reader: reader); pipeline.watch("front") { seen = $0.observation }; pipeline.ingest(input(1))
+    let joints = seen["joints"] as? [String: [String: Double]] ?? [:]
+    return (reader, joints.compactMapValues { $0["confidence"] }, seen["capture"] as? [String: Any] ?? [:], seen["personCount"] as? Int ?? -1)
+  }
+  let clear = one { _ in }
+  check(clear.reader.reads == 2 && clear.scores["leftWrist"] == 0.6, "a clear photo is not read again: \(clear.reader.reads)")
+  let edge = one { $0.dark = PhotoShadows.weakScore }
+  check(edge.reader.reads == 2, "a score the estimator accepts is not read again")
+  for score in [0.0, 0.39] {
+    let dim = one { $0.dark = score }
+    check(dim.reader.reads == 3 && dim.scores["leftWrist"] == 0.6, "a point at \(score) is read again: \(dim.reader.reads) \(dim.scores)")
+  }
+  let worse = one { $0.dark = 0.3; $0.brighter = 0.2 }
+  check(worse.reader.reads == 3 && worse.scores["leftWrist"] == 0.3, "the surer reading is used: \(worse.scores)")
+  let hidden = one { $0.dark = 0; $0.darkWhole = true }
+  let crop = hidden.capture["crop"] as? [String: Int] ?? [:]
+  check(hidden.scores["leftWrist"] == 0.6 && crop["width"] == crop["height"] && crop["width"]! < 1440, "someone the first look missed is found and framed: \(crop)")
+  let two = one { $0.dark = 0; $0.bystanders = 1 }
+  check(two.reader.copies.isEmpty && two.people == 2, "two people are reported, not read again: \(two.reader.reads) \(two.people)")
+  // Once found, a person is followed even while every plain look at the whole frame misses them.
+  let reader = FakeReader(), pipeline = PhotoFramePipeline(); reader.dark = 0; reader.darkWhole = true
+  var widths: [Int] = [], taken: [PhotoLeasedFrame] = []
+  pipeline.begin(reader: reader)
+  pipeline.watch("front") { widths.append((($0.observation["capture"] as? [String: Any])?["crop"] as? [String: Int])?["width"] ?? 0) }
+  _ = pipeline.collect(PhotoFramePipeline.Burst(view: "front", count: 3, maxBytes: PhotoLimits.maxHeldBytes) { taken = $0 })
+  for frame in 1...20 { pipeline.ingest(input(Double(frame))) }
+  check(widths.count == 20 && Set(widths).count == 1 && widths[0] < 1440, "followed: \(widths)")
+  check(taken.count == 3 && taken.allSatisfy { frame in !reader.copies.contains { $0 === frame.image } }, "the photo kept is the camera's own, not the lifted copy")
+  // From the side only the half nearer the camera has to be clear.
+  var side = PhotoDetection(people: 1, poses: 1)
+  for name in ["nose", "leftShoulder", "leftHip", "leftKnee", "leftAnkle"] { side.joints[name] = PhotoPoint(x: 0.5, y: 0.5, confidence: 0.7) }
+  check(side.weakest("side") == 0.7 && side.weakest("front") == 0, "the far side may be hidden")
+}
+
 // Depth: turned the same way as the picture, read at the landmark, and honest about gaps.
 do {
   let map = buffer(320, 240, kCVPixelFormatType_DepthFloat32)
@@ -211,6 +270,27 @@ do {
   check(reader.picture(image)?.width == 800, "a picture to review")
   let empty = try! reader.detect(PhotoLeasedFrame(view: "front", image: image, capture: level))
   check(empty.poses == 0 && empty.people == 0, "Vision runs and finds nobody in a drawing without a person")
+}
+
+// Lifting shadows brightens the dark half far more than the bright half, and moves nothing.
+do {
+  let plain = buffer(400, 300, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+  CVPixelBufferLockBaseAddress(plain, [])
+  for row in 0..<300 {
+    let line = CVPixelBufferGetBaseAddressOfPlane(plain, 0)!.advanced(by: row * CVPixelBufferGetBytesPerRowOfPlane(plain, 0))
+    for column in 0..<400 { line.storeBytes(of: column < 200 ? 40 : 200, toByteOffset: column, as: UInt8.self) }
+  }
+  memset(CVPixelBufferGetBaseAddressOfPlane(plain, 1)!, 128, 150 * CVPixelBufferGetBytesPerRowOfPlane(plain, 1))
+  CVPixelBufferUnlockBaseAddress(plain, [])
+  let bright = FormPhotoVision().lifted(plain)!
+  func luma(_ image: CVPixelBuffer, _ x: Int, _ y: Int) -> Int {
+    CVPixelBufferLockBaseAddress(image, .readOnly); defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+    return Int(CVPixelBufferGetBaseAddressOfPlane(image, 0)!.load(fromByteOffset: y * CVPixelBufferGetBytesPerRowOfPlane(image, 0) + x, as: UInt8.self))
+  }
+  check(CVPixelBufferGetWidth(bright) == 400 && CVPixelBufferGetHeight(bright) == 300, "same size")
+  let dark = luma(bright, 80, 150) - 40, light = luma(bright, 320, 150) - 200
+  check(dark >= 30 && light >= 0 && light < dark / 2 + 1, "dark half +\(dark), bright half +\(light)")
+  check(luma(bright, 190, 150) < 128 && luma(bright, 210, 150) > 128, "the edge stays put")
 }
 
 for failure in failures { print("FAIL \(failure)") }

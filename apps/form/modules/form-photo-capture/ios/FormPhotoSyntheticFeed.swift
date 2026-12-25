@@ -109,7 +109,7 @@ final class PhotoSyntheticSource: PhotoSource {
   private final class Reader: PhotoFrameReader {
     var found = PhotoDetection()
     private let vision = FormPhotoVision()
-    func detect(_ input: PhotoInput, view: String) throws -> PhotoDetection { found }
+    func lifted(_ image: CVPixelBuffer) -> CVPixelBuffer? { nil }
     func detect(_ image: CVPixelBuffer, crop: PhotoCrop, view: String) throws -> PhotoDetection {
       var result = found
       result.joints = found.joints.compactMapValues { point in

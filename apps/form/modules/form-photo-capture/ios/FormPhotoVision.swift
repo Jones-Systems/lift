@@ -18,19 +18,12 @@ final class FormPhotoVision: PhotoFrameReader {
   ]
   private let context = CIContext(options: [.cacheIntermediates: false])
 
-  func detect(_ input: PhotoInput, view: String) throws -> PhotoDetection {
-    try detect(VNImageRequestHandler(cvPixelBuffer: input.pixels, orientation: input.orientation, options: [:]), view: view)
+  func detect(_ frame: PhotoLeasedFrame) throws -> PhotoDetection {
+    try read(frame.image, crop: .whole(CVPixelBufferGetWidth(frame.image), CVPixelBufferGetHeight(frame.image)), view: frame.view)
   }
   func detect(_ image: CVPixelBuffer, crop _: PhotoCrop, view: String) throws -> PhotoDetection {
-    try detect(image, view: view)
-  }
-  func detect(_ frame: PhotoLeasedFrame) throws -> PhotoDetection { try detect(frame.image, view: frame.view) }
-  func detect(_ image: CVPixelBuffer, view: String) throws -> PhotoDetection {
-    try detect(VNImageRequestHandler(cvPixelBuffer: image, orientation: .up, options: [:]), view: view)
-  }
-
-  private func detect(_ handler: VNImageRequestHandler, view: String) throws -> PhotoDetection {
-    try autoreleasepool {
+    let handler = VNImageRequestHandler(cvPixelBuffer: image, orientation: .up, options: [:])
+    return try autoreleasepool {
       let pose = VNDetectHumanBodyPoseRequest()
       let people = VNDetectHumanRectanglesRequest()
       // A partially visible bystander can lack a full skeleton.
@@ -59,20 +52,32 @@ final class FormPhotoVision: PhotoFrameReader {
   }
 
   func render(_ input: PhotoInput, crop: PhotoCrop, width: Int, height: Int) -> CVPixelBuffer? {
+    draw(width: width, height: height) {
+      let upright = CIImage(cvPixelBuffer: input.pixels).oriented(input.orientation)
+      let bottom = upright.extent.height - Double(crop.y + crop.height)
+      let area = upright.cropped(to: CGRect(x: Double(crop.x), y: bottom, width: Double(crop.width), height: Double(crop.height)))
+        .transformed(by: CGAffineTransform(translationX: -Double(crop.x), y: -bottom))
+      let scale = Double(height) / Double(crop.height)
+      return scale == 1 ? area : area.applyingFilter("CILanczosScaleTransform",
+        parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: Double(width) / Double(crop.width) / scale])
+    }
+  }
+
+  func lifted(_ image: CVPixelBuffer) -> CVPixelBuffer? {
+    draw(width: CVPixelBufferGetWidth(image), height: CVPixelBufferGetHeight(image)) {
+      CIImage(cvPixelBuffer: image).applyingFilter("CIHighlightShadowAdjust",
+        parameters: ["inputShadowAmount": PhotoShadows.amount, "inputRadius": PhotoShadows.radius])
+    }
+  }
+
+  private func draw(width: Int, height: Int, _ picture: () -> CIImage) -> CVPixelBuffer? {
     let attributes = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary
     var made: CVPixelBuffer?
     // Half-size colour, as the camera delivers it, takes 1.5 bytes a pixel.
     guard CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
       attributes, &made) == kCVReturnSuccess, let output = made else { return nil }
     return autoreleasepool {
-      let upright = CIImage(cvPixelBuffer: input.pixels).oriented(input.orientation)
-      let bottom = upright.extent.height - Double(crop.y + crop.height)
-      let area = upright.cropped(to: CGRect(x: Double(crop.x), y: bottom, width: Double(crop.width), height: Double(crop.height)))
-        .transformed(by: CGAffineTransform(translationX: -Double(crop.x), y: -bottom))
-      let scale = Double(height) / Double(crop.height)
-      let sized = scale == 1 ? area : area.applyingFilter("CILanczosScaleTransform",
-        parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: Double(width) / Double(crop.width) / scale])
-      context.render(sized, to: output, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+      context.render(picture(), to: output, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
       return output
     }
   }

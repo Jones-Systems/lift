@@ -31,6 +31,8 @@ test('both sides of the bridge use the same limits', t => {
   const share = constant(frames, 'bodyShare');
   assert.ok(share >= SCAN_LIMITS.minBodySpan + 0.02 && share <= SCAN_LIMITS.maxBodySpan - 0.05, `body share ${share}`);
   assert.equal(constant(frames, 'shortEdge'), SCAN_LIMITS.minShortEdgePx);
+  // Dark photos get a second reading below this score. It is the bench's measured limit, 0.40.
+  assert.equal(constant(frames, 'weakScore'), 0.4);
   if (process.platform !== 'darwin') t.diagnostic('The native frame code runs only on a Mac, so it was not run here.');
 });
 

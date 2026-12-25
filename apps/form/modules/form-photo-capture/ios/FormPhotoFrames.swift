@@ -75,6 +75,14 @@ enum PhotoFraming {
   }
 }
 
+/// Vision often misses a point, or doubts it, on dark skin and in dim rooms. Such a photo is read once more from a copy
+/// with its shadows lifted. The bench measured these numbers; see README, "Dark photos".
+enum PhotoShadows {
+  /// SCAN_LIMITS.minScore: a reading below it would be refused anyway.
+  static let weakScore = 0.4
+  static let amount = 1.0, radius = 20.0
+}
+
 struct PhotoPoint: Equatable { let x: Double, y: Double, confidence: Double }
 
 /// What Vision found in one image. Points are normalized to that image with a top-left origin.
@@ -85,6 +93,16 @@ struct PhotoDetection {
   var confidence = 0.0
   var joints: [String: PhotoPoint] = [:]
   var revision = 1
+
+  /// Score of the least certain point the estimator needs from this view, or 0 when one is missing. From the side it
+  /// needs only the half of the body nearer the camera.
+  func weakest(_ view: String) -> Double {
+    func lowest(_ names: [String]) -> Double { names.map { joints[$0]?.confidence ?? 0 }.min() ?? 0 }
+    let parts = ["Shoulder", "Hip", "Knee", "Ankle"]
+    let left = lowest(parts.map { "left\($0)" }), right = lowest(parts.map { "right\($0)" }), nose = lowest(["nose"])
+    guard view == "front" else { return min(nose, max(left, right)) }
+    return min(nose, left, right, lowest(["leftElbow", "rightElbow", "leftWrist", "rightWrist"]))
+  }
 
   /// Head, ankle and centre line in pixels of an image this size, or nil when they are not all in view.
   func body(width: Int, height: Int) -> (nose: CGPoint, ankleY: Double, centerX: Double)? {
@@ -181,13 +199,30 @@ struct PhotoInput {
 
 /// What the pipeline needs from Vision and Core Image. The simulator's drawn figure supplies its own answers.
 protocol PhotoFrameReader: AnyObject {
-  func detect(_ input: PhotoInput, view: String) throws -> PhotoDetection
   func detect(_ image: CVPixelBuffer, crop: PhotoCrop, view: String) throws -> PhotoDetection
+  /// A copy with its shadows lifted, only ever for reading. Nil when it cannot be made.
+  func lifted(_ image: CVPixelBuffer) -> CVPixelBuffer?
   /// A held frame read again, once the person has agreed to measure it.
   func detect(_ frame: PhotoLeasedFrame) throws -> PhotoDetection
   func picture(_ image: CVPixelBuffer) -> CGImage?
   /// A new upright image of the crop. It never keeps the camera's own buffer.
   func render(_ input: PhotoInput, crop: PhotoCrop, width: Int, height: Int) -> CVPixelBuffer?
+}
+
+extension PhotoFrameReader {
+  /// What Vision finds, or what it finds with the shadows lifted when a needed point was missing or doubtful and the
+  /// second reading is surer. More than one person is never read away.
+  func read(_ image: CVPixelBuffer, crop: PhotoCrop, view: String) throws -> PhotoDetection {
+    let plain = try detect(image, crop: crop, view: view)
+    guard plain.people <= 1, plain.poses <= 1, plain.weakest(view) < PhotoShadows.weakScore else { return plain }
+    return reread(image, crop: crop, view: view, after: plain) ?? plain
+  }
+  /// The reading with lifted shadows, if it is surer than the first one.
+  func reread(_ image: CVPixelBuffer, crop: PhotoCrop, view: String, after plain: PhotoDetection) -> PhotoDetection? {
+    guard let copy = lifted(image), let bright = try? detect(copy, crop: crop, view: view),
+      bright.weakest(view) > plain.weakest(view) else { return nil }
+    return bright
+  }
 }
 
 /// Position checks on the camera stream, and the burst taken from that same stream. Frames arrive one at a time on one
@@ -263,27 +298,45 @@ final class PhotoFramePipeline {
 
   private func read(_ input: PhotoInput, view: String, keepsDepth: Bool) -> (leased: PhotoLeasedFrame, observation: [String: Any])? {
     guard let reader else { return nil }
-    let size = input.size
+    let size = input.size, everything = PhotoCrop.whole(size.width & ~1, size.height & ~1)
+    func picture(_ part: PhotoCrop) -> CVPixelBuffer? {
+      let analyzed = PhotoFraming.analyzedSize(part)
+      return reader.render(input, crop: part, width: analyzed.width, height: analyzed.height)
+    }
+    func framed(_ found: PhotoDetection, in part: PhotoCrop) -> PhotoCrop? {
+      guard found.poses == 1, let body = found.body(width: part.width, height: part.height) else { return nil }
+      return PhotoFraming.crop(nose: CGPoint(x: body.nose.x + Double(part.x), y: body.nose.y + Double(part.y)), ankleY: body.ankleY + Double(part.y),
+        centerX: body.centerX + Double(part.x), sourceWidth: size.width, sourceHeight: size.height)
+    }
+    var overview: (image: CVPixelBuffer, found: PhotoDetection)?
     // The whole frame finds the person, and is looked at again regularly to notice anyone else.
     if crop == nil || sinceWhole >= 5 {
       sinceWhole = 0
-      guard let whole = try? reader.detect(input, view: view) else { return nil }
-      peopleInView = max(whole.people, whole.poses)
-      crop = whole.poses == 1 ? whole.body(width: size.width, height: size.height).flatMap {
-        PhotoFraming.crop(nose: $0.nose, ankleY: $0.ankleY, centerX: $0.centerX, sourceWidth: size.width, sourceHeight: size.height)
-      } : nil
+      guard let image = picture(everything), var found = try? reader.detect(image, crop: everything, view: view) else { return nil }
+      peopleInView = max(found.people, found.poses)
+      var next = framed(found, in: everything)
+      if next == nil, crop == nil, peopleInView <= 1,
+        let bright = reader.reread(image, crop: everything, view: view, after: found) {
+        next = framed(bright, in: everything); found = bright
+      }
+      // Someone the darker first look missed is still followed where they were last seen.
+      crop = next ?? crop
+      overview = (image, found)
     } else { sinceWhole += 1 }
-    let used = crop ?? PhotoCrop.whole(size.width & ~1, size.height & ~1)
-    let analyzed = PhotoFraming.analyzedSize(used)
-    guard let image = reader.render(input, crop: used, width: analyzed.width, height: analyzed.height),
-      var found = try? reader.detect(image, crop: used, view: view) else { return nil }
+    let used = crop ?? everything
+    let looked: (image: CVPixelBuffer, found: PhotoDetection)
+    if crop == nil, let overview { looked = overview } else {
+      guard let image = picture(used), let found = try? peopleInView > 1 ? reader.detect(image, crop: used, view: view)
+        : reader.read(image, crop: used, view: view) else { return nil }
+      looked = (image, found)
+    }
+    let image = looked.image
+    var found = looked.found
     if peopleInView > 1 { found.people = max(found.people, peopleInView) }
     // Follow the person into the next frame, or look at the whole frame again once they are lost.
-    crop = found.poses == 1 ? found.body(width: used.width, height: used.height).flatMap {
-      PhotoFraming.crop(nose: CGPoint(x: $0.nose.x + Double(used.x), y: $0.nose.y + Double(used.y)), ankleY: $0.ankleY + Double(used.y),
-        centerX: $0.centerX + Double(used.x), sourceWidth: size.width, sourceHeight: size.height)
-    } : nil
+    crop = framed(found, in: used)
 
+    let analyzed = PhotoFraming.analyzedSize(used)
     var capture = input.capture
     capture["widthPx"] = analyzed.width; capture["heightPx"] = analyzed.height
     capture["crop"] = ["x": used.x, "y": used.y, "width": used.width, "height": used.height,
