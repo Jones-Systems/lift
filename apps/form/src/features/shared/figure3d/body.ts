@@ -20,6 +20,17 @@ export type Leg = { hip: Vec; knee: Vec; ankle: Vec; toe: Vec; kneeAxis: Vec; th
 export type Body = { names: string[]; parent: number[]; rest: Record<string, Vec>; arm: Record<Side, Arm>; leg: Record<Side, Leg>; mark: Record<string, Vec>; biacromial: number; hipWidth: number; /** Depth of the trunk surface at a rest height. */ front: (y: number) => number; back: (y: number) => number };
 
 export const BAR_RADIUS = 0.014;
+/**
+ * Flesh on the gripping side of a finger, in metres from the middle of the bone: at one, two and three quarters along each
+ * of its three bones, and at the joint where the bone ends. Measured on the skin mesh, but thinner at two places that a
+ * bar presses flat: the callus at the root of the finger and the crease at its last joint. A test compares the closed
+ * hand with the mesh.
+ */
+export const PAD = [[0.0095, 0.0092, 0.0094, 0.0085], [0.0073, 0.0072, 0.0068, 0.0078], [0.006, 0.0089, 0.006]] as const;
+/** The little finger is thinner. */
+export const LITTLE = 0.85;
+/** Flesh on the back of the index and middle fingers, by bone, and on the pad of the last two bones of the thumb. */
+export const BACK = [0.0105, 0.0085, 0.0055] as const, THUMB_PAD = [[0.011, 0.01, 0.0095], [0.01, 0.0095, 0.007]] as const;
 
 export function createBody(header: AnatomyHeader): Body {
   // The scanned person is a few millimetres uneven side to side. Joint centres are averaged across the midline,
@@ -59,10 +70,11 @@ export function createBody(header: AnatomyHeader): Body {
       gh: rest['hum' + S], elbow: rest['ulna' + S], radHead: rest['rad' + S], wrist,
       elbowAxis: mark['elbAx' + S], pronAxis: unit(sub(mark['ulnaHead' + S], rest['rad' + S])),
       hand: frame(y, x),
-      // Bar centre when gripped: at the base of the fingers, one bar radius plus soft tissue off the bones.
-      grip: add(knuckle, add(scale(z, BAR_RADIUS + 0.013), scale(y, -0.006))),
-      // A pressed bar sits low in the palm. With the wrist bent back it is then straight above the forearm bones.
-      press: add(wrist, add(scale(z, BAR_RADIUS + 0.022), scale(y, -0.05))),
+      // The centre of a held bar, from the wrist toward the knuckles and out of the palm. A hanging bar lies in the crease where
+      // the fingers meet the palm, a little to the wrist's side of the knuckles, or the fingers cannot reach round it.
+      grip: add(wrist, add(scale(z, BAR_RADIUS + 0.0138), scale(y, -0.0777))),
+      // A pressed bar lies lower on the palm. With the wrist bent back it is then above the forearm bones.
+      press: add(wrist, add(scale(z, BAR_RADIUS + 0.0165), scale(y, -0.0707))),
       palm: add(mix(knuckle, wrist, 0.45), scale(z, 0.03)),
       upper: len(sub(rest['hum' + S], rest['ulna' + S])),
       humerus: frame(sub(rest['hum' + S], rest['ulna' + S]), mark['elbAx' + S]),

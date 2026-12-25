@@ -42,11 +42,21 @@ them without tuning.
 - **In a pull the elbow may trail the bar.** The biceps can hold the weight there, and tracked lifters keep the elbow a few
   centimetres behind the bar in rows and pull-ups. `hands.trail` sets how far, in metres. Without it, a bar that ends at the
   belly forces the elbows out sideways. The audit still limits how far the forearm tips.
-- **A bar is held in one of two places.** One pushed to `lockout` rests low on the palm with the wrist bent back 35 degrees,
-  which puts it over the forearm bones. It slants across the palm, from the web of the thumb to the heel, so the knuckles
-  point about ten degrees inward, as pressing athletes hold it. Any other bar hangs from the base of the fingers with a
-  straight wrist. `pose.wrist` replaces either angle, and bends a free hand that holds a dumbbell. Both deadlifts use 15
-  degrees, where the bar hangs in line with the forearm, as in tracked lifters.
+- **A bar is held in one of two places.** One pushed to `lockout` rests on the palm with the wrist bent back 32 degrees,
+  which puts it over the forearm bones, 6 to 13 mm behind their middle. It slants across the palm, from the web of the
+  thumb to the heel, so the knuckles point about ten degrees inward, as pressing athletes hold it. Any other bar lies in
+  the crease where the fingers meet the palm, 78 mm from the wrist, with a straight wrist. Two centimetres further out it
+  is past the knuckles, and the fingers can only hook it. `pose.wrist` replaces either angle, and bends a free hand that
+  holds a dumbbell. Both deadlifts use 15 degrees, where the bar hangs in line with the forearm, as in tracked lifters.
+- **A hand closes until it touches.** Every finger turns at its knuckle until some of its flesh meets the bar, then what
+  is left turns at the next joint, and the last. So fingers of different length each fit, and a thicker handle opens the
+  hand by itself. The thumb goes round the other way. Its first bone lies as close to the palm as the bar lets it, and
+  turns with the slant of the bar; the other two curl together until they lie across the index finger. `closeHand`
+  solves this from the thickness of the flesh, which `body.ts` lists as `PAD`, `BACK` and `THUMB_PAD`, and `solve.ts` as
+  `BALL`. `createGrasp` does it once per clip, for nine slants of the bar across the palm, and each pose only blends
+  between the two nearest. After a change to the hand of the skin mesh, or to where a bar sits, run the tests. In every
+  lift they measure the skin of the hand against the bar: how deep it goes in, how far round each finger gets, and how
+  much daylight is left between hand and bar from twelve sides.
 - **A hanging bar stays against the legs**, up to 16 cm behind the shoulders of a lifter who leans over it. It touches the
   skin of the shins, kneecaps and thighs (`LEG_OUTLINE` in `motion.ts`) and does not go in. In a row it passes in front of
   the thighs the same way.
