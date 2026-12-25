@@ -147,6 +147,14 @@ test('a row pulls the elbows back along the ribs, not out to the sides', () => {
   }
 });
 
+test('a pull-up starts with the shoulders by the ears, draws them down early, and never stares at the ceiling', () => {
+  const file = files['pull-up'], clip = createClip(body, file), { start, out } = file.tempo, poses = [0, 0.3, 0.6, 1].map(x => clip.pose((start + out * x * 0.9999) / clip.seconds));
+  const gap = p => p.bones.head.p[1] - p.bones.humL.p[1], [hang, early, , top] = poses.map(gap);
+  assert.ok(top - hang > 0.05 && early - hang > 0.3 * (top - hang), `head above shoulder: ${poses.map(gap)}`);
+  // From ear to nose the tracked lifters look 7 to 34 degrees above level. At rest that line drops 9 degrees.
+  for (const p of poses) { const [, y, z] = rotate(p.bones.head.r, [0, -0.158, 0.987]), up = Math.atan2(y, z) * 180 / Math.PI; assert.ok(up > 5 && up < 36, `the face points ${up.toFixed(0)} degrees up`); }
+});
+
 test('a loaded bar bends, and its plates never sink into the floor', () => {
   for (const id of heavy) {
     const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;
