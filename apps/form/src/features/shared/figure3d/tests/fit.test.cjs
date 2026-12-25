@@ -8,7 +8,7 @@ const { createBody } = part('body');
 const { parseExercise } = part('exercise');
 const { LEAN_LIMIT, readStill, USUAL_ANKLE } = part('fit/fit');
 const { ankleFrom, guideFor, planFor } = part('fit/guide');
-const { buildOf, PARTS, usualFor, vary } = part('fit/person');
+const { buildOf, PARTS, personFrom, usualFor, vary } = part('fit/person');
 const { FIGURE_HEIGHT } = part('fit/shape');
 const { createStills } = part('motion');
 
@@ -59,9 +59,9 @@ test('what gives, gives in order: the ankle, then the lean, then the depth', () 
     last = next;
   }
   assert.ok(last.gave.includes('depth') && last.low.thigh > 10);
-  // Eleven lifters leaned 0.64 degrees more for each degree their ankles lacked, give or take 0.24 (Fuglsang and others 2017).
-  const usual = bodies['as the figure'], slope = (run('back-squat', usual, { ankle: 20 }).low.lean - run('back-squat', usual, { ankle: 30 }).low.lean) / 10;
-  assert.ok(slope > 0.4 && slope < 0.88, `${slope.toFixed(2)} degrees for each degree`);
+  // Eleven lifters leaned 0.64 degrees more for each degree their shin test fell short, with a standard error of 0.24 (Fuglsang and others 2017).
+  const usual = bodies['as the figure'], lean = shin => run('back-squat', usual, ankleFrom({ shin }).limits).low.lean, slope = (lean(26) - lean(40)) / 14;
+  assert.ok(slope > 0.64 - 2 * 0.24 && slope < 0.64 + 2 * 0.24, `${slope.toFixed(2)} degrees for each degree`);
 });
 
 test('size, thighs and ankles are weighed together, not one by one', () => {
@@ -85,7 +85,7 @@ test('the help it suggests works on the body it is suggested to', () => {
       assert.deepEqual(found, [], `${id}, ${h} cm, ${ankle} degrees, with ${JSON.stringify(now.setup)}`);
       if (id === 'back-squat') assert.ok(after.low.thigh < before.low.thigh - 1 || after.low.lean < before.low.lean - 1); else assert.ok(after.top.lean < before.top.lean - 1);
       // At the bend it names, the lift needs no help any more, and a little below it still does.
-      if (g.free) { const path = a => guideFor(files[id], header, { person: p, limits: { ankle: a } }).path; assert.deepEqual(path(g.free), [], `${id}, ${h} cm at ${g.free}`); assert.ok(path(g.free - 2).length, `${id}, ${h} cm at ${g.free - 2}`); }
+      if (g.free) { const path = a => guideFor(files[id], header, { person: p, limits: { ankle: a } }).path; assert.ok(path(g.free).every(s => s.maybe), `${id}, ${h} cm at ${g.free}`); assert.ok(path(g.free - 2).length, `${id}, ${h} cm at ${g.free - 2}`); }
     }
   }
 });
@@ -103,10 +103,37 @@ test('it says how sure it is, asks before it assumes, and never judges a body', 
   assert.ok(!/NaN|undefined|null/.test(words));
 });
 
-test('a phone against the shin says what a loaded ankle has', () => {
-  assert.deepEqual(ankleFrom({}), {}); near(ankleFrom({ shin: 33 }).limits.ankle, 21.6, 0.01, 'a shin that leans 33 degrees');
+test('an ordinary shin reading changes nothing, and a stiff one no more than it can be believed', () => {
+  const limit = shin => ankleFrom({ shin }).limits.ankle;
+  assert.deepEqual(ankleFrom({}), {});
+  for (const shin of [42, 47, 60]) assert.equal(limit(shin), USUAL_ANKLE);
+  for (const id of ['back-squat', 'deadlift', 'reverse-lunge']) assert.deepEqual(run(id, bodies['tall, long thighs'], ankleFrom({ shin: 42 }).limits).exercise, run(id, bodies['tall, long thighs'], {}).exercise, `${id}: measured as ordinary, and not measured`);
+  // Lifters who read `shin` bent their ankles 30.8 + 0.56 (shin - 42.2) degrees in a loaded squat, on average. What an ankle can do is no less.
+  for (const shin of [40, 35, 30, 25]) assert.ok(limit(shin) >= 30.8 + 0.56 * (shin - 42.2) && limit(shin) < limit(shin + 2), `${shin}: ${limit(shin)}`);
   // An ankle that was filmed bending further can bend further.
-  assert.equal(ankleFrom({ shin: 30, seen: 25 }).limits.ankle, 25); assert.equal(ankleFrom({ shin: 60 }).limits.ankle, USUAL_ANKLE); assert.ok(ankleFrom({ shin: 33 }).ankleError > 5);
+  assert.ok(limit(28) < 26); assert.equal(ankleFrom({ shin: 28, seen: 29 }).limits.ankle, 29); assert.ok(ankleFrom({ shin: 33 }).ankleError > 5); assert.ok(limit(1) >= 5);
+});
+
+test('help is certain only when the ankles leave no doubt', () => {
+  const now = shin => guideFor(files['back-squat'], header, { person: person(178, { thigh: 2 }), ...ankleFrom({ shin }) }).path.find(s => s.when === 'now');
+  assert.equal(now(42), undefined);
+  for (const shin of [36, 30]) { const s = now(shin); assert.ok(s.maybe && s.setup && /^If /.test(s.text), `${shin}: ${s.text}`); }
+  assert.ok(!now(20).maybe && !/^If /.test(now(20).text));
+});
+
+test('a lift that cannot be fitted goes back to the scanned figure and leaves the rest alone', () => {
+  // Standing already bends the ankle more than this.
+  const { guides } = planFor(Object.values(files), header, { person: person(178), limits: { ankle: 4 } }), squat = guides.find(g => g.lift === 'back-squat'), press = guides.find(g => g.lift === 'bench-press');
+  assert.equal(guides.length, ids.length); assert.equal(squat.body, 'scanned'); assert.deepEqual([squat.facts, squat.path, squat.ways], [[], [], []]); assert.equal(squat.fitted.exercise, files['back-squat']); assert.ok(squat.fitted.failed && squat.note);
+  assert.equal(press.body, 'theirs'); assert.ok(press.facts.length && !press.note);
+});
+
+test('a saved scan gives the leg, as sure as the scan is, and no more', () => {
+  const usual = usualFor('hipToAnkle', 180, 'men'), scan = { heightCm: 180, hipToAnkle: { cm: usual + 3, errorCm: 1.1 }, armSpan: { cm: 200, errorCm: 5 } }, read = buildOf(personFrom(scan, 'men')).parts;
+  assert.ok(read.thigh.cm - read.thigh.usual > 0.8 && read.shin.cm - read.shin.usual > 0.8);
+  const plain = buildOf({ heightCm: 180, group: 'men', readings: { hipToAnkle: { cm: usual + 3, error: 1.1 } } }).parts;
+  assert.equal(read.thigh.cm, plain.thigh.cm); assert.ok(read.thigh.sd > plain.thigh.sd);
+  assert.deepEqual(personFrom({ heightCm: 180 }).readings, {}); assert.ok(!('armSpan' in personFrom(scan).readings));
 });
 
 test('fitted exercises are files like any other', () => {

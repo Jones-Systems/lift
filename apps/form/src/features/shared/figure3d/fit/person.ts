@@ -12,8 +12,10 @@ export type Measure = 'armSpan' | 'insideLeg' | 'hipToAnkle' | Part;
 /**
  * `error` is one standard deviation in centimetres. `usual` is what the same method reads on an average person of this height:
  * a camera and a tape put the hip in different places, and only the distance from the usual says anything about this person.
+ * `widen` is how many times wider the range around the result is than `error` alone gives, for a method that misses in one
+ * direction. It changes how sure the result is, not the result.
  */
-export type Reading = { cm: number; error: number; usual?: number };
+export type Reading = { cm: number; error: number; usual?: number; widen?: number };
 export type Person = { heightCm: number; group?: Group; readings?: Partial<Record<Measure, Reading>> };
 export type Length = { cm: number; /** One standard deviation. */ sd: number; /** The average at this height. */ usual: number };
 export type Build = { heightCm: number; parts: Record<Part, Length>; /** What else would change along with these lengths, for asking "what if". */ spread: number[][] };
@@ -52,10 +54,22 @@ export function buildOf({ heightCm, group = 'everyone', readings = {} }: Person)
     if (!Number.isFinite(r.cm) || !(r.error > 0)) continue;
     const of = indices(name), toward = spread.map((row) => of.reduce((sum, i) => sum + row[i], 0)), own = of.reduce((sum, i) => sum + toward[i], 0), most = FARTHEST * Math.sqrt(own + r.error ** 2);
     const miss = Math.max(-most, Math.min(most, r.cm - (r.usual ?? usualFor(name, height, group)) - of.reduce((sum, i) => sum + off[i], 0))), pull = toward.map((x) => x / (own + r.error ** 2));
-    for (let i = 0; i < COUNT; i += 1) { off[i] += pull[i] * miss; for (let k = 0; k < COUNT; k += 1) spread[i][k] -= pull[i] * toward[k]; }
+    // What a reading takes away from the doubt. A widened one takes less.
+    const taken = Math.max(0, 1 - ((r.widen ?? 1) ** 2 - 1) * r.error ** 2 / own);
+    for (let i = 0; i < COUNT; i += 1) { off[i] += pull[i] * miss; for (let k = 0; k < COUNT; k += 1) spread[i][k] -= taken * pull[i] * toward[k]; }
   }
   return { heightCm: height, spread, parts: Object.fromEntries(PARTS.map((p, i) => { const usual = line(group, i, height); return [p, { cm: usual + off[i], sd: Math.sqrt(Math.max(0, spread[i][i])), usual }]; })) as Record<Part, Length> };
 }
+
+/** The lengths a saved Body Scan holds. Either can be missing. See `SavedLength` in body/scan/bodyScan.ts, which this folder may not import. */
+export type ScanLengths = { heightCm: number; hipToAnkle?: { cm: number; errorCm: number }; armSpan?: { cm: number; errorCm: number } };
+/** The scan's pose model also pulls a leg toward the average build, which its error cannot see. Its own range is this much wider (`widen` in bodyScan.ts). */
+const LEG_WIDER = 1.2;
+/**
+ * A person as Body Scan read them. Its lengths are true lengths already, so they need no `usual`. Its arm span is left out:
+ * on 15 real people it said little more than their height did.
+ */
+export const personFrom = ({ heightCm, hipToAnkle: leg }: ScanLengths, group?: Group): Person => ({ heightCm, ...(group ? { group } : {}), readings: leg ? { hipToAnkle: { cm: leg.cm, error: leg.errorCm, widen: LEG_WIDER } } : {} });
 
 /** The same person with one part longer by so many of its standard deviations, and everything that goes with it. For asking how much an unsure length matters. */
 export function vary(build: Build, part: Part, sds: number): Build {

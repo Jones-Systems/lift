@@ -18,7 +18,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const PEOPLE = ([[160, -2], [160, 2], [190, -2], [190, 2]] as const).map(([heightCm, more]) => ({ heightCm, name: `${heightCm} cm tall, thighs 2 cm ${more > 0 ? 'longer' : 'shorter'}`, person: { heightCm, group: 'men', readings: { thigh: { cm: usualFor('thigh', heightCm, 'men') + more, error: 0.1 } } } satisfies Lifter['person'] }));
 /** How far back the camera stands, and the height it looks at, for lifts that go higher or lower than the rest. */
 const FRAMES: Record<string, [number, number]> = { 'overhead-press': [1.2, 1.2], 'bent-over-row': [1.15, 0.72] };
-const ANKLES: Record<string, { name: string; ankle?: number }> = { usual: { name: 'Bend freely, 35°', ankle: 35 }, stiff: { name: 'Stiff, 18°', ankle: 18 }, very: { name: 'Very stiff, 12°', ankle: 12 } };
+/** Degrees under the bar. Lifters used 30.8, give or take 4.8, so about one in twenty has 23 or less, and 18 is rare. */
+const ANKLES: Record<string, { name: string; ankle?: number }> = { usual: { name: 'Bend freely, 35°', ankle: 35 }, stiff: { name: 'Stiff, 23°', ankle: 23 }, very: { name: 'Very stiff, 18°', ankle: 18 } };
 const ANGLES: Record<string, [number, number]> = { side: [Math.PI / 2, 0.02], front: [0, 0.05], angled: [0.75, 0.1] };
 const lifts = Object.fromEntries(Object.keys(EXERCISE_FILES).map((id) => { const p = parseExercise(EXERCISE_FILES[id]); if (!p.ok) throw new Error(p.errors.join(' ')); return [id, p.exercise]; })) as Record<string, Exercise>;
 
@@ -28,7 +29,7 @@ const lifts = Object.fromEntries(Object.keys(EXERCISE_FILES).map((id) => { const
   const people = PEOPLE.map((p, i) => {
     const pane = $('panes').children[i], shaped = shapeBody(header, factorsOf(buildOf(p.person), 'men')), renderer = new FormRenderer(pane.querySelector('canvas')!, figure, shaped.body, look, BUILDS[1].shape);
     renderer.stretch = shaped.stretch; renderer.scale = Math.min(2, devicePixelRatio || 1);
-    return { ...p, shaped, renderer, svg: pane.querySelector('svg')!, say: pane.querySelector('.say')!, small: pane.querySelector('small')!, track: null as unknown as Track, row: new Float32Array(0) };
+    return { ...p, pane: pane.querySelector<HTMLElement>('.pane')!, shaped, renderer, svg: pane.querySelector('svg')!, say: pane.querySelector('.say')!, small: pane.querySelector('small')!, track: null as unknown as Track, row: new Float32Array(0) };
   });
   let lift = q.get('lift') ?? 'back-squat', ankles = q.get('ankles') ?? 'stiff', help = q.get('help') ?? 'no', angle = q.get('angle') ?? 'side', t = 0, playing = !q.has('t') && !matchMedia('(prefers-reduced-motion: reduce)').matches, dirty = true;
   /** The hardest place of the rep: the start of a pull from the floor, the far end of anything else. */
@@ -38,7 +39,9 @@ const lifts = Object.fromEntries(Object.keys(EXERCISE_FILES).map((id) => { const
     const file = lifts[lift];
     for (const p of people) {
       const limits = { ankle: ANKLES[ankles].ankle }, guide = guideFor(file, header, { person: p.person, limits }), now = guide.path.find((s) => s.when === 'now'), { body } = p.shaped;
-      const e = help === 'yes' && now?.setup ? fitExercise(file, was, body, limits, now.setup).exercise : guide.fitted.exercise, clip = createClip(body, e), faults = audit(body, e, clip).findings.map((f) => f.detail);
+      const e = help === 'yes' && now?.setup ? fitExercise(file, was, body, limits, now.setup).exercise : guide.fitted.exercise, clip = createClip(body, e), faults = guide.note ? [guide.note] : audit(body, e, clip).findings.map((f) => f.detail);
+      // The page has one body per person, so a lift that could not be fitted is not drawn at all.
+      p.pane.style.visibility = guide.body === 'theirs' ? '' : 'hidden';
       p.track = compileTrack(body, e, clip); p.row = new Float32Array(p.track.row);
       p.say.innerHTML = (help === 'yes' && now?.setup ? [`<p class="do">${now.text}</p>`] : [...guide.facts.map((f) => `<p>${f.text}</p>`), ...guide.path.map((s) => `<p class="${s.when === 'now' ? 'do' : ''}">${s.text}</p>`)]).join('') || '<p>Nothing changes but the size.</p>';
       p.small.textContent = faults.length ? faults.join(' ') : 'Whole rep checked: holds.'; p.small.className = faults.length ? 'bad' : '';

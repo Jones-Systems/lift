@@ -54,7 +54,8 @@ export function shapeBody(header: AnatomyHeader, f: Factors): Shaped {
   // Longer legs lift the whole body, so that the soles are back on the floor.
   const lift = mark.heelL[1] - marks.heelL[1], up = (p: Vec): Vec => [p[0], p[1] + lift, p[2]];
   const skin = (y: number, z: number): [number, number] => { const p = move(SPINE.filter((n) => joint[n][1] <= y).pop() ?? 'pelvis', [0, y, z]); return [p[1] + lift, p[2]]; };
-  // A longer part holds more of the body's mass.
+  // A longer part holds more of the body's mass. The shares are a man's for everyone until the female body is made: a woman's
+  // thighs and shins hold about half a per cent more of her than his do, and her arms and trunk less (de Leva 1996).
   const longer: SegmentMass = { head, trunk, upperArm: upper, forearm: fore, hand, thigh, shank: shin, foot }, parts2 = Object.entries(SEGMENT_MASS) as [keyof SegmentMass, number][], paired = (n: string): number => n === 'head' || n === 'trunk' ? 1 : 2;
   const all = (k: (n: keyof SegmentMass) => number): number => parts2.reduce((sum, [n, share]) => sum + share * k(n) * paired(n), 0), even = all(() => 1) / all((n) => longer[n]);
   const body = createBody({

@@ -9,11 +9,11 @@ export const EYE = [0.0329, 1.5780, 0.1218], EYE_R = 0.0144;
 
 /** The upper trapezius between neck and shoulder swells when the shoulder rises: where, how wide, by what share of the rise, and from what rise on. In metres. */
 export const SWELL = { at: [0.138, 1.405, 0.0], size: [0.052, 0.06, 0.065], share: 0.26, from: 0.015 };
-/** Which way and how far it swells now. `row` holds a turn and a place for every bone. */
-export function swell(row: ArrayLike<number>, bind: readonly number[][], names: readonly string[], side: string): number[] {
+/** Which way and how far it swells now. `row` holds a turn and a place for every bone. On a taller body the same rise is more metres: `tall` times as many. */
+export function swell(row: ArrayLike<number>, bind: readonly number[][], names: readonly string[], side: string, tall = 1): number[] {
   const t = names.indexOf('thorax') * 7, c = names.indexOf('clav' + side), s = names.indexOf('scap' + side), [x, y, z, w] = [row[t], row[t + 1], row[t + 2], row[t + 3]];
-  const up = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], rise = up.reduce((n, u, k) => n + u * (row[s * 7 + 4 + k] - row[c * 7 + 4 + k]), 0) - (bind[s][1] - bind[c][1]);
-  return up.map((u) => u * SWELL.share * Math.max(0, rise - SWELL.from));
+  const up = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], rise = up.reduce((n, u, k) => n + u * (row[s * 7 + 4 + k] - row[c * 7 + 4 + k]), 0) / tall - (bind[s][1] - bind[c][1]);
+  return up.map((u) => u * tall * SWELL.share * Math.max(0, rise - SWELL.from));
 }
 /** How much of the swell a point of the figure takes: 1 in the middle, fading to nothing. The shader works out the same. */
 export const swellAt = (x: number, y: number, z: number): number => Math.exp(-[Math.abs(x), y, z].reduce((n, p, k) => n + ((p - SWELL.at[k]) / SWELL.size[k]) ** 2, 0));
