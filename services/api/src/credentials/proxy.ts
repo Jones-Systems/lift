@@ -87,7 +87,7 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
     let signingIn: { id: string; password: unknown } | undefined;
     if (path === '/sign-in/email') {
       const user = deps.db.prepare('SELECT id FROM "user" WHERE email=? COLLATE NOCASE').get(input!.email) as { id: string } | undefined;
-      if (user) { assertPrincipalActive(deps.db, user.id); signingIn = { id: user.id, password: storedPassword(deps.db, user.id) }; }
+      if (user) signingIn = { id: user.id, password: storedPassword(deps.db, user.id) };
     }
     const resetEmail = input?.email as string | undefined;
     const resetSubmit = path === '/email-otp/reset-password';
@@ -130,6 +130,8 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
         : path.startsWith('/email-otp/') || path === '/change-password' ? before?.user.email : undefined;
       const response = person === undefined ? await handle() : await inTurn(deps.db, person.toLowerCase(), handle, deps.turnWaitMs);
       if (before) assertPrincipalActive(deps.db, before.user.id);
+      // Saying that the account is closed before the password is checked would tell anybody who types the address.
+      if (signingIn && response.status !== 401 && response.status !== 429) assertPrincipalActive(deps.db, signingIn.id);
       result = response;
       if (before && path === '/email-otp/change-email' && response.status === 200) credentialMailFor(deps.db).emailChanged?.(before.user.email);
     } finally {

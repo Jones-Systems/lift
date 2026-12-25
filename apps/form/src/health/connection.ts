@@ -105,6 +105,8 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
 
   async function readConnection(): Promise<Connection | null> {
     const { items, now } = await ports.api.request<{ items: Connection[]; now?: string }>('/v1/health/connections');
+    // Asked after somebody else has signed in, this is that person's list, and says nothing about this connection.
+    if (!ports.isCurrentSession()) throw new Error('health_visit_ended');
     const live = items.filter(item => item.provider === 'healthkit' && item.connected);
     const mine = live.find(item => item.id === record?.connectionId) ?? live[0] ?? null;
     // Without the server's clock nothing is read. The phone's own could be wrong, and skip days for good.

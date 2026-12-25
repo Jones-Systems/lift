@@ -370,7 +370,8 @@ export class CommunityExtensionService {
  authorizeGroupText(actor: AccountContext, purpose: 'alias' | 'profile', text: string): void { this.serialization(); this.session(actor); s.parse(s.plainText(80), text); this.checkText(purpose, text, true); }
  guardLegacy(actor: AccountContext, groupId: string, action: 'issue_invitation' | 'join' | 'remove' | 'role' | 'reinvite' | 'rename' | 'read', targetAccountId?: string): void {
   this.serialization(); this.session(actor); s.parse(s.id, groupId);
-  if (targetAccountId && this.blocked(actor.accountId, targetAccountId)) missing();
+  // A manager can always remove somebody. Otherwise blocking the owner would keep a member in the group for good.
+  if (targetAccountId && action !== 'remove' && this.blocked(actor.accountId, targetAccountId)) missing();
   const policy = this.get<Policy>('SELECT * FROM community_group_policy WHERE group_id=?', groupId);
   if (policy && ['issue_invitation', 'remove', 'role', 'reinvite'].includes(action)) throw new DomainError(409, 'community_governed_action_required');
   if (policy && action === 'join') throw new DomainError(409, 'community_reserved_join_required');
@@ -458,7 +459,8 @@ export class CommunityExtensionService {
  unblock(actor: AccountContext, blockId: string, raw: unknown, key: string): { id: string; revision: number; active: boolean } { s.parse(s.id, blockId); const input = s.parse(s.revisionInput, raw); return this.active(actor, () => {
   const block = this.get<{ id: string; revision: number; subject_account_id: string; active: number }>('SELECT * FROM community_blocks WHERE id=? AND owner_account_id=?', blockId, actor.accountId); if (!block) missing(); const intent = { blockId, ...input };
   if (this.replay(actor, 'unblock', key, intent)) return { id: blockId, revision: block.revision, active: block.active === 1 }; revision(block.revision, input.expectedRevision);
-  const groups = this.rows<{ group_id: string }>('SELECT a.group_id FROM community_members a JOIN community_members b ON b.group_id=a.group_id WHERE a.account_id=? AND b.account_id=?', actor.accountId, block.subject_account_id);
+  // Only where the two still meet. Somebody who has left a group has no say over what others keep there.
+  const groups = this.rows<{ group_id: string }>("SELECT a.group_id FROM community_members a JOIN community_members b ON b.group_id=a.group_id WHERE a.account_id=? AND b.account_id=? AND a.state='active' AND b.state='active'", actor.accountId, block.subject_account_id);
   for (const group of groups) for (const accountId of [actor.accountId, block.subject_account_id]) {
    this.write('DELETE FROM community_profile_shares WHERE group_id=? AND account_id=?', group.group_id, accountId);
    this.write(`UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},revision=revision+1 WHERE group_id=? AND account_id=?`, group.group_id, accountId);
