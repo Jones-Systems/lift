@@ -2,9 +2,9 @@ import { useRef, useState } from 'react';
 import {
   AccountRow, Eyebrow, Gutter, Nav, Notice, PlainAction, RowGroup, Screen, Section, StepFooter, Subtitle, Title, Txt,
 } from '../features/shared/ui';
-import { formatRange, type ScanRatioId, type ScanResult as Result } from './scan/bodyScan';
+import { formatRange, usedLength, type ScanRatioId, type ScanResult as Result } from './scan/bodyScan';
 import {
-  bodyScanSaveInput, savedRanges, type BodyScanSaveInput, type SavedBodyScan, type SavedRange,
+  bodyScanSaveInput, savedRanges, type BodyScanSaveInput, type SavedBodyScan, type SavedLengths, type SavedRange,
 } from './scan/proportions';
 
 // The other saved ratios have no use in the app and no evidence of accuracy, so they are kept but not shown.
@@ -12,6 +12,8 @@ const SHOWN_RATIOS = [
   ['torsoToLeg', 'Torso ÷ leg'],
   ['armSpanToHeight', 'Wrist span ÷ nose-to-ankle height'],
 ] as const satisfies readonly (readonly [ScanRatioId, string])[];
+// Shown instead of the ratios whenever the scan has them.
+const SHOWN_LENGTHS = [['armSpan', 'Arm span'], ['hipToAnkle', 'Hip to ankle']] as const;
 const VIEW_LABEL = { front: 'front photo', side: 'side photo', pair: 'two photos' } as const;
 
 export type ScanSaver = (input: BodyScanSaveInput, key: string) => Promise<SavedBodyScan>;
@@ -77,15 +79,19 @@ export function ScanResult({ result, save, createKey, current, onSaved, onRetake
       <Gutter>
         <Eyebrow text={result.source === 'synthetic' ? 'Sample views' : 'From your photos'} />
         <Title text="Your proportions" />
-        <Subtitle text="These are camera ratios, not tape measurements. They describe your build, not a target. We haven’t yet checked them against a tape measure." />
+        <Subtitle text={result.lengths
+          ? 'Estimated from your photos and your height. Not a tape measurement. We haven’t yet checked this against tape measurements.'
+          : 'These are camera ratios, not tape measurements. They describe your build, not a target. We haven’t yet checked them against a tape measure.'} />
       </Gutter>
       {state === 'saved' ? <Section tight><Notice kind="info" announce captureId="scan-saved" text="Saved to your profile. You can delete it from Body at any time." /></Section> : null}
       {state === 'failed' ? <Section tight><Notice kind="error" announce captureId="scan-save-failed" text="Form couldn’t confirm the save. Try again; it won’t save twice." /></Section> : null}
-      <ProportionRows ranges={ranges} />
+      <ScanRows ranges={ranges} lengths={result.lengths} />
       <Section tight>
         <PlainAction captureId="scan-retake" label="Retake photos" chevron={null} onPress={onRetake} />
         <Txt role="meta" tone="secondary">
-          {saveable ? 'Photos were released from memory when the comparison finished. Only these numbers are saved, and only if you tap Save.'
+          {saveable ? `Photos were released from memory when the comparison finished. ${result.lengths
+            ? 'Tapping Save keeps these lengths, the height you entered, the camera ratios behind them and how the photos were taken.'
+            : 'Only these numbers are saved, and only if you tap Save.'}`
             : save === null ? 'Saving isn’t available right now, so these results stay on this screen only. Photos were released from memory.'
               : 'Sample results can’t be saved.'}
         </Txt>
@@ -94,7 +100,25 @@ export function ScanResult({ result, save, createKey, current, onSaved, onRetake
   );
 }
 
-export function ProportionRows({ ranges }: { ranges: Readonly<Record<ScanRatioId, SavedRange>> }) {
+/** The lengths when the scan has any, otherwise the camera ratios. */
+export function ScanRows({ ranges, lengths }: { ranges: Readonly<Record<ScanRatioId, SavedRange>>; lengths?: SavedLengths }) {
+  if (!lengths) return <ProportionRows ranges={ranges} />;
+  const rows = SHOWN_LENGTHS.flatMap(([id, label]) => {
+    const length = lengths[id];
+    if (!length) return [];
+    const { cm, low, high } = usedLength(id, length, lengths.heightCm);
+    return [{ id, label, value: `about ${Math.round(cm)} cm (${Math.floor(low)}–${Math.ceil(high)})` }];
+  });
+  return (
+    <RowGroup heading="Estimated lengths">
+      {rows.map(({ id, label, value }, i) => (
+        <AccountRow key={id} testID={`scan-length-${id}`} label={label} value={value} last={i === rows.length - 1} />
+      ))}
+    </RowGroup>
+  );
+}
+
+function ProportionRows({ ranges }: { ranges: Readonly<Record<ScanRatioId, SavedRange>> }) {
   return (
     <RowGroup heading="Camera ratios">
       {SHOWN_RATIOS.map(([id, label], i) => (

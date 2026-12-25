@@ -267,7 +267,7 @@ test('frames of one stand count once, separate stands are averaged, and more sta
   const first = Array.from({ length: 9 }, (_, i) => standing({ leg: i ? 0.94 : 0.99, stand: 1 }));
   const both = scan([...first, standing({ leg: 0.97, stand: 2 })]);
   assert.ok(Math.abs(both.lengths.hipToAnkle.cm - (short + long) / 2) <= 0.1);
-  assert.deepEqual([both.lengths.rounds, both.lengths.shotsPerView], [2, 10]);
+  assert.deepEqual([both.lengths.rounds, both.lengths.shotsPerView], [2, 9]);
   const single = scan([standing({ leg: 0.94 })]).lengths;
   assert.ok(both.lengths.armSpan.errorCm < single.armSpan.errorCm);
   // The pose model misplaces one person's hips the same way each time, so standing again says nothing more about the leg.
@@ -285,6 +285,29 @@ test('a refused frame is left out, and a view with none left gives its most comm
   withheld(scan([bent, blurred, blurred]), 'front', 'low_confidence');
   withheld(scan([bent, bent, blurred]), 'front', 'arms_position');
   withheld(scan([]), 'front', 'no_person');
+});
+
+test('a refused frame says nothing about how the scan was taken', () => {
+  const good = scan([standing()]);
+  const tipped = standing(); tipped.capture = { ...tipped.capture, pitchDeg: 12 };
+  const small = standing(); small.capture = { ...small.capture, widthPx: 600, heightPx: 600 };
+  const unlevel = standing(); unlevel.capture = { ...unlevel.capture, motion: 'unavailable', pitchDeg: null, rollDeg: null };
+  unlevel.joints.leftKnee = { ...unlevel.joints.leftKnee, confidence: 0.1 };
+  // The server refuses a scan with more than 3 degrees of tilt or a short edge under 720.
+  for (const refused of [tipped, small, unlevel]) assert.deepEqual(scan([standing(), refused]).capture, good.capture);
+});
+
+test('shots per view stay within what the server keeps', () => {
+  const frames = Array.from({ length: 3 * 25 }, (_, i) => standing({ stand: i % 3 + 1 }));
+  assert.equal(scan(frames).lengths.shotsPerView, 25);
+  assert.equal(scan(Array.from({ length: 70 }, () => standing())).lengths.shotsPerView, 60);
+});
+
+test('lengths are saved with the scan, and a scan without them still saves', () => {
+  const save = result => bodyScanSaveInput(result, new Date('2026-12-15T10:00:00.000Z'));
+  const estimate = scan([standing()]);
+  assert.deepEqual(save(estimate).lengths, estimate.lengths);
+  assert.equal('lengths' in save(scan([standing()], {})), false);
 });
 
 test('a length is used only as far as its error allows', () => {

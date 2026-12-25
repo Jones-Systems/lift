@@ -71,6 +71,7 @@ export function bodyScanSaveInput(estimate: ScanEstimate, consentedAt: Date): Bo
     schema: BODY_SCAN_SCHEMA, method: BODY_SCAN_METHOD, confidence: estimate.confidence,
     minimumConfidence: round3(estimate.minimumConfidence), disagreement: round3(estimate.disagreement),
     ranges, femurToTibiaRatio: round3(estimate.femurToTibiaRatio),
+    ...(estimate.lengths ? { lengths: estimate.lengths } : {}),
     capture: estimate.capture, consentedAt: consentedAt.toISOString(),
   });
 }

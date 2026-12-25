@@ -183,6 +183,7 @@ type At = (name: ScanJoint) => Point;
 /** One usable photo. Only a front view measures; a side view only shows that the person stood properly. */
 type Reading = Readonly<{
   weakest: number;
+  capture: ScanCapture;
   ratios: Readonly<Record<ScanRatioId, number>> | null;
   /** Length seen ÷ nose-to-ankle seen, with tilt and distance undone. Null without lens and level data. */
   shares: Readonly<Record<LengthId, number>> | null;
@@ -293,7 +294,7 @@ function readView(observation: ScanObservation): Reading | ScanAbstention {
       const width = distance(shoulderL, { x: far.x * aspectRatio, y: far.y });
       if (!atMost(width / torso, SCAN_LIMITS.maxSideShoulderRatio)) return abstain(view, 'not_side_on');
     }
-    return { weakest, ratios: null, shares: null };
+    return { weakest, capture, ratios: null, shares: null };
   }
 
   const shoulderWidth = distance(shoulderL, shoulderR), hipWidth = distance(hipL, hipR);
@@ -314,7 +315,7 @@ function readView(observation: ScanObservation): Reading | ScanAbstention {
   const seen = measure(level ?? at);
   const straight = level && measure(atOneDistance(level));
   return {
-    weakest,
+    weakest, capture,
     ratios: { torsoToLeg: seen.torso / seen.leg, shoulderToHip: seen.shoulders / seen.hips,
       upperArmToForearm: seen.upperArm / seen.forearm, armSpanToHeight: seen.wrists / seen.noseToAnkle },
     shares: straight && { hipToAnkle: straight.leg / straight.noseToAnkle,
@@ -427,7 +428,7 @@ function lengthsOf(stands: readonly (readonly Reading[])[], heightCm: number | u
   });
   return found.length ? Object.freeze({
     method: 'height_scaled_pose_v1', heightCm, ...Object.fromEntries(found) as Partial<Record<LengthId, SavedLength>>, rounds,
-    shotsPerView: measured.reduce((sum, stand) => sum + stand.length, 0), depth: 'none', correction: CORRECTION,
+    shotsPerView: Math.min(60, Math.max(...measured.map(stand => stand.length))), depth: 'none', correction: CORRECTION,
   }) : null;
 }
 
@@ -453,7 +454,8 @@ export function estimateBodyScanFromFrames(front: readonly ScanObservation[], si
   if ('status' in fronts) return fronts;
   const sides = side.length ? readStands(side, 'side') : [];
   if ('status' in sides) return sides;
-  const captures = [...front, ...side].map(frame => frame.capture), first = captures[0]!;
+  // Only the photos that count. A refused one must not decide the tilt or size that is saved.
+  const captures = [...fronts, ...sides].flat().map(reading => reading.capture), first = captures[0]!;
   if (captures.some(capture => capture.deviceModel !== first.deviceModel || capture.visionRevision !== first.visionRevision
     || capture.lensType !== first.lensType)) return abstain('pair', 'capture_geometry');
 
