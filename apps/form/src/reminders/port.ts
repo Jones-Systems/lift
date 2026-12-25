@@ -1,0 +1,21 @@
+// Reminders port: local notifications only. Native adapter in native.ts; in-memory adapter in memory.ts.
+import type { ReminderPlan } from './schedule';
+
+export type ReminderPermission = 'granted' | 'provisional' | 'denied' | 'undetermined' | 'unsupported';
+
+export type RemindersPort = {
+  /** Current notification permission, without prompting. */
+  permission(): Promise<ReminderPermission>;
+  /** Shows the system prompt when undetermined. Call only after the person chose to turn reminders on. */
+  requestPermission(): Promise<ReminderPermission>;
+  /** Replace every Form reminder with one repeating weekly reminder per plan weekday. */
+  replaceSchedule(plan: ReminderPlan): Promise<void>;
+  /** Remove every scheduled Form reminder. */
+  cancelAll(): Promise<void>;
+  /** The app's page in the system Settings app, where a refused permission can be turned back on. */
+  openSettings(): Promise<void>;
+};
+
+export function canDeliver(permission: ReminderPermission): boolean {
+  return permission === 'granted' || permission === 'provisional';
+}

@@ -1,0 +1,4 @@
+packages/chatgpt-adapter/tests/adapter.test.mjs
+packages/chatgpt-adapter/tests/domain-ports.test.mjs
+packages/chatgpt-adapter/tests/mcp-handler.test.mjs
+packages/chatgpt-adapter/tests/oauth-resource.test.mjs

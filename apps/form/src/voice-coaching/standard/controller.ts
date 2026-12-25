@@ -2,7 +2,7 @@ import type { SharedVoiceScope } from '../../integration/sharedVoice';
 import type { LocalTeardownResult, StandardTurnReview, TeardownReason, VoiceFence } from '../contracts';
 import type {
   StandardClientAccounting, StandardClientTurnResult, StandardVoiceConsumer, StandardVoiceConsumerOptions,
-  StandardVoiceFailure, StandardVoiceHandle, StandardVoicePhase, StandardVoiceSnapshot,
+  StandardUsageOutcome, StandardVoiceFailure, StandardVoiceHandle, StandardVoicePhase, StandardVoiceSnapshot,
 } from './contracts';
 
 type Operation = {
@@ -19,7 +19,12 @@ type Operation = {
   afterStop: StandardVoicePhase;
   failure?: StandardVoiceFailure;
 };
-const accountingValues = new Set<StandardClientAccounting>(['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved']);
+const accountingValues = new Set<StandardClientAccounting>(['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved', 'delivered']);
+// Value-free on purpose: this module is loaded natively by tests, so the wire port classifies and this only validates.
+const usageValues = new Set<StandardUsageOutcome>(['limit_reached', 'not_entitled', 'unconfigured', 'key_conflict', 'unavailable',
+  'replayed', 'replayed_charged', 'replayed_not_charged']);
+// `delivered` answers were sent before their charge could be confirmed; they play and stay readable like settled ones.
+const answered = (accounting: StandardClientAccounting): boolean => accounting === 'settled' || accounting === 'delivered';
 const released = (): LocalTeardownResult => Object.freeze({ status: 'released', failedSteps: Object.freeze([]) });
 const incomplete = (): LocalTeardownResult => Object.freeze({ status: 'incomplete', failedSteps: Object.freeze(['standard_handle']) });
 const fail = (code: string): Error => new Error(code);
@@ -54,14 +59,16 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
   const onManual = options.onManual;
   const observers = new Set<(snapshot: StandardVoiceSnapshot) => void>();
   let state: StandardVoiceSnapshot = Object.freeze({ phase: 'idle', cleanup: 'not_started', reviewAvailable: false });
-  let currentReview: Readonly<{ op: Operation; value: StandardTurnReview }> | undefined;
+  let currentReview: Readonly<{ op: Operation; value: StandardTurnReview; answered: boolean }> | undefined;
   let active: Operation | undefined;
   let disposed = false;
   let manualRequested = false;
   let lastSessionId: string | undefined;
   let lastCleanup: Promise<LocalTeardownResult> | undefined;
 
+  let reviewPublished = false;
   function publish(next: Omit<StandardVoiceSnapshot, 'reviewAvailable'>): void {
+    reviewPublished = currentReview !== undefined;
     state = Object.freeze({ ...next, reviewAvailable: currentReview !== undefined });
     for (const observer of [...observers]) {
       try { observer(state); } catch {}
@@ -79,24 +86,35 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
     currentReview = undefined;
     state = Object.freeze({ ...state, reviewAvailable: false });
   }
+  /** Tells observers at once that the reply is gone, without waiting for the audio to be released. */
+  function publishCleared(): void {
+    if (reviewPublished && !currentReview) publish(state);
+  }
   function review(): StandardTurnReview | null {
     const captured = currentReview;
     if (!captured) return null;
     try {
-      assertCurrent(captured.op);
+      // A delivered reply belongs to the signed-in session, not to the audio that read it out.
+      if (!captured.answered) assertCurrent(captured.op);
+      else if (disposed || !scopeCurrent()) throw fail('standard_session_stale');
       return currentReview === captured ? captured.value : null;
     } catch {
       if (currentReview === captured) { clearReview(); publish(state); }
       return null;
     }
   }
+  /** These end the audio while the person stays signed in and on this screen. */
+  function audioOnly(reason: TeardownReason): boolean {
+    return !disposed && !manualRequested && scopeCurrent()
+      && reason !== 'account_changed' && reason !== 'logout' && reason !== 'navigation';
+  }
   function sameAccount(fence: VoiceFence): boolean {
     return fence.accountId === account.accountId && fence.authSessionId === account.authSessionId
       && fence.accountEpoch === account.accountEpoch && Number.isSafeInteger(fence.generation) && fence.generation > 0;
   }
   function beginCleanup(op: Operation, reason: TeardownReason): Promise<LocalTeardownResult> {
-    if (currentReview?.op === op) clearReview();
-    if (op.cleanup) return op.cleanup;
+    if (currentReview?.op === op && !(currentReview.answered && audioOnly(reason))) clearReview();
+    if (op.cleanup) { publishCleared(); return op.cleanup; }
     op.valid = false;
     let resolve!: (result: LocalTeardownResult) => void;
     op.cleanup = new Promise<LocalTeardownResult>(yes => { resolve = yes; });
@@ -147,6 +165,7 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
     if (disposed) return Promise.reject(fail('standard_consumer_disposed'));
     if (active) return Promise.reject(fail('standard_consumer_busy'));
     manualRequested = false;
+    clearReview();
     if (!scopeCurrent()) {
       publish({ phase: 'failed', cleanup: 'not_started', failure: 'session_changed' });
       return Promise.resolve();
@@ -227,27 +246,39 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
         if (!acceptedResult(result)) { await terminate(op, 'turn_unknown', 'unknown'); return; }
         const acceptedReview = reviewFrom(result);
         assertCurrent(op);
-        currentReview = acceptedReview ? Object.freeze({ op, value: acceptedReview }) : undefined;
+        // The server's fixed safety replies all open this way. They are played and stay readable whatever the accounting says.
+        const safety = /^(?:Stop|Pause training)\b/.test(acceptedReview?.reply ?? '');
+        currentReview = acceptedReview ? Object.freeze({ op, value: acceptedReview,
+          answered: safety || (answered(result.accounting) && acceptedReview.reply !== undefined) }) : undefined;
         op.terminal = true;
-        publish({ ...state, outcome: result.outcome.kind, accounting: result.accounting });
+        const usage = result.outcome.kind === 'not_dispatched' && result.usage !== undefined && usageValues.has(result.usage)
+          ? result.usage : undefined;
+        publish({ ...state, outcome: result.outcome.kind, accounting: result.accounting, ...(usage ? { usage } : {}),
+          ...(usage === 'limit_reached' && Number.isSafeInteger(result.usageResetsAtMs) && result.usageResetsAtMs! > 0
+            ? { usageResetsAtMs: result.usageResetsAtMs } : {}),
+          ...(usage === 'limit_reached' && result.usageAvailableNow === true ? { usageAvailableNow: true as const } : {}),
+          ...(usage === 'limit_reached' && result.usageHeld === true ? { usageHeld: true as const } : {}) });
         assertCurrent(op);
         if (result.outcome.kind !== 'succeeded') {
-          await finishFailure(op, result.outcome.kind === 'unknown' ? 'turn_unknown'
+          await finishFailure(op, safety ? 'playback_failed' : result.outcome.kind === 'unknown' ? 'turn_unknown'
             : result.outcome.kind === 'rejected' ? 'turn_rejected' : 'turn_not_dispatched',
           result.outcome.kind === 'unknown' ? 'unknown' : 'failed');
           return;
         }
-        // The server's fixed safety replies all open this way. They are played even when accounting is unclear, then it is reported.
-        const settled = result.accounting === 'settled';
-        if (!settled && !/^(?:Stop|Pause training)\b/.test(acceptedReview?.reply ?? '')) {
-          await finishFailure(op, 'accounting_unresolved', 'unknown'); return;
-        }
+        if (!answered(result.accounting) && !safety) { await finishFailure(op, 'accounting_unresolved', 'unknown'); return; }
         const speech = new Blob([new Uint8Array(result.outcome.value.audio).buffer], { type: 'audio/wav' });
         publish({ ...state, phase: 'playing' });
         assertCurrent(op);
-        await op.handle!.play(speech);
+        try { await op.handle!.play(speech); } catch (error) {
+          assertCurrent(op);
+          // The written reply was delivered, so keep it readable, exactly as when the server could not make speech.
+          if (currentReview?.op !== op || currentReview.value.reply === undefined) throw error;
+          await finishFailure(op, 'playback_failed', 'failed');
+          return;
+        }
         assertCurrent(op);
-        if (!settled) { await finishFailure(op, 'accounting_unresolved', 'unknown'); return; }
+        // `not_consumed` is certain: the safety reply was free.
+        if (!answered(result.accounting) && result.accounting !== 'not_consumed') { await finishFailure(op, 'accounting_unresolved', 'unknown'); return; }
         publish({ ...state, phase: 'completed' });
       } catch {
         if (op.cleanup) { await op.cleanup; return; }
@@ -258,13 +289,21 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
   }
 
   function stop(reason: TeardownReason): Promise<LocalTeardownResult> {
-    clearReview();
+    if (!currentReview?.answered || !audioOnly(reason)) clearReview();
     const op = active;
     if (op) {
-      if (!op.cleanup) op.afterStop = disposed ? 'disposed' : manualRequested ? 'manual' : 'idle';
+      if (!op.cleanup) {
+        op.afterStop = disposed ? 'disposed' : manualRequested ? 'manual' : 'idle';
+        // The person did not ask for this, so say that the reply could not be played and can still be read.
+        if (currentReview?.answered && reason !== 'user_stop' && state.phase !== 'completed') {
+          op.failure = 'playback_failed'; op.afterStop = 'failed';
+        }
+      }
       return beginCleanup(op, reason);
     }
-    publish({ ...state, phase: disposed ? 'disposed' : manualRequested ? 'manual' : 'idle', cleanup: 'released' });
+    // With no audio left, the notice beside a kept reply stays until the person moves on.
+    const kept = currentReview?.answered && reason !== 'user_stop' ? state.phase : 'idle';
+    publish({ ...state, phase: disposed ? 'disposed' : manualRequested ? 'manual' : kept, cleanup: 'released' });
     return lastCleanup ?? Promise.resolve(released());
   }
   function useManual(): Promise<LocalTeardownResult> {

@@ -298,11 +298,12 @@ test('retained Home context entry fences Security, Membership and Health callbac
 test('FormRuntime forwards optional account slot identities without activating a renderer', () => {
   const h = hooks(), voice = { stop: async () => {}, dispose: async () => {}, speech: () => speech };
   const api = { subscribeAuthChanges: () => ({ remove: noop }) };
+  const openAppSettings = () => {};
   const supplied = { renderAccountSecurity() {}, renderMembership() {}, renderHealth() {} };
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'expo-crypto': {},
     './api/phoneSignIn': {}, './api/featureBoard': {}, './api/community': {}, './api/client': { ...transport, commandKey: () => 'key' },
     './api/resources': { formResources: null }, './api/appleSignIn': {}, './api/googleSignIn': {}, './native/googleSignIn': { googleSignInAvailable: () => false }, './body': {},
-    './native/runtime': { bindFormNativeModule: () => ({}) }, './integration/sharedVoice': { createSharedVoice: () => voice },
+    './native/runtime': { bindFormNativeModule: () => ({}) }, './native/openSettings': { openAppSettings }, './integration/sharedVoice': { createSharedVoice: () => voice },
     './account-lifecycle/native': {}, './integration/lifecycleSession': {},
     './integration/commandOwnerSession': { createCommandOwnerRegistry: () => ({ forSession: () => null }) },
     './integration/activitySession': {}, './integration/presentationPolicy': {},
@@ -314,5 +315,9 @@ test('FormRuntime forwards optional account slot identities without activating a
     for (const key of Object.keys(supplied)) assert.equal(result.props[key], supplied[key]);
     const absent = h.render(FormRuntime, { resources: props.resources, renderSettings: props.renderSettings });
     for (const key of Object.keys(supplied)) assert.equal(absent.props[key], undefined);
+    // Without a supplied opener the shell still gets the app's own, so a denied microphone can reach Settings.
+    assert.equal(absent.props.onOpenSystemSettings, openAppSettings);
+    const own = () => {};
+    assert.equal(h.render(FormRuntime, { ...props, onOpenSystemSettings: own }).props.onOpenSystemSettings, own);
   } finally { h.dispose(); }
 });

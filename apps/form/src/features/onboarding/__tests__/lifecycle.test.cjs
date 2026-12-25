@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
@@ -62,7 +62,7 @@ function harness(file) {
       if (name === './VoiceSheet') return { VoiceSheet: 'VoiceSheet' };
       const target = resolve(path, '..', name);
       if (target === resolve(__dirname, '../../../api/client')) return { ApiError, formApi: null };
-      return load(target + '.ts');
+      return load(existsSync(target + '.ts') ? target + '.ts' : target + '.tsx');
     };
     new Function('require', 'module', 'exports', compiled)(localRequire, mod, mod.exports);
     cache.set(path, mod.exports); return mod.exports;

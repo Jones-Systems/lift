@@ -1,7 +1,7 @@
 import { assertPrincipalActive } from './lifecycle/guards.js';
 import { betterAuth, type BetterAuthOptions, type Auth } from 'better-auth';
 import { emailOTP } from 'better-auth/plugins/email-otp';
-import { bindCredentialMail, type CredentialMailPort } from './credentials/mail.js';
+import { bindCredentialMail, codeAttempts, codeLifetimeSeconds, codeStorage, type CredentialMailPort } from './credentials/mail.js';
 import { createGoogleAuth } from './credentials/google.js';
 import { bearer } from 'better-auth/plugins/bearer';
 import type { Registration } from './schemas.js';
@@ -29,7 +29,9 @@ export function createAuth(db: Sqlite, config: {
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24, cookieCache: { enabled: false } },
     socialProviders: config.socialProviders ?? {},
     plugins: [bearer({ requireSignature: true }), phoneAuth.plugin, ...(google ? [google.plugin] : []),
-      emailOTP({ otpLength: 8, expiresIn: 600, allowedAttempts: 3, storeOTP: 'hashed', disableSignUp: true,
+      // A resend repeats the live code and keeps its used attempts, so mail that is limited, refused or late cannot
+      // cancel a code already received. That needs a recoverable code: encrypted, not hashed.
+      emailOTP({ otpLength: 8, expiresIn: codeLifetimeSeconds, allowedAttempts: codeAttempts, storeOTP: codeStorage(config.secret), resendStrategy: 'reuse', disableSignUp: true,
         changeEmail: { enabled: true, verifyCurrentEmail: false },
         sendVerificationOTP: async input => { if (input.type === 'forget-password' || input.type === 'change-email') credentialMail.dispatch({ ...input, type: input.type }); },
       })],

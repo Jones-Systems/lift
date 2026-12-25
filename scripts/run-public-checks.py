@@ -26,7 +26,7 @@ RATCHET_TEST = "scripts/static-ratchet.test.py"
 RATCHET_BASELINE = "scripts/static-ratchet-baseline.json"
 SOURCE_HOOK = "scripts/integration/source-hook.mjs"
 SOURCE_RESOLVER = "scripts/integration/source-resolution.mjs"
-GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic")
+GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report")
 BASELINE_HEALTH = (
     "tests/wearables/app.test.mjs", "tests/wearables/ingestion.test.mjs",
     "tests/wearables/providers.test.mjs", "tests/wearables/suggestions.test.mjs",
@@ -50,6 +50,7 @@ APP_TESTS = {
     "form208": ("src/voice-coaching/standard/tests/wire-codec.test.cjs",),
 }
 API_TESTS = {
+    "cohort-report": ("tests/cohort-report.test.ts",),
     "grounding-synthetic": ("tests/grounding/ranked-matching.test.ts",),
     "plan-revision": ("tests/planning/plan-revision-port.test.ts", "tests/backend.test.ts"),
     "lifecycle-wire-v2": ("tests/lifecycle-wire-v2.test.ts",),
@@ -59,6 +60,7 @@ API_TESTS = {
         "tests/integration/account-modules/composition.test.ts",
         "tests/integration/account-modules/server.test.ts",
         "tests/integration/request-factories.test.ts",
+        "tests/lifecycle-account-deletion.test.ts",
         "tests/lifecycle-completion.test.ts",
         "tests/lifecycle-coverage.test.ts",
         "tests/lifecycle-evidence-codec.test.ts",
@@ -97,7 +99,8 @@ API_TESTS = {
     "form196": ("tests/community/board/correction.test.ts", "tests/community/board/board.test.ts", "tests/community/board/persistence-races.test.ts"),
     "form208": ("tests/voice-coaching/standard-wire.test.ts", "tests/voice-coaching/turn-controller.test.ts",
                 "tests/usage-limits/standard-observation.test.ts", "tests/usage-limits/standard-composition.test.ts",
-                "tests/usage-limits/live-composition.test.ts"),
+                "tests/usage-limits/live-composition.test.ts", "tests/usage-limits/ledger.test.ts",
+                "tests/usage-limits/policy.test.ts", "tests/integration/standard-coaching-usage.test.ts"),
 }
 # Observed VPS Node 24 seconds per lifecycle-runtime file under --test-isolation=none (other files weigh 1).
 # They only balance the whole-file shards below; every file still runs exactly once, serially inside its shard.
@@ -105,6 +108,7 @@ API_TESTS = {
 # from being stranded at the tail after typecheck or a cold Jest run.
 LIFECYCLE_RUNTIME_SHARDS = 7
 LIFECYCLE_RUNTIME_SECONDS = {
+    "tests/lifecycle-account-deletion.test.ts": 18,
     "tests/purchases/status-source.test.ts": 19, "tests/purchases/status-projection.test.ts": 12,
     "tests/lifecycle-evidence.test.ts": 11, "tests/runtime-modules/closed-read-admission.test.ts": 9,
     "tests/integration/account-modules/server.test.ts": 7, "tests/runtime-modules/late-boundary-regression.test.ts": 7,
@@ -199,7 +203,7 @@ def selection(root, requested):
     if chosen - set(GROUP_IDS):
         raise ValueError("Unknown public check group")
     # Interop, native E2E smoke tests and board workers load fresh emitted API JavaScript.
-    if chosen & {"form196", "form208", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic"}:
+    if chosen & {"form196", "form208", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report"}:
         chosen.add("api-compile")
     groups = [group for group in GROUP_IDS if group in chosen]
     health = sorted(str(path.relative_to(root / API)) for directory in
@@ -228,6 +232,9 @@ def selection(root, requested):
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
                 [test, "app.json", "app.config.ts", "scripts/ship-config.cjs", "scripts/native-fingerprint.mjs",
                  "scripts/public-leak-guard.mjs", "modules/form-google-sign-in/app.plugin.js", "package-lock.json"])
+            test = "scripts/app-config.test.cjs"
+            add(group, APP, ["node", "--test", "--test-concurrency=1", test],
+                [test, "app.config.js", "plugins/without-form-health.js"])
             add(group, APP, ["npm", "run", "typecheck"])
             add(group, APP, ["npm", "run", "check:tokens"])
             tokens = "scripts/check-token-styles.test.cjs"

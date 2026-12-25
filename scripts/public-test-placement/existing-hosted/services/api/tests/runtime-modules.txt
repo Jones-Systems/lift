@@ -1,0 +1,12 @@
+services/api/tests/runtime-modules/authority-currentness.test.ts
+services/api/tests/runtime-modules/capability-and-denial.test.ts
+services/api/tests/runtime-modules/closed-read-admission.test.ts
+services/api/tests/runtime-modules/closed-read-storage.test.ts
+services/api/tests/runtime-modules/composition-http.test.ts
+services/api/tests/runtime-modules/configuration-and-lifetime.test.ts
+services/api/tests/runtime-modules/export-http.test.ts
+services/api/tests/runtime-modules/late-boundary-regression.test.ts
+services/api/tests/runtime-modules/migrations-and-restart.test.ts
+services/api/tests/runtime-modules/relocated-admission.test.ts
+services/api/tests/runtime-modules/restore-admission.test.ts
+services/api/tests/runtime-modules/restore-drill.test.ts

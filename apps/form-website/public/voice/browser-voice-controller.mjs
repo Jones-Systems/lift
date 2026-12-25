@@ -32,7 +32,7 @@ export function createBrowserStandardVoiceProvider({ mode, account, signal, crea
   let audioCleanup = 'none';
   const attempts = new Map(), cleanupStates = { abortPending: 'none', closeTransport: 'none' };
   const outcomes = new Set(['succeeded', 'not_dispatched', 'rejected', 'unknown']);
-  const accountingStates = new Set(['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved']);
+  const accountingStates = new Set(['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved', 'delivered']);
   const reviewablePlaybackErrors = new Set(['voice_playback_blocked', 'voice_playback_failed',
     'voice_playback_duration_limit']);
 
@@ -147,7 +147,7 @@ export function createBrowserStandardVoiceProvider({ mode, account, signal, crea
           const copied = { transcript: result.review.transcript, ...(result.review.reply === undefined ? {} : { reply: result.review.reply }) };
           check(); review = copied;
         }
-        if (outcome !== 'succeeded' || accounting !== 'settled') {
+        if (outcome !== 'succeeded' || (accounting !== 'settled' && accounting !== 'delivered')) {
           finishReview(outcome !== 'succeeded' ? `voice_turn_${outcome}` : 'voice_turn_unsettled');
           resolve(); return;
         }

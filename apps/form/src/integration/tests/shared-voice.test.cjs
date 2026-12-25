@@ -393,6 +393,13 @@ test('root disposal during standard acquisition waits late lease cleanup and rem
   } finally { late.resolve(); await starting.catch(() => {}); await disposal; }
 });
 
+test('recording is reported ready only by a qualified driver, so today no build offers spoken coaching', async t => {
+  assert.equal(await fixture(t).voice.standardReady(), false);
+  const qualified = standardFixture(t);
+  assert.equal(await qualified.voice.standardReady(), true);
+  await qualified.voice.dispose(); assert.equal(await qualified.voice.standardReady(), false);
+});
+
 test('enabled synthetic standard and dictation still share one exclusive owner', async t => {
   const s = standardFixture(t), captured = s.account.capture(), adapter = s.voice.speech(captured);
   const standard = await s.voice.startStandard(captured, 'standard');

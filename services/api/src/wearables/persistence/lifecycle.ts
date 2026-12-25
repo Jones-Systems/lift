@@ -1,6 +1,6 @@
 import type { LifecycleAdapter, LifecycleResult } from '../../lifecycle/types.js';
-import type { StoredMeasure } from '../types.js';
-import { fail, measure } from '../validation.js';
+import { fail } from '../validation.js';
+import { readMeasurePage } from './export-page.js';
 import { wearablePurgeOrder, wearableTables } from './schema.js';
 import type { WearablePersistenceDependencies } from './types.js';
 
@@ -33,32 +33,32 @@ export function createWearableLifecycleAdapter(deps: WearablePersistenceDependen
       lifecycle.assertActive(ctx);
       if(!snapshot||typeof snapshot.append!=='function'||!Number.isFinite(snapshot.snapshotAtMs))fail('health_export_snapshot_required',503);
       const append=(value:unknown)=>{lifecycle.assertActive(ctx);snapshot.append('wearables',value);lifecycle.assertActive(ctx);};
-      const omissions=['credentials','cursors','raw_provider_intents','receipt_results','suggestion_plan_snapshots'];
+      // Every wearable account-data class this export does not emit, so a manifest never implies completeness.
+      // Keep stable codes in values so the account export can scrub sensitive keys throughout the document.
+      // qualifyExport covers measures only. Connection/consent metadata and suggestions require their own qualification.
+      const omissionReasons=[
+        {code:'credentials',reason:'credentials_never_exported_auth_state_owned_separately'},
+        {code:'cursors',reason:'provider_sync_position_internal'},
+        {code:'raw_provider_intents',reason:'raw_provider_pages_restricted'},
+        {code:'receipt_results',reason:'idempotency_receipts_internal'},
+        {code:'suggestion_plan_snapshots',reason:'plan_snapshots_restricted'},
+        {code:'connection_consent_metadata',reason:'export_qualification_covers_measures_only'},
+        {code:'suggestion_records',reason:'export_qualification_covers_measures_only'},
+        {code:'measure_tombstones',reason:'deleted_records_not_exported'},
+      ];
+      const omissions=omissionReasons.map(({code})=>code);
       if(!deps.qualifyExport){
-        append({kind:'manifest',status:'unavailable',reason:'trusted_export_qualification_required',omissions});
+        append({kind:'manifest',status:'unavailable',reason:'trusted_export_qualification_required',omissions,omissionReasons});
         return {category:'wearables',status:'unavailable',reason:'trusted_export_qualification_required',count:0};
       }
-      const sizes=db.prepare('SELECT count(*) AS n,coalesce(sum(length(CAST(data AS BLOB))),0) AS bytes,max(length(CAST(data AS BLOB))) AS largest FROM wearable_measures WHERE account_id=?')
-        .get(ctx.accountId) as {n:number;bytes:number;largest:number|null};
-      if(sizes.n>10000||sizes.bytes>16*1024*1024||(sizes.largest??0)>1024*1024)fail('health_export_packaging_required',413);
-      let exported=0,unqualified=0;
-      const records=db.prepare('SELECT data FROM wearable_measures WHERE account_id=? ORDER BY connection_id,generation,record_id').iterate(ctx.accountId) as Iterable<{data:string}>;
-      for(const row of records){
-        const stored=JSON.parse(row.data) as StoredMeasure;
-        if(stored.deleted)continue;
-        const {connectionId,generation,provider,importedAt,digest,aiEligible,provenance,deleted,...payload}=stored;
-        if(aiEligible!==false||provenance!=='unqualified_import')fail('health_storage_provenance_invalid',503);
-        const normalized:StoredMeasure={...measure(payload),connectionId,generation,provider,importedAt,digest,aiEligible:false,provenance,deleted:false};
-        lifecycle.assertActive(ctx);const qualified=deps.qualifyExport(ctx,structuredClone(normalized));lifecycle.assertActive(ctx);
-        if(qualified!==true){unqualified++;continue;}
-        append({kind:'measure',data:normalized});exported++;
-      }
+      // A long connection holds more than one export can carry, so this takes the first page and says how to read on.
+      const {exported,unqualified,next,remaining}=readMeasurePage(deps,ctx,null,data=>append({kind:'measure',data}));
       const result=external?externalCall(()=>external.export(ctx,{snapshotAtMs:snapshot.snapshotAtMs,
         append:(category,value)=>{lifecycle.assertActive(ctx);snapshot.append(category,value);lifecycle.assertActive(ctx);}})):unavailable();
       lifecycle.assertActive(ctx);
-      const status=unqualified?'unavailable':result.status;
-      append({kind:'manifest',status,exported,unqualified,omissions,externalStatus:result.status,aiEligible:false});
-      return {category:'wearables',status,count:exported,reason:unqualified?'unqualified_records_omitted':result.reason??'qualified_local_export_only'};
+      const status=unqualified?'unavailable':result.status==='complete'&&next!==null?'pending':result.status;
+      append({kind:'manifest',status,exported,unqualified,...(next===null?{}:{remaining,continueAfter:next}),omissions,omissionReasons,externalStatus:result.status,aiEligible:false});
+      return {category:'wearables',status,count:exported,reason:unqualified?'unqualified_records_omitted':result.reason??(next===null?'qualified_local_export_only':'more_measure_pages_remain')};
     },
     suppress(accountId,epoch) {
       if(!db.inTransaction)return {status:'unavailable',reason:'root_lifecycle_transaction_required'};

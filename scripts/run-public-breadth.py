@@ -18,12 +18,14 @@ import time
 
 
 ROOT = Path(__file__).resolve().parent.parent
-MANIFEST = "scripts/public-test-placement.json"
+PLACEMENT = "scripts/public-test-placement"
+PLACEMENT_GROUPS = f"{PLACEMENT}/groups.json"
+RETIRED_MANIFEST = "scripts/public-test-placement.json"
 HELPER = "scripts/run-public-breadth.py"
 CONTRACT_TEST = "scripts/run-public-breadth.test.py"
 WORKFLOW_TESTS = ("scripts/native-impact.test.py", "scripts/ci-placement.test.py", "scripts/public-boundary.test.py")
 API, APP, WEBSITE, ADAPTER = "services/api", "apps/form", "apps/form-website", "packages/chatgpt-adapter"
-GROUP_IDS = ("breadth-contract", "api-breadth", "app-breadth", "app-renderer", "website", "adapter-unit")
+GROUP_IDS = ("breadth-contract", "api-breadth", "app-breadth", "app-renderer", "website", "website-api", "adapter-unit")
 EXCLUDED_DIRS = {"node_modules", "dist", ".scratch", ".expo", ".git", "__pycache__"}
 ADDITIONAL_PEAK_BYTES = 6 * 1024 ** 3
 RESERVE_BYTES = 2 * 1024 ** 3
@@ -170,9 +172,89 @@ def discover(root):
     return sorted(found)
 
 
-def partition(root, manifest, discovered, hosted):
-    if manifest.get("schema") != "lift.public-test-placement/v1":
+def placement_file(group_id, source):
+    """The only list that may register this test in this group: one file per group and test folder."""
+    return f"{PLACEMENT}/{group_id}/{Path(source).parent.as_posix()}.txt"
+
+
+def placement_paths(root):
+    """Every file under the placement directory, sorted; a stray file or symlink is refused, not ignored."""
+    found = []
+    for path in sorted((root / PLACEMENT).rglob("*")):
+        relative = path.relative_to(root).as_posix()
+        if path.is_symlink():
+            raise ValueError(f"Test placement refuses symlinks: {relative}")
+        if path.is_dir():
+            continue
+        if relative != PLACEMENT_GROUPS and path.suffix != ".txt":
+            raise ValueError(f"Unexpected file in test placement: {relative}")
+        found.append(relative)
+    return found
+
+
+def refuse_retired_manifest(root):
+    """The single shared list is gone. Name the new home of every entry it still carries."""
+    retired = root / RETIRED_MANIFEST
+    if not (retired.exists() or retired.is_symlink()):
+        return
+    lines = [f"{RETIRED_MANIFEST} was replaced by one small list per group and test folder. Delete it and register "
+             f"each test, one path per line in sorted order, in {PLACEMENT}/<group>/<folder of the test>.txt "
+             "(see TEST-PLACEMENT.md)."]
+    try:
+        entries = [(source, placement_file(group["id"], source))
+                   for group in json.loads(retired.read_text())["groups"] for source in group["files"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        entries = []  # Conflict markers or a partial edit: the general instruction above still applies.
+    registered = {source for name in placement_paths(root) if name != PLACEMENT_GROUPS
+                  for source in (root / name).read_text().splitlines()}
+    lines += [f"  add {source} to {target}" for source, target in entries
+              if source not in registered and (root / source).is_file()]
+    raise ValueError("\n".join(lines))
+
+
+def load_placement(root):
+    """Assemble the groups with their files; every list must be well formed and hold only its own folder's tests."""
+    refuse_retired_manifest(root)
+    manifest = json.loads((root / PLACEMENT_GROUPS).read_text())
+    if manifest.get("schema") != "lift.public-test-placement/v2":
         raise ValueError("Unknown placement schema")
+    files = {}
+    for group in manifest["groups"]:
+        if "files" in group:
+            raise ValueError(f"List the tests of {group['id']} under {PLACEMENT}/{group['id']}/, not in {PLACEMENT_GROUPS}")
+        if group["id"] in files:
+            raise ValueError(f"Duplicate placement group: {group['id']}")
+        files[group["id"]] = []
+    for name in placement_paths(root):
+        if name == PLACEMENT_GROUPS:
+            continue
+        group_id = name.removeprefix(PLACEMENT + "/").split("/")[0]
+        if group_id not in files:
+            raise ValueError(f"Unknown placement group: {name}")
+        sources = (root / name).read_text().splitlines()
+        if not sources:
+            raise ValueError(f"Empty test list, delete it: {name}")
+        for source in sources:
+            if placement_file(group_id, source) != name:
+                raise ValueError(f"Misplaced entry in {name}: {source!r} belongs in {placement_file(group_id, source)}")
+        if sources != sorted(set(sources)):
+            raise ValueError(f"Keep one sorted path per line, without repeats: {name}")
+        files[group_id].extend(sources)
+    for group in manifest["groups"]:
+        if not files[group["id"]]:
+            raise ValueError(f"Placement group lists no tests: {group['id']}")
+        group["files"] = sorted(files[group["id"]])
+    return manifest
+
+
+def placement_digest(root):
+    combined = hashlib.sha256()
+    for name in placement_paths(root):
+        combined.update(f"{name}\0{hashlib.sha256((root / name).read_bytes()).hexdigest()}\n".encode())
+    return combined.hexdigest()
+
+
+def partition(root, manifest, discovered, hosted):
     seen = set()
     for group in manifest["groups"]:
         if group["placement"] not in {"existing-hosted", "breadth", "blocked"} or not group.get("reason"):
@@ -187,7 +269,9 @@ def partition(root, manifest, discovered, hosted):
             seen.add(source)
     actual = set(discovered)
     if seen != actual:
-        raise ValueError(f"Placement drift: unknown={sorted(actual - seen)}, stale={sorted(seen - actual)}")
+        raise ValueError(f"Placement drift: unknown={sorted(actual - seen)}, stale={sorted(seen - actual)}. "
+                         f"Register each unknown test in {PLACEMENT}/<group>/<folder of the test>.txt and remove "
+                         "each stale entry; see TEST-PLACEMENT.md")
     expected_hosted = {source for group in manifest["groups"] if group["placement"] == "existing-hosted" for source in group["files"]}
     if expected_hosted != set(hosted):
         raise ValueError("Existing hosted selection changed; reconcile placement manifest")
@@ -197,12 +281,17 @@ def partition(root, manifest, discovered, hosted):
     return breadth
 
 
-def selection(root):
-    public = load_public(root)
+def hosted_selection(root, public):
+    """Tests the required public job runs: its default groups plus the direct workflow contracts."""
     hosted = {source for command in public.selection(root, None)["commands"]
               for source in command["test_sources"] if conventional(source)}
-    hosted.update(WORKFLOW_TESTS)
-    manifest = json.loads((root / MANIFEST).read_text())
+    return hosted.union(WORKFLOW_TESTS)
+
+
+def selection(root):
+    public = load_public(root)
+    hosted = hosted_selection(root, public)
+    manifest = load_placement(root)
     discovered = discover(root)
     breadth = partition(root, manifest, discovered, hosted)
     groups = {group["id"]: group for group in breadth}
@@ -245,6 +334,11 @@ def selection(root):
     website = groups["website"]["files"]
     add("website", WEBSITE, ["node", "--experimental-transform-types", "--test", "--test-reporter=tap",
                              "--test-concurrency=1", *[p.removeprefix(WEBSITE + "/") for p in website]], website, "tap")
+    website_api = groups["website-api"]["files"]
+    add("website-api", WEBSITE, ["node", "--experimental-transform-types", "--import",
+                                 "../../services/api/scripts/integration/source-hook.mjs", "--test",
+                                 "--test-reporter=tap", "--test-concurrency=1",
+                                 *[p.removeprefix(WEBSITE + "/") for p in website_api]], website_api, "tap")
     adapter = groups["adapter-unit"]["files"]
     package = json.loads((root / ADAPTER / "package.json").read_text())
     expected = "node --test --test-concurrency=1 " + " ".join(p.removeprefix(ADAPTER + "/") for p in adapter)
@@ -255,7 +349,7 @@ def selection(root):
     payload = {"schema": "lift.public-breadth/v1", "groups": list(GROUP_IDS), "commands": commands,
                "discovered_test_files": discovered, "existing_hosted_test_files": sorted(hosted),
                "blocked_groups": [g for g in manifest["groups"] if g["placement"] == "blocked"],
-               "all_coverage_available": False, "placement_sha256": public.digest(root / MANIFEST)}
+               "all_coverage_available": False, "placement_sha256": placement_digest(root)}
     payload["manifest_sha256"] = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     return payload
 
@@ -299,7 +393,8 @@ def command_dependencies(commands):
         required = set()
         if group in ("install", "breadth-contract", "website"):
             pass
-        elif group == "api-compile":
+        elif group in ("api-compile", "website-api"):
+            # The website API suite loads API sources through the source hook, so it needs no emitted JavaScript.
             if api_install is not None:
                 required.add(api_install)
         elif group == "api-breadth":
@@ -350,7 +445,7 @@ def command_priority(index, command):
 def _populate_workspace(root, workspace, install):
     public = load_public(root)
     public.copy_inputs(root, workspace, install)
-    for name in (HELPER, CONTRACT_TEST, MANIFEST, *WORKFLOW_TESTS):
+    for name in (HELPER, CONTRACT_TEST, *placement_paths(root), *WORKFLOW_TESTS):
         shutil.copy2(root / name, workspace / name)
     workflow = ".github/workflows/public-breadth.yml"
     (workspace / ".github/workflows").mkdir(parents=True)

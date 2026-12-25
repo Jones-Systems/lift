@@ -250,6 +250,7 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
     ...(issue.reps.length ? { reps: issue.reps.filter(r => r >= 1 && r <= repCount) } : {}),
   }));
   const velocities = shown.map(r => r.velocityMps);
+  const shape = review.replay?.aspectRatio ?? null, [narrowest, widest] = MOVEMENT_LIMITS.aspectRatio;
   const input: MovementAssessmentInput = {
     schemaVersion: 1,
     exerciseKind: review.exercise,
@@ -263,6 +264,7 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
     captureProtocol: {
       cameraView: 'side', fps: clamp(facts.fps, 1, 240), trackerMode: review.trackerMode,
       plateCalibrated: calibrated, plateDiameterMm: calibrated ? review.calibration.plateDiameterMm : null, protocolFingerprint: fingerprint,
+      ...(shape !== null && shape >= narrowest && shape <= widest ? { aspectRatio: round(shape, 4) } : {}),
     },
     summary: {
       repCount,
@@ -336,7 +338,7 @@ export function reviewFromRecord(record: MovementAssessmentRecord): MovementRevi
     notes: calibrated ? [] : [POSE_COPY.review.speedWithheld],
     scores: { overall: record.capability.overallScore, depth: record.capability.depthConsistency, tempo: record.capability.tempoControl,
       barPath: record.capability.barPathEfficiency, rom: record.capability.romScore },
-    replay: paths.length ? { aspectRatio: 9 / 16, family, side: 'left', paths, frames: [], reps: [] } : null,
+    replay: paths.length ? { aspectRatio: record.captureProtocol.aspectRatio ?? 9 / 16, family, side: 'left', paths, frames: [], reps: [] } : null,
     saveInput: null, saveBlocked: null, savedId: record.id, createdAt: record.createdAt,
   };
 }
@@ -376,6 +378,10 @@ function gradeLiveRep(rep: LiveRep, exercise: ExerciseKind): LiveGrades {
     lockout: finite(lockoutAngle) ? gradeAbove(lockoutMin - lockoutAngle, 0, LOCKOUT_ISSUE_SHORTFALL_DEG) : null,
   };
 }
+
+/** A rep the tracker barely saw: counted, with no numbers beside "Not measured". */
+const unmeasuredRep = (rep: number): ReviewRep => ({ rep, status: 'withheld', kneeAngleDeg: null, thighAngleDeg: null, elbowAngleDeg: null,
+  torsoLeanDeg: null, eccentricS: null, pauseS: null, concentricS: null, driftPct: null, driftCm: null, velocityMps: null });
 
 /** Average points of one check across reps; null when any rep wasn't graded (the same rule the full engine uses). */
 function livePoints(grades: readonly LiveGrades[], check: LiveCheck): number | null {
@@ -472,7 +478,7 @@ export function reviewFromLiveSummary(summary: MovementSetSummary, options: {
 
   const grades = liveReps.map(rep => gradeLiveRep(rep, exercise));
   if (grades.every(g => g.zone === null)) return abstain(withheldSentence('joints_not_seen'));
-  const reps: ReviewRep[] = liveReps.map((rep, i) => ({
+  const reps: ReviewRep[] = liveReps.map((rep, i) => grades[i]!.zone === null ? unmeasuredRep(i + 1) : ({
     rep: i + 1, status: worstOf(Object.values(grades[i]!)) ?? 'withheld',
     kneeAngleDeg: rep.minKneeDeg, thighAngleDeg: rep.minThighDeg, elbowAngleDeg: rep.minElbowDeg, torsoLeanDeg: rep.maxTorsoLeanDeg,
     eccentricS: rep.eccentricSec, pauseS: null, concentricS: rep.concentricSec, driftPct: null,

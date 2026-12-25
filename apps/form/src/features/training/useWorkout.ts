@@ -47,6 +47,10 @@ export type CompleteCommand = PendingCommand<{ expectedRevision: number }>;
 const idle: CommandState = { status: 'idle' };
 /** Repeating the same request cannot change these answers, unlike a rate limit or an outage. */
 const LASTING_REJECTIONS = new Set([400, 404, 409, 410, 413, 422]);
+const NEEDS_A_REP = 'A confirmed set needs at least 1 rep.';
+/** The server never takes this set. Queued offline, it would hold up every set logged after it. */
+const confirmsNoReps = (set: SetDraft | SetChanges): boolean => set.status === 'confirmed'
+  && ('schema' in set ? set.performance.kind === 'repetitions' && set.performance.reps === 0 : set.reps === 0);
 
 type WorkoutOptions<S, R> = {
   resources: R; initial: S; onUnauthenticated: () => void;
@@ -206,9 +210,11 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
         setCommands([]);
         complete.current = null;
       }
-      setSession(fresh);
+      // A set saved while this read was under way is newer than what it read.
+      const latest = fresh.status === 'active' && fresh.revision < session.current.revision ? session.current : fresh;
+      setSession(latest);
       if (fresh.status === 'completed' && !wasCompleted) cb.current.onCompleted(fresh);
-      return fresh;
+      return latest;
     } catch (error) {
       if (!isCurrent()) return null;
       const e = toServerError(error);
@@ -312,7 +318,12 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     if (p.kind === 'add' && error.code === 'stale_revision') {
       // Definitely not applied: requeue the same intent with the fresh revision and a new key.
       const fresh = await reload();
-      if (!fresh) { update(command.key, { state: { status: 'failed', error } }); setNotice({ kind: 'error', text: trainingErrorCopy(error, true) }); return; }
+      if (!fresh) {
+        // Not saved, and the fresh revision is still missing: Try again sends it once more and gets back here.
+        update(command.key, { state: { status: 'unknown', error } });
+        setNotice({ kind: 'warning', text: TC.setUnknown(n), retryKey: command.key });
+        return;
+      }
       setCommands(commands.current.map((c) => (c.key === command.key
         ? { ...c, key: commandKey(), state: idle, sentRevision: null, sentSet: null } : c)));
       return;
@@ -338,17 +349,25 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   };
 
   /** False when the queue cannot take the command; the caller then keeps what was entered. */
-  const enqueue = (payload: SetCommand<T, D, C>['payload']): boolean => {
+  const enqueue = (payload: SetCommand<T, D, C>['payload'], seen: T | null = null): boolean => {
     if (!canWriteSets()) return false;
-    setCommands([...commands.current, { key: commandKey(), payload: Object.freeze(payload), state: idle, sentRevision: null, sentSet: null, wasUnknown: false }]);
+    if ((payload.kind === 'add' && confirmsNoReps(payload.set)) || (payload.kind === 'edit' && confirmsNoReps(payload.changes))) {
+      setNotice({ kind: 'error', text: NEEDS_A_REP });
+      return false;
+    }
+    // A change belongs to the set the person saw, so another device's change made while it waits still conflicts.
+    // Behind an earlier change to the same set it belongs to that change's result, which is not known yet.
+    const follows = commands.current.some((c) => c.payload.kind !== 'add' && c.payload.setId === seen?.id);
+    setCommands([...commands.current, { key: commandKey(), payload: Object.freeze(payload), state: idle, sentRevision: null,
+      sentSet: seen && !follows ? freezeSavedSet(seen) : null, wasUnknown: false }]);
     setNotice(null);
     void pump();
     return true;
   };
 
   const logSet = (set: D) => enqueue({ kind: 'add', set: freezeSetDraft(set) });
-  const editSet = (set: T, changes: C) => enqueue({ kind: 'edit', setId: set.id, changes: freezeSetChanges(changes) });
-  const voidSet = (set: T) => enqueue({ kind: 'void', setId: set.id });
+  const editSet = (set: T, changes: C) => enqueue({ kind: 'edit', setId: set.id, changes: freezeSetChanges(changes) }, set);
+  const voidSet = (set: T) => enqueue({ kind: 'void', setId: set.id }, set);
 
   /** Same key and same body for an unknown result; a conflicted add starts over as a new command. */
   const retryCommand = (key: string) => {
