@@ -78,7 +78,7 @@ function backend() {
     const items = start.body.itemIds ? start.body.itemIds.map(id => plan.items.find(item => item.id === id)!) : plan.items;
     const id = state.recorded.size ? `session-${state.recorded.size + 1}` : 'session', { planId } = start.body;
     const session: WorkoutSession = { id, revision: 1, planId, planRevision: plan.revision, status: 'active',
-      planSnapshot: { ...plan, items }, occurrences: items.map((target, position) => ({ id: `occ-${target.id}`, itemId: target.id, exerciseId: target.exerciseId, position, target })),
+      planSnapshot: { ...(planId === other.id ? other : plan), items }, occurrences: items.map((target, position) => ({ id: `occ-${target.id}`, itemId: target.id, exerciseId: target.exerciseId, position, target })),
       sets: [], startedAt: at, completedAt: null };
     state.recorded.set(start.key, session);
     if (state.lose) throw new Error('Synthetic lost reply');
