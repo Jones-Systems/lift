@@ -79,17 +79,12 @@
    {"shot": "de-a1", "clip": "GCcw_JvW6L8", "yaw": 0, "from": 3.4, "to": 10.6},
    {"shot": "de-a2", "clip": "GCcw_JvW6L8", "yaw": -85, "drop": [["ankle", "L"], ["ankle", "R"], ["heel", "L"], ["heel", "R"], ["toe", "L"], ["toe", "R"]], "from": 10.8, "to": 14.1}
   ]},
-  {"id": "de-b", "title": "Back Exercises - Barbell Deadlift ft", "source": "https://www.youtube.com/watch?v=qZLjHSkjOVM", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "views": [
-   {"shot": "de-b", "clip": "qZLjHSkjOVM", "yaw": 0, "from": 2.7, "to": 9.8}
+  {"id": "de-g", "title": "The Ultimate Checklist For Stronger Deadlifts", "source": "https://www.youtube.com/watch?v=kPpajwsCXA8", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "note": "de-g2 is a second video by the same lifter: https://www.youtube.com/watch?v=g1GtjDbgsS8", "views": [
+   {"shot": "de-g1", "clip": "kPpajwsCXA8", "yaw": 55, "posts": [0.8, 0], "from": 24, "to": 30.6},
+   {"shot": "de-g2", "clip": "g1GtjDbgsS8", "yaw": 55, "posts": [0.8, 0], "from": 12.6, "to": 17.9}
   ]},
-  {"id": "de-d", "title": "The Deadlift Exercise Guide! #deadlift #exercise #guide", "source": "https://www.youtube.com/watch?v=N6zs7QLh5RA", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "views": [
-   {"shot": "de-d", "clip": "N6zs7QLh5RA", "yaw": 0, "from": 11.2, "posts": [0, 7.17], "to": 18.1}
-  ]},
-  {"id": "de-e", "title": "DEADLIFT - The exercise that targets everything!", "source": "https://www.youtube.com/watch?v=jVWZiQA9F78", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "views": [
-   {"shot": "de-e", "clip": "jVWZiQA9F78", "yaw": 65, "posts": [-1.4, 8.44], "from": 12, "to": 24}
-  ]},
-  {"id": "de-f", "title": "Deadlift - exercise demonstration video", "source": "https://commons.wikimedia.org/wiki/File:Deadlift_-_exercise_demonstration_video.webm", "licence": "CC BY 3.0", "holdout": true, "views": [
-   {"shot": "de-f", "clip": "wc-deadlift-exercise-demonstration-video", "yaw": -135, "posts": [1.4, 2.64], "from": 0.1, "to": 7.3}
+  {"id": "de-h", "title": "Barbell Conventional Deadlift", "source": "https://www.youtube.com/watch?v=AVKGsDXThBw", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "holdout": true, "views": [
+   {"shot": "de-h", "clip": "AVKGsDXThBw", "yaw": 50, "posts": [1.1, 4.3], "from": 0.2, "to": 21}
   ]}
  ],
  "lateral-raise": [

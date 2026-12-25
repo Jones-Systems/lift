@@ -1,9 +1,9 @@
 // Physical checks on a solved exercise. parseExercise catches bad files; this catches files that parse but
 // describe a movement the body cannot do: hands off the bar, a limb through the floor, a joint that snaps.
 import { BAR_RADIUS, SIDES, type Body, type Hold, type Side } from './body';
-import type { Exercise } from './exercise';
-import { add, clamp, dot, inv, len, mix, rotate, scale, sub, unit, type Vec } from './math';
-import { createClip, holdOf, type Clip } from './motion';
+import { read, type Exercise } from './exercise';
+import { add, clamp, cross, dot, inv, len, mix, rotate, scale, sub, unit, type Vec } from './math';
+import { createClip, holdOf, type Clip, type Props } from './motion';
 import { at, type Bones } from './solve';
 import { compileTrack, sampleTrack, STRIDE } from './track';
 
@@ -43,18 +43,63 @@ export function headGap(body: Body, bones: Bones, bar: Vec): number {
   return (inside ? -near : near) - BAR_RADIUS;
 }
 
+/**
+ * Skin of the Athletic build, in metres. A thigh and the front of the trunk are both close to ellipses when cut across, so
+ * two numbers do for each cut. `front` and `side` of a thigh are measured from the line between hip and knee, by share of
+ * the way down. The trunk is as deep as `body.front` says and as wide as this, by height at rest. A test compares both
+ * with the mesh.
+ */
+export const THIGH = {
+  front: [[0, 0.11], [0.2, 0.114], [0.4, 0.116], [0.6, 0.107], [0.8, 0.091], [1, 0.072]] as [number, number][],
+  side: [[0, 0.081], [0.2, 0.093], [0.4, 0.091], [0.6, 0.081], [0.8, 0.061], [1, 0.053]] as [number, number][],
+};
+export const TRUNK_WIDTH: [number, number][] = [[0.86, 0.165], [0.96, 0.158], [1.04, 0.15], [1.12, 0.16], [1.2, 0.178], [1.36, 0.163]];
+const SPINE = ['pelvis', 'L5', 'L4', 'L3', 'L2', 'L1', 'thorax', 'neckA'];
+type Gap = { thigh: number; trunk: number };
+/** Metres from a point to the skin of the nearer thigh and of the front of the trunk. Negative inside. */
+export function skinGap(body: Body, bones: Bones, point: Vec): Gap {
+  const gap = { thigh: Infinity, trunk: Infinity };
+  const cut = (part: keyof Gap, ahead: number, aside: number, front: number, side: number) => { gap[part] = Math.min(gap[part], Math.hypot(ahead, aside) * (1 - 1 / Math.max(1e-6, Math.hypot(ahead / front, aside / side)))); };
+  const resting = (name: string): Vec => add(body.rest[name], rotate(inv(bones[name].r), sub(point, bones[name].p)));
+  for (const S of SIDES) {
+    const { p: hip, r } = bones['fem' + S], thigh = sub(bones['tib' + S].p, hip), down = unit(thigh), aside = unit(cross(down, rotate(r, [0, 0, 1]))), ahead = cross(aside, down), d = sub(point, hip), t = dot(d, down) / len(thigh);
+    if (t > 0 && t < 1) cut('thigh', dot(d, ahead), dot(d, aside), read(THIGH.front, t), read(THIGH.side, t));
+  }
+  for (let i = 0; i + 1 < SPINE.length; i += 1) {
+    const [x, y, z] = resting(SPINE[i]);
+    if (z > 0 && y > body.rest[SPINE[i]][1] - 0.01 && y < body.rest[SPINE[i + 1]][1] + 0.01) cut('trunk', z, x, body.front(y), read(TRUNK_WIDTH, y));
+  }
+  return gap;
+}
+/** A dumbbell as it is drawn, in metres: how far along the handle each end starts and stops, and how thick it is. */
+const BELL = { from: 0.066, to: 0.134, radius: 0.055 };
+/** Metres between what the hands hold and the skin of the thighs and trunk. Negative when it is inside them. */
+export function loadGap(body: Body, bones: Bones, props: Props): Gap {
+  const near = { thigh: Infinity, trunk: Infinity };
+  const touch = (p: Vec, thick: number) => { const gap = skinGap(body, bones, p); near.thigh = Math.min(near.thigh, gap.thigh - thick); near.trunk = Math.min(near.trunk, gap.trunk - thick); };
+  if (props.bar) for (let x = -0.32; x < 0.33; x += 0.02) touch([x, props.bar[1], props.bar[2]], BAR_RADIUS);
+  for (const { at: middle, dir } of props.bells) {
+    const a = unit(cross(dir, Math.abs(dir[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), b = cross(dir, a);
+    for (const along of [-BELL.to, -BELL.from, BELL.from, BELL.to]) for (let i = 0; i < 16; i += 1) {
+      const f = i * Math.PI / 8;
+      touch(add(middle, add(scale(dir, along), add(scale(a, Math.cos(f) * BELL.radius), scale(b, Math.sin(f) * BELL.radius)))), 0);
+    }
+  }
+  return near;
+}
+
 /** On the floor a forearm leans back from the wrist by this many degrees, where one under a bar stands upright. */
 const FLOOR_ANGLE = 12;
 
 export type Finding = { level: 'fail' | 'warn'; code: string; detail: string };
-export type Audit = { findings: Finding[]; measured: Record<string, number>; targets: { name: string; value: number; range: [number, number]; basis: string; ok: boolean }[]; stats: { gripMm: number; slipMm: number; jointMm: number; floorMm: number; blendMm: number; balanceCm: number; peakTurn: number; fileBytes: number; trackKb: number } };
+export type Audit = { findings: Finding[]; measured: Record<string, number>; targets: { name: string; value: number; range: [number, number]; basis: string; ok: boolean }[]; stats: { gripMm: number; slipMm: number; jointMm: number; floorMm: number; blendMm: number; /** Closest a held weight comes to the skin of the thighs and trunk; negative inside. */ skinMm: number; balanceCm: number; peakTurn: number; fileBytes: number; trackKb: number } };
 
 export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e)): Audit {
   const findings: Finding[] = [];
   const fail = (code: string, detail: string) => { if (!findings.some((f) => f.code === code)) findings.push({ level: 'fail', code, detail }); };
   const warn = (code: string, detail: string) => { if (!findings.some((f) => f.code === code)) findings.push({ level: 'warn', code, detail }); };
   const N = 120, hold = holdOf(e);
-  let crossed = 0, splay = 0, cocked = 0, off = 0, swung = 0, jolt = 0, flat = Infinity, folded = 0, clear = Infinity, rested = 0;
+  let crossed = 0, splay = 0, cocked = 0, off = 0, swung = 0, jolt = 0, flat = Infinity, folded = 0, clear = Infinity, rested = 0, skin = { thigh: Infinity, trunk: Infinity };
   // A weight on the hands, as against a bar that lies on the back.
   const loaded = e.hands.mode === 'floor' || e.hands.mode === 'fixedBar' || (e.hands.mode === 'bar' && e.hands.from !== 'back');
   const elbows: Record<Side, Vec[]> = { L: [], R: [] };
@@ -68,6 +113,8 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
     if (p.depth >= end.depth) end = p;
     const rod = p.props.bar ?? p.props.fixedBar;
     if (rod) clear = Math.min(clear, headGap(body, p.bones, rod));
+    // A bar on the back lies in the muscle of the upper back, which this outline of the front does not cover.
+    if (!('from' in e.hands && e.hands.from === 'back')) { const gap = loadGap(body, p.bones, p.props); skin = { thigh: Math.min(skin.thigh, gap.thigh), trunk: Math.min(skin.trunk, gap.trunk) }; }
     if (p.props.bench) { const over = (Math.min(...headLine(body, p.bones).map((q) => q[1])) - p.props.bench.height) * 1000; if (Math.abs(over) > Math.abs(rested)) rested = over; }
     for (const S of SIDES) {
       const k = S === 'L' ? 1 : -1;
@@ -125,6 +172,9 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   if (off > 10) fail('load-line', `The forearm tips ${off.toFixed(0)} degrees forward or back of the load. The elbow belongs straight above or below the hand.`);
   if (hold === 'press' && (flat < 20 || folded > 50)) fail('press-wrist', `The wrist bends back ${(flat < 20 ? flat : folded).toFixed(0)} degrees under a pressed bar; 20 to 50 puts the bar over the forearm.`);
   if (clear < 0) fail('head', `The bar passes ${(-clear * 1000).toFixed(0)} mm into the head or neck. Bring the head back or the bar out.`);
+  // The outline is good to about 5 mm, and a bar on the chest lies in the hollow between the two sides of it.
+  if (skin.thigh < -0.005) fail('skin', `The weight goes ${(-skin.thigh * 1000).toFixed(0)} mm into a thigh. Move the hands out or the bar forward.`);
+  if (skin.trunk < -0.01) fail('skin', `The weight goes ${(-skin.trunk * 1000).toFixed(0)} mm into the trunk.`);
   if (Math.abs(rested) > 12) fail('head-rest', `The back of the head is ${Math.abs(rested).toFixed(0)} mm ${rested > 0 ? 'above' : 'into'} the bench. It belongs on the pad.`);
   if (swung > 4) fail('hang', `The body hangs ${swung.toFixed(0)} cm away from under the bar.`);
   if (jolt > 12) fail('elbow-jolt', `The elbow changes speed at ${jolt.toFixed(0)} m/s2 against the trunk.`);
@@ -138,5 +188,5 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   const measured: Record<string, number> = { ...end.angles.L, trunk: end.trunk, tuck: Math.atan2(dot(upper, side), dot(upper, down)) * 180 / Math.PI, lean: Math.acos(Math.min(1, fore[1] / len(fore))) * 180 / Math.PI };
   const targets = Object.entries(e.targets).map(([name, t]) => { const value = measured[name]; return { name, value, range: t.range, basis: t.basis, ok: value >= t.range[0] && value <= t.range[1] }; });
   for (const t of targets) { if (t.value === undefined) fail('target', `${t.name} is not an angle the engine measures`); else if (!t.ok) fail('range:' + t.name, `${t.name} ends at ${t.value.toFixed(0)} degrees; the source range is ${t.range[0]} to ${t.range[1]}`); }
-  return { findings, measured, targets, stats: { gripMm: grip, slipMm: slip, jointMm: joint, floorMm: Math.max(0, floor), blendMm: blend, balanceCm: balance, peakTurn: turn, fileBytes: JSON.stringify(e).length, trackKb: track.data.byteLength / 1024 } };
+  return { findings, measured, targets, stats: { gripMm: grip, slipMm: slip, jointMm: joint, floorMm: Math.max(0, floor), blendMm: blend, skinMm: Math.min(skin.thigh, skin.trunk) * 1000, balanceCm: balance, peakTurn: turn, fileBytes: JSON.stringify(e).length, trackKb: track.data.byteLength / 1024 } };
 }

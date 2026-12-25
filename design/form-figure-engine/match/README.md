@@ -1,7 +1,7 @@
 # Does the figure lift like real athletes?
 
 This folder scores the 3D figure against fit, competent lifters tracked in
-47 openly licensed videos, in degrees. Use it to tune a lift, and to see
+46 openly licensed videos, in degrees. Use it to tune a lift, and to see
 which limb is wrong, when, and which way it should move.
 
 ```sh
@@ -60,6 +60,9 @@ people. Never commit them, the clips, or the frames.**
    bent figure moves the result by less than half a degree.
 3. The rep is cut into even steps by how far the bar or body has travelled, with
    both ends pinned. A rep that is too shallow stays wrong.
+   Lifters linger at the ends of a rep, so frames crowd there. The fit at each
+   step allows for that: the 10% step used to show the body at 4%, and now shows
+   it at 8 to 10%.
 4. Our joints go through the same camera. Each limb is compared as a direction,
    with the athlete's own limb length, so build does not matter. A limb may be
    6% longer or shorter than solved, once per athlete and not per moment.
@@ -69,7 +72,7 @@ people. Never commit them, the clips, or the frames.**
 ## Can it be trusted?
 
 - **A known pose comes back.** Our own figure, "filmed" by the same cameras with
-  the same hidden joints and some noise, scores 2.5° to 4.9° against itself.
+  the same hidden joints and some noise, scores 2.3° to 4.6° against itself.
   That is the error of the measuring alone (`build/check.py`).
 - **Damage is caught.** `wreck.mjs` flares or tucks the elbows, narrows the grip,
   tips the trunk, leans the forearms, and swings the elbows only in mid-rep, in
@@ -78,7 +81,9 @@ people. Never commit them, the clips, or the frames.**
   grip, a trunk 15° too upright, half a squat, and a figure that stands still.
 - **Clips had to earn their place.** Every one was looked at with the joints drawn
   on it. An athlete through whom a known pose came back more than about 7° wrong
-  was dropped, as were cropped, seated, leaning or swinging lifters.
+  was dropped, as were cropped, seated, leaning or swinging lifters. So were four
+  deadlifts with a rounded back, stiff legs, or a view from the front only, which
+  hides whether the back is flat.
 
 ## What it cannot see
 
@@ -86,7 +91,13 @@ people. Never commit them, the clips, or the frames.**
 - Rounding of the back, the shape of the shoulder blades, skin, fingers and grip.
 - Where the feet point, how fast the lift goes, and whether the figure balances.
 - Lean toward or away from the camera is weak in lifts filmed mostly from the
-  front (deadlift, bench press).
+  front (bench press).
+- The hip of a body that is bent far over. On pictures of our own figure in the
+  bottom of a row or a deadlift the pose models mark it 2 to 5 cm too far forward,
+  so a back reads 3° to 6° too upright and a thigh as much too steep. The size
+  differs by lift, so the score does not allow for it. In those lifts, run the
+  models on pictures of our figure too and compare marks with marks before moving
+  the trunk by a few degrees.
 - The hand line is short and the neck is loose, so both are the noisiest numbers
   and count half.
 - The shin in the overhead press and the legs in the push-up are seen from too few
@@ -122,10 +133,8 @@ video in December 2026.
 | calf-raise | ca-b | [Standing Dumbbell Calf Raise](https://www.youtube.com/watch?v=rh-_CfzNN-0) | CC BY | 5 to 9.3, 12.5 to 17, 18 to 23 | front; side; back |
 | calf-raise | ca-c (held out) | [Standing Calf Raises](https://www.youtube.com/watch?v=y9zi1eIvn2E) | CC BY | 3 to 11 | side |
 | deadlift | de-a | [Back Exercises - Barbell Deadlift](https://www.youtube.com/watch?v=GCcw_JvW6L8) | CC BY | 3.4 to 10.6, 10.8 to 14.1 | front; side |
-| deadlift | de-b | [Back Exercises - Barbell Deadlift ft](https://www.youtube.com/watch?v=qZLjHSkjOVM) | CC BY | 2.7 to 9.8 | front |
-| deadlift | de-d | [The Deadlift Exercise Guide! #deadlift #exercise #guide](https://www.youtube.com/watch?v=N6zs7QLh5RA) | CC BY | 11.2 to 18.1 | front |
-| deadlift | de-e | [DEADLIFT - The exercise that targets everything!](https://www.youtube.com/watch?v=jVWZiQA9F78) | CC BY | 12 to 24 | side |
-| deadlift | de-f (held out) | [Deadlift - exercise demonstration video](https://commons.wikimedia.org/wiki/File:Deadlift_-_exercise_demonstration_video.webm) | CC BY 3.0 | 0.1 to 7.3 | back, to one side |
+| deadlift | de-g | [The Ultimate Checklist For Stronger Deadlifts](https://www.youtube.com/watch?v=kPpajwsCXA8); [Stop Deadlifting Like This Or Hurt Your Back](https://www.youtube.com/watch?v=g1GtjDbgsS8) (its correct reps only) | CC BY | 24 to 30.6; 12.6 to 17.9 | front, to one side |
+| deadlift | de-h (held out) | [Barbell Conventional Deadlift](https://www.youtube.com/watch?v=AVKGsDXThBw) | CC BY | 0.2 to 21 | front, to one side |
 | lateral-raise | la-a | [Shoulder Lateral Raise](https://www.youtube.com/watch?v=mkFGCWTYK4E) | CC BY | 3 to 14 | front, to one side |
 | lateral-raise | la-f | [Dumbbell Lateral Raise for Strong Shoulders](https://www.youtube.com/watch?v=bGcrurcvkpk) | CC BY | 3.5 to 12.6, 14 to 24 | front, to one side; front |
 | lateral-raise | la-e (held out) | [Dumbbell Lateral Raise](https://www.youtube.com/watch?v=np1436bHzPY) | CC BY | 5.2 to 10, 13.45 to 17.5 | front; side |

@@ -22,11 +22,11 @@ function load(file) {
   return mod.exports;
 }
 const part = name => load(join(root, `${name}.ts`));
-const { audit, HEAD_OUTLINE, SIDEWAYS } = part('audit');
+const { audit, HEAD_OUTLINE, SIDEWAYS, THIGH, TRUNK_WIDTH } = part('audit');
 const { createBody } = part('body');
-const { parseExercise } = part('exercise');
+const { parseExercise, read } = part('exercise');
 const { mix, rotate } = part('math');
-const { createClip, holdOf } = part('motion');
+const { createClip, holdOf, LEG_OUTLINE } = part('motion');
 const { MotionPlayer } = part('player');
 const { at, measure, solveArm } = part('solve');
 const { compileTrack, sampleTrack, STRIDE } = part('track');
@@ -114,6 +114,25 @@ test('the outline that keeps a bar out of the head is the skin of the figure', (
   assert.equal(far.length, 0, `${far.length} points of skin stand outside it`);
 });
 
+test('the outlines that keep a weight out of the legs and trunk are the skin of the figure', () => {
+  const mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views, pos = new Uint16Array(mesh.buffer.slice(mesh.byteOffset + v.pos[0], mesh.byteOffset + v.pos[0] + v.pos[1] * 2));
+  const skin = Array.from({ length: figure.count }, (_, i) => { let most = 0; for (let k = 1; k < 4; k += 1) if (mesh[v.weight[0] + i * 4 + k] > mesh[v.weight[0] + i * 4 + most]) most = k; return { bone: figure.bones[mesh[v.bone[0] + i * 4 + most]], p: [0, 1, 2].map(k => figure.lo[k] + pos[i * 3 + k] / 65535 * (figure.hi[k] - figure.lo[k])) }; });
+  // The outlines are those of the Athletic build, which stands up to 12 mm outside the plain mesh.
+  const fits = (outline, found, where) => assert.ok(outline - found > -0.004 && outline - found < 0.016, `${where}: outline ${(outline * 1000).toFixed(0)} mm, mesh ${(found * 1000).toFixed(0)} mm`);
+  const { hip, knee, ankle } = body.leg.L;
+  const cut = (from, to, share, bones) => {
+    const d = to.map((x, k) => x - from[k]), l = Math.hypot(...d), down = d.map(x => x / l), out = [], long = Math.hypot(down[1], down[2]), ahead = [0, down[2] / long, -down[1] / long];
+    for (const { bone, p } of skin) { if (!bones.test(bone)) continue; const q = p.map((x, k) => x - from[k]), t = q.reduce((s2, x, k) => s2 + x * down[k], 0); if (Math.abs(t - share * l) < 0.012) out.push([q.reduce((s2, x, k) => s2 + x * ahead[k], 0), q[0] - down[0] * t]); }
+    return { front: Math.max(...out.map(o => o[0])), side: Math.max(...out.map(o => o[1])) };
+  };
+  for (const share of [0.2, 0.4, 0.6, 0.8]) {
+    const at2 = cut(hip, knee, share, /^(fem|tib|pelvis)/);
+    fits(read(THIGH.front, share), at2.front, `thigh front at ${share}`); fits(read(THIGH.side, share), at2.side, `thigh side at ${share}`);
+  }
+  for (const share of [0.25, 0.5, 0.75]) fits(read(LEG_OUTLINE.shin, share), cut(knee, ankle, share, /^tib/).front, `shin at ${share}`);
+  for (const y of [0.98, 1.04, 1.12, 1.2, 1.28]) fits(read(TRUNK_WIDTH, y), Math.max(...skin.filter(q => /^(pelvis|L\d|thorax)$/.test(q.bone) && Math.abs(q.p[1] - y) < 0.012 && q.p[2] > 0).map(q => q.p[0])), `trunk width at ${y}`);
+});
+
 for (const id of ids) test(`${id} is physically possible and matches its targets`, () => {
   const parsed = parseExercise(files[id]);
   assert.ok(parsed.ok, parsed.ok ? '' : parsed.errors.join(' '));
@@ -149,9 +168,17 @@ test('the deadlift is pushed by the legs, then finished by the hips', () => {
   const poses = Array.from({ length: 101 }, (_, i) => at(i / 100)), knee = p => p.angles.L.knee, bar = p => p.props.bar[1];
   const [floor, pass, top] = [poses[0], poses.find(p => bar(p) > p.bones.tibL.p[1] + 0.04), poses[100]];
   assert.ok(Math.abs(bar(floor) - 0.225) < 0.004, `the plates rest on the floor, not at ${bar(floor)}`);
-  // Most of the knee's work is done by the time the bar passes it, with the back at nearly the angle it started from.
-  assert.ok(knee(floor) - knee(pass) > 0.55 * (knee(floor) - knee(top)), `knee ${knee(floor)} ${knee(pass)} ${knee(top)}`);
-  assert.ok(floor.trunk - pass.trunk < 0.25 * (floor.trunk - top.trunk), `trunk ${floor.trunk} ${pass.trunk}`);
+  // The hips start well above the knees: the tracked lifters' thighs lean 48 to 58 degrees from upright there. It used to be 71, a squat.
+  const thigh = p => Math.atan2(p.bones.tibL.p[2] - p.bones.femL.p[2], p.bones.femL.p[1] - p.bones.tibL.p[1]) * 180 / Math.PI;
+  assert.ok(thigh(floor) > 46 && thigh(floor) < 62, `the thighs start ${thigh(floor).toFixed(0)} degrees from upright`);
+  // When the bar passes the knee, the tracked lifters have done 46 to 53% of the knee's work and 23 to 38% of the back's.
+  const share = (f, p) => (f(floor) - f(p)) / (f(floor) - f(top)), trunk = p => p.trunk;
+  assert.ok(share(knee, pass) > 0.46, `the knees have done ${share(knee, pass).toFixed(2)} of their work at the knee`);
+  assert.ok(share(trunk, pass) > 0.2 && share(trunk, pass) < 0.38, `the back has done ${share(trunk, pass).toFixed(2)} of its work at the knee`);
+  // Hips and shoulders then rise together. Theirs has done 32 to 47% at 60% of the way up and 58 to 70% at 80%, read a little early. Ours had done 15 and 42%.
+  const up = x => poses.find(p => bar(p) >= bar(floor) + x * (bar(top) - bar(floor)));
+  for (const [x, least] of [[0.6, 0.28], [0.8, 0.5]]) assert.ok(share(trunk, up(x)) > least, `the back has done ${share(trunk, up(x)).toFixed(2)} of its work at ${x}`);
+  assert.ok(top.trunk > -3 && top.trunk < 6, `it stands tall and does not lean back, not at ${top.trunk.toFixed(0)}`);
   // From there the hips travel forward to the bar while it stays against the legs.
   const hips = p => p.bones.femL.p[2];
   assert.ok(hips(top) - hips(pass) > 0.15, `the hips drive ${((hips(top) - hips(pass)) * 100).toFixed(0)} cm forward`);
@@ -327,6 +354,20 @@ test('the audit catches movements a body cannot do', () => {
   assert.ok(audit(body, narrow).findings.some(f => f.code === 'wrist-side'));
 });
 
+test('the audit catches a weight that goes into the body', () => {
+  const codes = (file, clip) => audit(body, file, clip).findings.map(f => f.code);
+  // Where the dumbbells used to pass, a centimetre inside the right thigh.
+  const curl = copy('biceps-curl'); curl.hands.elevation = [10, 16];
+  assert.ok(codes(curl).includes('skin'));
+  // Where the bar used to hang, a centimetre inside the thighs.
+  for (const id of ['deadlift', 'romanian-deadlift', 'bent-over-row']) {
+    const clip = createClip(body, files[id]), pose = t => { const p = clip.pose(t), { bar } = p.props; return { ...p, props: { ...p.props, bar: [bar[0], bar[1], bar[2] - 0.01] } }; };
+    assert.ok(!codes(files[id]).includes('skin') && codes(files[id], { ...clip, pose }).includes('skin'), id);
+  }
+  const bench = createClip(body, files['bench-press']), sunk = t => { const p = bench.pose(t), { bar } = p.props; return { ...p, props: { ...p.props, bar: [bar[0], bar[1] - 0.01, bar[2]] } }; };
+  assert.ok(codes(files['bench-press'], { ...bench, pose: sunk }).includes('skin'), 'a bar pressed into the ribs');
+});
+
 test('the audit catches arms no lifter would have', () => {
   const codes = (file, clip) => audit(body, file, clip).findings.map(f => f.code);
   const flatWrist = copy('bench-press'); flatWrist.pose.wrist = [8, 14];
@@ -339,7 +380,7 @@ test('the audit catches arms no lifter would have', () => {
   assert.ok(codes(flick).includes('elbow-jolt'));
   // The engine no longer lets a file ask for the next two, so the old way of placing the elbow, half way between the
   // file's two directions, is put back by hand. So is a body that hangs from nothing.
-  const row = copy('bent-over-row'); row.hands.grip = 1.65; row.hands.to.chest = [-0.02, 0.004];
+  const row = copy('bent-over-row'); row.hands.grip = 1.65; row.hands.trail = 0.06; row.hands.to.chest = [-0.02, 0.004];
   const bench = copy('bench-press'); bench.hands.bow = 0; bench.hands.to.chest = [0.05, 0];
   for (const file of [bench, row]) {
     const clip = createClip(body, file), half = file.hands.grip * body.biacromial / 2;
