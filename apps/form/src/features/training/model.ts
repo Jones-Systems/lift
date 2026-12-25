@@ -279,10 +279,12 @@ export function activeFrom(history: History | StoredHistory | null): TrainingSes
   return history?.items.find((s) => s.status === 'active') ?? null;
 }
 
+/** The year is left out only while it is this year; after twelve months the same date comes round again. */
 export function sessionDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric',
+    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 export function sessionMinutes(session: WorkoutSession): number | null;
