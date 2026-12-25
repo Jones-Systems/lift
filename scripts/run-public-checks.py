@@ -101,7 +101,7 @@ API_TESTS = {
     "form208": ("tests/voice-coaching/standard-wire.test.ts", "tests/voice-coaching/turn-controller.test.ts",
                 "tests/usage-limits/standard-observation.test.ts", "tests/usage-limits/standard-composition.test.ts",
                 "tests/usage-limits/live-composition.test.ts", "tests/usage-limits/ledger.test.ts",
-                "tests/usage-limits/policy.test.ts", "tests/integration/standard-coaching-usage.test.ts"),
+                "tests/usage-limits/policy.test.ts", "tests/usage-limits/settings.test.ts", "tests/integration/standard-coaching-usage.test.ts"),
 }
 # Observed VPS Node 24 seconds per lifecycle-runtime file under --test-isolation=none (other files weigh 1).
 # They only balance the whole-file shards below; every file still runs exactly once, serially inside its shard.

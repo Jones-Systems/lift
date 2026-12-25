@@ -26,6 +26,7 @@ export const TC = {
   notFinished: 'Not finished',
   plansEmpty: 'No plans yet.',
   tryAgain: 'Try again',
+  chooseCue: 'Choose your cue',
   removeConfirm: (n: number) => `Remove set ${n}? It won’t count toward your totals. You can’t undo this.`,
   removePrimary: 'Remove set',
   removeCancel: 'Keep set',

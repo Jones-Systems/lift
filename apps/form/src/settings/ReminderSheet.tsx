@@ -49,7 +49,7 @@ export function ReminderSheet({ access, trainingDaysPerWeek, onConfirm, onClose 
       {access.saveFailed ? <Notice kind="error" announce text="We couldn't save your reminders. Try again." /> : null}
       <View style={s.group}>
         <Txt role="bodyStrong">Days</Txt>
-        <ChipSet>{SHORT_DAYS.map((label, index) => {
+        <ChipSet label="Reminder days">{SHORT_DAYS.map((label, index) => {
           const day = index + 1 as IsoWeekday;
           return <ChipChoice key={day} label={label} selected={draft.weekdays.includes(day)} testID={`a-reminders-day-${day}`}
             onPress={() => toggleDay(day)} />;

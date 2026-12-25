@@ -17,6 +17,17 @@ type HistoryTable = 'activity_exercise_revisions' | 'activity_plan_revisions' | 
 const historyKeys = { activity_exercise_revisions: 'exercise_id', activity_plan_revisions: 'plan_id', activity_entry_revisions: 'entry_id' } as const;
 const parseRow = <T>(row: Row): T => JSON.parse(row.data) as T;
 const sameRef = (a: s.ExerciseRef, b: s.ExerciseRef) => canonical(a) === canonical(b);
+// Finding where a day starts and ends takes over a hundred time zone lookups, and a group summary needs the same
+// few days for every member. The answer depends only on the date and the zone, so it is kept.
+const knownBoundaries = new Map<string, Readonly<ReturnType<typeof dayBoundaries>>>();
+function boundariesOf(date: string, zone: string): Readonly<ReturnType<typeof dayBoundaries>> {
+  const key = `${zone} ${date}`, known = knownBoundaries.get(key);
+  if (known) return known;
+  const found = Object.freeze(dayBoundaries(date, zone));
+  if (knownBoundaries.size >= 5000) knownBoundaries.clear();
+  knownBoundaries.set(key, found);
+  return found;
+}
 export class ActivityService {
   readonly deps: ActivityDependencies;
   constructor(deps: ActivityDependencies) {
@@ -340,13 +351,13 @@ export class ActivityService {
       return { status: 201, body: next };
     });
   }
-  private derivedDay(accountId: string, date: string, schedules: readonly ScheduleRevision[]): PlanDaySnapshot | null {
-    const calendar = this.requireCalendar(accountId);
+  private derivedDay(accountId: string, date: string, schedules: readonly ScheduleRevision[],
+    calendar = this.requireCalendar(accountId)): PlanDaySnapshot | null {
     const accepted = schedules.filter(x => x.effectiveFrom <= date).at(-1);
     if (!accepted) return null;
     const weekday = accepted.week.find(x => x.isoWeekday === isoWeekday(date));
     if (!weekday) throw new DomainError(503, 'activity_schedule_corrupt');
-    return { localDate: date, revision: 1, timeZone: calendar.timeZone, ...dayBoundaries(date, calendar.timeZone), calendarPolicy,
+    return { localDate: date, revision: 1, timeZone: calendar.timeZone, ...boundariesOf(date, calendar.timeZone), calendarPolicy,
       scheduleId: accepted.id, scheduleRevision: accepted.revision, expectation: weekday.expectation,
       planSnapshot: weekday.planSnapshot, origin: 'acceptedSchedule', supersedesRevision: null };
   }
@@ -484,10 +495,13 @@ export class ActivityService {
       const accepted = schedules.filter(x => x.effectiveFrom <= date).at(-1);
       return accepted?.week.find(x => x.isoWeekday === isoWeekday(date))?.expectation ?? null;
     };
-    const replayDays = coverageStart ? dateRange(coverageStart, today, 3_000_000).map(date => ({ localDate: date,
-      expectation: legacy === undefined && (byDate.get(date)?.length ?? 0) === 0 && expectationFor(date) !== 'rest' ? null : expectationFor(date),
-      hasActivity: (byDate.get(date)?.length ?? 0) > 0 || legacyDates.has(date) })) : [];
+    const replayDays = coverageStart ? dateRange(coverageStart, today, 3_000_000).map(date => {
+      const expectation = expectationFor(date), recorded = byDate.has(date);
+      return { localDate: date, expectation: legacy === undefined && !recorded && expectation !== 'rest' ? null : expectation,
+        hasActivity: recorded || legacyDates.has(date) };
+    }) : [];
     const replay = replayAdherence({ days: replayDays, timeZone: calendar.timeZone, asOf });
+    const replayed = new Map(replay.days.map(x => [x.localDate, x]));
     const generation = (this.deps.db.prepare('SELECT generation FROM activity_state WHERE account_id=?').get(accountId) as { generation: number } | undefined)?.generation ?? 0;
     const dayOrdinal = Math.floor(Date.parse(`${today}T00:00:00Z`) / 86400000);
     const projectionRevision = generation + (legacy ?? []).reduce((sum, item) => sum + item.sessionRevision, 0) + dayOrdinal;
@@ -496,9 +510,9 @@ export class ActivityService {
       legacy: (legacy ?? []).map(x => ({ sessionId: x.sessionId, revision: x.sessionRevision })) };
     return { calendar, replay, sourceGeneration, legacyDates, byDate,
       days: dateRange(from, to).map(date => ({ localDate: date,
-        snapshot: dayMap.get(date) ?? this.derivedDay(accountId, date, schedules),
-        boundaries: dayBoundaries(date, calendar.timeZone),
-        adherence: replay.days.find(x => x.localDate === date) ?? null,
+        snapshot: dayMap.get(date) ?? this.derivedDay(accountId, date, schedules, calendar),
+        boundaries: boundariesOf(date, calendar.timeZone),
+        adherence: replayed.get(date) ?? null,
         entries: byDate.get(date) ?? [], legacyRecorded: legacyDates.has(date), legacyEvidence: (legacy ?? []).filter(x => x.localDate === date && x.hasConfirmedPerformance), legacyAvailable: legacy !== undefined })) };
   }
   rangeSummary(context: AccountContext, input: unknown) {

@@ -1,6 +1,7 @@
 // Today, workout-start, stats (Progress tab root), history and read-only session detail
 // (settings-training v2 DESIGN #training, flow.md, contracts.md#mode-matrix). Server data only; no sample numbers.
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, History, Plan, Preferences, Stats, WorkoutSession } from '../../api/domain';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
 import { FormCheckEntry } from '../movement/FormCheckEntry';
@@ -8,6 +9,7 @@ import { MovementCapabilitiesSection } from '../movement/MovementCapabilitiesSec
 import { mapExerciseKind } from '../movement/exerciseMapping';
 import type { MovementPorts } from '../movement/ports';
 import { useSessionAssessments } from '../movement/useSessionAssessments';
+import { useAnnounce } from '../shared/announce';
 import { L, t } from '../shared/tokens';
 import {
   AccountRow, Art, ChoiceRow, Choices, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Spinner, StatusLine,
@@ -197,7 +199,7 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
     <Screen testID="screen-stats" nav={nav}>
       <Gutter><Title text="Look what adds up." testID="a-progress-heading" /></Gutter>
       {stats.refreshError ? (
-        <Section tight><Notice kind="info" text={TC.statsStale} action={{ label: 'Retry', onPress: onRefresh }} /></Section>
+        <Section tight><Notice kind="info" announce text={TC.statsStale} action={{ label: 'Retry', onPress: onRefresh }} /></Section>
       ) : null}
       {empty ? (
         <Section>
@@ -237,7 +239,7 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
       <Section>
         <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>
         <ErrorNotice remote={history} onRetry={onRefresh} />
-        {history.status === 'loading' ? <Spinner /> : null}
+        {history.status === 'loading' ? <Spinner label="Loading recent workouts" /> : null}
         {history.status === 'ready' ? history.value.items.slice(0, 3).map((x, i, list) => (
           <SessionRow key={x.id} session={x} meta={historyMeta(x, appMode, loadUnit)} onPress={() => onOpenSession(x.id)} last={i === list.length - 1} />
         )) : null}
@@ -262,11 +264,24 @@ export function historyMeta(x: WorkoutSession, appMode: AppMode, unit: LoadUnit)
 
 /* ---------------- History ---------------- */
 
+/** "Show more" adds rows above itself in silence, so say how many arrived. */
+function useAnnounceMore(count: number, loading: boolean) {
+  const before = useRef<number | null>(null);
+  useEffect(() => {
+    if (loading) { before.current ??= count; return; }
+    const added = before.current === null ? 0 : count - before.current;
+    before.current = null;
+    if (added > 0) AccessibilityInfo.announceForAccessibility(`${plural(added, 'more workout', 'more workouts')} loaded`);
+  }, [count, loading]);
+}
+
 export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, onLoadMore, onRefresh, onStartWorkout }: {
   appMode: AppMode; pages: Remote<History>; more: { state: 'idle' | 'loading'; error: ServerError | null };
   loadUnit: LoadUnit; onBack: () => void; onOpen: (id: string) => void; onLoadMore: () => void; onRefresh: () => void; onStartWorkout: () => void;
 }) {
   const nav = <Nav back="Progress" onBack={onBack} />;
+  useAnnounce(more.error ? TC.getUnavailable : null);
+  useAnnounceMore(pages.status === 'ready' ? pages.value.items.length : 0, more.state === 'loading');
   return (
     <Screen testID="screen-history" nav={nav}>
       <Gutter><Title text="History" testID="a-history-title" /></Gutter>
@@ -281,7 +296,7 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, 
         )) : null}
         {pages.status === 'ready' && pages.value.items.length ? (
           pages.value.nextBefore === null ? <Txt role="meta" tone="secondary" testID="a-history-end">{TC.historyEnd}</Txt>
-            : more.state === 'loading' ? <Spinner />
+            : more.state === 'loading' ? <Spinner label="Loading more workouts" />
               : more.error ? <Notice kind="error" text={TC.getUnavailable} action={{ label: TC.tryAgain, onPress: onLoadMore }} />
                 : <PlainAction label="Show more" captureId="a-history-more" chevron="chevron-down" onPress={onLoadMore} />
         ) : null}
