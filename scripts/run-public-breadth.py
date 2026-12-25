@@ -37,6 +37,7 @@ API_BREADTH_SHARDS = 3
 API_BREADTH_DEFAULT_WEIGHT = 1
 API_BREADTH_WEIGHTS = {
     "services/api/tests/credentials/credentials.test.ts": 131,
+    "services/api/tests/kill-and-restart.test.ts": 130,
     "services/api/tests/integration/commerce-host.test.ts": 83,
     "services/api/tests/integration/commerce-admission.test.ts": 64,
     "services/api/tests/integration/training-feedback/account-modules.test.ts": 62,
