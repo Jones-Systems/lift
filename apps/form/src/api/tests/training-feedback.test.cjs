@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 function load(name, imports = {}) {
   const module = { exports: {} };
   const filename = path.join(__dirname, '../' + name + '.ts');
@@ -14,7 +15,7 @@ function load(name, imports = {}) {
   return module.exports;
 }
 const transport = load('transport'), { ApiError, FormTransport } = transport;
-const { createTrainingFeedbackCaller } = load('training-feedback', { './transport': transport });
+const { createTrainingFeedbackCaller } = load('training-feedback', { './transport': transport, './replyFields': load('replyFields') });
 const clone = value => JSON.parse(JSON.stringify(value));
 const scope = { kind: 'session', contextId: 'context', sessionId: 'session', planId: 'plan' };
 const selection = { sessionId: 'session', occurrenceId: 'occurrence' };
@@ -121,14 +122,23 @@ test('comparison unavailable, unknown, incomparable, null-load and missing ident
   }
 });
 
-test('strict response codecs reject unknown or missing fields throughout lineage and foreign account sources', async () => {
+test('a newer server’s extra fields are ignored, never kept and never sent back', async () => {
+  const f = fixture(); f.responses.push({ body: newerReply(envelope(view())) }); assert.deepEqual(await f.caller.read(), envelope(view()));
+  f.responses.push({ body: newerReply(envelope(witness())) }); const fresh = await f.caller.witness({ scope, selection });
+  assert.deepEqual(fresh, envelope(witness()));
+  f.responses.push({ body: newerReply(envelope(mutation())) });
+  assert.deepEqual(await f.caller.prepareEvent({ ...command(), expectedWitness: fresh.result }, 'key').run(), envelope(mutation()));
+  assert.deepEqual(JSON.parse(f.calls.at(-1).body), command());
+});
+
+test('response codecs reject missing or wrong fields throughout lineage and foreign account sources', async () => {
   const changes = [
-    v => { v.extra = 1; }, v => { v.analysis.basis = 'clinical'; }, v => { v.analysis.profileRevision = -1; },
-    v => { delete v.result.projectionRevision; }, v => { v.result.records[0].extra = true; },
+    v => { delete v.analysis; }, v => { v.analysis.basis = 'clinical'; }, v => { v.analysis.profileRevision = -1; },
+    v => { delete v.result.projectionRevision; }, v => { delete v.result.records[0].confirmed; },
     v => { v.result.sources[0].binding.witness.sessionSource.source.accountId = 'replacement'; },
-    v => { v.result.derivations[0].lineage[0].sourceRefs[0].sourceReference = 'alias'; },
+    v => { delete v.result.derivations[0].lineage[0].sourceRefs[0].locator; },
     v => { delete v.result.derivations[0].comparisonDependencies; },
-    v => { v.result.derivations[0].comparisonLineage[0].opaque = {}; },
+    v => { delete v.result.derivations[0].comparisonLineage[0].association; },
     v => { v.result.derivations[0].comparisonLineage[0].producer.witness.witnessVersion = 'v1'; },
     v => { v.result.derivations[0].comparisonLineage[0].producer.witness.accountId = 'replacement'; },
     v => { v.result.derivations[0].comparisonLineage[0].producer.witness.inputs.current.scope.session = {}; },
@@ -137,6 +147,12 @@ test('strict response codecs reject unknown or missing fields throughout lineage
     v => { v.result.derivations[0].comparisonLineage[0].producer.witness.result = { policy: 'confirmed-work-comparison-v1', evidenceToken: 't', status: 'unknown', reasons: ['identity_provenance_mismatch'] }; },
     v => { v.result.derivations[0].comparisonLineage[0].association.status = 'assumed'; },
     v => { v.result.derivations[0].comparisonDependencies[0].kind = 'unknown'; },
+    // A name this app knows from another variant, or that names someone or something else.
+    v => { v.accountId = 'replacement'; }, v => { v.result.records[0].accountId = 'replacement'; },
+    v => { v.result.derivations[0].comparisonLineage[0].producer.reason = 'source_missing'; },
+    v => { v.result.derivations[0].comparisonLineage[0].producer.witness.result.reasons = ['identity_unknown']; },
+    v => { v.result.derivations[0].comparisonLineage[0].association.reason = 'association_unproved'; },
+    v => { v.result.derivations[0].scope = { kind: 'context', contextId: 'context', planId: 'plan' }; },
   ];
   for (const change of changes) { const f = fixture(), value = envelope(view()); change(value); f.responses.push({ body: value }); await assert.rejects(f.caller.read(), invalid); }
 });
@@ -171,6 +187,8 @@ test('request bounds mirror HTTP schema including payload depth nodes arrays key
     c => { c.event.content.payload.signals[0].value = { ['x'.repeat(129)]: 0 }; },
     c => { c.event.content.qualifications = Array(32).fill('界'.repeat(4096)); },
     c => { c.event.content.payload.signals[0].value = null; },
+    c => { c.extra = 1; }, c => { c.selection.extra = 1; }, c => { c.expectedWitness.extra = 1; }, c => { c.expectedWitness.sessionSource.sets[0].extra = 1; },
+    c => { c.event.extra = 1; }, c => { c.event.content.scope.extra = 1; }, c => { c.event.content.payload.extra = 1; }, c => { c.event.content.payload.signals[0].extra = 1; },
   ];
   const f = fixture();
   for (const change of changes) { const c = command(); change(c); assert.throws(() => f.caller.prepareEvent(c, 'key'), /Check the training feedback fields/); }
@@ -228,7 +246,7 @@ test('first definite domain rejection differs from a lost effect, and conflicts 
 
 test('malformed or mismatched success and server failure remain unknown until matching receipt', async () => {
   for (const change of [r => { r.receipt.eventId = 'different'; }, r => { r.receipt.recordId = 'different'; }, r => { r.receipt.cause = 'undo'; },
-    r => { r.receipt.extra = true; }, r => { delete r.current.derivations[0].lineage; }]) {
+    r => { delete r.receipt.reason; }, r => { delete r.current.derivations[0].lineage; }]) {
     const f = fixture(), attempt = f.caller.prepareEvent(command(), 'key'), result = mutation(); change(result);
     f.responses.push({ body: envelope(result) }); await assert.rejects(attempt.run(), unknown);
     f.responses.push({ status: 503, body: { error: { code: 'unavailable' } } }); await assert.rejects(attempt.run(), unknown);
