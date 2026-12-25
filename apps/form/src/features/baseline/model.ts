@@ -4,7 +4,7 @@ import type { Profile } from '../../api/domain';
 import { isWarning, localStop, type Warning } from '../adaptive/safety';
 import { symptoms } from '../adaptive/updates';
 import { AREAS, areasPhrase, hasInjuryDetail, type InjuryAnswer, type InjuryArea } from '../onboarding/model';
-import { STARTING_CHECK, type Protocol, type Step, type StepId, type Way } from './protocol';
+import { EFFORT_PLACES, STARTING_CHECK, placesFor, type EffortPlace, type Protocol, type Step, type StepId, type Way } from './protocol';
 
 export const SENSATIONS = [
   { key: 'muscles', label: 'Muscles working' }, { key: 'stretch', label: 'A stretch' }, { key: 'shaky', label: 'Shaky' },
@@ -24,6 +24,14 @@ export type Sensation = (typeof SENSATIONS)[number]['key'];
 export type EffortAnswer = (typeof EFFORTS)[number]['key'];
 export type PainAnswer = (typeof PAINS)[number]['key'];
 export type StopReason = (typeof STOPS)[number]['key'];
+/** "Not much" and "Not sure" stand alone, so one answer never contradicts itself. */
+const alone = (key: string) => key === 'nothing' || key === 'unsure';
+export function pick<T extends string>(list: readonly T[] | null, item: T): T[] | null {
+  const next = list?.includes(item) ? list.filter((other) => other !== item) : alone(item) ? [item] : [...(list ?? []).filter((other) => !alone(other)), item];
+  return next.length ? next : null;
+}
+/** The rule the plan service uses: a stated age from 18 to 120. A younger age, or none, is not a yes. */
+export const isAdult = (age: number | null | undefined): boolean => typeof age === 'number' && Number.isInteger(age) && age >= 18 && age <= 120;
 /** Where a number came from. `camera` is a count the person checked; the app never saves one they have not seen. */
 export type AmountSource = 'timer' | 'counted' | 'camera' | 'typed';
 
@@ -35,6 +43,8 @@ export type StepResult = {
   /** The app left the screen while the timer ran, so the time may be short. */
   interrupted: boolean;
   sensation: Sensation[] | null;
+  /** Where they felt the effort. Separate from pain, and never read as which muscles worked. */
+  effortAt: EffortPlace[] | null;
   effort: EffortAnswer | null;
   pain: PainAnswer | null;
   painAreas: InjuryArea[];
@@ -61,7 +71,7 @@ export const isPainful = (step: StepResult): boolean => (step.pain !== null && s
 export const emptyBaseline = (protocol: Protocol = STARTING_CHECK, now = new Date()): Baseline =>
   ({ version: 1, protocol: protocol.version, updatedAt: now.toISOString(), steps: {}, warnings: [], easier: false, easierFrom: null, injuryAsked: false });
 export const emptyResult = (way: Way): StepResult =>
-  ({ way, amount: null, source: null, interrupted: false, sensation: null, effort: null, pain: null, painAreas: [], stop: null });
+  ({ way, amount: null, source: null, interrupted: false, sensation: null, effortAt: null, effort: null, pain: null, painAreas: [], stop: null });
 
 const touch = (baseline: Baseline, change: Partial<Baseline>, now: Date): Baseline => ({ ...baseline, ...change, updatedAt: now.toISOString() });
 const painKey = (step: StepResult | 'skipped' | undefined) => (step && step !== 'skipped' && isPainful(step) ? `${step.pain}:${step.painAreas.join()}` : '');
@@ -127,6 +137,7 @@ export function answerLine(step: Step, saved: StepResult): string {
   const way = step.ways.find((option) => option.way === saved.way)?.title;
   const pain = saved.pain && (saved.pain === 'none' ? 'none' : `${labelOf(PAINS, saved.pain)}${saved.painAreas.length ? ` (${areasPhrase(saved.painAreas)})` : ''}`);
   return [way, saved.sensation?.length && `Felt: ${saved.sensation.map((key) => labelOf(SENSATIONS, key).toLowerCase()).join(', ')}`,
+    saved.effortAt?.length && `Effort felt: ${saved.effortAt.map((key) => labelOf(EFFORT_PLACES, key).toLowerCase()).join(', ')}`,
     saved.effort && `Effort: ${labelOf(EFFORTS, saved.effort).toLowerCase()}`, pain && `Pain: ${pain.toLowerCase()}`,
     saved.stop && `Stopped: ${labelOf(STOPS, saved.stop).toLowerCase()}`].filter(Boolean).join('\n');
 }
@@ -150,7 +161,8 @@ export type PlanInput = {
 
 /**
  * What the check may change in the first plan. It can only make the start easier, and only from what the person said about
- * effort, stopping and pain. Times, counts, the way they did it and what they felt never change anything.
+ * effort, stopping and pain. Times, counts, the way they did it, what they felt and where are notes only: nothing reads them to
+ * choose a plan, and no amount of exercise is worked out from them.
  */
 export function planInput(baseline: Baseline, background: Profile['trainingBackground'] | undefined, injury: InjuryAnswer): PlanInput {
   const results = doneSteps(baseline);
@@ -184,6 +196,8 @@ const oneOf = <T extends string>(options: readonly { readonly key: T }[], value:
   options.find((option) => option.key === value)?.key ?? null;
 const manyOf = <T extends string>(options: readonly { readonly key: T }[], value: unknown): T[] =>
   Array.isArray(value) ? options.filter((option) => value.includes(option.key)).map((option) => option.key) : [];
+/** An answer that contradicts itself is not kept, because the app can't tell which half was meant. */
+const settled = <T extends string>(keys: T[]): T[] | null => (!keys.length || (keys.length > 1 && keys.some(alone)) ? null : keys);
 const SOURCES: readonly AmountSource[] = ['timer', 'counted', 'camera', 'typed'];
 
 function readResult(step: Step, value: unknown): StepResult | 'skipped' | null {
@@ -193,10 +207,9 @@ function readResult(step: Step, value: unknown): StepResult | 'skipped' | null {
   if (!way) return null;
   const amount = Number.isSafeInteger(value.amount) && (value.amount as number) > 0 && (value.amount as number) <= step.most
     ? value.amount as number : null;
-  const sensation = manyOf(SENSATIONS, value.sensation);
   return {
     way, amount, source: amount === null ? null : SOURCES.find((source) => source === value.source) ?? 'typed', interrupted: value.interrupted === true,
-    sensation: sensation.length ? sensation : null, effort: oneOf(EFFORTS, value.effort), pain: oneOf(PAINS, value.pain),
+    sensation: settled(manyOf(SENSATIONS, value.sensation)), effortAt: settled(manyOf(placesFor(step), value.effortAt)), effort: oneOf(EFFORTS, value.effort), pain: oneOf(PAINS, value.pain),
     painAreas: manyOf(AREAS, value.painAreas), stop: oneOf(STOPS, value.stop),
   };
 }

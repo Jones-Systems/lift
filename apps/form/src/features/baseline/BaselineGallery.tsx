@@ -1,4 +1,4 @@
-// Gallery page for the starting check on made-up answers: `&state=start|notes|pain|warning&place=settings`.
+// Gallery page for the starting check on made-up answers: `&state=start|notes|pain|warning&place=settings&age=none`.
 import { useMemo } from 'react';
 import { EMPTY_INJURY } from '../onboarding/model';
 import { BaselineFlow } from './BaselineFlow';
@@ -26,6 +26,6 @@ export function BaselineGallery() {
     let saved = STATES[state] ?? null;
     return { load: async () => saved, save: async (_, next) => { saved = next; }, clear: async () => { saved = null; } };
   }, [state]);
-  return <BaselineFlow key={state} accountId="sample" isCurrent={() => true} injury={EMPTY_INJURY} background="regular" store={store}
+  return <BaselineFlow key={state} accountId="sample" isCurrent={() => true} age={query?.get('age') === 'none' ? null : 30} injury={EMPTY_INJURY} background="regular" store={store}
     place={query?.get('place') === 'settings' ? 'settings' : 'setup'} backLabel="Back" camera={null} onBack={nothing} onDone={nothing} />;
 }

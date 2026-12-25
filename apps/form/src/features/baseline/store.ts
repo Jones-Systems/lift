@@ -4,6 +4,7 @@ import * as Crypto from 'expo-crypto';
 import { deviceSecureItems, type SecureItemPort } from '../onboarding/draft';
 import { SENSATIONS, readBaseline, type Baseline, type StepResult } from './model';
 import { AREAS } from '../onboarding/model';
+import { EFFORT_PLACES } from './protocol';
 
 export type BaselineStore = {
   /** null: nothing saved, or nothing readable. Rejects when the device's storage cannot be read. */
@@ -24,14 +25,15 @@ export async function baselineKey(accountId: string): Promise<string> {
 // Choices are written as positions, so a full check always fits. New choices may only be added at the end of these lists.
 const positions = (options: readonly { readonly key: string }[], keys: readonly string[] | null) =>
   (keys ?? []).map((key) => options.findIndex((option) => option.key === key));
-const pack = ({ sensation, painAreas, ...rest }: StepResult) => ({ ...rest, sensation: positions(SENSATIONS, sensation), painAreas: positions(AREAS, painAreas) });
+const pack = ({ sensation, effortAt, painAreas, ...rest }: StepResult) =>
+  ({ ...rest, sensation: positions(SENSATIONS, sensation), effortAt: positions(EFFORT_PLACES, effortAt), painAreas: positions(AREAS, painAreas) });
 const named = (options: readonly { readonly key: string }[], value: unknown) =>
   (Array.isArray(value) ? value.map((at) => (typeof at === 'number' ? options[at]?.key : undefined)) : value);
 function unpack(value: unknown): unknown {
-  const saved = value as { steps?: Record<string, { sensation?: unknown; painAreas?: unknown } | string | null> } | null;
+  const saved = value as { steps?: Record<string, { sensation?: unknown; effortAt?: unknown; painAreas?: unknown } | string | null> } | null;
   if (!saved || typeof saved !== 'object' || !saved.steps || typeof saved.steps !== 'object') return value;
   return { ...saved, steps: Object.fromEntries(Object.entries(saved.steps).map(([id, step]) => [id, step && typeof step === 'object'
-    ? { ...step, sensation: named(SENSATIONS, step.sensation), painAreas: named(AREAS, step.painAreas) } : step])) };
+    ? { ...step, sensation: named(SENSATIONS, step.sensation), effortAt: named(EFFORT_PLACES, step.effortAt), painAreas: named(AREAS, step.painAreas) } : step])) };
 }
 export const writeText = (baseline: Baseline): string => JSON.stringify({ ...baseline,
   steps: Object.fromEntries(Object.entries(baseline.steps).map(([id, step]) => [id, typeof step === 'object' ? pack(step) : step])) });

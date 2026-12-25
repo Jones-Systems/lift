@@ -1,8 +1,8 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, Platform } from 'react-native';
-import { emptyBaseline, emptyResult, extrasOffered, injuryWithPain, mustStop, nextStep, planInput, readBaseline, trainingAnswer, withEasierStart, withInjuryAsked, withStep,
+import { emptyBaseline, emptyResult, extrasOffered, injuryWithPain, isAdult, mustStop, pick, nextStep, planInput, readBaseline, trainingAnswer, withEasierStart, withInjuryAsked, withStep,
   withWarning, EFFORTS, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, warningMessage, type Baseline, type StepResult } from '../../../src/features/baseline/model';
-import { DRAFT_LIMITS, STARTING_CHECK, firstWay, setupLines, startingCheck, stepOf, type Way } from '../../../src/features/baseline/protocol';
+import { DRAFT_LIMITS, EFFORT_PLACES, STARTING_CHECK, firstWay, setupLines, startingCheck, stepOf, type Way } from '../../../src/features/baseline/protocol';
 import { BASELINE_MAX_BYTES, baselineKey, createBaselineStore, writeText } from '../../../src/features/baseline/store';
 import { GAP_MS, IDLE, interruptTimer, shownSeconds, startTimer, stopTimer, tickTimer, type HoldTimer } from '../../../src/features/baseline/timer';
 import { GuideReader, LINE_LIMIT_MS, browserVoice, deviceVoice, screenReaderVoice, type GuideVoice, type Spoken } from '../../../src/features/baseline/voice';
@@ -93,7 +93,7 @@ describe('what may change the first plan', () => {
   });
 
   test('an unanswered question stays unanswered', () => {
-    expect(did({}).steps['push-up']).toEqual({ way: 'counter', amount: null, source: null, interrupted: false, sensation: null, effort: null, pain: null, painAreas: [], stop: null });
+    expect(did({}).steps['push-up']).toEqual({ way: 'counter', amount: null, source: null, interrupted: false, sensation: null, effortAt: null, effort: null, pain: null, painAreas: [], stop: null });
     expect(planInput(did({}), 'regular', EMPTY_INJURY).askInjury).toBe(false);
   });
 
@@ -261,12 +261,30 @@ describe('notes on this phone', () => {
     expect([...items.keys()].join() + [...items.values()].join()).not.toContain('account-a');
     await store.clear('account-a'); expect(await store.load('account-a')).toBeNull(); expect(items.size).toBe(1);
   });
+  test('where the effort was felt is kept apart from pain, and notes from before the question still open', async () => {
+    const { items, port } = memory(), store = createBaselineStore(port), key = await baselineKey('account-a');
+    await store.save('account-a', did({ effortAt: ['arms', 'chest'], pain: 'familiar', painAreas: ['shoulder'] }));
+    expect((await store.load('account-a'))?.steps['push-up']).toMatchObject({ effortAt: ['chest', 'arms'], pain: 'familiar', painAreas: ['shoulder'] });
+    const older = JSON.parse(items.get(key)!) as { steps: Record<string, Record<string, unknown>> }; delete older.steps['push-up']!.effortAt; items.set(key, JSON.stringify(older));
+    expect((await store.load('account-a'))?.steps['push-up']).toMatchObject({ effortAt: null, pain: 'familiar', painAreas: ['shoulder'] });
+    // A place that is not asked about for this part, and an answer that contradicts itself, are not kept.
+    await store.save('account-a', did({ effortAt: ['calves', 'chest'], sensation: ['muscles', 'nothing'] }));
+    expect((await store.load('account-a'))?.steps['push-up']).toMatchObject({ effortAt: ['chest'], sensation: null });
+    for (const effortAt of [null, ['chest'], ['nothing']] as StepResult['effortAt'][]) expect(planInput(did({ effortAt }), 'regular', EMPTY_INJURY)).toEqual(planInput(did({}), 'regular', EMPTY_INJURY));
+  });
+  test('not much and not sure stand alone', () => {
+    expect(pick(['chest', 'arms'], 'nothing')).toEqual(['nothing']); expect(pick(['nothing'], 'chest')).toEqual(['chest']);
+    expect(pick(['unsure'], 'nothing')).toEqual(['nothing']); expect(pick(['chest'], 'arms')).toEqual(['chest', 'arms']); expect(pick(['chest'], 'chest')).toBeNull();
+  });
+  test('only a stated age from 18 to 120 counts as an adult', () => {
+    expect([18, 45, 120].every(isAdult)).toBe(true); expect([null, undefined, 13, 17, 121, 18.5, Number.NaN].some(isAdult)).toBe(false);
+  });
   test('the fullest possible check fits in one item', () => {
     const longest = (options: readonly { key: string }[]) => [...options].sort((a, b) => b.key.length - a.key.length)[0]!.key as never;
     let full = withEasierStart(emptyBaseline(undefined, DAY), true);
     for (const { key } of WARNING_CHOICES) full = withWarning(full, key, DAY);
     for (const step of STARTING_CHECK.steps) full = withStep(full, step.id, { way: [...step.ways].sort((a, b) => b.way.length - a.way.length)[0]!.way, amount: step.most, source: 'counted', interrupted: true,
-      sensation: SENSATIONS.map((option) => option.key), effort: longest(EFFORTS), pain: longest(PAINS), painAreas: AREAS.map((area) => area.key), stop: longest(STOPS) }, DAY);
+      sensation: SENSATIONS.map((option) => option.key), effortAt: EFFORT_PLACES.map((place) => place.key), effort: longest(EFFORTS), pain: longest(PAINS), painAreas: AREAS.map((area) => area.key), stop: longest(STOPS) }, DAY);
     expect(new TextEncoder().encode(writeText(full)).length).toBeLessThanOrEqual(BASELINE_MAX_BYTES);
   });
   test('damaged notes are dropped piece by piece and never invent an answer', async () => {

@@ -460,7 +460,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   };
   if (screen === 'baseline') {
     return (
-      <BaselineFlow accountId={account.accountId} isCurrent={isCurrent} injury={injury} background={answers.trainingBackground} place="setup"
+      <BaselineFlow accountId={account.accountId} isCurrent={isCurrent} age={answers.age} injury={injury} background={answers.trainingBackground} place="setup"
         backLabel={BACK_LABEL.baseline!} onBack={back} onDone={leaveCheck} notice={notice} busy={busy || waiting} />
     );
   }

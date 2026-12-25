@@ -49,13 +49,15 @@ export function shownSeconds(timer: HoldTimer, now: number, stopsAt: number | nu
 export const monotonicNow = (): number => performance.now();
 const TICK_MS = 200;
 
+const noteOf = (timer: HoldTimer) => (timer.phase === 'idle' ? timer.note : undefined);
+
 export function useHoldTimer(stopsAt: number | null, now: () => number = monotonicNow) {
   const timer = useRef<HoldTimer>(IDLE);
   const [shown, setShown] = useState<{ timer: HoldTimer; seconds: number }>({ timer: IDLE, seconds: 0 });
   const put = useCallback((next: HoldTimer) => {
     timer.current = next;
     const seconds = shownSeconds(next, now(), stopsAt);
-    setShown((old) => (old.seconds === seconds && old.timer.phase === next.phase && next.phase !== 'done' ? old : { timer: next, seconds }));
+    setShown((old) => (old.seconds === seconds && old.timer.phase === next.phase && noteOf(old.timer) === noteOf(next) && next.phase !== 'done' ? old : { timer: next, seconds }));
   }, [now, stopsAt]);
   const running = shown.timer.phase === 'ready' || shown.timer.phase === 'holding';
   useEffect(() => {

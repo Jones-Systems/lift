@@ -43,13 +43,13 @@ function fakeVoice() {
 }
 
 async function mount({ saved = null as Baseline | null, voice = null as GuideVoice | null, camera = null as MovementPorts | null,
-  protocol = STARTING_CHECK, place = 'setup' as 'setup' | 'settings', injury = EMPTY_INJURY, background = 'regular' as const, current = (() => true) as () => boolean, save = async () => undefined as void } = {}) {
+  protocol = STARTING_CHECK, place = 'setup' as 'setup' | 'settings', age = 30 as number | null, store: given = null as BaselineStore | null, injury = EMPTY_INJURY, background = 'regular' as const, current = (() => true) as () => boolean, save = async () => undefined as void } = {}) {
   const writes: Baseline[] = [], onDone = jest.fn(), onBack = jest.fn(), clear = jest.fn(async () => undefined);
-  const store: BaselineStore = { load: async () => saved, save: async (id, next) => { expect(id).toBe('account-a'); await save(); writes.push(next); }, clear };
-  const view = await render(<BaselineFlow accountId="account-a" isCurrent={current} injury={injury} background={background} place={place} backLabel="Coach"
+  const store: BaselineStore = given ?? { load: async () => saved, save: async (id, next) => { expect(id).toBe('account-a'); await save(); writes.push(next); }, clear };
+  const view = await render(<BaselineFlow accountId="account-a" isCurrent={current} age={age} injury={injury} background={background} place={place} backLabel="Coach"
     onBack={onBack} onDone={onDone} store={store} findVoice={async () => voice} camera={camera} protocol={protocol} now={() => clock} />);
   await act(async () => undefined);
-  return { writes, onDone, onBack, clear, view };
+  return { writes, onDone, onBack, clear, view, store };
 }
 /** Skips parts until this one is open. */
 const openPart = async (title: string) => {
@@ -85,7 +85,7 @@ test('repetitions work without a camera or a voice: count, correct, answer, and 
   await fireEvent.press(within(screen.getByTestId('a-amount')).getByRole('button', { name: /Decrease/ }));
   await press('a-felt-shaky'); await press('a-effort-hard'); await press('a-pain-none'); await press('a-stop-tired');
   await press('a-continue');
-  expect(writes.at(-1)!.steps['sit-stand']).toEqual({ way: 'seated', amount: 6, source: 'typed', interrupted: false, sensation: ['shaky'], effort: 'hard', pain: 'none', painAreas: [], stop: 'tired' });
+  expect(writes.at(-1)!.steps['sit-stand']).toEqual({ way: 'seated', amount: 6, source: 'typed', interrupted: false, sensation: ['shaky'], effortAt: null, effort: 'hard', pain: 'none', painAreas: [], stop: 'tired' });
   expect(screen.getByText('Push-ups')).toBeTruthy();
   for (let i = 0; i < 3; i++) await press('a-skip');
   expect(screen.getByText('6 times')).toBeTruthy(); expect(screen.getByText('Staying seated\nFelt: shaky\nEffort: hard\nPain: none\nStopped: got tired')).toBeTruthy();
@@ -163,9 +163,10 @@ test('feeling unwell ends the check with the app’s own safety message, for goo
   const spoken = f.said.length; await pass(30); expect(f.said).toHaveLength(spoken); expect(has('screen-baseline-unwell')).toBe(true);
   await press('a-warning-chest_pain_or_pressure'); await press('a-continue');
   expect(screen.getByText(/Stop exercising\. Call local emergency services now/)).toBeTruthy();
-  expect(writes.at(-1)!.warnings).toEqual(['chest_pain_or_pressure']); expect(writes.at(-1)!.steps['side-hold-left']).toBeUndefined();
+  expect(writes.at(-1)!.warnings).toEqual(['chest_pain_or_pressure']); expect(writes.at(-1)!.steps['side-hold-left']).toMatchObject({ amount: 2, source: 'timer', pain: null, stop: null });
   await press('a-continue'); expect(has('a-stopped')).toBe(true);
-  await press('a-note-side-hold-left'); expect(has('screen-baseline-review')).toBe(true);
+  await press('a-note-side-hold-left'); expect(has('screen-baseline-after')).toBe(true); expect(has('a-again')).toBe(false); await press('a-back');
+  await press('a-note-side-hold-right'); expect(has('screen-baseline-review')).toBe(true);
   await press('a-continue'); expect(onDone).toHaveBeenCalledWith({ injury: { areas: ['other'], worsening: null, note: '', skipped: false }, background: null });
   expect(writes.at(-1)!.injuryAsked).toBe(true);
 });
@@ -281,4 +282,64 @@ test('without a stopping point the person decides, up to the longest time that c
   const { writes } = await mount({ protocol: startingCheck({ ...DRAFT_LIMITS, holdStopsAt: null, mostSeconds: 40 }) }); await openPart('Side plank, left side');
   expect(screen.queryByText(/We’ll stop you/)).toBeNull(); await press('a-begin'); await pass(45); expect(screen.getByText('Hold')).toBeTruthy();
   await pass(10); expect(amount()).toBe('Seconds held, 40'); await press('a-continue'); expect(writes.at(-1)!.steps['side-hold-left']).toMatchObject({ amount: 40, source: 'timer' });
+});
+
+const PARTS = ['sit-stand', 'push-up', 'side-hold-left', 'side-hold-right'] as const;
+/** No part that is not done yet opens from the notes. */
+const nothingOpens = async () => { for (const id of PARTS) { await press(`a-note-${id}`); expect(has('screen-baseline-setup')).toBe(false); if (has('screen-baseline-after')) { expect(has('a-again')).toBe(false); await press('a-back'); } } };
+
+test('a warning sign is saved the moment it is picked, so going back or closing the app can’t lose it', async () => {
+  const { writes, onDone } = await mount(); await press('a-continue'); await press('a-unwell'); await press('a-warning-chest_pain_or_pressure');
+  const closed = writes.at(-1)!; expect(closed.warnings).toEqual(['chest_pain_or_pressure']); expect(has('a-footer-secondary')).toBe(false);
+  await press('a-back'); expect(has('a-stopped')).toBe(true); await nothingOpens();
+  await press('a-continue'); expect(onDone).toHaveBeenCalledWith({ injury: { areas: ['other'], worsening: null, note: '', skipped: false }, background: null });
+  await cleanup();
+  const reopened = await mount({ saved: closed }); expect(has('a-stopped')).toBe(true); await nothingOpens();
+  await press('a-continue'); expect(reopened.onDone).toHaveBeenCalledWith({ injury: { areas: ['other'], worsening: null, note: '', skipped: false }, background: null });
+});
+
+test('new pain is saved the moment it is picked, and so is correcting it', async () => {
+  const { writes } = await mount(); await press('a-continue'); await press('a-begin'); await press('a-add-one'); await press('a-stop'); expect(writes).toEqual([]);
+  await press('a-pain-new'); await press('a-pain-at-knee'); const closed = writes.at(-1)!;
+  expect(closed.steps['sit-stand']).toMatchObject({ amount: 1, pain: 'new', painAreas: ['knee'] });
+  await press('a-pain-none'); expect(writes.at(-1)!.steps['sit-stand']).toMatchObject({ amount: 1, pain: 'none', painAreas: [] });
+  await cleanup(); await mount({ saved: closed }); expect(has('a-pain-stop')).toBe(true); await nothingOpens();
+});
+
+test('feeling unwell keeps what was already done', async () => {
+  const counting = await mount(); await press('a-continue'); await press('a-begin'); await press('a-add-one'); await press('a-add-one'); await press('a-footer-secondary');
+  expect(counting.writes.at(-1)!.steps['sit-stand']).toMatchObject({ amount: 2, source: 'counted', pain: null, stop: null }); await cleanup();
+  const answering = await mount(); await press('a-continue'); await press('a-begin'); await press('a-add-one'); await press('a-stop'); await press('a-effort-hard'); await press('a-unwell');
+  await press('a-warning-worsening'); expect(answering.writes.at(-1)).toMatchObject({ warnings: ['worsening'], steps: { 'sit-stand': { amount: 1, effort: 'hard' } } });
+});
+
+test('deleting the notes and coming back does not open the check again that day, and the pain is still asked about', async () => {
+  let kept: Baseline | null = withStep(notes, 'push-up', { ...emptyResult('wall'), pain: 'new', painAreas: ['shoulder'] }, DAY);
+  const store: BaselineStore = { load: async () => kept, save: async (_, next) => { kept = next; }, clear: async () => { kept = null; } };
+  await mount({ store }); await press('a-delete-notes'); await act(async () => undefined); expect(kept).toBeNull(); await press('a-back'); await cleanup();
+  const back = await mount({ store }); expect(has('a-ended')).toBe(true); expect(screen.queryByText('Start the check')).toBeNull();
+  await press('a-continue'); expect(back.onDone).toHaveBeenCalledWith({ injury: { areas: ['shoulder'], worsening: null, note: '', skipped: false }, background: null }); await cleanup();
+  const later = await mount({ store }); expect(has('a-ended')).toBe(true); await press('a-continue'); expect(later.onDone).toHaveBeenCalledWith({ injury: null, background: null });
+});
+
+test('without a stated age of 18 or over nobody is asked to exercise, in setup or Settings, and notes can still be read and deleted', async () => {
+  for (const age of [null, 17]) for (const place of ['setup', 'settings'] as const) {
+    const first = await mount({ age, place }); expect(has('a-adults-only')).toBe(true); expect(screen.queryByText('Start the check')).toBeNull(); expect(screen.queryByText(/Four short parts/)).toBeNull();
+    await press('a-continue'); expect(first.onDone).toHaveBeenCalledWith({ injury: null, background: null }); await cleanup();
+    const saved = await mount({ age, place, saved: notes }); expect(has('a-adults-only')).toBe(true); expect(has('a-note-squat-side')).toBe(false); await nothingOpens();
+    await press('a-delete-notes'); expect(saved.clear).toHaveBeenCalled(); await cleanup();
+  }
+});
+
+test('where the effort was felt is its own answer, shown in the notes, and never contradicts itself', async () => {
+  const { writes } = await mount(); await press('a-continue'); await press('a-begin'); await press('a-add-one'); await press('a-stop');
+  await press('a-effort-at-front_thighs'); await press('a-effort-at-nothing'); await press('a-effort-at-buttocks'); await press('a-effort-at-elsewhere'); await press('a-felt-muscles'); await press('a-felt-nothing');
+  expect(has('a-effort-at-chest')).toBe(false); expect(has('a-pain-at-knee')).toBe(false); await press('a-continue');
+  expect(writes.at(-1)!.steps['sit-stand']).toMatchObject({ sensation: ['nothing'], effortAt: ['buttocks', 'elsewhere'], pain: null, painAreas: [] });
+  await cleanup(); await mount({ saved: writes.at(-1)! }); expect(screen.getByText('From a chair\nFelt: not much\nEffort felt: buttocks, somewhere else')).toBeTruthy();
+});
+
+test('a countdown note does not follow the person to the next part', async () => {
+  await mount(); await openPart('Side plank, left side'); await press('a-begin'); await pass(2); await leaveApp(); expect(has('a-countdown-stopped')).toBe(true);
+  await press('a-skip'); expect(screen.getByText('Side plank, right side')).toBeTruthy(); expect(has('a-countdown-stopped')).toBe(false);
 });

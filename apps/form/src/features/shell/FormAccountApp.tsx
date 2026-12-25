@@ -988,7 +988,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'baseline':
       screen = (
-        <BaselineFlow accountId={account.accountId} isCurrent={currentView} injury={parseInjury(account.profile.injuryHistory)}
+        <BaselineFlow accountId={account.accountId} isCurrent={currentView} age={account.profile.age} injury={parseInjury(account.profile.injuryHistory)}
           background={account.profile.trainingBackground} place="settings" backLabel="Settings" onBack={pop} onDone={pop} />
       );
       break;

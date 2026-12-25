@@ -16,10 +16,10 @@ import {
 } from '../shared/ui';
 import {
   EFFORTS, NOTES, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, amountFor, amountText, answerLine, emptyBaseline, emptyResult, endsCheck, extrasOffered, hasResults,
-  injuryWithPain, mayRepeat, mustStop, nextStep, planInput, resultLine, resultOf, trainingAnswer, warningMessage, withEasierStart, withInjuryAsked, withStep, withWarning,
+  injuryWithPain, isAdult, mayRepeat, mustStop, nextStep, pick, planInput, resultLine, resultOf, trainingAnswer, warningMessage, withEasierStart, withInjuryAsked, withStep, withWarning,
   type Baseline, type StepResult,
 } from './model';
-import { LINES, STARTING_CHECK, firstWay, setupLines, stepOf, type GuideLine, type Protocol, type StepId, type Way } from './protocol';
+import { LINES, STARTING_CHECK, firstWay, placesFor, setupLines, stepOf, type GuideLine, type Protocol, type StepId, type Way } from './protocol';
 import { createBaselineStore, type BaselineStore } from './store';
 import { monotonicNow, useHoldTimer } from './timer';
 import { GuideReader, deviceVoice, type GuideVoice, type ReaderState } from './voice';
@@ -34,16 +34,23 @@ export type BaselineChoice = { injury: InjuryAnswer | null; background: 'regular
 const GET_CHECKED = 'Pain that is new, worse or hard to place should be checked by a clinician before you train it.';
 const QUIET: ReaderState = { status: 'idle', at: 0, failed: false };
 const deviceStore = createBaselineStore();
+/** What deleting the notes does not undo: a stop, for the rest of that day, and the injury question owed before a plan. In memory only. */
+type AfterDelete = { readonly stopDay: string | null; readonly owed: InjuryAnswer | null };
+const afterDelete = new WeakMap<BaselineStore, Map<string, AfterDelete>>();
+const today = () => new Date().toDateString();
+const ADULTS_ONLY = 'The starting check needs an age of 18 or over, and your answers don’t give one.';
 const flip = <T,>(list: readonly T[] | null, item: T): T[] | null => {
   const next = list?.includes(item) ? list.filter((other) => other !== item) : [...(list ?? []), item];
   return next.length ? next : null;
 };
 
-export function BaselineFlow({ accountId, isCurrent, injury, background, place, backLabel, onBack, onDone, camera: given, notice = null, busy = false,
+export function BaselineFlow({ accountId, isCurrent, age, injury, background, place, backLabel, onBack, onDone, camera: given, notice = null, busy = false,
   store = deviceStore, findVoice = deviceVoice, protocol = STARTING_CHECK, now = monotonicNow }: {
   accountId: string;
   /** False once another account or session owns the app. Nothing is saved after that. */
   isCurrent: () => boolean;
+  /** The person's own answer. Without a stated age of 18 or over, nothing here asks them to exercise. */
+  age: number | null | undefined;
   injury: InjuryAnswer;
   background: Profile['trainingBackground'] | undefined;
   /** Only setup can change the first plan. */
@@ -68,7 +75,6 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
   const [ways, setWays] = useState<Partial<Record<StepId, Way>>>({});
   const [getReady, setGetReady] = useState<number>(protocol.getReady[1] ?? 10);
   const [count, setCount] = useState(0);
-  const [warning, setWarning] = useState<(typeof WARNING_CHOICES)[number]['key'] | null>(null);
   const [asking, setAsking] = useState(false);
   const [filming, setFilming] = useState(false);
   const alive = useRef(true);
@@ -107,17 +113,23 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
     store.save(accountId, next).then(() => { if (current()) setSaveFailed(false); }, () => { if (current()) setSaveFailed(true); });
   };
   /** Deleting the notes does not undo a stop from this visit, or the question that has to come before a plan. */
-  const [ended, setEnded] = useState(false);
-  const owed = useRef<InjuryAnswer | null>(null);
+  const [ended, setEnded] = useState(() => afterDelete.get(store)?.get(accountId)?.stopDay === today());
+  const owed = useRef<InjuryAnswer | null>(afterDelete.get(store)?.get(accountId)?.owed ?? null);
+  const remember = (stop: boolean) => {
+    if (!afterDelete.has(store)) afterDelete.set(store, new Map());
+    afterDelete.get(store)!.set(accountId, { stopDay: stop ? today() : null, owed: owed.current });
+  };
   const erase = () => {
     if (!current()) return;
     store.clear(accountId).then(() => {
       if (!current()) return;
-      if (mustStop(baseline)) setEnded(true);
+      const stop = ended || mustStop(baseline);
+      if (stop) setEnded(true);
       if (input.askInjury) owed.current = injuryWithPain(injury, input);
+      remember(stop);
       // Forgets the answers, but not that the training answer still has to be put back.
       setBaseline({ ...emptyBaseline(protocol), easierFrom: baseline.easierFrom });
-      setSaveFailed(false); setWarning(null); setMessage(null); setPage({ name: 'start' });
+      setSaveFailed(false); setMessage(null); setPage({ name: 'start' });
     }, () => { if (current()) setMessage('These notes could not be deleted. Try again.'); });
   };
 
@@ -126,7 +138,8 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
   /** Ends speech, the timer and the camera together. Nothing starts again until the person asks. */
   const quiet = () => { reader?.stop(); setFilming(false); setAsking(false); };
   const show = (next: Page) => { quiet(); setMessage(null); setPage(next); };
-  const setup = (id: StepId) => { timer.reset(); setCount(0); show({ name: 'setup', step: id }); say(setupLines(stepOf(protocol, id), wayFor(id))); };
+  const home = () => show({ name: hasResults(baseline) ? 'review' : 'start' });
+  const setup = (id: StepId) => { if (barred || ended) { home(); return; } timer.reset(); setCount(0); show({ name: 'setup', step: id }); say(setupLines(stepOf(protocol, id), wayFor(id))); };
   const wayFor = (id: StepId): Way => ways[id] ?? resultOf(baseline, id)?.way ?? firstWay(stepOf(protocol, id), injury.areas);
   const onward = (next: Baseline) => {
     const step = mustStop(next) ? null : nextStep(next, protocol);
@@ -139,7 +152,12 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
     keep(next); onward(next);
   };
   const after = (id: StepId, change: Partial<StepResult>) => show({ name: 'after', step: id, result: { ...emptyResult(wayFor(id)), ...change } });
-  const unwell = () => { timer.reset(); setWarning(null); show({ name: 'unwell' }); };
+  const unwell = () => { timer.reset(); show({ name: 'unwell' }); };
+  /** Feeling unwell halfway keeps what was done so far. Earlier notes for the same part win over half of another go. */
+  const keepSoFar = (id: StepId, value: number, source: 'timer' | 'counted') => {
+    const amount = amountFor(stepOf(protocol, id), value);
+    if (amount !== null && !resultOf(baseline, id)) keep(withStep(baseline, id, { ...emptyResult(wayFor(id)), amount, source }));
+  };
 
   const { phase } = timer.timer;
   const doing = page.name === 'do' ? page.step : null;
@@ -183,12 +201,19 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
   const input = planInput(baseline, background, injury);
   /** The person was told to get an injury checked first, so this never asks them to exercise. */
   const held = needsPause(injury);
+  const adult = isAdult(age);
+  /** Notes can still be read, changed and deleted. */
+  const barred = held || !adult;
+  useEffect(() => { if (barred && (page.name === 'setup' || page.name === 'do')) { timer.reset(); home(); } }, [barred]);
   const leave = () => {
     quiet();
     if (place !== 'setup') { onDone({ injury: null, background: null }); return; }
     if (input.askInjury) keep(withInjuryAsked(baseline));
     const ask = input.askInjury ? injuryWithPain(injury, input) : owed.current;
-    if (ask) { onDone({ injury: ask, background: null }); return; }
+    if (ask) {
+      if (!input.askInjury) { owed.current = null; remember(ended); }
+      onDone({ injury: ask, background: null }); return;
+    }
     onDone({ injury: null, background: trainingAnswer(baseline, background, input) });
   };
 
@@ -235,24 +260,29 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
         <>
           {back(backLabel, onBack, place === 'setup' ? skip('Skip', leave) : undefined)}
           <Gutter>
-            <Title text="Want to do a short starting check?" />
-            <Subtitle text="At home and at your own pace. You don’t need a camera." />
+            <Title text={adult ? 'Want to do a short starting check?' : 'The starting check is for adults'} />
+            {adult ? <Subtitle text="At home and at your own pace. You don’t need a camera." /> : null}
           </Gutter>
           <Section>
             {info}
             {held ? <Notice kind="warning" captureId="a-held" text={pauseText(injury.areas)} />
+              : !adult ? <Notice kind="info" captureId="a-adults-only" text={ADULTS_ONLY} />
               : ended ? <Notice kind="warning" captureId="a-ended" text="You stopped because of how you felt. Leave the check for another day." /> : null}
-            <Txt role="body">Four short parts: sit and stand, push-ups, and a side plank on each side. Each one has easier ways, including sitting down.</Txt>
-            <Txt role="body">Stop early on every part. This isn’t a test of your limit, and you can skip anything.</Txt>
-            <Txt role="body">Leave it for another day if you feel unwell, or if a clinician has asked you not to exercise.</Txt>
-            {voice ? <ToggleRow label="Say the steps out loud" detail="With this device’s own voice" value={aloud} testID="a-voice"
-              onValueChange={(on) => { if (!on) reader?.stop(); setAloud(on); }} />
-              : <Txt role="meta" tone="secondary">Every step is written on screen. There’s no voice for it on this device yet.</Txt>}
-            <Txt role="meta" tone="secondary">Your notes stay on this phone.</Txt>
+            {adult ? (
+              <>
+                <Txt role="body">Four short parts: sit and stand, push-ups, and a side plank on each side. Each one has easier ways, including sitting down.</Txt>
+                <Txt role="body">Stop early on every part. This isn’t a test of your limit, and you can skip anything.</Txt>
+                <Txt role="body">Leave it for another day if you feel unwell, or if a clinician has asked you not to exercise.</Txt>
+                {voice ? <ToggleRow label="Say the steps out loud" detail="With this device’s own voice" value={aloud} testID="a-voice"
+                  onValueChange={(on) => { if (!on) reader?.stop(); setAloud(on); }} />
+                  : <Txt role="meta" tone="secondary">Every step is written on screen. There’s no voice for it on this device yet.</Txt>}
+                <Txt role="meta" tone="secondary">Your notes stay on this phone.</Txt>
+              </>
+            ) : null}
           </Section>
         </>
       );
-      footer = held || ended ? <StepFooter label={place === 'setup' ? 'Continue' : 'Done'} onPress={leave} /> : <StepFooter label="Start the check" onPress={() => onward(baseline)} />;
+      footer = barred || ended ? <StepFooter label={place === 'setup' ? 'Continue' : 'Done'} onPress={leave} /> : <StepFooter label="Start the check" onPress={() => onward(baseline)} />;
       break;
 
     case 'setup': {
@@ -316,7 +346,10 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
             </Section>
           </>
         );
-        footer = <StepFooter label="Stop" testID="a-stop" secondary="I don’t feel well" onSecondary={unwell} onPress={() => {
+        footer = <StepFooter label="Stop" testID="a-stop" secondary="I don’t feel well" onSecondary={() => {
+          const at = timer.stop();
+          keepSoFar(step.id, at.phase === 'done' ? at.seconds : 0, 'timer'); unwell();
+        }} onPress={() => {
           reader?.stop();
           // Stopping before the hold began leaves nothing to write down.
           if (timer.stop().phase === 'idle') show({ name: 'setup', step: step.id });
@@ -335,7 +368,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
             </Section>
           </>
         );
-        footer = <StepFooter label="Stop" testID="a-stop" secondary="I don’t feel well" onSecondary={unwell}
+        footer = <StepFooter label="Stop" testID="a-stop" secondary="I don’t feel well" onSecondary={() => { keepSoFar(step.id, count, 'counted'); unwell(); }}
           onPress={() => after(step.id, { amount: count || null, source: count ? 'counted' : null, stop: full ? 'limit' : null })} />;
       }
       break;
@@ -344,12 +377,17 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
     case 'after': {
       const step = stepOf(protocol, page.step);
       const { result } = page;
-      const put = (change: Partial<StepResult>) => setPage({ ...page, result: { ...result, ...change } });
+      const put = (change: Partial<StepResult>) => {
+        const next = { ...result, ...change };
+        setPage({ ...page, result: next });
+        // Pain or feeling unsteady is saved the moment it is picked, in case the app closes. So is correcting it.
+        if (!mayRepeat(next) || !mayRepeat(result)) keep(withStep(baseline, step.id, next));
+      };
       const hurts = result.pain !== null && result.pain !== 'none';
       // What is on the page counts before it is saved, so pain or feeling unsteady can't be stepped around by going back, skipping or starting again.
       const pending = withStep(baseline, step.id, result);
       const clear = mayRepeat(result);
-      const again = clear && !held && !mustStop(pending) && (!step.extra || extrasOffered(pending, protocol));
+      const again = clear && !barred && !mustStop(pending) && (!step.extra || extrasOffered(pending, protocol));
       const keepStop = () => { if (!clear) keep(pending); };
       body = (
         <>
@@ -369,7 +407,14 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
               <Txt role="bodyStrong">What did you feel?</Txt>
               <ChipSet label="What did you feel?">
                 {SENSATIONS.map((option) => <ChipChoice key={option.key} label={option.label} testID={`a-felt-${option.key}`}
-                  selected={!!result.sensation?.includes(option.key)} onPress={() => put({ sensation: flip(result.sensation, option.key) })} />)}
+                  selected={!!result.sensation?.includes(option.key)} onPress={() => put({ sensation: pick(result.sensation, option.key) })} />)}
+              </ChipSet>
+            </View>
+            <View style={s.group}>
+              <Txt role="bodyStrong">Where did you feel the effort?</Txt>
+              <ChipSet label="Where did you feel the effort?">
+                {placesFor(step).map((place) => <ChipChoice key={place.key} label={place.label} testID={`a-effort-at-${place.key}`}
+                  selected={!!result.effortAt?.includes(place.key)} onPress={() => put({ effortAt: pick(result.effortAt, place.key) })} />)}
               </ChipSet>
             </View>
             <View style={s.group}>
@@ -404,7 +449,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
               </ChipSet>
             </View>
             {page.edit && again ? <PlainAction label="Do this part again" captureId="a-again" onPress={() => setup(step.id)} /> : null}
-            <PlainAction label="I don’t feel well" captureId="a-unwell" onPress={() => { keepStop(); unwell(); }} />
+            <PlainAction label="I don’t feel well" captureId="a-unwell" onPress={() => { keep(pending); unwell(); }} />
           </Section>
         </>
       );
@@ -424,14 +469,15 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
             <Notice kind="warning" captureId="a-unwell-notice" announce
               text="Stop and rest. If you have chest pain, can’t catch your breath or feel faint, call your local emergency number now." />
             <Choices label="What’s going on?">
-              {WARNING_CHOICES.map((option) => <ChoiceRow key={option.key} title={option.label} selected={warning === option.key} testID={`a-warning-${option.key}`}
-                onPress={() => setWarning(option.key)} />)}
+              {WARNING_CHOICES.map((option) => <ChoiceRow key={option.key} title={option.label} selected={baseline.warnings.includes(option.key)} multi
+                testID={`a-warning-${option.key}`} onPress={() => keep(withWarning(baseline, option.key))} />)}
             </Choices>
           </Section>
         </>
       );
-      footer = <StepFooter label="Continue" disabled={!warning} secondary="None of these, just stop" onSecondary={() => show({ name: 'review' })}
-        onPress={() => { if (warning) { keep(withWarning(baseline, warning)); show({ name: 'stopped' }); } }} />;
+      // A sign is saved as soon as it is picked, so going back or closing the app can't lose it.
+      footer = <StepFooter label="Continue" disabled={!baseline.warnings.length} secondary={baseline.warnings.length ? undefined : 'None of these, just stop'}
+        onSecondary={() => show({ name: 'review' })} onPress={() => show({ name: 'stopped' })} />;
       break;
 
     case 'stopped':
@@ -451,7 +497,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
 
     default: {
       const stopText = warningMessage(baseline.warnings);
-      const stopped = held || mustStop(baseline);
+      const stopped = barred || mustStop(baseline);
       const places = areasPhrase(input.painToAdd);
       body = (
         <>
@@ -461,10 +507,11 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
             <Section tight>
               {info}
               {stopText ? <Notice kind="warning" captureId="a-stopped" text={stopText} /> : held ? <Notice kind="warning" captureId="a-held" text={pauseText(injury.areas)} />
-                : stopped ? <Notice kind="warning" captureId="a-pain-stop" text={`The check stops here because of the pain you noted. ${GET_CHECKED}`} /> : null}
+                : mustStop(baseline) ? <Notice kind="warning" captureId="a-pain-stop" text={`The check stops here because of the pain you noted. ${GET_CHECKED}`} />
+                : !adult ? <Notice kind="info" captureId="a-adults-only" text={`${ADULTS_ONLY} You can still change or delete these notes.`} /> : null}
             </Section>
           ) : null}
-          {[core, extras.filter((step) => baseline.steps[step.id] || (!held && extrasOffered(baseline, protocol)))].map((steps, group) => (steps.length ? (
+          {[core, extras.filter((step) => baseline.steps[step.id] || (!barred && extrasOffered(baseline, protocol)))].map((steps, group) => (steps.length ? (
             <RowGroup key={group} heading={group ? 'Extras, only if you feel steady and want more' : undefined}>
               {steps.map((step, i) => {
                 const result = resultOf(baseline, step.id);
@@ -482,7 +529,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
                 {input.askInjury ? <Notice kind="info" captureId="a-pain-next" text={places ? `You had pain in your ${places}. Before your plan, we’ll ask what to work around.`
                   : 'Before your plan, we’ll ask what to work around.'} /> : null}
                 {input.easierStart ? <ToggleRow label="Start with a little less" testID="a-easier" value={baseline.easier}
-                  detail={`${input.because} Your first plan would start as if you train on and off. You can switch this back.`}
+                  detail={`${input.because} This changes your training answer to “on and off”, so your first plan starts easier. Switch it off to put your answer back.`}
                   onValueChange={(on) => keep(withEasierStart(baseline, on))} />
                   : input.askInjury ? null : <Txt role="body">Nothing here changes your first plan.</Txt>}
               </>

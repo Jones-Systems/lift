@@ -7,6 +7,20 @@ export type StepId = 'sit-stand' | 'push-up' | 'side-hold-left' | 'side-hold-rig
 export type Way = 'to-chair' | 'with-hands' | 'counter' | 'seated' | 'wall' | 'bench' | 'floor' | 'feet' | 'knees' | 'free';
 /** `id` never changes, so a recorded voice can be matched to a line later. `text` is what the screen shows and the current voice says. */
 export type GuideLine = { readonly id: string; readonly text: string };
+/**
+ * Where a part can be felt working. This is what the person says, not a measurement, and it is asked apart from pain.
+ * Saved by position, so new places may only be added at the end.
+ */
+export const EFFORT_PLACES = [
+  { key: 'front_thighs', label: 'Front of thighs' }, { key: 'back_thighs', label: 'Back of thighs' }, { key: 'buttocks', label: 'Buttocks' },
+  { key: 'calves', label: 'Calves' }, { key: 'lower_back', label: 'Lower back' }, { key: 'hips', label: 'Hips' }, { key: 'waist', label: 'Side of the waist' },
+  { key: 'stomach', label: 'Stomach' }, { key: 'chest', label: 'Chest' }, { key: 'shoulders', label: 'Shoulders' }, { key: 'arms', label: 'Arms' },
+  { key: 'elsewhere', label: 'Somewhere else' }, { key: 'nothing', label: 'Not much' }, { key: 'unsure', label: 'Not sure' },
+] as const;
+export type EffortPlace = (typeof EFFORT_PLACES)[number]['key'];
+/** The places offered for a part, in the order shown. Every part can be answered with somewhere else, not much or not sure. */
+export const placesFor = (step: Step) => [...step.places, 'elsewhere' as const, 'nothing' as const, 'unsure' as const]
+  .map((key) => EFFORT_PLACES.find((place) => place.key === key)!);
 export type WayOption = { readonly way: Way; readonly title: string; readonly detail: string; readonly setup: string };
 export type Step = {
   readonly id: StepId;
@@ -14,6 +28,8 @@ export type Step = {
   readonly title: string;
   /** Offered from the notes, never part of the check itself. */
   readonly extra: boolean;
+  /** Places this part is usually felt. */
+  readonly places: readonly EffortPlace[];
   /** Said and shown after the setup line. */
   readonly cue: string;
   readonly ways: readonly WayOption[];
@@ -44,6 +60,7 @@ export function startingCheck(limits: CheckLimits = DRAFT_LIMITS): Protocol {
   const reps = { kind: 'reps' as const, cue: REPS_CUE, stopsAt: limits.repsStopAt, most: limits.mostReps };
   const hold = (side: 'left' | 'right'): Step => ({
     id: `side-hold-${side}`, kind: 'hold', title: `Side plank, ${side} side`, extra: false, camera: false,
+    places: ['waist', 'stomach', 'hips', 'shoulders', 'lower_back'],
     cue: 'Breathe normally. Stop while you could still hold a little longer.', stopsAt: limits.holdStopsAt, most: limits.mostSeconds,
     startsWith: { usual: 'knees', sore: 'wall' },
     ways: [
@@ -60,7 +77,7 @@ export function startingCheck(limits: CheckLimits = DRAFT_LIMITS): Protocol {
   const squat = (view: 'front' | 'side'): Step => {
     const face = view === 'front' ? 'Face forward.' : 'Turn a quarter turn, so you are side-on.';
     return {
-      ...reps, id: `squat-${view}`, title: view === 'front' ? 'Squats, facing forward' : 'Squats, side-on', extra: true, camera: view === 'side',
+      ...reps, id: `squat-${view}`, title: view === 'front' ? 'Squats, facing forward' : 'Squats, side-on', extra: true, camera: view === 'side', places: ['front_thighs', 'back_thighs', 'buttocks', 'calves', 'lower_back'],
       startsWith: { usual: 'counter', sore: 'to-chair' },
       ways: [
         { way: 'to-chair', title: 'To a chair', detail: 'Sit down, then stand back up',
@@ -75,7 +92,7 @@ export function startingCheck(limits: CheckLimits = DRAFT_LIMITS): Protocol {
   return {
     version: limits.version, getReady: limits.getReady,
     steps: [
-      { ...reps, id: 'sit-stand', title: 'Sit and stand', extra: false, camera: false, startsWith: { usual: 'to-chair', sore: 'with-hands' },
+      { ...reps, id: 'sit-stand', title: 'Sit and stand', extra: false, camera: false, places: ['front_thighs', 'back_thighs', 'buttocks', 'calves', 'lower_back'], startsWith: { usual: 'to-chair', sore: 'with-hands' },
         ways: [
           { way: 'with-hands', title: 'From a chair, using your hands', detail: 'Push up from the seat or armrests',
             setup: 'Sit in a sturdy chair with your feet flat. Push up with your hands to stand. Sit back down slowly.' },
@@ -86,7 +103,7 @@ export function startingCheck(limits: CheckLimits = DRAFT_LIMITS): Protocol {
           { way: 'seated', title: 'Staying seated', detail: 'Straighten one knee, then the other',
             setup: 'Sit tall in a sturdy chair. Straighten one knee and lower it, then the other. Count both as one.' },
         ] },
-      { ...reps, id: 'push-up', title: 'Push-ups', extra: false, camera: false, startsWith: { usual: 'counter', sore: 'wall' },
+      { ...reps, id: 'push-up', title: 'Push-ups', extra: false, camera: false, places: ['chest', 'shoulders', 'arms', 'stomach', 'lower_back'], startsWith: { usual: 'counter', sore: 'wall' },
         ways: [
           { way: 'wall', title: 'Against a wall', detail: 'The easiest. Higher hands make it lighter',
             setup: 'Stand an arm’s length from a wall with your hands on it at chest height. Bend your elbows to bring your chest closer, then push away.' },

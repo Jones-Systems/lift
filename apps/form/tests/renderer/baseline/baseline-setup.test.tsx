@@ -31,7 +31,7 @@ const shows = async (id: string) => { expect(await screen.findByTestId(id)).toBe
 /** Setup against a server that keeps what it is sent. */
 async function mount(answers: Onboarding['answers'] = {}, step: Onboarding['step'] = 'injuries') {
   let draft: Onboarding = { revision: 1, step, status: 'draft', completedAt: null, preferences: {},
-    answers: { name: 'Sam', goals: ['stronger'], trainingBackground: 'regular', injuryHistory: '', ...answers } };
+    answers: { name: 'Sam', age: 30, goals: ['stronger'], trainingBackground: 'regular', injuryHistory: '', ...answers } };
   const account: Account = { accountId: 'synthetic-check', appAccountToken: 'synthetic-token', onboarding: draft,
     profile: { revision: 1, name: 'Sam', age: null, heightCm: null, weightKg: null, trainingBackground: null, injuryHistory: '', goals: [] },
     preferences: { revision: 1, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'direct', communication: 'concise',
