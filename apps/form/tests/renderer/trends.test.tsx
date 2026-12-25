@@ -369,6 +369,16 @@ test('returning to Trends rereads, so an edited or removed set cannot leave old 
   expect(await screen.findByLabelText('This week: 1 workout finished')).toBeTruthy();
 });
 
+test('going back from a record’s workout keeps the choices made on Trends', async () => {
+  await mount();
+  await open();
+  await fireEvent.press(await screen.findByTestId('a-trends-metric-sets'));
+  await fireEvent.press(screen.getAllByTestId(/^a-record-/)[0]!); await act(async () => {});
+  expect(screen.queryByTestId('screen-trends')).toBeNull();
+  await fireEvent.press(screen.getByTestId('a-back')); await act(async () => {});
+  expect(screen.getByTestId('a-trends-metric-sets')).toBeChecked();
+});
+
 test('Basic leaves out the movement chart and metric choices', async () => {
   await mount({ appMode: 'basic', loadUnit: 'lb' });
   await open();
