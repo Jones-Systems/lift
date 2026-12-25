@@ -10,6 +10,7 @@ import { FormCheckEntry } from '../movement/FormCheckEntry';
 import { mapExerciseKind } from '../movement/exerciseMapping';
 import type { MovementPorts } from '../movement/ports';
 import { useSessionAssessments } from '../movement/useSessionAssessments';
+import { useAnnounce } from '../shared/announce';
 import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
 import {
@@ -22,6 +23,7 @@ import {
 } from './model';
 import { rowStatus, SetLogRow, TargetTable, type TargetRow } from './parts';
 import type { SetCommand, useWorkout } from './useWorkout';
+import { useWorkoutSpeech } from './workoutSpeech';
 
 type Workout = ReturnType<typeof useWorkout>;
 type LoadUnit = Preferences['loadUnit'];
@@ -61,6 +63,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const finishState = complete?.state.status;
   const finishUnresolved = finishState === 'pending' || finishState === 'unknown';
   const writable = active && !finishUnresolved;
+  useWorkoutSpeech(session, exercises, occurrence?.id);
+  useAnnounce(finishState === 'pending' ? TC.finishPending : null);
 
   if (!occurrence) {
     return (
@@ -266,7 +270,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         </Section>
         {workout.refresh.error ? (
           <Section tight>
-            <Notice kind="error" text={trainingErrorCopy(workout.refresh.error, false)} action={{ label: TC.tryAgain, onPress: () => void workout.reconcile() }} />
+            <Notice kind="error" announce text={trainingErrorCopy(workout.refresh.error, false)} action={{ label: TC.tryAgain, onPress: () => void workout.reconcile() }} />
           </Section>
         ) : null}
       </Screen>
@@ -364,6 +368,8 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
 
 /* ---------------- finish sheet ---------------- */
 
+const WAITING = 'Waiting for your sets to save first.';
+
 function FinishSheet({ visible, session, commands, complete, onClose, onFinish }: {
   visible: boolean; session: WorkoutSession; commands: readonly SetCommand[];
   complete: Workout['complete']; onClose: () => void; onFinish: () => void;
@@ -371,6 +377,7 @@ function FinishSheet({ visible, session, commands, complete, onClose, onFinish }
   const done = session.sets.filter((x) => x.status === 'confirmed').length;
   const settling = commands.length > 0;
   const state = complete?.state;
+  useAnnounce(visible && settling ? WAITING : null);
   return (
     <Sheet visible={visible} title={TC.finishTitle} onClose={onClose} testID="a-finish-sheet"
       actions={(
@@ -382,7 +389,7 @@ function FinishSheet({ visible, session, commands, complete, onClose, onFinish }
       )}>
       <Txt role="body">{TC.finishBody(done, plannedSets(session))}</Txt>
       {settling ? (
-        <View style={s.row}><Spinner /><Txt role="meta" tone="secondary" style={s.flex}>Waiting for your sets to save first.</Txt></View>
+        <View style={s.row}><Spinner /><Txt role="meta" tone="secondary" style={s.flex}>{WAITING}</Txt></View>
       ) : null}
       {state?.status === 'unknown' ? <Notice kind="warning" text={TC.writeUnknown} announce /> : null}
       {state?.status === 'failed' || state?.status === 'conflict' ? <Notice kind="error" text={trainingErrorCopy(state.error, true)} announce /> : null}
