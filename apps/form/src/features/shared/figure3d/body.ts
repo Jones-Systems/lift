@@ -22,10 +22,11 @@ export type Body = { names: string[]; parent: number[]; rest: Record<string, Vec
 export const BAR_RADIUS = 0.014;
 /**
  * Flesh on the gripping side of a finger, in metres from the middle of the bone: at one, two and three quarters along each
- * of its three bones, and at the joint where the bone ends. Measured on the skin mesh, less 1.5 mm at the root of the
- * finger, where a bar presses the callus flat. A test compares the closed hand with the mesh.
+ * of its three bones, and at the joint where the bone ends. Measured on the skin mesh, but thinner at two places that a
+ * bar presses flat: the callus at the root of the finger and the crease at its last joint. A test compares the closed
+ * hand with the mesh.
  */
-export const PAD = [[0.0095, 0.0092, 0.0094, 0.0085], [0.0073, 0.0072, 0.0068, 0.0078], [0.0083, 0.0083, 0.006]] as const;
+export const PAD = [[0.0095, 0.0092, 0.0094, 0.0085], [0.0073, 0.0072, 0.0068, 0.0078], [0.006, 0.0083, 0.006]] as const;
 /** The little finger is thinner. */
 export const LITTLE = 0.85;
 /** Flesh on the back of the index and middle fingers, by bone, and on the pad of the last two bones of the thumb. */
