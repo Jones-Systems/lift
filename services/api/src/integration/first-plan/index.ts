@@ -43,6 +43,12 @@ function boundedProvenance(trace: SelectionTrace | SourceSelectionTrace, confirm
     throw new DomainError(503, 'first_plan_provenance_unavailable');
   return parsed.data;
 }
+/** All that a plan is made from. Any other setting can change without the plan coming out differently. */
+const planProfile = (profile: Profile) => ({ goals: [...profile.goals],
+  trainingBackground: profile.trainingBackground, injuryHistory: profile.injuryHistory,
+  ...(profile.trainingContext === undefined ? {} : { trainingContext: profile.trainingContext }) });
+const planPreferences = (preferences: Preferences) => ({ equipment: [...preferences.equipment],
+  sessionMinutes: preferences.sessionMinutes, trainingDaysPerWeek: preferences.trainingDaysPerWeek });
 function gapCodes(codes: string[]): string[] {
   return [...new Set(codes.map(code => /^[A-Za-z0-9_.:-]{1,128}$/.test(code) ? code : 'upstream_gap'))].slice(0, 64);
 }
@@ -64,11 +70,14 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
     const preferences = domain.document<Preferences>(actor.accountId, 'preferences');
     if (profile.revision !== confirmation.profileRevision || preferences.revision !== confirmation.preferencesRevision)
       throw new DomainError(409, 'first_plan_confirmation_stale');
-    return freeze({ accountId: actor.accountId, profile: { revision: profile.revision, goals: [...profile.goals],
-      trainingBackground: profile.trainingBackground, injuryHistory: profile.injuryHistory,
-      ...(profile.trainingContext === undefined ? {} : { trainingContext: profile.trainingContext }) },
-    preferences: { revision: preferences.revision, equipment: [...preferences.equipment],
-      sessionMinutes: preferences.sessionMinutes, trainingDaysPerWeek: preferences.trainingDaysPerWeek } });
+    return freeze({ accountId: actor.accountId, profile: { revision: profile.revision, ...planProfile(profile) },
+      preferences: { revision: preferences.revision, ...planPreferences(preferences) } });
+  };
+  /** The revisions of a document that a plan would be made from in the same way as from the current one. */
+  const sameForPlan = <T extends object>(accountId: string, kind: 'profile' | 'preferences', used: (data: T) => object): number[] => {
+    const now = canonical(used(domain.document<T>(accountId, kind)));
+    return (db.prepare('SELECT revision,data FROM document_revisions WHERE account_id=? AND kind=?').all(accountId, kind) as { revision: number; data: string }[])
+      .filter(({ data }) => canonical(used(JSON.parse(data) as T)) === now).map(({ revision }) => revision);
   };
   /** Said with the reply and never saved: the saved refusal holds codes, not the person's answers. */
   const explained = (actor: AccountContext, confirmation: FirstPlanConfirmation, error: ReturnType<typeof errorBody>['error']): string => {
@@ -159,11 +168,16 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
     /** Setup is finished, but the account has no plan, and no final refusal of one for its details as they are now. */
     pending(accountId: string): boolean {
       if (!prepare || domain.onboarding(accountId).status !== 'completed') return false;
-      const details: FirstPlanConfirmation = { profileRevision: domain.document<Profile>(accountId, 'profile').revision,
-        preferencesRevision: domain.document<Preferences>(accountId, 'preferences').revision };
-      return !db.prepare(`SELECT 1 FROM plans WHERE account_id=? UNION ALL
-        SELECT 1 FROM command_receipts WHERE account_id=? AND operation=? AND intent_hash=? LIMIT 1`)
-        .get(accountId, accountId, firstPlanOperation, hash(canonical(details)));
+      if (db.prepare('SELECT 1 FROM plans WHERE account_id=? LIMIT 1').get(accountId)) return false;
+      // A stale confirmation was refused because of its revisions, so it says nothing about the details.
+      const answered = new Set(db.prepare(`SELECT intent_hash FROM command_receipts WHERE account_id=? AND operation=?
+        AND json_extract(result,'$.error.code') IS NOT 'first_plan_confirmation_stale'`).pluck().all(accountId, firstPlanOperation));
+      if (answered.size === 0) return true;
+      // Without a note is the same as with an empty one.
+      const profiles = sameForPlan<Profile>(accountId, 'profile', profile => ({ trainingContext: '', ...planProfile(profile) }));
+      const preferences = sameForPlan<Preferences>(accountId, 'preferences', planPreferences);
+      return !profiles.some(profileRevision => preferences.some(preferencesRevision =>
+        answered.has(hash(canonical({ profileRevision, preferencesRevision } satisfies FirstPlanConfirmation)))));
     },
   });
 }
