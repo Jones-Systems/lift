@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { serve } from '@hono/node-server';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { request as httpRequest, Server as HttpServer } from 'node:http';
 import Database from 'better-sqlite3';
@@ -485,6 +486,30 @@ test('compound history cursor retains sessions sharing exactly the same timestam
     await f.restart();
     assert.equal((await f.request('/v1/exercises/goblet-squat', token)).body.retired, true, 'restart seed cannot undo retirement');
     assert.equal((await f.request('/v1/history', token)).body.items.length, 3, 'retirement keeps old sessions');
+  }, {}, true);
+});
+
+test('a page of history travels compressed to a client that takes it, and says the same', async () => {
+  await fixture(async f => {
+    const token = f.tokens![0], { id } = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
+    for (let index = 0; index < 20; index++) assert.equal((await f.request('/v1/workout-sessions', token, 'POST', { planId: id, expectedPlanRevision: 1 }, `session-${index}`)).status, 201);
+    const read = (path: string, accepts: Record<string, string>, bearer = token) => new Promise<{ status: number; encoding: string | undefined; caching: string | undefined; bytes: Buffer }>((done, fail) => {
+      httpRequest(`${f.base}${path}`, { agent: false, headers: { authorization: `Bearer ${bearer}`, ...accepts } }, answer => {
+        const parts: Buffer[] = [];
+        answer.on('data', part => parts.push(part)).on('error', fail).on('end', () => done({ status: answer.statusCode!, encoding: answer.headers['content-encoding'],
+          caching: answer.headers['cache-control'], bytes: Buffer.concat(parts) }));
+      }).on('error', fail).end();
+    });
+    const gzip = { 'accept-encoding': 'gzip, deflate, br' };
+    const plain = await read('/v1/history', {}), small = await read('/v1/history', gzip);
+    assert.deepEqual([plain.status, plain.encoding, small.status, small.encoding, small.caching], [200, undefined, 200, 'gzip', 'no-store']);
+    assert.equal(JSON.parse(plain.bytes.toString()).items.length, 20);
+    assert.ok(gunzipSync(small.bytes).equals(plain.bytes));
+    // Every workout repeats its whole plan, so most of the page is the same text again.
+    assert.ok(small.bytes.length * 4 < plain.bytes.length, `${small.bytes.length} of ${plain.bytes.length} bytes`);
+    const refused = await read('/v1/history', gzip, 'invalid');
+    assert.equal(refused.status, 401);
+    assert.equal(JSON.parse((refused.encoding === 'gzip' ? gunzipSync(refused.bytes) : refused.bytes).toString()).error.code, 'unauthenticated');
   }, {}, true);
 });
 
