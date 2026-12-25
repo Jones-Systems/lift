@@ -53,7 +53,7 @@ import { bindUsageLimits, parseUsageLimitsSettings, type UsageLimitsSettings } f
 import { createUsageStatusRoutes } from './usage-limits/status-routes.js';
 import { createNutritionController, createRetainedNutritionController, type NutritionController } from './integration/nutrition-conversation/host.js';
 import { createNutritionConversationRoutes } from './integration/nutrition-conversation/routes.js';
-import { DomainError } from './errors.js';
+import { DomainError, errorBody } from './errors.js';
 import { moduleDeletions } from './lifecycle/coverage.js';
 import { writeLine } from './safe-output.js';
 import { createErrorLog } from './error-log.js';
@@ -355,7 +355,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
             : 64 * 1024,
       onError: context => context.json({ error: { code: 'body_too_large', message: 'The request exceeds its byte limit.' } }, 413) })(c, next));
     app.onError((error, c) => {
-      if (error instanceof DomainError) return c.json({ error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) } }, error.status);
+      if (error instanceof DomainError) return c.json(errorBody(error), error.status);
       if (error instanceof z.ZodError) return c.json({ error: { code: 'invalid_request', message: 'Check the submitted fields.' } }, 422);
       // Never include SQL, profile payloads, session tokens or provider errors in public errors.
       const reference = errorLog.report(c, error);
@@ -541,8 +541,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       writer.assertWithinWrite(actor);
       const result = effect(); invalidateTraining(actor, sources(result)); writer.assertWithinWrite(actor); return result;
     };
-    const receipt = (c: ApiContext, operation: string, intent: unknown, authorize: () => void, effect: () => CommandResult) => {
-      const result = bindings.withActiveWrite(c.get('accountContext'), () => command(db, account(c), operation, c.req.header('idempotency-key'), intent, authorize, effect));
+    const receipt = (c: ApiContext, operation: string, intent: unknown, authorize: () => void, effect: () => CommandResult, refusals?: ReadonlySet<string>) => {
+      const result = bindings.withActiveWrite(c.get('accountContext'), () => command(db, account(c), operation, c.req.header('idempotency-key'), intent, authorize, effect, refusals));
       return c.json(result.body as Record<string, unknown>, result.status);
     };
     app.get('/v1/me', c => c.json({ accountId: account(c), appAccountToken: account(c), profile: domain.document(account(c), 'profile'), preferences: domain.document(account(c), 'preferences'), onboarding: domain.onboarding(account(c)) }));
@@ -612,7 +612,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.post('/v1/me/onboarding/complete', async c => {
       const input = await body(c, s.revisionCommand);
       return receipt(c, 'onboarding.complete', input, () => { domain.onboarding(account(c)); },
-        () => ({ status: 200, body: changed(c, () => domain.completeOnboarding(account(c), input.expectedRevision), () => []) }));
+        () => ({ status: 200, body: changed(c, () => domain.completeOnboarding(account(c), input.expectedRevision), () => []) }),
+        new Set(['stale_revision', 'onboarding_completed', 'onboarding_incomplete']));
     });
     app.get('/v1/exercises', c => c.json({ items: domain.exercises() }));
     app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(id(c, 'exerciseId'))));
