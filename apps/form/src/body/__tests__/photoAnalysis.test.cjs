@@ -7,7 +7,7 @@ const { transpileCached } = require('../../integration/tests/fixtures/transpile-
 
 const modules = new Map();
 function load(name) {
-  if (!/^(\.\/(adapter|analysis|choices|lifecycle|native|types)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error('Unexpected dependency');
+  if (!/^(\.\/(adapter|analysis|choices|estimate|lifecycle|limits|native|observation|types|viewCheck)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error('Unexpected dependency');
   if (modules.has(name)) return modules.get(name);
   const filename = join(__dirname, '../capture', name + '.ts');
   const code = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
@@ -22,7 +22,7 @@ const { createPhotoCaptureLifecycle } = load('./lifecycle');
 
 const scan = require('./scanFixture.cjs');
 const pair = (decision, options) => scan.pair(decision, options);
-const observation = (view, frameId, options) => scan.observation(view, frameId, options);
+const { observation } = scan;
 const fence = { accountId: 'synthetic', generation: 1 };
 const session = { choice: 'session_only', consentVersion: null };
 const source = { ...fence, choices: { photos: session, derived: session } };
@@ -91,20 +91,20 @@ test('the weaker view controls confidence and both views contribute to the torso
 
 test('quality failures withhold all numbers, name the view, give retake guidance and allow a retake', async () => {
   const counts = (poseCount, personCount) => value => {
-    const { view, frameId, capture } = value.side;
-    value.side = { view, frameId, poseCount, personCount, capture };
+    const { stand, capture } = value.side.frames[0];
+    value.side.frames = [{ stand, poseCount, personCount, capture }];
   };
   for (const [view, reason, change] of [
     ['side', 'no_person', counts(0, 0)], ['side', 'multiple_people', counts(1, 2)],
     ['side', 'multiple_people', counts(2, 1)], ['side', 'uncertain_person', counts(1, 0)],
-    ['front', 'uncertain_person', v => { v.front.personAligned = false; }],
-    ['front', 'missing_landmarks', v => { delete v.front.joints.leftElbow; }],
-    ['side', 'low_confidence', v => { v.side.joints.rightAnkle.confidence = 0.79; }],
-    ['front', 'out_of_frame', v => { v.front.joints.leftWrist.x = 0.99; }],
-    ['side', 'not_level', v => { v.side.capture.rollDeg = 4; }],
-    ['side', 'capture_geometry', v => { v.side.capture.zoomFactor = 2; }],
-    ['front', 'arms_position', v => { v.front.joints.leftWrist.y = 0.6; }],
-    ['pair', 'views_disagree', v => { v.side = observation('side', v.side.frameId, { torso: scan.sideTorsoFor(0.64) }); }],
+    ['front', 'uncertain_person', v => { v.front.frames[0].personAligned = false; }],
+    ['front', 'missing_landmarks', v => { delete v.front.frames[0].joints.leftElbow; }],
+    ['side', 'low_confidence', v => { v.side.frames[0].joints.rightAnkle.confidence = 0.79; }],
+    ['front', 'out_of_frame', v => { v.front.frames[0].joints.leftWrist.x = 0.99; }],
+    ['side', 'not_level', v => { v.side.frames[0].capture.rollDeg = 4; }],
+    ['side', 'capture_geometry', v => { v.side.frames[0].capture.zoomFactor = 2; }],
+    ['front', 'arms_position', v => { v.front.frames[0].joints.leftWrist.y = 0.6; }],
+    ['pair', 'views_disagree', v => { v.side.frames[0] = observation('side', { torso: scan.sideTorsoFor(0.64) }); }],
   ]) {
     const { lifecycle, decision } = await fixture({ port: { analyze: async (_, consent) => {
       const value = pair(consent); change(value); return value;
@@ -150,9 +150,9 @@ test('capability, session-only choices, both frames and separate current consent
 test('malformed or cross-operation replies retire the original lease and never expose provider payloads', async () => {
   for (const change of [
     v => { v.leaseId = 'another'; }, v => { v.operationId = 'old'; }, v => { v.front.frameId = v.side.frameId; },
-    v => { v.side.view = 'front'; }, v => { v.front.uri = 'unexpected'; }, v => { v.side.joints.nose.bytes = []; },
-    v => { v.side.aspectRatio = NaN; }, v => { v.front.joints.leftHip.x = Infinity; },
-    v => { v.front.joints.nose.confidence = 1.1; }, v => { v.front.personCount = '1'; },
+    v => { v.side.view = 'front'; }, v => { v.front.uri = 'unexpected'; }, v => { v.side.frames[0].joints.nose.bytes = []; },
+    v => { v.side.frames[0].aspectRatio = NaN; }, v => { v.front.frames[0].joints.leftHip.x = Infinity; },
+    v => { v.front.frames[0].joints.nose.confidence = 1.1; }, v => { v.front.frames[0].personCount = '1'; },
   ]) {
     const f = await fixture({ port: { analyze: async (_, consent) => {
       const value = pair(consent); change(value); return value;

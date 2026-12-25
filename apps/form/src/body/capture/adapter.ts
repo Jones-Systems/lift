@@ -1,10 +1,11 @@
 import { createPhotoCapturePort, UNAVAILABLE_PHOTO_CAPTURE_PORT } from './native';
 import { snapshotCaptureChoice, snapshotCaptureScope } from './choices';
 import { measurePhotoPair } from './analysis';
+import { parseReading } from './observation';
 import { photoCaptureEnabled, type PhotoAnalysisConsent, type PhotoAnalysisResult } from './types';
-import type { CaptureChoice, CaptureCleanup, CaptureContext, CaptureFence, CaptureFrame,
-  CaptureCloseReason, CaptureLease, CaptureReadiness, CaptureState, CaptureView, PhotoCapturePort,
-  CapturePermission, CapturePermissionOperation, CapturePermissionRetirement, CapturePreview, CaptureRetakeResult, CaptureScope, PhotoCaptureGuidancePort } from './types';
+import type { AnalysisOptions, CaptureChoice, CaptureCleanup, CaptureContext, CaptureFence, CaptureFrame,
+  CaptureCloseReason, CaptureLease, CaptureReadiness, CaptureReading, CaptureSignal, CaptureState, CaptureView, PhotoCapturePort,
+  CapturePermission, CapturePermissionOperation, CapturePermissionRetirement, CapturePreview, CaptureRetakeResult, CaptureScope, PhotoCaptureGuidancePort, PhotoCaptureLivePort } from './types';
 
 let sequence = 0;
 export class PhotoCaptureError extends Error {
@@ -21,7 +22,7 @@ export class FormPhotoCaptureAdapter {
   private readonly isCurrentSession: () => boolean;
   private readonly consentCurrent: CaptureContext['isAnalysisConsentCurrent'];
   private readonly createRequestId: (() => string) | undefined;
-  private readonly port: Readonly<PhotoCapturePort & PhotoCaptureGuidancePort>;
+  private readonly port: Readonly<PhotoCapturePort & PhotoCaptureGuidancePort & PhotoCaptureLivePort>;
   private readonly abort = () => { void this.close('cancel'); };
   private invalidated = false;
   private phase: CaptureState['phase'] = 'idle';
@@ -34,6 +35,8 @@ export class FormPhotoCaptureAdapter {
   private permissionRetirement: CapturePermissionRetirement = Object.freeze({ operation: null, status: 'not_requested' });
   private scope: CaptureScope | null = null;
   private previewInvalidation: CaptureState['previewInvalidation'] = 'not_requested';
+  private stopWatching: (() => void) | null = null;
+  private lastReading = -1;
   private pending: Promise<unknown> | null = null;
   private cleanup: Promise<CaptureCleanup> | null = null;
 
@@ -142,6 +145,47 @@ export class FormPhotoCaptureAdapter {
     finally { this.pending = null; }
   }
 
+  /**
+   * Position checks for one view, until the returned function runs or the lease closes. They guide the person and
+   * carry no authority: a reading for another lease, view or shape is dropped, and so is one that arrives late.
+   */
+  watch(view: CaptureView, onReading: (reading: CaptureReading) => void, onError: () => void): () => void {
+    this.assertCurrent();
+    const lease = this.lease, scope = this.scope;
+    if (!lease?.operationId || !scope || !['active', 'capturing', 'retaking'].includes(this.phase) || !['front', 'side'].includes(view)) {
+      throw new PhotoCaptureError('guidance_unavailable');
+    }
+    this.stopWatching?.();
+    let live = true;
+    const current = () => live && !this.invalidated && !this.signal.aborted && this.isCurrentSession();
+    const stopNative = this.port.watch(lease, view, scope, value => {
+      if (!current()) return;
+      const reading = parseReading(value, lease, view);
+      if (!reading || reading.sequence <= this.lastReading) return;
+      this.lastReading = reading.sequence;
+      onReading(reading);
+    }, () => { if (current()) onError(); });
+    const stop = () => {
+      if (!live) return;
+      live = false;
+      if (this.stopWatching === stop) this.stopWatching = null;
+      try { stopNative(); } catch { /* Closing the lease stops the camera, and late readings are already dropped. */ }
+    };
+    this.stopWatching = stop;
+    return stop;
+  }
+
+  /** Spoken guidance and light signals help the person; a failure never affects the photos or the lease. */
+  say(text: string): void {
+    if (text.trim().length === 0 || text.length > 200) throw new PhotoCaptureError('invalid_prompt');
+    this.cue((lease, scope) => this.port.say(lease, text, scope));
+  }
+  signalPerson(kind: CaptureSignal): void { this.cue((lease, scope) => this.port.signal(lease, kind, scope)); }
+  private cue(send: (lease: CaptureLease, scope: CaptureScope) => void): void {
+    if (this.invalidated || this.signal.aborted || !this.isCurrentSession() || !this.lease || !this.scope) return;
+    try { send(this.lease, this.scope); } catch { /* The screen still shows the same instruction. */ }
+  }
+
   private analysisCurrent(consent: PhotoAnalysisConsent): boolean {
     try {
       return !!this.lease && !!this.scope && !this.invalidated && !this.signal.aborted && this.isCurrentSession()
@@ -150,7 +194,7 @@ export class FormPhotoCaptureAdapter {
     } catch { return false; }
   }
 
-  async analyze(decision: PhotoAnalysisConsent): Promise<PhotoAnalysisResult> {
+  async analyze(decision: PhotoAnalysisConsent, options: AnalysisOptions = {}): Promise<PhotoAnalysisResult> {
     this.assertCurrent();
     const lease = this.lease, scope = this.scope, analyze = this.port.analyze;
     if (this.phase !== 'active' || !lease?.operationId || !scope || !analyze || !this.port.isAnalysisCurrent) {
@@ -183,7 +227,7 @@ export class FormPhotoCaptureAdapter {
       this.pending = pending;
       const response = await pending;
       if (!this.analysisCurrent(consent)) throw new PhotoCaptureError('stale_session');
-      const result = measurePhotoPair(response, consent, this.port.synthetic === true);
+      const result = measurePhotoPair(response, consent, this.port.synthetic === true, options);
       if (!result) throw new PhotoCaptureError('invalid_analysis');
       this.analysis = { consent, result };
       this.phase = 'active';
@@ -295,21 +339,45 @@ export class FormPhotoCaptureAdapter {
     try {
       const pending = Promise.resolve().then(() => { this.assertCurrent(); return this.port.retake(lease, frame, scope); });
       this.pending = pending;
-      const value = await pending;
-      this.assertCurrent();
-      if (!value || value.leaseId !== lease.leaseId || value.view !== view || value.replacedFrameId !== frame.frameId
-        || !((value.status === 'captured' && Object.keys(value).sort().join(',') === 'frameId,leaseId,replacedFrameId,status,view'
-          && opaqueToken(value.frameId) && !this.seenFrames.has(value.frameId))
-          || (value.status === 'failed' && Object.keys(value).sort().join(',') === 'leaseId,reason,replacedFrameId,status,view'
-            && value.reason === 'capture_failed'))) throw new PhotoCaptureError('invalid_retake');
-      if (value.status === 'captured') {
-        this.seenFrames.add(value.frameId);
-        this.frames.push(Object.freeze({ leaseId: lease.leaseId, frameId: value.frameId, view }));
-      }
+      const value = this.replacement(await pending, lease, frame);
+      if (value.status === 'captured') this.frames.push(Object.freeze({ leaseId: lease.leaseId, frameId: value.frameId, view }));
       this.phase = 'active';
-      return Object.freeze({ ...value });
+      return value;
     } catch (error) { await this.close('error'); throw error; }
     finally { this.pending = null; }
+  }
+
+  /** Adds another stand to a view. The new handle covers the old frames too, so any earlier decision no longer matches. */
+  async extend(view: CaptureView, replaceLatest: boolean): Promise<CaptureRetakeResult> {
+    this.assertCurrent();
+    const frame = this.frames.find(value => value.view === view), lease = this.lease, scope = this.scope;
+    if (this.phase !== 'active' || !frame || !lease || !scope) throw new PhotoCaptureError('retake_unavailable');
+    this.analysis = null;
+    this.phase = 'capturing';
+    try {
+      const pending = Promise.resolve().then(() => { this.assertCurrent(); return this.port.extend(lease, frame, scope, replaceLatest); });
+      this.pending = pending;
+      const value = this.replacement(await pending, lease, frame);
+      // A failed stand leaves the earlier frames and their handle as they were.
+      if (value.status === 'captured') {
+        this.frames = this.frames.map(held => held === frame ? Object.freeze({ leaseId: lease.leaseId, frameId: value.frameId, view }) : held);
+        this.previews = this.previews.filter(preview => preview.frameId !== frame.frameId);
+      }
+      this.phase = 'active';
+      return value;
+    } catch (error) { await this.close('error'); throw error; }
+    finally { this.pending = null; }
+  }
+
+  private replacement(value: CaptureRetakeResult, lease: CaptureLease, frame: CaptureFrame): CaptureRetakeResult {
+    this.assertCurrent();
+    if (!value || value.leaseId !== lease.leaseId || value.view !== frame.view || value.replacedFrameId !== frame.frameId
+      || !((value.status === 'captured' && Object.keys(value).sort().join(',') === 'frameId,leaseId,replacedFrameId,status,view'
+        && opaqueToken(value.frameId) && !this.seenFrames.has(value.frameId))
+        || (value.status === 'failed' && Object.keys(value).sort().join(',') === 'leaseId,reason,replacedFrameId,status,view'
+          && value.reason === 'capture_failed'))) throw new PhotoCaptureError('invalid_retake');
+    if (value.status === 'captured') this.seenFrames.add(value.frameId);
+    return Object.freeze({ ...value });
   }
 
   private invalidatePreview(frame: CaptureFrame | null): void {
@@ -325,6 +393,7 @@ export class FormPhotoCaptureAdapter {
   // Invalidate before awaiting native work. Complete release also requires original permission retirement, never erasure.
   close(_reason: CaptureCloseReason): Promise<CaptureCleanup> {
     this.invalidated = true;
+    this.stopWatching?.();
     this.analysis = null;
     this.seenFrames.clear();
     this.frames = [];
