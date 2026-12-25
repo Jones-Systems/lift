@@ -95,7 +95,7 @@ Never add a field to a reply that confirms a purchase, an account deletion, a co
 | Routes | Request/response contract |
 | --- | --- |
 | `GET /v1/capabilities` | Public readiness report; source configuration alone never reports a provider as verified |
-| `GET /v1/me` | `{accountId,appAccountToken,profile,preferences,onboarding}` |
+| `GET /v1/me` | `{accountId,appAccountToken,profile,preferences,onboarding}`, plus `firstPlanPending: true` while the starter plan is on, setup is finished, and the account has no plan and no final refusal of one for its current details |
 | `GET /v1/me/settings` | Sanitized own identity/methods and supported Form-session actions; deletion unavailable unless [configured](#account-deletion), reminders preference-only, body privacy awaiting separate contract |
 | `GET/PATCH /v1/me/profile` | `{revision,name,age,heightCm,weightKg,trainingBackground,injuryHistory,goals}`; PATCH sparse fields plus `expectedRevision` |
 | `GET/PATCH /v1/me/preferences` | `{revision,appMode:"basic"|"advanced",loadUnit,heightUnit,coachVoice,communication,trainingDaysPerWeek,sessionMinutes,equipment,remindersEnabled}`; PATCH sparse fields plus `expectedRevision` |

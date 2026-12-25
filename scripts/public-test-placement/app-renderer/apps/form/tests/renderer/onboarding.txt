@@ -1,1 +1,2 @@
 apps/form/tests/renderer/onboarding/double-taps.test.tsx
+apps/form/tests/renderer/onboarding/resume-first-plan.test.tsx
