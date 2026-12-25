@@ -10,6 +10,8 @@ import { readChangeHold, readReceipt, readReply, type ChangeCommand, type Change
 import { localStop, mergeHolds, type SafetyHold, type Warning } from '../../src/features/adaptive/safety';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
+const newer = <T extends object>(reply: T) => ({ ...reply, addedLater: { label: 'new field' } });
+
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
   randomUUID: () => require('node:crypto').randomUUID(),
@@ -339,6 +341,61 @@ test('a hold on recheck replaces the entire proposal', async () => {
   expect(screen.queryByText('Choose recommendation')).toBeNull();
 });
 
+test('fields a newer server adds around a reply stop neither a proposal, a choice nor a decline', async () => {
+  const { props } = fixture((request, call) => newer(call === 1 ? offer(request) : { status: 'selected', applied: false, proposalId,
+    planId: plan.id, expectedRevision: plan.revision, option: offer(request).alternatives[0] }));
+  const view = await render(<AdaptiveCoach {...props} />);
+  await confirm();
+  await press('Choose alternative 1');
+  expect(await screen.findByText('You chose Compact session. Your saved plan is unchanged.')).toBeTruthy();
+  await view.unmount();
+  const declined = fixture((request, call) => newer(call === 1 ? offer(request) : { status: 'declined', applied: false, proposalId }));
+  await render(<AdaptiveCoach {...declined.props} />);
+  await confirm();
+  await press('Decline options');
+  expect(await screen.findByText('You declined these options. Your saved plan is unchanged.')).toBeTruthy();
+});
+
+test('a decline that carries a field of another reply is refused before the screen can show it', async () => {
+  for (const extra of [{ message: { label: 'new field' } }, { message: 'Another reply.' }, { option: null }, { planId: 'another' }]) {
+    const { props } = fixture((request, call) => call === 1 ? offer(request) : { status: 'declined', applied: false, proposalId, ...extra });
+    const view = await render(<AdaptiveCoach {...props} />);
+    await confirm();
+    await press('Decline options');
+    expect(await screen.findByText(/couldn’t confirm your choice/)).toBeTruthy();
+    expect(screen.queryByText(/You declined|Another reply/)).toBeNull();
+    await view.unmount();
+  }
+});
+
+test('every reply is rebuilt from the fields this app knows, and an option stays exact', () => {
+  const request: AdaptiveRequest = { planId: plan.id, expectedRevision: plan.revision, turns: [
+    { id: 'first', at, source: 'user', facts: [{ id: 'safe', kind: 'symptoms', value: 'none' }] },
+  ] };
+  const { account } = fixture().props;
+  const known = offer(request) as Extract<ReturnType<typeof readReply>, { status: 'proposed' }>;
+  const unavailable = { status: 'unavailable', applied: false, codes: ['none'], evidenceIds: [], excluded: [], message: 'No option.' };
+  for (const reply of [known, emergency, pause, unavailable])
+    expect(readReply(newer(reply), plan, request, account)).toEqual(reply);
+  const select = { offer: known, decision: { choice: 'select', proposalId, optionId: 'first' } } as const;
+  const selected = { status: 'selected', applied: false, proposalId, planId: plan.id, expectedRevision: plan.revision, option: known.recommended };
+  expect(readReply(newer(selected), plan, request, account, select)).toEqual(selected);
+  const decline = { offer: known, decision: { choice: 'decline', proposalId } } as const;
+  const declined = { status: 'declined', applied: false, proposalId };
+  expect(readReply({ ...newer(declined), planId: plan.id }, plan, request, account, decline)).toEqual(declined);
+  for (const [reply, choice] of [
+    [{ ...known, recommended: newer(known.recommended) }], [{ ...known, alternatives: known.alternatives.map(newer) }],
+    [{ ...known, recommended: { ...known.recommended, plan: newer(known.recommended.plan) } }],
+    [{ ...known, recommended: { ...known.recommended, comparison: newer(known.recommended.comparison) } }],
+    [{ ...known, excluded: [newer({ optionId: 'other', codes: [] })] }], [{ ...known, message: 'Another reply.' }], [{ ...known, route: 'emergency' }],
+    [{ ...known, accountId: 'another' }], [{ ...emergency, planId: 'another' }], [{ ...emergency, codes: [] }], [{ ...pause, route: 'emergency' }],
+    [{ ...unavailable, question: 'Another reply?' }], [{ ...selected, option: newer(known.recommended) }, select],
+    [{ ...selected, message: 'Another reply.' }, select], [{ ...selected, workoutId: 'another' }, select],
+  ] as [unknown, Parameters<typeof readReply>[4]?][]) {
+    expect(() => readReply(reply, plan, request, account, choice)).toThrow('Invalid coach response');
+  }
+});
+
 test('rejects unsupported proposal metadata in the UI', async () => {
   const { props, calls } = fixture(request => ({ ...offer(request), applied: true }));
   await render(<AdaptiveCoach {...props} />);
@@ -659,14 +716,16 @@ test('lost Apply and malformed Undo retry the exact commands, even after a later
   expect(refresh).not.toHaveBeenCalled();
 });
 
-test('a receipt binds the exact operation, plan, revision pair and Apply identity with no extra fields', () => {
+test('a receipt binds the exact operation, plan, revision pair and Apply identity', () => {
   const id = '11111111-1111-4111-8111-111111111111';
   const key = '22222222-2222-4222-8222-222222222222';
   const command: ChangeCommand = ['/v1/adaptive/undo', 'POST', { changeId: id, planId: plan.id, expectedRevision: 5 }, key];
   const exact = { status: 'undone', changeId: id, planId: plan.id, fromRevision: 5, toRevision: 6 };
   expect(readReceipt(exact, command)).toEqual(exact);
+  expect(readReceipt({ ...newer(exact), key }, command)).toEqual(exact);
   for (const patch of [{ status: 'applied' }, { planId: 'another' }, { changeId: key }, { fromRevision: 4 },
-    { toRevision: 7 }, { toRevision: '6' }, { proof: 'unexpected' }]) {
+    { toRevision: 7 }, { toRevision: '6' }, { planId: undefined }, { applied: false }, { applied: true }, { route: 'emergency' },
+    { message: 'Another reply.' }, { applied: false, route: 'emergency' }, { proposalId }, { key: id }, { accountId: 'another' }]) {
     expect(() => readReceipt({ ...exact, ...patch }, command)).toThrow('Invalid coach response');
   }
 });
@@ -855,7 +914,9 @@ test('a symptoms clarification during Apply pauses changes without retry or conf
 
 test('only a validated symptoms clarification can pause a command and stronger interrupts take precedence in either order', () => {
   expect(readChangeHold({ ...pause, field: 'minutes' })).toBeNull();
-  for (const patch of [{ applied: true }, { message: ' ' }, { question: null }, { evidenceIds: [4] }, { extra: true }]) {
+  expect(readChangeHold(newer(pause))).toEqual(pause);
+  expect(readChangeHold(newer(emergency))).toEqual(emergency);
+  for (const patch of [{ applied: true }, { message: ' ' }, { question: null }, { evidenceIds: [4] }, { changeId: 'another' }, { references: [] }]) {
     expect(() => readChangeHold({ ...pause, ...patch })).toThrow('Invalid coach response');
   }
   expect(() => readChangeHold({ ...emergency, route: 'unknown' })).toThrow('Invalid coach response');

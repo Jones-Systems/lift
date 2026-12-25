@@ -19,6 +19,7 @@ function load(file) {
     './retention': 'retention.ts', './capabilities': 'capabilities.ts',
     './manualRetentionContract': 'manualRetentionContract.ts', '../body/manualRetentionContract': 'manualRetentionContract.ts',
     './manualRetentionConfirmation': 'manualRetentionConfirmation.ts',
+    './manualCommandConfirmation': 'manualCommandConfirmation.ts', '../api/replyFields': '../api/replyFields.ts',
   };
   new Function('require', 'module', 'exports', compiled)(name => {
     assert.ok(permitted[name], `unexpected import ${name}`); return load(permitted[name]);
@@ -348,12 +349,13 @@ test('same-session reopen recovers exact intent but cannot restore old consent; 
   f.replace(); assert.throws(() => next.recoverCommand(first.id)); next.dispose(); foreign.dispose(); replacement.dispose();
 });
 
-test('delete stays independent after future-retention revoke and requires exact trusted response', async () => {
-  for (const response of [{ deleted: true }, { deleted: true, id: producerId }, { items: [] }]) {
+test('delete stays independent after future-retention revoke and requires a trusted response', async () => {
+  for (const response of [{ deleted: true }, { deleted: true, id: producerId }, { deleted: true, addedLater: 1 },
+    { deleted: true, id: 'b16b2c30-4d50-4670-890a-bcdef0123456' }, { items: [] }]) {
     const f = commands({ capabilities: () => caps({ create: false, list: false }), write: async () => response });
     const old = await f.consent(f.c); f.c.revokeDerivedRetention(old); const fence = f.c.captureFence();
     const result = await f.c.delete({ id: producerId, key: 'delete-one', payload: {} }, fence);
-    assert.equal(result.effect, Object.keys(response).join(',') === 'deleted' ? 'confirmed' : 'unknown');
+    assert.equal(result.effect, response.deleted && [undefined, producerId].includes(response.id) ? 'confirmed' : 'unknown');
     assert.equal(f.c.snapshot().retention.deletion.derived.status, result.effect);
     assert.equal(f.calls.filter(call => call.method === 'POST')[0].path, `/v1/body/measurements/${producerId}/delete`);
     assert.equal(f.c.snapshot().retention.choices.derived.choice, 'session_only'); f.c.dispose();

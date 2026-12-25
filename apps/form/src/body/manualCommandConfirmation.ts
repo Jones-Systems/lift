@@ -1,3 +1,4 @@
+import { replyFields } from '../api/replyFields';
 import type { ManualCommandIntent } from '../integration/commandCustody';
 
 // Pure producer-response proof only; original account/key authority belongs to custody and the guarded attempt.
@@ -24,24 +25,34 @@ function civilDate(value: unknown): boolean {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
-export function validateManualCommandConfirmation(intent: ManualCommandIntent, response: unknown): boolean {
+const saved = ['id', 'kind', 'value', 'unit', 'originalUnit', 'measuredOn', 'note', 'provenance'];
+
+/** The server's answer to this very command, with only the fields the app knows, or null when it doesn't confirm it. */
+export function readManualCommandReply(intent: ManualCommandIntent, response: unknown): Record<string, unknown> | null {
   try {
-    const input = data(intent), command = input && data(input.command), payload = command && data(command.payload), row = data(response);
-    if (!input || !exact(input, ['operation', 'command']) || !command || !payload || !row || !validKey(command.key)) return false;
-    if (input.operation === 'delete_assessment') return exact(command, ['id', 'key', 'payload']) && uuid(command.id)
-      && exact(payload, []) && exact(row, ['deleted']) && row.deleted === true;
+    const input = data(intent), command = input && data(input.command), payload = command && data(command.payload);
+    if (!input || !exact(input, ['operation', 'command']) || !command || !payload || !validKey(command.key)) return null;
+    const keys = { key: command.key, idempotencyKey: command.key };
+    if (input.operation === 'delete_assessment') {
+      if (!exact(command, ['id', 'key', 'payload']) || !uuid(command.id) || !exact(payload, [])) return null;
+      return replyFields(response, ['deleted'],
+        { others: saved, asked: { ...keys, id: command.id, measurementId: command.id, deleted: true } });
+    }
     if (input.operation !== 'save_manual_measurement' || !exact(command, ['key', 'payload'])
       || !exact(payload, ['kind', 'value', 'unit', 'measuredOn'], ['note'])
       || typeof payload.kind !== 'string' || !kinds.includes(payload.kind)
       || typeof payload.value !== 'number' || !Number.isFinite(payload.value) || payload.value <= 0 || payload.value > 10000
       || !civilDate(payload.measuredOn)
-      || (payload.note !== undefined && (typeof payload.note !== 'string' || payload.note.trim().length > 200))) return false;
+      || (payload.note !== undefined && (typeof payload.note !== 'string' || payload.note.trim().length > 200))) return null;
     const weight = payload.kind === 'weight';
-    if (!(weight ? payload.unit === 'kg' || payload.unit === 'lb' : payload.unit === 'cm' || payload.unit === 'in')) return false;
-    const canonical = payload.value * (payload.unit === 'in' ? 2.54 : payload.unit === 'lb' ? 0.45359237 : 1);
-    return exact(row, ['id', 'kind', 'value', 'unit', 'originalUnit', 'measuredOn', 'note', 'provenance']) && uuid(row.id)
-      && row.kind === payload.kind && row.value === canonical && row.unit === (weight ? 'kg' : 'cm')
-      && row.originalUnit === payload.unit && row.measuredOn === payload.measuredOn
-      && row.note === (typeof payload.note === 'string' ? payload.note.trim() : null) && row.provenance === 'manual_reported';
-  } catch { return false; }
+    if (!(weight ? payload.unit === 'kg' || payload.unit === 'lb' : payload.unit === 'cm' || payload.unit === 'in')) return null;
+    const row = replyFields(response, saved, { others: ['deleted'], asked: { ...keys, kind: payload.kind,
+      value: payload.value * (payload.unit === 'in' ? 2.54 : payload.unit === 'lb' ? 0.45359237 : 1), unit: weight ? 'kg' : 'cm',
+      originalUnit: payload.unit, measuredOn: payload.measuredOn,
+      note: typeof payload.note === 'string' ? payload.note.trim() : null, provenance: 'manual_reported' } });
+    return row && uuid(row.id) ? row : null;
+  } catch { return null; }
 }
+
+export const validateManualCommandConfirmation = (intent: ManualCommandIntent, response: unknown): boolean =>
+  readManualCommandReply(intent, response) !== null;

@@ -2,6 +2,7 @@ import type {
   AdaptiveDecision, AdaptiveDecisionResult, AdaptiveOption, AdaptiveProposal, AdaptiveRequest,
 } from '../../../../../services/api/src/planning/adaptive/contracts';
 import type { Plan, PlanItem } from '../../api/domain';
+import { replyFields, type ReplyFields } from '../../api/replyFields';
 import { decodePlan } from '../../api/trainingCodec';
 import { isInterruptRoute, safeCheckIn, type SafetyHold } from './safety';
 import { latestFacts, validId } from './updates';
@@ -25,6 +26,18 @@ function row(value: unknown, keys?: string[]): asserts value is Record<string, u
   requireValid(value && typeof value === 'object' && !Array.isArray(value));
   if (keys) requireValid(Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key)));
 }
+// The coach's replies differ by their fields, so one that carries a field of another is refused, not trimmed.
+const hold = ['status', 'applied', 'evidenceIds', 'message'];
+const receipt = ['status', 'planId', 'changeId', 'fromRevision', 'toRevision'];
+const proposal = ['status', 'applied', 'proposalId', 'planId', 'expectedRevision', 'requiresConfirmation',
+  'evidenceIds', 'limitations', 'recommended', 'alternatives', 'excluded'];
+const others = [...hold, 'route', 'references', 'question', 'field', 'codes', ...receipt, ...proposal, 'option'];
+/** The reply without any field this app doesn't know. Options and exclusions inside it stay exact. */
+function reply(value: unknown, needed: string[], asked: ReplyFields = {}, optional: string[] = []): ReplyFields {
+  const fields = replyFields(value, needed, { optional, others, asked });
+  requireValid(fields);
+  return fields;
+}
 const text = (value: unknown): value is string => typeof value === 'string' && !!value.trim();
 const strings = (value: unknown, min = 0): value is string[] =>
   Array.isArray(value) && value.length >= min && value.every(text);
@@ -38,15 +51,14 @@ export function sameMovement(a: PlanItem, b: PlanItem) {
 }
 
 export function readReceipt(value: unknown, command: ChangeCommand): ChangeReceipt {
-  row(value, ['status', 'planId', 'changeId', 'fromRevision', 'toRevision']);
   const [path, , input, key] = command;
   const { planId, expectedRevision } = path === '/v1/adaptive/apply' ? input.request : input;
   const changeId = path === '/v1/adaptive/apply' ? key : input.changeId;
   const status = path === '/v1/adaptive/apply' ? 'applied' : 'undone';
-  requireValid(validChangeId(changeId) && value.status === status && value.planId === planId && value.changeId === changeId &&
-    value.fromRevision === expectedRevision && value.toRevision === expectedRevision + 1 &&
-    Number.isSafeInteger(value.toRevision));
-  return { status, planId, changeId, fromRevision: expectedRevision, toRevision: expectedRevision + 1 };
+  const exact: ChangeReceipt = { status, planId, changeId, fromRevision: expectedRevision, toRevision: expectedRevision + 1 };
+  requireValid(validChangeId(changeId) && Number.isSafeInteger(exact.toRevision));
+  reply(value, receipt, { ...exact, key, idempotencyKey: key });
+  return exact;
 }
 
 function option(value: unknown, plan: Plan, evidence: string[]): asserts value is AdaptiveOption {
@@ -92,67 +104,62 @@ function sameOption(left: unknown, right: unknown): boolean {
     sameOption((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
 }
 
-function validateHold(value: Record<string, unknown>) {
-  const base = ['status', 'applied', 'evidenceIds', 'message'];
-  requireValid(value.applied === false && text(value.message) && strings(value.evidenceIds));
-  if (value.status === 'interrupt') {
-    row(value, [...base, 'route', 'references', ...(value.question === undefined ? [] : ['question'])]);
-    requireValid(isInterruptRoute(value.route) && strings(value.references) &&
-      (value.question === undefined || (value.route === 'clinical_review' && text(value.question))));
-  } else if (value.status === 'clarify') {
-    row(value, [...base, 'question', 'field']);
-    requireValid(text(value.question) && text(value.field) && ['context', 'correction', 'symptoms', 'minutes',
-      'goal', 'equipment', 'avoidExercises', 'effort', 'lastEffort'].includes(value.field));
+function readHold(value: unknown, status: unknown, asked?: ReplyFields): ReplyFields {
+  const held = status === 'interrupt' ? reply(value, [...hold, 'route', 'references'], asked, ['question'])
+    : reply(value, status === 'clarify' ? [...hold, 'question', 'field'] : [...hold, 'codes', 'excluded'], asked);
+  requireValid(held.applied === false && text(held.message) && strings(held.evidenceIds));
+  if (status === 'interrupt') {
+    requireValid(isInterruptRoute(held.route) && strings(held.references) &&
+      (held.question === undefined || (held.route === 'clinical_review' && text(held.question))));
+  } else if (status === 'clarify') {
+    requireValid(text(held.question) && text(held.field) && ['context', 'correction', 'symptoms', 'minutes',
+      'goal', 'equipment', 'avoidExercises', 'effort', 'lastEffort'].includes(held.field));
   } else {
-    row(value, [...base, 'codes', 'excluded']);
-    requireValid(strings(value.codes));
-    excluded(value.excluded);
+    requireValid(strings(held.codes));
+    excluded(held.excluded);
   }
+  return held;
 }
 
 export function readChangeHold(value: unknown): SafetyHold | null {
   row(value);
   if (value.status !== 'interrupt' && !(value.status === 'clarify' && value.field === 'symptoms')) return null;
-  validateHold(value);
-  return value as SafetyHold;
+  return readHold(value, value.status) as SafetyHold;
 }
 
 export function readReply(value: unknown, plan: Plan, request: AdaptiveRequest,
   account: { profile: { revision: number }; preferences: { revision: number } }, choice?: Choice): Reply {
   row(value);
-  requireValid(value.applied === false);
   const status = value.status;
-  if (status === 'interrupt' || status === 'clarify' || status === 'infeasible' || status === 'unavailable') {
-    validateHold(value);
-  } else if (choice) {
+  const asked = { applied: false, planId: plan.id, expectedRevision: plan.revision, ...(choice && { proposalId: choice.offer.proposalId }) };
+  if (status === 'interrupt' || status === 'clarify' || status === 'infeasible' || status === 'unavailable')
+    return readHold(value, status, asked) as Reply;
+  if (choice) {
     const { offer, decision } = choice;
-    requireValid(safeCheckIn(request) && value.proposalId === offer.proposalId && value.proposalId === decision.proposalId);
+    requireValid(safeCheckIn(request) && offer.proposalId === decision.proposalId);
     if (decision.choice === 'decline') {
-      row(value, ['status', 'applied', 'proposalId']);
       requireValid(status === 'declined');
-    } else {
-      row(value, ['status', 'applied', 'proposalId', 'planId', 'expectedRevision', 'option']);
-      const selected = [offer.recommended, ...offer.alternatives].find(item => item.id === decision.optionId);
-      requireValid(status === 'selected' && value.planId === plan.id && value.expectedRevision === plan.revision &&
-        selected && sameOption(selected, value.option));
+      return reply(value, ['status', 'applied', 'proposalId'], asked) as Reply;
     }
-  } else {
-    row(value, ['status', 'applied', 'proposalId', 'planId', 'expectedRevision', 'requiresConfirmation',
-      'evidenceIds', 'limitations', 'recommended', 'alternatives', 'excluded']);
-    requireValid(status === 'proposed' && value.planId === plan.id && value.expectedRevision === plan.revision &&
-      value.requiresConfirmation === true && text(value.proposalId) && value.proposalId.length <= 128 &&
-      strings(value.limitations, 1) && Array.isArray(value.alternatives) && value.alternatives.length <= 2);
-    const evidence = value.evidenceIds;
-    const facts = latestFacts(request);
-    requireValid(strings(evidence) && evidence.includes(`plan:${plan.id}@${plan.revision}`) &&
-      evidence.includes(`profile:${account.profile.revision}`) && evidence.includes(`preferences:${account.preferences.revision}`) &&
-      Array.from(facts.values()).every(fact => evidence.includes(fact.id)) && safeCheckIn(request));
-    const seen = excluded(value.excluded);
-    for (const item of [value.recommended, ...value.alternatives]) {
-      option(item, plan, evidence);
-      requireValid(!seen.has(item.id));
-      seen.add(item.id);
-    }
+    const selection = reply(value, ['status', 'applied', 'proposalId', 'planId', 'expectedRevision', 'option'], asked);
+    const selected = [offer.recommended, ...offer.alternatives].find(item => item.id === decision.optionId);
+    requireValid(status === 'selected' && selected && sameOption(selected, selection.option));
+    return selection as Reply;
   }
-  return value as Reply;
+  const offered = reply(value, proposal, asked);
+  requireValid(status === 'proposed' && offered.requiresConfirmation === true &&
+    text(offered.proposalId) && offered.proposalId.length <= 128 &&
+    strings(offered.limitations, 1) && Array.isArray(offered.alternatives) && offered.alternatives.length <= 2);
+  const evidence = offered.evidenceIds;
+  const facts = latestFacts(request);
+  requireValid(strings(evidence) && evidence.includes(`plan:${plan.id}@${plan.revision}`) &&
+    evidence.includes(`profile:${account.profile.revision}`) && evidence.includes(`preferences:${account.preferences.revision}`) &&
+    Array.from(facts.values()).every(fact => evidence.includes(fact.id)) && safeCheckIn(request));
+  const seen = excluded(offered.excluded);
+  for (const item of [offered.recommended, ...offered.alternatives]) {
+    option(item, plan, evidence);
+    requireValid(!seen.has(item.id));
+    seen.add(item.id);
+  }
+  return offered as Reply;
 }

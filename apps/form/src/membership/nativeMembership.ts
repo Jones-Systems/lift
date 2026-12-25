@@ -1,5 +1,6 @@
 import { commandKey } from '../api/client';
 import type { Entitlements } from '../api/domain';
+import { replyFields } from '../api/replyFields';
 import { ApiError } from '../api/transport';
 import type { FeatureSlotContext } from '../features/contract';
 import { createMembershipSession } from '../integration/membershipSession';
@@ -15,11 +16,8 @@ type Plan = Readonly<{ productId: string; period: keyof typeof billingPeriods }>
 const productIdPattern = /^[A-Za-z0-9_.-]{1,200}$/;
 const attemptStatus = { reserve: 'reserved', dispatch: 'dispatched', cancel: 'cancelled', recover: 'cancelled' } as const;
 const reservationLifetimeMs = 120_000;
-
-function exact(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === keys.length &&
-    keys.every(key => Object.prototype.hasOwnProperty.call(value, key));
-}
+const attemptReply = ['accountId', 'productId', 'requestId', 'status'];
+const eligibilityReply = ['accountId', 'allowed', 'environment', 'bundleId', 'productIds'];
 
 export type MembershipConfiguration = Readonly<{
   environment: 'Sandbox';
@@ -70,21 +68,23 @@ export function createNativeMembership(ctx: FeatureSlotContext, options: {
   const current = () => session.isCurrent() && session.generation === ctx.sessionGeneration &&
     ctx.resources.api === api && api.baseURL === endpoint &&
     session.account.accountId === ctx.account.accountId && session.account.appAccountToken === ctx.account.appAccountToken;
+  // Every reply below is about this account, and never holds a field of another one.
+  const { accountId, appAccountToken } = session.account;
+  const read = (value: unknown, needed: readonly string[], asked = {}) => replyFields(value, needed,
+    { others: [...attemptReply, ...eligibilityReply], asked: { accountId, appAccountToken, ...asked } });
   const reservationCommand = async (action: keyof typeof attemptStatus, body: Attempt, recoveryKey?: string) => {
     if (!current()) throw new Error('session_changed');
     const value = await api.request<unknown>('/v1/purchases/apple/' + action, 'POST', body, recoveryKey);
-    if (!current() || !exact(value, ['accountId', 'productId', 'requestId', 'status']) ||
-      value.accountId !== session.account.accountId || value.productId !== body.productId ||
-      value.requestId !== body.requestId || value.status !== attemptStatus[action]) {
+    if (!current() || !read(value, attemptReply, { ...body, status: attemptStatus[action] })) {
       throw new Error('reservation_unknown');
     }
   };
   const observer = createStoreKitObserver(native, ids, session.isCurrent);
   const eligibility = async () => {
     if (!current()) return null;
-    const value = await api.request<unknown>('/v1/purchases/apple/eligibility', 'GET');
-    if (!current() || !exact(value, ['accountId', 'allowed', 'environment', 'bundleId', 'productIds']) ||
-      value.accountId !== session.account.accountId || value.environment !== configuration.environment ||
+    const value = read(await api.request<unknown>('/v1/purchases/apple/eligibility', 'GET'), eligibilityReply,
+      { environment: configuration.environment });
+    if (!current() || !value ||
       !isStoreKitBundleId(value.bundleId) || value.bundleId !== observer.verifiedBundleId() ||
       typeof value.allowed !== 'boolean' || !Array.isArray(value.productIds) || value.productIds.length > 100 ||
       !value.productIds.every(id => typeof id === 'string' && productIdPattern.test(id))) return null;
@@ -164,8 +164,8 @@ export function createNativeMembership(ctx: FeatureSlotContext, options: {
     },
     async restore() {
       if (!session.isCurrent()) throw new Error('session_changed');
-      const result = await api.request<unknown>('/v1/purchases/apple/restore', 'POST', {});
-      if (!session.isCurrent() || !exact(result, ['status']) ||
+      const result = read(await api.request<unknown>('/v1/purchases/apple/restore', 'POST', {}), ['status']);
+      if (!session.isCurrent() || !result ||
         (result.status !== 'reconciled' && result.status !== 'incomplete' && result.status !== 'unavailable'))
         throw new Error('restore_effect_unknown');
       return result.status;

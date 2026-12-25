@@ -1,3 +1,5 @@
+import type { Entitlements } from '../api/domain';
+import { replyFields } from '../api/replyFields';
 import { ApiError } from '../api/transport';
 import type { FeatureSlotContext } from '../features/contract';
 import type { MembershipPorts, MembershipSession } from '../membership/types';
@@ -15,6 +17,20 @@ export type MembershipSessionOptions = {
   newIdempotencyKey?: () => string;
   openManageSubscriptions?: () => Promise<void>;
 };
+
+const access = ['accountId', 'appAccountToken', 'grants', 'active', 'purchases'];
+const delivered = ['status', 'accountId', 'transactionId', 'productId', 'serverDeliveryId'], refused = ['status', 'code'];
+// A delivery and its refusal share no field but the status, and neither ever says what an account can use.
+const others = [...delivered, ...refused, ...access];
+
+/** The account's access without any field this app doesn't know. The controller checks each grant, exactly as it was sent. */
+function knownAccess(value: unknown): Entitlements {
+  const reply = replyFields(value, access);
+  const purchases = reply && replyFields(reply.purchases, [],
+    { optional: ['status', 'environment', 'chargesEnabled', 'verification', 'onlineCertificateRevocation'] });
+  if (!purchases) throw new Error('entitlement_invalid');
+  return { ...reply, purchases } as Entitlements;
+}
 
 export function createMembershipSession(ctx: FeatureSlotContext, options: MembershipSessionOptions = {}) {
   let disposed = false;
@@ -58,17 +74,18 @@ export function createMembershipSession(ctx: FeatureSlotContext, options: Member
       if (!allowed.has(request.productId) || request.idempotencyKey !== `storekit-delivery:${request.transactionId}`)
         return { status: 'rejected', code: 'invalid_delivery_request' };
       const result = await api.request<unknown>('/v1/purchases/apple/' + action, 'POST', request, request.idempotencyKey);
-      if (!result || typeof result !== 'object' || Array.isArray(result)) return { status: 'unknown', code: 'server_ack_mismatch' };
-      const decision = result as Record<string, unknown>;
+      // Whatever else the reply names, it must be this account and this purchase.
+      const asked = { accountId: account.accountId, appAccountToken: account.appAccountToken,
+        transactionId: request.transactionId, productId: request.productId, idempotencyKey: request.idempotencyKey };
+      const refusal = replyFields(result, refused, { others, asked });
       // A verified expiry without delivery closes the matching purchase only.
       // No receipt exists, so this must never pass through native finish.
-      if (action === 'acknowledge' && Object.keys(decision).length === 2 && decision.status === 'rejected'
-        && decision.code === 'apple_expired_undelivered') return { status: 'rejected', code: 'apple_expired' };
-      if (action === 'verify' && Object.keys(decision).length === 2 &&
-        (decision.status === 'unknown' || decision.status === 'rejected') && typeof decision.code === 'string' && decision.code)
-        return { status: decision.status, code: decision.code };
-      if (Object.keys(decision).length !== 5 || decision.status !== 'delivered' || decision.accountId !== account.accountId ||
-        decision.transactionId !== request.transactionId || decision.productId !== request.productId ||
+      if (action === 'acknowledge' && refusal?.status === 'rejected'
+        && refusal.code === 'apple_expired_undelivered') return { status: 'rejected', code: 'apple_expired' };
+      if (action === 'verify' && refusal && (refusal.status === 'unknown' || refusal.status === 'rejected')
+        && typeof refusal.code === 'string' && refusal.code) return { status: refusal.status, code: refusal.code };
+      const decision = replyFields(result, delivered, { others, asked });
+      if (decision?.status !== 'delivered' ||
         typeof decision.serverDeliveryId !== 'string' || !decision.serverDeliveryId.trim() || decision.serverDeliveryId.length > 512)
         return { status: 'unknown', code: 'server_ack_mismatch' };
       return { status: 'delivered', accountId: account.accountId, transactionId: request.transactionId,
@@ -79,7 +96,7 @@ export function createMembershipSession(ctx: FeatureSlotContext, options: Member
   const expired = deliveryCoordinator('acknowledge');
   const session = Object.freeze<MembershipSession>({
     account, generation, isCurrent: current,
-    readEntitlements: () => resources.entitlements(),
+    readEntitlements: async () => knownAccess(await resources.entitlements()),
     redeem: (code: string, key: string) => {
       requireCurrent();
       if (!promos) throw new ApiError(501, 'promos_unavailable', 'Promos are unavailable.');

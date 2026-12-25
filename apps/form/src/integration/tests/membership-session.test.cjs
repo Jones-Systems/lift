@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('./fixtures/transpile-cache.cjs');
+const { newerReply } = require('./fixtures/newer-server.cjs');
 const root = path.resolve(__dirname, '../..');
 const modules = new Map();
 const device = new Map();
@@ -81,7 +82,7 @@ function fixture(options = {}, response = async () => ({ ...decision })) {
 }
 
 test('capture freezes identity and account-bound reads and promo dispatch use original resources', async () => {
-  const f = fixture({}, async route => route === '/v1/entitlements' ? { ...account, active: [], grants: [] } : { charged: false });
+  const f = fixture({}, async route => route === '/v1/entitlements' ? { ...account, active: [], grants: [], purchases: capability } : { charged: false });
   try {
     const session = f.ports.captureSession(); assert.ok(session);
     assert.equal(Object.isFrozen(session), true); assert.equal(Object.isFrozen(session.account), true);
@@ -169,6 +170,43 @@ test('an exact undelivered expiry is terminal without a call to native finish', 
   } finally { f.dispose(); }
 });
 
+test('fields added by a newer server change neither a delivery, a refusal nor an undelivered expiry', async () => {
+  const undelivered = { status: 'rejected', code: 'apple_expired_undelivered' };
+  for (const [verify, acknowledge, result] of [
+    [decision, null, { status: 'finished', transactionId: proof.transactionId, serverDeliveryId: decision.serverDeliveryId }],
+    [{ status: 'rejected', code: 'apple_revoked' }, null, { status: 'rejected', code: 'apple_revoked' }],
+    [{ status: 'rejected', code: 'apple_revoked', accountId: account.accountId, transactionId: proof.transactionId }, null,
+      { status: 'rejected', code: 'apple_revoked' }],
+    [expired, decision, expired], [expired, undelivered, expired]]) {
+    const f = fixture({}, async path => newerReply(path.endsWith('/verify') ? verify : acknowledge));
+    try {
+      assert.deepEqual(await f.ports.captureSession().deliver(delivery, proof), result);
+      assert.equal(f.calls.some(call => call[0] === 'ack'), verify === decision || acknowledge === decision);
+    } finally { f.dispose(); }
+  }
+});
+
+test('a delivery that also refuses, or a refusal about another account or purchase, leaves the transaction open', async () => {
+  const revoked = { status: 'rejected', code: 'apple_revoked' };
+  for (const verify of [{ ...decision, code: 'apple_revoked' }, { ...decision, idempotencyKey: 'another-command' },
+    { ...decision, appAccountToken: 'other' }, { ...decision, grants: [] }, { ...decision, userId: 'other' },
+    { ...revoked, accountId: 'other', transactionId: '999' }, { ...revoked, transactionId: '999' }, { ...revoked, productId: 'other' },
+    { ...revoked, serverDeliveryId: decision.serverDeliveryId }, { ...expired, accountId: 'other' }]) {
+    const f = fixture({}, async () => verify);
+    try {
+      assert.deepEqual(await f.ports.captureSession().deliver(delivery, proof), { status: 'unknown', code: 'server_ack_mismatch' }, JSON.stringify(verify));
+      assert.deepEqual(f.calls.map(call => call[1]), ['/v1/purchases/apple/verify']);
+    } finally { f.dispose(); }
+  }
+  for (const acknowledge of [{ status: 'rejected', code: 'apple_expired_undelivered', transactionId: '999' }, { ...decision, code: 'apple_expired_undelivered' }]) {
+    const f = fixture({}, async path => path.endsWith('/verify') ? expired : acknowledge);
+    try {
+      assert.equal((await f.ports.captureSession().deliver(delivery, proof)).status, 'unknown');
+      assert.equal(f.calls.some(call => call[0] === 'ack'), false);
+    } finally { f.dispose(); }
+  }
+});
+
 test('malformed, unrelated and uncertain responses cannot authorize expired proof completion', async () => {
   for (const reply of [null, expired, { ...decision, accountId: 'other' }, { ...decision, transactionId: '123' },
     { ...decision, productId: 'unrelated' }, { ...decision, serverDeliveryId: ' ' }, { ...decision, active: true }]) {
@@ -178,7 +216,7 @@ test('malformed, unrelated and uncertain responses cannot authorize expired proo
       assert.deepEqual(f.calls.map(call => call[1]), ['/v1/purchases/apple/verify', '/v1/purchases/apple/acknowledge']);
     } finally { f.dispose(); }
   }
-  for (const reply of [{ ...expired, code: 'apple_revoked' }, { ...expired, status: 'unknown' }, { ...expired, extra: true }]) {
+  for (const reply of [{ ...expired, code: 'apple_revoked' }, { ...expired, status: 'unknown' }, { ...expired, serverDeliveryId: 'synthetic-delivery' }]) {
     const f = fixture({}, async () => reply);
     try {
       await f.ports.captureSession().deliver(delivery, proof);
@@ -523,11 +561,84 @@ test('cancellation returns to the offer, pending approval delivered during purch
   assert.equal(f.controller.getState().reason, 'apple_revoked');
 });
 
-test('reservation identity, status and exact shape are required before native dispatch', async t => {
+test('fields added around a reply by a newer server stop neither a purchase, its cancellation nor a restore', async t => {
+  const f = storeFixture(t), around = reply => ({ ...reply, addedLater: { nested: 1 } });
+  f.state.eligibility = around(eligible);
+  for (const step of ['reserve', 'dispatch', 'cancel']) { const reply = f.state[step]; f.state[step] = body => around(reply(body)); }
+  f.state.restore = around(f.state.restore);
+  f.state.result = { status: 'cancelled', productId: product.id };
+  await f.controller.load();
+  assert.equal(f.controller.getState().canPurchase, true);
+  await f.controller.purchase(product.id);
+  assert.deepEqual(f.calls.slice(-4).map(call => call[0]), ['reserve', 'dispatch', 'buy', 'cancel']);
+  assert.equal(f.controller.getState().reason, 'cancelled');
+  assert.equal(f.controller.getState().canPurchase, true);
+  const { requestId } = f.events('reserve')[0][2];
+  for (const step of ['reserve', 'dispatch', 'cancel']) assert.deepEqual(f.events(step), [[step, 'POST', { productId: product.id, requestId }]]);
+  await f.controller.restore();
+  assert.equal(f.controller.getState().status, 'restore-none');
+});
+
+test('an interrupted purchase is released when a newer server adds fields to the recovery reply', async t => {
+  await interruptDispatch(t);
+  const next = storeFixture(t);
+  const recover = next.state.recover;
+  next.state.eligibility = newerReply({ ...eligible, allowed: false });
+  next.state.recover = body => { next.state.eligibility = newerReply(eligible); return newerReply(recover(body)); };
+  await next.controller.checkAgain();
+  assert.equal(next.events('recover').length, 1);
+  assert.equal(next.controller.getState().canPurchase, true);
+  assert.equal(device.size, 0);
+});
+
+test('access from a newer server is exactly the access this app knows, and no snapshot can change the next one', async t => {
+  const f = storeFixture(t);
+  f.state.active = ['form_plus'];
+  f.state.grants = [appleGrant, stripeGrant];
+  await f.controller.load();
+  const known = f.controller.getState().entitlements;
+  assert.deepEqual(known, { ...account, active: ['form_plus'], grants: [appleGrant, stripeGrant], purchases: capability });
+  const request = f.api.request;
+  f.api.request = async (path, ...rest) => {
+    const reply = await request(path, ...rest);
+    return path === '/v1/entitlements' ? { ...reply, limits: { nested: 1 }, purchases: newerReply(reply.purchases) } : reply;
+  };
+  await f.controller.checkAgain();
+  assert.equal(f.controller.getState().status, 'active');
+  assert.deepEqual(f.controller.getState().entitlements, known);
+  assert.deepEqual(f.snapshots.at(-1), known);
+  for (const snapshot of [f.controller.getState().entitlements, f.snapshots.at(-1)]) {
+    snapshot.grants[0].active = false; snapshot.active.length = 0; snapshot.purchases.status = 'unconfigured';
+  }
+  assert.deepEqual(f.controller.getState().entitlements, known);
+});
+
+test('a grant holding anything this app does not know gives no access, and neither does a reply naming a purchase', async t => {
+  const f = storeFixture(t);
+  f.state.active = ['form_plus'];
+  for (const grant of [newerReply(appleGrant), { ...appleGrant, revokedAt: '2026-01-02T00:00:00Z' }, newerReply(stripeGrant)]) {
+    f.state.grants = [grant];
+    await f.controller.checkAgain();
+    assert.equal(f.controller.getState().entitlements, null);
+    assert.notEqual(f.controller.getState().status, 'active');
+  }
+  f.state.grants = [appleGrant];
+  const request = f.api.request;
+  for (const field of [{ transactionId: '999' }, { productId: 'other' }, { userId: 'other' }]) {
+    f.api.request = async (path, ...rest) => ({ ...await request(path, ...rest), ...(path === '/v1/entitlements' && field) });
+    await f.controller.checkAgain();
+    assert.equal(f.controller.getState().entitlements, null, JSON.stringify(field));
+  }
+  f.api.request = request;
+  await f.controller.checkAgain();
+  assert.equal(f.controller.getState().status, 'active');
+});
+
+test('reservation identity, status and every field are required before native dispatch', async t => {
   const f = storeFixture(t);
   const reserve = f.state.reserve;
   for (const patch of [{ accountId: 'other' }, { requestId: randomUUID() }, { productId: 'other' },
-    { status: 'cancelled' }, { extra: true }, null]) {
+    { status: 'cancelled' }, { transactionId: '999' }, { allowed: true }, { status: undefined }, null]) {
     f.state.reserve = body => {
       if (patch === null) throw new Error('response lost');
       return { ...reserve(body), ...patch };
@@ -538,7 +649,7 @@ test('reservation identity, status and exact shape are required before native di
     assert.equal(f.controller.getState().canPurchase, false);
     await f.controller.purchase(product.id);
   }
-  assert.equal(f.events('reserve').length, 6);
+  assert.equal(f.events('reserve').length, 8);
   assert.deepEqual(f.events('dispatch'), []);
   assert.deepEqual(f.events('buy'), []);
   assert.deepEqual(f.events('cancel'), []);
@@ -548,7 +659,7 @@ test('missing, refused or mismatched dispatch never buys and cancels only the co
   const f = storeFixture(t);
   const dispatch = f.state.dispatch;
   for (const patch of [{ accountId: 'other' }, { requestId: randomUUID() }, { productId: 'other' },
-    { status: 'reserved' }, { extra: true }, null, new Error('lost reply'), new ApiError(409, 'apple_attempt_conflict', 'Expired')]) {
+    { status: 'reserved' }, { transactionId: '999' }, null, new Error('lost reply'), new ApiError(409, 'apple_attempt_conflict', 'Expired')]) {
     f.state.dispatch = body => {
       if (patch instanceof Error) throw patch;
       return patch === null ? null : { ...dispatch(body), ...patch };
@@ -669,7 +780,7 @@ test('a lost dispatch or stale recovery response preserves only the exact unused
   next.state.eligibility = { ...eligible, allowed: false };
   const recover = next.state.recover;
   const replies = [{ accountId: 'other' }, { productId: 'foreign' }, { requestId: randomUUID() },
-    { status: 'reserved' }, { extra: true }, null];
+    { status: 'reserved' }, { transactionId: '999' }, null];
   for (const patch of replies) {
     next.state.recover = body => {
       if (!patch) throw new Error('lost recovery');
@@ -890,7 +1001,7 @@ test('access readback must agree with validated grants before publication or res
 test('server restore uncertainty still reads access and never claims an empty, completed restore', async t => {
   const f = storeFixture(t);
   await f.controller.load();
-  for (const response of [{ status: 'incomplete' }, { status: 'unavailable' }, { status: 'reconciled', extra: 1 }, null]) {
+  for (const response of [{ status: 'incomplete' }, { status: 'unavailable' }, { status: 'reconciled', accountId: 'other' }, { status: 'reconciled', transactionId: '999' }, { reconciled: true }, null]) {
     f.state.restore = response;
     await f.controller.restore();
     assert.deepEqual(f.calls.slice(-2), [['restore', 'POST', {}], ['read']]);

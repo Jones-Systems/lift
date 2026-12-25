@@ -4,6 +4,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 
 // Compile exact source in memory; injected requests use synthetic data and never start native or network work.
 function load(file, resolve) {
@@ -18,13 +19,12 @@ function load(file, resolve) {
 const transportModule = load('../api/transport.ts', name => { throw new Error(`unexpected import ${name}`); });
 const { ApiError } = transportModule;
 const contract = load('manualRetentionContract.ts', name => { throw new Error(`unexpected import ${name}`); });
-const confirmation = load('manualRetentionConfirmation.ts', name => {
-  assert.equal(name, './manualRetentionContract'); return contract;
-});
-const { createManualMeasurementsClient } = load('manualMeasurements.ts', name => {
-  const allowed = { '../api/transport': transportModule, './manualRetentionContract': contract, './manualRetentionConfirmation': confirmation };
-  assert.ok(allowed[name], `unexpected import ${name}`); return allowed[name];
-});
+const replies = load('../api/replyFields.ts', name => { throw new Error(`unexpected import ${name}`); });
+const from = allowed => name => { assert.ok(allowed[name], `unexpected import ${name}`); return allowed[name]; };
+const confirmation = load('manualRetentionConfirmation.ts', from({ '../api/replyFields': replies, './manualRetentionContract': contract }));
+const commandConfirmation = load('manualCommandConfirmation.ts', from({ '../api/replyFields': replies }));
+const { createManualMeasurementsClient } = load('manualMeasurements.ts', from({ '../api/transport': transportModule,
+  './manualRetentionContract': contract, './manualRetentionConfirmation': confirmation, './manualCommandConfirmation': commandConfirmation }));
 const context = Object.freeze({ manualRetention: Object.freeze({ protocol: contract.MANUAL_RETENTION_PROTOCOL,
   decisionId: '12345678-1234-4234-8234-123456789012', revision: 1, statementSha256: contract.MANUAL_RETENTION_STATEMENT_SHA256 }), assertCurrent() {} });
 const retentionCapability = () => ({ schema: contract.MANUAL_RETENTION_CAPABILITY_SCHEMA, protocol: contract.MANUAL_RETENTION_PROTOCOL,
@@ -82,7 +82,7 @@ test('current-session CRUD uses exact routes, caller keys, original units and fr
 test('all accepted kinds and units are passed unchanged, including weight provenance', async () => {
   for (const kind of ['waist', 'hips', 'chest', 'thigh', 'upper_arm', 'weight']) {
     const payload = Object.freeze({ kind, value: 100, unit: kind === 'weight' ? 'lb' : 'cm', measuredOn: '2026-10-10' });
-    const result = { ...measurement, kind, value: kind === 'weight' ? 45.359237 : 100,
+    const result = { ...measurement, note: null, kind, value: kind === 'weight' ? 45.359237 : 100,
       unit: kind === 'weight' ? 'kg' : 'cm', originalUnit: payload.unit };
     const f = fixture(async () => result);
     assert.deepEqual(await f.client.create(Object.freeze({ key: `synthetic-${kind}`, payload }), context), result);
@@ -186,9 +186,38 @@ test('clear and dispose invalidate pending results and permanently prevent new d
   }
 });
 
-test('N1 capability is exact and additive; unavailable control never disables list/delete', async () => {
+test('fields added around a reply by a newer server change neither a save, a deletion, a decision nor its status', async () => {
+  const decisionId = context.manualRetention.decisionId, around = value => ({ ...value, addedLater: 1 });
+  const payload = { decisionId, processing: 'manual_entry', purpose: 'personal_measurement_progress', choice: 'retain',
+    statementId: contract.MANUAL_RETENTION_STATEMENT.id, statementVersion: 1, statementSha256: contract.MANUAL_RETENTION_STATEMENT_SHA256 };
+  const current = { decisionId, state: 'granted', revision: 1, statement: contract.MANUAL_RETENTION_STATEMENT_BINDING };
+  const result = { schema: contract.MANUAL_RETENTION_COMMAND_RESULT_SCHEMA, receipt: { operation: 'grant', decisionId, outcome: 'granted', decisionRevision: 1 }, current };
+  const status = { schema: contract.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA, current };
+  const f = fixture(async (path, method) => around(path.endsWith('/delete') ? { deleted: true } : path.endsWith('/measurements') ? measurement
+    : method === 'GET' ? status : result), around({ ...capabilityResponse(), manualRetention: around(retentionCapability()) }));
+  assert.deepEqual(await f.client.capabilities(), { create: true, list: true, delete: true });
+  assert.deepEqual(await f.client.create(createCommand, context), measurement);
+  assert.deepEqual(await f.client.delete(deleteCommand), { deleted: true });
+  assert.deepEqual(await f.client.grantRetention({ key: 'grant', payload }), result);
+  assert.deepEqual(await f.client.currentRetention(decisionId), status);
+  // Inside a decision nothing may be new: the app can't know what else was agreed to.
+  const inside = fixture(async (path, method) => method === 'GET' ? { ...status, current: around(current) } : { ...result, receipt: around(result.receipt) });
+  await assert.rejects(inside.client.grantRetention({ key: 'grant', payload }), { code: 'body_retention_unconfirmed', effectUnknown: true });
+  await assert.rejects(inside.client.currentRetention(decisionId), { code: 'body_retention_unconfirmed' });
+});
+
+test('a reply about another measurement or command leaves a save and a deletion unconfirmed', async () => {
+  const other = 'b23f2494-4f78-4972-87ac-78f5e8fd7158', unconfirmed = { code: 'body_command_unconfirmed', effectUnknown: true };
+  for (const reply of [{ deleted: true, id: other }, { deleted: true, measurementId: other }, { deleted: true, accountId: 'other' }, { deleted: false }, null])
+    await assert.rejects(fixture(async () => reply).client.delete(deleteCommand), unconfirmed);
+  for (const reply of [{ ...measurement, key: 'another-command' }, { ...measurement, accountId: 'other' }, { ...measurement, value: 1 }, null])
+    await assert.rejects(fixture(async () => reply).client.create(createCommand, context), unconfirmed);
+});
+
+test('N1 capability is exact inside and additive; unavailable control never disables list/delete', async () => {
   for (const manualRetention of [undefined, null, {}, { ...retentionCapability(), grant: true },
-    { ...retentionCapability(), revoke: 'unavailable' }, { ...retentionCapability(), extra: true },
+    { ...retentionCapability(), revoke: 'unavailable' }, { ...retentionCapability(), receipt: {} }, { ...retentionCapability(), current: undefined },
+    { ...retentionCapability(), statement: newerReply(contract.MANUAL_RETENTION_STATEMENT_BINDING) },
     { ...retentionCapability(), statement: { ...contract.MANUAL_RETENTION_STATEMENT_BINDING, sha256: '0'.repeat(64) } }]) {
     const f = fixture(undefined, { ...capabilityResponse(), manualRetention });
     assert.deepEqual(await f.client.capabilities(), { create: false, list: true, delete: true });

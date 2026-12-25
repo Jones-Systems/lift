@@ -4,6 +4,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 const modules = new Map();
 function load(file) {
   if (modules.has(file)) return modules.get(file);
@@ -13,13 +14,14 @@ function load(file) {
   });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)(name => {
-    const allowed = { './manualRetentionContract': 'manualRetentionContract.ts' };
+    const allowed = { './manualRetentionContract': 'manualRetentionContract.ts', '../api/replyFields': '../api/replyFields.ts' };
     assert.ok(allowed[name], `unexpected import ${name}`); return load(allowed[name]);
   }, mod, mod.exports);
   modules.set(file, mod.exports); return mod.exports;
 }
 const c = load('manualRetentionContract.ts');
-const { validateManualRetentionCommandConfirmation: validate } = load('manualRetentionConfirmation.ts');
+const { validateManualRetentionCommandConfirmation: validate, readManualRetentionCapability, readManualRetentionCurrent,
+  readManualRetentionReply } = load('manualRetentionConfirmation.ts');
 const id = '12345678-1234-4234-8234-123456789012';
 const payload = { decisionId: id, processing: 'manual_entry', purpose: 'personal_measurement_progress', choice: 'retain',
   statementId: c.MANUAL_RETENTION_STATEMENT.id, statementVersion: 1, statementSha256: c.MANUAL_RETENTION_STATEMENT_SHA256 };
@@ -43,8 +45,33 @@ test('revoke-before-grant tombstone and blocked grant are valid distinct receipt
   }
   assert.equal(validate(grant, { ...result, current: tombstone }), false);
 });
-test('mismatched identities, schemas, extras, accessors and malformed bindings cannot confirm', () => {
-  for (const invalid of [null, {}, { ...result, extra: true }, { ...result, schema: c.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA },
+test('a newer server may add a field around a decision, never inside its statement, state or receipt', () => {
+  const status = { schema: c.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA, current }, around = value => ({ ...value, addedLater: 1 });
+  const capability = { schema: c.MANUAL_RETENTION_CAPABILITY_SCHEMA, protocol: c.MANUAL_RETENTION_PROTOCOL, status: 'available',
+    statement: c.MANUAL_RETENTION_STATEMENT_BINDING, grant: 'available', revoke: 'available', current: 'available' };
+  assert.deepEqual(readManualRetentionReply(grant, around(result)), result);
+  assert.deepEqual(readManualRetentionCurrent(around(status), id), status);
+  assert.deepEqual(readManualRetentionCapability(around(capability)), capability);
+  // A statement that names a second purpose is not the statement this person was shown.
+  const changed = { ...current, statement: { ...current.statement, purpose: 'research' } };
+  for (const inside of [changed, newerReply(current), around(current)]) {
+    assert.equal(readManualRetentionReply(grant, { ...result, current: inside }), null);
+    assert.equal(readManualRetentionCurrent({ ...status, current: inside }, id), null);
+  }
+  assert.equal(readManualRetentionReply(grant, { ...result, receipt: around(result.receipt) }), null);
+  assert.equal(readManualRetentionCapability({ ...capability, statement: changed.statement }), null);
+});
+test('a reply that names another decision, command or account, or holds a field of another reply, is refused', () => {
+  const other = '22345678-1234-4234-8234-123456789012', status = { schema: c.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA, current };
+  for (const field of [{ decisionId: other }, { key: 'other' }, { idempotencyKey: 'other' }, { accountId: 'other' }, { status: 'unavailable' }, { revoke: 'available' }])
+    assert.equal(validate(grant, { ...result, ...field }), false, JSON.stringify(field));
+  for (const field of [{ decisionId: other }, { accountId: 'other' }, { receipt: result.receipt }])
+    assert.equal(readManualRetentionCurrent({ ...status, ...field }, id), null, JSON.stringify(field));
+  assert.equal(readManualRetentionCurrent(status, other), null);
+  assert.deepEqual(readManualRetentionReply(grant, { ...result, decisionId: id, key: 'grant' }), result);
+});
+test('mismatched identities, schemas, missing fields, accessors and malformed bindings cannot confirm', () => {
+  for (const invalid of [null, {}, { ...result, current: undefined }, { ...result, schema: c.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA },
     { ...result, receipt: { ...result.receipt, decisionId: '22345678-1234-4234-8234-123456789012' } },
     { ...result, current: { ...current, statement: { ...current.statement, sha256: '0'.repeat(64) } } },
     { ...result, current: { ...current, state: 'revoked', revision: 1 } }]) assert.equal(validate(grant, invalid), false);

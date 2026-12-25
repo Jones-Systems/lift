@@ -1,7 +1,9 @@
 import { ApiError, captureFormRequestAttemptContext, type FormRequestAttemptContext } from '../api/transport';
+import type { ManualCommandIntent } from '../integration/commandCustody';
 
-import { captureManualRetentionGrantPayload, captureManualRetentionRevokePayload, captureManualRetentionCommandResult, captureManualRetentionCurrentResult, isManualRetentionDecisionId, type ManualRetentionGrantPayload, type ManualRetentionRevokePayload, type ManualRetentionCommandResult, type ManualRetentionCurrentResult, captureManualRetentionCapability } from './manualRetentionContract';
-import { validateManualRetentionCommandConfirmation } from './manualRetentionConfirmation';
+import { captureManualRetentionGrantPayload, captureManualRetentionRevokePayload, isManualRetentionDecisionId, type ManualRetentionGrantPayload, type ManualRetentionRevokePayload, type ManualRetentionCommandResult, type ManualRetentionCurrentResult } from './manualRetentionContract';
+import { readManualCommandReply } from './manualCommandConfirmation';
+import { readManualRetentionCapability, readManualRetentionCurrent, readManualRetentionReply } from './manualRetentionConfirmation';
 
 export type GrantManualRetentionCommand = Readonly<{ key: string; payload: ManualRetentionGrantPayload }>;
 export type RevokeManualRetentionCommand = Readonly<{ key: string; decisionId: string; payload: ManualRetentionRevokePayload }>;
@@ -41,7 +43,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 }
 
 function retentionCapability(value: unknown): ManualRetentionAvailability {
-  const capability = captureManualRetentionCapability(value);
+  const capability = readManualRetentionCapability(value);
   const available = capability?.status === 'available';
   return Object.freeze({ grant: available, revoke: available, current: available });
 }
@@ -86,7 +88,7 @@ export function createManualMeasurementsClient(deps: {
     const operations = record(response?.operations);
     const valid = response?.schema === 'form.body-capabilities/v1';
     const retention = retentionCapability(valid ? response?.manualRetention : undefined);
-    return { retention, protocolSupported: valid && captureManualRetentionCapability(response?.manualRetention) !== null, measurements: Object.freeze({
+    return { retention, protocolSupported: valid && readManualRetentionCapability(response?.manualRetention) !== null, measurements: Object.freeze({
       create: retention.grant && retention.revoke && retention.current && valid && manualAvailable(response?.retainedMeasurements) && manualAvailable(operations?.save_manual_measurement),
       list: valid && manualAvailable(response?.progress) && manualAvailable(operations?.list_progress),
       delete: valid && manualAvailable(response?.bodyDeletion) && manualAvailable(operations?.delete_assessment),
@@ -95,6 +97,13 @@ export function createManualMeasurementsClient(deps: {
 
   const capabilities = async (): Promise<ManualMeasurementAvailability> => (await capabilityResponse()).measurements;
   const retentionCapabilities = async (): Promise<ManualRetentionAvailability> => (await capabilityResponse()).retention;
+
+  // A reply that isn't about this very command leaves its effect unknown.
+  function confirmed<T>(intent: ManualCommandIntent, response: unknown): T {
+    const reply = readManualCommandReply(intent, response);
+    if (!reply) throw new ApiError(502, 'body_command_unconfirmed', 'The result could not be confirmed.', true);
+    return reply as T;
+  }
 
   async function requireCapability(operation: keyof ManualMeasurementAvailability): Promise<void> {
     const available = await capabilities();
@@ -113,7 +122,8 @@ export function createManualMeasurementsClient(deps: {
       if (!(await capabilityResponse()).protocolSupported) throw new ApiError(501, 'body_retention_unavailable', 'Manual receipt reconciliation is unavailable.');
     } else await requireCapability('create');
     context.assertCurrent();
-    return request<ManualMeasurement>('/v1/body/measurements', 'POST', payload, key, context);
+    return confirmed({ operation: 'save_manual_measurement', command: { key, payload } },
+      await request('/v1/body/measurements', 'POST', payload, key, context));
   }
 
   async function list(range: MeasurementRange = {}): Promise<{ items: ManualMeasurement[] }> {
@@ -130,7 +140,8 @@ export function createManualMeasurementsClient(deps: {
     assertCurrent();
     const key = command.key, id = command.id, payload = Object.freeze({ ...command.payload });
     await requireCapability('delete');
-    return request<{ deleted: true }>(`/v1/body/measurements/${encodeURIComponent(id)}/delete`, 'POST', payload, key);
+    return confirmed({ operation: 'delete_assessment', command: { id, key, payload } },
+      await request(`/v1/body/measurements/${encodeURIComponent(id)}/delete`, 'POST', payload, key));
   }
 
   async function grantRetention(command: GrantManualRetentionCommand): Promise<ManualRetentionCommandResult> {
@@ -139,9 +150,9 @@ export function createManualMeasurementsClient(deps: {
     if (!payload) throw new ApiError(422, 'invalid_manual_retention', 'The manual retention decision is invalid.');
     if (!(await retentionCapabilities()).grant) throw new ApiError(501, 'body_retention_unavailable', 'Manual retention grants are unavailable.');
     const response = await request('/v1/body/manual-retention', 'POST', payload, key);
-    const intent = { operation: 'grant_manual_retention', command: { key, payload } } as const;
-    if (!validateManualRetentionCommandConfirmation(intent, response)) throw new ApiError(502, 'body_retention_unconfirmed', 'The retention result could not be confirmed.', true);
-    return captureManualRetentionCommandResult(response)!;
+    const result = readManualRetentionReply({ operation: 'grant_manual_retention', command: { key, payload } }, response);
+    if (!result) throw new ApiError(502, 'body_retention_unconfirmed', 'The retention result could not be confirmed.', true);
+    return result;
   }
   async function revokeRetention(command: RevokeManualRetentionCommand): Promise<ManualRetentionCommandResult> {
     assertCurrent();
@@ -149,16 +160,16 @@ export function createManualMeasurementsClient(deps: {
     if (!payload || !isManualRetentionDecisionId(decisionId)) throw new ApiError(422, 'invalid_manual_retention', 'The manual retention decision is invalid.');
     if (!(await retentionCapabilities()).revoke) throw new ApiError(501, 'body_retention_unavailable', 'Manual retention revocation is unavailable.');
     const response = await request(`/v1/body/manual-retention/${decisionId}/revoke`, 'POST', payload, key);
-    const intent = { operation: 'revoke_manual_retention', command: { key, decisionId, payload } } as const;
-    if (!validateManualRetentionCommandConfirmation(intent, response)) throw new ApiError(502, 'body_retention_unconfirmed', 'The retention result could not be confirmed.', true);
-    return captureManualRetentionCommandResult(response)!;
+    const result = readManualRetentionReply({ operation: 'revoke_manual_retention', command: { key, decisionId, payload } }, response);
+    if (!result) throw new ApiError(502, 'body_retention_unconfirmed', 'The retention result could not be confirmed.', true);
+    return result;
   }
   async function currentRetention(decisionId: string): Promise<ManualRetentionCurrentResult> {
     assertCurrent();
     if (!isManualRetentionDecisionId(decisionId)) throw new ApiError(422, 'invalid_manual_retention', 'The manual retention decision is invalid.');
     if (!(await retentionCapabilities()).current) throw new ApiError(501, 'body_retention_unavailable', 'Manual retention status is unavailable.');
-    const result = captureManualRetentionCurrentResult(await request(`/v1/body/manual-retention/${decisionId}`));
-    if (!result || result.current !== null && result.current.decisionId !== decisionId)
+    const result = readManualRetentionCurrent(await request(`/v1/body/manual-retention/${decisionId}`), decisionId);
+    if (!result)
       throw new ApiError(502, 'body_retention_unconfirmed', 'The retention status could not be confirmed.');
     return result;
   }

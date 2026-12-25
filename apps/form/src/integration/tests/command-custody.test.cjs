@@ -23,7 +23,7 @@ const access = Object.freeze({ accountId: 'synthetic-original-account', sessionG
 const createIntent = key => ({ operation: 'save_manual_measurement', command: { key,
   payload: { kind: 'waist', value: 80, unit: 'cm', measuredOn: '2026-10-11', note: 'Synthetic private note' } } });
 const deleteIntent = key => ({ operation: 'delete_assessment', command: { key, id: 'synthetic-private-measurement', payload: {} } });
-const measurement = { id: 'synthetic-created-id', kind: 'waist', value: 80, unit: 'cm', originalUnit: 'cm', measuredOn: '2026-10-11',
+const measurement = { id: 'a16b2c30-4d50-4670-890a-bcdef0123456', kind: 'waist', value: 80, unit: 'cm', originalUnit: 'cm', measuredOn: '2026-10-11',
   note: 'Synthetic private note', provenance: 'manual_reported' };
 function fixture(options = {}) {
   let auth = 1, account = access.accountId, generation = access.sessionGeneration, alive = true;
