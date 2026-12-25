@@ -72,6 +72,21 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   await press('movement-close');
   expect(screen.getByTestId('a-form-check-badge-saved-1')).toBeTruthy();
 
+  // Deleting straight after saving says so, and the workout stops showing that check.
+  await press('a-form-check-start');
+  await press('movement-choose-video');
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
+  await press('movement-save');
+  await press('movement-delete');
+  await press('movement-delete-confirm-action');
+  expect(store.deleteMovementAssessment).toHaveBeenLastCalledWith('saved-2', expect.any(String));
+  expect(screen.queryByText(MC.saved)).toBeNull();
+  expect(screen.getByText(MC.deleted)).toBeTruthy();
+  expect(screen.queryByTestId('movement-delete')).toBeNull();
+  await press('movement-close');
+  expect(screen.queryByTestId('a-form-check-badge-saved-2')).toBeNull();
+
   // Open the earlier check and delete it.
   await press('a-form-check-badge-a-1');
   expect(screen.getByTestId('movement-saved-review')).toBeTruthy();

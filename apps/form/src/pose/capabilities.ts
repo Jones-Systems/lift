@@ -47,7 +47,9 @@ export function computeMovementCapability(analysis: LiftSetAnalysis): MovementCa
   // Depth consistency: how much the depth measure varies from rep to rep.
   const depthOf = (r: RepAnalysis) => (family === 'squat' ? r.measures.bottomThighAngleDeg
     : family === 'press' ? r.measures.minElbowAngleDeg : r.measures.hingeHipBendDeg);
-  const depths = reps.map(depthOf);
+  // A bottom the camera couldn't follow leaves only the angles on the way there, which would score as depth.
+  const depthCheck: CheckId = family === 'squat' ? 'depth' : family === 'press' ? 'pressDepth' : 'hingeKnees';
+  const depths = statusPoints(reps, depthCheck) === null ? [null] : reps.map(depthOf);
   if (depths.every((v): v is number => v !== null)) {
     scores.depthConsistency = Math.round(clamp(100 - SCORE_DEPTH_SPREAD_PER_DEG * standardDeviation(depths), 0, 100));
   } else withheld.depthConsistency = 'joints_not_seen';

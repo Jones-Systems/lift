@@ -144,18 +144,19 @@ export type MovementCaptureFlowProps = {
   ports: MovementPorts;
   onClose: () => void;
   onSaved?: (record: MovementAssessmentRecord) => void;
+  onDeleted?: (id: string) => void;
 };
 
 /** Full-screen Form Check. Content mounts only while visible, so closing always runs the clip cleanup. */
-export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved }: MovementCaptureFlowProps) {
+export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved, onDeleted }: MovementCaptureFlowProps) {
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} /> : null}
+      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} onDeleted={onDeleted} /> : null}
     </Modal>
   );
 }
 
-export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCaptureFlowProps, 'visible'>) {
+export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<MovementCaptureFlowProps, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { vision } = ports;
   const caps = useMemo(() => vision.getCapabilities(), [vision]);
@@ -369,7 +370,7 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   if (step.name === 'review') {
     content = (
       <MovementReviewView review={step.review} store={ports.assessments} onRetake={retake}
-        onSaved={record => onSaved?.(record)} />
+        onSaved={record => onSaved?.(record)} onDeleted={id => onDeleted?.(id)} />
     );
   } else if (step.name === 'analyzing') {
     content = (

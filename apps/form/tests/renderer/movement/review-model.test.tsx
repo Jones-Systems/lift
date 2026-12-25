@@ -1,5 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
+import { cleanup, render, screen } from '@testing-library/react-native';
 import { MC } from '../../../src/features/movement/copy';
+import { MovementReviewView } from '../../../src/features/movement/MovementReviewView';
 import {
   assessmentFingerprint, coreProportions, nativeProportions, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleClipFor, sampleInput,
 } from '../../../src/features/movement/review';
@@ -36,6 +38,37 @@ describe('every reviewed lift, end to end through the pose core', () => {
     expect(saved).toMatchObject(link);
     expect(saved.barPathSummary!.length).toBeLessThanOrEqual(120);
     if (exercise !== 'hack_squat') expect(saved.barPathSummary!.length).toBeGreaterThan(0);
+  });
+});
+
+describe('a set whose bottom the camera could not follow', () => {
+  // A plate or a rack hides the leg in the lowest part of every rep of a deep squat.
+  const clear = sampleInput('squat', null, null);
+  const hips = clear.frames.map(f => f.joints.leftHip!.y), low = [...hips].sort((a, b) => a - b)[Math.floor(hips.length * 0.71)]!;
+  const hidden = { ...clear, frames: clear.frames.map((f, i) => (hips[i]! > low ? { ...f, joints: Object.fromEntries(Object.entries(f.joints)
+    .map(([joint, at]) => [joint, /Knee|Ankle/.test(joint) ? { ...at!, confidence: 0.1 } : at])) } : f)) } as typeof clear;
+
+  test('names what was not seen instead of saying there is nothing to flag, and shows no depth numbers', () => {
+    const seen = reviewFromInput(clear, { captureMode: 'post_clip' }), review = reviewFromInput(hidden, { captureMode: 'post_clip' });
+    expect(seen.notSeen).toEqual([]);
+    expect(seen.summary).toContain('Nothing to work on');
+    expect(review.reps).toHaveLength(seen.reps.length);
+    expect(review.issues).toEqual([]);
+    expect(review.summary).not.toContain('Nothing to work on');
+    expect(review.notSeen).toContain(`${POSE_COPY.labels.depth}: ${withheldSentence('joints_not_seen')}`);
+    expect(review.scores).toMatchObject({ depth: null, rom: null });
+    expect(review.reps.map(r => [r.thighAngleDeg, r.kneeAngleDeg])).toEqual(review.reps.map(() => [null, null]));
+    const saved = record('unseen', review.saveInput!);
+    expect(saved.summary.avgBottomThighAngleDeg).toBeNull();
+    expect(reviewFromRecord(saved).notSeen).toHaveLength(1);
+    expect(reviewFromRecord(record('seen', seen.saveInput!)).notSeen).toEqual([]);
+  });
+
+  test('the screen lists it where the findings go', async () => {
+    await render(<MovementReviewView review={reviewFromInput(hidden, { captureMode: 'post_clip' })} store={null} />);
+    expect(screen.queryByText(MC.noIssues)).toBeNull();
+    expect(screen.getByText(`${POSE_COPY.labels.depth}: ${withheldSentence('joints_not_seen')}`)).toBeTruthy();
+    await cleanup();
   });
 });
 
@@ -205,6 +238,8 @@ describe('a live set with no replay recording', () => {
     const mixed = reviewFromLiveSummary(liveOnly('squat', uncalibrated, [liveRep(0), liveRep(1, { meanPoseConfidence: 0.2 })]), { proportionAdjusted: false });
     expect(mixed).toMatchObject({ status: 'reviewed', saveInput: null, saveBlocked: MC.saveAbstained, scores: { overall: null } });
     expect(mixed.reps.map(r => r.status)).toEqual(['pass', 'withheld']);
+    expect(mixed.summary).not.toContain('Nothing to work on');
+    expect(mixed.notSeen).toContain(`${MC.targetDepth}: ${withheldSentence('joints_not_seen')}`);
   });
 
   test('is deterministic and covers every lift with a payload the API accepts', () => {

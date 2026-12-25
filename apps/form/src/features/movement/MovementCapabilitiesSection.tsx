@@ -150,7 +150,7 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
       {body}
       <SavedAssessmentModal record={open} ports={ports} onClose={() => setOpen(null)} onDeleted={deleted} />
       <MovementCaptureFlow visible={checking} target={{ exerciseKind: null }} ports={ports}
-        onClose={() => { setChecking(false); load(); }} onSaved={() => load()} />
+        onClose={() => { setChecking(false); load(); }} onSaved={() => load()} onDeleted={deleted} />
     </View>
   );
 }
