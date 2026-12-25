@@ -4941,10 +4941,6 @@
         {
           "testID": "scan-range-*",
           "file": "apps/form/src/body/ScanResult.tsx"
-        },
-        {
-          "testID": "scan-note-*",
-          "file": "apps/form/src/body/ScanResult.tsx"
         }
       ],
       "entryPoints": [
