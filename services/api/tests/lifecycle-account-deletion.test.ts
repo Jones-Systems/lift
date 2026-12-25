@@ -614,11 +614,12 @@ test("a confirmed deletion stays done when someone else's sign-up fails at that 
   // The confirmation is authorized first, and its body arrives while the other person's password is being hashed.
   let asked!: () => void, send!: () => void, hashing!: () => void, fail!: () => void;
   const wanted = new Promise<void>(resolve => { asked = resolve; }), started = new Promise<void>(resolve => { hashing = resolve; });
+  const text = JSON.stringify({ ...intent, grant });
   const body = new ReadableStream<Uint8Array>({ start(controller) {
-    send = () => { controller.enqueue(new TextEncoder().encode(JSON.stringify({ ...intent, grant }))); controller.close(); };
+    send = () => { controller.enqueue(new TextEncoder().encode(text)); controller.close(); };
   }, pull: () => asked() }, { highWaterMark: 0 });
   const confirming = Promise.resolve(f.send(`/v1/me/deletion-requests/${requestId}/confirm`, { method: 'POST', body, duplex: 'half',
-    headers: { origin: base, authorization: `Bearer ${one.token}`, 'content-type': 'application/json' } } as RequestInit));
+    headers: { origin: base, authorization: `Bearer ${one.token}`, 'content-type': 'application/json', 'content-length': String(text.length) } } as RequestInit));
   await wanted;
   const { password: hasher } = await f.server.auth.$context;
   hasher.hash = () => new Promise<string>((_, reject) => { fail = () => reject(new Error('synthetic sign-up failure')); hashing(); });
