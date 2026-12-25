@@ -4,17 +4,14 @@ import {
 } from '../features/shared/ui';
 import { formatRange, type ScanRatioId, type ScanResult as Result } from './scan/bodyScan';
 import {
-  bodyScanSaveInput, savedRanges, structuralNotes, type BodyScanSaveInput, type SavedBodyScan, type SavedRange,
-  type StructuralNote,
+  bodyScanSaveInput, savedRanges, type BodyScanSaveInput, type SavedBodyScan, type SavedRange,
 } from './scan/proportions';
 
-export const RATIO_LABELS: Readonly<Record<ScanRatioId, string>> = Object.freeze({
-  torsoToLeg: 'Torso ÷ leg',
-  shoulderToHip: 'Shoulder width ÷ hip width',
-  upperArmToForearm: 'Upper arm ÷ forearm',
-  armSpanToHeight: 'Wrist span ÷ nose-to-ankle height',
-});
-export const confidenceLabel = (confidence: 'medium' | 'high') => confidence === 'high' ? 'High' : 'Medium';
+// The other saved ratios have no use in the app and no evidence of accuracy, so they are kept but not shown.
+const SHOWN_RATIOS = [
+  ['torsoToLeg', 'Torso ÷ leg'],
+  ['armSpanToHeight', 'Wrist span ÷ nose-to-ankle height'],
+] as const satisfies readonly (readonly [ScanRatioId, string])[];
 const VIEW_LABEL = { front: 'front photo', side: 'side photo', pair: 'two photos' } as const;
 
 export type ScanSaver = (input: BodyScanSaveInput, key: string) => Promise<SavedBodyScan>;
@@ -52,7 +49,6 @@ export function ScanResult({ result, save, createKey, current, onSaved, onRetake
   }
 
   const ranges = savedRanges(result);
-  const notes = structuralNotes({ ranges, femurToTibiaRatio: result.femurToTibiaRatio });
   const saveable = !!save && result.source === 'vision';
   function persist() {
     if (!save || (state !== 'idle' && state !== 'failed') || !current()) return;
@@ -79,14 +75,13 @@ export function ScanResult({ result, save, createKey, current, onSaved, onRetake
   return (
     <Screen testID="scan-result" nav={nav} footer={footer}>
       <Gutter>
-        <Eyebrow text={result.source === 'synthetic' ? 'Sample views' : `${confidenceLabel(result.confidence)} confidence`} />
+        <Eyebrow text={result.source === 'synthetic' ? 'Sample views' : 'From your photos'} />
         <Title text="Your proportions" />
-        <Subtitle text="Ranges are estimated from your two photos and widened for how clearly each point was seen. They describe your build, not a target." />
+        <Subtitle text="These are camera ratios, not tape measurements. They describe your build, not a target. We haven’t yet checked them against a tape measure." />
       </Gutter>
       {state === 'saved' ? <Section tight><Notice kind="info" announce captureId="scan-saved" text="Saved to your profile. You can delete it from Body at any time." /></Section> : null}
       {state === 'failed' ? <Section tight><Notice kind="error" announce captureId="scan-save-failed" text="Form couldn’t confirm the save. Try again; it won’t save twice." /></Section> : null}
-      <ProportionRows ranges={ranges} confidence={result.confidence} />
-      <StructuralNotes notes={notes} />
+      <ProportionRows ranges={ranges} />
       <Section tight>
         <PlainAction captureId="scan-retake" label="Retake photos" chevron={null} onPress={onRetake} />
         <Txt role="meta" tone="secondary">
@@ -99,27 +94,12 @@ export function ScanResult({ result, save, createKey, current, onSaved, onRetake
   );
 }
 
-export function ProportionRows({ ranges, confidence }: { ranges: Readonly<Record<ScanRatioId, SavedRange>>; confidence: 'medium' | 'high' }) {
-  const ids = Object.keys(RATIO_LABELS) as ScanRatioId[];
+export function ProportionRows({ ranges }: { ranges: Readonly<Record<ScanRatioId, SavedRange>> }) {
   return (
-    <RowGroup heading="Proportion ranges">
-      {ids.map((id, i) => (
-        <AccountRow key={id} testID={`scan-range-${id}`} label={RATIO_LABELS[id]}
-          value={`${formatRange({ display: ranges[id] })} ${confidenceLabel(confidence)}`} last={i === ids.length - 1} />
-      ))}
-    </RowGroup>
-  );
-}
-
-export function StructuralNotes({ notes }: { notes: readonly StructuralNote[] }) {
-  if (!notes.length) {
-    return <Section tight><Txt role="meta" tone="secondary">Your proportions sit in the middle ranges, so no build-specific form adjustments are expected.</Txt></Section>;
-  }
-  return (
-    <RowGroup heading="What this means for your lifts">
-      {notes.map((note, i) => (
-        <AccountRow key={note.id} testID={`scan-note-${note.id}`} label={note.movement === 'squat' ? 'Squat' : 'Deadlift'}
-          detail={note.text} last={i === notes.length - 1} />
+    <RowGroup heading="Camera ratios">
+      {SHOWN_RATIOS.map(([id, label], i) => (
+        <AccountRow key={id} testID={`scan-range-${id}`} label={label}
+          value={formatRange({ display: ranges[id] })} last={i === SHOWN_RATIOS.length - 1} />
       ))}
     </RowGroup>
   );

@@ -25,7 +25,7 @@ function load(relative, from = join(__dirname, '..')) {
 }
 const { measurePhotoPair } = load('capture/analysis');
 const { RETAKE_GUIDANCE, SCAN_LIMITS, proportionRange, formatRange } = load('scan/bodyScan');
-const { bodyScanSaveInput, savedBodyProportions, structuralNotes } = load('scan/proportions');
+const { bodyScanSaveInput, savedBodyProportions } = load('scan/proportions');
 
 const vision = value => measurePhotoPair(value, consent, false);
 const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 1e-9, `${label}: ${actual} ≠ ${expected}`);
@@ -209,7 +209,7 @@ test('ranges widen with weaker landmarks and round outward to hundredths', () =>
   assert.deepEqual(weaker.display, { low: 0.55, high: 0.65 });
 });
 
-test('saved proportions carry only displayed ranges and deterministic structural notes', () => {
+test('saved proportions carry only displayed ranges and never label a build', () => {
   const estimate = vision(pair(consent, { score: 0.8, sideTorso: sideTorsoFor(0.63) }));
   assert.equal(bodyScanSaveInput(measurePhotoPair(pair(consent), consent, true), new Date()), null);
   const input = bodyScanSaveInput(estimate, new Date('2026-12-15T10:00:00.000Z'));
@@ -226,20 +226,7 @@ test('saved proportions carry only displayed ranges and deterministic structural
     schema: 'form.body-proportions/v1', scanId: saved.id, savedAt: saved.createdAt,
     torsoToLegRange: { low: 0.55, high: 0.68 }, torsoToLegMidpoint: 0.615, femurToTibiaRatio: 1,
     shoulderToHip: input.ranges.shoulderToHip.value, upperArmToForearm: 1, armSpanToHeight: input.ranges.armSpanToHeight.value,
-    confidence: 'medium', structuralNotes: proportions.structuralNotes,
+    confidence: 'medium',
   });
-  // Wrist span ÷ height 0.857 widened at 0.80 confidence stays wholly below 0.95.
-  assert.deepEqual(proportions.structuralNotes.map(note => note.id), ['short_arms']);
-  assert.ok(Object.isFrozen(proportions) && Object.isFrozen(proportions.structuralNotes));
-  const notes = (torso, femur, span) => structuralNotes({
-    ranges: { torsoToLeg: torso, armSpanToHeight: span, shoulderToHip: torso, upperArmToForearm: torso },
-    femurToTibiaRatio: femur,
-  }).map(note => `${note.id}:${note.expectation}`);
-  const r = (low, high) => ({ value: (low + high) / 2, low, high });
-  assert.deepEqual(notes(r(0.5, 0.57), 1, r(0.9, 1)), ['long_legs_relative_to_torso:more_forward_torso_lean']);
-  assert.deepEqual(notes(r(0.5, 0.58), 1, r(0.9, 1)), []);
-  assert.deepEqual(notes(r(0.69, 0.75), 1.2, r(1.06, 1.1)), ['long_torso_relative_to_legs:more_upright_torso',
-    'long_thigh_relative_to_shin:more_hip_travel', 'long_arms:shorter_pull']);
-  assert.deepEqual(notes(r(0.6, 0.65), 0.9, r(0.85, 0.94)), ['long_shin_relative_to_thigh:more_knee_travel',
-    'short_arms:longer_pull']);
+  assert.ok(Object.isFrozen(proportions));
 });
