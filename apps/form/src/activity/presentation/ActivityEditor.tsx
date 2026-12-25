@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { ChipChoice, ChipSet, ChoiceRow, Notice, Segmented, TextAnswer, Txt } from '../../features/shared/ui';
 import { t } from '../../features/shared/tokens';
@@ -11,26 +11,35 @@ import { addItem, addSet, addSplit, changeDate, changeItem, changeLoad, changeSe
 import { ActivityAction, exerciseName } from './ActivityScreens';
 import type { ActivityActions, ActivitySnapshot } from './presentation';
 
+/** "Exercise 2" when an activity has several, so a repeated "Set 1 reps" says which exercise it belongs to. */
+const Owner = createContext<string | undefined>(undefined);
+function useOwned(label: string) {
+  const owner = useContext(Owner);
+  return owner && !label.startsWith(owner) ? `${label}, ${owner}` : label;
+}
+
 /** Keeps what the person typed while it still means the stored value, so "1." never collapses to "1". */
 export function NumberAnswer({ label, value, onChange, id }: { label: string; value: number | undefined; onChange: (text: string) => void; id?: string }) {
+  const spokenLabel = useOwned(label);
   const format = (number: number | undefined) => number === undefined || !Number.isFinite(number) ? '' : String(number);
   const [text, setText] = useState(() => format(value));
   useEffect(() => { setText(current => current.trim() && typedNumber(current) === value ? current : value !== undefined && Number.isNaN(value) ? current : format(value)); }, [value]);
-  return <TextAnswer label={label} value={text} onChangeText={next => { setText(next); onChange(next); }}
+  return <TextAnswer label={label} spokenLabel={spokenLabel} value={text} onChangeText={next => { setText(next); onChange(next); }}
     keyboardType="decimal-pad" testID={id} error={text.trim() !== '' && value !== undefined && !Number.isFinite(value)} />;
 }
 const minutes = (seconds: number | undefined) => seconds === undefined ? undefined : Math.round(seconds / 60 * 100) / 100;
 const secondsText = (text: string) => text.trim() ? String(Math.round(typedNumber(text) * 60)) : '';
-function Units<T extends string>({ values, value, onChange }: { values: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
-  return <Segmented<T> items={values} selected={value} onSelect={onChange} />;
+function Units<T extends string>({ label, values, value, onChange }: { label: string; values: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
+  return <Segmented<T> label={useOwned(label)} items={values} selected={value} onSelect={onChange} />;
 }
 type Basis = Extract<Load, { state: 'knownValue' }>['basis'];
 const BASES: readonly { value: Basis; label: string }[] = [{ value: 'total', label: 'Total' }, { value: 'perImplement', label: 'Each weight' },
   { value: 'perSide', label: 'Each side' }, { value: 'assistance', label: 'Assistance' }];
 function LoadEditor({ value, onChange, label, advanced, timed }: { value: DraftLoad; onChange: (load: DraftLoad) => void; label: string; advanced: boolean; timed: boolean }) {
+  const group = useOwned(label);
   return <View style={{ gap: t.space.s8 }}>
     <Txt role="meta" tone="secondary">{label}</Txt>
-    <ChipSet>
+    <ChipSet label={group}>
       <ChipChoice label={ACTIVITY_COPY.loadEnter} selected={value.state === 'knownValue'}
         onPress={() => { if (value.state !== 'knownValue') onChange({ state: 'knownValue', value: NaN, unit: 'kg', basis: 'unspecified' }); }} />
       <ChipChoice label={ACTIVITY_COPY.loadNone} selected={value.state === 'notApplicable'}
@@ -39,8 +48,8 @@ function LoadEditor({ value, onChange, label, advanced, timed }: { value: DraftL
     </ChipSet>
     {value.state === 'knownValue' ? <>
       <NumberAnswer label={`${label} (${value.unit})`} value={value.value} onChange={text => onChange({ ...value, value: text.trim() ? typedNumber(text) : NaN })} />
-      <Units<'kg' | 'lb'> values={[{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]} value={value.unit} onChange={unit => onChange({ ...value, unit })} />
-      {advanced || !['unspecified', 'total'].includes(value.basis) ? <ChipSet>{BASES.map(basis => <ChipChoice key={basis.value} label={basis.label}
+      <Units<'kg' | 'lb'> label={`${label} unit`} values={[{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]} value={value.unit} onChange={unit => onChange({ ...value, unit })} />
+      {advanced || !['unspecified', 'total'].includes(value.basis) ? <ChipSet label={group}>{BASES.map(basis => <ChipChoice key={basis.value} label={basis.label}
         selected={value.basis === basis.value} onPress={() => onChange({ ...value, basis: value.basis === basis.value ? 'unspecified' : basis.value })} />)}</ChipSet> : null}
     </> : null}
   </View>;
@@ -57,15 +66,15 @@ function MetricsEditor({ value, onChange, duration = true, label, advanced }: { 
       onChange={text => onChange(optionalNumber(value, 'durationSeconds', secondsText(text)))} /> : null}
     <NumberAnswer label={`${label} distance`} value={value.distance?.value} onChange={text => metric('distance', text.trim()
       ? { value: typedNumber(text), unit: value.distance?.unit ?? 'km' } : undefined)} />
-    {value.distance ? <Units<Distance['unit']> values={[{ value: 'm', label: 'm' }, { value: 'km', label: 'km' }, { value: 'mi', label: 'miles' }]} value={value.distance.unit}
+    {value.distance ? <Units<Distance['unit']> label={`${label} distance unit`} values={[{ value: 'm', label: 'm' }, { value: 'km', label: 'km' }, { value: 'mi', label: 'miles' }]} value={value.distance.unit}
       onChange={unit => metric('distance', { value: value.distance!.value, unit })} /> : null}
     {advanced || value.pace ? <NumberAnswer label={`${label} pace (seconds per ${value.pace?.unit === 'mi' ? 'mile' : 'km'})`} value={value.pace?.secondsPerUnit}
       onChange={text => metric('pace', text.trim() ? { secondsPerUnit: typedNumber(text), unit: value.pace?.unit ?? 'km' } : undefined)} /> : null}
-    {value.pace ? <Units<Pace['unit']> values={[{ value: 'km', label: 'Per km' }, { value: 'mi', label: 'Per mile' }]} value={value.pace.unit}
+    {value.pace ? <Units<Pace['unit']> label={`${label} pace unit`} values={[{ value: 'km', label: 'Per km' }, { value: 'mi', label: 'Per mile' }]} value={value.pace.unit}
       onChange={unit => metric('pace', { secondsPerUnit: value.pace!.secondsPerUnit, unit })} /> : null}
     {advanced || value.speed ? <NumberAnswer label={`${label} speed`} value={value.speed?.value} onChange={text => metric('speed', text.trim()
       ? { value: typedNumber(text), unit: value.speed?.unit ?? 'km/h' } : undefined)} /> : null}
-    {value.speed ? <Units<Speed['unit']> values={[{ value: 'm/s', label: 'm/s' }, { value: 'km/h', label: 'km/h' }, { value: 'mi/h', label: 'mph' }]} value={value.speed.unit}
+    {value.speed ? <Units<Speed['unit']> label={`${label} speed unit`} values={[{ value: 'm/s', label: 'm/s' }, { value: 'km/h', label: 'km/h' }, { value: 'mi/h', label: 'mph' }]} value={value.speed.unit}
       onChange={unit => metric('speed', { value: value.speed!.value, unit })} /> : null}
   </View>;
 }
@@ -80,6 +89,7 @@ function metricsOf(item: Metrics): Metrics {
 const SEARCH_FROM = 8;
 function ExercisePicker({ item, index, snapshot, actions, onDone }: { item: DraftItem; index: number; snapshot: ActivitySnapshot; actions: ActivityActions; onDone: () => void }) {
   const [search, setSearch] = useState('');
+  const searchLabel = useOwned('Find an exercise');
   const catalog = snapshot.consumer!.catalog;
   if (catalog.status !== 'ready') return catalog.status === 'loading' ? <Txt role="body" tone="secondary">Loading exercises…</Txt>
     : <Notice announce kind="warning" text="The exercise list didn’t load." action={{ label: 'Try again', onPress: () => { void actions.reloadCatalog(); } }} />;
@@ -89,7 +99,7 @@ function ExercisePicker({ item, index, snapshot, actions, onDone }: { item: Draf
   const wanted = search.trim().toLowerCase();
   const matches = catalog.value.items.filter(exercise => exercise.name.toLowerCase().includes(wanted));
   return <>
-    {catalog.value.items.length > SEARCH_FROM ? <TextAnswer label="Find an exercise" value={search} onChangeText={setSearch} testID={`activity-search-${index}`} autoCapitalize="none" /> : null}
+    {catalog.value.items.length > SEARCH_FROM ? <TextAnswer label="Find an exercise" spokenLabel={searchLabel} value={search} onChangeText={setSearch} testID={`activity-search-${index}`} autoCapitalize="none" /> : null}
     {(wanted ? matches : matches.slice(0, SEARCH_FROM)).map(exercise => <ChoiceRow key={`${exercise.ref.source}-${exercise.ref.id}-${exercise.ref.source === 'personal' ? exercise.ref.revision : ''}`}
       title={exercise.name} detail={exercise.guidance === 'userDefinedUnassessed' ? ACTIVITY_COPY.customUnassessed : null}
       selected={!!chosen && chosen.source === exercise.ref.source && chosen.id === exercise.ref.id
@@ -108,7 +118,7 @@ function ItemEditor({ item, index, only, snapshot, actions, advanced }: { item: 
   const run = selected?.kind === 'run', timed = run || selected?.kind === 'timed';
   const edit = (change: (result: DraftResult) => DraftResult) => { void actions.edit(change); };
   const name = `Exercise ${index + 1}`, about = only ? undefined : name;
-  return <View style={{ gap: t.space.s16 }}>
+  return <Owner.Provider value={about}><View style={{ gap: t.space.s16 }}>
     <Txt role="sectionTitle" accessibilityRole="header">{selected ? selected.name : name}</Txt>
     {!selected && item.exercise.state !== 'selected' && item.exercise.mention ? <Txt role="body">{`You said “${exerciseName(item)}”. Choose the exercise below.`}</Txt> : null}
     {selected && !changing ? <ActivityAction secondary label="Change exercise" about={about} onPress={() => setChanging(true)} />
@@ -138,7 +148,7 @@ function ItemEditor({ item, index, only, snapshot, actions, advanced }: { item: 
             current => ({ ...replaceMetrics(current, metrics), durationSeconds: metrics.durationSeconds ?? NaN })))} />
           <ActivityAction secondary label={`Remove split ${split.sequence}`} about={about} onPress={() => edit(result => removeSplit(result, item.id, split.id))} />
         </View>)}
-        {item.splits?.length ? <ChipSet>
+        {item.splits?.length ? <ChipSet label={about}>
           <ChipChoice label="These splits cover the whole run" selected={item.splitCoverage === 'complete'}
             onPress={() => edit(result => changeItem(result, item.id, current => ({ ...current, splitCoverage: item.splitCoverage === 'complete' ? 'partial' : 'complete' }), 'splitCoverage'))} />
         </ChipSet> : null}
@@ -146,7 +156,7 @@ function ItemEditor({ item, index, only, snapshot, actions, advanced }: { item: 
       </>}
     </> : null}
     {!only ? <ActivityAction secondary label={`Remove exercise ${index + 1}`} onPress={() => edit(result => removeItem(result, item.id))} /> : null}
-  </View>;
+  </View></Owner.Provider>;
 }
 export function ActivityEditor({ snapshot, actions, advanced }: { snapshot: ActivitySnapshot; actions: ActivityActions; advanced: boolean }) {
   const result = snapshot.consumer!.draft.result;
@@ -157,7 +167,7 @@ export function ActivityEditor({ snapshot, actions, advanced }: { snapshot: Acti
   if (snapshot.consumer!.draft.phase === 'stale') return null;
   const validDate = parseCivilDate(date);
   return <>
-    <Segmented<'workout' | 'exerciseSnack'> items={[{ value: 'workout', label: 'Workout' }, { value: 'exerciseSnack', label: 'Exercise snack' }]} selected={result.candidate.kind}
+    <Segmented<'workout' | 'exerciseSnack'> label="Kind of activity" items={[{ value: 'workout', label: 'Workout' }, { value: 'exerciseSnack', label: 'Exercise snack' }]} selected={result.candidate.kind}
       onSelect={kind => { void actions.edit(current => editDraft(current, value => ({ ...value, candidate: { ...value.candidate, kind } }), ['kind'])); }} />
     {editingDate || !validDate || !result.candidate.date ? <TextAnswer label="Day (YYYY-MM-DD)" value={date} testID="activity-draft-date" autoCapitalize="none"
       errorMessage={validDate ? null : 'Use the form 2026-01-31.'} onChangeText={value => {

@@ -419,6 +419,51 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
   });
 });
 
+test('add as the next set: the server numbers it, and its own ID makes it one set whatever happens to the request', async () => {
+  await fixture(async f => {
+    const token = f.tokens![0], id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const plan = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
+    const session = (await f.request('/v1/workout-sessions', token, 'POST', { planId: plan.id, expectedPlanRevision: 1 }, 'session')).body;
+    const path = `/v1/workout-sessions/${session.id}`, [squat, other] = session.occurrences.map((x: { id: string }) => x.id) as [string, string];
+    const next = (n: number, occurrenceId = squat) => ({ next: true, id: id(n), occurrenceId, reps: 8, weightKg: 10, status: 'confirmed' });
+    const add = (body: unknown, key: string) => f.request(`${path}/sets`, token, 'POST', body, key);
+    const numbered = (setNumber: number, expectedRevision: number) => ({ expectedRevision, occurrenceId: squat, setNumber, reps: 5, weightKg: 10, status: 'confirmed' });
+    const sets = async () => (await f.request(path, token)).body.sets.map((x: { id: string; setNumber: number }) => [x.id, x.setNumber]);
+
+    // An earlier app and a new one take turns. The new one never needs to know what the other did.
+    const old = await add(numbered(1, 1), 'old-1'); assert.equal(old.status, 201);
+    const one = await add(next(1), 'next-1'); assert.equal(one.status, 201);
+    assert.deepEqual([one.body.set.id, one.body.set.setNumber, one.body.set.revision, one.body.sessionRevision], [id(1), 2, 1, 3]);
+    assert.equal((await add(numbered(2, 3), 'old-2')).body.error.code, 'set_number_exists');
+    assert.equal((await add(next(2, other), 'next-2')).body.set.setNumber, 1, 'each movement counts for itself');
+    assert.equal((await f.request(`${path}/sets/${id(1)}/void`, token, 'POST', { expectedRevision: 1 }, 'void')).status, 200);
+    assert.equal((await add(next(3), 'next-3')).body.set.setNumber, 3, 'a removed set keeps its number');
+
+    // The same request again, also at the same time, is the same set. The same ID in another request is refused.
+    const twice = await Promise.all([add(next(4), 'next-4'), add(next(4), 'next-4')]);
+    assert.deepEqual(twice.map(x => x.status), [201, 201]); assert.deepEqual(twice[0]!.body, twice[1]!.body); assert.equal(twice[0]!.body.set.setNumber, 4);
+    assert.equal((await add({ ...next(4), reps: 9 }, 'next-4')).body.error.code, 'idempotency_mismatch');
+    assert.equal((await add(next(4), 'other-key')).body.error.code, 'set_id_exists');
+    for (const body of [{ ...next(5), setNumber: 5 }, { ...next(5), expectedRevision: 1 }, { ...next(5), id: 'set-5' }, { ...next(5), next: false }, { ...next(5), reps: 0 }])
+      assert.equal((await add(body, 'bad')).status, 422);
+    assert.deepEqual((await sets()).sort(), [[old.body.set.id, 1], [id(1), 2], [id(2), 1], [id(3), 3], [id(4), 4]].sort());
+
+    // The limit is the server's to keep.
+    const revision = (await f.request(path, token)).body.revision;
+    assert.equal((await add(numbered(99, revision), 'old-99')).status, 201);
+    assert.equal((await add(next(6), 'next-6')).body.set.setNumber, 100);
+    const full = await add(next(7), 'next-7'); assert.equal(full.status, 409); assert.equal(full.body.error.code, 'set_limit_reached');
+
+    // A finished workout takes no new set, but still answers for one it already has.
+    const now = (await f.request(path, token)).body.revision;
+    assert.equal((await f.request(`${path}/complete`, token, 'POST', { expectedRevision: now }, 'done')).status, 200);
+    assert.equal((await add(next(8, other), 'next-8')).body.error.code, 'session_completed');
+    assert.deepEqual((await add(next(1), 'next-1')).body, one.body);
+    assert.equal((await sets()).length, 7);
+    assert.equal((await f.request(`${path}/sets`, f.tokens![1], 'POST', next(1), 'next-1')).status, 404);
+  }, {}, true);
+});
+
 test('compound history cursor retains sessions sharing exactly the same timestamp', async () => {
   await fixture(async f => {
     const token = f.tokens![0];

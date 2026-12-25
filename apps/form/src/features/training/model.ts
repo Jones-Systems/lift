@@ -299,8 +299,18 @@ export function startedTime(iso: string): string {
 
 /** Kept cues in the user's order with hidden ("Not for me") cues excluded, as the Cues screen shows them. */
 export function keptCues(prefs: CuePreferences): string[] {
+  return cueTexts(prefs, normalizeCues(prefs).order);
+}
+
+/** Starred cues, first star first. */
+export function starredCues(prefs: CuePreferences): string[] {
+  const { order } = normalizeCues(prefs);
+  return cueTexts(prefs, (prefs.primary ?? []).filter(id => order.includes(id)));
+}
+
+function cueTexts(prefs: CuePreferences, ids: readonly string[]): string[] {
   const byId = new Map(prefs.availableCues.map((c) => [c.id, c.text]));
-  return normalizeCues(prefs).order.map((id) => byId.get(id)).filter((text): text is string => !!text);
+  return ids.map((id) => byId.get(id)).filter((text): text is string => !!text);
 }
 
 /* ---------------- weeks (Advanced; derived from loaded history pages only) ---------------- */

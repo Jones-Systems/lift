@@ -3,6 +3,7 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { CuesGallery } from '../features/cues/CuesGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 
@@ -14,6 +15,12 @@ export type GalleryPage = Readonly<{
 }>;
 
 export const galleryPages: readonly GalleryPage[] = [
+  {
+    id: 'cues',
+    title: 'Starred cues',
+    description: 'Up to two starred cues for one movement, and an API that cannot save stars yet.',
+    Component: CuesGallery,
+  },
   {
     id: 'foundation',
     title: 'Foundation',

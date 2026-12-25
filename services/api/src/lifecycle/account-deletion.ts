@@ -167,7 +167,7 @@ export class AccountDeletionExecutor {
   /** Finishes every interrupted request. One request that fails never holds back another. */
   resume(): void {
     this.attempt(null, () => this.saveNote());
-    this.attempt(null, () => this.lifecycle.reconcileRestore());
+    this.attempt(null, () => { for (const requestId of this.lifecycle.reconcileRestore()) this.signal(requestId, 'account_deletion_id_conflict'); });
     this.attempt(null, () => this.eraseUnmapped());
     // Expired sign-in codes can name an address the account no longer uses.
     this.attempt(null, () => { this.db.prepare('DELETE FROM verification WHERE expiresAt<=?').run(this.clock()); });
@@ -214,7 +214,8 @@ export class AccountDeletionExecutor {
       const state = this.db.prepare('SELECT f.auth_user_id authUserId,l.state FROM form_accounts f JOIN account_lifecycle l ON l.account_id=f.id WHERE f.id=?')
         .get(accountId) as { authUserId: string; state: string } | undefined;
       // Identity is erased only for the exact account the independent ledger recorded for this request.
-      if (row.phase !== 'pending_external' || !state || state.state !== 'disabled' || evidence?.requestId !== requestId || evidence.authUserId !== state.authUserId)
+      if (row.phase !== 'pending_external' || !state || state.state !== 'disabled' || evidence?.requestId !== requestId ||
+        evidence.accountId !== accountId || evidence.authUserId !== state.authUserId)
         throw new DomainError(409, 'suppression_required');
       const { authUserId } = state, now = this.clock();
       const linked = !!this.db.prepare("SELECT 1 FROM account WHERE userId=? AND providerId<>'credential' LIMIT 1").get(authUserId);
