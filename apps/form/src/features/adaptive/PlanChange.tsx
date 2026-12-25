@@ -1,5 +1,6 @@
 import type { AdaptiveOption } from '../../../../../services/api/src/planning/adaptive/contracts';
 import type { Plan, PlanItem, Preferences } from '../../api/domain';
+import { useAnnounce } from '../shared/announce';
 import { Gutter, Nav, Notice, OutlineAction, Panel, PrimaryAction, Screen, Section, Stack, Title, Txt } from '../shared/ui';
 import { loadLabel, plural, repsRange } from '../training/model';
 import { WarningChoices } from './CheckIn';
@@ -86,6 +87,12 @@ export function ReviewChanges({ plan, option, limitations, unit, names, onApply,
   );
 }
 
+/** Why a button cannot be used for now. It can change while the page stays, so it is spoken, after the result above it. */
+function Reason({ text }: { text: string }) {
+  useAnnounce(text, true);
+  return <Txt>{text}</Txt>;
+}
+
 type Confirmation = NonNullable<ReturnType<typeof usePlanChange>['confirmation']>;
 function ChangeDetails({ change, enabled, stale, workoutState, undo, leave, retry }: Confirmation) {
   const applying = change.command[0] === '/v1/adaptive/apply';
@@ -102,7 +109,7 @@ function ChangeDetails({ change, enabled, stale, workoutState, undo, leave, retr
       {change.stage === 'confirmed' && <Txt>{`Form recorded the change from version ${change.receipt.fromRevision} to version ${change.receipt.toRevision}.`}</Txt>}
       {change.stage === 'unknown' && <Txt>Form still can’t confirm the original request. Refreshing won’t repeat it.</Txt>}
       <Notice kind="warning" announce text="The plan or check-in may have changed. Refresh your plan before making more changes." />
-      {unavailable && <Txt accessibilityLiveRegion="polite">{unavailable}</Txt>}
+      {unavailable && <Reason text={unavailable} />}
       <PrimaryAction label="Refresh plan" disabled={!enabled} onPress={leave} />
     </>
   );
@@ -114,7 +121,7 @@ function ChangeDetails({ change, enabled, stale, workoutState, undo, leave, retr
       <Notice kind="warning" announce text={applying
         ? 'Form couldn’t confirm whether the new plan was saved. Retry sends the same request.'
         : 'Form couldn’t confirm whether the previous plan was restored. Retry sends the same request.'} />
-      {reason && <Txt accessibilityLiveRegion="polite">{reason}</Txt>}
+      {reason && <Reason text={reason} />}
       <PrimaryAction label={applying ? 'Retry Apply' : 'Retry Undo'} disabled={!!reason} onPress={retry} />
     </>
   );
@@ -128,7 +135,7 @@ function ChangeDetails({ change, enabled, stale, workoutState, undo, leave, retr
       <Txt>{`Plan version ${fromRevision} updated to version ${toRevision}.`}</Txt>
       <Txt>Your plan may have changed since then.</Txt>
       {applying && <Txt>{`Form will restore ${change.plan.name} (${change.plan.minutes} minutes) only if your plan and training context still pass the check.`}</Txt>}
-      {warning && <Txt accessibilityLiveRegion="polite">{warning}</Txt>}
+      {warning && <Reason text={warning} />}
       {applying && <OutlineAction label={undoLabel} disabled={!!reason} onPress={undo} />}
       <PrimaryAction label="Done" disabled={!enabled} onPress={leave} />
     </>
