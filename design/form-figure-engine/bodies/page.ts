@@ -16,6 +16,8 @@ import { readFigure } from '../view/asset'; import { BUILDS, LOOKS } from '../vi
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, q = new URLSearchParams(location.search), header = anatomy as unknown as AnatomyHeader;
 /** Two centimetres of thigh either way: about one man in twenty is further out than that on each side. */
 const PEOPLE = ([[160, -2], [160, 2], [190, -2], [190, 2]] as const).map(([heightCm, more]) => ({ heightCm, name: `${heightCm} cm tall, thighs 2 cm ${more > 0 ? 'longer' : 'shorter'}`, person: { heightCm, group: 'men', readings: { thigh: { cm: usualFor('thigh', heightCm, 'men') + more, error: 0.1 } } } satisfies Lifter['person'] }));
+/** How far back the camera stands, and the height it looks at, for lifts that go higher or lower than the rest. */
+const FRAMES: Record<string, [number, number]> = { 'overhead-press': [1.2, 1.2], 'bent-over-row': [1.15, 0.72] };
 const ANKLES: Record<string, { name: string; ankle?: number }> = { usual: { name: 'Bend freely, 35°', ankle: 35 }, stiff: { name: 'Stiff, 18°', ankle: 18 }, very: { name: 'Very stiff, 12°', ankle: 12 } };
 const ANGLES: Record<string, [number, number]> = { side: [Math.PI / 2, 0.02], front: [0, 0.05], angled: [0.75, 0.1] };
 const lifts = Object.fromEntries(Object.keys(EXERCISE_FILES).map((id) => { const p = parseExercise(EXERCISE_FILES[id]); if (!p.ok) throw new Error(p.errors.join(' ')); return [id, p.exercise]; })) as Record<string, Exercise>;
@@ -63,7 +65,7 @@ const lifts = Object.fromEntries(Object.keys(EXERCISE_FILES).map((id) => { const
     people.forEach((p, i) => p.renderer.follow(frames[i])); const distance = Math.max(...people.map((p, i) => p.renderer.fit(views[i])));
     people.forEach((p, i) => {
       const { row: r, track, renderer, svg, shaped: { body } } = p, at = (n: string) => { const o = body.names.indexOf(n) * STRIDE + 4; return [r[o], r[o + 1], r[o + 2]]; }, v: View = { ...views[i], distance };
-      if (file.root.mode === 'stand') { v.distance = distance * 1.05; v.focus = [0, 0.9, at('footL')[2] + (file.feet.rear ? -0.25 : 0.1)]; }
+      if (file.root.mode === 'stand') { const [far, high] = FRAMES[lift] ?? [1.05, 0.9]; v.distance = distance * far; v.focus = [0, high, at('footL')[2] + (file.feet.rear ? -0.25 : 0.1)]; }
       renderer.render(frames[i], [v]); svg.style.display = standing ? '' : 'none'; if (!standing) return;
       const { vp } = renderer.camera(v), flat = ([x, y, z]: number[]) => { const c = [0, 1, 3].map((k) => vp[k] * x + vp[k + 4] * y + vp[k + 8] * z + vp[k + 12]); return [(c[0] / c[2] * 0.5 + 0.5) * v.w, (0.5 - c[1] / c[2] * 0.5) * v.h]; }, path = (list: number[][]) => 'M' + list.map((x) => flat(x).map((k) => k.toFixed(1)).join(' ')).join('L');
       svg.querySelector('.limbs')!.setAttribute('d', path(['humL', 'femL', 'tibL', 'footL'].map(at))); svg.querySelector('.plumb')!.setAttribute('d', path([[0, 0, track.midfoot[2]], [0, at('neckA')[1] + 0.25, track.midfoot[2]]]));

@@ -15,7 +15,7 @@ import { PLATE } from '../track';
 /** How far a person's joints go, in degrees, where that can stop a lift. Leave one out if it is not known. */
 export type Limits = { /** Shin forward over a flat foot, under load. */ ankle?: number; /** Thigh toward the trunk with the knees a little bent, before the back rounds. */ hinge?: number };
 /** Choices a lifter makes. The fit never makes them by itself. */
-export type Setup = { /** Metres under the heels. */ wedge?: number; /** Between the feet, in hip widths. */ width?: number; toeOut?: number; /** Metres the plates stand on. */ blocks?: number; /** Goes all the way down whatever that takes. Only for asking how much is missing. */ anyway?: true };
+export type Setup = { /** Metres under the heels. */ wedge?: number; /** Between the feet, in hip widths. */ stance?: number; toeOut?: number; /** Metres the plates stand on. */ blocks?: number; /** Goes all the way down whatever that takes. Only for asking how much is missing. */ anyway?: true };
 /** What had to give, in the order it gave. */
 export type Gave = 'ankle' | 'lean' | 'depth' | 'knees' | 'step' | 'grip' | 'reach' | 'height';
 export type Fitted = { exercise: Exercise; gave: Gave[] };
@@ -112,7 +112,7 @@ const DEPTHS = [0, 0.18, 0.3, 0.45, 0.6, 0.75, 0.88, 1];
  * solved at every depth, since an ankle is bent furthest before the bottom.
  */
 const squat: Fit = ({ file, was, body, limits, setup }) => {
-  const e: Exercise = { ...file, feet: { ...file.feet, ...(setup.wedge ? { wedge: setup.wedge } : {}), width: setup.width ?? file.feet.width, toeOut: setup.toeOut ?? file.feet.toeOut } };
+  const e: Exercise = { ...file, feet: { ...file.feet, ...(setup.wedge ? { wedge: setup.wedge } : {}), width: setup.stance ?? file.feet.width, toeOut: setup.toeOut ?? file.feet.toeOut } };
   const limit = limits.ankle ?? USUAL_ANKLE, goals = DEPTHS.map((d) => look(was, file, d)), set = (knee: number, pelvis: number) => withPose(e, { knee, pelvis }), gave = new Set<Gave>();
   // On a slope a shin leans by the slope less than the ankle has room for, so the same lean costs the ankle less.
   const slope = setup.wedge ? look(body, { ...file, feet: { ...file.feet, width: e.feet.width, toeOut: e.feet.toeOut } }, 0).ankle - look(body, e, 0).ankle : 0;
@@ -234,7 +234,7 @@ const FITS: Record<string, { fit: Fit; own: string[] }> = {
   'romanian-deadlift': { fit: hinge(1), own: ['hip', 'trunk', 'ankle'] },
   'reverse-lunge': { fit: lunge, own: ['hip', 'knee', 'ankle'] },
   'bench-press': { fit: then(pillow, grip(0, 1)), own: ['elbow'] },
-  'bent-over-row': { fit: then(hinge(0), grip(1)), own: ['hip', 'elbow', 'trunk'] },
+  'bent-over-row': { fit: hinge(0), own: ['hip', 'elbow', 'trunk'] },
   'overhead-press': { fit: grip(0), own: [] },
   'push-up': { fit: then(grip(1), reach((r) => r.chest)), own: ['elbow'] },
   'pull-up': { fit: then(grip(1), reach((r) => r.chin - r.bar)), own: ['elbow'] },

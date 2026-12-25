@@ -72,7 +72,7 @@ test('size, thighs and ankles are weighed together, not one by one', () => {
   const told = ([h, more]) => { const g = guideFor(files['back-squat'], header, { person: person(h, { thigh: more }), limits: { ankle: 18 } }), now = g.path.find(s => s.when === 'now'); return { free: g.free, short: g.facts.some(f => f.what === 'depth'), help: Object.keys(now.setup).sort().join() }; };
   const [a, b, c, d] = [[160, -2], [160, 2], [190, -2], [190, 2]].map(told);
   assert.ok(!a.short && b.short && !c.short && d.short, 'long thighs stop high, short ones do not');
-  assert.deepEqual([a.help, b.help, c.help, d.help], ['toeOut,width', 'wedge', 'wedge', 'toeOut,wedge,width']);
+  assert.deepEqual([a.help, b.help, c.help, d.help], ['stance,toeOut', 'wedge', 'wedge', 'stance,toeOut,wedge']);
   assert.ok(b.free > a.free + 4 && d.free > c.free + 4);
 });
 

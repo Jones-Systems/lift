@@ -31,7 +31,7 @@ export type Step = { when: 'now' | 'meanwhile' | 'later'; text: string; setup?: 
 export type Guide = { lift: string; fitted: Fitted; facts: Fact[]; why?: Why; ways: Way[]; path: Step[]; /** The ankle bend at which this lift needs no help, in degrees. */ free?: number };
 
 /** Feet a good deal wider than hip width, turned out to match. The widest stance that every body in the tests can hold. */
-const WIDE: Setup = { width: 2.3, toeOut: 25 };
+const WIDE: Setup = { stance: 2.3, toeOut: 25 };
 /** Metres of heel lift: a small plate under each heel, or lifting shoes. Studies used 2 to 2.5 cm. */
 const HEELS: Setup = { wedge: 0.02 };
 /** A squat this many degrees further over than the same limbs need with usual ankles is one the ankles spoil. */
@@ -104,16 +104,17 @@ function lunge(m: Mine): Told {
 }
 
 /** Lifts where only the place of the hands follows from the body. */
-const hands = (m: Mine): Told => {
+const hands = (why: string) => (m: Mine): Told => {
   const wide = (c: Case, b: Body): number => (c.fitted.exercise.hands as { grip: number }).grip * b.biacromial * 100, value = wide(m.run(m.body, m.limits), m.body);
-  return { facts: [{ what: 'hands', value, usual: wide(m.run(m.usual, {}), m.usual), unit: 'cm', text: `Hold with the middle of your hands about ${whole(value)} cm apart. Your forearms then stand upright under the load.` }], ways: [], path: [] };
+  return { facts: [{ what: 'hands', value, usual: wide(m.run(m.usual, {}), m.usual), unit: 'cm', text: `Hold with the middle of your hands about ${whole(value)} cm apart${why}` }], ways: [], path: [] };
 };
+const press = hands('. Your forearms then stand upright under the load.'), row = hands(', a little wider than your shoulders.');
 function hinge(m: Mine): Told {
   const low = (c: Case, b: Body): number => (b.leg.L.ankle[1] + b.leg.L.shank - c.low.bar) * 100, mine = m.run(m.body, m.limits), value = low(mine, m.body);
   return { facts: [{ what: 'bar', value, usual: low(m.run(m.usual, {}), m.usual), unit: 'cm', text: `Lower the bar to about ${whole(Math.abs(value))} cm ${value >= 0 ? 'below' : 'above'} your knees, then come up.` }], ways: [], path: mine.fitted.gave.includes('depth') ? [{ when: 'now', text: 'Stop there. Further down, your back would have to round or the plates would touch the floor.' }] : [] };
 }
 const same = (): Told => ({ facts: [], ways: [], path: [] });
-const LIFTS: Record<string, (m: Mine) => Told> = { 'back-squat': squat, deadlift, 'reverse-lunge': lunge, 'romanian-deadlift': hinge, 'bench-press': hands, 'bent-over-row': hands, 'overhead-press': hands, 'push-up': hands, 'pull-up': hands };
+const LIFTS: Record<string, (m: Mine) => Told> = { 'back-squat': squat, deadlift, 'reverse-lunge': lunge, 'romanian-deadlift': hinge, 'bench-press': press, 'bent-over-row': row, 'overhead-press': press, 'push-up': press, 'pull-up': press };
 
 /** Solves one lift for one person and says what it means. Give it the model file as it was scanned. */
 export function guideFor(file: Exercise, header: AnatomyHeader, { person, limits = {}, ankleError = 3 }: Lifter): Guide {

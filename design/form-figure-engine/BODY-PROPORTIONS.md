@@ -154,7 +154,8 @@ Why not let only the trunk lean? [A study of 50 trained lifters](https://doi.org
 | Reverse lunge | Front foot flat, rear knee near the floor | Drop, balance (C) | Longer step, body further back between the feet | — |
 | Romanian deadlift | Balance, bar against the legs | Stops before the plates reach the floor (C) | — | — |
 | Bench press | Head and hips on the pad, bar to chest | Grip for upright forearms (C) | — | — |
-| Row, overhead press | Balance, bar clears knees or face | Grip for upright forearms (C) | — | — |
+| Overhead press | Bar clears the face, ends over mid-foot | Grip for upright forearms (C) | — | — |
+| Bent-over row | Balance, bar clears the knees and the floor | Trunk height, if the plates would touch the floor (C) | — | — |
 | Push-up, pull-up | Hands fixed, chest to the floor or chin over the bar | Hand width, elbow bend (C) | — | — |
 | Curl, lateral raise | Dumbbells clear the thighs | Where the hands start (C) | — | — |
 | Calf raise | Front of the foot planted | Size only | — | — |
@@ -260,7 +261,7 @@ declare function buildOf(person: Person): Build;
 /** fit/shape.ts. The body the engine solves on, and one stretch per bone for the renderer. */
 declare function shapeBody(header: AnatomyHeader, factors: Factors): { body: Body; stretch: number[][] };
 /** fit/fit.ts. `gave` lists what had to give, in order. */
-declare function fitExercise(file: Exercise, was: Body, body: Body, limits?: { ankle?: number; hinge?: number }, setup?: { wedge?: number; width?: number; toeOut?: number; blocks?: number }): { exercise: Exercise; gave: Gave[] };
+declare function fitExercise(file: Exercise, was: Body, body: Body, limits?: { ankle?: number; hinge?: number }, setup?: { wedge?: number; stance?: number; toeOut?: number; blocks?: number }): { exercise: Exercise; gave: Gave[] };
 /** fit/guide.ts. */
 declare function guideFor(file: Exercise, header: AnatomyHeader, lifter: { person: Person; limits?: Limits; ankleError?: number }): Guide;
 declare function planFor(files: Exercise[], header: AnatomyHeader, lifter: Lifter): { guides: Guide[]; helped: string[]; free?: number };
