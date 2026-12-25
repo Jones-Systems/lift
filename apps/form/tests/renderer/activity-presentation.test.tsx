@@ -4,7 +4,8 @@ import { AccessibilityInfo } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ActivityRuntimeContext } from '../../src/FormRuntime';
 import type { SpeechPort } from '../../src/features/contract';
-import type { SpeechDraft } from '../../src/native/speech.types';
+import { FormSpeechAdapter } from '../../src/native/speech';
+import type { FormSpeechNative, SpeechAvailability, SpeechDraft, SpeechPermission } from '../../src/native/speech.types';
 import type { Account } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import type { ActivityCalendar, ActivityEntry, ActivityWrite, ExerciseSnapshot } from '../../src/activity/contracts';
@@ -417,6 +418,54 @@ test.each(['failure', 'unbound', 'background', 'dispose'] as const)('deferred sp
     expect(screen.queryByLabelText('What we heard')).toBeNull();
     expect(screen.queryByText('old private speech')).toBeNull(); expect(speech.calls.starts).toEqual(['en-US']);
   }
+});
+/** The app's own speech adapter over a synthetic iPhone that has, or has not yet, been asked for access. */
+function iPhoneSpeech(options: { access: SpeechPermission; answer?: SpeechPermission; onDevice?: boolean; asked?: () => void }) {
+  let access = options.access, session = '';
+  const calls = { asks: 0, starts: 0 }, listeners = new Map<string, (event: never) => void>();
+  const emit = (name: string, event: object) => listeners.get(name)?.(event as never);
+  const reason = (): SpeechAvailability['reason'] => options.onDevice === false ? 'on_device_unsupported'
+    : access === 'granted' ? 'available' : access === 'undetermined' ? 'permission_required' : 'permission_denied';
+  const module = {
+    availability: async (locale: string) => ({ available: reason() === 'available', reason: reason(), locale,
+      permissions: { speech: access, microphone: access }, onDeviceSupported: options.onDevice !== false }),
+    requestPermissions: async () => { calls.asks += 1; options.asked?.(); access = options.answer ?? access; return { speech: access, microphone: access }; },
+    start: async (_locale: string, sessionId: string) => { calls.starts += 1; session = sessionId; emit('onState', { sessionId, state: 'recording' }); return { sessionId }; },
+    stop: async (sessionId: string) => {
+      emit('onResult', { sessionId, text: 'press unknown load', isFinal: true, locale: 'en-US' }); emit('onState', { sessionId, state: 'ended', reason: 'final' });
+    },
+    cancel: async () => {},
+    addListener: (name: string, listener: (event: never) => void) => { listeners.set(name, listener); return { remove: () => { listeners.delete(name); } }; },
+  } as unknown as FormSpeechNative;
+  return { calls, session: () => session, port: new FormSpeechAdapter({ module, reason: 'available' } as unknown as ConstructorParameters<typeof FormSpeechAdapter>[0]) };
+}
+test('the first voice entry asks for microphone and speech access, then listens and can be reviewed', async () => {
+  let leave = () => {};
+  // iOS reports its own permission question as leaving the app.
+  const phone = iPhoneSpeech({ access: 'undetermined', answer: 'granted', asked: () => leave() });
+  const f = await mount({ speech: phone.port });
+  leave = () => { void f.context.activity.background(); };
+  await openDay(); await tap('Log by voice');
+  expect(phone.calls).toEqual({ asks: 1, starts: 1 });
+  expect(screen.queryByText(/We didn’t catch that/)).toBeNull();
+  await tap('Stop'); await tap('Continue');
+  expect(screen.getByText('Log activity')).toBeTruthy(); expect(screen.getByRole('header', { name: 'Press' })).toBeTruthy();
+  expect(f.writes()).toHaveLength(0);
+});
+test('refusing microphone access says how to turn it on, and is not asked again', async () => {
+  const phone = iPhoneSpeech({ access: 'undetermined', answer: 'denied' });
+  await mount({ speech: phone.port }); await openDay(); await tap('Log by voice');
+  const how = 'Voice needs microphone and speech recognition access. Turn both on for Form in Settings, or type your activity.';
+  expect(screen.getByText(how)).toBeTruthy(); expect(phone.calls).toEqual({ asks: 1, starts: 0 });
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Cancel')); });
+  await tap('Log by voice');
+  expect(screen.getByText(how)).toBeTruthy(); expect(phone.calls).toEqual({ asks: 1, starts: 0 });
+});
+test('an iPhone that cannot turn speech into text says so instead of asking for access or another try', async () => {
+  const phone = iPhoneSpeech({ access: 'undetermined', onDevice: false });
+  await mount({ speech: phone.port }); await openDay(); await tap('Log by voice');
+  expect(screen.getByText('Voice isn’t available here. You can type your activity instead.')).toBeTruthy();
+  expect(phone.calls).toEqual({ asks: 0, starts: 0 });
 });
 test.each(['renderer-activity-one', 'renderer-activity-two'])('replacement root with generation %s never adopts deferred old capture or late private results', async sessionGeneration => {
   const speech = deferredSpeech(), f = await mount({ speech: speech.port });
