@@ -74,6 +74,14 @@ export function syncDirectory(path: string): void {
   const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try { fsyncSync(fd); } finally { closeSync(fd); }
 }
+/** Gives a finished private file or folder its name in one step, and fails if anything already has that name. */
+export function publish(draft: string, destination: string): void {
+  // The name is claimed first, so a competing copy fails. All that is ever replaced is this empty claim.
+  const folder = lstatSync(draft).isDirectory();
+  if (folder) mkdirSync(destination, { mode: 0o700 }); else closeSync(openSync(destination, 'wx', 0o600));
+  try { renameSync(draft, destination); } catch (error) { if (folder) rmdirSync(destination); else unlinkSync(destination); throw error; }
+  syncDirectory(dirname(destination));
+}
 export function assertSeparate(authority: string, main: string): void {
   lexicalPath(authority); lexicalPath(main);
   const backupTree = join(dirname(main), 'backups');

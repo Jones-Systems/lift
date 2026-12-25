@@ -127,16 +127,16 @@ Google and Apple are wired to Better Auth through bounded configuration, includi
 
 Every SQLite connection uses foreign keys, WAL, `busy_timeout=5000` and `synchronous=FULL`. Migrations are ordered and checksummed; missing/unknown/changed applied migrations stop startup. The pinned auth schema is checked against Better Auth’s own migration inspection and mismatches require a reviewed migration, rather than an automatic unversioned auth change.
 
-Before each pending migration on an existing database, SQLite’s backup API writes a unique `backups/before-<version>-<uuid>.sqlite` beside the live file. Backup is restored to a unique isolated sibling and checked for integrity/foreign keys before migration begins; the temporary restore is removed. Migration SQL, ledger and verification are transactional. Backups remain intentional operator-owned recovery artifacts. Current additive migrations: 1 auth/domain, 2 query indexes/history protection, 3 transcription attempts and immutable histories/snapshots, 4 one-way catalog retirement, 5 phone subjects/challenges, 6 Apple Sandbox ledger/receipts, 7 legacy preferences receive Basic mode with retained history and a new revision. Starting an already-current database creates no new migration backup and does not reset seeded entries or durable account data.
+Before each pending migration on an existing database, SQLite’s backup API writes a unique `backups/before-<version>-<uuid>.sqlite` beside the live file. The copy is written in a private folder and checked for integrity/foreign keys, and gets that name only then, before migration begins. Migration SQL, ledger and verification are transactional. Backups remain intentional operator-owned recovery artifacts. Current additive migrations: 1 auth/domain, 2 query indexes/history protection, 3 transcription attempts and immutable histories/snapshots, 4 one-way catalog retirement, 5 phone subjects/challenges, 6 Apple Sandbox ledger/receipts, 7 legacy preferences receive Basic mode with retained history and a new revision. Starting an already-current database creates no new migration backup and does not reset seeded entries or durable account data.
 
 Operator commands after separate scope/target verification:
 
 ```sh
 node dist/src/storage-cli.js check /path/to/Form
-node dist/src/storage-cli.js backup /path/to/Form /path/to/Form
+node dist/src/storage-cli.js backup /path/to/Form /new/backup/file
 ```
 
-`backup` refuses an existing destination and verifies an isolated restore. Do not copy just a live WAL-mode database file as a backup. There is no live restore/reset endpoint or destructive migration helper. On startup/migration failure keep the service stopped, preserve the database and backups, and reconcile state. Recovery requires a parent-selected backup, stopped API, new isolated destination, integrity/foreign-key checks and synthetic auth/profile/history readback with outbound provider work disabled. Switching a service to a restored database or reverting source is a separately bound operational effect; the builder does not replace/delete live state or assume old source can read a newer schema. Keep the auth secret and source revision binding stable for meaningful session recovery.
+`check` accepts a database only if the server would: the exact migration history, every table, index and trigger those migrations make, and SQLite's own integrity and foreign-key checks. `backup` makes the same check first, copies into a private folder, verifies the copy, and only then gives it its name. It never replaces anything, even if two backups want the same name at once. A database with [account deletion](#account-deletion) on needs its ledger in both commands; see [Backing up](#backing-up). Other databases newer than version 7 belong to the runtime modules, and these commands refuse them. Do not copy just a live WAL-mode database file as a backup. There is no live restore/reset endpoint or destructive migration helper. On startup/migration failure keep the service stopped, preserve the database and backups, and reconcile state. Recovery requires a parent-selected backup, stopped API, new isolated destination, integrity/foreign-key checks and synthetic auth/profile/history readback with outbound provider work disabled. Switching a service to a restored database or reverting source is a separately bound operational effect; the builder does not replace/delete live state or assume old source can read a newer schema. Keep the auth secret and source revision binding stable for meaningful session recovery.
 
 
 ## First-user cohort report
@@ -194,6 +194,15 @@ On the phone that confirmed the deletion, the app removes unsent workout sets, r
 A restored backup can bring back a connection to a health service other than Apple Health, or an AI request or bug report whose outcome is unknown, for an account that is already closed. This server cannot end those. The account stays closed, the rest of its data is removed, the row that shows what is still open is kept, and the log says `account_deletion_waiting:` followed by `wearables`, `usage_limits` or `bugIntake`. Every start looks again.
 
 End the access or remove the data at that service first. Then stop the server and run `node dist/src/cli.js --finish-account-deletion REQUEST_ID` with the request ID from the log. It removes those rows, finishes the deletion and prints what it settled. It is your statement that the outside part is done; nothing here can check it.
+
+### Backing up
+
+```sh
+node dist/src/storage-cli.js check /path/to/Form /path/to/ledger
+node dist/src/storage-cli.js backup /path/to/Form /new/folder /path/to/ledger
+```
+
+Both work while the server runs. `check` also makes sure that the ledger belongs to the database and knows every closure that the database and the note know. `backup` makes a new folder with `database.sqlite` and `ledger/closed-accounts.sqlite`. It copies the database first and the ledger second, checks the two copies together, and only then gives the folder its name, so there is never half a backup. It prints the ledger ID and the number of closed accounts. Keep a copy of the folder away from this computer.
 
 ### Restoring a backup
 

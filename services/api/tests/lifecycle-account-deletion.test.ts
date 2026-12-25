@@ -21,7 +21,8 @@ import { lifecyclePolicy } from '../src/lifecycle/service.js';
 import { buildAccountExport } from '../src/lifecycle/export.js';
 import type { LifecycleBindings } from '../src/lifecycle/types.js';
 import { createWearableLifecycleAdapter } from '../src/wearables/persistence/index.js';
-import type { Sqlite } from '../src/storage.js';
+import { backupAndVerify, type Sqlite } from '../src/storage.js';
+import { backupWithLedger, checkStorage, inFolder } from '../src/storage-operator.js';
 import { wearablePersistenceSql, wearableTables } from '../src/wearables/persistence/schema.js';
 import { providerAuthStateSql } from '../src/wearables/direct-provider-transport/auth-store-schema.js';
 
@@ -365,6 +366,66 @@ test('one account that cannot be brought in line never stops the server for ever
   assert.equal((await f.request('/v1/me', two.token)).status, 200); assert.notEqual((await f.request('/v1/me', one.token)).status, 200);
   assert.notEqual((await f.request('/api/auth/sign-in/email', undefined, 'POST', { email: first.email, password })).status, 200);
   f.db.exec('DROP TRIGGER synthetic_refusal'); await f.start(); assertErased(f, one);
+});
+
+/** Runs the operator's storage command as a separate process, as an operator would. */
+const storageCommand = (...args: string[]) => new Promise<{ code: number; said: string; value: any }>(resolve => execFile(process.execPath, [fileURLToPath(new URL('../src/storage-cli.js', import.meta.url)), ...args],
+  { encoding: 'utf8', timeout: 30_000 }, (error, stdout, stderr) => resolve({ code: error ? 1 : 0, said: stderr, value: stdout ? JSON.parse(stdout) : null })));
+/** Runs an effect just after each copy SQLite makes. */
+async function afterEachCopy<T>(effect: (copies: number) => void, during: () => Promise<T>): Promise<T> {
+  const real = Database.prototype.backup; let copies = 0;
+  Database.prototype.backup = async function (this: Sqlite, ...args: Parameters<typeof real>) { const result = await real.apply(this, args); effect(++copies); return result; } as typeof real;
+  try { return await during(); } finally { Database.prototype.backup = real; }
+}
+
+test('a database with deletion on is checked and backed up with its ledger, while the server runs', async t => {
+  const f = await fixture(t), one = await f.join(first), ledger = await f.identity(), folder = join(f.root, 'kept', 'monday'), copy = inFolder(folder);
+  assert.equal(f.db.prepare('SELECT max(version) FROM form_migrations').pluck().get(), 16);
+  assert.match((await storageCommand('check', f.dbPath)).said, /needs its ledger too/);
+  assert.deepEqual((await storageCommand('check', f.dbPath, f.ledgerPath)).value, { action: 'check', verified: true, ledger, closedAccounts: 0 });
+  assert.match((await storageCommand('backup', f.dbPath, folder)).said, /needs its ledger too/); assert.equal(existsSync(folder), false);
+  assert.deepEqual((await storageCommand('backup', f.dbPath, folder, f.ledgerPath)).value, { action: 'backup', verified: true, ledger, closedAccounts: 0 });
+  assert.deepEqual(readdirSync(join(f.root, 'kept')), ['monday'], 'nothing unfinished is left');
+  assert.deepEqual((readdirSync(folder, { recursive: true }) as string[]).sort(), ['database.sqlite', 'ledger', 'ledger/closed-accounts.sqlite']);
+  for (const path of [folder, copy.database, copy.ledger]) assert.equal(statSync(path).mode & 0o077, 0);
+  // The two belong together: a copy without its ledger, or with one that is too old for it, is not a good backup.
+  assert.match((await storageCommand('check', copy.database)).said, /needs its ledger too/);
+  assert.equal((await storageCommand('check', copy.database, copy.ledger)).code, 0);
+  assert.equal((await f.erase(one)).confirmed.value.complete, true);
+  assert.deepEqual(await backupWithLedger(f.dbPath, join(f.root, 'later'), f.ledgerPath), { ledger, closedAccounts: 1 });
+  assert.throws(() => checkStorage(inFolder(join(f.root, 'later')).database, copy.ledger), /does not match this database/);
+  assert.throws(() => checkStorage(f.dbPath, copy.ledger), /old copy/);
+  assert.match((await storageCommand('backup', f.dbPath, folder, f.ledgerPath)).said, /new folder/); assert.equal(checkStorage(copy.database, copy.ledger)!.closedAccounts, 0);
+});
+
+test('a backup is never half there and never replaces another one that appears at the same moment', async t => {
+  const f = await fixture(t), folder = join(f.root, 'kept', 'monday'), file = join(f.root, 'kept', 'plain.sqlite');
+  // The disk fails after the database was copied and before the ledger is.
+  await assert.rejects(afterEachCopy(copies => { if (copies === 2) throw new Error('synthetic disk failure'); }, () => backupWithLedger(f.dbPath, folder, f.ledgerPath)), /synthetic disk failure/);
+  assert.deepEqual(readdirSync(join(f.root, 'kept')), []);
+  await assert.rejects(afterEachCopy(copies => { if (copies === 2) { mkdirSync(folder); writeFileSync(join(folder, 'other'), 'theirs'); } }, () => backupWithLedger(f.dbPath, folder, f.ledgerPath)), /EEXIST/);
+  assert.equal(readFileSync(join(folder, 'other'), 'utf8'), 'theirs');
+  await assert.rejects(afterEachCopy(() => writeFileSync(file, 'theirs'), () => backupAndVerify(f.db, file)), /EEXIST/);
+  assert.equal(readFileSync(file, 'utf8'), 'theirs'); assert.deepEqual(readdirSync(join(f.root, 'kept')).sort(), ['monday', 'plain.sqlite']);
+});
+
+test('a database that lost something the server needs is not called good, with deletion on or off', async t => {
+  for (const deletion of [true, false]) {
+    const f = await fixture(t, { deletion }); await f.join(first); await f.stop();
+    const args = deletion ? [f.ledgerPath] : []; assert.equal((await storageCommand('check', f.dbPath, ...args)).code, 0);
+    const damage: [RegExp, (db: Sqlite) => void][] = [
+      [/verification is missing or changed/, db => db.exec('DROP TABLE verification')],
+      [/immutable_plan_history is missing or changed/, db => db.exec('DROP TRIGGER immutable_plan_history')],
+      [/modified migration history/, db => db.exec("UPDATE form_migrations SET checksum='x' WHERE version=3")],
+      [/modified migration history/, db => db.exec('DELETE FROM form_migrations WHERE version=2')],
+      [/not a Form database/, db => db.exec('DROP TABLE form_migrations')],
+    ];
+    for (const [reason, change] of damage) {
+      const copy = await f.backup(`damaged-${randomUUID()}.sqlite`), db = new Database(copy); try { db.pragma('foreign_keys = OFF'); change(db); } finally { db.close(); }
+      assert.match((await storageCommand('check', copy, ...args)).said, reason);
+      const name = join(f.root, 'kept'); assert.match((await storageCommand('backup', copy, name, ...args)).said, reason); assert.equal(existsSync(name), false);
+    }
+  }
 });
 
 test('when the ledger and the database disagree about whose account is whose, both people are refused and nothing is erased', async t => {
