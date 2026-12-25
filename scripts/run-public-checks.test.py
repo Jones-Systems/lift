@@ -598,13 +598,31 @@ raise SystemExit(status)
         self.assertEqual(receipt["node_test_totals"], {"fixture": {"tests": 8, "skipped": 2}})
         self.assertEqual(receipt["not_run"], [])
 
+    def kill_leftover_commands_after_test(self):
+        """Kill any command the runner failed to stop, so that a failing test leaves nothing running."""
+        children, real_start = [], checks.CommandPool.start
+        def start(pool, *arguments):
+            real_start(pool, *arguments)
+            children.append(pool.running[-1][2])
+        patcher = patch.object(checks.CommandPool, "start", start)
+        patcher.start()
+        def kill_leftovers():
+            patcher.stop()
+            for child in children:
+                if child.poll() is None:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait()
+        self.addCleanup(kill_leftovers)
+
     def test_background_failure_stops_later_commands_and_terminates_other_shards(self):
+        self.kill_leftover_commands_after_test()
         ready = self.parent / "slow-shard"
         slow = f"import os,time; from pathlib import Path; {self.write_pid_whole(ready)}; time.sleep(60)"
         failing = (f"import time; from pathlib import Path; deadline=time.monotonic()+10\n"
                    f"while not Path({str(ready)!r}).exists() and time.monotonic()<deadline: time.sleep(0.02)\n"
                    "print('shard failure proof'); raise SystemExit(9)")
-        later = "import time; time.sleep(1)"
+        # Only the runner ends this one. A short sleep could finish before the shard fails, and the next command would start.
+        later = "import time; time.sleep(60)"
         contract = {"groups": ["fixture"], "commands": [
             {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", slow], "test_sources": [], "background": True, "shard": "1/2"},
             {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", failing], "test_sources": [], "background": True, "shard": "2/2"},
@@ -620,7 +638,7 @@ raise SystemExit(status)
         self.assertTrue(receipt["scratch_removed"])
         self.assertEqual(receipt["results"][0]["status"], "terminated")
         self.assertEqual(receipt["results"][1]["status"], "failed")
-        self.assertIn(receipt["results"][2]["status"], ("terminated", "passed"))
+        self.assertEqual((receipt["results"][2]["status"], receipt["results"][2]["returncode"]), ("terminated", -signal.SIGTERM))
         self.assertEqual(len(receipt["not_run"]), 1)
         self.assertIn("shard failure proof", (output / receipt["results"][1]["log"]).read_text())
         with self.assertRaises(ProcessLookupError):
@@ -798,15 +816,17 @@ raise SystemExit(status)
                     self.assertEqual(counts, {"executed": 1, "skipped": 1, "todo": 0, "empty_files": []})
 
     def test_vacuous_background_shard_fails_and_stops_later_commands(self):
+        self.kill_leftover_commands_after_test()
         shard = "print('ℹ tests 2'); print('ℹ pass 0'); print('ℹ skipped 2')"
         later = self.parent / "after-vacuous-shard"
         status, receipt = self.run_fixture("vacuous-shard", self.fixture_contract(
             ("node", [sys.executable, "-c", shard], {"background": True, "shard": "1/1"}),
-            (None, [sys.executable, "-c", "import time; time.sleep(0.5)"], {}),
+            (None, [sys.executable, "-c", "import time; time.sleep(60)"], {}),
             (None, [sys.executable, "-c", f"from pathlib import Path; Path({str(later)!r}).touch()"], {})))
         self.assertEqual(status, 1)
         self.assertEqual(receipt["results"][0]["status"], "failed")
         self.assertIn("executed 0 tests", receipt["results"][0]["qualification_error"])
+        self.assertEqual((receipt["results"][1]["status"], receipt["results"][1]["returncode"]), ("terminated", -signal.SIGTERM))
         self.assertFalse(later.exists())
         self.assertEqual(len(receipt["not_run"]), 1)
 
