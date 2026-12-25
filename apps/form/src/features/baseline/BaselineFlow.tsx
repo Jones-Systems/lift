@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AppState, StyleSheet, View } from 'react-native';
 import type { Profile } from '../../api/domain';
 import { MovementCaptureFlow } from '../movement/MovementCaptureFlow';
-import type { MovementPorts } from '../movement/ports';
+import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import type { MovementReview } from '../movement/review';
 import { AREAS, areasPhrase, type InjuryAnswer } from '../onboarding/model';
 import { Settled } from '../shared/Settled';
@@ -37,7 +37,7 @@ const flip = <T,>(list: readonly T[] | null, item: T): T[] | null => {
   return next.length ? next : null;
 };
 
-export function BaselineFlow({ accountId, isCurrent, injury, background, place, backLabel, onBack, onDone, camera = null, notice = null, busy = false,
+export function BaselineFlow({ accountId, isCurrent, injury, background, place, backLabel, onBack, onDone, camera: given, notice = null, busy = false,
   store = deviceStore, findVoice = deviceVoice, protocol = STARTING_CHECK, now = monotonicNow }: {
   accountId: string;
   /** False once another account or session owns the app. Nothing is saved after that. */
@@ -50,6 +50,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
   onBack: () => void;
   /** Finished or skipped. */
   onDone: (choice: BaselineChoice) => void;
+  /** Tests and the gallery pass their own. Null: no camera at all. */
   camera?: MovementPorts | null;
   notice?: ReactNode;
   busy?: boolean;
@@ -141,9 +142,13 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
 
   /* ---------------- camera (optional, side-on squats only) ---------------- */
 
+  // No saved-check store is passed on, so nothing the camera sees can be saved or sent from here.
+  const camera = useMemo<MovementPorts | null>(() => {
+    const ports = given === undefined ? movementPortsFor(null, accountId) : given;
+    return ports && { ...ports, assessments: null, bodyScans: null };
+  }, [given, accountId]);
   const caps = useMemo(() => { try { return camera?.vision.getCapabilities() ?? null; } catch { return null; } }, [camera]);
   const cameraWorks = !!caps?.available && !!camera?.cameraView && caps.liveTracking && caps.exerciseKinds.includes('squat');
-  const cameraPorts = useMemo(() => (camera ? { ...camera, assessments: null, bodyScans: null } : null), [camera]);
   const allowCamera = async () => {
     const answer = await camera!.vision.requestCameraPermission().catch(() => 'failed');
     if (!current()) return;
@@ -471,8 +476,8 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
       <Settled page={shown} style={s.fill}>
         <Screen testID={`screen-baseline-${page.name}`} page={shown} nav={null} footer={footer}>{body}</Screen>
       </Settled>
-      {cameraPorts && filming && page.name === 'setup' ? (
-        <MovementCaptureFlow visible target={{ exerciseKind: 'squat', exerciseLabel: 'Squats, side-on' }} ports={cameraPorts}
+      {camera && filming && page.name === 'setup' ? (
+        <MovementCaptureFlow visible target={{ exerciseKind: 'squat', exerciseLabel: 'Squats, side-on' }} ports={camera}
           onReviewed={reviewed} onClose={() => closeCamera(page.step)} />
       ) : null}
     </>

@@ -24,7 +24,9 @@ import { AuthFlow } from '../auth/AuthFlow';
 import type {
   AccountSecuritySlotContext, FeatureSlotContext, FormAccountAppProps, HomeSlotContext, SaveResult, SessionAction, SessionPhase, SettingsSlotContext, SourcePlanDetailSlotContext, SpeechPort,
 } from '../contract';
+import { BaselineFlow } from '../baseline/BaselineFlow';
 import { CuesScreen } from '../cues/CuesScreen';
+import { parseInjury } from '../onboarding/model';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
 import { PlanEditScreen, PlansScreen } from '../plans/PlansScreens';
 import { asApiError, guardedSave, suppliedMatches } from '../shared/commands';
@@ -42,6 +44,7 @@ type Route =
   | { name: 'source-plan-detail'; context: SourcePlanDetailSlotContext; render: NonNullable<FormAccountAppProps['renderSourcePlanDetail']> }
   | { name: 'cues-index'; back: string }
   | { name: 'cues'; exerciseId: string; back: string }
+  | { name: 'baseline' }
   | { name: 'access'; back: string }
   | { name: 'settings' }
   | { name: 'account-security'; admission: ReturnType<typeof captureAccountSecuritySession>; context: AccountSecuritySlotContext;
@@ -818,6 +821,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     close: pop,
     reload: scopedReload,
     openCuesIndex: () => push({ name: 'cues-index', back: 'Settings' }),
+    openBaseline: () => push({ name: 'baseline' }),
     ...(openSystemSettings ? { openSystemSettings: () => { if (currentView()) openSystemSettings(); } } : {}),
     ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
     ...(props.renderCommunity ? { openCommunitySettings: () => push({ name: 'community' }) } : {}),
@@ -890,6 +894,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       openAccess: guardedNavigation(settingsCtx.openAccess), openPlans: guardedNavigation(settingsCtx.openPlans),
       openAccount: guardedNavigation(settingsCtx.openAccount),
       ...(settingsCtx.openCuesIndex ? { openCuesIndex: guardedNavigation(settingsCtx.openCuesIndex) } : {}),
+      ...(settingsCtx.openBaseline ? { openBaseline: guardedNavigation(settingsCtx.openBaseline) } : {}),
       ...(settingsCtx.openSystemSettings ? { openSystemSettings: () => { if (current() && currentView()) settingsCtx.openSystemSettings?.(); } } : {}),
       ...(settingsCtx.openBody ? { openBody: guardedNavigation(settingsCtx.openBody) } : {}),
       ...(settingsCtx.openCommunitySettings ? { openCommunitySettings: guardedNavigation(settingsCtx.openCommunitySettings) } : {}),
@@ -979,6 +984,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
         <CuesScreen key={route.exerciseId} resources={scopedResources} exerciseId={route.exerciseId} backLabel={route.back} appMode={appMode}
           exerciseName={data.exercises.find((e) => e.id === route.exerciseId)?.name ?? 'Movement'} onBack={pop} onUnauthenticated={unauthenticated}
           onSaveAttempted={() => setCueEdits(n => n + 1)} />
+      );
+      break;
+    case 'baseline':
+      screen = (
+        <BaselineFlow accountId={account.accountId} isCurrent={currentView} injury={parseInjury(account.profile.injuryHistory)}
+          background={account.profile.trainingBackground} place="settings" backLabel="Settings" onBack={pop} onDone={pop} />
       );
       break;
     case 'access':

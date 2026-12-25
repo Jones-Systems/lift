@@ -37,6 +37,14 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - States: motion choice; toasts; inline errors; motion demos; figure; icons
 - Test ids: `demo-motion-*` `demo-toasts` `demo-toast-success` `demo-toast-offline` `demo-toast-error` `demo-toast-undo` `toast-saved` `toast-offline` `toast-error` `toast-undo` `toast-retried` `demo-inline` `demo-plan-name` `demo-plan-name-input` `demo-inline-save` `demo-inline-status` `demo-motion` `demo-log-set` `demo-reset` `demo-complete` `demo-completion` `demo-figure` `demo-icons` `toast-host` `toast-action` `toast-dismiss`
 
+## Starting check gallery page
+
+- Map id: `gallery.baseline-page`
+- How you get there: Web `?gallery=1&page=baseline`
+- Reachable: Web design gallery only
+- Source: [features/baseline/BaselineGallery.tsx](../src/features/baseline/BaselineGallery.tsx), [gallery/registry.tsx](../src/gallery/registry.tsx)
+- States: start; notes; pain; warning
+
 ## Paper figure gallery page
 
 - Map id: `gallery.figure-page`

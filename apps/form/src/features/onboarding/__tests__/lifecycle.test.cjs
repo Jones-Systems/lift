@@ -60,6 +60,8 @@ function harness(file) {
       if (name.endsWith('/shared/copy')) return { COPY: { stale: 'Stale' }, errorCopy: error => error.message,
         speechUnavailableCopy: () => 'Unavailable', movementWord: () => '' };
       if (name === './VoiceSheet') return { VoiceSheet: 'VoiceSheet' };
+      if (name.endsWith('/baseline/BaselineFlow')) return { BaselineFlow: 'BaselineFlow' };
+      if (name.endsWith('/baseline/store')) return { createBaselineStore: () => ({ load: async () => null }) };
       const target = resolve(path, '..', name);
       if (target === resolve(__dirname, '../../../api/client')) return { ApiError, formApi: null };
       return load(existsSync(target + '.ts') ? target + '.ts' : target + '.tsx');

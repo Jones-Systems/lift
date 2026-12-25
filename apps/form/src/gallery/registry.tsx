@@ -3,6 +3,7 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { BaselineGallery } from '../features/baseline/BaselineGallery';
 import { CuesGallery } from '../features/cues/CuesGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { TrendsGallery } from '../features/progress/TrendsGallery';
@@ -21,6 +22,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Foundation',
     description: 'Motion, toasts, inline errors, light layers, icons and a still paper figure.',
     Component: FoundationGallery,
+  },
+  {
+    id: 'baseline',
+    title: 'Starting check',
+    description: 'The optional starting check on made-up answers: first time, saved notes, reported pain and a warning sign.',
+    Component: BaselineGallery,
   },
   {
     id: 'cues',

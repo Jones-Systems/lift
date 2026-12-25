@@ -1,0 +1,205 @@
+import { describe, expect, jest, test } from '@jest/globals';
+import { emptyBaseline, emptyResult, injuryWithPain, mustStop, nextStep, planInput, readBaseline, trainingAnswer, withEasierStart, withInjuryAsked, withStep,
+  withWarning, EFFORTS, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, warningMessage, type Baseline, type StepResult } from '../../../src/features/baseline/model';
+import { DRAFT_LIMITS, STARTING_CHECK, firstWay, setupLines, startingCheck, stepOf } from '../../../src/features/baseline/protocol';
+import { BASELINE_MAX_BYTES, baselineKey, createBaselineStore, writeText } from '../../../src/features/baseline/store';
+import { GAP_MS, IDLE, interruptTimer, shownSeconds, startTimer, stopTimer, tickTimer, type HoldTimer } from '../../../src/features/baseline/timer';
+import { GuideReader, LINE_LIMIT_MS, browserVoice, type GuideVoice, type Spoken } from '../../../src/features/baseline/voice';
+import { AREAS, EMPTY_INJURY } from '../../../src/features/onboarding/model';
+
+jest.mock('expo-crypto', () => ({
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+  digestStringAsync: async (_: string, text: string) => (jest.requireActual('node:crypto') as typeof import('node:crypto')).createHash('sha256').update(text).digest('hex'),
+}));
+
+const DAY = new Date('2026-01-05T09:00:00.000Z');
+const did = (change: Partial<StepResult>): Baseline => withStep(emptyBaseline(undefined, DAY), 'push-up', { ...emptyResult('counter'), ...change }, DAY);
+
+describe('what the check asks for', () => {
+  test('the check itself is four short parts, the squat views are extras, and every part has a way without the floor', () => {
+    expect(STARTING_CHECK.steps.filter((step) => !step.extra).map((step) => step.id)).toEqual(['sit-stand', 'push-up', 'side-hold-left', 'side-hold-right']);
+    expect(STARTING_CHECK.steps.filter((step) => step.extra).map((step) => step.id)).toEqual(['squat-front', 'squat-side']);
+    for (const step of STARTING_CHECK.steps) {
+      expect(step.ways.some((option) => ['seated', 'wall', 'to-chair'].includes(option.way))).toBe(true);
+      for (const start of Object.values(step.startsWith)) expect(step.ways.map((option) => option.way)).toContain(start);
+      // Only the side view can use the camera, so front knee angles are never on offer.
+      expect(step.camera).toBe(step.id === 'squat-side');
+    }
+    expect(firstWay(stepOf(STARTING_CHECK, 'side-hold-left'), ['shoulder'])).toBe('wall');
+  });
+
+  test('every number comes from the limits, and no limit means the person alone decides', () => {
+    const own = startingCheck({ ...DRAFT_LIMITS, version: 9, holdStopsAt: null, repsStopAt: 4 });
+    expect(own.version).toBe(9);
+    const hold = stepOf(own, 'side-hold-left'), push = stepOf(own, 'push-up');
+    expect(setupLines(hold, 'wall').map((line) => line.id)).toEqual(['side-hold-left.setup.wall', 'hold.cue']);
+    expect(setupLines(push, 'wall').at(-1)).toEqual({ id: 'reps.limit.4', text: 'Do up to 4, then rest.' });
+    expect(JSON.stringify(own)).not.toMatch(/\b(30|8)\b/);
+  });
+
+  test('skipping every part ends the check, and extras are never next', () => {
+    let baseline = emptyBaseline();
+    for (const step of STARTING_CHECK.steps.filter((item) => !item.extra)) { expect(nextStep(baseline, STARTING_CHECK)?.id).toBe(step.id); baseline = withStep(baseline, step.id, 'skipped'); }
+    expect(nextStep(baseline, STARTING_CHECK)).toBeNull();
+  });
+});
+
+describe('what may change the first plan', () => {
+  test('sensation, times, counts and the way it was done never change the plan or any other answer', () => {
+    const plain = did({ amount: 5, source: 'counted', effort: 'manageable', pain: 'none' });
+    const before = planInput(plain, 'regular', EMPTY_INJURY);
+    for (const { key } of SENSATIONS) for (const amount of [null, 0, 1, 100]) for (const way of ['wall', 'floor', 'seated'] as const) {
+      const felt = did({ amount, way, source: 'counted', effort: 'manageable', pain: 'none', sensation: [key] });
+      expect(planInput(felt, 'regular', EMPTY_INJURY)).toEqual(before);
+      expect(felt.steps['push-up']).toMatchObject({ amount, effort: 'manageable', pain: 'none', stop: null });
+    }
+    expect(before).toEqual({ easierStart: false, because: null, askInjury: false, painToAdd: [] });
+  });
+
+  test('an unanswered question stays unanswered', () => {
+    expect(did({}).steps['push-up']).toEqual({ way: 'counter', amount: null, source: null, interrupted: false, sensation: null, effort: null, pain: null, painAreas: [], stop: null });
+    expect(planInput(did({}), 'regular', EMPTY_INJURY).askInjury).toBe(false);
+  });
+
+  test('the plan can only get easier, only for a regular trainer, only if they ask, and it goes back', () => {
+    const hard = did({ effort: 'hard' });
+    for (const background of ['new', 'returning', undefined] as const) expect(planInput(hard, background, EMPTY_INJURY).easierStart).toBe(false);
+    const input = planInput(hard, 'regular', EMPTY_INJURY);
+    expect(input.easierStart).toBe(true);
+    expect(trainingAnswer(hard, 'regular', input)).toBeNull();
+    const on = withEasierStart(hard, true);
+    expect(trainingAnswer(on, 'regular', input)).toBe('returning');
+    // Saved as "returning" now. It is still offered, and turning it off restores the first answer.
+    expect(planInput(on, 'returning', EMPTY_INJURY).easierStart).toBe(true);
+    expect(trainingAnswer(on, 'returning', planInput(on, 'returning', EMPTY_INJURY))).toBeNull();
+    const off = withEasierStart(on, false);
+    expect(trainingAnswer(off, 'returning', planInput(off, 'returning', EMPTY_INJURY))).toBe('regular');
+    // Someone who then says they are new keeps that answer.
+    expect(trainingAnswer(off, 'new', planInput(off, 'new', EMPTY_INJURY))).toBeNull();
+  });
+
+  test('pain and warning signs go through the injury question until it has an answer', () => {
+    const sore = did({ pain: 'familiar', painAreas: ['shoulder'] });
+    const injury = { ...EMPTY_INJURY, areas: ['knee' as const], worsening: 'no' as const };
+    const input = planInput(sore, 'regular', injury);
+    expect(input).toMatchObject({ askInjury: true, painToAdd: ['shoulder'] });
+    expect(injuryWithPain(injury, input)).toEqual({ areas: ['knee', 'shoulder'], worsening: null, note: '', skipped: false });
+    const asked = withInjuryAsked(sore);
+    expect(planInput(asked, 'regular', EMPTY_INJURY).askInjury).toBe(true);
+    expect(planInput(asked, 'regular', injury).askInjury).toBe(false);
+    // New pain or a new sign asks again. Changing how it felt does not.
+    expect(planInput(withStep(asked, 'sit-stand', { ...emptyResult('to-chair'), pain: 'unsure' }), 'regular', injury).askInjury).toBe(true);
+    expect(planInput(withWarning(asked, 'worsening'), 'regular', injury).askInjury).toBe(true);
+    expect(planInput(withStep(asked, 'push-up', { ...emptyResult('counter'), pain: 'familiar', painAreas: ['shoulder'], sensation: ['shaky'] }), 'regular', injury).askInjury).toBe(false);
+    expect(injuryWithPain(EMPTY_INJURY, planInput(withWarning(emptyBaseline(), 'chest_pain_or_pressure'), 'regular', EMPTY_INJURY)).areas).toEqual(['other']);
+  });
+
+  test('new pain ends the check but can be corrected; a warning sign cannot', () => {
+    expect(mustStop(did({ pain: 'new' }))).toBe(true);
+    expect(mustStop(withStep(did({ pain: 'new' }), 'push-up', { ...emptyResult('counter'), pain: 'familiar' }))).toBe(false);
+    const warned = withWarning(did({}), 'chest_pain_or_pressure');
+    expect(mustStop(withStep(warned, 'push-up', 'skipped'))).toBe(true);
+    expect(warningMessage(warned.warnings)).toMatch(/emergency services now/);
+    for (const { key } of WARNING_CHOICES) expect(warningMessage([key])).toMatch(/stop/i);
+  });
+});
+
+describe('hold timer', () => {
+  const run = (from: HoldTimer, start: number, end: number, stopsAt: number | null = 30) => {
+    let timer = from;
+    for (let at = start; at <= end; at += 200) timer = tickTimer(timer, at, stopsAt);
+    return timer;
+  };
+  test('counts down, holds, and stops by itself at the limit', () => {
+    const ready = startTimer(1_000, 5);
+    expect(shownSeconds(ready, 1_000, 30)).toBe(5);
+    const holding = run(ready, 1_000, 6_000);
+    expect(holding).toMatchObject({ phase: 'holding', startedAt: 6_000 });
+    expect(run(holding, 6_000, 60_000)).toEqual({ phase: 'done', seconds: 30, ended: 'limit' });
+    expect(run(holding, 6_000, 60_000, null)).toMatchObject({ phase: 'holding' });
+  });
+  test('the person’s stop keeps whole seconds, and a stop before the hold keeps nothing', () => {
+    const holding = run(startTimer(0, 5), 0, 17_800);
+    expect(stopTimer(holding, 17_900, 30)).toEqual({ phase: 'done', seconds: 12, ended: 'stopped' });
+    expect(stopTimer(startTimer(0, 5), 2_000, 30)).toEqual(IDLE);
+  });
+  test('leaving the app drops a countdown and marks a hold, without counting time nobody watched', () => {
+    expect(interruptTimer(run(startTimer(0, 5), 0, 2_000), 2_100)).toEqual({ phase: 'idle', note: 'interrupted' });
+    const holding = run(startTimer(0, 5), 0, 15_000);
+    expect(interruptTimer(holding, 15_100)).toEqual({ phase: 'done', seconds: 10, ended: 'interrupted' });
+    // The phone slept without telling the app: the next tick comes a minute later.
+    expect(tickTimer(holding, 75_000, 30)).toEqual({ phase: 'done', seconds: 10, ended: 'interrupted' });
+    expect(stopTimer(holding, 15_000 + GAP_MS + 1, 30)).toEqual({ phase: 'done', seconds: 10, ended: 'interrupted' });
+  });
+});
+
+describe('voice', () => {
+  const lines = [{ id: 'one', text: 'One.' }, { id: 'two', text: 'Two.' }];
+  function fake() {
+    const said: string[] = []; const ends: ((outcome: Spoken) => void)[] = []; let stops = 0;
+    const voice: GuideVoice = { id: 'fake', speak: (line) => { said.push(line.id); return new Promise((resolve) => { ends.push(resolve); }); }, stop: () => { stops++; } };
+    return { voice, said, end: async (outcome: Spoken = 'spoken') => { ends.at(-1)!(outcome); for (let i = 0; i < 8; i++) await Promise.resolve(); }, stops: () => stops };
+  }
+  test('reads in order, repeats from the top, and picks up the unfinished line after a pause', async () => {
+    const f = fake(), reader = new GuideReader(f.voice);
+    reader.say(lines); await f.end(); expect(f.said).toEqual(['one', 'two']);
+    reader.pause(); expect(reader.state).toMatchObject({ status: 'paused', at: 1 });
+    await f.end(); expect(reader.state.status).toBe('paused');
+    reader.resume(); expect(f.said).toEqual(['one', 'two', 'two']); await f.end(); expect(reader.state.status).toBe('idle');
+    reader.repeat(); expect(f.said.at(-1)).toBe('one'); reader.stop();
+  });
+  test('stop is final, even when the interrupted line reports back late', async () => {
+    const f = fake(), reader = new GuideReader(f.voice);
+    reader.say(lines); reader.stop(); await f.end(); reader.resume(); reader.repeat(); await f.end();
+    expect(f.said).toEqual(['one']); expect(reader.state.status).toBe('idle'); expect(f.stops()).toBeGreaterThan(0);
+  });
+  test('a voice that fails, throws or never answers is reported instead of waited for', async () => {
+    const f = fake(), reader = new GuideReader(f.voice);
+    reader.say(lines); await f.end('failed'); expect(reader.state).toMatchObject({ status: 'idle', failed: true }); expect(f.said).toEqual(['one']);
+    const broken = new GuideReader({ id: 'broken', speak: async () => { throw new Error('synthetic'); }, stop: () => { throw new Error('synthetic'); } });
+    broken.say(lines); for (let i = 0; i < 8; i++) await Promise.resolve(); expect(broken.state.failed).toBe(true);
+    jest.useFakeTimers();
+    try { const silent = new GuideReader(fake().voice); silent.say(lines); await jest.advanceTimersByTimeAsync(LINE_LIMIT_MS); expect(silent.state).toMatchObject({ status: 'idle', failed: true }); }
+    finally { jest.useRealTimers(); }
+  });
+  test('a browser voice that would send the words away is not used', () => {
+    const synth = (localService: boolean) => ({ getVoices: () => [{ localService, lang: 'en-US' }] as SpeechSynthesisVoice[], speak: jest.fn(), cancel: jest.fn() });
+    const Utterance = class {} as unknown as typeof SpeechSynthesisUtterance;
+    expect(browserVoice(synth(false), Utterance)).toBeNull();
+    expect(browserVoice(synth(true), Utterance)?.id).toBe('browser');
+  });
+});
+
+describe('notes on this phone', () => {
+  const memory = () => { const items = new Map<string, string>(); return { items, port: { getItem: async (key: string) => items.get(key) ?? null,
+    setItem: async (key: string, value: string) => { items.set(key, value); }, deleteItem: async (key: string) => { items.delete(key); } } }; };
+  test('each account has its own, and clearing one leaves the other', async () => {
+    const { items, port } = memory(), store = createBaselineStore(port), mine = did({ amount: 5, source: 'typed', sensation: ['shaky', 'muscles'], pain: 'familiar', painAreas: ['knee'] });
+    await store.save('account-a', mine); await store.save('account-b', emptyBaseline(undefined, DAY));
+    expect(await store.load('account-b')).toEqual(emptyBaseline(undefined, DAY));
+    expect(await store.load('account-c')).toBeNull();
+    expect((await store.load('account-a'))?.steps['push-up']).toEqual({ ...emptyResult('counter'), amount: 5, source: 'typed', sensation: ['muscles', 'shaky'], pain: 'familiar', painAreas: ['knee'] });
+    expect([...items.keys()].join() + [...items.values()].join()).not.toContain('account-a');
+    await store.clear('account-a'); expect(await store.load('account-a')).toBeNull(); expect(items.size).toBe(1);
+  });
+  test('the fullest possible check fits in one item', () => {
+    const longest = (options: readonly { key: string }[]) => [...options].sort((a, b) => b.key.length - a.key.length)[0]!.key as never;
+    let full = withEasierStart(emptyBaseline(undefined, DAY), true);
+    for (const { key } of WARNING_CHOICES) full = withWarning(full, key, DAY);
+    for (const step of STARTING_CHECK.steps) full = withStep(full, step.id, { way: [...step.ways].sort((a, b) => b.way.length - a.way.length)[0]!.way, amount: step.most, source: 'counted', interrupted: true,
+      sensation: SENSATIONS.map((option) => option.key), effort: longest(EFFORTS), pain: longest(PAINS), painAreas: AREAS.map((area) => area.key), stop: longest(STOPS) }, DAY);
+    expect(new TextEncoder().encode(writeText(full)).length).toBeLessThanOrEqual(BASELINE_MAX_BYTES);
+  });
+  test('damaged notes are dropped piece by piece and never invent an answer', async () => {
+    const { items, port } = memory(), store = createBaselineStore(port), key = await baselineKey('account-a');
+    for (const text of ['', '{', 'null', '[]', '{"version":2}', '{"version":1,"updatedAt":"soon"}']) { items.set(key, text); expect(await store.load('account-a')).toBeNull(); }
+    items.set(key, JSON.stringify({ version: 1, updatedAt: DAY.toISOString(), warnings: ['none', 'made_up', 'worsening'], easier: true, steps: {
+      'push-up': { way: 'wall', amount: -4, source: 'timer', effort: 'heroic', pain: 'maybe', painAreas: [99, 'knee'], sensation: 'x', stop: 7 }, 'sit-stand': { way: 'floor' }, other: 'skipped' } }));
+    expect(await store.load('account-a')).toEqual({ ...emptyBaseline(undefined, DAY), warnings: ['worsening'], steps: { 'push-up': emptyResult('wall') } });
+    expect(readBaseline(undefined)).toBeNull();
+  });
+  test('clearing fails out loud while the notes are still there', async () => {
+    const { port } = memory(), store = createBaselineStore({ ...port, deleteItem: async () => undefined });
+    await store.save('account-a', emptyBaseline()); await expect(store.clear('account-a')).rejects.toThrow('baseline_not_cleared');
+  });
+});

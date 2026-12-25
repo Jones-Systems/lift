@@ -1,6 +1,6 @@
 // Onboarding: 8 questions + 2 evidence screens + injury check/pause + ready (form-onboarding v1).
 // Every Continue PATCHes the server draft with expectedRevision; completion is an explicit keyed command.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -17,7 +17,6 @@ import { L, t } from '../shared/tokens';
 import { BaselineFlow, type BaselineChoice } from '../baseline/BaselineFlow';
 import { planInput } from '../baseline/model';
 import { createBaselineStore } from '../baseline/store';
-import { movementPortsFor } from '../movement/ports';
 import {
   AccountRow, Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
   Screen, Section, Segmented, Sheet, SourceNote, StepFooter, StepMeta, StepperField, Subtitle, TextAnswer, Title,
@@ -440,7 +439,6 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   /* ---------------- starting check (optional) ---------------- */
 
-  const camera = useMemo(() => (screen === 'baseline' ? movementPortsFor(null, account.accountId) : null), [screen, account.accountId]);
   // Closing the app reopens the plan question, so pain or a warning sign from the check that was not asked about yet comes first.
   useEffect(() => {
     if (resumed || screen !== 'plan' || !stack.includes('baseline')) return;
@@ -463,7 +461,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   if (screen === 'baseline') {
     return (
       <BaselineFlow accountId={account.accountId} isCurrent={isCurrent} injury={injury} background={answers.trainingBackground} place="setup"
-        backLabel={BACK_LABEL.baseline!} onBack={back} onDone={leaveCheck} camera={camera} notice={notice} busy={busy || waiting} />
+        backLabel={BACK_LABEL.baseline!} onBack={back} onDone={leaveCheck} notice={notice} busy={busy || waiting} />
     );
   }
 

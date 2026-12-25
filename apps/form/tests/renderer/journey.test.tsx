@@ -152,6 +152,7 @@ test('a first day from sign-up to Progress survives lost replies, a crashing ser
   await shows('screen-onboarding-experience'); await tap('a-exp-regular'); await tap('a-continue');
   await shows('screen-onboarding-injury'); await tap('a-continue');
   await shows('screen-onboarding-coach'); await fireEvent.press(screen.getAllByRole('radio')[0]!); await tap('a-continue');
+  await shows('screen-baseline-start'); await tap('a-skip');
   await shows('screen-onboarding-plan'); await tap('a-days-3'); await tap('a-minutes-35'); await tap('a-equipment-dumbbells');
   goesWrong('POST /v1/plans/first', 'reply lost');
   await tap('a-build'); await tapNamed('Try again');

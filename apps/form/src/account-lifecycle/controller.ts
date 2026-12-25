@@ -30,7 +30,7 @@ export type LifecycleState = Readonly<{
 }>;
 const parts: Record<DevicePart, string> = { sets: 'workout sets that never sent', times: 'reminder times',
   reminders: 'scheduled reminders, which you can also stop in the phone’s Settings',
-  health: 'Form’s place in Apple Health, which can include readings it never sent', unlistedSets: '' };
+  health: 'Form’s place in Apple Health, which can include readings it never sent', baseline: 'starting check notes', unlistedSets: '' };
 /** Trying again helps with everything except a list that this phone never had. */
 const canRepeat = (error: unknown) => !(error instanceof DeviceCleanupError) || error.left.some(part => part !== 'unlistedSets');
 /** Says what may still be on this phone, as far as it knows. */
