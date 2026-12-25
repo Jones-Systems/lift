@@ -1,0 +1,107 @@
+// The guide's voice, behind a port so recorded clips can replace it later. Every line is also on screen, and
+// nothing in the check ever waits for the voice. No words leave the device: only voices installed on it are used.
+import { AccessibilityInfo, Platform } from 'react-native';
+import type { GuideLine } from './protocol';
+
+export type Spoken = 'spoken' | 'failed';
+export interface GuideVoice {
+  /** Names the voice in use, for example when a recorded one replaces it. */
+  readonly id: string;
+  /** Resolves when the line ends. `stop` may leave it unresolved. */
+  speak(line: GuideLine): Promise<Spoken>;
+  stop(): void;
+}
+
+export type ReaderState = { readonly status: 'idle' | 'speaking' | 'paused'; readonly at: number; readonly failed: boolean };
+/** A voice that never reports back is treated as broken after this long. */
+export const LINE_LIMIT_MS = 20_000;
+
+/** Reads lines in order. Pausing keeps the place; resuming starts the unfinished line again. */
+export class GuideReader {
+  private run = 0;
+  private lines: readonly GuideLine[] = [];
+  private watch: ReturnType<typeof setTimeout> | null = null;
+  state: ReaderState = { status: 'idle', at: 0, failed: false };
+
+  constructor(private readonly voice: GuideVoice, private readonly onChange: (state: ReaderState) => void = () => undefined) {}
+
+  say(lines: readonly GuideLine[]): void {
+    this.cut();
+    this.lines = lines;
+    void this.play(0);
+  }
+  repeat(): void { this.say(this.lines); }
+  pause(): void {
+    if (this.state.status !== 'speaking') return;
+    this.cut();
+    this.put({ ...this.state, status: 'paused' });
+  }
+  resume(): void { if (this.state.status === 'paused') void this.play(this.state.at); }
+  /** Ends speech for good. Nothing starts again by itself. */
+  stop(): void {
+    this.cut();
+    this.lines = [];
+    this.put({ status: 'idle', at: 0, failed: this.state.failed });
+  }
+
+  private cut(): void {
+    this.run += 1;
+    if (this.watch) clearTimeout(this.watch);
+    this.watch = null;
+    try { this.voice.stop(); } catch { /* A voice that cannot stop has nothing left to say. */ }
+  }
+  private put(state: ReaderState): void { this.state = state; this.onChange(state); }
+  private async play(from: number): Promise<void> {
+    const run = ++this.run;
+    for (let at = from; at < this.lines.length; at++) {
+      this.put({ status: 'speaking', at, failed: false });
+      const outcome = await this.speak(this.lines[at]!);
+      if (run !== this.run) return;
+      if (outcome === 'failed') { this.cut(); this.put({ status: 'idle', at, failed: true }); return; }
+    }
+    this.put({ status: 'idle', at: 0, failed: false });
+  }
+  private async speak(line: GuideLine): Promise<Spoken> {
+    let watch: ReturnType<typeof setTimeout> | null = null;
+    const late = new Promise<Spoken>((resolve) => { watch = this.watch = setTimeout(() => resolve('failed'), LINE_LIMIT_MS); });
+    try { return await Promise.race([this.voice.speak(line), late]); }
+    catch { return 'failed'; }
+    finally { if (watch) clearTimeout(watch); }
+  }
+}
+
+/** Uses the phone's screen reader when one is on, so two voices never talk over each other. */
+export const screenReaderVoice: GuideVoice = {
+  id: 'screen-reader',
+  async speak(line) { AccessibilityInfo.announceForAccessibilityWithOptions(line.text, { queue: true }); return 'spoken'; },
+  stop() { /* The screen reader belongs to the person; they silence it themselves. */ },
+};
+
+type Synth = Pick<SpeechSynthesis, 'speak' | 'cancel' | 'getVoices'>;
+/** The browser's own voice. A voice that is not installed on this device would send the words to a service, so it is not used. */
+export function browserVoice(synth: Synth, Utterance: typeof SpeechSynthesisUtterance): GuideVoice | null {
+  const installed = () => synth.getVoices().find((voice) => voice.localService && voice.lang.toLowerCase().startsWith('en')) ?? null;
+  if (!installed()) return null;
+  return {
+    id: 'browser',
+    speak: (line) => new Promise((resolve) => {
+      const voice = installed();
+      if (!voice) { resolve('failed'); return; }
+      const words = new Utterance(line.text);
+      words.voice = voice;
+      words.lang = voice.lang;
+      words.onend = () => resolve('spoken');
+      words.onerror = () => resolve('failed');
+      synth.speak(words);
+    }),
+    stop: () => synth.cancel(),
+  };
+}
+
+/** The voice for this device right now, or null when it has none and the words on screen carry the guide. */
+export async function deviceVoice(): Promise<GuideVoice | null> {
+  if (await AccessibilityInfo.isScreenReaderEnabled().catch(() => false)) return screenReaderVoice;
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function')
+    return browserVoice(window.speechSynthesis, SpeechSynthesisUtterance);
+  return null;
+}

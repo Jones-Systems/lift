@@ -1,6 +1,6 @@
 // Onboarding: 8 questions + 2 evidence screens + injury check/pause + ready (form-onboarding v1).
 // Every Continue PATCHes the server draft with expectedRevision; completion is an explicit keyed command.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -14,6 +14,10 @@ import { equal, guardedSave, suppliedMatches, useBusy, useCommandKey } from '../
 import { COPY, errorCopy, movementWord } from '../shared/copy';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
+import { BaselineFlow, type BaselineChoice } from '../baseline/BaselineFlow';
+import { planInput } from '../baseline/model';
+import { createBaselineStore } from '../baseline/store';
+import { movementPortsFor } from '../movement/ports';
 import {
   AccountRow, Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
   Screen, Section, Segmented, Sheet, SourceNote, StepFooter, StepMeta, StepperField, Subtitle, TextAnswer, Title,
@@ -42,7 +46,7 @@ const SCHEDULE = ['trainingDaysPerWeek', 'sessionMinutes', 'equipment'] as const
 
 const BACK_LABEL: Partial<Record<OnboardingScreen, string>> = {
   age: 'Name', body: 'Age', 'outcome-pain': 'Height', goals: 'Back', 'outcome-plans': 'Goals', experience: 'Back',
-  injury: 'Training', 'injury-check': 'Injuries', 'injury-pause': 'Injuries', coach: 'Injuries', plan: 'Coach',
+  injury: 'Training', 'injury-check': 'Injuries', 'injury-pause': 'Injuries', coach: 'Injuries', baseline: 'Coach', plan: 'Back',
 };
 
 export function OnboardingFlow({ resources, account, speech, firstPlan, firstPlanCommand, isCurrentSession, notifications, onOpenSystemSettings, onAccount, onUnauthenticated, onDone, onCreatePlan }: {
@@ -434,6 +438,35 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     </>
   );
 
+  /* ---------------- starting check (optional) ---------------- */
+
+  const camera = useMemo(() => (screen === 'baseline' ? movementPortsFor(null, account.accountId) : null), [screen, account.accountId]);
+  // Closing the app reopens the plan question, so pain or a warning sign from the check that was not asked about yet comes first.
+  useEffect(() => {
+    if (resumed || screen !== 'plan' || !stack.includes('baseline')) return;
+    void createBaselineStore().load(account.accountId).then((saved) => {
+      if (saved && isCurrent() && planInput(saved, answers.trainingBackground, injury).askInjury)
+        setStack((path) => (path.at(-1) === 'plan' && !planSettled.current ? path.slice(0, -1) : path));
+    }, () => undefined);
+  }, []);
+  const leaveCheck = ({ injury: reported, background }: BaselineChoice) => {
+    if (blocked()) return;
+    if (reported) {
+      // Pain and warning signs go through the same question, pause and hold as any other injury. Nothing is saved until it is answered.
+      setBanner(null);
+      setInjury(reported);
+      setStack((path) => path.slice(0, path.indexOf('injury') + 1));
+    } else if (background && background !== answers.trainingBackground) {
+      saveEdited({ answers: { ...answers, trainingBackground: background } }, { step: 'preferences', answers: { trainingBackground: background } }, 'plan');
+    } else go('plan');
+  };
+  if (screen === 'baseline') {
+    return (
+      <BaselineFlow accountId={account.accountId} isCurrent={isCurrent} injury={injury} background={answers.trainingBackground} place="setup"
+        backLabel={BACK_LABEL.baseline!} onBack={back} onDone={leaveCheck} camera={camera} notice={notice} busy={busy || waiting} />
+    );
+  }
+
   /* ---------------- screens ---------------- */
 
   let body: ReactNode;
@@ -699,7 +732,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         <StepFooter label="Continue" disabled={waiting || !style} loading={busy} onPress={() => void save({
           step: 'preferences',
           preferences: { ...pick(prefs, ['coachVoice', 'communication']), ...(notifications ? { remindersEnabled: !!prefs.remindersEnabled } : {}) },
-        }, 'plan')} />
+          // Someone told to get checked first is not asked to exercise here.
+        }, needsPause(injury) ? 'plan' : 'baseline')} />
       );
       break;
     }

@@ -153,18 +153,20 @@ export type MovementCaptureFlowProps = {
   onClose: () => void;
   onSaved?: (record: MovementAssessmentRecord) => void;
   onDeleted?: (id: string) => void;
+  /** Hands over each new review as it is shown, including a sample one, which says so. */
+  onReviewed?: (review: MovementReview) => void;
 };
 
 /** Full-screen Form Check. Content mounts only while visible, so closing always runs the clip cleanup. */
-export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved, onDeleted }: MovementCaptureFlowProps) {
+export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved, onDeleted, onReviewed }: MovementCaptureFlowProps) {
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} onDeleted={onDeleted} /> : null}
+      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} onDeleted={onDeleted} onReviewed={onReviewed} /> : null}
     </Modal>
   );
 }
 
-export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<MovementCaptureFlowProps, 'visible'>) {
+export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onReviewed }: Omit<MovementCaptureFlowProps, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { vision } = ports;
   const caps = useMemo(() => vision.getCapabilities(), [vision]);
@@ -225,6 +227,8 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<M
     session.current = null;
     if (live?.active) void live.stop().catch(() => undefined);
   }, [cancelAnalysis, release]);
+
+  useEffect(() => { if (step.name === 'review') onReviewed?.(step.review); }, [step]);
 
   const runAnalysis = async (clipId: string, anchor: Anchor | null, captureMode: Mode, frameTimeSec?: number) => {
     if (!exercise) return;
