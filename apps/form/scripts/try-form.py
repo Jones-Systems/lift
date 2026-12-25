@@ -30,7 +30,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[3]
 HOME = Path(os.environ.get('FORM_TRY_HOME', Path.home() / '.cache/form-try'))
 PROFILES = Path.home() / 'Library/Developer/Xcode/UserData/Provisioning Profiles'
-PORTS = {'sim': 47631, 'phone': 47632}
+PORTS = {'sim': 47651, 'phone': 47652}
 EMAILS = [f'test{number}@synthetic.invalid' for number in range(1, 11)]
 PASSWORD = 'Made-up-data-only-1'
 PHONE_BUNDLE = 'com.jonessystems.form.private.exp-10'
