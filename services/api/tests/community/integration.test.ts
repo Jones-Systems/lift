@@ -95,6 +95,26 @@ test('blocked authority denies legacy role receipt replay and invitation metadat
   assert.equal(f.module.community.readGroup(f.b, f.group.id).members.some(value => value.memberId === f.group.memberId), false);
 });
 
+test('blocking a manager is no protection from being removed', t => {
+  const f = integratedFixture(); t.after(() => f.db.close());
+  f.module.extension.blockMember(f.b, f.group.id, f.group.memberId, {}, 'block');
+  assert.deepEqual(f.module.community.removeMember(f.a, f.group.id, f.joined.memberId, { expectedRevision: 1 }, 'remove'), { removed: true });
+  assert.throws(() => f.module.community.readGroup(f.b, f.group.id), errorCode('community_not_found'));
+});
+
+test('lifting a block after leaving the group changes nothing of the other person there', t => {
+  const f = integratedFixture(); t.after(() => f.db.close()); f.join(f.c);
+  f.module.community.updateSharing(f.b, f.group.id, { expectedRevision: 1, flags: { ...allFalse(), workout: true } }, 'share');
+  const post = f.module.extension.createPost(f.b, f.group.id, { kind: 'win', text: 'My hundredth workout', policyVersion: 'community-v1', audiencePreviewAccepted: true }, 'post');
+  f.module.extension.reviewPost(post.id, 1, 'publish');
+  const seen = () => f.module.extension.listPosts(f.a, f.group.id).map(item => item.text); assert.deepEqual(seen(), ['My hundredth workout']);
+  const block = f.module.extension.blockMember(f.c, f.group.id, f.joined.memberId, {}, 'block');
+  f.module.community.leave(f.c, f.group.id, {}, 'leave');
+  assert.equal(f.module.extension.unblock(f.c, block.id, { expectedRevision: block.revision }, 'unblock').active, false);
+  assert.deepEqual(seen(), ['My hundredth workout']);
+  assert.equal(f.module.community.readSharing(f.b, f.group.id).flags.workout, true);
+});
+
 test('moderation is required for parent text before effect and replay; absent hooks fail closed', t => {
   const f = integratedFixture(); t.after(() => f.db.close());
   const unconfigured = createCommunityIntegration({ db: f.db, now: f.now, lifecycle: bindings(f.db), subjectEligibility: id => eligibility(f.db, id) });
