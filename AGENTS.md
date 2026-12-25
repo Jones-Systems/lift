@@ -58,6 +58,14 @@ changed. Run the full public checks at most once per PR candidate, or leave them
 to CI; `scripts/run-public-checks.py --group <id>` runs one affected group. Every
 required check still has to pass before merge.
 
+On a Mac with `build-gate`, start heavy builds with the build driver
+(`apps/form/scripts/ci-ios-simulator.py`), which queues them; do not type
+`xcodebuild` or `pod install` by hand. If a direct call is needed, use
+`build-gate run --label Lift -- xcodebuild -jobs {jobs} SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO ...`,
+`build-gate sim-boot UDID` to boot, and `build-gate run` for `simctl create`,
+`clone` or `erase`. Exit 75 means waiting for room, not a failed build; do not
+retry in a loop.
+
 ## CI placement and budget
 
 `Public app, API and portable checks` is required for routine Lift merges.
