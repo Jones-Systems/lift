@@ -107,12 +107,12 @@ function server({ finished = true, older = false } = {}) {
   return Object.assign(state, {
     make,
     /** Opens the app on this many phones. They share one tree, because the test library only presses in the last one rendered. */
-    async open(count = 1): Promise<Phone[]> {
+    async open(count = 1, firstPlan?: () => null): Promise<Phone[]> {
       const resources = Array.from({ length: count }, () => new FormResources(new FormTransport(origin, {
         async load() { return JSON.stringify({ version: 1, baseURL: origin, token: 'sam' }); }, async save() {}, async clear() {} },
       fetcher as typeof fetch)));
       const view = await render(<>{resources.map((phone, index) => <View key={index} testID="phone">
-        <FormRuntime resources={phone} reminders={null} renderSettings={() => null}
+        <FormRuntime resources={phone} reminders={null} firstPlan={firstPlan} renderSettings={() => null}
           renderHome={ctx => <Text testID="today">{ctx.activePlan?.name ?? 'No plan'}</Text>} />
       </View>)}</>);
       await settle();
@@ -229,6 +229,12 @@ test('a final refusal is shown once, and corrected details get a plan', async ()
 
 test('an older server, which does not say that the first plan is missing, still opens on Today', async () => {
   const f = server({ older: true }), [phone] = await f.open() as [Phone];
+  expect(phone.getByTestId('today')).toHaveTextContent('No plan');
+  expect(f.asked).toEqual([]);
+});
+
+test('an app that makes first plans itself, so never asks the server for one, opens on Today', async () => {
+  const f = server(), [phone] = await f.open(1, () => null) as [Phone];
   expect(phone.getByTestId('today')).toHaveTextContent('No plan');
   expect(f.asked).toEqual([]);
 });

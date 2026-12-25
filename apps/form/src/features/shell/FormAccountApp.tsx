@@ -409,6 +409,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     }
   }, [resources, commitFor, isCurrent, signedOut]);
 
+  const makesFirstPlan = !!props.firstPlan;
   /** Starts a new session epoch: anything still in flight from before belongs to an earlier session. */
   const loadAccount = useCallback(async () => {
     if (!mounted.current) return;
@@ -443,8 +444,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       latest.current = { ...EMPTY, account, entitlements, settings };
       setNotice(null);
       // Existing accounts with completed onboarding go straight home; no onboarding or purchase step repeats.
-      // Only a first plan that is still missing is asked for again.
-      setPhase(account.onboarding.status === 'completed' && !account.firstPlanPending ? 'ready' : 'onboarding');
+      // Only a first plan that is still missing is asked for again, and only by an app that gets it from the server.
+      setPhase(account.onboarding.status === 'completed' && (makesFirstPlan || !account.firstPlanPending) ? 'ready' : 'onboarding');
       void loadPlans(who);
     } catch (error) {
       if (!isCurrent({ epoch, accountId: null })) return;
@@ -455,7 +456,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     } finally {
       if (loadingAccount.current === loading) loadingAccount.current = null;
     }
-  }, [resources, loadPlans, isCurrent, signedOut, transitionRoutes, expireVoiceScope]);
+  }, [resources, loadPlans, isCurrent, signedOut, transitionRoutes, expireVoiceScope, makesFirstPlan]);
 
   const restore = useCallback(async () => {
     if (!mounted.current) return;
@@ -655,7 +656,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   if (phase === 'onboarding') {
     return (
       <OnboardingFlow resources={scopedResources} account={account} speech={speech} firstPlan={props.firstPlan}
-        firstPlanCommand={props.firstPlan ? undefined : scopedResources.createFirstPlan} isCurrentSession={currentView}
+        firstPlanCommand={makesFirstPlan ? undefined : scopedResources.createFirstPlan} isCurrentSession={currentView}
         notifications={props.notifications} onOpenSystemSettings={props.onOpenSystemSettings}
         onAccount={commitAccount} onUnauthenticated={unauthenticated}
         onCreatePlan={() => {
