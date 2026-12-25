@@ -260,21 +260,17 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     const command = commands.current.find((c) => c.key === key);
     if (command) report(unknownNotice(command));
   };
+  const unanswered = () => commands.current.find((c) => c.state.status === 'unknown');
   /** The set to decide on: its number holds a different one. An unconfirmed set goes first, unless the person asked for this one. */
   const clash = () => {
     const held = commands.current.filter((c) => c.state.status === 'conflict');
-    return held.find((c) => c.key === notice.current?.retryKey) ?? (notice.current?.kind === 'warning' ? null : held[0] ?? null);
+    return held.find((c) => c.key === notice.current?.retryKey) ?? (notice.current?.kind === 'warning' || unanswered() ? null : held[0] ?? null);
   };
   const clashNotice = (command: SetCommand<T, D, C>): NonNullable<WorkoutNotice> => {
     if (appliedIn(session.current, command)) return { kind: 'warning', retryKey: command.key, text: TC.setExists };
     const set = (command.payload as AddPayload<D>).set, at = place(set), next = nextNumber(set.occurrenceId);
     return { kind: 'warning', retryKey: command.key, text: `${at[0].toUpperCase()}${at.slice(1)} was logged differently on another device. Yours isn’t saved. `
       + (next > MAX_SETS ? `${NO_MORE_SETS} Check what saved to leave yours out.` : `Try again to add it as set ${next}, or check what saved to leave yours out.`) };
-  };
-  /** Back to whatever still needs an answer. */
-  const showOpen = () => {
-    const open = commands.current.find((c) => c.state.status === 'unknown');
-    setNotice(open ? unknownNotice(open) : null);
   };
 
   const applySet = (set: T, sessionRevision: number) => {
@@ -493,7 +489,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     const chosen = await revise(key, change);
     choosing.current = false;
     if (!isCurrent()) return;
-    if (chosen) showOpen(); else setNotice({ kind: 'error', text: NOT_STORED, retryKey: key });
+    setNotice(chosen ? null : { kind: 'error', text: NOT_STORED, retryKey: key });
   };
 
   /** Unanswered commands the workout already shows are settled, unless a later change needs the version they made. */
@@ -518,7 +514,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     if (asked) await choose(leftOut as string, without(leftOut as string));
     await dropApplied(fresh);
     if (!isCurrent()) return;
-    if (!asked && !commands.current.some((c) => c.state.status === 'unknown')) showOpen();
+    if (!asked && !unanswered()) setNotice(null);
     cb.current.onChanged();
     void pump();
   };
@@ -604,12 +600,13 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   }, []);
 
   const active = session.current.status === 'active', undecided = active ? clash() : null;
+  const open = active && notice.current?.kind !== 'warning' ? unanswered() : undefined;
   const unsettled = complete.current?.state.status === 'pending' || complete.current?.state.status === 'unknown';
   /** Something here would be gone with the app. */
   const atRisk = active && device.current.behind && (commands.current.some((c) => !c.refused && !device.current.commands.some((d) => d.key === c.key))
     || (unsettled && device.current.finish?.key !== complete.current?.key));
   const news = !active && notice.current?.kind === 'warning' ? null : notice.current; // nothing is asked any more
-  const asking = undecided ? clashNotice(undecided) : active ? null : ending.current;
+  const asking = undecided ? clashNotice(undecided) : open ? unknownNotice(open) : active ? null : ending.current; // until it is answered
   const said = asking ? withEarlier(news, asking) : news;
   const leftOut = undecided && !reloading.current.error ? undecided.key : null;
   return {

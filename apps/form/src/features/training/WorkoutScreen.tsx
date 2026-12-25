@@ -1,6 +1,6 @@
 // workout (settings-training v2 DESIGN #training, #remove-set; contracts.md#mode-matrix). Logs one active server session.
 // Both modes log sets as confirmed. Required-constraint cues and unknown/conflict notices look the same in both modes.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { AppMode, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
@@ -85,6 +85,15 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
 
   const commandFor = (setId: string) => commands.find((c) => c.payload.kind !== 'add' && c.payload.setId === setId) ?? null;
   const unknownNotice = notice?.kind === 'warning' ? notice : null;
+
+  /** A set only the person can settle. */
+  const question = (announce: boolean) => unknownNotice ? (
+    <>
+      <Notice kind="warning" text={unknownNotice.text} announce={announce}
+        action={{ label: TC.tryAgain, onPress: () => unknownNotice.retryKey && workout.retryCommand(unknownNotice.retryKey) }} />
+      <PlainAction label="Check what saved" chevron={null} onPress={() => void workout.reconcile()} />
+    </>
+  ) : null;
 
   const logSet = () => {
     const queued = commands.flatMap((c) => (c.payload.kind === 'add' ? [c.payload.set] : []));
@@ -209,13 +218,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
               action={workout.notice.retryKey ? { label: TC.tryAgain, onPress: () => workout.retryCommand(workout.notice!.retryKey!) } : null} />
           </Section>
         ) : null}
-        {unknownNotice ? (
-          <Section tight>
-            <Notice kind="warning" text={unknownNotice.text} announce
-              action={{ label: TC.tryAgain, onPress: () => unknownNotice.retryKey && workout.retryCommand(unknownNotice.retryKey) }} />
-            <PlainAction label="Check what saved" chevron={null} onPress={() => void workout.reconcile()} />
-          </Section>
-        ) : null}
+        {unknownNotice ? <Section tight>{question(!finishOpen)}</Section> : null}
         {finishState === 'unknown' ? (
           <Section tight>
             <Notice kind="warning" text={TC.finishUnknown} announce={!finishOpen}
@@ -284,7 +287,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
       <EditSetSheet set={editing} unit={loadUnit} voidAvailable={voidAvailable && active} onClose={() => setEditing(null)}
         onSave={workout.editSet} onRemove={workout.voidSet} />
 
-      <FinishSheet visible={finishOpen} session={session} commands={commands} complete={complete}
+      <FinishSheet visible={finishOpen} session={session} commands={commands} question={question(true)} complete={complete}
         onClose={() => { setFinishOpen(false); workout.resetFinish(); }} onFinish={() => void workout.finish()} />
     </>
   );
@@ -364,8 +367,8 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
 
 /* ---------------- finish sheet ---------------- */
 
-function FinishSheet({ visible, session, commands, complete, onClose, onFinish }: {
-  visible: boolean; session: WorkoutSession; commands: readonly SetCommand[];
+function FinishSheet({ visible, session, commands, question, complete, onClose, onFinish }: {
+  visible: boolean; session: WorkoutSession; commands: readonly SetCommand[]; question: ReactNode;
   complete: Workout['complete']; onClose: () => void; onFinish: () => void;
 }) {
   const done = session.sets.filter((x) => x.status === 'confirmed').length;
@@ -381,9 +384,9 @@ function FinishSheet({ visible, session, commands, complete, onClose, onFinish }
         </>
       )}>
       <Txt role="body">{TC.finishBody(done, plannedSets(session))}</Txt>
-      {settling ? (
+      {question ?? (settling ? (
         <View style={s.row}><Spinner /><Txt role="meta" tone="secondary" style={s.flex}>Waiting for your sets to save first.</Txt></View>
-      ) : null}
+      ) : null)}
       {state?.status === 'unknown' ? <Notice kind="warning" text={TC.writeUnknown} announce /> : null}
       {state?.status === 'failed' || state?.status === 'conflict' ? <Notice kind="error" text={trainingErrorCopy(state.error, true)} announce /> : null}
     </Sheet>

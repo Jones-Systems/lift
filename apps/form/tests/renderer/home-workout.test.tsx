@@ -138,6 +138,26 @@ async function clash(backend: Backend, appMode: 'basic' | 'advanced') {
   backend.other({ sets: [...backend.session.sets, savedSet(2, 5)] });
   await press(TC.confirm);
 }
+const finishSheet = () => within(screen.getByTestId('a-finish-sheet'));
+const WAITING = 'Waiting for your sets to save first.';
+
+test('Finish asks about a set that needs a decision instead of waiting for it', async () => {
+  const backend = server(); await clash(backend, 'basic');
+  await press('Finish');
+  expect(finishSheet().queryByText(WAITING)).toBeNull();
+  expect(finishSheet().getByText(/Movement 1, set 2 was logged differently on another device/)).toBeTruthy();
+  await fireEvent.press(finishSheet().getByRole('button', { name: TC.tryAgain })); await settle();
+  expect(backend.session.sets.map(set => [set.setNumber, set.reps])).toEqual([[1, 8], [2, 5], [3, 8]]);
+  await tap('a-finish-confirm'); expect(backend.session.status).toBe('completed');
+});
+
+test('a set with an unknown result is still asked about after the next one is logged', async () => {
+  const backend = server(); await openApp(backend); await press('Resume workout');
+  backend.online = false; await press(TC.confirm); expect(screen.getByText(TC.setUnknown(2))).toBeTruthy();
+  await press(TC.confirm); expect(screen.getByText(TC.setUnknown(2))).toBeTruthy();
+  await press('Finish');
+  expect(finishSheet().queryByText(WAITING)).toBeNull(); expect(finishSheet().getByText(TC.setUnknown(2))).toBeTruthy();
+});
 
 test('Advanced lists both sets of one number as separate rows', async () => {
   const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -147,4 +167,11 @@ test('Advanced lists both sets of one number as separate rows', async () => {
     expect(table.getByLabelText(/^Set 2\..*Done 5 × 10 kg$/)).toBeTruthy(); expect(table.getByLabelText(/^Set 2\..*Done 8 × 10 kg/)).toBeTruthy();
     expect(errors.mock.calls.filter(([text]) => /same key/.test(String(text)))).toEqual([]);
   } finally { errors.mockRestore(); }
+});
+
+test('an entry that is refused does not hide a set with an unknown result', async () => {
+  const backend = server(); await openApp(backend); await press('Resume workout');
+  backend.online = false; await press(TC.confirm);
+  for (let reps = 8; reps > 0; reps--) await press('Decrease Reps');
+  await press(TC.confirm); expect(screen.getByText(`A confirmed set needs at least 1 rep. ${TC.setUnknown(2)}`)).toBeTruthy();
 });
