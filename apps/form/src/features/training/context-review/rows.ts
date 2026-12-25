@@ -22,7 +22,7 @@ export function contextReviewRows({ profile, preferences }: Pick<ContextReview, 
     { id: 'experience', label: 'Experience', text: EXPERIENCE.find(item => item.value === profile.trainingBackground)?.title ?? NOT_SET },
     { id: 'work-around', label: 'Work around', text: workAround(profile.injuryHistory) },
     ...(profile.trainingContext?.trim() ? [{ id: 'notes', label: 'Your notes', text: profile.trainingContext.trim() }] : []),
-    { id: 'schedule', label: 'Schedule', text: `${days} ${days === 1 ? 'day' : 'days'} a week, ${preferences.sessionMinutes} minutes` },
+    { id: 'schedule', label: 'How often and how long', text: `${days} ${days === 1 ? 'day' : 'days'} a week, ${preferences.sessionMinutes} minutes` },
     { id: 'equipment', label: 'Equipment', text: labels(preferences.equipment, EQUIPMENT) },
   ];
 }

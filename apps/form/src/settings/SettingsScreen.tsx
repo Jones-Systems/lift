@@ -166,7 +166,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         <SettingsGroup heading="Training">
           <View>
             <AccountRow label="Plans" testID="a-row-plans" onPress={() => model.onRow('training.plans')} />
-            <AccountRow label="Schedule" value={`${preferences.trainingDaysPerWeek} days · ${preferences.sessionMinutes} min`}
+            <AccountRow label="How often and how long" value={`${preferences.trainingDaysPerWeek} days · ${preferences.sessionMinutes} min`}
               testID="a-row-schedule" onPress={() => openDetail('training.schedule', 'schedule')} />
             <AccountRow label="Equipment" value={preferences.equipment.map(key => EQUIPMENT.find(item => item.key === key)?.label ?? key).join(', ') || 'Not set'}
               testID="a-row-equipment" onPress={() => openDetail('training.equipment', 'equipment')} />
