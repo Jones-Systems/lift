@@ -22,6 +22,7 @@ const trainingCodec = () => {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   new Function('require', 'module', 'exports', source)(name => {
+    if (name === './replyFields') return {}; // No reply is read here.
     assert.equal(name, './transport'); return { ApiError };
   }, codec, codec.exports);
   return codec.exports;
@@ -36,6 +37,7 @@ new Function('require', 'module', 'exports', code)(name => {
     });
     new Function('require', 'module', 'exports', compiled)(dependency => {
       if (dependency === './trainingCodec') return trainingCodec();
+      if (dependency === './replyFields') return {}; // No reply is read here.
       assert.equal(dependency, './transport'); return { ApiError };
     }, decoded, decoded.exports);
     return decoded.exports;

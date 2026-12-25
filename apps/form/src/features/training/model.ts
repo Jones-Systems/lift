@@ -182,6 +182,18 @@ export function setsOf(session: TrainingSession, occurrenceId: string): SavedSet
   return session.sets.filter((s) => s.occurrenceId === occurrenceId).sort((a, b) => a.setNumber - b.setNumber);
 }
 
+/**
+ * Two versions of one workout, whichever arrived last. Its sets are never deleted, each has its own revision and a finished
+ * workout never reopens, so an older read can neither take a set back nor restore what a correction replaced. The revision
+ * says that everything up to it is in here.
+ */
+export function mergeSession<S extends { revision: number; status: string; sets: readonly SavedSet[] }>(held: S, read: S): S {
+  const latest = read.status === held.status ? read.revision >= held.revision : read.status === 'completed';
+  const sets = new Map(held.sets.map((s) => [s.id, s]));
+  for (const s of read.sets) if (s.revision > (sets.get(s.id)?.revision ?? 0)) sets.set(s.id, s);
+  return { ...(latest ? read : held), revision: Math.max(held.revision, read.revision), sets: [...sets.values()] };
+}
+
 /** Server uniqueness covers every set number, including voided ones, so the next number skips all of them. */
 export function nextSetNumber(session: TrainingSession, occurrenceId: string, queued: readonly SetDraft[]): number {
   const used = [...setsOf(session, occurrenceId).map((s) => s.setNumber),
@@ -279,10 +291,12 @@ export function activeFrom(history: History | StoredHistory | null): TrainingSes
   return history?.items.find((s) => s.status === 'active') ?? null;
 }
 
+/** The year is left out only while it is this year; after twelve months the same date comes round again. */
 export function sessionDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric',
+    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 export function sessionMinutes(session: WorkoutSession): number | null;

@@ -3,17 +3,20 @@ import { useEffect, useRef } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import type { Exercise, PerformedSet, WorkoutSession } from '../../api/domain';
 import { orderedOccurrences, setsOf } from './model';
+import type { SetCommand } from './useWorkout';
 
 const seen = (session: WorkoutSession) => new Map(session.sets.map((set) => [set.id, set]));
 const changed = (before: PerformedSet | undefined, set: PerformedSet) =>
   !before || before.status !== set.status || before.revision !== set.revision;
 
-/** Says each set the server saved or removed since the last render, and each move to another movement. */
-export function useWorkoutSpeech(session: WorkoutSession, exercises: Record<string, Exercise>, occurrenceId: string | undefined) {
+/** Says each set the server saved or removed since the last render, each one that starts to wait, and each move to another movement. */
+export function useWorkoutSpeech(session: WorkoutSession, commands: readonly SetCommand[], exercises: Record<string, Exercise>, occurrenceId: string | undefined) {
   const sets = useRef(seen(session));
   const shown = useRef(occurrenceId);
+  const waiting = useRef<readonly string[]>([]);
   const occurrences = orderedOccurrences(session);
   const nameOf = (id: string) => exercises[occurrences.find((o) => o.id === id)?.exerciseId ?? '']?.name ?? 'Movement';
+  const from = (id: string) => (id === occurrenceId ? '' : `${nameOf(id)}: `);
 
   useEffect(() => {
     const before = sets.current;
@@ -23,11 +26,21 @@ export function useWorkoutSpeech(session: WorkoutSession, exercises: Record<stri
       if (!changed(old, set) || set.status === 'draft' || (set.status === 'voided' && !old)) return [];
       const goal = occurrences.find((o) => o.id === set.occurrenceId)?.target.setTarget;
       const done = setsOf(session, set.occurrenceId).filter((x) => x.status === 'confirmed').length;
-      return [`${set.occurrenceId === occurrenceId ? '' : `${nameOf(set.occurrenceId)}: `}Set ${set.setNumber} ${
+      return [`${from(set.occurrenceId)}Set ${set.setNumber} ${
         set.status === 'voided' ? 'removed' : 'saved'}.${goal ? ` ${done} of ${goal} sets done.` : ''}`];
     });
     if (lines.length) AccessibilityInfo.announceForAccessibility(lines.join(' '));
   }, [session]);
+
+  const held = commands.filter((c) => c.state.status === 'idle');
+  useEffect(() => {
+    const lines = held.filter((c) => !waiting.current.includes(c.key)).flatMap(({ payload }) => {
+      const set = payload.kind === 'add' ? payload.set : session.sets.find((x) => x.id === payload.setId);
+      return set ? [`${from(set.occurrenceId)}${payload.kind === 'add' ? 'Set' : 'Change to set'} ${set.setNumber} waiting to save.`] : [];
+    });
+    waiting.current = held.map((c) => c.key);
+    if (lines.length) AccessibilityInfo.announceForAccessibility(lines.join(' '));
+  }, [held.map((c) => c.key).join()]);
 
   useEffect(() => {
     if (!occurrenceId || shown.current === occurrenceId) return;
