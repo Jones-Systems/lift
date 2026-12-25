@@ -29,7 +29,7 @@ const { inv, mix, mul, rotate, sub, turn, twist, unit } = part('math');
 const { createClip, holdOf, LEG_OUTLINE, straightPath } = part('motion');
 const { MotionPlayer } = part('player');
 const { at, closeHand, measure, seatOf, solveArm, solveHelpers } = part('solve');
-const { compileTrack, sampleTrack, STRIDE } = part('track');
+const { barBend, compileTrack, sampleTrack, STRIDE } = part('track');
 const files = part('exercises/index').EXERCISE_FILES;
 
 const assets = join(__dirname, '../../../../../assets/figure');
@@ -498,16 +498,26 @@ test('a lunge keeps its weight over what carries it all the way down and up, and
   assert.ok(femL < 8 && head < 8 && footR < 25, `hips ${femL.toFixed(1)}, head ${head.toFixed(1)}, rear foot ${footR.toFixed(1)} m/s2`);
 });
 
-test('a loaded bar bends, and its plates never sink into the floor', () => {
+test('a steel bar bends by what a beam of its size would', () => {
+  // By hand: 60 kg held 48 cm apart. 26.9 kg hangs 48.5 cm outside each hand of a shaft of 6034 N m2.
+  const byHand = 26.85 * 9.81 * 0.485 ** 2 * (0.24 + 0.485 / 3) / 6034;
+  assert.ok(Math.abs(barBend(60, 0.24) - byHand) < 1e-4 && byHand > 0.0035 && byHand < 0.0045, `${barBend(60, 0.24)} m, by hand ${byHand}`);
+  assert.ok(barBend(200, 0.24) > 3 * barBend(60, 0.24), 'a heavy deadlift bends it far more');
+  assert.equal(barBend(0, 0.24), 0);
+});
+
+test('a loaded bar stays sturdy through the rep, and its plates never sink into the floor', () => {
   for (const id of heavy) {
-    const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;
-    let most = 0;
+    const track = compileTrack(body, files[id]), at = body.names.length * STRIDE, clear = [];
     for (let i = 0; i < track.samples; i += 1) {
       const y = track.data[i * track.row + at + 1], bend = track.data[i * track.row + at + 23];
-      most = Math.max(most, bend);
-      assert.ok(bend >= 0 && bend < 0.04 && y - bend > 0.22, `${id}: bar ${y}, bend ${bend}`);
+      assert.ok(bend >= 0 && y - bend > 0.224, `${id}: bar ${y}, bend ${bend}`);
+      if (y > 0.24) clear.push(bend * 1000);
     }
-    assert.ok(most > 0.005, `${id} does not bend the bar`);
+    const least = Math.min(...clear), most = Math.max(...clear);
+    assert.ok(least > 0.4 && most < 6, `${id} bends the bar ${least.toFixed(1)} to ${most.toFixed(1)} mm at these loads`);
+    // What the eye reads as wobble is the change, not the bend.
+    assert.ok(most - least < 1.5, `${id}: the plates move ${(most - least).toFixed(1)} mm against the hands`);
   }
 });
 

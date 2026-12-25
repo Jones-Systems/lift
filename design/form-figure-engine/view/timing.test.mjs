@@ -41,7 +41,6 @@ test('nothing flickers: strengths move smoothly, also where the rep starts again
     l.muscles.forEach((m, k) => {
       for (let i = 0; i < 600; i += 1) {
         assert.ok(Math.abs(readAt(l.level[k], i / 600 + frame) - readAt(l.level[k], i / 600)) < 0.03, `${id} ${m} level at ${i / 600}`);
-        assert.ok(Math.abs(readAt(l.peak[k], i / 600 + frame) - readAt(l.peak[k], i / 600)) < 0.08, `${id} ${m} outline at ${i / 600}`);
       }
       const starts = l.near[k].reduce((n, x, i) => n + (x && !l.near[k][(i + STEPS - 1) % STEPS] ? 1 : 0), 0), on = l.near[k].reduce((n, x) => n + x, 0) / STEPS * T;
       assert.ok(starts <= 1, `${id} ${m} lights up ${starts} times`); if (starts) assert.ok(on >= 0.6, `${id} ${m} for ${on.toFixed(2)} s`);
@@ -50,9 +49,9 @@ test('nothing flickers: strengths move smoothly, also where the rep starts again
   }
 });
 
-test('an outline never outstays the work, and a pause never starts one', () => {
+test('a muscle is only named at its peak while it is there, and a pause never starts one', () => {
   for (const id of LIFTS) all[id].muscles.forEach((m, k) => { for (let i = 0; i < STEPS; i += 1) if (all[id].near[k][i]) {
-    assert.ok(all[id].level[k][i] >= 0.84, `${id} ${m} outlined at ${all[id].level[k][i].toFixed(2)}`);
+    assert.ok(all[id].level[k][i] >= 0.84, `${id} ${m} named at ${all[id].level[k][i].toFixed(2)}`);
     if (!all[id].near[k][(i + STEPS - 1) % STEPS]) assert.ok(['lift', 'lower'].includes(phaseAt(EXERCISES[id], i / STEPS).phase), `${id} ${m} starts in a pause`);
   } });
   // The bar is on the floor at the start of a deadlift, so nothing is at its peak yet, though the quads are about to be.

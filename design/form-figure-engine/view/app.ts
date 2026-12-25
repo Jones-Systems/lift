@@ -1,6 +1,6 @@
 import anatomy from '../../../apps/form/assets/figure/anatomy.json';
 import { createBody, type AnatomyHeader } from '../../../apps/form/src/features/shared/figure3d/body'; import { parseExercise, type Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise'; import { MotionPlayer } from '../../../apps/form/src/features/shared/figure3d/player';
-import { readFigure, type Figure, type FigureHeader } from './asset'; import { BUILDS, LOOKS, type Look } from './looks'; import { FormRenderer, rgb, type Treatment, type View } from './renderer';
+import { readFigure, type Figure, type FigureHeader } from './asset'; import { BUILDS, LOOKS, scaleOf, toneAt, type Look } from './looks'; import { FormRenderer, rgb, type Treatment, type View } from './renderer';
 import { Names } from './names'; import { levelsOf, momentOf, readAt, STEPS, TIMINGS, type Levels } from './timing';
 import { EXERCISE_FILES } from '../../../apps/form/src/features/shared/figure3d/exercises';
 const EXERCISES = EXERCISE_FILES as Record<string, Exercise>;
@@ -9,7 +9,7 @@ const MUSCLE: Record<string, string> = { abs: 'Abs', adductors: 'Inner thigh', b
 const ORDER = ['bench-press', 'deadlift', 'back-squat', 'romanian-deadlift', 'reverse-lunge', 'push-up', 'overhead-press', 'pull-up', 'bent-over-row', 'biceps-curl', 'lateral-raise', 'calf-raise'];
 const PHASE: Record<string, string> = { start: 'Start', lower: 'Lower', lift: 'Lift', end: 'Hold' };
 /** Ways of showing how hard each muscle works. `flat` is the figure as it was. */
-const SHOWS: [Treatment, string][] = [['outline', 'Outline'], ['deepen', 'Deeper'], ['glow', 'Glow'], ['flat', 'As now']];
+const SHOWS: [Treatment, string][] = [['deepen', 'Deeper'], ['fade', 'Fade in'], ['heat', 'Heat'], ['flat', 'As now']];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 type Packed = { header: FigureHeader; data: string };
@@ -33,7 +33,7 @@ async function load(): Promise<Figure> {
   const renderer = new FormRenderer(canvas, figure, body, look, build.shape);
   const names = new Names($('stage'), renderer, figure); let named = true;
   const HOME = { pair: [[0, 0.06], [Math.PI / 2, 0.06]], turn: [[0.62, 0.1]], builds: [[0.4, 0.06]] }, cams = { pair: HOME.pair.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1, spin: 0 })), turn: HOME.turn.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1, spin: 0 })), builds: HOME.builds.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1.45, spin: 0 })) };
-  let goal: { yaw: number; pitch: number } | null = null, show: Treatment = 'outline', levels: Levels | null = null, timed: unknown = null, slots: [number, number][] = [];
+  let goal: { yaw: number; pitch: number } | null = null, show: Treatment = 'deepen', levels: Levels | null = null, timed: unknown = null, slots: [number, number][] = [];
   const maxScale = Math.min(2, devicePixelRatio || 1); renderer.scale = maxScale;
   const views = (): View[] => { const W = canvas.clientWidth, H = canvas.clientHeight, list = mode === 'builds' ? BUILDS.map((b) => ({ ...cams.builds[0], shape: b.shape })) : cams[mode].map((c) => ({ ...c, shape: undefined })), w = W / list.length; const vs: View[] = list.map((v, i) => ({ x: i * w, y: 0, w, h: H, yaw: v.yaw, pitch: v.pitch, zoom: v.zoom, shape: v.shape, rise: mode === 'turn' ? TIMINGS[current]?.view[3] ?? 0 : 0 })), distance = Math.max(...vs.map((v) => renderer.fit(v))); return vs.map((v) => ({ ...v, distance })); };
 
@@ -49,7 +49,7 @@ async function load(): Promise<Figure> {
     current = id; const t = player.chosen!, e = t.exercise; mark(chips, id); dirty = true;
     $('name').textContent = e.name; $('note').textContent = '';
     const list = (m: string[]) => m.map((k) => MUSCLE[k] ?? k).join(', ');
-    $('main').textContent = list(e.muscles.primary); $('help').textContent = list(e.muscles.secondary) || 'None'; $('help').parentElement!.hidden = !e.muscles.secondary.length; $('hold').textContent = list(e.muscles.stabilizer);
+    $('main').textContent = list(e.muscles.primary); $('help').textContent = list(e.muscles.secondary) || 'None'; $('hold').textContent = list(e.muscles.stabilizer);
     $('cues').innerHTML = ''; for (const c of e.cues) { const li = document.createElement('li'); li.textContent = c; $('cues').append(li); }
     const T = e.tempo, seg: [string, number][] = [[PHASE.start, T.start], [T.first === 'lower' ? 'Lower' : 'Lift', T.out], ['Hold', T.end], [T.first === 'lower' ? 'Lift' : 'Lower', T.back]];
     $('phases').innerHTML = seg.map(([n, s]) => `<span style="flex:${s} 0 0">${s >= 0.8 ? `${n} ${s} s` : ''}</span>`).join('');
@@ -59,25 +59,29 @@ async function load(): Promise<Figure> {
     const [yaw, pitch, zoom] = TIMINGS[id]?.view ?? [0.62, 0.1, 1]; HOME.turn[0] = [yaw, pitch, zoom]; Object.assign(cams.turn[0], { yaw, pitch, zoom, spin: 0 }); goal = null; strips(e);
     playLabel();
   };
-  // One strip per muscle, in step with the slider above it. Height says how busy the muscle is, so colour is never needed to read it.
-  // Solid marks where it is near its peak, stripes where it stays busy to the end, and a dotted line where nobody has measured it.
+  // One strip per muscle, in step with the slider above it, in the very colours the figure wears. Height says the same, so colour is never
+  // needed to read it. A dotted line is where nobody has measured the muscle.
   const strips = (e: Exercise) => {
-    const timing = TIMINGS[e.id], box = $('strips'); box.hidden = !timing; $('moments').hidden = !timing || !calm; $('later').hidden = !!timing; $('shows').hidden = !timing; $('timed').hidden = !timing || show === 'flat'; if (!timing) return;
-    const l = levelsOf(e, timing), X = (i: number) => (i / STEPS * 1000).toFixed(1), Y = (v: number) => (17 - v * 16).toFixed(1), runs = (yes: (i: number) => boolean) => { const o: [number, number][] = []; for (let i = 0; i < STEPS; i += 1) if (yes(i)) { let j = i; while (j < STEPS && yes(j)) j += 1; o.push([i, j]); i = j; } return o; };
+    const timing = TIMINGS[e.id], box = $('strips'); box.hidden = !timing; $('moments').hidden = !timing || !calm; $('later').hidden = !!timing; $('shows').hidden = !timing; $('timed').hidden = !timing || show === 'flat'; paintKey(); if (!timing) return;
+    const l = levelsOf(e, timing), scale = scaleOf(look, show), X = (i: number) => (i / STEPS * 1000).toFixed(1), Y = (v: number) => (19 - v * 18).toFixed(1), runs = (yes: (i: number) => boolean) => { const o: [number, number][] = []; for (let i = 0; i < STEPS; i += 1) if (yes(i)) { let j = i; while (j < STEPS && yes(j)) j += 1; o.push([i, j]); i = j; } return o; };
     box.innerHTML = l.muscles.map((m, k) => {
-      const line = [...l.level[k], l.level[k][0]].map((v, i) => `${X(i)} ${Y(v)}`), area = (kind: string, yes: (i: number) => boolean) => runs(yes).map(([i, j]) => `<path class="${kind}" d="M${X(i)} 17L${line.slice(i, j + 1).join('L')}L${X(j)} 17Z"/>`).join('');
-      const held = (i: number) => l.level[k][i] >= 0.8 && l.steady[l.up[i] ? 'lift' : 'lower'].includes(m);
-      return `<div class="${e.muscles.primary.includes(m) ? 'main' : 'help'}" data-m="${m}"><span>${MUSCLE[m]}</span><svg viewBox="0 0 1000 18" preserveAspectRatio="none" aria-hidden="true"><pattern id="busy-${m}" width="16" height="18" patternUnits="userSpaceOnUse"><rect width="9" height="18"/></pattern>${area('all', (i) => !!l.known[k][i])}<g style="fill:url(#busy-${m})">${area('held', held)}</g>${area('peak', (i) => !!l.near[k][i])}${runs((i) => !l.known[k][i]).map(([i, j]) => `<path class="gap" d="M${X(i)} 16H${X(j)}"/>`).join('')}</svg></div>`;
+      const main = e.muscles.primary.includes(m), line = [...l.level[k], l.level[k][0]].map((v, i) => `${X(i)} ${Y(v)}`), stops = Array.from({ length: STEPS / 4 + 1 }, (_, i) => `<stop offset="${(i * 4 / STEPS).toFixed(4)}" stop-color="${toneAt(main ? scale.main : scale.help, l.level[k][i * 4 % STEPS])}"/>`).join('');
+      return `<div data-m="${m}"><span>${MUSCLE[m]}</span><svg viewBox="0 0 1000 20" preserveAspectRatio="none" aria-hidden="true"><linearGradient id="tone-${m}" gradientUnits="userSpaceOnUse" x1="0" x2="1000" y1="0" y2="0">${stops}</linearGradient>${runs((i) => !!l.known[k][i]).map(([i, j]) => `<path fill="url(#tone-${m})" d="M${X(i)} 19L${line.slice(i, j + 1).join('L')}L${X(j)} 19Z"/>`).join('')}${runs((i) => !l.known[k][i]).map(([i, j]) => `<path class="gap" d="M${X(i)} 18H${X(j)}"/>`).join('')}</svg></div>`;
     }).join('');
     // For people who have asked for less motion: the moments worth seeing, one tap apart.
     $('moments').innerHTML = calm ? timing.moments.map(([name, half, h]) => `<button data-at="${momentOf(e, half, h)}">${name}</button>`).join('') : '';
   };
-  const setShow = (id: Treatment) => { show = id; mark($('shows'), id); $('timed').hidden = id === 'flat' || !TIMINGS[current]; dirty = true; };
+  /** The key shows the scale itself, from quiet to hardest. When main and helping muscles share one scale, one key is enough. */
+  const paintKey = () => {
+    const on = !!TIMINGS[current] && show !== 'flat', scale = scaleOf(look, on ? show : 'flat'), one = String(scale.main) === String(scale.help), wash = (r: string[]) => `linear-gradient(90deg,${r[0]},${r[1]} 55%,${r[2]})`;
+    $('key').dataset.on = on ? '1' : ''; $('ends').hidden = !on; const [a, b] = $('key').querySelectorAll<HTMLElement>('p i'); a.style.background = wash(scale.main); b.style.background = wash(scale.help); $('key').querySelector('b')!.textContent = one ? 'All muscles' : 'Main'; $('help').parentElement!.hidden = one || !EXERCISES[current].muscles.secondary.length;
+  };
+  const setShow = (id: Treatment) => { show = id; mark($('shows'), id); strips(EXERCISES[current]); dirty = true; };
   const setLook = (id: string) => {
     look = LOOKS.find((l) => l.id === id) ?? LOOKS[0]; renderer.look = look; mark(looks, look.id); dirty = true;
     const r = document.documentElement.style; r.setProperty('--bg', look.bg[1]); r.setProperty('--top', look.bg[0]); r.setProperty('--ink', look.ink); r.setProperty('--dim', look.dim); r.setProperty('--hot', look.primary); r.setProperty('--warm', look.secondary); r.colorScheme = look.dark ? 'dark' : 'light';
     const [a, b, c] = rgb(look.primary); r.setProperty('--on', a * 0.3 + b * 0.59 + c * 0.11 > 0.55 ? '#111' : '#fff');
-    $('line').textContent = look.line;
+    $('line').textContent = look.line; strips(EXERCISES[current]);
   };
   const setBuild = (id: string) => { build = BUILDS.find((b) => b.id === id) ?? BUILDS[1]; renderer.shape = build.shape; mark($('builds'), build.id); dirty = true; };
   const setMode = (m: Mode) => { mode = m; names.clear(); mark($('modes'), m); $('stage').dataset.mode = m; $('sides').innerHTML = (m === 'pair' ? ['Front', 'Side'] : m === 'builds' ? BUILDS.map((b) => b.name) : []).map((n) => `<span>${n}</span>`).join(''); dirty = true; };
@@ -131,10 +135,10 @@ async function load(): Promise<Figure> {
     // Each muscle takes its strength from the moment of the rep, never from the frame before, so scrubbing and playing agree.
     if (f.track && f.track !== timed) { timed = f.track; const e = f.track.exercise, timing = TIMINGS[e.id]; levels = timing ? levelsOf(e, timing) : null; slots = levels ? figure.labels.flatMap((l, i) => { const own = levels!.muscles.indexOf(l.group), k = own < 0 && l.over ? levels!.muscles.indexOf(l.over) : own; return k < 0 ? [] : [[i, k] as [number, number]]; }) : []; }
     renderer.treatment = levels ? show : 'flat'; const step = Math.floor(f.t * STEPS) % STEPS, on = levels && show !== 'flat' ? levels.muscles.filter((_, k) => levels!.near[k][step]) : [];
-    if (levels) for (const [i, k] of slots) { renderer.level[i * 2] = readAt(levels.level[k], f.t); renderer.level[i * 2 + 1] = readAt(levels.peak[k], f.t); }
+    if (levels) for (const [i, k] of slots) { renderer.level[i] = readAt(levels.level[k], f.t); }
     const tag = $('now'), up = !!levels?.up[step], through = levels && show !== 'flat' ? levels.steady[up ? 'lift' : 'lower'] : []; names.lead = on; names.busy = through;
     // Playing: one sentence for the whole half, since a list that changes with every muscle cannot be read in time. Standing still: exactly what is at its peak here.
-    tag.hidden = !levels || show === 'flat'; const helps = f.track?.exercise.muscles.secondary ?? [], chip = (m: string) => `<span class="${helps.includes(m) ? 'help' : 'main'}">${MUSCLE[m]}</span>`, words = f.track && TIMINGS[f.track.exercise.id]?.says[up ? 'lift' : 'lower'];
+    tag.hidden = !levels || show === 'flat'; const helps = f.track?.exercise.muscles.secondary ?? [], chip = (m: string) => `<span class="${show !== 'heat' && helps.includes(m) ? 'help' : 'main'}">${MUSCLE[m]}</span>`, words = f.track && TIMINGS[f.track.exercise.id]?.says[up ? 'lift' : 'lower'];
     const say = `<p>${words}</p>` + (through.length ? `<small>Busy to the ${up ? 'top' : 'bottom'}: ${through.map((m) => MUSCLE[m]).join(', ')}</small>` : '') + (player.playing ? '' : `<p class="here">${on.length ? `<b>Peak here</b>${on.map(chip).join('')}` : '<b>None at its peak here</b>'}</p>`);
     if (tag.dataset.say !== say) { tag.dataset.say = say; tag.innerHTML = say; } tag.style.opacity = String(f.opacity);
     for (const row of $('strips').querySelectorAll<HTMLElement>('[data-m]')) row.toggleAttribute('data-on', on.includes(row.dataset.m!)); $('strips').style.setProperty('--at', String(f.t));

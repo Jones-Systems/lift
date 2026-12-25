@@ -62,11 +62,9 @@ export const TIMINGS: Record<string, Timing> = {
 export const STEPS = 240;
 /** Seconds over which one level gives way to the next. Slow enough never to flicker, quick enough to stay with the bar. */
 const EASE = 0.08;
-/** A muscle's outline comes in between these two levels. It follows the level itself, so it can never outstay the work. The middle
- * is 0.85: at the bottom of a bench press the chest reads 0.86 and the front shoulder 0.91, too close to outline one and not the other. */
-const FROM = 0.82, FULL = 0.88;
-/** Seconds over which an outline comes and goes. */
-const FADE = 0.11;
+/** From this level up a muscle is named as at its peak. At the bottom of a bench press the chest reads 0.86 and the front shoulder
+ * 0.91, too close to name one and not the other. */
+const NEAR = 0.85;
 /** A muscle that gets this busy in the first third of a half, and stays so to its end, holds. That is worth saying, and not a peak. */
 const BUSY = 0.8;
 /** A curve that changes less than this has no peak to speak of. */
@@ -74,7 +72,7 @@ const FLAT = 0.15;
 /** The strength of a muscle whose timing is not known. */
 const UNKNOWN = 0.5;
 export type Levels = {
-  muscles: string[]; /** One row per muscle: STEPS levels, evenly spaced over the rep. */ level: Float32Array[]; /** The same, for how clearly it is near its own peak. */ peak: Float32Array[];
+  muscles: string[]; /** One row per muscle: STEPS levels, evenly spaced over the rep. */ level: Float32Array[];
   /** Per step and muscle: whether to name it as near its peak. */ near: Uint8Array[]; /** Per step and muscle: whether a study covers it. */ known: Uint8Array[];
   /** Per half: the muscles that get busy early and stay busy to its end. */ steady: Record<'lift' | 'lower', string[]>; /** Per step: 1 for the lift, 0 for the lowering. A pause belongs to the half it leads into. */ up: Uint8Array;
 };
@@ -102,17 +100,10 @@ export function levelsOf(e: Exercise, timing: Timing): Levels {
   const smooth = (time: number, f: (i: number) => number) => { const spread = time / seconds * STEPS, reach = Math.ceil(spread * 3); return Float32Array.from({ length: STEPS }, (_, i) => { let s = 0, n = 0; for (let k = -reach; k <= reach; k += 1) { const w = Math.exp(-k * k / (2 * spread * spread)); s += w * f((i + k + STEPS) % STEPS); n += w; } return s / n; }); };
   const level = muscles.map((m) => { const row = steps.map((s) => at(timing[s.from][m], s.h) * (1 - s.x) + at(timing[s.to][m], s.h) * s.x); return smooth(EASE, (i) => row[i]); });
   const peaks = (half: 'lift' | 'lower', m: string) => { const v = (timing[half][m] ?? []).map((p) => p[1]); return v.length > 0 && Math.max(...v) - Math.min(...v) >= FLAT && !holds(timing, half, m); };
-  const clear = (v: number) => { const x = Math.min(1, Math.max(0, (v - FROM) / (FULL - FROM))); return x * x * (3 - 2 * x); };
-  const peak = muscles.map((m, k) => {
-    const row = steps.map((s, i) => {
-      // A pause can carry an outline from one half into the next, but never start one: a bar resting on the floor is nobody's peak.
-      const still = s.from !== s.to, ends = [s.from, s.to].map((half) => peaks(half, m) && at(timing[half][m], s.h) >= FROM);
-      return (still ? ends[0] && ends[1] : peaks(s.from, m)) ? clear(level[k][i]) : 0;
-    });
-    return smooth(FADE, (i) => row[i]);
-  });
+  // A pause can carry a peak from one half into the next, but never start one: a bar resting on the floor is nobody's peak.
+  const near = muscles.map((m, k) => Uint8Array.from(steps, (s, i) => level[k][i] >= NEAR && [s.from, s.to].every((half) => peaks(half, m) && (s.from === s.to || at(timing[half][m], s.h) >= NEAR - 0.03)) ? 1 : 0));
   const busy = (half: 'lift' | 'lower') => muscles.filter((m) => holds(timing, half, m));
-  return { muscles, level, peak, near: peak.map((p) => Uint8Array.from(p, (x) => x >= 0.5 ? 1 : 0)), known: muscles.map((m) => Uint8Array.from(steps, (s) => timing[s.x < 0.5 ? s.from : s.to][m] ? 1 : 0)), steady: { lift: busy('lift'), lower: busy('lower') }, up: Uint8Array.from(steps, (s) => s.to === 'lift' ? 1 : 0) };
+  return { muscles, level, near, known: muscles.map((m) => Uint8Array.from(steps, (s) => timing[s.x < 0.5 ? s.from : s.to][m] ? 1 : 0)), steady: { lift: busy('lift'), lower: busy('lower') }, up: Uint8Array.from(steps, (s) => s.to === 'lift' ? 1 : 0) };
 }
 /** Reads a row at a moment of the rep, between two steps. */
 export function readAt(row: Float32Array, t: number): number { const x = ((t % 1) + 1) % 1 * STEPS, i = Math.floor(x), f = x - i; return row[i % STEPS] * (1 - f) + row[(i + 1) % STEPS] * f; }

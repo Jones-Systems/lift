@@ -24,8 +24,9 @@ Authority effect: none
 Today the figure marks main muscles orange-red and helping muscles blue, and the colours never change. This plan makes them show
 *when* each muscle works hardest, so a person can see that a deadlift starts with the quads and moves to the glutes.
 
-**Status: a plan and a moving proof, waiting for the owner's view.** Nothing here is in the app. The proof is the bench press and
-deadlift in the study viewer, with four looks to compare.
+**Status: a plan and a moving proof, in its second round.** Nothing here is in the app. The proof is the bench press and deadlift in
+the study viewer. The owner turned down the first outline and glow, liked the deeper colour best, found the muscle lines far too strong
+and the bar too bendy, and agreed that each muscle is compared only with itself. This round answers that.
 
 What we would promise: *a typical pattern from lab studies, each muscle against its own busiest moment.* We would not promise
 force, a ranking between muscles, or a reading of the person holding the phone.
@@ -107,7 +108,7 @@ claim. Main muscles are in bold. All curves for the bench press and deadlift are
 | **Biceps curl** | **Biceps** | .17:.57, .5:.72, .83:1 | .17:.44, .5:.49, .83:.58 | M | [10], light weight. Gravity alone would put the peak half way |
 | | Forearm | Plain | Plain | | One average only, with other grips |
 | **Calf raise** | **Calves** | 0:.55, .2:.87, .4:.96, .6:1, .8:.92 | Plain | M | [11], body weight only |
-| **Lateral raise** | **Side shoulder** | 0:.21, .25:.51, .5:.81, .75:.98, 1:1 | .63 of the way up | C, E | Weight and leverage; lowering scaled by [12]. No outline |
+| **Lateral raise** | **Side shoulder** | 0:.21, .25:.51, .5:.81, .75:.98, 1:1 | .63 of the way up | C, E | Weight and leverage; lowering scaled by [12] |
 | | Front shoulder | 1; holds | .86 | M | [12], one average for each half |
 | | Upper traps | 1; holds | .48 | M | [12], one average for each half |
 | | Serratus, rotator cuff | Plain | Plain | | No curve for this range |
@@ -170,7 +171,7 @@ timing?: Partial<Record<(typeof MUSCLES)[number], { lift?: TimingHalf; lower?: T
 - **`parseExercise` rejects** a muscle that is not main or helping in that file, an unknown field, a level outside 0 to 1, `measured`
   without a source, a source that is not in the list, and a muscle whose highest point is not 1.
 - **What a view reads:** a new engine file, `timing.ts`, with nothing imported from outside. It works the rep out once and fills one
-  array per frame with a level and an outline strength for each muscle. The same moment always gives the same answer, so playing and
+  array per frame with a level for each muscle. The same moment always gives the same answer, so playing and
   dragging the slider agree. `track.ts`, `motion.ts` and the player do not change.
 - A muscle's own timing beats the timing of the muscle that covers it. In the lunge, only the front leg is marked.
 - `pose.effort` is unused and gives brightness a second meaning. Remove it with the body-fit work.
@@ -179,27 +180,42 @@ timing?: Partial<Record<(typeof MUSCLES)[number], { lift?: TimingHalf; lower?: T
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#dec.look.001" -->
 ## What it looks like
 
-**Recommended: an outline round each muscle near its own peak.** The proof also has a deeper colour, a glow and today's plain look.
+**Recommended: deeper colour.** A muscle is a pale tint in its quiet moments and a rich, dark colour at its hardest. Main muscles stay
+orange-red and helping muscles blue. The proof also has two other scales and today's plain look.
 
 | Look | For | Against |
 |---|---|---|
-| **Outline** | The clearest answer to "which muscle now?". Works without colour | Shows near-peak, not how near |
-| Deeper colour | Closest to a heat map | In the deadlift most of the back of the legs goes dark at once |
-| Glow | Lively | Light spills over the edge, so neighbours blur. Can look like pain |
+| **Deeper** | Keeps main and helping apart. Clear in every light tried | In the deadlift the back of the legs and the low back are dark together, because they do work together |
+| Fade in | Calm: a quiet muscle sinks back into the body | The smallest step of the three, most of all for helping muscles in dark mode |
+| Heat | The strongest contrast. Most people know yellow to red | Main and helping look the same, and it invites comparing muscles with each other |
 | As now | Calm | Says nothing about timing |
 
-- **When an outline shows:** it fades in as a level passes from 0.82 to 0.88 and out the same way. It follows the level, never a
-  timer, so it cannot outstay the work. Any muscle can have one, up to three at once. A pause can carry one over but never start one,
-  so nothing lights up while the bar rests on the floor.
-- **Drawing:** a dark line with a thin light inner edge, inside the muscle's own border, over the shorts too. Under it the fill stays
-  between a softer and the normal role colour, because a dark line disappears on deep red.
+Turned down by the owner: a line round each muscle, and a glow.
+
+- **The scale:** it starts at 0.32 of a muscle's own hardest moment, turns at 0.68 and is full at 0.95. Working muscles hardly ever drop
+  below a third, so a scale from zero would waste most of its range. In dark mode the hardest moment is the lightest, not the darkest.
+- **Can people see it?** Measured on the drawn pixels, as CIEDE2000 colour difference between a quiet and a hardest moment. About 2 is
+  the least an eye can notice side by side.
+
+  | Light page | Indoors | Bright gym | Outdoors | Dim, at night | Red-green colour-blind |
+  |---|---|---|---|---|---|
+  | Deeper, main | 41 | 35 | 22 | 39 | 37 |
+  | Fade in, main | 31 | 28 | 21 | 30 | 27 |
+  | Heat, main | 53 | 49 | 36 | 52 | 34 |
+
+  The lights are worked out from screen brightness and the light its glass throws back, not measured on a phone.
+- **The muscles themselves:** smooth, full shapes, a little lighter over the belly and darker where one dives under the next. Fibres are
+  only hinted at, at about a tenth of the first round's strength at the hardest moment, and no longer grow with effort.
 - **Words while it plays:** one sentence for each half of the rep, with any muscles that hold. *"Quads and inner thigh off the floor,
   then glutes around the knees. Busy to the top: hamstrings, spinal erectors."* A label that changed with every muscle was tried
   and could not be read in time.
 - **Words while it stands still:** the same, and exactly which muscles are at their peak here.
-- **Strips:** one thin row per muscle, in step with the slider. Solid near its peak, striped where it holds, dotted where not measured.
+- **Strips:** one thin row per muscle, in step with the slider, in the same colours as the figure. Height says the same thing, so colour is
+  never needed. Dotted where not measured.
 - **Camera:** each lift opens at the angle that shows its muscles. The old angle hid the muscles that matter in a deadlift.
-- **Speed:** opens at half speed. At full speed each deadlift outline lasts only 0.7 to 0.8 seconds.
+- **Speed:** opens at half speed. At full speed each peak in the deadlift lasts only 0.7 to 0.8 seconds.
+- **The bar** bends as real steel would: a 28 mm shaft held at the hands, about 4 mm at the plates for 60 kg and about 1 mm of change at most
+  through a rep. The first round drew 10 to 21 mm.
 - **Reduced motion:** the figure stands still, and buttons step through the moments worth seeing.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#dec.look.001" -->
 
@@ -207,7 +223,7 @@ timing?: Partial<Record<(typeof MUSCLES)[number], { lift?: TimingHalf; lower?: T
 ## Acceptance
 
 **The curves.** Each stays within 0.1 of its cited points. A test for each claim in the table above. No level moves by more than 0.03
-in a frame at 60 frames a second. No outline below 0.82. The known disagreements with calculated effort still exist.
+in a frame at 60 frames a second. No muscle named at its peak below 0.84. The known disagreements with calculated effort still exist.
 
 **Against studies not used to make them.** Only the shape is compared, since loads and people differ. Thirds of the way up, each
 against its own highest third:
@@ -225,10 +241,10 @@ continuous trace; averages over thirds fall less.
 **The people looking.** The curves can be right and the picture still misread.
 
 1. Five people first, on a phone, to catch bad wording and hidden muscles.
-2. Then 16 beginners, comparing today's look, deeper colour and outline, with the words hidden. After each clip they pick the muscle
+2. Then 16 beginners, comparing today's look, deeper colour and heat, with the words hidden. After each clip they pick the muscle
    that was at its peak, from four.
-3. Pass: outline is right at least 80% of the time and beats deeper colour by 10 points, and at most two of the 16 read a softer
-   colour as "off", or an outline as pain or force.
+3. Pass: the chosen look is right at least 80% of the time, and at most two of the 16 read a paler colour as "off", or a dark one as pain
+   or injury.
 
 These pass marks are our choice. No study has tested moving muscle cues on a turning 3D figure.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ac.acceptance.001" -->
@@ -236,8 +252,9 @@ These pass marks are our choice. No study has tested moving muscle cues on a tur
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.change-surface.001" -->
 ## Exact Change Surface And Ownership
 
-- **Now, in the viewer only:** `view/timing.ts` and its test, and small changes in `view/app.ts`, `index.html`, `renderer.ts`, `looks.ts`,
-  `names.ts` and `shot.ts`. No exercise file or engine file changes.
+- **Now, in the viewer:** `view/timing.ts` and its test, and changes in `view/app.ts`, `index.html`, `renderer.ts`, `looks.ts`,
+  `names.ts` and `shot.ts`. No exercise file changes.
+- **Now, in the engine:** only how far a loaded bar bends, in `track.ts`, with its tests.
 - **After the owner picks a look:** `exercise.ts` for the type and checks, a new `timing.ts` in the engine, and the curves moved into the
   exercise files. The viewer's copy is then deleted.
 - **Owned elsewhere:** body shape, `solve.ts`, `motion.ts` and `track.ts` belong to the body-fit work. It says before `load.share` changes meaning.
@@ -272,7 +289,7 @@ per body, and made-up orders for the four plain lifts.
 
 Open. Each has a recommendation.
 
-1. **Which look?** The outline, with the sentence and strips.
+1. **Which look?** Deeper, with the sentence and strips.
 2. **Compare each muscle only with itself, and leave the four unmeasured lifts plain?** Yes. "Which muscle is doing the most" cannot be shown honestly.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#dec.owner-choices.001" -->
 
@@ -280,9 +297,9 @@ Open. Each has a recommendation.
 ## Research And Decision Basis
 
 Four independent model reviews read the same evidence without seeing each other's plans. A fifth pass combined them and settled ties.
-Two things in the proof differ from that result: the outline's cut-off is centred on 0.85 instead of 0.87, because the chest reads 0.86
-and the front shoulder 0.91 at the bottom of a bench press, which is too close to mark one and not the other; and the figure sits
-higher in the picture, so the words do not cover the feet.
+They recommended an outline. The owner looked at it and turned it down, so the plan follows the owner. A muscle is named as at its peak from
+0.85 instead of their 0.87, because at the bottom of a bench press the chest reads 0.86 and the front shoulder 0.91, too close to name
+one and not the other.
 
 Doubts that still stand:
 

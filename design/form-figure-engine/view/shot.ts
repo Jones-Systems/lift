@@ -13,8 +13,8 @@ const q = new URLSearchParams(location.search), num = (k: string, d: string) => 
     const cols = +(q.get('cols') ?? ds.length * yaws.length), out = document.createElement('canvas'); out.width = cols * W; out.height = Math.ceil(cells.length / cols) * H; const cx = out.getContext('2d')!;
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
     const r = new FormRenderer(canvas, fig, body, LOOKS[0], BUILDS[1].shape); r.treatment = (q.get('show') ?? 'flat') as Treatment;
-    // level=quads:.9,hams:.4 sets how hard each group works; the first one leads.
-    const set = (q.get('level') ?? '').split(',').filter(Boolean).map((x) => x.split(':')); if (set.length) { r.level.fill(0); fig.labels.forEach((l, i) => { const at = set.findIndex(([g]) => g === l.group || g === l.over); if (at >= 0) { r.level[i * 2] = +set[at][1]; r.level[i * 2 + 1] = at ? 0 : 1; } }); }
+    // level=quads:.9,hams:.4 sets how hard each group works.
+    const set = (q.get('level') ?? '').split(',').filter(Boolean).map((x) => x.split(':')); if (set.length) { r.level.fill(0); fig.labels.forEach((l, i) => { const at = set.findIndex(([g]) => g === l.group || g === l.over); if (at >= 0) r.level[i] = +set[at][1]; }); }
     cells.forEach((c, i) => {
       const p = parseExercise((EXERCISES as any)[c.ex]); if (!p.ok) throw new Error(p.errors.join()); const e = p.exercise, tr = compileTrack(body, e), row = new Float32Array(tr.row);
       sampleTrack(tr, (e.tempo.start + e.tempo.out * c.d * 0.9999) / tr.seconds, row); r.look = LOOKS.find((l) => l.id === c.look)!; r.shape = BUILDS.find((b) => b.id === c.build)!.shape;
