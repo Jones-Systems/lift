@@ -18,7 +18,7 @@ type Shared = {
   visible: boolean; exercises: Record<string, Exercise>; loadUnit: 'kg' | 'lb';
   isCurrent: () => boolean; onUnauthenticated: () => void;
   /** Something was saved or removed. */
-  onChanged: () => void;
+  onChanged: (session: StoredWorkoutSession | WorkoutSession) => void;
   /** The workout as far as this phone knows it. */
   onSession: (session: StoredWorkoutSession | WorkoutSession) => void;
 };

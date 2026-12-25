@@ -57,7 +57,8 @@ type WorkoutOptions<S, R> = {
   resources: R; initial: S; onUnauthenticated: () => void;
   /** Confirmed completion of the original session only. */
   onCompleted: (session: S) => void;
-  onChanged: () => void;
+  /** With the workout as it is known now, however the reads that follow turn out. */
+  onChanged: (session: S) => void;
   /** Where this phone keeps what this workout still has to send; the first value is kept. Absent: memory only. */
   pending?: PendingSetStore | null;
 };
@@ -108,7 +109,7 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
   const workout = useWorkoutQueue<SourcePerformedSet, SourceWorkoutSession, SourceSetDraft, SourceSetChanges>(
     { ...options, resources: port,
       onCompleted: session => { rest.current?.dispose(); if (current()) options.onCompleted(session); },
-      onChanged: () => { if (current()) options.onChanged(); },
+      onChanged: session => { if (current()) options.onChanged(session); },
       onUnauthenticated: () => { if (current()) options.onUnauthenticated(); },
     }, resources);
   const latestWorkout = useRef(workout); latestWorkout.current = workout;
@@ -286,7 +287,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       const { revision } = session.current, more = result.sessionRevision > revision + 1;
       absorb({ ...session.current, revision: more ? revision : result.sessionRevision, sets: [result.set] });
       if (more) void reload().then(conclude);
-      cb.current.onChanged();
+      cb.current.onChanged(session.current);
     } catch (reason) {
       if (isCurrent() && has(entry)) await answered(entry, toServerError(reason), { setNumber, revision: current.revision });
     }
@@ -311,11 +312,12 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
     // The rest is about the workout as it is now.
     const fresh = await reload();
-    if (!isCurrent() || !has(entry)) return; // the read showed the set
+    if (!isCurrent()) return;
+    if (!has(entry)) { cb.current.onChanged(session.current); return; } // the read showed the set
     if (!fresh) { unknown(entry, error); return; }
     if (code === 'session_completed' && fresh.status === 'completed') { mark(entry, { status: 'conflict', error }); return; }
     if (entry.kind === 'add') {
-      if (code === 'idempotency_mismatch') { settle(entry); cb.current.onChanged(); return; } // an earlier form of it was saved
+      if (code === 'idempotency_mismatch') { settle(entry); cb.current.onChanged(session.current); return; } // an earlier form of it was saved
       // Only the numbered form is refused for these. It goes again as soon as the workout shows why.
       const moved = fresh.revision > sent.revision || nextNumber(entry.set.occurrenceId) !== sent.setNumber;
       if ((code === 'stale_revision' || code === 'set_number_exists') && moved) { mark(entry, idle); return; }
@@ -433,7 +435,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     checking.current = false;
     if (!fresh || !isCurrent()) return;
     for (const entry of journal.current.entries) if (stateOf(entry).status === 'unknown') mark(entry, idle);
-    cb.current.onChanged();
+    cb.current.onChanged(session.current);
     void work();
   };
 
@@ -454,7 +456,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       const done = await resources.completeWorkout({ ...session.current, revision: expectedRevision }, key);
       if (!isCurrent()) return;
       absorb(done);
-      cb.current.onChanged();
+      cb.current.onChanged(session.current);
     } catch (error) {
       if (!isCurrent()) return;
       const e = toServerError(error), changed = e.code === 'session_completed' || e.code === 'stale_revision';

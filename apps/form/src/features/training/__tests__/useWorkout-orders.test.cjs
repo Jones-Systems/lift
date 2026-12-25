@@ -150,7 +150,7 @@ function world(pick = n => n % 2) {
     const render = () => {
       due = false; if (!alive) return;
       cursor = 0;
-      w.view = useWorkout({ resources, initial, pending, onCompleted: session => { w.ended++; w.endedWith = session; }, onChanged() {}, onUnauthenticated() { w.signedOut = true; } });
+      w.view = useWorkout({ resources, initial, pending, onCompleted: session => { w.ended++; w.endedWith = session; }, onChanged: session => { w.known = session; }, onUnauthenticated() { w.signedOut = true; } });
       const text = w.view.notice?.text ?? '';
       if (w.told.at(-1) !== text) w.told.push(text);
     };
@@ -533,6 +533,7 @@ test('a set stays one set when the server is updated or put back in between', as
     ['none', 'log', 'good', 'update', 'arrive'], ['none', 'log', 'none', 'update', 'arrive', 'good', 'restart']]) {
     const w = await play(order); assert.deepEqual(numbers(w), [1], order.join()); assert.deepEqual(w.view.commands, []);
   }
+  const w = await play(['mute', 'log', 'olderServer', 'good', 'again']); assert.deepEqual(w.known?.sets, w.server.sets, 'the rest of the app hears about it');
 });
 
 test('a tap clears the message the person could read, not one that is not on the screen yet', async () => {
