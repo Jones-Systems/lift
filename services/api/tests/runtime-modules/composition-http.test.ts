@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, renameSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, renameSync, statSync } from 'node:fs';
 import { connect, createServer as listen, type AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { localDate, type ActivityEntry } from '../../src/activity/index.js';
@@ -159,6 +159,30 @@ test('a server whose listener fails after it has served ends without a clean sto
   const server = await serve(t, d, { preload: [failsOnSignal] }); server.signal('SIGUSR2');
   assert.equal(await server.exited, 1); assert.equal(server.errors(), 'Form listener failed: Error\n', 'only the kind of an unknown error');
   assert.equal(readAdmission(d).state, 'running'); assert.equal(existsSync(join(d.configuration.authorityDirectory, 'owner.lock')), true);
+});
+test('the commands in the README unlock a server that was killed, and one whose database was replaced by a backup', { timeout: 90_000 }, async t => {
+  const api = fileURLToPath(new URL('../../../', import.meta.url));
+  const block = /^```sh\n(export MODE=recovery [\s\S]*?)^```$/m.exec(readFileSync(join(api, 'README.md'), 'utf8'))?.[1];
+  assert.ok(block, 'the README has no commands for prepare-admission');
+  const d = await deployment(t); await provision(d); const lock = join(d.configuration.authorityDirectory, 'owner.lock');
+  const unlock = (mode: string) => {
+    const done = spawnSync('bash', ['-e'], { cwd: api, encoding: 'utf8', timeout: 20_000, input: block.replace('MODE=recovery', `MODE=${mode}`), env: {
+      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, NODE_OPTIONS: `--import=${new URL('./any-owner.js', import.meta.url).href}`,
+      FORM_DATABASE_PATH: d.path, FORM_RUNTIME_MODULES: JSON.stringify(d.configuration) } });
+    assert.equal(done.stderr, ''); assert.deepEqual(JSON.parse(done.stdout), { action: 'prepare-admission', prepared: true, listener: false });
+    assert.equal(existsSync(lock), false); assert.equal(readAdmission(d).state, `prepared_${mode}`);
+  };
+  const refuses = async () => { assert.equal(await (await launch(t, d)).exited, 1); assert.equal(existsSync(lock), true); };
+
+  const killed = await serve(t, d); killed.signal('SIGKILL'); await killed.exited;
+  assert.ok(statSync(`${d.path}-wal`).size > 0, 'the last changes are still in the log'); await refuses();
+  unlock('recovery'); assert.deepEqual(readdirSync(d.root).sort(), ['authority', 'backups', 'main.sqlite']);
+  assert.equal(await (await serve(t, d)).stop(), 0);
+
+  // Renamed over the old one, the copy is another file for certain. A new file can get the number of one just removed.
+  const backup = join(d.root, 'backups', 'copy.sqlite'); copyFileSync(d.path, backup); chmodSync(backup, 0o600);
+  renameSync(backup, d.path); await refuses();
+  unlock('restore'); assert.equal(await (await serve(t, d)).stop(), 0);
 });
 test('a stop refuses new requests, lets a running save finish and does not wait forever for a stuck one', async t => {
   const d = await deployment(t); await provision(d);
