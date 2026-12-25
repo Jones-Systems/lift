@@ -1,8 +1,12 @@
 import { Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
-import { LifecycleError, recoveryReceipt, UUID, type RecoveryReceipt } from './contracts';
+import { LifecycleError, recoveryReceipt, UUID, type ExportReceipt, type RecoveryReceipt } from './contracts';
 import type { ReceiptStore } from './controller';
+
+/** Sharing a file is only built for iPhone. Elsewhere there is no export to offer. */
+export const nativeExportDelivery = Platform.OS === 'ios'
+  ? async (receipt: ExportReceipt) => (await import('./exportFile')).shareExport(receipt) : undefined;
 
 // This queue protects same-key writes within this JavaScript runtime, not across native processes.
 const receiptWrites = new Map<string, Promise<void>>();
@@ -76,6 +80,16 @@ export async function nativeReceiptCustody(accountId: string, baseURL: string): 
           const previous = await SecureStore.getItemAsync(key, options);
           if (previous !== null && previous !== serialized) throw new Error('Receipt replacement is unavailable');
           await SecureStore.setItemAsync(key, serialized, options);
+        });
+      },
+      async discard(receipt) {
+        const expected = JSON.stringify(recoveryReceipt(receipt, accountId, scope));
+        await serializeReceiptWrite(key, async () => {
+          const value = await SecureStore.getItemAsync(key, options);
+          if (value === null || JSON.stringify(recoveryReceipt(JSON.parse(value), accountId, scope)) !== expected) throw storageError();
+          await SecureStore.deleteItemAsync(await selectionKey(scope, receipt.requestId), options);
+          await SecureStore.deleteItemAsync(key, options);
+          if (await SecureStore.getItemAsync(key, options) !== null) throw storageError();
         });
       },
       async retainSelection(receipt) {

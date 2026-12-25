@@ -200,6 +200,53 @@ test('session choices, system permission, view confirmations and comparison are 
   expect(screen.getByTestId('photo-choice-photos').props.accessibilityState.checked).toBe(false);
 });
 
+test('the phone’s own camera question hides the scan without ending it', async () => {
+  const f = fixture();
+  let answer!: (status: 'granted') => void;
+  f.port.permissionStatus = async () => ({ status: 'not_determined' });
+  f.port.requestPermission = (_, requestId) => new Promise(resolve => { answer = status => resolve({ requestId, status }); });
+  await f.open();
+  await consent();
+  await next();
+  // iOS makes Form inactive while its question is on screen.
+  await f.appState('inactive');
+  expect(screen.getByTestId('body-covered')).toBeTruthy();
+  await act(async () => { answer('granted'); });
+  await f.appState('active');
+  expect(screen.queryByTestId('body-covered')).toBeNull();
+  expect(screen.getByTestId('photo-capture-front')).toBeTruthy();
+  expect(f.cleanups).toHaveLength(0);
+
+  // Once photos can exist, leaving the front still ends the visit.
+  await next();
+  expect(screen.getByTestId('photo-review-front')).toBeTruthy();
+  await f.appState('inactive');
+  await f.appState('active');
+  expect(f.cleanups).toHaveLength(1);
+  expect(screen.getByTestId('body-overview')).toBeTruthy();
+});
+
+test('leaving the app at the camera question still ends the scan', async () => {
+  const f = fixture();
+  f.port.permissionStatus = async () => ({ status: 'not_determined' });
+  f.port.requestPermission = () => new Promise(() => {});
+  await f.open();
+  await consent();
+  await next();
+  await f.appState('inactive');
+  await f.appState('background');
+  await f.appState('active');
+  expect(f.cleanups).toHaveLength(1);
+  expect(screen.getByTestId('body-overview')).toBeTruthy();
+});
+
+test.each([[0, 30], [23, 30]])('a scan saved at %i:%i shows that day on this phone, not the day in London', async (hour, minute) => {
+  const f = fixture();
+  f.scans.saved.push({ ...savedScan('synthetic-scan-1'), createdAt: new Date(2026, 11, 15, hour, minute).toISOString() });
+  await render(f.body());
+  expect(screen.getByTestId('body-saved-scan')).toHaveTextContent(/^Saved Body Scan from Dec 15, 2026 ·/);
+});
+
 test('a declined permission never opens the camera and manual entry remains usable', async () => {
   const f = fixture();
   f.port.permissionStatus = async () => ({ status: 'denied' });
@@ -442,4 +489,32 @@ test('backgrounding clears a finished result from the screen', async () => {
   await f.appState('active');
   expect(screen.queryByTestId('scan-result')).toBeNull();
   expect(screen.getByTestId('body-overview')).toBeTruthy();
+});
+
+test('a saved scan that fails to load says so and loads on retry', async () => {
+  const f = fixture();
+  f.scans.saved.push(savedScan('synthetic-scan-1'));
+  f.scans.latest.mockRejectedValueOnce(new ApiError(503, 'unavailable', 'synthetic outage'));
+  await render(f.body());
+  expect(screen.getByTestId('body-saved-scan-error')).toBeTruthy();
+  expect(screen.queryByTestId('body-saved-scan')).toBeNull();
+  await press('body-saved-scan-retry');
+  expect(f.scans.latest).toHaveBeenCalledTimes(2);
+  expect(screen.queryByTestId('body-saved-scan-error')).toBeNull();
+  expect(screen.getByTestId('body-saved-scan')).toBeTruthy();
+});
+
+test('a confirmed delete is not reported as failed when the refresh after it fails', async () => {
+  const f = fixture();
+  f.scans.saved.push(savedScan('synthetic-scan-1'), savedScan('synthetic-scan-2'));
+  await render(f.body());
+  await press('body-saved-scan-delete');
+  f.scans.latest.mockRejectedValueOnce(new ApiError(503, 'unavailable', 'synthetic outage'));
+  await press('body-saved-scan-delete-confirm');
+  expect(f.scans.remove).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('body-saved-scan-delete-failed')).toBeNull();
+  expect(screen.queryByTestId('body-saved-scan')).toBeNull();
+  expect(screen.getByTestId('body-saved-scan-error')).toBeTruthy();
+  await press('body-saved-scan-retry');
+  expect(screen.getByTestId('body-saved-scan')).toBeTruthy();
 });

@@ -18,7 +18,7 @@ import type { MovementPorts } from './ports';
 import { badgeText } from './review';
 
 type Loaded = { capabilities: MovementCapabilities; recent: readonly MovementAssessmentRecord[] };
-type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: Loaded };
+type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: Loaded; refreshFailed: boolean };
 
 const RECENT_PER_LIFT = 3;
 
@@ -98,19 +98,30 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
   const load = useCallback(() => {
     if (!store) return;
     const v = ++version.current;
-    setState(prev => (prev.status === 'ready' ? prev : { status: 'loading' }));
+    setState(prev => (prev.status === 'ready' ? { ...prev, refreshFailed: false } : { status: 'loading' }));
     Promise.all([store.getMovementCapabilities(), store.listMovementAssessments({ limit: 50 })])
-      .then(([capabilities, recent]) => { if (v === version.current) setState({ status: 'ready', value: { capabilities, recent } }); })
-      .catch(() => { if (v === version.current) setState({ status: 'error' }); });
+      .then(([capabilities, recent]) => { if (v === version.current) setState({ status: 'ready', value: { capabilities, recent }, refreshFailed: false }); })
+      .catch(() => {
+        if (v !== version.current) return;
+        // Loaded scores stay on screen. An earlier empty answer does not: a check may have been saved since.
+        setState(prev => (prev.status === 'ready' && prev.value.capabilities.exercises.length
+          ? { ...prev, refreshFailed: true } : { status: 'error' }));
+      });
   }, [store]);
   useEffect(() => { load(); return () => { version.current += 1; }; }, [load]);
+  // The delete is already confirmed, so its row goes even if the refresh fails.
+  const deleted = (id: string) => {
+    setState(prev => (prev.status === 'ready'
+      ? { ...prev, value: { ...prev.value, recent: prev.value.recent.filter(r => r.id !== id) } } : prev));
+    load();
+  };
   if (!store) return null;
 
   let body;
   if (state.status === 'loading') {
     body = <View style={s.row}><Spinner /><Txt role="meta" tone="secondary">{MC.capabilitiesLoading}</Txt></View>;
   } else if (state.status === 'error') {
-    body = <Notice kind="error" text={MC.capabilitiesFailed} captureId="movement-capabilities-error" action={{ label: MC.tryAgain, onPress: load }} />;
+    body = <Notice kind="error" text={MC.capabilitiesFailed} announce captureId="movement-capabilities-error" action={{ label: MC.tryAgain, onPress: load }} />;
   } else if (!state.value.capabilities.exercises.length) {
     body = (
       <EmptyBlock title={MC.emptyTitle} body={MC.emptyBody} action={MC.emptyAction} onAction={() => setChecking(true)} art={false}
@@ -121,6 +132,9 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     const newest = [...recent].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     body = (
       <>
+        {state.refreshFailed ? (
+          <Notice kind="info" text={MC.capabilitiesStale} announce captureId="movement-capabilities-stale" action={{ label: MC.tryAgain, onPress: load }} />
+        ) : null}
         {capabilities.exercises.map(exercise => (
           <CapabilityCard key={exercise.exerciseKind} exercise={exercise} onOpen={setOpen}
             recent={newest.filter(r => r.exerciseKind === exercise.exerciseKind)} />
@@ -134,9 +148,9 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     <View style={s.section} testID="movement-capabilities">
       <Txt role="sectionTitle" accessibilityRole="header">{MC.capabilitiesTitle}</Txt>
       {body}
-      <SavedAssessmentModal record={open} ports={ports} onClose={() => setOpen(null)} onDeleted={() => load()} />
+      <SavedAssessmentModal record={open} ports={ports} onClose={() => setOpen(null)} onDeleted={deleted} />
       <MovementCaptureFlow visible={checking} target={{ exerciseKind: null }} ports={ports}
-        onClose={() => { setChecking(false); load(); }} onSaved={() => load()} />
+        onClose={() => { setChecking(false); load(); }} onSaved={() => load()} onDeleted={deleted} />
     </View>
   );
 }

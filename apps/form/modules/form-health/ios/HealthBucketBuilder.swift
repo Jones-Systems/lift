@@ -47,6 +47,13 @@ enum HealthBucketBuilder {
     }
   }
 
+  // The first instant of the next day. Adding a calendar day alone keeps the clock time, so a day that starts
+  // at 01:00, because the clocks went forward at midnight, would end at 01:00 instead of 00:00.
+  static func dayAfter(_ day: Date, in calendar: Calendar) throws -> Date {
+    guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { throw healthFailure("health_bucket_boundary") }
+    return calendar.startOfDay(for: next)
+  }
+
   static func buckets(_ sample: HKSample, context: HealthQueryContext) throws -> [HealthBucket] {
     let start = try healthDate(context.from), end = try healthDate(context.to)
     let calendar = context.calendar
@@ -65,21 +72,17 @@ enum HealthBucketBuilder {
     if context.type == "sleep" {
       var day = calendar.startOfDay(for: max(sample.startDate, start))
       while day < min(sample.endDate, end) {
-        guard days.count < 31, let next = calendar.date(byAdding: .day, value: 1, to: day) else {
-          throw healthFailure("health_bucket_boundary")
-        }
-        days.append(day); day = next
+        guard days.count < 31 else { throw healthFailure("health_bucket_boundary") }
+        days.append(day); day = try dayAfter(day, in: calendar)
       }
     } else {
       guard sample.startDate >= start, sample.startDate < end else { return [] }
       days = [calendar.startOfDay(for: sample.startDate)]
     }
     return try days.map { day in
-      guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { throw healthFailure("health_bucket_boundary") }
-      // Quantity samples crossing a calendar boundary are not silently clipped or prorated.
-      if context.type != "sleep" && context.type != "workouts" && sample.endDate > next {
-        throw healthFailure("health_bucket_boundary")
-      }
+      let next = try dayAfter(day, in: calendar)
+      // A quantity sample that runs past midnight counts whole on the day it began, never clipped or prorated.
+      // Refusing it would stop this type, and with it every later window, for good.
       let date = formatter.string(from: day)
       let workoutId = context.type == "workouts" ? sample.uuid.uuidString.lowercased() : nil
       let key = healthDigest([context.namespace, context.type, context.timeZone, "1", source, workoutId ?? date])

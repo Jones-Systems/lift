@@ -86,7 +86,8 @@ function canonicalFixture(t: TestContext) {
   };
   const snapshot = () => usageOwnedTables.map(table => ({ table, rows: db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all() }));
   const verify = (accountId = context.accountId, epoch = 1) => db.transaction(() => ledger.lifecycle.verifySuppressed(accountId, epoch)).immediate();
-  return { db, context, other, ledger, lifecycle, authority, authorityState, options, requestId, disable, snapshot, verify };
+  const purge = () => lifecycle.purgeLocal(issueLocalPurgeAuthority(lifecycle, { requestId, operationId: 'synthetic-purge' }));
+  return { db, context, other, ledger, lifecycle, authority, authorityState, options, requestId, disable, snapshot, verify, purge };
 }
 
 test('no-save accounting and export contain only validated counts, fences, identifiers and telemetry metadata', t => {
@@ -229,10 +230,26 @@ test('canonical usage verification requires trusted authority and cannot accept 
   assert.throws(() => f.ledger.lifecycle.verifySuppressed(f.context.accountId, 1),
     (error: unknown) => error instanceof DomainError && error.code === 'canonical_suppression_unproved');
   f.db.prepare('DELETE FROM usage_suppressions WHERE account_id=?').run(f.context.accountId);
-  const remaining = f.snapshot();
-  assert.ok(remaining.some(table => table.rows.length > 0));
+  assert.ok(f.snapshot().some(table => table.rows.length > 0));
   assert.deepEqual(f.verify(), { status: 'unknown', reason: 'usage_suppression_unproved' });
-  assert.equal(f.lifecycle.purgeLocal(issueLocalPurgeAuthority(f.lifecycle, { requestId: f.requestId, operationId: 'synthetic-purge' })).localPurged, false);
-  assert.deepEqual(f.snapshot(), remaining);
+  assert.throws(() => f.ledger.lifecycle.purge('another-request', f.context.accountId),
+    (error: unknown) => error instanceof DomainError && error.code === 'canonical_purge_unproved');
+  // The account's own disabled record is the proof, so a missing marker cannot hold up its deletion.
+  assert.equal(f.purge().localPurged, true);
+  assert.equal(f.snapshot().every(table => table.rows.length === 0), true);
   assert.deepEqual(f.db.pragma('foreign_key_check'), []);
+});
+
+test('one storage failure while an account is disabled does not hold up its deletion', t => {
+  for (const [label, trigger] of [['closing a turn', 'BEFORE UPDATE OF state ON usage_reservations'], ['the marker itself', 'BEFORE INSERT ON usage_suppressions']]) {
+    const f = canonicalFixture(t);
+    f.ledger.usage.reserve(f.context, intent('failing-close'));
+    f.db.exec(`CREATE TEMP TRIGGER synthetic_failure ${trigger} BEGIN SELECT RAISE(ABORT,'synthetic storage failure'); END`);
+    assert.equal(f.disable().disabled, true, label);
+    f.db.exec('DROP TRIGGER synthetic_failure');
+    assert.deepEqual(f.db.prepare('SELECT epoch FROM usage_suppressions').all(), label === 'closing a turn' ? [{ epoch: 1 }] : [], label);
+    assert.throws(() => f.ledger.usage.reserve(f.context, intent('after-disable')), DomainError, label);
+    assert.equal(f.purge().localPurged, true, label);
+    assert.equal(f.snapshot().every(table => table.rows.length === 0), true, label);
+  }
 });

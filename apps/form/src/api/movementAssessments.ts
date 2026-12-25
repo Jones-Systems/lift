@@ -6,7 +6,8 @@ import { ApiError } from './transport';
 export const MOVEMENT_ASSESSMENT_SCHEMA_VERSION = 1 as const;
 export const MOVEMENT_CAPABILITIES_SCHEMA = 'form.movement-capabilities/v1' as const;
 export const MOVEMENT_EXERCISE_KINDS = ['squat', 'hack_squat', 'rdl', 'deadlift', 'bench_press', 'overhead_press'] as const;
-export const MOVEMENT_LIMITS = Object.freeze({ reps: 50, barPathPoints: 120, strengths: 8, issues: 12, listMax: 200 });
+export const MOVEMENT_LIMITS = Object.freeze({ reps: 50, barPathPoints: 120, strengths: 8, issues: 12, listMax: 200,
+  aspectRatio: Object.freeze([0.2, 5] as const) });
 
 export type MovementExerciseKind = typeof MOVEMENT_EXERCISE_KINDS[number];
 export type MovementCaptureMode = 'post_clip' | 'live';
@@ -21,6 +22,8 @@ export interface MovementCaptureProtocol {
   /** Present exactly when the plate is calibrated. */
   plateDiameterMm: number | null;
   protocolFingerprint: string;
+  /** Width over height of the filmed picture. Absent on checks saved before it was kept. */
+  aspectRatio?: number;
 }
 export interface MovementSummary {
   repCount: number;
@@ -167,14 +170,15 @@ const array = (value: unknown, max: number): unknown[] => {
 };
 
 function decodeProtocol(value: unknown): MovementCaptureProtocol {
-  const row = closed(value, ['cameraView', 'fps', 'trackerMode', 'plateCalibrated', 'plateDiameterMm', 'protocolFingerprint']);
+  const row = closed(value, ['cameraView', 'fps', 'trackerMode', 'plateCalibrated', 'plateDiameterMm', 'protocolFingerprint'], ['aspectRatio']);
   if (typeof row.plateCalibrated !== 'boolean') throw invalid();
   const diameter = maybe(row.plateDiameterMm, 50, 700);
   if (row.plateCalibrated !== (diameter !== null)) throw invalid();
   if (typeof row.protocolFingerprint !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/.test(row.protocolFingerprint)) throw invalid();
   return Object.freeze({ cameraView: oneOf(row.cameraView, ['side', 'oblique_45'] as const), fps: number(row.fps, 1, 240),
     trackerMode: oneOf(row.trackerMode, ['pose_only', 'pose_and_plate'] as const), plateCalibrated: row.plateCalibrated,
-    plateDiameterMm: diameter, protocolFingerprint: row.protocolFingerprint });
+    plateDiameterMm: diameter, protocolFingerprint: row.protocolFingerprint,
+    ...(row.aspectRatio === undefined ? {} : { aspectRatio: number(row.aspectRatio, ...MOVEMENT_LIMITS.aspectRatio) }) });
 }
 function decodeSummary(value: unknown): MovementSummary {
   const row = closed(value, ['repCount', 'validFrameRatio', 'avgBottomKneeAngleDeg', 'avgBottomThighAngleDeg', 'avgTorsoLeanDeg',
@@ -365,7 +369,14 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
   return Object.freeze({
     async saveMovementAssessment(input, key) {
       assertDerivedOnly(input);
-      return decodeMovementAssessment(await call('/v1/movement-assessments', 'POST', input, key));
+      const save = async (body: MovementAssessmentInput) => decodeMovementAssessment(await call('/v1/movement-assessments', 'POST', body, key));
+      try { return await save(input); } catch (error) {
+        const { aspectRatio, ...captureProtocol } = input.captureProtocol;
+        // A server that does not know the clip's shape yet refuses it before keeping anything, so the same command can go without it.
+        if (aspectRatio === undefined || !(error instanceof ApiError) || error.status !== 422
+          || error.code !== 'movement_assessment_invalid_input') throw error;
+        return save({ ...input, captureProtocol });
+      }
     },
     async listMovementAssessments(filters) {
       const path = `/v1/movement-assessments${listQuery(filters)}`;

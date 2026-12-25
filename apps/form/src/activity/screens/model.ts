@@ -53,6 +53,7 @@ export const ACTIVITY_COPY = {
   concealed: 'This isn’t available any more.',
   network: 'Couldn’t reach Form. Check your connection, then try again.',
   listError: 'Your activity didn’t load. Try again. Nothing you logged is affected.',
+  streakError: 'Your streak didn’t load. Try again. Nothing you logged is affected.',
   offline: 'You’re offline. You can look at what’s loaded, but saving needs a connection.',
   noSchedule: 'No weekly plan yet. Set one to start counting plan days. You can log activity any time.',
   noExercises: 'You haven’t added your own exercises yet. Add one for anything Form’s list doesn’t have.',

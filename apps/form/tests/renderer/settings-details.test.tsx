@@ -55,6 +55,19 @@ test('the saved name also replaces the name in the Settings heading', async () =
   expect(screen.getByText('Robin · rowan@example.invalid')).toBeTruthy();
 });
 
+test.each(['', '   '])('a person whose sign-in provider sent the name "%s" can add one', async sent => {
+  const f = await openSettings(sent);
+  expect(screen.getByTestId('a-settings-identity')).toHaveTextContent('rowan@example.invalid');
+  shows('a-row-name', 'Not set');
+  await press('a-row-name');
+  expect(screen.getByTestId('a-name-save')).toBeDisabled();
+  await fireEvent.changeText(screen.getByTestId('a-name-field-input'), 'Robin');
+  await press('a-name-save');
+  expect(f.writes).toEqual([{ path: PROFILE, body: { name: 'Robin', expectedRevision: 4 } }]);
+  closed('name');
+  shows('a-row-name', 'Robin');
+});
+
 test('age can be withdrawn, and an empty name or no goals cannot be saved', async () => {
   const f = await openSettings();
   await press('a-row-age'); await press('a-age-clear'); await press('a-age-save');
@@ -134,4 +147,41 @@ test('an answer changed while its save is in flight stays open for another save'
   expect(f.writes.map(write => write.body)).toEqual([{ age: 41, expectedRevision: 4 }, { age: 42, expectedRevision: 5 }]);
   closed('age');
   shows('a-row-age', '42');
+});
+
+test('Body details, Work around and Coach style open and save on Settings, not on another page', async () => {
+  const f = await openSettings();
+  const stillOnSettings = () => {
+    expect(screen.queryByTestId('screen-account')).toBeNull();
+    expect(screen.getByTestId('screen-settings')).toBeTruthy();
+  };
+  await press('a-row-body');
+  stillOnSettings();
+  await add('Height, cm'); await add('Weight, kg');
+  await press('a-edit-body-save');
+  expect(screen.queryByTestId('a-edit-body-sheet')).toBeNull();
+  shows('a-row-body', '170 cm');
+
+  await press('a-row-injury');
+  stillOnSettings();
+  await fireEvent.press(screen.getByText('Knee'));
+  await fireEvent.press(screen.getByText('Save changes'));
+  expect(screen.queryByTestId('a-injury-close')).toBeNull();
+  shows('a-row-injury', 'Knee');
+
+  await press('a-row-coach');
+  stillOnSettings();
+  await fireEvent.press(screen.getByText('Explain the why'));
+  await fireEvent.press(screen.getByText('Save changes'));
+  expect(screen.queryByTestId('a-coach-close')).toBeNull();
+  shows('a-row-coach', 'Explain the why');
+  expect(f.writes.map(write => write.path)).toEqual([PROFILE, PROFILE, PREFERENCES]);
+});
+
+test('Back on Form access names Settings, the page it returns to', async () => {
+  await openSettings();
+  await press('a-row-access');
+  expect(screen.getByTestId('screen-access')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Back to Settings'));
+  expect(screen.getByTestId('screen-settings')).toBeTruthy();
 });

@@ -12,6 +12,7 @@ function problemText({ fieldPath, code }: { fieldPath: string; code: string }): 
   if (index === undefined) return fieldPath === 'items' ? 'Add at least one exercise.' : 'Something still needs your attention. Go back and check your answers.';
   const place = `Exercise ${Number(index) + 1}${field === 'sets' && setIndex !== undefined ? `, set ${Number(setIndex) + 1}` : ''}`;
   if (code === 'run_duration_or_load_required') return `${place}: enter how long the run took.`;
+  if (code === 'set_count_conflict') return `${place}: the number of sets doesn’t match the sets you listed.`;
   if (field === 'exercise') return `${place}: choose an exercise.`;
   if (field === 'load' || fieldPath.endsWith('.load')) return `${place}: choose a weight, no added weight, or I don’t remember.`;
   return `${place}: check the numbers you entered.`;
@@ -28,13 +29,14 @@ export function ActivityReview({ snapshot, actions }: { snapshot: ActivitySnapsh
     {result.reviewedText ? <><Subtitle text="What you said" /><Txt role="body">{result.reviewedText}</Txt></> : null}
     {result.unsupportedFragments.map((fragment, index) => <Notice key={index} kind="warning" text={unsupportedText(fragment)} />)}
     {issues.map(issue => {
+      const about = issues.length > 1 ? issue.message : undefined;
       const discardable = ['unsupportedPhrase', 'unsupportedLocale', 'negatedActivity', 'futureIntent', 'correctionAmbiguous'].includes(issue.code);
       const acknowledged = issue.code === 'metricConflict' ? 'approximateMetrics' as const : issue.code === 'possibleDuplicate' ? 'possibleDuplicate' as const : null;
       return <View key={issue.id} style={{ gap: t.space.s8 }}>
         <Notice kind={issue.blocking ? 'warning' : 'info'} text={issue.message} />
-        {discardable ? <ActivityAction secondary label="Leave this out" onPress={() => { void actions.edit(current => resolveIssue(current, issue.id, { kind: 'discardedFragment' })); }} />
-          : <ActivityAction secondary label="I’ve fixed this" onPress={() => { void actions.edit(current => resolveIssue(current, issue.id, { kind: 'edited' })); }} />}
-        {acknowledged ? <ActivityAction secondary label={acknowledged === 'approximateMetrics' ? 'These numbers are close enough' : 'This is a separate activity'}
+        {discardable ? <ActivityAction secondary label="Leave this out" about={about} onPress={() => { void actions.edit(current => resolveIssue(current, issue.id, { kind: 'discardedFragment' })); }} />
+          : <ActivityAction secondary label="I’ve fixed this" about={about} onPress={() => { void actions.edit(current => resolveIssue(current, issue.id, { kind: 'edited' })); }} />}
+        {acknowledged ? <ActivityAction secondary label={acknowledged === 'approximateMetrics' ? 'These numbers are close enough' : 'This is a separate activity'} about={about}
           onPress={() => { void actions.edit(current => resolveIssue(current, issue.id, { kind: 'acknowledged', code: acknowledged })); }} /> : null}
       </View>;
     })}

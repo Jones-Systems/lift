@@ -4,4 +4,6 @@ apps/form/src/features/training/__tests__/source-training-mount.test.cjs
 apps/form/src/features/training/__tests__/start-write.test.cjs
 apps/form/src/features/training/__tests__/training-feedback-controller.test.cjs
 apps/form/src/features/training/__tests__/useCues.test.cjs
+apps/form/src/features/training/__tests__/useWorkout-orders.test.cjs
+apps/form/src/features/training/__tests__/useWorkout-recovery.test.cjs
 apps/form/src/features/training/__tests__/useWorkout.test.cjs

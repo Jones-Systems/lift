@@ -68,6 +68,18 @@ type ValidatedSchemaState = {
 };
 const validatedLedgerSchemas = new WeakMap<ExistingSuppressionLedger, ValidatedSchemaState>();
 
+/** Other users could otherwise read who left, or put another file in the ledger's place. */
+export function assertLedgerFolder(folder: string): void {
+  if ((statSync(folder).mode & 0o077) !== 0)
+    throw new Error('Other users can open the folder of the account deletion ledger. Keep the ledger in a folder of its own and run chmod 700 on that folder.');
+}
+export function assertLedgerCustody(path: string): void {
+  if (!isAbsolute(path) || realpathSync(path) !== resolve(path) || !statSync(path).isFile())
+    throw new Error('The account deletion ledger must be a regular file, named by an absolute path without symbolic links.');
+  if ((statSync(path).mode & 0o077) !== 0) throw new Error('Other users can open the account deletion ledger. Run chmod 600 on that file.');
+  assertLedgerFolder(dirname(path));
+}
+
 // Custody/provisioning is root-owned. This opens only an explicitly bound existing authority; it never creates one.
 export class ExistingSuppressionLedger implements SuppressionLedger {
   private readonly db: Database.Database;
@@ -79,26 +91,28 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
   private readonly stmtAuthority: Database.Statement;
   private readonly stmtMax: Database.Statement;
   private readonly stmtLookup: Database.Statement;
+  private readonly stmtLookupUser: Database.Statement;
   private readonly stmtInventory: Database.Statement;
   private readonly stmtSchema: Database.Statement;
   private readonly stmtTableInfoAuthority: Database.Statement;
   private readonly stmtTableInfoRecords: Database.Statement;
   private readonly stmtForEachRecord: Database.Statement;
   private readonly stmtVersions: Database.Statement;
-  constructor(private readonly path: string, private readonly identity: string, minimumSequence: number) {
+  constructor(private readonly path: string, private readonly identity: string, minimumSequence: number, readonly = false) {
     const resolvedPath = resolve(path), parentDir = dirname(path);
-    if (!isAbsolute(path) || !identity || !Number.isSafeInteger(minimumSequence) || minimumSequence < 0 ||
-      realpathSync(path) !== resolvedPath || !statSync(path).isFile() || (statSync(path).mode & 0o077) !== 0 || (statSync(parentDir).mode & 0o077) !== 0)
-      throw new Error('Suppression authority must be an explicit restricted existing file');
+    if (!identity || !Number.isSafeInteger(minimumSequence) || minimumSequence < 0) throw new Error('The account deletion ledger needs its ID.');
+    assertLedgerCustody(path);
     const initial = statSync(path);
     this.inode = initial.ino; this.device = initial.dev;
     this.resolvedPath = resolvedPath; this.parentDir = parentDir;
-    this.db = new Database(path, { fileMustExist: true }); this.floor = minimumSequence;
+    this.db = new Database(path, { fileMustExist: true, readonly }); this.floor = minimumSequence;
     try {
-      this.db.pragma('journal_mode = DELETE'); this.db.pragma('synchronous = FULL'); this.db.pragma('busy_timeout = 5000');
+      if (!readonly) this.db.pragma('journal_mode = DELETE'); // EXTRA also saves the end of each transaction to disk, so a power cut cannot undo a closure the database already has.
+      this.db.pragma('synchronous = EXTRA'); this.db.pragma('busy_timeout = 5000');
       this.stmtAuthority = this.db.prepare('SELECT identity,sequence FROM suppression_authority');
       this.stmtMax = this.db.prepare('SELECT COALESCE(MAX(sequence),0) AS sequence,COUNT(*) AS count FROM suppression_records');
       this.stmtLookup = this.db.prepare('SELECT * FROM suppression_records WHERE account_id=?');
+      this.stmtLookupUser = this.db.prepare('SELECT * FROM suppression_records WHERE auth_user_id=?');
       this.stmtInventory = this.db.prepare('SELECT count(*) n,COALESCE(max(length(CAST(sql AS BLOB))),0) bytes FROM sqlite_schema');
       this.stmtSchema = this.db.prepare('SELECT type,name,sql FROM sqlite_schema ORDER BY name');
       this.stmtTableInfoAuthority = this.db.prepare('PRAGMA table_info(suppression_authority)');
@@ -118,14 +132,14 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
     const max = this.stmtMax.get() as { sequence: number; count: number };
     const value = row[0];
     if (row.length !== 1 || !value || value.identity !== this.identity || !Number.isSafeInteger(value.sequence) || value.sequence < this.floor ||
-      value.sequence !== max.sequence || max.count !== max.sequence) throw new Error('Suppression authority currentness unknown');
+      value.sequence !== max.sequence || max.count !== max.sequence) throw new Error('What the ledger lists has changed outside the server.');
     this.floor = value.sequence; return value.sequence;
   }
   currentSequence(): number {
-    const file = statSync(this.path);
-    if (realpathSync(this.path) !== this.resolvedPath || file.ino !== this.inode || file.dev !== this.device ||
+    const file = statSync(this.path, { throwIfNoEntry: false });
+    if (!file || realpathSync(this.path) !== this.resolvedPath || file.ino !== this.inode || file.dev !== this.device ||
       !file.isFile() || (file.mode & 0o077) !== 0 || (statSync(this.parentDir).mode & 0o077) !== 0)
-      throw new Error('Suppression authority binding lost');
+      throw new Error('The ledger was moved, replaced or opened to other users.');
     return this.currentSequenceVerified();
   }
   lookupVerified(accountId: string): DisableRecord | null {
@@ -135,6 +149,11 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
   lookup(accountId: string): DisableRecord | null {
     this.currentSequence();
     return this.lookupVerified(accountId);
+  }
+  lookupUser(authUserId: string): DisableRecord | null {
+    this.currentSequence();
+    const row = this.stmtLookupUser.get(authUserId) as Row | undefined;
+    return row ? record(row) : null;
   }
   recordDisable(input: Omit<DisableRecord, 'sequence'>): DisableRecord {
     if (!input.accountId || !input.authUserId || !input.requestId || !Number.isSafeInteger(input.epoch) || input.epoch < 1 ||

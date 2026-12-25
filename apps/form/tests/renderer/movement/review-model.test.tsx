@@ -1,5 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
+import { cleanup, render, screen } from '@testing-library/react-native';
 import { MC } from '../../../src/features/movement/copy';
+import { MovementReviewView } from '../../../src/features/movement/MovementReviewView';
 import {
   assessmentFingerprint, coreProportions, nativeProportions, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleClipFor, sampleInput,
 } from '../../../src/features/movement/review';
@@ -36,6 +38,50 @@ describe('every reviewed lift, end to end through the pose core', () => {
     expect(saved).toMatchObject(link);
     expect(saved.barPathSummary!.length).toBeLessThanOrEqual(120);
     if (exercise !== 'hack_squat') expect(saved.barPathSummary!.length).toBeGreaterThan(0);
+  });
+});
+
+describe('a set whose bottom the camera could not follow', () => {
+  // A plate or a rack hides the leg in the lowest part of every rep of a deep squat.
+  const clear = sampleInput('squat', null, null);
+  const hips = clear.frames.map(f => f.joints.leftHip!.y), low = [...hips].sort((a, b) => a - b)[Math.floor(hips.length * 0.71)]!;
+  const hidden = { ...clear, frames: clear.frames.map((f, i) => (hips[i]! > low ? { ...f, joints: Object.fromEntries(Object.entries(f.joints)
+    .map(([joint, at]) => [joint, /Knee|Ankle/.test(joint) ? { ...at!, confidence: 0.1 } : at])) } : f)) } as typeof clear;
+
+  test('names what was not seen instead of saying there is nothing to flag, and shows no depth numbers', () => {
+    const seen = reviewFromInput(clear, { captureMode: 'post_clip' }), review = reviewFromInput(hidden, { captureMode: 'post_clip' });
+    expect(seen.notSeen).toEqual([]);
+    expect(seen.summary).toContain('Nothing to work on');
+    expect(review.reps).toHaveLength(seen.reps.length);
+    expect(review.issues).toEqual([]);
+    expect(review.summary).not.toContain('Nothing to work on');
+    expect(review.notSeen).toContain(`${POSE_COPY.labels.depth}: ${withheldSentence('joints_not_seen')}`);
+    expect(review.scores).toMatchObject({ depth: null, rom: null });
+    expect(review.reps.map(r => [r.thighAngleDeg, r.kneeAngleDeg])).toEqual(review.reps.map(() => [null, null]));
+    const saved = record('unseen', review.saveInput!);
+    expect(saved.summary.avgBottomThighAngleDeg).toBeNull();
+    expect(reviewFromRecord(saved).notSeen).toHaveLength(1);
+    expect(reviewFromRecord(record('seen', seen.saveInput!)).notSeen).toEqual([]);
+  });
+
+  test('a rep with nothing measured shows no times beside "Not measured", and stays out of the saved averages', () => {
+    // The plates hide the hands for the whole deadlift set, and the shoulder for part of the second rep.
+    const set = sampleInput('deadlift', null, null), clean = reviewFromInput({ ...set, bar: null }, { captureMode: 'post_clip' });
+    const frames = set.frames.map(f => ({ ...f, joints: Object.fromEntries(Object.entries(f.joints).map(([joint, at]) =>
+      [joint, /Wrist/.test(joint) || (/Shoulder/.test(joint) && f.t > 4.59 && f.t < 6.38) ? { ...at!, confidence: 0.1 } : at])) })) as typeof set.frames;
+    const review = reviewFromInput({ ...set, bar: null, frames }, { captureMode: 'post_clip' });
+    expect(review.reps.map(r => r.status === 'withheld')).toEqual([false, true, false, false, false]);
+    expect(review.reps[1]).toEqual({ rep: 2, status: 'withheld', kneeAngleDeg: null, thighAngleDeg: null, elbowAngleDeg: null, torsoLeanDeg: null,
+      eccentricS: null, pauseS: null, concentricS: null, driftPct: null, driftCm: null, velocityMps: null });
+    const others = clean.reps.filter(r => r.rep !== 2).map(r => r.eccentricS!);
+    expect(review.saveInput!.summary.avgEccentricSec).toBeCloseTo(others.reduce((a, b) => a + b) / others.length, 1);
+  });
+
+  test('the screen lists it where the findings go', async () => {
+    await render(<MovementReviewView review={reviewFromInput(hidden, { captureMode: 'post_clip' })} store={null} />);
+    expect(screen.queryByText(MC.noIssues)).toBeNull();
+    expect(screen.getByText(`${POSE_COPY.labels.depth}: ${withheldSentence('joints_not_seen')}`)).toBeTruthy();
+    await cleanup();
   });
 });
 
@@ -100,6 +146,17 @@ describe('derived-only, calibration-honest payloads', () => {
 });
 
 describe('other review sources', () => {
+  test('a saved clip is redrawn in the shape it was filmed in, and one saved before shapes were kept stays upright', () => {
+    for (const [exercise, shape] of [['bench_press', 16 / 9], ['squat', 9 / 16]] as const) {
+      const fresh = reviewFromInput(toLiftSetInput(clipResult(CLIP, exercise, true) as never, null), { captureMode: 'post_clip' });
+      expect(fresh.replay!.aspectRatio).toBeCloseTo(shape, 3);
+      expect(reviewFromRecord(record('shape-1', fresh.saveInput!)).replay!.aspectRatio).toBeCloseTo(shape, 3);
+      const { aspectRatio, ...captureProtocol } = fresh.saveInput!.captureProtocol;
+      expect(aspectRatio).toBeCloseTo(shape, 3);
+      expect(reviewFromRecord(record('shape-2', { ...fresh.saveInput!, captureProtocol })).replay!.aspectRatio).toBe(9 / 16);
+    }
+  });
+
   test('a saved record reads back with its derived bar path and no skeleton', () => {
     const input = toLiftSetInput(clipResult(CLIP, 'squat', true) as never, null);
     const saved = record('a3', reviewFromInput(input, { captureMode: 'live' }).saveInput!);
@@ -205,6 +262,11 @@ describe('a live set with no replay recording', () => {
     const mixed = reviewFromLiveSummary(liveOnly('squat', uncalibrated, [liveRep(0), liveRep(1, { meanPoseConfidence: 0.2 })]), { proportionAdjusted: false });
     expect(mixed).toMatchObject({ status: 'reviewed', saveInput: null, saveBlocked: MC.saveAbstained, scores: { overall: null } });
     expect(mixed.reps.map(r => r.status)).toEqual(['pass', 'withheld']);
+    expect(mixed.summary).not.toContain('Nothing to work on');
+    expect(mixed.notSeen).toContain(`${MC.targetDepth}: ${withheldSentence('joints_not_seen')}`);
+    // A rep marked as not measured shows no angle or time beside it.
+    expect(mixed.reps[1]).toMatchObject({ kneeAngleDeg: null, thighAngleDeg: null, torsoLeanDeg: null, eccentricS: null, concentricS: null });
+    expect(mixed.reps[0]).toMatchObject({ kneeAngleDeg: 72, thighAngleDeg: -6, eccentricS: 2.1 });
   });
 
   test('is deterministic and covers every lift with a payload the API accepts', () => {

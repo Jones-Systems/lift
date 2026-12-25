@@ -50,7 +50,19 @@ export interface FormHealthQueryNative extends FormHealthNative {
   bindQueryContext(context: HealthKitQueryContext, checkpoint: HealthKitCheckpoint, mode: HealthKitBindMode): Promise<HealthKitJournalReceipt>;
   reconcileQueryCheckpoint(contextId: string, checkpoint: HealthKitCheckpoint): Promise<HealthKitJournalReceipt>;
   forgetQueryContext(context: HealthKitQueryContext, journalId: string, serial: number, receiptId: string): Promise<void>;
+  /** Removes everything a disconnected connection left on this phone, whatever state it is in. Safe to repeat. */
+  eraseQueryPosition(identity: HealthKitIdentity, receiptId: string): Promise<void>;
+  /** The same for every connection the files prove to be this account's. Rejects if some can't be proved to be anyone's. */
+  eraseAccountPositions(accountId: string, receiptId: string): Promise<void>;
+  /** Removes health values this account has saved but not sent. Its positions stay. */
+  withholdAccountPages(accountId: string): Promise<void>;
+  /** Drops a saved page the server does not have, so the next query reads those entries from Apple Health again. */
+  discardQueryPage(contextId: string, checkpoint: HealthKitCheckpoint): Promise<HealthKitJournalReceipt>;
+  /** The read whose page is saved here but not yet confirmed by the server. Every other read waits for it. */
+  waitingQuery(identity: HealthKitIdentity): Promise<HealthKitWaiting | null>;
 }
+export type HealthKitIdentity = Pick<HealthKitQueryContext, 'accountId' | 'connectionId' | 'generation' | 'deviceGeneration'>;
+export type HealthKitWaiting = Pick<HealthKitQueryContext, 'type' | 'from' | 'to'>;
 export type HealthKitSourceBinding = {
   context: HealthKitQueryContext;
   checkpoint: { read(): Promise<HealthKitCheckpoint> };

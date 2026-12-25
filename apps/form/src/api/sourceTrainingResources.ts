@@ -96,7 +96,57 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     assertCurrent(false);
     return result;
   };
+  const started = (session: StoredWorkoutSession, plan: StoredPlan) => session.status !== 'active' || session.planId !== plan.id
+    || session.planRevision !== plan.revision || JSON.stringify(session.planSnapshot) !== JSON.stringify(plan) ? badReceipt() : session;
+  /** The request, and the plan its workout must hold: all of it, or only `itemIds` in that order. */
+  const captureStart = (plan: StoredPlan, itemIds?: readonly string[]) => {
+    let captured: StoredPlan;
+    try { captured = decodePlan(plan); }
+    catch { return badInput(); }
+    if (captured.archived) return badInput();
+    const body = { planId: captured.id, expectedPlanRevision: captured.revision };
+    if (itemIds === undefined) return { body, expected: captured };
+    if (!Array.isArray(itemIds) || 'schema' in captured) return badInput();
+    const selected = Array.from(itemIds, id), items = selected.flatMap(itemId => captured.items.filter(item => item.id === itemId));
+    if (!selected.length || new Set(selected).size !== selected.length || items.length !== selected.length) return badInput();
+    return { body: { ...body, itemIds: selected }, expected: { ...captured, items } as StoredPlan };
+  };
+  /** Starts a workout even when another is in progress. */
+  const startWorkout = async (plan: StoredPlan, commandKey: string, itemIds?: readonly string[]) => {
+    const { body, expected } = captureStart(plan, itemIds);
+    const session = started(await send('/v1/workout-sessions', 'POST', Object.freeze(body), key(commandKey), decodeWorkoutSession), expected);
+    assertCurrent(true);
+    return session;
+  };
   return Object.freeze({
+    startWorkout,
+    /** Starts a workout only when none is in progress; otherwise the server answers with the one that is. */
+    startIfNoneActive: async (plan: StoredPlan, commandKey: string, itemIds?: readonly string[]): Promise<{ started: boolean; session: StoredWorkoutSession }> => {
+      const { body, expected } = captureStart(plan, itemIds);
+      try {
+        return await send('/v1/workout-sessions', 'POST', Object.freeze({ ...body, ifNoneActive: true }), key(commandKey), value => {
+          const row = record(value, ['started', 'session']), session = decodeWorkoutSession(row.session);
+          if (typeof row.started !== 'boolean' || session.status !== 'active') return badReceipt();
+          return { started: row.started, session: row.started ? started(session, expected) : session };
+        });
+      } catch (error) {
+        // A server without this rule refuses the field before it looks at the key, or already used the key without the field.
+        if (error instanceof ApiError && (error.code === 'invalid_request' || error.code === 'idempotency_mismatch'))
+          return { started: true, session: await startWorkout(plan, commandKey, itemIds) };
+        throw error;
+      }
+    },
+    /** The newest workout in progress, or null. Undefined means this server cannot say. */
+    activeWorkout: async (): Promise<StoredWorkoutSession | null | undefined> => {
+      try {
+        return await read('/v1/workout-sessions/active', value => {
+          const { session } = record(value, ['session']);
+          if (session === null) return null;
+          const result = decodeWorkoutSession(session);
+          return result.status === 'active' ? result : badReceipt();
+        });
+      } catch (error) { if (error instanceof ApiError && error.status === 404) return undefined; throw error; }
+    },
     plans: () => read('/v1/plans', value => {
       const row = record(value, ['items']);
       if (!Array.isArray(row.items)) return badInput();
@@ -111,18 +161,6 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
       if (new Set(items.map(item => item.id)).size !== items.length) return badInput();
       return { items };
     }),
-    startWorkout: async (plan: StoredPlan, commandKey: string) => {
-      let captured: StoredPlan;
-      try { captured = decodePlan(plan); }
-      catch { return badInput(); }
-      if (captured.archived) return badInput();
-      const body = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision });
-      const session = await send('/v1/workout-sessions', 'POST', body, key(commandKey), decodeWorkoutSession);
-      if (session.status !== 'active' || session.planId !== captured.id || session.planRevision !== captured.revision
-        || JSON.stringify(session.planSnapshot) !== JSON.stringify(captured)) return badReceipt();
-      assertCurrent(true);
-      return session;
-    },
     workout: (sessionId: string) => {
       const requested = id(sessionId);
       return read(`/v1/workout-sessions/${requested}`, value => {
@@ -131,14 +169,15 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
         return result;
       });
     },
-    addSet: async (session: SessionIdentity, draft: SourceSetDraft, commandKey: string) => {
-      const owner = identity(session), captured = captureSourceSetDraft(draft);
-      const body = Object.freeze({ ...captured, expectedRevision: owner.revision });
+    /** With `next` the server numbers the set and the key is also its ID. An older server answers that with 422 and saves nothing. */
+    addSet: async (session: SessionIdentity, draft: SourceSetDraft, commandKey: string, next = false) => {
+      const owner = identity(session), captured = captureSourceSetDraft(draft), { setNumber, ...values } = captured;
+      const body = Object.freeze(next ? { ...values, next, id: id(commandKey) } : { ...captured, expectedRevision: owner.revision });
       const result = await send(`/v1/workout-sessions/${owner.id}/sets`, 'POST', body, key(commandKey), decodeSetReceipt);
       const set = sourceSet(result.set);
-      if (set.occurrenceId !== captured.occurrenceId || set.setNumber !== captured.setNumber || set.revision !== 1
+      if (set.occurrenceId !== captured.occurrenceId || set.revision !== 1
         || set.status !== captured.status || !samePerformance(set.performance, captured.performance)
-        || result.sessionRevision <= owner.revision) return badReceipt();
+        || (next ? set.id !== commandKey : set.setNumber !== setNumber || result.sessionRevision <= owner.revision)) return badReceipt();
       assertCurrent(true);
       return { set, sessionRevision: result.sessionRevision };
     },

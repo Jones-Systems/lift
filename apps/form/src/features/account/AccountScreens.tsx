@@ -1,5 +1,5 @@
 // account + access (form-onboarding v1). Values come from the server; edits go through revision-guarded saves.
-// Account deletion is unavailable (root direction): one static row, no action, no request path, no success state.
+// Account deletion is one static row here: it says whether deletion is available. Settings holds the action.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api/client';
@@ -62,7 +62,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
 
   return (
     <>
-      <Screen testID="screen-account" nav={<Nav back="Today" onBack={onBack} />}>
+      <Screen testID="screen-account" nav={<Nav back="Settings" onBack={onBack} />}>
         <Gutter>
           <Title text="Account" testID="a-account-title" />
           <Subtitle text={[profile.name, email].filter(Boolean).join(', ')} />
@@ -87,7 +87,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
             <AccountRow label="Apple" value={methodValue('apple', settings, capabilities)} />
             <AccountRow label="Google" value={methodValue('google', settings, capabilities)} />
             <AccountRow label="Phone" value={methodValue('phone', settings, capabilities)} />
-            <AccountRow label="Account deletion" value="Unavailable" testID="a-delete-status" last />
+            <AccountRow label="Account deletion" value={settings.capabilities?.accountDeletion?.supported === true ? 'In Settings' : 'Unavailable'} testID="a-delete-status" last />
           </RowGroup>
         ) : (
           <RowGroup heading="Sign-in methods">
@@ -275,7 +275,7 @@ export function BodySheet({ visible, profile, preferences, onClose, saveProfile,
             action={report.notice.action ? { label: report.notice.action, captureId: 'a-edit-body-retry', onPress: () => void save() } : null} />
         </View>
       ) : null}
-      <Segmented testID="a-edit-body-units" selected={isMetric ? 'metric' : 'imperial'}
+      <Segmented testID="a-edit-body-units" label="Units" selected={isMetric ? 'metric' : 'imperial'}
         items={[{ value: 'metric', label: 'cm, kg' }, { value: 'imperial', label: 'ft, lb' }]}
         onSelect={(v) => unitEdits.change({ units: v === 'metric' ? { heightUnit: 'cm', loadUnit: 'kg' } : { heightUnit: 'ft-in', loadUnit: 'lb' } })} />
       <Fields>
@@ -327,15 +327,20 @@ export function InjurySheet({ visible, profile, onClose, save }: {
 
 /* ---------------- access ---------------- */
 
-export function AccessScreen({ resources, entitlements, onBack, onChanged, onMemberships, onUnauthenticated }: {
-  resources: FormResources; entitlements: Entitlements | null; onBack: () => void;
+export function AccessScreen({ resources, entitlements, backLabel, onBack, onChanged, onMemberships, onUnauthenticated }: {
+  resources: FormResources; entitlements: Entitlements | null; backLabel: string; onBack: () => void;
   onChanged: (entitlements: Entitlements) => void; onMemberships?: () => void; onUnauthenticated: () => void;
 }) {
   const [code, setCode] = useState('');
   const { busy, run: single } = useBusy();
   const [banner, setBanner] = useState<Banner>(null);
   const redeem = useCommandKey();
-  const grant = activeGrant(entitlements);
+  const grants = entitlements?.grants.filter((g) => g.active) ?? [];
+  // Only a promo code is known to be free. Any other source may charge, even beside a code.
+  const promoOnly = grants.every((g) => g.source === 'promo');
+  const apple = grants.some((g) => g.source === 'apple');
+  const expiries = grants.map((g) => g.expiresAt);
+  const until = expiries.reduce((last, next) => (last && next ? (Date.parse(next) > Date.parse(last) ? next : last) : null), expiries[0] ?? null);
   const purchasesConfigured = !!entitlements && entitlements.purchases.status !== 'unconfigured';
   const normalized = code.trim();
   const valid = /^[A-Za-z0-9_-]{3,64}$/.test(normalized);
@@ -344,33 +349,47 @@ export function AccessScreen({ resources, entitlements, onBack, onChanged, onMem
     if (!valid) return;
     setBanner(null);
     const key = redeem.keyFor({ op: 'redeem', code: normalized });
-    try {
-      await resources.redeem(normalized, key);
+    try { await resources.redeem(normalized, key); }
+    catch (error) {
+      if (error instanceof ApiError && error.effectUnknown) {
+        setBanner({ kind: 'error', text: error.message, retry: () => void submit() }); // same key and code
+        return;
+      }
       redeem.settle();
+      if (error instanceof ApiError && error.status === 401) return onUnauthenticated();
+      setBanner({ kind: 'error', text: errorCopy(error) });
+      // An earlier use may have given access this screen doesn't show yet.
+      if (!(error instanceof ApiError && error.code === 'promo_already_redeemed')) return;
+    }
+    redeem.settle();
+    await readAccess();
+  });
+
+  /** The code is spent by now, so trying again must only read the access it gave. */
+  const readAccess = async (): Promise<void> => {
+    try {
       onChanged(await resources.entitlements());
       setCode('');
     } catch (error) {
-      if (error instanceof ApiError && error.effectUnknown) {
-        setBanner({ kind: 'error', text: error.message, retry: () => void submit() }); // same key and code
-      } else {
-        redeem.settle();
-        if (error instanceof ApiError && error.status === 401) onUnauthenticated();
-        else setBanner({ kind: 'error', text: errorCopy(error) });
-      }
+      if (error instanceof ApiError && error.status === 401) onUnauthenticated();
+      else setBanner({ kind: 'error', text: 'This code is on your account, but we couldn’t load your access. Try again.',
+        retry: () => void single(async () => { setBanner(null); await readAccess(); }) });
     }
-  });
+  };
 
   return (
-    <Screen testID="screen-access" nav={<Nav back="Account" onBack={onBack} />}>
+    <Screen testID="screen-access" nav={<Nav back={backLabel} onBack={onBack} />}>
       <Gutter><Title text="Form access" testID="a-access-title" /></Gutter>
-      {grant ? (
+      {grants.length ? (
         <Section>
           <Notice kind="success" captureId="a-access-active"
-            text={grant.expiresAt ? `Form access is active until ${shortDate(grant.expiresAt)}. You won’t be charged.` : 'Form access is active. You won’t be charged.'} />
+            text={`Form access is active${until ? ` until ${shortDate(until)}` : ''}.${promoOnly ? ' You won’t be charged.' : ''}`} />
           <View>
-            <AccountRow label="Granted by" value={sourceLabel(grant.source)} />
-            <AccountRow label="Charges" value="None" />
-            <AccountRow label="Renews" value={grant.source === 'apple' ? 'Through the App Store' : grant.expiresAt ? `No, ends ${shortDate(grant.expiresAt)}` : 'No end date'} last />
+            <AccountRow label="Granted by" value={[...new Set(grants.map((g) => sourceLabel(g.source)))].join(', ')} last={!promoOnly && !apple} />
+            {promoOnly ? <>
+              <AccountRow label="Charges" value="None" />
+              <AccountRow label="Renews" value={until ? `No, ends ${shortDate(until)}` : 'No end date'} last />
+            </> : apple ? <AccountRow label="Billing" value="Through the App Store" last /> : null}
           </View>
         </Section>
       ) : (

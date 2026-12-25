@@ -1,0 +1,145 @@
+// What this phone still has for workouts that are finished, for example because another phone finished them first. It stays in
+// sight, also after a restart. Each workout gets the queue it had while it was open (`useWorkout`), so the same rules hold:
+// the server is asked again under the same keys, and only what it refused can be discarded or made again.
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import type { Exercise, SavedSet, SourceWorkoutSession, StoredWorkoutSession, WorkoutSession } from '../../api/domain';
+import type { FormResources } from '../../api/resources';
+import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
+import { t } from '../shared/tokens';
+import { Gutter, Notice, PlainAction, PrimaryAction, Sheet, Txt } from '../shared/ui';
+import { TC, trainingErrorCopy } from './copy';
+import { loadLabel, orderedOccurrences, plural, sessionDate, type CommandState, type SetChanges } from './model';
+import { pendingSetStore, type PendingEntry, type PendingSetStore } from './pendingSets';
+import { UNREADABLE, useSourceWorkout, useWorkout, type WorkoutNotice } from './useWorkout';
+import { useWorkoutSpeech } from './workoutSpeech';
+
+type Shared = {
+  visible: boolean; exercises: Record<string, Exercise>; loadUnit: 'kg' | 'lb';
+  isCurrent: () => boolean; onUnauthenticated: () => void;
+  /** Something was saved or removed. */
+  onChanged: (session: StoredWorkoutSession | WorkoutSession) => void;
+  /** The workout as far as this phone knows it. */
+  onSession: (session: StoredWorkoutSession | WorkoutSession) => void;
+};
+type Props = Shared & {
+  /** Every workout loaded so far. */
+  sessions: readonly StoredWorkoutSession[];
+  /** The workout whose screen still looks after its own sets, also once it is finished. */
+  openId: string | null;
+  accountId: string; resources: FormResources; source: SourceTrainingResources | null;
+};
+type Owned<S, R> = Shared & { initial: S; resources: R; pending: PendingSetStore };
+const isSource = (session: StoredWorkoutSession): session is SourceWorkoutSession => 'schema' in session.planSnapshot;
+
+export function KeptSets({ sessions, openId, accountId, resources, source, ...shared }: Props) {
+  const [found, setFound] = useState<readonly { session: StoredWorkoutSession; pending: PendingSetStore }[]>([]);
+  const looked = useRef(new Set<string>()), alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    for (const session of sessions) {
+      const { id } = session;
+      if (session.status !== 'completed' || id === openId || looked.current.has(id)) continue;
+      looked.current.add(id);
+      const pending = pendingSetStore({ baseURL: resources.api.baseURL, accountId, sessionId: id });
+      pending.load().then(({ entries, finish, unreadable }) => {
+        if (alive.current && (entries.length || finish || unreadable.length)) setFound((all) => [...all, { session, pending }]);
+      }, () => { looked.current.delete(id); }); // the phone could not read it, so the next refresh asks again
+    }
+  }, [sessions, openId, accountId, resources]);
+  return <>{found.map(({ session, pending }) => {
+    if (isSource(session)) return source ? <KeptFromSource key={session.id} initial={session} pending={pending} resources={source} {...shared} /> : null;
+    return <KeptFromLegacy key={session.id} initial={session as WorkoutSession} pending={pending} resources={resources} {...shared} />;
+  })}</>;
+}
+const done = () => {};
+function KeptFromLegacy({ initial, resources, pending, ...shared }: Owned<WorkoutSession, FormResources>) {
+  return <Kept {...shared} workout={useWorkout({ initial, resources, pending, onUnauthenticated: shared.onUnauthenticated, onChanged: shared.onChanged, onCompleted: done })} />;
+}
+function KeptFromSource({ initial, resources, pending, ...shared }: Owned<SourceWorkoutSession, SourceTrainingResources>) {
+  return <Kept {...shared} workout={useSourceWorkout({ initial, resources, pending, isCurrent: shared.isCurrent, onUnauthenticated: shared.onUnauthenticated,
+    onChanged: shared.onChanged, onCompleted: done })} />;
+}
+
+type Item = { entry: PendingEntry; number: number; state: CommandState };
+type KeptWorkout = {
+  session: WorkoutSession | SourceWorkoutSession; entries: readonly Item[]; unreadable: number; said: WorkoutNotice;
+  retryCommand(key: string): void; discard(key: string | null): Promise<void>; redo(key: string, set: SavedSet): Promise<void>; dismissNotice(): void;
+};
+const what = (items: readonly Item[]) => {
+  const sets = items.filter(({ entry }) => entry.kind === 'add').length, changes = items.length - sets;
+  return [sets && plural(sets, 'set', 'sets'), changes && plural(changes, 'change', 'changes')].filter(Boolean).join(' and ');
+};
+const BASIS = { total: '', perImplement: ' each weight', perSide: ' each side', assistance: ' assistance' };
+function valuesOf(set: Extract<PendingEntry, { kind: 'add' }>['set'] | SetChanges | SavedSet, unit: 'kg' | 'lb'): string {
+  if (set.status === 'voided') return TC.removed;
+  if (!('schema' in set)) return `${plural(set.reps, 'rep', 'reps')} · ${loadLabel(set.weightKg, unit)}`;
+  const { performance } = set, { load } = performance;
+  return [performance.kind === 'repetitions' ? plural(performance.reps, 'rep', 'reps') : 'Practice',
+    'state' in load && load.state === 'knownValue' ? `${load.value} ${load.unit}${BASIS[load.basis]}` : null].filter(Boolean).join(' · ');
+}
+
+function Kept({ workout, visible, exercises, loadUnit, onSession }: Shared & { workout: KeptWorkout }) {
+  const { session, entries, unreadable, said } = workout, { name } = session.planSnapshot;
+  const [open, setOpen] = useState(false);
+  /** The key of what is about to be discarded; null for what cannot be read. */
+  const [discarding, setDiscarding] = useState<string | null | undefined>(undefined);
+  useEffect(() => { onSession(session); }, [session]);
+  useWorkoutSpeech(session as WorkoutSession, [], exercises, undefined);
+  if (!visible || (!entries.length && !unreadable && !said)) return null;
+
+  const kept = entries.filter(({ state }) => state.status === 'conflict'), asked = entries.filter((item) => !kept.includes(item));
+  const unknown = asked.some(({ state }) => state.status === 'unknown');
+  const text = [said?.text, asked.length ? (unknown ? TC.notConfirmedYet : TC.checkingKept)(what(asked), name) : null, kept.length ? TC.kept(what(kept), name) : null];
+  if (unreadable && !text.some(Boolean)) text.push(UNREADABLE);
+  const occurrences = orderedOccurrences(session as WorkoutSession);
+  const close = () => { setOpen(false); setDiscarding(undefined); workout.dismissNotice(); };
+  const row = ({ entry, number, state }: Item) => {
+    const at = occurrences.findIndex((o) => o.id === (entry.kind === 'add' ? entry.set.occurrenceId : entry.base.occurrenceId));
+    const title = `${exercises[occurrences[at]?.exerciseId ?? '']?.name ?? `Movement ${at + 1}`}, ${entry.kind === 'add' ? '' : 'change to '}set ${number}`;
+    const saved = entry.kind === 'add' ? null : session.sets.find(({ id }) => id === entry.base.id) ?? null, refused = state.status === 'conflict';
+    const again = refused ? (saved && saved.status !== 'voided' ? () => void workout.redo(entry.key, saved) : null)
+      : state.status === 'unknown' ? () => workout.retryCommand(entry.key) : null;
+    const why = !refused ? (state.status === 'pending' ? TC.saving : state.status === 'unknown' ? TC.unconfirmed : TC.waiting)
+      : entry.kind === 'add' ? TC.keptSet : again ? TC.removeConflict : trainingErrorCopy({ status: 409, code: 'set_voided', message: '', effectUnknown: false }, true);
+    return (
+      <View key={entry.key}>
+        <Txt role="bodyStrong">{title}</Txt>
+        <Txt role="body">{`Yours: ${entry.kind === 'void' ? TC.removed : valuesOf(entry.kind === 'add' ? entry.set : entry.changes, loadUnit)}`}</Txt>
+        {saved ? <Txt role="body">{`${TC.saved}: ${valuesOf(saved, loadUnit)}`}</Txt> : null}
+        <Txt role="meta" tone="secondary">{why}</Txt>
+        {again ? <PlainAction label={TC.tryAgain} accessibilityLabel={`${TC.tryAgain}, ${title}`} chevron={null} onPress={again} /> : null}
+        {refused ? <PlainAction label={TC.discard} accessibilityLabel={`${TC.discard}, ${title}`} chevron={null} tone="ink" onPress={() => setDiscarding(entry.key)} /> : null}
+      </View>
+    );
+  };
+  return (
+    <Gutter style={s.notice}>
+      <Notice kind={unknown ? 'warning' : said?.kind ?? 'info'} text={text.filter(Boolean).join(' ')} announce={!open && (unknown || !asked.length)}
+        action={{ label: 'Check what saved', captureId: 'a-kept-open', onPress: () => setOpen(true) }} />
+      <Sheet visible={open} title={discarding === undefined ? name : 'Not saved'} onClose={close} testID="a-kept-sheet"
+        actions={discarding === undefined ? undefined : (
+          <>
+            <PrimaryAction label={TC.discard} captureId="a-kept-discard" onPress={() => { setDiscarding(undefined); void workout.discard(discarding); }} />
+            <PlainAction label={TC.discardCancel} chevron={null} placement="centered" onPress={() => setDiscarding(undefined)} />
+          </>
+        )}>
+        {discarding !== undefined ? <Txt role="body">{TC.discardConfirm}</Txt> : (
+          <>
+            <Txt role="meta" tone="secondary">{sessionDate(session.startedAt)}</Txt>
+            {said && said.text !== UNREADABLE ? <Notice kind={said.kind} text={said.text} captureId="a-kept-said" announce /> : null}
+            {entries.map(row)}
+            {unreadable ? (
+              <View>
+                <Txt role="body">{UNREADABLE}</Txt>
+                <PlainAction label={TC.discard} chevron={null} tone="ink" onPress={() => setDiscarding(null)} />
+              </View>
+            ) : null}
+          </>
+        )}
+      </Sheet>
+    </Gutter>
+  );
+}
+
+const s = StyleSheet.create({ notice: { paddingVertical: t.space.s12 } });

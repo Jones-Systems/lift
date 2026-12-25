@@ -1,106 +1,181 @@
 import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
 import { assertSeparate } from './runtime-modules/files.js';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
-import { browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration } from './configuration.js';
+import { accountDeletionConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration, witnessPath } from './configuration.js';
 import { createCredentialMail, credentialMailConfiguration } from './credentials/https-mail.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
-import { assertExternalRuntimeDatabase } from './runtime-path.js';
+import { parseUsageLimitsSettings } from './usage-limits/settings.js';
+import { assertDatabasePath, assertExternalRuntimeDatabase } from './runtime-path.js';
+import { operatorReason, reportCrashes, writeLine } from './safe-output.js';
+import { checkStartup, listenerReason } from './startup-check.js';
+import type { LedgerSetUp } from './lifecycle/deletion-composition.js';
+import { SettingError, StartupError, setting, unknownSettings, type SettingName } from './startup-settings.js';
 
-function jsonConfiguration(name: string, fallback: unknown): unknown {
+function jsonConfiguration(name: SettingName, fallback: unknown): unknown {
   const value = process.env[name];
   if (value === undefined) return fallback;
-  if (value.length > 64 * 1024) throw new Error(`Oversized ${name} configuration`);
-  try { return strictJson(value); } catch { throw new Error(`Invalid ${name} configuration`); }
+  if (value.length > 64 * 1024) throw new SettingError(name, 'at most 64 KiB of JSON');
+  try { return strictJson(value); } catch { throw new SettingError(name, 'valid JSON without repeated keys'); }
 }
 
 function readStartupConfiguration() {
-  const dbPath = process.env.FORM_DATABASE_PATH;
-  const secret = process.env.BETTER_AUTH_SECRET;
-  const baseURL = process.env.FORM_BASE_URL;
-  if (!dbPath || !isAbsolute(dbPath) || !secret || !baseURL) throw new Error('FORM_DATABASE_PATH, FORM_BASE_URL and BETTER_AUTH_SECRET are required');
-  if (secret.length < 32) throw new Error('Auth secret must have at least32 characters');
-  const parsedBaseURL = new URL(baseURL);
-  if (!['http:', 'https:'].includes(parsedBaseURL.protocol) || parsedBaseURL.username || parsedBaseURL.password ||
-    parsedBaseURL.pathname !== '/' || parsedBaseURL.search || parsedBaseURL.hash) throw new Error('Exact base origin required');
+  // Only a warning, because the server may share its environment with something else.
+  for (const name of unknownSettings(process.env)) writeLine(`Warning: ${name} is not a setting of this server and does nothing. Check its spelling.`);
   const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-  assertExternalRuntimeDatabase(dbPath, sourceRoot);
+  const dbPath = setting('FORM_DATABASE_PATH', () => {
+    const path = z.string().parse(process.env.FORM_DATABASE_PATH);
+    assertExternalRuntimeDatabase(path, sourceRoot);
+    return path;
+  });
+  const baseURL = setting('FORM_BASE_URL', () => {
+    const value = z.string().parse(process.env.FORM_BASE_URL), url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash) throw new Error('Exact base origin required');
+    return value;
+  });
+  const secret = setting('BETTER_AUTH_SECRET', () => z.string().min(32).parse(process.env.BETTER_AUTH_SECRET));
+  const release = setting('FORM_RELEASE_ID', () => z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/).optional().parse(process.env.FORM_RELEASE_ID || undefined));
   const hostname = process.env.FORM_HOST ?? '127.0.0.1';
-  const port = z.coerce.number().int().min(1).max(65535).parse(process.env.FORM_PORT ?? '8766');
-  const registrationConfig = registration.parse(jsonConfiguration('FORM_REGISTRATION', { mode: 'closed' }));
-  const promos = z.array(promoDefinition).max(100).parse(jsonConfiguration('FORM_PROMOS', []));
-  const socialProviders = socialProviderConfiguration.parse(jsonConfiguration('FORM_SOCIAL_PROVIDERS', {}));
+  const port = setting('FORM_PORT', () => z.coerce.number().int().min(1).max(65535).parse(process.env.FORM_PORT ?? '8766'));
+  const registrationConfig = setting('FORM_REGISTRATION', () => registration.parse(jsonConfiguration('FORM_REGISTRATION', { mode: 'closed' })));
+  const promos = setting('FORM_PROMOS', () => z.array(promoDefinition).max(100).parse(jsonConfiguration('FORM_PROMOS', [])));
+  const socialProviders = setting('FORM_SOCIAL_PROVIDERS', () => socialProviderConfiguration.parse(jsonConfiguration('FORM_SOCIAL_PROVIDERS', {})));
   const grok = process.env.FORM_GROK_STT_ENABLED === 'true' ? {
-    apiKey: z.string().min(1).max(8192).parse(process.env.FORM_GROK_STT_KEY), allowCloudRequests: true as const,
+    apiKey: setting('FORM_GROK_STT_KEY', () => z.string().min(1).max(8192).parse(process.env.FORM_GROK_STT_KEY)), allowCloudRequests: true as const,
   } : undefined;
-  const trustedOrigins = browserOriginsConfiguration.parse(jsonConfiguration('FORM_BROWSER_ORIGINS', []));
+  const trustedOrigins = setting('FORM_BROWSER_ORIGINS', () => browserOriginsConfiguration.parse(jsonConfiguration('FORM_BROWSER_ORIGINS', [])));
   const proxyInput = jsonConfiguration('FORM_TRUSTED_PROXY', undefined);
-  const trustedProxy = proxyInput === undefined ? undefined : trustedProxyConfiguration.parse(proxyInput);
+  const trustedProxy = proxyInput === undefined ? undefined : setting('FORM_TRUSTED_PROXY', () => trustedProxyConfiguration.parse(proxyInput));
   const phoneInput = jsonConfiguration('FORM_PHONE', undefined);
-  const phone = phoneInput === undefined ? undefined : phoneConfiguration.parse(phoneInput);
+  const phone = phoneInput === undefined ? undefined : setting('FORM_PHONE', () => phoneConfiguration.parse(phoneInput));
   const mailInput = jsonConfiguration('FORM_CREDENTIAL_MAIL', undefined);
-  const credentialMail = mailInput === undefined ? undefined : credentialMailConfiguration.parse(mailInput);
-  const starterFirstPlan = z.boolean().parse(jsonConfiguration('FORM_STARTER_FIRST_PLAN', false));
-  const appleSandboxCheckout = z.boolean().parse(jsonConfiguration('FORM_APPLE_SANDBOX_CHECKOUT', false));
+  const credentialMail = mailInput === undefined ? undefined : setting('FORM_CREDENTIAL_MAIL', () => credentialMailConfiguration.parse(mailInput));
+  const starterFirstPlan = setting('FORM_STARTER_FIRST_PLAN', () => z.boolean().parse(jsonConfiguration('FORM_STARTER_FIRST_PLAN', false)));
+  const appleSandboxCheckout = setting('FORM_APPLE_SANDBOX_CHECKOUT', () => z.boolean().parse(jsonConfiguration('FORM_APPLE_SANDBOX_CHECKOUT', false)));
   const appleInput = jsonConfiguration('FORM_APPLE_PURCHASES', undefined);
-  const applePurchases = appleInput === undefined ? undefined : validateAppleConfiguration(appleInput);
-  const modules = parseRuntimeModules(jsonConfiguration('FORM_RUNTIME_MODULES', undefined), true);
-  if (appleSandboxCheckout && (!modules || !applePurchases))
-    throw new Error('Sandbox checkout requires configured purchases and runtime storage');
-  if (modules) {
+  const applePurchases = appleInput === undefined ? undefined : setting('FORM_APPLE_PURCHASES', () => validateAppleConfiguration(appleInput));
+  const modules = setting('FORM_RUNTIME_MODULES', () => parseRuntimeModules(jsonConfiguration('FORM_RUNTIME_MODULES', undefined), true));
+  setting('FORM_APPLE_SANDBOX_CHECKOUT', () => {
+    if (appleSandboxCheckout && (!modules || !applePurchases)) throw new Error('Sandbox checkout requires configured purchases and runtime storage');
+  });
+  const usageInput = jsonConfiguration('FORM_USAGE_LIMITS', undefined);
+  const usageLimits = usageInput === undefined ? undefined : setting('FORM_USAGE_LIMITS', () => parseUsageLimitsSettings(usageInput));
+  if (modules) setting('FORM_RUNTIME_MODULES', () => {
     if (modules.authorityDirectory === sourceRoot || modules.authorityDirectory.startsWith(sourceRoot + '/'))
       throw new Error('Authority must be outside deployment source');
     assertSeparate(modules.authorityDirectory, dbPath);
-  }
-  return { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules };
+  });
+  const deletionInput = jsonConfiguration('FORM_ACCOUNT_DELETION', undefined);
+  // Without the setting, a restored database could reopen deleted accounts.
+  if (deletionInput === undefined && existsSync(witnessPath(dbPath)))
+    throw new SettingError('FORM_ACCOUNT_DELETION', 'set, because account deletion was set up for this database');
+  const accountDeletion = deletionInput === undefined ? undefined : setting('FORM_ACCOUNT_DELETION', () => {
+    const value = accountDeletionConfiguration.parse(deletionInput);
+    // Each keeps its own list of closed accounts, and runtime modules open Community, whose accounts cannot be deleted yet.
+    if (modules) throw new Error('Account deletion is not available with runtime modules');
+    assertExternalRuntimeDatabase(value.ledgerPath, sourceRoot);
+    assertSeparate(dirname(value.ledgerPath), dbPath);
+    return value;
+  });
+  // Either one adds the usage tables and the list of closed accounts that limits need.
+  if (usageLimits && !modules && !accountDeletion) setting('FORM_USAGE_LIMITS', () => { throw new Error('Usage limits require account storage'); });
+  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion };
 }
 
-async function start(): Promise<void> {
-  const { startListener } = await import('./runtime-modules/composition.js');
-  const { RuntimeOwner } = await import('./runtime-modules/admission.js');
-  const { serve } = await import('@hono/node-server');
-  const { createServer } = await import('./server.js');
-  const { dbPath, secret, baseURL, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules } = readStartupConfiguration();
+async function openDeletion(configuration: NonNullable<ReturnType<typeof readStartupConfiguration>['accountDeletion']>, dbPath: string) {
+  const { openAccountDeletion } = await import('./lifecycle/deletion-composition.js');
+  // The operator has to know which file to restore or which command to run.
+  try { return openAccountDeletion(configuration, dbPath); } catch (error) { throw new StartupError(operatorReason(error)); }
+}
 
+async function compose(configuration = readStartupConfiguration()) {
+  const { RuntimeOwner } = await import('./runtime-modules/admission.js');
+  const { createServer } = await import('./server.js');
+  const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders,
+    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion } = configuration;
+
+  assertDatabasePath(dbPath);
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
+  const deletion = accountDeletion ? await openDeletion(accountDeletion, dbPath) : undefined;
   let server: Awaited<ReturnType<typeof createServer>>;
   try {
-    server = await createServer({ dbPath, secret, baseURL, ...(owner ? { runtimeOwner: owner } : {}),
+    server = await createServer({ dbPath, secret, baseURL, ...(release ? { release } : {}), ...(owner ? { runtimeOwner: owner } : {}), ...deletion?.server,
       starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
       }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}),
-      ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}) });
+      ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}),
+      ...(usageLimits ? { usageLimits } : {}) });
   } catch (error) {
-    owner?.close(false);
+    owner?.close(false); deletion?.close();
     throw error;
   }
+  return { server, hostname, port };
+}
+
+async function start(): Promise<void> {
+  // A stop can arrive before the server is ready. It then closes without serving, so that nothing stays locked.
+  let stopping = false, shutdown = async (): Promise<void> => {};
+  const stop = () => { if (!stopping) { stopping = true; void shutdown(); } };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  const { startListener } = await import('./runtime-modules/composition.js');
+  const { serve } = await import('@hono/node-server');
+  if (stopping) return;
+  const { server, hostname, port } = await compose();
+  if (stopping) return void await server.stop(0);
   const listener = await startListener(server, () => serve({ hostname, port, fetch: (request, env) => {
     return server.handleRequest(request, env.incoming.socket.remoteAddress ?? 'unknown');
   } }));
-  listener.on('error', () => { try { server.close(false); } finally { process.exitCode = 1; console.error('Form listener failed'); } });
-  let stopping = false;
-  function shutdown(): void {
-    if (stopping) return;
-    stopping = true;
-    listener.close(() => { void Promise.resolve().then(() => server.close()).catch(() => { process.exitCode = 1; console.error('Form clean shutdown failed'); }); });
+  // A server that never listened, such as when its port is taken, has served nobody. It closes normally, so that nothing stays locked.
+  let listened = false;
+  listener.once('listening', () => {
+    listened = true;
+    const address = listener.address();
+    if (address && typeof address === 'object') process.stdout.write(`Form is ready on http://${address.family === 'IPv6' ? `[${address.address}]` : address.address}:${address.port}\n`);
+  });
+  // The process ends either way. Without its database it could only refuse every request.
+  listener.on('error', error => { try { server.close(!listened); } finally { writeLine(`Form listener failed: ${listenerReason(error, port)}`); process.exit(1); } });
+  shutdown = async () => {
+    const answered = new Promise(resolve => listener.close(resolve));
     if ('closeIdleConnections' in listener) listener.closeIdleConnections();
-    setTimeout(() => { if ('closeAllConnections' in listener) listener.closeAllConnections(); }, 5000).unref();
-  }
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+    try { await server.stop(5000); } catch { process.exitCode = 1; console.error('Form clean shutdown failed'); }
+    if ('closeIdleConnections' in listener) listener.closeIdleConnections();
+    // The last answers get a moment to be sent. Whatever still runs after that can no longer save anything.
+    await Promise.race([answered, delay(1000)]);
+    process.exit();
+  };
 }
 
+/** Which of the two set-ups the operator asked for. Neither is guessed: undefined continues one that is already recorded. */
+function ledgerSetUp(options: readonly string[]): LedgerSetUp | null {
+  if (options.length === 0) return undefined;
+  if (options.length === 1 && options[0] === '--first-time') return 'first-time';
+  const [name, ledger, count, closedAccounts] = options;
+  if (options.length !== 4 || name !== '--ledger' || count !== '--closed-accounts') return null;
+  const record = z.object({ ledger: z.uuid(), closedAccounts: z.string().regex(/^\d{1,9}$/).transform(Number) }).safeParse({ ledger, closedAccounts });
+  return record.success ? record.data : null;
+}
+
+reportCrashes('Form stopped');
 const args = process.argv.slice(2);
+const setUp = args[0] === '--set-up-account-deletion' ? ledgerSetUp(args.slice(1)) : null;
 if (args.length === 0) {
-  await start();
+  try { await start(); } catch (error) {
+    if (!(error instanceof StartupError)) throw error;
+    process.stderr.write(`Form did not start: ${error.message}\n`);
+    process.exitCode = 1;
+  }
 } else if (args.length === 1 && args[0] === '--check-config') {
   try {
     const config = readStartupConfiguration();
+    await checkStartup(config);
     process.stdout.write(JSON.stringify({
       check: 'startup-config-preflight',
       valid: true,
@@ -116,12 +191,41 @@ if (args.length === 0) {
       phoneConfigured: config.phone !== undefined,
       credentialMailConfigured: config.credentialMail !== undefined,
       applePurchasesConfigured: config.applePurchases !== undefined,
+      usageLimitsConfigured: config.usageLimits !== undefined,
+      accountDeletionConfigured: config.accountDeletion !== undefined,
     }) + '\n');
-  } catch {
-    process.stderr.write('Form startup config preflight failed\n');
+  } catch (error) {
+    process.stderr.write(`Form startup config preflight failed: ${operatorReason(error)}\n`);
+    process.exitCode = 1;
+  }
+} else if (setUp !== null) {
+  try {
+    const { accountDeletion, dbPath } = readStartupConfiguration();
+    if (!accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
+    const { setUpAccountDeletion } = await import('./lifecycle/deletion-composition.js');
+    process.stdout.write(JSON.stringify({ setUp: 'account-deletion', ...setUpAccountDeletion(accountDeletion, dbPath, setUp) }) + '\n');
+  } catch (error) {
+    process.stderr.write(`Account deletion was not set up: ${operatorReason(error)}\n`);
+    process.exitCode = 1;
+  }
+} else if (args.length === 2 && args[0] === '--finish-account-deletion') {
+  try {
+    const configuration = readStartupConfiguration();
+    if (!configuration.accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
+    if (!existsSync(configuration.dbPath)) throw new Error('There is no database at FORM_DATABASE_PATH.');
+    const { server } = await compose(configuration);
+    try {
+      // The sign-in library checks the database in the background. Closing it earlier would print a false alarm.
+      await (await server.auth.$context).checkSchema?.();
+      const result = server.accountDeletion!.settleElsewhere(args[1]!);
+      process.stdout.write(JSON.stringify({ finish: 'account-deletion', ...result }) + '\n');
+      if (!result.finished) process.exitCode = 1;
+    } finally { await server.close(); }
+  } catch (error) {
+    process.stderr.write(`Account deletion was not finished: ${operatorReason(error)}\n`);
     process.exitCode = 1;
   }
 } else {
-  process.stderr.write('Usage: cli.js [--check-config]\n');
+  process.stderr.write('Usage: cli.js [--check-config | --set-up-account-deletion [--first-time | --ledger ID --closed-accounts NUMBER] | --finish-account-deletion REQUEST_ID]\n');
   process.exitCode = 1;
 }

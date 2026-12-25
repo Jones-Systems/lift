@@ -24,12 +24,14 @@ export type AccountSettings = {
     revokeSession: SessionAction<'selectedOwnFormSession'>;
     revokeOtherSessions: SessionAction<'otherFormSessions'>;
     revokeAllSessions: SessionAction<'allFormSessions'>;
-    accountDeletion: {
-      supported: false;
-      status: 'unavailable';
-      reason: 'retentionCleanupNotImplemented';
-    };
+    accountDeletion:
+      | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' | 'communityHeld' }
+      | { supported: true; status: 'available'; method: 'POST'; path: '/v1/me/deletion-requests';
+        confirmPath: '/v1/me/deletion-requests/{requestId}/confirm'; statusPath: '/v1/account-deletion/status';
+        reauthentication: 'password'; billingCancellation: 'notIncluded' };
   };
+  /** `export` is true only on a server that lets people export their account. */
+  stagedAccountLifecycle?: { export?: boolean };
   policies: {
     sessions: {
       providerLogout: 'notClaimed';
@@ -48,7 +50,7 @@ export type AccountSettings = {
       status: 'pendingIntegration';
       contractOwner: 'rootBodyContract';
       bodyRetention: 'unavailable';
-      accountDataDeletion: 'unavailable';
+      accountDataDeletion: 'available' | 'unavailable';
     };
   };
 };

@@ -196,6 +196,7 @@ test('native provider buttons require both SDKs and block either action during a
     'expo-apple-authentication': { isAvailableAsync: async () => apple, AppleAuthenticationButton: 'AppleButton',
       AppleAuthenticationButtonType: { SIGN_IN: 0 }, AppleAuthenticationButtonStyle: { WHITE_OUTLINE: 1 } },
     '../../native/googleSignIn': { googleSignInAvailable: () => google },
+    '../shared/announce': { useAnnounce() {} },
     '../shared/tokens': { t: { space: { s48: 48 } } },
     '../shared/ui': { Stack: 'Stack', Txt: 'Txt' },
   });

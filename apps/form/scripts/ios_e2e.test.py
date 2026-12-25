@@ -885,7 +885,7 @@ class JourneyContractTests(unittest.TestCase):
         self.assertNotIn('assertNotVisible: "170.0 cm"', session_only)
         self.assertEqual(session_only.count("assertNotVisible: '.*170\\.0 cm.*'"), 3)
         settings = (REPO / 'apps/form/src/settings/SettingsScreen.tsx').read_text()
-        self.assertIn('<AccountRow label="Name" value={profile.name} testID="a-row-name" onPress=', settings)
+        self.assertIn('<AccountRow label="Name" value={profile.name.trim() || \'Not set\'} testID="a-row-name" onPress=', settings)
         self.assertIn("label: 'Standing height'", (REPO / 'apps/form/src/body/session.ts').read_text())
         row = (REPO / 'apps/form/src/features/shared/ui.tsx').read_text()
         self.assertRegex(row, r'\{label\}</Txt>\s*\{detail \?[^\n]*\n[^\n]*\n\s*\{value \?')

@@ -140,6 +140,19 @@ test('sync schedules from saved preferences, reschedules on change and cancels o
   assert.equal(device.calls.includes('requestPermission'), false); // sync never prompts
 });
 
+test('a reminder promises nothing the phone cannot know, and the next start replaces older words', async () => {
+  // It repeats every week from the phone alone, so it can go out with no plan, offline or after today's workout.
+  for (const text of Object.values(schedule.REMINDER_CONTENT)) assert.doesNotMatch(text, /workout|plan|today|is ready|scheduled/i);
+  const store = [];
+  const phone = { permission: async () => 'granted', replaceSchedule: async plan => { store.push(plan); }, cancelAll: async () => {} };
+  for (let start = 0; start < 2; start++) {
+    const reminders = sync.createReminderSync(phone);
+    reminders.observe({ phase: 'ready', account: account('a') });
+    await reminders.idle();
+  }
+  assert.equal(store.length, 2); // same days and time, still written again after a restart
+});
+
 test('sync leaves nothing scheduled without permission, then schedules after a later grant', async () => {
   const device = memory.createMemoryReminders({ permission: 'denied' });
   const s = sync.createReminderSync(device);
@@ -222,9 +235,9 @@ test('native adapter maps permission, schedules weekly local reminders and opens
   fake.calls.length = 0;
   await adapter.replaceSchedule(schedule.reminderPlan(prefs({ trainingDaysPerWeek: 2 })));
   assert.deepEqual(fake.calls, [['get'], ['cancelAll'],
-    ['schedule', { identifier: 'form-reminder-2', content: { title: 'Time to train', body: 'Your Form workout is ready when you are.', sound: 'default' },
+    ['schedule', { identifier: 'form-reminder-2', content: { title: 'Time to train', body: 'Open Form when you’re ready.', sound: 'default' },
       trigger: { type: 'weekly', weekday: 3, hour: 18, minute: 0 } }],
-    ['schedule', { identifier: 'form-reminder-4', content: { title: 'Time to train', body: 'Your Form workout is ready when you are.', sound: 'default' },
+    ['schedule', { identifier: 'form-reminder-4', content: { title: 'Time to train', body: 'Open Form when you’re ready.', sound: 'default' },
       trigger: { type: 'weekly', weekday: 5, hour: 18, minute: 0 } }]]);
   await adapter.cancelAll();
   assert.deepEqual(fake.calls.at(-1), ['cancelAll']);
@@ -246,6 +259,7 @@ test('native adapter degrades to unsupported on web, a missing module or a throw
   assert.equal(loaded, false);
   const failing = native.createNativeReminders({ platform: 'ios', load: () => { throw new Error('native module missing'); } });
   assert.equal(await failing.permission(), 'unsupported');
+  await assert.rejects(failing.cancelAll(), /native module missing/, 'a phone that was not asked has not cancelled anything');
   const throwing = native.createNativeReminders({ platform: 'ios', load: () => ({ ...fakeNotifications(() => null).module,
     getPermissionsAsync: async () => { throw new Error('bridge error'); } }) });
   assert.equal(await throwing.permission(), 'unsupported');
@@ -263,8 +277,25 @@ test('an installed app without the notifications component never loads the packa
     await s.observe({ phase: 'ready', account: account('a') }); // reminders saved on from a newer app
     await s.observe({ phase: 'signed-out', account: null });
     assert.deepEqual(s.state(), { applied: 'none', accountId: null, permission: 'unsupported', error: null });
+    await s.cancelAll(); // deleting the account asks for proof
+    assert.match(s.state().error, /could not be cancelled/); await s.observe({ phase: 'signed-out', account: null }); assert.equal(s.state().error, null);
     assert.equal(loads, 0);
   }
+});
+
+test('signing out keeps trying while the phone can neither cancel nor say what it permits', async () => {
+  let broken = false;
+  const failing = value => async () => { if (broken) throw new Error('bridge error'); return value; };
+  const module = { ...fakeNotifications(() => null).module, getPermissionsAsync: failing({ status: 'granted', ios: { status: 2 } }) };
+  let scheduled = 0;
+  module.scheduleNotificationAsync = async () => { scheduled++; };
+  module.cancelAllScheduledNotificationsAsync = async () => { await failing()(); scheduled = 0; };
+  const s = sync.createReminderSync(loadNative().createNativeReminders({ load: () => module }));
+  await s.observe({ phase: 'ready', account: account('a') }); assert.ok(scheduled > 0);
+  broken = true; await s.observe({ phase: 'signed-out', account: null });
+  assert.equal(s.state().error, 'bridge error'); assert.ok(scheduled > 0, 'the reminders are still there, so this is not done');
+  broken = false; await s.refresh();
+  assert.equal(scheduled, 0); assert.equal(s.state().error, null);
 });
 
 test('a time zone or clock change keeps the picked local time and is re-applied on return to the app', async t => {
@@ -300,4 +331,16 @@ test('app config links expo-notifications for local reminders only, with the pus
   for (const file of ['native.ts', 'port.ts', 'sync.ts', 'schedule.ts', 'choices.ts', 'memory.ts']) {
     assert.doesNotMatch(readFileSync(join(__dirname, '..', file), 'utf8'), /PushToken|registerForPush|getDevicePushToken/);
   }
+});
+
+test('deleting an account removes its reminder times from this phone, and nobody else\'s', async () => {
+  const storage = phoneStorage(), store = choices.createReminderChoices(storage), picked = { weekdays: [2, 6], hour: 7, minute: 15 };
+  await store.save('a', picked);
+  await store.clear('b'); assert.deepEqual(await store.load('a'), picked);
+  await assert.rejects(choices.createReminderChoices({ ...storage, deleteItem: async () => { throw Error('locked'); } }).clear('a'), /locked/);
+  await assert.rejects(choices.createReminderChoices({ ...storage, deleteItem: async () => {} }).clear('a'), /reminder_choice_not_cleared/);
+  await store.clear('a'); assert.equal(storage.items.size, 0);
+  await store.clear('a');
+  // An entry nobody can read could belong to the deleted account, and is of no use to anyone.
+  storage.items.set(choices.REMINDER_CHOICE_KEY, '{'); await store.clear('a'); assert.equal(storage.items.size, 0);
 });

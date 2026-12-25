@@ -312,9 +312,57 @@ test('a request that never settles keeps its turn; later ones are refused in tim
 
   // An expired request leaves the queue without disturbing those still waiting behind it.
   const ran: string[] = []; let finish = () => {};
-  const running = inTurn('queue', () => new Promise<void>(done => { finish = done; }));
-  const expired = assert.rejects(inTurn('queue', async () => { ran.push('expired'); }, 5), { status: 503 });
-  const waiting = inTurn('queue', async () => { ran.push('waiting'); }, 5000);
+  const running = inTurn(f.backend.db, 'queue', () => new Promise<void>(done => { finish = done; }));
+  const expired = assert.rejects(inTurn(f.backend.db, 'queue', async () => { ran.push('expired'); }, 5), { status: 503 });
+  const waiting = inTurn(f.backend.db, 'queue', async () => { ran.push('waiting'); }, 5000);
   await expired; finish(); await running; await waiting;
   assert.deepEqual(ran, ['waiting']);
+});
+
+test('a sign-in checked against the old password cannot outlive a password reset or change', async t => {
+  const f = await fixture(t), first = await f.signup();
+  const context = await f.auth.$context, verify = context.password.verify;
+  // Holds one sign-in after its password was found correct, while the account's password is replaced.
+  const overtaken = async (replace: () => Promise<void>, secret: string) => {
+    let checked = () => {}, resume = () => {};
+    const reached = new Promise<void>(done => { checked = done; }), held = new Promise<void>(done => { resume = done; });
+    context.password.verify = async input => { context.password.verify = verify; const valid = await verify(input); checked(); await held; return valid; };
+    const late = f.request('/api/auth/sign-in/email', { email: emails[0], password: secret });
+    await reached; await replace(); resume();
+    return late;
+  };
+  const reset = await overtaken(async () => {
+    await f.request('/api/auth/email-otp/request-password-reset', { email: emails[0] });
+    assert.equal((await f.request('/api/auth/email-otp/reset-password', { email: emails[0], otp: f.sent[0]!.otp, password: nextPassword })).status, 200);
+  }, password);
+  assert.equal((await f.request('/v1/me', undefined, first.token)).status, 401);
+  const count = () => (f.backend.db.prepare('SELECT count(*) n FROM session').get() as { n: number }).n;
+  assert.deepEqual({ status: reset.status, code: reset.body.code, token: reset.headers.get('set-auth-token'), sessions: count() },
+    { status: 401, code: 'INVALID_EMAIL_OR_PASSWORD', token: null, sessions: 0 });
+
+  const current = await f.signin(emails[0], nextPassword); let replacement = '';
+  const changed = await overtaken(async () => {
+    const result = await f.request('/api/auth/change-password', { currentPassword: nextPassword, newPassword: password }, current);
+    assert.equal(result.status, 200, result.text); replacement = result.headers.get('set-auth-token')!;
+  }, nextPassword);
+  assert.equal(changed.status, 401, changed.text); assert.equal(count(), 1);
+  assert.equal((await f.request('/v1/me', undefined, replacement)).status, 200);
+  assert.ok(await f.signin(emails[0], password));
+});
+
+test('a password change already being checked cannot replace the password set by a later reset', async t => {
+  const f = await fixture(t), first = await f.signup(), chosen = 'Password-chosen-by-reset-1234';
+  await f.request('/api/auth/email-otp/request-password-reset', { email: emails[0] });
+  const context = await f.auth.$context, verify = context.password.verify;
+  let checked = () => {}, resume = () => {};
+  const reached = new Promise<void>(done => { checked = done; }), held = new Promise<void>(done => { resume = done; });
+  context.password.verify = async input => { context.password.verify = verify; const valid = await verify(input); checked(); await held; return valid; };
+  const change = f.request('/api/auth/change-password', { currentPassword: password, newPassword: nextPassword }, first.token);
+  await reached;
+  const reset = f.request('/api/auth/email-otp/reset-password', { email: emails[0], otp: f.sent[0]!.otp, password: chosen });
+  // Without the fix the reset finishes here; with it, the reset waits for the change.
+  await Promise.race([reset, new Promise(done => setTimeout(done, 1000))]); resume();
+  await change; assert.equal((await reset).status, 200);
+  assert.equal((await f.request('/api/auth/sign-in/email', { email: emails[0], password: chosen })).status, 200);
+  assert.equal((await f.request('/api/auth/sign-in/email', { email: emails[0], password: nextPassword })).status, 401);
 });

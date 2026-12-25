@@ -1,4 +1,4 @@
-import type { HealthType } from './model.js';
+import type { HealthType } from './model.ts';
 export type NativeHealthRecord = {
   id:string; kind:'daily'|'workout'; type:HealthType; day:string;zone:string|null;
   start:string;end:string;sourceBundleId:string;sourceName:string;deviceModel:string|null;
