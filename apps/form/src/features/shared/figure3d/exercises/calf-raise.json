@@ -22,28 +22,28 @@
     "back": 1.6
   },
   "feet": {
-    "width": 1,
-    "toeOut": 5,
+    "width": 1.5,
+    "toeOut": 8,
     "heel": [
       0,
       34
     ]
   },
   "pose": {
-    "knee": 3,
-    "pelvis": 1,
+    "knee": 7,
+    "pelvis": 3,
     "lumbar": 0,
-    "neck": 0,
-    "retract": 4
+    "neck": -5,
+    "retract": 8
   },
   "elbows": [
     [
-      0.35,
+      0,
       0,
       -1
     ],
     [
-      0.35,
+      0,
       0,
       -1
     ]
@@ -71,6 +71,13 @@
       "range": [
         0,
         8
+      ],
+      "basis": "estimate"
+    },
+    "ankle": {
+      "range": [
+        -40,
+        -20
       ],
       "basis": "estimate"
     }
