@@ -1,10 +1,10 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import type { HealthKitQueryContext, HealthType } from '../native/healthKit.types';
+import type { HealthType } from '../native/healthKit.types';
 import { sameIntent } from '../wearables/upload-intent';
 import type { UploadIntentJournal, UploadIntentRecord, UploadIntentSnapshot } from '../wearables/upload-intent';
 
-/** What this phone must remember about its own connection. It never holds health values. */
+/** What this phone must remember about its own connection. It holds no health values itself; the phone reader's files can. */
 export type HealthDeviceRecord = {
   version: 1;
   accountId: string;
@@ -12,18 +12,23 @@ export type HealthDeviceRecord = {
   connectKey: string;
   /** Null until the server confirms the connection. */
   generation: number | null;
-  /** The window being read now. Null when the connection was made on another phone. */
+  /** The first window, and the days' time zone. Null when the connection was made on another phone. */
   reader: { deviceGeneration: string; from: string; to: string; timeZone: string } | null;
-  /** The window before it, still read for late changes. Records saved before windows followed on have none. */
-  earlier?: { from: string; to: string } | null;
-  /** The phone's own reading position, needed to clear it after disconnecting. */
-  journal: { context: HealthKitQueryContext; journalId: string; serial: number } | null;
-  /** The type being read. The phone reader refuses every other type until an interrupted one finishes. */
-  reading: HealthType | null;
-  /** True when the unfinished type belongs to the earlier window. */
-  readingEarlier?: boolean;
-  /** The server's time when this round of reading began. */
+  /** Where each type has got to, once past the first window. `earlier` is when the window before it began; it is still read for late changes. */
+  windows?: Partial<Record<HealthType, { from: string; to: string; earlier: string | null }>>;
+  /** True once this phone has a reading position. A missing one is then a fault, never a reason to start over. */
+  started?: boolean;
+  /** Types the current round still has to read. */
+  todo?: HealthType[] | null;
+  /** The server's time when the current round began, and when the last finished one did. */
   since?: string | null;
+  syncedAt?: string | null;
+  /** Syncs in a row that got nowhere, and this phone's time at the last sync. */
+  tries?: number;
+  triedAt?: number;
+  /** Only in records saved by earlier builds, which moved every type together. */
+  earlier?: { from: string; to: string } | null;
+  journal?: object | null;
   /** Set before a disconnect is sent, so an unconfirmed one is retried with the same key. */
   disconnectKey: string | null;
 };

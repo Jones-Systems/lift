@@ -5,13 +5,24 @@ import type { FeatureSlotContext } from '../features/contract';
 import { bindHealthKitNative, getHealthKitCapabilities } from '../native/healthKit';
 import { FormHealthQuerySource } from '../native/healthKit.query';
 import type { FormHealthQueryNative } from '../native/healthKit.types';
-import { createHealthConnection, type HealthAvailability, type HealthConnection } from './connection';
+import { clearHealthDevice, createHealthConnection, type HealthAvailability, type HealthConnection } from './connection';
 import { healthDeviceStore } from './device';
 import { HealthScreen } from './HealthScreen';
 
 type SessionContext = Pick<FeatureSlotContext, 'account' | 'sessionGeneration' | 'isCurrentSession' | 'resources'>;
 // The phone reader does one thing at a time, so the screen joins the session's connection instead of competing with it.
 let shared: { session: string; connection: HealthConnection } | null = null;
+
+function queryNative(binding = bindHealthKitNative()): FormHealthQueryNative {
+  if (!binding.module) throw new Error('health_native_unavailable');
+  return binding.module as FormHealthQueryNative;
+}
+
+/** After the account is deleted: removes what this phone still holds for it, or rejects. */
+export async function clearHealthData(accountId: string): Promise<void> {
+  shared?.connection.dispose();
+  await clearHealthDevice(healthDeviceStore(accountId), async (identity, receipt) => queryNative().eraseQueryPosition(identity, receipt), commandKey);
+}
 
 function connectionFor(ctx: SessionContext): HealthConnection {
   const binding = bindHealthKitNative();
@@ -22,10 +33,8 @@ function connectionFor(ctx: SessionContext): HealthConnection {
       const { available, reason } = await getHealthKitCapabilities(binding);
       return available ? 'available' : reason === 'platform_unsupported' || reason === 'unavailable_device' || reason === 'restricted' ? 'phone' : 'build';
     },
-    async forget(context, journalId, serial, receipt) {
-      if (!binding.module) throw new Error('health_native_unavailable');
-      await (binding.module as FormHealthQueryNative).forgetQueryContext(context, journalId, serial, receipt);
-    },
+    erase: async (identity, receipt) => queryNative(binding).eraseQueryPosition(identity, receipt),
+    waiting: async identity => queryNative(binding).waitingQuery(identity),
     newKey: commandKey, now: () => new Date(), timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
 }

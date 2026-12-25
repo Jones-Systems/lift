@@ -81,7 +81,7 @@ function account() {
     preferences: { revision: 7, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'direct',
       communication: 'detailed', trainingDaysPerWeek: 3, sessionMinutes: 30, equipment: ['dumbbell'], remindersEnabled: false } };
 }
-async function fixture(accountClosure) {
+async function fixture(accountClosure, clearDeviceData) {
   const dispatcher = hookDispatcher(), runtimeHooks = dispatcher.component(), shellHooks = dispatcher.component();
   const boundaries = [], listeners = new Set();
   const f = { events: [], calls: [], statusCalls: [], captures: [], hosts: [], consumers: [], speeches: [], keys: 0,
@@ -194,7 +194,7 @@ async function fixture(accountClosure) {
   const { FormAccountApp } = load('features/shell/FormAccountApp.tsx');
   mocks['features/index.ts'] = { FormAccountApp };
   const { FormRuntime } = load('FormRuntime.tsx');
-  const props = { resources, accountClosure, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
+  const props = { resources, accountClosure, clearDeviceData, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
     renderSettings: ctx => { f.settings = ctx; return 'Settings'; },
     renderCommunity: ctx => ctx, renderFeatureRequests: ctx => ctx, renderActivity: ctx => ctx,
     onBeforeVoiceExit(input) { f.events.push({ name: 'shell-exit-observer', scope: input.scope, current: current() }); } };
@@ -281,6 +281,19 @@ test('AUTH06 actual Runtime + shell claim stops the original consumer before hos
     assert.equal(JSON.parse(f.storage.value).token, 'synthetic-foreign');
     assert.equal(f.events.filter(event => event.name === 'local-clear').length, 1);
   } finally { await f.dispose(); }
+});
+
+test('AUTH06 a deleted account also clears what features keep on this phone, and a failure to clear it is reported', async () => {
+  for (const fails of [false, true]) {
+    const cleared = [];
+    const f = await fixture(undefined, async accountId => { cleared.push(accountId); if (fails) throw new Error('synthetic erase failure'); });
+    try {
+      const cleanup = f.host.context.onAccessDisabled();
+      if (fails) await assert.rejects(cleanup, { code: 'device_cleanup_incomplete' }); else await cleanup;
+      assert.deepEqual(cleared, ['original']);
+      assert.deepEqual(f.host.cleanupSnapshot(), fails ? { status: 'incomplete', failedSteps: ['resources'] } : { status: 'complete', failedSteps: [] });
+    } finally { await f.dispose(); }
+  }
 });
 
 test('AUTH06 synthetic failures still attempt all actual captured resources, speech, audio and local clear; incomplete receipt survives view disposal and readback', async () => {

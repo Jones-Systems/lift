@@ -345,6 +345,13 @@ its position in the newest two windows of each type, so later changes to older d
 not picked up; the copy already on Form stays. Connections made under the first wording
 stop on their last day until the person agrees to go on.
 
+Deploy the server before an app build with this switch on. The app needs two things an older server lacks: the
+`/v1/health/connections/healthkit/consent` route, without which **Keep syncing** always fails, and the server's time
+in `GET /v1/health/connections`, without which the phone's own clock decides which days to read.
+
+Before turning it on, update the privacy page, which says this version doesn't read Apple Health. Form keeps the
+values, the name of the app and the model of the device that recorded each entry. It does not keep device names.
+
 ## Privacy, terms and support pages
 
 `apps/form-website` builds `/privacy/`, `/terms/` and `/support/`. Four facts come from the environment:
