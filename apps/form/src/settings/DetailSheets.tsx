@@ -111,7 +111,7 @@ function injuryFields(injury: InjuryAnswer, saved: InjuryAnswer, change: (next: 
     {hasInjuryDetail(injury) ? <View style={s.group}>
       <Txt role="bodyStrong">{QUESTION.worsening}</Txt>
       {worseningAnswer(injury.worsening, (worsening) => change({ ...injury, worsening }))}
-      {needsPause(injury) ? <Notice kind="warning" text={`${pauseText(injury.areas)} Update this once you’ve been seen.`} captureId="a-injury-pause" /> : null}
+      {needsPause(injury) ? <Notice kind="warning" text={`${pauseText(injury.areas)} Update this once you’ve been seen.`} captureId="a-injury-pause" announce /> : null}
     </View> : null}
   </>;
 }

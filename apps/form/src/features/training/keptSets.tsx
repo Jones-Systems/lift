@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import type { Exercise, SavedSet, SourceWorkoutSession, StoredWorkoutSession, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
+import { useAnnounce } from '../shared/announce';
 import { t } from '../shared/tokens';
 import { Gutter, Notice, PlainAction, PrimaryAction, Sheet, Txt } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
@@ -94,6 +95,8 @@ function Kept({ workout, visible, exercises, loadUnit, onSession }: Shared & { w
   const [discarding, setDiscarding] = useState<string | null | undefined>(undefined);
   useEffect(() => { onSession(session); }, [session]);
   useWorkoutSpeech(session as WorkoutSession, [], exercises, undefined);
+  // The question takes the place of the button that was pressed.
+  useAnnounce(discarding === undefined ? null : TC.discardConfirm);
   if (!visible || (!entries.length && !unreadable && !said)) return null;
 
   const kept = entries.filter(({ state }) => state.status === 'conflict'), asked = entries.filter((item) => !kept.includes(item));

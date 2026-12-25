@@ -120,3 +120,27 @@ test('saved form checks that fail to load are said once, however many movements 
   expect(screen.getAllByText(MC.sessionAssessmentsFailed)).toHaveLength(2);
   expect(said).toEqual([MC.sessionAssessmentsFailed]);
 });
+
+test('each step of a check replaces the page, so VoiceOver goes to its heading', async () => {
+  jest.useFakeTimers();
+  try {
+    const moves: string[] = [];
+    jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation((node, type) => {
+      moves.push(`${type} ${(node as unknown as { props: { children: string } }).props.children}`);
+    });
+    const wait = () => act(async () => { jest.advanceTimersByTime(2000); });
+    const fake = fakeNative({ live: true });
+    await render(<FormCheck target={target} ports={ports({ fake, cameraView: fakeCamera().Camera, assessments: fakeStore().store })} onClose={() => {}} />);
+    await wait();
+    // The sheet has just opened, and iPhone moves VoiceOver into it by itself.
+    expect(moves).toEqual([]);
+    await press('movement-choose-video'); await wait();
+    expect(moves).toEqual([`focus ${MC.anchorTitle}`]);
+    await press('movement-plate-small'); await wait();
+    expect(moves).toHaveLength(1);
+    await fireEvent.press(screen.getByRole('button', { name: MC.cancel })); await wait();
+    expect(moves.slice(1)).toEqual([`focus ${MC.title} · Back squat`]);
+    await press('movement-mode-live'); await press('movement-open-live'); await wait();
+    expect(moves.slice(2)).toEqual([`focus ${MC.liveAnchor}`]);
+  } finally { jest.useRealTimers(); }
+});
