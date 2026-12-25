@@ -29,10 +29,10 @@ export class Names {
     const s = spots[this.turn / 3 % spots.length], at = this.renderer.project(s.vertex, v); if (at.facing < 0.08) return;
     const front = this.renderer.pick(at.x, at.y, v, 4); s.covered = front >= 0 && this.renderer.project(front, v).depth < at.depth - 0.045;
   }
-  /** One line per muscle group; it can point to the left or the right muscle, whichever faces the viewer. */
-  set(groups: { main: string[]; help: string[] }, title: (group: string) => string): void {
+  /** One line per muscle group; it can point to the left or the right muscle, whichever faces the viewer, unless only one side is meant. */
+  set(groups: { main: string[]; help: string[] }, title: (group: string) => string, side?: 'L' | 'R'): void {
     this.tapped = null;
-    this.lines = (['main', 'help'] as const).flatMap((tone) => groups[tone].map((g) => ({ key: tone + g, tone, text: title(g), now: null, spots: this.figure.labels.flatMap((l, i) => i && (l.group === g || l.over === g) && this.at[i] >= 0 ? [{ label: i, vertex: this.at[i] }] : []) })));
+    this.lines = (['main', 'help'] as const).flatMap((tone) => groups[tone].map((g) => ({ key: tone + g, tone, text: title(g), now: null, spots: this.figure.labels.flatMap((l, i) => i && (l.group === g || l.over === g) && (!side || l.side === side) && this.at[i] >= 0 ? [{ label: i, vertex: this.at[i] }] : []) })));
   }
   /** Names the muscle under a point. Returns its name, or null where there is none. */
   tap(x: number, y: number, v: View): string | null {
@@ -41,8 +41,9 @@ export class Names {
     this.tapped = { key: 'tap', tone: 'tap', text: this.figure.labels[label].name, spots: [{ label, vertex }], now: null }; return this.tapped.text;
   }
   clear(): void { this.tapped = null; }
-  draw(views: readonly View[], show: boolean): void {
-    const seen = new Set<string>(), one = views.length === 1;
+  /** Returns whether a name is still sliding to its place, so a still figure is drawn until none is. */
+  draw(views: readonly View[], show: boolean): boolean {
+    const seen = new Set<string>(), one = views.length === 1; let sliding = false;
     if (show && one) this.look(views[0]);
     const list = [...(show && one ? this.lines : []), ...(this.tapped ? [this.tapped] : [])];
     views.forEach((v, vi) => {
@@ -60,7 +61,7 @@ export class Names {
           const id = vi + p.line.key, y = ys[i] - over, tx = right ? v.x + v.w - 12 : v.x + 12; seen.add(id); let n = this.nodes.get(id);
           if (!n) { n = { path: document.createElementNS(NS, 'path'), dot: document.createElementNS(NS, 'circle'), text: document.createElementNS(NS, 'text'), y }; this.svg.append(n.path, n.dot, n.text); n.dot.setAttribute('r', '3.5'); this.nodes.set(id, n); }
           if (n.text.textContent !== p.line.text) n.text.textContent = p.line.text;
-          n.y += (y - n.y) * 0.25; n.text.setAttribute('font-size', String(size)); n.text.setAttribute('x', String(tx)); n.text.setAttribute('y', String(n.y)); n.text.setAttribute('text-anchor', right ? 'end' : 'start');
+          n.y += (y - n.y) * 0.25; if (Math.abs(y - n.y) > 0.3) sliding = true; n.text.setAttribute('font-size', String(size)); n.text.setAttribute('x', String(tx)); n.text.setAttribute('y', String(n.y)); n.text.setAttribute('text-anchor', right ? 'end' : 'start');
           const long = p.line.text.length * size * 0.54 + 7, from = right ? tx - long : tx + long, bend = right ? Math.max(p.x + 6, from - 14) : Math.min(p.x - 6, from + 14);
           n.path.setAttribute('d', `M${from} ${n.y - size * 0.32}H${bend}L${p.x} ${p.y}`); n.dot.setAttribute('cx', String(p.x)); n.dot.setAttribute('cy', String(p.y));
           for (const e of [n.path, n.dot, n.text]) e.setAttribute('class', p.line.tone + (!this.lead.length || p.line.tone === 'tap' ? '' : this.lead.some((g) => p.line.key === p.line.tone + g) ? ' lead' : this.busy.some((g) => p.line.key === p.line.tone + g) ? '' : ' rest'));
@@ -68,5 +69,6 @@ export class Names {
       }
     });
     for (const [id, n] of this.nodes) if (!seen.has(id)) { n.path.remove(); n.dot.remove(); n.text.remove(); this.nodes.delete(id); }
+    return sliding;
   }
 }

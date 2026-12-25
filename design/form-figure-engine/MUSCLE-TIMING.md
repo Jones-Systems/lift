@@ -24,11 +24,12 @@ Authority effect: none
 Today the figure marks main muscles orange-red and helping muscles blue, and the colours never change. This plan makes them show
 *when* each muscle works hardest, so a person can see that a deadlift starts with the quads and moves to the glutes.
 
-**Status: a plan and a moving proof, in its second round.** Nothing here is in the app. The proof is the bench press and deadlift in
-the study viewer. The owner turned down the first outline and glow, liked the deeper colour best, found the muscle lines far too strong
-and the bar too bendy, and agreed that each muscle is compared only with itself. This round answers that.
+**Status: a plan and a moving proof, in its third round.** Nothing here is in the app. The proof is six lifts in the study viewer: bench
+press, deadlift, push-up, overhead press, pull-up and reverse lunge. The owner turned down the first outline and glow, liked the deeper
+colour best, found the muscle lines far too strong and the bar too bendy, and agreed that each muscle is compared only with itself. The
+owner also asked for a wider search on the last four lifts, which this plan had left plain. That search found enough for all four.
 
-What we would promise: *a typical pattern from lab studies, each muscle against its own busiest moment.* We would not promise
+What we would promise: *a typical pattern from studies, each muscle against its own busiest moment.* We would not promise
 force, a ranking between muscles, or a reading of the person holding the phone.
 
 Not included: how heavy the weight feels, pain or injury, growth, and any order that nobody has measured.
@@ -39,9 +40,9 @@ Not included: how heavy the weight feels, pain or injury, growth, and any order 
 
 1. The picture says when a muscle is near **its own** peak. It never ranks one muscle above another.
 2. A muscle that works all the way through is named as doing so. It never looks idle and never gets a peak it does not have.
-3. Where timing has not been measured, the muscle keeps its plain colour and the page says so. No order is invented.
+3. Where no study or model covers a muscle, it keeps one middle colour and the page says "Not known". No order is invented.
 4. Lifting and lowering are separate. Lowering is not the lift played backwards.
-5. Every curve is marked measured, calculated or estimated, with its source.
+5. Every curve is marked measured, calculated or estimated, with its source, and the page says which, and who was studied.
 6. It can be read without telling the colours apart, on a phone, in light and dark, and with reduced motion. Nothing flashes or pulses.
 7. Exercise files without timing stay valid and look as they do today.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#req.requirements.001" -->
@@ -55,10 +56,14 @@ Behind most levels is electrical activity measured on the skin (EMG), averaged o
 a busy muscle at a poor angle can produce little. It is not joint effort either, which cannot tell the glutes from the hamstrings.
 
 What a person reads: *"Highlights show when each muscle typically works hardest, compared with its own peak, not other muscles. A
-softer colour is still working. This is a typical pattern from lab studies, not a reading of your body."*
+softer colour is still working. This is a typical pattern from studies, not a reading of your body."*
 
-The page never says a bare "measured". It says "from lab studies (group average)", "worked out from weight and leverage" or
-"estimated from related studies".
+Under the strips the page sorts the muscles into four words, then says in one line who was studied:
+
+- **Measured:** recorded through this movement.
+- **Worked out:** from the weight, the leverage and computer models.
+- **Estimated:** pieced together from related movements, or from one person.
+- **Not known:** we found no usable study, so there is no claim.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#dec.meaning.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.common-claims.001" -->
@@ -71,7 +76,13 @@ The page never says a bare "measured". It says "from lab studies (group average)
 | Deadlift: muscles take turns | **Right.** Quads and inner thigh are busiest off the floor, then the glutes as the bar passes the knees. |
 | Deadlift: some muscles work the whole way | **Right.** The low back is busy from the floor to the top. The hamstrings build over the first fifth and then stay busy. |
 | Deadlift: the glutes peak at the top | **Not supported.** By the top they are at about a third of their peak. |
-| Every lift has a clear order | **No.** Only the deadlift and squat do, and the row mildly. Elsewhere muscles overlap, or nobody has measured the order. |
+| Push-up: hardest at the bottom | **Partly.** The front shoulder is. The triceps, chest and serratus stay near their peaks to past half way, and all four ease near the top. |
+| Push-up: the serratus peaks at the top | **Not supported** for an ordinary rep. It takes an extra push of the shoulder blades after the arms are straight. |
+| Overhead press: shoulders start it, triceps finish it | **Partly.** The shoulders stay near their peak to past half way, while the triceps are near theirs from half way to nine tenths. |
+| Pull-up: the bottom does little for the lats | **Mostly right.** At the hang the lats are at a third of their peak. They pass 80% about a third of the way up and stay there. |
+| Pull-up: the biceps finish the rep | **Not supported.** They peak below half way and are the least busy at the bar. |
+| Lunge: hardest at the bottom | **Right** for the front leg's quads, glutes and hamstrings. The side glutes work the whole way. |
+| Every lift has a clear order | **No.** The deadlift, squat and pull-up do, and the row mildly. In a push-up or a lunge the muscles work together. |
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.common-claims.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.lifts.001" -->
@@ -79,7 +90,7 @@ The page never says a bare "measured". It says "from lab studies (group average)
 
 Height runs from 0 at the bottom to 1 at the top, going up and coming down. `.4:1` means level 1 at height 0.4. **M** measured,
 **C** calculated, **E** estimated. "Holds" means busy to the end, with no peak of its own. "Plain" means no usable study, so no
-claim. Main muscles are in bold. All curves for the bench press and deadlift are in [`view/timing.ts`](view/timing.ts).
+claim. Main muscles are in bold. The full curves of the first six lifts in the list below are in [`view/timing.ts`](view/timing.ts).
 
 | Lift | Muscle | Up | Down | Basis | Source and limit |
 |---|---|---|---|---|---|
@@ -91,6 +102,25 @@ claim. Main muscles are in bold. All curves for the bench press and deadlift are
 | | **Spinal erectors** | 1; holds | .67 to .82 | M | [4], agreed by [5] and the low-back table in [3] |
 | | Quads | 1 to .17, .49 from .5 | .46 rising to .66 | M | [4], agreed by [5]. Still working at the top |
 | | Inner thigh | .91, 1 at .09 to .22, .82 at .43, .2 | Plain | M | [3] |
+| **Push-up** | **Chest** | .71, .91 at .21, 1 at .65, .4 at .94, .2 | .2 rising to .71 | E | One person's trace [18]. Groups of 13 [19] and 19 [20] also ease near the top, but place the peak differently |
+| | **Triceps** | .72, .95 at .12, 1 at .48, .87 at .8, .36 | about .6, .72 at the floor | M | [21], five men |
+| | Front shoulder | .9, 1 at .12, .8 at .65, .2 | .2 rising to .9 | M | [21], five men |
+| | Serratus | .65, 1 at .21, .85 at .65, .42 | .31 rising to .65 | E | As the chest: [18], [20] |
+| **Overhead press** | **Front shoulder** | .95, 1 at .46, .97 at .63, .3 | about .6 | C | Effort at the shoulder [22], weighted by how much more activity a raised arm needs [23]. Lowering scaled by [24], agreed by [15] standing |
+| | **Side shoulder** | As the front shoulder | about .5 | C | Assumed to share its shape |
+| | **Triceps** | .56, .83 at .46, 1 at .63 to .81, .71 | about .45 | C | Effort at the elbow [22]. Lowering scaled by [24] |
+| | Upper traps | .62, .8 at .25, 1 at .5, .94; holds | .76 falling to .36 | E | Raising the arm, not pressing [25], [26] |
+| | Lower traps | .77 rising to 1; holds | .8 falling to .42 | E | [25], [26] |
+| | Serratus | .45, .86 at .5, 1 | .88 falling to .4 | E | [25], [26] |
+| **Pull-up** | **Lats** | .3, .83 at .29, 1 at .97; holds | .83 falling to .08 | M | [27], 13 climbers on a deep flat hold, not a bar |
+| | **Biceps** | .35, 1 at .29 to .45, .4 at .82, .13 | .49 at .34, .13 at both ends | M | [27] |
+| | Lower traps | .81, 1 at .04, .59 at .45, .54 | .54 rising to .81 | M | [27], agreed by [14] on a bar |
+| | Rhomboids, rear shoulder | Plain | Plain | | One model that swings up and down [28], or other movements |
+| **Reverse lunge**, front leg | **Quads** | 1, .89 at .2, .67 at .44, .2 | .09 rising to 1 | C | Mean of measured knee effort [29] and two models [30], [31]. They differ on how fast it eases. Lowering scaled by [32] |
+| | **Glutes** | 1, .84 at .2, .57 at .44, .28 | .08 rising to 1 | C | The same three, which agree. Lowering scaled by [32] |
+| | Hamstrings | 1, .72 at .2, .51 at .44, .6 | .5, .42 at .44, 1 | C | [30], [31]. Lowering scaled by [32] |
+| | Side glutes | .71, .85 at .24, 1; holds | .88 | C | One model [31]. Lowering is one average [32] |
+| | Inner thigh | Plain | Plain | | One of its muscles, one average [32] |
 | **Back squat** | **Quads** | .1:.89, .3:1, .5:.92, .7:.67, .9:.59 | .6 at the top rising to .79 | M | [6], 80% of maximum |
 | | **Glutes** | .1:.59, .3:.83, .5:1, .7:.74, .9:.5 | about .42 | M | [6]. Hip effort peaks lower than this |
 | | Spinal erectors | .1:1, .3:.96, .5:.81, .7:.56, .9:.51 | .53 rising to .77 | M | [6] |
@@ -112,13 +142,9 @@ claim. Main muscles are in bold. All curves for the bench press and deadlift are
 | | Front shoulder | 1; holds | .86 | M | [12], one average for each half |
 | | Upper traps | 1; holds | .48 | M | [12], one average for each half |
 | | Serratus, rotator cuff | Plain | Plain | | No curve for this range |
-| **Push-up** | All four | Plain | Plain | | Peak times only [13] |
-| **Pull-up** | All five | Plain | Plain | | Peak times only, with another grip [14] |
-| **Overhead press** | All six | Plain | Plain | | Only the middle second was recorded [15] |
-| **Reverse lunge** | All five | Plain | Plain | | Only which half holds each peak, at body weight [16] |
 
-Six lifts besides the bench press and deadlift can have timing, and four cannot yet. **The other lifts' numbers were checked
-against our digitised study data, but not yet on the figure.** Each needs the same work the first two had before it ships.
+The last six lifts can have timing too. **Their numbers were checked against our digitised study data, but not yet on the figure.** Each
+needs the same work the first six had.
 
 Main and helping lists stay as they are. Three deserve a separate look: the forearm and middle traps in the pull-up, and the rear
 shoulder in the lateral raise.
@@ -137,8 +163,12 @@ say which muscle does the work.
 - Sharing joint effort between muscles by formula puts the glutes, hamstrings and inner thigh all highest off the floor. The
   studies do not.
 
-**One exception:** the side shoulder in the lateral raise, where one dumbbell loads one joint and no study disagrees. It is worked
-out once, stored, and re-checked by a test.
+**Three exceptions,** each worked out once, stored, and labelled "Worked out" on the page:
+
+- **Lateral raise, side shoulder.** One dumbbell loads one joint and no study disagrees.
+- **Overhead press, shoulders and triceps.** We found no recording of these muscles through a whole press. The effort at the joints has been
+  measured, sideways push included.
+- **Reverse lunge, front leg.** We found no recording through the rep here either. Joint effort and two models agree that the bottom is hardest.
 
 When a study and a calculation disagree, show the study. Never average the two. Write the disagreement down and lock it with a test.
 When two studies disagree on direction, make no claim.
@@ -173,7 +203,9 @@ timing?: Partial<Record<(typeof MUSCLES)[number], { lift?: TimingHalf; lower?: T
 - **What a view reads:** a new engine file, `timing.ts`, with nothing imported from outside. It works the rep out once and fills one
   array per frame with a level for each muscle. The same moment always gives the same answer, so playing and
   dragging the slider agree. `track.ts`, `motion.ts` and the player do not change.
-- A muscle's own timing beats the timing of the muscle that covers it. In the lunge, only the front leg is marked.
+- A muscle's own timing beats the timing of the muscle that covers it.
+- In the lunge, only the front leg is marked. The curves say nothing about the back leg. The proof has a `side` for this; the exercise file
+  can take it from `feet.rear`.
 - `pose.effort` is unused and gives brightness a second meaning. Remove it with the body-fit work.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#iface.timing.001" -->
 
@@ -235,7 +267,10 @@ against its own highest third:
 | Bench press, front shoulder | 1, .85, .48 | 1, .96, .77 | [17] |
 | Deadlift, glutes | .93, 1, .57 | .92, 1, .89 | [4], up only |
 
-The highest third agrees in all four. **The glutes differ most in the top third of the deadlift.** The figure follows the only
+For the four later lifts only the order can be compared, and it agrees. In a push-up the front shoulder peaks before the chest [13]. On a bar the
+lower traps peak early, the biceps and lats later [14]. In a reverse lunge most people's peaks fall on the way up [16].
+
+The highest third agrees in all four of the table. **The glutes differ most in the top third of the deadlift.** The figure follows the only
 continuous trace; averages over thirds fall less.
 
 **The people looking.** The curves can be right and the picture still misread.
@@ -273,15 +308,15 @@ These pass marks are our choice. No study has tested moving muscle cues on a tur
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.task-plan.001" -->
 ## Parallelization And Task Plan
 
-1. **Plan and moving proof for two lifts.** Done here. **The owner looks and picks.**
+1. **Plan and moving proof for six lifts.** Done here. **The owner looks and picks.**
 2. **Five people on a phone,** with the chosen look. Fix what they miss.
-3. **Engine:** the type, the checks, the new file and tests. Move the two lifts' curves into their exercise files.
+3. **Engine:** the type, the checks, the new file and tests. Move the six lifts' curves into their exercise files.
 4. **Test with 16 beginners.** Go on only if it passes.
-5. **Six more lifts,** in order of evidence: squat, row, curl, Romanian deadlift, calf raise, lateral raise. The other four stay plain and say why.
+5. **The last six lifts,** in order of evidence: squat, row, curl, Romanian deadlift, calf raise, lateral raise.
 6. **The app's own renderer.**
 
 Leave out: pulsing, numbers on screen, ranking muscles, physics in every frame, separate curves for each head of a muscle, curves
-per body, and made-up orders for the four plain lifts.
+per body, and made-up orders for the muscles marked "Not known".
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.task-plan.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#dec.owner-choices.001" -->
@@ -290,7 +325,10 @@ per body, and made-up orders for the four plain lifts.
 Open. Each has a recommendation.
 
 1. **Which look?** Deeper, with the sentence and strips.
-2. **Compare each muscle only with itself, and leave the four unmeasured lifts plain?** Yes. "Which muscle is doing the most" cannot be shown honestly.
+2. **Are "worked out" and "estimated" curves good enough to show people?** Yes, with the label. The other choice is to show only what was
+   measured, which leaves the overhead press and reverse lunge plain.
+
+Settled: each muscle is compared only with itself.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#dec.owner-choices.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.research-decision-basis.001" -->
@@ -308,6 +346,9 @@ Doubts that still stand:
 - **Most curves come from 8 to 35 trained lifters, mostly young men, with heavy weights.** Beginners, women, older people and light
   weights may differ.
 - **One spot on the skin stands for a whole muscle.** The parts of the chest, quads and calves do not all peak together.
+- **The four later lifts rest on less.** The push-up comes from five men, the pull-up from climbers on a hold, the press from seated lifting, and the
+  lunge from split squats. One study of the standing press found the shoulders as active on the way down as up [33]. If a better study
+  turns up, only numbers change.
 - **Some studies report time, not height.** Placing them on our figure can be off by a tenth to a fifth near the top.
 - **Lowering has been studied far less than lifting.**
 
@@ -328,7 +369,23 @@ Sources:
 [14] [Youdas and others 2010](https://doi.org/10.1519/JSC.0b013e3181f1598c) ·
 [15] [Padovan and others 2025](https://doi.org/10.1007/s11332-024-01301-w) ·
 [16] [Hoogenboom and others 2024](https://doi.org/10.3390/app142411480) ·
-[17] [Solstad and others 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7675616/)
+[17] [Solstad and others 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7675616/) ·
+[18] [Marcolin and others 2015](https://doi.org/10.4085/1062-6050-50.9.09) ·
+[19] [Fan and others 2025](https://doi.org/10.22514/jomh.2025.106) ·
+[20] [Lin and others 2026](https://doi.org/10.1186/s13102-026-01582-3) ·
+[21] [Runciman 1993](https://doi.org/10.48730/wdwz-4p49) ·
+[22] [Gundersen and others 2025](https://doi.org/10.1080/14763141.2025.2590028) ·
+[23] [Ebaugh and others 2005](https://doi.org/10.1016/j.clinbiomech.2005.03.008) ·
+[24] [Padovan and others 2025, seated press](https://doi.org/10.5114/jhk/205466) ·
+[25] [Wochatz and others 2017](https://doi.org/10.1080/23335432.2017.1364668) ·
+[26] [Sungkue and others 2024](https://doi.org/10.5114/jhk/186972) ·
+[27] [Alpsoy 2024](https://openaccess.hacettepe.edu.tr/items/56593e91-58c7-4318-84d4-0ac69d03e07d) ·
+[28] [Urbanczyk and others 2020](https://doi.org/10.1111/sms.13780) ·
+[29] [Song and others 2023](https://doi.org/10.3389/fbioe.2023.1277493) ·
+[30] [Schellenberg and others 2017](https://doi.org/10.1186/s13102-017-0077-x) ·
+[31] [Jaeggi and others 2024](https://doi.org/10.3390/jfmk9020068) ·
+[32] [Escamilla and others 2025](https://doi.org/10.3390/jfmk10010042) ·
+[33] [An and others 2025](https://e-kjab.org/archive/detail/304)
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.research-decision-basis.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.stop-recovery-delivery.001" -->

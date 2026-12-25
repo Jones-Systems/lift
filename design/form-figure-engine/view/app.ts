@@ -1,12 +1,14 @@
 import anatomy from '../../../apps/form/assets/figure/anatomy.json';
 import { createBody, type AnatomyHeader } from '../../../apps/form/src/features/shared/figure3d/body'; import { parseExercise, type Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise'; import { MotionPlayer } from '../../../apps/form/src/features/shared/figure3d/player';
 import { readFigure, type Figure, type FigureHeader } from './asset'; import { BUILDS, LOOKS, scaleOf, toneAt, type Look } from './looks'; import { FormRenderer, rgb, type Treatment, type View } from './renderer';
-import { Names } from './names'; import { levelsOf, momentOf, readAt, STEPS, TIMINGS, type Levels } from './timing';
+import { Names } from './names'; import { levelsOf, momentOf, readAt, STEPS, TIMINGS, type Basis, type Levels, type Timing } from './timing';
 import { EXERCISE_FILES } from '../../../apps/form/src/features/shared/figure3d/exercises';
 const EXERCISES = EXERCISE_FILES as Record<string, Exercise>;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const MUSCLE: Record<string, string> = { abs: 'Abs', adductors: 'Inner thigh', biceps: 'Biceps', calves: 'Calves', cuff: 'Rotator cuff', deltFront: 'Front delt', deltRear: 'Rear delt', deltSide: 'Side delt', erectors: 'Spinal erectors', forearm: 'Forearm', gluteMax: 'Glutes', gluteMed: 'Side glutes', hams: 'Hamstrings', hipflex: 'Hip flexors', lats: 'Lats', neck: 'Neck', obliques: 'Obliques', pecs: 'Chest', quads: 'Quads', rhomboids: 'Rhomboids', serratus: 'Serratus', shin: 'Shin', trapLower: 'Lower traps', trapMid: 'Middle traps', trapUpper: 'Upper traps', triceps: 'Triceps' };
-const ORDER = ['bench-press', 'deadlift', 'back-squat', 'romanian-deadlift', 'reverse-lunge', 'push-up', 'overhead-press', 'pull-up', 'bent-over-row', 'biceps-curl', 'lateral-raise', 'calf-raise'];
+const ORDER = ['bench-press', 'deadlift', 'push-up', 'overhead-press', 'pull-up', 'reverse-lunge', 'back-squat', 'romanian-deadlift', 'bent-over-row', 'biceps-curl', 'lateral-raise', 'calf-raise'];
+/** Where a curve comes from, in the page's words. */
+const BASIS: [Basis, string][] = [['measured', 'Measured'], ['calculated', 'Worked out'], ['estimated', 'Estimated']];
 const PHASE: Record<string, string> = { start: 'Start', lower: 'Lower', lift: 'Lift', end: 'Hold' };
 /** Ways of showing how hard each muscle works. `flat` is the figure as it was. */
 const SHOWS: [Treatment, string][] = [['deepen', 'Deeper'], ['fade', 'Fade in'], ['heat', 'Heat'], ['flat', 'As now']];
@@ -33,7 +35,7 @@ async function load(): Promise<Figure> {
   const renderer = new FormRenderer(canvas, figure, body, look, build.shape);
   const names = new Names($('stage'), renderer, figure); let named = true;
   const HOME = { pair: [[0, 0.06], [Math.PI / 2, 0.06]], turn: [[0.62, 0.1]], builds: [[0.4, 0.06]] }, cams = { pair: HOME.pair.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1, spin: 0 })), turn: HOME.turn.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1, spin: 0 })), builds: HOME.builds.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1.45, spin: 0 })) };
-  let goal: { yaw: number; pitch: number } | null = null, show: Treatment = 'deepen', levels: Levels | null = null, timed: unknown = null, slots: [number, number][] = [];
+  let goal: { yaw: number; pitch: number } | null = null, show: Treatment = 'deepen', levels: Levels | null = null, timing: Timing | undefined, timed: unknown = null, slots: [number, number][] = [];
   const maxScale = Math.min(2, devicePixelRatio || 1); renderer.scale = maxScale;
   const views = (): View[] => { const W = canvas.clientWidth, H = canvas.clientHeight, list = mode === 'builds' ? BUILDS.map((b) => ({ ...cams.builds[0], shape: b.shape })) : cams[mode].map((c) => ({ ...c, shape: undefined })), w = W / list.length; const vs: View[] = list.map((v, i) => ({ x: i * w, y: 0, w, h: H, yaw: v.yaw, pitch: v.pitch, zoom: v.zoom, shape: v.shape, rise: mode === 'turn' ? TIMINGS[current]?.view[3] ?? 0 : 0 })), distance = Math.max(...vs.map((v) => renderer.fit(v))); return vs.map((v) => ({ ...v, distance })); };
 
@@ -63,6 +65,8 @@ async function load(): Promise<Figure> {
   // needed to read it. A dotted line is where nobody has measured the muscle.
   const strips = (e: Exercise) => {
     const timing = TIMINGS[e.id], box = $('strips'); box.hidden = !timing; $('moments').hidden = !timing || !calm; $('later').hidden = !!timing; $('shows').hidden = !timing; $('timed').hidden = !timing || show === 'flat'; paintKey(); if (!timing) return;
+    const shown = [...e.muscles.primary, ...e.muscles.secondary], row = (word: string, list: string[]) => list.length ? `<span><b>${word}</b> ${list.map((m) => MUSCLE[m]).join(', ')}</span>` : '';
+    $('proof').innerHTML = BASIS.map(([b, word]) => row(word, shown.filter((m) => timing.basis[m] === b))).join('') + row('Not known', shown.filter((m) => !timing.basis[m])) + `<em>${timing.from}</em>`;
     const l = levelsOf(e, timing), scale = scaleOf(look, show), X = (i: number) => (i / STEPS * 1000).toFixed(1), Y = (v: number) => (19 - v * 18).toFixed(1), runs = (yes: (i: number) => boolean) => { const o: [number, number][] = []; for (let i = 0; i < STEPS; i += 1) if (yes(i)) { let j = i; while (j < STEPS && yes(j)) j += 1; o.push([i, j]); i = j; } return o; };
     box.innerHTML = l.muscles.map((m, k) => {
       const main = e.muscles.primary.includes(m), line = [...l.level[k], l.level[k][0]].map((v, i) => `${X(i)} ${Y(v)}`), stops = Array.from({ length: STEPS / 4 + 1 }, (_, i) => `<stop offset="${(i * 4 / STEPS).toFixed(4)}" stop-color="${toneAt(main ? scale.main : scale.help, l.level[k][i * 4 % STEPS])}"/>`).join('');
@@ -130,19 +134,19 @@ async function load(): Promise<Figure> {
     if (dt > 24) { slow += 1; fast = 0; } else { fast += 1; slow = Math.max(0, slow - 0.25); } if (slow > 14 && renderer.scale > 1) { renderer.scale = Math.max(1, renderer.scale - 0.25); slow = 0; } else if (fast > 900 && renderer.scale < maxScale) { renderer.scale = Math.min(maxScale, renderer.scale + 0.25); fast = 0; }
     const f = player.frame; renderer.follow(f); const vs = views();
     // Names belong to the exercise on screen, so they change and fade with it.
-    if (f.track && f.track !== pointing) { pointing = f.track; const m = f.track.exercise.muscles; names.set({ main: m.primary, help: m.secondary }, (g) => MUSCLE[g] ?? g); }
+    if (f.track && f.track !== pointing) { pointing = f.track; const { id, muscles: m } = f.track.exercise; names.set({ main: m.primary, help: m.secondary }, (g) => MUSCLE[g] ?? g, TIMINGS[id]?.side); }
     $('names').style.opacity = String(f.opacity);
     // Each muscle takes its strength from the moment of the rep, never from the frame before, so scrubbing and playing agree.
-    if (f.track && f.track !== timed) { timed = f.track; const e = f.track.exercise, timing = TIMINGS[e.id]; levels = timing ? levelsOf(e, timing) : null; slots = levels ? figure.labels.flatMap((l, i) => { const own = levels!.muscles.indexOf(l.group), k = own < 0 && l.over ? levels!.muscles.indexOf(l.over) : own; return k < 0 ? [] : [[i, k] as [number, number]]; }) : []; }
+    if (f.track && f.track !== timed) { timed = f.track; const e = f.track.exercise; timing = TIMINGS[e.id]; renderer.level.fill(1); levels = timing ? levelsOf(e, timing) : null; slots = levels ? figure.labels.flatMap((l, i) => { const own = levels!.muscles.indexOf(l.group), k = own < 0 && l.over ? levels!.muscles.indexOf(l.over) : own; return k < 0 ? [] : [[i, k] as [number, number]]; }) : []; }
     renderer.treatment = levels ? show : 'flat'; const step = Math.floor(f.t * STEPS) % STEPS, on = levels && show !== 'flat' ? levels.muscles.filter((_, k) => levels!.near[k][step]) : [];
-    if (levels) for (const [i, k] of slots) { renderer.level[i] = readAt(levels.level[k], f.t); }
+    if (levels) for (const [i, k] of slots) renderer.level[i] = show !== 'flat' && timing?.side && figure.labels[i].side !== timing.side ? -1 : readAt(levels.level[k], f.t);
     const tag = $('now'), up = !!levels?.up[step], through = levels && show !== 'flat' ? levels.steady[up ? 'lift' : 'lower'] : []; names.lead = on; names.busy = through;
     // Playing: one sentence for the whole half, since a list that changes with every muscle cannot be read in time. Standing still: exactly what is at its peak here.
     tag.hidden = !levels || show === 'flat'; const helps = f.track?.exercise.muscles.secondary ?? [], chip = (m: string) => `<span class="${show !== 'heat' && helps.includes(m) ? 'help' : 'main'}">${MUSCLE[m]}</span>`, words = f.track && TIMINGS[f.track.exercise.id]?.says[up ? 'lift' : 'lower'];
     const say = `<p>${words}</p>` + (through.length ? `<small>Busy to the ${up ? 'top' : 'bottom'}: ${through.map((m) => MUSCLE[m]).join(', ')}</small>` : '') + (player.playing ? '' : `<p class="here">${on.length ? `<b>Peak here</b>${on.map(chip).join('')}` : '<b>None at its peak here</b>'}</p>`);
     if (tag.dataset.say !== say) { tag.dataset.say = say; tag.innerHTML = say; } tag.style.opacity = String(f.opacity);
     for (const row of $('strips').querySelectorAll<HTMLElement>('[data-m]')) row.toggleAttribute('data-on', on.includes(row.dataset.m!)); $('strips').style.setProperty('--at', String(f.t));
-    renderer.render(f, vs); names.draw(vs, named);
+    renderer.render(f, vs); if (names.draw(vs, named)) dirty = true;
     if (!held) scrub.value = String(Math.round(f.t * 1000)); scrub.style.setProperty('--at', `${f.t * 100}%`); $('phase').textContent = PHASE[f.phase]; stats.frames += 1; stats.worst = Math.max(stats.worst, dt);
   };
   setExercise(current); setLook(location.hash.slice(1) || (window as unknown as { LOOK?: string }).LOOK || ''); setBuild('athletic'); setMode('turn'); setShow(show); player.setSpeed(0.5); mark($('speeds'), '0.5'); addEventListener('hashchange', () => setLook(location.hash.slice(1)));

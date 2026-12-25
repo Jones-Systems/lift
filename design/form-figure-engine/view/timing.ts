@@ -1,6 +1,6 @@
-// When each muscle works hardest in a rep: a trial for two lifts, kept in the viewer until a way of showing it is chosen.
-// A level says how active a muscle is compared with its own most active moment in the same rep. It is not force, and one
-// muscle's level says nothing about another's. The numbers are group averages of electrical activity from lab studies.
+// When each muscle works hardest in a rep: a trial for six lifts, kept in the viewer until a way of showing it is chosen.
+// A level says how hard a muscle works compared with its own hardest moment in the same rep. One muscle's level says nothing
+// about another's. `basis` says where each curve comes from, and the page repeats it.
 import type { Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise';
 import { phaseAt } from '../../../apps/form/src/features/shared/figure3d/track';
 
@@ -8,8 +8,12 @@ import { phaseAt } from '../../../apps/form/src/features/shared/figure3d/track';
 type Curve = readonly (readonly [number, number])[];
 /** A muscle that is missing from a half has no usable study there. It keeps a middle strength and makes no claim. */
 type Half = Record<string, Curve>;
+/** `measured`: the muscle's electrical activity was recorded through this movement. `calculated`: from the weight, the leverage and
+ * computer models. `estimated`: pieced together from related movements, or from one person. */
+export type Basis = 'measured' | 'calculated' | 'estimated';
 export type Timing = {
-  lift: Half; lower: Half;
+  lift: Half; lower: Half; /** One for every muscle that has a curve. */ basis: Record<string, Basis>; /** Who and what stands behind the curves, in plain words. */ from: string;
+  /** Set when the curves are about one leg only. The other leg is then left unmarked. */ side?: 'L' | 'R';
   /** Where the camera starts, or the muscles that matter are out of sight. */ view: [yaw: number, pitch: number, zoom: number, rise: number];
   /** Stills worth stopping at, for people who have asked for less motion: name, half, height. */ moments: [string, 'lift' | 'lower', number][];
   sources: { title: string; url: string }[];
@@ -30,6 +34,7 @@ export const TIMINGS: Record<string, Timing> = {
       triceps: [[0, 0.37], [0.05, 0.37], [0.43, 0.47], [0.7, 0.43], [1, 0.34]],
       deltFront: [[0, 0.91], [0.05, 0.79], [0.43, 0.61], [0.7, 0.42], [1, 0.23]],
     },
+    basis: { pecs: 'measured', triceps: 'measured', deltFront: 'measured' }, from: 'Trained lifters with heavy weights, in two studies that agree on the shape.',
     view: [2.55, 0.68, 1.25, 0.06], moments: [['Lowering', 'lower', 0.5], ['Off the chest', 'lift', 0.08], ['Half way', 'lift', 0.4], ['Near the top', 'lift', 0.9]],
     sources: [{ title: 'Król and Gołaś 2017, bench press at 70 to 100% of maximum', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5400411/' }, { title: 'Mausehund and others 2022, bench press joint moments and muscle activity', url: 'https://doi.org/10.1519/JSC.0000000000003948' }],
     says: { lift: 'Chest and front delt first, triceps soon after. All ease near the top.', lower: 'Chest and front delt build as the bar comes down.' },
@@ -53,9 +58,98 @@ export const TIMINGS: Record<string, Timing> = {
       erectors: [[0.17, 0.8], [0.5, 0.82], [0.83, 0.67]],
       quads: [[0.17, 0.66], [0.5, 0.37], [0.83, 0.46]],
     },
+    basis: { gluteMax: 'measured', hams: 'measured', erectors: 'measured', quads: 'measured', adductors: 'measured' }, from: 'Trained lifters with heavy weights. The glutes and inner thigh rest on one study.',
     view: [2.36, 0.3, 1, 0.09], moments: [['Off the floor', 'lift', 0.1], ['Past the knees', 'lift', 0.47], ['Near the top', 'lift', 0.92], ['Lowering', 'lower', 0.5]],
     sources: [{ title: 'Hanen and others 2025, conventional and sumo deadlift', url: 'https://doi.org/10.3389/fbioe.2025.1597209' }, { title: 'Andersen and others 2019, deadlift with constant and variable resistance', url: 'https://doi.org/10.1371/journal.pone.0211021' }, { title: 'Escamilla and others 2002, sumo and conventional deadlift', url: 'https://doi.org/10.1097/00005768-200204000-00019' }],
     says: { lift: 'Quads and inner thigh off the floor, then glutes around the knees.', lower: 'All work less on the way down. Quads pick up near the floor.' },
+  },
+  // Front delt and triceps: five men, recorded through ordinary push-ups. The study gives the bend of the elbow, so the height of the chest is
+  // worked out from that: twice the arm's length times the cosine of half the bend. Chest and serratus: one person's trace, placed by the
+  // same elbow, and kept because two groups of 13 and 19 also have both muscles easing towards the top. The groups differ on where the peak lies.
+  'push-up': {
+    lift: {
+      pecs: [[0, 0.71], [0.21, 0.91], [0.65, 1], [0.94, 0.4], [1, 0.2]],
+      triceps: [[0, 0.72], [0.12, 0.95], [0.48, 1], [0.65, 0.95], [0.8, 0.87], [0.91, 0.77], [0.97, 0.62], [1, 0.36]],
+      deltFront: [[0, 0.9], [0.12, 1], [0.31, 0.94], [0.48, 0.88], [0.65, 0.8], [0.8, 0.7], [0.91, 0.54], [0.97, 0.39], [1, 0.2]],
+      serratus: [[0, 0.65], [0.21, 1], [0.65, 0.85], [0.94, 0.54], [1, 0.42]],
+    },
+    lower: {
+      pecs: [[0, 0.71], [0.22, 0.57], [0.65, 0.41], [0.95, 0.25], [1, 0.2]],
+      triceps: [[0, 0.72], [0.07, 0.67], [0.28, 0.64], [0.46, 0.64], [0.65, 0.6], [0.81, 0.55], [0.92, 0.46], [1, 0.36]],
+      deltFront: [[0, 0.9], [0.07, 0.8], [0.15, 0.71], [0.28, 0.68], [0.46, 0.62], [0.65, 0.54], [0.81, 0.45], [0.92, 0.35], [1, 0.2]],
+      serratus: [[0, 0.65], [0.22, 0.46], [0.65, 0.42], [0.95, 0.35], [1, 0.31]],
+    },
+    basis: { triceps: 'measured', deltFront: 'measured', pecs: 'estimated', serratus: 'estimated' }, from: 'Five men doing ordinary push-ups. Chest and serratus follow one person, and two larger groups agree that both ease near the top.',
+    view: [0.62, -0.2, 1.2, 0.06], moments: [['Lowering', 'lower', 0.5], ['Off the floor', 'lift', 0.12], ['Half way', 'lift', 0.5], ['Near the top', 'lift', 0.95]],
+    sources: [{ title: 'Runciman 1993, shoulder muscles in the push-up', url: 'https://doi.org/10.48730/wdwz-4p49' }, { title: 'Marcolin and others 2015, push-up variants', url: 'https://doi.org/10.4085/1062-6050-50.9.09' }, { title: 'Fan and others 2025, muscle patterns in push-ups', url: 'https://doi.org/10.22514/jomh.2025.106' }, { title: 'Lin and others 2026, push-ups on stable and unstable surfaces', url: 'https://doi.org/10.1186/s13102-026-01582-3' }],
+    says: { lift: 'All four push hardest from the floor to past half way, then ease.', lower: 'All build as you go down, but work less than on the way up.' },
+  },
+  // Delts and triceps: effort at the shoulder and elbow in a seated eight-rep-maximum press, by height. A delt needs more activity for the
+  // same effort the higher the arm is, so the shoulder's effort is weighted by that. The result dips a little at a fifth of the way up, which is
+  // finer than the method can tell, so it is drawn level. The side delt shares the front delt's curve. Lowering: the same shape at the share a
+  // group kept on the way down. Traps and serratus: raising the arms to the same angles against resistance, with no press.
+  'overhead-press': {
+    lift: {
+      deltFront: [[0, 0.95], [0.2, 0.95], [0.46, 1], [0.63, 0.97], [0.81, 0.71], [1, 0.3]],
+      deltSide: [[0, 0.95], [0.2, 0.95], [0.46, 1], [0.63, 0.97], [0.81, 0.71], [1, 0.3]],
+      triceps: [[0, 0.56], [0.2, 0.69], [0.46, 0.83], [0.63, 1], [0.81, 1], [1, 0.71]],
+      trapUpper: [[0, 0.62], [0.25, 0.8], [0.5, 1], [0.75, 0.99], [1, 0.94]],
+      trapLower: [[0, 0.77], [0.25, 0.8], [0.5, 0.85], [0.75, 0.92], [1, 1]],
+      serratus: [[0, 0.45], [0.25, 0.67], [0.5, 0.86], [0.75, 0.96], [1, 1]],
+    },
+    lower: {
+      deltFront: [[0, 0.58], [0.2, 0.58], [0.46, 0.61], [0.63, 0.59], [0.81, 0.43], [1, 0.2]],
+      deltSide: [[0, 0.48], [0.2, 0.48], [0.46, 0.51], [0.63, 0.49], [0.81, 0.36], [1, 0.2]],
+      triceps: [[0, 0.29], [0.2, 0.35], [0.46, 0.42], [0.63, 0.51], [0.81, 0.51], [1, 0.36]],
+      trapUpper: [[0, 0.36], [0.25, 0.42], [0.5, 0.55], [0.75, 0.64], [1, 0.76]],
+      trapLower: [[0, 0.42], [0.25, 0.47], [0.5, 0.6], [0.75, 0.75], [1, 0.8]],
+      serratus: [[0, 0.4], [0.25, 0.46], [0.5, 0.58], [0.75, 0.71], [1, 0.88]],
+    },
+    basis: { deltFront: 'calculated', deltSide: 'calculated', triceps: 'calculated', trapUpper: 'estimated', trapLower: 'estimated', serratus: 'estimated' }, from: 'Effort at the shoulder and elbow of 11 trained men pressing while seated. Traps and serratus come from raising the arms, not from a press.',
+    view: [0.55, 0.1, 0.95, 0], moments: [['Off the shoulders', 'lift', 0.05], ['Half way', 'lift', 0.5], ['Near the top', 'lift', 0.85], ['Lowering', 'lower', 0.5]],
+    sources: [{ title: 'Gundersen and others 2025, grip width in the shoulder press', url: 'https://doi.org/10.1080/14763141.2025.2590028' }, { title: 'Padovan and others 2025, front and back overhead press', url: 'https://doi.org/10.5114/jhk/205466' }, { title: 'Ebaugh and others 2005, shoulder muscles when raising the arm', url: 'https://doi.org/10.1016/j.clinbiomech.2005.03.008' }, { title: 'Wochatz and others 2017, shoulder blade muscles by arm angle', url: 'https://doi.org/10.1080/23335432.2017.1364668' }, { title: 'Sungkue and others 2024, shoulder blade muscles when raising the arm', url: 'https://doi.org/10.5114/jhk/186972' }],
+    says: { lift: 'Delts from the shoulders to past half way. Triceps through the top half.', lower: 'All work less on the way down.' },
+  },
+  // 13 climbers doing full pull-ups on a deep flat hold, with the body's height recorded alongside. No study gives the same for a bar. A pull-up on
+  // a bar has the same order in its peaks: lower traps early, then biceps and lats. Rhomboids and rear delt have only a model or other movements.
+  'pull-up': {
+    lift: {
+      lats: [[0, 0.3], [0.09, 0.53], [0.29, 0.83], [0.67, 0.9], [0.97, 1], [1, 0.83]],
+      biceps: [[0, 0.35], [0.09, 0.65], [0.29, 1], [0.45, 1], [0.59, 0.84], [0.82, 0.4], [1, 0.13]],
+      trapLower: [[0, 0.81], [0.04, 1], [0.18, 0.86], [0.45, 0.59], [0.82, 0.54], [1, 0.54]],
+    },
+    lower: {
+      lats: [[0, 0.08], [0.12, 0.2], [0.28, 0.3], [0.5, 0.45], [0.76, 0.66], [1, 0.83]],
+      biceps: [[0, 0.13], [0.05, 0.31], [0.34, 0.49], [0.5, 0.44], [0.84, 0.27], [1, 0.13]],
+      trapLower: [[0, 0.76], [0.12, 0.81], [0.28, 0.81], [0.5, 0.76], [0.76, 0.65], [1, 0.54]],
+    },
+    basis: { lats: 'measured', biceps: 'measured', trapLower: 'measured' }, from: '13 climbers doing full pull-ups on a deep climbing hold, not a bar. A study on a bar found the lower traps early too.',
+    view: [2.2, 0.1, 1.05, 0.04], moments: [['Leaving the hang', 'lift', 0.08], ['Below half way', 'lift', 0.38], ['Near the bar', 'lift', 0.95], ['Lowering', 'lower', 0.5]],
+    sources: [{ title: 'Alpsoy 2024, climbers doing pull-ups on different holds', url: 'https://openaccess.hacettepe.edu.tr/items/56593e91-58c7-4318-84d4-0ac69d03e07d' }, { title: 'Youdas and others 2010, muscle activity in the pull-up', url: 'https://doi.org/10.1519/JSC.0b013e3181f1598c' }, { title: 'Urbanczyk and others 2020, muscle force in three pull-ups', url: 'https://doi.org/10.1111/sms.13780' }],
+    says: { lift: 'Lower traps first, biceps below half way, lats all the way to the bar.', lower: 'Lats ease as you lower. Lower traps stay on.' },
+  },
+  // The front leg only. Going up: the mean of the measured effort at the joint and two computer models of a split squat, each against its own top.
+  // They agree that the bottom is hardest and differ on how fast the quads ease. Going down: the same shape at the share a group kept on the way down in a
+  // loaded forward lunge (quads 0.6, glutes 0.5, hamstrings 0.9), meeting the way up at the bottom, where the pose is the same.
+  // Side glutes: one model, and as busy down as up in that group, but at no known height. Inner thigh: no study of the whole muscle.
+  'reverse-lunge': {
+    side: 'L',
+    lift: {
+      quads: [[0, 1], [0.1, 0.97], [0.2, 0.89], [0.32, 0.78], [0.44, 0.67], [0.6, 0.46], [0.78, 0.2]],
+      gluteMax: [[0, 1], [0.1, 0.93], [0.2, 0.84], [0.32, 0.7], [0.44, 0.57], [0.6, 0.4], [0.78, 0.28]],
+      hams: [[0, 1], [0.1, 0.86], [0.2, 0.72], [0.32, 0.59], [0.44, 0.51], [0.6, 0.49], [0.78, 0.6]],
+      gluteMed: [[0, 0.71], [0.24, 0.85], [0.44, 0.94], [0.62, 0.91], [0.78, 1]],
+    },
+    lower: {
+      quads: [[0, 1], [0.1, 0.79], [0.2, 0.56], [0.32, 0.34], [0.44, 0.29], [0.6, 0.2], [0.78, 0.09]],
+      gluteMax: [[0, 1], [0.1, 0.71], [0.2, 0.44], [0.32, 0.2], [0.44, 0.16], [0.6, 0.11], [0.78, 0.08]],
+      hams: [[0, 1], [0.1, 0.81], [0.2, 0.64], [0.32, 0.49], [0.44, 0.42], [0.6, 0.41], [0.78, 0.5]],
+      gluteMed: [[0, 0.88], [1, 0.88]],
+    },
+    basis: { quads: 'calculated', gluteMax: 'calculated', hams: 'calculated', gluteMed: 'calculated' }, from: 'The front leg only. From the leverage and computer models of a split squat with a barbell, not a recorded reverse lunge.',
+    view: [1.9, 0.12, 1.15, 0.06], moments: [['Lowering', 'lower', 0.5], ['Out of the bottom', 'lift', 0.05], ['Half way', 'lift', 0.5], ['Near the top', 'lift', 0.85]],
+    sources: [{ title: 'Song and others 2023, split squat step length', url: 'https://doi.org/10.3389/fbioe.2023.1277493' }, { title: 'Schellenberg and others 2017, muscle forces in split squats', url: 'https://doi.org/10.1186/s13102-017-0077-x' }, { title: 'Jaeggi and others 2024, muscle forces in split squats', url: 'https://doi.org/10.3390/jfmk9020068' }, { title: 'Escamilla and others 2025, muscle activity in forward lunges', url: 'https://doi.org/10.3390/jfmk10010042' }],
+    says: { lift: 'Quads, glutes and hamstrings drive you out of the bottom, then ease.', lower: 'The bottom is the hardest part.' },
   },
 };
 
@@ -90,7 +184,7 @@ const holds = (t: Timing, half: 'lift' | 'lower', m: string): boolean => {
 };
 /** Works the whole rep out once. The rep is a loop, so its end runs on into its start. */
 export function levelsOf(e: Exercise, timing: Timing): Levels {
-  const { first, start, out, end, back } = e.tempo, seconds = start + out + end + back, muscles = [...e.muscles.primary, ...e.muscles.secondary].filter((m) => m in timing.lift);
+  const { first, start, out, end, back } = e.tempo, seconds = start + out + end + back, muscles = [...e.muscles.primary, ...e.muscles.secondary];
   const steps = Array.from({ length: STEPS }, (_, i) => {
     const p = phaseAt(e, i / STEPS), h = first === 'lift' ? p.depth : 1 - p.depth;
     if (p.phase === 'lift' || p.phase === 'lower') return { h, from: p.phase, to: p.phase, x: 0 };

@@ -35,7 +35,7 @@ vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
 vec3 rot(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void main(){
   mat3x4 m=bone(aJi.x)*aJw.x+bone(aJi.y)*aJw.y+bone(aJi.z)*aJw.z+bone(aJi.w)*aJw.w;
-  vTint=aTint; vLevel=uLevel[int(aMuscle+.5)]; vec3 at=aPos; vFibre=aFibre;
+  float level=uLevel[int(aMuscle+.5)]; vTint=level<0.?vec2(0):aTint; vLevel=max(level,0.); vec3 at=aPos; vFibre=aFibre;
   vPos=vec4(at,1.)*m; vNor=normalize(vec4(aNor,0.)*m);
   // A risen shoulder squeezes the trapezius against the neck and the muscle swells. Bones alone would leave a dip there.
   { vec3 c=(vec3(abs(at.x),at.yz)-SWELL_AT)/SWELL_SIZE, push=uSwell[at.x>0.?0:1]; float g=exp(-dot(c,c)); vec3 slope=vec4(-2.*g*c/SWELL_SIZE*vec3(at.x>0.?1.:-1.,1.,1.),0.)*m;
@@ -128,7 +128,7 @@ export class FormRenderer {
   private tint: Float32Array;
   /** Per vertex: the working muscle it takes its strength from. Skin just outside a working muscle follows that muscle, so its edge does not fade. */
   private muscle: Float32Array;
-  /** Per muscle: how hard it works, 0 to 1, and how clearly it is near its own peak. Set before `render`. */
+  /** Per muscle: how hard it works, 0 to 1, or below 0 to leave it unmarked. Set before `render`. */
   readonly level = new Float32Array(MUSCLE_SLOTS).fill(1);
   treatment: Treatment = 'flat';
   private bounds: Bounds = { y0: 0, y1: 1.75, z0: -0.4, z1: 0.4, r: 0.5 };
