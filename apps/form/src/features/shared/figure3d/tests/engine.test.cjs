@@ -138,6 +138,18 @@ test('the deadlift is pushed by the legs, then finished by the hips', () => {
   for (const p of poses) assert.ok(Math.abs(p.props.bar[2] - p.midfoot[2]) < 0.075, 'the bar stays over the foot');
 });
 
+test('a hanging bar stays against the legs', () => {
+  for (const id of ['deadlift', 'romanian-deadlift']) {
+    const clip = createClip(body, files[id]), { start, out } = files[id].tempo;
+    const poses = Array.from({ length: 41 }, (_, i) => clip.pose((start + out * i / 40 * 0.9999) / clip.seconds));
+    for (const { bones, props: { bar } } of poses) {
+      // Where the bar passes the knee there is only the kneecap between it and the bones.
+      if (Math.abs(bar[1] - bones.tibL.p[1]) > 0.03) continue;
+      assert.ok(bar[2] - bones.tibL.p[2] < 0.11, `${id}: the bar passes ${((bar[2] - bones.tibL.p[2]) * 100).toFixed(0)} cm in front of the knee joint`);
+    }
+  }
+});
+
 test('a loaded bar bends, and its plates never sink into the floor', () => {
   for (const id of heavy) {
     const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;

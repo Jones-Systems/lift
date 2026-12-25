@@ -77,6 +77,9 @@ function legFront(bones: Bones, y: number): number {
   return lerp(shin, thigh, over);
 }
 
+/** Metres. At the bottom of a Romanian deadlift tracked lifters hold their knuckles 10 to 17 cm behind the shoulder, and the bar lies a little further back. */
+const PULLED_IN = 0.16;
+
 /** The larger of two lengths, rounded where they cross, so a bar never kinks when what holds it in front changes. */
 const larger = (a: number, b: number): number => (a + b + Math.hypot(a - b, 0.012)) / 2;
 
@@ -135,10 +138,11 @@ export function createClip(body: Body, e: Exercise): Clip {
     // Straight arms. The shoulder blade moves the socket, so the length is measured from where it ends up.
     const up = a === 'lockout' ? 1 : -1;
     const g = at(body, bones, 'thorax', body.rest.humL);
-    // The unknown is only how far below or above the shoulder the bar is; everything else follows from that.
+    // The unknown is only how far below or above the shoulder the bar is; everything else follows from that. The back
+    // muscles hold a hanging bar in against the legs, up to `PULLED_IN` behind the shoulders of a lifter who leans over it.
     const place = (drop: number): Vec => {
       const y = g[1] + up * drop;
-      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2]) : larger(larger(legFront(bones, y) + BAR_RADIUS, g[2] - 0.12), mid[2] - 0.03)];
+      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2]) : larger(larger(legFront(bones, y) + BAR_RADIUS, g[2] - PULLED_IN), mid[2] - 0.03)];
     };
     const drop = straighten(reach[up] ?? straight * 0.97, (x) => grab(bones, place(x), d));
     reach[up] = drop;
