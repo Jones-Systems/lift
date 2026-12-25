@@ -42,6 +42,7 @@ function fakeServer(clock: { server: () => Date }) {
       return { stream, cursor: state.cursors.get(stream) ?? null };
     }
     if (url.pathname === '/v1/health/connections/healthkit') {
+      if (state.connections.some(item => item.connected && item.id !== body.connectionId)) throw new ApiError(409, 'health_connection_exists', 'exists');
       const row = { id: body.connectionId, provider: 'healthkit', generation: 1, connected: true, types: body.types, consentVersion: body.consentVersion, lastImportAt: null };
       state.connections.push(row); return row;
     }
@@ -653,4 +654,52 @@ test('VoiceOver hears connecting, syncing, the result and disconnecting', async 
     await offline.show(); await waitFor(() => screen.getByTestId('health-load-failed'));
     expect(said).toEqual(['We couldn’t check your Apple Health connection.']);
   } finally { say.mockRestore(); }
+});
+
+test('an agreement this version doesn’t know stops reading until the person agrees again', async () => {
+  const h = setup(); await connected(h);
+  h.server.state.connections[0].consentVersion = 'apple-health-connect-v9';
+  const queries = h.phone.state.queries, connection = await openForm(h, '2026-02-20'); await connection.sync();
+  expect(connection.getSnapshot()).toMatchObject({ phase: 'connected', ended: true, readsUntil: null }); expect(h.phone.state.queries).toBe(queries);
+  await render(<HealthScreen connection={connection} onBack={() => {}} />);
+  await waitFor(() => screen.getByText(/doesn’t know the agreement/)); await cleanup();
+  await connection.keepReading();
+  expect(connection.getSnapshot()).toMatchObject({ ended: false, problem: null }); expect(h.phone.state.queries).toBeGreaterThan(queries);
+});
+
+test('an agreement that ends during a sync stops it before the next read or upload', async () => {
+  const h = setup(); await olderConnection(h); h.clock.now = new Date('2026-02-18T04:59:00Z');
+  const connection = h.open(); await connection.load(); expect(connection.getSnapshot()).toMatchObject({ ended: false });
+  const queries = h.phone.state.queries, writes = h.server.writes().length;
+  h.server.state.fault = call => { if (call.path.endsWith('/checkpoint')) h.clock.now = new Date('2026-02-18T05:01:00Z'); return null; };
+  await connection.sync();
+  expect([h.phone.state.queries, h.server.writes().length]).toEqual([queries, writes]);
+  expect(connection.getSnapshot()).toMatchObject({ phase: 'connected', ended: true, problem: null });
+});
+
+test('an agreement the server stops accepting during a sync ends it at once', async () => {
+  const h = setup(); await connected(h); h.clock.now = new Date('2026-02-03T17:00:00Z');
+  const connection = h.open(); await connection.load(); const queries = h.phone.state.queries;
+  const asked = () => h.server.state.calls.filter(call => call.path.endsWith('/checkpoint')).length, before = asked();
+  h.server.state.fault = call => { if (!call.path.endsWith('/checkpoint')) return null;
+    h.server.state.connections[0].consentVersion = 'apple-health-connect-v9'; throw new ApiError(409, 'health_agreement_required', 'agree'); };
+  await connection.sync();
+  expect(h.phone.state.queries).toBe(queries); expect(asked() - before).toBe(1);
+  expect(connection.getSnapshot()).toMatchObject({ phase: 'connected', ended: true, problem: null });
+});
+
+test('when another phone connects first, this one shows that connection instead of making a second', async () => {
+  const h = setup(), connection = h.open(); await connection.load();
+  h.server.state.fault = call => { if (call.method === 'POST') h.server.state.connections.push({ id: 'other', provider: 'healthkit', generation: 1, connected: true, types: [], consentVersion: 'apple-health-connect-v3', lastImportAt: null }); return null; };
+  await connection.connect();
+  expect(connection.getSnapshot()).toMatchObject({ phase: 'connected', here: false }); expect(h.device.saved).toBeNull(); expect(h.phone.state.queries).toBe(0);
+});
+
+test('the last day of an older agreement is shown in the time zone it was counted in', async () => {
+  const h = setup(); await olderConnection(h); h.clock.zone = 'Asia/Tokyo'; h.clock.now = new Date('2026-02-10T17:00:00Z');
+  const connection = h.open(); await connection.load();
+  expect(connection.getSnapshot()).toMatchObject({ zone: ZONE });
+  const shown = new Date((connection.getSnapshot() as { readsUntil: string }).readsUntil).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: ZONE });
+  await render(<HealthScreen connection={connection} onBack={() => {}} />); await waitFor(() => screen.getByText(shown));
+  expect(shown).toBe('February 17');
 });

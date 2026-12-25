@@ -17,6 +17,8 @@ const METRICS: Record<HealthType, readonly string[]> = {
  */
 export const HEALTH_CONSENT_VERSION = 'apple-health-connect-v3';
 const STOPS_ON_LAST_DAY = 'apple-health-connect-v1';
+/** Only these allow reading until the person disconnects, and the server lists them too. Any other wording allows nothing. */
+const CONTINUES = new Set(['apple-health-connect-v2', HEALTH_CONSENT_VERSION]);
 /** Opening Form syncs by itself when the last sync is older than this. */
 export const SYNC_AFTER_HOURS = 6;
 /** After syncs that got nowhere, opening Form waits this many minutes before the next. Tapping never waits. */
@@ -37,13 +39,14 @@ export type HealthView =
   | { phase: 'connected'; syncing: boolean; problem: SyncProblem | null; lastSyncAt: string | null; leftover: boolean;
       /** Types the last sync could not read, while the others went ahead. `lost` when only reconnecting can help. */
       failed: readonly HealthType[]; lost: boolean;
-      /** The time zone days are counted in, when it no longer matches this phone's. */
+      /** The time zone days are counted in, and the same again when it no longer matches this phone's. */
+      zone: string | null;
       otherZone: string | null;
       /** Null when Form could not tell what it holds. */
       found: Readonly<Record<HealthType, boolean>> | null;
       /** False when another phone made the connection. */
       here: boolean;
-      /** The last day an older agreement covers, or null when Form may keep reading until the person disconnects. */
+      /** The last day an older agreement covers. Null when Form may keep reading, or, once `ended`, when it doesn't know the agreement. */
       readsUntil: string | null; ended: boolean };
 
 export interface HealthSource extends FormHealthNative {
@@ -66,7 +69,7 @@ const unknownEffect = (error: unknown) => !(error instanceof ApiError) || error.
 const codeOf = (error: unknown) => String((error as { code?: unknown } | null)?.code ?? '');
 /** The network, the session or the person stopped it, not Apple Health. No other type would do better. */
 const stopsEverything = (error: unknown) => (error instanceof ApiError && (error.status === 0 || error.status === 401 || error.status === 429 || error.status >= 500))
-  || ['health_cancelled', 'health_backgrounded', 'health_cancel_pending', 'health_module_destroyed', 'health_context_changed', 'health_context_unavailable'].includes(codeOf(error))
+  || ['health_cancelled', 'health_backgrounded', 'health_cancel_pending', 'health_module_destroyed', 'health_context_changed', 'health_context_unavailable', 'health_agreement_required'].includes(codeOf(error))
   || (error instanceof Error && ['health_visit_ended', 'health_upload_unconfirmed'].includes(error.message));
 
 /** One visit to the Apple Health screen, bound to one sign-in. Nothing asks for permission or reads until connect() or sync(). */
@@ -111,16 +114,17 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
       return Object.fromEntries(HEALTH_TYPES.map(type => [type, METRICS[type].some(metric => held.has(metric))])) as Record<HealthType, boolean>;
     } catch { return null; }
   }
-  const keepsReading = () => connection !== null && connection.consentVersion !== STOPS_ON_LAST_DAY;
-  /** An older agreement ended. Either clock is enough to stop. */
-  const ended = () => own() && !keepsReading() && Math.max(time(), ports.now().getTime()) >= Date.parse(record!.reader!.to);
+  const keepsReading = () => connection !== null && CONTINUES.has(connection.consentVersion);
+  /** An older agreement ended, or this version doesn't know the agreement. Either clock is enough to stop. */
+  const ended = () => own() && !keepsReading() && (connection!.consentVersion !== STOPS_ON_LAST_DAY
+    || Math.max(time(), ports.now().getTime()) >= Date.parse(record!.reader!.to));
   function otherZone(): string | null {
     const zone = own() ? record!.reader!.timeZone : null, here = ports.timeZone(), today = localDay(time(), here);
     return zone && zone !== here && dayStart(today, zone) !== dayStart(today, here) ? zone : null;
   }
   function connected(found: Readonly<Record<HealthType, boolean>> | null, extra: { syncing?: boolean; problem?: SyncProblem | null; failed?: readonly HealthType[]; lost?: boolean } = {}): HealthView {
-    const here = own(), last = here && !keepsReading() ? record!.reader!.to : null;
-    return { phase: 'connected', syncing: false, problem: null, failed: [], lost: false, found, here, otherZone: otherZone(),
+    const here = own(), last = here && connection!.consentVersion === STOPS_ON_LAST_DAY ? record!.reader!.to : null;
+    return { phase: 'connected', syncing: false, problem: null, failed: [], lost: false, found, here, zone: here ? record!.reader!.timeZone : null, otherZone: otherZone(),
       lastSyncAt: (here && record!.syncedAt) || (connection?.lastImportAt ?? null), leftover: record !== null && record.connectionId !== connection?.id,
       readsUntil: last && new Date(Date.parse(last) - 1).toISOString(), ended: ended(), ...extra };
   }
@@ -202,6 +206,8 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
       if (!alive(id)) return;
       if (serverOff(error)) { await store.save(null).catch(() => {}); record = null; show(id, { phase: 'server_off' }); return; }
       if (error instanceof ApiError && !unknownEffect(error)) { await store.save(null).catch(() => {}); record = null; }
+      // Another phone connected first.
+      if (codeOf(error) === 'health_connection_exists') { await readState(); return; }
       ready(unknownEffect(error) ? 'connect_unconfirmed' : 'connect');
       return;
     }
@@ -233,12 +239,12 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
     let entry = importers.get(key);
     if (!entry) {
       entry = { unresolved: false, importer: createHealthImport({ native: source, api, configured: true, session: ports, newKey: ports.newKey,
-        consentCurrent: () => !disposed && record?.connectionId === held.connectionId && record.disconnectKey === null,
+        consentCurrent: () => !disposed && record?.connectionId === held.connectionId && record.disconnectKey === null && !ended(),
         isUnknown: unknownEffect, journal: memoryUploadJournal(), onUnresolved() {},
         reconcileCheckpoint: async () => ({ cursor: (await source.reconcileCheckpoint()).cursor }) }) };
       importers.set(key, entry);
     }
-    const owner = { context, checkpoint, isCurrentSession: () => alive(id) };
+    const owner = { context, checkpoint, isCurrentSession: () => alive(id) && !ended() };
     try {
       let receipt = await bind(owner, started(held));
       check(id);
@@ -292,6 +298,8 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
       if (!resumed) await remember(id, { ...record!, todo: [...HEALTH_TYPES], since: now });
       const failed: HealthType[] = [];
       for (const type of record!.todo!) {
+        // The agreement can end partway. What is left waits for the person to agree again.
+        if (ended()) return;
         try { await readType(id, type, now); outcome.progress = true; }
         catch (error) {
           check(id);
@@ -326,6 +334,7 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
       if (connection?.id !== record?.connectionId) { await readState(); return; }
     } catch { /* Keep the last confirmed state. */ }
     if (!alive(id)) return;
+    if (ended()) problem = null;
     await remember(id, { ...record!, tries: problem && !outcome.progress ? (record!.tries ?? 0) + 1 : 0, triedAt: ports.now().getTime() }).catch(() => {});
     show(id, connected(await readFound(), { problem, failed: problem ? [] : outcome.failed, lost: outcome.lost }));
   }

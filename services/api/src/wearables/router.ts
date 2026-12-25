@@ -20,7 +20,7 @@ export function createHealthRouter(service:WearablesService,checkpoint?:(binding
       else if(method==='GET'&&path==='/v1/health/connections/healthkit/checkpoint'&&checkpoint) {
         const q=(name:string)=>text(request.query.get(name)),connectionId=q('connectionId'),digits=q('generation');
         const generation=integer(/^\d+$/.test(digits)?Number(digits):null);
-        service.authorizeImport(ctx,'healthkit',connectionId,generation);
+        service.authorizeImport(ctx,'healthkit',connectionId,generation,q('to'));
         result=checkpoint({ctx,connectionId,generation,type:q('type') as HealthKitType,from:q('from'),to:q('to')}).read();
       }
       else if(method==='POST'&&path==='/v1/health/connections/healthkit') result=service.connectHealthKit(ctx,key(),body);
