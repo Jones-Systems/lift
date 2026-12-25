@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture,a,b,connection,page,record,complete } from './fixture.mjs';
 import { stable,digest } from '../../../src/wearables/validation.ts';
-import { wearableTables } from '../../../src/wearables/persistence/index.ts';
+import { createMeasureExport,wearableTables } from '../../../src/wearables/persistence/index.ts';
 import { createHealthRouter } from '../../../src/wearables/router.ts';
 
 test('canonical database requires active session, epoch and root writer witness',t=>{
@@ -171,14 +171,38 @@ test('export rejects an unusable snapshot before qualification and names the omi
     'connection_consent_metadata','suggestion_records','measure_tombstones']);
   assert.deepEqual([...new Set(sink.output.map(item=>item.value.kind))].sort(),['manifest','measure']);
 });
+const readOn=(h,ctx,after)=>createHealthRouter(h.service,undefined,createMeasureExport(h.deps))(ctx,{method:'GET',path:'/v1/health/export',query:new URLSearchParams({after})});
+const bulk=(h,count,extra=null)=>h.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+  INSERT INTO wearable_measures SELECT 'a','hk',1,'bulk-'||i,'2026-10-09',json_set(data,'$.id','bulk-'||i,'$.source.originalId',?) FROM n,wearable_measures WHERE account_id='a' AND record_id='day'`).run(count,extra);
+test('years of measures leave the account export whole and arrive once each across its pages',t=>{
+  for(const [name,rows,extra] of [['many',12001,null],['large',9000,'x'.repeat(2000)]]){
+    const h=exporting(t),sink=collect();h.service.ingest(b,'command',page());bulk(h,rows,extra);
+    // Deleted rows take no room in a page and are never exported.
+    h.db.prepare("UPDATE wearable_measures SET data=json_set(data,'$.deleted',json('true')) WHERE account_id='a' AND record_id='bulk-7'").run();
+    const first=h.adapter.export(a,sink.snapshot),manifest=sink.output.find(item=>item.value.kind==='manifest').value;
+    assert.equal(first.status,'pending',name);assert.equal(first.reason,'more_measure_pages_remain');
+    assert.equal(manifest.status,'pending');assert.equal(manifest.exported+manifest.remaining,rows,name);
+    const ids=exportedIds(sink.output);let after=manifest.continueAfter,pages=1;
+    while(after){
+      const {status,body}=readOn(h,a,after);assert.equal(status,200);assert.ok(body.items.length>0&&JSON.stringify(body).length<6*1024*1024,name);
+      ids.push(...body.items.map(item=>item.id));assert.equal(ids.length+body.remaining,rows,name);after=body.continueAfter;assert.ok(++pages<20);
+    }
+    assert.ok(pages>2,name);assert.equal(new Set(ids).size,rows);assert.equal(ids.includes('bulk-7'),false);
+  }
+});
+test('a later export page belongs to its own account and needs a valid position, session and qualification',t=>{
+  const h=exporting(t),sink=collect();bulk(h,5001);h.adapter.export(a,sink.snapshot);
+  const after=sink.output.find(item=>item.value.kind==='manifest').value.continueAfter;
+  assert.deepEqual(readOn(h,b,after),{status:200,body:{items:[],unqualified:0,remaining:0,continueAfter:null}});
+  for(const bad of ['','not a position',Buffer.from('["hk",1]').toString('base64url'),Buffer.from('["hk",-1,"day"]').toString('base64url')])assert.equal(readOn(h,a,bad).status,422,bad);
+  assert.equal(readOn(h,{...a,epoch:9},after).status>=401,true);
+  h.deps.qualifyExport=()=>false;const held=readOn(h,a,after).body;assert.equal(held.items.length,0);assert.ok(held.unqualified>0);
+  h.deps.qualifyExport=undefined;assert.deepEqual(readOn(h,a,after),{status:503,body:{code:'health_export_unqualified'}});
+});
 test('export refuses oversized or malformed stored measures without appending or qualifying anything',t=>{
   const original=h=>JSON.parse(h.db.prepare('SELECT data FROM wearable_measures WHERE account_id=?').get('a').data);
   const attempts={
-    count:h=>h.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10001)
-      INSERT INTO wearable_measures SELECT 'a','hk',1,'bulk-'||i,'2026-10-09',(SELECT data FROM wearable_measures WHERE account_id='a' LIMIT 1) FROM n`).run(),
     largest:h=>h.db.prepare('UPDATE wearable_measures SET data=? WHERE account_id=?').run(JSON.stringify({...original(h),extra:'x'.repeat(1100000)}),'a'),
-    total:h=>{const data=JSON.stringify({...original(h),extra:'x'.repeat(1000000)});
-      for(let i=0;i<17;i++)h.db.prepare("INSERT INTO wearable_measures VALUES('a','hk',1,?,'2026-10-09',?)").run('big-'+i,data);},
   };
   for(const [name,mutate] of Object.entries(attempts)){
     const h=exporting(t),sink=collect();let qualified=0;mutate(h);h.deps.qualifyExport=()=>{qualified++;return true;};
