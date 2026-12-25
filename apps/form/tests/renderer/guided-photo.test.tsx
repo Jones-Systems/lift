@@ -187,9 +187,9 @@ test('session choices, system permission, view confirmations and comparison are 
   expect(await f.cleanups[0]).toMatchObject({ status: 'released', erasureConfirmed: false });
   expect(screen.getByTestId('scan-result')).toBeTruthy();
   expect(screen.getByText('Sample views')).toBeTruthy();
-  expect(screen.getByText('0.57–0.63')).toBeTruthy();
+  expect(screen.getByText('0.55–0.65')).toBeTruthy();
   expectNoBuildLabels();
-  expect(screen.getByText('0.81–0.90')).toBeTruthy();
+  expect(screen.getByText('0.82–0.90')).toBeTruthy();
   expect(screen.getByText('Sample results can’t be saved.')).toBeTruthy();
   expect(screen.queryByTestId('scan-save')).toBeNull();
   expect(screen.queryByText(/\b(cm|mm|inches|kg)\b|front2|side3|request-2|preview-/i)).toBeNull();
@@ -404,7 +404,7 @@ test('Save to profile keeps only derived numbers and Body shows and deletes the 
   const f = fixture();
   await visionResult(f);
   expect(f.cancelled).toHaveLength(1);
-  expect(screen.getByText('0.55–0.68')).toBeTruthy();
+  expect(screen.getByText('0.55–0.65')).toBeTruthy();
   expect(screen.getByTestId('scan-range-armSpanToHeight')).toBeTruthy();
   expectNoBuildLabels();
   expect(f.scans.save).not.toHaveBeenCalled();
@@ -412,7 +412,7 @@ test('Save to profile keeps only derived numbers and Body shows and deletes the 
   expect(f.scans.save).toHaveBeenCalledTimes(1);
   const [input, key] = f.scans.save.mock.calls[0]!;
   expect(key).toMatch(/^request-\d+$/);
-  expect(input.ranges.torsoToLeg).toEqual({ value: 0.615, low: 0.55, high: 0.68 });
+  expect(input.ranges.torsoToLeg).toEqual({ value: 0.6, low: 0.55, high: 0.65 });
   expect(input.confidence).toBe('medium');
   expect(Number.isNaN(Date.parse(input.consentedAt))).toBe(false);
   expect(Object.keys(input).sort()).toEqual(['capture', 'confidence', 'consentedAt', 'disagreement', 'femurToTibiaRatio',
@@ -423,7 +423,7 @@ test('Save to profile keeps only derived numbers and Body shows and deletes the 
   await press('scan-done');
 
   expect(screen.getByTestId('body-saved-scan')).toBeTruthy();
-  expect(screen.getByText('0.55–0.68')).toBeTruthy();
+  expect(screen.getByText('0.55–0.65')).toBeTruthy();
   expectNoBuildLabels();
   await press('body-saved-scan-delete');
   await press('body-saved-scan-keep');
