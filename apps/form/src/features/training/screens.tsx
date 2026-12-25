@@ -1,7 +1,7 @@
 // Today, workout-start, stats (Progress tab root), history and read-only session detail
 // (settings-training v2 DESIGN #training, flow.md, contracts.md#mode-matrix). Server data only; no sample numbers.
-import { memo, useCallback, useEffect, useRef } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { memo, useCallback, useEffect, useReducer, useRef } from 'react';
+import { AccessibilityInfo, AppState, Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, History, Plan, Preferences, Stats, Trends, WorkoutSession } from '../../api/domain';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
 import { FormCheckEntry } from '../movement/FormCheckEntry';
@@ -45,6 +45,16 @@ function ShortMovements({ short, exercises, onRestore, captureId }: {
   );
 }
 
+/** Draws the screen again when the app returns to the front, and every minute: by then it can be another day, or another time zone. */
+function useClock() {
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const app = AppState.addEventListener('change', (state) => { if (state === 'active') redraw(); });
+    const timer = setInterval(redraw, 60_000);
+    return () => { app.remove(); clearInterval(timer); };
+  }, []);
+}
+
 /** Resume, and why it did not open. */
 function ResumeAction({ session, label, captureId, failed, onResume }: { session: WorkoutSession; label: string; captureId: string;
   failed: ResumeFailure | null; onResume: (session: WorkoutSession) => void }) {
@@ -71,6 +81,7 @@ export function TodayScreen({ name, appMode, activePlan, active, resumeFailed = 
   entries: { label: string; onPress: () => void; testID: string }[];
   exercises: Record<string, Exercise>; short: ShortSession | null; onShorten: (() => void) | null; onRestore: (() => void) | null;
 }) {
+  useClock();
   const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const thisWeek = weeksOf(trends)?.at(-1);
   return (
@@ -143,6 +154,7 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, resumeFa
   onSelect: (planId: string) => void; onStart: (plan: Plan, itemIds?: readonly string[]) => void; onRetryStart: () => void;
   onResume: (session: WorkoutSession) => void; onOpenPlans: () => void; onRetryLoad: () => void;
 }) {
+  useClock();
   const advanced = appMode === 'advanced';
   const selected = plans.find((p) => p.id === selectedId) ?? plans[0] ?? null;
   const shortened = short && short.planId === selected?.id ? short : null;

@@ -18,6 +18,7 @@ export const TC = {
   notLogged: (entry: string) => `Not logged yet: ${entry}`,
   alreadyStarted: 'A workout is already in progress. Resume it, or start another one below.',
   resumeFootnote: 'Your unfinished workout stays in History.',
+  otherUnsaved: 'Another workout still has something to save. Go to Workout and save it first.',
   statsEmptyTitle: 'No workouts logged yet.',
   statsEmptyBody: 'Confirm a set during a workout and it shows up here.',
   statsEmptyAction: 'Go to workout',
