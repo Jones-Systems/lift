@@ -135,7 +135,7 @@ function isBugReportPath(path: string): boolean {
   return path === '/v1/bug-reports' || path.startsWith('/v1/bug-reports/');
 }
 
-export type FormServer = { lifecycle?: AccountLifecycle; sourceAccountModules?: ReturnType<typeof createSourceAccountModules>; reconcileModulesRestore?: ReturnType<typeof createSourceRequestFactories>['reconcileRestore']; app: Hono<Env>; auth: ReturnType<typeof createAuth>; domain: Domain; db: Sqlite; migrationBackups: string[]; handleRequest: (request: Request, peerAddress: string) => Response | Promise<Response>; /** Refuses new requests, lets running ones finish for a limited time, then closes cleanly. */
+export type FormServer = { lifecycle?: AccountLifecycle; accountDeletion?: AccountDeletionExecutor; sourceAccountModules?: ReturnType<typeof createSourceAccountModules>; reconcileModulesRestore?: ReturnType<typeof createSourceRequestFactories>['reconcileRestore']; app: Hono<Env>; auth: ReturnType<typeof createAuth>; domain: Domain; db: Sqlite; migrationBackups: string[]; handleRequest: (request: Request, peerAddress: string) => Response | Promise<Response>; /** Refuses new requests, lets running ones finish for a limited time, then closes cleanly. */
   stop: (waitMs: number) => Promise<void>; close: (clean?: boolean) => void | Promise<void> };
 export async function createServer(config: ServerConfig): Promise<FormServer> {
   try { return await createServerCandidate(config); }
@@ -782,7 +782,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     deletion?.resume();
     const deletionTimer = deletion ? setInterval(() => { closeAbandonedTurns(false); deletion.resume(); }, deletionRetryMs) : undefined;
     deletionTimer?.unref();
-    return { ...(lifecycle?{lifecycle}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
+    return { ...(lifecycle?{lifecycle}:{}), ...(deletion?{accountDeletion:deletion}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
       handleRequest: (request, peerAddress) => {
         if(closing||stopping) return new Response(null,{status:503});
         runtime?.assertServing();

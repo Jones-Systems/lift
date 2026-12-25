@@ -210,15 +210,14 @@ for (const [name, point] of crashes) test(`a deletion interrupted ${name} finish
   assert.equal(confirmed.status, name.startsWith('after the ledger') ? 503 : 200);
   const waiting = await status();
   assert.equal(waiting.complete, false); assert.equal(waiting.disabled, true);
-  assert.ok(f.events.some(event => event.code === 'account_deletion_interrupted'), 'the operator is told');
+  assert.ok(f.events.some(event => event.code === (name.startsWith('after the ledger') ? 'account_deletion_restore_incomplete' : 'account_deletion_interrupted')), 'the operator is told');
   assert.doesNotMatch(JSON.stringify(f.events), /quillfeather/i);
   assert.equal((await f.request('/v1/me', one.token)).status === 200, false, 'the account stays closed meanwhile');
   // Finishing is recorded last, after the name and email are gone and the database log is empty.
   assert.equal(!!mentions(f.db, first.email).user, name !== 'at the completion record');
   // A restart that still fails must neither stop the server nor lose the request.
-  // The one exception is an account that cannot be closed again: serving it would reopen it, so the server refuses to start.
-  if (name.startsWith('after the ledger')) await assert.rejects(f.start(), /synthetic_crash/);
-  else { await f.start(); assert.equal((await status()).complete, false); }
+  await f.start(); assert.equal((await status()).complete, false);
+  assert.notEqual((await f.request('/v1/me', one.token)).status, 200); assert.equal((await f.request('/v1/me', two.token)).status, 200);
   await f.stop();
   const repair = new Database(f.dbPath); try { repair.exec('DROP TRIGGER synthetic_crash'); } finally { repair.close(); }
   await f.start();
@@ -315,6 +314,53 @@ test('a closed person stays closed under another account ID, and a new sign-up w
   const again = await f.join(first); assert.notEqual(again.authUserId, one.authUserId);
   await f.start(); assert.equal((await f.request('/v1/me', again.token)).status, 200); assert.equal((await f.request('/v1/me', two.token)).status, 200);
   assert.equal((await f.erase(again)).confirmed.value.complete, true); assertErased(f, again);
+});
+
+test('what another service may still hold keeps a restored request waiting until the operator has dealt with it', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second); f.db.exec(wearablePersistenceSql); f.db.exec(providerAuthStateSql); await f.start();
+  await f.fill(one, first.email); await f.stop();
+  const seeds: Record<string, (db: Sqlite) => void> = {
+    wearables: db => { connect(db, one, 'oura'); connect(db, one, 'healthkit');
+      db.prepare('INSERT INTO wearable_provider_auth_state VALUES(?,?,1,?)').run('key', one.accountId, JSON.stringify({ schema: 1, key: 'key', scope: { accountId: one.accountId }, revision: 1 })); },
+    bugIntake: db => { db.prepare("INSERT INTO bug_intake_reports VALUES(?,'report','hash','{}','now','dispatch_unknown',NULL,NULL)").run(one.accountId); },
+    usage_limits: db => { db.prepare("INSERT INTO usage_accounts VALUES(?,'policy')").run(one.accountId); db.prepare("INSERT INTO usage_periods VALUES(?,'period',0,1)").run(one.accountId);
+      db.prepare("INSERT INTO usage_reservations VALUES('reservation',?,'period',?,'session',0,'coach','key','hash','subject','print','policy','dispatching',1,NULL,NULL)").run(one.accountId, one.authUserId); } };
+  const copies = new Map<string, string>();
+  for (const [category, seed] of Object.entries(seeds)) { const copy = await f.backup(`${category}.sqlite`); editCopy(copy, seed); copies.set(category, copy); }
+  await f.start(); const { requestId, confirmed } = await f.erase(one); assert.equal(confirmed.value.complete, true);
+  assert.throws(() => f.server.accountDeletion!.settleElsewhere(randomUUID()), /No confirmed deletion/);
+  for (const [category, copy] of copies) {
+    await f.stop(); f.restore(copy);
+    // Twice, because a restart must neither fail nor forget it.
+    for (let start = 0; start < 2; start++) {
+      f.events.length = 0; await f.start();
+      assert.equal((await f.request('/v1/me', one.token)).status, 401, category); assert.equal((await f.request('/v1/me', two.token)).status, 200, category);
+      assert.deepEqual(f.events, [{ requestId, code: `account_deletion_waiting:${category}` }]);
+    }
+    assert.equal(f.db.prepare('SELECT phase FROM account_deletion_requests WHERE id=?').pluck().get(requestId), 'pending_external');
+    if (category === 'wearables') { assert.deepEqual(f.db.prepare("SELECT json_extract(data,'$.provider') FROM wearable_connections WHERE account_id=?").pluck().all(one.accountId), ['oura']);
+      assert.equal(mentions(f.db, one.accountId).wearable_measures, undefined, 'the health records themselves are gone'); }
+    assert.deepEqual(f.server.accountDeletion!.settleElsewhere(requestId), { settled: [category], finished: true }); assertErased(f, one);
+  }
+  // With another person's sign-in on the closed account, these rows are theirs, and the command removes nothing.
+  await f.stop(); const crossed = await f.backup('crossed.sqlite'); editCopy(crossed, db => { const set = db.prepare('UPDATE form_accounts SET auth_user_id=? WHERE id=?');
+    set.run('parked', one.accountId); set.run(one.authUserId, two.accountId); set.run(two.authUserId, one.accountId); seeds.bugIntake!(db);
+    db.prepare("UPDATE account_lifecycle SET state='active',disabled_at_ms=NULL,suppression_seq=NULL WHERE account_id=?").run(one.accountId); });
+  f.restore(crossed); await f.start(); assert.throws(() => f.server.accountDeletion!.settleElsewhere(requestId), /No confirmed deletion/);
+  assert.equal(f.db.prepare('SELECT count(*) FROM bug_intake_reports').pluck().get(), 1);
+});
+
+test('one account that cannot be brought in line never stops the server for everybody else', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second); await f.fill(one, first.email); await f.stop();
+  const copy = await f.backup('before.sqlite'); editCopy(copy, db => db.exec("CREATE TRIGGER synthetic_refusal BEFORE INSERT ON account_deletion_requests BEGIN SELECT RAISE(ABORT,'synthetic_refusal'); END"));
+  await f.start(); const { requestId, confirmed } = await f.erase(one); assert.equal(confirmed.value.complete, true); await f.stop();
+  f.restore(copy); await f.start();
+  assert.deepEqual(f.events, [{ requestId, code: 'account_deletion_restore_incomplete' }]);
+  assert.equal((await f.request('/v1/me', two.token)).status, 200); assert.notEqual((await f.request('/v1/me', one.token)).status, 200);
+  assert.notEqual((await f.request('/api/auth/sign-in/email', undefined, 'POST', { email: first.email, password })).status, 200);
+  f.db.exec('DROP TRIGGER synthetic_refusal'); await f.start(); assertErased(f, one);
 });
 
 test('when the ledger and the database disagree about whose account is whose, both people are refused and nothing is erased', async t => {
@@ -615,8 +661,8 @@ const connect = (db: Sqlite, person: Person, provider: string) => {
   db.prepare('INSERT INTO wearable_connections VALUES(?,?,1,?)').run(accountId, id, JSON.stringify({ id, provider, generation: 1, connected: true }));
   db.prepare('INSERT INTO wearable_measures VALUES(?,?,1,?,?,?)').run(accountId, id, 'record', '2026-12-20', JSON.stringify({ value: 61, aiEligible: false, provenance: 'unqualified_import' }));
   db.prepare("INSERT INTO wearable_cursors VALUES(?,?,1,'steps','cursor')").run(accountId, id);
-  db.prepare("INSERT INTO wearable_receipts VALUES(?,'import','hash',?,1,0,'{}')").run(accountId, id);
-  db.prepare("INSERT INTO wearable_suggestions VALUES(?,'suggestion','{}')").run(accountId);
+  db.prepare("INSERT INTO wearable_receipts VALUES(?,?,'hash',?,1,0,'{}')").run(accountId, `${id}-import`, id);
+  db.prepare("INSERT INTO wearable_suggestions VALUES(?,?,'{}')").run(accountId, `${id}-suggestion`);
 };
 
 test('Apple Health imports are removed with the account, and nobody else loses theirs', async t => {
