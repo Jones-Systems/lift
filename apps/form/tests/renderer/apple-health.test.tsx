@@ -791,6 +791,48 @@ test('the saved record is null only when nothing is saved', async () => {
   } finally { for (const spy of spies) spy.mockRestore(); }
 });
 
+/** The phone's own storage, as iOS behaves: a delete that fails says nothing. */
+async function withPhoneStorage(run: (storage: { items: Map<string, string>; keepsItems: boolean; readFails: boolean }) => Promise<void>) {
+  const storage = { items: new Map<string, string>(), keepsItems: false, readFails: false };
+  const spies = [jest.spyOn(SecureStore, 'getItemAsync').mockImplementation(async key => {
+    if (storage.readFails && storage.items.has(key)) throw new Error('synthetic_keychain_failure');
+    return storage.items.get(key) ?? null;
+  }), jest.spyOn(SecureStore, 'setItemAsync').mockImplementation(async (key, value) => { storage.items.set(key, value); }),
+  jest.spyOn(SecureStore, 'deleteItemAsync').mockImplementation(async key => { if (!storage.keepsItems) storage.items.delete(key); })];
+  try { await run(storage); } finally { for (const spy of spies) spy.mockRestore(); }
+}
+const recordKey = 'form.health.v1.synthetic-health';
+
+test('a damaged record is cleared only once it is really gone, and can be tried again until then', () => withPhoneStorage(async storage => {
+  for (const damaged of ['{"version":1,"acc', 'null', '{"version":9}']) {
+    const h = setup(); await withWaitingWorkout(h); await cleanup();
+    const clear = () => clearHealthReading('synthetic-health', healthDeviceStore('synthetic-health'), h.phone.module);
+    storage.items.set(recordKey, damaged);
+    h.phone.state.failErase = true;
+    await expect(clear()).rejects.toThrow('health_journal_effect_unknown');
+    h.phone.state.failErase = false; storage.keepsItems = true;
+    await expect(clear()).rejects.toThrow('health_record_not_removed');
+    expect(storage.items.get(recordKey)).toBe(damaged);
+    storage.keepsItems = false;
+    await clear();
+    expect([storage.items.has(recordKey), h.phone.state.journals.size]).toEqual([false, 0]);
+  }
+}));
+
+test('a record the phone can never read is still removed with its account, and nobody else’s files are', () => withPhoneStorage(async storage => {
+  const h = setup(); await withWaitingWorkout(h); await cleanup();
+  const other = await otherAccount(h), store = healthDeviceStore('synthetic-health');
+  storage.items.set(recordKey, 'x'); storage.items.set('form.health.v1.someone-else', 'theirs'); storage.readFails = true;
+  // Without the phone reader nothing shows that its files are gone, so the record stays.
+  await expect(clearHealthReading('synthetic-health', store, null)).rejects.toThrow('health_native_unavailable');
+  // Outside account deletion it may be another connection's, so it is left alone.
+  await expect(store.forget('c')).rejects.toThrow('synthetic_keychain_failure');
+  expect(storage.items.has(recordKey)).toBe(true);
+  await clearHealthReading('synthetic-health', store, h.phone.module);
+  expect([...storage.items]).toEqual([['form.health.v1.someone-else', 'theirs']]);
+  expect([...h.phone.state.journals.values()]).toEqual([other]);
+}));
+
 test('signing out leaves no unsent health values on the phone, and coming back reads them again once', async () => {
   // The page may or may not have reached the server before the person left.
   for (const fault of ['offline', 'lost'] as const) {
