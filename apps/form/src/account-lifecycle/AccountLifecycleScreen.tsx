@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { createAccountLifecycleController, type AccountLifecycleController, type LifecycleContext } from './controller';
 import type { DeletionReceipt } from './contracts';
-import { Gutter, Nav, PlainAction, PrimaryAction, Screen, Section, StatusLine, Subtitle, TextAnswer, Title, Txt } from '../features/shared/ui';
+import { Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, StatusLine, Subtitle, TextAnswer, Title, Txt } from '../features/shared/ui';
 
 export type AccountLifecycleScreenProps = { context: LifecycleContext; onBack(): void; backLabel?: string };
 export function AccountLifecycleScreen(props: AccountLifecycleScreenProps) {
@@ -69,6 +69,8 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
       {passwordField}
       <TextAnswer label="Type DELETE to confirm" value={confirmation} onChangeText={setConfirmation} maxLength={6}
         autoCapitalize="characters" autoComplete="off" testID="lifecycle-confirmation" />
+      {/* The status line is at the top of the page, out of sight from this button. */}
+      {state.phase === 'error' ? <Notice kind="error" text={state.message} captureId="lifecycle-confirm-error" announce /> : null}
       <PrimaryAction label="Delete my account" captureId="lifecycle-confirm" disabled={!canConfirm}
         onPress={() => {
           if (!canConfirm) return;
