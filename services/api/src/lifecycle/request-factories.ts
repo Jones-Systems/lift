@@ -32,7 +32,8 @@ export function createSourceRequestFactories(input: FactoryInput) { return compo
 export function createRuntimeRequestFactories(input: Omit<FactoryInput, 'configuration'> & Readonly<{owner: RuntimeOwner}>) {
   assertRuntimeOwner(input.owner); input.owner.assertComposition(input.db);
   const limiter = new CommunityLimiter(input.lifecycle);
-  const factories = composeFactories({...input, configuration: {mode:'source-only', activityProjection:'read-only', activityCommands:'owner-input',
+  const factories = composeFactories({...input, configuration: {mode:'source-only',
+    ...(input.owner.configuration.activity === 'off' ? {} : {activityProjection:'read-only', activityCommands:'owner-input'}),
     communityModules:'b2-b4-b5', assertCommunityRateLimit:limiter.consume, communityExtension:{assertRateLimit:limiter.consume}}});
   return Object.freeze({...factories, limiter});
 }

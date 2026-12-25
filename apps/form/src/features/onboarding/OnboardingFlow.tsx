@@ -21,13 +21,14 @@ import {
 } from '../shared/ui';
 import {
   AREAS, CM_PER_IN, COACH_STYLES, DAYS, GOALS, KG_PER_LB, MINUTES, TEXT_LIMITS,
-  areasPhrase, coachStyleOf, hasInjuryDetail, parseInjury, resumeScreen, serializeInjury,
+  areasPhrase, coachStyleOf, hasInjuryDetail, needsPause, parseInjury, pauseText, resumeStack, serializeInjury,
   type InjuryAnswer, type InjuryArea, type OnboardingScreen,
 } from './model';
 import {
   QUESTION, ageAnswer, daysAnswer, equipmentAnswer, experienceAnswer, experienceNoteAnswer, goalsAnswer, minutesAnswer, nameAnswer,
+  worseningAnswer,
 } from './questions';
-import { firstPlanGap, NO_PLAN, provesNothingSaved, refusedRequest } from './firstPlanRecovery';
+import { firstPlanGap, noPlanText, NO_PLAN, provesNothingSaved, refusedRequest } from './firstPlanRecovery';
 import { VoiceSheet } from './VoiceSheet';
 import { contextReviewRows } from '../training/context-review/rows';
 
@@ -79,7 +80,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const [prefs, setPrefs] = useState<Prefs>(() => ({ ...account.preferences, ...draft?.preferences }));
   const [injury, setInjury] = useState<InjuryAnswer>(() => parseInjury((draft?.answers ?? account.profile).injuryHistory));
   const [experienceNote, setExperienceNote] = useState(() => account.onboarding.answers.trainingContext ?? account.profile.trainingContext ?? '');
-  const [stack, setStack] = useState<OnboardingScreen[]>(() => [resumed ? 'plan' : account.onboarding.status === 'completed' ? 'ready' : resumeScreen(account.onboarding.step)]);
+  const [stack, setStack] = useState<OnboardingScreen[]>(() => (resumed ? ['plan'] : account.onboarding.status === 'completed' ? ['ready'] : resumeStack(account.onboarding)));
   const { busy, run: single } = useBusy();
   const [banner, setBanner] = useState<Banner>(null);
   const [voiceTarget, setVoiceTarget] = useState<{ apply: (text: string) => void; maxLength: number } | null>(null);
@@ -326,7 +327,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         if (!isCurrent()) return;
         const gap = error instanceof ApiError && (!unknown || provesNothingSaved(error)) && firstPlanGap(error);
         if (gap) {
-          settle(null, { kind: 'info', text: NO_PLAN[gap] });
+          settle(null, { kind: 'info', text: noPlanText(gap, error) });
           return;
         }
         unknown = !(error instanceof ApiError) ||
@@ -484,7 +485,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       const inches = cm === null ? null : Math.round(cm / CM_PER_IN);
       body = (
         <>
-          {nav(<PlainAction label="Skip" captureId="a-skip" chevron={null} placement="trailing" onPress={() => go('outcome-pain')} />)}
+          {nav(<PlainAction label="Skip" captureId="a-skip" chevron={null} placement="trailing"
+            onPress={() => void save({ step: 'measurements', preferences: { heightUnit, loadUnit } }, 'outcome-pain')} />)}
           <Gutter><StepMeta n={3} /><Title text="Height and weight" /><Subtitle text="Optional. You can update these measurements anytime." /></Gutter>
           <Section>
             {notice}
@@ -635,35 +637,29 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         <>
           {nav()}
           <Gutter>
-            <StepMeta n={6} /><Title text="Is any of it new, severe or getting worse?" />
+            <StepMeta n={6} /><Title text={QUESTION.worsening} />
             <Subtitle text={`${phrase ? `About your ${phrase}.` : 'About what you told us.'} If it is, we’ll suggest getting it checked first.`} />
           </Gutter>
           <Section>
             {notice}
-            <Choices>
-              <ChoiceRow title="No, it’s been like this a while" selected={injury.worsening === 'no'} testID="a-check-no" onPress={() => setInjury({ ...injury, worsening: 'no' })} />
-              <ChoiceRow title="Yes" selected={injury.worsening === 'yes'} testID="a-check-yes" onPress={() => setInjury({ ...injury, worsening: 'yes' })} />
-              <ChoiceRow title="Not sure" selected={injury.worsening === 'unsure'} testID="a-check-unsure" onPress={() => setInjury({ ...injury, worsening: 'unsure' })} />
-            </Choices>
+            {worseningAnswer(injury.worsening, (worsening) => setInjury({ ...injury, worsening }))}
           </Section>
         </>
       );
       footer = (
         <StepFooter label="Continue" disabled={waiting || injury.worsening === null || injuryTooLong} loading={busy}
-          onPress={() => void save({ step: 'injuries', answers: { injuryHistory: serializeInjury(injury) } }, injury.worsening === 'no' ? 'coach' : 'injury-pause')} />
+          onPress={() => void save({ step: 'injuries', answers: { injuryHistory: serializeInjury(injury) } }, needsPause(injury) ? 'injury-pause' : 'coach')} />
       );
       break;
     }
 
-    case 'injury-pause': {
-      const phrase = areasPhrase(injury.areas);
+    case 'injury-pause':
       body = (
         <>
           {nav()}
           <Gutter><StepMeta n={6} /><Title text="Let’s get that checked first." /></Gutter>
           <Section>
-            <Notice kind="warning" captureId="a-pause-notice"
-              text={`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${phrase || 'sore area'}.`} />
+            <Notice kind="warning" captureId="a-pause-notice" text={pauseText(injury.areas)} />
             <Txt role="body">We’ve saved this to your account. Update it in Settings once you’ve been seen.</Txt>
             <PlainAction label="When to get urgent care" captureId="a-urgent-care" onPress={() => setUrgent(true)} />
           </Section>
@@ -671,7 +667,6 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       );
       footer = <StepFooter label="Continue" onPress={() => go('coach')} />;
       break;
-    }
 
     case 'coach': {
       const style = coachStyleOf(prefs);
@@ -761,7 +756,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
     default: {
       const manual = plan === null ? onCreatePlan : undefined;
-      body = <Ready name={name} plan={plan} areas={injury.areas} notice={notice} showPlanPath={plan === null && !manual} />;
+      body = <Ready name={name} plan={plan} areas={injury.areas} notice={notice} showPlanPath={plan === null && !manual} minutesAsked={prefs.sessionMinutes} />;
       footer = <StepFooter label="Go to Today" testID="a-go-today" onPress={() => leave(() => onDone(plan ?? null))}
         disabled={busy || !!unresolved.current && !mayLeave.current}
         secondary={manual ? 'Create my own plan' : undefined}
@@ -790,8 +785,8 @@ const TICK = 9;
 const planMinutes = (plan: StoredPlan) => 'minutes' in plan ? plan.minutes
   : [...new Set([plan.duration.minMinutes, plan.duration.maxMinutes])].join('–');
 
-function Ready({ name, plan, areas, notice, showPlanPath }: {
-  name: string; plan: StoredPlan | null | undefined; areas: readonly InjuryArea[]; notice: ReactNode; showPlanPath: boolean;
+function Ready({ name, plan, areas, notice, showPlanPath, minutesAsked }: {
+  name: string; plan: StoredPlan | null | undefined; areas: readonly InjuryArea[]; notice: ReactNode; showPlanPath: boolean; minutesAsked?: number;
 }) {
   const { reduceMotion } = useAccessibilityPrefs();
   const rise = useSharedValue(0);
@@ -831,6 +826,9 @@ function Ready({ name, plan, areas, notice, showPlanPath }: {
           <Reanimated.View testID="a-ready-plan" style={[s.gap32, s.session, summary]}>
             <Txt role="sectionTitle">{plan.name}</Txt>
             <MetaLine items={[`${planMinutes(plan)} minutes`, movementWord(plan.items.length)]} />
+            {minutesAsked && ('minutes' in plan ? plan.minutes : plan.duration.maxMinutes) < minutesAsked ? (
+              <Txt role="body">{`You asked for ${minutesAsked} minutes. This plan is shorter${'minutes' in plan ? ', and you can add sets or movements in Plans' : ''}.`}</Txt>
+            ) : null}
           </Reanimated.View>
         ) : null}
         <Reanimated.View testID="a-ready-saved" style={[s.helper, s.gap16, reduceMotion ? summary : null]}>

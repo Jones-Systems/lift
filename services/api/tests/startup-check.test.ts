@@ -80,6 +80,7 @@ test('the check refuses whatever the server refuses, for the same reason, and ch
   await refused('database is a folder', /regular non-symlink file/, () => { const undo = away(f.dbPath); mkdirSync(f.dbPath); return undo; });
   await refused('database is a link', /regular non-symlink file/, () => { const undo = away(f.dbPath); symlinkSync(`${f.dbPath}.away`, f.dbPath); return undo; });
   await refused('setting taken away', /FORM_ACCOUNT_DELETION must be set/, () => {}, { FORM_ACCOUNT_DELETION: undefined });
+  await refused('setting and note taken away', /^FORM_ACCOUNT_DELETION must be set/, () => away(`${f.dbPath}.deletion-ledger.json`), { FORM_ACCOUNT_DELETION: undefined });
   await refused('address of another computer', /^FORM_HOST must be an address of this computer/, () => {}, { FORM_HOST: '192.0.2.7' });
   await refused('address with its port', /^FORM_HOST must be an address of this computer/, () => {}, { FORM_HOST: '127.0.0.1:8766' });
   // Root may use every folder, so these two say nothing there.

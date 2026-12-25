@@ -21,7 +21,7 @@ import { emails, login, origin, request, secret, type User } from '../runtime-mo
 import { copySeededStorageTemplateWithState } from '../template-db.js';
 import { install } from './account-modules/fixture.js';
 
-type Failure = { error: { code: string } };
+type Failure = { error: { code: string; message: string } };
 type Session = ReturnType<Domain['session']>;
 
 async function fixture(t: TestContext, config: Pick<ServerConfig, 'starterFirstPlan' | 'sourceAdaptive' | 'adaptiveChanges'> = {}) {
@@ -155,6 +155,7 @@ test('missing adult eligibility blocks automatic generation while manual plan cr
   const confirmation = await onboard(f, null);
   const blocked = await f.send<Failure>('POST', '/v1/plans/first', 422, confirmation, 'first');
   assert.equal(blocked.error.code, 'first_plan_blocked');
+  assert.match(blocked.error.message, /need an age of 18 or over/);
   assert.deepEqual(await f.send('GET', '/v1/plans', 200), { items: [] });
   const manual = await f.send<SavedPlan>('POST', '/v1/plans', 201, usual.plan, 'manual');
   assert.deepEqual(manual.items, usual.plan.items);

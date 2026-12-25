@@ -244,6 +244,11 @@ test('unknown completion retries the original revision and key despite edited pl
   assert.equal(h.id('a-onboarding-notice'), null);
 });
 
+/** An answered question resumes at the next one. Back returns to it. */
+function renderAnswered(h, props) {
+  h.render(props); h.find(node => node.type === 'Nav').props.onBack(); h.render();
+}
+
 function experienceProps(resources) {
   const props = onboardingProps(resources);
   props.account.onboarding = { ...props.account.onboarding, step: 'background',
@@ -268,7 +273,7 @@ function textBoundaryFixture(destination) {
     return { ...props.account.onboarding, ...body, revision: 5 };
   } });
   props.speech = speechFixture({ acceptReview: review => { accepted.push(review); return { text: review.text }; } });
-  h.render(props);
+  renderAnswered(h, props);
   return { h, props, requests, accepted, async review(text) {
     h.id(destination.field).props.onMic(); h.render();
     const sheet = harness('VoiceSheet.tsx');
@@ -360,7 +365,7 @@ test('training context restoration honours draft precedence, explicit empty clea
     const h = harness('OnboardingFlow.tsx'); const props = experienceProps({});
     if (profile !== undefined) props.account.profile.trainingContext = profile;
     if (answer !== undefined) props.account.onboarding.answers.trainingContext = answer;
-    h.render(props);
+    renderAnswered(h, props);
     assert.equal(h.id('a-exp-notes').props.value, expected, label);
   }
 });
@@ -373,7 +378,7 @@ test('background Continue persists manual, voice, and cleared training context i
       return { ...base, ...patch, answers: { ...base.answers, ...patch.answers }, revision: base.revision + 1 };
     } });
     props.account.profile.trainingContext = 'Previous context';
-    h.render(props);
+    renderAnswered(h, props);
     if (method === 'voice') {
       h.id('a-exp-notes').props.onMic(); h.render();
       const voice = h.find(node => node.type === 'VoiceSheet');
@@ -399,7 +404,7 @@ test('unknown background save retries the original context before saving later l
     return { ...base, ...patch, answers: { ...base.answers, ...patch.answers }, revision: base.revision + 1 };
   } });
   props.account.onboarding.answers.trainingContext = 'Original context';
-  h.render(props); h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();
+  renderAnswered(h, props); h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();
   const retry = h.id('a-onboarding-notice').props.action.onPress;
   h.id('a-exp-notes').props.onChangeText('Edited context'); h.render();
   h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();

@@ -7,6 +7,7 @@ import type { AccountContext } from '../../lifecycle/types.js';
 import { selectFirstPlan, selectSourceFirstPlan, type PlanningContext, type SelectionTrace, type SourceSelectionTrace, type SourceReference } from '../../planning/first-plan/index.js';
 import { firstPlanConfirmation, type Preferences, type Profile } from '../../schemas.js';
 import { canonical, command, hash } from '../../storage.js';
+import { blockedReason } from './blocked-reason.js';
 import { firstPlanOperation, firstPlanProvenanceLimit, firstPlanProvenanceSchema, firstPlanReceiptSchema,
   type FirstPlanConfirmation, type FirstPlanPreparationPort, type FirstPlanProvenance, type FirstPlanReceipt, type PreparedFirstPlan, type PreparedSourceFirstPlan } from './contracts.js';
 export type { FirstPlanConfirmation, FirstPlanPreparationPort, FirstPlanProvenance, FirstPlanReceipt, PreparedFirstPlan, PreparedSourceFirstPlan } from './contracts.js';
@@ -49,6 +50,8 @@ function gapCodes(codes: string[]): string[] {
 export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparationPort, binding?: Readonly<{
   writer: CanonicalAccountWriter;
   afterPlanWriteWithinWrite(actor: AccountContext, plan: SavedPlan): void;
+  /** Every plan prepared here is a starter plan, so a refusal can say which answers stopped it. */
+  starter?: boolean;
 }>) {
   const db = domain.db;
   const writer = binding?.writer, afterPlanWrite = binding?.afterPlanWriteWithinWrite;
@@ -66,6 +69,16 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
       ...(profile.trainingContext === undefined ? {} : { trainingContext: profile.trainingContext }) },
     preferences: { revision: preferences.revision, equipment: [...preferences.equipment],
       sessionMinutes: preferences.sessionMinutes, trainingDaysPerWeek: preferences.trainingDaysPerWeek } });
+  };
+  /** Said with the reply and never saved: the saved refusal holds codes, not the person's answers. */
+  const explained = (actor: AccountContext, confirmation: FirstPlanConfirmation, error: ReturnType<typeof errorBody>['error']): string => {
+    const codes = (error.details as { gapCodes?: string[] } | undefined)?.gapCodes;
+    if (!binding?.starter || !codes) return error.message;
+    try { return blockedReason(codes, context(actor, confirmation)) || error.message; }
+    catch (changed) {
+      if (changed instanceof DomainError && changed.code === 'first_plan_confirmation_stale') return error.message;
+      throw changed;
+    }
   };
   return Object.freeze({
     async create(actorInput: AccountContext, input: FirstPlanConfirmation, key: string | undefined): Promise<FirstPlanReceipt> {
@@ -125,7 +138,7 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
           }, refusals));
         if (result.status !== 200 && result.status !== 201) {
           const { error } = result.body as ReturnType<typeof errorBody>;
-          throw new DomainError(result.status, error.code, error.message, error.details, true);
+          throw new DomainError(result.status, error.code, explained(actor, confirmation, error), error.details, true);
         }
         const receipt = firstPlanReceiptSchema.safeParse(result.body);
         if (!receipt.success) throw new DomainError(503, 'first_plan_receipt_invalid');

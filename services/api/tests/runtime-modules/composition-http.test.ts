@@ -9,12 +9,32 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { localDate, type ActivityEntry } from '../../src/activity/index.js';
-import { createSubjectEligibilityProvider } from '../../src/server.js';
+import { createServer, createSubjectEligibilityProvider } from '../../src/server.js';
+import { RuntimeOwner } from '../../src/runtime-modules/admission.js';
 import { createSourceRequestFactories } from '../../src/lifecycle/request-factories.js';
 import { assertActive, withActiveWrite, adultEligibility } from '../../src/lifecycle/guards.js';
 import { personalFields, unknownLoad } from '../activity/fixture.js';
-import { deployment, provision, start, users, request, boardInput, origin, readAdmission, secret, type Deployment, type User } from './fixture.js';
+import { deployment, provision, start, users, login, request, boardInput, origin, readAdmission, secret, emails, type Deployment, type User } from './fixture.js';
 import {usefulActivity,paused} from './http-fixture.js';
+test('Activity can be turned off after use, keeps every entry, and shows them again when it is back on',async t=>{
+ const d=await deployment(t);await provision(d);const first=await start(d);const [a]=await users(first.server);
+ const {entry}=await usefulActivity(first.server,a);await first.server.close();
+ const off={...d,configuration:{...d.configuration,activity:'off' as const}};
+ const owner=new RuntimeOwner(off.configuration,d.path);
+ const server=await createServer({dbPath:d.path,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]},runtimeOwner:owner});
+ let open=true;t.after(()=>{if(open)server.close(false);});
+ const again=await login(server,emails[0]);
+ const unavailable=await request(server,'/v1/activity/calendar',again);assert.equal(unavailable.status,503);
+ assert.equal((await unavailable.json() as {error:{code:string}}).error.code,'activity_persistability_unavailable');
+ assert.equal((await request(server,'/v1/activity/entries/'+entry.id+'/void',again,'POST',{expectedRevision:entry.revision},'off-void')).status,503);
+ assert.equal((await request(server,'/v1/plans',again)).status,200);
+ // Deletion and export still cover what was logged.
+ assert.ok(server.lifecycle!.adapters.some(adapter=>adapter.category==='activity'));
+ await server.close();open=false;
+ const on=await start(d);const back=await login(on.server,emails[0]);
+ const kept=await request(on.server,'/v1/activity/entries/'+entry.id,back);assert.equal(kept.status,200);
+ assert.equal((await kept.json() as ActivityEntry).revision,entry.revision);
+});
 test('maintained auth plus durable witness actual16 supports useful isolated Activity and private pending board',async t=>{
  const d=await deployment(t);await provision(d);const {server,owner}=await start(d);const [a,b]=await users(server);
  const {entry,exerciseId}=await usefulActivity(server,a);

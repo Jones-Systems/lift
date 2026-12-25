@@ -2,7 +2,7 @@
 // owns the draft, validation and save. onMic is passed only where the caller has a speech port.
 import type { Preferences, Profile } from '../../api/domain';
 import { ChipChoice, ChipSet, ChoiceRow, Choices, StepperField, TextAnswer } from '../shared/ui';
-import { DAYS, EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, MINUTES, TEXT_LIMITS } from './model';
+import { DAYS, EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, MINUTES, TEXT_LIMITS, type InjuryAnswer } from './model';
 
 export const QUESTION = {
   name: 'What should your coach call you?',
@@ -11,6 +11,7 @@ export const QUESTION = {
   goalsHint: 'Pick up to three.',
   experience: 'How much strength training have you done?',
   experienceNote: 'Anything else? Sports, jobs, past programs.',
+  worsening: 'Is any of it new, severe or getting worse?',
   schedule: 'How should your plan fit your week?',
   days: 'Days a week',
   minutes: 'Minutes a session',
@@ -22,7 +23,7 @@ const START_AGE = 40;
 
 export const nameAnswer = (value: string, onChange: (name: string) => void, onMic?: () => void) => (
   <TextAnswer value={value} onChangeText={onChange} testID="a-name-field" micTestID="a-name-mic"
-    onMic={onMic} autoComplete="given-name" maxLength={TEXT_LIMITS.name} />
+    placeholder="Your name" onMic={onMic} autoComplete="given-name" maxLength={TEXT_LIMITS.name} />
 );
 
 export const ageAnswer = (age: number | null, onChange: (age: number) => void) => (
@@ -57,6 +58,14 @@ export const experienceNoteAnswer = (value: string, onChange: (note: string) => 
     onMic={onMic} multiline maxLength={TEXT_LIMITS.trainingContext} />
 );
 
+export const worseningAnswer = (selected: InjuryAnswer['worsening'], onChange: (value: NonNullable<InjuryAnswer['worsening']>) => void) => (
+  <Choices>
+    <ChoiceRow title="No, it’s been like this a while" selected={selected === 'no'} testID="a-check-no" onPress={() => onChange('no')} />
+    <ChoiceRow title="Yes" selected={selected === 'yes'} testID="a-check-yes" onPress={() => onChange('yes')} />
+    <ChoiceRow title="Not sure" selected={selected === 'unsure'} testID="a-check-unsure" onPress={() => onChange('unsure')} />
+  </Choices>
+);
+
 export const daysAnswer = (days: Preferences['trainingDaysPerWeek'] | undefined, onChange: (days: number) => void) => (
   <ChipSet>{DAYS.map((d) => <ChipChoice key={d} label={String(d)} selected={days === d} testID={`a-days-${d}`} onPress={() => onChange(d)} />)}</ChipSet>
 );
@@ -65,12 +74,14 @@ export const minutesAnswer = (minutes: Preferences['sessionMinutes'] | undefined
   <ChipSet>{MINUTES.map((m) => <ChipChoice key={m} label={String(m)} selected={minutes === m} testID={`a-minutes-${m}`} onPress={() => onChange(m)} />)}</ChipSet>
 );
 
+/** "Body weight only" and any equipment replace each other. */
 export const equipmentAnswer = (equipment: readonly string[], onChange: (equipment: string[]) => void) => (
   <ChipSet>
     {EQUIPMENT.map((e) => {
       const on = equipment.includes(e.key);
       return <ChipChoice key={e.key} label={e.label} selected={on} testID={`a-equipment-${e.key}`}
-        onPress={() => onChange(on ? equipment.filter((k) => k !== e.key) : [...equipment, e.key])} />;
+        onPress={() => onChange(on ? equipment.filter((k) => k !== e.key)
+          : e.key === 'bodyweight' ? [e.key] : [...equipment.filter((k) => k !== 'bodyweight'), e.key])} />;
     })}
   </ChipSet>
 );

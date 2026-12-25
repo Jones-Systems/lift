@@ -65,6 +65,13 @@ export const COMMITMENT_WEEKS = 4;
 
 const ONE_DEVICE = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const webItems = new Map<string, string>();
+const askFirst = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+/** Closing the page empties webItems, so the browser asks first while a workout change is still unsent. */
+function guardUnsent(): void {
+  if (typeof window === 'undefined' || !window.addEventListener) return;
+  if ([...webItems.keys()].some(key => key.startsWith('form.workout.pending-sets.'))) window.addEventListener('beforeunload', askFirst);
+  else window.removeEventListener('beforeunload', askFirst);
+}
 /**
  * This app's Keychain, readable on this device only and not restored from a backup onto another phone.
  * The browser reference build keeps the items in memory, like the session.
@@ -72,11 +79,11 @@ const webItems = new Map<string, string>();
 export const deviceSecureItems: SecureItemPort = {
   getItem: async key => Platform.OS === 'web' ? webItems.get(key) ?? null : SecureStore.getItemAsync(key, ONE_DEVICE),
   setItem: async (key, value) => {
-    if (Platform.OS === 'web') webItems.set(key, value);
+    if (Platform.OS === 'web') { webItems.set(key, value); guardUnsent(); }
     else await SecureStore.setItemAsync(key, value, ONE_DEVICE);
   },
   deleteItem: async key => {
-    if (Platform.OS === 'web') webItems.delete(key);
+    if (Platform.OS === 'web') { webItems.delete(key); guardUnsent(); }
     else await SecureStore.deleteItemAsync(key, ONE_DEVICE);
   },
 };

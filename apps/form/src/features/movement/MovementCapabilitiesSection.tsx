@@ -3,6 +3,7 @@
 // Checks captured under an older protocol are counted and named, never compared.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { ApiError } from '../../api/client';
 import type {
   MovementAssessmentRecord, MovementCapabilities, MovementCohort, MovementExerciseCapability,
 } from '../../api/movementAssessments';
@@ -18,7 +19,7 @@ import type { MovementPorts } from './ports';
 import { badgeText } from './review';
 
 type Loaded = { capabilities: MovementCapabilities; recent: readonly MovementAssessmentRecord[] };
-type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; value: Loaded; refreshFailed: boolean };
+type State = { status: 'loading' } | { status: 'error' } | { status: 'absent' } | { status: 'ready'; value: Loaded; refreshFailed: boolean };
 
 const RECENT_PER_LIFT = 3;
 
@@ -101,8 +102,10 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     setState(prev => (prev.status === 'ready' ? { ...prev, refreshFailed: false } : { status: 'loading' }));
     Promise.all([store.getMovementCapabilities(), store.listMovementAssessments({ limit: 50 })])
       .then(([capabilities, recent]) => { if (v === version.current) setState({ status: 'ready', value: { capabilities, recent }, refreshFailed: false }); })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (v !== version.current) return;
+        // This server doesn't keep form checks, so trying again can never help.
+        if (error instanceof ApiError && error.status === 501) { setState({ status: 'absent' }); return; }
         // Loaded scores stay on screen. An earlier empty answer does not: a check may have been saved since.
         setState(prev => (prev.status === 'ready' && prev.value.capabilities.exercises.length
           ? { ...prev, refreshFailed: true } : { status: 'error' }));
@@ -115,7 +118,7 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
       ? { ...prev, value: { ...prev.value, recent: prev.value.recent.filter(r => r.id !== id) } } : prev));
     load();
   };
-  if (!store) return null;
+  if (!store || state.status === 'absent') return null;
 
   let body;
   if (state.status === 'loading') {

@@ -7,7 +7,7 @@ import { canonical, hash } from './canonical.js';
 import { catalogSeed } from './catalog.js';
 import { DomainError, errorBody } from './errors.js';
 import { assertBackupFolder, assertDatabasePath } from './runtime-path.js';
-import { StartupError } from './startup-settings.js';
+import { SettingError, StartupError } from './startup-settings.js';
 import { inPrivateFolder, publish } from './runtime-modules/files.js';
 import { phoneMigrationSql } from './phone/migration.js';
 import { applePurchaseMigrationSql } from './purchases/migration.js';
@@ -213,13 +213,22 @@ function assertNothingMissing(db: Sqlite, applied: readonly Migration[]): void {
   }
 }
 /** What was applied to this database, which must be exactly what this server knows. Nothing it made may be missing. */
-function appliedMigrations(db: Sqlite, selected: readonly Migration[]): { version: number; checksum: string }[] {
+async function appliedMigrations(db: Sqlite, selected: readonly Migration[]): Promise<{ version: number; checksum: string }[]> {
   const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='form_migrations'").get();
   if (!existing && holdsTables(db)) throw new StartupError('This is not a Form database.');
   const applied = existing ? db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[] : [];
   for (const record of applied) {
     const source = selected.find(x => x.version === record.version);
-    if (!source || record.checksum !== migrationHash(source)) throw new StartupError('Unknown or modified migration history');
+    if (source && record.checksum === migrationHash(source)) continue;
+    // Activity and account deletion both add these tables, and each must stay set up, because it holds the record of closed accounts.
+    const { runtimeMigrations } = await import('./runtime-modules/migrations.js');
+    if (!source && runtimeMigrations.some(known => known.version === record.version && migrationHash(known) === record.checksum)) {
+      const { ledgerBindingTable } = await import('./lifecycle/account-deletion.js');
+      throw db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(ledgerBindingTable)
+        ? new SettingError('FORM_ACCOUNT_DELETION', 'set, because account deletion was set up for this database')
+        : new SettingError('FORM_RUNTIME_MODULES', 'set, because this database has used Activity. To keep Activity off, add "activity":"off" to it');
+    }
+    throw new StartupError('Unknown or modified migration history');
   }
   assertNothingMissing(db, selected.filter(x => applied.some(y => y.version === x.version)));
   return applied;
@@ -273,7 +282,7 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
   if (sourceReportedLoad) sourceValidation!.assertSourceReportedLoadSelection(historicalSelection);
   else if (!sourceManualRetention && selected.some((entry, index) => entry.version !== index + 1))
     throw new Error('Migration sequence must be contiguous');
-  const applied = appliedMigrations(db, selected);
+  const applied = await appliedMigrations(db, selected);
   if (sourceSubscriptionStatus) statusValidation.assertSourceSubscriptionStatusHistory(applied);
   else if (sourceActionReauthentication) actionValidation.assertSourceActionReauthenticationHistory(applied);
   else if (providerValidation) providerValidation.assertSourceProviderRevocationHistory(applied);
@@ -351,10 +360,10 @@ export function openToRead(path: string): Sqlite {
 }
 
 /** The checks on an existing database that need no change to it, for the operator before a start. */
-export function checkDatabase(dbPath: string, selected: readonly Migration[], also: (db: Sqlite) => void): void {
+export async function checkDatabase(dbPath: string, selected: readonly Migration[], also: (db: Sqlite) => void): Promise<void> {
   const db = openToRead(dbPath);
   try {
-    if (appliedMigrations(db, selected).length < selected.length) assertBackupFolder(dbPath);
+    if ((await appliedMigrations(db, selected)).length < selected.length) assertBackupFolder(dbPath);
     integrity(db); also(db);
   } finally { db.close(); }
 }

@@ -6,6 +6,12 @@ export const NO_PLAN = {
   infeasible: 'None of the available workouts fit your preferences. No plan was created.',
 } as const;
 
+/** The server says which answer stopped the plan. A server that does not know sends only its general line. */
+export function noPlanText(gap: keyof typeof NO_PLAN, error: ApiError): string {
+  return gap === 'unavailable' || !error.message || error.message === 'No qualified plan was saved.'
+    ? NO_PLAN[gap] : `${error.message} No plan was created.`;
+}
+
 // The transport marks 5xx writes uncertain. These two exact responses precede the plan write on the server, so they
 // settle a request whose replies all arrived. After a lost reply, only `provesNothingSaved` does.
 export function firstPlanGap(error: ApiError): keyof typeof NO_PLAN | null {

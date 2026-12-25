@@ -33,7 +33,7 @@ export async function checkStartup({ dbPath, hostname, port, accountDeletion, mo
   if (!modules && existsSync(dbPath)) {
     const { checkDatabase, migrations } = await import('./storage.js');
     // An empty file is a database too, and holds no promos yet.
-    checkDatabase(dbPath, accountDeletion ? (await import('./runtime-modules/migrations.js')).runtimeMigrations : migrations,
+    await checkDatabase(dbPath, accountDeletion ? (await import('./runtime-modules/migrations.js')).runtimeMigrations : migrations,
       db => newPromos(db.prepare("SELECT 1 FROM sqlite_master WHERE name='promos'").get() ? db : null, promos));
   } else {
     newPromos(null, promos); if (!modules) assertBackupFolder(dbPath);

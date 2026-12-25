@@ -150,6 +150,24 @@ test.each([
   expect(screen.queryAllByText('Renamed session', { includeHiddenElements: true }).length > 0).toBe(plans[0]?.name === 'Renamed session');
 });
 
+test('leaving a plan edit whose reply was lost shows the plan the server saved', async () => {
+  const server = await openSetup();
+  await server.open();
+  await buildPlan();
+  await press('a-go-today');
+  await openPlans(server);
+  await press('a-plan-edit');
+  await fireEvent.changeText(screen.getByLabelText('Plan name'), 'Renamed session');
+  server.next['PATCH /v1/plans/starter'] = [async () => {
+    server.plans = [{ ...starter, revision: 1, name: 'Renamed session' }];
+    throw new TypeError('Network request failed');
+  }];
+  await press('a-plan-done');
+  await press('a-back');
+  await press('a-plan-leave-discard');
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Renamed session', { exact: false });
+});
+
 test.each(['empty', 'failed'] as const)('a plan list requested before setup finished cannot replace the new plan when it comes back %s', async late => {
   const server = await openSetup();
   let release!: () => void;

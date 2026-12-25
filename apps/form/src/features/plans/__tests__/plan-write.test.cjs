@@ -77,7 +77,7 @@ function fixture(initial = plan(), overrides = {}) {
     return unexpected(name);
   });
   const ui = Object.fromEntries(['AccountRow', 'Fields', 'Gutter', 'MetaLine', 'Nav', 'Notice', 'Panel', 'PlainAction',
-    'PrimaryAction', 'Screen', 'Section', 'Sheet', 'StepperField', 'Subtitle', 'Title', 'Txt'].map(name => [name, name]));
+    'PrimaryAction', 'Screen', 'Section', 'Sheet', 'StepperField', 'Subtitle', 'TextAnswer', 'Title', 'Txt'].map(name => [name, name]));
   const tokens = { t: { space: {}, color: {}, stroke: {}, radius: {}, type: { sectionTitle: {} } },
     L: { movementRow: {}, plainAction: {}, icon: {} } };
   const { PlanEditScreen } = load('PlansScreens.tsx', name => {

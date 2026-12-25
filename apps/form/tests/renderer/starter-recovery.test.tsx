@@ -34,7 +34,7 @@ function json(body: unknown, status = 200) {
   response.json = async () => JSON.parse(await response.text());
   return response;
 }
-const failure = (status: number, code: string, final = false) => json({ error: { code, message: 'Synthetic server detail', ...(final ? { final } : {}) } }, status);
+const failure = (status: number, code: string, final = false, message = 'Synthetic server detail') => json({ error: { code, message, ...(final ? { final } : {}) } }, status);
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 const manual = 'Create my own plan';
 
@@ -151,7 +151,7 @@ test.each([
   { status: 422, code: 'first_plan_infeasible', reason: /fit your preferences/ },
   { status: 503, code: 'first_plan_preparation_unavailable', reason: /unavailable right now/ },
 ])('$code preserves onboarding and offers a single manual handoff without a plan', async ({ status, code, reason }) => {
-  const f = await mount(() => failure(status, code), { skip: code === 'first_plan_blocked' });
+  const f = await mount(() => failure(status, code, status === 422, status === 422 ? 'No qualified plan was saved.' : undefined), { skip: code === 'first_plan_blocked' });
   expect(await screen.findByText(reason)).toBeTruthy();
   expect(screen.getByText(/No plan was created/)).toBeTruthy();
   expect(screen.getByText('Your answers are saved.')).toBeTruthy();
@@ -169,6 +169,22 @@ test.each([
   expect(f.onUnauthenticated).not.toHaveBeenCalled();
   expect(f.generator).not.toHaveBeenCalled();
   expect(f.calls.map(call => call.path)).toEqual(['POST /v1/me/onboarding/complete', 'GET /v1/me', 'POST /v1/plans/first']);
+});
+
+test('the answer that stopped a plan is named, with the same ways forward', async () => {
+  const told = 'Starter plans don’t cover your goal of moving with less pain yet.';
+  await mount(() => failure(422, 'first_plan_blocked', true, told));
+  expect(await screen.findByText(`${told} No plan was created.`)).toBeTruthy();
+  expect(screen.getByRole('button', { name: manual })).toBeTruthy();
+});
+
+test('a plan shorter than the session asked for says so', async () => {
+  await mount(() => json(starter, 201));
+  expect(await screen.findByText(/^You asked for 35 minutes\. This plan is shorter/)).toBeTruthy();
+  await cleanup();
+  await mount(() => json({ ...starter, plan: { ...starter.plan, minutes: 35 } }, 201));
+  await screen.findByText(starter.plan.name);
+  expect(screen.queryByText(/You asked for/)).toBeNull();
 });
 
 test('a shell without the editor hook still offers Today and explains how to find Plans', async () => {
@@ -201,7 +217,7 @@ test('a missing receipt stays unresolved through a later rate limit until the or
 const lost = () => Promise.reject(new TypeError('Network request failed'));
 
 test('after a lost reply, a final plan refusal ends the wait instead of asking for the same retry until a restart', async () => {
-  const f = await mount(attempt => attempt === 1 ? lost() : failure(422, 'first_plan_infeasible', true));
+  const f = await mount(attempt => attempt === 1 ? lost() : failure(422, 'first_plan_infeasible', true, 'No qualified plan was saved.'));
   expect(await screen.findByText(/Retry this same action/)).toBeTruthy();
   await press('Try again');
   expect(await screen.findByText(/fit your preferences/)).toBeTruthy();
@@ -359,7 +375,7 @@ test.each([['reading the saved details', 'GET /v1/me'], ['making the plan', 'POS
     for (const id of ['a-days-5', 'a-minutes-45', 'a-equipment-dumbbells']) await pick(id);
     await press('Build my plan');
     expect(await screen.findByText(starter.plan.name)).toBeTruthy();
-    expect(f.built).toEqual([expect.objectContaining({ trainingDaysPerWeek: 5, sessionMinutes: 45, equipment: ['bodyweight', 'dumbbells'] })]);
+    expect(f.built).toEqual([expect.objectContaining({ trainingDaysPerWeek: 5, sessionMinutes: 45, equipment: ['dumbbells'] })]);
     expect(f.onAccount).toHaveBeenLastCalledWith(f.account());
   });
 
@@ -397,14 +413,13 @@ test('an answer changed on another device after setup finished here is shown, no
 
 test('once setup is finished, Back does not lead to steps that can no longer be saved', async () => {
   const f = await setup({ 'GET /v1/me': [limited] }, 'preferences');
-  await press('Continue');
   expect(screen.getByTestId('a-back')).toBeTruthy();
   await press('Build my plan');
   expect(f.account().onboarding.status).toBe('completed');
   expect(screen.queryByTestId('a-back')).toBeNull();
 });
 
-test.each<[string, Account['onboarding']['step'], string]>([['an earlier step', 'preferences', 'Continue'], ['the last step', 'review', 'Build my plan']])(
+test.each<[string, Account['onboarding']['step'], string]>([['an earlier step', 'background', 'Continue'], ['the last step', 'review', 'Build my plan']])(
   'setup finished on another device while %s is open shows the saved details, and the plan is built from them', async (_name, step, next) => {
     const f = await setup({}, step);
     f.finish();
