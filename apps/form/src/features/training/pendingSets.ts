@@ -1,16 +1,21 @@
 // Set commands the server has not confirmed, kept on this device so closing the app cannot lose them or their keys.
 // One this-device-only Keychain item per account and workout. The item name is a digest and the value holds only the
 // commands: no token, name or account identifier. The browser reference build keeps it in memory, like the session.
+// A record that cannot be read stays inside the same item, so whatever clears that item clears it too.
 import * as Crypto from 'expo-crypto';
 import { deviceSecureItems, type SecureItemPort } from '../onboarding/draft';
 import type { StoredSetCommand } from './useWorkout';
 
 export type PendingSetScope = { baseURL: string; accountId: string; sessionId: string };
+/** A completion whose result is not known yet. */
+export type StoredFinish = { key: string; expectedRevision: number };
 export type PendingSetStore = {
   /** Rejects when the item cannot be read; the caller must then leave it alone. */
   load(): Promise<StoredSetCommand[]>;
-  /** Resolves once this exact list is stored. An empty list removes the item. */
-  save(commands: readonly StoredSetCommand[]): Promise<void>;
+  /** What else the last `load` came across. `unreadable`: a record from here or an earlier visit, which `save` keeps. */
+  found(): { finish: StoredFinish | null; unreadable: boolean };
+  /** Resolves once exactly this is stored. With nothing to store, the item is removed. */
+  save(commands: readonly StoredSetCommand[], finish?: StoredFinish | null): Promise<void>;
 };
 
 // A reopened workout must not read ahead of a write that its previous owner already issued.
@@ -33,20 +38,20 @@ export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetSco
   items: SecureItemPort = deviceSecureItems): PendingSetStore {
   const binding = JSON.stringify([baseURL, accountId, sessionId]);
   let last: { text: string; done: Promise<void> } | null = null;
+  let finish: StoredFinish | null = null, unreadable: string | null = null;
   return {
     load: () => serialize(binding, async () => {
-      const key = await itemKey(binding), text = await items.getItem(key);
-      if (text === null) return [];
-      const commands = parse(text);
-      if (!commands) await items.deleteItem(key);
-      return commands ?? [];
+      const text = await items.getItem(await itemKey(binding)), row = text === null ? null : parse(text);
+      finish = row?.finish ?? null; unreadable = row ? row.unreadable ?? null : text;
+      return row?.commands ?? [];
     }),
-    save(commands) {
-      const text = JSON.stringify({ version: 1, commands });
+    found: () => ({ finish, unreadable: unreadable !== null }),
+    save(commands, open = null) {
+      const text = JSON.stringify({ version: 1, commands, ...(open ? { finish: open } : {}), ...(unreadable === null ? {} : { unreadable }) });
       if (last?.text === text) return last.done;
       const done = serialize(binding, async () => {
         const key = await itemKey(binding);
-        await (commands.length ? items.setItem(key, text) : items.deleteItem(key));
+        await (commands.length || open || unreadable !== null ? items.setItem(key, text) : items.deleteItem(key));
       });
       const written = { text, done };
       last = written;
@@ -59,11 +64,14 @@ export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetSco
 const plain = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const revision = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 1;
 
+type Row = { commands: StoredSetCommand[]; finish?: StoredFinish; unreadable?: string };
 /** A list with anything unrecognized is not resent in part: order and keys only mean something together. */
-function parse(text: string): StoredSetCommand[] | null {
+function parse(text: string): Row | null {
   let row: unknown;
   try { row = JSON.parse(text); } catch { return null; }
-  return plain(row) && row.version === 1 && Array.isArray(row.commands) && row.commands.every(isCommand) ? row.commands : null;
+  if (!plain(row) || row.version !== 1 || !Array.isArray(row.commands) || !row.commands.every(isCommand)) return null;
+  if (row.finish !== undefined && !(plain(row.finish) && typeof row.finish.key === 'string' && !!row.finish.key && revision(row.finish.expectedRevision))) return null;
+  return row.unreadable === undefined || typeof row.unreadable === 'string' ? row as Row : null;
 }
 
 function isCommand(value: unknown): value is StoredSetCommand {
