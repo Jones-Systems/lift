@@ -25,6 +25,7 @@ import signal
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import urllib.request
 
@@ -70,6 +71,16 @@ def address(target):
 def private(path):
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path
+
+
+def extract_commit(sha, archive, source, *paths):
+    archive = archive.absolute()
+    try:
+        run(['git', 'archive', '--format=tar', '-o', archive, sha, '--', *paths], cwd=ROOT)
+        with tarfile.open(archive) as package:
+            package.extractall(source, filter='data')
+    finally:
+        archive.unlink(missing_ok=True)
 
 
 def health(origin):
@@ -125,19 +136,26 @@ exec /usr/bin/env -i {shlex.join([*settings, *map(str, command)])} </dev/null >{
 
 def start_server(target):
     listen, origin = address(target)
-    commit = capture(['git', 'rev-parse', '--short=12', 'HEAD'], cwd=ROOT)
-    api = ROOT / 'services/api'
-    run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=api, log=private(HOME) / 'api-install.log')
-    run(['npm', 'run', 'build:server'], cwd=api, log=HOME / 'api-build.log')
-    stop_server(target)
-    if health(origin):
-        raise SystemExit(f'Another program already answers on {origin}')
-    home = private(HOME / target)
-    # A copy keeps the server working after this worktree is removed.
-    shutil.rmtree(home / 'api', ignore_errors=True)
-    for name in ('dist', 'node_modules'):
-        shutil.copytree(api / name, home / 'api' / name, symlinks=True)
-    shutil.copy(api / 'package.json', home / 'api')
+    sha = capture(['git', 'rev-parse', '--verify', 'HEAD'], cwd=ROOT)
+    commit = sha[:12]
+    home = private(private(HOME) / target)
+    with tempfile.TemporaryDirectory(prefix='api-build-', dir=home) as temporary:
+        staging = Path(temporary)
+        source = staging / 'source'
+        extract_commit(sha, staging / 'source.tar', source, 'services/api')
+        api = source / 'services/api'
+        run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=api, log=HOME / 'api-install.log')
+        run(['npm', 'run', 'build:server'], cwd=api, log=HOME / 'api-build.log')
+
+        # Keep the complete runtime together so it works after this worktree is removed.
+        ready = private(staging / 'api')
+        for name in ('dist', 'node_modules', 'package.json'):
+            (api / name).rename(ready / name)
+        stop_server(target)
+        if health(origin):
+            raise SystemExit(f'Another program already answers on {origin}')
+        shutil.rmtree(home / 'api', ignore_errors=True)
+        ready.rename(home / 'api')
     secret = home / 'secret'
     if not secret.exists():
         secret.touch(mode=0o600)
@@ -164,18 +182,15 @@ def native_build(target, *, sdk, destination, env, settings):
     """Build a Release app from the committed source, in a copy, because prebuild rewrites the checkout."""
     if capture(['git', 'status', '--porcelain'], cwd=ROOT):
         raise SystemExit('Commit your changes first: the build uses the committed source')
+    sha = capture(['git', 'rev-parse', '--verify', 'HEAD'], cwd=ROOT)
     work = private(HOME / target)
     source = work / 'source'
     shutil.rmtree(source, ignore_errors=True)
-    archive = work / 'source.tar'
-    run(['git', 'archive', '--format=tar', '-o', archive, 'HEAD'], cwd=ROOT)
-    with tarfile.open(archive) as package:
-        package.extractall(source, filter='data')
-    archive.unlink()
+    extract_commit(sha, work / 'source.tar', source)
     app = source / 'apps/form'
     env = {**os.environ, **env, 'CI': '1', 'EXPO_NO_TELEMETRY': '1', 'EXPO_NO_DOTENV': '1',
            'COCOAPODS_DISABLE_STATS': 'true', 'EXPO_PRECOMPILED_FLAVOR': 'release',
-           'FORM_BUILD_SHA': capture(['git', 'rev-parse', 'HEAD'], cwd=ROOT)}
+           'FORM_BUILD_SHA': sha}
     gate = shutil.which('build-gate')
     queue = [gate, 'run', '--label', f'Form {target}', '--'] if gate else []
     run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=app, env=env, log=work / 'install.log')
