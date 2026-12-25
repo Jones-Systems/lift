@@ -1,6 +1,7 @@
 import { RuntimeOwner, assertRuntimeOwner } from './runtime-modules/admission.js';
 import { moduleMigrations } from './runtime-modules/migrations.js';
 import { communityNamespace, requiresTextPort } from './runtime-modules/dispatch.js';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
@@ -134,7 +135,8 @@ function isBugReportPath(path: string): boolean {
   return path === '/v1/bug-reports' || path.startsWith('/v1/bug-reports/');
 }
 
-export type FormServer = { lifecycle?: AccountLifecycle; sourceAccountModules?: ReturnType<typeof createSourceAccountModules>; reconcileModulesRestore?: ReturnType<typeof createSourceRequestFactories>['reconcileRestore']; app: Hono<Env>; auth: ReturnType<typeof createAuth>; domain: Domain; db: Sqlite; migrationBackups: string[]; handleRequest: (request: Request, peerAddress: string) => Response | Promise<Response>; close: (clean?: boolean) => void | Promise<void> };
+export type FormServer = { lifecycle?: AccountLifecycle; sourceAccountModules?: ReturnType<typeof createSourceAccountModules>; reconcileModulesRestore?: ReturnType<typeof createSourceRequestFactories>['reconcileRestore']; app: Hono<Env>; auth: ReturnType<typeof createAuth>; domain: Domain; db: Sqlite; migrationBackups: string[]; handleRequest: (request: Request, peerAddress: string) => Response | Promise<Response>; /** Refuses new requests, lets running ones finish for a limited time, then closes cleanly. */
+  stop: (waitMs: number) => Promise<void>; close: (clean?: boolean) => void | Promise<void> };
 export async function createServer(config: ServerConfig): Promise<FormServer> {
   try { return await createServerCandidate(config); }
   catch(error) { if(config.runtimeOwner) { try { config.runtimeOwner.close(false); } catch(closeError) { throw new AggregateError([error,closeError],'Server start and owner close failed'); } } throw error; }
@@ -321,9 +323,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const app = new Hono<Env>(), transcription = new Transcription(db, config.grok);
     const errorLog = createErrorLog();
     app.use('*', errorLog.observe);
-    let closing=false, activeRequests=0;
+    let closing=false, stopping=false, activeRequests=0;
     app.use('*', async (c, next) => {
-      if(closing) throw new DomainError(503,'server_closed');
+      if(closing||stopping) throw new DomainError(503,'server_closed');
       runtime?.assertServing(); activeRequests++;
       try { await next(); runtime?.assertServing(); } finally { activeRequests--; }
     });
@@ -775,7 +777,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     deletionTimer?.unref();
     return { ...(lifecycle?{lifecycle}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
       handleRequest: (request, peerAddress) => {
-        if(closing) return new Response(null,{status:503});
+        if(closing||stopping) return new Response(null,{status:503});
         runtime?.assertServing();
         const headers = new Headers(request.headers);
         headers.set('x-form-peer-ip', clientAddress(peerAddress, request.headers));
@@ -788,6 +790,12 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
           referrer: request.referrer, referrerPolicy: request.referrerPolicy,
         };
         return app.fetch(new Request(request.url, init));
+      }, stop: async waitMs => {
+        stopping=true;
+        for(const end=performance.now()+waitMs; activeRequests && performance.now()<end;) await delay(20);
+        // A request that never ends must not keep the server from starting again. Once the database is closed it can save nothing.
+        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close();
+        if(runtime) runtime.close(true); else if(db.open) db.close();
       }, close: (clean=true) => {
         if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close();
         if(activeRequests) { runtime?.close(false); if(db.open) db.close(); throw new Error('Requests must drain before clean close'); }
