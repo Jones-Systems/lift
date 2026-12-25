@@ -7,6 +7,23 @@ export const BODY_SCAN_METHOD = 'projected_2d_v1' as const;
 export const SCAN_RATIO_IDS = ['torsoToLeg', 'shoulderToHip', 'upperArmToForearm', 'armSpanToHeight'] as const satisfies readonly ScanRatioId[];
 
 export type SavedRange = Readonly<{ value: number; low: number; high: number }>;
+export const SCAN_LENGTHS_METHOD = 'height_scaled_pose_v1' as const;
+/** Limits of each saved length in centimetres. The server has the same ones. */
+export const SCAN_LENGTH_LIMITS = Object.freeze({
+  armSpan: [100, 260], insideLeg: [40, 130], hipToAnkle: [40, 130],
+} as const);
+export type ScanLengthId = keyof typeof SCAN_LENGTH_LIMITS;
+/** Corrected for the pose model, not blended with the average for that height. `errorCm` is one standard deviation. */
+export type SavedLength = Readonly<{ cm: number; errorCm: number }>;
+export type SavedLengths = Readonly<{
+  method: typeof SCAN_LENGTHS_METHOD;
+  /** The typed height that set the scale. If the profile height changes, these lengths no longer apply. */
+  heightCm: number;
+  rounds: number;
+  shotsPerView: number;
+  depth: 'none' | 'lidar';
+  correction: Readonly<{ version: string; testedOn: 'public_data' | 'people_with_iphones' }>;
+}> & Readonly<Partial<Record<ScanLengthId, SavedLength>>>;
 /** Exactly what the user confirmed on screen: midpoint plus the displayed outward-rounded endpoints. */
 export type BodyScanSaveInput = Readonly<{
   schema: typeof BODY_SCAN_SCHEMA;
@@ -16,6 +33,7 @@ export type BodyScanSaveInput = Readonly<{
   disagreement: number;
   ranges: Readonly<Record<ScanRatioId, SavedRange>>;
   femurToTibiaRatio: number;
+  lengths?: SavedLengths;
   capture: ScanCaptureSummary;
   consentedAt: string;
 }>;
