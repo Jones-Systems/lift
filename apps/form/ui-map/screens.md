@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 124 in all. 73 are in the shipped setup, 38 need a switch, 11 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 123 in all. 73 are in the shipped setup, 37 need a switch, 11 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -132,11 +132,10 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 124 in all. 73 are in 
 | Body Scan: consent | Body assessment overview > Body Scan | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: camera permission | Consent > Continue, when camera access is not yet granted | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: working and releasing photos | Shown between steps | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: take front and side photos | After consent and permission | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: check each photo | After taking a photo | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: compare the pair | After both photos | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: result | Compare these two photos | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: could not measure | Compare these two photos, when it cannot measure them | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: live camera and spoken steps | After consent and permission; Check your photos > Retake front or Retake side | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: check the photos | After the last photo | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: result | Check your photos > Use these photos | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: could not measure | Check your photos > Use these photos, when it cannot measure them | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 
 ## [Settings, account and form access](settings-account.md)
 

@@ -45,10 +45,9 @@ final class PhotoSyntheticSource: PhotoSource {
     frames.async { self.screen = layer }
   }
   func signal(_ kind: PhotoSignal) {}
-  /// The figure moves when the scan asks for another view.
+  /// The figure moves each time the scan asks for a photo, including the same view again.
   func follow(_ next: String) {
     frames.async {
-      guard next != self.view else { return }
       if self.view != nil { self.turns += 1 }
       self.view = next; self.since = ProcessInfo.processInfo.systemUptime
     }

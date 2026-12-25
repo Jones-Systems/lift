@@ -488,9 +488,8 @@
       "mapped": {
         "consent": "photo.consent",
         "permission": "photo.permission",
-        "capture": "photo.capture",
+        "live": "photo.live",
         "review": "photo.review",
-        "pair": "photo.pair",
         "busy": "photo.busy"
       },
       "excluded": []
@@ -564,10 +563,7 @@
         "apps/form/src/body/GuidedPhoto.tsx": [
           "photo.consent",
           "photo.permission",
-          "photo.busy",
-          "photo.capture",
           "photo.review",
-          "photo.pair",
           "photo.busy"
         ],
         "apps/form/src/body/ScanResult.tsx": [
@@ -4696,13 +4692,26 @@
         {
           "testID": "photo-choice-derived",
           "file": "apps/form/src/body/GuidedPhoto.tsx"
+        },
+        {
+          "testID": "photo-height-unit",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
+        },
+        {
+          "testID": "photo-height",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
+        },
+        {
+          "testID": "photo-height-clear",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
         }
       ],
       "entryPoints": [
         "Body assessment overview > Body Scan"
       ],
       "states": [
-        "default"
+        "default",
+        "height filled in from the profile"
       ],
       "variants": {
         "appMode": "n/a",
@@ -4780,33 +4789,82 @@
       "screen": true
     },
     {
-      "id": "photo.capture",
+      "id": "photo.live",
       "kind": "surface",
-      "title": "Body Scan: take front and side photos",
+      "title": "Body Scan: live camera and spoken steps",
       "area": "body",
       "sourceAnchors": [
         {
           "path": "apps/form/src/body/GuidedPhoto.tsx",
-          "symbol": "page.step === 'capture'"
+          "symbol": "page.step === 'live'"
+        },
+        {
+          "path": "apps/form/src/body/GuidedPhotoLive.tsx",
+          "symbol": "GuidedPhotoLive"
+        },
+        {
+          "path": "apps/form/src/body/capture/ScanOutline.tsx",
+          "symbol": "ScanOutline"
         }
       ],
       "selectors": [
         {
-          "testID": "photo-capture-front",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-capture-*"
+          "testID": "photo-live",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
         },
         {
-          "testID": "photo-capture-side",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-capture-*"
+          "testID": "photo-level",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-voice",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-running",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-step",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-prompt",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-count",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-shutter",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-timer",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-finish",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-keep",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
         }
       ],
       "entryPoints": [
-        "After consent and permission"
+        "After consent and permission",
+        "Check your photos > Retake front or Retake side"
       ],
       "states": [
-        "default"
+        "set up the phone",
+        "live checks not working",
+        "instruction",
+        "countdown",
+        "timer offered",
+        "enough photos to finish",
+        "retake"
       ],
       "variants": {
         "appMode": "n/a",
@@ -4822,7 +4880,7 @@
     {
       "id": "photo.review",
       "kind": "surface",
-      "title": "Body Scan: check each photo",
+      "title": "Body Scan: check the photos",
       "area": "body",
       "sourceAnchors": [
         {
@@ -4832,14 +4890,8 @@
       ],
       "selectors": [
         {
-          "testID": "photo-review-front",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-review-*"
-        },
-        {
-          "testID": "photo-review-side",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-review-*"
+          "testID": "photo-review",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
         },
         {
           "testID": "photo-next",
@@ -4849,47 +4901,19 @@
           "testID": "photo-retake-front",
           "file": "apps/form/src/body/GuidedPhoto.tsx",
           "parent": "photo-retake-*"
+        },
+        {
+          "testID": "photo-retake-side",
+          "file": "apps/form/src/body/GuidedPhoto.tsx",
+          "parent": "photo-retake-*"
         }
       ],
       "entryPoints": [
-        "After taking a photo"
+        "After the last photo"
       ],
       "states": [
-        "default"
-      ],
-      "variants": {
-        "appMode": "n/a",
-        "textSize": "planned",
-        "dynamicType": "system"
-      },
-      "mounted": "switch",
-      "evidence": "unverified",
-      "doc": "apps/form/ui-map/body.md",
-      "switch": "build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)",
-      "screen": true
-    },
-    {
-      "id": "photo.pair",
-      "kind": "surface",
-      "title": "Body Scan: compare the pair",
-      "area": "body",
-      "sourceAnchors": [
-        {
-          "path": "apps/form/src/body/GuidedPhoto.tsx",
-          "symbol": "page.step === 'pair'"
-        }
-      ],
-      "selectors": [
-        {
-          "testID": "photo-pair",
-          "file": "apps/form/src/body/GuidedPhoto.tsx"
-        }
-      ],
-      "entryPoints": [
-        "After both photos"
-      ],
-      "states": [
-        "default"
+        "waiting for the previews",
+        "ready"
       ],
       "variants": {
         "appMode": "n/a",
@@ -4948,7 +4972,7 @@
         }
       ],
       "entryPoints": [
-        "Compare these two photos"
+        "Check your photos > Use these photos"
       ],
       "states": [
         "default"
@@ -4994,7 +5018,7 @@
         }
       ],
       "entryPoints": [
-        "Compare these two photos, when it cannot measure them"
+        "Check your photos > Use these photos, when it cannot measure them"
       ],
       "states": [
         "default"

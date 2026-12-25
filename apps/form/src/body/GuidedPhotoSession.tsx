@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ApiError } from '../api/transport';
 import type { BodyScanStore } from '../api/bodyScans';
 import {
-  createPhotoCaptureLifecycle, type CaptureCloseReason, type CaptureFence, type PhotoAnalysisConsent,
+  SCAN_VIEWS, createPhotoCaptureLifecycle, type CaptureCloseReason, type CaptureFence, type PhotoAnalysisConsent,
   type PhotoAnalysisResult, type PhotoCaptureLifecycle,
 } from './capture';
 import { GuidedPhoto } from './GuidedPhoto';
@@ -188,7 +188,8 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
 
   const resultSession = resultCurrent ? finished!.session : null;
   const screen = visit && current && binding ? (
-    <GuidedPhoto lifecycle={visit.lifecycle} Preview={binding.Preview} current={visit.current} consented={visit.consented}
+    <GuidedPhoto lifecycle={visit.lifecycle} Preview={binding.Preview} Live={binding.Live} views={SCAN_VIEWS}
+      savedHeight={async () => await binding.savedHeight?.(visit.session) ?? null} current={visit.current} consented={visit.consented}
       decide={decision => { if (owner.current === visit) visit.consent = decision; }}
       complete={result => complete(visit, result)} end={visit.end} />
   ) : resultCurrent && resultSession ? (

@@ -61,6 +61,8 @@ export type GuideView = Readonly<{
   posed: boolean;
   /** Offer the timer: guidance has not worked for a while. */
   trouble: boolean;
+  /** Views still without a good stand. */
+  left: readonly CaptureView[];
   /** Every view has at least one good stand, so the person may stop here. */
   canFinish: boolean;
 }>;
@@ -321,7 +323,10 @@ export function createScanGuide({ views, heightCm = null, maxRoundDifference = M
       } else step(at);
       return effects;
     },
-    view: () => Object.freeze({ phase, shot: shot(), step: index + 1, steps: shots.length, prompt, count,
-      posed: latest()?.issue === null, trouble, canFinish: views.every(view => accepted.has(view)) }),
+    view: () => {
+      const left = views.filter(view => !accepted.has(view));
+      return Object.freeze({ phase, shot: shot(), step: index + 1, steps: shots.length, prompt, count,
+        posed: latest()?.issue === null, trouble, left, canFinish: left.length === 0 });
+    },
   });
 }
