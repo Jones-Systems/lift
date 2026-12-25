@@ -12,6 +12,22 @@ export const STRIDE = 7;
 export const EXTRA = 24;
 /** Radius of a full-size plate: a loaded bar on the floor has its centre this high. */
 export const PLATE = 0.225;
+/** A lift's load is a share of body mass. Until a file says whose, it is this many kilograms. */
+export const BODY_KG = 75;
+/** Newton square metres: a solid steel shaft 28 mm thick, as in a men's competition bar. */
+const BAR_STIFFNESS = 200e9 * Math.PI * 0.028 ** 4 / 64;
+/** The part of the bar that hangs with the plates is all but its shaft, which is about this many kilograms. */
+const SHAFT_KG = 6.3;
+/** Metres from the middle of the bar to the middle of its plates, and to the edge of the back it lies on in a squat. */
+const PLATES_AT = 0.725, BACK_AT = 0.17;
+/**
+ * How far the plates hang below the hands, in metres, when the load moves with `up` metres per second squared. The bar is a
+ * beam held at two places: between them it bows by the same moment all along, outside them it droops like a shelf.
+ */
+export function barBend(kg: number, heldAt: number, up = 0): number {
+  const end = Math.max(0, kg - SHAFT_KG) / 2 * (9.81 + up), arm = Math.max(0, PLATES_AT - heldAt);
+  return Math.max(0, end * arm * arm * (heldAt + arm / 3) / BAR_STIFFNESS);
+}
 export type Track = {
   id: string; exercise: Exercise; seconds: number; samples: number; bones: number; row: number; data: Float32Array;
   hasBar: boolean; hasFixedBar: boolean; bells: number; bench: { height: number; from: number; to: number } | null; midfoot: Vec;
@@ -44,12 +60,13 @@ export function compileTrack(body: Body, exercise: Exercise, clip: Clip = create
     data.set(p.com, x + 18);
     data[x + 21] = p.trunk; data[x + 22] = p.effort;
   }
-  // A loaded bar bends. Its ends hang below the hands, more while it speeds up, and the plates stay on the floor until
-  // the bar has taken their weight.
+  // A loaded bar bends, a few millimetres at these loads and a little more while it speeds up. The plates stay on the floor
+  // until the bar has taken their weight.
   if (first!.props.bar) for (let i = 0; i < samples; i += 1) {
-    const y = (k: number) => data[((i + k + samples) % samples) * row + bones * STRIDE + 1], dt = 3 * seconds / samples;
-    const push = Math.min(1, Math.max(-0.7, (y(3) + y(-3) - 2 * y(0)) / (dt * dt) / 9.81 * 3));
-    data[i * row + bones * STRIDE + 23] = Math.max(0, Math.min(0.02 * exercise.load.share * (1 + push), y(0) - PLATE));
+    const at = (k: number) => ((i + k + samples) % samples) * row, y = (k: number) => data[at(k) + bones * STRIDE + 1], dt = 3 * seconds / samples;
+    const h = exercise.hands, held = 'from' in h && h.from === 'back' ? BACK_AT : Math.abs(data[at(0) + body.names.indexOf('handL') * STRIDE + 4]);
+    const up = Math.min(9.81, Math.max(-9.81, (y(3) + y(-3) - 2 * y(0)) / (dt * dt)));
+    data[at(0) + bones * STRIDE + 23] = Math.max(0, Math.min(barBend(exercise.load.share * BODY_KG, held, up), y(0) - PLATE));
   }
   for (let i = 0; i < data.length; i += 1) if (!Number.isFinite(data[i])) throw new Error(`${exercise.id}: the solver produced an invalid value`);
   const props = first!.props;

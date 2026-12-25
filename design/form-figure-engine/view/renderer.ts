@@ -7,28 +7,35 @@ import { PLATE, STRIDE, type Track } from '../../../apps/form/src/features/share
 import type { PlayerFrame } from '../../../apps/form/src/features/shared/figure3d/player';
 import type { Figure } from './asset';
 import { buildSurface, EYE, EYE_R, HEM, normals, SWELL, swell, swellAt, WAIST } from './surface';
-import type { Look } from './looks';
+import { HARDEST, MIDDLE, QUIET, scaleOf, type Look, type Scale } from './looks';
 import type { Shape } from './surface';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './mat';
 
-export type View = { /** Device-independent pixels inside the canvas, from the top left. */ x: number; y: number; w: number; h: number; yaw: number; pitch: number; zoom: number; /** Look here instead of at the middle of the movement. */ focus?: number[]; /** Camera distance, when several views must show the body at one size. See `fit`. */ distance?: number; /** Draw this view in another look or build than the rest. */ look?: Look; shape?: Shape };
+export type View = { /** Device-independent pixels inside the canvas, from the top left. */ x: number; y: number; w: number; h: number; yaw: number; pitch: number; zoom: number; /** Moves the picture up by this share of the view's height, to leave room for words below. */ rise?: number; /** Look here instead of at the middle of the movement. */ focus?: number[]; /** Camera distance, when several views must show the body at one size. See `fit`. */ distance?: number; /** Draw this view in another look or build than the rest. */ look?: Look; shape?: Shape };
+/** `flat` is one colour for the whole rep, as before. The others are colour scales in looks.ts, from a muscle's quiet moments to its hardest. */
+export type Treatment = 'flat' | Scale;
 export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number };
 /** A long lens: body proportions stay true and the near side does not loom. */
 const FOV = 0.27;
 const SHADOW = 2048;
+/** How strongly the fibres of a working muscle show. More than a tenth reads as stripes, not as muscle. */
+const FIBRE = 0.09;
+
+/** Room for every named muscle of the figure, left and right apart. */
+const MUSCLE_SLOTS = 96;
 
 const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
 const VS = `#version 300 es
 precision highp float; precision highp sampler2D;
-layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=5) in vec4 aExtra; layout(location=6) in vec2 aTint; layout(location=4) in float aFibre;
-uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2];
-out vec3 vPos, vNor, vRest; out float vAo, vEdge, vArm, vHead, vFibre; out vec2 vTint; out vec4 vShadow;
+layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=5) in vec4 aExtra; layout(location=6) in vec2 aTint; layout(location=4) in float aFibre; layout(location=7) in float aMuscle;
+uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform float uLevel[MUSCLES];
+out vec3 vPos, vNor, vRest; out float vAo, vEdge, vArm, vHead, vFibre; out vec2 vTint; out float vLevel; out vec4 vShadow;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
 vec3 rot(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void main(){
   mat3x4 m=bone(aJi.x)*aJw.x+bone(aJi.y)*aJw.y+bone(aJi.z)*aJw.z+bone(aJi.w)*aJw.w;
-  vTint=aTint; vec3 at=aPos; vFibre=aFibre;
+  float level=uLevel[int(aMuscle+.5)]; vTint=level<0.?vec2(0):aTint; vLevel=max(level,0.); vec3 at=aPos; vFibre=aFibre;
   vPos=vec4(at,1.)*m; vNor=normalize(vec4(aNor,0.)*m);
   // A risen shoulder squeezes the trapezius against the neck and the muscle swells. Bones alone would leave a dip there.
   { vec3 c=(vec3(abs(at.x),at.yz)-SWELL_AT)/SWELL_SIZE, push=uSwell[at.x>0.?0:1]; float g=exp(-dot(c,c)); vec3 slope=vec4(-2.*g*c/SWELL_SIZE*vec3(at.x>0.?1.:-1.,1.,1.),0.)*m;
@@ -44,12 +51,12 @@ void main(){
   // Averaging turns that disagree shrinks the matrix, so its size tells how far apart they are.
   float whole=(dot(m[0].xyz,m[0].xyz)+dot(m[1].xyz,m[1].xyz)+dot(m[2].xyz,m[2].xyz))/3.;
   vRest=aPos; vAo=mix(aExtra.x,1.,smoothstep(.0,.35,1.-whole)); vEdge=aExtra.y; vArm=aExtra.z; vHead=aExtra.w; vShadow=uSVP*vec4(vPos+vNor*.007,1.); gl_Position=uVP*vec4(vPos,1.);
-}`.replaceAll('SWELL_AT', vec3(SWELL.at)).replaceAll('SWELL_SIZE', vec3(SWELL.size));
+}`.replace('MUSCLES', String(MUSCLE_SLOTS)).replaceAll('SWELL_AT', vec3(SWELL.at)).replaceAll('SWELL_SIZE', vec3(SWELL.size));
 // vRest is the body standing still, so clothes and face stay put as it moves.
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
-in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead, vFibre; in vec2 vTint; in vec4 vShadow;
-uniform vec3 uEye, uL, uPrimary, uSecondary, uBody, uShorts; uniform float uSeam, uContrast, uShine; uniform sampler2DShadow uSM; out vec4 col;
+in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead, vFibre; in vec2 vTint; in float vLevel; in vec4 vShadow;
+uniform vec3 uEye, uL, uMain[3], uHelp[3], uBody, uShorts; uniform float uSeam, uContrast, uShine; uniform sampler2DShadow uSM; out vec4 col;
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
 float shorts(){ return edge(HEM,vRest.y)*(1.-edge(WAIST,vRest.y))*step(vArm,.5); }
 /** 1 inside an eyeball, whose centre and size are measured from the figure. */
@@ -59,25 +66,28 @@ float iris(){ vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float r=length(p+v
 vec2 lid(){ vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float d=p.y-.0022+14.*p.x*p.x, w=fwidth(d)+.0003; return vec2(smoothstep(-w,w,d),1.-smoothstep(.0004,.0011+w,abs(d))); }
 /** Soft brows. Without them the face has a statue's blank stare. */
 float features(){ if(vHead<.5||vRest.z<.12) return 0.; vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float w=.0016, brow=max(abs(p.y-.0185+9.*p.x*p.x-.10*p.x)-.0020,abs(p.x-.001)-.0165); return (1.-smoothstep(-w,w,brow))*.42; }
+/** The colour of one muscle now. The scale turns where looks.ts says, so the strips on the page can use the very same colours. */
+vec3 tone(vec3 r[3]){ return mix(mix(r[0],r[1],clamp((vLevel-QUIET)/(MIDDLE-QUIET),0.,1.)),r[2],clamp((vLevel-MIDDLE)/(HARDEST-MIDDLE),0.,1.)); }
 /** Working muscles in one colour, helping muscles in the other. Where both meet, the working one wins. */
-vec3 paint(vec3 base, float k, float soft){ float w=fwidth(vTint.x)+fwidth(vTint.y)+soft; base=mix(base,uSecondary,smoothstep(.5-w,.5+w,vTint.y)*k); return mix(base,uPrimary,smoothstep(.5-w,.5+w,vTint.x)*k); }
+vec3 paint(vec3 base, float k, float soft){ float w=fwidth(vTint.x)+fwidth(vTint.y)+soft; base=mix(base,tone(uHelp),smoothstep(.5-w,.5+w,vTint.y)*k); return mix(base,tone(uMain),smoothstep(.5-w,.5+w,vTint.x)*k); }
 float shade(){ vec3 q=vShadow.xyz*.5+.5; float s=0.; q.z-=.0012; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0011,q.z)); return s/9.; }
 float hash(float x){ return fract(sin(x*127.1)*43758.5453); }
 /** Uneven bundles, like real fibres. A bundle too thin for the screen fades out instead of flickering. */
 float bundles(float x, float per){ float u=x/per, i=floor(u), f=fract(u), w=fwidth(u); float a=mix(hash(i),hash(i+1.),smoothstep(.0,1.,f)); return (a-.5)*(1.-smoothstep(.3,.8,w)); }
 void main(){
   vec3 V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(.0,.3,dot(N,uL))), cloth=shorts();
-  // Detail goes where the work is: worked muscles show their fibres and firm edges, resting muscles stay quiet.
-  float work=clamp(vTint.x+.75*vTint.y,0.,1.), busy=work*work;
-  vec3 base=paint(uBody,.95,.04); base=mix(base,paint(uShorts,.46,.42),cloth); base=mix(base,uShorts*.8,features()); if(eye()>.5){ vec2 l=lid(); base=mix(mix(mix(uBody,vec3(1.),.10),uShorts*.8,iris()*.8),uBody,l.x); base=mix(base,uShorts*.8,l.y*.55); }
+  float work=clamp(vTint.x+.75*vTint.y,0.,1.);
+  vec3 base=paint(uBody,.95,.04); base=mix(base,paint(uShorts,.8,.2),cloth); base=mix(base,uShorts*.8,features()); if(eye()>.5){ vec2 l=lid(); base=mix(mix(mix(uBody,vec3(1.),.10),uShorts*.8,iris()*.8),uBody,l.x); base=mix(base,uShorts*.8,l.y*.55); }
   float d=clamp((dot(N,uL)+.40)/1.40,0.,1.)*mix(.62,1.,sh), f=1.-max(dot(N,V),0.), ao=mix(1.,smoothstep(.05,.9,vAo),uContrast);
   vec3 c=base*(d*vec3(.74,.72,.69)*mix(.7,1.,ao)+(.41+.13*N.y)*ao*vec3(.97,.98,1.));
   // The line between two muscles: a soft shadow on both sides of the groove.
   float line=1.-smoothstep(.02,.13+fwidth(vEdge),vEdge); c*=1.-mix(uSeam,min(1.,uSeam*3.2),work)*line*(1.-cloth*.9)*(1.-smoothstep(.3,.6,vHead))*.62;
-  c*=1.+busy*(1.-cloth*.85)*smoothstep(.04,.3,vEdge)*(.40*bundles(vFibre,.0095)+.30*bundles(vFibre+.4,.0042));
+  // A working muscle is a smooth, full shape: a little lighter over its belly, darker where it dives under the next. Its fibres are only hinted at.
+  c*=1.+work*(1.-cloth*.7)*(.16*smoothstep(.0,.75,vEdge)-.08);
+  c*=1.+work*(1.-cloth)*smoothstep(.04,.3,vEdge)*FIBRE*bundles(vFibre,.012);
   c*=1.-.34*uContrast*f*f; c+=uShine*pow(max(dot(N,H),0.),20.)*sh*(1.-cloth*.7);
   col=vec4(c,1.);
-}`.replace('HEM', HEM.toFixed(4)).replace('WAIST', WAIST.toFixed(4)).replaceAll('vec3(EYE)', `vec3(${EYE.map((x) => x.toFixed(4))})`).replaceAll('vec2(EYE).xy', `vec2(${EYE.slice(0, 2).map((x) => x.toFixed(4))})`).replace('EYE_R', EYE_R.toFixed(4));
+}`.replace('FIBRE', FIBRE.toFixed(3)).replaceAll('QUIET', QUIET.toFixed(3)).replaceAll('MIDDLE', MIDDLE.toFixed(3)).replaceAll('HARDEST', HARDEST.toFixed(3)).replace('HEM', HEM.toFixed(4)).replace('WAIST', WAIST.toFixed(4)).replaceAll('vec3(EYE)', `vec3(${EYE.map((x) => x.toFixed(4))})`).replaceAll('vec2(EYE).xy', `vec2(${EYE.slice(0, 2).map((x) => x.toFixed(4))})`).replace('EYE_R', EYE_R.toFixed(4));
 const FS_FLAT = `#version 300 es
 precision highp float; out vec4 col; void main(){ col=vec4(0.); }`;
 const VS_PROP = `#version 300 es
@@ -110,12 +120,17 @@ export class FormRenderer {
   private readonly figure: Figure;
   private readonly body: Body;
   private programs = new Map<string, Prog>();
-  private forms = new Map<string, WebGLVertexArrayObject>(); private tintBuf!: WebGLBuffer; private fibreBuf!: WebGLBuffer; private boneBuf!: WebGLBuffer; private weightBuf!: WebGLBuffer; private indexBuf!: WebGLBuffer;
+  private forms = new Map<string, WebGLVertexArrayObject>(); private tintBuf!: WebGLBuffer; private muscleBuf!: WebGLBuffer; private fibreBuf!: WebGLBuffer; private boneBuf!: WebGLBuffer; private weightBuf!: WebGLBuffer; private indexBuf!: WebGLBuffer;
   private cyl!: Mesh; private box!: Mesh; private quad!: Mesh;
   private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
   private palette: Float32Array;
   /** Per vertex: share of a working muscle, share of a helping one. */
   private tint: Float32Array;
+  /** Per vertex: the working muscle it takes its strength from. Skin just outside a working muscle follows that muscle, so its edge does not fade. */
+  private muscle: Float32Array;
+  /** Per muscle: how hard it works, 0 to 1, or below 0 to leave it unmarked. Set before `render`. */
+  readonly level = new Float32Array(MUSCLE_SLOTS).fill(1);
+  treatment: Treatment = 'flat';
   private bounds: Bounds = { y0: 0, y1: 1.75, z0: -0.4, z1: 0.4, r: 0.5 };
   private lost = false;
   look: Look; shape: Shape; scale = 1;
@@ -129,7 +144,8 @@ export class FormRenderer {
     if (figure.joints.join() !== body.names.join()) throw new Error('The figure does not match the skeleton');
     this.canvas = canvas; this.figure = figure; this.body = body; this.look = look; this.shape = shape;
     this.palette = new Float32Array(body.names.length * 16);
-    this.tint = new Float32Array(figure.count * 2);
+    this.tint = new Float32Array(figure.count * 2); this.muscle = new Float32Array(figure.count);
+    if (figure.labels.length > MUSCLE_SLOTS) throw new Error('The figure has more muscles than the shader has room for');
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
     canvas.addEventListener('webglcontextrestored', () => { this.build(); this.lost = false; this.onRestored?.(); });
     this.build();
@@ -141,7 +157,7 @@ export class FormRenderer {
     if (!gl) throw new Error('This device cannot draw 3D');
     this.gl = gl; this.programs.clear(); this.forms.clear();
     const { figure } = this, buffer = (data: BufferSource, use: number = gl.STATIC_DRAW) => { const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, use); return b; };
-    this.boneBuf = buffer(figure.bones as BufferSource); this.weightBuf = buffer(figure.weights as BufferSource); this.tintBuf = buffer(this.tint as BufferSource, gl.DYNAMIC_DRAW);
+    this.boneBuf = buffer(figure.bones as BufferSource); this.weightBuf = buffer(figure.weights as BufferSource); this.tintBuf = buffer(this.tint as BufferSource, gl.DYNAMIC_DRAW); this.muscleBuf = buffer(this.muscle as BufferSource, gl.DYNAMIC_DRAW);
     this.fibreBuf = buffer(figure.fibre as BufferSource);
     this.indexBuf = gl.createBuffer()!; gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, figure.indices as BufferSource, gl.STATIC_DRAW);
     this.cyl = this.mesh(cylinder(40)); this.box = this.mesh(cube()); this.quad = this.mesh(plane());
@@ -160,7 +176,7 @@ export class FormRenderer {
     const gl = this.gl, f = buildSurface(this.figure, this.body.names, shape), vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
     const put = (at: number, n: number, b: WebGLBuffer) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 0, 0); };
     [f.pos, f.nor, f.extra].forEach((data, i) => { const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data as BufferSource, gl.STATIC_DRAW); put([0, 3, 5][i], i === 2 ? 4 : 3, b); });
-    put(6, 2, this.tintBuf); put(4, 1, this.fibreBuf);
+    put(6, 2, this.tintBuf); put(4, 1, this.fibreBuf); put(7, 1, this.muscleBuf);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.boneBuf); gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.weightBuf); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuf); gl.bindVertexArray(null);
@@ -189,13 +205,23 @@ export class FormRenderer {
     const has = (list: readonly string[], l: Figure['labels'][number]) => list.includes(l.group) || (!!l.over && list.includes(l.over));
     const role = figure.labels.map((l) => has(e.muscles.primary, l) ? 1 : has(e.muscles.secondary, l) ? 2 : 0);
     for (let v = 0; v < figure.count; v += 1) for (let r = 0; r < 2; r += 1) T[v * 2 + r] = ((role[figure.label[v]] === r + 1 ? 1 : 0) + (role[figure.other[v]] === r + 1 ? 1 : 0)) / 2;
-    this.soften(T); const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.tintBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, T as BufferSource);
+    this.follows(role);
+    this.soften(T); const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.muscleBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.muscle as BufferSource); gl.bindBuffer(gl.ARRAY_BUFFER, this.tintBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, T as BufferSource);
     const b: Bounds = { y0: 0, y1: 0, z0: 9, z1: -9, r: 0 };
     for (let s = 0; s < track.samples; s += 6) for (let n = 0; n < track.bones; n += 1) { const o = s * track.row + n * STRIDE + 4, [x, y, z] = [track.data[o], track.data[o + 1], track.data[o + 2]]; b.y1 = Math.max(b.y1, y); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); b.r = Math.max(b.r, Math.abs(x)); }
     // Joints sit inside the body: allow for the skull, hands and soft tissue around them.
     b.y1 += 0.2; b.z0 -= 0.14; b.z1 += 0.16; b.r += 0.14;
     if (track.hasBar) { let top = 0; for (let s = 0; s < track.samples; s += 6) { const o = s * track.row + track.bones * STRIDE; top = Math.max(top, track.data[o + 1]); b.z0 = Math.min(b.z0, track.data[o + 2] - 0.24); b.z1 = Math.max(b.z1, track.data[o + 2] + 0.24); } b.y1 = Math.max(b.y1, top + 0.24); b.r = Math.max(b.r, 0.46); }
     this.bounds = b;
+  }
+  /** Gives each point the working muscle it belongs to, or the nearest one within a few triangles. */
+  private follows(role: readonly number[]): void {
+    const { indices: f, label, other, count } = this.figure, M = this.muscle, near = new Uint8Array(count);
+    for (let v = 0; v < count; v += 1) { const own = role[label[v]] ? label[v] : role[other[v]] ? other[v] : 0; M[v] = own; near[v] = own ? 1 : 0; }
+    for (let ring = 2; ring < 16; ring += 1) for (let i = 0; i < f.length; i += 3) for (let k = 0; k < 3; k += 1) {
+      const a = f[i + k], b = f[i + (k + 1) % 3];
+      if (near[a] && near[a] < ring && !near[b]) { near[b] = ring; M[b] = M[a]; } else if (near[b] && near[b] < ring && !near[a]) { near[a] = ring; M[a] = M[b]; }
+    }
   }
   /** Evens the colour out over neighbouring points, so an edge drawn half way is a smooth line and not a row of triangle corners. */
   private soften(t: Float32Array): void {
@@ -241,7 +267,8 @@ export class FormRenderer {
     const b = this.bounds, fov = FOV, aspect = v.w / v.h, cy = Math.sin(v.yaw), cz = Math.cos(v.yaw), dist = (v.distance ?? this.fit(v)) / v.zoom;
     const c = v.focus ?? [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], cp = Math.cos(v.pitch);
     const eye = [c[0] + cy * cp * dist, c[1] + Math.sin(v.pitch) * dist, c[2] + cz * cp * dist];
-    return { vp: mulM(perspective(fov, aspect, Math.max(0.1, dist - 5), dist + 9), lookAt(eye, c)), eye };
+    const lens = perspective(fov, aspect, Math.max(0.1, dist - 5), dist + 9); lens[9] -= 2 * (v.rise ?? 0);
+    return { vp: mulM(lens, lookAt(eye, c)), eye };
   }
 
   /** Where a point of the body is now, before the camera. Uses the bones of the last frame drawn. */
@@ -295,7 +322,8 @@ export class FormRenderer {
       const bg = this.program('bg', VS_BG, FS_BG); gl.useProgram(bg.p); gl.uniform3fv(bg.u('uTop'), rgb(look.bg[0])); gl.uniform3fv(bg.u('uBot'), rgb(look.bg[1])); gl.uniform1f(bg.u('uCover'), 1); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
       if (v.pitch > -0.02) this.floor(track, frame.row, vp, svp, look);
       const surf = this.program('body', VS, FS_BODY); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L); gl.uniform1i(surf.u('uSM'), 1);
-      for (const [n, c] of [['uPrimary', look.primary], ['uSecondary', look.secondary], ['uBody', look.body], ['uShorts', look.shorts]]) gl.uniform3fv(surf.u(n), rgb(c));
+      for (const [n, c] of [['uBody', look.body], ['uShorts', look.shorts]]) gl.uniform3fv(surf.u(n), rgb(c));
+      const { main, help } = scaleOf(look, this.treatment); gl.uniform3fv(surf.u('uMain'), main.flatMap(rgb)); gl.uniform3fv(surf.u('uHelp'), help.flatMap(rgb)); gl.uniform1fv(surf.u('uLevel'), this.level);
       for (const [n, x] of [['uSeam', look.seam], ['uContrast', look.contrast], ['uShine', look.shine]] as const) gl.uniform1f(surf.u(n), x);
       this.draw(surf, body, vp, svp);
       this.props(track, frame.row, vp, svp, L, eye, look);
