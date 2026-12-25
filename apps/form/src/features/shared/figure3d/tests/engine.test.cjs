@@ -22,7 +22,7 @@ function load(file) {
   return mod.exports;
 }
 const part = name => load(join(root, `${name}.ts`));
-const { audit, HEAD_OUTLINE, SIDEWAYS, THIGH, TRUNK_WIDTH } = part('audit');
+const { audit, HEAD_OUTLINE, SIDEWAYS, skinGap, THIGH, TRUNK_WIDTH } = part('audit');
 const { BAR_RADIUS, createBody } = part('body');
 const { parseExercise, read } = part('exercise');
 const { inv, mix, mul, rotate, sub, turn, twist, unit } = part('math');
@@ -347,6 +347,30 @@ test('a row pulls the elbows back along the ribs, not out to the sides', () => {
   }
 });
 
+// The hardest any joint in the list is thrown over a whole rep, in m/s2, read 60 times a second.
+function jolts(clip, names) {
+  const n = Math.round(clip.seconds * 60), poses = Array.from({ length: n }, (_, i) => clip.pose(i / n).bones);
+  return Object.fromEntries(names.map(name => [name, Math.max(...poses.map((b, i) => {
+    const before = poses[(i + n - 1) % n][name].p, after = poses[(i + 1) % n][name].p;
+    return Math.hypot(...b[name].p.map((x, k) => (after[k] + before[k] - 2 * x) * 3600));
+  }))]));
+}
+
+test('a row brings the bar to the belly, with the elbows up level with the back and the wrists straight', () => {
+  const file = files['bent-over-row'], clip = createClip(body, file), { start, out, end } = file.tempo, top = clip.pose((start + out + end / 2) / clip.seconds), { bones, props: { bar }, angles: { L } } = top;
+  const degrees = (a, b) => Math.atan2(a, b) * 180 / Math.PI, back = rotate(inv(bones.pelvis.r), sub(bar, bones.pelvis.p));
+  // The navel lies about 16 cm above the hip joints. The bar used to stop at 12 cm, on the shorts and 17 mm short of them.
+  const gap = skinGap(body, bones, bar).trunk - BAR_RADIUS;
+  assert.ok(back[1] > 0.145 && back[1] < 0.2, `the bar ends ${(back[1] * 100).toFixed(0)} cm above the hip joints`);
+  assert.ok(gap < 0.001 && gap > -0.01, `the bar ends ${(gap * 1000).toFixed(0)} mm from the belly`);
+  // Seen from the side the tracked athletes' upper arms finish 80 to 101 degrees back from hanging. Ours stopped at 76, with the hands bent back 26.
+  const upper = degrees(bones.humL.p[2] - bones.ulnaL.p[2], bones.humL.p[1] - bones.ulnaL.p[1]), fore = degrees(bones.ulnaL.p[2] - bones.handL.p[2], bones.ulnaL.p[1] - bones.handL.p[1]);
+  assert.ok(upper > 86 && upper < 102, `the upper arm finishes at ${upper.toFixed(0)} degrees`);
+  assert.ok(L.wrist < 15 && Math.abs(fore) < 12, `the wrist is bent back ${L.wrist.toFixed(0)} degrees under a forearm that leans ${fore.toFixed(0)}`);
+  const { femL, head, handL } = jolts(clip, ['femL', 'head', 'handL']);
+  assert.ok(femL < 4 && head < 6 && handL < 9, `hips ${femL.toFixed(1)}, head ${head.toFixed(1)}, hands ${handL.toFixed(1)} m/s2`);
+});
+
 test('a pull-up starts with the shoulders by the ears, draws them down early, and never stares at the ceiling', () => {
   const file = files['pull-up'], clip = createClip(body, file), { start, out } = file.tempo, poses = [0, 0.3, 0.6, 1].map(x => clip.pose((start + out * x * 0.9999) / clip.seconds));
   const gap = p => p.bones.head.p[1] - p.bones.humL.p[1], [hang, early, , top] = poses.map(gap);
@@ -379,15 +403,6 @@ test('a hanging bar stays against the legs, and the arms hang from the shoulders
     assert.ok(slope < 14, `${id}: the arms reach ${slope.toFixed(0)} degrees forward at the top`);
   }
 });
-
-// The hardest any joint in the list is thrown over a whole rep, in m/s2, read 60 times a second.
-function jolts(clip, names) {
-  const n = Math.round(clip.seconds * 60), poses = Array.from({ length: n }, (_, i) => clip.pose(i / n).bones);
-  return Object.fromEntries(names.map(name => [name, Math.max(...poses.map((b, i) => {
-    const before = poses[(i + n - 1) % n][name].p, after = poses[(i + 1) % n][name].p;
-    return Math.hypot(...b[name].p.map((x, k) => (after[k] + before[k] - 2 * x) * 3600));
-  }))]));
-}
 
 test('a calf raise lifts the body in one even push', () => {
   const clip = createClip(body, files['calf-raise']), { start, out } = files['calf-raise'].tempo, height = x => clip.pose((start + out * x * 0.9999) / clip.seconds).bones.femL.p[1];
