@@ -260,7 +260,7 @@ test('lengths need a typed height, lens data and level data', () => {
   assert.deepEqual([wrong.lengths.armSpan, typeof wrong.lengths.hipToAnkle.cm], [undefined, 'number']);
 });
 
-test('frames of one stand count once, separate stands are averaged, and more stands lower the stated error', () => {
+test('frames of one stand count once, separate stands are averaged, and more stands lower the stated arm error', () => {
   const cm = frames => scan(frames).lengths.hipToAnkle.cm;
   const [short, long] = [cm([standing({ leg: 0.94 })]), cm([standing({ leg: 0.97 })])];
   // Nine frames of the first stand do not outvote one of the second, and one odd frame does not move its stand.
@@ -269,7 +269,9 @@ test('frames of one stand count once, separate stands are averaged, and more sta
   assert.ok(Math.abs(both.lengths.hipToAnkle.cm - (short + long) / 2) <= 0.1);
   assert.deepEqual([both.lengths.rounds, both.lengths.shotsPerView], [2, 10]);
   const single = scan([standing({ leg: 0.94 })]).lengths;
-  for (const id of ['armSpan', 'hipToAnkle']) assert.ok(both.lengths[id].errorCm < single[id].errorCm);
+  assert.ok(both.lengths.armSpan.errorCm < single.armSpan.errorCm);
+  // The pose model misplaces one person's hips the same way each time, so standing again says nothing more about the leg.
+  assert.equal(both.lengths.hipToAnkle.errorCm, single.hipToAnkle.errorCm);
   // Rounds that differ too much mean one of them went wrong.
   const apart = [0.86, 1.02].map((leg, i) => standing({ leg, stand: i + 1 }));
   withheld(scan(apart), 'pair', 'views_disagree');
@@ -291,7 +293,9 @@ test('a length is used only as far as its error allows', () => {
   close(used(spreadCm).cm, average + 2, 'an error as large as the spread counts half');
   assert.ok(used(0.1).cm > average + 3.9 && used(10).cm < average + 0.3);
   const { cm, low, high } = used(spreadCm);
-  close(high - cm, 1.28 * spreadCm * Math.sqrt(0.5), 'range'); close(cm - low, high - cm, 'even range');
+  close(high - cm, 1.2 * 1.28 * spreadCm * Math.sqrt(0.5), 'the leg range is widened'); close(cm - low, high - cm, 'even range');
+  const arm = LENGTH_AVERAGES.armSpan, span = usedLength('armSpan', { cm: 180, errorCm: arm.spreadCm }, HEIGHT_CM);
+  close(span.high - span.cm, 1.28 * arm.spreadCm * Math.sqrt(0.5), 'the arm range is not');
 });
 
 test('saved proportions carry only displayed ranges and never label a build', () => {

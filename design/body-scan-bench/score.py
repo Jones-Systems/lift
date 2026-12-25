@@ -51,7 +51,7 @@ class Group:
         with ThreadPoolExecutor(6) as pool:
             tasks = {run: {name: pool.submit(estimate, work, name, run, arguments) for name in names} for run, arguments in RUNS.items()}
         self.results = {run: {name: task.result() for name, task in by_name.items()} for run, by_name in tasks.items()}
-        self.single = [(name, scan) for name, scans in self.sets.items() if not name.endswith('days') for scan in scans if scan['scan'].endswith('r0')]
+        self.single = [(name, scan) for name, scans in self.sets.items() if not name.endswith(('days', 'wall')) for scan in scans if scan['scan'].endswith('r0')]
 
     def singles(self, run): return [(scan, self.results[run][name][scan['scan']]) for name, scan in self.single if scan['scan'] in self.results[run][name]]
 
@@ -161,6 +161,27 @@ def rounds(groups):
     table('Error SD of the reading by rounds, in cm', ('People', 'Estimator', 'Length', 'People scanned', 'One round', 'Two', 'Three', 'No result after 1 / 2 / 3'), body)
 
 
+def wall(groups, lines):
+    body, own = [], {}
+    for g in groups:
+        for name in (f'{g.kind}-rounds' if g.kind == 'held' else 'dev-more', f'{g.kind}-wall'):  # the held-out people are the same in both
+            if name not in g.sets or f'{g.kind}-wall' not in g.sets: continue
+            for key, label in LENGTHS.items():
+                scans = [s for s in g.sets[name] if s['scan'].endswith('r0')]
+                pairs = [(s, r) for s, r in ((s, g.results['new'][name][s['scan']]) for s in scans) if r.get('lengths', {}).get(key)]
+                t = np.array([truth(s)[key] for s, _ in pairs])
+                raw, used = (np.array([r[kind][key]['cm'] for _, r in pairs]) - t for kind in ('lengths', 'used'))
+                guess = lines[key][0]*np.array([s['heightCm'] for s, _ in pairs]) + lines[key][1] - t
+                stance = name.endswith('wall')
+                if g.kind == 'dev': own[stance, key] = np.mean(raw)
+                weight = np.mean([lines[key][2]**2/(lines[key][2]**2 + r['lengths'][key]['errorCm']**2) for _, r in pairs])
+                fitted = used - weight*own.get((stance, key), 0)
+                body.append((g.kind, 'back and hands to a wall' if stance else 'standing free', label, f'{len(pairs)} of {len(scans)}', f'{raw.mean():+.1f}',
+                             f'{raw.std():.1f}', f'{np.sqrt(np.mean(used**2)):.2f}', f'{100*(1 - np.mean(used**2)/np.mean(guess**2)):.0f}%', f'{100*(1 - np.mean(fitted**2)/np.mean(guess**2)):.0f}%'))
+    table('Standing against a wall, in cm', ('People', 'Stance', 'Length', 'Scans with a result', 'Reading: bias', 'Reading: error SD', 'Used value: error', 'Variance explained',
+          'The same, had the constant been set for this stance'), body)
+
+
 def distances(groups):
     body = []
     for g in groups:
@@ -210,7 +231,7 @@ def main(work, names):
         by_sex[sex] = {k: np.polyfit([p['stature'] for p in some], [p['span'] if k == 'armSpan' else p['thigh'] + p['shin'] for p in some], 1) for k in LENGTHS}
     print('Average lines from development people (cm per cm of height, plus cm, spread cm):', {k: tuple(round(float(x), 3) for x in v) for k, v in lines.items()})
     groups = [Group(work, kind, [n for n in names if n.split('-')[0] == kind]) for kind in ('dev', 'held') if any(n.split('-')[0] == kind for n in names)]
-    reasons(groups); lengths(groups, lines, by_sex); rounds(groups); repeats(groups); distances(groups); ratios(groups); points(work, groups[0])
+    reasons(groups); lengths(groups, lines, by_sex); rounds(groups); repeats(groups); wall(groups, lines); distances(groups); ratios(groups); points(work, groups[0])
 
 
 if __name__ == '__main__': main(sys.argv[1], sys.argv[2:])

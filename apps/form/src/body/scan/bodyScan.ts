@@ -129,10 +129,13 @@ const AVERAGE_THIGH_TO_SHIN = 1.04;
  * Made-up bodies and two separate recordings of real people gave the same constants to within 1%.
  */
 const LENGTHS = Object.freeze({
-  /** Hip centre to knee centre to ankle centre. */
-  hipToAnkle: { factor: 0.850, errorShare: [0.0113, 0.0106, 0.0104] },
+  /**
+   * Hip centre to knee centre to ankle centre. More rounds do not help: the pose model misplaces one person's hips the
+   * same way each time, and toward the average build. `widen` allows for the second part, which `usedLength` cannot see.
+   */
+  hipToAnkle: { factor: 0.850, errorShare: [0.012, 0.012, 0.012], widen: 1.2 },
   /** Fingertip to fingertip, from both arms and the shoulders between them. */
-  armSpan: { factor: 1.097, errorShare: [0.030, 0.026, 0.025] },
+  armSpan: { factor: 1.097, errorShare: [0.030, 0.026, 0.025], widen: 1 },
 } as const satisfies Partial<Record<ScanLengthId, unknown>>);
 type LengthId = keyof typeof LENGTHS;
 const LENGTH_IDS = Object.keys(LENGTHS) as LengthId[];
@@ -434,7 +437,7 @@ function lengthsOf(stands: readonly (readonly Reading[])[], heightCm: number | u
 export function usedLength(id: LengthId, { cm, errorCm }: SavedLength, heightCm: number): Readonly<{ cm: number; low: number; high: number }> {
   const { perCm, plusCm, spreadCm } = LENGTH_AVERAGES[id];
   const average = perCm * heightCm + plusCm, weight = spreadCm ** 2 / (spreadCm ** 2 + errorCm ** 2);
-  const used = average + weight * (cm - average), halfWidth = EIGHT_IN_TEN * errorCm * Math.sqrt(weight);
+  const used = average + weight * (cm - average), halfWidth = EIGHT_IN_TEN * errorCm * Math.sqrt(weight) * LENGTHS[id].widen;
   return Object.freeze({ cm: used, low: used - halfWidth, high: used + halfWidth });
 }
 
