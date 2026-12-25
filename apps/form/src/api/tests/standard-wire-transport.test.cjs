@@ -102,6 +102,11 @@ test('adapter sends one Idempotency-Key per turn in a header, never in the body'
   const next = input(); next.sessionId = 'turn-two';
   await turn.run(next);
   assert.equal(f.calls[1].headers['Idempotency-Key'], 'std-turn:turn-two');
+  // Tells the server that this app can read `delivered`.
+  assert.equal(f.calls[1].headers.Accept, 'application/json;accounting=delivered');
+  const odd = input(); odd.sessionId = 'turn/42';
+  await turn.run(odd);
+  assert.match(f.calls[2].headers['Idempotency-Key'], /^std-turn-id:[a-f0-9]{32}$/);
 });
 
 test('exchangeStandardWire adds the key header only when asked and refuses a malformed key before any fetch', async () => {

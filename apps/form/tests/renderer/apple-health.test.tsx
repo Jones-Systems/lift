@@ -1,5 +1,6 @@
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
+import { AccessibilityInfo } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ApiError } from '../../src/api/transport';
 import type { SettingsSlotContext } from '../../src/features/contract';
@@ -630,4 +631,26 @@ test('after months of windows, deleting the account clears every one', async () 
   expect(h.phone.state.journals.size).toBe(1);
   await clearHealthReading('synthetic-health', store, h.phone.module.eraseQueryPosition);
   expect(h.phone.state.journals.size).toBe(0); expect(h.device.saved).toBeNull();
+});
+
+test('VoiceOver hears connecting, syncing, the result and disconnecting', async () => {
+  const said: string[] = [];
+  const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(text => { said.push(text); });
+  try {
+    const h = setup();
+    await h.show(); await waitFor(() => screen.getByTestId('health-connect'));
+    expect(said).toEqual([]);
+    await connect(); await label('health-sync', 'Sync now');
+    expect(said).toEqual(['Connecting', 'Syncing', 'Sync finished.']);
+    await disconnect(); await waitFor(() => screen.getByTestId('health-disconnected'));
+    expect(said.slice(3)).toEqual(['Disconnecting', 'Apple Health is disconnected. Form deleted what it had read.']);
+    await cleanup(); said.length = 0;
+    const empty = setup({ records: [] });
+    await empty.show(); await connect(); await label('health-nothing', 'Nothing found');
+    expect(said).toEqual(['Connecting', 'Syncing', 'Nothing found. Either there’s no data yet, or access is off.']);
+    await cleanup(); said.length = 0;
+    const offline = setup(); offline.server.state.fault = () => 'offline';
+    await offline.show(); await waitFor(() => screen.getByTestId('health-load-failed'));
+    expect(said).toEqual(['We couldn’t check your Apple Health connection.']);
+  } finally { say.mockRestore(); }
 });

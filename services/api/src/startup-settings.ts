@@ -18,7 +18,7 @@ const expected = {
   FORM_STARTER_FIRST_PLAN: 'true or false',
   FORM_APPLE_SANDBOX_CHECKOUT: 'true or false; true also needs FORM_APPLE_PURCHASES and FORM_RUNTIME_MODULES',
   FORM_APPLE_PURCHASES: 'a JSON object with bundleId, products (each with productId, type and entitlement) and optional environment Sandbox',
-  FORM_USAGE_LIMITS: 'a JSON object with policy and grants as described in usage-limits.md; it also needs FORM_RUNTIME_MODULES',
+  FORM_USAGE_LIMITS: 'a JSON object with policy and grants as described in usage-limits.md; it also needs FORM_ACCOUNT_DELETION or FORM_RUNTIME_MODULES',
   FORM_ACCOUNT_DELETION: 'a JSON object with ledgerPath (an absolute path outside the server’s and the database’s folders) and optional acceptRequests (true or false), without FORM_RUNTIME_MODULES',
   FORM_RUNTIME_MODULES: 'the version 1 private-modules JSON object, with authorityDirectory outside the server’s folder and apart from the database and its backups',
 } as const;
