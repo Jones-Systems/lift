@@ -1,5 +1,6 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { StartupError } from './startup-settings.js';
 
 function canonicalPath(path: string): string {
   let existing = resolve(path);
@@ -32,4 +33,22 @@ export function assertExternalRuntimeDatabase(dbPath: string, apiPackageRoot: st
       throw new Error('Runtime database must be outside the Git checkout');
     }
   }
+}
+
+/** What the server needs of its database path before it makes or opens anything. The operator's check uses it too. */
+export function assertDatabasePath(dbPath: string): void {
+  if (!isAbsolute(dbPath) || dbPath === ':memory:') throw new StartupError('A durable absolute database path is required');
+  const usable = (path: string, mode: number) => { try { accessSync(path, mode); return true; } catch { return false; } };
+  if (existsSync(dbPath)) {
+    const file = statSync(dbPath), user = process.getuid?.();
+    if (!file.isFile() || realpathSync(dbPath) !== resolve(dbPath)) throw new StartupError('Database must be a regular non-symlink file');
+    // The server also sets the file's mode, which only its owner may do.
+    if (!usable(dbPath, constants.R_OK | constants.W_OK) || (user && file.uid !== user))
+      throw new StartupError('The database file must belong to the user that runs the server, and that user must be able to change it.');
+  }
+  // SQLite's log, the note about account deletion and the copies made before an upgrade are all written beside it.
+  let folder = dirname(dbPath);
+  while (!existsSync(folder) && dirname(folder) !== folder) folder = dirname(folder);
+  if (!statSync(folder).isDirectory() || !usable(folder, constants.W_OK | constants.X_OK))
+    throw new StartupError('The folder of FORM_DATABASE_PATH cannot be used. The user that runs the server must be able to make files in it.');
 }
