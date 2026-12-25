@@ -184,6 +184,8 @@ if (args.length === 0) {
   try {
     const { server } = await compose();
     try {
+      // The sign-in library checks the database in the background. Closing it earlier would print a false alarm.
+      await (await server.auth.$context).checkSchema?.();
       if (!server.accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
       process.stdout.write(JSON.stringify({ finish: 'account-deletion', ...server.accountDeletion.settleElsewhere(args[1]!) }) + '\n');
     } finally { await server.close(); }
