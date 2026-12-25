@@ -10,6 +10,7 @@ import { accountDeletionConfiguration, browserOriginsConfiguration, socialProvid
 import { createCredentialMail, credentialMailConfiguration } from './credentials/https-mail.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
+import { parseUsageLimitsSettings } from './usage-limits/settings.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
 import { operatorReason, reportCrashes } from './safe-output.js';
 import { SettingError, StartupError, setting } from './startup-settings.js';
@@ -59,6 +60,11 @@ function readStartupConfiguration() {
   setting('FORM_APPLE_SANDBOX_CHECKOUT', () => {
     if (appleSandboxCheckout && (!modules || !applePurchases)) throw new Error('Sandbox checkout requires configured purchases and runtime storage');
   });
+  const usageInput = jsonConfiguration('FORM_USAGE_LIMITS', undefined);
+  const usageLimits = usageInput === undefined ? undefined : setting('FORM_USAGE_LIMITS', () => {
+    if (!modules) throw new Error('Usage limits require configured runtime storage');
+    return parseUsageLimitsSettings(usageInput);
+  });
   if (modules) setting('FORM_RUNTIME_MODULES', () => {
     if (modules.authorityDirectory === sourceRoot || modules.authorityDirectory.startsWith(sourceRoot + '/'))
       throw new Error('Authority must be outside deployment source');
@@ -75,7 +81,7 @@ function readStartupConfiguration() {
     assertSeparate(dirname(value.ledgerPath), dbPath);
     return value;
   });
-  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion };
+  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion };
 }
 
 async function openDeletion(configuration: NonNullable<ReturnType<typeof readStartupConfiguration>['accountDeletion']>, dbPath: string) {
@@ -95,7 +101,7 @@ async function start(): Promise<void> {
   const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion } = readStartupConfiguration();
+    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion } = readStartupConfiguration();
 
   if (stopping) return;
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
@@ -107,7 +113,8 @@ async function start(): Promise<void> {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
       }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}),
-      ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}) });
+      ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}),
+      ...(usageLimits ? { usageLimits } : {}) });
   } catch (error) {
     owner?.close(false); deletion?.close();
     throw error;
@@ -154,6 +161,7 @@ if (args.length === 0) {
       phoneConfigured: config.phone !== undefined,
       credentialMailConfigured: config.credentialMail !== undefined,
       applePurchasesConfigured: config.applePurchases !== undefined,
+      usageLimitsConfigured: config.usageLimits !== undefined,
       accountDeletionConfigured: config.accountDeletion !== undefined,
     }) + '\n');
   } catch (error) {

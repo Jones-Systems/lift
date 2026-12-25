@@ -39,6 +39,7 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_PHONE` | Optional strict server-only managed Verify configuration; see [phone contract](phone.md). Absent means no SMS/check effects |
 | `FORM_CREDENTIAL_MAIL` | Optional strict `{provider?:"postmark"\|"resend",apiKey,from}`; `provider` defaults to `postmark` and `from` is a bare address the provider has verified. Absent means no password-reset or email-change mail, and the app hides **Forgot password?**. Each code is sent once with a 10-second limit; a failure logs only the provider and status |
 | `FORM_APPLE_PURCHASES` | Optional strict `{bundleId,products,environment?:"Sandbox"}` configuration; see [purchase contract](purchases.md). Absent means no purchase grants |
+| `FORM_USAGE_LIMITS` | Optional strict `{policy,grants}` for coaching usage limits; see [usage limits](usage-limits.md). Needs `FORM_RUNTIME_MODULES`. Absent means nothing is counted or limited and `GET /v1/usage` does not exist |
 | `FORM_GROK_STT_ENABLED` | Default disabled; only literal `true` enables the supplied Grok adapter. Enabling is a separately authorized provider-usage effect |
 | `FORM_ACCOUNT_DELETION` | Absent by default, which leaves account deletion off. Strict JSON `{"ledgerPath":"/absolute/path/ledger.sqlite","acceptRequests":true}` lets people with a password delete their account in the app; see [Account deletion](#account-deletion) |
 | `FORM_GROK_STT_KEY` | Explicitly supplied xAI key, only needed when Grok is enabled; never sent to the app |

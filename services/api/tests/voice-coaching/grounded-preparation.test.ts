@@ -75,6 +75,7 @@ function turn(f: ReturnType<typeof fixture>, prepareCompletion: ReturnType<typeo
     recover() { assert.fail('unexpected recovery'); },
     release() { assert.fail('transcription consumption cannot be released'); },
     reconcile() { assert.fail('unexpected reconciliation'); },
+    assertDeliverable() { assert.fail('unexpected hand-over'); },
     markUnknown(value) { assert.equal(value, handle); f.events.push('unknown'); return snapshot; },
     settle(value, settlement) { assert.equal(value, handle); assert.deepEqual(settlement, { charges: intent.charges }); f.events.push('settle'); return snapshot; },
   };

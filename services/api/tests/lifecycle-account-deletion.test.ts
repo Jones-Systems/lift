@@ -587,6 +587,48 @@ test('an account that this server could not finish deleting is told so before an
   assert.equal((await f.erase(one)).confirmed.value.complete, true); assertErased(f, one);
 });
 
+test('coaching usage goes with the account, and a turn that fails to close holds up neither the start nor the deletion', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second), old = Date.now() - 6 * 60_000;
+  const add = (person: Person, id: string, state: 'reserved' | 'unknown', createdAt: number) => {
+    f.db.prepare("INSERT INTO usage_accounts VALUES(?,'policy') ON CONFLICT DO NOTHING").run(person.accountId);
+    f.db.prepare("INSERT INTO usage_periods VALUES(?,'period',0,1) ON CONFLICT DO NOTHING").run(person.accountId);
+    f.db.prepare("INSERT INTO usage_counters(account_id,period_id,metric) VALUES(?,'period','coach_messages') ON CONFLICT DO NOTHING").run(person.accountId);
+    f.db.prepare(`INSERT INTO usage_reservations VALUES(?,?,'period',?,'session',0,'standard_voice_turn',?,'hash','subject','print','policy',?,?,NULL,NULL)`)
+      .run(id, person.accountId, person.authUserId, id, state, createdAt);
+    f.db.prepare("INSERT INTO usage_charges(reservation_id,metric,amount) VALUES(?,'coach_messages',1)").run(id);
+    f.db.prepare("INSERT INTO usage_dispatches VALUES(?,'transcribe',0,NULL)").run(id);
+    f.db.prepare('UPDATE usage_counters SET reserved=reserved+?,unknown=unknown+? WHERE account_id=?').run(state === 'reserved' ? 1 : 0, state === 'unknown' ? 1 : 0, person.accountId);
+  };
+  const fail = () => f.db.exec("CREATE TRIGGER synthetic_failure BEFORE UPDATE OF state ON usage_reservations BEGIN SELECT RAISE(ABORT,'synthetic_failure'); END");
+  const offered = async () => (await f.ok(f.request('/v1/me/settings', one.token))).capabilities.accountDeletion.supported;
+  add(one, 'turn-cut-off', 'unknown', old); add(two, 'turn-of-another', 'reserved', Date.now());
+  const others = () => mentions(f.db, two.accountId, 'turn-of-another'), before = others();
+  assert.ok(before.usage_reservations && before.usage_charges && before.usage_dispatches && before.usage_counters);
+  // The server starts although the old turn cannot be closed, and closes it at a later chance.
+  fail(); await f.start(); assert.equal(await offered(), false);
+  f.db.exec('DROP TRIGGER synthetic_failure'); await f.start(); assert.equal(await offered(), true);
+  assert.equal(f.db.prepare("SELECT state FROM usage_reservations WHERE id='turn-cut-off'").pluck().get(), 'released');
+
+  // This one cannot be closed while the account is being disabled. The deletion still completes.
+  add(one, 'turn-reserved', 'reserved', Date.now()); fail();
+  const { confirmed } = await f.erase(one);
+  assert.equal(confirmed.value.complete, true);
+  assertErased(f, one);
+  assert.equal(mentions(f.db, 'turn-cut-off', 'turn-reserved').usage_reservations, undefined);
+  for (const table of ['usage_charges', 'usage_dispatches']) assert.equal(f.db.prepare(`SELECT count(*) FROM ${table}`).pluck().get(), 1, table);
+  assert.deepEqual(others(), before);
+
+  // A failure that lasts into the removal itself only delays it: the next start finishes it.
+  add(two, 'turn-late', 'reserved', old);
+  const { confirmed: waiting, status } = await f.erase(two);
+  assert.equal(waiting.value.complete, false); assert.equal(waiting.value.disabled, true);
+  f.db.exec('DROP TRIGGER synthetic_failure'); await f.start();
+  assert.equal((await status()).complete, true);
+  for (const table of ['usage_accounts', 'usage_periods', 'usage_counters', 'usage_reservations', 'usage_charges', 'usage_dispatches'])
+    assert.equal(f.db.prepare(`SELECT count(*) FROM ${table}`).pluck().get(), 0, table);
+});
+
 test('an upload that was still arriving when the account closed is refused', async t => {
   const f = await fixture(t);
   const one = await f.join(first);

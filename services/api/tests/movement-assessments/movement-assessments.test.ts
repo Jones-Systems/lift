@@ -174,6 +174,29 @@ test('save, read, list, filter and delete round-trip with idempotent keys', () =
   assert.equal((f.backend.db.prepare('SELECT count(*) AS n FROM movement_assessments').get() as { n: number }).n, 2);
 }));
 
+test('the shape of the clip is optional, comes back as saved and never splits a comparison', () => fixture(async f => {
+  const token = await f.signup(emails[0]!);
+  const older = await save(f, token, assessment({ exerciseKind: 'bench_press' }));
+  assert.equal(older.status, 201);
+  assert.equal(Object.hasOwn(older.body.captureProtocol, 'aspectRatio'), false);
+  const landscape = assessment({ exerciseKind: 'bench_press', captureProtocol: calibrated({ aspectRatio: 1.7778 }) });
+  const saved = await save(f, token, landscape, 'landscape');
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.captureProtocol.aspectRatio, 1.7778);
+  assert.deepEqual((await save(f, token, landscape, 'landscape')).body, saved.body);
+  assert.deepEqual((await f.request(`${path}/${saved.body.id}`, { token })).body, saved.body);
+  assert.deepEqual((await f.request(path, { token })).body.items, [saved.body, older.body]);
+  const [bench] = (await f.request(`${path}/capabilities`, { token })).body.exercises;
+  assert.equal(bench.comparability.status, 'single_protocol');
+  assert.equal(bench.cohorts[0].assessmentCount, 2);
+  assert.equal(Object.hasOwn(bench.cohorts[0], 'aspectRatio'), false);
+  for (const aspectRatio of [0, -1, 0.05, 20, '1.7778', null]) {
+    const refused = await save(f, token, assessment({ captureProtocol: calibrated({ aspectRatio }) }));
+    assert.equal(refused.status, 422, String(aspectRatio));
+    assert.equal(refused.body.error.code, 'movement_assessment_invalid_input');
+  }
+}));
+
 test('accounts are isolated for read, list, capabilities and delete', () => fixture(async f => {
   const one = await f.signup(emails[0]!), two = await f.signup(emails[1]!);
   const saved = await save(f, one, assessment(), 'movement-shared-key');

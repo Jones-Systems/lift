@@ -40,7 +40,8 @@ export function intentCopy(input: UsageIntent): UsageIntent {
 }
 export function policyCopy(input: UsagePolicy): UsagePolicy {
   identifier(input.id); identifier(input.periodPolicyId);
-  if (typeof input.periodResolver !== 'function' || input.periodAllocation !== 'reservation_period'
+  if (typeof input.periodResolver !== 'function'
+    || (input.accountPeriodResolver !== undefined && typeof input.accountPeriodResolver !== 'function') || input.periodAllocation !== 'reservation_period'
     || input.liveRounding !== 'exact_milliseconds' || !['included', 'excluded'].includes(input.liveMessageCounting))
     fail('usage_policy_invalid', 503);
   const limits = { ...input.limits };
@@ -58,8 +59,7 @@ export function policyCopy(input: UsagePolicy): UsagePolicy {
   }));
   return Object.freeze({ ...input, limits: Object.freeze(limits), operations: Object.freeze(operations) });
 }
-export function periodCopy(policy: UsagePolicy, atMs: number): UsagePeriod {
-  const period = policy.periodResolver(atMs);
+export function periodCopy(policy: UsagePolicy, atMs: number, period = policy.periodResolver(atMs)): UsagePeriod {
   identifier(period.id); integer(period.startMs); integer(period.endMs, 1);
   if (period.startMs > atMs || atMs >= period.endMs) fail('usage_period_invalid', 503);
   return Object.freeze({ id: period.id, startMs: period.startMs, endMs: period.endMs });
