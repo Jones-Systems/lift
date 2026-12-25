@@ -67,6 +67,29 @@ test('they are shown after leaving the workout too, and not over a workout that 
   await press('Back to Workout'); expect(screen.getByText(KEPT('2 sets'))).toBeTruthy();
 });
 
+test('the other tabs say so when a set is refused after the person left the workout by tab', async () => {
+  const backend = server(); await leftover(backend, () => press(TC.confirm), async () => {});
+  await tab('Today'); await tab('Progress');
+  // Nothing is lost, and the workout does not come back as if it were open.
+  await tab('Workout'); expect(screen.queryByTestId('screen-workout')).toBeNull();
+  for (const page of ['Today', 'Progress']) { await tab(page); expect(screen.getByText(KEPT('1 set'))).toBeTruthy(); }
+  expect(stored()[0]!.commands).toHaveLength(1);
+});
+
+test('they also say so when the person has seen the refusal in the workout and then leaves it by tab', async () => {
+  const backend = server(); await leftover(backend, () => press(TC.confirm), () => press('Check what saved'));
+  await tab('Today'); expect(screen.getByText(KEPT('1 set'))).toBeTruthy();
+  await tap('a-kept-open'); await inSheet('Discard, Dumbbell row, set 2'); await tap('a-kept-discard');
+  expect(stored()).toHaveLength(0);
+});
+
+test('a refused set that the phone could not store stays with its workout, and the other tab says that it was finished', async () => {
+  const backend = server(); mockFull = true; await leftover(backend, () => press(TC.confirm), async () => {});
+  await press('Check what saved'); expect(screen.getByText(/this phone couldn’t store: movement 1, set 2\.$/)).toBeTruthy();
+  await tab('Today'); expect(screen.getByText('Morning session was finished on another device.')).toBeTruthy();
+  await tab('Workout'); expect(screen.getByText(/this phone couldn’t store: movement 1, set 2\.$/)).toBeTruthy();
+});
+
 test('sets kept from an earlier workout stay out of the way of an open one', async () => {
   await keep('done', { key, kind: 'add', set: { occurrenceId: 'occ', reps: 5, weightKg: 10, status: 'confirmed' } });
   await openApp(server()); const text = 'Not saved, but kept on this phone: 1 set from Evening session.'; expect(screen.getByText(text)).toBeTruthy();

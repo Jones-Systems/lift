@@ -57,8 +57,8 @@ type WorkoutOptions<S, R> = {
   resources: R; initial: S; onUnauthenticated: () => void;
   /** The workout as the rest of the app has read it since, when another phone may have changed or finished it. */
   known?: S;
-  /** Confirmed completion of the original session only. */
-  onCompleted: (session: S) => void;
+  /** Confirmed completion of the original session only. `elsewhere`: this phone sent no finish that could have done it. */
+  onCompleted: (session: S, elsewhere: boolean) => void;
   /** With the workout as it is known now, however the reads that follow turn out. */
   onChanged: (session: S) => void;
   /** Where this phone keeps what this workout still has to send; the first value is kept. Absent: memory only. */
@@ -110,7 +110,7 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
   };
   const workout = useWorkoutQueue<SourcePerformedSet, SourceWorkoutSession, SourceSetDraft, SourceSetChanges>(
     { ...options, resources: port,
-      onCompleted: session => { rest.current?.dispose(); if (current()) options.onCompleted(session); },
+      onCompleted: (session, elsewhere) => { rest.current?.dispose(); if (current()) options.onCompleted(session, elsewhere); },
       onChanged: session => { if (current()) options.onChanged(session); },
       onUnauthenticated: () => { if (current()) options.onUnauthenticated(); },
     }, resources);
@@ -167,6 +167,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const message = useRef<WorkoutNotice>(null), drawn = useRef<WorkoutNotice>(null);
   const reading = useRef<{ state: 'idle' | 'refreshing'; error: ServerError | null }>({ state: 'idle', error: null });
   const reads = useRef(0), checking = useRef(false), working = useRef(false), ended = useRef(initial.status === 'completed');
+  /** A finish from this phone was on its way when the workout turned out to be finished. */
+  const finishedHere = useRef(false);
   /** The server is from before "add as the next set": the phone sends the number, still under the set's one key. */
   const older = useRef(false);
   const store = useRef(pending ?? null);
@@ -225,7 +227,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
   const absorb = (fresh: S) => {
     session.current = mergeSession(session.current, fresh);
-    if (session.current.status === 'completed') { complete.current = null; if (journal.current.finish) change({ finish: null }); }
+    if (session.current.status === 'completed') { finishedHere.current ||= finishing(); complete.current = null; if (journal.current.finish) change({ finish: null }); }
     settle(...journal.current.entries.filter((e) => e.kind === 'add' && setOf(e.key))); // saved: the key is also the set's ID
     commit();
   };
@@ -233,7 +235,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const conclude = () => {
     if (!isCurrent() || ended.current || loaded.current === 'loading' || session.current.status !== 'completed' || journal.current.entries.length) return;
     ended.current = true;
-    cb.current.onCompleted(session.current);
+    cb.current.onCompleted(session.current, !finishedHere.current);
   };
   /** GET the session. Returns null (and records the error) when it cannot be read. */
   const reload = async (): Promise<S | null> => {
@@ -549,6 +551,10 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     payload: Object.freeze(entry.kind === 'add' ? { kind: entry.kind, set: Object.freeze({ ...entry.set, setNumber: numberOf(entry) }) as unknown as D }
       : entry.kind === 'edit' ? { kind: entry.kind, setId: entry.base.id, changes: entry.changes } : { kind: entry.kind, setId: entry.base.id }) });
 
+  /** A finished workout with changes left, none of them on its way: whether this phone has stored them all. */
+  const left = session.current.status !== 'completed' || !journal.current.entries.length || (open[0] && stateOf(open[0]).status !== 'unknown') ? null
+    : journal.current.entries.every(isStored) ? 'stored' as const : 'memory' as const;
+
   drawn.current = message.current;
   return {
     session: session.current,
@@ -560,6 +566,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     /** Only what happened last. `notice` also covers what is still open. */
     said: message.current,
     complete: complete.current,
+    left, elsewhere: session.current.status === 'completed' && !finishedHere.current,
     notice: notice(),
     refresh: reading.current,
     logSet, editSet, voidSet, retryCommand, discard, redo, reconcile, finish, resetFinish,

@@ -2,7 +2,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, screen } from '@testing-library/react-native';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AccessibilityInfo, AppState, type AppStateStatus } from 'react-native';
 import { openApp, press, savedSet, server, settle, tab, tap, workout } from '../support/trainingHome';
 
 jest.mock('expo-crypto', () => ({
@@ -16,6 +16,7 @@ jest.mock('expo-secure-store', () => ({
 }));
 afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); });
 
+const ELSEWHERE = 'Morning session was finished on another device.';
 const offline = (route: string) => !route.startsWith('GET');
 const older = () => server([workout('older', 'Older session', { sets: [], startedAt: '2026-01-01T12:00:00.000Z' })]);
 
@@ -79,9 +80,33 @@ test('a workout that another phone finished is closed as soon as this one knows,
   backend.other({ status: 'completed', completedAt: '2026-01-02T12:30:00.000Z', sets: [savedSet(1), savedSet(2)] });
   await tab('Today');
   expect(screen.getByTestId('screen-today')).toBeTruthy();
+  expect(screen.getByText(ELSEWHERE)).toBeTruthy();
   await press('Start');
   expect(screen.queryByTestId('screen-workout')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Confirm set' })).toBeNull();
+});
+
+test('that it was finished on another device is said once, and not again on the next tab', async () => {
+  const said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility'); said.mockClear(); // React Native's own mock keeps the calls of earlier tests
+  const backend = server();
+  await openApp(backend); await press('Resume workout');
+  backend.other({ status: 'completed', completedAt: '2026-01-02T12:30:00.000Z' });
+  await tab('Progress');
+  expect(screen.getByText(ELSEWHERE)).toBeTruthy();
+  expect(said.mock.calls.filter(([text]) => text === ELSEWHERE)).toHaveLength(1);
+  await tab('Today');
+  expect(screen.queryByText(ELSEWHERE)).toBeNull();
+});
+
+test('it is not said about a workout that this phone finished', async () => {
+  const backend = server();
+  await openApp(backend); await press('Resume workout');
+  const release = backend.hold('POST /v1/workout-sessions/open/complete');
+  await tap('a-workout-finish'); await tap('a-finish-confirm');
+  await tab('Today'); release(); await settle();
+  expect(backend.open.status).toBe('completed');
+  expect(screen.queryByText('In progress · started 12:00 PM')).toBeNull();
+  expect(screen.queryByText(ELSEWHERE)).toBeNull();
 });
 
 test('sets that another phone added are in the open workout as soon as this one has read them', async () => {
