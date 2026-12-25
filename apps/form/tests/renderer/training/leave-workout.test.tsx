@@ -13,11 +13,14 @@ jest.mock('expo-crypto', () => ({
   digestStringAsync: async (algorithm: string, value: string) => require('node:crypto').createHash(algorithm).update(value).digest('hex'),
 }));
 const mockDevice = new Map<string, string>(); let mockFull = false;
+/** While set, what the phone keeps is read or written only once this is over. */
+let mockSlowRead: Promise<void> | null = null, mockSlowWrite: Promise<void> | null = null;
+const mockItem = /pending-sets\.v1/;
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
   isAvailableAsync: async () => true,
-  getItemAsync: async (key: string) => mockDevice.get(key) ?? null,
-  setItemAsync: async (key: string, value: string) => { if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.set(key, value); },
+  getItemAsync: async (key: string) => { if (mockItem.test(key)) await mockSlowRead; return mockDevice.get(key) ?? null; },
+  setItemAsync: async (key: string, value: string) => { if (mockItem.test(key)) await mockSlowWrite; if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.set(key, value); },
   deleteItemAsync: async (key: string) => { if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.delete(key); },
 }));
 const listeners = new Set<(state: AppStateStatus) => void>();
@@ -28,7 +31,7 @@ beforeEach(() => {
     return { remove: () => { listeners.delete(change); } } as ReturnType<typeof AppState.addEventListener>;
   });
 });
-afterEach(async () => { await cleanup(); jest.useRealTimers(); listeners.clear(); mockDevice.clear(); mockFull = false; });
+afterEach(async () => { await cleanup(); jest.useRealTimers(); listeners.clear(); mockDevice.clear(); mockFull = false; mockSlowRead = mockSlowWrite = null; });
 
 const ONE = '1 set waiting to save', TWO = '2 sets waiting to save', NOT_SAVED = 'This set isn’t saved yet.', FINISH = 'Finish not confirmed yet';
 const BACK = 'Back to Workout', offline = () => true, online = () => false;
@@ -38,7 +41,7 @@ const toFront = async () => { await act(async () => { for (const change of [...l
 const inWorkout = () => screen.queryByTestId('screen-workout') !== null;
 const sheet = () => screen.queryByTestId('a-leave-sheet');
 const shown = (text: string | RegExp) => screen.queryAllByText(text).length;
-const stored = () => [...mockDevice].filter(([name]) => /pending-sets\.v1/.test(name)).map(([, text]) => JSON.parse(text) as { commands: { key: string }[]; finish?: { key: string } });
+const stored = () => [...mockDevice].filter(([name]) => mockItem.test(name)).map(([, text]) => JSON.parse(text) as { commands: { key: string }[]; finish?: { key: string } });
 /** Every change that leaves the phone, also one that gets lost on the way. */
 function recorded(backend = server()) {
   const { fetcher } = backend, sent: { route: string; key: string; body: Record<string, unknown> }[] = [];
@@ -230,23 +233,111 @@ test('a set that a finished workout refused can be left, and stays on this phone
   expect(stored()[0]!.commands.map(({ key }) => key)).toEqual([first!.key]); expect(new Set(backend.sent.map(call => call.key)).size).toBe(1);
 });
 
-test('a set refused after the person left is said on Today, and opening the workout answers it', async () => {
-  const backend = recorded(); await logOffline(backend, 2); backend.refusing = true; await press(BACK); await tab('Today');
-  await openApp(backend); // the queue starts over from what is stored, so neither set has been asked about
-  backend.failing = online; await later(60);
-  expect(screen.getByText('That set can’t be saved.')).toBeTruthy(); expect(shown(/waiting to save/)).toBe(0);
-  await press('Resume workout'); expect(screen.getByText('That set can’t be saved.')).toBeTruthy();
-  await press(BACK); await tab('Today'); expect(shown('That set can’t be saved.')).toBe(0);
+/* ---------------- while nobody is looking ---------------- */
+
+const finished = { status: 'completed', completedAt: '2026-01-02T12:30:00.000Z' } as const;
+const slow = () => { let end = () => {}; const wait = new Promise<void>(resolve => { end = resolve; }); return { wait, end: async () => { end(); await settle(); } }; };
+const inReview = async (name: string | RegExp) => { await fireEvent.press(within(screen.getByTestId('a-kept-sheet')).getByRole('button', { name })); await settle(); };
+const KEPT = 'Not saved, but kept on this phone: 1 set from Morning session.';
+
+test('a workout that finishes while the phone still reads what it kept gets one queue, so nothing decided later comes back', async () => {
+  const backend = recorded(); backend.other({ sets: [savedSet(1), savedSet(2)] });
+  await openApp(backend); await press('Resume workout'); backend.failing = offline;
+  for (const set of [1, 2]) { await tap(`a-setlog-${set}`); await act(async () => { fireEvent.press(screen.getAllByRole('button', { name: 'Decrease Reps' })[1]!); }); await tap('a-set-save'); }
+  await press(BACK); const [first, second] = stored()[0]!.commands.map(({ key }) => key);
+  // The phone is slow to read. Meanwhile another one changes both sets and finishes the workout.
+  const reading = slow(); mockSlowRead = reading.wait; backend.failing = online; backend.sent.length = 0; await openApp(backend);
+  backend.other({ ...finished, sets: [savedSet(1, { reps: 5, revision: 2 }), savedSet(2, { reps: 6, revision: 2 })] });
+  await tab('Progress'); await tab('Today');
+  const release = backend.hold('PATCH /v1/workout-sessions/open/sets/set-2'); mockSlowRead = null; await reading.end();
+  expect(backend.sent.map(({ key }) => key)).toEqual([first, second]);
+  await tap('a-kept-open'); await inReview('Discard, Dumbbell row, change to set 1'); await tap('a-kept-discard');
+  release(); await settle(); expect(stored()[0]!.commands.map(({ key }) => key)).toEqual([second]);
+  await inReview('Try again, Dumbbell row, change to set 2'); await later(120);
+  expect(backend.open.sets.map(set => set.reps)).toEqual([5, 7]); expect(stored()).toEqual([]); expect(screen.queryByTestId('a-kept-open')).toBeNull();
+  expect(backend.sent).toHaveLength(3);
+});
+
+for (const [reason, refuse] of [
+  ['A movement can have 100 sets at most.', (backend: ReturnType<typeof recorded>) => backend.other({ sets: Array.from({ length: 100 }, (_, i) => savedSet(i + 1)) })],
+  ['That set can’t be saved.', (backend: ReturnType<typeof recorded>) => { backend.refusing = () => true; }],
+] as const) test(`a set refused out of sight stays with its reason through restarts until the person decides: ${reason}`, async () => {
+  const backend = recorded(); await logOffline(backend); await press(BACK); const [{ key }] = stored()[0]!.commands as [{ key: string }];
+  refuse(backend); backend.failing = online; const kept = `${reason} Not saved, but kept on this phone: 1 set.`;
+  for (const _ of ['first', 'second', 'third']) {
+    await openApp(backend); await later(120);
+    expect(stored()[0]!.commands.map(command => command.key)).toEqual([key]); expect(shown('1 set not saved')).toBe(1); expect(shown(kept)).toBe(1); expect(shown(/waiting to save/)).toBe(0);
+  }
+  expect(backend.writes).toBe(1); // asked once, and not again by itself
+  await press('Resume workout'); await tap('a-kept-open'); expect(within(screen.getByTestId('a-kept-sheet')).getByText(reason)).toBeTruthy();
+  await inReview('Close'); await press(BACK); expect(within(sheet()!).getByText(/^Form couldn’t save 1 set to this workout\. It stays on this phone/)).toBeTruthy();
+  await inSheet('Leave anyway'); await tab('Today'); expect(shown(kept)).toBe(1);
+  await press('Resume workout'); await tap('a-kept-open'); await inReview(/^Discard/); await tap('a-kept-discard');
+  expect(stored()).toEqual([]); await press(BACK); expect(sheet()).toBeNull(); await tab('Today'); expect(shown(/not saved/i)).toBe(0);
+});
+
+test('a refused set goes again under its own key when the person asks, and does not keep them from finishing', async () => {
+  const backend = recorded(); await logOffline(backend); await press(BACK); const [{ key }] = stored()[0]!.commands as [{ key: string }];
+  backend.refusing = () => true; backend.failing = online; await toFront(); await press('Resume Morning session');
+  await tap('a-kept-open'); backend.refusing = () => false; await inReview(/^Try again/);
+  expect(backend.open.sets.map(set => set.id)).toEqual(['set-1', key]); expect(stored()).toEqual([]);
+  backend.refusing = () => true; await press(TC.confirm); await press('Finish'); await tap('a-finish-confirm');
+  expect(backend.open.status).toBe('completed'); expect(screen.getByTestId('a-session-title')).toBeTruthy(); expect(screen.getByText(KEPT)).toBeTruthy(); expect(stored()[0]!.commands).toHaveLength(1);
+});
+
+test('a change refused out of sight is kept too, and is made again on the version the person then sees', async () => {
+  const backend = recorded(); await openApp(backend); await press('Resume workout'); backend.failing = offline;
+  await tap('a-setlog-1'); await act(async () => { fireEvent.press(screen.getAllByRole('button', { name: 'Decrease Reps' })[1]!); }); await tap('a-set-save'); await press(BACK);
+  backend.other({ sets: [savedSet(1, { reps: 5, revision: 2 })] }); backend.failing = online;
+  for (const _ of ['first', 'second']) { await openApp(backend); await later(60); expect(shown('1 change not saved')).toBe(1); expect(stored()[0]!.commands).toHaveLength(1); }
+  await press('Resume workout'); await tap('a-kept-open'); await inReview(/^Try again/);
+  expect(backend.open.sets.map(set => set.reps)).toEqual([7]); expect(stored()).toEqual([]);
+});
+
+test('a set that only the app holds stays until the person has read that the finished workout refused it', async () => {
+  for (const recovers of [true, false]) {
+    const backend = recorded(); mockFull = true; await logOffline(backend); await press(BACK); await inSheet('Leave without it'); await tab('Today');
+    backend.other(finished); backend.failing = online; await later(120);
+    expect(shown(/^Morning session: 1 set not saved\. .*this phone couldn’t store: 1 set\. Keep the app open/)).toBe(1);
+    if (recovers) {
+      mockFull = false; await later(120); expect(screen.getByText(KEPT)).toBeTruthy(); expect(stored()[0]!.commands).toHaveLength(1); expect(shown(/Keep the app open/)).toBe(0);
+    } else {
+      await press(TC.checkSaved); expect(inWorkout()).toBe(true); expect(screen.getByText(/this phone couldn’t store: movement 1, set 2/)).toBeTruthy();
+      await press(BACK); await inSheet('Leave without it'); await tab('Today'); expect(shown(/not saved/i)).toBe(0);
+    }
+    mockDevice.clear(); mockFull = false;
+  }
+});
+
+test('Back says that a finish is on this phone only once it is', async () => {
+  for (const full of [false, true]) {
+    const backend = recorded(); await openApp(backend); await press('Resume workout'); backend.failing = offline;
+    const writing = slow(); mockSlowWrite = writing.wait; await press('Finish'); await tap('a-finish-confirm'); await press(BACK);
+    expect(stored()).toEqual([]); expect(shown(/saved on this phone/)).toBe(0); expect(inWorkout()).toBe(true);
+    mockFull = full; mockSlowWrite = null; await writing.end(); expect(inWorkout()).toBe(true);
+    if (full) { expect(sheet()).toBeNull(); expect(shown(/^This phone couldn’t store that, so nothing changed\./)).toBeGreaterThan(0); expect(backend.sent).toEqual([]); }
+    else { expect(within(sheet()!).getByText(/stays saved on this phone/)).toBeTruthy(); expect(stored()[0]!.finish!.key).toBe(backend.sent[0]!.key); }
+    mockFull = false; mockDevice.clear();
+  }
+});
+
+test('a set refused after its first request was lost is not sent again by itself, and the next one goes', async () => {
+  const backend = recorded(); await logOffline(backend, 2); const [first, second] = stored()[0]!.commands.map(({ key }) => key);
+  backend.refusing = key => key === first; backend.failing = online; await press(BACK); await tab('Today'); await later(600);
+  expect(backend.sent.filter(({ key }) => key === first)).toHaveLength(2); // lost, then refused
+  expect(backend.open.sets.map(set => set.id)).toEqual(['set-1', second]); expect(stored()[0]!.commands.map(({ key }) => key)).toEqual([first]);
+  expect(shown('1 set not saved')).toBe(1); expect(shown(/waiting to save/)).toBe(0);
 });
 
 /* ---------------- another account ---------------- */
 
 test('sets that wait when the person signs out go to no other account, and are sent when that person is back', async () => {
-  const backend = recorded(); const session = await (async () => { const app = await openApp(backend); await press('Resume workout'); return app; })();
+  const backend = recorded(), session = await openApp(backend), quiet = listeners.size; await press('Resume workout');
   backend.failing = offline; await press(TC.confirm); await press(BACK); await tab('Today'); const [first] = backend.sent;
   // The session has ended, and the screens have not gone yet.
   session.signOut(); backend.failing = online; const count = backend.sent.length;
   await toFront(); await later(600); expect(backend.sent).toHaveLength(count); expect(stored()[0]!.commands).toHaveLength(1);
+  expect(listeners.size).toBe(quiet); // nothing asks any more
   // Someone else on this phone neither sees nor sends them.
   await openApp(backend, 'basic', false, 'account-2'); await toFront(); await later(600);
   expect(shown(/waiting to save/)).toBe(0); expect(shown(TC.keptUnread)).toBe(0); expect(backend.sent).toHaveLength(count); expect(stored()[0]!.commands).toHaveLength(1);

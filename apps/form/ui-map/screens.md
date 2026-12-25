@@ -77,7 +77,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 125 in all. 74 are in 
 | Remove set confirmation | Edit set sheet > remove | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Finish sheet | Active workout > Finish; Finish workout after the last movement | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Leave workout sheet | Active workout > Back, when a set is not stored on this phone, a finish is not confirmed, or refused sets are kept | [features/training/leaving.tsx](../src/features/training/leaving.tsx) | Shipped |
-| Sets still on this phone: notice and “Check what saved” sheet | A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved | [features/training/keptSets.tsx](../src/features/training/keptSets.tsx) | Shipped |
+| Sets still on this phone: notice and “Check what saved” sheet | A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved; Active workout, when the server refused a set or a change > Check what saved | [features/training/keptSets.tsx](../src/features/training/keptSets.tsx) | Shipped |
 
 ## [Plans and plan edit](plans.md)
 

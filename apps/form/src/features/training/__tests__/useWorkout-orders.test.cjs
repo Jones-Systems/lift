@@ -287,6 +287,10 @@ function assertPhone(w) {
   if (w.view && !w.disk.behind && !w.disk.waiting.length && !/can’t read what it kept/.test(text)) for (const key of stored) if (![...w.sets, ...w.changes].find(item => item.key === key)?.given)
     assert.ok(w.view.entries.some(item => item.entry.key === key) || isSaved(w, { key }) || w.server.changes.some(item => item.key === key), `${key} is on the phone, but not shown`);
   for (const set of w.sets) {
+    // Refused for good: the person was told, and it stays with them until they discard it.
+    if (!set.refused && w.view?.entries.some(item => item.entry.key === set.key && item.state.error?.code === 'set_limit_reached')) {
+      assert.ok(told(set).some(line => LIMIT.test(line)), `${set.key} was refused unannounced`); assert.ok(stored.includes(set.key)); set.refused = true;
+    }
     if (set.gone || set.given || set.refused || isSaved(w, set) || stored.includes(set.key) || waiting.includes(set.key)) continue;
     if (told(set).some(line => LIMIT.test(line))) { set.refused = true; continue; }
     assert.match(text, /this phone couldn’t store: /, `${set.key} was lost`);

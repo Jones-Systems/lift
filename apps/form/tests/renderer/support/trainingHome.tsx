@@ -41,8 +41,8 @@ export function server(older: readonly WorkoutSession[] = []) {
     writes: 0,
     /** Changes arrive, but their answers do not. */
     losing: false,
-    /** The server never takes a new set. */
-    refusing: false,
+    /** New sets that the server never takes, by key. */
+    refusing: (_key: string) => false,
     get open() { return sessions.get('open')!; },
     /** What another phone does to the open workout. */
     other(patch: Partial<WorkoutSession>) { sessions.set('open', { ...state.open, ...patch, revision: state.open.revision + 1 }); },
@@ -71,7 +71,8 @@ export function server(older: readonly WorkoutSession[] = []) {
     if (!old && !body.next && body.expectedRevision !== session.revision) return refuse('stale_revision');
     if (!old && session.status !== 'active') return refuse('session_completed');
     if (rest === 'complete') { sessions.set(session.id, { ...session, status: 'completed', completedAt: at, revision }); return read(`/v1/workout-sessions/${session.id}`); }
-    if (!old && state.refusing) return { status: 422, body: { error: { code: 'invalid_set', message: 'That set can’t be saved.' } } };
+    if (!old && state.refusing(key)) return { status: 422, body: { error: { code: 'invalid_set', message: 'That set can’t be saved.' } } };
+    if (!old && session.sets.length >= 100) return refuse('set_limit_reached');
     const { next: _, expectedRevision: __, ...fields } = body;
     const set = old ? { ...old, ...fields, ...(voids ? { status: 'voided' as const } : {}), revision: old.revision + 1 }
       : { ...savedSet(session.sets.length + 1), ...fields, id: key } as PerformedSet;

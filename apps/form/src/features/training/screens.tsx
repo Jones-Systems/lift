@@ -76,16 +76,17 @@ function ResumeAction({ session, label, captureId, failed, onResume }: { session
 
 type OtherWaiting = Waiting & { id: string; name: string };
 function waitingLines(waiting: Waiting | null): string[] {
-  return [...(waiting?.sets ? [TC.setsWaiting(waiting.sets)] : []), ...(waiting?.finish ? [TC.finishWaiting] : [])];
+  return [...(waiting?.sets ? [TC.setsWaiting(waiting.sets)] : []), ...(waiting?.finish ? [TC.finishWaiting] : []), ...(waiting?.refused ? [TC.notSaved(waiting.refused)] : [])];
 }
 
 /** What was said about the workout in progress while it was out of sight, and what waits in any other workout. */
-function WaitingNotices({ waiting, others }: { waiting: Waiting | null; others: readonly OtherWaiting[] }) {
+function WaitingNotices({ waiting, others, onCheck }: { waiting: Waiting | null; others: readonly OtherWaiting[]; onCheck?: (id: string) => void }) {
   return (
     <>
       {waiting?.text ? <Notice kind="info" text={waiting.text} announce /> : null}
       {others.map((other) => (
-        <Notice key={other.id} kind="info" text={`${other.name}: ${[...waitingLines(other).map((line) => `${line}.`), other.text].filter(Boolean).join(' ')}`} />
+        <Notice key={other.id} kind="info" text={`${other.name}: ${[...waitingLines(other).map((line) => `${line}.`), other.text].filter(Boolean).join(' ')}`}
+          action={other.refused && onCheck ? { label: TC.checkSaved, onPress: () => onCheck(other.id) } : null} />
       ))}
     </>
   );
@@ -96,11 +97,13 @@ function WaitingNotices({ waiting, others }: { waiting: Waiting | null; others: 
 /** This week, or the last weeks, from the server; the answer may still be for the range chosen in Trends. */
 const weeksOf = (trends: Remote<Trends> | undefined) => trends?.status === 'ready' && trends.value.series.bucket === 'week' ? trends.value.series.items : null;
 
-export function TodayScreen({ name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
+export function TodayScreen({ name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
   entries, exercises, short, onShorten, onRestore }: {
   name: string; appMode: AppMode; activePlan: Plan | null; plansUnread?: PlansUnread; active: WorkoutSession | null; resumeFailed?: ResumeFailure | null;
   /** What the workout in progress still has to save, and any workout that is not offered here. */
   waiting?: Waiting | null; othersWaiting?: readonly OtherWaiting[];
+  /** Opens the page of a workout that is not offered here, where the person decides about what was refused. */
+  onCheck?: (id: string) => void;
   /** The server's figures, as Trends shows them. */
   trends: Remote<Trends>; onRetryTrends: () => void;
   onSettings: () => void; onStart: () => void; onResume: (session: WorkoutSession) => void; onCreatePlan: () => void;
@@ -146,7 +149,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
         ) : plansUnread ? <UnreadPlans {...plansUnread} /> : (
           <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={onCreatePlan} />
         )}
-        <WaitingNotices waiting={waiting} others={othersWaiting} />
+        <WaitingNotices waiting={waiting} others={othersWaiting} onCheck={onCheck} />
       </Section>
       {appMode === 'advanced' && (thisWeek || trends.status === 'error') ? (
         <Section tight>
@@ -170,12 +173,14 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
 
 /* ---------------- Workout start (tab root) ---------------- */
 
-export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, active, waiting = null, othersWaiting = [], resumeFailed = null, found = null, selectedId, start, onSelect, onStart, onRetryStart, onResume,
+export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, found = null, selectedId, start, onSelect, onStart, onRetryStart, onResume,
   onOpenPlans, onRetryLoad, short, shortExpired, onRestore }: {
   appMode: AppMode; plans: Plan[]; plansUnread?: PlansUnread; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
   resumeFailed?: ResumeFailure | null;
   /** As on Today. */
   waiting?: Waiting | null; othersWaiting?: readonly OtherWaiting[];
+  /** Opens the page of a workout that is not offered here, where the person decides about what was refused. */
+  onCheck?: (id: string) => void;
   /** The workout the server answered a start with instead of creating one. */
   found?: string | null;
   start: PendingCommand<{ planId: string; expectedPlanRevision: number; itemIds?: readonly string[] }> | null;
@@ -207,7 +212,7 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
             <ResumeAction session={resume} label={`Resume ${resume.planSnapshot.name}`} captureId="a-resume" failed={resumeFailed} onResume={onResume} />
           </>
         ) : null}
-        <WaitingNotices waiting={waiting} others={othersWaiting} />
+        <WaitingNotices waiting={waiting} others={othersWaiting} onCheck={onCheck} />
       </Section>
       {plans.length === 0 && plansUnread ? (
         // Until the workout in progress is known, the notice or placeholder above stands for both.

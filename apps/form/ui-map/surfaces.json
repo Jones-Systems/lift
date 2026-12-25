@@ -2526,7 +2526,8 @@
         "shortened session",
         "resume failed",
         "week figures unavailable or stale",
-        "sets or a finish waiting to save"
+        "sets or a finish waiting to save",
+        "a set was refused"
       ],
       "variants": {
         "appMode": "supported",
@@ -2798,7 +2799,8 @@
         "a workout was already in progress",
         "shortened",
         "shortened version expired",
-        "sets or a finish waiting to save"
+        "sets or a finish waiting to save",
+        "a set was refused"
       ],
       "variants": {
         "appMode": "supported",
@@ -3158,7 +3160,8 @@
         "set not stored on this phone",
         "trying again",
         "finish not confirmed",
-        "sets refused and kept"
+        "refused by a finished workout",
+        "refused in a workout in progress"
       ],
       "variants": {
         "appMode": "n/a",
@@ -3180,6 +3183,10 @@
         {
           "path": "apps/form/src/features/training/keptSets.tsx",
           "symbol": "export function KeptSets"
+        },
+        {
+          "path": "apps/form/src/features/training/keptSets.tsx",
+          "symbol": "export function RefusedSets"
         },
         {
           "path": "apps/form/src/features/training/TrainingSlot.tsx",
@@ -3207,11 +3214,12 @@
       "accessibleNames": [
         {
           "name": "Check what saved",
-          "file": "apps/form/src/features/training/keptSets.tsx"
+          "file": "apps/form/src/features/training/copy.ts"
         }
       ],
       "entryPoints": [
-        "A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved"
+        "A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved",
+        "Active workout, when the server refused a set or a change > Check what saved"
       ],
       "states": [
         "checking",
@@ -3230,7 +3238,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "It stays after a restart, for example when another phone finished the workout first."
+      "notes": "It stays after a restart, for example when another phone finished the workout first. On the page of a workout in progress it lists only what was refused or cannot be read."
     },
     {
       "id": "workout.source-workout-seam",

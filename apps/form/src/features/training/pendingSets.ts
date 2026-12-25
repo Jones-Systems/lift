@@ -15,8 +15,12 @@ export type PendingEntry<T extends SavedSet = SavedSet, D extends SetDraft = Set
   | { readonly key: string; readonly kind: 'edit'; readonly base: T; readonly changes: C }
   | { readonly key: string; readonly kind: 'void'; readonly base: T };
 export type PendingFinish = { readonly key: string; readonly expectedRevision: number };
+/** Why the server did not take an entry. It is not sent again by itself, also after a restart. */
+export type Refusal = { readonly status: number; readonly code: string; readonly message: string };
 export type PendingRecord<E = PendingEntry> = {
   readonly entries: readonly E[]; readonly finish: PendingFinish | null;
+  /** By the key of the entry. Absent when there are none, and in what earlier versions stored. */
+  readonly refused?: Readonly<Record<string, Refusal>>;
   /** What could not be read, exactly as it was found. It is never sent. */
   readonly unreadable: readonly unknown[];
 };
@@ -50,9 +54,9 @@ export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetSco
   return {
     load: () => serialize(binding, async () => parse(await items.getItem(await itemKey(binding)))),
     // The only place that writes the item, whatever it holds.
-    save({ entries, finish, unreadable }) {
+    save({ entries, finish, unreadable, refused }) {
       const text = entries.length || finish || unreadable.length ? JSON.stringify({ version: 2, commands: entries,
-        ...(finish ? { finish } : {}), ...(unreadable.length ? { unreadable } : {}) }) : null;
+        ...(finish ? { finish } : {}), ...(unreadable.length ? { unreadable } : {}), ...(refused && Object.keys(refused).length ? { refused } : {}) }) : null;
       if (last?.text === text) return last.done;
       const done = serialize(binding, async () => {
         const key = await itemKey(binding);
@@ -85,8 +89,12 @@ function parse(text: string | null): PendingRecord {
   }
   const finish = isFinish(row.finish) ? row.finish : null;
   if (row.finish && !finish) unreadable.push(row.finish);
-  return { entries, finish, unreadable };
+  const reasons = plain(row.refused) ? row.refused : {};
+  const refused = Object.fromEntries(entries.flatMap(({ key }) => (isRefusal(reasons[key]) ? [[key, reasons[key]]] : [])));
+  return { entries, finish, unreadable, ...(Object.keys(refused).length ? { refused } : {}) };
 }
+/** Without a reason that can be read, the server is asked once more under the same key. */
+const isRefusal = (value: unknown): value is Refusal => plain(value) && whole(value.status, 400, 499) && typeof value.code === 'string' && typeof value.message === 'string';
 
 /** Earlier versions stored a set's number and session revision. The key alone already stands for the set. */
 function fromVersion1(item: unknown): unknown {

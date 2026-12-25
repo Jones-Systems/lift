@@ -17,7 +17,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Workout; Today > the main button
 - Reachable: Shipped
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx)
-- States: loading; load error; no plans; plans; resume available; start pending; start unknown; start failed; resume failed; a workout was already in progress; shortened; shortened version expired; sets or a finish waiting to save
+- States: loading; load error; no plans; plans; resume available; start pending; start unknown; start failed; resume failed; a workout was already in progress; shortened; shortened version expired; sets or a finish waiting to save; a set was refused
 - Test ids: `screen-workout-start` `a-workout-start-title` `a-resume` `a-create-plan` `a-start-plan-*` `a-start`
 
 ## Active workout
@@ -69,19 +69,19 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Active workout > Back, when a set is not stored on this phone, a finish is not confirmed, or refused sets are kept
 - Reachable: Shipped
 - Source: [features/training/leaving.tsx](../src/features/training/leaving.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
-- States: set not stored on this phone; trying again; finish not confirmed; sets refused and kept
+- States: set not stored on this phone; trying again; finish not confirmed; refused by a finished workout; refused in a workout in progress
 - Test ids: `a-leave-sheet` `a-leave-retry` `a-leave-stay` `a-leave-anyway`
 - Note: When every waiting set is stored on this phone, Back leaves without asking and Today shows how many wait.
 
 ## Sets still on this phone: notice and “Check what saved” sheet
 
 - Map id: `workout.kept-sets`
-- How you get there: A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved
+- How you get there: A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved; Active workout, when the server refused a set or a change > Check what saved
 - Reachable: Shipped
 - Source: [features/training/keptSets.tsx](../src/features/training/keptSets.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
 - States: checking; not confirmed yet; refused and kept; unreadable; discard confirmation; this phone holds something but the workouts did not load
 - Test ids: `a-kept-open` `a-kept-sheet` `a-kept-said` `a-kept-discard`
-- Note: It stays after a restart, for example when another phone finished the workout first.
+- Note: It stays after a restart, for example when another phone finished the workout first. On the page of a workout in progress it lists only what was refused or cannot be read.
 
 ## Source workout and rest timer seam
 

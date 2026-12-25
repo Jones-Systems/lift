@@ -12,6 +12,11 @@ export const TC = {
   waitingToRemove: 'Waiting to remove',
   setsWaiting: (n: number) => `${n} ${n === 1 ? 'set' : 'sets'} waiting to save`,
   finishWaiting: 'Finish not confirmed yet',
+  notSaved: (what: string) => `${what} not saved`,
+  refusedStored: (what: string) => `Not saved, but kept on this phone: ${what}.`,
+  refusedUnstored: (what: string) => `Not saved, and this phone couldn’t store: ${what}. Keep the app open until you’ve checked what saved.`,
+  checkSaved: 'Check what saved',
+  setLimit: 'A movement can have 100 sets at most.',
   leaveUnstored: (n: number) => (n === 1 ? 'This set isn’t saved yet.' : 'These sets aren’t saved yet.'),
   /** `asked` of these sets were sent without an answer, so they may have arrived. The others were never sent. */
   leaveUnstoredWhy: (n: number, asked: number) => {
@@ -25,6 +30,8 @@ export const TC = {
   leaveFinishWhy: 'It stays saved on this phone, and Form keeps checking. Your workout won’t be finished twice.',
   leaveRefused: 'This workout is already finished.',
   leaveRefusedWhy: (what: string, one: boolean) => `Not added to it: ${what}. ${one ? 'It stays' : 'They stay'} saved on this phone, and you can check ${one ? 'it' : 'them'} after you leave.`,
+  leaveRefusedOpen: 'Something here isn’t saved.',
+  leaveRefusedOpenWhy: (what: string, one: boolean) => `Form couldn’t save ${what} to this workout. ${one ? 'It stays' : 'They stay'} on this phone, and you can check ${one ? 'it' : 'them'} here at any time.`,
   leaveStay: 'Stay',
   leaveAnyway: 'Leave anyway',
   saved: 'Saved',
@@ -65,7 +72,6 @@ export const TC = {
   removeUnknown: (n: number, movement?: number) => `${setName(n, movement)} may not have been removed. Try again. It won’t be removed twice.`,
   notConfirmedYet: (what: string, from: string) => `Not confirmed yet: ${what} from ${from}.`,
   checkingKept: (what: string, from: string) => `Checking ${what} from ${from}…`,
-  kept: (what: string, from: string) => `Not saved, but kept on this phone: ${what} from ${from}.`,
   keptSet: 'This workout is already finished, so new sets can’t be added to it.',
   discard: 'Discard',
   discardConfirm: 'Discard this phone’s copy? Your saved workout and totals won’t change.',
@@ -84,6 +90,7 @@ export function trainingErrorCopy(error: ServerError, write: boolean): string {
   switch (error.code) {
     case 'stale_revision': return 'This changed somewhere else. We’ve loaded the latest. Check it, then try again.';
     case 'session_completed': return 'This workout is already finished.';
+    case 'set_limit_reached': return TC.setLimit;
     case 'plan_archived': return 'This plan was archived. Choose another plan.';
     case 'set_voided': return 'This set was removed and can’t be edited.';
     case 'network_unavailable': return write && error.effectUnknown ? TC.writeUnknown : TC.getUnavailable;
