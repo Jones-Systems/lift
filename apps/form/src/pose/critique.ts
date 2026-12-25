@@ -84,6 +84,12 @@ function order(analysis: LiftSetAnalysis, id: CheckId): number {
   return analysis.checks.findIndex(c => c.id === id);
 }
 
+/** The lift's own checks that the camera couldn't follow. Set-level ones explain themselves (too few reps, no plate). */
+export function unseenChecks(analysis: LiftSetAnalysis): string[] {
+  return analysis.checks.flatMap(check => (check.status === 'withheld' && check.id !== 'tempoConsistency' && check.id !== 'velocityLoss'
+    ? [`${POSE_COPY.labels[check.id]}: ${withheldSentence(check.reason)}`] : []));
+}
+
 /** Build the critique from an analysis (or analyse the input first). */
 export function critiqueLiftSet(source: LiftSetAnalysis | LiftSetInput): LiftCritique {
   const analysis = 'schema' in source ? source : analyzeLiftSet(source);
@@ -124,6 +130,6 @@ export function critiqueLiftSet(source: LiftSetAnalysis | LiftSetInput): LiftCri
   const reps = analysis.reps.length;
   return {
     exercise, title: `${lift} · ${reps} ${reps === 1 ? 'rep' : 'reps'}`, status: 'reviewed', abstainReason: null,
-    summary: summaryText(exercise, reps, issues.length, wentWell.length), scope, rows, wentWell, issues, withheld, notes,
+    summary: summaryText(exercise, reps, issues.length, wentWell.length, unseenChecks(analysis).length), scope, rows, wentWell, issues, withheld, notes,
   };
 }
