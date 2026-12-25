@@ -69,12 +69,13 @@ test('streamed B4 enrollment retains A while B reads and late minor profile deni
 async function launch(t: TestContext, d: Deployment) {
   const probe = listen().listen(0, '127.0.0.1'); await once(probe, 'listening');
   const { port } = probe.address() as AddressInfo; probe.close(); await once(probe, 'close');
-  const child = spawn(process.execPath, [fileURLToPath(new URL('../../src/cli.js', import.meta.url))], { stdio: 'ignore', env: {
+  const child = spawn(process.execPath, ['--import', new URL('./any-owner.js', import.meta.url).href, fileURLToPath(new URL('../../src/cli.js', import.meta.url))], { stdio: ['ignore', 'ignore', 'pipe'], env: {
     FORM_DATABASE_PATH: d.path, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: `http://127.0.0.1:${port}`, FORM_PORT: String(port),
     FORM_RUNTIME_MODULES: JSON.stringify(d.configuration) } });
   t.after(() => { child.kill('SIGKILL'); });
-  const exited = once(child, 'exit').then(([code]) => code as number | null);
-  return { port, running: () => child.exitCode === null, stop: () => { child.kill('SIGTERM'); return exited; } };
+  let errors = ''; child.stderr.setEncoding('utf8').on('data', (text: string) => { errors += text; });
+  const exited = once(child, 'close').then(([code]) => code as number | null);
+  return { port, running: () => child.exitCode === null, errors: () => errors, stop: () => { child.kill('SIGTERM'); return exited; } };
 }
 async function serve(t: TestContext, d: Deployment) {
   const server = await launch(t, d);
@@ -82,7 +83,8 @@ async function serve(t: TestContext, d: Deployment) {
     if (await fetch(`http://127.0.0.1:${server.port}/health`, { headers: { connection: 'close' } }).then(response => response.ok, () => false)) return server;
     await delay(100);
   }
-  return assert.fail('the server did not start');
+  const code = await server.stop();
+  return assert.fail(`the server did not start: it ended with ${code} and said ${server.errors() || 'nothing'}`);
 }
 test('the server starts again after a normal stop while a phone is still sending a request', async t => {
   const d = await deployment(t); await provision(d);
@@ -98,7 +100,7 @@ test('the server starts again after a stop that came while it was starting', asy
   const first = await launch(t, d), lock = join(d.configuration.authorityDirectory, 'owner.lock');
   while (!existsSync(lock) && first.running()) await delay(2);
   const code = await first.stop();
-  assert.equal(existsSync(lock), false); assert.equal(code, 0); assert.equal(readAdmission(d).state, 'closed_clean');
+  assert.equal(existsSync(lock), false); assert.equal(code, 0, first.errors()); assert.equal(readAdmission(d).state, 'closed_clean');
   assert.equal(await (await serve(t, d)).stop(), 0);
 });
 test('a server that lost its admission record does not report a clean stop, and stays locked', async t => {
