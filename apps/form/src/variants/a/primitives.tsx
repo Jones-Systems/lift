@@ -81,8 +81,10 @@ export function PrimaryAction({ label, captureId, onPress, disabled, loading, ic
   const [focused, setFocused] = useState(forced === 'focused');
   const inactive = !!disabled || !!loading;
   const outline = useEssentialOutline();
+  const outlineColor = StyleSheet.flatten(outline)?.borderColor ?? t.color.controlBorder;
   const fill = useAnimatedStyle(() => {
-    if (inactive) return {};
+    // Named here because an animated color stays on the view until another replaces it.
+    if (inactive) return { backgroundColor: t.color.disabledSurface, borderColor: outlineColor };
     const color = interpolateColor(pressed.value, [0, 1], [t.color.action, t.color.actionPressed]);
     return { backgroundColor: color, borderColor: color };
   });
