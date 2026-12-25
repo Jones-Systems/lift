@@ -26,7 +26,7 @@ export const FIX: Readonly<Record<ScanReason, Prompt>> = Object.freeze({
 });
 
 export const STEP = Object.freeze({
-  front_start: { show: 'Walk back', say: 'Walk back about ten feet, or three meters, and face the phone. Raise both arms straight out to your sides.' },
+  front_start: { show: 'Walk back', say: 'Walk back about ten feet, or three meters, and face the phone. Feet hip-width apart. Arms straight out to your sides, palms forward.' },
   side_start: { show: 'Walk back', say: 'Walk back about ten feet, or three meters, and turn sideways. Let your arms hang.' },
   turn: { show: 'Turn sideways', say: 'Got it. Now turn sideways, so your side faces the phone. Let your arms hang.' },
   step_away: { show: 'Step away, then back', say: 'Got it. Now step away, then come back to the same spot.' },
@@ -38,7 +38,7 @@ export const STEP = Object.freeze({
   moved: { show: 'Once more', say: 'You moved. Let’s take that one again.' },
   camera_wait: { show: 'Hold on', say: 'Hold on. The camera is catching up.' },
   trouble: { show: 'Come back to the phone', say: 'This is taking a while. Come back to the phone, and try the timer.' },
-  timer_front: { show: 'Face the phone', say: 'Walk back, face the phone, and raise both arms straight out to your sides.' },
+  timer_front: { show: 'Face the phone', say: 'Walk back and face the phone. Feet hip-width apart. Arms straight out to your sides, palms forward.' },
   timer_side: { show: 'Turn sideways', say: 'Turn sideways, and let your arms hang.' },
   done: { show: 'All done', say: 'All done. Come back and check your photos.' },
 } satisfies Record<string, Prompt>);
