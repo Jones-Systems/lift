@@ -9,7 +9,7 @@ export type Bone = { r: Quat; p: Vec };
 export type Bones = Record<string, Bone>;
 export type Trunk = { pelvisTilt: number; lumbar: number; neck: number; roll?: number };
 export type FootContact = { toe: Vec; yaw: number; heelRaise: number };
-export type HandContact = { at: Vec; /** Direction of the held bar, body-left for an overhand grip. */ bar: Vec; wristExtension: number; /** Bar in the fingers unless set. */ hold?: Hold; /** For a flat hand on the floor: the direction from knuckles to wrist. */ flat?: Vec; /** Set when the arm carries weight straight up or down through the hold. */ loaded?: boolean };
+export type HandContact = { at: Vec; /** Direction of the held bar, body-left for an overhand grip. */ bar: Vec; wristExtension: number; /** Bar in the fingers unless set. */ hold?: Hold; /** For a flat hand on the floor: the direction from knuckles to wrist. */ flat?: Vec; /** Set when the arm carries weight straight up or down through the hold. */ loaded?: boolean; /** Metres the bent elbow stays behind that weight. */ trail?: number };
 export type Shoulder = { retract: number; elevate?: number; pole: Vec };
 
 /** Share of lumbar flexion taken at each level, L5/S1 up to T12/L1. The lower levels carry most of it. */
@@ -57,13 +57,13 @@ const OFF_LINE = 0.03;
 
 /**
  * Swings a loaded elbow around the line from shoulder to hold until the forearm stands in the upright plane through the
- * bar, as a lifter's does: off it, the weight twists the upper arm and bends the elbow to no purpose. The file's
+ * bar, or `trail` metres behind it, as a lifter's does: off it, the weight twists the upper arm to no purpose. The file's
  * direction picks the side, and decides alone while the arm is straight and has no elbow to place.
  */
-function underLoad(from: Vec, e: ReturnType<typeof middle>, load: Vec): ReturnType<typeof middle> {
+function underLoad(from: Vec, e: ReturnType<typeof middle>, load: Vec, trail: number): ReturnType<typeof middle> {
   const centre = add(from, scale(e.dir, dot(sub(e.mid, from), e.dir))), r = len(sub(e.mid, centre)), q = cross(e.dir, e.pole);
   const x = clamp((r / len(sub(e.mid, from)) - 0.1) / 0.7, 0, 1), sure = x * x * (3 - 2 * x) / OFF_LINE;
-  const a = r * e.pole[2] * sure, b = r * q[2] * sure, c = (centre[2] - load[2]) * sure;
+  const a = r * e.pole[2] * sure, b = r * q[2] * sure, c = (centre[2] - load[2] + trail) * sure;
   let f = 0;
   for (let i = 0; i < 24; i += 1) {
     const s = Math.sin(f), t = Math.cos(f), off = c + a * t + b * s, slope = b * t - a * s;
@@ -137,7 +137,7 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
     // Pronation carries the wrist around the ulna, so the forearm line is measured after it.
     const wrist0 = add(arm.radHead, rotate(turn(arm.pronAxis, pron), sub(arm.wrist, arm.radHead)));
     const fore = len(sub(arm.elbow, wrist0));
-    const free = middle(gh, wrist, arm.upper, fore, shoulder.pole), e = hand.loaded ? underLoad(gh, free, hand.flat ? wrist : hand.at) : free;
+    const free = middle(gh, wrist, arm.upper, fore, shoulder.pole), e = hand.loaded ? underLoad(gh, free, hand.flat ? wrist : hand.at, hand.trail ?? 0) : free;
     spare = Math.sqrt(arm.upper ** 2 + fore ** 2 + 2 * arm.upper * fore * Math.cos(STRAIGHT)) - len(sub(wrist, gh));
     const axis = cross(e.dir, e.pole);
     elbow = e.mid;
@@ -164,7 +164,7 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
 }
 
 /** Free arm from joint angles: raises, curls and swings, where no contact fixes the hand. */
-export type ArmAngles = { elevation: number; /** 0 out to the side, 90 straight ahead. */ plane: number; /** Spin about the upper arm; positive turns the forearm outward. */ rotation: number; elbow: number; /** 0 palm forward, 90 palm facing in, 170 palm back. */ pronation: number };
+export type ArmAngles = { elevation: number; /** 0 out to the side, 90 straight ahead. */ plane: number; /** Spin about the upper arm; positive turns the forearm outward. */ rotation: number; elbow: number; /** 0 palm forward, 90 palm facing in, 170 palm back. */ pronation: number; /** How far the hand bends back; 0 continues the forearm. */ wrist?: number };
 export function solveArmAngles(body: Body, bones: Bones, S: Side, a: ArmAngles, shoulder: Omit<Shoulder, 'pole'>): void {
   const arm = body.arm[S];
   const k = S === 'L' ? 1 : -1;
@@ -183,10 +183,8 @@ export function solveArmAngles(body: Body, bones: Bones, S: Side, a: ArmAngles, 
   bones['hum' + S] = { r: hum, p: gh };
   bones['ulna' + S] = { r: ulna, p: elbow };
   bones['rad' + S] = { r: rad, p: at(body, bones, 'ulna' + S, arm.radHead) };
-  // Neutral wrist: the hand continues the line of the forearm.
-  const wrist = at(body, bones, 'rad' + S, arm.wrist);
-  const line = unit(sub(elbow, wrist));
-  bones['hand' + S] = { r: mul(frame(line, rotate(rad, rotate(arm.hand, X))), inv(arm.hand)), p: wrist };
+  const wrist = at(body, bones, 'rad' + S, arm.wrist), line = unit(sub(elbow, wrist)), across = reject(rotate(rad, rotate(arm.hand, X)), line);
+  bones['hand' + S] = { r: mul(frame(rotate(turn(across, a.wrist ?? 0), line), across), inv(arm.hand)), p: wrist };
 }
 
 /** Free leg from joint angles, for hanging and lying work. */

@@ -138,6 +138,34 @@ test('the deadlift is pushed by the legs, then finished by the hips', () => {
   for (const p of poses) assert.ok(Math.abs(p.props.bar[2] - p.midfoot[2]) < 0.075, 'the bar stays over the foot');
 });
 
+test('a row pulls the elbows back along the ribs, not out to the sides', () => {
+  const clip = createClip(body, files['bent-over-row']), { start, out } = files['bent-over-row'].tempo;
+  for (let i = 0; i <= 20; i += 1) {
+    const p = clip.pose((start + out * i / 20 * 0.9999) / clip.seconds), u = [0, 1, 2].map(k => p.bones.ulnaL.p[k] - p.bones.humL.p[k]), side = Math.asin(u[0] / Math.hypot(...u)) * 180 / Math.PI;
+    // The tracked lifters stay between 2 and 37 degrees from start to finish. It used to reach 47.
+    assert.ok(side > 0 && side < 38, `the upper arm points ${side.toFixed(0)} degrees out at step ${i}`);
+  }
+});
+
+test('a pull-up starts with the shoulders by the ears, draws them down early, and never stares at the ceiling', () => {
+  const file = files['pull-up'], clip = createClip(body, file), { start, out } = file.tempo, poses = [0, 0.3, 0.6, 1].map(x => clip.pose((start + out * x * 0.9999) / clip.seconds));
+  const gap = p => p.bones.head.p[1] - p.bones.humL.p[1], [hang, early, , top] = poses.map(gap);
+  assert.ok(top - hang > 0.05 && early - hang > 0.3 * (top - hang), `head above shoulder: ${poses.map(gap)}`);
+  // From ear to nose the tracked lifters look 7 to 34 degrees above level. At rest that line drops 9 degrees.
+  for (const p of poses) { const [, y, z] = rotate(p.bones.head.r, [0, -0.158, 0.987]), up = Math.atan2(y, z) * 180 / Math.PI; assert.ok(up > 5 && up < 36, `the face points ${up.toFixed(0)} degrees up`); }
+});
+
+test('a curl starts with nearly straight arms at the sides and turns the palms up steadily', () => {
+  const file = files['biceps-curl'], clip = createClip(body, file), { start, out } = file.tempo, at = x => clip.pose((start + out * x * 0.9999) / clip.seconds);
+  // Three of the four lifters it is tuned to start with the elbow bent 6 to 15 degrees; the fourth never straightens it.
+  assert.ok(at(0).angles.L.elbow < 15 && at(0).angles.L.shoulder < 15);
+  // How far the forearm still is from palm up, by share of the way up. The tracked lifters' dumbbells tilt about 50, 30, 20 and 5 degrees there.
+  const height = p => p.props.bells[0].at[1], from = height(at(0)), all = height(at(1)) - from, poses = Array.from({ length: 101 }, (_, i) => at(i / 100));
+  for (const [share, tilt] of [[0.3, 50], [0.6, 30], [0.8, 20], [1, 5]]) { const p = poses.find(q => height(q) >= from + all * share - 1e-6), turn = p.angles.L.pronation; assert.ok(Math.abs(turn - tilt) < 16, `${turn.toFixed(0)} degrees at ${share}`); }
+  const elbow = p => p.bones.ulnaL.p, still = Math.max(...poses.map(p => Math.hypot(...[0, 1, 2].map(k => elbow(p)[k] - elbow(poses[0])[k]))));
+  assert.ok(still < 0.09, `the elbow wanders ${(still * 100).toFixed(0)} cm`);
+});
+
 test('a loaded bar bends, and its plates never sink into the floor', () => {
   for (const id of heavy) {
     const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;
@@ -229,6 +257,25 @@ test('the audit catches arms no lifter would have', () => {
   assert.ok(codes(files['pull-up'], { ...hung, pose: adrift }).includes('hang'));
 });
 
+test('a trailing elbow stays behind the bar by the distance the file asks for', () => {
+  const file = copy('bent-over-row');
+  const behind = trail => { file.hands.trail = trail; const p = createClip(body, file).pose((file.tempo.start + file.tempo.out) / createClip(body, file).seconds); return p.props.bar[2] - p.bones.ulnaL.p[2]; };
+  const [none, some] = [behind(0), behind(0.05)];
+  assert.ok(Math.abs(none) < 0.012 && Math.abs(some - none - 0.05) < 0.012, `${none} ${some}`);
+});
+
+test('a free hand bends back at the wrist by what the file asks for', () => {
+  const file = copy('biceps-curl'), pose = wrist => { file.pose.wrist = wrist; return createClip(body, file).pose(0.3); };
+  const [straight, bent] = [pose(0), pose(20)];
+  for (const S of ['L', 'R']) {
+    assert.ok(straight.angles[S].wrist < 3 && Math.abs(bent.angles[S].wrist - 20) < 3, `${straight.angles[S].wrist} ${bent.angles[S].wrist}`);
+    // Bent back means away from the palm, so the knuckles leave the side the fingers close toward.
+    const along = p => [0, 1, 2].map(k => p.bones['m1' + S].p[k] - p.bones['hand' + S].p[k]), palm = [0, 1, 2].map(k => straight.bones['m2' + S].p[k] - straight.bones['m1' + S].p[k]);
+    const toPalm = p => along(p).reduce((n, x, k) => n + x * palm[k], 0);
+    assert.ok(toPalm(bent) < toPalm(straight), 'the hand bends back, not in');
+  }
+});
+
 test('bad files are refused with a reason, and never throw', () => {
   const bad = [
     ['version', e => { e.version = 1; }],
@@ -242,6 +289,7 @@ test('bad files are refused with a reason, and never throw', () => {
     ['channel', e => { e.pose.wing = 3; }],
     ['muscle', e => { e.muscles.primary = ['wings']; }],
     ['plank', e => { e.root = { mode: 'plank' }; }],
+    ['trail', e => { e.hands.trail = [0, 1]; }],
     ['back', e => { e.hands.to = 'hang'; }],
     ['https', e => { e.sources[0].url = 'javascript:alert(1)'; }],
   ];

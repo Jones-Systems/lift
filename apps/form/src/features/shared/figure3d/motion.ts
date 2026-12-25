@@ -105,7 +105,7 @@ function straighten(guess: number, spare: (drop: number) => number): number {
 export function createClip(body: Body, e: Exercise): Clip {
   const feet = plant(body, e);
   const mid = mix(feet.L.mid, feet.R.mid, 0.5);
-  const h = e.hands, hold = holdOf(e);
+  const h = e.hands, hold = holdOf(e), trail = 'trail' in h ? h.trail : undefined;
   const half = ('grip' in h ? h.grip : 1) * body.biacromial / 2;
   const straight = body.arm.L.upper + len(sub(body.arm.L.elbow, body.arm.L.grip)) - 0.003;
   // Last straight-arm drops, reused only as a first guess within one pose.
@@ -121,7 +121,7 @@ export function createClip(body: Body, e: Exercise): Clip {
   const grab = (bones: Bones, bar: Vec, d: number): number => {
     let spare = Infinity;
     for (const S of SIDES) {
-      const c: HandContact = { at: [(S === 'L' ? 1 : -1) * half, bar[1], bar[2]], bar: barDir, wristExtension: ch('wrist', d, hold === 'press' ? 35 : 0), hold, loaded: !('from' in h && h.from === 'back') };
+      const c: HandContact = { at: [(S === 'L' ? 1 : -1) * half, bar[1], bar[2]], bar: barDir, wristExtension: ch('wrist', d, hold === 'press' ? 35 : 0), hold, loaded: !('from' in h && h.from === 'back'), trail: read(trail, d) };
       spare = Math.min(spare, solveArm(body, bones, S, c, shoulderAt(bones, S, d)));
     }
     return spare;
@@ -163,7 +163,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     for (const S of SIDES) {
       const k = S === 'L' ? 1 : -1;
       if (h.mode === 'free') {
-        solveArmAngles(body, bones, S, { elevation: read(h.elevation, d), plane: read(h.plane, d), rotation: read(h.rotation, d), elbow: read(h.bend, d), pronation: read(h.pronation, d) }, { retract: ch('retract', d, 4), elevate: ch('elevate', d) });
+        solveArmAngles(body, bones, S, { elevation: read(h.elevation, d), plane: read(h.plane, d), rotation: read(h.rotation, d), elbow: read(h.bend, d), pronation: read(h.pronation, d), wrist: ch('wrist', d) }, { retract: ch('retract', d, 4), elevate: ch('elevate', d) });
       } else {
         // Arms hang plumb at the sides, clear of the hips.
         const g = at(body, bones, 'thorax', body.rest['hum' + S]), x = g[0] + k * 0.085;
@@ -229,7 +229,7 @@ export function createClip(body: Body, e: Exercise): Clip {
       const z = palm ?? at(body, bones, 'thorax', body.rest.humL)[2] - 0.02;
       for (const S of SIDES) {
         const k = S === 'L' ? 1 : -1;
-        solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, hold, flat: unit([-k * 0.08, 0, -1]), loaded: true }, shoulderAt(bones, S, d));
+        solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, hold, flat: unit([-k * 0.08, 0, -1]), loaded: true, trail: read(trail, d) }, shoulderAt(bones, S, d));
       }
       return { bones, palm: z };
     };

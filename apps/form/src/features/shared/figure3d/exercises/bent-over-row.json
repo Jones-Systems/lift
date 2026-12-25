@@ -9,12 +9,13 @@
   },
   "hands": {
     "mode": "bar",
-    "grip": 1.55,
+    "grip": 1.6,
+    "trail": 0.06,
     "from": "hang",
     "to": {
       "chest": [
-        -0.1,
-        0.004
+        -0.13,
+        0.005
       ]
     }
   },
@@ -34,29 +35,26 @@
     "toeOut": 8
   },
   "pose": {
-    "knee": 22,
-    "pelvis": 56,
+    "knee": 40,
+    "pelvis": 55,
     "lumbar": 5,
     "neck": -26,
     "retract": [
-      -8,
-      20
+      -10,
+      26
     ],
-    "wrist": [
-      0,
-      8
-    ]
+    "wrist": 24
   },
   "elbows": [
     [
-      0.62,
-      0.05,
-      -1.3
+      0.3,
+      -0.6,
+      -1
     ],
     [
-      0.62,
-      0.05,
-      -1.3
+      0.3,
+      -0.6,
+      -1
     ]
   ],
   "muscles": {
@@ -80,7 +78,7 @@
   },
   "cues": [
     "Torso angle does not change",
-    "Pull the bar to the lower ribs",
+    "Pull the bar to the belly, elbows close to the ribs",
     "Lead with the elbows, then squeeze the shoulder blades"
   ],
   "targets": {
@@ -110,11 +108,11 @@
     },
     "knee": {
       "range": [
-        15,
-        26
+        25,
+        45
       ],
       "basis": "estimate",
-      "source": 0
+      "source": 2
     }
   },
   "sources": [
@@ -127,6 +125,11 @@
       "title": "Bent-over row trunk angle experiment",
       "url": "https://doi.org/10.32171/jscicoachingtraining.8.1_23",
       "kind": "measured"
+    },
+    {
+      "title": "Barbell bent over row, tracked from the side",
+      "url": "https://www.youtube.com/watch?v=dyLMJUOP3R4",
+      "kind": "video"
     }
   ]
 }

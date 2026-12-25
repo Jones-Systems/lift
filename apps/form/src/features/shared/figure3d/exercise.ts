@@ -9,10 +9,11 @@ export type Channel = number | [number, number] | [number, number][];
  * high-bar shelf, `chest` is a point on the front of the trunk ([metres up from T12/L1, metres off the skin]).
  */
 export type Anchor = 'hang' | 'lockout' | 'back' | { chest: [number, number] };
+/** `trail` is how many metres a bent elbow stays behind the hands, as in a pull. */
 export type Hands =
-  | { mode: 'bar'; grip: number; underhand?: boolean; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number }
-  | { mode: 'floor'; grip: number }
-  | { mode: 'fixedBar'; grip: number; underhand?: boolean }
+  | { mode: 'bar'; grip: number; trail?: Channel; underhand?: boolean; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number }
+  | { mode: 'floor'; grip: number; trail?: Channel }
+  | { mode: 'fixedBar'; grip: number; trail?: Channel; underhand?: boolean }
   | { mode: 'free'; elevation: Channel; plane: Channel; rotation?: Channel; bend: Channel; pronation: Channel }
   | { mode: 'sides' };
 export type Root =
@@ -104,7 +105,7 @@ export function parseExercise(raw: unknown): Parsed {
   else {
     const h = e.hands;
     pick(h.mode, ['bar', 'floor', 'fixedBar', 'free', 'sides'], 'hands.mode');
-    if (['bar', 'floor', 'fixedBar'].includes(h.mode)) num(h.grip, 0.5, 2.6, 'hands.grip');
+    if (['bar', 'floor', 'fixedBar'].includes(h.mode)) { num(h.grip, 0.5, 2.6, 'hands.grip'); if (h.trail !== undefined) channel(h.trail, -0.1, 0.1, 'hands.trail'); }
     if (h.mode === 'bar') {
       for (const end of ['from', 'to']) {
         if (obj(h[end])) { const c = h[end].chest; if (!Array.isArray(c) || c.length !== 2) errors.push(`hands.${end}.chest must be [up, out]`); else { num(c[0], -0.25, 0.4, `hands.${end}.chest[0]`); num(c[1], -0.05, 0.4, `hands.${end}.chest[1]`); } }
