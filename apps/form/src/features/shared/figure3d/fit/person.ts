@@ -56,3 +56,9 @@ export function buildOf({ heightCm, group = 'everyone', readings = {} }: Person)
   }
   return { heightCm: height, spread, parts: Object.fromEntries(PARTS.map((p, i) => { const usual = line(group, i, height); return [p, { cm: usual + off[i], sd: Math.sqrt(Math.max(0, spread[i][i])), usual }]; })) as Record<Part, Length> };
 }
+
+/** The same person with one part longer by so many of its standard deviations, and everything that goes with it. For asking how much an unsure length matters. */
+export function vary(build: Build, part: Part, sds: number): Build {
+  const k = PARTS.indexOf(part), own = Math.sqrt(Math.max(1e-9, build.spread[k][k]));
+  return { ...build, parts: Object.fromEntries(PARTS.map((p, i) => [p, { ...build.parts[p], cm: build.parts[p].cm + sds * build.spread[i][k] / own }])) as Record<Part, Length> };
+}

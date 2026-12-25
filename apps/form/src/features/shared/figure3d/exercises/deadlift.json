@@ -10,6 +10,7 @@
   "hands": {
     "mode": "bar",
     "grip": 1.5,
+    "stands": 0,
     "from": "hang",
     "to": "hang"
   },

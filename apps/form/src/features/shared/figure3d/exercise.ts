@@ -11,7 +11,7 @@ export type Channel = number | [number, number] | [number, number][];
 export type Anchor = 'hang' | 'lockout' | 'back' | { chest: [number, number] };
 /** `trail` is how many metres a bent elbow stays behind the hands, as in a pull. */
 export type Hands =
-  | { mode: 'bar'; grip: number; trail?: Channel; underhand?: boolean; /** The plates stand on the floor as the rep starts and ends. */ floor?: boolean; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number }
+  | { mode: 'bar'; grip: number; trail?: Channel; underhand?: boolean; /** The plates stand on something as the rep starts and ends: metres it is above the floor, 0 for the floor itself. */ stands?: number; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number }
   | { mode: 'floor'; grip: number; trail?: Channel }
   | { mode: 'fixedBar'; grip: number; trail?: Channel; underhand?: boolean }
   | { mode: 'free'; elevation: Channel; plane: Channel; rotation?: Channel; bend: Channel; pronation: Channel }
@@ -117,7 +117,7 @@ export function parseExercise(raw: unknown): Parsed {
       }
       if (h.bow !== undefined) num(h.bow, -0.2, 0.2, 'hands.bow');
       if (h.late !== undefined) num(h.late, 0, 0.9, 'hands.late');
-      if (h.floor !== undefined && (h.floor !== true || h.from !== 'hang')) errors.push('hands.floor can only be true, for a bar that starts from a hang');
+      if (h.stands !== undefined) { num(h.stands, 0, 0.3, 'hands.stands'); if (h.from !== 'hang') errors.push('hands.stands is only for a bar that starts from a hang'); }
       if ((h.from === 'back') !== (h.to === 'back')) errors.push('a bar on the back must stay there for the whole rep');
     }
     if (h.mode === 'free') { channel(h.elevation, 0, 175, 'hands.elevation'); channel(h.plane, -60, 130, 'hands.plane'); channel(h.bend, 0, 150, 'hands.bend'); channel(h.pronation, 0, 175, 'hands.pronation'); if (h.rotation !== undefined) channel(h.rotation, -90, 100, 'hands.rotation'); }

@@ -3,9 +3,9 @@
 import { BAR_RADIUS, SIDES, type Body, type Hold, type Side } from './body';
 import { read, type Exercise } from './exercise';
 import { add, clamp, cross, dot, inv, len, mix, rotate, scale, sub, unit, type Vec } from './math';
-import { createClip, holdOf, type Clip, type Props } from './motion';
+import { createClip, holdOf, type Clip, type Pose, type Props } from './motion';
 import { at, type Bones } from './solve';
-import { compileTrack, sampleTrack, STRIDE } from './track';
+import { compileTrack, PLATE, sampleTrack, STRIDE } from './track';
 
 /**
  * How far an upper arm turns outward, in degrees: at the side, then raised to a right angle or beyond; and inward. Each is
@@ -189,11 +189,13 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
     body.names.forEach((n, b) => { const q = b * STRIDE + 4; blend = Math.max(blend, gap([row[q], row[q + 1], row[q + 2]], p.bones[n].p)); });
   }
   // Looked at 30 times a second, as the athletes it is compared with were, whatever rate the lift is played at.
-  const beats = Math.max(60, Math.ceil(clip.seconds * 30)), step = clip.seconds / beats, seen = Array.from({ length: beats }, (_, i) => clip.pose(i / beats)), paths: [string, Vec[]][] = [['hips', seen.map((p) => p.bones.pelvis.p)], ['head', seen.map((p) => p.bones.head.p)]];
-  if (track.hasBar) paths.push(['bar', seen.map((p) => p.props.bar!)]);
+  const beats = Math.max(60, Math.ceil(clip.seconds * 30)), step = clip.seconds / beats, row0 = body.names.length * STRIDE, own = track.samples === beats;
+  const seen = own ? null : Array.from({ length: beats }, (_, i) => clip.pose(i / beats)), path = (o: number, from: (p: Pose) => Vec): Vec[] => seen ? seen.map(from) : Array.from({ length: beats }, (_, i): Vec => { const q = i * track.row + o; return [track.data[q], track.data[q + 1], track.data[q + 2]]; });
+  const paths: [string, Vec[]][] = ['pelvis', 'head'].map((n): [string, Vec[]] => [n === 'head' ? n : 'hips', path(body.names.indexOf(n) * STRIDE + 4, (p) => p.bones[n].p)]), bars = track.hasBar ? path(row0, (p) => p.props.bar!) : null;
+  if (bars) paths.push(['bar', bars]);
   let rough = 0;
-  for (const [name, path] of paths) {
-    const { sharp, peak, at: i } = joltOf(path, step);
+  for (const [name, line] of paths) {
+    const { sharp, peak, at: i } = joltOf(line, step);
     rough = Math.max(rough, sharp);
     if (sharp > JOLT) fail('body-jolt', `The ${name} ${name === 'hips' ? 'jolt' : 'jolts'} ${(i * step).toFixed(2)} s into the rep: ${peak.toFixed(1)} m/s2, ${sharp.toFixed(0)} on a scale where an even swing is 2 and tracked athletes stay under ${JOLT}.`);
   }
@@ -213,6 +215,11 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   if (swung > 4) fail('hang', `The body hangs ${swung.toFixed(0)} cm away from under the bar.`);
   if (jolt > 12) fail('elbow-jolt', `The elbow changes speed at ${jolt.toFixed(0)} m/s2 against the trunk.`);
   if (slip > 1) fail('slip', `A planted foot moves ${slip.toFixed(0)} mm.`);
+  if (bars) {
+    const low = Math.min(...bars.map((p) => p[1])) - PLATE, stands = e.hands.mode === 'bar' ? e.hands.stands : undefined, off = first.props.bar![1] - PLATE - (stands ?? 0);
+    if (low < Math.min(0, (stands ?? 0)) - 0.005) fail('plates', `The plates go ${(-low * 1000).toFixed(0)} mm into the floor.`);
+    else if (stands !== undefined && Math.abs(off) > 0.005) fail('plates', `The plates start ${Math.abs(off * 1000).toFixed(0)} mm ${off > 0 ? 'above' : 'below'} what they stand on.`);
+  }
   if (floor > 5) fail('floor', `A joint passes ${floor.toFixed(0)} mm into the floor.`);
   if (balance > 7 * body.grown.size) warn('balance', `Body plus load is ${balance.toFixed(1)} cm from the point the feet balance on.`);
   if (aside > 6 * body.grown.size) warn('one-leg', `Body plus load is ${aside.toFixed(1)} cm to the side of the front foot while the other is in the air.`);

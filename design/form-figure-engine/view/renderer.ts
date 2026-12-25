@@ -354,6 +354,10 @@ export class FormRenderer {
     if (track.hasFixedBar) put(this.cyl, placeAlong([0, row[x + 16], row[x + 17]], X, [0.75, 0.014, 0.014]), 1.3);
     for (let i = 0; i < track.bells; i += 1) { const at = [row[x + 3 + i * 3], row[x + 4 + i * 3], row[x + 5 + i * 3]], d = [row[x + 9 + i * 3], row[x + 10 + i * 3], row[x + 11 + i * 3]]; put(this.cyl, placeAlong(at, d, [0.075, 0.014, 0.014]), 1.5); for (const s of [-1, 1]) put(this.cyl, placeAlong([at[0] + d[0] * s * 0.1, at[1] + d[1] * s * 0.1, at[2] + d[2] * s * 0.1], d, [0.034, 0.055, 0.055])); }
     if (track.bench) { const { height: h, from, to } = track.bench, c = (from + to) / 2, l = (to - from) / 2; put(this.box, placeAlong([0, h - 0.035, c], X, [0.14, 0.035, l + 0.09])); for (const z of [from + 0.12, to - 0.05]) put(this.box, placeAlong([0, (h - 0.07) / 2, z], X, [0.03, (h - 0.07) / 2, 0.03]), 1.3); }
+    // What a lifter stands on or lifts from: a small plate under each heel, and blocks under the plates.
+    const { feet, hands } = track.exercise, blocks = hands.mode === 'bar' ? hands.stands ?? 0 : 0, at = (n: string, k: number) => row[this.body.names.indexOf(n) * STRIDE + 4 + k];
+    if (feet.wedge) for (const S of ['L', 'R']) put(this.box, placeAlong([at('foot' + S, 0), feet.wedge * 0.4, at('foot' + S, 2) - 0.012], X, [0.05, feet.wedge * 0.4, 0.045]), 1.2);
+    if (blocks) for (const s of [-1, 1]) put(this.box, placeAlong([s * 0.72, blocks / 2, track.data[x + 2]], X, [0.09, blocks / 2, 0.16]), 1.2);
     if (late.length) { if (!depth) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } for (const f of late) f(); gl.disable(gl.BLEND); }
   }
 }

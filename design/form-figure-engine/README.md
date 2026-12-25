@@ -55,9 +55,10 @@ per limb, and draws the figure beside real frames.
 
 ## Other bodies
 
-[`BODY-PROPORTIONS.md`](BODY-PROPORTIONS.md) is the plan for fitting the figure and its movement to a person's own proportions.
-`bodies/` is a rough proof of it: one back squat on four bodies, in step. Build the viewer and open `bodies.html`, then check it with
-`node --test design/form-figure-engine/bodies/bodies.test.mjs`.
+`figure3d/fit/` gives the figure a person's build and fits every lift to it: `person.ts` weighs what was measured against the average for
+their height, `shape.ts` reshapes the body, `fit.ts` solves the lift and `guide.ts` says what it means for them.
+[`BODY-PROPORTIONS.md`](BODY-PROPORTIONS.md) is the plan and what it shows. Build the viewer and open `bodies.html` to see any lift on four people.
+`bodies/averages.py` makes the averages from the public ANSUR II survey.
 
 ## Run the viewer
 

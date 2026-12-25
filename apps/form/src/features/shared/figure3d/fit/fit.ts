@@ -15,7 +15,7 @@ import { PLATE } from '../track';
 /** How far a person's joints go, in degrees, where that can stop a lift. Leave one out if it is not known. */
 export type Limits = { /** Shin forward over a flat foot, under load. */ ankle?: number; /** Thigh toward the trunk with the knees a little bent, before the back rounds. */ hinge?: number };
 /** Choices a lifter makes. The fit never makes them by itself. */
-export type Setup = { /** Metres under the heels. */ wedge?: number; /** Between the feet, in hip widths. */ width?: number; toeOut?: number; /** Metres the plates stand on. */ blocks?: number };
+export type Setup = { /** Metres under the heels. */ wedge?: number; /** Between the feet, in hip widths. */ width?: number; toeOut?: number; /** Metres the plates stand on. */ blocks?: number; /** Goes all the way down whatever that takes. Only for asking how much is missing. */ anyway?: true };
 /** What had to give, in the order it gave. */
 export type Gave = 'ankle' | 'lean' | 'depth' | 'knees' | 'step' | 'grip' | 'reach' | 'height';
 export type Fitted = { exercise: Exercise; gave: Gave[] };
@@ -134,7 +134,7 @@ const squat: Fit = ({ file, was, body, limits, setup }) => {
   /** Too far over, or so far back that the load no longer keeps the lifter on their feet. */
   const fails = (i: number, share: number): boolean => { const { knee, pelvis, r } = place(i, share), s = createStills(body, set(knee, pelvis), true)(DEPTHS[i]); return r.lean > LEAN_LIMIT || s.support! - centreOfMass(body, s.bones, carried(e, s.props))[2] > TIPS * body.grown.size; };
   const last = DEPTHS.length - 1; let share = 1;
-  if (fails(last, 1)) { let lo = 0.4, hi = 1; for (let n = 0; n < 7; n += 1) { const m = (lo + hi) / 2; if (fails(last, m)) hi = m; else lo = m; } share = lo; gave.clear(); gave.add('depth'); }
+  if (!setup.anyway && fails(last, 1)) { let lo = 0.4, hi = 1; for (let n = 0; n < 7; n += 1) { const m = (lo + hi) / 2; if (fails(last, m)) hi = m; else lo = m; } share = lo; gave.clear(); gave.add('depth'); }
   const all = DEPTHS.map((_, i) => place(i, share));
   // Eyes stay where they were: the neck gives back most of what the trunk leans further.
   const course = (f: (p: typeof all[number], d: number) => number): Channel => all.map((p, i): [number, number] => [DEPTHS[i], f(p, DEPTHS[i])]);
@@ -151,7 +151,7 @@ const deadlift: Fit = ({ file, was, body, limits, setup }) => {
   if (!found || at0(found).ankle > limit) { found = meet((x) => { const r = at0(x); return [(r.bar - bar) * 200, r.ankle - limit]; }, found ?? start, [8, 8]) ?? found; gave.push('ankle'); }
   if (!found) throw new Error('The plates cannot stand on the floor for this body');
   if (moved(found[0], start[0], 2) || moved(found[1], start[1], 2)) gave.push('height');
-  return { exercise: withPose(file, { knee: between(file.pose.knee, found[0], ends[0]), pelvis: between(file.pose.pelvis, found[1], ends[1]) }), gave };
+  return { exercise: withHands(withPose(file, { knee: between(file.pose.knee, found[0], ends[0]), pelvis: between(file.pose.pelvis, found[1], ends[1]) }), { stands: setup.blocks ?? 0 }), gave };
 };
 
 /** A hinge goes as far as the hips fold, and stops before the plates reach the floor. A row is held with the knees bent, which leaves the hips room. */
@@ -201,12 +201,14 @@ const REACHES = 0.985;
  */
 const lunge: Fit = ({ file, was, body, limits }) => {
   const rear = file.feet.rear!, limit = limits.ankle ?? USUAL_ANKLE, { size } = body.grown, leg = body.leg.L, gave = new Set<Gave>();
+  // To stand on one foot the body moves over it, which is further for wider hips.
+  const over = body.hipWidth / was.hipWidth / size;
   type At = { d: number; knee: number; pelvis: number; weight: number };
   const own = (d: number): At => ({ d, knee: read(file.pose.knee, d), pelvis: read(file.pose.pelvis, d), weight: read(rear.weight, d) });
   const early = points(file.pose.knee).map(([d]) => d).filter((d) => d < STEPPING[0]).map(own);
   const make = (all: At[], step: number): Exercise => {
     const course = (key: 'knee' | 'pelvis' | 'weight'): Channel => all.map((p): [number, number] => [p.d, p[key]]);
-    return { ...withPose(file, { knee: course('knee'), pelvis: course('pelvis') }), feet: { ...file.feet, rear: { ...rear, back: points(rear.back).map(([d, v]): [number, number] => [d, v * step]), weight: course('weight') } } };
+    return { ...withPose(file, { knee: course('knee'), pelvis: course('pelvis') }), feet: { ...file.feet, rear: { ...rear, back: points(rear.back).map(([d, v]): [number, number] => [d, v * step]), weight: course('weight'), ...(rear.shift === undefined ? {} : { shift: points(rear.shift).map(([d, v]): [number, number] => [d, v * over]) }) } } };
   };
   /** One depth, bent until the rear leg reaches as it should, and then held to the ankle's limit. */
   const place = (d: number, step: number, most: (wish: number) => number): At & { ankle: number } => {
