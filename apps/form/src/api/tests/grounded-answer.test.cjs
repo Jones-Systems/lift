@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
 const { createHash } = require('node:crypto'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 function load(file, imports = {}) {
   const module = { exports: {} };
   const filename = path.join(__dirname, '../' + file + '.ts');
@@ -15,7 +16,7 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('transport'), { FormTransport } = transport;
-const { createGroundedAnswerCaller, decodeGroundedAnswer } = load('groundedAnswer', { './transport': transport });
+const { createGroundedAnswerCaller, decodeGroundedAnswer } = load('groundedAnswer', { './transport': transport, './replyFields': load('replyFields') });
 const root = path.resolve(__dirname, '../../../../..');
 const digest = '8fcb4cd3ac9a1edf1140fb591b731e74172095a7b534d758fb5f8d30d027de10';
 function declaration() {
@@ -168,11 +169,61 @@ test('closed decoder rejects nested qualifier, citation, source, conflict, missi
     value => { value.context.facts[0].origin = 'clinician'; },
     value => { value.options[0].adoption = 'applied'; },
     value => { value.choice.automaticAdoption = true; },
-    value => { value.unchecked = {}; },
+    value => { delete value.contextUse; },
   ];
   for (const mutate of mutations) {
     const value = structuredClone(original); mutate(value);
     assert.throws(() => decodeGroundedAnswer(value, 'source_observation', context()), error => error.code === 'grounded_answer_invalid');
+  }
+});
+
+// Needs none of the research files, so it also runs where they are absent.
+function syntheticAnswer() {
+  const represented = ['ANA-C2', 'BCM-Z1', 'BEH-X1', 'DOS-E1', 'EXU-B4', 'EXU-B5', 'HLT-Y1', 'NUT-I3'];
+  const others = Array.from({ length: 98 }, (_, index) => `TST-A${index + 1}`);
+  const observation = () => ({ source_path: 'sources/synthetic.md', line: 5, source_packet_sha256: 'a'.repeat(64), record: {
+    id: 'ANA-S13', kind: 'source_observation', topic_ids: ['ANA-C2'], title: 'Synthetic title', url: 'https://example.invalid/source', doi: null, pmid: null,
+    published: '2020', accessed: '2026-01-01', access_level: 'abstract', locator: 'synthetic', summary: 'Synthetic summary.', source_native_certainty: 'unknown',
+    form_appraisal: 'unknown', applicability: 'unknown', rights_status: 'unknown', freshness_status: 'unknown', clinical_readiness: 'CL-0', provenance: 'synthetic', conflicts: ['ANA-S13'] } });
+  return { schema: 'form.grounded-answer/v1', status: 'informative', context: context(), contextUse: 'acknowledged_not_applicability_assessed',
+    introduction: 'These retained research observations describe what the cited literature reports. Their qualifications and unresolved differences are included below.',
+    evidence: { schema: 'form.observation-grounding/v1', source: expectedSource, clinicalReadiness: 'CL-0', query: 'synthetic', filters: { topic: null, access: null },
+      limit: 20, totalMatches: 1, truncated: false, verbatimPassagesAvailable: false, status: 'observations', observations: [observation()],
+      coverage: { schema: 'form.research-coverage/v1', authority_effect: 'none', source_plan: 'synthetic.md', source_plan_revision: 'a'.repeat(40),
+        units: [...represented, ...others].map(id => ({ unit_id: id, title: id, state: represented.includes(id) ? 'partial' : 'unsearched' })) },
+      corpusStatus: { state: 'partial', scope: 'fenced source_observation records only', clinical_readiness: 'CL-0',
+        limitation: 'Research observations only; no claim promotion, clinical validation, answer generation, catalog or cue ingestion.',
+        units_without_observations: others, source_packets_without_records: [] } },
+    statements: [{ id: 'ANA-S13', evidenceKind: 'retained_source_observation', text: 'Synthetic summary.', citation: observation(), originalPassageVerified: false }],
+    options: [{ id: 'ANA-S13', kind: 'literature_consideration', title: 'Synthetic title', statementId: 'ANA-S13', adoption: 'not_applied' }],
+    conflicts: [{ observationId: 'ANA-S13', conflictingObservationId: 'ANA-S13', referencedObservationIncluded: true, disposition: 'unresolved' }],
+    choice: { decisionOwner: 'user', automaticAdoption: false, text: 'You can use these observations when considering your options. No choice or change has been applied.' } };
+}
+
+test('fields a newer server adds are ignored in an answer, while missing or changed ones are still refused', async () => {
+  const f = pendingFixture(), pending = f.caller.ask('synthetic', context());
+  f.next.resolve(newerReply(syntheticAnswer()));
+  const ready = await pending; assert.equal(ready.status, 'ready'); assert.deepEqual(ready.answer, syntheticAnswer());
+  assert.deepEqual(f.caller.selectCitation('ANA-S13'), syntheticAnswer().statements[0]);
+  assert.deepEqual(decodeGroundedAnswer(syntheticAnswer(), 'synthetic', context()), syntheticAnswer());
+  for (const change of [
+    value => { delete value.contextUse; }, value => { value.evidence.source.repository = 'other'; }, value => { value.evidence.filters.topic = 'ANA-C2'; },
+    value => { delete value.evidence.observations[0].record.form_appraisal; }, value => { value.evidence.corpusStatus.units_without_observations.pop(); },
+    value => { value.statements[0].citation.record.applicability = 'Applicable'; }, value => { delete value.statements[0].citation.record.rights_status; },
+    value => { value.statements[0].originalPassageVerified = true; }, value => { value.conflicts.pop(); }, value => { value.conflicts[0].disposition = 'resolved'; },
+    value => { value.conflicts.push(value.conflicts[0]); }, value => { value.options[0].adoption = 'applied'; }, value => { value.choice.automaticAdoption = true; },
+    value => { value.evidence.reason = 'no_matching_observations'; }, value => { value.statements[0].citation.record.accountId = 'other'; },
+    value => { value.context.facts[0].text = 'changed'; }, value => { value.context.facts.push({ id: 'other', text: 'invented', origin: 'user_provided' }); },
+  ]) {
+    const value = newerReply(syntheticAnswer()); change(value);
+    assert.throws(() => decodeGroundedAnswer(value, 'synthetic', context()), { code: 'grounded_answer_invalid' }, change.toString());
+  }
+});
+
+test('a question still holds only the context fields the server accepts', async () => {
+  for (const extra of [{ ...context(), addedLater: 1 }, { ...context(), facts: [{ ...context().facts[0], addedLater: 1 }] }]) {
+    const f = pendingFixture(), result = await f.caller.ask('synthetic', extra);
+    assert.equal(result.code, 'invalid_request'); assert.equal(f.calls.length, 0);
   }
 });
 

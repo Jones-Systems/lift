@@ -115,7 +115,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Continue from coach style
 - Reachable: Shipped
 - Source: [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx)
-- Test ids: `screen-onboarding-plan`
+- States: default; setup finished elsewhere: check the saved details
+- Test ids: `screen-onboarding-plan` `a-latest-*`
 
 ## Onboarding: ready
 
@@ -123,6 +124,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Last screen; Go to Today
 - Reachable: Shipped
 - Source: [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx)
+- States: default; plan save unconfirmed
 - Test ids: `screen-onboarding-ready`
 
 ## Resume from saved server step

@@ -15,8 +15,8 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('api/transport'), { FormTransport, ApiError } = transport;
-const trainingCodec = load('api/trainingCodec', { './transport': transport });
-const firstPlan = load('api/firstPlan', { './transport': transport, './trainingCodec': trainingCodec });
+const replyFields = load('api/replyFields'), trainingCodec = load('api/trainingCodec', { './transport': transport, './replyFields': replyFields });
+const firstPlan = load('api/firstPlan', { './transport': transport, './replyFields': replyFields, './trainingCodec': trainingCodec });
 const { FormResources } = load('api/resources', { './client': { ApiError, formApi: null }, './firstPlan': firstPlan, './trainingCodec': trainingCodec });
 const { createContextConfirmation } = load('integration/contextConfirmation', { '../api/transport': transport,
   '../features/onboarding/firstPlanRecovery': load('features/onboarding/firstPlanRecovery') });
@@ -36,7 +36,7 @@ function receipt(confirmation = { profileRevision: 4, preferencesRevision: 7 }) 
       sources: [{ id: 'source_1', revision: 'revision_1' }], candidates: [{ id: 'candidate_1', status: 'eligible', gapCodes: [] }] } };
 }
 const response = (value, status = 200) => new Response(JSON.stringify(value), { status });
-const failure = (status, code) => response({ error: { code, message: 'Synthetic failure' } }, status);
+const failure = (status, code, final) => response({ error: { code, message: 'Synthetic failure', ...(final ? { final } : {}) } }, status);
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
 async function fixture(overrides = {}) {
   const f = { value: account(), calls: [], keys: 0, edits: [], generation: 'one', accountId: 'original',
@@ -285,11 +285,67 @@ test('a definite refusal of an unconfirmed save frees the person without calling
   const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
   const lost = await review.confirm(); assert.equal(lost.refused, undefined); assert.equal(f.controller.mayLeave(), false);
   f.post = () => failure(500, 'server_error'); await f.controller.retry(); assert.equal(f.controller.mayLeave(), false);
-  f.post = () => failure(409, 'first_plan_confirmation_stale'); const refused = await f.controller.retry();
+  f.post = () => failure(409, 'first_plan_confirmation_stale', true); const refused = await f.controller.retry();
   assert.equal(refused.snapshot.effect, 'unknown'); assert.equal(refused.refused, true); assert.equal(f.controller.mayLeave(), true);
   f.post = null; const next = await f.controller.startAnother(); assert.equal(next.snapshot.status, 'ready'); assert.equal(next.refused, undefined);
   f.post = () => failure(422, 'first_plan_blocked'); assert.equal((await next.review.confirm()).snapshot.effect, 'none');
   assert.equal(f.keys, 2);
+});
+test('a refusal that is not final keeps the wait, so no second plan can start', async () => {
+  for (const [status, code] of [[403, 'account_epoch_changed'], [403, 'origin_not_allowed'], [400, 'idempotency_key_required'], [404, 'not_found'],
+    [413, 'body_too_large'], [422, 'invalid_request'], [429, 'rate_limited'], [409, 'idempotency_mismatch'], [409, 'first_plan_sources_changed'],
+    // An older server gives these while the first attempt may still be saving.
+    [409, 'first_plan_confirmation_stale'], [422, 'first_plan_blocked'], [422, 'first_plan_infeasible'], [501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable']]) {
+    const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
+    await review.confirm(); f.post = () => failure(status, code); const kept = await f.controller.retry();
+    assert.equal(kept.refused, undefined, code); assert.equal(kept.snapshot.canRetry, true, code); assert.equal(f.controller.mayLeave(), false, code);
+    assert.equal((await f.controller.startAnother()).snapshot.status, 'unknown', code);
+    f.post = null; assert.equal((await f.controller.retry()).snapshot.status, 'saved', code);
+    assert.equal(f.keys, 1, code); assert.deepEqual(f.posts()[2], f.posts()[0], code);
+  }
+});
+test('every final refusal of a lost save lets the person start again', async () => {
+  for (const [status, code] of [[409, 'first_plan_confirmation_stale'], [422, 'first_plan_blocked'], [422, 'first_plan_infeasible'],
+    [503, 'first_plan_preparation_unavailable']]) {
+    const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
+    await review.confirm(); f.post = () => failure(status, code, true); const refused = await f.controller.retry();
+    assert.equal(refused.refused, true, code); assert.equal(f.controller.mayLeave(), true, code);
+    f.post = null; const next = await f.controller.startAnother(); assert.equal((await next.review.confirm()).snapshot.status, 'saved', code);
+    assert.notEqual(f.posts()[2].key, f.posts()[0].key, code);
+  }
+});
+test('a server that keeps refusing without calling it final lets the person leave, and keeps the same request to retry', async () => {
+  for (const [status, code] of [[501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable'], [422, 'first_plan_blocked'],
+    [422, 'first_plan_infeasible'], [409, 'first_plan_confirmation_stale']]) {
+    const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
+    await review.confirm(); f.post = () => failure(status, code);
+    await f.controller.retry(); assert.equal(f.controller.mayLeave(), false, code);
+    const again = await f.controller.retry(); assert.equal(f.controller.mayLeave(), true, code);
+    assert.equal(again.refused, undefined, code); assert.equal(again.snapshot.effect, 'unknown', code); assert.equal(again.snapshot.canRetry, true, code);
+    // Coming back finds the same unanswered request, never a new one.
+    assert.equal((await f.controller.startAnother()).snapshot.status, 'unknown', code);
+    f.post = null; assert.equal((await f.controller.retry()).snapshot.status, 'saved', code);
+    assert.equal(f.keys, 1, code); for (const post of f.posts()) assert.deepEqual(post, f.posts()[0], code);
+  }
+});
+test('a key that keeps belonging to another request lets the person leave, and nothing is sent again', async () => {
+  const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
+  await review.confirm(); f.post = () => failure(409, 'idempotency_mismatch');
+  const once = await f.controller.retry(); assert.equal(once.conflict, undefined); assert.equal(f.controller.mayLeave(), false);
+  const twice = await f.controller.retry(); assert.equal(twice.conflict, true); assert.equal(twice.refused, undefined);
+  assert.equal(twice.snapshot.effect, 'unknown'); assert.equal(twice.snapshot.canRetry, false); assert.equal(f.controller.mayLeave(), true);
+  for (const again of [() => f.controller.retry(), () => review.confirm(), () => f.controller.capture(), () => f.controller.startAnother()])
+    assert.equal((await again()).conflict, true);
+  f.controller.cancel(); assert.equal(f.controller.snapshot().effect, 'unknown');
+  assert.equal(f.posts().length, 3); assert.equal(f.keys, 1);
+});
+test('an answer between two mismatches starts the count again', async () => {
+  const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
+  await review.confirm();
+  for (const [status, code] of [[409, 'idempotency_mismatch'], [429, 'rate_limited'], [409, 'idempotency_mismatch']]) {
+    f.post = () => failure(status, code); assert.equal((await f.controller.retry()).conflict, undefined, code); assert.equal(f.controller.mayLeave(), false, code);
+  }
+  f.post = null; assert.equal((await f.controller.retry()).snapshot.status, 'saved');
 });
 test('a failed read reports its cause', async () => {
   const f = await fixture(); f.get = () => { throw new Error('Offline'); };

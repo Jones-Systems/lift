@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 function load(file, imports = {}) {
   const module = { exports: {} };
   const filename = path.join(__dirname, '../' + file + '.ts');
@@ -14,8 +15,8 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('transport'), { ApiError, FormTransport } = transport;
-const trainingCodec = load('trainingCodec', { './transport': transport });
-const decoder = load('firstPlan', { './transport': transport, './trainingCodec': trainingCodec });
+const replyFields = load('replyFields'), trainingCodec = load('trainingCodec', { './transport': transport, './replyFields': replyFields });
+const decoder = load('firstPlan', { './transport': transport, './replyFields': replyFields, './trainingCodec': trainingCodec });
 const { FormResources } = load('resources', { './client': { ApiError, formApi: null }, './firstPlan': decoder, './trainingCodec': trainingCodec });
 const confirmation = () => ({ profileRevision: 4, preferencesRevision: 7 });
 function receipt() {
@@ -62,11 +63,13 @@ test('malformed success across complete plan and provenance becomes unknown with
     value => { value.plan.items.push({ ...value.plan.items[0] }); }, value => { value.plan.items[0].repMax = 2; },
     value => { value.plan.items[0].targetKg = Infinity; }, value => { value.plan.items[0].setTarget = 21; },
     value => { value.plan.items[0].exerciseId = ''; },
+    value => { value.accountId = 'foreign'; },
     value => { value.provenance.schema = 'form.first-plan-provenance/v2'; }, value => { value.provenance.contextKey = 'raw prose'; },
     value => { value.provenance.selectedCandidateId = 'x'.repeat(81); }, value => { value.provenance.sources[0].revision = ''; },
     value => { value.provenance.sources = Array(257).fill(value.provenance.sources[0]); },
     value => { value.provenance.candidates[0].status = 'approved'; }, value => { value.provenance.candidates[0].gapCodes = ['raw prose']; },
     value => { value.provenance.candidates[0].gapCodes = Array(65).fill('gap'); },
+    value => { delete value.provenance.candidates; },
     value => { value.provenance.candidates = Array.from({ length: 64 }, (_, i) => ({ id: 'c' + i, status: 'unknown', gapCodes: Array(64).fill('x'.repeat(128)) })); },
   ];
   for (const mutate of mutations) {
@@ -142,11 +145,9 @@ test('setup reads a saved plan in either of the server\'s formats, keeping every
 });
 
 test('names a newer server adds are left out at every level instead of refusing the saved plan', async () => {
-  const later = value => Array.isArray(value) ? value.map(later) : value && typeof value === 'object'
-    ? { ...Object.fromEntries(Object.entries(value).map(([name, field]) => [name, later(field)])), addedLater: { any: ['thing'] } } : value;
   for (const make of [receipt, sourceReceipt]) {
     const f = fixture(), pending = f.resources.createFirstPlan(confirmation(), 'newer-server');
-    f.next.resolve(later(make()));
+    f.next.resolve(newerReply(make()));
     assert.deepEqual(await pending, make());
   }
 });
@@ -169,7 +170,7 @@ test('malformed source plans are unknown, including native association, optional
     value => { value.plan.duration.maxMinutes = 19; }, value => { value.plan.items[0].load = { kind: 'external', kg: 0 }; },
     value => { value.plan.items[0].registeredDomain.registration.digest = 'invalid'; },
     value => { value.plan.items.push(value.plan.items[0]); }, value => { value.plan.items[0].native.notes = []; },
-    value => { value.provenance.preferencesRevision++; },
+    value => { value.provenance.preferencesRevision++; }, value => { delete value.provenance.contextKey; },
     value => { value.provenance.candidates = Array.from({ length: 64 }, (_, i) => ({ id: 'c' + i, status: 'unknown', gapCodes: Array(64).fill('x'.repeat(128)) })); }];
   for (const change of cases) {
     const f = fixture(), value = sourceReceipt(); change(value);

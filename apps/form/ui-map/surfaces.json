@@ -4,12 +4,12 @@
   "mapId": "form-native-app",
   "repository": "lift",
   "declaredScope": "apps/form (the Form native app source and its web export)",
-  "sourceRevision": "6d36d0cc779caa79fa6b974efdb063e25d26d754",
+  "sourceRevision": "f76c48c4d7fbca4299c9f084d70f249ee0ed22b5",
   "coverageBasis": "Static reading of App.tsx and the source under apps/form/src at sourceRevision: the app's switches, its routes and step lists, and every Screen, Sheet and Modal drawn outside the gallery variants.",
   "completeness": "partial",
   "completenessReason": "Read from source only. No screen was opened on a device, simulator or browser at this revision, and code with no screen (headless features) is listed as inventory only.",
   "freshness": "current",
-  "lastVerifiedRevision": "6d36d0cc779caa79fa6b974efdb063e25d26d754",
+  "lastVerifiedRevision": "f76c48c4d7fbca4299c9f084d70f249ee0ed22b5",
   "lastMaintenanceResult": "clean",
   "evidenceEnum": [
     "unverified",
@@ -2153,13 +2153,18 @@
           "testID": "screen-onboarding-plan",
           "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
           "parent": "screen-onboarding-*"
+        },
+        {
+          "testID": "a-latest-*",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
         }
       ],
       "entryPoints": [
         "Continue from coach style"
       ],
       "states": [
-        "default"
+        "default",
+        "setup finished elsewhere: check the saved details"
       ],
       "variants": {
         "appMode": "n/a",
@@ -2193,7 +2198,8 @@
         "Last screen; Go to Today"
       ],
       "states": [
-        "default"
+        "default",
+        "plan save unconfirmed"
       ],
       "variants": {
         "appMode": "n/a",
@@ -3561,7 +3567,8 @@
         "details missing",
         "unreadable or changed",
         "saving",
-        "save unconfirmed"
+        "save unconfirmed",
+        "save unconfirmed with a conflict (check your plans)"
       ],
       "variants": {
         "appMode": "n/a",
