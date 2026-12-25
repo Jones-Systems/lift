@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { View } from 'react-native';
 import type { AdaptiveRequest, Symptom } from '../../../../../services/api/src/planning/adaptive/contracts';
 import type { Plan } from '../../api/domain';
 import { useTextScale } from '../../variants/a/theme';
@@ -51,6 +52,15 @@ function Options<K extends string>({ label, labels, value, choose, ids }: {
 const common: Symptom[] = ['none', 'familiar_stable_soreness', 'uncertain', 'head_injury_on_anticoagulant'];
 const warnings = (Object.keys(symptoms) as Symptom[]).filter(isWarning);
 
+const SETTLE_MS = 500;
+/** A warning sign can take the place of the button that opened its page, under the second tap of a double-tap.
+ *  Reporting one stops Coach until the app is opened again, so the list takes no touches until it could have been read. */
+function Settled({ list, children }: { list?: boolean; children: ReactNode }) {
+  const shownAt = useRef(0);
+  useLayoutEffect(() => { shownAt.current = performance.now(); }, [list]);
+  return <View onStartShouldSetResponderCapture={() => performance.now() - shownAt.current < SETTLE_MS}>{children}</View>;
+}
+
 export function WarningChoices({ onWarning, reports }: {
   onWarning: (value: Warning) => void; reports?: ReadonlySet<Warning>;
 }) {
@@ -61,10 +71,12 @@ export function WarningChoices({ onWarning, reports }: {
   return (
     <Section>
       <Txt role="bodyStrong" accessibilityRole="header">{reports ? 'Other warning signs' : 'New symptoms'}</Txt>
-      <Choices multi>
-        {warnings.filter(value => !reports?.has(value)).map(value =>
-          <ChoiceRow multi key={value} title={symptoms[value]} selected={false} onPress={() => onWarning(value)} />)}
-      </Choices>
+      <Settled>
+        <Choices multi>
+          {warnings.filter(value => !reports?.has(value)).map(value =>
+            <ChoiceRow multi key={value} title={symptoms[value]} selected={false} onPress={() => onWarning(value)} />)}
+        </Choices>
+      </Settled>
     </Section>
   );
 }
@@ -126,16 +138,18 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
         <>
           <Section>
             <Txt role="bodyStrong" accessibilityRole="header">Symptoms and recent injuries</Txt>
-            <Options label="Symptoms and recent injuries" labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
-              choose={value => {
-                if (isWarning(value)) {
-                  onWarning(value);
-                  return;
-                }
-                onUncertain(value === 'uncertain');
-                if (value !== 'uncertain') update({ symptoms: value });
-                setAllSymptoms(value === 'uncertain');
-              }} />
+            <Settled list={allSymptoms}>
+              <Options label="Symptoms and recent injuries" labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
+                choose={value => {
+                  if (isWarning(value)) {
+                    onWarning(value);
+                    return;
+                  }
+                  onUncertain(value === 'uncertain');
+                  if (value !== 'uncertain') update({ symptoms: value });
+                  setAllSymptoms(value === 'uncertain');
+                }} />
+            </Settled>
             {!allSymptoms && <PlainAction label="More symptoms" onPress={() => setAllSymptoms(true)} />}
           </Section>
           <Section tight>

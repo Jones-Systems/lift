@@ -1,3 +1,4 @@
+apps/form/tests/renderer/coach/check-in-double-tap.test.tsx
 apps/form/tests/renderer/coach/check-in-large-text.test.tsx
 apps/form/tests/renderer/coach/check-in-spoken.test.tsx
 apps/form/tests/renderer/coach/plan-change-spoken.test.tsx
