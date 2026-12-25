@@ -1279,7 +1279,7 @@ function safetySnapshot(disposed = false): CommunitySafetySnapshot {
 }
 const safetyErrorCodes = new Set(['community_invalid_input', 'community_invalid_response', 'community_not_found',
   'community_forbidden', 'community_adult_eligibility_unavailable', 'stale_revision',
-  'idempotency_conflict', 'community_appeal_expired', 'community_appeal_exists', 'community_report_quota',
+  'idempotency_conflict', 'community_appeal_expired', 'community_appeal_exists', 'community_report_quota', 'community_report_full',
   'community_reference_capacity', 'community_block_capacity', 'community_receipt_capacity', 'community_limiter_unavailable',
   'community_rate_limited', 'community_unavailable', 'community_outcome_unknown',
   'community_read_unavailable', 'session_changed']);

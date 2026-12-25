@@ -52,7 +52,6 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       : e?.code === 'action_reauthentication_rate_limited' ? 'Too many attempts. Wait before trying again.'
       : e?.code === 'action_reauthentication_unqualified' ? 'This account can’t be deleted here because it doesn’t use a password.'
       : e?.code === 'device_data_unlisted' ? 'We couldn’t check this phone for workout sets that never sent, so nothing was deleted. Try again.'
-      : e?.code === 'health_reading_unfinished' ? 'Apple Health hasn’t finished syncing on this phone, so nothing was deleted. Open Apple Health in Settings, sync or disconnect it, then try again.'
       : canClearDevice ? 'The server can’t confirm this request any more. It may have expired.'
       : e?.code === 'status_receipt_invalid' ? 'This request is no longer valid or has expired. Contact support.'
       : e?.code === 'status_unavailable' ? 'We couldn’t check the status. Try again later.'
@@ -203,7 +202,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
         if (!state.canConfirmDeletion || context.actionsQualified !== true || !context.onAccessDisabled || held || !recovery ||
           state.receipt?.phase !== 'awaiting_reauthentication' || confirmation !== 'DELETE' || !password || password.length > 128) return;
         publish({ phase: 'pending', message: 'Deleting your account…' });
-        try { await context.prepareConfirmation?.(); } catch (error) { throw new LifecycleError((error as { code?: string } | null)?.code === 'health_reading_unfinished' ? 'health_reading_unfinished' : 'device_data_unlisted'); }
+        try { await context.prepareConfirmation?.(); } catch { throw new LifecycleError('device_data_unlisted'); }
         if (!current()) return;
         sent = true;
         const grant = grantReceipt(await context.api.grant('account_delete', password), 'account_delete', Date.now());
