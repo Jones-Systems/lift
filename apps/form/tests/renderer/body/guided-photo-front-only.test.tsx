@@ -80,8 +80,10 @@ test('one tap takes two rounds of the front, and no screen, prompt, photo or dec
   expect(f.released).toEqual(f.leases);
 });
 
-test('a retake replaces the photo, and saving still waits for Save', async () => {
-  const f = await open({ vision: true });
+test('a retake replaces the photo, and the lengths from both rounds are kept only after Save', async () => {
+  const lens = { intrinsics: { fx: 2250, fy: 2250, cx: 600, cy: 800 } };
+  const f = await open({ vision: true, seen: (value, _, decision) => ({ ...value, front: { view: 'front', frameId: decision.frontFrameId,
+    frames: [1, 1, 2, 2].map(stand => ({ ...scan.observation('front', { score: 0.7, capture: lens }), stand })) } }) });
   await consent();
   await next();
   await obey(f.camera, reviewing);
@@ -91,9 +93,11 @@ test('a retake replaces the photo, and saving still waits for Save', async () =>
   expect(views(f.camera.calls)).toEqual(['front', 'extend front', 'retake front', 'extend front']);
   await next();
   expect(f.analyses).toEqual([expect.objectContaining({ frontFrameId: 'front4', sideFrameId: null })]);
+  expect(screen.getByTestId('scan-length-hipToAnkle')).toBeTruthy();
   expect(f.saved).toEqual([]);
   await press('scan-save');
   expect(f.saved).toHaveLength(1);
+  expect(f.saved[0]!.lengths).toMatchObject({ heightCm: 180, rounds: 2, shotsPerView: 2 });
   expect(JSON.stringify(f.saved)).not.toMatch(/photo|image|joint|frameId|lease|operation|preview|deviceModel/i);
 });
 

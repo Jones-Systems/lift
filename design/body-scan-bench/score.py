@@ -29,7 +29,7 @@ def rows(folder, prefix):
 def estimate(work, name, run, arguments):
     out = work/name/f'estimate-{run.replace(" ", "-").replace(",", "")}.jsonl'
     subprocess.run(['node', '--no-warnings', str(HERE/'estimate.mjs'), str(work/name), str(out), *[a.replace('WORK', str(work)) for a in arguments]], check=True)
-    return {row['scan']: row for row in rows(work/name, out.stem)}
+    return {row['scan']: row for row in map(json.loads, out.open())}
 
 
 def truth(scan):

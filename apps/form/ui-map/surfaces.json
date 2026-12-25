@@ -4967,6 +4967,10 @@
         {
           "testID": "scan-range-*",
           "file": "apps/form/src/body/ScanResult.tsx"
+        },
+        {
+          "testID": "scan-length-*",
+          "file": "apps/form/src/body/ScanResult.tsx"
         }
       ],
       "entryPoints": [
