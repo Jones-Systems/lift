@@ -39,6 +39,11 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
   millimetres deeper, where the scan buries them.
 - Earlier looks are in this branch's history.
 
+## Compare with real athletes
+
+[`match/`](match/README.md) scores every lift against tracked athletes, in degrees
+per limb, and draws the figure beside real frames.
+
 ## Run the viewer
 
 ```sh
