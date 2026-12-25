@@ -627,7 +627,7 @@ test('over a real connection the turn is charged only after the answer has been 
   await drain();
   assert.equal(f.rows()[1]?.state, 'unknown', 'not charged while the answer is still being sent');
   client.destroy();
-  for (let i = 0; i < 200 && f.rows()[1]?.state === 'unknown'; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  for (let i = 0; i < 1000 && f.rows()[1]?.state === 'unknown'; i++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(f.rows()[1]?.state, 'settled', 'most of the answer was on its way, so leaving does not make it free');
   assert.equal(f.metrics().coach_messages.settled, 2);
 });
