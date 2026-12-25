@@ -1648,15 +1648,15 @@
         },
         {
           "testID": "a-check-no",
-          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+          "file": "apps/form/src/features/onboarding/questions.tsx"
         },
         {
           "testID": "a-check-yes",
-          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+          "file": "apps/form/src/features/onboarding/questions.tsx"
         },
         {
           "testID": "a-check-unsure",
-          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
+          "file": "apps/form/src/features/onboarding/questions.tsx"
         },
         {
           "testID": "a-pause-notice",
@@ -2219,7 +2219,7 @@
       "sourceAnchors": [
         {
           "path": "apps/form/src/features/onboarding/model.ts",
-          "symbol": "export function resumeScreen"
+          "symbol": "export function resumeStack"
         },
         {
           "path": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
@@ -2955,7 +2955,7 @@
       "sourceAnchors": [
         {
           "path": "apps/form/src/features/training/WorkoutScreen.tsx",
-          "symbol": "title={`${occurrences.length} movements`}"
+          "symbol": "title={movementWord(occurrences.length)}"
         }
       ],
       "selectors": [],
