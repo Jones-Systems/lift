@@ -54,8 +54,25 @@ async function withTheRest(first: ExportReceipt, read: (next: ExportNext) => Pro
     omissions: [...first.manifest.omissions.filter(entry => !about(entry)), ...(status === 'complete' ? [] : [{ category, ...reason }])] } };
 }
 
+export type AccountExport = Readonly<{
+  isCurrent(): boolean;
+  /** Asks the server for everything it can export and hands it over once. Null means the person left first. */
+  run(password: string, stillHere: () => boolean): Promise<'delivered' | 'cancelled' | null>;
+}>;
+export function createAccountExport(options: {
+  api: Pick<LifecycleApi, 'grant' | 'export'>; accountId: string; isCurrent(): boolean;
+  deliver(receipt: ExportReceipt): Promise<'delivered' | 'cancelled'>;
+}): AccountExport {
+  const { api, accountId, isCurrent, deliver } = options;
+  return Object.freeze({ isCurrent, async run(password: string, stillHere: () => boolean) {
+    const current = () => isCurrent() && stillHere();
+    const whole = await wholeExport(api, password, accountId, current);
+    return whole && current() ? deliver(whole) : null;
+  } });
+}
+
 /** One export with every record in it, or none. Null means the person left. */
-export async function wholeExport(api: Pick<LifecycleApi, 'grant' | 'export'>, password: string, accountId: string, current: () => boolean): Promise<ExportReceipt | null> {
+async function wholeExport(api: Pick<LifecycleApi, 'grant' | 'export'>, password: string, accountId: string, current: () => boolean): Promise<ExportReceipt | null> {
   for (let tries = 1; ; tries++) {
     const grant = grantReceipt(await api.grant('account_export', password), 'account_export', Date.now());
     if (!current()) return null;
