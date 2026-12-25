@@ -541,7 +541,8 @@ export class FormTransport {
   }
 
   async signOut(): Promise<void> {
-    const auth = this.beginAuth(), generation = this.sessionGeneration;
+    // Until the server confirms, this account is still signed in and its screens keep working; a confirmed clear ends them.
+    const auth = this.authGeneration, generation = this.sessionGeneration;
     // Keep the original token if remote revocation is uncertain; never wipe a later account.
     const result = await this.request<{ success?: unknown }>('/api/auth/sign-out', 'POST', {});
     if (result.success !== true) throw new ApiError(502, 'revocation_unconfirmed', 'Sign-out could not be confirmed. Retry this same action.', true);
@@ -555,7 +556,7 @@ export class FormTransport {
   async revokeAllSessions(): Promise<void> {
     if (this.revokingAll) throw new ApiError(409, 'revocation_in_progress', 'Wait for session revocation to finish.');
     this.revokingAll = true;
-    const auth = this.beginAuth(), generation = this.sessionGeneration;
+    const auth = this.authGeneration, generation = this.sessionGeneration;
     try {
       await this.revokeSessions('/api/auth/revoke-sessions');
       await this.clearSession(generation, auth);

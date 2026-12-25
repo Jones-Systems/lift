@@ -42,7 +42,7 @@ type Route =
   | { name: 'source-plan-detail'; context: SourcePlanDetailSlotContext; render: NonNullable<FormAccountAppProps['renderSourcePlanDetail']> }
   | { name: 'cues-index'; back: string }
   | { name: 'cues'; exerciseId: string; back: string }
-  | { name: 'access' }
+  | { name: 'access'; back: string }
   | { name: 'settings' }
   | { name: 'account-security'; admission: ReturnType<typeof captureAccountSecuritySession>; context: AccountSecuritySlotContext;
       render: NonNullable<FormAccountAppProps['renderAccountSecurity']> }
@@ -600,14 +600,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
     return <AccountLifecycleScreen context={closureStatus.context} backLabel="Sign in"
       onBack={() => { if (closureStatus.context.isCurrent()) setClosureStatus(null); }} />;
   }
-  if (phase === 'signed-out' && props.accountClosure === 'source-only' && recoveryRoute?.isCurrent()) {
+  if (phase === 'signed-out' && recoveryRoute?.isCurrent()) {
     const { SignedOutRecovery } = require('../../account-lifecycle/SignedOutRecovery') as typeof import('../../account-lifecycle/SignedOutRecovery');
     return <SignedOutRecovery key={recoveryRoute.sessionKey} api={resources.api} {...recoveryRoute} />;
   }
   if (phase === 'signed-out' || !data.account || !accountSession) {
     const who = actor();
     return <AuthFlow resources={resources} capabilities={capabilities} identity={props.identity} notice={notice}
-      onOpenClosureStatus={phase === 'signed-out' && props.accountClosure === 'source-only' ? bind(who, () => {
+      onOpenClosureStatus={phase === 'signed-out' && capabilities?.runtimeModules?.accountDeletion?.complete === true ? bind(who, () => {
         if (currentResources.current !== resources || latest.current.account || recoveryKey.current !== null) return;
         const sessionKey = commandKey();
         const original = resources.api.captureAuthContext();
@@ -788,7 +788,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     account, appMode, resources: scopedResources, settings: data.settings, capabilities, entitlements: data.entitlements,
     savePreferences: scopedSavePreferences, saveProfile: scopedSaveProfile, signOut: scopedSignOut,
     ...(scopedSessionAction ? { sessionAction: scopedSessionAction } : {}),
-    openAccess: () => push({ name: 'access' }),
+    openAccess: () => push({ name: 'access', back: 'Settings' }),
     openPlans: () => push({ name: 'plans', back: 'Settings' }),
     openAccount: () => push({ name: 'account' }),
     ...(openEdit ? { openEdit } : {}),
@@ -902,7 +902,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
         <AccountScreen account={account} settings={data.settings} capabilities={capabilities} entitlements={data.entitlements}
           planCount={availablePlans.length} hasBodySeam={!!props.renderBody} onBack={pop}
           onRow={(row: AccountRowId) => push(row === 'plans' ? { name: 'plans', back: 'Account' }
-            : row === 'cues' ? { name: 'cues-index', back: 'Account' } : row === 'access' ? { name: 'access' }
+            : row === 'cues' ? { name: 'cues-index', back: 'Account' } : row === 'access' ? { name: 'access', back: 'Account' }
               : row === 'settings' ? { name: 'settings' } : { name: 'body' })}
           savePreferences={scopedSavePreferences} saveProfile={scopedSaveProfile} signOut={scopedSignOut} />
       );
@@ -954,7 +954,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'access':
       screen = (
-        <AccessScreen resources={scopedResources} entitlements={data.entitlements} onBack={pop} onUnauthenticated={unauthenticated}
+        <AccessScreen resources={scopedResources} entitlements={data.entitlements} backLabel={route.back} onBack={pop} onUnauthenticated={unauthenticated}
           onMemberships={props.onMemberships ? () => { if (currentView()) props.onMemberships?.(); } : undefined}
           onChanged={(entitlements) => { if (currentView() && entitlements.accountId === who.accountId) commitFor(who, (d) => ({ ...d, entitlements })); }} />
       );

@@ -9,6 +9,8 @@ export type ReminderChoiceStore = {
   /** null: this account has not picked days on this phone. Rejects when the phone's storage cannot be read. */
   load(accountId: string): Promise<ReminderChoice | null>;
   save(accountId: string, choice: ReminderChoice): Promise<void>;
+  /** For a deleted account. Leaves another account's times alone and rejects unless this account's are gone. */
+  clear(accountId: string): Promise<void>;
 };
 
 // Loaded on first use, so importing this file never touches the device.
@@ -29,6 +31,15 @@ export function createReminderChoices(items?: SecureItemPort): ReminderChoiceSto
       if (!isReminderChoice(choice)) throw new TypeError('reminder_choice_invalid');
       const { weekdays, hour, minute } = choice;
       await (items ?? deviceItems()).setItem(REMINDER_CHOICE_KEY, JSON.stringify({ accountId, choice: { weekdays, hour, minute } }));
+    },
+    async clear(accountId) {
+      const store = items ?? deviceItems(), text = await store.getItem(REMINDER_CHOICE_KEY);
+      if (text === null) return;
+      let owner: unknown = accountId;
+      try { owner = (JSON.parse(text) as { accountId?: unknown } | null)?.accountId ?? accountId; } catch { /* Unreadable: of no use to anyone. */ }
+      if (owner !== accountId) return;
+      await store.deleteItem(REMINDER_CHOICE_KEY);
+      if (await store.getItem(REMINDER_CHOICE_KEY) !== null) throw new Error('reminder_choice_not_cleared');
     },
   };
 }

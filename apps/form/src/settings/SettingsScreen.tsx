@@ -79,6 +79,9 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
       setOtherSessionsSaved(true);
     }
   }, [model.completedSession]);
+  // Closing the sheet keeps the person signed in, including when the answer only fails to arrive afterwards.
+  const dropSession = confirmation === null && snapshot.session !== null && !snapshot.busy;
+  useLayoutEffect(() => { if (dropSession) model.onDropSession(); }, [dropSession]);
 
   if (!snapshot.active || !snapshot.account || !snapshot.facts) return null;
   const { account, facts, appModeControl } = snapshot;
@@ -114,9 +117,9 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
     return <AccountLifecycleScreen context={closure} backLabel={page === 'privacy' ? 'Privacy & data' : 'Settings'}
       onBack={() => setShowClosure(false)} />;
   }
-  const deletion = closure ? <PlainAction label="Review account deletion" captureId="a-row-deletion" disabled={blocked}
+  const deletion = closure && facts.accountDeletion.available ? <PlainAction label="Delete account" captureId="a-row-deletion" disabled={blocked}
     onPress={() => { if (!blocked && closure.isCurrent()) setShowClosure(true); }} />
-    : <StatusLine text="Account deletion isn't available yet." testID="a-deletion-status" />;
+    : <StatusLine text={facts.accountDeletion.description} testID="a-deletion-status" />;
 
   return <>
     {page === 'privacy' ? <PrivacyScreen model={model} deletion={deletion} onBack={() => setPage('settings')} /> : (
@@ -151,13 +154,13 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           <View>
             <AccountRow label="Name" value={profile.name} testID="a-row-name" onPress={() => openDetail('profile.name', 'name')} />
             <AccountRow label="Age" value={profile.age === null ? 'Not shared' : String(profile.age)} testID="a-row-age" onPress={() => openDetail('profile.age', 'age')} />
-            <AccountRow label="Body details" value={body || 'Not shared'} testID="a-row-body" onPress={() => model.onRow('profile.body')} />
+            <AccountRow label="Body details" value={body || 'Not shared'} testID="a-row-body" onPress={() => openDetail('profile.body', 'body')} />
             <AccountRow label="Experience" value={EXPERIENCE.find(item => item.value === profile.trainingBackground)?.title ?? 'Not set'}
               testID="a-row-experience" onPress={() => openDetail('profile.background', 'experience')} />
             <AccountRow label="Goals" value={profile.goals.slice(0, MAX_GOALS).map(goal => GOALS.find(item => item.key === goal)?.title ?? goal).join(', ') || 'Not set'}
               testID="a-row-goals" onPress={() => openDetail('profile.goals', 'goals')} />
             <AccountRow label="Work around" value={injury.areas.length ? areasList(injury.areas) : injury.note ? 'Noted' : 'Nothing noted'}
-              testID="a-row-injury" onPress={() => model.onRow('profile.injuries')} last />
+              testID="a-row-injury" onPress={() => openDetail('profile.injuries', 'injuries')} last />
           </View>
         </SettingsGroup>
         <SettingsGroup heading="Training">
@@ -168,7 +171,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
             <AccountRow label="Equipment" value={preferences.equipment.map(key => EQUIPMENT.find(item => item.key === key)?.label ?? key).join(', ') || 'Not set'}
               testID="a-row-equipment" onPress={() => openDetail('training.equipment', 'equipment')} />
             <AccountRow label="Coach style" value={coachStyleOf(preferences)?.title ?? 'Not set'} testID="a-row-coach"
-              onPress={() => model.onRow('training.coach')} last={!ctx.openCuesIndex} />
+              onPress={() => openDetail('training.coach', 'coach')} last={!ctx.openCuesIndex} />
             {ctx.openCuesIndex ? <AccountRow label="Cues" value="By movement" testID="a-row-cues" onPress={() => model.onRow('training.cues')} last /> : null}
           </View>
         </SettingsGroup>

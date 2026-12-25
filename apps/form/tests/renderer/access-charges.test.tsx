@@ -4,7 +4,8 @@ import { cleanup, render, screen } from '@testing-library/react-native';
 import type { EntitlementGrant, Entitlements } from '../../src/api/domain';
 import type { FormResources } from '../../src/api/resources';
 import { AccessScreen } from '../../src/features/account/AccountScreens';
-import { shortDate } from '../../src/features/shared/copy';
+import { ApiError } from '../../src/api/transport';
+import { errorCopy, shortDate } from '../../src/features/shared/copy';
 
 afterEach(async () => { await cleanup(); });
 
@@ -14,7 +15,7 @@ const grant = (source: string, expiresAt: string | null, active = true): Entitle
 const open = (...grants: EntitlementGrant[]) => {
   const entitlements: Entitlements = { accountId: 'synthetic', appAccountToken: 'synthetic-token', grants, active: ['form_plus'],
     purchases: { status: 'unconfigured', environment: 'Sandbox', chargesEnabled: false, verification: 'apple_jws_offline', onlineCertificateRevocation: false } };
-  return render(<AccessScreen resources={{} as FormResources} entitlements={entitlements} onBack={jest.fn()} onChanged={jest.fn()} onUnauthenticated={jest.fn()} />);
+  return render(<AccessScreen backLabel="Settings" resources={{} as FormResources} entitlements={entitlements} onBack={jest.fn()} onChanged={jest.fn()} onUnauthenticated={jest.fn()} />);
 };
 const saysNothingAboutBeingFree = () => {
   expect(screen.queryByText(/charged/)).toBeNull();
@@ -57,4 +58,8 @@ test('any other source makes no claim about charges', async () => {
   await open(grant('family', SOON));
   expect(screen.queryByText('Billing')).toBeNull();
   saysNothingAboutBeingFree();
+});
+
+test('a code used twice points to Settings, where Form access is', () => {
+  expect(errorCopy(new ApiError(409, 'promo_already_redeemed', 'Synthetic server detail'))).toBe('You’ve already used this code. Your access is in Settings.');
 });

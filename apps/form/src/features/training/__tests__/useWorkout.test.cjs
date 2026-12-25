@@ -598,7 +598,7 @@ test('source execution preserves empty completion without declaring prescribed o
 
 /* ---------------- device copy of unsettled commands ---------------- */
 
-const { pendingSetStore } = load('pendingSets.ts', name => {
+const { pendingSetStore, preparePendingSetsCleanup, clearPendingSets } = load('pendingSets.ts', name => {
   if (name === 'expo-crypto') return { CryptoDigestAlgorithm: { SHA256: 'sha256' },
     digestStringAsync: async (algorithm, value) => createHash(algorithm).update(value).digest('hex') };
   if (name === '../onboarding/draft') return { deviceSecureItems: null };
@@ -748,4 +748,35 @@ test('source performances survive a restart with their nested intent and key', a
   const again = await launch(items, 'second', { workout: async () => sourceSession() }, options);
   assert.deepEqual(again.calls.add.map(([value, set, key]) => [value.revision, set, key]), [[4, sourceDraft(2), 'first-1']]);
   assert.equal(again.read().commands.length, 0); assert.equal(items.values.size, 0); again.unmount();
+});
+
+test('saving a set writes its own device item and nothing else, so nothing else can lose it', async () => {
+  const items = device(), command = { key: 'key-1', payload: { kind: 'void', setId: 'set-1' }, sentRevision: 4, sentSet: null, wasUnknown: true };
+  const touched = [], only = { ...items,
+    setItem: async (key, value) => { touched.push(key); if (touched.length > 1) throw Error('storage full'); await items.setItem(key, value); },
+    getItem: async key => { touched.push(key); return items.getItem(key); } };
+  await pendingSetStore(scope, only).save([command]);
+  assert.equal(touched.length, 1); assert.deepEqual([...items.values.keys()], touched);
+  assert.deepEqual(await pendingSetStore(scope, items).load(), [command], 'the set is still there after reopening');
+});
+
+test('deleting an account clears its unsent sets from every workout, also ones never reopened, and nobody else\'s', async () => {
+  const items = device(), command = { key: 'key-1', payload: { kind: 'void', setId: 'set-1' }, sentRevision: 4, sentSet: null, wasUnknown: true };
+  const workout = (sessionId, accountId = 'account-1') => pendingSetStore({ ...scope, sessionId, accountId }, items);
+  // Saved exactly as the released app saves them.
+  for (const store of [workout('workout-1'), workout('workout-2'), workout('workout-1', 'account-2')]) await store.save([command]);
+  const list = [{ id: 'workout-1', status: 'active' }, { id: 'workout-2', status: 'completed' }, { id: 'workout-3', status: 'completed' }];
+
+  await clearPendingSets('account-1', scope.baseURL, items); assert.equal(items.values.size, 3, 'nothing is cleared for an account that was not prepared');
+  await assert.rejects(preparePendingSetsCleanup('account-1', scope.baseURL, list, { ...items, setItem: async () => { throw Error('locked'); } }));
+  await assert.rejects(preparePendingSetsCleanup('account-1', scope.baseURL, list, { ...items, getItem: async () => { throw Error('locked'); } }));
+  await preparePendingSetsCleanup('account-1', scope.baseURL, list, items);
+  assert.deepEqual(await workout('workout-2').load(), [command], 'preparing removes nothing');
+
+  await assert.rejects(clearPendingSets('account-1', scope.baseURL, { ...items, deleteItem: async () => { throw Error('locked'); } }));
+  // A set that failed after the list was made, in the workout still open, is covered too.
+  const saving = workout('workout-1').save([command, { ...command, key: 'late' }]);
+  await clearPendingSets('account-1', scope.baseURL + '/', items); await saving;
+  assert.equal(items.values.size, 1); assert.deepEqual(await workout('workout-1', 'account-2').load(), [command]);
+  await clearPendingSets('account-1', scope.baseURL, items);
 });

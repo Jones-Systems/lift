@@ -53,7 +53,7 @@ function RequestForm({ api, isCurrent, sessionKey, onBack }: RecoveryProps) {
     const current = () => mounted.current && active.current === attempt && isCurrent();
     setView('pending');
     const recovery = await openSignedOutLifecycleRecovery({
-      api, accountClosure: 'source-only', requestId, sessionKey, isCurrent: current,
+      api, requestId, sessionKey, isCurrent: current,
     }).catch(() => null);
     if (!mounted.current || active.current !== attempt) {
       recovery?.dispose();

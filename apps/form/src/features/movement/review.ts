@@ -377,6 +377,10 @@ function gradeLiveRep(rep: LiveRep, exercise: ExerciseKind): LiveGrades {
   };
 }
 
+/** A rep the tracker barely saw: counted, with no numbers beside "Not measured". */
+const unmeasuredRep = (rep: number): ReviewRep => ({ rep, status: 'withheld', kneeAngleDeg: null, thighAngleDeg: null, elbowAngleDeg: null,
+  torsoLeanDeg: null, eccentricS: null, pauseS: null, concentricS: null, driftPct: null, driftCm: null, velocityMps: null });
+
 /** Average points of one check across reps; null when any rep wasn't graded (the same rule the full engine uses). */
 function livePoints(grades: readonly LiveGrades[], check: LiveCheck): number | null {
   const each = grades.map(g => g[check]);
@@ -472,7 +476,7 @@ export function reviewFromLiveSummary(summary: MovementSetSummary, options: {
 
   const grades = liveReps.map(rep => gradeLiveRep(rep, exercise));
   if (grades.every(g => g.zone === null)) return abstain(withheldSentence('joints_not_seen'));
-  const reps: ReviewRep[] = liveReps.map((rep, i) => ({
+  const reps: ReviewRep[] = liveReps.map((rep, i) => grades[i]!.zone === null ? unmeasuredRep(i + 1) : ({
     rep: i + 1, status: worstOf(Object.values(grades[i]!)) ?? 'withheld',
     kneeAngleDeg: rep.minKneeDeg, thighAngleDeg: rep.minThighDeg, elbowAngleDeg: rep.minElbowDeg, torsoLeanDeg: rep.maxTorsoLeanDeg,
     eccentricS: rep.eccentricSec, pauseS: null, concentricS: rep.concentricSec, driftPct: null,

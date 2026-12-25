@@ -518,6 +518,36 @@ test('only an unambiguous current period for this bundle and allowlist can autho
   assert.equal(count(f.db, 'apple_purchase_transactions'), 2);
 });
 
+test('a renewal announced before its period starts keeps the current period, then takes over with no gap', async t => {
+  for (const lead of [30_000, 8 * 3_600_000]) {
+    const f = await lifecycleFixture(t, undefined, false);
+    const start = now + lead, end = start + 60_000;
+    const current = f.transaction(proof({ expiresDate: start }));
+    assert.equal((await f.ledger.deliver(accountA, { ...f.initial, jwsRepresentation: current }, liveActor)).status, 'delivered');
+    const renewal = f.next({ purchaseDate: start, expiresDate: end });
+    assert.equal(await f.lifecycle.notification({ signedPayload: f.notification(renewal, f.renewal()) }), 200, `renewal ${lead} ms early`);
+    const delivery = { ...f.initial, transactionId: '10002', jwsRepresentation: renewal, idempotencyKey: 'renewal' };
+    assert.equal((await f.ledger.deliver(accountA, delivery, liveActor)).status, 'delivered');
+    const active = (at: number) => new ApplePurchaseService(f.db, config, f.verifier, () => at).entitlements(accountA)
+      .grants.filter(grant => grant.active).map(grant => grant.sourceId);
+    assert.deepEqual(active(now), ['10001']);
+    assert.deepEqual(active(start - 1), ['10001']);
+    assert.deepEqual(active(start), ['10002']);
+    assert.deepEqual(active(end), []);
+  }
+});
+
+test('refunding a renewal before it starts leaves the current paid period and never starts the refunded one', async t => {
+  const f = await lifecycleFixture(t);
+  const start = now + 60_000;
+  const renewal = { purchaseDate: start, expiresDate: start + 60_000 };
+  assert.equal(await f.lifecycle.notification({ signedPayload: f.notification(f.next(renewal)) }), 200);
+  const refund = f.notification(f.next({ ...renewal, revocationDate: now }), undefined, { notificationType: 'REFUND' });
+  assert.equal(await f.lifecycle.notification({ signedPayload: refund }), 200);
+  assert.deepEqual(f.ledger.entitlements(accountA).active, ['form_plus']);
+  assert.deepEqual(new ApplePurchaseService(f.db, config, f.verifier, () => start).entitlements(accountA).active, []);
+});
+
 test('runtime storage failure rolls back the observation, and suppression during verification blocks redelivery', async t => {
   const f = await lifecycleFixture(t);
   const signedPayload = f.notification(f.next());
