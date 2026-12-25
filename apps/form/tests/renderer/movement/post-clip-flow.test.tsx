@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MC } from '../../../src/features/movement/copy';
 import { FormCheck, MovementCaptureFlow } from '../../../src/features/movement/MovementCaptureFlow';
 import type { FormCheckTarget } from '../../../src/features/movement/ports';
-import { CLIP, SAVED_PROPORTIONS, bodyScans, clipResult, fakeNative, fakeStore, ports } from './harness';
+import { CLIP, SAVED_PROPORTIONS, bodyScans, clipResult, deferred, fakeNative, fakeStore, ports } from './harness';
 
 // Command keys come from expo-crypto; the renderer realm uses Node's generator.
 jest.mock('expo-crypto', () => ({
@@ -145,6 +145,29 @@ test('closing the flow mid-analysis cancels it and deletes the clip', async () =
   await view.rerender(flow(false));
   expect(fake.named('cancelClipAnalysis').map(c => c.args[0])).toEqual([CLIP]);
   expect(fake.named('disposeClip').map(c => c.args[0])).toEqual([CLIP]);
+});
+
+test('a video still being copied when the person closes or moves on is deleted and never opens later', async () => {
+  const fake = fakeNative();
+  const pick = fake.native.pickVideoFromLibrary;
+  let copying = deferred<void>();
+  fake.native.pickVideoFromLibrary = async () => { const picked = await pick(); await copying.promise; return picked; };
+  const flow = (visible: boolean) => <MovementCaptureFlow visible={visible} target={target} ports={ports({ fake })} onClose={() => {}} />;
+  const view = await render(flow(true));
+  await press('movement-choose-video');
+  await view.rerender(flow(false));
+  await act(async () => { copying.resolve(); });
+  expect(fake.named('disposeClip').map(c => c.args[0])).toEqual([CLIP]);
+
+  copying = deferred<void>();
+  await view.rerender(flow(true));
+  await press('movement-choose-video');
+  await press('movement-sample');
+  expect(screen.getByTestId('movement-review')).toBeTruthy();
+  await act(async () => { copying.resolve(); });
+  expect(screen.getByTestId('movement-review')).toBeTruthy();
+  expect(screen.queryByTestId('movement-anchor')).toBeNull();
+  expect(fake.named('disposeClip').map(c => c.args[0])).toEqual([CLIP, CLIP]);
 });
 
 test('without a mapped lift, the person must pick one before choosing a video', async () => {

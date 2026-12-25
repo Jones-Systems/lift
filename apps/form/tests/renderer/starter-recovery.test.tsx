@@ -141,7 +141,7 @@ test.each([
 
 test('a shell without the editor hook still offers Today and explains how to find Plans', async () => {
   const f = await mount(() => failure(422, 'first_plan_blocked'), { withoutEditor: true });
-  expect(await screen.findByText(/open Plans in Account/)).toBeTruthy();
+  expect(await screen.findByText(/open Plans in Settings/)).toBeTruthy();
   expect(screen.queryByText(manual)).toBeNull();
   await press('Go to Today');
   expect(f.onDone).toHaveBeenCalledWith(null);
