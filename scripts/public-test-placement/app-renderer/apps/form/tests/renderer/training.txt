@@ -1,3 +1,4 @@
+apps/form/tests/renderer/training/double-press.test.tsx
 apps/form/tests/renderer/training/kept-sets.test.tsx
 apps/form/tests/renderer/training/late-reads.test.tsx
 apps/form/tests/renderer/training/start-resume.test.tsx
