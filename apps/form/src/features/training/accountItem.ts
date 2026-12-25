@@ -13,9 +13,12 @@ function serialize<T>(operation: () => Promise<T>): Promise<T> {
   return result;
 }
 
+const itemName = async (name: string, { baseURL, accountId }: AccountScope) =>
+  `${name}.${await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, JSON.stringify([baseURL.replace(/\/$/, ''), accountId]))}`;
+
 /** `parse` returns null for a value it does not recognize, which then counts as nothing stored. */
 export function accountItem<T>(name: string, scope: AccountScope, parse: (value: unknown) => T | null, items: SecureItemPort = deviceSecureItems): AccountItem<T> {
-  const key = async () => `${name}.${await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, JSON.stringify([scope.baseURL, scope.accountId]))}`;
+  const key = () => itemName(name, scope);
   return {
     load: () => serialize(async () => {
       const text = await items.getItem(await key());
@@ -29,8 +32,20 @@ export function accountItem<T>(name: string, scope: AccountScope, parse: (value:
   };
 }
 
-/** The plan of a workout start the server has not answered. It is a reminder to look for that workout, never a command to send. */
-export const pendingStartStore = (scope: AccountScope) => accountItem('form.workout.pending-start.v1', scope, value => {
-  const planId = (value as { planId?: unknown } | null)?.planId;
-  return typeof planId === 'string' ? { planId } : null;
-});
+const PENDING_START = 'form.workout.pending-start.v1';
+export const SHORT_CHOICE = 'form.workout.short.v1';
+
+/** A workout start the server has not answered: exactly what was asked, and the key that makes asking again the same request. */
+export type UnansweredStart = { planId: string; intent: string; key: string };
+export const pendingStartStore = (scope: AccountScope) => accountItem<UnansweredStart[]>(PENDING_START, scope, value =>
+  Array.isArray(value) && value.every(x => x && ['planId', 'intent', 'key'].every(name => typeof x[name] === 'string')) ? value : null);
+
+/** For a deleted account. Waits for writes already under way, tries both items, and rejects unless both are gone. */
+export async function clearAccountItems(accountId: string, baseURL: string, items: SecureItemPort = deviceSecureItems): Promise<void> {
+  const results = await Promise.allSettled([PENDING_START, SHORT_CHOICE].map(name => serialize(async () => {
+    const item = await itemName(name, { baseURL, accountId });
+    await items.deleteItem(item);
+    if (await items.getItem(item) !== null) throw new Error('account_item_not_cleared');
+  })));
+  if (results.some(result => result.status === 'rejected')) throw new Error('account_items_not_cleared');
+}

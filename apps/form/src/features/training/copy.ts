@@ -31,6 +31,7 @@ export const TC = {
   shortRestore: 'Restore full workout',
   shortExpired: 'The 20-minute version was for yesterday. This is the full workout.',
   shortRefused: 'Form can’t start a shortened workout right now. Restore the full workout, then start it.',
+  alreadyStarted: 'This workout is already in progress. Resume it, or start another one below.',
   startUnchecked: 'Form can’t be reached, so we can’t check whether your last workout started. You can still start one.',
   shortMinutes: (n: number) => `About ${n} minutes`,
   shortCount: (shown: number, all: number) => `${shown} of ${all} movements`,

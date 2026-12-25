@@ -127,14 +127,16 @@ export function TodayScreen({ name, appMode, activePlan, active, week, history, 
 /* ---------------- Workout start (tab root) ---------------- */
 
 export function WorkoutStartScreen({ appMode, plans, exercises, active, selectedId, start, onSelect, onStart, onRetryStart, onResume,
-  onOpenPlans, onRetryLoad, short, shortExpired, reopenedStart, onRestore }: {
+  onOpenPlans, onRetryLoad, short, shortExpired, reopenedStart, alreadyStarted, onRestore }: {
   appMode: AppMode; plans: Plan[]; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
   start: PendingCommand<{ planId: string; expectedPlanRevision: number; itemIds?: readonly string[] }> | null;
   onSelect: (planId: string) => void; onStart: (plan: Plan, itemIds?: readonly string[]) => void; onRetryStart: () => void;
   onResume: (session: WorkoutSession) => void; onOpenPlans: () => void; onRetryLoad: () => void;
   short: ShortSession | null; shortExpired: boolean;
   /** The app closed before a start was answered, and the server's workouts have not been read since. */
-  reopenedStart: boolean; onRestore: () => void;
+  reopenedStart: boolean;
+  /** A start found this workout already under way, so nothing new was started. */
+  alreadyStarted: boolean; onRestore: () => void;
 }) {
   const advanced = appMode === 'advanced';
   const selected = plans.find((p) => p.id === selectedId) ?? plans[0] ?? null;
@@ -156,6 +158,7 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
           ? <Notice kind="info" text={TC.startUnchecked} announce action={{ label: TC.tryAgain, onPress: onRetryLoad }} />
           : <ErrorNotice remote={active} onRetry={onRetryLoad} />}
         {active.status === 'loading' ? <LoadingSkeleton /> : null}
+        {alreadyStarted ? <Notice kind="info" text={TC.alreadyStarted} announce /> : null}
         {resume ? (
           <>
             <SessionSummary eyebrow={`In progress · started ${startedTime(resume.startedAt)}`} title={resume.planSnapshot.name}

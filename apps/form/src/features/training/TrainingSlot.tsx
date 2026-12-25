@@ -4,6 +4,7 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Exercise, History, Stats, WorkoutSession, SourcePlan, SourceWorkoutSession,
   StoredPlan, StoredWorkoutSession, StoredHistory, StoredStats } from '../../api/domain';
+import { commandKey } from '../../api/client';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
 import { decodePlan } from '../../api/trainingCodec';
 import { TabBar } from '../../variants/a/frame';
@@ -12,7 +13,6 @@ import type { HomeSlotContext } from '../contract';
 import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import { TrendsScreen } from '../progress/TrendsScreen';
 import { useTrends } from '../progress/useTrends';
-import { useCommandKey } from '../shared/commands';
 import { Notice } from '../shared/ui';
 import { t } from '../shared/tokens';
 import {
@@ -20,7 +20,7 @@ import {
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
 import { pendingSetStore } from './pendingSets';
-import { pendingStartStore } from './accountItem';
+import { pendingStartStore, type UnansweredStart } from './accountItem';
 import { shortChoiceStore, useShortSession } from './shortSession';
 import { useWorkout, useSourceWorkout } from './useWorkout';
 import { monotonicRestTiming, type RestTiming } from './source-rest';
@@ -137,21 +137,38 @@ function TrainingHome(ctx: TrainingProps) {
   // Both the full detached snapshot and original key survive an unknown result.
   const startCommand = useRef<TrainingStartCommand | null>(null);
   const startFlight = useRef(false);
-  const startKey = useCommandKey();
   const [shortStore] = useState(() => shortChoiceStore({ baseURL: resources.api.baseURL, accountId: account.accountId }));
   const shortSession = useShortSession({ store: shortStore, plan: ctx.activePlan, isCurrentSession: ctx.isCurrentSession });
   const [shortExpired, setShortExpired] = useState(false);
-  // An unanswered start never blocks anything. Its plan is remembered so that a reopened app can look for that workout.
+  // Every start still without an answer, with its own key. They block nothing, and survive a restart when they can be stored.
   const [startStore] = useState(() => pendingStartStore({ baseURL: resources.api.baseURL, accountId: account.accountId }));
-  const [reopenedStart, setReopenedStart] = useState<string | null>(null);
-  const unansweredPlan = start?.state.status === 'unknown' ? start.payload.planId : reopenedStart;
-  const settleStart = () => {
-    startCommand.current = null; startKey.settle(); setStart(null); setReopenedStart(null);
-    void startStore.save(null).catch(() => undefined);
+  const unanswered = useRef<(UnansweredStart & { seen: readonly string[]; reopened?: boolean })[]>([]);
+  const savedStarts = useRef<Promise<void>>(Promise.resolve());
+  const [reopenedStart, setReopenedStart] = useState(false);
+  /** The plan whose workout turned out to be under way when a start was checked. */
+  const [offered, setOffered] = useState<string | null>(null);
+  const keepUnanswered = (next: typeof unanswered.current) => {
+    unanswered.current = next;
+    void startStore.save(next.length ? next.slice(-5).map(({ planId, intent, key }) => ({ planId, intent, key })) : null).catch(() => undefined);
   };
   useEffect(() => {
-    startStore.load().then(saved => { if (isCurrent() && saved && !startCommand.current) setReopenedStart(saved.planId); }, () => undefined);
+    savedStarts.current = startStore.load().then(saved => {
+      if (!isCurrent() || !saved?.length) return;
+      unanswered.current = saved.map(x => ({ ...x, seen: [], reopened: true })); setReopenedStart(true);
+    }, () => undefined);
   }, [startStore, isCurrent]);
+  /** The server's own list settles a start: its workout is offered as Resume. After a restart, without one there is nothing to recover. */
+  const settleStarts = useRef((_: StoredHistory) => {});
+  settleStarts.current = page => {
+    const found = unanswered.current.filter(u => page.items.some(x => x.status === 'active' && x.planId === u.planId && !u.seen.includes(x.id)));
+    const left = unanswered.current.filter(u => !found.includes(u) && !u.reopened);
+    setReopenedStart(false);
+    if (left.length === unanswered.current.length) return;
+    keepUnanswered(left);
+    if (!found.length) return;
+    setOffered(found[0]!.planId); if (found.some(u => u.intent.includes('"itemIds"'))) shortSession.clear();
+    if (!startFlight.current && found.some(u => u.key === startCommand.current?.key)) { startCommand.current = null; setStart(null); }
+  };
   const acquisition = useRef<Promise<SourceTrainingResources> | null>(null);
   const port = useRef<SourceTrainingResources | null>(null);
   const [availability, setAvailability] = useState<'loading' | 'ready' | 'unavailable'>('loading');
@@ -176,19 +193,25 @@ function TrainingHome(ctx: TrainingProps) {
     if (e.status === 401) unauthenticated();
     return e;
   }, [unauthenticated]);
-  const loadHistory = useCallback(async () => {
-    if (!isCurrent()) return;
+  /** Resolves to the page the server answered with, or null. */
+  const loadHistory = useCallback(async (): Promise<StoredHistory | null> => {
+    if (!isCurrent()) return null;
     const version = ++historyVersion.current;
     setHistory((h) => refreshing(h)); setMore({ state: 'idle', error: null });
     try {
-      const source = await getSource(); if (!source || !isCurrent()) return;
+      const source = await getSource(); if (!source || !isCurrent()) return null;
       const page = await source.history();
-      if (isCurrent() && version === historyVersion.current) setHistory(ready(page));
+      if (!isCurrent()) return null;
+      if (version === historyVersion.current) setHistory(ready(page));
+      await savedStarts.current;
+      if (isCurrent()) settleStarts.current(page);
+      return page;
     } catch (error) {
-      if (!isCurrent()) return;
+      if (!isCurrent()) return null;
       const e = failed(error);
       if (!port.current) setAvailability('unavailable');
       if (version === historyVersion.current) setHistory((h) => refreshFailed(h, e));
+      return null;
     }
   }, [getSource, isCurrent, failed]);
   const loadMore = useCallback(async () => {
@@ -232,13 +255,6 @@ function TrainingHome(ctx: TrainingProps) {
     if (history.value.nextBefore !== null && last && Date.parse(last.startedAt) >= Date.now() - 35 * 24 * 60 * 60 * 1000) void loadMore();
   }, [appMode, tab, history, more, loadMore]);
 
-  // After a reopen the server's own list settles it: an unfinished workout of that plan is offered as Resume, otherwise there is nothing to recover.
-  useEffect(() => {
-    if (reopenedStart === null || history.status !== 'ready' || history.refreshing || history.refreshError) return;
-    if (!history.value.items.some(x => x.status === 'active' && x.planId === reopenedStart)) settleStart();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reopenedStart, history]);
-
   const displaySession = (session: StoredWorkoutSession) => {
     if (!isCurrent()) return;
     if (session.status === 'active') {
@@ -255,39 +271,54 @@ function TrainingHome(ctx: TrainingProps) {
       const source = await getSource(); if (!source || !isCurrent()) return;
       const fresh = await source.workout(session.id);
       if (!isCurrent()) return;
-      if (fresh.planId === unansweredPlan && !startFlight.current) settleStart();
       displaySession(fresh);
       if (fresh.status !== 'active') refreshAll();
     } catch (error) {
       if (!isCurrent()) return;
-      const e = failed(error);
-      // Out of reach: open the copy already on this phone. Its sets are queued and sent later.
-      if (e.status === 0 || e.status >= 500) displaySession(session as StoredWorkoutSession);
-      else void loadHistory();
+      failed(error); void loadHistory();
     } finally { resumeFlight.current = false; }
   };
-  const sendStart = async (sent: TrainingStartCommand, retry: boolean) => {
+  const sendStart = async (draft: TrainingStartCommand, seen: readonly string[]) => {
     if (!isCurrent() || startFlight.current) return;
-    startFlight.current = true; startCommand.current = sent;
-    setStart({ ...sent, state: { status: 'pending' } }); setReopenedStart(null); setShortExpired(false);
-    void startStore.save({ planId: sent.payload.planId }).catch(() => undefined); // The start goes ahead whether or not this can be stored.
+    const { planId, itemIds } = draft.payload, intent = JSON.stringify(draft.payload);
+    startFlight.current = true; startCommand.current = draft;
+    setStart({ ...draft, state: { status: 'pending' } }); setShortExpired(false); setOffered(null);
+    const finish = (state: TrainingStartCommand | null) => { startCommand.current = state; setStart(state); };
+    let sent = draft, retry = false;
     try {
+      await savedStarts.current;
+      retry = unanswered.current.some(x => x.intent === intent);
       const source = await getSource(); if (!source || !isCurrent()) return;
-      let session = await source.startWorkout(sent.plan, sent.key, sent.payload.itemIds);
+      // This workout may already be under way: an earlier start whose reply was lost, or one made on another device.
+      const page = await loadHistory();
+      if (!isCurrent()) return;
+      if (page?.items.some(x => x.status === 'active' && x.planId === planId && !seen.includes(x.id))) {
+        finish(null); setOffered(planId); if (itemIds) shortSession.clear();
+        return;
+      }
+      if (activeOwner.current || resumeFlight.current) { finish(null); return; } // Resume was tapped meanwhile.
+      // Out of reach or not, an unanswered start is only ever repeated with its own key.
+      const earlier = unanswered.current.find(x => x.intent === intent);
+      retry = !!earlier; sent = Object.freeze({ ...draft, key: earlier?.key ?? draft.key });
+      startCommand.current = sent; setStart(sent);
+      if (!earlier) keepUnanswered([...unanswered.current, { planId, intent, key: sent.key, seen }]);
+      let session = await source.startWorkout(sent.plan, sent.key, itemIds);
       // A repeated start is answered with the workout as it began; it may have moved on, or finished, on another device.
       if (retry && isCurrent()) session = await source.workout(session.id);
       if (!isCurrent()) return;
-      settleStart(); if (sent.payload.itemIds) shortSession.clear();
+      keepUnanswered(unanswered.current.filter(x => x.intent !== intent)); finish(null);
+      if (itemIds) shortSession.clear();
       displaySession(session); void loadHistory();
     } catch (error) {
       if (!isCurrent()) return;
       const e = failed(error);
       // A retry that was not answered, or not allowed in, says nothing about the first attempt. Any other refusal is final.
       const unknown = e.effectUnknown || (retry && (e.status === 0 || e.status >= 500 || [401, 408, 429].includes(e.status)));
+      if (!unknown) keepUnanswered(unanswered.current.filter(x => x.intent !== intent));
+      else if (!unanswered.current.some(x => x.intent === intent)) { finish(null); return; } // Its workout was found meanwhile.
       const next: TrainingStartCommand = Object.freeze({ ...sent, state: unknown
         ? { status: 'unknown' as const, error: { ...e, effectUnknown: true } } : commandStateFrom(e) });
-      if (unknown) startCommand.current = next; else settleStart();
-      setStart(next);
+      startCommand.current = unknown ? next : null; setStart(next);
       if (!unknown && (e.code === 'plan_archived' || e.code === 'stale_revision')) void latest.current.reload();
     } finally { startFlight.current = false; }
   };
@@ -299,14 +330,16 @@ function TrainingHome(ctx: TrainingProps) {
     if (captured.archived) return;
     const payload = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision,
       ...(itemIds ? { itemIds: Object.freeze([...itemIds]) } : {}) });
-    // The same start again keeps its key, so it cannot begin a second workout; anything else is a new one.
-    const key = startKey.keyFor(payload);
-    if (startCommand.current?.key === key) { retryStart(); return; }
-    void sendStart({ plan: captured, payload, key, state: { status: 'pending' } }, false);
+    // Start next to Resume for the same plan asks for a separate workout. Otherwise one that turns up is offered first.
+    const separate = history.status === 'ready' && (activeSession?.planId === captured.id || legacyPages.status !== 'ready');
+    const seen = unanswered.current.find(x => x.intent === JSON.stringify(payload))?.seen
+      ?? (separate ? history.value.items.filter(x => x.status === 'active' && x.planId === captured.id).map(x => x.id) : []);
+    void sendStart(Object.freeze({ plan: captured, payload, key: commandKey(), state: { status: 'pending' as const } }), seen);
   };
   const retryStart = () => {
     const sent = startCommand.current;
-    if (isCurrent() && !startFlight.current && !activeOwner.current && sent?.state.status === 'unknown') void sendStart(sent, true);
+    if (!isCurrent() || startFlight.current || activeOwner.current || sent?.state.status !== 'unknown') return;
+    void sendStart(sent, unanswered.current.find(x => x.key === sent.key)?.seen ?? []);
   };
   const selectSource = (plan: SourcePlan): boolean => {
     if (!canPresent() || startFlight.current || activeOwner.current || resumeFlight.current) return false;
@@ -345,7 +378,7 @@ function TrainingHome(ctx: TrainingProps) {
   const popProgress = () => { if (isCurrent()) { detailVersion.current++; setProgress((r) => r.length > 1 ? r.slice(0, -1) : r); } };
   const legacyPages = legacyHistory(history), numericStats = legacyStats(stats), legacySession = legacyDetail(detail);
   const activeSession = legacyPages.status !== 'ready' ? null
-    : legacyPages.value.items.find(x => x.status === 'active' && x.planId === unansweredPlan) ?? activeFrom(legacyPages.value);
+    : legacyPages.value.items.find(x => x.status === 'active' && x.planId === offered) ?? activeFrom(legacyPages.value);
   const activeRemote: Remote<WorkoutSession | null> = legacyPages.status === 'ready' ? ready(activeSession)
     : legacyPages.status === 'error' ? { status: 'error', error: legacyPages.error } : { status: 'loading' };
   const entries = [
@@ -416,7 +449,7 @@ function TrainingHome(ctx: TrainingProps) {
     screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} exercises={exercises} active={activeRemote}
       selectedId={selectedPlan} start={start} onSelect={id => { if (isCurrent()) setSelectedPlan(id); }}
       onStart={startPlan} onRetryStart={retryStart} onResume={(x) => void resume(x)} onOpenPlans={ctx.openPlans} onRetryLoad={() => void loadHistory()}
-      short={shortSession.short} shortExpired={shortExpired} reopenedStart={reopenedStart !== null} onRestore={() => { if (isCurrent()) shortSession.clear(); }} />;
+      short={shortSession.short} shortExpired={shortExpired} reopenedStart={reopenedStart} alreadyStarted={offered !== null && activeSession?.planId === offered} onRestore={() => { if (isCurrent()) shortSession.clear(); }} />;
   } else if (route.name === 'history') {
     screen = <HistoryScreen appMode={appMode} pages={legacyPages} more={more} loadUnit={loadUnit} onBack={popProgress}
       onOpen={(id) => openDetail(id, 'History')} onLoadMore={() => void loadMore()} onRefresh={() => void loadHistory()} onStartWorkout={() => setTab('workout')} />;

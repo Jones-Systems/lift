@@ -141,6 +141,7 @@ const cancelNativeReminders: CancelReminders = async () => (await import('../rem
 const clearDevice = (cancelReminders: CancelReminders = cancelNativeReminders): ClearDeviceData => async (accountId, baseURL) => {
   const results = await Promise.allSettled([
     import('../features/training/pendingSets').then(sets => sets.clearPendingSets(accountId, baseURL)),
+    import('../features/training/accountItem').then(items => items.clearAccountItems(accountId, baseURL)),
     import('../reminders/choices').then(reminders => reminders.createReminderChoices().clear(accountId)),
     cancelReminders(),
     import('../health/cleanup').then(health => health.clearHealthReading(accountId)),

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { Plan, PlanItem } from '../../api/domain';
-import { accountItem, type AccountItem, type AccountScope } from './accountItem';
+import { accountItem, SHORT_CHOICE, type AccountItem, type AccountScope } from './accountItem';
 
 export const SHORT_MINUTES = 20;
 const MIN_MOVEMENTS = 2;
@@ -27,7 +27,7 @@ export function shorten(plan: Pick<Plan, 'items' | 'minutes'>): Shortened | null
 export const civilDate = (at: Date) =>
   `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 
-export const shortChoiceStore = (scope: AccountScope): AccountItem<ShortChoice> => accountItem('form.workout.short.v1', scope, value => {
+export const shortChoiceStore = (scope: AccountScope): AccountItem<ShortChoice> => accountItem(SHORT_CHOICE, scope, value => {
   const { planId, date } = (value ?? {}) as Partial<ShortChoice>;
   return typeof planId === 'string' && typeof date === 'string' ? { planId, date } : null;
 });

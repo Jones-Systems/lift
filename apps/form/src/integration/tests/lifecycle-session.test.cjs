@@ -547,11 +547,11 @@ test('before confirming, the app lists every workout, and confirms nothing if it
 });
 
 test('a phone whose request the server no longer knows can still be cleared, by choice, and again after a failure', async t => {
-  const parts = ['features/training/pendingSets.ts', 'reminders/choices.ts', 'reminders/native.ts', 'health/cleanup.ts'].map(name => path.join(root, name));
+  const parts = ['features/training/pendingSets.ts', 'features/training/accountItem.ts', 'reminders/choices.ts', 'reminders/native.ts', 'health/cleanup.ts'].map(name => path.join(root, name));
   t.after(() => parts.forEach(file => modules.delete(file)));
   const cleared = []; let failing = 'reminders';
   const part = name => async accountId => { if (failing === name) throw new Error('synthetic phone failure'); cleared.push([name, accountId]); };
-  [{ clearPendingSets: part('sets') }, { createReminderChoices: () => ({ clear: part('times') }) },
+  [{ clearPendingSets: part('sets') }, { clearAccountItems: part('starts') }, { createReminderChoices: () => ({ clear: part('times') }) },
     { createNativeReminders: () => ({ cancelAll: part('reminders') }) }, { clearHealthReading: part('health') }]
     .forEach((exports, index) => modules.set(parts[index], { exports }));
   let reply = () => new Response('{}', { status: 503 });
@@ -566,12 +566,12 @@ test('a phone whose request the server no longer knows can still be cleared, by 
   assert.equal(c.snapshot().canClearDevice, true); assert.match(c.snapshot().message, /can’t confirm this request any more/); assert.deepEqual(cleared, []);
   await c.clearDevice();
   assert.match(c.snapshot().message, /Some data may still be on this phone. Try again/); assert.equal(c.snapshot().canClearDevice, true);
-  assert.deepEqual(cleared.map(([name]) => name).sort(), ['health', 'sets', 'times'], 'one failure does not stop the others');
+  assert.deepEqual(cleared.map(([name]) => name).sort(), ['health', 'sets', 'starts', 'times'], 'one failure does not stop the others');
   failing = null; cleared.length = 0; await c.clearDevice();
-  assert.deepEqual(cleared.sort(), [['health', 'account-a'], ['reminders', undefined], ['sets', 'account-a'], ['times', 'account-a']]);
+  assert.deepEqual(cleared.sort(), [['health', 'account-a'], ['reminders', undefined], ['sets', 'account-a'], ['starts', 'account-a'], ['times', 'account-a']]);
   assert.match(c.snapshot().message, /no longer holds data/); assert.equal(c.snapshot().canClearDevice, false);
-  // Every one of the four can be the one that fails.
-  for (failing of ['sets', 'times', 'health']) { await c.checkStatus(); await c.clearDevice(); assert.match(c.snapshot().message, /Try again/, failing); }
+  // Every one of the five can be the one that fails.
+  for (failing of ['sets', 'starts', 'times', 'health']) { await c.checkStatus(); await c.clearDevice(); assert.match(c.snapshot().message, /Try again/, failing); }
   // A request that is known and not confirmed offers no clearing.
   reply = () => json(waiting); await c.checkStatus(); assert.equal(c.snapshot().canClearDevice, false);
 });

@@ -74,8 +74,6 @@ function fixture(startWorkout, accountId = 'account-1', readWorkout = async id =
     useMemo: fn => fn(), useCallback: fn => fn,
     useEffect(effect) { const index = cursor++; if (!slots[index]) { slots[index] = true; cleanups.push(effect()); } },
   };
-  const commands = load('../shared/commands.ts', name => name === 'react' ? react
-    : name === '../../api/client' ? { ApiError, commandKey: () => `${accountId}-command-${++key}` } : unexpected(name));
   const feedback = load('useTrainingFeedback.ts', name => name === 'react' ? react
     : name === '../../api/transport' ? { ApiError }
     : name === '../../api/training-feedback' ? load('../../api/training-feedback.ts', name => name === './transport' ? { ApiError } : unexpected(name))
@@ -93,7 +91,7 @@ function fixture(startWorkout, accountId = 'account-1', readWorkout = async id =
   resources.sourceTraining = async () => resources;
   const ctx = { resources, appMode: 'basic', account: { accountId, profile: { name: 'Owner' }, preferences: { loadUnit: 'kg' } },
     plans, storedPlans: plans, sessionGeneration: accountId, isCurrentSession: () => true, activePlan: plans[0], exercises: [], reload: async () => { calls.reload++; } };
-  const TrainingHome = actualFunction('TrainingSlot.tsx', 'TrainingHome', { ...react, ...model, ...helpers, decodePlan, useCommandKey: commands.useCommandKey,
+  const TrainingHome = actualFunction('TrainingSlot.tsx', 'TrainingHome', { ...react, ...model, ...helpers, decodePlan, commandKey: () => `${accountId}-command-${++key}`,
     ...feedback,
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
     CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen',
@@ -175,10 +173,11 @@ test('a repeated start is settled only once the workout itself was read, and sho
   assert.equal(find(f.read(), node => node.type === 'SessionDetailScreen').session.value.status, 'completed'); f.unmount();
 });
 
-test('Resume opens the copy on the phone when the server cannot be reached', async () => {
+test('Resume does not open a workout the server cannot be asked about, so no set is entered into an old copy', async () => {
   const f = fixture(unexpected, 'account-1', async () => { throw new ApiError(0, 'network_unavailable', 'Offline'); });
   await f.open(); f.start().onResume(f.start().active.value); await drain();
-  assert.equal(find(f.read(), node => node.type === 'ActiveWorkout').initial.id, 'existing-session'); f.unmount();
+  assert.equal(nodes(f.read()).some(node => node.type === 'ActiveWorkout'), false);
+  assert.equal(f.calls.history, 2); f.unmount();
 });
 
 test('a retry refused for its plan revision was never recorded, so the start is released and the plan reloads', async () => {

@@ -8,7 +8,8 @@ import { createSourceTrainingResources } from '../../src/api/sourceTrainingResou
 import { FormTransport } from '../../src/api/transport';
 import { FoundationProvider } from '../../src/features/shared/foundation';
 import { TC } from '../../src/features/training/copy';
-import { civilDate, estimatedMinutes, shorten } from '../../src/features/training/shortSession';
+import { clearAccountItems, pendingStartStore } from '../../src/features/training/accountItem';
+import { civilDate, estimatedMinutes, shortChoiceStore, shorten } from '../../src/features/training/shortSession';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
 jest.mock('expo-crypto', () => ({
@@ -46,7 +47,8 @@ const cuesFor = (exerciseId: string, primary: string[] | undefined) => ({ exerci
 
 type Start = { key: string | null; body: { planId: string; expectedPlanRevision: number; itemIds?: string[] } };
 function backend() {
-  const state = { starts: [] as Start[], lose: false, plan, recorded: new Map<string | null, WorkoutSession>(), primary: [] as string[] | undefined, offline: false, noHistory: false, old: false };
+  const state = { starts: [] as Start[], lose: false, plan, recorded: new Map<string | null, WorkoutSession>(), primary: [] as string[] | undefined, offline: false, noHistory: false, old: false,
+    gate: null as Promise<void> | null };
   const json = (value: unknown, status = 200) => {
     const text = JSON.stringify(value), response = new Response(text, { status });
     response.json = async () => JSON.parse(text);
@@ -55,16 +57,16 @@ function backend() {
   const fetcher = async (url: unknown, init?: RequestInit) => {
     const route = `${init?.method} ${new URL(String(url)).pathname}`;
     if (route === 'GET /v1/history') {
+      await state.gate;
       if (state.noHistory) throw new Error('Synthetic offline');
-      return json({ items: [...state.recorded.values()], nextBefore: null });
+      return json({ items: [...state.recorded.values()].reverse(), nextBefore: null });
     }
     if (route === 'GET /v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [],
       units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     const cues = /^GET \/v1\/exercises\/(\w+)\/cue-preferences$/.exec(route);
     if (cues) return json(cuesFor(cues[1]!, state.primary));
-    if (route === 'GET /v1/workout-sessions/session') {
-      return json([...state.recorded.values()][0]!);
-    }
+    const read = /^GET \/v1\/workout-sessions\/([\w-]+)$/.exec(route);
+    if (read) return json([...state.recorded.values()].find(session => session.id === read[1]));
     if (route !== 'POST /v1/workout-sessions') throw new Error(`Unexpected request ${route}`);
     const start: Start = { key: new Headers(init!.headers).get('Idempotency-Key'), body: JSON.parse(String(init!.body)) };
     state.starts.push(start);
@@ -74,7 +76,8 @@ function backend() {
     if (state.old && start.body.itemIds) return json({ error: { code: 'invalid_request', message: 'Unrecognized key' } }, 422);
     if (start.body.expectedPlanRevision !== state.plan.revision) return json({ error: { code: 'stale_revision', message: 'Changed' } }, 409);
     const items = start.body.itemIds ? start.body.itemIds.map(id => plan.items.find(item => item.id === id)!) : plan.items;
-    const session: WorkoutSession = { id: 'session', revision: 1, planId: plan.id, planRevision: plan.revision, status: 'active',
+    const id = state.recorded.size ? `session-${state.recorded.size + 1}` : 'session', { planId } = start.body;
+    const session: WorkoutSession = { id, revision: 1, planId, planRevision: plan.revision, status: 'active',
       planSnapshot: { ...plan, items }, occurrences: items.map((target, position) => ({ id: `occ-${target.id}`, itemId: target.id, exerciseId: target.exerciseId, position, target })),
       sets: [], startedAt: at, completedAt: null };
     state.recorded.set(start.key, session);
@@ -240,6 +243,97 @@ test('reopened out of reach of the server, the screen says so and Start still wo
   expect(screen.getByText('Movement 1 of 3')).toBeTruthy();
 });
 
+const other: Plan = { ...plan, id: 'other', name: 'Evening session' };
+const otherPhone = (server: ReturnType<typeof backend>, planId = 'plan') => server.fetcher('https://form.renderer.invalid/v1/workout-sessions', { method: 'POST',
+  headers: { 'Idempotency-Key': 'other-phone' }, body: JSON.stringify({ planId, expectedPlanRevision: 4 }) });
+
+for (const reachable of [true, false]) {
+  test(`a start whose reply was lost is still the same start after another plan was tried${reachable ? '' : ', even when the workouts cannot be read'}`, async () => {
+    const server = backend(); server.lose = true; server.noHistory = true;
+    await open(server, { plans: [plan, other] });
+    await press('a-today-primary'); await press('a-start');
+    server.lose = false; server.offline = true;
+    await press('a-start-plan-other'); await press('a-start');
+    server.offline = false; server.noHistory = !reachable;
+    await press('a-start-plan-plan'); await press('a-start');
+    expect(server.recorded.size).toBe(1);
+    if (reachable) {
+      expect(server.starts).toHaveLength(2); // nothing more was sent
+      expect(screen.getByText(TC.alreadyStarted)).toBeTruthy();
+      await press('a-resume');
+    } else expect(server.starts[2]).toEqual(server.starts[0]);
+    expect(screen.getByText('Movement 1 of 3')).toBeTruthy();
+  });
+}
+
+test('reopened after a start that landed, a Start tapped before the workouts have loaded offers that workout', async () => {
+  const server = backend(); server.lose = true;
+  await open(server);
+  await press('a-today-primary'); await press('a-start');
+  await cleanup(); server.lose = false;
+  let load = () => {}; server.gate = new Promise(resolve => { load = resolve; });
+  await open(server);
+  await press('a-today-primary'); await press('a-start');
+  await act(async () => { load(); }); await settle();
+  expect(server.starts).toHaveLength(1);
+  await press('a-resume');
+  expect(screen.getByText('Movement 1 of 3')).toBeTruthy();
+});
+
+test('reopened after a start that landed, with the workouts out of reach, Start repeats that start', async () => {
+  const server = backend(); server.lose = true;
+  await open(server);
+  await press('a-today-primary'); await press('a-start');
+  await cleanup(); server.lose = false; server.noHistory = true;
+  await open(server);
+  await press('a-today-primary'); await press('a-start');
+  expect(server.starts[1]).toEqual(server.starts[0]);
+  expect(server.recorded.size).toBe(1);
+  expect(screen.getByText('Movement 1 of 3')).toBeTruthy();
+});
+
+test('Try again offers the workout another phone started meanwhile, and a separate one can still be started', async () => {
+  const server = backend(); server.offline = true;
+  await open(server);
+  await press('a-today-primary'); await press('a-start');
+  server.offline = false; await otherPhone(server);
+  await retry();
+  expect([...server.recorded.keys()]).toEqual(['other-phone']);
+  expect(screen.getByText(TC.alreadyStarted)).toBeTruthy();
+  expect(screen.getByTestId('a-resume')).toBeTruthy();
+  // Start beside Resume is a separate workout; when its reply is lost it keeps its own key too.
+  server.lose = true; server.noHistory = true;
+  await press('a-start');
+  server.lose = false;
+  await retry();
+  expect(server.recorded.size).toBe(2);
+  expect(server.starts.at(-1)).toEqual(server.starts.at(-2));
+  expect(screen.getByText('Movement 1 of 3')).toBeTruthy();
+});
+
+test('a workout of another plan under way does not stand in the way of a start', async () => {
+  const server = backend(); await otherPhone(server, 'other');
+  await open(server, { plans: [plan, other] });
+  await tab('Workout');
+  expect(screen.getByTestId('a-resume')).toBeTruthy();
+  await press('a-start-plan-plan'); await press('a-start');
+  expect(server.starts.map(start => start.body.planId)).toEqual(['other', 'plan']);
+  expect(screen.getByText('Movement 1 of 3')).toBeTruthy();
+});
+
+test('deleting the account clears the short choice and unanswered starts, waits for writes, and leaves another account alone', async () => {
+  const scope = { baseURL: 'https://form.renderer.invalid/', accountId: 'account-1' }, start = [{ planId: 'plan', intent: '{}', key: 'key' }];
+  await pendingStartStore({ ...scope, accountId: 'account-2' }).save(start);
+  void pendingStartStore(scope).save(start); void shortChoiceStore(scope).save({ planId: 'plan', date: '2026-01-02' });
+  await clearAccountItems('account-1', 'https://form.renderer.invalid');
+  expect(mockDevice.size).toBe(1);
+  expect(await pendingStartStore({ ...scope, accountId: 'account-2' }).load()).toEqual(start);
+  await pendingStartStore(scope).save(start);
+  const remove = jest.spyOn(mockDevice, 'delete').mockReturnValue(true); // the phone says it removed it, and did not
+  await expect(clearAccountItems('account-1', 'https://form.renderer.invalid')).rejects.toThrow('account_items_not_cleared');
+  remove.mockRestore();
+});
+
 test('a saved start that cannot be read or stored never stops a new one', async () => {
   const server = backend();
   mockStorage.broken = true;
@@ -251,7 +345,7 @@ test('a saved start that cannot be read or stored never stops a new one', async 
   await press('a-today-primary'); await press('a-start');
   const key = [...mockDevice.keys()].find(name => name.includes('pending-start'))!;
   await cleanup(); server.offline = false;
-  for (const value of ['{', '{"version":0,"command":{}}', 'null']) {
+  for (const value of ['{', '{"planId":"plan"}', '[{"planId":"plan"}]', 'null']) {
     mockDevice.set(key, value); server.recorded.clear();
     await open(server);
     await press('a-today-primary'); await press('a-start');
@@ -285,7 +379,6 @@ test('a start made offline, then refused because the plan was edited, lets the p
 
 test('with one start unanswered, another plan can be started and Try again is not offered for it', async () => {
   const server = backend(); server.offline = true;
-  const other = { ...plan, id: 'other', name: 'Evening session' };
   await open(server, { plans: [plan, other] });
   await press('a-today-primary'); await press('a-start');
   expect(screen.getByText(TC.writeUnknown)).toBeTruthy();

@@ -93,6 +93,7 @@ async function fixture() {
   const client = { ...transport, formApi: null, commandKey: () => `synthetic-key-${++f.keys}` };
   const actual = loader({ 'native/runtime.ts': nativeRuntime, 'api/client.ts': client,
     'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); } },
+    'features/training/accountItem.ts': { clearAccountItems: async (...scope) => { f.events.push({ name: 'account-items-clear', scope }); } },
     'health/cleanup.ts': { clearHealthReading: async accountId => { f.events.push({ name: 'health-clear', accountId }); } },
     'reminders/choices.ts': { createReminderChoices: () => ({ clear: async accountId => { f.events.push({ name: 'reminder-times-clear', accountId }); } }) } });
   const { FormResources } = actual('api/resources.ts');
@@ -278,6 +279,7 @@ test('AUTH06 actual Runtime + shell claim stops the original consumer before hos
     assert.equal(f.events.filter(event => event.name === 'local-clear').length, 1);
     assert.deepEqual(f.host.cleanupSnapshot(), { status: 'complete', failedSteps: [] });
     assert.deepEqual(f.events.filter(event => event.name === 'unsent-sets-clear').map(event => event.scope), [['original', origin]]);
+    assert.deepEqual(f.events.filter(event => event.name === 'account-items-clear').map(event => event.scope), [['original', origin]]);
     assert.deepEqual(f.events.filter(event => event.name === 'reminder-times-clear').map(event => event.accountId), ['original']);
     assert.deepEqual(f.events.filter(event => event.name === 'health-clear').map(event => event.accountId), ['original']);
     assert.ok(f.events.some(event => event.name === 'reminders-cancel'), 'scheduled reminders are gone before cleanup counts as complete');
