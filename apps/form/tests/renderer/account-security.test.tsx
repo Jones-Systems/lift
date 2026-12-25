@@ -9,6 +9,7 @@ import { FormTransport } from '../../src/api/transport';
 import { AccountSecurityScreen } from '../../src/features/credentials/account-security/AccountSecurityScreen';
 import type { AccountSecuritySlotContext } from '../../src/features/contract';
 import { SettingsScreen } from '../../src/settings';
+import { testHome } from './testHome';
 
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
@@ -79,7 +80,7 @@ async function mount(options: Partial<Server> = {}) {
       default: throw new Error(`Unexpected synthetic request: ${path}`);
     }
   });
-  await render(<FormRuntime resources={new FormResources(api)} renderAccountSecurity={renderSecurity}
+  await render(<FormRuntime renderHome={testHome} resources={new FormResources(api)} renderAccountSecurity={renderSecurity}
     renderSettings={ctx => <SettingsScreen {...ctx} />} />);
   await screen.findByTestId('screen-today');
   await fireEvent.press(screen.getByTestId('a-account-entry'));

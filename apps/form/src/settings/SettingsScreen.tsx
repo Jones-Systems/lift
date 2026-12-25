@@ -66,7 +66,7 @@ export function SettingsScreen(ctx: SettingsScreenProps) {
 
 function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   const model = useSettingsScreenModel(ctx);
-  const [page, setPage] = useState<'settings' | 'privacy'>('settings');
+  const [page, setPage] = useState<'settings' | 'privacy' | 'body-choices'>('settings');
   const [showClosure, setShowClosure] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [confirmation, setConfirmation] = useState<SessionCommand | null>(null);
@@ -118,6 +118,10 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
     return <AccountLifecycleScreen context={closure} backLabel={page === 'privacy' ? 'Privacy & data' : 'Settings'}
       onBack={() => setShowClosure(false)} />;
   }
+  if (page === 'body-choices') {
+    const { BodyFlow } = require('../body/BodyFlow') as typeof import('../body/BodyFlow');
+    return <BodyFlow accountId={account.accountId} appMode={ctx.appMode} entry="choices" onClose={() => setPage('privacy')} />;
+  }
   const exporter = facts.accountExport && ctx.lifecycle?.accountExport?.isCurrent() ? ctx.lifecycle.accountExport : null;
   if (showExport && exporter) {
     const { AccountExportScreen } = require('../account-lifecycle/AccountExportScreen') as typeof import('../account-lifecycle/AccountExportScreen');
@@ -132,7 +136,8 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
       {exporter ? <PlainAction label="Export your data" captureId="a-row-export" disabled={blocked}
         onPress={() => { if (!blocked && exporter.isCurrent()) setShowExport(true); }} /> : null}
       {deletion}
-    </>} onBack={() => setPage('settings')} /> : (
+    </>} onBack={() => setPage('settings')}
+      onBodyChoices={ctx.openBody ? () => setPage('body-choices') : undefined} /> : (
       <Screen testID="screen-settings" nav={<Nav back="Today" onBack={model.onBack} />}>
         <Gutter>
           <Title text="Settings" testID="a-settings-title" />
@@ -323,7 +328,9 @@ function PrivacyFacts({ facts }: { facts: readonly PrivacyFact[] }) {
     <AccountRow key={fact.label} label={fact.label} detail={fact.detail} last={index === facts.length - 1} />)}</View>;
 }
 
-function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; onBack: () => void; deletion: ReactNode }) {
+function PrivacyScreen({ model, onBack, onBodyChoices, deletion }: {
+  model: SettingsViewModel; onBack: () => void; onBodyChoices?: () => void; deletion: ReactNode;
+}) {
   const body = model.bodyPrivacy, links = policyLinks();
   return <Screen testID="screen-settings-privacy" nav={<Nav back="Settings" onBack={onBack} />}>
     <Gutter><Title text="Privacy & data" testID="a-privacy-title" /></Gutter>
@@ -342,8 +349,10 @@ function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; 
           const choice = body[row];
           const available = !!model.openBodyChoice && !/not available|not offered|unavailable/i.test(choice.value);
           return <AccountRow key={row} label={choice.label} value={choice.value} testID={`a-body-${row}`}
-            onPress={available ? () => model.onBodyChoice(row) : undefined} last={index === rows.length - 1} />;
-        })}</View>
+            onPress={available ? () => model.onBodyChoice(row) : undefined} last={!onBodyChoices && index === rows.length - 1} />;
+        })}
+          {onBodyChoices ? <AccountRow label="About these choices" testID="a-body-choices-page" onPress={onBodyChoices} last /> : null}
+        </View>
         <Footnote text={PRIVACY.body} />
       </> : body?.status === 'loading' ? <LoadingSkeleton />
         : body?.status === 'error' ? <Notice kind="error" announce text={body.error.message} />

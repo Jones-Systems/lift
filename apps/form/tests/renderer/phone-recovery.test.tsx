@@ -7,6 +7,7 @@ import { createPhoneSignInAttempt } from '../../src/api/phoneSignIn';
 import { FormResources } from '../../src/api/resources';
 import { FormTransport, type SessionStorage } from '../../src/api/transport';
 import { createAuthSession } from '../../src/integration/authSession';
+import { testHome } from './testHome';
 
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
@@ -94,7 +95,7 @@ async function mountPhone(options: {
       default: throw new Error(`Unexpected synthetic request: ${path}`);
     }
   });
-  const result = await render(<FormRuntime resources={new FormResources(api)} renderSettings={() => null} identity={{
+  const result = await render(<FormRuntime renderHome={testHome} resources={new FormResources(api)} renderSettings={() => null} identity={{
     phoneFactory: guard => {
       const attempt = createPhoneSignInAttempt(api, {
         isCurrentSession: guard.isCurrent,
