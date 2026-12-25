@@ -125,7 +125,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Body Scan: live camera and spoken steps
 
 - Map id: `photo.live`
-- How you get there: After consent and permission; Check your photo > Retake front
+- How you get there: After consent and permission; Check your photo > Retake photo
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx), [body/GuidedPhotoLive.tsx](../src/body/GuidedPhotoLive.tsx), [body/capture/ScanOutline.tsx](../src/body/capture/ScanOutline.tsx)
 - States: set up the phone; live checks not working; instruction; countdown; timer offered; enough to finish; retake

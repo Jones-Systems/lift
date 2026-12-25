@@ -218,7 +218,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
         </Section>
         <Section>
           <Eyebrow text="Before you start" />
-          <Txt role="body">Wear fitted clothes, or tuck in your top. Take off your shoes and tie up long hair. Find even light and about 10 feet (3 m) of floor.</Txt>
+          <Txt role="body">Wear fitted clothes, or tuck in your top. Take off your shoes and tie up long hair. Find even light and at least 10 feet (3 m) of clear floor.</Txt>
         </Section>
         <Section>
           <Eyebrow text="Your height (optional)" />
@@ -264,12 +264,12 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
           <Subtitle text={ready ? 'Is your whole body in view, with nothing in the way?' : 'Waiting for the preview…'} />
         </Gutter>
         <Section>
-          <View style={[s.previews, large && s.stacked]}>
+          <View style={[s.previews, (large || !both) && s.stacked]}>
             {page.previews.map(preview => (
-              <View key={preview.previewId} style={large ? null : s.preview}>
+              <View key={preview.previewId} style={!both ? s.alone : large ? null : s.preview}>
                 <PreviewTile preview={preview} Preview={Preview} lifecycle={lifecycle} current={current} fail={fail}
                   onAttached={() => setAttached(shown => new Set(shown).add(preview.previewId))} />
-                {ready ? <PlainAction captureId={`photo-retake-${preview.view}`} label={`Retake ${preview.view}`} chevron={null}
+                {ready ? <PlainAction captureId={`photo-retake-${preview.view}`} label={both ? `Retake ${preview.view}` : 'Retake photo'} chevron={null}
                   placement="centered" onPress={() => retake(preview.view)} /> : null}
               </View>
             ))}
@@ -307,5 +307,6 @@ const s = StyleSheet.create({
   previews: { flexDirection: 'row', gap: t.space.s12 },
   stacked: { flexDirection: 'column', gap: t.space.s24 },
   preview: { flex: 1 },
+  alone: { width: scan.preview.alone, alignSelf: 'center' },
   tile: { width: '100%', aspectRatio: 1, borderRadius: scan.preview.radius, overflow: 'hidden' },
 });

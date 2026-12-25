@@ -44,7 +44,3 @@ export function poseIssue(observation: ScanObservation): ScanReason | null {
     [name, names.includes(name as ScanJoint) ? { ...point, confidence: Math.max(point.confidence, SCAN_LIMITS.minScore) } : point]));
   return viewIssue({ ...observation, joints });
 }
-
-/** The lowest score among the landmarks this view relies on. */
-export const weakestLandmark = (observation: ScanObservation): number =>
-  Math.min(...reliedOn(observation).map(name => observation.joints[name]?.confidence ?? 0));

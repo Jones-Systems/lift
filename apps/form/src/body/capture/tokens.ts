@@ -7,5 +7,6 @@ export const scan = {
   camera: { ready: 0.4, readyShort: 0.32, readyLarge: 0.26, running: 0.46, shortRoom: 600, aspectRatio: 3 / 4, radius: 20 },
   action: { minHeight: 56, borderWidth: 2, maxTextScale: 2 },
   outline: { shadow: 6, idle: 2.5, posed: 4, shadowOpacity: 0.55, fillOpacity: 0.18 },
-  preview: { radius: 16 },
+  /** One photo alone is kept small enough that what follows it shows on a small phone. */
+  preview: { radius: 16, alone: '56%' },
 } as const;
