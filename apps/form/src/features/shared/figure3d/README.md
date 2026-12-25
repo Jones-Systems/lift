@@ -60,6 +60,10 @@ them without tuning.
 - **A hanging bar stays against the legs**, up to 16 cm behind the shoulders of a lifter who leans over it. It touches the
   skin of the shins, kneecaps and thighs (`LEG_OUTLINE` in `motion.ts`) and does not go in. In a row it passes in front of
   the thighs the same way.
+- **Between two hangs the bar goes nearly straight, and the knees make way.** `straightPath` first finds where the bar would
+  lie at each height if it followed the legs over the kneecap, then stretches one line tight in front of that. The hips
+  balance the bar and move three times as far as it does, so a bar that slid off the kneecap once threw the whole body of
+  the deadlift. The bar stays within 1.5 cm of the skin. If it hangs further off, change the knees in the file.
 - **A hand on the floor lies flat.** The heel of the hand is thicker than the fingers, so the wrist stands higher than the
   knuckles. With straight arms the wrists are within 3 cm of straight below the shoulders.
 - **A hanging body hangs straight below its hands**, by its centre of mass.
