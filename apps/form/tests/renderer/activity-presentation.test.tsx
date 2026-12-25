@@ -81,7 +81,7 @@ function account(): Account {
 }
 type Call = { path: string; method: string; body?: unknown; key?: string };
 function fixture(options: { calendar?: ActivityCalendar | null; calendarFailure?: boolean; pending?: ReturnType<typeof deferred<ActivityEntry>>;
-  failedDetail?: boolean; mismatch?: 'POST' | 'PATCH'; speech?: SpeechPort; sessionGeneration?: string;
+  failedDetail?: boolean; mismatch?: 'POST' | 'PATCH'; speech?: SpeechPort; sessionGeneration?: string; loadUnit?: 'kg' | 'lb';
   read?: (url: string) => unknown } = {}) {
   const calls: Call[] = [];
   let saved: ActivityEntry | null = null, current = true, keys = 0, mismatches = 0;
@@ -125,9 +125,9 @@ function fixture(options: { calendar?: ActivityCalendar | null; calendarFailure?
       }
       return value as T;
     } } }, () => `renderer-secure-key-${String(++keys).padStart(12, '0')}`, options.speech);
-  const close = jest.fn();
+  const close = jest.fn(), base = account();
   const context: ActivityRuntimeContext = { activity, sessionGeneration: activity.sessionGeneration, isCurrentSession: () => current,
-    account: account(), appMode: 'basic', resources: new FormResources(), close };
+    account: { ...base, preferences: { ...base.preferences, loadUnit: options.loadUnit ?? base.preferences.loadUnit } }, appMode: 'basic', resources: new FormResources(), close };
   pendingCleanup.push(() => activity.dispose());
   return { context, calls, close, seed: (entry: ActivityEntry) => stored.set(entry.id, entry), keyCount: () => keys, expire: () => { current = false; }, receipt: () => saved!,
     writes: () => calls.filter(call => call.method !== 'GET') };
@@ -245,6 +245,30 @@ test('Advanced shows and keeps how a weight was counted', async () => {
   const f = fixture(); await render(renderer({ ...f.context, appMode: 'advanced' })); await act(async () => {}); await draft();
   await tap('Enter weight'); await type('Exercise 1 weight (kg)', '0'); await tap('lb'); await tap('Assistance'); await tap('Review');
   expect(screen.getByText('0 lb assistance')).toBeTruthy();
+});
+test('a typed weight starts in the unit the person chose for their account', async () => {
+  const f = await mount({ loadUnit: 'lb' }); await draft();
+  await tap('Enter weight'); await type('Exercise 1 weight (lb)', '45');
+  await tap('Add sets, time or distance'); await tap('Add a set'); await type('Set 1 reps', '8');
+  const enter = screen.getAllByText('Enter weight');
+  await act(async () => { await fireEvent.press(enter[1]); });
+  await type('Set 1 weight (lb)', '50');
+  await tap('Review'); await tap('Save activity');
+  expect(f.writes()[0].body).toMatchObject({ items: [{ load: { state: 'knownValue', value: 45, unit: 'lb' },
+    sets: [{ repetitions: 8, load: { state: 'knownValue', value: 50, unit: 'lb' } }] }] });
+});
+test('a set count that disagrees with the sets listed is named on Review and can still be changed', async () => {
+  const f = await mount(); await draft();
+  await tap('Add sets, time or distance'); await type('Exercise 1 sets (optional)', '3');
+  await tap('Add a set'); await type('Set 1 reps', '10');
+  const unknowns = screen.getAllByText('I don’t remember');
+  await act(async () => { await fireEvent.press(unknowns[1]); });
+  await tap('Review');
+  expect(screen.getByText('Exercise 1: the number of sets doesn’t match the sets you listed.')).toBeTruthy();
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Edit')); });
+  await type('Exercise 1 sets (optional)', '1');
+  await tap('Review'); await tap('Save activity');
+  expect(f.writes()[0].body).toMatchObject({ items: [{ reportedSetCount: 1, sets: [{ repetitions: 10 }] }] });
 });
 test('authoritative null calendar requires zone review and explicit confirmation before logging', async () => {
   const f = await mount({ calendar: null });

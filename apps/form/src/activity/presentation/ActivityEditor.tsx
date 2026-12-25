@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { ChipChoice, ChipSet, ChoiceRow, Notice, Segmented, TextAnswer, Txt } from '../../features/shared/ui';
 import { t } from '../../features/shared/tokens';
+import type { Preferences } from '../../api/domain';
 import type { ActivityItemInput, Distance, Load, Pace, Speed } from '../contracts';
 import type { DraftItem, DraftLoad, DraftResult } from '../drafts/model';
 import { parseCivilDate } from '../drafts/dates';
@@ -32,16 +33,17 @@ const secondsText = (text: string) => text.trim() ? String(Math.round(typedNumbe
 function Units<T extends string>({ label, values, value, onChange }: { label: string; values: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
   return <Segmented<T> label={useOwned(label)} items={values} selected={value} onSelect={onChange} />;
 }
+type LoadUnit = Preferences['loadUnit'];
 type Basis = Extract<Load, { state: 'knownValue' }>['basis'];
 const BASES: readonly { value: Basis; label: string }[] = [{ value: 'total', label: 'Total' }, { value: 'perImplement', label: 'Each weight' },
   { value: 'perSide', label: 'Each side' }, { value: 'assistance', label: 'Assistance' }];
-function LoadEditor({ value, onChange, label, advanced, timed }: { value: DraftLoad; onChange: (load: DraftLoad) => void; label: string; advanced: boolean; timed: boolean }) {
+function LoadEditor({ value, onChange, label, advanced, timed, loadUnit }: { value: DraftLoad; onChange: (load: DraftLoad) => void; label: string; advanced: boolean; timed: boolean; loadUnit: LoadUnit }) {
   const group = useOwned(label);
   return <View style={{ gap: t.space.s8 }}>
     <Txt role="meta" tone="secondary">{label}</Txt>
     <ChipSet label={group}>
       <ChipChoice label={ACTIVITY_COPY.loadEnter} selected={value.state === 'knownValue'}
-        onPress={() => { if (value.state !== 'knownValue') onChange({ state: 'knownValue', value: NaN, unit: 'kg', basis: 'unspecified' }); }} />
+        onPress={() => { if (value.state !== 'knownValue') onChange({ state: 'knownValue', value: NaN, unit: loadUnit, basis: 'unspecified' }); }} />
       <ChipChoice label={ACTIVITY_COPY.loadNone} selected={value.state === 'notApplicable'}
         onPress={() => onChange({ state: 'notApplicable', reason: timed ? 'timedActivity' : 'bodyweight' })} />
       <ChipChoice label={ACTIVITY_COPY.loadUnknown} selected={value.state === 'unknown'} onPress={() => onChange({ state: 'unknown', confirmed: true })} />
@@ -109,7 +111,7 @@ function ExercisePicker({ item, index, snapshot, actions, onDone }: { item: Draf
     {wanted && !matches.length ? <Txt role="body" tone="secondary">No exercise matches that.</Txt> : null}
   </>;
 }
-function ItemEditor({ item, index, only, snapshot, actions, advanced }: { item: DraftItem; index: number; only: boolean; snapshot: ActivitySnapshot; actions: ActivityActions; advanced: boolean }) {
+function ItemEditor({ item, index, only, snapshot, actions, advanced, loadUnit }: { item: DraftItem; index: number; only: boolean; snapshot: ActivitySnapshot; actions: ActivityActions; advanced: boolean; loadUnit: LoadUnit }) {
   const [expanded, setExpanded] = useState(false);
   const [changing, setChanging] = useState(false);
   const populated = item.reportedSetCount !== undefined || !!item.sets?.length || !!item.splits?.length
@@ -124,11 +126,12 @@ function ItemEditor({ item, index, only, snapshot, actions, advanced }: { item: 
     {selected && !changing ? <ActivityAction secondary label="Change exercise" about={about} onPress={() => setChanging(true)} />
       : <ExercisePicker item={item} index={index} snapshot={snapshot} actions={actions} onDone={() => setChanging(false)} />}
     {selected ? <>
-      <LoadEditor label={`${name} weight`} value={item.load} advanced={advanced} timed={timed} onChange={load => edit(result => changeLoad(result, item.id, load))} />
+      <LoadEditor label={`${name} weight`} value={item.load} advanced={advanced} timed={timed} loadUnit={loadUnit} onChange={load => edit(result => changeLoad(result, item.id, load))} />
       {run ? <NumberAnswer label={`${name} time (minutes)`} value={minutes(item.durationSeconds)}
         onChange={text => edit(result => changeItem(result, item.id, current => optionalNumber(current, 'durationSeconds', secondsText(text)), 'durationSeconds'))} /> : null}
       {!advanced && !populated && !expanded ? <ActivityAction secondary label="Add sets, time or distance" about={about} id={`activity-details-${index}`} onPress={() => setExpanded(true)} /> : <>
-        {!item.sets?.length ? <NumberAnswer label={`${name} sets (optional)`} value={item.reportedSetCount}
+        {/* Kept beside listed sets while it holds a number: the two must agree before the activity can be saved. */}
+        {!item.sets?.length || item.reportedSetCount !== undefined ? <NumberAnswer label={`${name} sets (optional)`} value={item.reportedSetCount}
           onChange={text => edit(result => changeItem(result, item.id, current => optionalNumber(current, 'reportedSetCount', text), 'reportedSetCount'))} /> : null}
         {(item.sets ?? []).map((set, setIndex) => <View key={set.id} style={{ gap: t.space.s8 }}>
           <Txt role="bodyStrong">{`Set ${setIndex + 1}`}</Txt>
@@ -136,7 +139,7 @@ function ItemEditor({ item, index, only, snapshot, actions, advanced }: { item: 
             onChange={text => edit(result => changeSet(result, item.id, set.id, current => optionalNumber(current, 'repetitions', text)))} />
           {advanced || set.durationSeconds !== undefined ? <NumberAnswer label={`Set ${setIndex + 1} time (seconds)`} value={set.durationSeconds}
             onChange={text => edit(result => changeSet(result, item.id, set.id, current => optionalNumber(current, 'durationSeconds', text)))} /> : null}
-          <LoadEditor label={`Set ${setIndex + 1} weight`} value={set.load} advanced={advanced} timed={timed} onChange={load => edit(result => changeLoad(result, item.id, load, set.id))} />
+          <LoadEditor label={`Set ${setIndex + 1} weight`} value={set.load} advanced={advanced} timed={timed} loadUnit={loadUnit} onChange={load => edit(result => changeLoad(result, item.id, load, set.id))} />
           <ActivityAction secondary label={`Remove set ${setIndex + 1}`} about={about} onPress={() => edit(result => removeSet(result, item.id, set.id))} />
         </View>)}
         <ActivityAction secondary label="Add a set" about={about} id={`activity-add-set-${index}`} onPress={() => { void actions.edit((result, key) => addSet(result, item.id, key)); }} />
@@ -158,7 +161,7 @@ function ItemEditor({ item, index, only, snapshot, actions, advanced }: { item: 
     {!only ? <ActivityAction secondary label={`Remove exercise ${index + 1}`} onPress={() => edit(result => removeItem(result, item.id))} /> : null}
   </View></Owner.Provider>;
 }
-export function ActivityEditor({ snapshot, actions, advanced }: { snapshot: ActivitySnapshot; actions: ActivityActions; advanced: boolean }) {
+export function ActivityEditor({ snapshot, actions, advanced, loadUnit }: { snapshot: ActivitySnapshot; actions: ActivityActions; advanced: boolean; loadUnit: LoadUnit }) {
   const result = snapshot.consumer!.draft.result;
   const [date, setDate] = useState(result?.candidate.date?.localDate ?? '');
   const [editingDate, setEditingDate] = useState(false);
@@ -178,7 +181,7 @@ export function ActivityEditor({ snapshot, actions, advanced }: { snapshot: Acti
       <ActivityAction secondary label="Change day" onPress={() => setEditingDate(true)} /></View>}
     {result.candidate.date?.spokenDates.length ? <Txt role="body">{`You mentioned ${result.candidate.date.spokenDates.map(day => formatCivilDate(day)).join(' and ')}.`}</Txt> : null}
     {result.candidate.items.map((item, index) => <ItemEditor key={item.id} item={item} index={index} only={result.candidate.items.length === 1}
-      snapshot={snapshot} actions={actions} advanced={advanced} />)}
+      snapshot={snapshot} actions={actions} advanced={advanced} loadUnit={loadUnit} />)}
     <ActivityAction secondary label="Add another exercise" onPress={() => { void actions.edit((current, key) => addItem(current, key)); }} id="activity-add-item" />
     <ActivityAction label="Review" onPress={() => { void actions.review(); }} id="activity-review" />
   </>;
