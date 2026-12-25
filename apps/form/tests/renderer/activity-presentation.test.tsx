@@ -1,10 +1,11 @@
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, AppState } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ActivityRuntimeContext } from '../../src/FormRuntime';
 import type { SpeechPort } from '../../src/features/contract';
-import type { SpeechDraft } from '../../src/native/speech.types';
+import { FormSpeechAdapter } from '../../src/native/speech';
+import type { FormSpeechNative, SpeechAvailability, SpeechDraft, SpeechPermission } from '../../src/native/speech.types';
 import type { Account } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import type { ActivityCalendar, ActivityEntry, ActivityWrite, ExerciseSnapshot } from '../../src/activity/contracts';
@@ -81,7 +82,7 @@ function account(): Account {
 }
 type Call = { path: string; method: string; body?: unknown; key?: string };
 function fixture(options: { calendar?: ActivityCalendar | null; calendarFailure?: boolean; pending?: ReturnType<typeof deferred<ActivityEntry>>;
-  failedDetail?: boolean; mismatch?: 'POST' | 'PATCH'; speech?: SpeechPort; sessionGeneration?: string;
+  failedDetail?: boolean; mismatch?: 'POST' | 'PATCH'; speech?: SpeechPort; sessionGeneration?: string; loadUnit?: 'kg' | 'lb';
   read?: (url: string) => unknown } = {}) {
   const calls: Call[] = [];
   let saved: ActivityEntry | null = null, current = true, keys = 0, mismatches = 0;
@@ -125,9 +126,9 @@ function fixture(options: { calendar?: ActivityCalendar | null; calendarFailure?
       }
       return value as T;
     } } }, () => `renderer-secure-key-${String(++keys).padStart(12, '0')}`, options.speech);
-  const close = jest.fn();
+  const close = jest.fn(), base = account();
   const context: ActivityRuntimeContext = { activity, sessionGeneration: activity.sessionGeneration, isCurrentSession: () => current,
-    account: account(), appMode: 'basic', resources: new FormResources(), close };
+    account: { ...base, preferences: { ...base.preferences, loadUnit: options.loadUnit ?? base.preferences.loadUnit } }, appMode: 'basic', resources: new FormResources(), close };
   pendingCleanup.push(() => activity.dispose());
   return { context, calls, close, seed: (entry: ActivityEntry) => stored.set(entry.id, entry), keyCount: () => keys, expire: () => { current = false; }, receipt: () => saved!,
     writes: () => calls.filter(call => call.method !== 'GET') };
@@ -231,6 +232,34 @@ test('Activity opens on today in the saved time zone without a typed date', asyn
   expect(screen.queryByText('Next day')).toBeNull(); expect(screen.getByText('Nothing logged for this day.')).toBeTruthy();
   await tap('Previous day'); expect(screen.getByText('Next day')).toBeTruthy(); expect(f.writes()).toHaveLength(0);
 });
+const NEW_YORK_EVENING = new Date('2026-11-14T03:30:00Z'), NEW_YORK_MORNING = new Date('2026-11-14T14:00:00Z');
+test('Activity opened again the next morning shows and logs the new day', async () => {
+  jest.useFakeTimers({ now: NEW_YORK_EVENING });
+  try {
+    const f = await mount(), day = () => activityPresentation(f.context).getSnapshot().selectedDate;
+    expect(day()).toBe('2026-11-13'); expect(screen.getByText('Today, Fri Nov 13')).toBeTruthy();
+    await f.unmount(); jest.setSystemTime(NEW_YORK_MORNING);
+    await render(renderer(f.context)); await act(async () => {});
+    expect(day()).toBe('2026-11-14'); expect(screen.getByText('Today, Sat Nov 14')).toBeTruthy();
+    await tap('Log activity'); await tap('Press'); await tap('I don’t remember'); await tap('Review'); await tap('Save activity');
+    expect((f.writes()[0]!.body as ActivityWrite).date.localDate).toBe('2026-11-14');
+    jest.setSystemTime(new Date('2026-11-15T14:00:00Z')); await act(async () => { control('Back to Activity')(); });
+    expect(day()).toBe('2026-11-15');
+  } finally { jest.useRealTimers(); }
+});
+test('Activity left open moves on at midnight and on return to the app, but a day someone picked stays', async () => {
+  jest.useFakeTimers({ now: NEW_YORK_EVENING });
+  const { calls } = jest.mocked(AppState.addEventListener).mock, earlier = calls.length;
+  const comeBack = () => act(async () => { for (const [, changed] of calls.slice(earlier)) changed('active'); });
+  try {
+    const f = await mount(), day = () => activityPresentation(f.context).getSnapshot().selectedDate;
+    jest.setSystemTime(new Date('2026-11-14T05:00:10Z')); await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(day()).toBe('2026-11-14');
+    jest.setSystemTime(new Date('2026-11-15T14:00:00Z')); await comeBack(); expect(day()).toBe('2026-11-15');
+    await tap('Previous day'); expect(day()).toBe('2026-11-14');
+    jest.setSystemTime(new Date('2026-11-16T14:00:00Z')); await comeBack(); expect(day()).toBe('2026-11-14');
+  } finally { jest.useRealTimers(); }
+});
 test('leaving the app keeps a typed draft and an unconfirmed save; the retry sends the original request once', async () => {
   const pending = deferred<ActivityEntry>(), f = await mount({ pending }); await draft();
   await act(async () => { await f.context.activity.background(); });
@@ -245,6 +274,31 @@ test('Advanced shows and keeps how a weight was counted', async () => {
   const f = fixture(); await render(renderer({ ...f.context, appMode: 'advanced' })); await act(async () => {}); await draft();
   await tap('Enter weight'); await type('Exercise 1 weight (kg)', '0'); await tap('lb'); await tap('Assistance'); await tap('Review');
   expect(screen.getByText('0 lb assistance')).toBeTruthy();
+});
+test('a typed weight starts in the unit the person chose for their account', async () => {
+  const f = await mount({ loadUnit: 'lb' }); await draft();
+  await tap('Enter weight'); await type('Exercise 1 weight (lb)', '45');
+  await tap('Add sets, time or distance'); await tap('Add a set'); await type('Set 1 reps', '8');
+  const enter = screen.getAllByText('Enter weight');
+  await act(async () => { await fireEvent.press(enter[1]); });
+  await type('Set 1 weight (lb)', '50');
+  await tap('Review'); await tap('Save activity');
+  expect(f.writes()[0].body).toMatchObject({ items: [{ load: { state: 'knownValue', value: 45, unit: 'lb' },
+    sets: [{ repetitions: 8, load: { state: 'knownValue', value: 50, unit: 'lb' } }] }] });
+});
+test('a set count that disagrees with the sets listed is named on Review and can still be changed', async () => {
+  const f = await mount(); await draft();
+  await tap('Add sets, time or distance'); await type('Exercise 1 sets (optional)', '3');
+  await tap('Add a set'); await type('Set 1 reps', '10');
+  const unknowns = screen.getAllByText('I don’t remember');
+  await act(async () => { await fireEvent.press(unknowns[1]); });
+  await tap('Review');
+  expect(screen.getByText('Exercise 1: the number of sets doesn’t match the sets you listed.')).toBeTruthy();
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Edit')); });
+  // Clearing the box to type another number must not take the box away.
+  await type('Exercise 1 sets (optional)', ''); await type('Exercise 1 sets (optional)', '1');
+  await tap('Review'); await tap('Save activity');
+  expect(f.writes()[0].body).toMatchObject({ items: [{ reportedSetCount: 1, sets: [{ repetitions: 10 }] }] });
 });
 test('authoritative null calendar requires zone review and explicit confirmation before logging', async () => {
   const f = await mount({ calendar: null });
@@ -417,6 +471,54 @@ test.each(['failure', 'unbound', 'background', 'dispose'] as const)('deferred sp
     expect(screen.queryByLabelText('What we heard')).toBeNull();
     expect(screen.queryByText('old private speech')).toBeNull(); expect(speech.calls.starts).toEqual(['en-US']);
   }
+});
+/** The app's own speech adapter over a synthetic iPhone that has, or has not yet, been asked for access. */
+function iPhoneSpeech(options: { access: SpeechPermission; answer?: SpeechPermission; onDevice?: boolean; asked?: () => void }) {
+  let access = options.access, session = '';
+  const calls = { asks: 0, starts: 0 }, listeners = new Map<string, (event: never) => void>();
+  const emit = (name: string, event: object) => listeners.get(name)?.(event as never);
+  const reason = (): SpeechAvailability['reason'] => options.onDevice === false ? 'on_device_unsupported'
+    : access === 'granted' ? 'available' : access === 'undetermined' ? 'permission_required' : 'permission_denied';
+  const module = {
+    availability: async (locale: string) => ({ available: reason() === 'available', reason: reason(), locale,
+      permissions: { speech: access, microphone: access }, onDeviceSupported: options.onDevice !== false }),
+    requestPermissions: async () => { calls.asks += 1; options.asked?.(); access = options.answer ?? access; return { speech: access, microphone: access }; },
+    start: async (_locale: string, sessionId: string) => { calls.starts += 1; session = sessionId; emit('onState', { sessionId, state: 'recording' }); return { sessionId }; },
+    stop: async (sessionId: string) => {
+      emit('onResult', { sessionId, text: 'press unknown load', isFinal: true, locale: 'en-US' }); emit('onState', { sessionId, state: 'ended', reason: 'final' });
+    },
+    cancel: async () => {},
+    addListener: (name: string, listener: (event: never) => void) => { listeners.set(name, listener); return { remove: () => { listeners.delete(name); } }; },
+  } as unknown as FormSpeechNative;
+  return { calls, session: () => session, port: new FormSpeechAdapter({ module, reason: 'available' } as unknown as ConstructorParameters<typeof FormSpeechAdapter>[0]) };
+}
+test('the first voice entry asks for microphone and speech access, then listens and can be reviewed', async () => {
+  let leave = () => {};
+  // iOS reports its own permission question as leaving the app.
+  const phone = iPhoneSpeech({ access: 'undetermined', answer: 'granted', asked: () => leave() });
+  const f = await mount({ speech: phone.port });
+  leave = () => { void f.context.activity.background(); };
+  await openDay(); await tap('Log by voice');
+  expect(phone.calls).toEqual({ asks: 1, starts: 1 });
+  expect(screen.queryByText(/We didn’t catch that/)).toBeNull();
+  await tap('Stop'); await tap('Continue');
+  expect(screen.getByText('Log activity')).toBeTruthy(); expect(screen.getByRole('header', { name: 'Press' })).toBeTruthy();
+  expect(f.writes()).toHaveLength(0);
+});
+test('refusing microphone access says how to turn it on, and is not asked again', async () => {
+  const phone = iPhoneSpeech({ access: 'undetermined', answer: 'denied' });
+  await mount({ speech: phone.port }); await openDay(); await tap('Log by voice');
+  const how = 'Voice needs microphone and speech recognition access. Turn both on for Form in Settings, or type your activity.';
+  expect(screen.getByText(how)).toBeTruthy(); expect(phone.calls).toEqual({ asks: 1, starts: 0 });
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Cancel')); });
+  await tap('Log by voice');
+  expect(screen.getByText(how)).toBeTruthy(); expect(phone.calls).toEqual({ asks: 1, starts: 0 });
+});
+test('an iPhone that cannot turn speech into text says so instead of asking for access or another try', async () => {
+  const phone = iPhoneSpeech({ access: 'undetermined', onDevice: false });
+  await mount({ speech: phone.port }); await openDay(); await tap('Log by voice');
+  expect(screen.getByText('Voice isn’t available here. You can type your activity instead.')).toBeTruthy();
+  expect(phone.calls).toEqual({ asks: 0, starts: 0 });
 });
 test.each(['renderer-activity-one', 'renderer-activity-two'])('replacement root with generation %s never adopts deferred old capture or late private results', async sessionGeneration => {
   const speech = deferredSpeech(), f = await mount({ speech: speech.port });

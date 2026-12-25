@@ -120,17 +120,24 @@ test('a server whose port is taken stays unlocked and starts once the port is fr
   const d = await deployment(t); await provision(d);
   const other = listen().listen(0, '127.0.0.1'); t.after(() => { other.close(); }); await once(other, 'listening');
   const { port } = other.address() as AddressInfo, refused = await launch(t, d, { port });
-  assert.equal(await refused.exited, 1); assert.equal(refused.errors(), 'Form listener failed\n');
+  assert.equal(await refused.exited, 1); assert.equal(refused.errors(), `Form listener failed: Port ${port} is already in use. Stop the program that uses it, or change FORM_PORT.\n`);
   assert.equal(readAdmission(d).state, 'closed_clean'); assert.equal(existsSync(join(d.configuration.authorityDirectory, 'owner.lock')), false);
   other.close(); await once(other, 'close');
   assert.equal(await (await serve(t, d, { port })).stop(), 0);
+});
+test('a server started as another user says which user has to run it', async t => {
+  const d = await deployment(t); await provision(d);
+  const user = process.getuid!(), refused = await launch(t, { ...d, configuration: { ...d.configuration, ownerUid: user + 1 } });
+  assert.equal(await refused.exited, 1);
+  assert.match(refused.errors(), new RegExp(`^Form did not start: [^\\n]* ownerUid is ${user + 1}, but this is user ${user}\\. [^\\n]*\\n$`));
+  assert.equal(await (await serve(t, d)).stop(), 0);
 });
 test('a server whose listener fails after it has served ends without a clean stop, and stays locked', async t => {
   const d = await deployment(t); await provision(d);
   const failsOnSignal = `data:text/javascript,import{Server}from'node:net';const{listen}=Server.prototype;Server.prototype.listen=function(...input){
     process.on('SIGUSR2',()=>this.emit('error',new Error('synthetic')));return listen.apply(this,input);}`;
   const server = await serve(t, d, { preload: [failsOnSignal] }); server.signal('SIGUSR2');
-  assert.equal(await server.exited, 1); assert.equal(server.errors(), 'Form listener failed\n');
+  assert.equal(await server.exited, 1); assert.equal(server.errors(), 'Form listener failed: Error\n', 'only the kind of an unknown error');
   assert.equal(readAdmission(d).state, 'running'); assert.equal(existsSync(join(d.configuration.authorityDirectory, 'owner.lock')), true);
 });
 test('a stop refuses new requests, lets a running save finish and does not wait forever for a stuck one', async t => {

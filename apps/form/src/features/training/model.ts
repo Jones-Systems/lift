@@ -129,6 +129,9 @@ export function commandStateFrom(error: ServerError): CommandState {
   return { status: 'failed', error };
 }
 
+/** A Resume that could not read its workout. */
+export type ResumeFailure = { id: string; error: ServerError };
+
 export const ready = <T,>(value: T): Remote<T> => ({ status: 'ready', value, refreshing: false, refreshError: null });
 
 /** Keeps the last loaded value while refreshing (stale state); never replaces it with placeholders. */
@@ -177,6 +180,18 @@ export function setsOf(session: SourceWorkoutSession, occurrenceId: string): Sou
 export function setsOf(session: TrainingSession, occurrenceId: string): SavedSet[];
 export function setsOf(session: TrainingSession, occurrenceId: string): SavedSet[] {
   return session.sets.filter((s) => s.occurrenceId === occurrenceId).sort((a, b) => a.setNumber - b.setNumber);
+}
+
+/**
+ * Two versions of one workout, whichever arrived last. Its sets are never deleted, each has its own revision and a finished
+ * workout never reopens, so an older read can neither take a set back nor restore what a correction replaced. The revision
+ * says that everything up to it is in here.
+ */
+export function mergeSession<S extends { revision: number; status: string; sets: readonly SavedSet[] }>(held: S, read: S): S {
+  const latest = read.status === held.status ? read.revision >= held.revision : read.status === 'completed';
+  const sets = new Map(held.sets.map((s) => [s.id, s]));
+  for (const s of read.sets) if (s.revision > (sets.get(s.id)?.revision ?? 0)) sets.set(s.id, s);
+  return { ...(latest ? read : held), revision: Math.max(held.revision, read.revision), sets: [...sets.values()] };
 }
 
 /** Server uniqueness covers every set number, including voided ones, so the next number skips all of them. */
@@ -276,10 +291,12 @@ export function activeFrom(history: History | StoredHistory | null): TrainingSes
   return history?.items.find((s) => s.status === 'active') ?? null;
 }
 
+/** The year is left out only while it is this year; after twelve months the same date comes round again. */
 export function sessionDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric',
+    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 export function sessionMinutes(session: WorkoutSession): number | null;
@@ -313,42 +330,6 @@ function cueTexts(prefs: CuePreferences, ids: readonly string[]): string[] {
   return ids.map((id) => byId.get(id)).filter((text): text is string => !!text);
 }
 
-/* ---------------- weeks (Advanced; derived from loaded history pages only) ---------------- */
-
-/** Monday 00:00 local, offset by calendar weeks so DST changes preserve midnight. */
-export function weekStart(date: Date, weekOffset = 0): Date {
-  const daysSinceMonday = (date.getDay() + 6) % 7;
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysSinceMonday + weekOffset * 7);
-}
-
-/** Completed sessions in loaded pages per week, oldest first; historyCovers checks whether the requested range is covered. */
-export function completedPerWeek(sessions: readonly WorkoutSession[], now: Date, weeks: number): { start: Date; count: number }[];
-export function completedPerWeek(sessions: readonly StoredWorkoutSession[], now: Date, weeks: number): { start: Date; count: number }[];
-export function completedPerWeek(sessions: readonly TrainingSession[], now: Date, weeks: number): { start: Date; count: number }[];
-export function completedPerWeek(sessions: readonly TrainingSession[], now: Date, weeks: number) {
-  return Array.from({ length: weeks }, (_, i) => {
-    const offset = i - (weeks - 1);
-    const start = weekStart(now, offset);
-    const end = weekStart(now, offset + 1).getTime();
-    const count = sessions.filter((s) => {
-      if (s.status !== 'completed' || !s.completedAt) return false;
-      const completedAt = Date.parse(s.completedAt);
-      return completedAt >= start.getTime() && completedAt < end;
-    }).length;
-    return { start, count };
-  });
-}
-
 export function weekLabel(start: Date): string {
   return start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
-/** True when the loaded history reaches back past `since` (or is complete), so derived counts are not truncated. */
-export function historyCovers(history: History, since: Date): boolean;
-export function historyCovers(history: StoredHistory, since: Date): boolean;
-export function historyCovers(history: History | StoredHistory, since: Date): boolean;
-export function historyCovers(history: History | StoredHistory, since: Date): boolean {
-  if (history.nextBefore === null) return true;
-  const last = history.items.at(-1);
-  return !!last && Date.parse(last.startedAt) < since.getTime();
 }

@@ -1,11 +1,13 @@
 import { ApiError, formApi, type FormApi } from './client';
 import type { AccountSettings } from './settings';
-import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, decodeStoredFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt, type StoredFirstPlanReceipt } from './firstPlan';
+import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt } from './firstPlan';
 import type {
   Account, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
   Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, Preferences, Profile, Schedule,
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
+  StatsBucket, Trends,
 } from './domain';
+import { decodeTrends } from './trainingCodec';
 
 type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
@@ -72,14 +74,6 @@ export class FormResources {
       'The account session changed. Check the original account before repeating a change.', false, true);
     return decodeFirstPlanReceipt(result, captured);
   };
-  createStoredFirstPlan = async (confirmation: FirstPlanConfirmation, key: string): Promise<StoredFirstPlanReceipt> => {
-    const auth = this.api.captureAuthContext();
-    const captured = captureFirstPlanConfirmation(confirmation);
-    const result = await this.request<unknown>('/v1/plans/first', 'POST', captured, key);
-    if (!auth.isCurrent() || !(this.sessionCurrent?.() ?? true)) throw new ApiError(409, 'session_changed',
-      'The account session changed. Check the original account before repeating a change.', false, true);
-    return decodeStoredFirstPlanReceipt(result, captured);
-  };
   createPlan = (fields: PlanFields, key: string) => this.request<Plan>('/v1/plans', 'POST', fields, key);
   editPlan = (current: Plan, changes: Partial<PlanFields>) =>
     this.request<Plan>(`/v1/plans/${resource(current.id)}`, 'PATCH', { ...changes, expectedRevision: current.revision });
@@ -88,9 +82,10 @@ export class FormResources {
   startWorkout = (plan: Plan, key: string) => this.request<WorkoutSession>('/v1/workout-sessions', 'POST',
     { planId: plan.id, expectedPlanRevision: plan.revision }, key);
   workout = (id: string) => this.request<WorkoutSession>(`/v1/workout-sessions/${resource(id)}`);
-  addSet = (session: WorkoutSession, set: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' }, key: string) =>
+  /** With `next` the server numbers the set and the key is also its ID. An older server answers that with 422 and saves nothing. */
+  addSet = (session: WorkoutSession, { setNumber, ...set }: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' }, key: string, next = false) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(session.id)}/sets`, 'POST',
-      { ...set, expectedRevision: session.revision }, key);
+      next ? { ...set, next, id: key } : { ...set, setNumber, expectedRevision: session.revision }, key);
   editSet = (sessionId: string, current: PerformedSet, changes: { reps: number; weightKg: number; status: 'draft' | 'confirmed' }, key: string) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(sessionId)}/sets/${resource(current.id)}`, 'PATCH',
       { ...changes, expectedRevision: current.revision }, key);
@@ -101,6 +96,10 @@ export class FormResources {
     this.request<WorkoutSession>(`/v1/workout-sessions/${resource(session.id)}/complete`, 'POST', { expectedRevision: session.revision }, key);
   history = (before?: string) => this.request<History>(`/v1/history${before ? `?before=${encodeURIComponent(before)}` : ''}`);
   stats = () => this.request<Stats>('/v1/stats');
+  /** `zone` is the person's IANA time zone; weeks run Monday to Sunday there. An older server answers 404. */
+  trends = async (values: { zone: string; bucket: StatsBucket; count: number; records: number; exercise?: string | undefined }): Promise<Trends> =>
+    decodeTrends(await this.request<unknown>(`/v1/stats/trends?${new URLSearchParams(
+      Object.entries(values).flatMap(([key, value]) => value === undefined ? [] : [[key, String(value)]]))}`));
   cues = (exerciseId: string) => this.request<CuePreferences>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
   saveCues = (current: CuePreferences, changes: CueFields) => this.request<CuePreferences>(
     `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision });

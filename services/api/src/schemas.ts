@@ -58,7 +58,10 @@ export const planFields = z.object({
   items: z.array(planItem).min(1).max(50).refine(items => new Set(items.map(x => x.id)).size === items.length, { message: 'Duplicate item ID' }),
 }).strict();
 export const planPatch = planFields.partial().extend({ expectedRevision }).strict();
-export const sessionCreate = z.object({ planId: resourceId, expectedPlanRevision: expectedRevision }).strict();
+/** `itemIds` is an ordered subset of the plan's items; without it the workout holds the whole plan.
+ * With `ifNoneActive` a workout is created only when none is in progress, and the reply says which happened. */
+export const sessionCreate = z.object({ planId: resourceId, expectedPlanRevision: expectedRevision, ifNoneActive: z.literal(true).optional(),
+  itemIds: z.array(resourceId).min(1).max(50).refine(ids => new Set(ids).size === ids.length, { message: 'Duplicate item ID' }).optional() }).strict();
 const setShape = {
   occurrenceId: resourceId,
   setNumber: z.number().int().min(1).max(100),

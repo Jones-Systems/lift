@@ -18,7 +18,8 @@ function compile(file, dependencies) {
 const transport = compile('transport.ts', {});
 const { ApiError, FormTransport } = transport;
 const codec = compile('schedule.ts', { './transport': transport });
-const { FormResources } = compile('resources.ts', { './client': { ApiError, formApi: null }, './firstPlan': {}, './schedule': codec });
+const { FormResources } = compile('resources.ts', { './client': { ApiError, formApi: null }, './firstPlan': {}, './schedule': codec,
+  './trainingCodec': compile('trainingCodec.ts', { './transport': transport, './replyFields': compile('replyFields.ts') }) });
 
 const day = (date, extra = {}) => ({ date, planId: 'plan-a', planName: 'Upper', status: 'planned', ...extra });
 const schedule = () => ({

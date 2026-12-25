@@ -30,10 +30,12 @@
       "tests/lifecycle.test.ts",
       "tests/lifecycle/account-closure.test.ts",
       "tests/runtime-path.test.ts",
+      "tests/session-item-ids.test.ts",
       "tests/settings.test.ts",
       "tests/source-prescription-domain.test.ts",
       "tests/source-prescription-migration.test.ts",
-      "tests/source-prescription.test.ts"
+      "tests/source-prescription.test.ts",
+      "tests/start-if-none-active.test.ts"
     ],
     "body": [
       "tests/body/body.test.ts",

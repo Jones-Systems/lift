@@ -1,6 +1,7 @@
 import { createLifecycleApi } from '../account-lifecycle/api';
-import { availableSettings, LifecycleError, recoveryReceipt, UUID, type DeletionReceipt, type RecoveryReceipt } from '../account-lifecycle/contracts';
+import { availableSettings, DeviceCleanupError, LifecycleError, type DevicePart, recoveryReceipt, UUID, type DeletionReceipt, type ExportReceipt, type RecoveryReceipt } from '../account-lifecycle/contracts';
 import type { LifecycleContext, ReceiptStore } from '../account-lifecycle/controller';
+import { createAccountExport } from '../account-lifecycle/wholeExport';
 import type { FormTransport } from '../api/transport';
 import type { LocalTeardownResult } from '../voice-coaching/contracts';
 import type { SharedVoiceScope } from './sharedVoice';
@@ -138,13 +139,16 @@ export type CancelReminders = () => Promise<void>;
 const cancelNativeReminders: CancelReminders = async () => (await import('../reminders/native')).createNativeReminders().cancelAll();
 // Every part is tried, whatever happens to the others, and every part can be repeated.
 const clearDevice = (cancelReminders: CancelReminders = cancelNativeReminders): ClearDeviceData => async (accountId, baseURL) => {
-  const results = await Promise.allSettled([
+  const [sets, ...rest] = await Promise.allSettled([
     import('../features/training/pendingSets').then(sets => sets.clearPendingSets(accountId, baseURL)),
     import('../reminders/choices').then(reminders => reminders.createReminderChoices().clear(accountId)),
     cancelReminders(),
     import('../health/cleanup').then(health => health.clearHealthReading(accountId)),
   ]);
-  if (results.some(result => result.status === 'rejected')) throw new LifecycleError('device_cleanup_incomplete');
+  const left: DevicePart[] = (['times', 'reminders', 'health'] as const).filter((_, index) => rest[index]!.status === 'rejected');
+  if (sets.status === 'rejected') left.unshift('sets');
+  else if (!sets.value) left.push('unlistedSets');
+  if (left.length) throw new DeviceCleanupError(left);
 };
 
 /** Called only for an explicit request-ID submission from the signed-out route. */
@@ -230,6 +234,8 @@ export function createLifecycleSession(options: {
   clearDeviceData?: ClearDeviceData;
   /** The owner of the reminder schedule, so its own unfinished writes cannot put a reminder back. */
   cancelReminders?: CancelReminders;
+  /** Hands a finished export to the person. Without it, this device can't export. */
+  deliverExport?: (receipt: ExportReceipt) => Promise<'delivered' | 'cancelled'>;
   fetcher?: typeof fetch;
 }) {
   const { api, receiptCustody, captureResources, stopAudio, fetcher } = options;
@@ -257,7 +263,7 @@ export function createLifecycleSession(options: {
     teardown = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
     // Retain the result before the shell invalidates the authenticated controller's view.
     void (async () => {
-      const failures: string[] = [];
+      const failures: string[] = []; let device: unknown;
       try {
         const disposeResources = captureResources();
         const claim = shell.claimAccessDisabled();
@@ -271,12 +277,14 @@ export function createLifecycleSession(options: {
           attempt('speech', () => claim.disposeSpeech()),
           attempt('audio', async () => { if ((await stopAudio()).status !== 'released') throw new LifecycleError('audio_cleanup_incomplete'); }),
           attempt('local_session', clearRevokedSession),
-          attempt('device_data', () => (options.clearDeviceData ?? clearDevice(options.cancelReminders))(accountId, baseURL)),
+          attempt('device_data', async () => {
+            try { await (options.clearDeviceData ?? clearDevice(options.cancelReminders))(accountId, baseURL); } catch (error) { device = error; throw error; }
+          }),
         ]);
       } catch { failures.push('account_custody'); }
       cleanup = Object.freeze({ status: failures.length ? 'incomplete' : 'complete', failedSteps: Object.freeze(failures) });
       subscription.remove();
-      if (failures.length) reject(new LifecycleError('device_cleanup_incomplete'));
+      if (failures.length) reject(failures.length === 1 && device ? device : new LifecycleError('device_cleanup_incomplete'));
       else resolve();
     })();
     return teardown;
@@ -344,6 +352,7 @@ export function createLifecycleSession(options: {
     } : {}) });
   return {
     context, accountClosureEnabled,
+    accountExport: options.deliverExport ? createAccountExport({ api: apiClient, accountId, isCurrent: current, deliver: options.deliverExport }) : null,
     cleanupSnapshot: (): LifecycleCleanup => cleanup,
     recovery(selection: LifecycleRecoverySelection | null) {
       if (!selection || selection.accountId !== accountId || endpoint(selection.baseURL) !== baseURL || selection.sessionKey === sessionKey) return null;

@@ -1,17 +1,21 @@
+import { createHash } from 'node:crypto';
 import { confirmedCaptureKind, confirmedCaptureOperation, confirmedCaptureReceiptSchema, exportConfirmedCapture } from '../integration/first-plan/confirmed-capture.js';
 import { z } from 'zod';
 import { sourcePrescriptionPlanFields, sourcePrescriptionItem, savedSourcePlan, savedPlanRevision, savedSourceSet, sourcePerformance, resourceId } from '../schemas.js';
 import { DomainError } from '../errors.js';
 import { firstPlanOperation, firstPlanReceiptSchema } from '../integration/first-plan/contracts.js';
 import type { Sqlite } from '../storage.js';
-import type { AccountContext, ExportSnapshot, LifecycleAdapter, SafeExportSection } from './types.js';
+import type { AccountContext, ExportNext, ExportSnapshot, LifecycleAdapter, SafeExportSection } from './types.js';
 
 export const ACCOUNT_EXPORT_MAX_BYTES = 16 * 1024 * 1024;
+/** Sections that can be cut stop here, so that each part arrives within a phone's request time. */
+export const ACCOUNT_EXPORT_PART_BYTES = 4 * 1024 * 1024;
 export type AccountExport = Readonly<{ json: string; bytes: number; snapshotAtMs: number; complete: false }>;
 type Row = Record<string, unknown>;
 type Category = { category: string; status: SafeExportSection['status']; count: number; omittedCount?: number; reason?: string };
 type Projection = { category: string; from: string; fields: string; json?: string; shape?: readonly string[];
-  predicate?: string; optionalTable?: string };
+  predicate?: string; optionalTable?: string;
+  /** Grows with every workout, so it can be cut and read on from there. The other sections have to fit whole. */ long?: true };
 
 const profile = ['name', 'age', 'heightCm', 'weightKg', 'trainingBackground', 'trainingContext', 'injuryHistory', 'goals'];
 const preferences = ['appMode', 'loadUnit', 'heightUnit', 'coachVoice', 'communication', 'trainingDaysPerWeek', 'sessionMinutes', 'equipment', 'remindersEnabled', 'mascot', 'animationStyle'];
@@ -24,7 +28,9 @@ const schedule = ['zone', 'template', 'changes', 'weekday', 'planId', 'time', 'k
 // Schedule change and every-week exercise move receipts.
 const scheduleReceipt = [...schedule, 'revision', 'change', 'removed', 'moveId', 'undoOf', 'revisions', 'fromRevision', 'toRevision', 'plans'];
 const claims = ['transactionId', 'originalTransactionId', 'bundleId', 'environment', 'productId', 'type', 'appAccountToken', 'inAppOwnershipType', 'purchaseDate', 'signedDate', 'quantity', 'expiresDate', 'revocationDate', 'revocationReason', 'isUpgraded'];
-const receipt = [...profile, ...preferences, ...cues, ...plan, ...set, ...claims, 'step', 'answers', 'preferences', 'completedAt', 'status',
+// A start that asked for no second workout answers `{ started, session }`.
+const startReceipt = ['started', 'session'];
+const receipt = [...startReceipt, ...profile, ...preferences, ...cues, ...plan, ...set, ...claims, 'step', 'answers', 'preferences', 'completedAt', 'status',
   'set', 'sessionRevision', 'planId', 'planRevision', 'planSnapshot', 'startedAt', 'occurrences', 'sets', 'itemId', 'position', 'target',
   'exerciseId', 'requiredConstraints', 'availableCues', 'text', 'grant', 'grants', 'charged', 'entitlement', 'source', 'sourceId', 'grantedAt',
   'expiresAt', 'active', 'purchases', 'serverDeliveryId', ...scheduleReceipt];
@@ -36,13 +42,13 @@ const projections: readonly Projection[] = [
   { category: 'plans', from: 'plans', fields: 'id,revision,archived,data,created_at AS createdAt,updated_at AS updatedAt', json: 'data', shape: plan },
   { category: 'planRevisions', from: 'plan_revisions', fields: 'plan_id AS planId,revision,data,created_at AS createdAt', json: 'data', shape: plan },
   { category: 'planItemIdentities', from: 'plan_item_ids', fields: 'plan_id AS planId,id,exercise_id AS exerciseId' },
-  { category: 'workoutSessions', from: 'workout_sessions', fields: 'id,plan_id AS planId,plan_revision AS planRevision,revision,snapshot,status,started_at AS startedAt,completed_at AS completedAt', json: 'snapshot', shape: plan },
-  { category: 'sessionOccurrences', from: 'session_occurrences', fields: 'session_id AS sessionId,id,item_id AS itemId,exercise_id AS exerciseId,position,target', json: 'target', shape: item },
-  { category: 'performedSets', from: 'performed_sets', fields: 'session_id AS sessionId,id,occurrence_id AS occurrenceId,set_number AS setNumber,revision,reps,weight_kg AS weightKg,status,created_at AS createdAt,updated_at AS updatedAt' },
-  { category: 'setRevisions', from: 'set_revisions', fields: 'session_id AS sessionId,set_id AS setId,revision,data,created_at AS createdAt', json: 'data', shape: set },
+  { category: 'workoutSessions', from: 'workout_sessions', fields: 'id,plan_id AS planId,plan_revision AS planRevision,revision,snapshot,status,started_at AS startedAt,completed_at AS completedAt', json: 'snapshot', shape: plan, long: true },
+  { category: 'sessionOccurrences', from: 'session_occurrences', fields: 'session_id AS sessionId,id,item_id AS itemId,exercise_id AS exerciseId,position,target', json: 'target', shape: item, long: true },
+  { category: 'performedSets', from: 'performed_sets', fields: 'session_id AS sessionId,id,occurrence_id AS occurrenceId,set_number AS setNumber,revision,reps,weight_kg AS weightKg,status,created_at AS createdAt,updated_at AS updatedAt', long: true },
+  { category: 'setRevisions', from: 'set_revisions', fields: 'session_id AS sessionId,set_id AS setId,revision,data,created_at AS createdAt', json: 'data', shape: set, long: true },
   { category: 'transcripts', from: 'transcription_attempts', fields: 'id,status,text,created_at AS createdAt,updated_at AS updatedAt' },
   { category: 'promoHistory', from: 'entitlement_grants', fields: 'id,entitlement,source,granted_at AS grantedAt,expires_at AS expiresAt,environment' },
-  { category: 'operationHistory', from: 'command_receipts', fields: 'operation,status,result,created_at AS createdAt', json: 'result', shape: receipt },
+  { category: 'operationHistory', from: 'command_receipts', fields: 'operation,status,result,created_at AS createdAt', json: 'result', shape: receipt, long: true },
   { category: 'purchaseOwners', from: 'apple_purchase_owners', fields: 'original_transaction_id AS originalTransactionId,bundle_id AS bundleId,environment,created_at_ms AS createdAtMs' },
   { category: 'purchaseTransactions', from: 'apple_purchase_transactions', fields: 'transaction_id AS transactionId,original_transaction_id AS originalTransactionId,product_id AS productId,product_type AS productType,app_account_token AS appAccountToken,purchase_date_ms AS purchaseDateMs,signed_date_ms AS signedDateMs,expires_date_ms AS expiresDateMs,revocation_date_ms AS revocationDateMs,is_upgraded AS isUpgraded,updated_at_ms AS updatedAtMs' },
   { category: 'purchaseGrants', from: 'apple_purchase_grants', fields: 'transaction_id AS transactionId,id,entitlement,granted_at_ms AS grantedAtMs' },
@@ -135,9 +141,12 @@ class JsonBudget {
   }
 }
 
-/** Synchronous only. Caller releases returned bytes immediately, with no await between this check and send. */
+/** With `next` it writes only the rest of that one section, in the same shape. With `partBytes` a long section stops there
+ *  and says where to go on; without it, an export that does not fit whole is refused.
+ *  Synchronous only. Caller releases returned bytes immediately, with no await between this check and send. */
 export function buildAccountExport(db: Sqlite, context: AccountContext, assertActive: (context: AccountContext) => void,
-  adapters: readonly LifecycleAdapter[] = [], maxBytes = ACCOUNT_EXPORT_MAX_BYTES): AccountExport {
+  adapters: readonly LifecycleAdapter[] = [], maxBytes = ACCOUNT_EXPORT_MAX_BYTES, next?: ExportNext,
+  partBytes?: number): AccountExport {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > ACCOUNT_EXPORT_MAX_BYTES)
     throw new DomainError(422, 'invalid_account_export_limit');
   if (db.inTransaction) throw new DomainError(503, 'account_export_requires_outermost_snapshot');
@@ -160,7 +169,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       if (!entry) throw new DomainError(503, 'account_export_invalid_category');
       entry.count++;
     };
-    for (const source of projections) {
+    for (const source of next ? projections.filter(each => each.long && each.category === next.category) : projections) {
       if (source.optionalTable && !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(source.optionalTable)) {
         absentSchema.push(source.category); continue;
       }
@@ -178,10 +187,17 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       // No ORDER BY: an unbounded SQLite sorter could spill export scratch to disk before iteration.
       const statement = db.prepare(`SELECT (${size})>@limit AS oversized,${boundedFields} FROM (${query})`);
       const owner = predicate.includes('@authUserId') ? { authUserId: context.authUserId } : { accountId: context.accountId };
+      // Nothing here fixes the order, so a later part also has to see the same records in the same order as the first one.
+      const seen = source.long && partBytes !== undefined ? createHash('sha256') : null, start = next?.after ?? 0;
+      let total = 0;
       for (const raw of statement.iterate({ limit: maxBytes, ...owner })) {
         const row = raw as Row;
         let captureBindingPath: readonly string[] | undefined;
         if (row.oversized) packagingRequired();
+        if (seen) {
+          seen.update(JSON.stringify(Object.values(row)));
+          if (total++ < start || output.bytes >= partBytes!) continue;
+        }
         delete row.oversized;
         if (performanceColumn) {
           const performance = row.performance; delete row.performance;
@@ -239,7 +255,9 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
             if (!target.success) throw new DomainError(503, 'account_export_invalid_data');
             parsed = target.data; shape = undefined;
           }
-          if (source.category === 'operationHistory' && row.operation === firstPlanOperation) {
+          const refused = source.category === 'operationHistory' && (row.status as number) >= 400;
+          if (refused) shape = ['error', 'code', 'message', 'final', 'details', 'status', 'gapCodes', 'revision'];
+          else if (source.category === 'operationHistory' && row.operation === firstPlanOperation) {
             const receipt = firstPlanReceiptSchema.safeParse(parsed);
             if (!receipt.success) throw new DomainError(503, 'account_export_invalid_data');
             parsed = receipt.data;
@@ -255,9 +273,18 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
         append(source.category, row, undefined,
           captureBindingPath && source.json ? [source.json, ...captureBindingPath] : undefined);
       }
+      if (!seen) continue;
+      const version = seen.digest('hex'), exported = entry.count, after = start + exported, remaining = total - after;
+      if (next && (next.version !== version || start >= total)) throw new DomainError(409, 'account_export_changed');
+      if (!next && !remaining) continue;
+      append(source.category, { kind: 'manifest', exported, unqualified: 0,
+        ...(remaining ? { remaining, next: { category: source.category, after, version } } : {}) });
+      if (remaining) { entry.status = 'pending'; entry.reason = 'continues_in_a_later_part'; }
     }
     const snapshot: ExportSnapshot = { snapshotAtMs, append: (category, value) => append(category, value) };
-    for (const adapter of [...adapters.filter(each => !each.exportLast), ...adapters.filter(each => each.exportLast)]) {
+    const cutShort = adapters.filter(each => each.exportLast && (!next || each.category === next.category));
+    if (next && !cutShort.length && !categories.size) throw new DomainError(422, 'account_export_invalid_category');
+    for (const adapter of [...next ? [] : adapters.filter(each => !each.exportLast), ...cutShort]) {
       if (!/^[A-Za-z][A-Za-z0-9_.:-]{0,79}$/.test(adapter.category) || categories.has(adapter.category))
         throw new DomainError(503, 'account_export_invalid_category');
       const entry: Category = { category: adapter.category, status: 'pending', count: 0, reason: 'adapter_not_finished' };
@@ -266,7 +293,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       const scoped: ExportSnapshot = { snapshotAtMs: snapshot.snapshotAtMs, append: (category, value) => {
         if (!open || category !== adapter.category) throw new DomainError(503, 'account_export_invalid_category');
         snapshot.append(category, value);
-      }, remainingBytes: () => maxBytes - output.bytes };
+      }, remainingBytes: () => (partBytes ?? maxBytes) - output.bytes, ...(next ? { next } : {}) };
       let section: SafeExportSection;
       try { section = adapter.export(context, scoped); } finally { open = false; }
       if (section.category !== adapter.category || !['complete', 'pending', 'unavailable', 'unknown', 'retained'].includes(section.status))
@@ -275,7 +302,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       if (section.status === 'complete') delete entry.reason;
       else entry.reason = `adapter_reported_${section.status}`;
     }
-    for (const category of requiredAdapters) if (!categories.has(category))
+    for (const category of next ? [] : requiredAdapters) if (!categories.has(category))
       categories.set(category, { category, status: 'unavailable', count: 0, reason: 'qualified_adapter_not_supplied' });
     for (const category of absentSchema) if (!categories.has(category))
       categories.set(category, { category, status: 'unavailable', count: 0, reason: 'lifecycle_schema_not_present' });

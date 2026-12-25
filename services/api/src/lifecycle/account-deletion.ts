@@ -2,10 +2,10 @@ import { DomainError } from '../errors.js';
 import { hash, type Sqlite } from '../storage.js';
 import { activityOwnedTables } from '../activity/migration.js';
 import { manualRetentionOwnedTables } from '../body/manual-retention-migration.js';
-import { bugIntakeOwnedTables } from '../bug-intake/migration.js';
+import { bugIntakeOwnedTables, bugIntakePurgeOrder } from '../bug-intake/migration.js';
 import { progressComparisonOwnedTables } from '../progress-comparison/migration.js';
 import { feedbackOwnedTables } from '../training-feedback/migration.js';
-import { usageOwnedTables } from '../usage-limits/migration.js';
+import { usageOwnedTables, usagePurgeOrder } from '../usage-limits/migration.js';
 import { lifecycleTableCoverage, moduleDeletions } from './coverage.js';
 import { derivedResultTables } from './derived-results.js';
 import { suppressionAuthority } from './guards.js';
@@ -36,6 +36,9 @@ const retainedTables = new Set(['form_accounts', 'account_lifecycle', 'account_d
 const purchaseRecords = 'apple_purchase_';
 const community = 'community_';
 export const ledgerBindingTable = 'account_deletion_ledger';
+const rebuiltTable = 'account_deletion_rebuilt';
+export const ledgerBindingSql = `CREATE TABLE IF NOT EXISTS ${ledgerBindingTable}(id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT NOT NULL)`;
+export const rebuiltSql = `CREATE TABLE ${rebuiltTable}(id INTEGER PRIMARY KEY CHECK(id=1), at_ms INTEGER NOT NULL)`;
 const classified = new Set(lifecycleTableCoverage.map(row => row.table));
 // What the local purge clears by itself, and what it clears through each module's adapter.
 const alwaysCleared = [...localCoreTables, 'apple_purchase_grants', 'phone_challenges', 'account', 'session', 'account_action_grants'];
@@ -43,14 +46,29 @@ const clearedBy: Readonly<Record<string, readonly string[]>> = Object.freeze({ .
   bugIntake: bugIntakeOwnedTables, activity: activityOwnedTables, trainingFeedback: feedbackOwnedTables, progressComparison: progressComparisonOwnedTables,
   body: ['body_manual_measurements', 'body_manual_receipts', ...manualRetentionOwnedTables],
   ...Object.fromEntries(moduleDeletions.map(module => [module.category, module.tables])) });
-// Rows whose adapter waits for something outside this server. A person cannot finish that, so it must never start.
-const waits = [
-  ['usage_reservations', "account_id=? AND state IN('dispatching','unknown')"],
-  ['bug_intake_reports', "account_id=? AND state IN('dispatch_unknown','dispatched')"],
-] as const;
+// What another service may still hold, which this server cannot take back. A person cannot finish that, so it must never
+// start. A restored backup can still bring it back for a closed account; that request then waits for the operator.
+type Outside = Readonly<{ category: string; holds: (db: Sqlite, accountId: string) => boolean; settle: (db: Sqlite, accountId: string) => void }>;
+const sentRows = (category: string, table: string, states: string, order: readonly string[]): Outside => ({ category,
+  holds: (db, accountId) => tables(db).includes(table) && !!db.prepare(`SELECT 1 FROM ${table} WHERE account_id=? AND state IN(${states}) LIMIT 1`).get(accountId),
+  settle: (db, accountId) => { for (const name of order) db.prepare(`DELETE FROM ${name} WHERE ${columns(db, name).includes('account_id') ? 'account_id=?'
+    : 'reservation_id IN(SELECT id FROM usage_reservations WHERE account_id=?)'}`).run(accountId); } });
+const outside: readonly Outside[] = Object.freeze([
+  sentRows('usage_limits', 'usage_reservations', "'dispatching','unknown'", usagePurgeOrder),
+  sentRows('bugIntake', 'bug_intake_reports', "'dispatch_unknown','dispatched'", bugIntakePurgeOrder),
+  ...moduleDeletions]);
 
 export function tombstoneEmail(authUserId: string): string {
   return `deleted-${hash(`form-deleted-identity-v1:${authUserId}`).slice(0, 40)}@deleted.invalid`;
+}
+
+/** Writes the ledger's ID into the database, which can then never be used with another ledger. */
+export function bindLedger(db: Sqlite, ledgerId: string): void {
+  db.transaction(() => {
+    db.exec(ledgerBindingSql);
+    db.prepare(`INSERT INTO ${ledgerBindingTable} VALUES(1,?) ON CONFLICT(id) DO NOTHING`).run(ledgerId);
+    if (db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() !== ledgerId) throw new Error('This database uses another account deletion ledger.');
+  }).immediate();
 }
 
 /** Deletion is confirmed with a password, so it is offered only when a password is the account's only sign-in. */
@@ -92,10 +110,9 @@ export function deletionOffer(db: Sqlite, accountId: string, authUserId: string,
   if (!deletionEligible(db, authUserId)) return 'passwordRequired';
   if (unclassifiedTable(db)) return 'unavailable';
   if (communityMentions(db, accountId, authUserId)) return 'communityHeld';
-  const present = new Set(tables(db)), cleared = new Set([...alwaysCleared, ...adapters.flatMap(adapter => clearedBy[adapter.category] ?? [])]);
+  const cleared = new Set([...alwaysCleared, ...adapters.flatMap(adapter => clearedBy[adapter.category] ?? [])]);
   if (residualTable(db, accountId, authUserId, cleared)) return 'unavailable';
-  const waiting = waits.some(([table, row]) => present.has(table) && !!db.prepare(`SELECT 1 FROM ${table} WHERE ${row} LIMIT 1`).get(accountId));
-  return waiting || moduleDeletions.some(module => module.holds(db, accountId)) ? 'unavailable' : 'offered';
+  return outside.some(entry => entry.holds(db, accountId)) ? 'unavailable' : 'offered';
 }
 
 /** Stands in for the Community adapter while deletion is on. That adapter closes an owner's groups and blanks other
@@ -118,15 +135,16 @@ export class AccountDeletionExecutor {
   private readonly reported = new Set<string>();
   // Starts true, so a restart also repeats a cleanup that the last process could not finish.
   private logUncleared = true;
+  /** The rebuilt file is only complete once the log is emptied into it. Until that is recorded, every start rebuilds again. */
+  private rebuilding: boolean;
   constructor(private readonly db: Sqlite, private readonly lifecycle: AccountLifecycle, private readonly configuration: AccountDeletionConfiguration,
     private readonly report: AccountDeletionReport = () => {}, private readonly clock: () => number = Date.now) {
-    // Overwrite freed pages so removed rows do not linger as readable bytes in the database file.
-    db.pragma('secure_delete = ON');
-    db.transaction(() => {
-      db.exec(`CREATE TABLE IF NOT EXISTS ${ledgerBindingTable}(id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT NOT NULL)`);
-      db.prepare(`INSERT INTO ${ledgerBindingTable} VALUES(1,?) ON CONFLICT(id) DO NOTHING`).run(configuration.ledgerId);
-      if (db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() !== configuration.ledgerId) throw new Error('This database uses another account deletion ledger.');
-    }).immediate();
+    // Rows removed from now on are overwritten, because the database was opened that way.
+    if (db.pragma('secure_delete', { simple: true }) !== 1) throw new Error('Account deletion needs a database that overwrites removed rows.');
+    bindLedger(db, configuration.ledgerId);
+    // Rows removed before that can still be readable in the file, so it is rebuilt once. A restored backup from that time is too.
+    this.rebuilding = !tables(db).includes(rebuiltTable);
+    if (this.rebuilding) db.exec('VACUUM');
   }
 
   /** Removes everything except what is kept, and returns the categories that still wait. */
@@ -155,6 +173,10 @@ export class AccountDeletionExecutor {
     const [state] = this.db.pragma('wal_checkpoint(TRUNCATE)') as { busy: number }[];
     if (state?.busy !== 0) throw new DomainError(503, 'account_deletion_log_not_cleared');
     this.logUncleared = false;
+    if (!this.rebuilding) return;
+    this.db.transaction(() => { this.db.exec(rebuiltSql);
+      this.db.prepare(`INSERT INTO ${rebuiltTable} VALUES(1,?)`).run(this.clock()); }).immediate();
+    this.rebuilding = false;
   }
   /** Requests whose rows are gone are finished only once the log is empty too. Otherwise the next resume tries again. */
   private settle(requestIds: readonly string[]): void {
@@ -167,7 +189,7 @@ export class AccountDeletionExecutor {
   /** Finishes every interrupted request. One request that fails never holds back another. */
   resume(): void {
     this.attempt(null, () => this.saveNote());
-    this.attempt(null, () => { for (const requestId of this.lifecycle.reconcileRestore()) this.signal(requestId, 'account_deletion_id_conflict'); });
+    this.attempt(null, () => { for (const { requestId, code } of this.lifecycle.reconcileRestore()) this.signal(requestId, code); });
     this.attempt(null, () => this.eraseUnmapped());
     // Expired sign-in codes can name an address the account no longer uses.
     this.attempt(null, () => { this.db.prepare('DELETE FROM verification WHERE expiresAt<=?').run(this.clock()); });
@@ -176,6 +198,23 @@ export class AccountDeletionExecutor {
         .all() as { id: string }[];
       this.settle(pending.map(row => row.id).filter(id => this.remove(id)));
     });
+  }
+
+  /** After the operator has dealt with what another service held, removes the rows kept as the record of it and carries on. */
+  settleElsewhere(requestId: string): Readonly<{ settled: readonly string[]; finished: boolean }> {
+    const settled = this.db.transaction(() => {
+      const row = this.db.prepare('SELECT r.account_id accountId,f.auth_user_id authUserId FROM account_deletion_requests r JOIN form_accounts f ON f.id=r.account_id WHERE r.id=?')
+        .get(requestId) as { accountId: string; authUserId: string } | undefined;
+      const closed = row && suppressionAuthority(this.db).lookup(row.accountId);
+      // The same proof as for erasing: these rows belong to the exact person the ledger closed for this request.
+      if (!row || closed?.requestId !== requestId || closed.accountId !== row.accountId || closed.authUserId !== row.authUserId)
+        throw new Error('No confirmed deletion has this request ID.');
+      const waiting = outside.filter(entry => entry.holds(this.db, row.accountId));
+      for (const entry of waiting) entry.settle(this.db, row.accountId);
+      return waiting.map(entry => entry.category);
+    }).immediate();
+    this.finish(requestId);
+    return Object.freeze({ settled, finished: this.request(requestId).phase === 'complete' });
   }
 
   /** Runs one confirmed request. A failure is reported and retried by the next resume, never thrown. */

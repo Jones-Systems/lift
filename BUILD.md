@@ -19,7 +19,8 @@ gh run download RUN_ID --repo Jones-Systems/lift --dir ./lift-build
 ```
 
 Extract `Form-simulator-arm64.zip` on an Apple Silicon Mac with the compatible
-iOS 27 simulator. After booting that simulator, install and launch the app:
+iOS 27 simulator. After booting that simulator, install and launch the app
+(on a Mac with `build-gate`, boot it with `build-gate sim-boot UDID`):
 
 ```sh
 xcrun simctl install booted /path/to/Form.app
@@ -30,6 +31,12 @@ The job uses the standard arm64 `xcode-27` runner, Xcode 27.0 / 27A266a,
 Node 24.24.0, CocoaPods and the locked Expo dependencies. The driver rejects toolchain
 drift. Native modules, fonts, local bundle identity and Form scheme are retained.
 It does not use a private npm registry or fetch private source during the build.
+
+On a Mac with `build-gate`, the driver queues `pod install`, `xcodebuild`,
+simulator creation and boot behind other builds on that machine. `xcodebuild`
+then gets at most `--jobs` jobs and compiles whole Swift modules on one thread.
+The driver exits 75 if there was no room in time: the step did not start and
+nothing failed. Without `build-gate`, including on GitHub, the commands are unchanged.
 
 Portable driver cleanup/diagnostic checks:
 
@@ -222,7 +229,7 @@ FORM_RELEASE_ID="$(git rev-parse --short=12 HEAD)" npm start
 files from private inputs, so outside the private Form repository it stops after compiling.
 A server without those files runs, but reports its research answers as unavailable.
 Set the required settings first; `services/api/README.md` lists them. `--check-config` names
-a wrong setting without starting anything. `/health` returns `FORM_RELEASE_ID` as `release`,
+a wrong setting, or a database or ledger the server would refuse, without starting anything. `/health` returns `FORM_RELEASE_ID` as `release`,
 or `unknown` when it isn't set.
 
 ## Local shipping hooks
