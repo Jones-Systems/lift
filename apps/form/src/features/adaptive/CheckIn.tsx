@@ -3,6 +3,7 @@ import type { AdaptiveRequest, Symptom } from '../../../../../services/api/src/p
 import type { Plan } from '../../api/domain';
 import { useTextScale } from '../../variants/a/theme';
 import { useAnnounce } from '../shared/announce';
+import { Settled } from '../shared/Settled';
 import { ChoiceRow, Choices, Gutter, Nav, Notice, Panel, PlainAction, PrimaryAction, Screen, Section, Stack, Subtitle, TextAnswer, Title, Txt } from '../shared/ui';
 import { isWarning, type Warning } from './safety';
 import { answers, efforts, equipmentLabel, goalLabel, issue, lastEfforts, symptoms, validId, type Draft } from './updates';
@@ -61,10 +62,13 @@ export function WarningChoices({ onWarning, reports }: {
   return (
     <Section>
       <Txt role="bodyStrong" accessibilityRole="header">{reports ? 'Other warning signs' : 'New symptoms'}</Txt>
-      <Choices multi>
-        {warnings.filter(value => !reports?.has(value)).map(value =>
-          <ChoiceRow multi key={value} title={symptoms[value]} selected={false} onPress={() => onWarning(value)} />)}
-      </Choices>
+      {/* One tap here stops Coach until the app is opened again. */}
+      <Settled>
+        <Choices multi>
+          {warnings.filter(value => !reports?.has(value)).map(value =>
+            <ChoiceRow multi key={value} title={symptoms[value]} selected={false} onPress={() => onWarning(value)} />)}
+        </Choices>
+      </Settled>
     </Section>
   );
 }
@@ -126,16 +130,18 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
         <>
           <Section>
             <Txt role="bodyStrong" accessibilityRole="header">Symptoms and recent injuries</Txt>
-            <Options label="Symptoms and recent injuries" labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
-              choose={value => {
-                if (isWarning(value)) {
-                  onWarning(value);
-                  return;
-                }
-                onUncertain(value === 'uncertain');
-                if (value !== 'uncertain') update({ symptoms: value });
-                setAllSymptoms(value === 'uncertain');
-              }} />
+            <Settled page={allSymptoms}>
+              <Options label="Symptoms and recent injuries" labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
+                choose={value => {
+                  if (isWarning(value)) {
+                    onWarning(value);
+                    return;
+                  }
+                  onUncertain(value === 'uncertain');
+                  if (value !== 'uncertain') update({ symptoms: value });
+                  setAllSymptoms(value === 'uncertain');
+                }} />
+            </Settled>
             {!allSymptoms && <PlainAction label="More symptoms" onPress={() => setAllSymptoms(true)} />}
           </Section>
           <Section tight>
