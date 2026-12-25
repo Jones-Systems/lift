@@ -125,6 +125,16 @@ test('while an answer is missing the change is only called unconfirmed, and cann
   expect(screen.getByLabelText(/^Set 1\..*Done 7 × 10 kg/)).toBeTruthy(); // the page behind it follows
 });
 
+test('a removal kept from a finished workout is called a removal while it waits and while it is sent', async () => {
+  const backend = server(); backend.other({ sets: [savedSet(1), savedSet(2)] });
+  await leftover(backend, async () => { await editFirst(); await tap('a-setlog-2'); await tap('a-set-remove'); await tap('a-set-remove-confirm'); }, async () => {});
+  backend.failing = route => route.startsWith('PATCH'); await openApp(backend); await tap('a-kept-open');
+  expect(sheet().getByText('Dumbbell row, change to set 2')).toBeTruthy(); expect(sheet().getByText('Waiting to remove')).toBeTruthy(); expect(sheet().queryByText(TC.waiting)).toBeNull();
+  const late = backend.hold('POST /v1/workout-sessions/open/sets/set-2/void'); backend.failing = () => false;
+  await inSheet(/^Try again/); expect(sheet().getByText(TC.removing)).toBeTruthy(); expect(sheet().queryByText(TC.saving)).toBeNull();
+  late(); await settle(); expect(backend.open.sets[1]!.status).toBe('voided'); expect(stored()).toEqual([]);
+});
+
 test('a kept change is only made again on the version the person sees', async () => {
   const backend = server(), correct = (reps: number, revision: number) => backend.other({ sets: [savedSet(1, { reps, revision })] });
   await leftover(backend, editFirst, async () => {}); correct(5, 2); await openApp(backend);

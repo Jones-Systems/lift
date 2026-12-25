@@ -103,7 +103,8 @@ function Kept({ workout, visible, exercises, loadUnit, onSession }: Shared & { w
     const saved = entry.kind === 'add' ? null : session.sets.find(({ id }) => id === entry.base.id) ?? null, refused = state.status === 'conflict';
     const again = refused ? (saved && saved.status !== 'voided' ? () => void workout.redo(entry.key, saved) : null)
       : state.status === 'unknown' ? () => workout.retryCommand(entry.key) : null;
-    const why = !refused ? (state.status === 'pending' ? TC.saving : state.status === 'unknown' ? TC.unconfirmed : TC.waiting)
+    const removal = entry.kind === 'void';
+    const why = !refused ? (state.status === 'unknown' ? TC.unconfirmed : state.status === 'pending' ? (removal ? TC.removing : TC.saving) : removal ? TC.waitingToRemove : TC.waiting)
       : entry.kind === 'add' ? TC.keptSet : again ? TC.removeConflict : trainingErrorCopy({ status: 409, code: 'set_voided', message: '', effectUnknown: false }, true);
     return (
       <View key={entry.key}>

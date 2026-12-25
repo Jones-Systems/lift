@@ -114,11 +114,18 @@ test('a set that waits for an earlier one says so once, in its row and aloud, an
   expect(screen.getByLabelText('Set 3 · 8 reps · 10 kg, Waiting to save').props.accessible).toBe(true);
   expect(hidden(screen.getByRole('button', { name: `${TC.tryAgain}, set 2` }))).toBe(false);
   await view.show([set(1)], { commands: [add('a', 'unknown', set(2)), add('b', 'idle', set(3)), remove] });
-  expect(said.at(-1)).toBe('Change to set 1 waiting to save.');
+  expect(said.at(-1)).toBe('Set 1 waiting to remove.');
   await view.show([set(1), set(2)], { commands: [add('b', 'pending', set(3)), remove] });
   await view.show([set(1), set(2), set(3)], { commands: [{ ...remove, state: { status: 'pending' } }] });
   await view.show([set(1, { status: 'voided', revision: 2 }), set(2), set(3)]);
   expect(said.slice(2)).toEqual(['Set 2 saved. 2 of 2 sets done.', 'Set 3 saved. 3 of 2 sets done.', 'Set 1 removed. 2 of 2 sets done.']);
+});
+
+test('a correction that waits for an earlier set is still said to wait as a change', async () => {
+  const change = { key: 'c', state: { status: 'idle' }, payload: { kind: 'edit', setId: 'set-one-1', changes: { reps: 9, weightKg: 10 } } };
+  const view = await open([set(1)]);
+  await view.show([set(1)], { commands: [change] });
+  expect(said).toEqual(['Change to set 1 waiting to save.']);
 });
 
 test('moving to the next movement is announced', async () => {
