@@ -23,12 +23,12 @@ function load(file) {
 }
 const part = name => load(join(root, `${name}.ts`));
 const { audit, HEAD_OUTLINE, SIDEWAYS, THIGH, TRUNK_WIDTH } = part('audit');
-const { createBody } = part('body');
+const { BAR_RADIUS, createBody } = part('body');
 const { parseExercise, read } = part('exercise');
 const { mix, rotate } = part('math');
 const { createClip, holdOf, LEG_OUTLINE } = part('motion');
 const { MotionPlayer } = part('player');
-const { at, measure, solveArm } = part('solve');
+const { at, closeHand, measure, solveArm } = part('solve');
 const { compileTrack, sampleTrack, STRIDE } = part('track');
 const files = part('exercises/index').EXERCISE_FILES;
 
@@ -312,18 +312,75 @@ test('the head can be drawn straight back with the face level', () => {
   assert.ok(Math.abs(ahead(plain)[1] - ahead(back)[1]) < 1e-6, 'the face does not tilt');
 });
 
-test('a hand on the floor lies flat, below the shoulder', () => {
-  const clip = createClip(body, files['push-up']), [top, low] = [0, 0.5].map(clip.pose), mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views;
-  const pos = new Uint16Array(mesh.buffer.slice(mesh.byteOffset + v.pos[0], mesh.byteOffset + v.pos[0] + v.pos[1] * 2)), hand = /^(hand|[imrl][123]|th[ABC])L$/, height = [];
+// The skin of one hand: which bone each point follows most, and where it goes when the figure takes a pose.
+const HAND = { L: /^(hand|[imrl][123]|th[ABC])L$/, R: /^(hand|[imrl][123]|th[ABC])R$/ };
+function handSkin(S) {
+  const mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views, points = [];
+  const pos = new Uint16Array(mesh.buffer.slice(mesh.byteOffset + v.pos[0], mesh.byteOffset + v.pos[0] + v.pos[1] * 2));
   for (let i = 0; i < figure.count; i += 1) {
     const held = [0, 1, 2, 3].map(k => ({ n: mesh[v.bone[0] + i * 4 + k], w: mesh[v.weight[0] + i * 4 + k] / 255 })).filter(x => x.w > 0);
-    if (!held.every(x => hand.test(figure.bones[x.n]))) continue;
+    if (!held.every(x => HAND[S].test(figure.bones[x.n]))) continue;
     const p = [0, 1, 2].map(k => figure.lo[k] + pos[i * 3 + k] / 65535 * (figure.hi[k] - figure.lo[k]));
-    height.push(1000 * held.reduce((sum, { n, w }) => {
-      const [x, y, z, a, b, c, d] = figure.bind[n], to = low.bones[figure.bones[n]];
-      return sum + w * (to.p[1] + rotate(to.r, rotate([-a, -b, -c, d], [p[0] - x, p[1] - y, p[2] - z]))[1]);
-    }, 0));
+    const parts = held.map(({ n, w }) => {
+      const [x, y, z, a, b, c, d] = figure.bind[n];
+      return { bone: figure.bones[n], w, own: rotate([-a, -b, -c, d], [p[0] - x, p[1] - y, p[2] - z]) };
+    });
+    points.push({ bone: parts.reduce((a, b) => (b.w > a.w ? b : a)).bone.slice(0, -1), parts });
   }
+  return points;
+}
+const placed = (point, bones) => point.parts.reduce((sum, { bone, w, own }) => {
+  const to = bones[bone], q = rotate(to.r, own);
+  return [0, 1, 2].map(k => sum[k] + w * (to.p[k] + q[k]));
+}, [0, 0, 0]);
+
+// How a closed hand meets a bar, in millimetres: per bone the nearest skin (below zero is inside the bar), the skin of the
+// thumb to the index and middle fingers, and the fingertips to the palm.
+function hold(skin, bones, bar) {
+  const near = {}, at = {};
+  for (const point of skin) {
+    const p = placed(point, bones), r = p.map((x, k) => x - bar.at[k]), along = r[0] * bar.dir[0] + r[1] * bar.dir[1] + r[2] * bar.dir[2];
+    near[point.bone] = Math.min(near[point.bone] ?? Infinity, (Math.hypot(...r.map((x, k) => x - along * bar.dir[k])) - (bar.radius ?? BAR_RADIUS)) * 1000);
+    (at[point.bone] ??= []).push(p);
+  }
+  const apart = (a, b) => 1000 * Math.sqrt(Math.min(...a.flatMap(n => at[n]).map(p => { let least = Infinity; for (const n of b) for (const q of at[n]) least = Math.min(least, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2); return least; })));
+  return { near, thumb: apart(['thC'], ['i2', 'i3', 'm2', 'm3']), palm: apart(['i3', 'm3', 'r3', 'l3'], ['hand', 'thA']) };
+}
+
+test('every hand closes on what it holds: fingers on the bar, the thumb on the fingers', () => {
+  const skin = { L: handSkin('L'), R: handSkin('R') }, wrong = [];
+  for (const id of ids.filter(i => holdOf(files[i]) !== 'palm')) {
+    const clip = createClip(body, files[id]), low = holdOf(files[id]) === 'press';
+    for (let i = 0; i < 6; i += 1) {
+      const p = clip.pose(i / 6);
+      ['L', 'R'].forEach((S, side) => {
+        const { near, thumb, palm } = hold(skin[S], p.bones, p.props.bells[side] ?? { at: p.props.bar ?? p.props.fixedBar, dir: [1, 0, 0] });
+        const check = (ok, what) => { if (!ok) wrong.push(`${id} ${S} at ${(i / 6).toFixed(2)}: ${what}`); };
+        // A pressed bar lies low in the palm, so the first bone of a finger bridges from the knuckle to the bar.
+        for (const f of ['i', 'm', 'r', 'l']) for (const n of [1, 2, 3]) check(near[f + n] < (low && n === 1 ? 9 : 3.5), `${f + n} is ${near[f + n].toFixed(1)} mm off the bar`);
+        for (const [bone, d] of Object.entries(near)) check(d > -4, `${bone} is ${(-d).toFixed(1)} mm inside the bar`);
+        check(thumb < 4, `the thumb is ${thumb.toFixed(1)} mm from the fingers`);
+        check(palm > 8, `a fingertip is ${palm.toFixed(1)} mm from the palm`);
+      });
+    }
+  }
+  assert.ok(wrong.length === 0, `${wrong.length} faults\n${wrong.slice(0, 40).join('\n')}`);
+});
+
+test('a hand opens for a thicker handle and still touches it', () => {
+  const skin = handSkin('L'), arm = body.arm.L, dir = rotate(arm.hand, [1, 0, 0]), out = rotate(arm.hand, [0, 0, 1]), bend = {};
+  for (const radius of [BAR_RADIUS, 0.019, 0.025]) {
+    const turns = closeHand(body, 'L', 'grip', 0, radius), bones = { handL: { r: [0, 0, 0, 1], p: body.rest.handL } };
+    for (const digit of [...['i', 'm', 'r', 'l'].map(f => [1, 2, 3].map(n => f + n)), ['thA', 'thB', 'thC']]) digit.reduce((from, n) => { bones[n + 'L'] = { r: turns[n + 'L'], p: at(body, bones, from, body.rest[n + 'L']) }; return n + 'L'; }, 'handL');
+    const { near } = hold(skin, bones, { at: arm.grip.map((x, k) => x + out[k] * (radius - BAR_RADIUS)), dir, radius });
+    for (const f of ['i', 'm', 'r', 'l']) assert.ok(Math.min(near[f + 1], near[f + 2], near[f + 3]) > -4 && Math.max(near[f + 2], near[f + 3]) < 4, `${f} on a ${radius * 2000} mm handle: ${[1, 2, 3].map(n => near[f + n].toFixed(1))}`);
+    bend[radius] = 2 * Math.acos(Math.abs(turns.m3L[3]));
+  }
+  assert.ok(bend[BAR_RADIUS] > bend[0.019] && bend[0.019] > bend[0.025], 'the fingers do not open');
+});
+
+test('a hand on the floor lies flat, below the shoulder', () => {
+  const clip = createClip(body, files['push-up']), [top, low] = [0, 0.5].map(clip.pose), height = handSkin('L').map(point => placed(point, low.bones)[1] * 1000);
   const least = Math.min(...height);
   assert.ok(height.length > 100 && least > -8 && least < 2, `the lowest skin of the hand is ${least.toFixed(0)} mm above the floor`);
   for (const S of ['L', 'R']) assert.ok(Math.abs(top.bones['hand' + S].p[2] - top.bones['hum' + S].p[2]) < 0.035, 'the wrist is not below the shoulder');

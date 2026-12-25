@@ -47,6 +47,13 @@ them without tuning.
   point about ten degrees inward, as pressing athletes hold it. Any other bar hangs from the base of the fingers with a
   straight wrist. `pose.wrist` replaces either angle, and bends a free hand that holds a dumbbell. Both deadlifts use 15
   degrees, where the bar hangs in line with the forearm, as in tracked lifters.
+- **A hand closes until it touches.** Every finger turns at its knuckle until some of its flesh meets the bar, then what is
+  left turns at the next joint, and the last. The thumb goes round the other way and closes over the index and middle
+  fingers. So fingers of different length each fit, and a thicker handle opens the hand by itself. `closeHand` solves this
+  from the thickness of the flesh, which `body.ts` lists as `PAD`, `BACK` and `THUMB_PAD`. `createGrasp` does it once per
+  clip, for nine slants of the bar across the palm, and each pose only blends between the two nearest. After a change to
+  the hand of the skin mesh, or to where a bar sits, run the tests: they measure the skin of every finger and thumb
+  against the bar in every lift.
 - **A hanging bar stays against the legs**, up to 16 cm behind the shoulders of a lifter who leans over it. It touches the
   skin of the shins, kneecaps and thighs (`LEG_OUTLINE` in `motion.ts`) and does not go in. In a row it passes in front of
   the thighs the same way.
