@@ -7,6 +7,7 @@ import { MovementCaptureFlow } from '../movement/MovementCaptureFlow';
 import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import type { MovementReview } from '../movement/review';
 import { AREAS, areasPhrase, needsPause, pauseText, type InjuryAnswer } from '../onboarding/model';
+import { useAnnounce } from '../shared/announce';
 import { Settled } from '../shared/Settled';
 import { t } from '../shared/tokens';
 import {
@@ -72,7 +73,10 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
   const [filming, setFilming] = useState(false);
   const alive = useRef(true);
   const current = () => alive.current && isCurrent();
-  const timer = useHoldTimer(page.name === 'do' ? stepOf(protocol, page.step).stopsAt : null, now);
+  const open = page.name === 'do' ? stepOf(protocol, page.step) : null;
+  // With no stopping point the timer still ends at the longest time that can be saved.
+  const timer = useHoldTimer(open ? open.stopsAt ?? open.most : null, now);
+  useAnnounce(open?.kind === 'reps' && count ? amountText('reps', count) : null);
 
   /* ---------------- voice ---------------- */
 
@@ -128,7 +132,12 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
     const step = mustStop(next) ? null : nextStep(next, protocol);
     if (step) setup(step.id); else show({ name: 'review' });
   };
-  const skipPart = (id: StepId) => { const next = withStep(baseline, id, 'skipped'); keep(next); onward(next); };
+  /** Skipping a second go keeps the notes from the first one. */
+  const skipPart = (id: StepId) => {
+    if (resultOf(baseline, id)) { show({ name: 'review' }); return; }
+    const next = withStep(baseline, id, 'skipped');
+    keep(next); onward(next);
+  };
   const after = (id: StepId, change: Partial<StepResult>) => show({ name: 'after', step: id, result: { ...emptyResult(wayFor(id)), ...change } });
   const unwell = () => { timer.reset(); setWarning(null); show({ name: 'unwell' }); };
 

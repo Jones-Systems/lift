@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { BaselineFlow } from '../../../src/features/baseline/BaselineFlow';
 import { emptyBaseline, emptyResult, withStep, withWarning, type Baseline } from '../../../src/features/baseline/model';
+import { DRAFT_LIMITS, STARTING_CHECK, startingCheck } from '../../../src/features/baseline/protocol';
 import type { BaselineStore } from '../../../src/features/baseline/store';
 import type { GuideVoice, Spoken } from '../../../src/features/baseline/voice';
 import type { MovementPorts } from '../../../src/features/movement/ports';
@@ -42,11 +43,11 @@ function fakeVoice() {
 }
 
 async function mount({ saved = null as Baseline | null, voice = null as GuideVoice | null, camera = null as MovementPorts | null,
-  place = 'setup' as 'setup' | 'settings', injury = EMPTY_INJURY, background = 'regular' as const, current = (() => true) as () => boolean, save = async () => undefined as void } = {}) {
+  protocol = STARTING_CHECK, place = 'setup' as 'setup' | 'settings', injury = EMPTY_INJURY, background = 'regular' as const, current = (() => true) as () => boolean, save = async () => undefined as void } = {}) {
   const writes: Baseline[] = [], onDone = jest.fn(), onBack = jest.fn(), clear = jest.fn(async () => undefined);
   const store: BaselineStore = { load: async () => saved, save: async (id, next) => { expect(id).toBe('account-a'); await save(); writes.push(next); }, clear };
   const view = await render(<BaselineFlow accountId="account-a" isCurrent={current} injury={injury} background={background} place={place} backLabel="Coach"
-    onBack={onBack} onDone={onDone} store={store} findVoice={async () => voice} camera={camera} now={() => clock} />);
+    onBack={onBack} onDone={onDone} store={store} findVoice={async () => voice} camera={camera} protocol={protocol} now={() => clock} />);
   await act(async () => undefined);
   return { writes, onDone, onBack, clear, view };
 }
@@ -94,6 +95,8 @@ test('repetitions work without a camera or a voice: count, correct, answer, and 
   // Doing it again keeps the old notes until the new ones are saved.
   const before = writes.length; await press('a-note-sit-stand'); await press('a-again');
   expect(has('screen-baseline-setup')).toBe(true); expect(writes).toHaveLength(before);
+  // Changing their mind about a second go leaves the first one in the notes.
+  await press('a-skip'); expect(has('screen-baseline-review')).toBe(true); expect(writes).toHaveLength(before); expect(screen.getByText('6 times')).toBeTruthy(); await press('a-note-sit-stand');
   // Someone who stayed seated is not offered the standing squats.
   await press('a-back'); expect(has('a-note-sit-stand')).toBe(true); expect(has('a-note-squat-front')).toBe(false); expect(has('a-note-squat-side')).toBe(false);
 });
@@ -272,4 +275,10 @@ test('deleting the notes does not undo a stop from this visit or the question be
   const { clear, onDone, writes } = await mount({ saved: withWarning(notes, 'near_fainting_now', DAY) }); await press('a-delete-notes'); await act(async () => undefined);
   expect(clear).toHaveBeenCalledTimes(1); expect(has('a-ended')).toBe(true); expect(screen.queryByText('Start the check')).toBeNull();
   await press('a-continue'); expect(onDone).toHaveBeenCalledWith({ injury: { areas: ['other'], worsening: null, note: '', skipped: false }, background: null }); expect(writes).toEqual([]);
+});
+
+test('without a stopping point the person decides, up to the longest time that can be saved', async () => {
+  const { writes } = await mount({ protocol: startingCheck({ ...DRAFT_LIMITS, holdStopsAt: null, mostSeconds: 40 }) }); await openPart('Side plank, left side');
+  expect(screen.queryByText(/We’ll stop you/)).toBeNull(); await press('a-begin'); await pass(45); expect(screen.getByText('Hold')).toBeTruthy();
+  await pass(10); expect(amount()).toBe('Seconds held, 40'); await press('a-continue'); expect(writes.at(-1)!.steps['side-hold-left']).toMatchObject({ amount: 40, source: 'timer' });
 });

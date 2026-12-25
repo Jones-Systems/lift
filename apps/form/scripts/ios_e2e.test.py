@@ -1008,6 +1008,7 @@ class JourneyContractTests(unittest.TestCase):
         flows = '\n'.join(path.read_text() for path in (REPO / 'apps/form/e2e/maestro').rglob('*.yaml'))
         selectors = set(re.findall(r'^\s+id: ["\']?([^\n"\']+)', flows, re.M))
         dynamic = {
+            'screen-baseline-start': '`screen-baseline-${page.name}`',
             'a-goal-1': '`a-goal-${i}`', 'a-exp-new': "`a-exp-${e.value === 'returning' ? 'some' : e.value}`",
             'a-area-knee': '`a-area-${a.key}`', 'a-style-direct': '`a-style-${c.id}`',
             'a-days-3': '`a-days-${d}`', 'a-minutes-35': '`a-minutes-${m}`',
