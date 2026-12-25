@@ -178,6 +178,13 @@ test('a loaded wrist stays in line with the forearm, and the thumb closes round 
   }
 });
 
+test('the head can be drawn straight back with the face level', () => {
+  const pose = chin => { const file = copy('lateral-raise'); file.pose.chin = chin; return createClip(body, file).pose(0).bones.head; };
+  const [plain, back] = [pose(0), pose(20)], ahead = b => rotate(b.r, [0, 0, 1]);
+  assert.ok(plain.p[2] - back.p[2] > 0.02, `the head moves ${((plain.p[2] - back.p[2]) * 1000).toFixed(0)} mm back`);
+  assert.ok(Math.abs(ahead(plain)[1] - ahead(back)[1]) < 1e-6, 'the face does not tilt');
+});
+
 test('the audit catches movements a body cannot do', () => {
   const far = copy('reverse-lunge');
   far.feet.rear.back = [[0, 0], [0.3, 1.2], [1, 1.2]];

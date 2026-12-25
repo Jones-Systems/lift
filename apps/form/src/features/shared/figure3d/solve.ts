@@ -7,7 +7,7 @@ import { RAD, add, angle, clamp, cross, dot, frame, inv, len, mix, mul, reject, 
 const X: Vec = [1, 0, 0], Y: Vec = [0, 1, 0], Z: Vec = [0, 0, 1];
 export type Bone = { r: Quat; p: Vec };
 export type Bones = Record<string, Bone>;
-export type Trunk = { pelvisTilt: number; lumbar: number; neck: number; roll?: number };
+export type Trunk = { pelvisTilt: number; lumbar: number; neck: number; /** Head drawn straight back with the face level: the lower neck turns back and the head turns forward as far. */ chin?: number; roll?: number };
 export type FootContact = { toe: Vec; yaw: number; heelRaise: number };
 export type HandContact = { at: Vec; /** Direction of the held bar, body-left for an overhand grip. */ bar: Vec; wristExtension: number; /** Bar in the fingers unless set. */ hold?: Hold; /** For a flat hand on the floor: the direction from knuckles to wrist. */ flat?: Vec; /** Set when the arm carries weight straight up or down through the hold. */ loaded?: boolean };
 export type Shoulder = { retract: number; elevate?: number; pole: Vec };
@@ -15,6 +15,7 @@ export type Shoulder = { retract: number; elevate?: number; pole: Vec };
 /** Share of lumbar flexion taken at each level, L5/S1 up to T12/L1. The lower levels carry most of it. */
 const LUMBAR: readonly [string, number][] = [['L5', 0.2], ['L4', 0.23], ['L3', 0.2], ['L2', 0.16], ['L1', 0.12], ['thorax', 0.09]];
 const NECK: readonly [string, number][] = [['neckA', 0.3], ['neckB', 0.3], ['head', 0.4]];
+const CHIN = [-0.5, -0.5, 1];
 
 export const at = (body: Body, bones: Bones, name: string, restPoint: Vec): Vec =>
   add(bones[name].p, rotate(bones[name].r, sub(restPoint, body.rest[name])));
@@ -22,12 +23,12 @@ export const at = (body: Body, bones: Bones, name: string, restPoint: Vec): Vec 
 export function solveTrunk(body: Body, pelvis: Vec, t: Trunk): Bones {
   const bones: Bones = { pelvis: { r: mul(turn(Z, t.roll ?? 0), turn(X, t.pelvisTilt)), p: pelvis } };
   let parent = 'pelvis';
-  for (const [chain, total] of [[LUMBAR, t.lumbar], [NECK, t.neck]] as const) {
-    for (const [name, share] of chain) {
-      bones[name] = { r: mul(bones[parent].r, turn(X, total * share)), p: at(body, bones, parent, body.rest[name]) };
-      parent = name;
-    }
-  }
+  const bend = (name: string, degrees: number) => {
+    bones[name] = { r: mul(bones[parent].r, turn(X, degrees)), p: at(body, bones, parent, body.rest[name]) };
+    parent = name;
+  };
+  for (const [name, share] of LUMBAR) bend(name, t.lumbar * share);
+  NECK.forEach(([name, share], i) => bend(name, t.neck * share + (t.chin ?? 0) * CHIN[i]));
   return bones;
 }
 

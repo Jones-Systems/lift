@@ -57,6 +57,11 @@ The audit checks these through the whole rep, not only at the end:
 
 The limits for `load-line`, `press-wrist`, `hang` and `elbow-jolt` are Form's own estimates.
 
+## Head and neck
+
+`neck` tilts the whole neck and the face with it. `chin` draws the head straight back with the face level, by up to 25
+degrees, which is how a lifter lets a bar pass the face.
+
 ## Add an exercise
 
 Add `exercises/<id>.json`, list it in `exercises/index.ts`, and run

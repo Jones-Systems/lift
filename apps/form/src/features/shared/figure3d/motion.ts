@@ -113,7 +113,7 @@ export function createClip(body: Body, e: Exercise): Clip {
   const barDir: Vec = 'underhand' in h && h.underhand ? [-1, 0, 0] : [1, 0, 0];
   const elbows = e.elbows ?? [[0.5, 0, -1], [0.5, 0, -1]];
   const ch = (name: keyof Exercise['pose'], d: number, fallback = 0) => read(e.pose[name], d, fallback);
-  const trunkAt = (d: number): Trunk => ({ pelvisTilt: ch('pelvis', d), lumbar: ch('lumbar', d), neck: ch('neck', d) });
+  const trunkAt = (d: number): Trunk => ({ pelvisTilt: ch('pelvis', d), lumbar: ch('lumbar', d), neck: ch('neck', d), chin: ch('chin', d) });
   const shoulderAt = (bones: Bones, S: Side, d: number) => {
     const k = S === 'L' ? 1 : -1, v = mix(elbows[0], elbows[1], d);
     return { retract: ch('retract', d, 4), elevate: ch('elevate', d), pole: rotate(bones.thorax.r, [k * v[0], v[1], v[2]]) };
