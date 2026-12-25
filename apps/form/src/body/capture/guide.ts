@@ -1,12 +1,12 @@
 // Hands-free capture. Pure and clock-driven: position checks and time go in; what to show, say and take comes out.
-// It never judges a pose itself. `viewIssue` asks the estimator, so a pose that passes here passes there.
-import { SCAN_LIMITS, type ScanJoint, type ScanReason } from '../scan/bodyScan';
+// It never judges a pose itself: `poseIssue` asks the estimator.
+import type { ScanJoint, ScanReason } from '../scan/bodyScan';
 import { roundsApart } from './estimate';
 import { NEAR_DISTANCE_M, distanceM } from './framing';
-import { MAX_STANDS } from './limits';
+import { MAX_ROUND_DIFFERENCE, MAX_STANDS } from './limits';
 import { FIX, STEP, type Prompt } from './prompts';
 import type { CapturedObservation, CaptureReading, CaptureSignal, CaptureView } from './types';
-import { viewIssue } from './viewCheck';
+import { poseIssue, reliedOn, viewIssue } from './viewCheck';
 
 export type Shot = Readonly<{ view: CaptureView; stand: number }>;
 
@@ -14,8 +14,6 @@ export type Shot = Readonly<{ view: CaptureView; stand: number }>;
 export const GUIDE = Object.freeze({
   /** Two rounds average out how a person happens to stand. A third adds about 20 s for a much smaller gain. */
   stands: 2,
-  /** A third round is worth it only when the first two disagree by more than this share. */
-  roundsApart: 0.03,
   /** The pose must pass and stay still this long before the countdown. */
   hold: 800,
   /** Share of checks in that time that must pass. One weak reading must not restart the wait. */
@@ -33,8 +31,8 @@ export const GUIDE = Object.freeze({
   /** A correction must be the main problem this long before it is shown and spoken. */
   cueSettle: 600,
   repeatAfter: 4500,
-  /** Shorter than `repeatAfter`, so more room is asked for once. */
-  moreRoomFor: 4000,
+  /** How long to wait for someone to act on a suggestion. Shorter than `repeatAfter`, so it is said once. */
+  suggestFor: 4000,
   /** With no position checks for this long the camera has stalled. */
   stalled: 2000,
   troubleAfter: 35_000,
@@ -81,10 +79,13 @@ export type GuideEffect =
   | { type: 'done' };
 
 type Point = Readonly<{ x: number; y: number }>;
-type Sample = { at: number; issue: ScanReason | null; person: boolean; span: number; hip: Point | null;
+/** `dim`: the pose is right, but the estimator may still refuse its landmark scores. */
+type Sample = { at: number; issue: ScanReason | null; dim: boolean; person: boolean; span: number; hip: Point | null;
   points: ReadonlyMap<ScanJoint, Point>; distance: number | null };
 
 const ARMS = /Elbow|Wrist/;
+/** Below this score a point is a guess, and guesses jump around. Vision's real landmarks usually score well above it. */
+const SEEN = 0.3;
 /** Rough speaking time, so one instruction does not cut off the last. */
 const speaking = (text: string) => text ? 400 + 60 * text.length : 0;
 
@@ -93,13 +94,13 @@ function sampleOf({ observation }: CaptureReading, at: number, heightCm: number 
   const points = new Map<ScanJoint, Point>();
   // Camera pixels, because each check may crop a slightly different part of the frame.
   const { x, y, width, height } = capture.crop ?? { x: 0, y: 0, width: capture.widthPx, height: capture.heightPx };
-  for (const [name, joint] of Object.entries(joints) as [ScanJoint, { x: number; y: number; confidence: number }][]) {
-    if (joint.confidence >= SCAN_LIMITS.minScore) {
-      points.set(name, { x: x + joint.x * width, y: y + joint.y * height });
-    }
+  for (const name of reliedOn(observation)) {
+    const joint = joints[name];
+    if (joint && joint.confidence >= SEEN) points.set(name, { x: x + joint.x * width, y: y + joint.y * height });
   }
   const nose = points.get('nose'), ankle = points.get('leftAnkle') ?? points.get('rightAnkle');
-  return { at, issue: viewIssue(observation), person: observation.personCount > 0 && observation.poseCount > 0,
+  const issue = poseIssue(observation);
+  return { at, issue, dim: issue === null && viewIssue(observation) === 'low_confidence', person: observation.personCount > 0 && observation.poseCount > 0,
     span: nose && ankle ? ankle.y - nose.y : 0, hip: points.get('leftHip') ?? points.get('rightHip') ?? null,
     points, distance: distanceM(observation, heightCm) };
 }
@@ -126,8 +127,8 @@ export function planShots(views: readonly CaptureView[], stands: number): readon
 
 export type ScanGuide = Readonly<{ handle(event: GuideEvent): readonly GuideEffect[]; view(): GuideView }>;
 
-export function createScanGuide({ views, heightCm = null }: {
-  views: readonly CaptureView[]; heightCm?: number | null;
+export function createScanGuide({ views, heightCm = null, maxRoundDifference = MAX_ROUND_DIFFERENCE }: {
+  views: readonly CaptureView[]; heightCm?: number | null; maxRoundDifference?: number | null;
 }): ScanGuide {
   let shots = planShots(views, GUIDE.stands);
   let index = 0;
@@ -140,13 +141,13 @@ export function createScanGuide({ views, heightCm = null }: {
   let shotSince = 0, phaseSince = 0, lastReading = 0, passingSince: number | null = null;
   let quietUntil = 0, spokenAt = -Infinity, spoken: Prompt | null = null;
   let candidate: Prompt | null = null, candidateSince = 0;
-  let trouble = false, moreRoomUntil: number | null = null, optionalUntil: number | null = null;
+  let trouble = false, suggestion: { prompt: Prompt; until: number } | null = null, optionalUntil: number | null = null;
   let anchor: Sample | null = null, lastGood = 0;
   let verify = false, capturedAt: number | null = null, burst: Sample[] = [];
   let away = 0;
   let burstFrames: CapturedObservation[] = [];
   const taken: Record<CaptureView, CapturedObservation[]> = { front: [], side: [] };
-  const accepted = new Set<CaptureView>();
+  const accepted = new Set<CaptureView>(), suggested = new Set<Prompt>();
 
   const shot = () => shots[index]!;
   const latest = () => samples.at(-1) ?? null;
@@ -186,7 +187,8 @@ export function createScanGuide({ views, heightCm = null }: {
     effects.push({ type: 'signal', kind: 'taken' });
     trouble = false;
     const before = shot();
-    if (index === shots.length - 1 && !timed && before.stand < MAX_STANDS && (roundsApart(taken) ?? 0) > GUIDE.roundsApart) {
+    if (index === shots.length - 1 && !timed && maxRoundDifference !== null && before.stand < MAX_STANDS
+      && (roundsApart(taken) ?? 0) > maxRoundDifference) {
       shots = planShots(views, before.stand + 1);
     }
     if (index === shots.length - 1) { finish(at); return; }
@@ -216,10 +218,15 @@ export function createScanGuide({ views, heightCm = null }: {
     const now = latest()!;
     if (now.issue === null && passing.length >= recent.length * GUIDE.passShare) {
       passingSince ??= at;
-      const near = passing.every(s => s.distance !== null && s.distance < NEAR_DISTANCE_M);
-      // Asked once, after the opening instruction has been heard, and never insisted on.
-      if (near && moreRoomUntil === null && index === 0) moreRoomUntil = Math.max(at, quietUntil) + GUIDE.moreRoomFor;
-      if (near && moreRoomUntil !== null && at < moreRoomUntil) { correct(STEP.more_room, at); return; }
+      // Things that would help but must not stop the scan. Each is asked once, after the opening instruction has been
+      // heard, and only for the first photo: changing the room or the spot later would make the photos differ.
+      const better = passing.every(s => s.distance !== null && s.distance < NEAR_DISTANCE_M) ? STEP.more_room
+        : passing.every(s => s.dim) ? FIX.low_confidence : null;
+      if (better && index === 0 && !suggested.has(better)) {
+        suggested.add(better);
+        suggestion = { prompt: better, until: Math.max(at, quietUntil) + GUIDE.suggestFor };
+      }
+      if (better && suggestion?.prompt === better && at < suggestion.until) { correct(better, at); return; }
       // The hold is long enough only once the oldest check in it is nearly that old.
       if (now.at - recent[0]!.at >= GUIDE.hold * 0.75 && steady(passing)) {
         anchor = now; lastGood = at;

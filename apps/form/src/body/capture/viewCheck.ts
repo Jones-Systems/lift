@@ -1,5 +1,5 @@
 // One view judged by the estimator's own checks, so live guidance and the final result can never disagree.
-import { FRONT_JOINTS, estimateBodyScan, type ScanCapture, type ScanJoint, type ScanObservation, type ScanReason } from '../scan/bodyScan';
+import { FRONT_JOINTS, SCAN_LIMITS, estimateBodyScan, type ScanCapture, type ScanJoint, type ScanObservation, type ScanReason } from '../scan/bodyScan';
 import type { CaptureView } from './types';
 
 // The estimator judges a pair. The other view is this made-up figure, which passes every check, so only the real view can fail.
@@ -20,7 +20,15 @@ function stand(view: CaptureView, capture: ScanCapture): ScanObservation {
       opticalCenter: { x: 0.5, y: 0.5 }, visionRevision: capture.visionRevision, deviceModel: capture.deviceModel } };
 }
 
-/** Why this view cannot be measured, or null when it passes every single-view check. */
+/** The landmarks a view relies on: all of them from the front, and only the side facing the phone in a side view. */
+export function reliedOn({ view, joints }: Pick<ScanObservation, 'view' | 'joints'>): readonly ScanJoint[] {
+  if (view === 'front') return FRONT_JOINTS;
+  const chain = (side: 'left' | 'right') => (['Shoulder', 'Hip', 'Knee', 'Ankle'] as const).map(part => `${side}${part}` as const);
+  const weakest = (side: 'left' | 'right') => Math.min(...chain(side).map(name => joints[name]?.confidence ?? 0));
+  return ['nose', ...chain(weakest('left') > weakest('right') ? 'left' : 'right')];
+}
+
+/** Why the estimator would refuse this view, or null when it passes every single-view check. */
 export function viewIssue(observation: ScanObservation): ScanReason | null {
   const { view, capture } = observation;
   const result = view === 'front' ? estimateBodyScan(observation, stand('side', capture), 'synthetic')
@@ -28,10 +36,17 @@ export function viewIssue(observation: ScanObservation): ScanReason | null {
   return result.status === 'unable_to_assess' && result.view === view ? result.reason : null;
 }
 
-/** The weakest landmark this view relies on. A side view relies on the side facing the camera. */
-export function weakestLandmark({ view, joints }: ScanObservation): number {
-  const score = (name: ScanJoint) => joints[name]?.confidence ?? 0;
-  if (view === 'front') return Math.min(...FRONT_JOINTS.map(score));
-  const chain = (side: 'left' | 'right') => Math.min(...(['Shoulder', 'Hip', 'Knee', 'Ankle'] as const).map(part => score(`${side}${part}`)));
-  return Math.min(score('nose'), Math.max(chain('left'), chain('right')));
+/**
+ * The same checks for pose and position alone. Vision's landmark scores are often low for people who are standing
+ * perfectly well, and say little about how good the photo is, so they must never be what stops a scan from starting.
+ */
+export function poseIssue(observation: ScanObservation): ScanReason | null {
+  const names = reliedOn(observation);
+  const joints = Object.fromEntries(Object.entries(observation.joints).map(([name, point]) =>
+    [name, names.includes(name as ScanJoint) ? { ...point, confidence: Math.max(point.confidence, SCAN_LIMITS.minScore) } : point]));
+  return viewIssue({ ...observation, joints });
 }
+
+/** The lowest score among the landmarks this view relies on. */
+export const weakestLandmark = (observation: ScanObservation): number =>
+  Math.min(...reliedOn(observation).map(name => observation.joints[name]?.confidence ?? 0));

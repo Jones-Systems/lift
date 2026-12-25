@@ -1,3 +1,13 @@
+import type { CaptureView } from './types';
+
+/** The views a scan takes. Remove 'side' to scan from the front only: screens, prompts, consent and analysis all follow. */
+export const SCAN_VIEWS: readonly CaptureView[] = Object.freeze(['front', 'side'] as const);
+/**
+ * Take a third round when the first two differ by more than this share of torso ÷ leg. Null means never. Good scans
+ * from one session already differ by 5% one time in ten, so the accuracy bench sets this, not a guess.
+ */
+export const MAX_ROUND_DIFFERENCE: number | null = null;
+
 // Session bounds shared with modules/form-photo-capture/ios/FormPhotoFrames.swift. A test keeps the two files equal.
 
 /** Longest time the camera stays open for one visit while no photo is held. */

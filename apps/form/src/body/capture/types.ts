@@ -1,4 +1,4 @@
-import type { ScanCapture, ScanObservation, ScanResult } from '../scan/bodyScan';
+import type { ScanCapture, ScanJoint, ScanObservation, ScanResult } from '../scan/bodyScan';
 
 // Source-level enablement: the native module captures in-memory leased stills and runs Vision on device, and its
 // source calls no file-write, Photos-library, upload or logging API. Operating-system cache, vendor and backup
@@ -24,6 +24,8 @@ export type CaptureContext = CaptureFence & {
   isCurrentSession(): boolean;
   isAnalysisConsentCurrent?(consent: PhotoAnalysisConsent): boolean;
   createRequestId?(): string;
+  /** The views this scan takes, `SCAN_VIEWS` unless given. The front is always one of them. */
+  views?: readonly CaptureView[];
 };
 export type CapturePurposeChoice = Readonly<{ choice: 'session_only'; consentVersion: null }
   | { choice: 'retain'; consentVersion: string }>;
@@ -40,34 +42,27 @@ export type CaptureView = 'front' | 'side';
 // Opaque handles only; the native owner must keep bytes, metadata and file paths off this bridge.
 // One handle names everything held for one view: every burst frame, from every stand. Adding a stand issues a new handle.
 export type CaptureFrame = Readonly<{ leaseId: string; frameId: string; view: CaptureView }>;
-/** A separate affirmative decision for the pair shown. Camera access and retention choices cannot supply it. */
+/** A separate affirmative decision for the photos shown. Camera access and retention choices cannot supply it. */
 export type PhotoAnalysisConsent = Readonly<{
   purpose: 'on_device_ratios_v1';
   decision: 'allow';
   leaseId: string;
   operationId: string;
   frontFrameId: string;
-  sideFrameId: string;
+  /** Null when the scan takes only a front view. */
+  sideFrameId: string | null;
 }>;
 /** Pinhole intrinsics in pixels of the analyzed image, top-left origin. */
 export type FrameIntrinsics = Readonly<{ fx: number; fy: number; cx: number; cy: number }>;
 /** The part of the upright camera frame that was analyzed, in camera pixels. The analyzed image is never larger than it. */
 export type FrameCrop = Readonly<{ x: number; y: number; width: number; height: number; sourceWidthPx: number; sourceHeightPx: number }>;
-/** Vision's 3D body pose. Metres from the hip centre; without depth its scale assumes a 1.8 m person. */
-export type FrameJoints3d = Readonly<{ space: 'root_relative'; unit: 'm';
-  joints: Readonly<Record<string, Readonly<{ x: number; y: number; z: number }>>> }>;
-/** Edges of the person's outline as shares of the analyzed image: crown, floor and, with arms out, both fingertips. */
-export type FrameOutline = Readonly<{ left: number; right: number; top: number; bottom: number }>;
 /** One analyzed burst frame: the estimator's observation plus optional geometry it may use. */
 export type CapturedObservation = ScanObservation & Readonly<{
   /** 1 for the first time the person took this position, 2 after stepping away and back. */
   stand: number;
   capture: ScanCapture & Readonly<{ intrinsics?: FrameIntrinsics; crop?: FrameCrop }>;
-  joints3d?: FrameJoints3d;
-  /** `reference` is Vision's fixed 1.8 m guess and says nothing about this person; `measured` needs depth. */
-  bodyHeightM?: number;
-  heightEstimation?: 'reference' | 'measured';
-  outline?: FrameOutline;
+  /** Distance to the body surface at each landmark, in metres along the camera's axis. Only from a phone's LiDAR sensor. */
+  jointDepthM?: Readonly<Partial<Record<ScanJoint, number>>>;
 }>;
 /** One live position check. Numbers only; it guides the person and is never kept or saved. */
 export type CaptureReading = Readonly<{

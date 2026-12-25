@@ -88,6 +88,23 @@ test('another stand issues a new handle, so an earlier decision no longer covers
   assert.equal(f.lifecycle.getState().frames.length, 2);
 });
 
+test('with the side view turned off, one front view is the whole scan and the decision says so', async () => {
+  const f = await fixture({}, { views: ['front'] });
+  await assert.rejects(f.lifecycle.capture('side'), { code: 'invalid_view' });
+  const alone = await fixture({}, { views: ['front'] });
+  const front = await alone.lifecycle.capture('front');
+  const decision = { purpose: 'on_device_ratios_v1', decision: 'allow', leaseId: alone.lease.leaseId,
+    operationId: alone.lease.operationId, frontFrameId: front.frameId, sideFrameId: null };
+  await assert.rejects(alone.lifecycle.analyze({ ...decision, sideFrameId: 'side-1' }), { code: 'analysis_consent_required' });
+  assert.equal((await alone.lifecycle.analyze(decision)).status, 'estimated');
+  // The normal scan still needs both views.
+  const both = await fixture();
+  const only = await both.lifecycle.capture('front');
+  await assert.rejects(both.lifecycle.analyze({ ...decision, leaseId: both.lease.leaseId, frontFrameId: only.frameId }), { code: 'pair_required' });
+  assert.throws(() => createPhotoCaptureLifecycle({ bodyFence: fence, shellSessionGeneration: 's', signal: new AbortController().signal,
+    isCurrentShellSession: () => true, isCurrentBodySession: () => true, isCurrentAuth: () => true, views: ['side'] }), { code: 'invalid_view' });
+});
+
 test('a stand that fails keeps the earlier photos; an unexpected reply releases everything', async () => {
   const f = await fixture({ extend: async ({ leaseId }, frame) => ({ leaseId, view: frame.view, status: 'failed',
     replacedFrameId: frame.frameId, reason: 'capture_failed' }) });

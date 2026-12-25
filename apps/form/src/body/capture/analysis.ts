@@ -26,7 +26,8 @@ export function measurePhotoPair(value: unknown, consent: PhotoAnalysisConsent, 
     || value.leaseId !== consent.leaseId || value.operationId !== consent.operationId
     || consent.frontFrameId === consent.sideFrameId) return null;
   const front = observe(value.front, 'front', consent.frontFrameId);
-  const side = observe(value.side, 'side', consent.sideFrameId);
+  // A front-only scan must come back without a side view, not with an unexpected one.
+  const side = consent.sideFrameId !== null ? observe(value.side, 'side', consent.sideFrameId) : value.side === null ? [] : null;
   if (!front || !side) return null;
   const sample = synthetic || [...front, ...side].some(frame => frame.capture.deviceModel === SAMPLE_DEVICE_MODEL);
   return estimateFromFrames(front, side, sample ? 'synthetic' : 'vision', options);

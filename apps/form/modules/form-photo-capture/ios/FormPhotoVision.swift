@@ -24,6 +24,7 @@ final class FormPhotoVision: PhotoFrameReader {
   func detect(_ image: CVPixelBuffer, crop _: PhotoCrop, view: String) throws -> PhotoDetection {
     try detect(image, view: view)
   }
+  func detect(_ frame: PhotoLeasedFrame) throws -> PhotoDetection { try detect(frame.image, view: frame.view) }
   func detect(_ image: CVPixelBuffer, view: String) throws -> PhotoDetection {
     try detect(VNImageRequestHandler(cvPixelBuffer: image, orientation: .up, options: [:]), view: view)
   }
@@ -79,74 +80,5 @@ final class FormPhotoVision: PhotoFrameReader {
   func picture(_ image: CVPixelBuffer) -> CGImage? {
     let source = CIImage(cvPixelBuffer: image)
     return context.createCGImage(source, from: source.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB), deferred: false)
-  }
-
-  /// Where the person's outline starts and ends, normalized to the image with a top-left origin: crown, floor and, with
-  /// arms out, both fingertips. Nil when no clear outline was found.
-  func outline(_ image: CVPixelBuffer) -> [String: Double]? {
-    autoreleasepool {
-      let request = VNGeneratePersonSegmentationRequest()
-      request.qualityLevel = .accurate
-      request.outputPixelFormat = kCVPixelFormatType_OneComponent8
-      guard (try? VNImageRequestHandler(cvPixelBuffer: image, orientation: .up, options: [:]).perform([request])) != nil,
-        let mask = request.results?.first?.pixelBuffer else { return nil }
-      return PhotoOutline.edges(mask)
-    }
-  }
-
-  /// Apple's 3D pose, where the system has it. Metres from the hip centre. Without depth its size is a fixed 1.8 m
-  /// person, which `heightEstimation` says plainly.
-  func pose3D(_ image: CVPixelBuffer) -> [String: Any]? {
-    guard #available(iOS 17.0, macOS 14.0, *) else { return nil }
-    return autoreleasepool {
-      let request = VNDetectHumanBodyPose3DRequest()
-      guard (try? VNImageRequestHandler(cvPixelBuffer: image, orientation: .up, options: [:]).perform([request])) != nil,
-        let body = request.results?.first, request.results?.count == 1 else { return nil }
-      let names: [(String, VNHumanBodyPose3DObservation.JointName)] = [
-        ("root", .root), ("spine", .spine), ("centerShoulder", .centerShoulder), ("centerHead", .centerHead), ("topHead", .topHead),
-        ("leftShoulder", .leftShoulder), ("rightShoulder", .rightShoulder), ("leftElbow", .leftElbow), ("rightElbow", .rightElbow),
-        ("leftWrist", .leftWrist), ("rightWrist", .rightWrist), ("leftHip", .leftHip), ("rightHip", .rightHip),
-        ("leftKnee", .leftKnee), ("rightKnee", .rightKnee), ("leftAnkle", .leftAnkle), ("rightAnkle", .rightAnkle)
-      ]
-      var joints: [String: [String: Double]] = [:]
-      for (name, key) in names {
-        guard let position = try? body.recognizedPoint(key).position.columns.3 else { continue }
-        joints[name] = ["x": Double(position.x), "y": Double(position.y), "z": Double(position.z)]
-      }
-      let height = Double(body.bodyHeight)
-      guard height > 0, height <= 3, joints.values.allSatisfy({ $0.values.allSatisfy { $0.isFinite && abs($0) <= 5 } }) else { return nil }
-      return ["joints3d": ["space": "root_relative", "unit": "m", "joints": joints], "bodyHeightM": height,
-        "heightEstimation": body.heightEstimation == .measured ? "measured" : "reference"]
-    }
-  }
-}
-
-enum PhotoOutline {
-  /// The extent of the largest connected region of an 8-bit person mask, so a stray speck cannot move an edge.
-  static func edges(_ mask: CVPixelBuffer) -> [String: Double]? {
-    CVPixelBufferLockBaseAddress(mask, .readOnly)
-    defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
-    let width = CVPixelBufferGetWidth(mask), height = CVPixelBufferGetHeight(mask), row = CVPixelBufferGetBytesPerRow(mask)
-    guard width > 2, height > 2, let base = CVPixelBufferGetBaseAddress(mask)?.assumingMemoryBound(to: UInt8.self) else { return nil }
-    var seen = [Bool](repeating: false, count: width * height), stack: [Int] = []
-    var best: (count: Int, left: Int, right: Int, top: Int, bottom: Int)?
-    for start in 0..<(width * height) where !seen[start] && base[start / width * row + start % width] >= 128 {
-      var region = (count: 0, left: width, right: 0, top: height, bottom: 0)
-      seen[start] = true; stack.append(start)
-      while let at = stack.popLast() {
-        let x = at % width, y = at / width
-        region.count += 1
-        region.left = min(region.left, x); region.right = max(region.right, x)
-        region.top = min(region.top, y); region.bottom = max(region.bottom, y)
-        for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] where nx >= 0 && nx < width && ny >= 0 && ny < height {
-          let next = ny * width + nx
-          if !seen[next], base[ny * row + nx] >= 128 { seen[next] = true; stack.append(next) }
-        }
-      }
-      if region.count > best?.count ?? 0 { best = region }
-    }
-    guard let best, best.count >= width * height / 200 else { return nil }
-    return ["left": Double(best.left) / Double(width), "right": Double(best.right + 1) / Double(width),
-      "top": Double(best.top) / Double(height), "bottom": Double(best.bottom + 1) / Double(height)]
   }
 }

@@ -63,7 +63,8 @@ function pair(consent, { score = 0.95, sideScore = score, sideTorso = 0.225, fro
   return {
     leaseId: consent.leaseId, operationId: consent.operationId,
     front: { frameId: consent.frontFrameId, view: 'front', frames: [observation('front', { score, ...front })] },
-    side: { frameId: consent.sideFrameId, view: 'side', frames: [observation('side', { score: sideScore, torso: sideTorso, ...side })] },
+    side: consent.sideFrameId === null ? null
+      : { frameId: consent.sideFrameId, view: 'side', frames: [observation('side', { score: sideScore, torso: sideTorso, ...side })] },
   };
 }
 

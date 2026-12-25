@@ -14,6 +14,8 @@ export type PhotoCaptureLifecycleContext = Readonly<{
   isAnalysisConsentCurrent?(consent: PhotoAnalysisConsent): boolean;
   signal: AbortSignal;
   createRequestId?(): string;
+  /** The views this scan takes, `SCAN_VIEWS` unless given. */
+  views?: readonly CaptureView[];
 }>;
 export type PhotoCaptureLifecycleIdentity = Readonly<{ shellSessionGeneration: string; bodyFence: CaptureFence }>;
 export interface PhotoCaptureLifecycle {
@@ -61,7 +63,7 @@ export function createPhotoCaptureLifecycle(context: PhotoCaptureLifecycleContex
     catch { return false; }
   };
   const adapter = new FormPhotoCaptureAdapter({ ...identity.bodyFence,
-    signal: controller.signal, isCurrentSession: current, createRequestId,
+    signal: controller.signal, isCurrentSession: current, createRequestId, views: context.views,
     isAnalysisConsentCurrent: context.isAnalysisConsentCurrent?.bind(context) }, port);
   const abort = () => { void close('cancel'); };
 

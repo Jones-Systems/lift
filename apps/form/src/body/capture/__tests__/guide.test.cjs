@@ -5,6 +5,7 @@ const scan = require('../../__tests__/scanFixture.cjs');
 
 const { GUIDE, createScanGuide, planShots, steady } = load('./guide');
 const { parseObservation } = load('./observation');
+const { MAX_ROUND_DIFFERENCE } = load('./limits');
 const { TARGET_DISTANCE_M, NEAR_DISTANCE_M, distanceM, phoneLevel } = load('./framing');
 const { FIX, STEP, LEVEL } = load('./prompts');
 const { RETAKE_GUIDANCE, SCAN_LIMITS } = load('../scan/bodyScan');
@@ -78,7 +79,7 @@ test('one start gives two rounds of both views without another touch, in under a
 test('nothing is taken before start, and a failing pose never counts down', () => {
   const guide = createScanGuide({ views: ['front', 'side'] });
   assert.deepEqual(run(guide, ({ shot }) => person(shot.view), { mode: null, until: 5000 }).log, []);
-  for (const pose of [{ arms: false }, { scale: 0.7 }, { score: 0.5 }, { side: 0.3 }]) {
+  for (const pose of [{ arms: false }, { scale: 0.7 }, { side: 0.3 }, { arms: false, score: 0.5 }]) {
     const wrong = run(createScanGuide({ views: ['front', 'side'] }), () => person('front', pose), { until: 20_000 });
     assert.deepEqual([wrong.captures.length, wrong.spoken.some(text => /^\d$/.test(text))], [0, false], JSON.stringify(pose));
   }
@@ -101,7 +102,7 @@ test('someone still moving is asked to hold still, and moving during the countdo
   // One weak check during the count is not movement.
   let blinked = 0;
   const blink = run(createScanGuide({ views: ['front'] }), ({ phase }) =>
-    phase === 'counting' && blinked++ === 5 ? person('front', { score: 0.6 }) : person('front'), { until: 20_000 });
+    phase === 'counting' && blinked++ === 5 ? person('front', { arms: false }) : person('front'), { until: 20_000 });
   assert.equal(blink.spoken.filter(text => text === '3').length, 1);
 });
 
@@ -136,7 +137,7 @@ test('a stalled camera says so instead of guessing, and trouble offers the timer
   assert.ok(stalled.spoken.includes(STEP.camera_wait.say));
   assert.equal(stalled.captures.length, 0);
   const stuck = createScanGuide({ views: ['front', 'side'] });
-  assert.ok(run(stuck, () => person('front', { score: 0.5 }), { until: GUIDE.troubleAfter + 6000 }).spoken.includes(STEP.trouble.say));
+  assert.ok(run(stuck, () => person('front', { arms: false }), { until: GUIDE.troubleAfter + 6000 }).spoken.includes(STEP.trouble.say));
   assert.equal(stuck.view().trouble, true);
 });
 
@@ -170,14 +171,38 @@ test('the first round is enough: finishing early or running out of time keeps it
   assert.ok(late.at - late.captures[1].at < GUIDE.optionalFor + 3000);
 });
 
-test('a third round is added only when the first two disagree by more than the limit', () => {
-  const rounds = second => run(createScanGuide({ views: ['front', 'side'] }), state => {
+test('a third round is off until the accuracy bench sets a limit, and then follows that one number', () => {
+  const rounds = (second, limit) => run(createScanGuide({ views: ['front', 'side'], maxRoundDifference: limit }), state => {
     const seen = obedient(state);
     return seen.personCount && state.phase !== 'clearing' && state.shot.stand === 2 ? person(state.shot.view, { torso: 0.225 * second }) : seen;
   }, { until: 180_000 }).shots.length;
-  assert.equal(GUIDE.roundsApart, 0.03);
-  assert.equal(rounds(1.02), 4);
-  assert.equal(rounds(1.05), 6);
+  assert.equal(MAX_ROUND_DIFFERENCE, null);
+  assert.equal(rounds(1.2), 4);
+  assert.equal(rounds(1.04, 0.06), 4);
+  assert.equal(rounds(1.08, 0.06), 6);
+});
+
+test('low landmark scores suggest more light once and never stop the scan', () => {
+  // Real people's weakest landmarks score about 0.43 to 0.78, whatever the estimator's limit is.
+  for (const score of [0.43, 0.6, 0.78]) {
+    const result = run(createScanGuide({ views: ['front', 'side'] }), state => {
+      const seen = obedient(state);
+      return seen.personCount && state.phase !== 'clearing' ? person(state.shot.view, { score }) : seen;
+    });
+    assert.deepEqual(result.shots, ['front1', 'side1', 'front2', 'side2'], `score ${score}`);
+    assert.equal(result.spoken.filter(text => text === FIX.low_confidence.say).length, score < SCAN_LIMITS.minScore ? 1 : 0);
+  }
+  const clear = run(createScanGuide({ views: ['front', 'side'] }), obedient);
+  assert.equal(clear.spoken.includes(FIX.low_confidence.say), false);
+});
+
+test('a front-only scan never mentions the side', () => {
+  const guide = createScanGuide({ views: ['front'] });
+  assert.equal(guide.view().steps, 2);
+  const result = run(guide, obedient);
+  assert.deepEqual(result.shots, ['front1', 'front2']);
+  assert.equal(result.spoken.some(text => /sideways/i.test(text)), false, result.spoken.join(' / '));
+  assert.equal(guide.view().canFinish, true);
 });
 
 test('retaking one view guides only that view', () => {

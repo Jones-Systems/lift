@@ -1,6 +1,7 @@
 import { createPhotoCapturePort, UNAVAILABLE_PHOTO_CAPTURE_PORT } from './native';
 import { snapshotCaptureChoice, snapshotCaptureScope } from './choices';
 import { measurePhotoPair } from './analysis';
+import { SCAN_VIEWS } from './limits';
 import { parseReading } from './observation';
 import { photoCaptureEnabled, type PhotoAnalysisConsent, type PhotoAnalysisResult } from './types';
 import type { AnalysisOptions, CaptureChoice, CaptureCleanup, CaptureContext, CaptureFence, CaptureFrame,
@@ -23,6 +24,7 @@ export class FormPhotoCaptureAdapter {
   private readonly consentCurrent: CaptureContext['isAnalysisConsentCurrent'];
   private readonly createRequestId: (() => string) | undefined;
   private readonly port: Readonly<PhotoCapturePort & PhotoCaptureGuidancePort & PhotoCaptureLivePort>;
+  private readonly views: readonly CaptureView[];
   private readonly abort = () => { void this.close('cancel'); };
   private invalidated = false;
   private phase: CaptureState['phase'] = 'idle';
@@ -49,6 +51,8 @@ export class FormPhotoCaptureAdapter {
     this.isCurrentSession = context.isCurrentSession;
     this.consentCurrent = context.isAnalysisConsentCurrent?.bind(context);
     this.createRequestId = context.createRequestId?.bind(context);
+    this.views = Object.freeze([...(context.views ?? SCAN_VIEWS)]);
+    if (!this.views.includes('front')) throw new PhotoCaptureError('invalid_view');
     // Copy methods so later mutation of an injected binding cannot replace the lease owner.
     this.port = createPhotoCapturePort(port);
     this.signal.addEventListener('abort', this.abort, { once: true });
@@ -122,7 +126,7 @@ export class FormPhotoCaptureAdapter {
     this.assertCurrent();
     const lease = this.lease;
     if (this.phase !== 'active' || !lease) throw new PhotoCaptureError('capture_unavailable');
-    if (!['front', 'side'].includes(view) || this.frames.some(frame => frame.view === view)) {
+    if (!this.views.includes(view) || this.frames.some(frame => frame.view === view)) {
       throw new PhotoCaptureError('invalid_view');
     }
     this.phase = 'capturing';
@@ -152,7 +156,7 @@ export class FormPhotoCaptureAdapter {
   watch(view: CaptureView, onReading: (reading: CaptureReading) => void, onError: () => void): () => void {
     this.assertCurrent();
     const lease = this.lease, scope = this.scope;
-    if (!lease?.operationId || !scope || !['active', 'capturing', 'retaking'].includes(this.phase) || !['front', 'side'].includes(view)) {
+    if (!lease?.operationId || !scope || !['active', 'capturing', 'retaking'].includes(this.phase) || !this.views.includes(view)) {
       throw new PhotoCaptureError('guidance_unavailable');
     }
     this.stopWatching?.();
@@ -204,9 +208,9 @@ export class FormPhotoCaptureAdapter {
       throw new PhotoCaptureError('analysis_unqualified');
     }
     const front = this.frames.find(f => f.view === 'front'), side = this.frames.find(f => f.view === 'side');
-    if (!front || !side) throw new PhotoCaptureError('pair_required');
+    if (!front || (this.views.includes('side') && !side)) throw new PhotoCaptureError('pair_required');
     const consent: PhotoAnalysisConsent = Object.freeze({ purpose: 'on_device_ratios_v1', decision: 'allow',
-      leaseId: lease.leaseId, operationId: lease.operationId, frontFrameId: front.frameId, sideFrameId: side.frameId });
+      leaseId: lease.leaseId, operationId: lease.operationId, frontFrameId: front.frameId, sideFrameId: side?.frameId ?? null });
     if (scope.choices.photos.choice !== 'session_only' || scope.choices.derived.choice !== 'session_only'
       || !decision || Object.keys(decision).sort().join(',') !== 'decision,frontFrameId,leaseId,operationId,purpose,sideFrameId'
       || decision.decision !== 'allow' || decision.purpose !== consent.purpose || decision.leaseId !== consent.leaseId

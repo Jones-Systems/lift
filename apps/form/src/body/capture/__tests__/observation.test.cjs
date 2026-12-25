@@ -12,10 +12,8 @@ const { consent } = scan;
 const vision = (value, options) => measurePhotoPair(value, consent, false, options);
 const crop = { x: 120, y: 200, width: 1200, height: 1600, sourceWidthPx: 1440, sourceHeightPx: 1920 };
 const intrinsics = { fx: 1400, fy: 1400, cx: 600, cy: 800 };
-const joints3d = { space: 'root_relative', unit: 'm', joints: { root: { x: 0, y: 0, z: 0 }, topHead: { x: 0, y: 0.9, z: 0.01 } } };
-const outline = { left: 0.05, right: 0.95, top: 0.1, bottom: 0.93 };
 const rich = (view, changes = {}) => ({ ...scan.observation(view, { capture: { intrinsics, crop } }),
-  joints3d, bodyHeightM: 1.8, heightEstimation: 'reference', outline, ...changes });
+  jointDepthM: { nose: 2.98 }, ...changes });
 
 test('a burst with every optional field is accepted, frozen and kept in order', () => {
   const value = scan.pair(consent);
@@ -24,13 +22,12 @@ test('a burst with every optional field is accepted, frozen and kept in order', 
   const parsed = parseObservation(rich('front'), 'front');
   assert.deepEqual(parsed.capture.intrinsics, intrinsics);
   assert.deepEqual(parsed.capture.crop, crop);
-  assert.deepEqual(parsed.outline, outline);
-  assert.deepEqual({ height: parsed.bodyHeightM, how: parsed.heightEstimation }, { height: 1.8, how: 'reference' });
-  for (const part of [parsed, parsed.capture, parsed.capture.crop, parsed.capture.intrinsics, parsed.joints, parsed.joints3d.joints, parsed.outline]) {
+  assert.deepEqual(parsed.jointDepthM, { nose: 2.98 });
+  for (const part of [parsed, parsed.capture, parsed.capture.crop, parsed.capture.intrinsics, parsed.joints, parsed.jointDepthM]) {
     assert.ok(Object.isFrozen(part));
   }
-  // The same fields are absent, not empty, when the phone cannot supply them.
-  assert.deepEqual(['joints3d', 'bodyHeightM', 'heightEstimation', 'outline'].filter(key => key in parseObservation(scan.observation('front'), 'front')), []);
+  // The field is absent, not empty, when the phone cannot supply them.
+  assert.equal('jointDepthM' in parseObservation(scan.observation('front'), 'front'), false);
 });
 
 test('one malformed frame anywhere in a burst makes the whole reply invalid', () => {
@@ -39,10 +36,9 @@ test('one malformed frame anywhere in a burst makes the whole reply invalid', ()
     f => { f.capture.intrinsics.fx = 0; }, f => { f.capture.intrinsics.extra = 1; }, f => { delete f.capture.intrinsics.cy; },
     // A crop outside the camera frame, an enlarged image and a stretched image were never captured that way.
     f => { f.capture.crop.x = 300; }, f => { f.capture.crop.width = 1100; }, f => { f.capture.crop.height = 1500; },
-    f => { f.capture.crop.y = -1; }, f => { f.joints3d.space = 'camera'; }, f => { f.joints3d.joints.root.x = 9; },
-    f => { f.joints3d.joints.nose = { x: 0, y: 0, z: 0 }; }, f => { delete f.heightEstimation; },
-    f => { f.heightEstimation = 'guessed'; }, f => { f.bodyHeightM = 0; }, f => { delete f.joints3d; },
-    f => { f.outline.left = 0.96; }, f => { f.outline.top = -0.1; }, f => { f.outline.mask = []; },
+    // Apple's 3D pose is the same for everyone, so Form neither asks for it nor accepts it.
+    f => { f.capture.crop.y = -1; }, f => { f.joints3d = {}; },
+    f => { f.jointDepthM.nose = 0; }, f => { f.jointDepthM.nose = 11; }, f => { f.jointDepthM.tail = 3; }, f => { f.jointDepthM = []; },
   ];
   for (const edit of edits) {
     const value = scan.pair(consent), bad = structuredClone(rich('front'));
@@ -92,6 +88,25 @@ test('a view passes live checks exactly when the estimator accepts it', () => {
       assert.equal(viewIssue(parseObservation(value[view].frames[0], view)), reason);
     }
   }
+});
+
+test('a front-only scan is measured from the front alone and refuses a side view it did not ask for', () => {
+  const alone = { ...consent, sideFrameId: null };
+  // Real poses are never perfectly straight, so the front's own lengths must survive exactly.
+  const front = scan.observation('front', { score: 0.9, torso: 0.21 });
+  front.joints.leftKnee.x += 0.01; front.joints.rightAnkle.x -= 0.008;
+  const reply = { ...scan.pair(alone), front: { ...scan.pair(alone).front, frames: [front] } };
+  const result = measurePhotoPair(reply, alone, false);
+  const at = name => [front.joints[name].x * front.aspectRatio, front.joints[name].y];
+  const span = (a, b) => Math.hypot(at(a)[0] - at(b)[0], at(a)[1] - at(b)[1]);
+  const leg = ['left', 'right'].reduce((sum, s) => sum + span(`${s}Hip`, `${s}Knee`) + span(`${s}Knee`, `${s}Ankle`), 0) / 2;
+  assert.equal(result.status, 'estimated');
+  assert.ok(Math.abs(result.ranges.torsoToLeg.value - 0.21 / leg) < 1e-9);
+  assert.ok(result.disagreement < 1e-9);
+  assert.equal(measurePhotoPair(scan.pair(consent), alone, false), null);
+  assert.equal(measurePhotoPair(reply, consent, false), null);
+  const unclear = structuredClone(reply); delete unclear.front.frames[0].joints.leftHip;
+  assert.deepEqual([measurePhotoPair(unclear, alone, false).view, measurePhotoPair(unclear, alone, false).reason], ['front', 'missing_landmarks']);
 });
 
 test('a live reading belongs to one exact lease operation, view and shape', () => {

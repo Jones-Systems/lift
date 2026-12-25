@@ -1,6 +1,6 @@
 import { FRONT_JOINTS, STANDING_JOINTS, type ScanCapture, type ScanPoint } from '../scan/bodyScan';
 import { MAX_STANDS } from './limits';
-import type { CaptureReading, CaptureView, CapturedObservation, FrameCrop, FrameIntrinsics, FrameJoints3d, FrameOutline } from './types';
+import type { CaptureReading, CaptureView, CapturedObservation, FrameCrop, FrameIntrinsics } from './types';
 
 export const record = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -18,11 +18,6 @@ const CAPTURE_KEYS = ['widthPx', 'heightPx', 'zoomFactor', 'lensType', 'motion',
   'opticalCenter', 'visionRevision', 'deviceModel'] as const;
 const PERSON_KEYS = ['stand', 'personCount', 'poseCount', 'capture'] as const;
 const POSE_KEYS = [...PERSON_KEYS, 'aspectRatio', 'joints', 'confidence', 'personAligned'] as const;
-const DEPTH_KEYS = ['joints3d', 'bodyHeightM', 'heightEstimation'] as const;
-const OUTLINE_KEYS = ['left', 'right', 'top', 'bottom'] as const;
-/** Vision's 3D joints in Form's names. */
-export const JOINTS_3D: readonly string[] = [...FRONT_JOINTS.filter(name => name !== 'nose'),
-  'root', 'spine', 'centerShoulder', 'centerHead', 'topHead'];
 
 function intrinsicsOf(value: unknown): FrameIntrinsics | null {
   if (!record(value) || !exact(value, ['fx', 'fy', 'cx', 'cy'])) return null;
@@ -64,29 +59,9 @@ function captureMetadata(value: unknown): CapturedObservation['capture'] | null 
     ...(intrinsics ? { intrinsics } : {}), ...(crop ? { crop } : {}) });
 }
 
-type Depth = Pick<CapturedObservation, 'joints3d' | 'bodyHeightM' | 'heightEstimation'>;
-function depthOf(value: Record<string, unknown>): Depth | null {
-  if (DEPTH_KEYS.every(key => value[key] === undefined)) return {};
-  const { joints3d, bodyHeightM, heightEstimation } = value;
-  if (!record(joints3d) || !exact(joints3d, ['space', 'unit', 'joints']) || joints3d.space !== 'root_relative'
-    || joints3d.unit !== 'm' || !record(joints3d.joints)
-    || !finite(bodyHeightM) || bodyHeightM <= 0 || bodyHeightM > 3
-    || (heightEstimation !== 'reference' && heightEstimation !== 'measured')) return null;
-  const joints: Record<string, FrameJoints3d['joints'][string]> = {};
-  for (const [name, point] of Object.entries(joints3d.joints)) {
-    if (!JOINTS_3D.includes(name) || !record(point) || !exact(point, ['x', 'y', 'z'])) return null;
-    const { x, y, z } = point;
-    if (!finite(x) || !finite(y) || !finite(z) || Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 5) return null;
-    joints[name] = Object.freeze({ x, y, z });
-  }
-  return { joints3d: Object.freeze({ space: 'root_relative', unit: 'm', joints: Object.freeze(joints) }), bodyHeightM, heightEstimation };
-}
-
-function outlineOf(value: unknown): FrameOutline | null {
-  if (!record(value) || !exact(value, OUTLINE_KEYS)) return null;
-  const { left, right, top, bottom } = value;
-  if (!unit(left) || !unit(right) || !unit(top) || !unit(bottom) || left >= right || top >= bottom) return null;
-  return Object.freeze({ left, right, top, bottom });
+function jointDepthOf(value: unknown, joints: Record<string, ScanPoint>): CapturedObservation['jointDepthM'] | null {
+  if (!record(value) || Object.entries(value).some(([name, metres]) => !joints[name] || !finite(metres) || metres <= 0 || metres > 10)) return null;
+  return Object.freeze({ ...value } as Record<string, number>);
 }
 
 /** An unusable pose is still a valid observation; the estimator says why. Any other shape returns null. */
@@ -102,7 +77,7 @@ export function parseObservation(value: unknown, view: CaptureView): CapturedObs
       joints: Object.freeze({}) });
   }
   const { aspectRatio, joints } = value;
-  if (!exact(value, POSE_KEYS, [...DEPTH_KEYS, 'outline']) || typeof value.personAligned !== 'boolean' || !unit(value.confidence)
+  if (!exact(value, POSE_KEYS, ['jointDepthM']) || typeof value.personAligned !== 'boolean' || !unit(value.confidence)
     || !finite(aspectRatio) || aspectRatio <= 0 || !record(joints)) return null;
   const names: readonly string[] = view === 'front' ? FRONT_JOINTS : STANDING_JOINTS;
   const points: Record<string, ScanPoint> = {};
@@ -111,11 +86,10 @@ export function parseObservation(value: unknown, view: CaptureView): CapturedObs
       || !unit(joint.confidence) || !unit(joint.x) || !unit(joint.y)) return null;
     points[name] = Object.freeze({ x: joint.x, y: joint.y, confidence: joint.confidence });
   }
-  const depth = depthOf(value);
-  const outline = value.outline === undefined ? undefined : outlineOf(value.outline);
-  if (!depth || outline === null) return null;
-  return Object.freeze({ ...counted, personAligned: value.personAligned, aspectRatio, joints: Object.freeze(points), ...depth,
-    ...(outline ? { outline } : {}) });
+  const jointDepthM = value.jointDepthM === undefined ? undefined : jointDepthOf(value.jointDepthM, points);
+  if (jointDepthM === null) return null;
+  return Object.freeze({ ...counted, personAligned: value.personAligned, aspectRatio, joints: Object.freeze(points),
+    ...(jointDepthM ? { jointDepthM } : {}) });
 }
 
 /** One live position check for this exact lease operation and view, or null when it belongs to anything else. */

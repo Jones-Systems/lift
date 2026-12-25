@@ -1,4 +1,4 @@
-import { estimateBodyScan, type ScanEstimate, type ScanReason, type ScanResult } from '../scan/bodyScan';
+import { estimateBodyScan, type ScanEstimate, type ScanJoint, type ScanObservation, type ScanPoint, type ScanReason, type ScanResult } from '../scan/bodyScan';
 import type { AnalysisOptions, CapturedObservation, CaptureView } from './types';
 import { viewIssue, weakestLandmark } from './viewCheck';
 
@@ -19,7 +19,39 @@ export function bestFrame(frames: readonly CapturedObservation[]): CapturedObser
  */
 export function estimateFromFrames(front: readonly CapturedObservation[], side: readonly CapturedObservation[],
   source: ScanEstimate['source'], _options: AnalysisOptions = {}): ScanResult {
-  return estimateBodyScan(bestFrame(front), bestFrame(side), source);
+  const best = bestFrame(front);
+  return estimateBodyScan(best, side.length ? bestFrame(side) : echo(best), source);
+}
+
+/**
+ * Today's estimator needs a side view. Without one it gets the front view's own torso and leg back, which agree with
+ * the front exactly, so the result is the front view's alone.
+ */
+function echo(front: CapturedObservation): ScanObservation {
+  const joints: Record<string, ScanPoint> = {};
+  const { nose, leftShoulder, rightShoulder, leftHip, rightHip } = front.joints;
+  const point = (y: number): ScanPoint => ({ x: 0.5, y, confidence: 1 });
+  if (nose && leftShoulder && rightShoulder && leftHip && rightHip) {
+    const { torso, thigh, shin } = lengths(front);
+    const hip = (leftHip.y + rightHip.y) / 2;
+    for (const side of ['left', 'right']) {
+      Object.assign(joints, { [`${side}Shoulder`]: point(hip - torso), [`${side}Hip`]: point(hip),
+        [`${side}Knee`]: point(hip + thigh), [`${side}Ankle`]: point(hip + thigh + shin) });
+    }
+    joints.nose = point(nose.y);
+  }
+  return { ...front, view: 'side', joints };
+}
+function lengths({ joints, aspectRatio }: CapturedObservation) {
+  const at = (name: ScanJoint) => ({ x: (joints[name]?.x ?? 0) * aspectRatio, y: joints[name]?.y ?? 0 });
+  const between = (a: Readonly<{ x: number; y: number }>, b: Readonly<{ x: number; y: number }>) => Math.hypot(a.x - b.x, a.y - b.y);
+  const middle = (part: 'Shoulder' | 'Hip') => {
+    const left = at(`left${part}`), right = at(`right${part}`);
+    return { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
+  };
+  const both = (from: 'Hip' | 'Knee', to: 'Knee' | 'Ankle') =>
+    (between(at(`left${from}`), at(`left${to}`)) + between(at(`right${from}`), at(`right${to}`))) / 2;
+  return { torso: between(middle('Shoulder'), middle('Hip')), thigh: both('Hip', 'Knee'), shin: both('Knee', 'Ankle') };
 }
 
 /** How far apart separate rounds measure, as a share of their mean torso ÷ leg. Null unless every round has a result. */
@@ -28,7 +60,7 @@ export function roundsApart(frames: Readonly<Record<CaptureView, readonly Captur
   for (const stand of new Set([...frames.front, ...frames.side].map(frame => frame.stand))) {
     const [front, side] = [frames.front, frames.side].map(view => view.filter(frame => frame.stand === stand)) as
       [CapturedObservation[], CapturedObservation[]];
-    if (!front.length || !side.length) return null;
+    if (!front.length || (frames.side.length > 0 && !side.length)) return null;
     const result = estimateFromFrames(front, side, 'synthetic');
     if (result.status !== 'estimated') return null;
     values.push(result.ranges.torsoToLeg.value);
