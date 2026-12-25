@@ -27,9 +27,6 @@ export function selectionHaptic() {
 
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
-/** Space after a page's content: a gap and one button. */
-const SCROLL_PAD = L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom;
-
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
 export function Screen({ nav, children, footer, testID }: { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string }) {
   const insets = useSafeAreaInsets();
@@ -484,6 +481,9 @@ export function Footnote({ text, testID }: { text: string; testID?: string }) {
 export function Spinner() {
   return <Icon name="loader-circle" size={L.icon.standard} color={t.color.secondary} />;
 }
+
+/** Space after a page's content: a gap and one button. */
+const SCROLL_PAD = L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom;
 
 const s = StyleSheet.create({
   fill: { flex: 1, backgroundColor: t.color.canvas },
