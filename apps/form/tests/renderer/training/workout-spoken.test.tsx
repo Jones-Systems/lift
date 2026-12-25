@@ -2,7 +2,7 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo } from 'react-native';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { Exercise, PerformedSet, PlanItem, WorkoutSession } from '../../../src/api/domain';
 import type { FormResources } from '../../../src/api/resources';
 import { TC } from '../../../src/features/training/copy';
@@ -104,6 +104,23 @@ test('a changed or removed set is announced, and so is one saved for another mov
     'Dumbbell row: Set 2 removed. 1 of 2 sets done.', 'Set 1 saved. 1 of 2 sets done.']);
 });
 
+test('a set that waits for an earlier one says so once, in its row and aloud, and Try again on the earlier one stays reachable', async () => {
+  const add = (key: string, status: string, waiting: PerformedSet) => ({ key, state: { status }, payload: { kind: 'add', set: waiting } });
+  const remove = { key: 'c', state: { status: 'idle' }, payload: { kind: 'void', setId: 'set-one-1' } };
+  const view = await open([set(1)], { commands: [add('a', 'pending', set(2))] });
+  expect(said).toEqual([]);
+  await view.show([set(1)], { commands: [add('a', 'unknown', set(2)), add('b', 'idle', set(3))] });
+  expect(said).toEqual(['Set 3 waiting to save.']);
+  expect(screen.getByLabelText('Set 3 · 8 reps · 10 kg, Waiting to save').props.accessible).toBe(true);
+  expect(hidden(screen.getByRole('button', { name: `${TC.tryAgain}, set 2` }))).toBe(false);
+  await view.show([set(1)], { commands: [add('a', 'unknown', set(2)), add('b', 'idle', set(3)), remove] });
+  expect(said.at(-1)).toBe('Change to set 1 waiting to save.');
+  await view.show([set(1), set(2)], { commands: [add('b', 'pending', set(3)), remove] });
+  await view.show([set(1), set(2), set(3)], { commands: [{ ...remove, state: { status: 'pending' } }] });
+  await view.show([set(1, { status: 'voided', revision: 2 }), set(2), set(3)]);
+  expect(said.slice(2)).toEqual(['Set 2 saved. 2 of 2 sets done.', 'Set 3 saved. 3 of 2 sets done.', 'Set 1 removed. 2 of 2 sets done.']);
+});
+
 test('moving to the next movement is announced', async () => {
   await open([set(1), set(2)]);
   // Resuming starts at the first unfinished movement; go back, then on.
@@ -126,4 +143,24 @@ test('finishing, waiting for sets and a failed refresh are announced', async () 
   expect(said).toHaveLength(2);
   await fireEvent.press(screen.getByTestId('a-workout-finish'));
   expect(said.at(-1)).toBe('Waiting for your sets to save first.');
+});
+
+test('a correction that is refused or not stored while Finish waits for it is shown there, and said once', async () => {
+  const finish = jest.fn(async () => {}), retry = jest.fn();
+  const change = { key: 'c', state: { status: 'pending' }, payload: { kind: 'edit', setId: 'set-one-1', changes: { reps: 9 } } };
+  const view = await open([set(1)], { commands: [change], finish });
+  await fireEvent.press(screen.getByTestId('a-workout-finish'));
+  const confirm = () => within(screen.getByTestId('a-finish-sheet')).getByRole('button', { name: 'Finish workout' });
+  await fireEvent.press(confirm());
+  for (const text of [TC.removeConflict, 'The phone couldn’t store that, so nothing changed.']) {
+    await view.show([set(1)], { notice: { kind: 'info', text }, finish });
+    expect(within(screen.getByTestId('a-finish-sheet')).getByText(text)).toBeTruthy();
+    expect(said.filter(line => line === text)).toHaveLength(1);
+  }
+  await view.show([set(1)], { notice: { kind: 'error', text: 'Not saved.', retryKey: 'c' }, retryCommand: retry, finish });
+  await fireEvent.press(within(screen.getByTestId('a-finish-sheet')).getByRole('button', { name: TC.tryAgain }));
+  expect(retry).toHaveBeenCalledWith('c');
+  expect(finish).not.toHaveBeenCalled();
+  await fireEvent.press(confirm());
+  expect(finish).toHaveBeenCalledTimes(1);
 });

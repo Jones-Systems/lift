@@ -4,16 +4,20 @@ import { useCallback, useRef, useState } from 'react';
 import { ApiError, commandKey } from '../../api/client';
 import type { SaveResult } from '../contract';
 
-export async function guardedSave<T>(run: () => Promise<T>, reload: () => Promise<T>): Promise<SaveResult<T>> {
+/** `saved` recognizes the change of `run` in the latest version, for when only its reply was lost. */
+export async function guardedSave<T>(run: () => Promise<T>, reload: () => Promise<T>, saved?: (latest: T) => boolean): Promise<SaveResult<T>> {
   try {
     return { status: 'saved', value: await run() };
   } catch (error) {
     if (error instanceof ApiError) {
       if (error.code === 'stale_revision') {
-        try { return { status: 'stale', latest: await reload() }; }
+        try {
+          const latest = await reload();
+          return saved?.(latest) ? { status: 'saved', value: latest } : { status: 'stale', latest };
+        }
         catch (reloadError) { return { status: 'failed', error: asApiError(reloadError) }; }
       }
-      if (error.effectUnknown) return { status: 'unknown', retry: () => guardedSave(run, reload) };
+      if (error.effectUnknown) return { status: 'unknown', retry: () => guardedSave(run, reload, saved) };
     }
     return { status: 'failed', error: asApiError(error) };
   }

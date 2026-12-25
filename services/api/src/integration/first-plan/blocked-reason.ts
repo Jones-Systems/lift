@@ -1,8 +1,6 @@
 import type { PlanningContext } from '../../planning/first-plan/index.js';
 import { strictJson } from '../../runtime-modules/configuration.js';
 
-/** Sent when no single answer explains it. The app shows its own words in place of this line. */
-const general = 'No qualified plan was saved.';
 const goals: Readonly<Record<string, string>> = { 'less-pain': 'moving with less pain' };
 type Reason = (context: PlanningContext) => readonly string[];
 
@@ -32,8 +30,6 @@ const reasons: Readonly<Record<string, Reason>> = {
   time_exceeded: () => ['The shortest starter plan is longer than the session you asked for.'],
 };
 
-/** Names every answer that stopped a starter plan. It never repeats what the person wrote. */
-export function blockedReason(codes: readonly string[], context: PlanningContext, starter: boolean): string {
-  const told = starter ? [...new Set(codes)].flatMap(code => reasons[code]?.(context) ?? []) : [];
-  return told.join(' ') || general;
-}
+/** Names every answer that stopped a starter plan, or nothing when no single answer explains it. It never repeats what the person wrote. */
+export const blockedReason = (codes: readonly string[], context: PlanningContext): string =>
+  [...new Set(codes)].flatMap(code => reasons[code]?.(context) ?? []).join(' ');

@@ -52,8 +52,6 @@ test('a double-tap on Continue does not refuse the next question, and a later ta
 
 test('a double-tap on Continue does not skip a page that only has something to read', async () => {
   await open('measurements');
-  await touch('a-continue');
-  clock += 1000;
   on('body');
   await touch('a-continue');
   clock += 300;

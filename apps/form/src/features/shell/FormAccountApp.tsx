@@ -941,7 +941,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       screen = (
         <PlanEditScreen key={route.planId ?? 'new'} resources={scopedResources} plan={editable}
           exercises={data.exercises} appMode={appMode} loadUnit={account.preferences.loadUnit}
-          defaultMinutes={account.preferences.sessionMinutes} onBack={pop} onUnauthenticated={unauthenticated}
+          defaultMinutes={account.preferences.sessionMinutes} onUnauthenticated={unauthenticated}
+          onBack={(outdated) => { pop(); if (outdated) void loadPlans(who); }}
           onSaved={bind(who, (plan: Plan) => {
             if (!currentView()) return;
             let decoded: StoredPlan;

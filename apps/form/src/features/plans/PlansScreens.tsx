@@ -77,6 +77,9 @@ function mergeItems(before: PlanItem[], mine: PlanItem[], latest: PlanItem[]): P
   ];
 }
 
+const sameItems = (saved: PlanItem[], sent: PlanItem[]) => saved.length === sent.length
+  && sent.every((item, i) => (Object.keys(item) as (keyof PlanItem)[]).every((key) => saved[i][key] === item[key]));
+
 export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, defaultMinutes, onBack, onSaved, onUnauthenticated }: {
   resources: FormResources;
   /** null creates a new plan (DGR-004). */
@@ -85,7 +88,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   appMode: AppMode;
   loadUnit: 'kg' | 'lb';
   defaultMinutes: number;
-  onBack: () => void;
+  /** `outdated`: the saved plan is, or may be, newer than the one this screen was given. */
+  onBack: (outdated: boolean) => void;
   onSaved: (plan: Plan) => void;
   onUnauthenticated: () => void;
 }) {
@@ -119,7 +123,7 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   const dirty = itemsChanged || title !== savedName;
   const blocked = busy || pending.current !== null;
   const canEdit = () => alive.current && !sending.current && pending.current === null;
-  const leave = () => { if (alive.current) onBack(); };
+  const leave = () => { if (alive.current) onBack(current !== plan || pending.current !== null); };
   // A new plan with no movements has nothing to lose.
   const unsaved = current ? dirty : items.length > 0;
   // A save that is running or unconfirmed may still go through, so leaving asks first and never waits for the network.
@@ -200,7 +204,9 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
     if (current) {
       const base = { ...current, items: current.items.map((item) => ({ ...item })) };
       const body = { ...(itemsChanged ? { items: capturedItems } : {}), ...(title !== savedName ? { name: title } : {}) };
-      command = { kind: 'edit', wasUnknown: false, retry: () => guardedSave(() => resources.editPlan(base, body), reload) };
+      // When only the reply was lost, the next try is refused as stale although the plan already holds this change.
+      command = { kind: 'edit', wasUnknown: false, retry: () => guardedSave(() => resources.editPlan(base, body), reload,
+        latest => (title === savedName || latest.name === title) && (!itemsChanged || sameItems(latest.items, capturedItems))) };
     } else {
       const fields = { name: title, minutes: defaultMinutes, items: capturedItems };
       const key = create.keyFor({ op: 'create-plan', fields });

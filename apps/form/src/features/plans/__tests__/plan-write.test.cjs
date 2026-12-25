@@ -17,9 +17,11 @@ function load(relative, requireModule) {
 }
 const unexpected = name => { throw new Error(`Unexpected runtime import: ${name}`); };
 const { ApiError } = load('../../api/transport.ts', unexpected);
-const codec = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : unexpected(name));
+const replyFields = load('../../api/replyFields.ts', unexpected);
+const codec = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : name === './replyFields' ? replyFields : unexpected(name));
 const { createSourceTrainingResources } = load('../../api/sourceTrainingResources.ts', name =>
-  name === './transport' ? { ApiError } : name === './trainingCodec' ? codec : unexpected(name));
+  name === './transport' ? { ApiError } : name === './trainingCodec' ? codec
+    : name === './replyFields' ? replyFields : unexpected(name));
 const copy = load('../shared/copy.ts', name => name === '../../api/client' ? { ApiError } : unexpected(name));
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
@@ -258,7 +260,7 @@ test('closed mixed readback reconciles only the exact legacy plan without losing
 test('source replacement archived duplicate missing and malformed readbacks cannot settle an unknown legacy edit', async () => {
   const pages = [
     { items: [sourcePlan('plan-1')] }, { items: [plan({ archived: true })] }, { items: [plan(), plan()] },
-    { items: [sourcePlan()] }, { items: [{ ...plan(), unexpected: true }] },
+    { items: [sourcePlan()] }, { items: [{ ...plan(), planId: 'other' }] },
   ];
   for (const page of pages) {
     let attempts = 0;

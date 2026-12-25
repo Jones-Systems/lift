@@ -89,6 +89,8 @@ export type MovementGroupWeek = {
   week: string; basis: 'movement_pattern_default'; typicalRange: { min: number; max: number };
   items: { group: MovementGroup; confirmedSets: number; status: 'below' | 'within' | 'above'; intensity: number }[];
   unmapped: { exerciseId: string; confirmedSets: number }[];
+  /** A newer server also counted sets for a group this app has no name for. */
+  moreGroups?: true;
 };
 /** One answer for the whole Trends screen, read by the server at one moment. `today` is the server's date in `zone`. */
 export type Trends = {
