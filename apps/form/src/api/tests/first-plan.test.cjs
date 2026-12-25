@@ -15,8 +15,8 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('transport'), { ApiError, FormTransport } = transport;
-const trainingCodec = load('trainingCodec', { './transport': transport });
-const decoder = load('firstPlan', { './transport': transport, './replyFields': load('replyFields'), './trainingCodec': trainingCodec });
+const replyFields = load('replyFields'), trainingCodec = load('trainingCodec', { './transport': transport, './replyFields': replyFields });
+const decoder = load('firstPlan', { './transport': transport, './replyFields': replyFields, './trainingCodec': trainingCodec });
 const { FormResources } = load('resources', { './client': { ApiError, formApi: null }, './firstPlan': decoder, './trainingCodec': trainingCodec });
 const confirmation = () => ({ profileRevision: 4, preferencesRevision: 7 });
 function receipt() {
@@ -57,9 +57,8 @@ test('invalid confirmation rejects before transport rather than creating a diffe
 test('a newer server’s extra fields are ignored in the created plan and its provenance, and never kept', async () => {
   const f = fixture(), pending = f.resources.createFirstPlan(confirmation(), 'key'); f.next.resolve(newerReply(receipt()));
   assert.deepEqual(await pending, receipt());
-  // The stored plan itself is read by the training codec, so only what surrounds it changes here.
   const stored = fixture(), saved = stored.resources.createStoredFirstPlan(confirmation(), 'key');
-  stored.next.resolve({ ...newerReply({ ...sourceReceipt(), plan: null }), plan: sourceReceipt().plan });
+  stored.next.resolve(newerReply(sourceReceipt()));
   assert.deepEqual(await saved, sourceReceipt());
 });
 test('malformed success across complete plan and provenance becomes unknown with no follow-up request', async () => {

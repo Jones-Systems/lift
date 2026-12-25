@@ -17,7 +17,7 @@ function portable(file, imports = {}) {
   return module.exports;
 }
 const transport = portable('transport');
-const codec = portable('trainingCodec', { './transport': transport });
+const codec = portable('trainingCodec', { './transport': transport, './replyFields': portable('replyFields') });
 const moduleValue = { exports: {} };
 const filename = resolve(__dirname, '../model.ts');
 const code = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {

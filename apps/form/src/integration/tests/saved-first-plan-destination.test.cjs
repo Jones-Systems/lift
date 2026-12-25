@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('./fixtures/transpile-cache.cjs');
+const { newerReply } = require('./fixtures/newer-server.cjs');
 const root = path.resolve(__dirname, '../..');
 const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 function loader(mocks = {}) {
@@ -99,10 +100,10 @@ test('read failure and subsequent read-only retry preserve confirmed save and or
   assert.equal(reads(f).length, 2); assert.equal(creates(f).length, 1);
 });
 
-test('fields a newer server adds beside the plans do not stop the saved plan from opening', async () => {
+test('fields a newer server adds to the plans or beside them do not stop the saved plan from opening', async () => {
   for (const source of [false, true]) {
     const f = await fixture(source), plan = (source ? sourceReceipt : receipt)().plan;
-    f.read = () => ({ items: [plan], addedLater: 1 });
+    f.read = () => newerReply({ items: [plan] });
     assert.deepEqual(await f.destination.openSavedPlan(), { status: 'opened' }); assert.deepEqual(f.cache, [plan]);
     const mine = await fixture(source); mine.read = () => ({ items: [plan], accountId: 'original' });
     assert.deepEqual(await mine.destination.openSavedPlan(), { status: 'opened' });
@@ -132,7 +133,7 @@ test('invalid list or plan data is rejected without getters or normalization mas
   let getters = 0;
   const cases = [null, {}, { items: [null] }, { items: Array(1) },
     { items: [{ ...receipt().plan, revision: NaN }] }, { items: [{ ...receipt().plan, name: ' Saved plan ' }] },
-    { items: [{ ...receipt().plan, items: [] }] }, { items: [{ ...receipt().plan, foreign: true }] }];
+    { items: [{ ...receipt().plan, items: [] }] }, { items: [{ ...receipt().plan, planId: 'other' }] }];
   const getter = {}; Object.defineProperty(getter, 'items', { enumerable: true, get() { getters++; return [receipt().plan]; } }); cases.push(getter);
   const cyclic = { items: [] }; cyclic.items.push(cyclic); cases.push(cyclic);
   const symbol = { items: [receipt().plan] }; symbol[Symbol('hidden')] = true; cases.push(symbol);

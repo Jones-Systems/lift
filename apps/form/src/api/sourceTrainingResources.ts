@@ -1,6 +1,6 @@
 import { replyFields } from './replyFields';
 import { ApiError } from './transport';
-import { decodeSourcePerformance, decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats } from './trainingCodec';
+import { decodeSourcePerformance, decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats, readPlan, readWorkoutSession } from './trainingCodec';
 import type { SourcePerformance, SourceSetCreate, SourceSetPatch, SourcePerformedSet, StoredPlan, StoredWorkoutSession } from './domain';
 
 type WithoutExpectedRevision<T> = T extends unknown ? Omit<T, 'expectedRevision'> : never;
@@ -108,7 +108,7 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
       for (let i = 0; i < row.items.length; i++) {
         const entry = entries[String(i)];
         if (!entry || !Object.hasOwn(entry, 'value') || !entry.enumerable) return badInput();
-        items.push(decodePlan(entry.value));
+        items.push(readPlan(entry.value));
       }
       if (new Set(items.map(item => item.id)).size !== items.length) return badInput();
       return { items };
@@ -128,7 +128,7 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     workout: (sessionId: string) => {
       const requested = id(sessionId);
       return read(`/v1/workout-sessions/${requested}`, value => {
-        const result = decodeWorkoutSession(value);
+        const result = readWorkoutSession(value);
         if (result.id !== requested) return badReceipt();
         return result;
       });

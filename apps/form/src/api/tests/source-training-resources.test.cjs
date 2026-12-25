@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 const cache = new Map();
 function load(name) {
   if (cache.has(name)) return cache.get(name);
@@ -165,4 +166,15 @@ test('read corruption is unavailable readback and completion verifies original i
   const done = session({ revision: 5, status: 'completed', completedAt: date });
   const good = await fixture(() => done);
   assert.deepEqual(await good.source.completeWorkout(session(), 'key'), done);
+});
+
+test('a newer server’s extra fields are left out of what is read, while the replies that confirm training writes stay exact', async () => {
+  const f = await fixture(call => newerReply(call.url.endsWith('/plans') ? { items: [plan()] }
+    : call.url.includes('/history') ? { items: [session()], nextBefore: null } : call.url.endsWith('/stats') ? stats() : session()));
+  const { items: [read] } = await f.source.plans(); assert.deepEqual(read, plan());
+  assert.deepEqual(await f.source.workout('session_1'), session()); assert.deepEqual(await f.source.stats(), stats());
+  assert.deepEqual(await f.source.history(), { items: [session()], nextBefore: null });
+  await assert.rejects(f.source.startWorkout(read, 'start-key'), invalidWrite); await assert.rejects(f.source.completeWorkout(session(), 'finish-key'), invalidWrite);
+  const set = await fixture(() => newerReply({ set: saved(), sessionRevision: 5 }));
+  await assert.rejects(set.source.addSet(session(), draft(), 'set-key'), invalidWrite);
 });

@@ -1,7 +1,7 @@
 import { replyFields } from './replyFields';
 import { ApiError } from './transport';
 import type { Plan, PlanItem, StoredPlan } from './domain';
-import { decodePlan } from './trainingCodec';
+import { readPlan } from './trainingCodec';
 
 export type FirstPlanConfirmation = Readonly<{ profileRevision: number; preferencesRevision: number }>;
 export type FirstPlanProvenance = {
@@ -90,7 +90,7 @@ export function decodeFirstPlanReceipt(value: unknown, expected: FirstPlanConfir
 export function decodeStoredFirstPlanReceipt(value: unknown, expected: FirstPlanConfirmation): StoredFirstPlanReceipt {
   try {
     const captured = confirmation(expected), row = object(value, ['plan', 'provenance']);
-    const result = { plan: decodePlan(row.plan), provenance: provenance(row.provenance) };
+    const result = { plan: readPlan(row.plan), provenance: provenance(row.provenance) };
     if (result.provenance.profileRevision !== captured.profileRevision || result.provenance.preferencesRevision !== captured.preferencesRevision) return invalid();
     return result;
   } catch {
