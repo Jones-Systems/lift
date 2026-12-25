@@ -266,7 +266,8 @@ test('a set count that disagrees with the sets listed is named on Review and can
   await tap('Review');
   expect(screen.getByText('Exercise 1: the number of sets doesn’t match the sets you listed.')).toBeTruthy();
   await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Edit')); });
-  await type('Exercise 1 sets (optional)', '1');
+  // Clearing the box to type another number must not take the box away.
+  await type('Exercise 1 sets (optional)', ''); await type('Exercise 1 sets (optional)', '1');
   await tap('Review'); await tap('Save activity');
   expect(f.writes()[0].body).toMatchObject({ items: [{ reportedSetCount: 1, sets: [{ repetitions: 10 }] }] });
 });

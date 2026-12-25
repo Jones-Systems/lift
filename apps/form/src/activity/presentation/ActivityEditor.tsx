@@ -114,6 +114,8 @@ function ExercisePicker({ item, index, snapshot, actions, onDone }: { item: Draf
 function ItemEditor({ item, index, only, snapshot, actions, advanced, loadUnit }: { item: DraftItem; index: number; only: boolean; snapshot: ActivitySnapshot; actions: ActivityActions; advanced: boolean; loadUnit: LoadUnit }) {
   const [expanded, setExpanded] = useState(false);
   const [changing, setChanging] = useState(false);
+  // The count has to match any sets listed before saving, so once entered it stays in view, even while it is being retyped.
+  const [counted, setCounted] = useState(item.reportedSetCount !== undefined);
   const populated = item.reportedSetCount !== undefined || !!item.sets?.length || !!item.splits?.length
     || item.durationSeconds !== undefined || !!item.distance || !!item.pace || !!item.speed;
   const selected = item.exercise.state === 'selected' ? item.exercise.snapshot : null;
@@ -130,9 +132,8 @@ function ItemEditor({ item, index, only, snapshot, actions, advanced, loadUnit }
       {run ? <NumberAnswer label={`${name} time (minutes)`} value={minutes(item.durationSeconds)}
         onChange={text => edit(result => changeItem(result, item.id, current => optionalNumber(current, 'durationSeconds', secondsText(text)), 'durationSeconds'))} /> : null}
       {!advanced && !populated && !expanded ? <ActivityAction secondary label="Add sets, time or distance" about={about} id={`activity-details-${index}`} onPress={() => setExpanded(true)} /> : <>
-        {/* Kept beside listed sets while it holds a number: the two must agree before the activity can be saved. */}
-        {!item.sets?.length || item.reportedSetCount !== undefined ? <NumberAnswer label={`${name} sets (optional)`} value={item.reportedSetCount}
-          onChange={text => edit(result => changeItem(result, item.id, current => optionalNumber(current, 'reportedSetCount', text), 'reportedSetCount'))} /> : null}
+        {!item.sets?.length || counted ? <NumberAnswer label={`${name} sets (optional)`} value={item.reportedSetCount}
+          onChange={text => { setCounted(true); edit(result => changeItem(result, item.id, current => optionalNumber(current, 'reportedSetCount', text), 'reportedSetCount')); }} /> : null}
         {(item.sets ?? []).map((set, setIndex) => <View key={set.id} style={{ gap: t.space.s8 }}>
           <Txt role="bodyStrong">{`Set ${setIndex + 1}`}</Txt>
           <NumberAnswer label={`Set ${setIndex + 1} reps`} value={set.repetitions}
