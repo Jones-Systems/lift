@@ -75,11 +75,13 @@ function channelSaving(state: NonNullable<ActivitySnapshot['consumer']>, channel
 }
 export const kindText = (kind: ActivityEntry['kind']) => kind === 'workout' ? 'Workout' : 'Exercise snack';
 type Metrics = Pick<ActivityItemInput, 'durationSeconds' | 'distance' | 'pace' | 'speed'>;
+/** An empty or unreadable number stays in a draft as NaN. It is left out here; the page says what to check. */
+const entered = (value: number | undefined): value is number => Number.isFinite(value);
 function metricsText(item: Metrics): string[] {
-  return [durationText(item.durationSeconds), item.distance ? distanceText(item.distance) : null,
-    item.pace ? paceText(item.pace) : null, item.speed ? speedText(item.speed) : null].filter((part): part is string => !!part);
+  return [durationText(item.durationSeconds), item.distance && entered(item.distance.value) ? distanceText(item.distance) : null,
+    item.pace && entered(item.pace.secondsPerUnit) ? paceText(item.pace) : null, item.speed && entered(item.speed.value) ? speedText(item.speed) : null].filter((part): part is string => !!part);
 }
-const weightText = (load: DraftLoad) => loadText(load) ?? 'Weight not chosen yet';
+const weightText = (load: DraftLoad) => (load.state === 'knownValue' && !entered(load.value) ? null : loadText(load)) ?? 'Weight not chosen yet';
 export function exerciseName(item: ActivityEntry['items'][number] | DraftItem): string {
   if ('snapshot' in item) return item.snapshot.name;
   if (!('state' in item.exercise)) return 'Exercise';
@@ -100,10 +102,10 @@ export function ActivityValues({ value }: { value: ActivityDraft | ActivityEntry
     </ActivityRows>
     {value.items.map(item => <View key={item.id} style={{ gap: t.space.s4 }}>
       <Txt role="sectionTitle" accessibilityRole="header">{exerciseName(item)}</Txt>
-      <Txt role="body">{[item.reportedSetCount !== undefined ? `${item.reportedSetCount} ${item.reportedSetCount === 1 ? 'set' : 'sets'}` : null,
+      <Txt role="body">{[entered(item.reportedSetCount) ? `${item.reportedSetCount} ${item.reportedSetCount === 1 ? 'set' : 'sets'}` : null,
         weightText(item.load), ...metricsText(item)].filter(Boolean).join(' · ')}</Txt>
       {(item.sets ?? []).map((set, index) => <Txt role="body" key={set.id}>{[`Set ${index + 1}`,
-        set.repetitions !== undefined ? `${set.repetitions} ${set.repetitions === 1 ? 'rep' : 'reps'}` : null,
+        entered(set.repetitions) ? `${set.repetitions} ${set.repetitions === 1 ? 'rep' : 'reps'}` : null,
         durationText(set.durationSeconds), weightText(set.load)].filter(Boolean).join(' · ')}</Txt>)}
       {(item.splits ?? []).map(split => <Txt role="body" key={split.id}>{[`Split ${split.sequence}`, ...metricsText(split)].join(' · ')}</Txt>)}
     </View>)}
