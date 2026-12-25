@@ -60,6 +60,7 @@ API_TESTS = {
         "tests/integration/account-modules/composition.test.ts",
         "tests/integration/account-modules/server.test.ts",
         "tests/integration/request-factories.test.ts",
+        "tests/lifecycle-account-deletion.test.ts",
         "tests/lifecycle-completion.test.ts",
         "tests/lifecycle-coverage.test.ts",
         "tests/lifecycle-evidence-codec.test.ts",
@@ -107,6 +108,7 @@ API_TESTS = {
 # from being stranded at the tail after typecheck or a cold Jest run.
 LIFECYCLE_RUNTIME_SHARDS = 7
 LIFECYCLE_RUNTIME_SECONDS = {
+    "tests/lifecycle-account-deletion.test.ts": 18,
     "tests/purchases/status-source.test.ts": 19, "tests/purchases/status-projection.test.ts": 12,
     "tests/lifecycle-evidence.test.ts": 11, "tests/runtime-modules/closed-read-admission.test.ts": 9,
     "tests/integration/account-modules/server.test.ts": 7, "tests/runtime-modules/late-boundary-regression.test.ts": 7,

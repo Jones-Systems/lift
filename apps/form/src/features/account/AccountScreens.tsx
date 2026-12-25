@@ -1,5 +1,5 @@
 // account + access (form-onboarding v1). Values come from the server; edits go through revision-guarded saves.
-// Account deletion is unavailable (root direction): one static row, no action, no request path, no success state.
+// Account deletion is one static row here: it says whether deletion is available. Settings holds the action.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api/client';
@@ -87,7 +87,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
             <AccountRow label="Apple" value={methodValue('apple', settings, capabilities)} />
             <AccountRow label="Google" value={methodValue('google', settings, capabilities)} />
             <AccountRow label="Phone" value={methodValue('phone', settings, capabilities)} />
-            <AccountRow label="Account deletion" value="Unavailable" testID="a-delete-status" last />
+            <AccountRow label="Account deletion" value={settings.capabilities?.accountDeletion?.supported === true ? 'In Settings' : 'Unavailable'} testID="a-delete-status" last />
           </RowGroup>
         ) : (
           <RowGroup heading="Sign-in methods">

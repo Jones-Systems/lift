@@ -40,6 +40,7 @@ function nativeFixture({ platform = 'ios', available = true, stored = new Map(),
       if (faults.onSet) await faults.onSet(key, value);
       if (faults.afterSet) throw faults.afterSet;
     },
+    async deleteItemAsync(key, options) { calls.push(['delete', key, options]); if (faults.delete) throw faults.delete; stored.delete(key); },
   };
   const crypto = {
     CryptoDigestAlgorithm: { SHA256: 'synthetic-sha256' },
@@ -58,9 +59,9 @@ function nativeFixture({ platform = 'ios', available = true, stored = new Map(),
   return { ...native, stored, calls, faults };
 }
 const requestCount = f => f.calls.filter(c => c[0] === 'set').length;
-const settings = { accountId, stagedAccountLifecycle: { status: 'configured_unverified', initiation: true,
+const settings = { accountId, capabilities: { accountDeletion: { supported: true } }, stagedAccountLifecycle: { status: 'configured_unverified', initiation: true,
   passwordActionReauthentication: true, phoneActionReauthentication: false, oauthActionReauthentication: false,
-  wholeAccountDeletionComplete: false, exportMaxBytes: contracts.EXPORT_MAX_BYTES, billingCancellation: 'not_performed' } };
+  wholeAccountDeletionComplete: true, exportMaxBytes: contracts.EXPORT_MAX_BYTES, billingCancellation: 'not_performed' } };
 const deletion = { requestId: receipt().requestId, phase: 'awaiting_reauthentication', initiated: true, disabled: false,
   localPurged: false, complete: false, requestedAt: '2026-10-11T12:00:00Z', backupExpiryAt: null,
   billingCancellation: 'not_performed', reauthentication: 'password_only_qualified_source',
@@ -259,7 +260,7 @@ test('leaving during either persistence write allows only explicit same-request 
     assert.equal(await cold.readNativeRecoveryReceipt(baseURL, saved.requestId), null);
     const second = controller(custody);
     await second.c.initialize(); await second.c.checkStatus();
-    assert.match(second.c.snapshot().message, /not sent/);
+    assert.match(second.c.snapshot().message, /wasn’t sent/);
     assert.equal(second.c.snapshot().deletionAvailable, true);
     assert.equal(second.c.snapshot().canConfirmDeletion, false);
     assert.deepEqual(second.calls, []);
@@ -292,4 +293,13 @@ test('two reopened views can consume one prepared request only once, even when t
   await recovered.c.checkStatus();
   assert.deepEqual(recovered.calls, [['status', canonical]]);
   recovered.c.dispose();
+});
+
+test('an ended request is removed from the device with its lookup, and only that exact request', async () => {
+  const f = nativeFixture(), custody = await f.nativeReceiptCustody(accountId, baseURL);
+  await custody.receipts.save(receipt()); await custody.receipts.retainSelection(receipt());
+  assert.equal(f.stored.size, 2);
+  await assert.rejects(custody.receipts.discard(receipt(2)), { code: 'receipt_storage_unconfirmed' }); assert.equal(f.stored.size, 2);
+  await custody.receipts.discard(receipt()); assert.equal(f.stored.size, 0);
+  await custody.receipts.save(receipt(2)); assert.deepEqual(await custody.receipts.load(), receipt(2));
 });

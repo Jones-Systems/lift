@@ -51,7 +51,6 @@ export default function App() {
       {fontsReady ? (gallery ? <GalleryShell /> : <FormRuntime
         {...(membership ? { renderMembership, wrapMembership } : {})}
         guidedPhotos={Platform.OS === 'ios' && process.env.EXPO_PUBLIC_FORM_GUIDED_PHOTOS === '1'}
-        accountClosure={__DEV__ && process.env.EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE === 'source-only' ? 'source-only' : undefined}
         {...(process.env.EXPO_PUBLIC_FORM_APPLE_HEALTH === '1' ? { renderHealth } : {})}
         {...(process.env.EXPO_PUBLIC_FORM_ACTIVITY === '1' ? { renderActivity } : {})}
         renderSettings={ctx => <SettingsSlot {...ctx} />}

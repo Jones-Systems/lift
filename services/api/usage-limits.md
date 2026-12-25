@@ -9,6 +9,9 @@ Set `FORM_USAGE_LIMITS` (or `usageLimits` in `createServer`) and restart. It nee
 `FORM_RUNTIME_MODULES` provides; without it the server refuses to start. `node dist/src/cli.js --check-config`
 validates the setting without starting anything.
 
+Limits cannot run together with `FORM_ACCOUNT_DELETION` yet: that setting refuses `FORM_RUNTIME_MODULES`, which limits need.
+Usage records already stored are still removed when an account is deleted.
+
 ```json
 {
   "policy": {
