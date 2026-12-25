@@ -35,7 +35,8 @@ export function ActivitySlot({ context }: { context: ActivityRuntimeContext }) {
     {(!blocked || showReceiptWhileReading) && snapshot.available ? <>
       {snapshot.route === 'list' ? <ActivityList key={snapshot.selectedDate} snapshot={snapshot} actions={actions} /> : null}
       {snapshot.route === 'calendar' ? <ActivityCalendarScreen snapshot={snapshot} actions={actions} /> : null}
-      {snapshot.route === 'editor' ? <ActivityEditor key={snapshot.consumer?.draft.epoch} snapshot={snapshot} actions={actions} advanced={context.appMode === 'advanced'} /> : null}
+      {snapshot.route === 'editor' ? <ActivityEditor key={snapshot.consumer?.draft.epoch} snapshot={snapshot} actions={actions} advanced={context.appMode === 'advanced'}
+        loadUnit={context.account.preferences.loadUnit} /> : null}
       {snapshot.route === 'review' ? <ActivityReview snapshot={snapshot} actions={actions} /> : null}
       {snapshot.route === 'detail' ? <ActivityDetail snapshot={snapshot} actions={actions} /> : null}
       {snapshot.route === 'void' ? <ActivityVoidReview snapshot={snapshot} actions={actions} /> : null}
