@@ -52,6 +52,9 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
 
 ## Muscle timing (a trial)
 
+The plan, the evidence for all 12 lifts and the open choices are in
+[`MUSCLE-TIMING.md`](MUSCLE-TIMING.md).
+
 `view/timing.ts` says how active each main and helping muscle is as the load
 rises and falls, for the bench press and deadlift only. The exercise files and
 the engine are unchanged. A number compares a muscle with **its own** most
@@ -61,11 +64,11 @@ listed in that file, laid over our figure's own movement.
 
 - Four buttons compare ways to show it: an outline round each muscle near its
   peak, a deeper colour, a glow, and the plain colours as before.
-- A label names the muscles near their peak, and one strip per muscle sits in
-  step with the slider. The figure opens at half speed, where each label stays
-  up for at least 0.6 s.
-- A muscle that gets busy early and stays busy to the end of the lift is named as
-  doing so, and never called a peak. The other lifts keep plain colours.
+- While it plays, one sentence covers each half of the rep. While it stands
+  still, the page also names the muscles at their peak at that moment.
+- One strip per muscle sits in step with the slider: solid near its peak,
+  striped where it stays busy to the end, dotted where nobody has measured it.
+- The figure opens at half speed. The other lifts keep plain colours.
 - With reduced motion on, the figure stands still and buttons step through the
   moments worth seeing.
 

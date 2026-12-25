@@ -6,6 +6,7 @@ import { EXERCISES } from '../match/lib.mjs';
 
 // The viewer is written for a bundler too, so its imports have no file endings either.
 registerHooks({ resolve: (name, context, next) => next(/^\.\.?\//.test(name) && context.parentURL?.endsWith('/view/timing.ts') ? `${name}.ts` : name, context) });
+const { phaseAt } = await import('../../../apps/form/src/features/shared/figure3d/track.ts');
 const { levelsOf, momentOf, readAt, STEPS, TIMINGS } = await import('./timing.ts');
 
 const LIFTS = Object.keys(TIMINGS), seconds = ({ tempo: t }) => t.start + t.out + t.end + t.back;
@@ -46,17 +47,24 @@ test('nothing flickers: strengths move smoothly, also where the rep starts again
       assert.ok(starts <= 1, `${id} ${m} lights up ${starts} times`); if (starts) assert.ok(on >= 0.6, `${id} ${m} for ${on.toFixed(2)} s`);
     });
     for (let i = 0; i < STEPS; i += 1) assert.ok(l.near.reduce((n, r) => n + r[i], 0) <= 3, `${id} shows too many at once`);
-    // The label names every highlighted muscle, so it must stand still long enough to read. The viewer opens at half speed.
-    const set = (i) => l.near.map((r) => r[(i + STEPS) % STEPS]).join(''), turns = Array.from({ length: STEPS }, (_, i) => i).filter((i) => set(i) !== set(i - 1));
-    turns.forEach((i, n) => { const next = turns[(n + 1) % turns.length], stay = ((next - i + STEPS) % STEPS || STEPS) / STEPS * T * 2; assert.ok(stay >= 0.58, `${id} label stays ${stay.toFixed(2)} s`); });
   }
+});
+
+test('an outline never outstays the work, and a pause never starts one', () => {
+  for (const id of LIFTS) all[id].muscles.forEach((m, k) => { for (let i = 0; i < STEPS; i += 1) if (all[id].near[k][i]) {
+    assert.ok(all[id].level[k][i] >= 0.84, `${id} ${m} outlined at ${all[id].level[k][i].toFixed(2)}`);
+    if (!all[id].near[k][(i + STEPS - 1) % STEPS]) assert.ok(['lift', 'lower'].includes(phaseAt(EXERCISES[id], i / STEPS).phase), `${id} ${m} starts in a pause`);
+  } });
+  // The bar is on the floor at the start of a deadlift, so nothing is at its peak yet, though the quads are about to be.
+  for (const row of all.deadlift.near) assert.ok(!row[0] && !row[Math.floor(EXERCISES.deadlift.tempo.start / seconds(EXERCISES.deadlift) * STEPS) - 6]);
 });
 
 test('bench press: chest and front shoulder off the chest, triceps through the middle, and no triceps peak at the top', () => {
   assert.ok(at('bench-press', 'pecs', 'lift', 0.05).near && at('bench-press', 'deltFront', 'lift', 0.05).near);
   const low = at('bench-press', 'triceps', 'lift', 0.03); assert.ok(!low.near && low.level > 0.4, 'triceps already work at the bottom');
-  // The printed trace holds the chest to about two thirds of the way up, and the triceps to about four fifths. The paper's table jumps over that.
-  assert.ok(at('bench-press', 'triceps', 'lift', 0.4).near && at('bench-press', 'pecs', 'lift', 0.6).level > 0.85 && at('bench-press', 'triceps', 'lift', 0.75).level > 0.85);
+  // Both traces hold the chest and the triceps well past the middle. A table that jumps from half way to the top hides that.
+  assert.ok(at('bench-press', 'triceps', 'lift', 0.4).near && at('bench-press', 'pecs', 'lift', 0.7).level > 0.9 && at('bench-press', 'triceps', 'lift', 0.7).level > 0.9);
+  assert.ok(at('bench-press', 'deltFront', 'lift', 0.7).level < 0.7, 'the front shoulder eases first');
   for (const m of all['bench-press'].muscles) assert.ok(!at('bench-press', m, 'lift', 0.97).near, m);
   assert.ok(at('bench-press', 'triceps', 'lift', 0.9).level > at('bench-press', 'pecs', 'lift', 0.9).level, 'triceps stay closer to their peak than the chest does');
 });

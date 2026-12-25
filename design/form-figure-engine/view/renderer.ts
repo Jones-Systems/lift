@@ -11,7 +11,7 @@ import type { Look } from './looks';
 import type { Shape } from './surface';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './mat';
 
-export type View = { /** Device-independent pixels inside the canvas, from the top left. */ x: number; y: number; w: number; h: number; yaw: number; pitch: number; zoom: number; /** Look here instead of at the middle of the movement. */ focus?: number[]; /** Camera distance, when several views must show the body at one size. See `fit`. */ distance?: number; /** Draw this view in another look or build than the rest. */ look?: Look; shape?: Shape };
+export type View = { /** Device-independent pixels inside the canvas, from the top left. */ x: number; y: number; w: number; h: number; yaw: number; pitch: number; zoom: number; /** Moves the picture up by this share of the view's height, to leave room for words below. */ rise?: number; /** Look here instead of at the middle of the movement. */ focus?: number[]; /** Camera distance, when several views must show the body at one size. See `fit`. */ distance?: number; /** Draw this view in another look or build than the rest. */ look?: Look; shape?: Shape };
 /**
  * How a muscle shows how hard it works. `flat` is one colour for the whole rep, as before. `deepen` runs along the look's
  * colour ramp, `glow` adds light that spills past the edge of the body, `outline` changes the
@@ -72,7 +72,7 @@ vec2 lid(){ vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float d=p.y-.0022+14
 /** Soft brows. Without them the face has a statue's blank stare. */
 float features(){ if(vHead<.5||vRest.z<.12) return 0.; vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float w=.0016, brow=max(abs(p.y-.0185+9.*p.x*p.x-.10*p.x)-.0020,abs(p.x-.001)-.0165); return (1.-smoothstep(-w,w,brow))*.42; }
 /** The colour of one muscle: r runs from barely working to working hardest. vLevel is how hard it works now, and how clearly it is near its own peak. */
-vec3 tone(vec3 r[3]){ float x=vLevel.x; if(uMode==0) return r[1]; if(uMode==1) return x<.5?mix(r[0],r[1],x*2.):mix(r[1],r[2],x*2.-1.); if(uMode==2) return mix(r[0],r[1],smoothstep(0.,.8,x)); return mix(r[0],r[1],.4+.6*x*x); }
+vec3 tone(vec3 r[3]){ float x=vLevel.x; if(uMode==0) return r[1]; if(uMode==1) return x<.5?mix(r[0],r[1],x*2.):mix(r[1],r[2],x*2.-1.); if(uMode==2) return mix(r[0],r[1],smoothstep(0.,.8,x)); return mix(r[0],r[1],.55+.45*x*x); }
 /** Working muscles in one colour, helping muscles in the other. Where both meet, the working one wins. */
 vec3 paint(vec3 base, float k, float soft){ float w=fwidth(vTint.x)+fwidth(vTint.y)+soft; base=mix(base,tone(uHelp),smoothstep(.5-w,.5+w,vTint.y)*k); return mix(base,tone(uMain),smoothstep(.5-w,.5+w,vTint.x)*k); }
 float shade(){ vec3 q=vShadow.xyz*.5+.5; float s=0.; q.z-=.0012; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0011,q.z)); return s/9.; }
@@ -83,14 +83,14 @@ void main(){
   vec3 V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(.0,.3,dot(N,uL))), cloth=shorts();
   // Detail goes where the work is: worked muscles show their fibres and firm edges, resting muscles stay quiet.
   float work=clamp(vTint.x+.75*vTint.y,0.,1.), busy=work*work, now=uMode==0?0.:vLevel.x; if(uMode>0) busy*=.35+.95*now;
-  vec3 base=paint(uBody,.95,.04); base=mix(base,paint(uShorts,uMode==0?.46:.66+.2*now,uMode==0?.42:.2),cloth); base=mix(base,uShorts*.8,features()); if(eye()>.5){ vec2 l=lid(); base=mix(mix(mix(uBody,vec3(1.),.10),uShorts*.8,iris()*.8),uBody,l.x); base=mix(base,uShorts*.8,l.y*.55); }
+  vec3 base=paint(uBody,.95,.04); base=mix(base,paint(uShorts,uMode==0?.46:.7+.15*now,uMode==0?.42:.2),cloth); base=mix(base,uShorts*.8,features()); if(eye()>.5){ vec2 l=lid(); base=mix(mix(mix(uBody,vec3(1.),.10),uShorts*.8,iris()*.8),uBody,l.x); base=mix(base,uShorts*.8,l.y*.55); }
   float d=clamp((dot(N,uL)+.40)/1.40,0.,1.)*mix(.62,1.,sh), f=1.-max(dot(N,V),0.), ao=mix(1.,smoothstep(.05,.9,vAo),uContrast);
   vec3 c=base*(d*vec3(.74,.72,.69)*mix(.7,1.,ao)+(.41+.13*N.y)*ao*vec3(.97,.98,1.));
   // The line between two muscles: a soft shadow on both sides of the groove.
   float line=1.-smoothstep(.02,.13+fwidth(vEdge),vEdge); c*=1.-mix(uSeam,min(1.,uSeam*3.2),work)*line*(1.-cloth*.9)*(1.-smoothstep(.3,.6,vHead))*.62;
   c*=1.+busy*(1.-cloth*.85)*smoothstep(.04,.3,vEdge)*(.40*bundles(vFibre,.0095)+.30*bundles(vFibre+.4,.0042));
   c*=1.-.34*uContrast*f*f; c+=uShine*pow(max(dot(N,H),0.),20.)*sh*(1.-cloth*.7);
-  if(uMode==2){ float hot=now*now*work; c=mix(c,mix(uHelp[2],uMain[2],step(vTint.y,vTint.x)),hot*(.34+.5*f)*(1.-cloth*.35)); }
+  if(uMode==2){ float hot=now*now*now*now*work; c=mix(c,mix(uHelp[2],uMain[2],step(vTint.y,vTint.x)),hot*(.34+.5*f)*(1.-cloth*.35)); }
   // A muscle near its peak is also ringed, so it can be found without telling the colours apart.
   // Only points that belong to it wholly count, or the muscle next door would get a ragged half of the ring.
   if(uMode==3){ float w=fwidth(vEdge)+.02, own=smoothstep(.7,.95,vLevel.y/max(uTop,.05)); float on=own*vLevel.y*smoothstep(.45,.6,work)*(1.-smoothstep(.3,.7,vInside));
@@ -101,7 +101,7 @@ const FS_FLAT = `#version 300 es
 precision highp float; out vec4 col; void main(){ col=vec4(0.); }`;
 // The glow round a hard-working muscle: how strongly each visible point glows, blurred, then laid over the picture.
 const FS_HEAT = `#version 300 es
-precision highp float; in vec2 vTint, vLevel; out vec4 col; void main(){ col=vec4(step(.5,vTint.x),step(.5,vTint.y)*(1.-step(.5,vTint.x)),0.,1.)*vLevel.x*vLevel.x; }`;
+precision highp float; in vec2 vTint, vLevel; out vec4 col; void main(){ col=vec4(step(.5,vTint.x),step(.5,vTint.y)*(1.-step(.5,vTint.x)),0.,1.)*pow(vLevel.x,4.); }`;
 const VS_FULL = `#version 300 es
 precision highp float; out vec2 vP; void main(){ vP=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(vP*2.-1.,0.,1.); }`;
 const FS_BLUR = `#version 300 es
@@ -295,7 +295,8 @@ export class FormRenderer {
     const b = this.bounds, fov = FOV, aspect = v.w / v.h, cy = Math.sin(v.yaw), cz = Math.cos(v.yaw), dist = (v.distance ?? this.fit(v)) / v.zoom;
     const c = v.focus ?? [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], cp = Math.cos(v.pitch);
     const eye = [c[0] + cy * cp * dist, c[1] + Math.sin(v.pitch) * dist, c[2] + cz * cp * dist];
-    return { vp: mulM(perspective(fov, aspect, Math.max(0.1, dist - 5), dist + 9), lookAt(eye, c)), eye };
+    const lens = perspective(fov, aspect, Math.max(0.1, dist - 5), dist + 9); lens[9] -= 2 * (v.rise ?? 0);
+    return { vp: mulM(lens, lookAt(eye, c)), eye };
   }
 
   /** Where a point of the body is now, before the camera. Uses the bones of the last frame drawn. */
@@ -379,7 +380,7 @@ export class FormRenderer {
     const blur = this.program('blur', VS_FULL, FS_BLUR), reach = h / 420; gl.useProgram(blur.p); gl.uniform1i(blur.u('uTex'), 0);
     for (const i of [0, 1]) { gl.bindFramebuffer(gl.FRAMEBUFFER, g.fbo[1 - i]); gl.bindTexture(gl.TEXTURE_2D, g.tex[i]); gl.uniform2f(blur.u('uStep'), i ? 0 : 2.2 * reach / w, i ? 2.2 * reach / h : 0); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(x, y, W, H); gl.scissor(x, y, W, H);
-    const over = this.program('halo', VS_FULL, FS_HALO); gl.useProgram(over.p); gl.uniform1i(over.u('uTex'), 0); gl.uniform3fv(over.u('uMain'), rgb(look.halo[0])); gl.uniform3fv(over.u('uHelp'), rgb(look.halo[1])); gl.uniform1f(over.u('uHalo'), look.dark ? 0.6 : 0.5);
+    const over = this.program('halo', VS_FULL, FS_HALO); gl.useProgram(over.p); gl.uniform1i(over.u('uTex'), 0); gl.uniform3fv(over.u('uMain'), rgb(look.halo[0])); gl.uniform3fv(over.u('uHelp'), rgb(look.halo[1])); gl.uniform1f(over.u('uHalo'), look.dark ? 0.4 : 0.5);
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, look.dark ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
   }
   /** Draws the shadow map for one lamp, fitted round everything that can cast a shadow, the whole bar included. */
