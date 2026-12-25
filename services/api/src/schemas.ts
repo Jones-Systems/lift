@@ -78,6 +78,9 @@ export const cuePatch = z.object({
   rejected: z.array(resourceId).max(20),
   order: z.array(resourceId).max(20),
   replacementRequested: z.array(resourceId).max(20),
+  /** Starred kept cues, in display order. The domain allows at most two so the refusal keeps its cue error code.
+   * Omitted keeps the stored stars that remain kept. */
+  primary: z.array(resourceId).max(20).optional(),
 }).strict();
 export const promoRedemption = z.object({ code: z.string().trim().min(3).max(64).regex(/^[A-Za-z0-9_-]+$/) }).strict();
 export const promoDefinition = z.object({

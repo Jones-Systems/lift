@@ -79,6 +79,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [phase, setPhase] = useState<SessionPhase>('restoring');
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [data, setData] = useState<Data>(EMPTY);
+  const [cueEdits, setCueEdits] = useState(0);
   const [routes, setRoutes] = useState<Route[]>([{ name: 'home' }]);
   const [notice, setNotice] = useState<string | null>(null);
   const [closureStatus, setClosureStatus] = useState<ReturnType<LifecycleHostSession['recovery']>>(null);
@@ -792,6 +793,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     }),
     ...(openContextConfirmation ? { openContextConfirmation } : {}),
     openCues: (exerciseId, back) => push({ name: 'cues', exerciseId, back }),
+    cueEdits,
     openSettings: () => push({ name: 'settings' }),
     ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
     ...(props.renderCommunity ? { openCommunity: () => push({ name: 'community' }) } : {}),
@@ -965,7 +967,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
     case 'cues':
       screen = (
         <CuesScreen key={route.exerciseId} resources={scopedResources} exerciseId={route.exerciseId} backLabel={route.back} appMode={appMode}
-          exerciseName={data.exercises.find((e) => e.id === route.exerciseId)?.name ?? 'Movement'} onBack={pop} onUnauthenticated={unauthenticated} />
+          exerciseName={data.exercises.find((e) => e.id === route.exerciseId)?.name ?? 'Movement'} onBack={pop} onUnauthenticated={unauthenticated}
+          onSaveAttempted={() => setCueEdits(n => n + 1)} />
       );
       break;
     case 'access':
