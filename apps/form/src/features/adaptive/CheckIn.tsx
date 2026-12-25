@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useRef, useState } from 'react';
 import type { AdaptiveRequest, Symptom } from '../../../../../services/api/src/planning/adaptive/contracts';
 import type { Plan } from '../../api/domain';
 import { useTextScale } from '../../variants/a/theme';
 import { useAnnounce } from '../shared/announce';
+import { Settled } from '../shared/Settled';
 import { ChoiceRow, Choices, Gutter, Nav, Notice, Panel, PlainAction, PrimaryAction, Screen, Section, Stack, Subtitle, TextAnswer, Title, Txt } from '../shared/ui';
 import { isWarning, type Warning } from './safety';
 import { answers, efforts, equipmentLabel, goalLabel, issue, lastEfforts, symptoms, validId, type Draft } from './updates';
@@ -52,15 +52,6 @@ function Options<K extends string>({ label, labels, value, choose, ids }: {
 const common: Symptom[] = ['none', 'familiar_stable_soreness', 'uncertain', 'head_injury_on_anticoagulant'];
 const warnings = (Object.keys(symptoms) as Symptom[]).filter(isWarning);
 
-const SETTLE_MS = 500;
-/** A warning sign can take the place of the button that opened its page, under the second tap of a double-tap.
- *  Reporting one stops Coach until the app is opened again, so the list takes no touches until it could have been read. */
-function Settled({ list, children }: { list?: boolean; children: ReactNode }) {
-  const shownAt = useRef(0);
-  useLayoutEffect(() => { shownAt.current = performance.now(); }, [list]);
-  return <View onStartShouldSetResponderCapture={() => performance.now() - shownAt.current < SETTLE_MS}>{children}</View>;
-}
-
 export function WarningChoices({ onWarning, reports }: {
   onWarning: (value: Warning) => void; reports?: ReadonlySet<Warning>;
 }) {
@@ -71,6 +62,7 @@ export function WarningChoices({ onWarning, reports }: {
   return (
     <Section>
       <Txt role="bodyStrong" accessibilityRole="header">{reports ? 'Other warning signs' : 'New symptoms'}</Txt>
+      {/* One tap here stops Coach until the app is opened again. */}
       <Settled>
         <Choices multi>
           {warnings.filter(value => !reports?.has(value)).map(value =>
@@ -138,7 +130,7 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
         <>
           <Section>
             <Txt role="bodyStrong" accessibilityRole="header">Symptoms and recent injuries</Txt>
-            <Settled list={allSymptoms}>
+            <Settled page={allSymptoms}>
               <Options label="Symptoms and recent injuries" labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
                 choose={value => {
                   if (isWarning(value)) {
