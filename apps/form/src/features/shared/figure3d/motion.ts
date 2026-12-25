@@ -102,6 +102,14 @@ function straighten(guess: number, spare: (drop: number) => number): number {
   return x;
 }
 
+/**
+ * How far a lying body sinks into a bench, in metres: the buttocks flatten more than the upper back. With one figure for
+ * both, the shoulders lie 7 cm lower than the hips; in tracked athletes it is 5 cm at most. The depths are Form's estimate.
+ */
+const SINK = { buttocks: 0.025, back: 0.008 };
+/** On a bench the bar stops this many metres toward the feet from the shoulders. All four tracked athletes stop there or further. */
+const BENCH_LOCKOUT = 0.04;
+
 export function createClip(body: Body, e: Exercise): Clip {
   const feet = plant(body, e);
   const mid = mix(feet.L.mid, feet.R.mid, 0.5);
@@ -138,7 +146,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     // The unknown is only how far below or above the shoulder the bar is; everything else follows from that.
     const place = (drop: number): Vec => {
       const y = g[1] + up * drop;
-      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2]) : larger(larger(legFront(bones, y) + BAR_RADIUS, g[2] - 0.12), mid[2] - 0.03)];
+      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT) : larger(larger(legFront(bones, y) + BAR_RADIUS, g[2] - 0.12), mid[2] - 0.03)];
     };
     const drop = straighten(reach[up] ?? straight * 0.97, (x) => grab(bones, place(x), d));
     reach[up] = drop;
@@ -262,12 +270,11 @@ export function createClip(body: Body, e: Exercise): Clip {
   const bench = (height: number) => (d: number): Solvedish => {
     // Buttocks and upper back rest on the pad; the lumbar channel sets the arch between them.
     const t = trunkAt(d), low = body.rest.femL[1] + 0.012, high = body.rest.neckA[1] - 0.108, seat: Vec = [0, low, body.back(low)], shoulders: Vec = [0, high, body.back(high)];
-    const lie = (tilt: number, y: number) => solveTrunk(body, [0, y, -0.22], { ...t, pelvisTilt: tilt });
-    const tilt = solve1((x) => { const b = lie(x, 0); return at(body, b, 'pelvis', seat)[1] - at(body, b, 'thorax', shoulders)[1]; }, -115, -65);
-    // Soft tissue settles a little into the pad.
-    const bones = lie(tilt, height - at(body, lie(tilt, 0), 'pelvis', seat)[1] - 0.008);
+    const lie = (tilt: number, y: number) => solveTrunk(body, [0, y, -0.26], { ...t, pelvisTilt: tilt });
+    const tilt = solve1((x) => { const b = lie(x, 0); return at(body, b, 'pelvis', seat)[1] + SINK.buttocks - at(body, b, 'thorax', shoulders)[1] - SINK.back; }, -115, -65);
+    const bones = lie(tilt, height - at(body, lie(tilt, 0), 'pelvis', seat)[1] - SINK.buttocks);
     for (const S of SIDES) solveLeg(body, bones, S, solveFoot(body, bones, S, { toe: feet[S].toe, yaw: feet[S].yaw, heelRaise: read(e.feet.heel, d) }), add(feet[S].toward, [0, 1.2, 0]));
-    return { bones, props: { ...hands(bones, d), bench: { height, from: -1.0, to: -0.14 } } };
+    return { bones, props: { ...hands(bones, d), bench: { height, from: -1.14, to: -0.18 } } };
   };
 
   const at0 = e.root.mode === 'stand' ? stand : e.root.mode === 'plank' ? plank() : e.root.mode === 'hang' ? hanging() : bench(e.root.height);
