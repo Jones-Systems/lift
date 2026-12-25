@@ -96,6 +96,45 @@ export function legFront(bones: Bones, y: number): number {
 /** Metres. At the bottom of a Romanian deadlift tracked lifters hold their knuckles 10 to 17 cm behind the shoulder, and the bar lies a little further back. */
 const PULLED_IN = 0.16;
 
+/** The bar's path may bend toward the lifter no tighter than this, per metre: a circle of 40 cm. */
+const TIGHTEST = 2.5;
+/** How far apart, in metres, two heights of the bar's path are taken, and over how much of it a bend is spread. */
+const PATH_STEP = 0.01, PATH_SPREAD = 0.025;
+/**
+ * The line a hanging bar travels along, as its place forward by its height. `touching` lists where the bar would lie at each
+ * height if it followed the legs exactly, over kneecap and all. A lifter does not do that: a heavy bar goes nearly straight,
+ * and the knees make way. So this is the line stretched tight in front of those places, with no sharp bend in it. The hips
+ * balance the bar, so every centimetre it wanders moves them by three, and a corner here would throw the whole body.
+ */
+export function straightPath(touching: readonly (readonly [number, number])[]): (y: number) => number {
+  const bent = (y: number): number => TIGHTEST / 2 * y * y, points = touching.map(([y, z]): [number, number] => [y, z - bent(y)]).sort((a, b) => a[0] - b[0]);
+  // Upper hull: a point behind the line between its neighbours holds nothing.
+  const hull: [number, number][] = [];
+  for (const p of points) {
+    while (hull.length > 1) {
+      const a = hull[hull.length - 2], b = hull[hull.length - 1];
+      if ((b[1] - a[1]) * (p[0] - a[0]) > (p[1] - a[1]) * (b[0] - a[0])) break;
+      hull.pop();
+    }
+    hull.push(p);
+  }
+  const low = hull[0][0], high = hull[hull.length - 1][0];
+  if (high - low < 1e-4) return () => hull[0][1] + bent(low);
+  const tight = (y: number): number => {
+    const i = Math.max(1, hull.findIndex((h) => h[0] >= y)), a = hull[i - 1], b = hull[i] ?? a;
+    return b[0] - a[0] < 1e-9 ? a[1] : a[1] + (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0]);
+  };
+  // Past either end the line goes on as it was heading, so the ends are not pulled in by the smoothing.
+  const reflect = (y: number): number => y < low ? 2 * tight(low) - tight(Math.min(high, 2 * low - y)) : y > high ? 2 * tight(high) - tight(Math.max(low, 2 * high - y)) : tight(y);
+  const n = Math.max(2, Math.ceil((high - low) / PATH_STEP)), path = Array.from({ length: n + 1 }, (_, i): [number, number] => {
+    const y = low + (high - low) * i / n;
+    let sum = 0, all = 0;
+    for (let k = -12; k <= 12; k += 1) { const w = Math.exp(-((k / 4) ** 2) / 2); sum += w * reflect(y + k / 4 * PATH_SPREAD); all += w; }
+    return [y, sum / all + bent(y)];
+  });
+  return (y) => read(path, y);
+}
+
 /** Root of a rising or falling function on [lo, hi] by bisection. Always lands in range, even if no root exists. */
 function solve1(f: (x: number) => number, lo: number, hi: number, steps = 22): number {
   const up = f(hi) > f(lo);
@@ -126,11 +165,16 @@ const SINK = { buttocks: 0.025, back: 0.008 };
 /** On a bench the bar stops this many metres toward the feet from the shoulders. All four tracked athletes stop there or further. */
 const BENCH_LOCKOUT = 0.04;
 
+/** A step takes time while the load hardly moves, so a metre that the stepping foot travels counts as this many metres of the load's path. */
+const STEP_PACE = 0.15;
+
 export function createClip(body: Body, e: Exercise): Clip {
   const feet = plant(body, e);
   const mid = mix(feet.L.mid, feet.R.mid, 0.5);
   const h = e.hands, hold = holdOf(e), trail = 'trail' in h ? h.trail : undefined;
   const half = ('grip' in h ? h.grip : 1) * body.biacromial / 2;
+  // Between two hangs the bar goes along one line in space, found below from where the legs leave room for it.
+  let line: ((y: number) => number) | null = null;
   const straight = body.arm.L.upper + len(sub(body.arm.L.elbow, body.arm.L.grip)) - 0.003;
   // Last straight-arm drops, reused only as a first guess within one pose.
   const reach: Record<number, number | undefined> = {};
@@ -164,7 +208,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     // muscles hold a hanging bar in against the legs, up to `PULLED_IN` behind the shoulders of a lifter who leans over it.
     const place = (drop: number): Vec => {
       const y = g[1] + up * drop;
-      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT) : larger(larger(legFront(bones, y), g[2] - PULLED_IN), mid[2] - 0.03)];
+      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT) : line ? line(y) : larger(larger(legFront(bones, y), g[2] - PULLED_IN), mid[2] - 0.03)];
     };
     const drop = straighten(reach[up] ?? straight * 0.97, (x) => grab(bones, place(x), d));
     reach[up] = drop;
@@ -218,10 +262,11 @@ export function createClip(body: Body, e: Exercise): Clip {
     // A foot that travels is lifted between its two contacts; one that never moves is never lifted.
     const travels = rear && typeof rear.back !== 'number' ? Math.sin(Math.PI * clamp(back / (full || 1), 0, 1)) : 0;
     const other = solveFoot(body, contact, 'R', rear
-      ? { toe: add(feet.R.toe, [0, rear.lift * travels, -back * legLength]), yaw: feet.R.yaw * (1 - clamp(back, 0, 1)), heelRaise: read(rear.heel, d) }
+      ? { toe: add(feet.R.toe, [0, rear.lift * travels, -back * legLength]), yaw: feet.R.yaw * (1 - clamp(back, 0, 1)), heelRaise: read(rear.heel, d), hang: 0.4 * read(rear.heel, d) * travels }
       : { toe: feet.R.toe, yaw: feet.R.yaw, heelRaise: heel });
     // The body balances over the middle of the foot, and over the ball of the foot once both heels are clear of the floor.
-    const support = lerp(mid[2], (feet.L.toe[2] + feet.R.toe[2]) / 2, smooth(0, 15, heel));
+    // In a lunge it balances over the front foot until the rear foot has landed and takes its share.
+    const support = rear ? lerp(mid[2], contact.toeR.p[2], read(rear.weight, d)) : lerp(mid[2], (feet.L.toe[2] + feet.R.toe[2]) / 2, smooth(0, 30, heel));
     const build = (z: number, withHands: boolean): Solvedish => {
       const dx = aside + hip[0] - front[0], dz = z + hip[2] - front[2];
       const y = front[1] + Math.sqrt(Math.max(0.01, reach * reach - dx * dx - dz * dz)) - hip[1];
@@ -306,16 +351,20 @@ export function createClip(body: Body, e: Exercise): Clip {
   const rise0 = unit(sub(body.rest.neckA, body.rest.thorax));
   // A file says which positions the body passes through; the load says when. Joint channels are read by distance along
   // the load's own path, so the weight keeps an even, heavy pace and the joints fit themselves to it, not the reverse.
-  const loadAt = (d: number): Vec => {
+  const loadAt = (d: number): [load: Vec, foot: Vec] => {
     reach[1] = reach[-1] = undefined;
     const s = at0(d);
-    return s.props.bar ?? (s.props.bells.length ? s.props.bells[0].at : centreOfMass(body, s.bones));
+    return [s.props.bar ?? (s.props.bells.length ? s.props.bells[0].at : centreOfMass(body, s.bones)), s.bones.toeR.p];
   };
+  if (h.mode === 'bar' && h.from === 'hang' && h.to === 'hang') {
+    const places = Array.from({ length: 65 }, (_, i) => loadAt(i / 64)[0]);
+    line = straightPath(places.map((p) => [p[1], p[2]]));
+  }
   const along: [number, number][] = [];
   // Where a bar slides off the kneecap its path turns within a centimetre, so it is measured in finer steps or it jolts there.
-  const steps = h.mode === 'bar' && h.from === 'hang' ? 96 : 32;
+  const steps = h.mode === 'bar' && h.from === 'hang' && !line ? 96 : 32;
   let last = loadAt(0), far = 0;
-  for (let i = 0; i <= steps; i += 1) { const p = loadAt(i / steps); far += len(sub(p, last)) + 1e-5; along.push([far, i / steps]); last = p; }
+  for (let i = 0; i <= steps; i += 1) { const p = loadAt(i / steps); far += len(sub(p[0], last[0])) + (e.feet.rear ? STEP_PACE * len(sub(p[1], last[1])) : 0) + 1e-5; along.push([far, i / steps]); last = p; }
   for (const a of along) a[0] = (a[0] - 1e-5) / (far - 1e-5);
   const pose = (t: number): Pose => {
     const { phase, x, depth } = phaseAt(e, t);

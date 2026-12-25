@@ -17,9 +17,9 @@
   "tempo": {
     "first": "lift",
     "start": 0.3,
-    "out": 1,
+    "out": 0.7,
     "end": 0.5,
-    "back": 1.6
+    "back": 1.2
   },
   "feet": {
     "width": 1.5,

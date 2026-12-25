@@ -22,11 +22,11 @@ function load(file) {
   return mod.exports;
 }
 const part = name => load(join(root, `${name}.ts`));
-const { audit, HEAD_OUTLINE, SIDEWAYS, THIGH, TRUNK_WIDTH } = part('audit');
+const { audit, HEAD_OUTLINE, joltOf, SIDEWAYS, skinGap, THIGH, TRUNK_WIDTH } = part('audit');
 const { BAR_RADIUS, createBody } = part('body');
 const { parseExercise, read } = part('exercise');
 const { inv, mix, mul, rotate, sub, turn, twist, unit } = part('math');
-const { createClip, holdOf, LEG_OUTLINE } = part('motion');
+const { createClip, holdOf, LEG_OUTLINE, straightPath } = part('motion');
 const { MotionPlayer } = part('player');
 const { at, closeHand, measure, seatOf, solveArm, solveHelpers } = part('solve');
 const { compileTrack, sampleTrack, STRIDE } = part('track');
@@ -338,6 +338,45 @@ test('the deadlift is pushed by the legs, then finished by the hips', () => {
   for (const p of poses) assert.ok(Math.abs(p.props.bar[2] - p.midfoot[2]) < 0.075, 'the bar stays over the foot');
 });
 
+test('the pull and the way down are one sweep: the back neither stops half way nor starts flat', () => {
+  const clip = createClip(body, files.deadlift), { start, out, end, back } = files.deadlift.tempo, lean = t => { const { femL, humL } = clip.pose(t / clip.seconds).bones; return Math.atan2(humL.p[2] - femL.p[2], humL.p[1] - femL.p[1]) * 180 / Math.PI; };
+  // From hip to shoulder three tracked lifters start 65 to 86 degrees from upright. Ours was 74, with the hips all but level with the shoulders.
+  assert.ok(lean(start) > 62 && lean(start) < 72, `the back starts ${lean(start).toFixed(0)} degrees from upright`);
+  for (const [from, time] of [[start, out], [start + out + end, back]]) {
+    const turn = Array.from({ length: 60 }, (_, i) => Math.abs(lean(from + time * (i + 1) / 60.001) - lean(from + time * i / 60.001)) * 60 / time);
+    // The speed of the back may not fall and pick up again. It used to drop by 10 degrees a second on the way up, and by 40 on the way down.
+    const stall = Math.max(...turn.slice(1, -1).map((v, i) => Math.min(Math.max(...turn.slice(0, i + 1)), Math.max(...turn.slice(i + 2))) - v));
+    assert.ok(stall < 4, `the back slows by ${stall.toFixed(0)} degrees a second in the middle`);
+  }
+});
+
+test('a hanging bar goes nearly straight and the knees make way for it', () => {
+  // Legs with a kneecap that stands 12 mm out at 45 cm. The bar passes in front of all of it, without a bend the hips would feel.
+  const bump = y => 0.03 + 0.012 * Math.exp(-(((y - 0.45) / 0.03) ** 2)), path = straightPath(Array.from({ length: 65 }, (_, i) => [0.2 + i / 64 * 0.6, bump(0.2 + i / 64 * 0.6)]));
+  for (let y = 0.21; y < 0.79; y += 0.01) {
+    assert.ok(path(y) > bump(y) - 0.006 && path(y) < bump(y) + 0.013, `${(y * 100).toFixed(0)} cm up, the bar is ${((path(y) - bump(y)) * 1000).toFixed(0)} mm off the legs`);
+    assert.ok(Math.abs(path(y + 0.01) + path(y - 0.01) - 2 * path(y)) / 1e-4 < 8, `the path bends sharply ${(y * 100).toFixed(0)} cm up`);
+  }
+  assert.equal(straightPath([[0.5, 0.1], [0.5, 0.1]])(0.5), 0.1, 'a bar that never moves');
+  // In the lifts themselves, sixty times a second: this was 16 m/s2 at the kneecap, going down.
+  for (const id of ['deadlift', 'romanian-deadlift']) {
+    const clip = createClip(body, files[id]), n = Math.round(clip.seconds * 60), hips = Array.from({ length: n }, (_, i) => [...clip.pose(i / n).bones.pelvis.p]);
+    const { peak, at: when } = joltOf(hips, clip.seconds / n);
+    assert.ok(peak < 4, `${id}: the hips change speed at ${peak.toFixed(1)} m/s2 ${(when / 60).toFixed(2)} s into the rep`);
+  }
+});
+
+test('a squatter keeps the head over the shoulders', () => {
+  const file = files['back-squat'], { start, out, end } = file.tempo, clip = createClip(body, file), low = clip.pose((start + out + end / 2) / clip.seconds);
+  // Where a tracker marks the ear and the shoulder of this figure, as in design/form-figure-engine/match/lib.mjs, so it compares with the clips.
+  const ear = at(body, low.bones, 'head', [0.079, 1.556, 0.046]), shoulder = at(body, low.bones, 'humL', body.rest.humL.map((x, k) => x + [-0.001, 0.005, 0.013][k]));
+  const neck = Math.atan2(ear[2] - shoulder[2], ear[1] - shoulder[1]) * 180 / Math.PI;
+  // From shoulder to ear, three of the four tracked lifters lean 33 to 41 degrees at the bottom, the fourth 69. Ours leaned 53.
+  assert.ok(neck > 25 && neck < 48, `the neck leans ${neck.toFixed(0)} degrees forward`);
+  const [, y, z] = rotate(low.bones.head.r, [0, 0, 1]);
+  assert.ok(Math.abs(Math.atan2(y, z)) * 180 / Math.PI < 15, 'and the face looks ahead');
+});
+
 test('a row pulls the elbows back along the ribs, not out to the sides', () => {
   const clip = createClip(body, files['bent-over-row']), { start, out } = files['bent-over-row'].tempo;
   for (let i = 0; i <= 20; i += 1) {
@@ -345,6 +384,30 @@ test('a row pulls the elbows back along the ribs, not out to the sides', () => {
     // The tracked lifters stay between 2 and 37 degrees from start to finish. It used to reach 47.
     assert.ok(side > 0 && side < 38, `the upper arm points ${side.toFixed(0)} degrees out at step ${i}`);
   }
+});
+
+// The hardest any joint in the list is thrown over a whole rep, in m/s2, read 60 times a second.
+function jolts(clip, names) {
+  const n = Math.round(clip.seconds * 60), poses = Array.from({ length: n }, (_, i) => clip.pose(i / n).bones);
+  return Object.fromEntries(names.map(name => [name, Math.max(...poses.map((b, i) => {
+    const before = poses[(i + n - 1) % n][name].p, after = poses[(i + 1) % n][name].p;
+    return Math.hypot(...b[name].p.map((x, k) => (after[k] + before[k] - 2 * x) * 3600));
+  }))]));
+}
+
+test('a row brings the bar to the belly, with the elbows up level with the back and the wrists straight', () => {
+  const file = files['bent-over-row'], clip = createClip(body, file), { start, out, end } = file.tempo, top = clip.pose((start + out + end / 2) / clip.seconds), { bones, props: { bar }, angles: { L } } = top;
+  const degrees = (a, b) => Math.atan2(a, b) * 180 / Math.PI, back = rotate(inv(bones.pelvis.r), sub(bar, bones.pelvis.p));
+  // The navel lies about 16 cm above the hip joints. The bar used to stop at 12 cm, on the shorts and 17 mm short of them.
+  const gap = skinGap(body, bones, bar).trunk - BAR_RADIUS;
+  assert.ok(back[1] > 0.145 && back[1] < 0.2, `the bar ends ${(back[1] * 100).toFixed(0)} cm above the hip joints`);
+  assert.ok(gap < 0.001 && gap > -0.01, `the bar ends ${(gap * 1000).toFixed(0)} mm from the belly`);
+  // Seen from the side the tracked athletes' upper arms finish 80 to 101 degrees back from hanging. Ours stopped at 76, with the hands bent back 26.
+  const upper = degrees(bones.humL.p[2] - bones.ulnaL.p[2], bones.humL.p[1] - bones.ulnaL.p[1]), fore = degrees(bones.ulnaL.p[2] - bones.handL.p[2], bones.ulnaL.p[1] - bones.handL.p[1]);
+  assert.ok(upper > 86 && upper < 102, `the upper arm finishes at ${upper.toFixed(0)} degrees`);
+  assert.ok(L.wrist < 15 && Math.abs(fore) < 12, `the wrist is bent back ${L.wrist.toFixed(0)} degrees under a forearm that leans ${fore.toFixed(0)}`);
+  const { femL, head, handL } = jolts(clip, ['femL', 'head', 'handL']);
+  assert.ok(femL < 4 && head < 6 && handL < 9, `hips ${femL.toFixed(1)}, head ${head.toFixed(1)}, hands ${handL.toFixed(1)} m/s2`);
 });
 
 test('a pull-up starts with the shoulders by the ears, draws them down early, and never stares at the ceiling', () => {
@@ -380,6 +443,14 @@ test('a hanging bar stays against the legs, and the arms hang from the shoulders
   }
 });
 
+test('a calf raise lifts the body in one even push', () => {
+  const clip = createClip(body, files['calf-raise']), { start, out } = files['calf-raise'].tempo, height = x => clip.pose((start + out * x * 0.9999) / clip.seconds).bones.femL.p[1];
+  // The tracked athletes rise at 21 to 34 cm/s in one go. Ours crept up at 4 cm/s, then popped to 13 within a tenth of a second.
+  const share = (height(0.5) - height(0)) / (height(1) - height(0)), { femL, head } = jolts(clip, ['femL', 'head']);
+  assert.ok(share > 0.45 && share < 0.65, `halfway through the lift it has done ${(share * 100).toFixed(0)}% of the way`);
+  assert.ok(femL < 4 && head < 4, `hips ${femL.toFixed(1)}, head ${head.toFixed(1)} m/s2`);
+});
+
 test('a body up on its toes balances over the balls of the feet, with the weights hanging plumb', () => {
   const clip = createClip(body, files['calf-raise']), { start, out, end } = files['calf-raise'].tempo, top = clip.pose((start + out + end / 2) / clip.seconds);
   assert.ok(top.angles.L.ankle < -20, 'the ankle does the lifting');
@@ -405,6 +476,26 @@ test('a lunge stands on the front foot while the other steps, then plants it for
   const between = copy('reverse-lunge');
   delete between.feet.rear.shift;
   assert.ok(audit(body, between).findings.some(f => f.code === 'one-leg'));
+});
+
+test('a lunge keeps its weight over what carries it all the way down and up, and steps without a jolt', () => {
+  const file = files['reverse-lunge'], clip = createClip(body, file), { start, out, end, back } = file.tempo, { heel, ankle } = body.leg.L;
+  const hips = p => p.bones.femL.p[1], first = clip.pose(0), floor = first.bones.toeR.p[1], at = s => clip.pose(Math.min(0.99999, s / clip.seconds)), low = at(start + out);
+  for (const [from, time] of [[start, out], [start + out + end, back]]) {
+    let share = 0;
+    for (let i = 0; i <= 90; i += 1) {
+      const p = at(from + time * i / 90), air = p.bones.toeR.p[1] - floor > 0.004, front = p.bones.toeL.p[2], behind = p.bones.footL.p[2] + heel[2] - ankle[2];
+      // With the rear foot in the air only the front foot carries the body. The tracked athletes fall the last 3 to 5 cm into the step. Ours used to hang 13 cm behind its heel for half a second.
+      const rear = air ? behind : Math.min(behind, p.bones.toeR.p[2]);
+      assert.ok(p.com[2] > rear - 0.025 && p.com[2] < front, `at ${(from + time * i / 90).toFixed(2)} s the weight is ${((rear - p.com[2]) * 100).toFixed(1)} cm behind what carries it`);
+      if (air) share = Math.max(share, (hips(first) - hips(p)) / (hips(first) - hips(low)));
+    }
+    // Their rear foot is on the floor for all but the first 20 to 60% of the drop. Ours came down at 75%.
+    assert.ok(share > 0.15 && share < 0.55, `the rear foot is in the air until ${(share * 100).toFixed(0)}% of the drop`);
+  }
+  const { femL, head, footR } = jolts(clip, ['femL', 'head', 'footR']);
+  // The hips and head were thrown at 12 and 11 m/s2, the rear foot at 37.
+  assert.ok(femL < 8 && head < 8 && footR < 25, `hips ${femL.toFixed(1)}, head ${head.toFixed(1)}, rear foot ${footR.toFixed(1)} m/s2`);
 });
 
 test('a loaded bar bends, and its plates never sink into the floor', () => {
@@ -633,6 +724,23 @@ test('the audit catches movements a body cannot do', () => {
   assert.ok(audit(body, narrow).findings.some(f => f.code === 'wrist-side'));
 });
 
+test('the audit catches a body that jolts, whatever the lift', () => {
+  const codes = (file, clip) => audit(body, file, clip).findings.map(f => f.code);
+  // An even swing scores 2 at any size and speed, and so does a slow one.
+  for (const [size, seconds] of [[0.4, 1], [0.08, 4]]) { const path = Array.from({ length: 120 }, (_, i) => [0, size / 2 * Math.cos(i * Math.PI / 60), 0]); assert.ok(Math.abs(joltOf(path, seconds / 120).sharp - 2) < 0.1); }
+  assert.equal(joltOf(Array.from({ length: 60 }, (_, i) => [0, i % 2 * 0.001, 0]), 1 / 30).sharp, 0, 'a body that stays where it is');
+  // Hips that wait and then have to catch up, as they did when the bar slid off the kneecap: the whole body lags by up to 4 cm
+  // and is back within a tenth of a second. Every bone moves alike, so no joint, contact or elbow check can see it.
+  const ways = { deadlift: [0, 0, -0.04], 'back-squat': [0, 0, -0.04], 'pull-up': [0, -0.04, 0], 'romanian-deadlift': [0, 0, -0.04] };
+  for (const [id, way] of Object.entries(ways)) {
+    const clip = createClip(body, files[id]), hitch = t => {
+      const s = (t * clip.seconds - files[id].tempo.start) / files[id].tempo.out, lag = s < 0.2 || s > 0.65 ? 0 : s < 0.6 ? (s - 0.2) / 0.4 : (0.65 - s) / 0.05, p = clip.pose(t);
+      return { ...p, bones: Object.fromEntries(Object.entries(p.bones).map(([n, b]) => [n, { r: b.r, p: b.p.map((x, k) => x + lag * way[k]) }])) };
+    };
+    assert.ok(!codes(files[id]).includes('body-jolt') && codes(files[id], { ...clip, pose: hitch }).includes('body-jolt'), id);
+  }
+});
+
 test('the audit catches a weight that goes into the body', () => {
   const codes = (file, clip) => audit(body, file, clip).findings.map(f => f.code);
   // Where the dumbbells used to pass, a centimetre inside the right thigh.
@@ -659,7 +767,7 @@ test('the audit catches arms no lifter would have', () => {
   assert.ok(codes(flick).includes('elbow-jolt'));
   // The engine no longer lets a file ask for the next two, so the old way of placing the elbow, half way between the
   // file's two directions, is put back by hand. So is a body that hangs from nothing.
-  const row = copy('bent-over-row'); row.hands.grip = 1.65; row.hands.trail = 0.05; row.hands.to.chest = [-0.02, 0.004];
+  const row = copy('bent-over-row'); row.hands.grip = 1.65; row.hands.to.chest = [-0.02, 0.004];
   const bench = copy('bench-press'); bench.hands.bow = 0; bench.hands.to.chest = [0.09, 0];
   for (const file of [bench, row]) {
     const clip = createClip(body, file), half = file.hands.grip * body.biacromial / 2;

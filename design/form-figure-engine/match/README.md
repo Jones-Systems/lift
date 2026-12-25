@@ -104,6 +104,14 @@ people. Never commit them, the clips, or the frames.**
   angles to say how much athletes differ there. The table shows `-`, and the
   measuring error of 4° stands in for the spread.
 
+## Does it move as smoothly?
+
+The score compares poses, not speed, so a body that lurches between two good poses still scores well. The audit checks
+that: `body-jolt` in `figure3d/audit.ts`. Its limit comes from `build/jolt.py <scratch>`, which marks every frame of 19
+clips and measures how sharply hips and heads change speed for how far and fast they go. Of 38 readings five are left out:
+two from a clip whose camera is jerked, three of parts that hardly move. The other 33, from 16 athletes, run from 1.9 to
+9.1. An even swing is 2, and the limit is 10.
+
 ## Clips
 
 The clips are not in this repository, only numbers derived from them. "CC BY" is
