@@ -276,6 +276,12 @@ export class Domain {
       .run(accountId, id, randomUUID(), item.id, exerciseIdFor(item), position, JSON.stringify(item)));
     return this.session(accountId, id);
   }
+  /** The newest workout in progress, however many finished ones are newer. */
+  activeSession(accountId: string) {
+    assertAccountActive(this.db, accountId);
+    const row = this.db.prepare("SELECT id FROM workout_sessions WHERE account_id=? AND status='active' ORDER BY started_at DESC,id DESC LIMIT 1").get(accountId) as { id: string } | undefined;
+    return row ? this.session(accountId, row.id) : null;
+  }
   private sessionRow(accountId: string, id: string): SessionRow {
     assertAccountActive(this.db, accountId);
     const row = this.db.prepare('SELECT * FROM workout_sessions WHERE account_id=? AND id=?').get(accountId, id) as SessionRow | undefined;
