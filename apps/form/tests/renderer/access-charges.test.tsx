@@ -63,3 +63,8 @@ test('any other source makes no claim about charges', async () => {
 test('a code used twice points to Settings, where Form access is', () => {
   expect(errorCopy(new ApiError(409, 'promo_already_redeemed', 'Synthetic server detail'))).toBe('You’ve already used this code. Your access is in Settings.');
 });
+
+test('a sign-up that found the same email already in use elsewhere asks for a moment, not for a better connection', () => {
+  expect(errorCopy(new ApiError(503, 'credential_request_busy', 'Synthetic server detail', true)))
+    .toBe('Form is still working on another request for this email. Wait a moment, then try again.');
+});

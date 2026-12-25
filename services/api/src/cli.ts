@@ -2,6 +2,7 @@ import { parseRuntimeModules, strictJson } from './runtime-modules/configuration
 import { assertSeparate } from './runtime-modules/files.js';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
@@ -115,23 +116,29 @@ async function compose() {
 }
 
 async function start(): Promise<void> {
+  // A stop can arrive before the server is ready. It then closes without serving, so that nothing stays locked.
+  let stopping = false, shutdown = async (): Promise<void> => {};
+  const stop = () => { if (!stopping) { stopping = true; void shutdown(); } };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
   const { startListener } = await import('./runtime-modules/composition.js');
   const { serve } = await import('@hono/node-server');
+  if (stopping) return;
   const { server, hostname, port } = await compose();
+  if (stopping) return void await server.stop(0);
   const listener = await startListener(server, () => serve({ hostname, port, fetch: (request, env) => {
     return server.handleRequest(request, env.incoming.socket.remoteAddress ?? 'unknown');
   } }));
   listener.on('error', () => { try { server.close(false); } finally { process.exitCode = 1; console.error('Form listener failed'); } });
-  let stopping = false;
-  function shutdown(): void {
-    if (stopping) return;
-    stopping = true;
-    listener.close(() => { void Promise.resolve().then(() => server.close()).catch(() => { process.exitCode = 1; console.error('Form clean shutdown failed'); }); });
+  shutdown = async () => {
+    const answered = new Promise(resolve => listener.close(resolve));
     if ('closeIdleConnections' in listener) listener.closeIdleConnections();
-    setTimeout(() => { if ('closeAllConnections' in listener) listener.closeAllConnections(); }, 5000).unref();
-  }
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+    try { await server.stop(5000); } catch { process.exitCode = 1; console.error('Form clean shutdown failed'); }
+    if ('closeIdleConnections' in listener) listener.closeIdleConnections();
+    // The last answers get a moment to be sent. Whatever still runs after that can no longer save anything.
+    await Promise.race([answered, delay(1000)]);
+    process.exit();
+  };
 }
 
 /** Which of the two set-ups the operator asked for. Neither is guessed: undefined continues one that is already recorded. */
