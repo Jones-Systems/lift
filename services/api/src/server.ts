@@ -19,7 +19,7 @@ import { readPackagedFormFollowupProjection, type PackagedFormFollowupProjection
 import { createFormFollowupGroundingRetriever } from './grounding/form-artifact.js';
 import { createStarterPreparation } from './integration/first-plan/starter.js';
 import { createFirstPlanHost, type FirstPlanPreparationPort } from './integration/first-plan/index.js';
-import { buildAccountExport } from './lifecycle/export.js';
+import { ACCOUNT_EXPORT_MAX_BYTES, ACCOUNT_EXPORT_PART_BYTES, buildAccountExport } from './lifecycle/export.js';
 import { AccountDeletionExecutor, createCommunityHoldAdapter, deletionOffer as offerDeletion, type AccountDeletionConfiguration, type AccountDeletionReport } from './lifecycle/account-deletion.js';
 import { createDerivedResultAdapter, derivedResultTables } from './lifecycle/derived-results.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
@@ -46,6 +46,7 @@ import { feedbackOwnedTables } from './training-feedback/migration.js';
 import { createTrainingFeedbackRoutes } from './training-feedback/routes.js';
 import type { FeedbackSourceKey } from './training-feedback/ledger-types.js';
 import { createBugIntakeRoutes } from './bug-intake/index.js';
+import { createTrainingStatsRoutes } from './training-stats/index.js';
 import { bugIntakeOwnedTables } from './bug-intake/migration.js';
 import { usageOwnedTables } from './usage-limits/migration.js';
 import { bindUsageLimits, parseUsageLimitsSettings, type UsageLimitsSettings } from './usage-limits/settings.js';
@@ -246,7 +247,14 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const lifecycleFactories = requestFactories ?? (config.lifecycle &&
       (tableInstalled('community_group_policy') || tableInstalled('community_board_features'))
       ? createSourceRequestFactories({ ...factoryInput, configuration: { mode: 'source-only' } }) : undefined);
-    const suppliedAdapters = config.lifecycle?.createAdapters?.(db, bindings) ?? config.lifecycle?.adapters ?? [];
+    const configuredAdapters = config.lifecycle?.createAdapters?.(db, bindings) ?? config.lifecycle?.adapters ?? [];
+    // Account deletion owns its modules' categories. An adapter supplied for one of them adds only its export.
+    const moduleAdapters = !config.accountDeletion ? [] : moduleDeletions.flatMap((module): LifecycleAdapter[] => {
+      const exporter = configuredAdapters.find(adapter => adapter.category === module.category);
+      if (!exporter) return module.installed(db) ? [module.createAdapter(db)] : [];
+      return [{ ...module.createAdapter(db), ...(exporter.exportLast ? { exportLast: true } : {}), export: (context, snapshot) => exporter.export(context, snapshot) }];
+    });
+    const suppliedAdapters = configuredAdapters.filter(adapter => !moduleAdapters.some(owner => owner.category === adapter.category));
     if (lifecycleFactories && suppliedAdapters.some(adapter => lifecycleFactories.adapters.some(owned => owned.category === adapter.category)))
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const bodyMeasurements = config.sourceManualRetention
@@ -260,7 +268,6 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const derivedAdapters = config.lifecycle ? (['bodyScans', 'movementAssessments'] as const)
       .filter(category => !!config.accountDeletion || derivedResultTables[category].some(tableInstalled))
       .map(category => createDerivedResultAdapter(db, category)) : [];
-    if (config.accountDeletion) derivedAdapters.push(...moduleDeletions.filter(module => module.installed(db)).map(module => module.createAdapter(db)));
     const training = config.sourceTraining ? { domain, writer,
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
@@ -276,7 +283,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
     const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter => config.accountDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
     const adapters = [...suppliedAdapters, ...factoryAdapters, ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
-      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...(commerce ? [commerce.lifecycleAdapter] : [])];
+      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...moduleAdapters, ...(commerce ? [commerce.lifecycleAdapter] : [])];
     if (new Set(adapters.map(adapter => adapter.category)).size !== adapters.length)
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const closureHost = closure?.compose(writer, adapters);
@@ -543,7 +550,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       const offer = deletionOffer(account(c), c.get('authUserId')), initiation = publicExport || offer === 'offered';
       return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
         status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation, passwordActionReauthentication: initiation,
-        phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: 16 * 1024 * 1024, billingCancellation: 'not_performed' } });
+        phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: ACCOUNT_EXPORT_MAX_BYTES, export: publicExport, billingCancellation: 'not_performed' } });
     });
     app.post('/v1/me/account-action-grants', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
@@ -580,8 +587,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if (!publicExport || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, exportRequest);
       const actor = c.get('accountContext');
-      staged.consumeExportGrant(actor, input.grant);
-      const result = buildAccountExport(db, actor, context => assertActive(db, context), lifecycle.adapters);
+      staged.consumeExportGrant(actor, input.grant, !!input.next);
+      const result = buildAccountExport(db, actor, context => assertActive(db, context), lifecycle.adapters,
+        input.next ? ACCOUNT_EXPORT_PART_BYTES : ACCOUNT_EXPORT_MAX_BYTES, input.next);
       c.header('Content-Type', 'application/json; charset=utf-8');
       c.header('Content-Disposition', 'attachment; filename="form-account-export.json"');
       assertActive(db, actor);
@@ -659,12 +667,18 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     });
     app.post('/v1/workout-sessions', async c => {
       const input = await body(c, s.sessionCreate);
-      return receipt(c, 'session.create', input, () => { domain.plan(account(c), input.planId); },
-        () => ({ status: 201, body: changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision), session => [{ kind: 'session', id: session.id }]) }));
+      return receipt(c, 'session.create', input, () => { domain.plan(account(c), input.planId); }, () => {
+        // Checked in the same write as the start, so two phones, or a request that arrives late, cannot both create one.
+        const active = input.ifNoneActive ? domain.activeSession(account(c)) : null;
+        if (active) return { status: 200, body: { started: false, session: active } };
+        const session = changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision, input.itemIds), value => [{ kind: 'session', id: value.id }]);
+        return { status: 201, body: input.ifNoneActive ? { started: true, session } : session };
+      });
     });
+    app.get('/v1/workout-sessions/active', c => c.json({ session: domain.activeSession(account(c)) }));
     app.get('/v1/workout-sessions/:sessionId', c => c.json(domain.session(account(c), id(c, 'sessionId'))));
     app.post('/v1/workout-sessions/:sessionId/sets', async c => {
-      const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate]));
+      const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate, s.nextSetCreate, s.nextSourceSetCreate]));
       return receipt(c, `set.create:${sessionId}`, input, () => domain.authorizeOccurrence(account(c), sessionId, input.occurrenceId),
         () => ({ status: 201, body: changed(c, () => domain.createSet(account(c), sessionId, input), () => [{ kind: 'session', id: sessionId }]) }));
     });
@@ -689,6 +703,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(domain.history(account(c), limit, before));
     });
     app.get('/v1/stats', c => c.json(domain.stats(account(c))));
+    app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));
     app.get('/v1/exercises/:exerciseId/cue-preferences', c => c.json(withActiveWrite(db, c.get('accountContext'), () => domain.cues(account(c), id(c, 'exerciseId')))));
     app.patch('/v1/exercises/:exerciseId/cue-preferences', async c => { const input = await body(c, s.cuePatch);
       return c.json(withActiveWrite(db, c.get('accountContext'), () => domain.patchCues(account(c), id(c, 'exerciseId'), input))); });

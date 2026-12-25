@@ -47,15 +47,16 @@ Keep the quotes. `FORM_TRUSTED_PROXY` is right when the web server runs on the s
 address itself. Without it, everyone shares one limit on sign-in attempts. Keep a copy of this file somewhere safe: a new
 secret signs everyone out.
 
-## 3. Check, then set up account deletion
+## 3. Set up account deletion, then check
 
 ```sh
-(set -a; . ~/lift/server.env; node dist/src/cli.js --check-config && node dist/src/cli.js --set-up-account-deletion --first-time)
+(set -a; . ~/lift/server.env; node dist/src/cli.js --set-up-account-deletion --first-time && node dist/src/cli.js --check-config)
 ```
 
-The first line printed must say `"valid":true`, and `true` for `credentialMailConfigured`, `accountDeletionConfigured` and
-`starterPlanEnabled`. A misspelled setting name is ignored, so it shows up there as `false`. The check reads the settings
-only; whether the ledger and the database can be used shows when the server starts.
+The last line printed must say `"valid":true`, and `true` for `credentialMailConfigured`, `accountDeletionConfigured` and
+`starterPlanEnabled`. A misspelled setting name does nothing, and gets a line that starts with `Warning:`. The check makes
+the server's own checks on the settings, the database and the ledger, so it fails until the set-up is done. It does not
+notice a port that another program uses. You can run it again at any time, also while the server runs.
 
 `--first-time` is only for accounts that never had deletion on. Turning it on cannot be undone: see
 [Account deletion](README.md#account-deletion).
@@ -88,14 +89,16 @@ systemctl --user enable --now lift
 loginctl enable-linger
 ```
 
-`enable-linger` may ask for an administrator. Without it the server stops when you sign out. The server prints nothing when
-it is ready, so ask it, first on this computer and then at its `https://` address:
+`enable-linger` may ask for an administrator. Without it the server stops when you sign out. Ask the server whether it
+works, first on this computer and then at its `https://` address:
 
 ```sh
 curl --silent --show-error --fail --retry 10 --retry-connrefused http://127.0.0.1:8766/health
 ```
 
-If that fails, `journalctl --user -u lift` says why.
+`journalctl --user -u lift` shows `Form is ready on http://127.0.0.1:8766`, or why it did not start. It also has a line
+`Account deletion ledger … lists … closed accounts`, at every start and after each deletion. Keep the newest one on another
+computer: you need its ID and number if the ledger's records here are ever lost.
 
 ## 5. Back up every day
 
@@ -103,10 +106,10 @@ If that fails, `journalctl --user -u lift` says why.
 (umask 077; cat > ~/lift/backup.sh <<EOF
 #!/bin/sh
 set -eu
+. ~/lift/server.env
 cd "$(pwd)"
-name=\$(date +%Y-%m-%d-%H%M%S).sqlite
-"$(command -v node)" dist/src/storage-cli.js backup ~/lift/data/form.sqlite ~/lift/backups/\$name ~/lift/ledger/closed.sqlite ~/lift/ledger-copies/\$name
-find ~/lift/backups ~/lift/ledger-copies -name '*.sqlite' -mtime +30 -delete
+"$(command -v node)" dist/src/storage-cli.js backup "\$FORM_DATABASE_PATH" ~/lift/backups/\$(date +%Y-%m-%d-%H%M%S) ~/lift/ledger/closed.sqlite
+find ~/lift/backups -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} +
 EOF
 chmod 700 ~/lift/backup.sh)
 cat > ~/.config/systemd/user/lift-backup.service <<EOF
@@ -127,9 +130,12 @@ systemctl --user enable --now lift-backup.timer
 ~/lift/backup.sh
 ```
 
-The last line makes the first backup and must print `"verified":true`. Let the command make both folders itself: it refuses
-a ledger folder that others can read. **Decide** where a second computer keeps copies of `~/lift/backups`,
-`~/lift/ledger-copies` and `server.env`. They hold everyone's data unencrypted.
+The last line makes the first backup and must print `"verified":true`. Each backup is a new folder in `~/lift/backups` with
+the database, `database.sqlite`, and a copy of the ledger, `ledger/closed-accounts.sqlite`. The script removes every folder
+there that is older than 30 days, so keep nothing else in it. A backup cut short by a power cut leaves a hidden folder there
+whose name starts with `.unfinished-`. It holds everyone's data too: remove it, or the script does after 30 days.
+
+**Decide** where a second computer keeps copies of `~/lift/backups` and `server.env`. They hold everyone's data unencrypted.
 
 ## 6. Try it yourself
 
@@ -139,20 +145,30 @@ delete that account. The app must be built for this server with `EXPO_PUBLIC_FOR
 
 ## Putting a backup back
 
-This uses the newest backup with **today's** ledger, so accounts deleted since then are deleted again.
+This uses the newest backup with **today's** ledger, so accounts deleted since then are deleted again. It makes a new
+folder, changes `FORM_DATABASE_PATH` in `server.env` to the database in it, and starts the server with that.
 
 ```sh
 systemctl --user stop lift
-backup=$(ls ~/lift/backups/*.sqlite | tail -n 1)
-node dist/src/storage-cli.js restore "$backup" ~/lift/data/form.sqlite ~/lift/ledger/closed.sqlite
-systemctl --user start lift
+(. ~/lift/server.env
+backup=$(ls -d ~/lift/backups/*/ | tail -n 1)
+new=~/lift/restored-$(date +%Y-%m-%d-%H%M%S)
+node dist/src/storage-cli.js restore "${backup}database.sqlite" "$new" ~/lift/ledger/closed.sqlite --previous "$FORM_DATABASE_PATH" &&
+sed -i "s|^FORM_DATABASE_PATH=.*|FORM_DATABASE_PATH='$new/database.sqlite'|" ~/lift/server.env &&
+systemctl --user start lift)
 ```
 
-The database that was there stays beside the new one with `.replaced-` in its name. Remove it when you no longer need it.
-For another computer or a lost ledger, see [Restoring a backup](README.md#restoring-a-backup).
+It must print `"verified":true`. If it prints a reason instead, nothing was changed and the server stays stopped. When the
+old database is lost or cannot be read, put `--previous-gone` in place of `--previous "$FORM_DATABASE_PATH"`, and compare the
+number it prints with the newest ledger line you kept.
+
+The old database stays where it was. It holds personal data, so remove it when you no longer need it, and never run a server
+on it again. For another computer or a lost ledger, see [Restoring a backup](README.md#restoring-a-backup).
 
 ## Updating
 
 Make a backup, stop the server, get the new source, run `npm ci` and `npm run build:server`, and start it. When a version
-changes the database, it first saves copies in `~/lift/data/backups`. Remove those once the new version works: they still
-hold people who later delete their account, and the daily clean-up does not touch them.
+changes the database, it first saves copies in a folder `backups` beside the database, such as `~/lift/data/backups`. Turning
+account deletion on for a database that is already in use needs free disk space of about 12 times its size. Remove those
+copies once the new version works: they still hold people who later delete their account, and the daily clean-up does not
+touch them.

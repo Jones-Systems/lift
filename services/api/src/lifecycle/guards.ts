@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3';
 import { DomainError } from '../errors.js';
 import type { Sqlite } from '../storage.js';
-import type { AccountContext, AdultEligibility, SuppressionLedger } from './types.js';
+import type { AccountContext, AdultEligibility, DisableRecord, SuppressionLedger } from './types.js';
 
 const authorities = new WeakMap<Sqlite, SuppressionLedger>();
 const stmtCaches = new WeakMap<Sqlite, Map<string, Database.Statement<unknown[], unknown>>>();
@@ -35,20 +35,33 @@ export function bindSuppressionAuthority(db: Sqlite, ledger: SuppressionLedger):
   ledger.currentSequence(); authorities.set(db, ledger);
 }
 /** Reads the ledger by both permanent IDs, and answers with the account ID this database uses. The ledger lists one account ID
- *  per person, but a backup from before first use makes a new one when the person comes back. */
+ *  per person, but a backup from before first use makes a new one when the person comes back.
+ *
+ *  If the ledger and the database disagree about whose account is whose, nobody can say which person asked. Everyone
+ *  concerned is then refused, and the record keeps the ledger's own IDs. Those never fit the account that was asked about,
+ *  so nothing that closes or removes data accepts the record. */
 export function ledgerForDatabase(db: Sqlite, ledger: SuppressionLedger): SuppressionLedger {
   const byUser = (authUserId: string) => ledger.lookupUser?.(authUserId) ?? null;
+  /** The account here that a record is about, or null for a disagreement. */
+  const accountOf = (entry: DisableRecord): string | null => {
+    const [row, other] = prepareCached(db, 'SELECT id,auth_user_id FROM form_accounts WHERE id=? OR auth_user_id=?')
+      .all(entry.accountId, entry.authUserId) as { id: string; auth_user_id: string }[];
+    if (!row) return entry.accountId;
+    if (other || row.auth_user_id !== entry.authUserId) return null;
+    return row.id === entry.accountId || !ledger.lookup(row.id) ? row.id : null;
+  };
   return Object.freeze({ recordDisable: input => ledger.recordDisable(input), currentSequence: () => ledger.currentSequence(), lookupUser: byUser,
     lookup: accountId => {
       const listed = ledger.lookup(accountId);
       if (listed) return listed;
       const mapping = prepareCached(db, 'SELECT auth_user_id FROM form_accounts WHERE id=?').get(accountId) as { auth_user_id: string } | undefined;
       const person = mapping ? byUser(mapping.auth_user_id) : null;
-      return person && Object.freeze({ ...person, accountId });
+      return person && accountOf(person) === accountId ? Object.freeze({ ...person, accountId }) : person;
     },
-    reconcileRestore: apply => ledger.reconcileRestore(entry => {
-      const mapping = prepareCached(db, 'SELECT id FROM form_accounts WHERE auth_user_id=?').get(entry.authUserId) as { id: string } | undefined;
-      apply(!mapping || mapping.id === entry.accountId ? entry : Object.freeze({ ...entry, accountId: mapping.id }));
+    reconcileRestore: (apply, conflict = apply) => ledger.reconcileRestore(entry => {
+      const accountId = accountOf(entry);
+      if (accountId === null) conflict(entry);
+      else apply(accountId === entry.accountId ? entry : Object.freeze({ ...entry, accountId }));
     }),
   } satisfies SuppressionLedger);
 }

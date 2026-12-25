@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useAnnounce } from '../features/shared/announce';
 import {
-  ChoiceRow, Choices, Eyebrow, Gutter, Nav, Notice, PlainAction, Screen, Section, StepFooter, Subtitle, Title, Txt,
+  ChoiceRow, Choices, Eyebrow, Gutter, Nav, Notice, PlainAction, Screen, Section, StepFooter, Subtitle, Title, Txt, WaitText,
 } from '../features/shared/ui';
 import type {
   CaptureChoiceSource, CaptureCloseReason, CapturePreview, CaptureView, PhotoAnalysisConsent, PhotoAnalysisResult,
@@ -202,7 +202,7 @@ export function GuidedPhoto({ lifecycle, Preview, current, decide, complete, end
     );
   }
   if (page.step === 'busy') {
-    return <Screen nav={nav}><Gutter><Txt role="body">{page.label}</Txt></Gutter></Screen>;
+    return <Screen nav={nav}><Gutter><WaitText text={page.label} /></Gutter></Screen>;
   }
   if (page.step === 'capture') {
     const { view } = page;
@@ -245,5 +245,5 @@ export function GuidedPhoto({ lifecycle, Preview, current, decide, complete, end
       </Screen>
     );
   }
-  return <Screen nav={nav}><Gutter><Txt role="body">Releasing photos…</Txt></Gutter></Screen>;
+  return <Screen nav={nav}><Gutter><WaitText text="Releasing photos…" /></Gutter></Screen>;
 }

@@ -36,6 +36,9 @@ const retainedTables = new Set(['form_accounts', 'account_lifecycle', 'account_d
 const purchaseRecords = 'apple_purchase_';
 const community = 'community_';
 export const ledgerBindingTable = 'account_deletion_ledger';
+const rebuiltTable = 'account_deletion_rebuilt';
+export const ledgerBindingSql = `CREATE TABLE IF NOT EXISTS ${ledgerBindingTable}(id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT NOT NULL)`;
+export const rebuiltSql = `CREATE TABLE ${rebuiltTable}(id INTEGER PRIMARY KEY CHECK(id=1), at_ms INTEGER NOT NULL)`;
 const classified = new Set(lifecycleTableCoverage.map(row => row.table));
 // What the local purge clears by itself, and what it clears through each module's adapter.
 const alwaysCleared = [...localCoreTables, 'apple_purchase_grants', 'phone_challenges', 'account', 'session', 'account_action_grants'];
@@ -57,6 +60,15 @@ const outside: readonly Outside[] = Object.freeze([
 
 export function tombstoneEmail(authUserId: string): string {
   return `deleted-${hash(`form-deleted-identity-v1:${authUserId}`).slice(0, 40)}@deleted.invalid`;
+}
+
+/** Writes the ledger's ID into the database, which can then never be used with another ledger. */
+export function bindLedger(db: Sqlite, ledgerId: string): void {
+  db.transaction(() => {
+    db.exec(ledgerBindingSql);
+    db.prepare(`INSERT INTO ${ledgerBindingTable} VALUES(1,?) ON CONFLICT(id) DO NOTHING`).run(ledgerId);
+    if (db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() !== ledgerId) throw new Error('This database uses another account deletion ledger.');
+  }).immediate();
 }
 
 /** Deletion is confirmed with a password, so it is offered only when a password is the account's only sign-in. */
@@ -123,17 +135,16 @@ export class AccountDeletionExecutor {
   private readonly reported = new Set<string>();
   // Starts true, so a restart also repeats a cleanup that the last process could not finish.
   private logUncleared = true;
+  /** The rebuilt file is only complete once the log is emptied into it. Until that is recorded, every start rebuilds again. */
+  private rebuilding: boolean;
   constructor(private readonly db: Sqlite, private readonly lifecycle: AccountLifecycle, private readonly configuration: AccountDeletionConfiguration,
     private readonly report: AccountDeletionReport = () => {}, private readonly clock: () => number = Date.now) {
-    // Rows removed from now on are overwritten, because the database was opened that way. Rows removed before deletion was
-    // turned on can still be readable in the file, so it is rebuilt once. A restored backup from that time is rebuilt too.
+    // Rows removed from now on are overwritten, because the database was opened that way.
     if (db.pragma('secure_delete', { simple: true }) !== 1) throw new Error('Account deletion needs a database that overwrites removed rows.');
-    if (!tables(db).includes(ledgerBindingTable)) db.exec('VACUUM');
-    db.transaction(() => {
-      db.exec(`CREATE TABLE IF NOT EXISTS ${ledgerBindingTable}(id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT NOT NULL)`);
-      db.prepare(`INSERT INTO ${ledgerBindingTable} VALUES(1,?) ON CONFLICT(id) DO NOTHING`).run(configuration.ledgerId);
-      if (db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() !== configuration.ledgerId) throw new Error('This database uses another account deletion ledger.');
-    }).immediate();
+    bindLedger(db, configuration.ledgerId);
+    // Rows removed before that can still be readable in the file, so it is rebuilt once. A restored backup from that time is too.
+    this.rebuilding = !tables(db).includes(rebuiltTable);
+    if (this.rebuilding) db.exec('VACUUM');
   }
 
   /** Removes everything except what is kept, and returns the categories that still wait. */
@@ -162,6 +173,10 @@ export class AccountDeletionExecutor {
     const [state] = this.db.pragma('wal_checkpoint(TRUNCATE)') as { busy: number }[];
     if (state?.busy !== 0) throw new DomainError(503, 'account_deletion_log_not_cleared');
     this.logUncleared = false;
+    if (!this.rebuilding) return;
+    this.db.transaction(() => { this.db.exec(rebuiltSql);
+      this.db.prepare(`INSERT INTO ${rebuiltTable} VALUES(1,?)`).run(this.clock()); }).immediate();
+    this.rebuilding = false;
   }
   /** Requests whose rows are gone are finished only once the log is empty too. Otherwise the next resume tries again. */
   private settle(requestIds: readonly string[]): void {
@@ -174,7 +189,7 @@ export class AccountDeletionExecutor {
   /** Finishes every interrupted request. One request that fails never holds back another. */
   resume(): void {
     this.attempt(null, () => this.saveNote());
-    this.attempt(null, () => { for (const requestId of this.lifecycle.reconcileRestore()) this.signal(requestId, 'account_deletion_restore_conflict'); });
+    this.attempt(null, () => { for (const { requestId, code } of this.lifecycle.reconcileRestore()) this.signal(requestId, code); });
     this.attempt(null, () => this.eraseUnmapped());
     // Expired sign-in codes can name an address the account no longer uses.
     this.attempt(null, () => { this.db.prepare('DELETE FROM verification WHERE expiresAt<=?').run(this.clock()); });
@@ -188,11 +203,14 @@ export class AccountDeletionExecutor {
   /** After the operator has dealt with what another service held, removes the rows kept as the record of it and carries on. */
   settleElsewhere(requestId: string): Readonly<{ settled: readonly string[]; finished: boolean }> {
     const settled = this.db.transaction(() => {
-      const row = this.db.prepare('SELECT id,account_id,phase FROM account_deletion_requests WHERE id=?').get(requestId) as RequestRow | undefined;
-      const closed = row && suppressionAuthority(this.db).lookup(row.account_id);
-      if (!row || closed?.requestId !== requestId) throw new Error('No confirmed deletion has this request ID.');
-      const waiting = outside.filter(entry => entry.holds(this.db, row.account_id));
-      for (const entry of waiting) entry.settle(this.db, row.account_id);
+      const row = this.db.prepare('SELECT r.account_id accountId,f.auth_user_id authUserId FROM account_deletion_requests r JOIN form_accounts f ON f.id=r.account_id WHERE r.id=?')
+        .get(requestId) as { accountId: string; authUserId: string } | undefined;
+      const closed = row && suppressionAuthority(this.db).lookup(row.accountId);
+      // The same proof as for erasing: these rows belong to the exact person the ledger closed for this request.
+      if (!row || closed?.requestId !== requestId || closed.accountId !== row.accountId || closed.authUserId !== row.authUserId)
+        throw new Error('No confirmed deletion has this request ID.');
+      const waiting = outside.filter(entry => entry.holds(this.db, row.accountId));
+      for (const entry of waiting) entry.settle(this.db, row.accountId);
       return waiting.map(entry => entry.category);
     }).immediate();
     this.finish(requestId);
@@ -235,7 +253,8 @@ export class AccountDeletionExecutor {
       const state = this.db.prepare('SELECT f.auth_user_id authUserId,l.state FROM form_accounts f JOIN account_lifecycle l ON l.account_id=f.id WHERE f.id=?')
         .get(accountId) as { authUserId: string; state: string } | undefined;
       // Identity is erased only for the exact account the independent ledger recorded for this request.
-      if (row.phase !== 'pending_external' || !state || state.state !== 'disabled' || evidence?.requestId !== requestId || evidence.authUserId !== state.authUserId)
+      if (row.phase !== 'pending_external' || !state || state.state !== 'disabled' || evidence?.requestId !== requestId ||
+        evidence.accountId !== accountId || evidence.authUserId !== state.authUserId)
         throw new DomainError(409, 'suppression_required');
       const { authUserId } = state, now = this.clock();
       const linked = !!this.db.prepare("SELECT 1 FROM account WHERE userId=? AND providerId<>'credential' LIMIT 1").get(authUserId);

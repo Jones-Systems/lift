@@ -6,6 +6,7 @@ import { ApiError, commandKey } from '../../api/client';
 import type { AppMode, Exercise, Plan, PlanItem } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SaveResult } from '../contract';
+import { useAnnounce } from '../shared/announce';
 import { guardedSave, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, loadText, movementWord, repsText, setWord } from '../shared/copy';
 import { KG_PER_LB } from '../onboarding/model';
@@ -32,7 +33,7 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
         <Subtitle text="Switch plans anytime. Your history stays with each workout." />
       </Gutter>
       <Section>
-        {error ? <Notice kind="error" text={error} action={{ label: 'Try again', onPress: onRetry }} /> : null}
+        {error ? <Notice kind="error" text={error} announce action={{ label: 'Try again', onPress: onRetry }} /> : null}
         {active ? (
           <Panel testID="a-plan-active">
             <Txt role="meta" tone="secondary">Last changed</Txt>
@@ -83,6 +84,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   const alive = useRef(true);
   const [banner, setBanner] = useState<Banner>(null);
   const create = useCommandKey();
+  // Done and every row stop working until the save has an answer.
+  useAnnounce(busy ? 'Saving your plan…' : null);
   const currentResources = useRef(resources);
   currentResources.current = resources;
   const originalAuth = useMemo(() => resources.api.captureAuthContext(), [resources]);

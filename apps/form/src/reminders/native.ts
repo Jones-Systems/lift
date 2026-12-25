@@ -3,7 +3,7 @@
 // this file never touches the device.
 import { Linking, Platform } from 'react-native';
 import type * as ExpoNotifications from 'expo-notifications';
-import { canDeliver, type ReminderPermission, type RemindersPort } from './port';
+import { canDeliver, RemindersMissing, type ReminderPermission, type RemindersPort } from './port';
 import { REMINDER_CONTENT, nativeWeekday, type ReminderPlan } from './schedule';
 
 type Notifications = Pick<typeof ExpoNotifications, 'getPermissionsAsync' | 'requestPermissionsAsync' |
@@ -48,14 +48,14 @@ export function createNativeReminders(options: {
   const platform = options.platform ?? Platform?.OS;
   const supported = platform === 'ios' || platform === 'android';
   let module: Notifications | null | undefined;
-  const notifications = (): Notifications | null => {
+  /** Null without the component. Throws, and tries again next time, if it is there and does not load. */
+  const component = (): Notifications | null => {
     if (module !== undefined) return module;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      module = supported && (options.installed ?? notificationsInstalled)() ? (options.load ?? (() => require('expo-notifications') as Notifications))() : null;
-    } catch { module = null; }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    module = supported && (options.installed ?? notificationsInstalled)() ? (options.load ?? (() => require('expo-notifications') as Notifications))() : null;
     return module;
   };
+  const notifications = (): Notifications | null => { try { return component(); } catch { return null; } };
   const read = async (ask: boolean): Promise<ReminderPermission> => {
     const n = notifications();
     if (!n) return 'unsupported';
@@ -85,9 +85,9 @@ export function createNativeReminders(options: {
       }
     },
     async cancelAll() {
-      const n = notifications();
+      const n = component();
       // The browser never scheduled any. A phone may have, from a build that still had the component.
-      if (!n && supported) throw new Error('Reminders could not be cancelled on this device.');
+      if (!n && supported) throw new RemindersMissing();
       await n?.cancelAllScheduledNotificationsAsync();
     },
     openSettings: options.openSettings ?? (async () => { await Linking?.openSettings(); }),

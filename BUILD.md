@@ -223,8 +223,9 @@ FORM_RELEASE_ID="$(git rev-parse --short=12 HEAD)" npm start
 files from private inputs, so outside the private Form repository it stops after compiling.
 A server without those files runs, but reports its research answers as unavailable.
 Set the required settings first; `services/api/README.md` lists them. `--check-config` names
-a wrong setting without starting anything. With `FORM_ACCOUNT_DELETION` set, the server also needs
-`node dist/src/cli.js --set-up-account-deletion` once before its first start. `/health` returns `FORM_RELEASE_ID` as `release`,
+a wrong setting, or a database or ledger the server would refuse, without starting anything.
+With `FORM_ACCOUNT_DELETION` set, both need `node dist/src/cli.js --set-up-account-deletion --first-time`
+once before them; `services/api/README.md` says when to use another option. `/health` returns `FORM_RELEASE_ID` as `release`,
 or `unknown` when it isn't set.
 
 ## Local shipping hooks
@@ -344,12 +345,17 @@ does not mount `/v1/health/*`, so the switch alone connects nothing.
 With all three on, a connection lasts until the person disconnects. Form reads when it is
 opened, never in the background, in 14-day windows that run end to end. The phone keeps
 its position in the newest two windows of each type, so later changes to older days are
-not picked up; the copy already on Form stays. Connections made under the first wording
-stop on their last day until the person agrees to go on.
+not picked up; the copy already on Form stays. Apple forgets old deletions, so once a week the phone reads those
+windows whole. An entry that is gone counts as deleted only if an older one is still visible; otherwise it may just be
+hidden, and Form keeps its copy. Connections made under the first wording
+stop on their last day until the person agrees to go on. An agreement the app or server doesn't
+recognise allows no reading. When the wording changes, add its version to `CONTINUES` in `src/health/connection.ts` and
+to `continuingAgreements` in `services/api/src/wearables/service.ts`, and deploy the server first. An account has one
+Apple Health connection at a time.
 
 Deploy the server before an app build with this switch on. The app needs two things an older server lacks: the
 `/v1/health/connections/healthkit/consent` route, without which **Keep syncing** always fails, and the server's time
-in `GET /v1/health/connections`, without which the phone's own clock decides which days to read.
+in `GET /v1/health/connections`, without which the app reads nothing.
 
 Before turning it on, update the privacy page, which says this version doesn't read Apple Health. Form keeps the
 values, the name of the app and the model of the device that recorded each entry. It does not keep device names.

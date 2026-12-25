@@ -343,6 +343,16 @@ test('community: recorded DST day boundaries are validated without inferring vie
   } finally { f.db.close(); }
 });
 
+test('community: a summary prepares each time zone once, however many days it covers', t => {
+  const f = sharedFixture(); t.after(() => f.db.close());
+  const days = ['2026-10-01', '2026-10-02', '2026-10-03'].map(localDate => ({ ...day, localDate, dayStartAt: `${localDate}T00:00:00.000Z`,
+    dayEndAt: new Date(Date.parse(`${localDate}T00:00:00.000Z`) + 86_400_000).toISOString() }));
+  const reader = service(f.db, f.now, { activity: { readDays: () => ({ status: 'available', days }) } });
+  const prepared = t.mock.method(Intl, 'DateTimeFormat');
+  assert.deepEqual(reader.readSummary(f.a, f.group.id, range).members.flatMap(m => m.days.map(x => x.localDate)), ['2026-10-02', '2026-10-03']);
+  assert.equal(prepared.mock.callCount(), 1);
+});
+
 test('community: forged session context, changed epoch and revoked session deny cached receipts', () => {
   const f = fixture(); try {
     error(() => f.community.listGroups({ ...f.a, accountId: f.b.accountId }), 401);

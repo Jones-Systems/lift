@@ -634,8 +634,8 @@ test('a set the reopened session already shows is settled without another reques
 test('another account, workout or server neither sees nor sends the stored commands', async () => {
   const items = device(), first = await launch(items, 'first', offline);
   first.read().logSet(draft(2)); await drain(); first.unmount();
-  const [[name, value]] = items.values;
-  for (const secret of [scope.accountId, scope.baseURL, scope.sessionId]) assert.ok(!(name + value).includes(secret));
+  const [name] = setItems(items), value = items.values.get(name);
+  for (const secret of [scope.accountId, scope.baseURL, scope.sessionId]) assert.ok(![...items.values].join().includes(secret));
   for (const owner of [{ accountId: 'account-2' }, { sessionId: 'workout-2', initial: session({ id: 'workout-2' }) }, { baseURL: 'https://other.synthetic.invalid' }]) {
     const other = await launch(items, 'other', {}, owner);
     assert.equal(other.read().commands.length, 0); assertNoSets(other.calls);
@@ -713,14 +713,27 @@ test('source performances survive a restart with their nested intent and key', a
   assert.equal(again.read().commands.length, 0); assert.equal(setItems(items).length, 0); again.unmount();
 });
 
-test('saving a set writes its own device item and nothing else, so nothing else can lose it', async () => {
-  const items = device(), command = { key: 'key-1', payload: { kind: 'void', setId: 'set-1' }, sentRevision: 4, sentSet: null, wasUnknown: true };
-  const touched = [], only = { ...items,
-    setItem: async (key, value) => { touched.push(key); if (touched.length > 1) throw Error('storage full'); await items.setItem(key, value); },
-    getItem: async key => { touched.push(key); return items.getItem(key); } };
-  await pendingSetStore(scope, only).save([command]); await drain();
-  assert.deepEqual([...items.values.keys()], touched.slice(0, 1), 'the set comes first, and a list that cannot be written does not matter to it');
-  assert.deepEqual(await pendingSetStore(scope, items).load(), [command], 'the set is still there after reopening');
+const unsent = { key: 'key-1', payload: { kind: 'void', setId: 'set-1' }, sentRevision: 4, sentSet: null, wasUnknown: true };
+const itemName = (...binding) => `form.workout.pending-sets.v1.${createHash('sha256').update(JSON.stringify(binding)).digest('hex')}`;
+/** Where earlier versions noted the account's items before a deletion, and where the list is now. */
+const listName = itemName(scope.baseURL, scope.accountId).replace('pending-sets.', 'pending-sets-cleanup.');
+
+test('a workout is on the account\'s list before its set is stored, so closing the app in between hides nothing', async () => {
+  const items = device(), writes = [];
+  await pendingSetStore(scope, { ...items, setItem: async (key, value) => { writes.push(key); await items.setItem(key, value); } }).save([unsent]);
+  assert.deepEqual(writes, [listName, itemName(scope.baseURL, scope.accountId, scope.sessionId)]);
+});
+
+for (const failing of ['getItem', 'setItem']) test(`a list whose ${failing} fails never loses the set, and stops standing for everything`, async () => {
+  const items = device(), workout = (sessionId, port) => pendingSetStore({ ...scope, sessionId }, port);
+  await workout('workout-1', items).save([unsent]); await preparePendingSetsCleanup('account-1', scope.baseURL, [], items);
+  const broken = { ...items, [failing]: async (key, value) => { if (key === listName) throw Error('synthetic'); return items[failing](key, value); } };
+  await workout('workout-2', broken).save([unsent]);
+  assert.deepEqual(await workout('workout-2', items).load(), [unsent], 'the set is still there after reopening');
+  assert.equal(await clearPendingSets('account-1', scope.baseURL, items), false, 'a missed set is not called clean');
+  assert.deepEqual(setItems(items), [itemName(scope.baseURL, 'account-1', 'workout-2')], 'everything the list still names is gone');
+  // Saved once more, now that the list works, it is listed after all.
+  await workout('workout-2', items).save([unsent]); await clearPendingSets('account-1', scope.baseURL, items); assert.deepEqual(setItems(items), []);
 });
 
 test('deleting an account clears its unsent sets from every workout, also ones never reopened, and nobody else\'s', async () => {
@@ -744,19 +757,46 @@ test('deleting an account clears its unsent sets from every workout, also ones n
 });
 
 test('a phone that never compared its list with the account clears every set it knows and does not call that everything', async () => {
-  const items = device(), command = { key: 'key-1', payload: { kind: 'void', setId: 'set-1' }, sentRevision: 4, sentSet: null, wasUnknown: true };
-  const workout = (sessionId, port = items) => pendingSetStore({ ...scope, sessionId }, port);
+  const items = device(), workout = sessionId => pendingSetStore({ ...scope, sessionId }, items);
   assert.equal(await clearPendingSets('account-1', scope.baseURL, items), false, 'no list at all is not a clean phone');
-  await workout('workout-1').save([command]); const sent = workout('workout-2'); await sent.save([command]); await sent.save([]);
-  await workout('workout-3').save([command]); await drain();
-  const [list] = [...items.values.keys()].filter(key => key.startsWith('form.workout.pending-sets-list.v1.'));
-  assert.deepEqual(JSON.parse(items.values.get(list)).names.sort(), setItems(items).sort(), 'a workout whose sets were all sent leaves the list');
+  await workout('workout-1').save([unsent]); const sent = workout('workout-2'); await sent.save([unsent]); await sent.save([]);
+  await workout('workout-3').save([unsent]);
+  assert.deepEqual(JSON.parse(items.values.get(listName)).sort(), setItems(items).sort(), 'a workout whose sets were all sent leaves the list');
   assert.doesNotMatch([...items.values].join(), /account-1|workout-1/);
-  // Clearing waits for a set that is still being saved and listed.
-  void workout('workout-4').save([command]);
+  // Clearing waits for a set that is still being saved.
+  void workout('workout-4').save([unsent]);
   assert.equal(await clearPendingSets('account-1', scope.baseURL, items), false); assert.deepEqual(setItems(items), []);
-  // A list that misses a set stops calling itself complete.
-  await preparePendingSetsCleanup('account-1', scope.baseURL, [], items); assert.equal(await clearPendingSets('account-1', scope.baseURL, items), true);
-  await workout('workout-5', { ...items, setItem: async (key, value) => { if (key === list) throw Error('full'); await items.setItem(key, value); } }).save([command]); await drain();
+  // A damaged list says nothing about what it named.
+  await preparePendingSetsCleanup('account-1', scope.baseURL, [], items); items.values.set(listName, '["form.worko');
   assert.equal(await clearPendingSets('account-1', scope.baseURL, items), false);
+});
+
+test('a workout that left the list is listed again when it stores another set, also while others are being listed', async () => {
+  const items = device(); let release;
+  const first = itemName(scope.baseURL, 'account-1', 'workout-1'), held = new Promise(resolve => { release = resolve; });
+  let slow = false;
+  const port = { ...items, setItem: async (key, value) => { if (slow && key === first) await held; await items.setItem(key, value); } };
+  const workout = sessionId => pendingSetStore({ ...scope, sessionId }, port), one = workout('workout-1');
+  await preparePendingSetsCleanup('account-1', scope.baseURL, [{ id: 'workout-1', status: 'active' }], items);
+  await one.save([unsent]); await one.save([]);
+  await workout('workout-2').save([unsent]);
+  assert.equal(JSON.parse(items.values.get(listName)).includes(first), false, 'it has no item, so it left the list');
+  // The same open workout stores again, and another workout looks for finished ones before that write lands.
+  slow = true; const again = one.save([{ ...unsent, key: 'late' }]); await drain();
+  const other = workout('workout-3').save([unsent]); await drain(); release(); await Promise.all([again, other]);
+  assert.equal(setItems(items).length, 3);
+  assert.equal(await clearPendingSets('account-1', scope.baseURL, items), true); assert.deepEqual(setItems(items), []);
+});
+
+test('sets stored by an earlier version are found: from its own note, and under either spelling of the server address', async () => {
+  const items = device(), store = (...binding) => { items.values.set(itemName(...binding), JSON.stringify({ version: 1, commands: [unsent] })); };
+  // The app was updated after the earlier version made its note and before the account closed.
+  store(scope.baseURL, 'account-1', 'workout-1'); items.values.set(listName, JSON.stringify([itemName(scope.baseURL, 'account-1', 'workout-1')]));
+  await pendingSetStore({ ...scope, sessionId: 'workout-2' }, items).save([unsent]);
+  assert.equal(await clearPendingSets('account-1', scope.baseURL, items), false); assert.deepEqual(setItems(items), []);
+  for (const [stored, asked] of [[`${scope.baseURL}/`, scope.baseURL], [scope.baseURL, `${scope.baseURL}/`]]) {
+    store(stored, 'account-1', 'workout-1');
+    await preparePendingSetsCleanup('account-1', asked, [{ id: 'workout-1', status: 'completed' }], items);
+    assert.equal(await clearPendingSets('account-1', scope.baseURL, items), true); assert.deepEqual(setItems(items), []);
+  }
 });

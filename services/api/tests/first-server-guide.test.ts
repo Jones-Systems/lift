@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -33,7 +33,7 @@ test('the commands in the first-server guide build a server that starts, backs u
   assert.equal(readFileSync(settings, 'utf8'), written);
   writeFileSync(settings, `${written}FORM_PORT='${port}'\n`);
 
-  const [check, setUp] = run(section('3.')[0]!).trim().split('\n').map(line => JSON.parse(line));
+  const [setUp, check] = run(section('3.')[0]!).trim().split('\n').map(line => JSON.parse(line));
   for (const name of ['valid', 'credentialMailConfigured', 'accountDeletionConfigured', 'starterPlanEnabled', 'trustedProxyConfigured']) assert.equal(check[name], true, name);
   assert.equal(check.usageLimitsConfigured, false); assert.equal(setUp.created, true);
 
@@ -46,6 +46,7 @@ test('the commands in the first-server guide build a server that starts, backs u
     t.after(() => { child.kill('SIGKILL'); });
     let output = ''; for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output += chunk; });
     for (let i = 0; ; i++) { try { await fetch(`http://127.0.0.1:${port}/health`); break; } catch { assert.ok(i < 300 && child.exitCode === null, output); await new Promise(resolve => setTimeout(resolve, 100)); } }
+    assert.match(output, new RegExp(`^Form is ready on http://127\\.0\\.0\\.1:${port}$`, 'm')); assert.match(output, /^Account deletion ledger \S+ lists 0 closed accounts\./m);
     return async () => { const exited = once(child, 'exit'); child.kill('SIGTERM'); assert.deepEqual(await exited, [0, null], output); };
   };
   const stop = await start();
@@ -56,12 +57,20 @@ test('the commands in the first-server guide build a server that starts, backs u
   const account = { email: 'you@example.com', password: 'synthetic-guide-password-1' };
   assert.equal((await post('/api/auth/sign-up/email', { ...account, name: 'Synthetic Owner' })).status, 200);
 
+  const backups = join(home, 'lift/backups'), expired = [join(backups, '2020-01-01-000000'), join(backups, '.unfinished-made-up')];
+  for (const folder of expired) { mkdirSync(folder, { recursive: true, mode: 0o700 }); writeFileSync(join(folder, 'database.sqlite'), ''); utimesSync(folder, 0, 0); }
   assert.equal(JSON.parse(run(section('5.')[0]!)).verified, true, 'a backup while the server runs');
-  assert.equal(readdirSync(join(home, 'lift/backups')).length, 1); assert.equal(readdirSync(join(home, 'lift/ledger-copies')).length, 1);
+  const [backup, ...others] = readdirSync(backups);
+  assert.deepEqual(others, [], 'only the new backup is left');
+  for (const file of ['database.sqlite', 'ledger/closed-accounts.sqlite']) assert.ok(existsSync(join(backups, backup!, file)), file);
   await stop();
-  assert.equal(JSON.parse(run(section('Putting a backup back')[0]!)).verified, true);
+  const restored = JSON.parse(run(section('Putting a backup back')[0]!));
+  assert.equal(restored.verified, true);
+  assert.ok(readFileSync(settings, 'utf8').includes(`FORM_DATABASE_PATH='${restored.database}'\n`), 'the server and the daily backup use the restored database');
   const stopAgain = await start();
   assert.equal((await post('/api/auth/sign-in/email', account)).status, 200, 'the account is in the restored database');
+  rmSync(join(home, 'lift/data'), { recursive: true });
+  assert.equal(JSON.parse(run('~/lift/backup.sh')).verified, true, 'the next daily backup copies the restored database');
   await stopAgain();
   assert.deepEqual(readFileSync(asked, 'utf8').trim().split('\n'), ['systemctl --user daemon-reload', 'systemctl --user enable --now lift', 'loginctl enable-linger',
     'systemctl --user daemon-reload', 'systemctl --user enable --now lift-backup.timer', 'systemctl --user stop lift', 'systemctl --user start lift']);

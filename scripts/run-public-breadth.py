@@ -37,6 +37,7 @@ API_BREADTH_SHARDS = 3
 API_BREADTH_DEFAULT_WEIGHT = 1
 API_BREADTH_WEIGHTS = {
     "services/api/tests/credentials/credentials.test.ts": 131,
+    "services/api/tests/kill-and-restart.test.ts": 130,
     "services/api/tests/integration/commerce-host.test.ts": 83,
     "services/api/tests/integration/commerce-admission.test.ts": 64,
     "services/api/tests/integration/training-feedback/account-modules.test.ts": 62,
@@ -633,7 +634,7 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                         launched = True
                     if pool.running and not launched:
                         time.sleep(0.02)
-            except InterruptedError:
+            except public.Cancelled:
                 pool.stop("interrupted")
                 raise
             finally:
@@ -644,8 +645,8 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                 status = status or 1
                 receipt["error"] = f"Expected at most 1 documented unavailable skip across api-breadth shards, saw {documented_unavailable}"
             receipt["status"] = "failed" if status else "passed-public-eligible"
-    except InterruptedError as error:
-        status = 128 + error.errno
+    except public.Cancelled as error:
+        status = 128 + error.signum
         receipt.update(status="cancelled", error=str(error))
     except Exception as error:
         status = status or 1

@@ -68,6 +68,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   const model = useSettingsScreenModel(ctx);
   const [page, setPage] = useState<'settings' | 'privacy'>('settings');
   const [showClosure, setShowClosure] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const [confirmation, setConfirmation] = useState<SessionCommand | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [otherSessionsSaved, setOtherSessionsSaved] = useState(false);
@@ -117,12 +118,21 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
     return <AccountLifecycleScreen context={closure} backLabel={page === 'privacy' ? 'Privacy & data' : 'Settings'}
       onBack={() => setShowClosure(false)} />;
   }
+  const exporter = facts.accountExport && ctx.lifecycle?.accountExport?.isCurrent() ? ctx.lifecycle.accountExport : null;
+  if (showExport && exporter) {
+    const { AccountExportScreen } = require('../account-lifecycle/AccountExportScreen') as typeof import('../account-lifecycle/AccountExportScreen');
+    return <AccountExportScreen source={exporter} backLabel="Privacy & data" onBack={() => setShowExport(false)} />;
+  }
   const deletion = closure && facts.accountDeletion.available ? <PlainAction label="Delete account" captureId="a-row-deletion" disabled={blocked}
     onPress={() => { if (!blocked && closure.isCurrent()) setShowClosure(true); }} />
     : <StatusLine text={facts.accountDeletion.description} testID="a-deletion-status" />;
 
   return <>
-    {page === 'privacy' ? <PrivacyScreen model={model} deletion={deletion} onBack={() => setPage('settings')} /> : (
+    {page === 'privacy' ? <PrivacyScreen model={model} deletion={<>
+      {exporter ? <PlainAction label="Export your data" captureId="a-row-export" disabled={blocked}
+        onPress={() => { if (!blocked && exporter.isCurrent()) setShowExport(true); }} /> : null}
+      {deletion}
+    </>} onBack={() => setPage('settings')} /> : (
       <Screen testID="screen-settings" nav={<Nav back="Today" onBack={model.onBack} />}>
         <Gutter>
           <Title text="Settings" testID="a-settings-title" />
@@ -130,7 +140,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         </Gutter>
         <SettingsGroup heading="App experience" first testID="a-mode-group">
           <View style={s.choiceGroup}>
-            <Choices>
+            <Choices label="App experience">
               {(['basic', 'advanced'] as const).map(mode => {
                 const state = appModeControl.requested === mode &&
                   (appModeControl.state.status === 'pending' || appModeControl.state.status === 'unknown')
@@ -177,10 +187,10 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         </SettingsGroup>
         <SettingsGroup heading="Units">
           <View pointerEvents={blocked ? 'none' : 'auto'} accessibilityState={{ disabled: blocked }}>
-            <UnitRow label="Weight"><Segmented testID="a-unit-load" selected={preferences.loadUnit}
+            <UnitRow label="Weight"><Segmented testID="a-unit-load" label="Weight" disabled={blocked} selected={preferences.loadUnit}
               items={[{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]}
               onSelect={value => { if (!blocked) model.onSetPreference('loadUnit', value); }} /></UnitRow>
-            <UnitRow label="Height" last><Segmented testID="a-unit-height" selected={preferences.heightUnit}
+            <UnitRow label="Height" last><Segmented testID="a-unit-height" label="Height" disabled={blocked} selected={preferences.heightUnit}
               items={[{ value: 'cm', label: 'cm' }, { value: 'ft-in', label: 'ft in' }]}
               onSelect={value => { if (!blocked) model.onSetPreference('heightUnit', value); }} /></UnitRow>
           </View>
@@ -191,9 +201,9 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         <SettingsGroup heading="Notifications">
           {facts.reminders.interactive ? <View pointerEvents={reminderBlocked ? 'none' : 'auto'}
             accessibilityState={{ disabled: reminderBlocked }}>
-            <ToggleRow label="Workout reminders" testID="a-reminders" value={reminderValue}
+            <ToggleRow label="Workout reminders" testID="a-reminders" waiting={reminderBlocked} value={reminderValue}
               onValueChange={value => { if (!reminderBlocked) model.onSetReminders(value); }} />
-            {facts.reminders.value ? <AccountRow label="Days and time" detail={facts.reminders.when} testID="a-reminders-times" last
+            {facts.reminders.value ? <AccountRow label="Days and time" detail={facts.reminders.when} testID="a-reminders-times" last disabled={reminderBlocked}
               onPress={() => { if (!reminderBlocked) model.onEditReminders(); }} /> : null}
           </View> : <AccountRow label="Workout reminders" testID="a-reminders" last
             value={facts.reminders.value === null ? 'Not available' : facts.reminders.value ? 'On' : 'Off'} />}
@@ -222,7 +232,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           {snapshot.settings.status === 'loading' ? <>
             <LoadingSkeleton />
             <PlainAction label="Try again" chevron={null} disabled={blocked} onPress={model.onRefresh} />
-          </> : snapshot.settings.status === 'error' ? <Notice kind="error" text={snapshot.settings.error.message}
+          </> : snapshot.settings.status === 'error' ? <Notice kind="error" announce text={snapshot.settings.error.message}
             action={{ label: 'Try again', onPress: model.onRefresh }} /> : <>
             <View>{facts.signInMethods.map((method, index) => <AccountRow key={method}
               label={method === 'emailPassword' ? 'Email and password' : method === 'apple' ? 'Apple' : method === 'google' ? 'Google'
@@ -230,7 +240,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
               value={method === 'emailPassword' ? facts.email : method === 'phone' ? undefined : 'Connected'}
               testID={`a-row-sign-in-${method}`} onPress={method === 'emailPassword' ? openSecurity : undefined}
               last={index === facts.signInMethods.length - 1} />)}</View>
-            {snapshot.settings.refreshError ? <Notice kind="error" text={snapshot.settings.refreshError.message}
+            {snapshot.settings.refreshError ? <Notice kind="error" announce text={snapshot.settings.refreshError.message}
               action={{ label: 'Try again', onPress: model.onRefresh }} /> : null}
           </>}
           {facts.sessionCommands.includes('revokeOtherSessions') ? <PlainAction label="Sign out of other devices" tone="ink" chevron={null}
@@ -239,7 +249,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           {facts.sessionCommands.includes('revokeAllSessions') ? <PlainAction label="Sign out everywhere" tone="ink" chevron={null}
             captureId="a-revoke-all" disabled={blocked && snapshot.session?.command !== 'revokeAllSessions'}
             onPress={() => openConfirmation('revokeAllSessions')} /> : null}
-          {otherSessionsSaved ? <Notice kind="success" text="Signed out of your other devices." /> : null}
+          {otherSessionsSaved ? <Notice kind="success" announce text="Signed out of your other devices." /> : null}
           <Footnote text="Signing out of Form doesn't sign you out of Apple or Google, and it doesn't cancel a membership." />
         </SettingsGroup>
         {ctx.openCommunitySettings || ctx.openFeatureRequests ? <SettingsGroup>
@@ -271,7 +281,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         <PlainAction label="Cancel" chevron={null} placement="centered" captureId="a-signout-cancel" onPress={closeConfirmation} />
       </>}>
       <Txt tone="secondary">Your plans, workouts and settings stay in your account. Sign in again to see them.</Txt>
-      {sessionState && (sessionState.status === 'unknown' || sessionState.status === 'failed') ? <Notice
+      {sessionState && (sessionState.status === 'unknown' || sessionState.status === 'failed') ? <Notice announce
         kind={sessionState.status === 'unknown' ? 'warning' : 'error'}
         text={confirmation === 'revokeOtherSessions' ? "We couldn't confirm your other devices were signed out."
           : confirmation === 'revokeAllSessions' ? 'You may still be signed in. Check your connection and try again.'
@@ -336,7 +346,7 @@ function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; 
         })}</View>
         <Footnote text={PRIVACY.body} />
       </> : body?.status === 'loading' ? <LoadingSkeleton />
-        : body?.status === 'error' ? <Notice kind="error" text={body.error.message} />
+        : body?.status === 'error' ? <Notice kind="error" announce text={body.error.message} />
           : <StatusLine text={body?.reason ?? "Body assessment isn't available yet."} testID="a-body-status" />}
     </SettingsGroup>
     <SettingsGroup heading="Your account">

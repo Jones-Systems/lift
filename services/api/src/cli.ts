@@ -11,12 +11,13 @@ import { createCredentialMail, credentialMailConfiguration } from './credentials
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { parseUsageLimitsSettings } from './usage-limits/settings.js';
-import { assertExternalRuntimeDatabase } from './runtime-path.js';
-import { operatorReason, reportCrashes } from './safe-output.js';
+import { assertDatabasePath, assertExternalRuntimeDatabase } from './runtime-path.js';
+import { operatorReason, reportCrashes, writeLine } from './safe-output.js';
+import { checkStartup, listenerReason } from './startup-check.js';
 import type { LedgerSetUp } from './lifecycle/deletion-composition.js';
-import { SettingError, StartupError, setting } from './startup-settings.js';
+import { SettingError, StartupError, setting, unknownSettings, type SettingName } from './startup-settings.js';
 
-function jsonConfiguration(name: string, fallback: unknown): unknown {
+function jsonConfiguration(name: SettingName, fallback: unknown): unknown {
   const value = process.env[name];
   if (value === undefined) return fallback;
   if (value.length > 64 * 1024) throw new SettingError(name, 'at most 64 KiB of JSON');
@@ -24,6 +25,8 @@ function jsonConfiguration(name: string, fallback: unknown): unknown {
 }
 
 function readStartupConfiguration() {
+  // Only a warning, because the server may share its environment with something else.
+  for (const name of unknownSettings(process.env)) writeLine(`Warning: ${name} is not a setting of this server and does nothing. Check its spelling.`);
   const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const dbPath = setting('FORM_DATABASE_PATH', () => {
     const path = z.string().parse(process.env.FORM_DATABASE_PATH);
@@ -91,12 +94,13 @@ async function openDeletion(configuration: NonNullable<ReturnType<typeof readSta
   try { return openAccountDeletion(configuration, dbPath); } catch (error) { throw new StartupError(operatorReason(error)); }
 }
 
-async function compose() {
+async function compose(configuration = readStartupConfiguration()) {
   const { RuntimeOwner } = await import('./runtime-modules/admission.js');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion } = readStartupConfiguration();
+    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion } = configuration;
 
+  assertDatabasePath(dbPath);
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
   const deletion = accountDeletion ? await openDeletion(accountDeletion, dbPath) : undefined;
   let server: Awaited<ReturnType<typeof createServer>>;
@@ -129,7 +133,15 @@ async function start(): Promise<void> {
   const listener = await startListener(server, () => serve({ hostname, port, fetch: (request, env) => {
     return server.handleRequest(request, env.incoming.socket.remoteAddress ?? 'unknown');
   } }));
-  listener.on('error', () => { try { server.close(false); } finally { process.exitCode = 1; console.error('Form listener failed'); } });
+  // A server that never listened, such as when its port is taken, has served nobody. It closes normally, so that nothing stays locked.
+  let listened = false;
+  listener.once('listening', () => {
+    listened = true;
+    const address = listener.address();
+    if (address && typeof address === 'object') process.stdout.write(`Form is ready on http://${address.family === 'IPv6' ? `[${address.address}]` : address.address}:${address.port}\n`);
+  });
+  // The process ends either way. Without its database it could only refuse every request.
+  listener.on('error', error => { try { server.close(!listened); } finally { writeLine(`Form listener failed: ${listenerReason(error, port)}`); process.exit(1); } });
   shutdown = async () => {
     const answered = new Promise(resolve => listener.close(resolve));
     if ('closeIdleConnections' in listener) listener.closeIdleConnections();
@@ -163,6 +175,7 @@ if (args.length === 0) {
 } else if (args.length === 1 && args[0] === '--check-config') {
   try {
     const config = readStartupConfiguration();
+    await checkStartup(config);
     process.stdout.write(JSON.stringify({
       check: 'startup-config-preflight',
       valid: true,
@@ -182,7 +195,7 @@ if (args.length === 0) {
       accountDeletionConfigured: config.accountDeletion !== undefined,
     }) + '\n');
   } catch (error) {
-    process.stderr.write(`Form startup config preflight failed${error instanceof SettingError ? `: ${error.message}` : ''}\n`);
+    process.stderr.write(`Form startup config preflight failed: ${operatorReason(error)}\n`);
     process.exitCode = 1;
   }
 } else if (setUp !== null) {
@@ -192,20 +205,24 @@ if (args.length === 0) {
     const { setUpAccountDeletion } = await import('./lifecycle/deletion-composition.js');
     process.stdout.write(JSON.stringify({ setUp: 'account-deletion', ...setUpAccountDeletion(accountDeletion, dbPath, setUp) }) + '\n');
   } catch (error) {
-    process.stderr.write(`Account deletion was not set up: ${error instanceof SettingError ? error.message : operatorReason(error)}\n`);
+    process.stderr.write(`Account deletion was not set up: ${operatorReason(error)}\n`);
     process.exitCode = 1;
   }
 } else if (args.length === 2 && args[0] === '--finish-account-deletion') {
   try {
-    const { server } = await compose();
+    const configuration = readStartupConfiguration();
+    if (!configuration.accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
+    if (!existsSync(configuration.dbPath)) throw new Error('There is no database at FORM_DATABASE_PATH.');
+    const { server } = await compose(configuration);
     try {
       // The sign-in library checks the database in the background. Closing it earlier would print a false alarm.
       await (await server.auth.$context).checkSchema?.();
-      if (!server.accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
-      process.stdout.write(JSON.stringify({ finish: 'account-deletion', ...server.accountDeletion.settleElsewhere(args[1]!) }) + '\n');
+      const result = server.accountDeletion!.settleElsewhere(args[1]!);
+      process.stdout.write(JSON.stringify({ finish: 'account-deletion', ...result }) + '\n');
+      if (!result.finished) process.exitCode = 1;
     } finally { await server.close(); }
   } catch (error) {
-    process.stderr.write(`Account deletion was not finished: ${error instanceof SettingError || error instanceof StartupError ? error.message : operatorReason(error)}\n`);
+    process.stderr.write(`Account deletion was not finished: ${operatorReason(error)}\n`);
     process.exitCode = 1;
   }
 } else {

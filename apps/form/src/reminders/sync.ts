@@ -1,7 +1,7 @@
 // Keeps scheduled reminders equal to the signed-in account's saved reminder preference, training days and picked times.
 // The runtime feeds it every shell snapshot; it is the only writer of the device schedule.
 import type { Account } from '../api/domain';
-import { canDeliver, type ReminderPermission, type RemindersPort } from './port';
+import { canDeliver, RemindersMissing, type ReminderPermission, type RemindersPort } from './port';
 import type { ReminderChoiceStore } from './choices';
 import { planKey, reminderPlan, type ReminderPlan } from './schedule';
 
@@ -37,12 +37,11 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
 
-  // Day to day, a build that cannot show reminders has nothing to cancel. An explicit request is told what happened.
+  /** Day to day, a build without the component has nothing it could cancel. An explicit request is told so. */
   async function cancel(explicit: boolean) {
-    try { await port.cancelAll(); }
-    catch (error) { if (explicit || await port.permission() !== 'unsupported') throw error; }
+    try { await port.cancelAll(); } catch (error) { if (explicit || !(error instanceof RemindersMissing)) throw error; }
   }
-  async function apply(force: boolean, explicit = false) {
+  async function apply(force: boolean, explicit: boolean) {
     const target = desired;
     if (disposed || !target) return;
     try {
