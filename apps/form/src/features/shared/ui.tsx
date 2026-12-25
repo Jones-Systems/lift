@@ -27,18 +27,26 @@ export function selectionHaptic() {
 
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
+/** Space after a page's content: a gap and one button. */
+const SCROLL_PAD = L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom;
+
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
 export function Screen({ nav, children, footer, testID }: { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string }) {
   const insets = useSafeAreaInsets();
+  // The footer floats over the page, and grows with text size and extra buttons, so the page's end has to clear its real height.
+  const [footerHeight, setFooterHeight] = useState(0);
   return (
     <KeyboardAvoidingView testID={testID} style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={s.fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
         {children}
-        <View style={s.scrollPad} />
+        <View testID={testID ? `${testID}-end` : undefined} style={[s.scrollPad, !!footer && footerHeight > SCROLL_PAD && { height: footerHeight }]} />
       </ScrollView>
-      {footer ? <View style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>{footer}</View> : null}
+      {footer ? (
+        <View testID={testID ? `${testID}-footer` : undefined} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
+          style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>{footer}</View>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -247,14 +255,16 @@ export function ChipSet({ children }: { children: ReactNode }) {
 export function Segmented<T extends string>({ items, selected, onSelect, testID }: {
   items: readonly { value: T; label: string }[]; selected: T; onSelect: (value: T) => void; testID?: string;
 }) {
+  // Labels only need more room once text is larger than normal; then they wrap instead of running off the screen.
+  const scaled = useTextScale().fontScale > 1;
   return (
-    <View testID={testID} accessibilityRole="radiogroup" style={s.segmented}>
+    <View testID={testID} accessibilityRole="radiogroup" style={[s.segmented, scaled && s.segmentedScaled]}>
       {items.map((item) => {
         const on = item.value === selected;
         return (
           <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined}
             accessibilityRole="radio" accessibilityState={{ checked: on }}
-            onPress={() => { selectionHaptic(); onSelect(item.value); }} style={[s.segment, on && s.segmentSelected]}>
+            onPress={() => { selectionHaptic(); onSelect(item.value); }} style={[s.segment, scaled && s.segmentScaled, on && s.segmentSelected]}>
             <Txt role="bodyStrong">{item.label}</Txt>
           </Pressable>
         );
@@ -377,13 +387,16 @@ export function ToggleRow({ label, detail, value, onValueChange, testID }: {
 export function AccountRow({ label, value, detail, onPress, danger, testID, last }: {
   label: string; value?: string | null; detail?: string | null; onPress?: () => void; danger?: boolean; testID?: string; last?: boolean;
 }) {
+  const { large } = useTextScale();
+  const shownValue = value ? <Txt role="meta" tone="secondary" style={!large && s.rowValue}>{value}</Txt> : null;
   const body = (
     <>
       <View style={s.rowText}>
         <Txt role="bodyStrong" tone={danger ? 'error' : 'ink'}>{label}</Txt>
+        {large ? shownValue : null}
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
       </View>
-      {value ? <Txt role="meta" tone="secondary" style={s.rowValue}>{value}</Txt> : null}
+      {large ? null : shownValue}
       {onPress ? <Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /> : null}
     </>
   );
@@ -476,7 +489,7 @@ const s = StyleSheet.create({
   fill: { flex: 1, backgroundColor: t.color.canvas },
   page: { flexGrow: 1 },
   navSpacer: { minHeight: L.frame.navHeight },
-  scrollPad: { height: L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom },
+  scrollPad: { height: SCROLL_PAD },
   footer: {
     position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.color.canvas,
     paddingTop: L.footer.paddingTop, paddingHorizontal: L.frame.gutter,
@@ -559,10 +572,12 @@ const s = StyleSheet.create({
     paddingVertical: t.space.s12, paddingHorizontal: t.space.s16,
   },
   segmented: {
-    height: L.segmented.height, borderRadius: t.radius.capsule, backgroundColor: t.color.selection,
+    minHeight: L.segmented.height, borderRadius: t.radius.capsule, backgroundColor: t.color.selection,
     padding: L.segmented.padding, flexDirection: 'row', alignSelf: 'flex-start',
   },
   segment: { minWidth: L.segmented.segmentMinWidth, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', paddingHorizontal: t.space.s16 },
+  segmentedScaled: { flexWrap: 'wrap', flexShrink: 1 },
+  segmentScaled: { minHeight: L.segmented.height - 2 * L.segmented.padding, flexShrink: 1 },
   segmentSelected: { backgroundColor: t.color.surface, borderWidth: t.stroke.selection, borderColor: t.color.ink },
   fields: { flexDirection: 'row', gap: L.field.pairGap },
   fieldsStacked: { flexDirection: 'column' },
