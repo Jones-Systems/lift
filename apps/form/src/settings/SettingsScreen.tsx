@@ -68,6 +68,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   const model = useSettingsScreenModel(ctx);
   const [page, setPage] = useState<'settings' | 'privacy'>('settings');
   const [showClosure, setShowClosure] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const [confirmation, setConfirmation] = useState<SessionCommand | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [otherSessionsSaved, setOtherSessionsSaved] = useState(false);
@@ -117,12 +118,21 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
     return <AccountLifecycleScreen context={closure} backLabel={page === 'privacy' ? 'Privacy & data' : 'Settings'}
       onBack={() => setShowClosure(false)} />;
   }
+  const exporter = facts.accountExport && ctx.lifecycle?.accountExport?.isCurrent() ? ctx.lifecycle.accountExport : null;
+  if (showExport && exporter) {
+    const { AccountExportScreen } = require('../account-lifecycle/AccountExportScreen') as typeof import('../account-lifecycle/AccountExportScreen');
+    return <AccountExportScreen source={exporter} backLabel="Privacy & data" onBack={() => setShowExport(false)} />;
+  }
   const deletion = closure && facts.accountDeletion.available ? <PlainAction label="Delete account" captureId="a-row-deletion" disabled={blocked}
     onPress={() => { if (!blocked && closure.isCurrent()) setShowClosure(true); }} />
     : <StatusLine text={facts.accountDeletion.description} testID="a-deletion-status" />;
 
   return <>
-    {page === 'privacy' ? <PrivacyScreen model={model} deletion={deletion} onBack={() => setPage('settings')} /> : (
+    {page === 'privacy' ? <PrivacyScreen model={model} deletion={<>
+      {exporter ? <PlainAction label="Export your data" captureId="a-row-export" disabled={blocked}
+        onPress={() => { if (!blocked && exporter.isCurrent()) setShowExport(true); }} /> : null}
+      {deletion}
+    </>} onBack={() => setPage('settings')} /> : (
       <Screen testID="screen-settings" nav={<Nav back="Today" onBack={model.onBack} />}>
         <Gutter>
           <Title text="Settings" testID="a-settings-title" />

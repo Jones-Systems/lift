@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { FormAccountAppProps } from './src/features/contract';
 import { MembershipHost, membershipConfiguration, renderMembership } from './src/membership/MembershipHost';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -28,6 +29,10 @@ const renderAccountSecurity: FormAccountAppProps['renderAccountSecurity'] = ctx 
   <AccountSecurityScreen key={ctx.sessionGeneration} {...ctx} />;
 
 export default function App() {
+  useEffect(() => {
+    // An export that was being shared when Form closed must not stay on the phone.
+    if (Platform.OS === 'ios') void import('./src/account-lifecycle/exportFile').then(files => files.clearExportFiles()).catch(() => {});
+  }, []);
   const fontsReady = useFormFonts();
   const query = Platform.OS === 'web' && typeof window !== 'undefined'
     ? new URLSearchParams(window.location.search)
