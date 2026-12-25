@@ -1,3 +1,4 @@
+import { replyFields } from './replyFields';
 import { ApiError } from './transport';
 import type {
   PlanItem, NativePrescription, SourcePrescriptionItem, SourceUnknownLoad, SourcePerformance, SourceReportedLoad,
@@ -46,12 +47,9 @@ function object(value: unknown, required: readonly string[], optional: readonly 
   if (required.some(key => !has(row, key)) || keys.some(key => !required.includes(key) && !optional.includes(key))) return invalid();
   return row;
 }
-/** The same fields from a server that may be newer than this app: names it does not know are left out, `others` (the other format's) are not. */
-function known(value: unknown, required: readonly string[], optional: readonly string[] = [], others: readonly string[] = []): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid();
-  const names = [...required, ...optional, ...others];
-  return object(Object.fromEntries(Object.entries(value).filter(([name]) => names.includes(name))), required, optional);
-}
+/** What the app only reads can come from a newer server, so the shared rule leaves out names nobody here has heard of. */
+const known = (value: unknown, required: readonly string[], optional?: readonly string[], others?: readonly string[]) =>
+  replyFields(value, required, { optional, others }) ?? invalid();
 type Read = typeof known;
 function num(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER, integer = true): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || (integer && !Number.isSafeInteger(value)) || value < min || value > max) return invalid();

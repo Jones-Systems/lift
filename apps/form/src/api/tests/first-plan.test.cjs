@@ -15,8 +15,8 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('transport'), { ApiError, FormTransport } = transport;
-const trainingCodec = load('trainingCodec', { './transport': transport });
-const decoder = load('firstPlan', { './transport': transport, './replyFields': load('replyFields'), './trainingCodec': trainingCodec });
+const replyFields = load('replyFields'), trainingCodec = load('trainingCodec', { './transport': transport, './replyFields': replyFields });
+const decoder = load('firstPlan', { './transport': transport, './replyFields': replyFields, './trainingCodec': trainingCodec });
 const { FormResources } = load('resources', { './client': { ApiError, formApi: null }, './firstPlan': decoder, './trainingCodec': trainingCodec });
 const confirmation = () => ({ profileRevision: 4, preferencesRevision: 7 });
 function receipt() {

@@ -132,7 +132,7 @@ test('invalid list or plan data is rejected without getters or normalization mas
   let getters = 0;
   const cases = [null, {}, { items: [null] }, { items: Array(1) },
     { items: [{ ...receipt().plan, revision: NaN }] }, { items: [{ ...receipt().plan, name: ' Saved plan ' }] },
-    { items: [{ ...receipt().plan, items: [] }] }, { items: [{ ...receipt().plan, foreign: true }] }];
+    { items: [{ ...receipt().plan, items: [] }] }, { items: [{ ...receipt().plan, planId: 'other' }] }];
   const getter = {}; Object.defineProperty(getter, 'items', { enumerable: true, get() { getters++; return [receipt().plan]; } }); cases.push(getter);
   const cyclic = { items: [] }; cyclic.items.push(cyclic); cases.push(cyclic);
   const symbol = { items: [receipt().plan] }; symbol[Symbol('hidden')] = true; cases.push(symbol);

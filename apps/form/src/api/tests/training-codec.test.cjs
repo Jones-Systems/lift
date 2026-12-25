@@ -15,7 +15,7 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('transport');
-const codec = load('trainingCodec', { './transport': transport });
+const codec = load('trainingCodec', { './transport': transport, './replyFields': load('replyFields') });
 const { decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats } = codec;
 const clone = value => JSON.parse(JSON.stringify(value));
 const date = '2026-10-11T12:00:00.000Z';
