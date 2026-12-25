@@ -37,7 +37,12 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
 
-  async function apply(force: boolean) {
+  // Day to day, a build that cannot show reminders has nothing to cancel. An explicit request is told what happened.
+  async function cancel(explicit: boolean) {
+    try { await port.cancelAll(); }
+    catch (error) { if (explicit || await port.permission() !== 'unsupported') throw error; }
+  }
+  async function apply(force: boolean, explicit = false) {
     const target = desired;
     if (disposed || !target) return;
     try {
@@ -48,7 +53,7 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
       const key = planKey(plan);
       if (!force && state.applied === key && state.accountId === target.accountId && state.error === null) return;
       if (!plan) {
-        await port.cancelAll();
+        await cancel(explicit);
         state = { applied: 'none', accountId: target.accountId, permission: state.permission, error: null };
         return;
       }
@@ -58,15 +63,15 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
         state = { applied: key, accountId: target.accountId, permission, error: null };
       } else {
         // Nothing can be delivered; leave no stale schedule. Settings shows the recovery path.
-        await port.cancelAll();
+        await cancel(explicit);
         state = { applied: 'none', accountId: target.accountId, permission, error: null };
       }
     } catch (caught) {
       state = { ...state, error: caught instanceof Error ? caught.message : 'Reminders could not be updated.' };
     }
   }
-  function enqueue(force: boolean) {
-    queue = queue.then(() => apply(force));
+  function enqueue(force: boolean, explicit = false) {
+    queue = queue.then(() => apply(force, explicit));
     return queue;
   }
 
@@ -82,7 +87,7 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
     /** Re-check permission and re-apply, after a permission prompt, new times or returning to the app. */
     refresh() { return enqueue(true); },
     /** Explicit cancellation for account deletion or sign-out paths that bypass a snapshot. */
-    cancelAll() { desired = { accountId: null, preferences: null }; return enqueue(true); },
+    cancelAll() { desired = { accountId: null, preferences: null }; return enqueue(true, true); },
     state(): ReminderSyncState { return state; },
     idle() { return queue; },
     dispose() { disposed = true; },

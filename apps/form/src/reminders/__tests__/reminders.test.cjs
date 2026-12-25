@@ -246,6 +246,7 @@ test('native adapter degrades to unsupported on web, a missing module or a throw
   assert.equal(loaded, false);
   const failing = native.createNativeReminders({ platform: 'ios', load: () => { throw new Error('native module missing'); } });
   assert.equal(await failing.permission(), 'unsupported');
+  await assert.rejects(failing.cancelAll(), /could not be cancelled/, 'an iPhone that cannot be asked is not a cancelled reminder');
   const throwing = native.createNativeReminders({ platform: 'ios', load: () => ({ ...fakeNotifications(() => null).module,
     getPermissionsAsync: async () => { throw new Error('bridge error'); } }) });
   assert.equal(await throwing.permission(), 'unsupported');
@@ -263,6 +264,8 @@ test('an installed app without the notifications component never loads the packa
     await s.observe({ phase: 'ready', account: account('a') }); // reminders saved on from a newer app
     await s.observe({ phase: 'signed-out', account: null });
     assert.deepEqual(s.state(), { applied: 'none', accountId: null, permission: 'unsupported', error: null });
+    await s.cancelAll(); // deleting the account asks for proof
+    assert.match(s.state().error, /could not be cancelled/); await s.observe({ phase: 'signed-out', account: null }); assert.equal(s.state().error, null);
     assert.equal(loads, 0);
   }
 });
