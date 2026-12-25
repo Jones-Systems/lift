@@ -1,3 +1,4 @@
+import { namesIdentity } from './replyFields';
 import { ApiError, FormTransport, type AuthAttemptGuard } from './transport';
 
 type Parser<T> = (value: unknown) => T;
@@ -11,7 +12,9 @@ function record(value: unknown): Record<string, unknown> {
     ![Object.prototype, null].includes(Object.getPrototypeOf(value)) || Reflect.ownKeys(value).some(k => typeof k !== 'string')) invalid();
   return value as Record<string, unknown>;
 }
+const names = new Set<string>();
 function exact<S extends Shape>(shape: S): Parser<Parsed<S>> {
+  for (const name of Object.keys(shape)) names.add(name);
   return value => {
     const input = record(value); if (Object.keys(input).some(k => !Object.hasOwn(shape, k))) invalid();
     const output: Record<string, unknown> = {};
@@ -75,9 +78,9 @@ const groupShape = { id: identifier, name: text(80), revision, role, memberId: i
 const group = exact(groupShape);
 const member = exact({ memberId: identifier, alias: text(60), role, revision });
 const groupDetail = exact({ ...groupShape, members: array(member, 50) });
+const unavailable = exact({ status: literal('unavailable') }), available = exact({ status: literal('available'), value: text(80) });
 const removedMembership = exact({ groupId: identifier, memberId: identifier, membershipGeneration: revision, removedAt: nullable(instant),
-  groupLabel: (value: unknown) => record(value).status === 'available'
-    ? exact({ status: literal('available'), value: text(80) })(value) : exact({ status: literal('unavailable') })(value) });
+  groupLabel: (value: unknown) => record(value).status === 'available' ? available(value) : unavailable(value) });
 const removedMemberships: Parser<ReturnType<typeof removedMembership>[]> = value => {
   const rows = array(removedMembership, 1000)(value);
   if (new Set(rows.map(row => row.groupId)).size !== rows.length) invalid(); return rows;
@@ -160,6 +163,19 @@ const postShape = { id: identifier, revision, kind: enumeration(['check_in', 'wi
   text: optional(text(500, true)), template: optional(enumeration(['checking_in', 'at_my_pace'] as const)), memberId: optional(identifier), alias: optional(text(60, true)) };
 const post = exact(postShape);
 const posts = exact({ posts: array(post, 50), nextCursor: nullable(identifier) });
+
+/** Every field the shapes above know. */
+const knownNames: ReadonlySet<string> = new Set(names);
+/** Fields that would link a person to something outside their group, or disclose it, whatever they are called next. */
+const disclosing = /(?:Ids?|Keys?|Generation)$|account|birth|contact|email|health|phone|recipient|reporter|sponsor|token|user|voter/i;
+/** A reply that is only read, without the fields this app has never heard of. The shapes then refuse any that is in the wrong
+ *  place, identifies or discloses. Flags say what a person agreed to share, so one this app can't show stays and is refused too. */
+function readable(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(readable);
+  if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  return Object.fromEntries(Object.entries(value).filter(([name]) => knownNames.has(name) || namesIdentity(name) || disclosing.test(name))
+    .map(([name, item]) => [name, name === 'flags' ? item : readable(item)]));
+}
 
 export type CommunityGroup = ReturnType<typeof group>;
 export type CommunityRemovedMembership = ReturnType<typeof removedMembership>;
@@ -302,9 +318,9 @@ export class CommunityResources {
   }
   private response<T>(value: unknown, parse: Parser<T>, mutation: boolean, path: string): T {
     try {
-      // Bound projection materialization; never accept raw account, health, contacts or extra fields.
+      // Bound projection materialization; never accept raw account, health or contacts, nor keep an extra field.
       if (bytes(JSON.stringify(value)) > 1048576) invalid();
-      const result = parse(value); this.assertProjection(path, result); return result;
+      const result = parse(mutation ? value : readable(value)); this.assertProjection(path, result); return result;
     } catch { throw new ApiError(502, 'community_invalid_response', 'The Community result could not be confirmed. Reload current state.', mutation); }
   }
   private assertProjection(path: string, value: unknown): void {
@@ -502,7 +518,7 @@ export class CommunityResources {
     this.mutate(`/me/safety-notices/${identifier(noticeId)}/appeal`, 'POST', input, exact({ text: text(1000, true), expectedRevision: extensionRevision }), safety, key);
   listAppeals = () => this.read('/me/appeals', array(safety, 200));
   rankings = (groupId: string, metric: 'current_streak' | 'month_adherence' | 'longest_streak') =>
-    this.read(`/groups/${identifier(groupId)}/rankings?metric=${enumeration(['current_streak', 'month_adherence', 'longest_streak'] as const)(metric)}`, exact({ status: literal('unavailable') }));
+    this.read(`/groups/${identifier(groupId)}/rankings?metric=${enumeration(['current_streak', 'month_adherence', 'longest_streak'] as const)(metric)}`, unavailable);
   readPosts(groupId: string, input: { cursor?: string; limit?: number } = {}) {
     const query = payload(input, exact({ cursor: optional(identifier), limit: optional(number(1, 50)) })).body;
     const params = new URLSearchParams(); if (query.cursor) params.set('cursor', query.cursor); if (query.limit !== undefined) params.set('limit', String(query.limit));

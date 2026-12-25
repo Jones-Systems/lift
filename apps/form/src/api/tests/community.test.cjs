@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 const root = path.resolve(__dirname, '../..'), cache = new Map();
 function load(relative) {
   const file = path.resolve(root, relative); assert.ok(file.startsWith(root + path.sep));
@@ -220,6 +221,25 @@ test('unknown response JSON and private or extra response fields fail closed wit
   for (const result of [{ ...group(), accountId: G }, { ...group(), health: {} }, { ...group(), revision: 0 }, { ...group(), id: 'invalid' }, { ...group(), role: 'moderator' }]) {
     f.state.response = () => [result]; await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' });
   }
+});
+test('a newer server’s extra fields are left out of what is read, while disclosures, sharing flags and confirmations stay exact', async () => {
+  const f = await fixture(), week = { from: '2026-10-09', to: '2026-10-09' };
+  const withoutFlags = value => value.flags ? { ...newerReply(value), flags: value.flags } : newerReply(value);
+  const reads = [b => b.listGroups(), b => b.readGroup(G), b => b.listInvitations(G), b => b.readSharing(G), b => b.readSummary(G, week), b => b.readMatching(),
+    b => b.readPolicy(G), b => b.readProfile(G), b => b.rosterProfiles(G), b => b.listMotions(G), b => b.listFriendReservations(G), b => b.listBlocks(),
+    b => b.listReports(), b => b.listNotices(), b => b.listAppeals(), b => b.readPosts(G), b => b.previewInvitation({ token: secret })];
+  for (const read of reads) {
+    f.state.response = null; const expected = await read(f.bridge);
+    f.state.response = call => withoutFlags(responseFor(call)); assert.deepEqual(await read(f.bridge), expected, String(read));
+  }
+  const refused = async (reply, read) => { f.state.response = () => reply; await assert.rejects(read(f.bridge), { code: 'community_invalid_response' }, JSON.stringify(reply)); };
+  for (const extra of [{ ownerAccountId: M }, { linkedAccounts: [] }, { healthNotes: 'x' }, { contactEmail: 'x' }, { sponsorId: M }, { inviteToken: secret }, { alias: 'Leaf' }])
+    await refused([{ ...group(), ...extra }], b => b.listGroups());
+  await refused({ ...sharing(), flags: { ...flags(), sleep: true } }, b => b.readSharing(G));
+  f.state.response = call => newerReply(responseFor(call));
+  await assert.rejects(f.bridge.createGroup(create(), 'create'), unknown);
+  await assert.rejects(f.bridge.updateSharing(G, { expectedRevision: 1, flags: flags() }, 'share'), unknown);
+  await assert.rejects(f.bridge.leave(G, 'leave'), unknown);
 });
 test('response list caps and malformed envelope types are rejected rather than truncated', async () => {
   const f = await fixture(() => Array.from({ length: 21 }, group)); await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' });
