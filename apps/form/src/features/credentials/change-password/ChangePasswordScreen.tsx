@@ -3,10 +3,13 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { validNewPassword, type CredentialsPort } from '../../../api/credentials';
 import type { AccountSettings } from '../../../api/settings';
+import { useAnnounce } from '../../shared/announce';
 import { COPY } from '../../shared/copy';
 import { t } from '../../shared/tokens';
 import { Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Subtitle, TextAnswer, Title, Txt } from '../../shared/ui';
 import { createChangePasswordController } from '../model';
+
+const CHANGED = 'Password changed', UNCONFIRMED = 'We don’t know if your password changed';
 
 export function ChangePasswordScreen({ credentials, readSettings, onBack, onDone, leaving, leaveNotice }: {
   credentials: CredentialsPort;
@@ -27,11 +30,14 @@ export function ChangePasswordScreen({ credentials, readSettings, onBack, onDone
   const [checking, setChecking] = useState(false);
   const [checkNotice, setCheckNotice] = useState<string | null>(null);
 
+  // Each result replaces the whole form, so it is said aloud as well as shown.
+  useAnnounce(state.status === 'saved' ? CHANGED : state.status === 'unknown' ? UNCONFIRMED : null);
+
   if (state.status === 'saved') {
     return (
       <Screen testID="screen-password-changed" nav={<Nav />}>
         <Gutter>
-          <Title text="Password changed" testID="a-password-title" />
+          <Title text={CHANGED} testID="a-password-title" />
           <Subtitle text="Your other devices were signed out. Use the new password to sign in on them." />
         </Gutter>
         <Gutter style={{ marginTop: t.space.s32, gap: t.space.s20 }}>
@@ -55,7 +61,7 @@ export function ChangePasswordScreen({ credentials, readSettings, onBack, onDone
     return (
       <Screen testID="screen-password-unconfirmed" nav={<Nav back="Settings" onBack={onDone} />}>
         <Gutter>
-          <Title text="We don’t know if your password changed" testID="a-password-title" />
+          <Title text={UNCONFIRMED} testID="a-password-title" />
           <Subtitle text={state.issue?.code === 'network_unavailable'
             ? 'We lost the connection to Form before it answered. Check your connection, then find out which password is in use.'
             : 'Form didn’t confirm the change. Find out which password is in use before you try again.'} />

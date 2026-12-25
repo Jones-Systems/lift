@@ -486,6 +486,7 @@ function training(props: ReturnType<typeof editable>['props']): TrainingProps {
     api: props.api,
     sourceTraining: async () => ({
       history: async () => ({ items: [], nextBefore: null }),
+      activeWorkout: async () => null,
       stats: async () => ({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [] }),
     }),
     // No bound session for Form Check here: its stores stay absent and nothing is saved.

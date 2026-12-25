@@ -249,7 +249,7 @@ function Protocol({ state, send, nav, close, guided }: PageProps) {
     }>
       <Header title={C.protocol.title} subtitle={guided ? 'This optional checklist is for your own reference. Manual entry doesn’t use the camera.' : C.protocol.subtitle} />
       <Section>
-        <Segmented testID="body-view" items={[{ value: 'front', label: C.protocol.front }, { value: 'side', label: C.protocol.side }] as const}
+        <Segmented testID="body-view" label="Photo view" items={[{ value: 'front', label: C.protocol.front }, { value: 'side', label: C.protocol.side }] as const}
           selected={state.view} onSelect={(view) => send({ type: 'set_view', view })} />
         <Choices multi>
           {CHECKLIST[state.view].map((id) => (
@@ -290,7 +290,7 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
       ) : null}
       <Section>
         <Txt role="bodyStrong" accessibilityRole="header">{C.measure.what}</Txt>
-        <Choices>
+        <Choices label={C.measure.what}>
           {CONSTRUCT_IDS.map((id) => {
             const construct = CONSTRUCTS[id];
             const detail = [
@@ -308,7 +308,7 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
       {sided ? (
         <Section tight>
           <Txt role="meta" tone="secondary">{C.measure.side}</Txt>
-          <ChipSet>
+          <ChipSet label="Side">
             {(['left', 'right'] as const).map((side: Side) => (
               <ChipChoice key={side} testID={`body-side-${side}`} label={sideLabel(side)} selected={draft.side === side}
                 onPress={() => send({ type: 'edit_draft', patch: { side } })} />
@@ -320,12 +320,12 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
         <TextAnswer label={C.measure.value} testID="body-value" value={draft.valueText} keyboardType="decimal-pad" autoComplete="off"
           maxLength={8} error={draftErrors.some((e) => VALUE_ERRORS.includes(e))}
           onChangeText={(valueText) => send({ type: 'edit_draft', patch: { valueText } })} />
-        <Segmented<LengthUnit> testID="body-unit" items={[{ value: 'cm', label: 'cm' }, { value: 'mm', label: 'mm' }]}
+        <Segmented<LengthUnit> testID="body-unit" label="Unit" items={[{ value: 'cm', label: 'cm' }, { value: 'mm', label: 'mm' }]}
           selected={draft.unit} onSelect={(unit) => send({ type: 'edit_draft', patch: { unit } })} />
       </Section>
       <Section tight>
         <Txt role="meta" tone="secondary">{C.measure.measuredBy}</Txt>
-        <ChipSet>
+        <ChipSet label="Measured by">
           {(Object.keys(MEASURED_BY_COPY) as MeasuredBy[]).map((by) => (
             <ChipChoice key={by} testID={`body-by-${by}`} label={MEASURED_BY_COPY[by]} selected={draft.measuredBy === by}
               onPress={() => send({ type: 'edit_draft', patch: { measuredBy: by } })} />
@@ -334,7 +334,7 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
       </Section>
       <Section tight>
         <Txt role="meta" tone="secondary">{C.measure.instrument}</Txt>
-        <ChipSet>
+        <ChipSet label="Measured with">
           {(Object.keys(INSTRUMENT_COPY) as Instrument[]).map((tool) => (
             <ChipChoice key={tool} testID={`body-tool-${tool}`} label={INSTRUMENT_COPY[tool]} selected={draft.instrument === tool}
               onPress={() => send({ type: 'edit_draft', patch: { instrument: draft.instrument === tool ? null : tool } })} />

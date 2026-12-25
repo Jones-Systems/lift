@@ -1,4 +1,4 @@
-import { decodeStoredFirstPlanReceipt, type StoredFirstPlanReceipt } from '../api/firstPlan';
+import { decodeFirstPlanReceipt, type FirstPlanReceipt } from '../api/firstPlan';
 import type { Plan, SourcePlan, StoredPlan } from '../api/domain';
 import { ApiError } from '../api/transport';
 import type { FormResources } from '../api/resources';
@@ -45,10 +45,10 @@ function equal(a: unknown, b: unknown): boolean {
 export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinationOptions): SavedFirstPlanDestination | null {
   const { saved, resources, scope, adoptAndOpen, adoptSourceAndOpen } = options;
   if (saved.snapshot.status !== 'saved' || saved.snapshot.effect !== 'confirmed' || !saved.receipt) return null;
-  let receipt: StoredFirstPlanReceipt;
+  let receipt: FirstPlanReceipt;
   try {
-    const original = copy(saved.receipt) as StoredFirstPlanReceipt;
-    const validated = decodeStoredFirstPlanReceipt(original, { profileRevision: original.provenance.profileRevision, preferencesRevision: original.provenance.preferencesRevision });
+    const original = copy(saved.receipt) as FirstPlanReceipt;
+    const validated = decodeFirstPlanReceipt(original, { profileRevision: original.provenance.profileRevision, preferencesRevision: original.provenance.preferencesRevision });
     if (!equal(original, validated)) return null;
     receipt = original;
   } catch { return null; }
@@ -92,7 +92,7 @@ export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinati
         const page = copy(raw) as { items?: unknown };
         if (!page || Object.keys(page).length !== 1 || !Object.hasOwn(page, 'items') || !Array.isArray(page.items)) return unavailable('invalid_readback');
         const entries = page.items.map(plan => {
-          const validated = decodeStoredFirstPlanReceipt({ plan, provenance: receipt.provenance }, { profileRevision: receipt.provenance.profileRevision, preferencesRevision: receipt.provenance.preferencesRevision }).plan;
+          const validated = decodeFirstPlanReceipt({ plan, provenance: receipt.provenance }, { profileRevision: receipt.provenance.profileRevision, preferencesRevision: receipt.provenance.preferencesRevision }).plan;
           if (!equal(plan, validated)) throw Error('invalid_readback');
           return plan as StoredPlan;
         });

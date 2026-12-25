@@ -1,11 +1,12 @@
-import { LifecycleError, POLICY, recoveryReceipt, type RecoveryReceipt } from './contracts';
+import { LifecycleError, POLICY, recoveryReceipt, type ExportNext, type RecoveryReceipt } from './contracts';
 import type { FormTransport } from '../api/transport';
 
 export type LifecycleApi = {
   baseURL: string;
   settings(): Promise<unknown>;
   grant(purpose: 'account_export' | 'account_delete', password: string): Promise<unknown>;
-  export(grant: string): Promise<unknown>;
+  /** With `next`, the rest of an export that the same grant began. */
+  export(grant: string, next?: ExportNext): Promise<unknown>;
   initiate(receipt: RecoveryReceipt): Promise<unknown>;
   confirm(requestId: string, grant: string): Promise<unknown>;
   status(receipt: RecoveryReceipt): Promise<unknown>;
@@ -16,7 +17,7 @@ export function createLifecycleApi(transport: Pick<FormTransport, 'baseURL' | 'r
     baseURL,
     settings: () => transport.request('/v1/me/settings'),
     grant: (purpose, password) => transport.request('/v1/me/account-action-grants', 'POST', { purpose, password }),
-    export: grant => transport.request('/v1/me/account-export', 'POST', { grant }),
+    export: (grant, next) => transport.request('/v1/me/account-export', 'POST', { grant, ...(next ? { next } : {}) }),
     initiate: receipt => transport.request('/v1/me/deletion-requests', 'POST', {
       requestId: receipt.requestId, policyVersion: POLICY, confirmation: 'delete_whole_account', statusSecret: receipt.statusSecret,
     }, receipt.commandKey),

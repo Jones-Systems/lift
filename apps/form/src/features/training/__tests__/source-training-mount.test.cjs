@@ -53,9 +53,10 @@ function loader(react, key, appState) {
       if (specifier === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ bottom: 0 }) };
       if (specifier.endsWith('/api/client') || (specifier === './client' && name.startsWith('api/'))) return { ...load('api/transport.ts'), commandKey: key, formApi: null };
       if (specifier.endsWith('/shared/tokens')) return { t: { color: { canvas: 'canvas' } } };
-      if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice' };
+      if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice', HiddenScreens: 'HiddenScreens' };
       if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar' };
       if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
+      if (specifier === '../progress/TrendsScreen') return { TrendsScreen: 'TrendsScreen' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
       if (specifier === './pendingSets') return { pendingSetStore: () => null };
       if (specifier === '../movement/ports') return { movementPortsFor: () => null };
@@ -123,7 +124,8 @@ function fixture(options = {}) {
       if (url.startsWith('/v1/history?')) return clone(options.nextHistory ?? { items: [], nextBefore: null });
       if (url === '/v1/stats') return clone(options.stats ?? emptyStats());
       if (url === '/v1/workout-sessions' && method === 'POST') {
-        storedSession = sessionFor(plans.find(plan => plan.id === body.planId)); return clone(storedSession);
+        storedSession = sessionFor(plans.find(plan => plan.id === body.planId));
+        return clone(body.ifNoneActive ? { started: true, session: storedSession } : storedSession);
       }
       if (url.endsWith('/sets')) {
         const { expectedRevision, ...set } = body;
@@ -135,6 +137,7 @@ function fixture(options = {}) {
         storedSession = { ...storedSession, revision: storedSession.revision + 1, status: 'completed', completedAt: date };
         options.history = { items: [storedSession], nextBefore: null }; options.stats = practiceStats(); return clone(storedSession);
       }
+      if (url === '/v1/workout-sessions/active') return clone({ session: options.history?.items.find(session => session.status === 'active') ?? null });
       if (url.startsWith('/v1/workout-sessions/')) return clone(storedSession);
       return unexpected(url);
     } };
@@ -196,7 +199,7 @@ test('unknown source start remains sticky after later rejection, then accepts th
       if (call.url === '/v1/workout-sessions' && call.method === 'POST') {
         if (++sends === 1) throw new ApiError(0, 'network_unavailable', 'Lost', true);
         if (sends === 2) throw new ApiError(status, 'rejected', 'Rejected');
-        return original;
+        return { started: true, session: original };
       }
     } });
     await f.ready(); f.register()(f.plans[0]); f.navigation().startSelected(); await drain();
@@ -205,7 +208,7 @@ test('unknown source start remains sticky after later rejection, then accepts th
     f.navigation().retryStart(); await drain();
     assert.deepEqual(f.workout().workout.session, original);
     assert.deepEqual(f.calls.filter(call => call.method === 'POST').map(call => [call.body, call.key]),
-      Array(3).fill([{ planId: 'source_plan', expectedPlanRevision: 2 }, first.key])); f.unmount();
+      Array(3).fill([{ planId: 'source_plan', expectedPlanRevision: 2, ifNoneActive: true }, first.key])); f.unmount();
   }
 });
 
@@ -331,7 +334,7 @@ test('legacy-only data still mounts legacy screens through the same closed resou
   const legacy = sessionFor(legacyPlan(), 'legacy_workout', true);
   const f = fixture({ plans: [legacyPlan()], history: { items: [legacy], nextBefore: null } });
   await f.ready(); const today = find(f.read(), 'TodayScreen'); assert.ok(today);
-  assert.deepEqual(today.props.history.value.items, [legacy]); assert.equal(today.props.stats.value.volumeKg, 0);
+  assert.equal(today.props.trends.status, 'loading'); assert.equal(today.props.activePlan.id, legacyPlan().id);
   assert.equal(find(f.read(), 'SourcePresenter'), undefined); assert.equal(f.acquisitions(), 1); f.unmount();
 });
 

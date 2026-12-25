@@ -14,3 +14,5 @@ services/api/tests/lifecycle-reauthentication-source.test.ts
 services/api/tests/lifecycle-reauthentication.test.ts
 services/api/tests/lifecycle-wire-v2.test.ts
 services/api/tests/lifecycle.test.ts
+services/api/tests/limits-with-account-deletion.test.ts
+services/api/tests/startup-check.test.ts

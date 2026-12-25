@@ -317,9 +317,9 @@ test('a request that never settles keeps its turn; later ones are refused in tim
 
   // An expired request leaves the queue without disturbing those still waiting behind it.
   const ran: string[] = []; let finish = () => {};
-  const running = inTurn('queue', () => new Promise<void>(done => { finish = done; }));
-  const expired = assert.rejects(inTurn('queue', async () => { ran.push('expired'); }, 5), { status: 503 });
-  const waiting = inTurn('queue', async () => { ran.push('waiting'); }, 5000);
+  const running = inTurn(f.backend.db, 'queue', () => new Promise<void>(done => { finish = done; }));
+  const expired = assert.rejects(inTurn(f.backend.db, 'queue', async () => { ran.push('expired'); }, 5), { status: 503 });
+  const waiting = inTurn(f.backend.db, 'queue', async () => { ran.push('waiting'); }, 5000);
   await expired; finish(); await running; await waiting;
   assert.deepEqual(ran, ['waiting']);
 });

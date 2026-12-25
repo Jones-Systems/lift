@@ -42,7 +42,7 @@ export type StandardTurnPolicy = Readonly<{
   /**
    * When set, the turn is charged only for an answer that was handed over, in the order written at the top of
    * `usage-limits/ledger.ts`: the result carries a `delivery` that its caller must finish. Every turn that delivers no
-   * written reply is closed without a charge. Without it, `resolve` settles before the result is returned, and
+   * written reply is closed without a charge. The charge is always the amount reserved. Without it, `resolve` settles before the result is returned, and
    * uncertain provider effects stay held as `unknown` for reconciliation.
    */
   delivery?: Readonly<{ deliveredEvidenceId: string; undeliveredEvidenceId: string }>;
@@ -52,7 +52,8 @@ export type StandardTurnAccounting = 'not_reserved' | 'replay' | 'released' | 's
 /**
  * Hands over an answer that is ready but not charged yet. The caller owns it from then on, including on cancellation.
  * `assertCurrent` throws unless the person may still have the answer and the turn still holds its unit; check it right
- * before sending. Then call `delivered`, or stop sending and call `abandoned`. Only the first of the two counts, and
+ * before sending. Call `delivered` once all of it was sent, or once the person's side ended it after sending began. If
+ * nothing was sent, or this server failed, stop sending and call `abandoned`. Only the first of the two counts, and
  * neither throws: a write that fails leaves the turn to the ledger's recovery, which never charges.
  */
 export type StandardTurnDelivery = Readonly<{ assertCurrent(): void; delivered(): void; abandoned(): void }>;
@@ -290,11 +291,10 @@ export function createStandardTurnController(options: Readonly<{
           try { current(scope); } catch { return { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting }; }
           return { outcome, accounting, ...(review ? { review } : {}) };
         }
-        let settlement: UsageSettlement;
+        // Exactly what was reserved. `resolve` only decides whether this answer is charged, never how much.
+        const settlement: UsageSettlement = { charges: intent.charges };
         try {
-          const decision = resolve(evidence);
-          if (decision.kind !== 'settle') return withhold('usage_accounting_unresolved');
-          settlement = decision.settlement;
+          if (resolve(evidence).kind !== 'settle') return withhold('usage_accounting_unresolved');
           // Recorded before the answer can leave. If this fails, or another server closed the turn, there is no answer.
           trusted.markUnknown(handle);
         } catch { return withhold('usage_accounting_unresolved'); }

@@ -63,6 +63,7 @@ async function mount({ adaptiveChanges = false } = {}) {
   }, async (url, init) => {
     const route = `${init?.method} ${new URL(String(url)).pathname}`;
     if (route === 'GET /v1/history') return json({ items: [], nextBefore: null });
+    if (route === 'GET /v1/workout-sessions/active') return json({ session: null });
     if (route === 'GET /v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0,
       volumeKg: 0, byExercise: [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     const key = new Headers(init?.headers).get('Idempotency-Key'), body = String(init?.body);

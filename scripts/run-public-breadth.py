@@ -37,6 +37,7 @@ API_BREADTH_SHARDS = 3
 API_BREADTH_DEFAULT_WEIGHT = 1
 API_BREADTH_WEIGHTS = {
     "services/api/tests/credentials/credentials.test.ts": 131,
+    "services/api/tests/kill-and-restart.test.ts": 130,
     "services/api/tests/integration/commerce-host.test.ts": 83,
     "services/api/tests/integration/commerce-admission.test.ts": 64,
     "services/api/tests/integration/training-feedback/account-modules.test.ts": 62,
@@ -371,6 +372,10 @@ def counts(command, log, workspace):
         if not matches:
             raise ValueError(f"Missing TAP {label} summary")
         result[key] = int(matches[-1])
+    # Node counts a file that registers no tests as one passing test named after the file.
+    empty = sorted(set(re.findall(r"^ok \d+ - (.+)$", text, re.M)) & set(command.get("argv", ())))
+    if empty:
+        raise ValueError(f"Selected files registered no tests: {', '.join(empty)}")
     if result["skipped"]:
         skip_lines = re.findall(r"^ok .+ # SKIP(?: .*)?$", text, re.M)
         expected = f"{APPLE_SKIP} # SKIP {APPLE_REASON}"
@@ -629,7 +634,7 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                         launched = True
                     if pool.running and not launched:
                         time.sleep(0.02)
-            except InterruptedError:
+            except public.Cancelled:
                 pool.stop("interrupted")
                 raise
             finally:
@@ -640,8 +645,8 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                 status = status or 1
                 receipt["error"] = f"Expected at most 1 documented unavailable skip across api-breadth shards, saw {documented_unavailable}"
             receipt["status"] = "failed" if status else "passed-public-eligible"
-    except InterruptedError as error:
-        status = 128 + error.errno
+    except public.Cancelled as error:
+        status = 128 + error.signum
         receipt.update(status="cancelled", error=str(error))
     except Exception as error:
         status = status or 1

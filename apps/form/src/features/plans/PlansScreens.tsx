@@ -6,6 +6,7 @@ import { ApiError, commandKey } from '../../api/client';
 import type { AppMode, Exercise, Plan, PlanItem } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SaveResult } from '../contract';
+import { useAnnounce } from '../shared/announce';
 import { guardedSave, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, loadText, movementWord, repsText, setWord } from '../shared/copy';
 import { KG_PER_LB } from '../onboarding/model';
@@ -32,7 +33,7 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
         <Subtitle text="Switch plans anytime. Your history stays with each workout." />
       </Gutter>
       <Section>
-        {error ? <Notice kind="error" text={error} action={{ label: 'Try again', onPress: onRetry }} /> : null}
+        {error ? <Notice kind="error" text={error} announce action={{ label: 'Try again', onPress: onRetry }} /> : null}
         {active ? (
           <Panel testID="a-plan-active">
             <Txt role="meta" tone="secondary">Last changed</Txt>
@@ -60,6 +61,22 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
 /** DGR-004 defaults for a newly added movement; confirmed in the movement sheet before it joins the plan. */
 const NEW_ITEM = { setTarget: 3, repMin: 8, repMax: 10, targetKg: 0 } as const;
 
+/** Another phone saved first: what this person changed, added or removed stays, and everything else is as last saved. */
+function mergeItems(before: PlanItem[], mine: PlanItem[], latest: PlanItem[]): PlanItem[] {
+  const old = new Map(before.map((i) => [i.id, i])), edited = new Map(mine.map((i) => [i.id, i])), saved = new Set(latest.map((i) => i.id));
+  return [
+    ...latest.filter((i) => edited.has(i.id) || !old.has(i.id)).map((theirs) => {
+      const was = old.get(theirs.id), own = edited.get(theirs.id);
+      if (!was || !own) return own ?? theirs;
+      const reps = own.repMin === was.repMin && own.repMax === was.repMax ? theirs : own;
+      return { ...theirs, repMin: reps.repMin, repMax: reps.repMax,
+        setTarget: own.setTarget === was.setTarget ? theirs.setTarget : own.setTarget,
+        targetKg: own.targetKg === was.targetKg ? theirs.targetKg : own.targetKg };
+    }),
+    ...mine.filter((i) => !saved.has(i.id) && JSON.stringify(i) !== JSON.stringify(old.get(i.id))),
+  ];
+}
+
 export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, defaultMinutes, onBack, onSaved, onUnauthenticated }: {
   resources: FormResources;
   /** null creates a new plan (DGR-004). */
@@ -85,6 +102,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   const alive = useRef(true);
   const [banner, setBanner] = useState<Banner>(null);
   const create = useCommandKey();
+  // Done and every row stop working until the save has an answer.
+  useAnnounce(busy ? 'Saving your plan…' : null);
   const currentResources = useRef(resources);
   currentResources.current = resources;
   const originalAuth = useMemo(() => resources.api.captureAuthContext(), [resources]);
@@ -140,7 +159,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
       case 'stale':
         if (command.kind === 'create' && command.wasUnknown) { showUnknown(command); return; }
         release(command);
-        setCurrent(result.latest); // local items stay as edited; the next Done saves against the latest revision
+        setCurrent(result.latest); // the next Done saves what is now shown against the latest revision
+        setItems(mergeItems(current?.items ?? [], items, result.latest.items));
         setBanner({ kind: 'info', text: COPY.stale });
         return;
       case 'unknown':

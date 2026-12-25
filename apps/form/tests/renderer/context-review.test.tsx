@@ -1,6 +1,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { AccessibilityInfo } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import App from '../../App';
 import type { Account, Plan } from '../../src/api/domain';
@@ -251,4 +252,14 @@ test('a saved plan that cannot be opened offline keeps its retry', async () => {
   backend.offline = false;
   await press('a-context-open');
   expect(screen.getByText('Dumbbell row')).toBeTruthy();
+});
+
+test('VoiceOver hears that the plan is saved', async () => {
+  const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+  say.mockClear();
+  await openReview(server());
+  expect(say).not.toHaveBeenCalledWith('Your plan is saved');
+  await press('a-context-confirm');
+  expect(say.mock.calls.filter(([text]) => text === 'Your plan is saved')).toHaveLength(1);
+  say.mockRestore();
 });

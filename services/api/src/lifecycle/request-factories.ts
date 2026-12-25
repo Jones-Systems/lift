@@ -6,7 +6,8 @@ import type { ActivityLifecycleControl } from '../activity/types.js';
 import { createActivityIntegration } from '../activity/integration/index.js';
 import { createActivityCommunityReader, createActivityLifecycleAdapter, createActivityService } from '../activity/index.js';
 import { createCommunity, createCommunityLifecycleAdapter, createCommunityIntegration, type CommunityIntegrationDependencies, type CommunityDependencies, type AuthoritativeRestoreState, type CommunityIntegrationServices } from '../community/index.js';
-import { suppressionAuthority, hasLifecycleSchema } from './guards.js';
+import { boundSuppressionAuthority, suppressionAuthority, hasLifecycleSchema } from './guards.js';
+import { CurrentSuppressionAuthority } from '../runtime-modules/currentness.js';
 import type { Sqlite } from '../storage.js';
 import type { AccountContext, AdultEligibility, LifecycleBindings } from './types.js';
 
@@ -72,7 +73,9 @@ function composeFactories(input: FactoryInput) {
     const actor = Object.freeze({ ...context });
     lifecycle.assertActive(actor);
     if (requireInvitationLimiter && !configuration.assertCommunityRateLimit) throw new DomainError(503, 'community_limiter_unavailable');
-    const parent = { ...(configuration.assertCommunityRateLimit ? {assertRateLimit: configuration.assertCommunityRateLimit} : {}),
+    const closedAccounts = boundSuppressionAuthority(db);
+    const parent = { ...(closedAccounts instanceof CurrentSuppressionAuthority ? { aroundRead: <T>(read: () => T) => closedAccounts.aroundRead(read) } : {}),
+      ...(configuration.assertCommunityRateLimit ? {assertRateLimit: configuration.assertCommunityRateLimit} : {}),
       activityFor: (proof: Parameters<NonNullable<CommunityDependencies['activityFor']>>[0]) => activity ? createActivityCommunityReader({ service: activity, viewer: actor, lifecycle,
         trustedContext: request => { proof.assertAuthorized(request); return proof; },
       }) : { readDays: () => ({ status: 'unavailable' as const }) },

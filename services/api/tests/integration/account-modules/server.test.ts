@@ -183,6 +183,7 @@ test('a server with usage limits charges finished coaching turns, honours the pl
   } };
   return fixture(async f => {
     const user = await f.signup('one');
+    // Like an earlier app, this client does not say that it can read `delivered`.
     const send = async (key: string) => {
       const reply = await f.request('/v1/coaching/standard/turn', user.token, JSON.parse(codec.encodeRequest(audio)), key);
       assert.equal(reply.status, 200); return codec.decodeResult(JSON.stringify(reply.body));
@@ -198,7 +199,7 @@ test('a server with usage limits charges finished coaching turns, honours the pl
     failing = true;
     assert.equal((await send('turn-failed-01')).accounting, 'not_consumed');
     failing = false;
-    assert.equal((await send('turn-success-1')).accounting, 'delivered');
+    assert.equal((await send('turn-success-1')).accounting, 'settled');
     assert.equal((await send('turn-success-1')).accounting, 'replay');
     assert.deepEqual((await usage()).metrics.coach_messages, { limit: 2, settled: 1, reserved: 0, unknown: 0, remaining: 1 });
     // While one server is answering with the last unit, a second one starting on the same database leaves it alone.
@@ -211,7 +212,7 @@ test('a server with usage limits charges finished coaching turns, honours the pl
       assert.deepEqual(codec.decodeResult(JSON.stringify(refused.body)).outcome, { kind: 'not_dispatched', reason: 'usage_limit_reached' });
     } finally { second.close(); }
     answer(); gate = undefined;
-    assert.equal((await first).accounting, 'delivered');
+    assert.equal((await first).accounting, 'settled');
     assert.equal((await usage()).metrics.coach_messages.settled, 2);
 
     // Turns cut off by a crash are closed at the next start once their deadline has passed, even with limits turned off.

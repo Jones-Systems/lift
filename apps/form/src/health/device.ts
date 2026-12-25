@@ -23,6 +23,9 @@ export type HealthDeviceRecord = {
   /** The server's time when the current round began, and when the last finished one did. */
   since?: string | null;
   syncedAt?: string | null;
+  /** Types whose last read failed, and those among them that only reconnecting can help. */
+  failed?: HealthType[];
+  lost?: HealthType[];
   /** Syncs in a row that got nowhere, and this phone's time at the last sync. */
   tries?: number;
   triedAt?: number;
@@ -36,8 +39,43 @@ export type HealthDeviceRecord = {
 export const identityOf = (record: HealthDeviceRecord): HealthKitIdentity | null => record.reader && record.generation !== null
   ? { accountId: record.accountId, connectionId: record.connectionId, generation: record.generation, deviceGeneration: record.reader.deviceGeneration } : null;
 export interface HealthDeviceStore {
+  /** Null only when nothing is saved. A record that can't be read rejects with `health_record_unreadable`, since files may be here for it. */
   load(): Promise<HealthDeviceRecord | null>;
+  /** Null removes the record, and rejects unless it is really gone. */
   save(record: HealthDeviceRecord | null): Promise<void>;
+  /** Removes the record, unless it has since become another connection's. */
+  forget(connectionId: string): Promise<void>;
+}
+
+/**
+ * Connections that are over, with the key that tells the server. From then on no save can bring one back without it,
+ * whichever screen it comes from and however late it lands.
+ */
+export const stoppedConnections = new Map<string, string>();
+export function withStop(record: HealthDeviceRecord): HealthDeviceRecord {
+  const key = record.disconnectKey ? undefined : stoppedConnections.get(record.connectionId);
+  return key ? { ...record, disconnectKey: key } : record;
+}
+const lines = new Map<string, Promise<unknown>>();
+/** Runs an account's reads and writes one at a time and in order, across every screen that has the record open. */
+export function inOrder(accountId: string, store: Pick<HealthDeviceStore, 'load' | 'save'>): HealthDeviceStore {
+  function next<T>(work: () => Promise<T>): Promise<T> {
+    const turn = (lines.get(accountId) ?? Promise.resolve()).then(work);
+    lines.set(accountId, turn.catch(() => {}));
+    return turn;
+  }
+  return {
+    load: () => next(() => store.load()),
+    save: record => next(() => store.save(record && withStop(record))),
+    forget: connectionId => next(async () => {
+      const held = await store.load().catch(error => {
+        // Damaged for good names no connection. One that can't be read just now may be another's.
+        if ((error as { code?: unknown } | null)?.code !== 'health_record_unreadable') throw error;
+        return null;
+      });
+      if (!held || held.connectionId === connectionId) await store.save(null);
+    }),
+  };
 }
 
 const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
@@ -46,21 +84,25 @@ const webRecords = new Map<string, string>();
 export function healthDeviceStore(accountId: string): HealthDeviceStore {
   const key = `form.health.v1.${accountId.replace(/[^A-Za-z0-9._-]/g, '_')}`;
   const web = Platform.OS === 'web';
-  return {
+  return inOrder(accountId, {
     async load() {
       const text = web ? webRecords.get(key) ?? null : await SecureStore.getItemAsync(key, options);
       if (text === null) return null;
-      try {
-        const value = JSON.parse(text) as HealthDeviceRecord;
-        return value.version === 1 && value.accountId === accountId && typeof value.connectionId === 'string' ? value : null;
-      } catch { return null; }
+      let value: HealthDeviceRecord | null = null;
+      try { value = JSON.parse(text) as HealthDeviceRecord | null; } catch { /* Rejected below. */ }
+      if (value?.version === 1 && value.accountId === accountId && typeof value.connectionId === 'string') return value;
+      throw Object.assign(new Error('health_record_unreadable'), { code: 'health_record_unreadable' });
     },
     async save(record) {
       if (web) { if (record) webRecords.set(key, JSON.stringify(record)); else webRecords.delete(key); }
       else if (record) await SecureStore.setItemAsync(key, JSON.stringify(record), options);
-      else await SecureStore.deleteItemAsync(key, options);
+      else {
+        await SecureStore.deleteItemAsync(key, options);
+        // The phone doesn't say when a delete fails.
+        if (await SecureStore.getItemAsync(key, options) !== null) throw new Error('health_record_not_removed');
+      }
     },
-  };
+  });
 }
 
 /**

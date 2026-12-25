@@ -23,11 +23,14 @@ export const codeStorage = (secret: string) => ({
   },
 });
 
-const queues = new Map<string, (() => void)[]>();
+const queuesOf = new WeakMap<Sqlite, Map<string, (() => void)[]>>();
 /** Runs code requests and checks for one person in order; interleaved, two requests could each create a code.
  * A request that waits too long is refused and never runs. The running one keeps its turn, however long it takes.
- * In-process is enough because one server process owns the database, as the send budget below also assumes. */
-export async function inTurn<T>(person: string, run: () => Promise<T>, waitMs = 10000): Promise<T> {
+ * In-process is enough because one server process owns the database, as the send budget below also assumes.
+ * Each opened database has its own queues, so one stuck in a stopped server does not hold up the next server. */
+export async function inTurn<T>(db: Sqlite, person: string, run: () => Promise<T>, waitMs = 10000): Promise<T> {
+  const queues = queuesOf.get(db) ?? new Map<string, (() => void)[]>();
+  queuesOf.set(db, queues);
   const queue = queues.get(person);
   if (!queue) queues.set(person, []);
   else await new Promise<void>((resolve, reject) => {

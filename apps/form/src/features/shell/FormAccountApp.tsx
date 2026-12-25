@@ -31,7 +31,7 @@ import { asApiError, guardedSave } from '../shared/commands';
 import { COPY, errorCopy, movementWord, setWord } from '../shared/copy';
 import { L, t } from '../shared/tokens';
 import {
-  AccountRow, Art, Gutter, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
+  AccountRow, Art, Gutter, HiddenScreens, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
 } from '../shared/ui';
 
 type Route =
@@ -79,6 +79,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [phase, setPhase] = useState<SessionPhase>('restoring');
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [data, setData] = useState<Data>(EMPTY);
+  const [cueEdits, setCueEdits] = useState(0);
   const [routes, setRoutes] = useState<Route[]>([{ name: 'home' }]);
   const [notice, setNotice] = useState<string | null>(null);
   const [closureStatus, setClosureStatus] = useState<ReturnType<LifecycleHostSession['recovery']>>(null);
@@ -383,8 +384,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
     } catch { if (isCurrent(who)) setCapabilities(null); }
   }, [resources, actor, isCurrent]);
 
+  /** Refreshes in the order they started, and the last one whose plans are shown: a late answer never replaces newer plans. */
+  const planReads = useRef({ started: 0, shown: 0 });
   const loadPlans = useCallback(async (who: Actor) => {
     if (!isCurrent(who) || !who.accountId) return;
+    const read = ++planReads.current.started;
     const auth = resources.api.captureAuthContext();
     const current = () => currentResources.current === resources && auth.isCurrent() && isCurrent(who) && latest.current.account?.accountId === who.accountId;
     const scoped = resources.boundTo(current);
@@ -395,12 +399,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
       const plans = await training.plans();
       if (!current()) return;
       const exercises = await scoped.exercises();
-      if (!current()) return;
+      if (!current() || read <= planReads.current.shown) return;
+      planReads.current.shown = read;
       commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), exercises: exercises.items, plansError: null } : d);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.status === 401) { signedOut(COPY.signedOut); return; }
-      commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error) } : d);
+      if (read > planReads.current.shown) commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error) } : d);
     }
   }, [resources, commitFor, isCurrent, signedOut]);
 
@@ -476,7 +481,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const reload = useCallback(async () => {
     const who = actor();
     if (!who.accountId || !accountSession?.isCurrentSession()) return;
-    const scoped = accountSession.resources;
+    const scoped = accountSession.resources, read = ++planReads.current.started;
     try {
       const [account, entitlements] = await Promise.all([scoped.account(), scoped.entitlements()]);
       if (!accountSession.isCurrentSession()) return;
@@ -488,7 +493,9 @@ export function FormAccountApp(props: FormAccountAppProps) {
       await loadPlans(who);
     } catch (error) {
       if (!accountSession.isCurrentSession()) return;
-      if (error instanceof ApiError && error.status === 401) unauthenticatedFor(who);
+      if (error instanceof ApiError && error.status === 401) { unauthenticatedFor(who); return; }
+      // The plans were not read again either, so Plans offers Try again.
+      if (read > planReads.current.shown) commitFor(who, (d) => ({ ...d, plansError: errorCopy(error) }));
     }
   }, [accountSession, actor, commitFor, loadPlans, unauthenticatedFor]);
 
@@ -586,12 +593,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
   /* ---------------- render by phase ---------------- */
 
   if (phase === 'restoring' || phase === 'loading') {
-    return <Screen testID="screen-loading"><Section><Spinner /></Section></Screen>;
+    return <Screen testID="screen-loading"><Section><Spinner label="Loading" /></Section></Screen>;
   }
   if (phase === 'error') {
     return (
       <Screen testID="screen-error" nav={<Nav leading={<Wordmark />} />}>
-        <Section><Notice kind="error" text={fatal ?? COPY.network} announce action={{ label: 'Try again', onPress: () => void restore() }} /></Section>
+        <Section><Notice kind="error" text={fatal ?? COPY.network} announce pageTitle action={{ label: 'Try again', onPress: () => void restore() }} /></Section>
       </Screen>
     );
   }
@@ -656,7 +663,17 @@ export function FormAccountApp(props: FormAccountAppProps) {
           transitionRoutes([{ name: 'home' }, { name: 'plans', back: 'Today' }, { name: 'plan-edit', planId: null }], currentView);
           void reload();
         }}
-        onDone={() => { if (currentView()) { setPhase('ready'); transitionRoutes([{ name: 'home' }], currentView); void reload(); } }} />
+        onDone={(plan) => {
+          if (!currentView()) return;
+          if (plan) {
+            // Shown until a newer list replaces it: the refresh below can fail, and an earlier one can still answer without it.
+            planReads.current.shown = planReads.current.started;
+            commitFor(who, (d) => ({ ...d, plans: sortPlans([plan, ...d.plans.filter((p) => p.id !== plan.id)]), plansError: null }));
+          }
+          setPhase('ready');
+          transitionRoutes([{ name: 'home' }], currentView);
+          void reload();
+        }} />
     );
   }
 
@@ -776,6 +793,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     }),
     ...(openContextConfirmation ? { openContextConfirmation } : {}),
     openCues: (exerciseId, back) => push({ name: 'cues', exerciseId, back }),
+    cueEdits,
     openSettings: () => push({ name: 'settings' }),
     ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
     ...(props.renderCommunity ? { openCommunity: () => push({ name: 'community' }) } : {}),
@@ -949,7 +967,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
     case 'cues':
       screen = (
         <CuesScreen key={route.exerciseId} resources={scopedResources} exerciseId={route.exerciseId} backLabel={route.back} appMode={appMode}
-          exerciseName={data.exercises.find((e) => e.id === route.exerciseId)?.name ?? 'Movement'} onBack={pop} onUnauthenticated={unauthenticated} />
+          exerciseName={data.exercises.find((e) => e.id === route.exerciseId)?.name ?? 'Movement'} onBack={pop} onUnauthenticated={unauthenticated}
+          onSaveAttempted={() => setCueEdits(n => n + 1)} />
       );
       break;
     case 'access':
@@ -1000,7 +1019,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     <View style={s.fill}>
       <View key={`home:${sessionKey}`} style={[s.fill, covered && s.hidden]}
         accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
-        {home}
+        <HiddenScreens hidden={covered}>{home}</HiddenScreens>
       </View>
       {covered ? <View key={`feature:${sessionKey}:${route.name}`} style={s.layer}>{screen}</View> : null}
     </View>

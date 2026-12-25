@@ -109,12 +109,14 @@ test('Workout: deleting a check straight after saving it stops saying Saved, dro
   expect(store.deleteMovementAssessment).toHaveBeenCalledWith('saved-1', expect.any(String));
   expect(screen.queryByTestId('movement-saved')).toBeNull();
   expect(screen.queryByTestId('movement-delete')).toBeNull();
+  expect(screen.getByText(MC.deleted)).toBeTruthy();
 
   // The review is still open, so it can be saved again as a new check with a new command key.
   await press('movement-save');
   expect(store.saveMovementAssessment).toHaveBeenCalledTimes(2);
   const [first, second] = store.saveMovementAssessment.mock.calls;
   expect(second![1]).not.toBe(first![1]);
+  expect(screen.queryByText(MC.deleted)).toBeNull();
   await press('movement-delete');
   await press('movement-delete-confirm-action');
   await press('movement-close');

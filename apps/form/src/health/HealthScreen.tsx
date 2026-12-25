@@ -1,5 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { AccessibilityInfo, View } from 'react-native';
 import {
   AccountRow, BusyIndicator, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Sheet, Stack, StatusLine, Title, Txt,
 } from '../features/shared/ui';
@@ -25,7 +25,7 @@ const PROBLEMS: Record<HealthProblem, string> = {
   agree_unconfirmed: 'We couldn’t confirm that. If it was saved, Form syncs the next time you open it. Try again to be sure.',
 };
 
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+const day = (iso: string, timeZone?: string) => new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone });
 function when(iso: string): string {
   const date = new Date(iso), time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   return date.toDateString() === new Date().toDateString() ? `Today, ${time}` : `${day(iso)}, ${time}`;
@@ -41,9 +41,24 @@ function Leftover({ connection }: { connection: HealthConnection }) {
     action={{ label: 'Try again', captureId: 'health-clear', onPress: () => { void connection.clear(); } }} />;
 }
 
+const foundNothing = ({ found }: Extract<HealthView, { phase: 'connected' }>) => found !== null && HEALTH_TYPES.every(type => !found[type]);
+
+/** Says each wait, and that a sync worked. Anything that went wrong, or found nothing, is said by its own notice. */
+function useSpokenProgress(view: HealthView) {
+  const syncing = useRef(false);
+  const wait = view.phase === 'connecting' ? 'Connecting' : view.phase === 'disconnecting' ? 'Disconnecting'
+    : view.phase === 'connected' && view.syncing ? 'Syncing' : null;
+  const worked = view.phase === 'connected' && !view.syncing && !view.problem && !view.failed.length && !foundNothing(view);
+  useEffect(() => {
+    if (wait) AccessibilityInfo.announceForAccessibility(wait);
+    else if (syncing.current && worked) AccessibilityInfo.announceForAccessibility('Sync finished.');
+    syncing.current = wait === 'Syncing';
+  }, [wait]);
+}
+
 function Connected({ view, connection, onDisconnect }: { view: Extract<HealthView, { phase: 'connected' }>; connection: HealthConnection; onDisconnect: () => void }) {
   const { found } = view, elsewhere = !view.here;
-  const nothing = found !== null && HEALTH_TYPES.every(type => !found[type]);
+  const nothing = foundNothing(view);
   const missing = found !== null && HEALTH_TYPES.some(type => !found[type]);
   return <Stack gap="s16">
     {view.problem ? <Notice kind="error" text={PROBLEMS[view.problem]} captureId="health-sync-problem" announce />
@@ -51,15 +66,15 @@ function Connected({ view, connection, onDisconnect }: { view: Extract<HealthVie
         text={`Form couldn’t read ${listed(view.failed)}. Everything else is up to date. ${view.lost ? RECONNECT : 'Try again later.'}`} /> : null}
     {view.leftover ? <Leftover connection={connection} /> : null}
     {elsewhere ? <StatusLine testID="health-elsewhere" text="Apple Health is connected from another iPhone. To use this one, disconnect first, then connect here." />
-      : nothing && !view.syncing && !view.problem ? <Notice kind="info" captureId="health-nothing" text="Nothing found. Either there’s no data yet, or access is off." /> : null}
+      : nothing && !view.syncing && !view.problem ? <Notice kind="info" captureId="health-nothing" announce text="Nothing found. Either there’s no data yet, or access is off." /> : null}
     <View>
       <AccountRow label="Last synced" testID="health-last-sync" value={view.lastSyncAt ? when(view.lastSyncAt) : 'Not yet'} last={!view.readsUntil} />
-      {view.readsUntil ? <AccountRow label={view.ended ? 'Ended' : 'Reads until'} value={day(view.readsUntil)} last /> : null}
+      {view.readsUntil ? <AccountRow label={view.ended ? 'Ended' : 'Reads until'} value={day(view.readsUntil, view.zone ?? undefined)} last /> : null}
     </View>
     {elsewhere || view.ended || view.problem === 'reconnect' ? null : <PrimaryAction label={view.syncing ? 'Syncing' : view.problem === 'sync' ? 'Try again' : 'Sync now'}
       captureId="health-sync" loading={view.syncing} disabled={view.syncing} onPress={() => { void connection.sync(); }} />}
-    {elsewhere ? null : view.readsUntil ? <Stack gap="s16">
-      <Txt testID="health-agree">{`${view.ended ? 'Form has stopped reading' : 'Form stops reading after that day'}, as you agreed. It can go on instead, reading ${view.ended ? 'everything since then, and ' : ''}new entries whenever you open Form, until you disconnect. Each entry comes with the name of the app and the model of the device that recorded it. You keep everything already synced.`}</Txt>
+    {elsewhere ? null : view.readsUntil || view.ended ? <Stack gap="s16">
+      <Txt testID="health-agree">{`${!view.readsUntil ? 'Form isn’t reading, because this version doesn’t know the agreement saved with this connection.' : `${view.ended ? 'Form has stopped reading' : 'Form stops reading after that day'}, as you agreed.`} It can go on instead, reading ${view.ended ? 'everything since then, and ' : ''}new entries whenever you open Form, until you disconnect. Each entry comes with the name of the app and the model of the device that recorded it. You keep everything already synced.`}</Txt>
       {view.ended ? <PrimaryAction label={view.syncing ? 'Syncing' : 'Keep syncing'} captureId="health-keep-reading" loading={view.syncing} disabled={view.syncing}
         onPress={() => { void connection.keepReading(); }} />
         : <PlainAction label="Keep syncing after that" chevron={null} captureId="health-keep-reading" disabled={view.syncing} onPress={() => { void connection.keepReading(); }} />}
@@ -84,12 +99,12 @@ function Body({ view, connection, onDisconnect }: { view: HealthView; connection
       {view.leftover ? <Leftover connection={connection} /> : null}
     </Stack>;
     case 'server_off': return <StatusLine testID="health-server-off" text="Apple Health isn’t available in Form yet. Nothing is being read." />;
-    case 'load_failed': return <Notice kind="error" captureId="health-load-failed" text="We couldn’t check your Apple Health connection."
+    case 'load_failed': return <Notice kind="error" captureId="health-load-failed" announce text="We couldn’t check your Apple Health connection."
       action={{ label: 'Try again', captureId: 'health-reload', onPress: () => { void connection.load(); } }} />;
     case 'disconnecting': return <BusyIndicator label="Disconnecting" />;
     case 'disconnect_unconfirmed': return <Stack gap="s16">
       <Notice kind="warning" captureId="health-disconnect-unconfirmed" announce
-        text="We couldn’t confirm that Apple Health is disconnected. This iPhone has stopped sending data, but Form may still hold what it read." />
+        text="We couldn’t confirm that Apple Health is disconnected. Form may still hold what it read. This iPhone has stopped sending data. Try again before you close Form." />
       <PrimaryAction label="Try again" captureId="health-disconnect-retry" onPress={() => { void connection.disconnect(); }} />
     </Stack>;
     case 'ready': case 'connecting': {
@@ -114,6 +129,7 @@ function Body({ view, connection, onDisconnect }: { view: HealthView; connection
 export function HealthScreen({ connection, onBack }: { connection: HealthConnection; onBack: () => void }) {
   const view = useSyncExternalStore(connection.subscribe, connection.getSnapshot, connection.getSnapshot);
   const [confirming, setConfirming] = useState(false);
+  useSpokenProgress(view);
   useEffect(() => { void connection.load(); }, [connection]);
   return <>
     <Screen testID="screen-health" nav={<Nav back="Settings" onBack={onBack} />}>

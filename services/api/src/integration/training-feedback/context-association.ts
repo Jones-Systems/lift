@@ -123,6 +123,12 @@ export function captureCurrentAnalysisWithinWrite(options: CurrentAnalysisOption
     try { return effect(); } finally { guard(context); current(); }
   }
   const sessions = createFeedbackSessionSourceReader({ domain, withReadSnapshot: (context, effect) => within(context, effect) });
+  /** A shortened session holds only the movements it started with, so the revision is reduced to those before comparing. */
+  function planAsStarted(plan: ReturnType<Domain['planRevision']>, items: readonly { id: string }[]) {
+    if ('schema' in plan || !items.length || new Set(items.map(item => item.id)).size !== items.length) return plan;
+    const chosen = items.flatMap(({ id }) => plan.items.filter(item => item.id === id));
+    return { ...plan, items: chosen };
+  }
   function sessionJoin(sessionId: string, occurrenceId: string) {
     const session = read(() => domain.session(actor.accountId, sessionId));
     const occurrence = session.occurrences.find(item => item.id === occurrenceId);
@@ -138,7 +144,7 @@ export function captureCurrentAnalysisWithinWrite(options: CurrentAnalysisOption
     const snapshot = session.planSnapshot;
     const { createdAt: _created, updatedAt: _updated, ...historicalSnapshot } = snapshot;
     if (!item || snapshot.id !== session.planId || snapshot.revision !== session.planRevision ||
-        !equal(occurrence.target, item) || !equal(historicalPlan, historicalSnapshot)) return unavailable();
+        !equal(occurrence.target, item) || !equal(planAsStarted(historicalPlan, snapshot.items), historicalSnapshot)) return unavailable();
     const scope: ComparisonSourceScope = {
       source: { accountId: actor.accountId, kind: 'session', id: session.id, revision: session.revision, itemId: occurrence.id },
       exercise: { source: 'global', id: occurrence.exerciseId },

@@ -2,7 +2,8 @@ import { ApiError } from './transport';
 import type {
   PlanItem, NativePrescription, SourcePrescriptionItem, SourceUnknownLoad, SourcePerformance, SourceReportedLoad,
   StoredPlan, SavedSet, StoredSetReceipt, StoredWorkoutSession, StoredHistory, StoredStats,
-  SourceStatsMetrics, StoredExerciseStats,
+  SourceStatsMetrics, StoredExerciseStats, SourceStatsCoverage, StatsBucketMetrics, StatsSeries, StatsRecords, StatsRecord,
+  ExerciseSeries, ExerciseSeriesPoint, E1rmBasis, MovementGroup, MovementGroupWeek, Trends,
 } from './domain';
 
 const invalid = (): never => { throw new Error('invalid_training_value'); };
@@ -45,6 +46,13 @@ function object(value: unknown, required: readonly string[], optional: readonly 
   if (required.some(key => !has(row, key)) || keys.some(key => !required.includes(key) && !optional.includes(key))) return invalid();
   return row;
 }
+/** The same fields from a server that may be newer than this app: names it does not know are left out, `others` (the other format's) are not. */
+function known(value: unknown, required: readonly string[], optional: readonly string[] = [], others: readonly string[] = []): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid();
+  const names = [...required, ...optional, ...others];
+  return object(Object.fromEntries(Object.entries(value).filter(([name]) => names.includes(name))), required, optional);
+}
+type Read = typeof known;
 function num(value: unknown, min = 0, max = Number.MAX_SAFE_INTEGER, integer = true): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || (integer && !Number.isSafeInteger(value)) || value < min || value > max) return invalid();
   return value;
@@ -87,12 +95,13 @@ function unique<T>(items: T[], key: (item: T) => string): T[] {
   if (new Set(items.map(key)).size !== items.length) return invalid();
   return items;
 }
-function load(value: unknown): SourceUnknownLoad {
-  const row = object(value, ['kind', 'basis']);
+const SOURCE_ITEM = ['native', 'registeredDomain', 'load'], LEGACY_ITEM = ['exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg'];
+function load(value: unknown, read: Read = object): SourceUnknownLoad {
+  const row = read(value, ['kind', 'basis']);
   return { kind: literal(row.kind, ['unspecified']), basis: literal(row.basis, ['unknown']) };
 }
-function native(value: unknown): NativePrescription {
-  const row = object(value, ['exercise_id', 'movement_pattern', 'role', 'sets', 'rest_seconds'],
+function native(value: unknown, read: Read): NativePrescription {
+  const row = read(value, ['exercise_id', 'movement_pattern', 'role', 'sets', 'rest_seconds'],
     ['rep_range', 'target_rir', 'substituted_for', 'notes']);
   const result: NativePrescription = {
     exercise_id: id(row.exercise_id), movement_pattern: nonblank(row.movement_pattern, 200),
@@ -108,13 +117,13 @@ function native(value: unknown): NativePrescription {
   if (has(row, 'notes')) result.notes = array(row.notes, value => text(value, 0, 4000), 1, 30);
   return result;
 }
-function sourceItem(value: unknown): SourcePrescriptionItem {
-  const row = object(value, ['id', 'native', 'registeredDomain', 'load']);
-  const domain = object(row.registeredDomain, ['exerciseId', 'variantId', 'identity', 'registration', 'recordDigest']);
-  const identity = object(domain.identity, ['repository', 'revision', 'path', 'sha256', 'nativeId']);
-  const pin = object(domain.registration, ['id', 'revision', 'digest', 'bytes']);
+function sourceItem(value: unknown, read: Read = object): SourcePrescriptionItem {
+  const row = read(value, ['id', ...SOURCE_ITEM], [], LEGACY_ITEM);
+  const domain = read(row.registeredDomain, ['exerciseId', 'variantId', 'identity', 'registration', 'recordDigest']);
+  const identity = read(domain.identity, ['repository', 'revision', 'path', 'sha256', 'nativeId']);
+  const pin = read(domain.registration, ['id', 'revision', 'digest', 'bytes']);
   const result: SourcePrescriptionItem = {
-    id: id(row.id), native: native(row.native), load: load(row.load),
+    id: id(row.id), native: native(row.native, read), load: load(row.load, read),
     registeredDomain: {
       exerciseId: id(domain.exerciseId), variantId: reference(domain.variantId), recordDigest: digest(domain.recordDigest),
       identity: { repository: reference(identity.repository), revision: reference(identity.revision), path: reference(identity.path),
@@ -125,28 +134,28 @@ function sourceItem(value: unknown): SourcePrescriptionItem {
   if (result.native.exercise_id !== result.registeredDomain.identity.nativeId) return invalid();
   return result;
 }
-function legacyItem(value: unknown): PlanItem {
-  const row = object(value, ['id', 'exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg']);
+function legacyItem(value: unknown, read: Read = object): PlanItem {
+  const row = read(value, ['id', ...LEGACY_ITEM], [], SOURCE_ITEM);
   const result = { id: id(row.id), exerciseId: id(row.exerciseId), setTarget: num(row.setTarget, 1, 20),
     repMin: num(row.repMin, 1, 100), repMax: num(row.repMax, 1, 100), targetKg: num(row.targetKg, 0, 500, false) };
   return result.repMin <= result.repMax ? result : invalid();
 }
-function plan(value: unknown): StoredPlan {
+function plan(value: unknown, read: Read = object): StoredPlan {
   const base = ['id', 'revision', 'archived', 'createdAt', 'updatedAt', 'name', 'items'];
-  const probe = object(value, base, ['schema', 'origin', 'duration', 'minutes']);
+  const probe = read(value, base, ['schema', 'origin', 'duration', 'minutes']);
   const source = has(probe, 'schema');
   const row = object(probe, [...base, ...(source ? ['schema', 'origin', 'duration'] : ['minutes'])]);
   const name = text(row.name, 1, Number.MAX_SAFE_INTEGER).trim();
   nonblank(name, 100);
   const metadata = { id: id(row.id), revision: num(row.revision), archived: bool(row.archived),
     createdAt: instant(row.createdAt), updatedAt: instant(row.updatedAt), name };
-  if (!source) return { ...metadata, minutes: num(row.minutes, 5, 180), items: unique(array(row.items, legacyItem, 1, 50), item => item.id) };
-  const origin = object(row.origin, ['kind', 'id', 'revision']), duration = object(row.duration, ['kind', 'minMinutes', 'maxMinutes']);
+  if (!source) return { ...metadata, minutes: num(row.minutes, 5, 180), items: unique(array(row.items, item => legacyItem(item, read), 1, 50), item => item.id) };
+  const origin = read(row.origin, ['kind', 'id', 'revision']), duration = read(row.duration, ['kind', 'minMinutes', 'maxMinutes']);
   const range = { kind: literal(duration.kind, ['estimated-range']), minMinutes: num(duration.minMinutes, 5, 180), maxMinutes: num(duration.maxMinutes, 5, 180) };
   if (range.minMinutes > range.maxMinutes) return invalid();
   return { ...metadata, schema: literal(row.schema, ['form.source-prescription-plan/v1']),
     origin: { kind: literal(origin.kind, ['form-adaptation']), id: reference(origin.id), revision: reference(origin.revision) },
-    duration: range, items: unique(array(row.items, sourceItem, 1, 50), item => item.id) };
+    duration: range, items: unique(array(row.items, item => sourceItem(item, read), 1, 50), item => item.id) };
 }
 function reportedLoad(value: unknown): SourceReportedLoad {
   const probe = object(value, ['state'], ['value', 'unit', 'basis', 'confirmed', 'reason']);
@@ -279,12 +288,99 @@ function stats(value: unknown): StoredStats {
   if (legacy.reduce((sum, item) => sum + item.repetitions, 0) !== repetitions) return invalid();
   return { ...common, confirmedSets, repetitions, volumeKg, byExercise: legacy };
 }
+function civilDate(value: unknown): string {
+  const result = text(value, 10, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(result) || new Date(`${result}T00:00:00Z`).toISOString().slice(0, 10) !== result) return invalid();
+  return result;
+}
+const nullable = <T>(value: unknown, parse: (value: unknown) => T): T | null => value === null ? null : parse(value);
+const kg = (value: unknown, max = 500) => num(value, 0, max, false);
+function statsCoverage(value: unknown, confirmedSets: number): SourceStatsCoverage {
+  const row = object(value, ['repetitionSets', 'loadSets', 'practiceSets']);
+  const result = { repetitionSets: num(row.repetitionSets, 0, confirmedSets), loadSets: num(row.loadSets, 0, confirmedSets), practiceSets: num(row.practiceSets, 0, confirmedSets) };
+  return result.loadSets > result.repetitionSets ? invalid() : result;
+}
+/** Bucket metrics: without `coverage` every set has reps and load; with it, missing figures are null. */
+function bucketMetrics(row: Record<string, unknown>): StatsBucketMetrics {
+  const confirmedSets = num(row.confirmedSets);
+  if (!has(row, 'coverage')) return { confirmedSets, repetitions: num(row.repetitions, confirmedSets, confirmedSets * 100),
+    volumeKg: kg(row.volumeKg, confirmedSets * 50000) };
+  const coverage = statsCoverage(row.coverage, confirmedSets);
+  const repetitions = coverage.repetitionSets === confirmedSets ? num(row.repetitions, confirmedSets, confirmedSets * 100) : row.repetitions === null ? null : invalid();
+  const volumeKg = coverage.loadSets === confirmedSets ? kg(row.volumeKg, confirmedSets * 50000) : row.volumeKg === null ? null : invalid();
+  return { confirmedSets, repetitions, volumeKg, coverage };
+}
+function e1rmBasis(value: unknown): E1rmBasis {
+  const row = object(value, ['formula', 'maxReps', 'label']);
+  return { formula: literal(row.formula, ['epley']), maxReps: num(row.maxReps, 1, 100), label: literal(row.label, ['estimated']) };
+}
+function statsSeries(value: unknown): StatsSeries {
+  const row = object(value, ['bucket', 'items', 'streak', 'allTime', 'units', 'includesActiveConfirmedSets']);
+  const units = object(row.units, ['load', 'volume']), streak = object(row.streak, ['weeks', 'activeThisWeek']);
+  if (row.includesActiveConfirmedSets !== true || typeof streak.activeThisWeek !== 'boolean') return invalid();
+  const items = unique(array(row.items, item => {
+    const entry = object(item, ['start', 'completedSessions', 'confirmedSets', 'repetitions', 'volumeKg'], ['coverage']);
+    return { start: civilDate(entry.start), completedSessions: num(entry.completedSessions), ...bucketMetrics(entry) };
+  }, 1, 104), item => item.start);
+  if (items.some((item, index) => index > 0 && item.start <= items[index - 1]!.start)) return invalid();
+  const allTime = object(row.allTime, ['completedSessions', 'confirmedSets', 'repetitions', 'volumeKg'], ['coverage']);
+  return { bucket: literal(row.bucket, ['week', 'month', 'year']), items,
+    streak: { weeks: num(streak.weeks), activeThisWeek: streak.activeThisWeek },
+    allTime: { completedSessions: num(allTime.completedSessions), ...bucketMetrics(allTime) },
+    units: { load: literal(units.load, ['kg']), volume: literal(units.volume, ['kg-repetitions']) }, includesActiveConfirmedSets: true };
+}
+function statsRecord(value: unknown): StatsRecord {
+  const row = object(value, ['exerciseId', 'date', 'sessionId', 'setId', 'kind', 'weightKg', 'reps', 'e1rmKg', 'previousKg']);
+  return { exerciseId: id(row.exerciseId), date: civilDate(row.date), sessionId: id(row.sessionId), setId: id(row.setId),
+    kind: literal(row.kind, ['weight', 'e1rm']), weightKg: kg(row.weightKg), reps: num(row.reps, 1, 100),
+    e1rmKg: nullable(row.e1rmKg, value => kg(value, 5000)), previousKg: nullable(row.previousKg, value => kg(value, 5000)) };
+}
+function statsRecords(value: unknown): StatsRecords {
+  const row = object(value, ['items', 'hasMore', 'e1rm'], ['coverage']);
+  return { items: unique(array(row.items, statsRecord, 0, 500), item => `${item.setId}:${item.kind}`), hasMore: bool(row.hasMore), e1rm: e1rmBasis(row.e1rm),
+    ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, Number.MAX_SAFE_INTEGER) } : {}) };
+}
+const bestSet = (row: Record<string, unknown>) => ({ setId: id(row.setId), date: civilDate(row.date), reps: num(row.reps, 1, 100) });
+const BEST_LOAD = ['setId', 'date', 'reps', 'weightKg', 'isRecord'];
+function bestLoad(row: Record<string, unknown>) {
+  const weightKg = kg(row.weightKg);
+  return weightKg > 0 ? { ...bestSet(row), weightKg, isRecord: bool(row.isRecord) } : invalid();
+}
+function exerciseSeriesPoint(value: unknown): ExerciseSeriesPoint {
+  const row = object(value, ['date', 'sessionId', 'status', 'confirmedSets', 'heaviest', 'e1rm', 'volumeKg', 'mostReps'], ['coverage']);
+  const confirmedSets = num(row.confirmedSets, 1);
+  return { date: civilDate(row.date), sessionId: id(row.sessionId), status: literal(row.status, ['active', 'completed']), confirmedSets,
+    heaviest: nullable(row.heaviest, value => bestLoad(object(value, BEST_LOAD))),
+    e1rm: nullable(row.e1rm, value => { const best = object(value, [...BEST_LOAD, 'e1rmKg']); return { ...bestLoad(best), e1rmKg: kg(best.e1rmKg, 5000) }; }),
+    mostReps: nullable(row.mostReps, value => { const best = object(value, ['setId', 'date', 'reps', 'measuredLoad']); return { ...bestSet(best), measuredLoad: bool(best.measuredLoad) }; }),
+    volumeKg: nullable(row.volumeKg, value => kg(value, confirmedSets * 50000)),
+    ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, confirmedSets) } : {}) };
+}
+const setCounts = (value: unknown) => unique(array(value, item => {
+  const entry = object(item, ['exerciseId', 'confirmedSets']);
+  return { exerciseId: id(entry.exerciseId), confirmedSets: num(entry.confirmedSets, 1) };
+}), item => item.exerciseId);
+const movementGroupNames: readonly MovementGroup[] = ['quads', 'glutes', 'hamstrings', 'chest', 'shoulders', 'triceps', 'back', 'biceps', 'calves'];
+function movementGroupWeek(value: unknown): MovementGroupWeek {
+  const row = object(value, ['week', 'basis', 'typicalRange', 'items', 'unmapped']);
+  const range = object(row.typicalRange, ['min', 'max']), min = num(range.min, 0, 100), max = num(range.max, 1, 100);
+  if (min > max) return invalid();
+  const items = unique(array(row.items, item => {
+    const entry = object(item, ['group', 'confirmedSets', 'status', 'intensity']);
+    return { group: literal(entry.group, movementGroupNames), confirmedSets: num(entry.confirmedSets), status: literal(entry.status, ['below', 'within', 'above']),
+      intensity: num(entry.intensity, 0, 1, false) };
+  }, 0, 50), item => item.group);
+  return { week: civilDate(row.week), basis: literal(row.basis, ['movement_pattern_default']),
+    typicalRange: { min, max }, items, unmapped: setCounts(row.unmapped) };
+}
 function decode<T>(value: unknown, parse: (value: unknown) => T): T {
   try { return parse(data(value)); }
   catch { throw new ApiError(0, 'training_response_invalid', 'The training response could not be verified. Keep the original command before retrying.', true); }
 }
 export const decodeSourcePerformance = (value: unknown): SourcePerformance => decode(value, performance);
 export const decodePlan = (value: unknown): StoredPlan => decode(value, plan);
+/** A plan the server saved, in either format, possibly by a server newer than this app. */
+export const readPlan = (value: unknown): StoredPlan => decode(value, value => plan(value, known));
 export const decodeWorkoutSession = (value: unknown): StoredWorkoutSession => decode(value, session);
 export const decodePerformedSet = (value: unknown): SavedSet => decode(value, set);
 export const decodeSetReceipt = (value: unknown): StoredSetReceipt => decode(value, value => {
@@ -298,3 +394,11 @@ export const decodeHistory = (value: unknown): StoredHistory => decode(value, va
   return { items: unique(array(row.items, session), item => item.id), nextBefore };
 });
 export const decodeStats = (value: unknown): StoredStats => decode(value, stats);
+export const decodeTrends = (value: unknown): Trends => decode(value, value => {
+  const row = object(value, ['zone', 'today', 'series', 'records', 'groups', 'exercises', 'exercise']);
+  return { zone: text(row.zone, 1, 100), today: civilDate(row.today), series: statsSeries(row.series), records: statsRecords(row.records),
+    groups: movementGroupWeek(row.groups), exercises: setCounts(row.exercises), exercise: nullable(row.exercise, value => {
+      const lift = object(value, ['exerciseId', 'items', 'e1rm']);
+      return { exerciseId: id(lift.exerciseId), items: unique(array(lift.items, exerciseSeriesPoint, 0, 60), item => item.sessionId), e1rm: e1rmBasis(lift.e1rm) };
+    }) };
+});
