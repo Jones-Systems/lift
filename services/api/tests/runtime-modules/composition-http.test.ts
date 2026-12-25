@@ -66,19 +66,23 @@ test('streamed B4 enrollment retains A while B reads and late minor profile deni
  slow.finish();assert.equal((await slow.pending).status,403);assert.equal((server.db.prepare('SELECT count(*) n FROM community_match_enrollments').get() as {n:number}).n,0);
 });
 
-async function launch(t: TestContext, d: Deployment) {
+async function freePort() {
   const probe = listen().listen(0, '127.0.0.1'); await once(probe, 'listening');
-  const { port } = probe.address() as AddressInfo; probe.close(); await once(probe, 'close');
-  const child = spawn(process.execPath, ['--import', new URL('./any-owner.js', import.meta.url).href, fileURLToPath(new URL('../../src/cli.js', import.meta.url))], { stdio: ['ignore', 'ignore', 'pipe'], env: {
+  const { port } = probe.address() as AddressInfo; probe.close(); await once(probe, 'close'); return port;
+}
+async function launch(t: TestContext, d: Deployment, { port, preload = [] }: { port?: number; preload?: string[] } = {}) {
+  port ??= await freePort();
+  const child = spawn(process.execPath, [...['./any-owner.js', ...preload].flatMap(file => ['--import', new URL(file, import.meta.url).href]), fileURLToPath(new URL('../../src/cli.js', import.meta.url))], { stdio: ['ignore', 'ignore', 'pipe'], env: {
     FORM_DATABASE_PATH: d.path, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: `http://127.0.0.1:${port}`, FORM_PORT: String(port),
     FORM_RUNTIME_MODULES: JSON.stringify(d.configuration) } });
   t.after(() => { child.kill('SIGKILL'); });
   let errors = ''; child.stderr.setEncoding('utf8').on('data', (text: string) => { errors += text; });
   const exited = once(child, 'close').then(([code]) => code as number | null);
-  return { port, running: () => child.exitCode === null, errors: () => errors, stop: () => { child.kill('SIGTERM'); return exited; } };
+  return { port, running: () => child.exitCode === null, errors: () => errors, exited,
+    signal: (name: NodeJS.Signals) => { child.kill(name); }, stop: () => { child.kill('SIGTERM'); return exited; } };
 }
-async function serve(t: TestContext, d: Deployment) {
-  const server = await launch(t, d);
+async function serve(t: TestContext, d: Deployment, options?: Parameters<typeof launch>[2]) {
+  const server = await launch(t, d, options);
   for (let tries = 0; tries < 150 && server.running(); tries++) {
     if (await fetch(`http://127.0.0.1:${server.port}/health`, { headers: { connection: 'close' } }).then(response => response.ok, () => false)) return server;
     await delay(100);
@@ -110,6 +114,23 @@ test('a server that lost its admission record does not report a clean stop, and 
   assert.equal((await fetch(`http://127.0.0.1:${server.port}/health`, { headers: { connection: 'close' } })).ok, false);
   renameSync(`${record}.away`, record);
   assert.equal(await server.stop(), 1);
+  assert.equal(readAdmission(d).state, 'running'); assert.equal(existsSync(join(d.configuration.authorityDirectory, 'owner.lock')), true);
+});
+test('a server whose port is taken stays unlocked and starts once the port is free', async t => {
+  const d = await deployment(t); await provision(d);
+  const other = listen().listen(0, '127.0.0.1'); t.after(() => { other.close(); }); await once(other, 'listening');
+  const { port } = other.address() as AddressInfo, refused = await launch(t, d, { port });
+  assert.equal(await refused.exited, 1); assert.equal(refused.errors(), 'Form listener failed\n');
+  assert.equal(readAdmission(d).state, 'closed_clean'); assert.equal(existsSync(join(d.configuration.authorityDirectory, 'owner.lock')), false);
+  other.close(); await once(other, 'close');
+  assert.equal(await (await serve(t, d, { port })).stop(), 0);
+});
+test('a server whose listener fails after it has served ends without a clean stop, and stays locked', async t => {
+  const d = await deployment(t); await provision(d);
+  const failsOnSignal = `data:text/javascript,import{Server}from'node:net';const{listen}=Server.prototype;Server.prototype.listen=function(...input){
+    process.on('SIGUSR2',()=>this.emit('error',new Error('synthetic')));return listen.apply(this,input);}`;
+  const server = await serve(t, d, { preload: [failsOnSignal] }); server.signal('SIGUSR2');
+  assert.equal(await server.exited, 1); assert.equal(server.errors(), 'Form listener failed\n');
   assert.equal(readAdmission(d).state, 'running'); assert.equal(existsSync(join(d.configuration.authorityDirectory, 'owner.lock')), true);
 });
 test('a stop refuses new requests, lets a running save finish and does not wait forever for a stuck one', async t => {

@@ -5,11 +5,13 @@ import type {
   Account, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
   Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, Preferences, Profile, Schedule,
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
+  StatsBucket, Trends,
 } from './domain';
+import { decodeTrends } from './trainingCodec';
 
 type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
-type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'>;
+type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested' | 'primary'>;
 const resource = (id: string) => encodeURIComponent(id);
 
 /** Commands take caller-owned keys: keep the same key and payload after an unknown result. */
@@ -101,6 +103,10 @@ export class FormResources {
     this.request<WorkoutSession>(`/v1/workout-sessions/${resource(session.id)}/complete`, 'POST', { expectedRevision: session.revision }, key);
   history = (before?: string) => this.request<History>(`/v1/history${before ? `?before=${encodeURIComponent(before)}` : ''}`);
   stats = () => this.request<Stats>('/v1/stats');
+  /** `zone` is the person's IANA time zone; weeks run Monday to Sunday there. An older server answers 404. */
+  trends = async (values: { zone: string; bucket: StatsBucket; count: number; records: number; exercise?: string | undefined }): Promise<Trends> =>
+    decodeTrends(await this.request<unknown>(`/v1/stats/trends?${new URLSearchParams(
+      Object.entries(values).flatMap(([key, value]) => value === undefined ? [] : [[key, String(value)]]))}`));
   cues = (exerciseId: string) => this.request<CuePreferences>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
   saveCues = (current: CuePreferences, changes: CueFields) => this.request<CuePreferences>(
     `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision });

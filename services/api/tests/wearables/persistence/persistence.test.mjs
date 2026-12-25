@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture,a,b,connection,page,record,complete } from './fixture.mjs';
 import { stable,digest } from '../../../src/wearables/validation.ts';
-import { createMeasureExport,wearableTables } from '../../../src/wearables/persistence/index.ts';
+import { wearableTables } from '../../../src/wearables/persistence/index.ts';
 import { createHealthRouter } from '../../../src/wearables/router.ts';
 
 test('canonical database requires active session, epoch and root writer witness',t=>{
@@ -171,33 +171,20 @@ test('export rejects an unusable snapshot before qualification and names the omi
     'connection_consent_metadata','suggestion_records','measure_tombstones']);
   assert.deepEqual([...new Set(sink.output.map(item=>item.value.kind))].sort(),['manifest','measure']);
 });
-const readOn=(h,ctx,after)=>createHealthRouter(h.service,undefined,createMeasureExport(h.deps))(ctx,{method:'GET',path:'/v1/health/export',query:new URLSearchParams({after})});
-const bulk=(h,count,extra=null)=>h.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
-  INSERT INTO wearable_measures SELECT 'a','hk',1,'bulk-'||i,'2026-10-09',json_set(data,'$.id','bulk-'||i,'$.source.originalId',?) FROM n,wearable_measures WHERE account_id='a' AND record_id='day'`).run(count,extra);
-test('years of measures leave the account export whole and arrive once each across its pages',t=>{
-  for(const [name,rows,extra] of [['many',12001,null],['large',9000,'x'.repeat(2000)]]){
-    const h=exporting(t),sink=collect();h.service.ingest(b,'command',page());bulk(h,rows,extra);
-    // Deleted rows take no room in a page and are never exported.
-    h.db.prepare("UPDATE wearable_measures SET data=json_set(data,'$.deleted',json('true')) WHERE account_id='a' AND record_id='bulk-7'").run();
-    const first=h.adapter.export(a,sink.snapshot),manifest=sink.output.find(item=>item.value.kind==='manifest').value;
-    assert.equal(first.status,'pending',name);assert.equal(first.reason,'more_measure_pages_remain');
-    assert.equal(manifest.status,'pending');assert.equal(manifest.exported+manifest.remaining,rows,name);
-    const ids=exportedIds(sink.output);let after=manifest.continueAfter,pages=1;
-    while(after){
-      const {status,body}=readOn(h,a,after);assert.equal(status,200);assert.ok(body.items.length>0&&JSON.stringify(body).length<6*1024*1024,name);
-      ids.push(...body.items.map(item=>item.id));assert.equal(ids.length+body.remaining,rows,name);after=body.continueAfter;assert.ok(++pages<20);
-    }
-    assert.ok(pages>2,name);assert.equal(new Set(ids).size,rows);assert.equal(ids.includes('bulk-7'),false);
+test('years of measures fill the room there is, and the manifest counts the ones that did not fit',t=>{
+  const h=exporting(t),rows=6000;
+  h.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+    INSERT INTO wearable_measures SELECT 'a','hk',1,'bulk-'||i,'2026-10-09',json_set(data,'$.id','bulk-'||i) FROM n,wearable_measures WHERE account_id='a' AND record_id='day'`).run(rows);
+  // Deleted rows are neither exported nor counted as missing.
+  h.db.prepare("UPDATE wearable_measures SET data=json_set(data,'$.deleted',json('true')) WHERE account_id='a' AND record_id='bulk-7'").run();
+  const {n}=h.db.prepare("SELECT count(*) AS n FROM wearable_measures WHERE account_id='a' AND NOT coalesce(json_extract(data,'$.deleted'),0)").get();
+  for(const [room,some,whole] of [[256*1024,false,false],[1024*1024,true,false],[16*1024*1024,true,true]]){
+    const sink=collect(),result=h.adapter.export(a,{...sink.snapshot,remainingBytes:()=>room}),manifest=sink.output.find(item=>item.value.kind==='manifest').value;
+    const ids=exportedIds(sink.output);
+    assert.equal(new Set(ids).size,ids.length);assert.equal(ids.includes('bulk-7'),false);assert.equal(ids.length+(manifest.remaining??0),n);
+    assert.equal(ids.length>0,some);assert.equal(ids.length===n,whole);
+    assert.equal(result.status,whole?'complete':'pending');assert.equal(manifest.status,result.status);assert.equal(manifest.exported,ids.length);
   }
-});
-test('a later export page belongs to its own account and needs a valid position, session and qualification',t=>{
-  const h=exporting(t),sink=collect();bulk(h,5001);h.adapter.export(a,sink.snapshot);
-  const after=sink.output.find(item=>item.value.kind==='manifest').value.continueAfter;
-  assert.deepEqual(readOn(h,b,after),{status:200,body:{items:[],unqualified:0,remaining:0,continueAfter:null}});
-  for(const bad of ['','not a position',Buffer.from('["hk",1]').toString('base64url'),Buffer.from('["hk",-1,"day"]').toString('base64url')])assert.equal(readOn(h,a,bad).status,422,bad);
-  assert.equal(readOn(h,{...a,epoch:9},after).status>=401,true);
-  h.deps.qualifyExport=()=>false;const held=readOn(h,a,after).body;assert.equal(held.items.length,0);assert.ok(held.unqualified>0);
-  h.deps.qualifyExport=undefined;assert.deepEqual(readOn(h,a,after),{status:503,body:{code:'health_export_unqualified'}});
 });
 test('export refuses oversized or malformed stored measures without appending or qualifying anything',t=>{
   const original=h=>JSON.parse(h.db.prepare('SELECT data FROM wearable_measures WHERE account_id=?').get('a').data);
@@ -300,7 +287,7 @@ test('a rejected or failed disconnect changes nothing and the same key can compl
 test('a stale disconnect generation cannot erase data imported after a reconnect',t=>{
   const h=fixture(t);h.service.ingest(a,'first',page());
   h.service.disconnect(a,'disconnect',{connectionId:'hk',generation:1});
-  assert.equal(h.service.connectHealthKit(a,'reconnect',{connectionId:'hk',types:['steps'],consentVersion:'synthetic',retentionConsent:true}).generation,3);
+  assert.equal(h.service.connectHealthKit(a,'reconnect',{connectionId:'hk',types:['steps'],consentVersion:'apple-health-connect-v3',retentionConsent:true}).generation,3);
   h.service.ingest(a,'second',page({generation:3,pageId:'second-page',batch:[recordNamed('fresh')]}));
   const before=accountRows(h,'a');
   for(const generation of [1,2])assert.throws(()=>h.service.disconnect(a,'stale-'+generation,{connectionId:'hk',generation}),/health_connection_changed/);

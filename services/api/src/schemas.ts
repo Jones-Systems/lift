@@ -58,7 +58,8 @@ export const planFields = z.object({
   items: z.array(planItem).min(1).max(50).refine(items => new Set(items.map(x => x.id)).size === items.length, { message: 'Duplicate item ID' }),
 }).strict();
 export const planPatch = planFields.partial().extend({ expectedRevision }).strict();
-export const sessionCreate = z.object({ planId: resourceId, expectedPlanRevision: expectedRevision }).strict();
+/** With `ifNoneActive` a workout is created only when none is in progress, and the reply says which happened. */
+export const sessionCreate = z.object({ planId: resourceId, expectedPlanRevision: expectedRevision, ifNoneActive: z.literal(true).optional() }).strict();
 const setShape = {
   occurrenceId: resourceId,
   setNumber: z.number().int().min(1).max(100),
@@ -67,6 +68,10 @@ const setShape = {
   status: z.enum(['draft', 'confirmed']),
 };
 export const setCreate = z.object({ ...setShape, expectedRevision }).strict().refine(x => x.status !== 'confirmed' || x.reps > 0, { message: 'A confirmed set requires 1–100 repetitions' });
+/** "Add as the next set": the caller names the set by its own ID and the server picks the number, so nothing another device does can refuse it. */
+const nextSetIdentity = { next: z.literal(true), id: z.uuid(), occurrenceId: resourceId };
+export const nextSetCreate = z.object({ ...nextSetIdentity, reps: setShape.reps, weightKg: setShape.weightKg, status: setShape.status })
+  .strict().refine(x => x.status !== 'confirmed' || x.reps > 0, { message: 'A confirmed set requires 1–100 repetitions' });
 export const setPatch = z.object({ expectedRevision, reps: z.number().int().min(1).max(100), weightKg: z.number().finite().min(0).max(500), status: z.enum(['draft', 'confirmed']) }).strict();
 export const cuePatch = z.object({
   expectedRevision,
@@ -74,6 +79,9 @@ export const cuePatch = z.object({
   rejected: z.array(resourceId).max(20),
   order: z.array(resourceId).max(20),
   replacementRequested: z.array(resourceId).max(20),
+  /** Starred kept cues, in display order. The domain allows at most two so the refusal keeps its cue error code.
+   * Omitted keeps the stored stars that remain kept. */
+  primary: z.array(resourceId).max(20).optional(),
 }).strict();
 export const promoRedemption = z.object({ code: z.string().trim().min(3).max(64).regex(/^[A-Za-z0-9_-]+$/) }).strict();
 export const promoDefinition = z.object({
@@ -202,6 +210,11 @@ export const sourceSetCreate = z.discriminatedUnion('schema', [
   z.object({ ...sourceSetV1Fields, ...sourceSetIdentity }).strict(),
   z.object({ ...sourceSetV2Fields, ...sourceSetIdentity }).strict(),
 ]).refine(confirmedSourcePerformance, { message: 'A confirmed repetition set requires 1–100 reported repetitions' });
+const { expectedRevision: _v1, ...nextSourceSetV1Fields } = sourceSetV1Fields, { expectedRevision: _v2, ...nextSourceSetV2Fields } = sourceSetV2Fields;
+export const nextSourceSetCreate = z.discriminatedUnion('schema', [
+  z.object({ ...nextSourceSetV1Fields, ...nextSetIdentity }).strict(),
+  z.object({ ...nextSourceSetV2Fields, ...nextSetIdentity }).strict(),
+]).refine(confirmedSourcePerformance, { message: 'A confirmed repetition set requires 1–100 reported repetitions' });
 export const sourceSetPatch = z.discriminatedUnion('schema', [
   z.object(sourceSetV1Fields).strict(), z.object(sourceSetV2Fields).strict(),
 ]).refine(confirmedSourcePerformance, { message: 'A confirmed repetition set requires 1–100 reported repetitions' });
@@ -220,4 +233,6 @@ export type SavedPlanRevision = z.infer<typeof savedPlanRevision>;
 export type SourcePerformance = z.infer<typeof sourcePerformance>;
 export type SourceSetCreate = z.infer<typeof sourceSetCreate>;
 export type SourceSetPatch = z.infer<typeof sourceSetPatch>;
+export type NextSetCreate = z.infer<typeof nextSetCreate>;
+export type NextSourceSetCreate = z.infer<typeof nextSourceSetCreate>;
 export type SavedSet = z.infer<typeof savedSet>;
