@@ -36,7 +36,7 @@ export function useWorkoutSpeech(session: WorkoutSession, commands: readonly Set
   useEffect(() => {
     const lines = held.filter((c) => !waiting.current.includes(c.key)).flatMap(({ payload }) => {
       const set = payload.kind === 'add' ? payload.set : session.sets.find((x) => x.id === payload.setId);
-      return set ? [`${from(set.occurrenceId)}${payload.kind === 'add' ? 'Set' : 'Change to set'} ${set.setNumber} waiting to save.`] : [];
+      return set ? [`${from(set.occurrenceId)}${payload.kind === 'edit' ? 'Change to set' : 'Set'} ${set.setNumber} waiting to ${payload.kind === 'void' ? 'remove' : 'save'}.`] : [];
     });
     waiting.current = held.map((c) => c.key);
     if (lines.length) AccessibilityInfo.announceForAccessibility(lines.join(' '));

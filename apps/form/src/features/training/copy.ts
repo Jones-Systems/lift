@@ -9,6 +9,7 @@ export const TC = {
   confirmedOnly: 'Only confirmed sets count toward your stats.',
   saving: 'Saving…',
   waiting: 'Waiting to save',
+  waitingToRemove: 'Waiting to remove',
   saved: 'Saved',
   unconfirmed: 'Not confirmed',
   setUnknown: (n: number, movement?: number) => `${setName(n, movement)} may not have saved. Try again. It won’t be counted twice.`,
