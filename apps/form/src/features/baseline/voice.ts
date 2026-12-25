@@ -70,12 +70,27 @@ export class GuideReader {
   }
 }
 
-/** Uses the phone's screen reader when one is on, so two voices never talk over each other. */
-export const screenReaderVoice: GuideVoice = {
-  id: 'screen-reader',
-  async speak(line) { AccessibilityInfo.announceForAccessibilityWithOptions(line.text, { queue: true }); return 'spoken'; },
-  stop() { /* The screen reader belongs to the person; they silence it themselves. */ },
-};
+/** How long to wait for word that a line ended. None comes if, say, the screen reader is turned off halfway. */
+const unheard = (text: string) => Math.min(2_000 + text.length * 100, LINE_LIMIT_MS - 1_000);
+
+/**
+ * Uses the phone's screen reader when one is on, so two voices never talk over each other. The app cannot cut it off,
+ * so it gets one line at a time: after Stop or Pause it can finish the line it has, and nothing else is waiting.
+ */
+export function screenReaderVoice(): GuideVoice {
+  let finish: (() => void) | null = null;
+  return {
+    id: 'screen-reader',
+    speak: (line) => new Promise((resolve) => {
+      const heard = AccessibilityInfo.addEventListener('announcementFinished', ({ announcement }) => { if (announcement === line.text) done(); });
+      const late = setTimeout(() => done(), unheard(line.text));
+      const done = () => { heard.remove(); clearTimeout(late); finish = null; resolve('spoken'); };
+      finish = done;
+      AccessibilityInfo.announceForAccessibilityWithOptions(line.text, { queue: true });
+    }),
+    stop() { finish?.(); },
+  };
+}
 
 type Synth = Pick<SpeechSynthesis, 'speak' | 'cancel' | 'getVoices'>;
 /** The browser's own voice. A voice that is not installed on this device would send the words to a service, so it is not used. */
@@ -108,10 +123,9 @@ const voicesLoaded = (synth: SpeechSynthesis) => new Promise<void>((resolve) => 
 
 /** The voice for this device right now, or null when it has none and the words on screen carry the guide. */
 export async function deviceVoice(): Promise<GuideVoice | null> {
-  if (await AccessibilityInfo.isScreenReaderEnabled().catch(() => false)) return screenReaderVoice;
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function') {
-    await voicesLoaded(window.speechSynthesis);
-    return browserVoice(window.speechSynthesis, SpeechSynthesisUtterance);
-  }
-  return null;
+  // Only phones are asked about a screen reader: the web build cannot tell, and always answers yes.
+  if (Platform.OS !== 'web') return await AccessibilityInfo.isScreenReaderEnabled().catch(() => false) ? screenReaderVoice() : null;
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') return null;
+  await voicesLoaded(window.speechSynthesis);
+  return browserVoice(window.speechSynthesis, SpeechSynthesisUtterance);
 }

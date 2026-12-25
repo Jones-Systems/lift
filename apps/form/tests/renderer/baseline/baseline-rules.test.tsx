@@ -1,10 +1,11 @@
 import { describe, expect, jest, test } from '@jest/globals';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { emptyBaseline, emptyResult, extrasOffered, injuryWithPain, mustStop, nextStep, planInput, readBaseline, trainingAnswer, withEasierStart, withInjuryAsked, withStep,
   withWarning, EFFORTS, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, warningMessage, type Baseline, type StepResult } from '../../../src/features/baseline/model';
 import { DRAFT_LIMITS, STARTING_CHECK, firstWay, setupLines, startingCheck, stepOf, type Way } from '../../../src/features/baseline/protocol';
 import { BASELINE_MAX_BYTES, baselineKey, createBaselineStore, writeText } from '../../../src/features/baseline/store';
 import { GAP_MS, IDLE, interruptTimer, shownSeconds, startTimer, stopTimer, tickTimer, type HoldTimer } from '../../../src/features/baseline/timer';
-import { GuideReader, LINE_LIMIT_MS, browserVoice, type GuideVoice, type Spoken } from '../../../src/features/baseline/voice';
+import { GuideReader, LINE_LIMIT_MS, browserVoice, deviceVoice, screenReaderVoice, type GuideVoice, type Spoken } from '../../../src/features/baseline/voice';
 import { AREAS, EMPTY_INJURY } from '../../../src/features/onboarding/model';
 
 jest.mock('expo-crypto', () => ({
@@ -197,6 +198,48 @@ describe('voice', () => {
     jest.useFakeTimers();
     try { const silent = new GuideReader(fake().voice); silent.say(lines); await jest.advanceTimersByTimeAsync(LINE_LIMIT_MS); expect(silent.state).toMatchObject({ status: 'idle', failed: true }); }
     finally { jest.useRealTimers(); }
+  });
+  function screenReader() {
+    const said: string[] = []; const listeners = new Set<(event: { announcement: string; success: boolean }) => void>();
+    const spies = [
+      jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation((text) => { said.push(text); }),
+      jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((_: string, hear: (event: { announcement: string; success: boolean }) => void) => {
+        listeners.add(hear); return { remove: () => { listeners.delete(hear); } };
+      }) as never),
+    ];
+    return { said, listeners, restore: () => spies.forEach((spy) => spy.mockRestore()),
+      finished: async (announcement: string, success = true) => { [...listeners].forEach((hear) => hear({ announcement, success })); for (let i = 0; i < 8; i++) await Promise.resolve(); } };
+  }
+  test('a screen reader gets one line at a time, so nothing is waiting after Stop or Pause', async () => {
+    const phone = screenReader(), reader = new GuideReader(screenReaderVoice());
+    try {
+      reader.say(lines); expect(phone.said).toEqual(['One.']); expect(reader.state.status).toBe('speaking');
+      await phone.finished('Something else.'); expect(phone.said).toEqual(['One.']);
+      // Moving around the screen cuts a line short; the guide goes on.
+      await phone.finished('One.', false); expect(phone.said).toEqual(['One.', 'Two.']);
+      reader.repeat(); reader.pause(); await phone.finished('One.'); expect(phone.said).toEqual(['One.', 'Two.', 'One.']);
+      reader.resume(); reader.stop(); await phone.finished('One.');
+      expect(phone.said).toEqual(['One.', 'Two.', 'One.', 'One.']); expect(phone.listeners.size).toBe(0); expect(reader.state).toMatchObject({ status: 'idle', failed: false });
+    } finally { phone.restore(); }
+  });
+  test('a screen reader that never says it finished does not hold up the next line', async () => {
+    const phone = screenReader(); jest.useFakeTimers();
+    try {
+      const reader = new GuideReader(screenReaderVoice()); reader.say(lines); await jest.advanceTimersByTimeAsync(LINE_LIMIT_MS);
+      expect(phone.said).toEqual(['One.', 'Two.']); expect(reader.state).toMatchObject({ status: 'idle', failed: false }); expect(phone.listeners.size).toBe(0);
+    } finally { jest.useRealTimers(); phone.restore(); }
+  });
+  test('a phone speaks only through its screen reader, and a browser with its own voice', async () => {
+    const on = jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockResolvedValue(true);
+    const browser = { speechSynthesis: { getVoices: () => [{ localService: true, lang: 'en-US' }], speak: jest.fn(), cancel: jest.fn() }, SpeechSynthesisUtterance: class {} };
+    try {
+      expect((await deviceVoice())?.id).toBe('screen-reader');
+      on.mockResolvedValue(false); expect(await deviceVoice()).toBeNull();
+      // The web build of React Native always answers that a screen reader is on.
+      on.mockResolvedValue(true); const os = jest.replaceProperty(Platform, 'OS', 'web' as typeof Platform.OS);
+      try { expect(await deviceVoice()).toBeNull(); Object.assign(globalThis, browser); expect((await deviceVoice())?.id).toBe('browser'); }
+      finally { os.restore(); }
+    } finally { on.mockRestore(); for (const name of Object.keys(browser)) delete (globalThis as Record<string, unknown>)[name]; }
   });
   test('a browser voice that would send the words away is not used', () => {
     const synth = (localService: boolean) => ({ getVoices: () => [{ localService, lang: 'en-US' }] as SpeechSynthesisVoice[], speak: jest.fn(), cancel: jest.fn() });
