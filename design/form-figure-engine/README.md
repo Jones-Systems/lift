@@ -21,8 +21,17 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
   joints look human. The scan supplies what a sculpt lacks: which muscle is
   where. `bake/dress.py` poses and scales the labelled scan like the body, lays
   it on, and lets each border settle into the nearest crease.
-- A raised arm is where such figures usually pinch. The bake raises the arms
-  and eases the skin until the armpit and back lie smooth.
+- A raised arm is where such figures usually pinch. `bake/skin.py` lays the skin
+  of the neck, shoulders and upper trunk as an elastic body in the poses of our
+  own lifts that differ most, such as a hang and a press. Each point then gets
+  the four bones that follow that shape best. The face follows the skull alone.
+  Half-way down the upper arm the skin passes over to the arm bone by a smooth
+  curve. Where it stopped at a line, a lifted biceps broke into a corner.
+- When a shoulder rises, the trapezius between it and the neck swells by a
+  quarter of the rise. Bones alone would leave a dip there. The shader adds one
+  smooth bump on each side, from numbers in `view/surface.ts`.
+- Skin that is folded shut at rest, as in the armpit, does not grow with a
+  bigger build, and its shade fades as the arm opens it.
 - The figure is bald and wears plain shorts. Working muscles show faintly
   through the cloth.
 - Changing exercise fades the figure and its equipment out and the next one in,
@@ -76,9 +85,13 @@ the body. Use Python 3.12 with `bake/requirements.txt`, in an empty folder:
    [Human Base Meshes 1.4.1](https://download.blender.org/demo/asset-bundles/human-base-meshes/)
    bundle (SHA-256 `811f43accbb31a88266d932f8f5563b2d13586fca0ba2693aad1f5fe582b3515`)
    and run `bake/human.py <path to human_base_meshes_bundle.blend>` with a Python
-   that has `bpy` 5.3.1, then `bake/dress.py`.
+   that has `bpy` 5.3.1. Run `tools/poses.mjs`, which writes how the bones move
+   in every lift, then `bake/dress.py`. It takes about 40 seconds.
 4. Copy `build/anatomy.json`, `build/figure.json` and `build/figure.bin`
    together. The figure index holds the size and checksum of the mesh, and
    loading fails if they do not match.
+
+Repeat from `tools/poses.mjs` if a new lift or a new shoulder rule makes the test
+of the skin in `figure3d/tests/engine.test.cjs` fail.
 
 See `THIRD-PARTY-NOTICES.md` for the licence and the parts Form authored.

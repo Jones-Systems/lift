@@ -58,6 +58,13 @@ them without tuning.
 - **A body up on its toes balances over the balls of the feet.** With `"over": "balance"` the hips move forward as the heels rise.
 - **A body on one leg stands over that leg.** `feet.rear.shift` moves the hips over the front foot of a lunge.
 - **The point of the elbow is a corner.** The helper bone `elbH` moves outward as the elbow bends.
+- **The deltoid swings half-way with the arm but hardly twists with it.** The helper bone `shoH` takes half the swing of the
+  upper arm and a fifth of its twist, and hinges on the shoulder blade. An arm under a bar on the back twists by about 100
+  degrees, and a deltoid that took half of that bulged like a cap.
+- **Skin may not stretch more than three times.** A test poses the skin of the neck, shoulders, chest and upper back through
+  every lift. Only the hollow of the armpit, which is folded shut at rest, may open further.
+- **An upper arm has no corner in it.** A test follows 32 lines down the arms through every lift. None may turn more than
+  22 degrees within two centimetres beyond what it does at rest.
 
 The audit checks these through the whole rep, not only at the end:
 
