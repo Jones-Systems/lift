@@ -1,4 +1,6 @@
+services/api/tests/cues-primary.test.ts
 services/api/tests/error-log.test.ts
+services/api/tests/kill-and-restart.test.ts
 services/api/tests/native-settings-smoke.test.mjs
 services/api/tests/runtime-path.test.ts
 services/api/tests/safe-output.test.ts

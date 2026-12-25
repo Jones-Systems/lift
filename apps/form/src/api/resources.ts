@@ -9,7 +9,7 @@ import type {
 
 type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
-type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'>;
+type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested' | 'primary'>;
 const resource = (id: string) => encodeURIComponent(id);
 
 /** Commands take caller-owned keys: keep the same key and payload after an unknown result. */

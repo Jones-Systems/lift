@@ -15,7 +15,7 @@ type Projection = { category: string; from: string; fields: string; json?: strin
 
 const profile = ['name', 'age', 'heightCm', 'weightKg', 'trainingBackground', 'trainingContext', 'injuryHistory', 'goals'];
 const preferences = ['appMode', 'loadUnit', 'heightUnit', 'coachVoice', 'communication', 'trainingDaysPerWeek', 'sessionMinutes', 'equipment', 'remindersEnabled', 'mascot', 'animationStyle'];
-const cues = ['kept', 'rejected', 'order', 'replacementRequested'];
+const cues = ['kept', 'rejected', 'order', 'replacementRequested', 'primary'];
 const item = ['id', 'exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg'];
 const plan = ['id', 'name', 'minutes', 'items', 'revision', 'archived', 'createdAt', 'updatedAt'];
 const set = ['id', 'occurrenceId', 'setNumber', 'revision', 'reps', 'weightKg', 'status', 'createdAt', 'updatedAt'];
@@ -257,7 +257,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       }
     }
     const snapshot: ExportSnapshot = { snapshotAtMs, append: (category, value) => append(category, value) };
-    for (const adapter of adapters) {
+    for (const adapter of [...adapters.filter(each => !each.exportLast), ...adapters.filter(each => each.exportLast)]) {
       if (!/^[A-Za-z][A-Za-z0-9_.:-]{0,79}$/.test(adapter.category) || categories.has(adapter.category))
         throw new DomainError(503, 'account_export_invalid_category');
       const entry: Category = { category: adapter.category, status: 'pending', count: 0, reason: 'adapter_not_finished' };
@@ -266,7 +266,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       const scoped: ExportSnapshot = { snapshotAtMs: snapshot.snapshotAtMs, append: (category, value) => {
         if (!open || category !== adapter.category) throw new DomainError(503, 'account_export_invalid_category');
         snapshot.append(category, value);
-      } };
+      }, remainingBytes: () => maxBytes - output.bytes };
       let section: SafeExportSection;
       try { section = adapter.export(context, scoped); } finally { open = false; }
       if (section.category !== adapter.category || !['complete', 'pending', 'unavailable', 'unknown', 'retained'].includes(section.status))

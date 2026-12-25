@@ -31,7 +31,7 @@ import { asApiError, guardedSave } from '../shared/commands';
 import { COPY, errorCopy, movementWord, setWord } from '../shared/copy';
 import { L, t } from '../shared/tokens';
 import {
-  AccountRow, Art, Gutter, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
+  AccountRow, Art, Gutter, HiddenScreens, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
 } from '../shared/ui';
 
 type Route =
@@ -79,6 +79,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [phase, setPhase] = useState<SessionPhase>('restoring');
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [data, setData] = useState<Data>(EMPTY);
+  const [cueEdits, setCueEdits] = useState(0);
   const [routes, setRoutes] = useState<Route[]>([{ name: 'home' }]);
   const [notice, setNotice] = useState<string | null>(null);
   const [closureStatus, setClosureStatus] = useState<ReturnType<LifecycleHostSession['recovery']>>(null);
@@ -592,7 +593,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   /* ---------------- render by phase ---------------- */
 
   if (phase === 'restoring' || phase === 'loading') {
-    return <Screen testID="screen-loading"><Section><Spinner /></Section></Screen>;
+    return <Screen testID="screen-loading"><Section><Spinner label="Loading" /></Section></Screen>;
   }
   if (phase === 'error') {
     return (
@@ -792,6 +793,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     }),
     ...(openContextConfirmation ? { openContextConfirmation } : {}),
     openCues: (exerciseId, back) => push({ name: 'cues', exerciseId, back }),
+    cueEdits,
     openSettings: () => push({ name: 'settings' }),
     ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
     ...(props.renderCommunity ? { openCommunity: () => push({ name: 'community' }) } : {}),
@@ -965,7 +967,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
     case 'cues':
       screen = (
         <CuesScreen key={route.exerciseId} resources={scopedResources} exerciseId={route.exerciseId} backLabel={route.back} appMode={appMode}
-          exerciseName={data.exercises.find((e) => e.id === route.exerciseId)?.name ?? 'Movement'} onBack={pop} onUnauthenticated={unauthenticated} />
+          exerciseName={data.exercises.find((e) => e.id === route.exerciseId)?.name ?? 'Movement'} onBack={pop} onUnauthenticated={unauthenticated}
+          onSaveAttempted={() => setCueEdits(n => n + 1)} />
       );
       break;
     case 'access':
@@ -1016,7 +1019,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     <View style={s.fill}>
       <View key={`home:${sessionKey}`} style={[s.fill, covered && s.hidden]}
         accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
-        {home}
+        <HiddenScreens hidden={covered}>{home}</HiddenScreens>
       </View>
       {covered ? <View key={`feature:${sessionKey}:${route.name}`} style={s.layer}>{screen}</View> : null}
     </View>
