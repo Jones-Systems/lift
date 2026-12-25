@@ -32,25 +32,17 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
   const pending = !state || state.phase === 'pending' || state.phase === 'loading';
   const deleted = state?.receipt?.complete === true;
   const blocked = pending || state?.phase === 'unknown' || state?.phase === 'disabled';
-  const showExport = !!context.deliverExport && !state?.canCheckStatus && !context.recoveryOnly;
   const back = () => { clearInputs(); onBack(); };
   const passwordField = <TextAnswer label="Account password" value={password} onChangeText={setPassword} secure maxLength={128}
     autoCapitalize="none" autoComplete="current-password" testID="lifecycle-password" />;
   const canConfirm = !blocked && state?.canConfirmDeletion && !!password && confirmation === 'DELETE';
   return <Screen testID="account-lifecycle" nav={<Nav back={backLabel} onBack={back} />}>
     <Gutter>
-      <Title text={context.recoveryOnly ? 'Deletion status' : showExport ? 'Your account data' : 'Delete account'} />
+      <Title text={context.recoveryOnly ? 'Deletion status' : 'Delete account'} />
       {deleted ? null : <Subtitle text="Deleting your account is permanent. You can’t undo it or sign back in." />}
       <StatusLine text="Deleting your account does not cancel a subscription. Cancel it where you bought it." />
       <StatusLine testID="lifecycle-status" text={state?.message || 'Checking account options…'} />
     </Gutter>
-    {showExport ? <Section>
-      <Txt role="sectionTitle">Export</Txt>
-      <Txt role="body">Exports include a manifest of missing or retained data. A complete copy of all data is not available.</Txt>
-      {!state?.exportAvailable ? <StatusLine text="Export delivery is unavailable on this connection or device." /> : passwordField}
-      <PrimaryAction label="Export available data" captureId="lifecycle-export" disabled={blocked || !state?.exportAvailable || !password}
-        onPress={() => { clearInputs(); void controller?.exportAccount(password); }} />
-    </Section> : null}
     {context.recoveryOnly ? null : <Section>
       <Txt role="sectionTitle">What is deleted</Txt>
       <Txt role="body">Your name, email address and password. Your profile, plans, workouts, body measurements, body scans, form checks, imported Apple Health data and other training data.</Txt>

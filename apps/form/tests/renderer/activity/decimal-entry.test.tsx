@@ -25,7 +25,7 @@ async function open() {
     const snapshot = { consumer: { draft: { phase: 'editing', result },
       catalog: { status: 'ready', value: { items: [exercise], selectionUses: ['manual'] } } } } as unknown as ActivitySnapshot;
     const actions = { edit: async (change: (current: DraftResult) => DraftResult) => { latest = change(latest); setResult(latest); } };
-    return <ActivityEditor snapshot={snapshot} actions={actions as unknown as ActivityActions} advanced={false} />;
+    return <ActivityEditor snapshot={snapshot} actions={actions as unknown as ActivityActions} advanced={false} loadUnit="kg" />;
   }
   await render(<Editor />);
   return () => draftToActivityWrite(confirmStructuredReview(latest)).items[0];

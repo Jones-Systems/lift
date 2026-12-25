@@ -26,7 +26,7 @@ import {
 import {
   QUESTION, ageAnswer, daysAnswer, equipmentAnswer, experienceAnswer, experienceNoteAnswer, goalsAnswer, minutesAnswer, nameAnswer,
 } from './questions';
-import { firstPlanGap, NO_PLAN, provesNothingSaved } from './firstPlanRecovery';
+import { firstPlanGap, NO_PLAN, provesNothingSaved, refusedRequest } from './firstPlanRecovery';
 import { VoiceSheet } from './VoiceSheet';
 import { contextReviewRows } from '../training/context-review/rows';
 
@@ -92,6 +92,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const complete = useCommandKey();
   const createPlan = useCommandKey();
   const unresolved = useRef<(() => void) | null>(null);
+  // The first plan is unresolved, but the server keeps refusing it, so setup may end without an answer.
+  const mayLeave = useRef(false);
   const commandInFlight = useRef(false);
   const localDraft = useRef({ answers, prefs, injury, experienceNote });
   localDraft.current = { answers, prefs, injury, experienceNote };
@@ -99,7 +101,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   const blocked = () => !isCurrent() || !!unresolved.current || commandInFlight.current;
   const leave = (action: () => void) => {
-    if (blocked()) return;
+    if (!isCurrent() || commandInFlight.current || !!unresolved.current && !mayLeave.current) return;
     expired.current = true;
     action();
   };
@@ -301,7 +303,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       onAccount(fresh);
       if (isCurrent()) setStack(['ready']);
     };
-    let unknown = false;
+    let unknown = false, refusals = 0;
     const send = async () => {
       if (!isCurrent() || planSettled.current) return;
       let receipt: FirstPlanReceipt;
@@ -317,7 +319,14 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         unknown = !(error instanceof ApiError) ||
           !provesNothingSaved(error) && (unknown || error.effectUnknown || error.originalEffectUnknown);
         if (unknown) {
-          retainUnknown('The result could not be confirmed. Retry this same action without changing it.', send);
+          refusals = error instanceof ApiError && refusedRequest(error) ? refusals + 1 : 0;
+          if (refusals > 1 && !mayLeave.current) {
+            mayLeave.current = true;
+            onAccount(fresh);
+            setStack(['ready']);
+          }
+          retainUnknown(mayLeave.current ? 'We couldn’t confirm your plan was saved. Check your plans before you make another.'
+            : 'The result could not be confirmed. Retry this same action without changing it.', send);
           return;
         }
         unresolved.current = null;
@@ -737,7 +746,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       const manual = plan === null ? onCreatePlan : undefined;
       body = <Ready name={name} plan={plan} areas={injury.areas} notice={notice} showPlanPath={plan === null && !manual} />;
       footer = <StepFooter label="Go to Today" testID="a-go-today" onPress={() => leave(() => onDone(plan ?? null))}
-        disabled={busy || !!unresolved.current}
+        disabled={busy || !!unresolved.current && !mayLeave.current}
         secondary={manual ? 'Create my own plan' : undefined}
         onSecondary={manual ? () => leave(manual) : undefined} />;
     }

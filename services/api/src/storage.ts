@@ -1,10 +1,11 @@
 import Database from 'better-sqlite3';
 import { assertAccountActive, prepareCached } from './lifecycle/guards.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { catalogSeed } from './catalog.js';
-import { DomainError } from './errors.js';
+import { DomainError, errorBody } from './errors.js';
+import { publish } from './runtime-modules/files.js';
 import { phoneMigrationSql } from './phone/migration.js';
 import { applePurchaseMigrationSql } from './purchases/migration.js';
 
@@ -154,23 +155,23 @@ function verifySerializedBackup(verifyBuf: Buffer): void {
   finally { restored.close(); }
 }
 
+/** The copy gets its name only once it is complete and verified, and never replaces anything. */
 export async function backupAndVerify(db: Sqlite, destination: string): Promise<void> {
   if (!isAbsolute(destination) || existsSync(destination)) throw new Error('Backup needs a new absolute destination');
   mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
-  await db.backup(destination, { progress: () => 0x7fffffff });
-  chmodSync(destination, 0o600);
-  if (statSync(destination).size <= MAX_SERIALIZED_BACKUP_BYTES) {
-    verifySerializedBackup(readFileSync(destination));
-    return;
-  }
-  const restoreRoot = mkdtempSync(join(dirname(destination), '.restore-'));
+  const room = mkdtempSync(join(dirname(destination), '.unfinished-')), draft = join(room, 'copy.sqlite');
   try {
-    const restoredPath = join(restoreRoot, 'isolated.sqlite');
-    copyFileSync(destination, restoredPath);
-    const restored = new Database(restoredPath, { readonly: true });
-    try { restored.pragma('foreign_keys = ON'); integrity(restored); }
-    finally { restored.close(); }
-  } finally { rmSync(restoreRoot, { recursive: true, force: true }); }
+    await db.backup(draft, { progress: () => 0x7fffffff });
+    chmodSync(draft, 0o600);
+    if (statSync(draft).size <= MAX_SERIALIZED_BACKUP_BYTES) verifySerializedBackup(readFileSync(draft));
+    else {
+      const restored = new Database(draft, { readonly: true });
+      try { restored.pragma('foreign_keys = ON'); integrity(restored); }
+      finally { restored.close(); }
+    }
+    const file = openSync(draft, 'r'); try { fsyncSync(file); } finally { closeSync(file); }
+    publish(draft, destination);
+  } finally { rmSync(room, { recursive: true, force: true }); }
 }
 
 export type SourceReportedLoadSelection = 'selected-migration-22';
@@ -358,21 +359,28 @@ export function canonical(value: unknown): string {
   if (value !== null && typeof value === 'object') return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
   return JSON.stringify(value);
 }
-export type CommandResult = { status: 200 | 201; body: unknown };
+/** What a request did under its key. A saved refusal has the status and body of its error reply. */
+export type CommandResult = { status: 200 | 201 | DomainError['status']; body: unknown };
+/** Does a request once per key. An error whose code is in `refusals` is saved too, as the final answer for its key. */
 export function command(db: Sqlite, accountId: string, operation: string, key: string | undefined, intent: unknown,
-  authorize: () => void, effect: () => CommandResult): CommandResult {
+  authorize: () => void, effect: () => CommandResult, refusals?: ReadonlySet<string>): CommandResult {
   if (!key || !/^[A-Za-z0-9_.:-]{1,128}$/.test(key)) throw new DomainError(400, 'idempotency_key_required');
   return db.transaction(() => {
     assertAccountActive(db, accountId);
     authorize();
     const fingerprint = hash(canonical(intent));
     const receipt = prepareCached(db, 'SELECT intent_hash,status,result FROM command_receipts WHERE account_id=? AND operation=? AND key=?')
-      .get(accountId, operation, key) as { intent_hash: string; status: 200 | 201; result: string } | undefined;
+      .get(accountId, operation, key) as { intent_hash: string; status: CommandResult['status']; result: string } | undefined;
     if (receipt) {
       if (receipt.intent_hash !== fingerprint) throw new DomainError(409, 'idempotency_mismatch');
       return { status: receipt.status, body: JSON.parse(receipt.result) as unknown };
     }
-    const result = effect();
+    let result: CommandResult;
+    try { result = refusals ? db.transaction(effect)() : effect(); } // Its own transaction, so a refusal leaves none of the effect behind.
+    catch (error) {
+      if (!(error instanceof DomainError && refusals?.has(error.code))) throw error;
+      result = { status: error.status, body: errorBody(error, true) };
+    }
     prepareCached(db, 'INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)')
       .run(accountId, operation, key, fingerprint, result.status, JSON.stringify(result.body), new Date().toISOString());
     return result;

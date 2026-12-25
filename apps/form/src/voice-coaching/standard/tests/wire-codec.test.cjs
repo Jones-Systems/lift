@@ -247,12 +247,18 @@ test('app and API usage vocabularies are identical and classify every vector the
   }
 });
 
-test('turn key derives from the session id and refuses anything that is not key-safe', () => {
+test('every session id a turn may have gets one key the server accepts', () => {
   assert.equal(standardTurnIdempotencyKey('turn'), 'std-turn:turn');
   const uuid = '01234567-89ab-4def-8123-456789abcdef';
   assert.match(standardTurnIdempotencyKey(uuid), /^[A-Za-z0-9_.:-]{8,128}$/);
   assert.equal(standardTurnIdempotencyKey('a'.repeat(112)).length, 121);
-  for (const bad of ['', ' ', 'a b', 'a/b', 'a'.repeat(113), 'é', undefined, null, 7]) {
+  const unsafe = ['a b', 'a/b', 'turn/42', 'turn/43', 'a'.repeat(113), 'a'.repeat(128), `${'a'.repeat(127)}b`, 'é', 'e\u0301', '\ud800', '\ud801'];
+  const keys = unsafe.map(standardTurnIdempotencyKey);
+  for (const key of keys) assert.match(key, /^std-turn-id:[a-f0-9]{32}$/);
+  assert.equal(new Set(keys).size, unsafe.length); assert.deepEqual(unsafe.map(standardTurnIdempotencyKey), keys);
+  const many = new Set(); for (let i = 0; i < 20_000; i++) many.add(standardTurnIdempotencyKey(`turn/${i}`));
+  assert.equal(many.size, 20_000);
+  for (const bad of ['', ' ', 'a'.repeat(129), undefined, null, 7]) {
     assert.throws(() => standardTurnIdempotencyKey(bad), { message: 'standard_wire_key_invalid' });
   }
 });

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Gutter, Nav, PrimaryAction, Screen, Section, StatusLine, Subtitle, TextAnswer, Title } from '../features/shared/ui';
+import { useAnnounce } from '../features/shared/announce';
 import { openSignedOutLifecycleRecovery } from '../integration/lifecycleSession';
 import { AccountLifecycleScreen } from './AccountLifecycleScreen';
 
@@ -9,6 +10,8 @@ type RecoveryProps = Pick<Parameters<typeof openSignedOutLifecycleRecovery>[0], 
 type Recovery = NonNullable<Awaited<ReturnType<typeof openSignedOutLifecycleRecovery>>>;
 type Attempt = { recovery?: Recovery };
 const unavailable = 'Couldn’t open this request. Check the request ID and try again on the device you used to start it.';
+const looking = 'Looking for the saved request on this device…';
+const ended = 'Return to sign in and open deletion status again.';
 
 export function SignedOutRecovery(props: RecoveryProps) {
   return <RequestForm key={props.sessionKey} {...props} />;
@@ -70,6 +73,8 @@ function RequestForm({ api, isCurrent, sessionKey, onBack }: RecoveryProps) {
     setView(recovery);
   };
 
+  useAnnounce(view === 'closed' ? null : expired ? ended : view === 'pending' ? looking : null);
+
   if (view === 'closed') return null;
   if (!expired && typeof view !== 'string') {
     return <AccountLifecycleScreen context={view.context} backLabel="Sign in" onBack={back} />;
@@ -80,11 +85,11 @@ function RequestForm({ api, isCurrent, sessionKey, onBack }: RecoveryProps) {
       <Title text="Deletion status" />
       <Subtitle text="Enter the request ID you saved when you started deleting your account on this device." />
     </Gutter>
-    {expired ? <Section><StatusLine text="Return to sign in and open deletion status again." /></Section> : <Section>
+    {expired ? <Section><StatusLine text={ended} /></Section> : <Section>
       <TextAnswer label="Request ID" value={requestId} onChangeText={edit} testID="lifecycle-request-id"
         autoComplete="off" autoCapitalize="none" maxLength={128} onSubmitEditing={() => void submit()}
         errorMessage={view === 'unavailable' ? unavailable : null} />
-      {pending ? <StatusLine text="Looking for the saved request on this device…" /> : null}
+      {pending ? <StatusLine text={looking} /> : null}
       <PrimaryAction label="Open request" captureId="lifecycle-open-request" onPress={() => void submit()}
         disabled={!requestId.trim() || pending} loading={pending} />
     </Section>}

@@ -11,7 +11,9 @@ import { ledgerBindingTable } from './account-deletion.js';
 import { assertLedgerCustody, ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
 
 type Configuration = Readonly<{ ledgerPath: string; acceptRequests: boolean }>;
-type Closure = { accountId: string; epoch: number; sequence: number };
+/** A ledger's ID and how many closed accounts it lists. */
+export type LedgerRecord = Readonly<{ ledger: string; closedAccounts: number }>;
+type Closure = { authUserId: string; epoch: number; sequence: number };
 const setUpFirst = 'Account deletion is not set up for this database. Run the server command with --set-up-account-deletion.';
 const ledgerMissing = 'The account deletion ledger is missing. Restore it; a new one would reopen closed accounts.';
 
@@ -20,7 +22,7 @@ const ledgerMissing = 'The account deletion ledger is missing. Restore it; a new
 // other two, so an old copy of either is noticed.
 const witnessSchema = z.object({ version: z.literal(1), ledger: z.uuid(), closedAccounts: z.number().int().nonnegative() }).strict();
 type Witness = z.infer<typeof witnessSchema>;
-function readWitness(dbPath: string): Witness | null {
+export function readWitness(dbPath: string): Witness | null {
   if (!existsSync(witnessPath(dbPath))) return null;
   try { return witnessSchema.parse(JSON.parse(readFileSync(witnessPath(dbPath), 'utf8'))); }
   catch { throw new Error('The account deletion note beside the database cannot be read.'); }
@@ -44,7 +46,7 @@ function recorded(dbPath: string): Readonly<{ ledger: string | null; closures: r
     const has = (table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
     return { ledger: has(ledgerBindingTable) ? db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() as string | undefined ?? null : null,
       closures: has('account_lifecycle')
-        ? db.prepare("SELECT account_id accountId,epoch,suppression_seq sequence FROM account_lifecycle WHERE state='disabled'").all() as Closure[] : [] };
+        ? db.prepare("SELECT f.auth_user_id authUserId,l.epoch,l.suppression_seq sequence FROM account_lifecycle l JOIN form_accounts f ON f.id=l.account_id WHERE l.state='disabled'").all() as Closure[] : [] };
   } finally { db.close(); }
 }
 
@@ -73,7 +75,7 @@ function ledgerIdentity(path: string): string {
 }
 
 /** Opens the ledger only if it belongs to this database and is not older than the database or the note say it is. */
-function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null): Readonly<{ id: string; ledger: ExistingSuppressionLedger }> {
+export function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null): Readonly<{ id: string; ledger: ExistingSuppressionLedger }> {
   const known = recorded(dbPath), id = ledgerIdentity(ledgerPath);
   if ((known.ledger !== null && known.ledger !== id) || (witness && witness.ledger !== id)) throw new Error('The account deletion ledger does not match this database.');
   const ledger = new ExistingSuppressionLedger(ledgerPath, id, 0);
@@ -82,7 +84,8 @@ function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null)
     if (witness && ledger.currentSequence() < witness.closedAccounts)
       throw new Error(`The account deletion ledger is an old copy: it lists ${ledger.currentSequence()} closed accounts and ${witness.closedAccounts} are known.`);
     for (const closure of known.closures) {
-      const entry = ledger.lookup(closure.accountId);
+      // By sign-in ID, because this database can hold another account ID for the same person than the ledger lists.
+      const entry = ledger.lookupUser(closure.authUserId);
       if (entry?.epoch !== closure.epoch || entry.sequence !== closure.sequence) throw new Error('The account deletion ledger does not match this database.');
     }
     return { id, ledger };

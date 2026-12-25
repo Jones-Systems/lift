@@ -3,7 +3,7 @@ import type { FirstPlanConfirmation, StoredFirstPlanReceipt } from '../api/first
 import type { FormResources } from '../api/resources';
 import { ApiError, type AuthAttemptGuard } from '../api/transport';
 import type { SettingsEditTarget } from '../features/contract';
-import { firstPlanGap, provesNothingSaved } from '../features/onboarding/firstPlanRecovery';
+import { firstPlanGap, provesNothingSaved, refusedRequest } from '../features/onboarding/firstPlanRecovery';
 
 export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 export type ContextConfirmationStatus = 'idle' | 'loading' | 'ready' | 'pending' | 'stale' | 'unknown' | 'unavailable' | 'cancelled' | 'saved';
@@ -102,7 +102,7 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
   let stickyUnknown = false;
   let failure: ApiError | undefined;
   let refused = false;
-  let mismatches = 0;
+  let refusals = 0; // In a row, while a lost reply is unresolved.
   let pending: Promise<ContextConfirmationResult> | undefined;
 
   function current(): boolean {
@@ -114,7 +114,7 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
     } catch { expired = true; }
     return !expired;
   }
-  const conflict = () => stickyUnknown && mismatches > 1;
+  const conflict = () => refusals > 1 && failure?.code === 'idempotency_mismatch';
   function snapshot(): ContextConfirmationSnapshot {
     const active = current();
     return Object.freeze({ status: configured && !active ? 'stale' : status, effect,
@@ -147,7 +147,6 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
         if (typeof key !== 'string' || !key.trim()) { status = 'unavailable'; return result(); }
         command = Object.freeze({ confirmation: Object.freeze({ profileRevision: review!.profile.revision,
           preferencesRevision: review!.preferences.revision }), key });
-        mismatches = 0;
       }
       effect = 'pending';
       try {
@@ -157,12 +156,12 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
         effect = 'confirmed'; status = 'saved'; review = undefined;
       } catch (error) {
         if (error instanceof ApiError) failure = error;
-        mismatches = error instanceof ApiError && error.code === 'idempotency_mismatch' ? mismatches + 1 : 0;
         const gap = error instanceof ApiError ? firstPlanGap(error) : null;
         if (!current() || !(error instanceof ApiError) || error.originalEffectUnknown ||
           !gap && (error.effectUnknown || error.status >= 500)) stickyUnknown = true;
         effect = stickyUnknown ? 'unknown' : 'none';
         refused = stickyUnknown && error instanceof ApiError && provesNothingSaved(error);
+        refusals = stickyUnknown && error instanceof ApiError && refusedRequest(error) ? refusals + 1 : 0;
         status = stickyUnknown ? 'unknown' : gap ? 'unavailable' : 'stale';
       }
       return result();
@@ -212,10 +211,10 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
     return pending;
   }
   /** False while a started save still needs its answer. */
-  const mayLeave = () => status !== 'pending' && effect !== 'pending' && (effect !== 'unknown' || refused || conflict());
+  const mayLeave = () => status !== 'pending' && effect !== 'pending' && (effect !== 'unknown' || refused || refusals > 1);
   /** After a confirmed or refused save, explicitly begin again with a new key. Any other state is left alone. */
   function startAnother(): Promise<ContextConfirmationResult> {
-    if (current() && !pending && (effect === 'confirmed' || refused)) { effect = 'none'; status = 'idle'; stickyUnknown = refused = false; }
+    if (current() && !pending && (effect === 'confirmed' || refused)) { effect = 'none'; status = 'idle'; stickyUnknown = refused = false; refusals = 0; }
     return capture();
   }
   return Object.freeze({ snapshot, capture, startAnother, mayLeave, retry: () => status === 'unknown' ? dispatch(version) : Promise.resolve(result()),

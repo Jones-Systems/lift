@@ -200,6 +200,28 @@ test('a server that does not say its refusal is final keeps the same request wai
   expect(f.calls.slice(2)).toEqual([f.calls[2], f.calls[2], f.calls[2]]);
 });
 
+test('after a lost reply, an older server that keeps refusing lets the person go on, and the same request can still be retried', async () => {
+  for (const later of ['leave', 'retry']) {
+    const f = await mount(attempt => attempt === 1 ? lost() : attempt < 4 ? failure(501, 'first_plan_unavailable') : json(starter, 201));
+    expect(await screen.findByText(/Retry this same action/)).toBeTruthy();
+    await press('Try again');
+    expect(await screen.findByTestId('screen-onboarding-plan')).toBeTruthy();
+    await press('Try again');
+    expect(await screen.findByTestId('screen-onboarding-ready')).toBeTruthy();
+    // Whether a plan was saved is still unknown, so the screen neither says so nor offers to make another.
+    expect(screen.getByText(/couldn’t confirm your plan was saved/)).toBeTruthy();
+    expect(screen.queryByText(/No plan was created/)).toBeNull();
+    expect(screen.queryByText(manual)).toBeNull();
+    if (later === 'retry') { await press('Try again'); expect(await screen.findByText(starter.plan.name)).toBeTruthy(); }
+    await press('Go to Today');
+    expect(f.onDone).toHaveBeenCalledTimes(1);
+    expect(f.onDone).toHaveBeenCalledWith(later === 'retry' ? starter.plan : null);
+    expect(f.onAccount).toHaveBeenCalledWith(f.fresh);
+    for (const call of f.calls.slice(2)) expect(call).toEqual(f.calls[2]);
+    await cleanup();
+  }
+});
+
 test('details changed on another device are shown before a plan is built from them', async () => {
   const f = await mount(attempt => attempt === 1 ? lost() : attempt === 2 ? failure(409, 'first_plan_confirmation_stale', true)
     : json({ ...starter, provenance: { ...starter.provenance, profileRevision: 9 } }, 201), {

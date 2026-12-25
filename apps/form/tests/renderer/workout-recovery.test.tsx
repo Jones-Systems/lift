@@ -16,6 +16,8 @@ jest.mock('expo-crypto', () => ({
   digestStringAsync: async (algorithm: string, value: string) => require('node:crypto').createHash(algorithm).update(value).digest('hex'),
 }));
 const mockDevice = new Map<string, string>();
+/** Workouts with stored sets, without each account's list of them. */
+const storedSets = () => [...mockDevice.keys()].filter(key => key.startsWith('form.workout.pending-sets.v1.')).length;
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
   isAvailableAsync: async () => true,
@@ -64,6 +66,7 @@ function server() {
   const fetcher = async (url: unknown, init?: RequestInit) => {
     const route = `${init?.method} ${new URL(String(url)).pathname}`;
     if (route === 'GET /v1/history') return json({ items: [session], nextBefore: null });
+    if (route === 'GET /v1/workout-sessions/active') return json({ session: session.status === 'active' ? session : null });
     if (route === 'GET /v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [],
       units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     if (route === 'GET /v1/workout-sessions/session') return json(session);
@@ -165,7 +168,7 @@ for (const lose of ['request', 'reply'] as const) {
     expect(screen.getByText(TC.setUnknown(2))).toBeTruthy();
     const original = sets(backend)[0]!;
     await cleanup();
-    expect(mockDevice.size).toBe(1);
+    expect(storedSets()).toBe(1);
 
     // Someone else signing in on this device neither sees nor sends it.
     backend.lose = null;
@@ -174,7 +177,7 @@ for (const lose of ['request', 'reply'] as const) {
     expect(screen.queryByText(TC.setUnknown(2))).toBeNull();
     expect(sets(backend)).toHaveLength(1);
     await cleanup();
-    expect(mockDevice.size).toBe(1);
+    expect(storedSets()).toBe(1);
 
     await openWorkout(backend);
     for (const call of sets(backend)) expect(call).toEqual(original);
@@ -182,6 +185,6 @@ for (const lose of ['request', 'reply'] as const) {
     expect(backend.session.sets.map(set => set.setNumber)).toEqual([1, 2]);
     expect(screen.getByTestId('a-setlog-2')).toBeTruthy();
     expect(screen.queryByText(TC.setUnknown(2))).toBeNull();
-    expect(mockDevice.size).toBe(0);
+    expect(storedSets()).toBe(0);
   });
 }

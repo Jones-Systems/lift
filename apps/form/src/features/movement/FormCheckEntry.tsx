@@ -32,14 +32,17 @@ export function FormCheckEntry({ ports, target, assessments, sets, testID = 'for
   const occurrence = target.exerciseOccurrenceId ? assessments.byOccurrence.get(target.exerciseOccurrenceId) : undefined;
   if (occurrence && !shown.has(occurrence.id)) badges.push({ label: badgeText(occurrence), record: occurrence });
 
+  // A finished workout lists several movements, each with these buttons.
+  const spoken = (text: string) => (target.exerciseLabel ? `${text}, ${target.exerciseLabel}` : text);
+
   return (
     <View style={s.root} testID={testID}>
       {allowCheck ? (
-        <PlainAction label={MC.entry} captureId={`${testID}-start`} lead="circle-check" chevron="chevron-right" onPress={() => setChecking(true)} />
+        <PlainAction label={MC.entry} accessibilityLabel={spoken(MC.entry)} captureId={`${testID}-start`} lead="circle-check" chevron="chevron-right" onPress={() => setChecking(true)} />
       ) : null}
       {badges.map(badge => (
         <Pressable key={badge.record.id} testID={`${testID}-badge-${badge.record.id}`} accessibilityRole="button"
-          accessibilityLabel={`${MC.title}: ${badge.label}`} onPress={() => setOpen(badge.record)}
+          accessibilityLabel={`${spoken(MC.title)}: ${badge.label}`} onPress={() => setOpen(badge.record)}
           style={({ pressed }) => [s.badge, pressed && s.pressed]}>
           <Icon name="circle-check" size={L.icon.inline} color={t.color.success} />
           <Txt role="caption" tone="ink">{badge.label}</Txt>

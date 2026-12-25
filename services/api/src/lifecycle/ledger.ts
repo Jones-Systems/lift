@@ -85,6 +85,7 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
   private readonly stmtAuthority: Database.Statement;
   private readonly stmtMax: Database.Statement;
   private readonly stmtLookup: Database.Statement;
+  private readonly stmtLookupUser: Database.Statement;
   private readonly stmtInventory: Database.Statement;
   private readonly stmtSchema: Database.Statement;
   private readonly stmtTableInfoAuthority: Database.Statement;
@@ -105,6 +106,7 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
       this.stmtAuthority = this.db.prepare('SELECT identity,sequence FROM suppression_authority');
       this.stmtMax = this.db.prepare('SELECT COALESCE(MAX(sequence),0) AS sequence,COUNT(*) AS count FROM suppression_records');
       this.stmtLookup = this.db.prepare('SELECT * FROM suppression_records WHERE account_id=?');
+      this.stmtLookupUser = this.db.prepare('SELECT * FROM suppression_records WHERE auth_user_id=?');
       this.stmtInventory = this.db.prepare('SELECT count(*) n,COALESCE(max(length(CAST(sql AS BLOB))),0) bytes FROM sqlite_schema');
       this.stmtSchema = this.db.prepare('SELECT type,name,sql FROM sqlite_schema ORDER BY name');
       this.stmtTableInfoAuthority = this.db.prepare('PRAGMA table_info(suppression_authority)');
@@ -141,6 +143,11 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
   lookup(accountId: string): DisableRecord | null {
     this.currentSequence();
     return this.lookupVerified(accountId);
+  }
+  lookupUser(authUserId: string): DisableRecord | null {
+    this.currentSequence();
+    const row = this.stmtLookupUser.get(authUserId) as Row | undefined;
+    return row ? record(row) : null;
   }
   recordDisable(input: Omit<DisableRecord, 'sequence'>): DisableRecord {
     if (!input.accountId || !input.authUserId || !input.requestId || !Number.isSafeInteger(input.epoch) || input.epoch < 1 ||

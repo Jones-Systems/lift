@@ -6,6 +6,7 @@ import type { SavedFirstPlanOpenResult } from '../../../integration/savedFirstPl
 import { LoadingSkeleton, SessionSummary } from '../../../variants/a/components';
 import type { ContextConfirmationSlotContext } from '../../contract';
 import { firstPlanGap, NO_PLAN } from '../../onboarding/firstPlanRecovery';
+import { useAnnounce } from '../../shared/announce';
 import { errorCopy, movementWord } from '../../shared/copy';
 import { t } from '../../shared/tokens';
 import {
@@ -57,14 +58,15 @@ export function ContextReviewScreen({ ctx }: { ctx: ContextConfirmationSlotConte
   const { status } = snapshot;
   const receipt = status === 'saved' ? result?.receipt : undefined;
   const destination = useMemo(() => receipt && result ? ctx.savedFirstPlanDestination(result) : null, [receipt]);
+  useAnnounce(receipt && ctx.isCurrentSession() ? destination ? C.saved : C.openUnsupported : null);
   if (!ctx.isCurrentSession()) return null;
 
   const saving = status === 'pending', refused = !saving && !!result?.refused;
   const conflict = !saving && !!result?.conflict;
   const unknown = status === 'unknown' && !refused && !conflict || saving && result?.snapshot.status === 'unknown';
-  // The shell holds navigation until a started save has an answer, so no Back is offered then.
   const held = saving || unknown;
-  const nav = <Nav {...(held || opening ? {} : { back: 'Today', onBack: ctx.close })} />;
+  // The shell holds navigation until a started save has an answer, so no Back is offered then.
+  const nav = <Nav {...(opening || !confirmation.mayLeave() ? {} : { back: 'Today', onBack: ctx.close })} />;
   const recheck = () => follow(refused ? confirmation.startAnother() : confirmation.capture());
 
   if (receipt) {

@@ -1,4 +1,5 @@
 import { assertPrincipalActive } from './lifecycle/guards.js';
+import { authDatabase } from './auth-database.js';
 import { betterAuth, type BetterAuthOptions, type Auth } from 'better-auth';
 import { emailOTP } from 'better-auth/plugins/email-otp';
 import { bindCredentialMail, codeAttempts, codeLifetimeSeconds, codeStorage, type CredentialMailPort } from './credentials/mail.js';
@@ -18,7 +19,7 @@ export function createAuth(db: Sqlite, config: {
     config.registration.emails.some(allowed => allowed.toLowerCase() === email.toLowerCase());
   const google = config.socialProviders?.google ? createGoogleAuth(canRegisterEmail) : undefined;
   const options: BetterAuthOptions = {
-    appName: 'Form', baseURL: config.baseURL, basePath: '/api/auth', secret: config.secret, database: db,
+    appName: 'Form', baseURL: config.baseURL, basePath: '/api/auth', secret: config.secret, database: authDatabase(db),
     trustedOrigins: config.trustedOrigins,
     emailAndPassword: {
       enabled: true, disableSignUp: config.registration.mode === 'closed',

@@ -507,7 +507,7 @@ test('async unknown survives every refusal that is not final and retries only th
 });
 
 test('async unknown ends on a final plan refusal, without sending the original request again', async () => {
-  for (const [status, code] of [[422, 'first_plan_blocked'], [422, 'first_plan_infeasible'], [501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable']]) {
+  for (const [status, code] of [[422, 'first_plan_blocked'], [422, 'first_plan_infeasible'], [503, 'first_plan_preparation_unavailable']]) {
     const f = persistedPlanFixture({ send: (_receipt, attempt, h) => {
       throw attempt === 1 ? new h.ApiError(0, 'network_error', 'Unknown', true) : final(h, status, code);
     } });

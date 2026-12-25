@@ -192,6 +192,34 @@ test('real completed history retains historical plan joins after current plan ed
   assert.equal(value.sessionSource!.sessionStatus, 'completed'); assert.equal(value.sessionSource!.sets[0]!.status, 'confirmed');
 });
 
+test('a shortened session keeps its plan join, and only for the movements and targets the revision really had', t => {
+  const f = fixture(t);
+  const plan = f.domain.createPlan(f.actor.accountId, { name: 'Three movements', minutes: 40,
+    items: [10, 20, 30].map((targetKg, index) => ({ id: `long-${index}`, exerciseId: 'exercise', setTarget: 1, repMin: 4, repMax: 8, targetKg })) });
+  const started = f.domain.startSession(f.actor.accountId, plan.id, plan.revision, [plan.items[2]!.id, plan.items[0]!.id]);
+  f.domain.createSet(f.actor.accountId, started.id, { occurrenceId: started.occurrences[0]!.id, expectedRevision: 1, setNumber: 1, reps: 5, weightKg: 30, status: 'confirmed' });
+  f.domain.completeSession(f.actor.accountId, started.id, 2);
+  f.domain.patchPlan(f.actor.accountId, plan.id, { expectedRevision: 1, name: 'Edited later' });
+  const read = () => f.within(() => f.captured.readContextWithinWrite(f.actor, {
+    scope: { kind: 'session', contextId: f.captured.contextId, sessionId: started.id, planId: plan.id },
+    selection: { sessionId: started.id, occurrenceId: started.occurrences[0]!.id } }));
+  const source = read().sessionSource!;
+  assert.deepEqual(source.planSnapshot, { planId: plan.id, planRevision: 1 });
+  assert.equal(source.sets[0]!.status, 'confirmed');
+  const session = f.domain.session.bind(f.domain);
+  type Saved = ReturnType<typeof session>;
+  for (const alter of [
+    (value: Saved) => { value.planSnapshot.name = 'Another plan'; },
+    (value: Saved) => { value.planSnapshot.items.push(structuredClone(value.planSnapshot.items[0]!) as never); },
+    (value: Saved) => { value.planSnapshot.items[1]!.id = 'not-in-the-plan'; },
+    (value: Saved) => { (value.planSnapshot.items[1] as { targetKg: number }).targetKg = 99; },
+    (value: Saved) => { (value.occurrences[0]!.target as { targetKg: number }).targetKg = 99; },
+  ]) {
+    const mocked = t.mock.method(f.domain, 'session', (accountId: string, id: string) => { const value = structuredClone(session(accountId, id)); alter(value); return value; });
+    assert.throws(read, code('current_analysis_context_unavailable')); mocked.mock.restore();
+  }
+});
+
 test('missing occurrences, foreign sources and mismatched historical joins never attest context', t => {
   const f = fixture(t), witness = f.witness();
   const input = { contextId: f.captured.contextId, baseline: witness.inputs.baseline.scope, current: witness.inputs.current.scope };

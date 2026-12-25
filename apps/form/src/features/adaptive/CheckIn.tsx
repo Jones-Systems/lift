@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AdaptiveRequest, Symptom } from '../../../../../services/api/src/planning/adaptive/contracts';
 import type { Plan } from '../../api/domain';
+import { useAnnounce } from '../shared/announce';
 import { ChoiceRow, Choices, Gutter, Nav, Notice, Panel, PlainAction, PrimaryAction, Screen, Section, Stack, Subtitle, TextAnswer, Title, Txt } from '../shared/ui';
 import { isWarning, type Warning } from './safety';
 import { answers, efforts, equipmentLabel, goalLabel, issue, lastEfforts, symptoms, validId, type Draft } from './updates';
@@ -27,7 +28,7 @@ function equipmentSummary(values: string[]) {
 export function Summary({ draft, names, heading }: { draft: Draft; names: Names; heading: string }) {
   return (
     <Panel>
-      <Txt role="bodyStrong">{heading}</Txt>
+      <Txt role="bodyStrong" accessibilityRole="header">{heading}</Txt>
       {draft.symptoms && <Txt>{symptoms[draft.symptoms]}</Txt>}
       {!!draft.minutes && <Txt>{`${Number(draft.minutes)} minutes available`}</Txt>}
       {draft.lastEffort && <Txt>{`Last session · ${lastEfforts[draft.lastEffort]}`}</Txt>}
@@ -39,10 +40,10 @@ export function Summary({ draft, names, heading }: { draft: Draft; names: Names;
   );
 }
 
-function Options<K extends string>({ labels, value, choose, ids }: {
-  labels: Record<K, string>; value?: K; choose: (id: K) => void; ids?: K[];
+function Options<K extends string>({ label, labels, value, choose, ids }: {
+  label: string; labels: Record<K, string>; value?: K; choose: (id: K) => void; ids?: K[];
 }) {
-  return <Choices>{(ids ?? Object.keys(labels) as K[]).map(id =>
+  return <Choices label={label}>{(ids ?? Object.keys(labels) as K[]).map(id =>
     <ChoiceRow key={id} title={labels[id]} selected={value === id} onPress={() => choose(id)} />)}</Choices>;
 }
 
@@ -58,7 +59,7 @@ export function WarningChoices({ onWarning, reports }: {
   }
   return (
     <Section>
-      <Txt role="bodyStrong">{reports ? 'Other warning signs' : 'New symptoms'}</Txt>
+      <Txt role="bodyStrong" accessibilityRole="header">{reports ? 'Other warning signs' : 'New symptoms'}</Txt>
       <Choices multi>
         {warnings.filter(value => !reports?.has(value)).map(value =>
           <ChoiceRow multi key={value} title={symptoms[value]} selected={false} onPress={() => onWarning(value)} />)}
@@ -75,6 +76,7 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
 }) {
   const previous = answers(request);
   const [input, setDraft] = useState(previous);
+  const opened = useRef(input);
   const draft: Draft = uncertain ? { ...input, symptoms: 'uncertain' } : input;
   const [review, setReview] = useState(false);
   const [allSymptoms, setAllSymptoms] = useState(uncertain);
@@ -88,17 +90,20 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
   };
   const reviewed = !draft.equipment && previous.equipment ? { ...draft, equipment: savedEquipmentFact(equipment) } : draft;
   const reason = issue(reviewed, previous);
+  // The page opens with this line already on it; only a change made here needs saying.
+  useAnnounce(input === opened.current ? null : reason);
   const movements = keys(plan.items.map(item => item.exerciseId));
   const correction = !!request.turns.length;
   const nav = <Nav leading={<Txt role="bodyStrong">Coach</Txt>} />;
   const footer = !review && (
     <Stack gap="s4">
-      {reason && <Txt accessibilityLiveRegion="polite" tone="secondary">{reason}</Txt>}
+      {reason && <Txt tone="secondary">{reason}</Txt>}
       <PrimaryAction label="Review answers" disabled={!!reason} onPress={() => { if (!reason) setReview(true); }} />
     </Stack>
   );
   return (
-    <Screen key={review ? 'review' : uncertain ? 'uncertain' : 'edit'} testID="screen-coach" nav={nav} footer={footer}>
+    <Screen key={review ? 'review' : uncertain ? 'uncertain' : 'edit'} testID="screen-coach" nav={nav} footer={footer}
+      focusTitle={!uncertain}>
       {uncertain && <Section tight><Notice kind="warning" announce
         text="Stop exercising. If you’re unsure about symptoms, get medical advice before training. For chest pain, severe trouble breathing or sudden weakness, call local emergency services now." /></Section>}
       <Gutter>
@@ -117,8 +122,8 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
       ) : (
         <>
           <Section>
-            <Txt role="bodyStrong">Symptoms and recent injuries</Txt>
-            <Options labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
+            <Txt role="bodyStrong" accessibilityRole="header">Symptoms and recent injuries</Txt>
+            <Options label="Symptoms and recent injuries" labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
               choose={value => {
                 if (isWarning(value)) {
                   onWarning(value);
@@ -131,30 +136,30 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
             {!allSymptoms && <PlainAction label="More symptoms" onPress={() => setAllSymptoms(true)} />}
           </Section>
           <Section tight>
-            <Txt role="sectionTitle">What’s different?</Txt>
+            <Txt role="sectionTitle" accessibilityRole="header">What’s different?</Txt>
             <Txt tone="secondary">Add only what you want Form to consider today.</Txt>
             <TextAnswer label="Minutes available" value={draft.minutes} onChangeText={minutes => update({ minutes })}
               keyboardType="number-pad" testID="coach-minutes" />
           </Section>
           <Section tight>
-            <Txt role="bodyStrong">Today’s effort</Txt>
-            <Options labels={efforts} value={draft.effort} choose={effort => update({ effort })} />
+            <Txt role="bodyStrong" accessibilityRole="header">Today’s effort</Txt>
+            <Options label="Today’s effort" labels={efforts} value={draft.effort} choose={effort => update({ effort })} />
           </Section>
           <Section tight>
-            <Txt role="bodyStrong">How did your last session feel?</Txt>
-            <Options labels={lastEfforts} value={draft.lastEffort} choose={lastEffort => update({ lastEffort })} />
+            <Txt role="bodyStrong" accessibilityRole="header">How did your last session feel?</Txt>
+            <Options label="How did your last session feel?" labels={lastEfforts} value={draft.lastEffort} choose={lastEffort => update({ lastEffort })} />
           </Section>
           {details ? (
             <>
               {!!savedGoals.length && <Section tight>
-                <Txt role="bodyStrong">Which goal matters today?</Txt>
-                <Choices>{savedGoals.map(id => <ChoiceRow key={id} title={goalLabel(id)}
+                <Txt role="bodyStrong" accessibilityRole="header">Which goal matters today?</Txt>
+                <Choices label="Which goal matters today?">{savedGoals.map(id => <ChoiceRow key={id} title={goalLabel(id)}
                   selected={draft.goal === id} onPress={() => update({ goal: id })} />)}</Choices>
               </Section>}
               <Section tight>
-                <Txt role="bodyStrong">Available equipment</Txt>
+                <Txt role="bodyStrong" accessibilityRole="header">Available equipment</Txt>
                 <Txt tone="secondary">Choose everything you have today. Leave all boxes unchecked to use your saved preferences.</Txt>
-                <Choices multi>
+                <Choices multi label="Available equipment">
                   {savedEquipment.map(id => <ChoiceRow multi key={id} title={equipmentLabel(id)}
                     selected={!!draft.equipment?.includes(id)} onPress={() => chooseEquipment(id)} />)}
                   <ChoiceRow multi title="No equipment" selected={draft.equipment?.length === 0} onPress={() => chooseEquipment()} />
@@ -163,8 +168,8 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
                   : <Txt tone="secondary">{`Saved preferences · ${equipmentSummary(equipment)}`}</Txt>}
               </Section>
               <Section tight>
-                <Txt role="bodyStrong">Movements to leave out</Txt>
-                <Choices multi>{movements.map(id => <ChoiceRow multi key={id} title={nameOf(names, id)}
+                <Txt role="bodyStrong" accessibilityRole="header">Movements to leave out</Txt>
+                <Choices multi label="Movements to leave out">{movements.map(id => <ChoiceRow multi key={id} title={nameOf(names, id)}
                   selected={!!draft.avoidExercises?.includes(id)} onPress={() => update({ avoidExercises: toggle(draft.avoidExercises, id) })} />)}</Choices>
               </Section>
             </>
