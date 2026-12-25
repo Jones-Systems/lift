@@ -1,7 +1,8 @@
 // Runs the app's own estimator over one set of read photos, exactly as the app would call it.
-// usage: node estimate.mjs <set folder> <out.jsonl> [--source bodyScan.ts] [--reading whole|crop|mirror]... [--first] [--no-lens]
+// usage: node estimate.mjs <set folder> <out.jsonl> [--source bodyScan.ts] [--reading whole|crop|mirror]... [--rescue] [--first] [--no-lens]
 //
 // Without --source it uses the estimator in this checkout. --first gives it one frame per view. --no-lens hides the lens data.
+// --rescue reads a photo from its copy with lifted shadows when the plain one lacks a point or scores too low.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,15 +10,18 @@ import { parseArgs } from 'node:util';
 
 const { positionals: [folder, out], values: options } = parseArgs({ allowPositionals: true, options: {
   source: { type: 'string', default: fileURLToPath(new URL('../../apps/form/src/body/scan/bodyScan.ts', import.meta.url)) },
-  reading: { type: 'string', multiple: true, default: ['crop'] }, first: { type: 'boolean' }, 'no-lens': { type: 'boolean' } } });
+  reading: { type: 'string', multiple: true, default: ['crop'] }, first: { type: 'boolean' }, rescue: { type: 'boolean' }, 'no-lens': { type: 'boolean' } } });
 const app = await import(pathToFileURL(resolve(options.source)));
 const rows = prefix => readdirSync(folder).filter(name => name.startsWith(prefix) && name.endsWith('.jsonl')).sort()
   .flatMap(name => readFileSync(`${folder}/${name}`, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)));
 const seen = new Map(rows('seen').map(row => [row.id, row]));
 
+const weakest = reading => Math.min(...app.FRONT_JOINTS.map(name => reading?.joints?.[name]?.[2] ?? 0));
+
 /** One reading as the native module reports it: everything in the coordinates of the image Vision was given. */
 function observation(photo, reading) {
-  const row = seen.get(photo.id), found = row?.[reading] ?? (reading === 'crop' ? row?.whole : null);  // as the app does when it cannot frame the person
+  const row = seen.get(photo.id), plain = row?.[reading] ?? (reading === 'crop' ? row?.whole : null);  // as the app does when it cannot frame the person
+  const found = options.rescue && weakest(plain) < app.SCAN_LIMITS.minScore && weakest(row?.lift) > weakest(plain) ? row.lift : plain;
   if (!found) return null;
   const [x, y, width] = found.box, [widthPx, heightPx] = found.size, scale = widthPx / width;
   const intrinsics = { fx: photo.f * scale, fy: photo.f * scale, cx: (row.photo[0] / 2 - x) * scale, cy: (row.photo[1] / 2 - y) * scale };

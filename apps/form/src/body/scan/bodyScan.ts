@@ -99,7 +99,7 @@ export type ScanResult = ScanEstimate | ScanAbstention;
 
 /**
  * The one place that says how good a scan must be. Guided capture reads its limits from here.
- * The bench found no extra error up to each limit, or a clear rise beyond it; see its RESULTS.md.
+ * Score, body size, edge and hip limits were loosened only as far as the bench found no extra error; see its RESULTS.md.
  */
 export const SCAN_LIMITS = Object.freeze({
   minShortEdgePx: 720,

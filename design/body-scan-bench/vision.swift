@@ -1,10 +1,11 @@
 // Renders each job as a phone photo (or opens an image file) and reads it with the app's own Vision requests.
 // usage: vision <jobs.jsonl> <seen.jsonl> [--save folder]
 //
-// Three readings per photo, each in fractions of the image Vision was given:
+// Four readings per photo, each in fractions of the image Vision was given:
 //   whole   the whole photo at 1024 px, which is what the app analyzed before this work
 //   crop    a square on the person, nose to ankle filling 0.58 of it, as in FormPhotoFrames.swift
 //   mirror  the same square flipped left to right, with the side names swapped back
+//   lift    the square with its shadows lifted; if the whole photo gave no square, it is read again with its shadows lifted first
 import AppKit
 import CoreImage
 import Metal
@@ -203,6 +204,11 @@ func unmirrored(_ reading: Fields) -> Fields {
   return out
 }
 
+func lifted(_ image: CGImage) -> CGImage {
+  let bright = CIImage(cgImage: image).applyingFilter("CIHighlightShadowAdjust", parameters: ["inputShadowAmount": 1.0, "inputRadius": 20.0])
+  return imaging.createCGImage(bright, from: CGRect(x: 0, y: 0, width: image.width, height: image.height), format: .RGBA8, colorSpace: sRGB)!
+}
+
 /// The app's framing: a square on nose to ankle that stays inside the photo.
 func framing(_ reading: Fields, _ photo: CGImage) -> CGRect? {
   let width = Double(photo.width), height = Double(photo.height)
@@ -228,12 +234,15 @@ let output = FileHandle(forWritingAtPath: args[2])!
 for line in try! String(contentsOfFile: args[1], encoding: .utf8).split(separator: "\n") {
   autoreleasepool {
     let job = try! JSONSerialization.jsonObject(with: Data(line.utf8)) as! Fields, full = photo(job), small = scaled(full)
-    let whole = read(small, box: CGRect(x: 0, y: 0, width: full.width, height: full.height))
+    let everything = CGRect(x: 0, y: 0, width: full.width, height: full.height), whole = read(small, box: everything)
     var seen: Fields = ["id": job["id"]!, "photo": [full.width, full.height], "whole": whole]
     if let box = framing(whole, full), let part = full.cropping(to: box) {
       let crop = scaled(part)
       seen["crop"] = read(crop, box: box)
       seen["mirror"] = unmirrored(read(mirrored(crop), box: box))
+    }
+    if let box = framing(whole, full) ?? framing(read(lifted(small), box: everything), full), let part = full.cropping(to: box) {
+      seen["lift"] = read(lifted(scaled(part)), box: box)
     }
     if let saveFolder {
       let jpeg = NSBitmapImageRep(cgImage: small).representation(using: .jpeg, properties: [.compressionFactor: 0.85])!

@@ -15,6 +15,7 @@ import csv, glob, json, pathlib, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from people import averages, group, survey
+from score import LENGTHS, table
 
 HERE = pathlib.Path(__file__).resolve().parent
 PARTS = ('Shoulder', 'Elbow', 'Wrist', 'Hip', 'Knee', 'Ankle')
@@ -135,6 +136,7 @@ def score(work):
     truth = {p: {**truth[p], 'arm': np.median(out[p]) if p in out else np.nan} for p in who}
     lines = averages([q for q in survey(work/'data') if group(q) == 'dev'])
     per_chain = np.nanmean([(lines['armSpan'][0]*height[p] + lines['armSpan'][1])/truth[p]['arm'] for p in who])
+    lengths, ratios = [], []
     up = {}  # how far above the joint Vision puts each point, by kind, reading and person
     # 'arms in line' lays the arms level and straight to the sides at the lengths seen, as if they had touched a wall.
     for kind, straighten in (('still', True), ('arms out', False), ('arms in line', True)):
@@ -188,16 +190,22 @@ def score(work):
                 guess, man = lines[key][0]*h + lines[key][1] - t, np.array([sex[r['scan']] == 'male' for r in got])
                 inside = np.mean([r['used'][key]['low'] <= x <= r['used'][key]['high'] for r, x in zip(got, t)])
                 rms = lambda e: np.sqrt(np.mean(e**2))
-                print(f'| {kind} | {label} | {key} | {len(got)} of {len(scans)} | {raw.mean():+.1f} ± {raw.std(ddof=1)/len(raw)**.5:.1f} | {raw.std(ddof=1):.1f} | {rms(used):.2f} | {rms(guess):.2f} '
-                      f'| {100*(1 - rms(used)**2/rms(guess)**2):.0f}% | {100*inside:.0f}% | men {raw[man].mean():+.1f}, women {raw[~man].mean():+.1f} |')
+                again = np.random.default_rng(1).integers(len(got), size=(20000, len(got)))  # so few people: what would other groups of them have shown?
+                chance = 100*(1 - (used[again]**2).mean(1)/(guess[again]**2).mean(1))
+                lengths.append((kind, label, LENGTHS[key], f'{len(got)} of {len(scans)}', f'{raw.mean():+.1f} ± {raw.std(ddof=1)/len(raw)**.5:.1f}', f'{raw.std(ddof=1):.1f}',
+                                f'{rms(used):.2f}', f'{rms(guess):.2f}', f'{100*(1 - rms(used)**2/rms(guess)**2):.0f}% ({np.percentile(chance, 10):.0f} to {np.percentile(chance, 90):.0f}%)', f'{100*np.mean(chance > 0):.0f}%', f'{100*inside:.0f}%',
+                                f'{raw[man].mean():+.1f} / {raw[~man].mean():+.1f}'))
             ratio = [r['ranges']['torsoToLeg']['value'] for r in result if r['status'] == 'estimated']
             a = [r['ranges']['armSpanToHeight']['value'] for r in result if r['status'] == 'estimated']
-            print(f'  {kind}, {label}: torso ÷ leg seen {np.mean(ratio):.3f} (SD {np.std(ratio):.3f}), wrist span ÷ nose to ankle {np.mean(a):.3f} (SD {np.std(a):.3f});',
-                  'refused:', {reason: sum(r.get('reason') == reason for r in result) for reason in {r.get('reason') for r in result} - {None}})
-    for kind in ('still', 'arms out'):
-        for reading in ('whole', 'crop'):
-            cells = [[np.mean(v) for v in up[kind, reading, part].values()] for part in PARTS]
-            print(f'| {kind} | {reading} | ' + ' | '.join(f'{np.mean(c):+.1f} ± {np.std(c, ddof=1):.1f}' for c in cells) + ' |')
+            refused = {reason: sum(r.get('reason') == reason for r in result) for reason in sorted({r['reason'] for r in result if 'reason' in r})}
+            ratios.append((kind, label, f'{np.mean(ratio):.3f} (SD {np.std(ratio):.3f})', '-' if kind == 'still' else f'{np.mean(a):.3f} (SD {np.std(a):.3f})',
+                           ', '.join(f'{reason} {count}' for reason, count in refused.items()) or '-'))
+    table('Real people: lengths in cm', ('Recording', 'Estimator', 'Length', 'People', 'Reading: bias', 'Reading: error SD', 'Used value: error', 'Average for height: error',
+          'Variance explained (80% interval)', 'Chance it beats the average', '80% range holds truth', 'Bias, men / women'), lengths)
+    table('Real people: ratios in Vision\'s own points', ('Recording', 'Estimator', 'Torso ÷ leg', 'Wrist span ÷ nose to ankle', 'Refused (people)'), ratios)
+    table('Real people: cm above the joint centre, mean ± SD between people', ('Recording', 'Reading', *PARTS),
+          [(kind, reading, *(f'{np.mean(c):+.1f} ± {np.std(c, ddof=1):.1f}' for c in ([np.mean(v) for v in up[kind, reading, part].values()] for part in PARTS)))
+           for kind in ('still', 'arms out') for reading in ('whole', 'crop')])
 
 
 if __name__ == '__main__': dict(frames=frames, score=score)[sys.argv[1]](pathlib.Path(sys.argv[2]).resolve())

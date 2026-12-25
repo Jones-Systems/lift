@@ -13,6 +13,7 @@ RUNS = {  # name: arguments for estimate.mjs
     'original, looser checks': ['--source', 'WORK/original-loose.ts', '--reading', 'whole', '--first'],
     'new': [],
     'new + mirror': ['--reading', 'crop', '--reading', 'mirror'],
+    'new + lifted shadows': ['--rescue'],
     'new, whole photo': ['--reading', 'whole'],
 }
 LENGTHS = {'armSpan': 'Arm span', 'hipToAnkle': 'Hip to ankle'}
@@ -76,7 +77,7 @@ def reasons(groups):
 def lengths(groups, lines, by_sex):
     body = []
     for g in groups:
-        for run in ('new', 'new + mirror', 'new, whole photo'):
+        for run in ('new', 'new + mirror', 'new + lifted shadows', 'new, whole photo'):
             for key, label in LENGTHS.items():
                 pairs = [(s, r) for s, r in g.singles(run) if r.get('lengths', {}).get(key)]
                 t = np.array([truth(s)[key] for s, _ in pairs])
@@ -99,9 +100,10 @@ def lengths(groups, lines, by_sex):
 def ratios(groups):
     body, frozen = [], {}
     for g in groups:
-        for run in ('original, looser checks', 'new'):
+        old = {s['scan'] for s, r in g.singles('original, looser checks') if r['status'] == 'estimated'}
+        for run in ('original, looser checks', 'new, the same scans', 'new'):
             for key, label in RATIOS.items():
-                pairs = [(s, r) for s, r in g.singles(run) if r['status'] == 'estimated']
+                pairs = [(s, r) for s, r in g.singles(run.split(', the')[0]) if r['status'] == 'estimated' and (run == 'new' or s['scan'] in old)]
                 y = np.log([truth(s)[key] for s, _ in pairs])
                 x = np.log([ratio(r, key) for _, r in pairs])
                 h = np.log([s['heightCm']/172 for s, _ in pairs])
@@ -182,6 +184,29 @@ def wall(groups, lines):
           'The same, had the constant been set for this stance'), body)
 
 
+KINDS = {
+    'Men': lambda s: s['sex'] == 'male', 'Women': lambda s: s['sex'] == 'female',
+    'Three lightest skin tones': lambda s: s['wear']['skin'] <= 2, 'Three darkest skin tones': lambda s: s['wear']['skin'] >= 4,
+    'Bare or fitted top': lambda s: s['wear']['top'] != 'tshirt', 'Loose T-shirt': lambda s: s['wear']['top'] == 'tshirt',
+    'Shorts or leggings': lambda s: s['wear']['bottom'] != 'loose', 'Loose trousers': lambda s: s['wear']['bottom'] == 'loose',
+}
+
+
+def kinds(groups):
+    body = []
+    for g in groups:
+        lifted = {s['scan']: r for s, r in g.singles('new + lifted shadows')}
+        none = lambda results: f"{100*np.mean([r['status'] != 'estimated' for r in results]):.0f}%"
+        for label, belongs in KINDS.items():
+            pairs = [(s, r) for s, r in g.singles('new') if belongs(s)]
+            cells = []
+            for key in LENGTHS:
+                e = np.array([r['lengths'][key]['cm'] - truth(s)[key] for s, r in pairs if r.get('lengths', {}).get(key)])
+                cells.append(f'{e.std():.1f} ({e.mean():+.1f})')
+            body.append((g.kind, label, len(pairs), none([r for _, r in pairs]), none([lifted[s['scan']] for s, _ in pairs]), *cells))
+    table('Error SD (and bias) of the reading by person and clothes, in cm', ('People', 'Who', 'Scans', 'No result', 'No result with lifted shadows', *LENGTHS.values()), body)
+
+
 def distances(groups):
     body = []
     for g in groups:
@@ -219,8 +244,8 @@ def points(work, g):
     table(f'Where Vision puts each point on {g.kind} people: cm above the joint centre, mean ± SD between people', ('View', 'Reading', *PARTS), body)
     body = [(view, reading, len(v), f'{np.mean(v):.3f}', f'{np.percentile(v, 10):.3f} to {np.percentile(v, 90):.3f}') for (view, reading), v in ratios.items()]
     a = [ratio(r, 'armSpanToHeight') for _, r in g.singles('new') if r['status'] == 'estimated']
-    table('Average ratios in Vision\'s own points', ('View', 'Reading', 'Photos', 'Torso ÷ leg (m)', 'Middle 80%'), body)
-    print(f'\nWrist span ÷ nose to ankle (a), front, crop: {np.mean(a):.3f}, middle 80% {np.percentile(a, 10):.3f} to {np.percentile(a, 90):.3f}')
+    table(f'Average ratios in Vision\'s own points on {g.kind} people', ('View', 'Reading', 'Photos', 'Torso ÷ leg (m)', 'Middle 80%'), body)
+    print(f'\nWrist span ÷ nose to ankle (a) on {g.kind} people, front, crop: {np.mean(a):.3f}, middle 80% {np.percentile(a, 10):.3f} to {np.percentile(a, 90):.3f}')
 
 
 def main(work, names):
@@ -231,7 +256,8 @@ def main(work, names):
         by_sex[sex] = {k: np.polyfit([p['stature'] for p in some], [p['span'] if k == 'armSpan' else p['thigh'] + p['shin'] for p in some], 1) for k in LENGTHS}
     print('Average lines from development people (cm per cm of height, plus cm, spread cm):', {k: tuple(round(float(x), 3) for x in v) for k, v in lines.items()})
     groups = [Group(work, kind, [n for n in names if n.split('-')[0] == kind]) for kind in ('dev', 'held') if any(n.split('-')[0] == kind for n in names)]
-    reasons(groups); lengths(groups, lines, by_sex); rounds(groups); repeats(groups); wall(groups, lines); distances(groups); ratios(groups); points(work, groups[0])
+    reasons(groups); lengths(groups, lines, by_sex); rounds(groups); repeats(groups); wall(groups, lines); distances(groups); kinds(groups); ratios(groups)
+    for g in groups: points(work, g)
 
 
 if __name__ == '__main__': main(sys.argv[1], sys.argv[2:])

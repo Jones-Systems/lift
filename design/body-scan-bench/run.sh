@@ -4,7 +4,7 @@
 set -e
 here=${0:A:h}; work=${1:?give a work folder outside the repository}; shift; mkdir -p $work; work=${work:A}
 real=; if [[ $1 == --real ]]; then real=--real; shift; fi
-sets=(${@:-dev dev-more dev-rounds dev-days dev-wall held held-rounds held-days held-wall})
+sets=($@); (( $#sets )) || sets=(dev dev-more dev-rounds dev-days dev-wall held held-rounds held-days held-wall)
 workers=4
 cd $here
 python3 fetch.py $work $real
