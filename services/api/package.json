@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "node node_modules/typescript/bin/tsc -p tsconfig.json && python3 -B scripts/grounding/build-projection.py && python3 -B scripts/grounding/build-form-coverage.py",
+    "build:server": "node node_modules/typescript/bin/tsc -p tsconfig.server.json",
     "start": "node dist/src/cli.js",
     "test": "node scripts/integration/test-discovery.mjs --run",
     "test:list": "node scripts/integration/test-discovery.mjs --list",
@@ -19,6 +20,7 @@
     "better-auth": "1.7.7",
     "better-sqlite3": "13.0.3",
     "hono": "4.13.13",
+    "kysely": "0.29.6",
     "zod": "4.6.7"
   },
   "devDependencies": {

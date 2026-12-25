@@ -1,7 +1,7 @@
 // Open Mat primitives: text roles, CMP-A02 PageHeader, CMP-A04 PrimaryAction,
 // CMP-A05 PlainAction, CMP-A12 Notice, CMP-A15 PromptChoice and the metadata line.
 // Every visual value comes from the generated tokens (./tokens.ts via ./theme).
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Icon } from './art';
@@ -11,13 +11,13 @@ import { L, maxMultiplier, t, typeStyles, useEssentialOutline, useTextScale, typ
 
 /* ---------------- text ---------------- */
 
-export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: ColorRole; captureId?: string };
+export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: ColorRole; captureId?: string; ref?: Ref<Text> };
 
 /** One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type. */
-export function Txt({ role = 'body', tone = 'ink', captureId, style, ...rest }: TxtProps) {
-  const ref = useCapture(captureId);
+export function Txt({ role = 'body', tone = 'ink', captureId, style, ref: given, ...rest }: TxtProps) {
+  const captured = useCapture(captureId);
   return (
-    <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
+    <Text ref={given ?? captured} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
       style={[typeStyles[role], tones[tone], style]} />
   );
 }
@@ -81,8 +81,10 @@ export function PrimaryAction({ label, captureId, onPress, disabled, loading, ic
   const [focused, setFocused] = useState(forced === 'focused');
   const inactive = !!disabled || !!loading;
   const outline = useEssentialOutline();
+  const outlineColor = StyleSheet.flatten(outline)?.borderColor ?? t.color.controlBorder;
   const fill = useAnimatedStyle(() => {
-    if (inactive) return {};
+    // Named here because an animated color stays on the view until another replaces it.
+    if (inactive) return { backgroundColor: t.color.disabledSurface, borderColor: outlineColor };
     const color = interpolateColor(pressed.value, [0, 1], [t.color.action, t.color.actionPressed]);
     return { backgroundColor: color, borderColor: color };
   });

@@ -1,0 +1,8 @@
+apps/form/src/body/__tests__/manualCommandConfirmation.test.cjs
+apps/form/src/body/__tests__/manualMeasurements.test.cjs
+apps/form/src/body/__tests__/manualProgressController.test.cjs
+apps/form/src/body/__tests__/manualRetentionConfirmation.test.cjs
+apps/form/src/body/__tests__/photoAnalysis.test.cjs
+apps/form/src/body/__tests__/photoGeometry.test.cjs
+apps/form/src/body/__tests__/retention.test.cjs
+apps/form/src/body/__tests__/session.test.cjs

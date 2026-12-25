@@ -28,22 +28,23 @@ portable runner contract also needs Node 24, without installed npm dependencies.
 | --- | --- | --- |
 | `runner-contract` | `python3 -B scripts/run-public-checks.test.py` | Group selection, baseline enforcement, actual API/app source-import resolution, subprocess status, evidence and scratch cleanup, SIGINT/SIGTERM cancellation |
 | `static-ratchet` | `python3 -B scripts/static-ratchet.test.py`; `python3 -B scripts/static-ratchet.py` | Planted-fault proof of every rule, then exact per-file violation counts for the copied Python and TypeScript/JavaScript sources against `scripts/static-ratchet-baseline.json` |
-| `lifecycle-runtime` | API lifecycle, runtime modules, canonical account composition, request-factory, provider-revocation, action-reauthentication purchase/reconciliation/status, codec and Source27 tests (36 modules) | Synthetic generation-bound scoped evidence, purge authority, rollback/residuals, relocated restore admission, closed runtime boundaries and bounded canonical codec/ordering; source-only dedicated email/phone action proof, intent-free Source26 upgrades and quiescent synthetic restores; fresh unmounted Source27 cohort with verified synthetic status-to-ledger consumption, conservative projection, atomic History/notification/delivery invalidation and original-producer fencing; injected synthetic Apple material only; no live provider, real purge or restore qualification |
+| `lifecycle-runtime` | API lifecycle, runtime modules, canonical account composition, request-factory, provider-revocation, action-reauthentication purchase/reconciliation/status, codec and Source27 tests, and in-app account deletion | Synthetic generation-bound scoped evidence, purge authority, rollback/residuals, relocated restore admission, closed runtime boundaries and bounded canonical codec/ordering; source-only dedicated email/phone action proof, intent-free Source26 upgrades and quiescent synthetic restores; fresh unmounted Source27 cohort with verified synthetic status-to-ledger consumption, conservative projection, atomic History/notification/delivery invalidation and original-producer fencing; injected synthetic Apple material only; no live provider, real purge or restore qualification |
 | `lifecycle-wire-v2` | New API wire-v2 suite; APP contracts-v2 interop and existing v1 lifecycle suites | Unmounted v2 syntax, bounds, subject/evidence consistency, actual backend encoder to independent client parser and v1 compatibility; no producer, transport or evidence-authority qualification |
 | `plan-revision` | API `tests/planning/plan-revision-port.test.ts` and `tests/backend.test.ts` after compilation | Legacy unmounted PLAN16 transactional revision, receipt/replay/undo and test-only backend disposal role/identity assertions; no arbitrary asynchronous-hook safety or mounted product acceptance |
 | `grounding-synthetic` | API `tests/grounding/ranked-matching.test.ts` after compilation | Ranked question matching, abstention, filters, repeatable order and unchanged keyword lookup over invented entries; no private corpus, retrieval-quality or clinical claim |
+| `cohort-report` | API `tests/cohort-report.test.ts` after compilation | Cohort counts against a made-up database, including a real server deletion, unfinished workouts, time limits and read-only access; no live database |
 | `api-compile` | `node node_modules/typescript/bin/tsc -p tsconfig.json` in `services/api` | TypeScript compilation and fresh emitted API/test modules |
-| `app-static` | `npm run typecheck`; `npm run check:tokens`; `node --test scripts/check-token-styles.test.cjs` in `apps/form` | App TypeScript; token styles across `App.tsx` and `src/` with strict `src/variants`, ratcheted product debt in `scripts/token-style-baseline.json` and a planted-canary contract |
+| `app-static` | `node --test` on `scripts/ship-config.test.cjs`, `scripts/app-config.test.cjs` and `scripts/check-token-styles.test.cjs`; `npm run typecheck`; `npm run check:tokens` in `apps/form` | Expo config for development, internal and release builds, without a prebuild or native build; App TypeScript; token styles across `App.tsx` and `src/` with strict `src/variants`, ratcheted product debt in `scripts/token-style-baseline.json` and a planted-canary contract |
 | `form104-139` | Every `*.test.mjs` recursively in API `tests/wearables/` and `tests/direct-provider-transport/` | Synthetic wearable ingestion/providers/suggestions, persistence/checkpoints, upload/purge, canonical consumer and provider transport/auth coverage present at this SHA |
 | `form196` | API board `correction`, `board`, `persistence-races`; APP feature-board `controller` | Board correction and controller state, persistence and race regressions |
 | `form203` | APP API `community-group-role-controller`; community matching `controller` | Community role and matching controller regressions |
-| `form208` | API voice `standard-wire`, `turn-controller`; usage `standard-observation`, `standard-composition`, `live-composition`; APP Standard `wire-codec` | Wire bounds and app/API interoperability, turn and synthetic usage accounting |
+| `form208` | API voice `standard-wire`, `turn-controller`; usage `standard-observation`, `standard-composition`, `live-composition`, `ledger`, `policy`; coaching route `standard-coaching-usage`; APP Standard `wire-codec` | Wire bounds and app/API interoperability, turn and synthetic usage accounting, including last-unit races, retries, failed and cancelled turns and per-account monthly resets |
 | `simulator-portable` | `python3 -B scripts/ci-ios-simulator.test.py`; `python3 -B scripts/ios_e2e.test.py` in `apps/form` | Portable build-driver and E2E helper lifecycle, evidence and diagnostic checks, without native compilation |
 | `native-e2e-backend` | API `tests/e2e/native-backend.test.ts` after compilation | Real local no-Origin authentication, allowlist, onboarding, deterministic legacy first plan, persisted workout/profile state, session revocation and owned-backend cleanup |
 | `native-e2e-app` | APP integration `account-switch-session`, `settings-mode-http`, `manual-progress-session`, `runtime-lifecycle-composition`; renderer `tests/renderer/onboarding-save.test.tsx` | App authentication, settings/manual-session lifecycle and injury save/navigation concurrency regressions affected by native journeys |
 
 To run a group, use `--group GROUP_ID` (repeatable). Board, Standard interop and
-both native E2E groups, `lifecycle-runtime`, `lifecycle-wire-v2`, `plan-revision` and `grounding-synthetic` automatically include `api-compile` first: workers and app tests load
+both native E2E groups, `lifecycle-runtime`, `lifecycle-wire-v2`, `plan-revision`, `grounding-synthetic` and `cohort-report` automatically include `api-compile` first: workers and app tests load
 fresh emitted JavaScript. Tests execute serially; intentional worker races
 remain intact. The only exception is `lifecycle-runtime`: it starts right after `api-compile` as
 duration-balanced whole-file shards beside the serial groups. Each shard runs its files with
@@ -62,7 +63,8 @@ tests, join automatically. There is no skip-if-missing fallback. A passing
 snapshot with those additions absent only qualifies the tests listed in its
 receipt; it does not qualify a later branch's new behavior. Other groups have
 explicit module lists in `scripts/run-public-checks.py`; add new test modules to
-their owning group when extending that contract.
+their owning group, and to the matching `existing-hosted` list described in
+TEST-PLACEMENT.md, when extending that contract.
 
 `static-ratchet` checks Python for bare `except:`, mutable default arguments,
 `shell=` other than `False`, `eval`/`exec`, duplicate dict literal keys and
@@ -94,8 +96,8 @@ in `lifecycle-runtime`. The codec's 18 synthetic cases cover bounded canonical
 parsing, identities and conservative ordering; the projection and source suites
 cover 57 and 52 synthetic cases respectively. `status-source-fixture.ts` is a
 required, digested and compiled input, excluded from discovery, test invocation
-and module counts. API discovery registers 105 ordinary modules and discovers
-175 total files, including both new suites exactly once in purchases.
+and module counts. API discovery registers both new suites exactly once in
+purchases.
 
 The default `plan-revision` group requires both named source inputs and runs their
 fresh emitted JavaScript serially after the full strict API compile. Its planning

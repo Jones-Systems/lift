@@ -147,12 +147,17 @@ export class FormTransport {
   get usesHttps(): boolean { return new URL(this.baseURL).protocol === 'https:'; }
 
   /** Carries encoded wire bytes unchanged; identity, cancellation and bounds cover the entire body read. */
-  async exchangeStandardWire(request: string, signal: AbortSignal, limits: RawExchangeLimits): Promise<string> {
-    return this.boundedAuthenticatedText('/v1/coaching/standard/turn', request, signal, limits);
+  async exchangeStandardWire(request: string, signal: AbortSignal, limits: RawExchangeLimits,
+    options?: Readonly<{ idempotencyKey: string }>): Promise<string> {
+    if (options !== undefined && !(typeof options.idempotencyKey === 'string' && /^[A-Za-z0-9_.:-]{8,128}$/.test(options.idempotencyKey)))
+      throw new ApiError(400, 'invalid_idempotency_key', 'A valid turn key is required.');
+    return this.boundedAuthenticatedText('/v1/coaching/standard/turn', request, signal, limits, options?.idempotencyKey,
+      // Without this the server answers as it does for earlier apps, which cannot read `delivered`.
+      'application/json;accounting=delivered');
   }
 
   private async boundedAuthenticatedText(path: string, body: string | undefined, signal: AbortSignal,
-    limits: RawExchangeLimits): Promise<string> {
+    limits: RawExchangeLimits, idempotencyKey?: string, accept = 'application/json'): Promise<string> {
     if (!Number.isSafeInteger(limits.maxEnvelopeBytes) || limits.maxEnvelopeBytes <= 0 || limits.maxEnvelopeBytes > 100_000_000 ||
       !Number.isSafeInteger(limits.deadlineMs) || limits.deadlineMs <= 0 || limits.deadlineMs > 2_147_483_647)
       throw new ApiError(400, 'invalid_transport_limits', 'Explicit transport limits are required.');
@@ -187,8 +192,9 @@ export class FormTransport {
     try {
       current(); dispatched = true;
       const response = await wait(this.fetcher(this.baseURL.replace(/\/$/, '') + path, {
-        method: body === undefined ? 'GET' : 'POST', headers: { Accept: 'application/json',
-          Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        method: body === undefined ? 'GET' : 'POST', headers: { Accept: accept,
+          Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey }) },
         ...(body === undefined ? {} : { body }), signal: controller.signal, redirect: 'error', credentials: 'omit',
       }).then(response => {
         if (controller.signal.aborted) void response.body?.cancel().catch(() => {});
@@ -466,7 +472,7 @@ export class FormTransport {
     if (!current()) failure = this.changed(true);
     else if (data === null || typeof data !== 'object' || Array.isArray(data) ||
       (path === '/api/auth/phone-number/verify' && data.status !== true) || (guard?.validateResult && !guard.validateResult(data)))
-      failure = new ApiError(502, 'invalid_response', 'Phone verification could not be confirmed.', false, true);
+      failure = new ApiError(502, 'invalid_response', 'We couldn’t confirm your sign-in. Try again.', false, true);
     else {
       try {
         await this.serializedStorage(async () => {
@@ -541,7 +547,8 @@ export class FormTransport {
   }
 
   async signOut(): Promise<void> {
-    const auth = this.beginAuth(), generation = this.sessionGeneration;
+    // Until the server confirms, this account is still signed in and its screens keep working; a confirmed clear ends them.
+    const auth = this.authGeneration, generation = this.sessionGeneration;
     // Keep the original token if remote revocation is uncertain; never wipe a later account.
     const result = await this.request<{ success?: unknown }>('/api/auth/sign-out', 'POST', {});
     if (result.success !== true) throw new ApiError(502, 'revocation_unconfirmed', 'Sign-out could not be confirmed. Retry this same action.', true);
@@ -555,7 +562,7 @@ export class FormTransport {
   async revokeAllSessions(): Promise<void> {
     if (this.revokingAll) throw new ApiError(409, 'revocation_in_progress', 'Wait for session revocation to finish.');
     this.revokingAll = true;
-    const auth = this.beginAuth(), generation = this.sessionGeneration;
+    const auth = this.authGeneration, generation = this.sessionGeneration;
     try {
       await this.revokeSessions('/api/auth/revoke-sessions');
       await this.clearSession(generation, auth);
@@ -614,38 +621,46 @@ export class FormTransport {
           'The account session changed. Check the original account before repeating a change.', false, method !== 'GET');
       }
     };
+    const unreachable = () => new ApiError(0, 'network_unavailable', method === 'GET'
+      ? 'Cannot reach Form. Check your private connection and try again.'
+      : 'The result could not be confirmed. Retry this same action without changing it.', method !== 'GET');
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     let response: Response;
-    let dispatched = false;
+    let dispatched = false, stalled = false, validJSON = true;
+    let data: Record<string, unknown> | null;
     try {
-      const init: RequestInit = {
-        method,
-        headers: {
-          Accept: 'application/json',
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(authenticated && this.token ? { Authorization: `Bearer ${this.token}` } : {}),
-          ...(key ? { 'Idempotency-Key': key } : {}),
-          ...(retentionHeader ? { [retentionHeader.name]: retentionHeader.value } : {}),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: controller.signal,
-        redirect: 'error', credentials: 'omit',
-      };
-      assertDispatch?.();
-      dispatched = true;
-      response = await this.fetcher(this.baseURL.replace(/\/$/, '') + path, init);
-    } catch (error) {
-      if (!dispatched && assertDispatch) throw error;
-      assertCurrentSession();
-      throw new ApiError(0, 'network_unavailable', method === 'GET'
-        ? 'Cannot reach Form. Check your private connection and try again.'
-        : 'The result could not be confirmed. Retry this same action without changing it.', method !== 'GET');
+      try {
+        const init: RequestInit = {
+          method,
+          headers: {
+            Accept: 'application/json',
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...(authenticated && this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+            ...(key ? { 'Idempotency-Key': key } : {}),
+            ...(retentionHeader ? { [retentionHeader.name]: retentionHeader.value } : {}),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: controller.signal,
+          redirect: 'error', credentials: 'omit',
+        };
+        assertDispatch?.();
+        dispatched = true;
+        response = await this.fetcher(this.baseURL.replace(/\/$/, '') + path, init);
+      } catch (error) {
+        if (!dispatched && assertDispatch) throw error;
+        assertCurrentSession();
+        throw unreachable();
+      }
+      assertCurrentSession(authResponse && response.ok);
+      // The same deadline covers the body: headers can arrive and the rest never follow.
+      data = await Promise.race([response.json(), new Promise<never>((_, reject) => {
+        controller.signal.addEventListener('abort', () => { stalled = true; reject(new Error('Response body timed out')); }, { once: true });
+      })]).catch(() => { validJSON = false; return null; }) as Record<string, unknown> | null;
     } finally { clearTimeout(timeout); }
     assertCurrentSession(authResponse && response.ok);
-    let validJSON = true;
-    const data = await response.json().catch(() => { validJSON = false; return null; }) as Record<string, unknown> | null;
-    assertCurrentSession(authResponse && response.ok);
+    // A refusal is known from its status alone, and a sign-in's issued token still needs its caller's cleanup.
+    if (stalled && response.ok && !authResponse) throw unreachable();
     if (!response.ok) {
       if (response.status === 401 && authenticated) {
         await this.clearSession(generation, auth);
@@ -654,8 +669,9 @@ export class FormTransport {
         ? data.error as { code?: unknown; message?: unknown } : data;
       const code = typeof error?.code === 'string' ? error.code : 'request_failed';
       throw new ApiError(response.status, code,
-        typeof error?.message === 'string' ? error.message : 'Form could not save this change.',
-        method !== 'GET' && (code === 'phone_outcome_unknown' || response.status >= 500));
+        typeof error?.message === 'string' ? error.message : authResponse ? 'Sign-in didn’t go through. Try again.' : 'Form could not save this change.',
+        // An uncertain phone operation is a 409 that only its body explains.
+        method !== 'GET' && (code === 'phone_outcome_unknown' || response.status >= 500 || (stalled && response.status === 409)));
     }
     const nullableRead = method === 'GET' && (path === '/v1/activity/calendar' || path === '/v1/activity/schedule');
     if (!authResponse && (!validJSON || (data === null && !nullableRead))) throw new ApiError(502, 'invalid_response',

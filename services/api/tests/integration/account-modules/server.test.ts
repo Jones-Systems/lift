@@ -15,6 +15,10 @@ import { selectAccountModuleMigrations } from '../../../src/integration/account-
 import type { SourcePrescriptionPlanFields } from '../../../src/schemas.js';
 import { hash, migrations } from '../../../src/storage.js';
 import { baseMigrations, selectedMigrations, selector, moduleMigrations, requestConfiguration, suppressionLedger, reportInput } from './fixture.js';
+import type { StandardCoachingConfiguration } from '../../../src/integration/standard-coaching/composition.js';
+import { createStandardTurnUsageBinding } from '../../../src/integration/standard-coaching/usage-binding.js';
+import { createStandardWireCodec } from '../../../src/voice-coaching/standard/wire-codec.js';
+import { usageSettings } from '../../usage-limits/policy-fixture.js';
 import { copyMigratedTemplate, copySeededStorageTemplateWithState } from '../../template-db.js';
 
 const origin = 'http://127.0.0.1:47835';
@@ -151,9 +155,119 @@ test('default server retains its existing schema and has no usage or bug source 
   assert.equal(f.server.db.prepare("SELECT name FROM sqlite_master WHERE name IN('usage_accounts','bug_intake_reports')").get(), undefined);
   const user = await f.signup('one');
   assert.equal((await f.request('/v1/bug-reports', user.token)).status, 404);
+  assert.equal((await f.request('/v1/usage', user.token)).status, 404);
   const training = await f.request('/v1/training-feedback', user.token);
   assert.equal(training.status, 503); assert.equal(training.body.error.code, 'training_feedback_unavailable');
 }, false));
+
+// Structural fake: the real grounded host needs a private projection that Lift does not carry.
+const syntheticGrounding = { host: { configured: true, answer: () => ({ status: 'informative' }) } as never,
+  request: { retrieval: { query: 'FLE-S01', topic: 'EXU-B5', access: 'full', limit: 1 },
+    context: { revision: 'synthetic:1', facts: [], supersedesRevision: null } },
+  maxTextCharacters: 32_000, maxProviderTextBytes: 200_000, assertAuthorized() {}, assertDisclosureAllowed() {} } as const;
+
+test('a server with usage limits charges finished coaching turns, honours the plan and the saved time zone, and recovers only abandoned turns', () => {
+  const limits = { maxAudioBytes: 128, maxEnvelopeBytes: 4096, maxTextCharacters: 128 }, codec = createStandardWireCodec(limits);
+  const audio = { audio: new Uint8Array([1, 2, 3]), mediaType: 'audio/wav' as const };
+  let failing = false, started = 0, gate: Promise<void> | undefined;
+  const coaching: StandardCoachingConfiguration = { limits, deadlineMs: 5000, accounting: 'server_ledger', forTurn(_scope, turn, ledger) {
+    assert.ok(ledger, 'the server hands its own ledger to the coaching factory');
+    return {
+      assertCurrent() {}, grounding: syntheticGrounding,
+      provider: { enabled: true,
+        transcribe: async () => { started++; await gate; return { kind: 'succeeded', value: 'question' }; },
+        complete: async () => failing ? { kind: 'rejected', reason: 'synthetic' } : { kind: 'succeeded', value: 'answer' },
+        synthesize: async () => ({ kind: 'succeeded', value: audio }) },
+      ...createStandardTurnUsageBinding({ ledger, turn, subjectId: 'synthetic-subject' }),
+    };
+  } };
+  return fixture(async f => {
+    const user = await f.signup('one');
+    // Like an earlier app, this client does not say that it can read `delivered`.
+    const send = async (key: string) => {
+      const reply = await f.request('/v1/coaching/standard/turn', user.token, JSON.parse(codec.encodeRequest(audio)), key);
+      assert.equal(reply.status, 200); return codec.decodeResult(JSON.stringify(reply.body));
+    };
+    const usage = async () => (await f.request('/v1/usage', user.token)).body;
+    const refused = await send('turn-no-plan-1');
+    assert.deepEqual(refused, { outcome: { kind: 'not_dispatched', reason: 'usage_not_entitled' }, accounting: 'not_reserved' });
+    assert.equal((await f.request('/v1/promo-redemptions', user.token, { code: 'SYNTHETIC' }, 'redeem-key-1')).status, 201);
+    const zone = 'Asia/Tokyo';
+    assert.equal((await f.request('/v1/schedule/template', user.token, { expectedRevision: 0, zone, template: [] }, 'zone-key-1', 'PUT')).status, 200);
+    assert.equal(new Intl.DateTimeFormat('en-GB', { timeZone: zone, day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .format((await usage()).period.endMs), '1, 00:00');
+    failing = true;
+    assert.equal((await send('turn-failed-01')).accounting, 'not_consumed');
+    failing = false;
+    assert.equal((await send('turn-success-1')).accounting, 'settled');
+    assert.equal((await send('turn-success-1')).accounting, 'replay');
+    assert.deepEqual((await usage()).metrics.coach_messages, { limit: 2, settled: 1, reserved: 0, unknown: 0, remaining: 1 });
+    // While one server is answering with the last unit, a second one starting on the same database leaves it alone.
+    let answer!: () => void; gate = new Promise(resolve => { answer = resolve; });
+    const calls = started, first = send('turn-running-1');
+    while (started === calls) await new Promise(resolve => setImmediate(resolve));
+    const second = await createServer(f.config);
+    try {
+      const refused = await client(second).request('/v1/coaching/standard/turn', user.token, JSON.parse(codec.encodeRequest(audio)), 'turn-second-1');
+      assert.deepEqual(codec.decodeResult(JSON.stringify(refused.body)).outcome, { kind: 'not_dispatched', reason: 'usage_limit_reached' });
+    } finally { second.close(); }
+    answer(); gate = undefined;
+    assert.equal((await first).accounting, 'settled');
+    assert.equal((await usage()).metrics.coach_messages.settled, 2);
+
+    // Turns cut off by a crash are closed at the next start once their deadline has passed, even with limits turned off.
+    const cut = (key: string) => f.server.db.prepare(`INSERT INTO usage_reservations SELECT ?,account_id,period_id,auth_user_id,auth_session_id,
+      account_epoch,operation,?,intent_hash,subject_id,fingerprint,policy_id,'dispatching',?,NULL,NULL FROM usage_reservations LIMIT 1`)
+      .run(key, key, Date.now() - (key === 'cut-old' ? 6 : 1) * 60_000);
+    cut('cut-old'); cut('cut-recent');
+    const { usageLimits: _limits, ...withoutLimits } = f.config;
+    const reopened = await f.reopen(withoutLimits);
+    assert.equal((await client(reopened).request('/v1/usage', user.token)).status, 404);
+    assert.deepEqual(reopened.db.prepare("SELECT id,state FROM usage_reservations WHERE id LIKE 'cut-%' ORDER BY id").all(),
+      [{ id: 'cut-old', state: 'released' }, { id: 'cut-recent', state: 'dispatching' }]);
+  }, true, config => ({ ...config, usageLimits: usageSettings(), sourceStandardCoaching: coaching,
+    promos: [{ code: 'SYNTHETIC', entitlement: 'form_plus', days: 7, maxRedemptions: 1, expiresAt: '2099-01-01T00:00:00Z' }] }));
+});
+
+test('with limits off, installed usage tables change nothing about coaching, and limits refuse coaching that keeps its own count', () => {
+  const limits = { maxAudioBytes: 128, maxEnvelopeBytes: 4096, maxTextCharacters: 128 }, codec = createStandardWireCodec(limits);
+  const audio = { audio: new Uint8Array([1, 2, 3]), mediaType: 'audio/wav' as const };
+  const events: string[] = []; let turns = 0;
+  // Written for the server as it was before limits: it keeps its own count and knows nothing of keys or a ledger.
+  const coaching: StandardCoachingConfiguration = { limits, deadlineMs: 300_001, forTurn(scope, _turn, ledger) {
+    assert.equal(ledger, undefined, 'no ledger is handed over with limits off');
+    const id = `own-${++turns}`, stages = ['transcribe', 'complete', 'synthesize'];
+    const handle = { reservationId: id, actor: scope.actor, operation: 'own', intentHash: 'own-hash', subjectId: 'own' } as never;
+    const did = (event: string) => { events.push(event); return {} as never; };
+    return {
+      assertCurrent() {}, grounding: syntheticGrounding,
+      provider: { enabled: true, transcribe: async () => ({ kind: 'succeeded', value: 'question' }),
+        complete: async () => ({ kind: 'succeeded', value: 'answer' }), synthesize: async () => ({ kind: 'succeeded', value: audio }) },
+      usage: { reserve: () => ({ kind: 'new', handle, state: 'reserved', snapshot: {} as never }), status: () => did('status'),
+        markDispatching: (_handle, stage) => ({ reservationId: id, stage, dispatchedAtMs: 1 }) },
+      trusted: { settle: () => did('settle'), release: () => did('release'), markUnknown: () => did('unknown'), reconcile: () => did('reconcile') },
+      policy: { intent: { operation: 'own', idempotencyKey: id, intentHash: 'own-hash', subjectId: 'own',
+        charges: [{ metric: 'coach_messages', amount: 1 }], dispatchStages: stages },
+      resolve: () => ({ kind: 'settle', settlement: { charges: [{ metric: 'coach_messages', amount: 1 }] } }) },
+    };
+  } };
+  return fixture(async f => {
+    const user = await f.signup('one');
+    await assert.rejects(f.reopen({ ...f.config, usageLimits: usageSettings(), sourceStandardCoaching: { ...coaching, deadlineMs: 5000 } }),
+      (error: unknown) => (error as { code?: string }).code === 'standard_coaching_server_ledger_required');
+    const reopened = await f.reopen({ ...f.config, sourceStandardCoaching: coaching });
+    assert.ok(reopened.db.prepare("SELECT 1 FROM sqlite_master WHERE name='usage_reservations'").get());
+    for (const key of [undefined, 'k', 'has/slash']) {
+      const response = await reopened.handleRequest(new Request(`${origin}/v1/coaching/standard/turn`, { method: 'POST', body: codec.encodeRequest(audio),
+        headers: { origin, 'content-type': 'application/json', authorization: `Bearer ${user.token}`, ...(key === undefined ? {} : { 'idempotency-key': key }) } }), '192.0.2.35');
+      assert.equal(response.status, 200, key);
+      assert.deepEqual(codec.decodeResult(await response.text()), { outcome: { kind: 'succeeded', value: audio }, accounting: 'settled',
+        review: { transcript: 'question', reply: 'answer' } }, key);
+    }
+    assert.deepEqual(events, ['settle', 'settle', 'settle']);
+    assert.deepEqual(reopened.db.prepare('SELECT count(*) AS n FROM usage_reservations').get(), { n: 0 });
+  });
+});
 
 test('explicit older16 18 and19 server selections retain legacy board and deny correction without20', async () => {
   for (const selection of [selector, trainingSelector, prescriptionSelector]) await fixture(async f => {

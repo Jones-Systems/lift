@@ -112,6 +112,15 @@ class PublicChecksTests(unittest.TestCase):
                 checks.selection(self.root, ["grounding-synthetic"])
             (self.root / source).write_bytes((ROOT / source).read_bytes())
 
+    def test_default_groups_run_exactly_the_registered_hosted_tests(self):
+        # Replaces a pinned count: dropping any hosted test from its group fails here by name.
+        spec = importlib.util.spec_from_file_location("breadth", ROOT / "scripts/run-public-breadth.py")
+        breadth = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(breadth)
+        registered = [source for group in breadth.load_placement(ROOT)["groups"]
+                      if group["placement"] == "existing-hosted" for source in group["files"]]
+        self.assertEqual(sorted(breadth.hosted_selection(ROOT, checks)), sorted(registered))
+
     def test_lifecycle_runtime_compiles_first_and_requires_candidate_coverage(self):
         contract = checks.selection(ROOT, ["lifecycle-runtime"])
         self.assertEqual(contract["groups"], ["api-compile", "lifecycle-runtime"])
@@ -150,8 +159,8 @@ class PublicChecksTests(unittest.TestCase):
                             "tests/purchases/status.test.ts",
                             "tests/purchases/status-projection.test.ts",
                             "tests/purchases/status-source.test.ts")
-        self.assertEqual(len(checks.API_TESTS["lifecycle-runtime"]), 38)
-        self.assertEqual(len(set(checks.API_TESTS["lifecycle-runtime"])), 38)
+        lifecycle = checks.API_TESTS["lifecycle-runtime"]
+        self.assertEqual(len(set(lifecycle)), len(lifecycle))
         discovery = json.loads((ROOT / "services/api/scripts/integration/test-modules.json").read_text())
         for source in evidence_sources:
             with self.subTest(source=source):
@@ -810,7 +819,7 @@ raise SystemExit(status)
                 self.assertEqual(deps[index], frozenset({app_install}))
             elif group in ("form208", "native-e2e-app", "lifecycle-wire-v2") and cwd == checks.APP and cmd["runner"] != "jest":
                 self.assertEqual(deps[index], frozenset({app_install, api_compile}), (group, cmd["argv"]))
-            elif group in ("lifecycle-runtime", "plan-revision", "grounding-synthetic", "native-e2e-backend") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):
+            elif group in ("lifecycle-runtime", "plan-revision", "grounding-synthetic", "cohort-report", "native-e2e-backend") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):
                 self.assertEqual(deps[index], frozenset({api_compile}), (group, cwd))
 
     def test_dag_runs_parallel_installs_and_zero_dep_checks_bounded_by_workers(self):

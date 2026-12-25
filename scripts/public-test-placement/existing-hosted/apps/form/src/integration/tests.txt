@@ -1,0 +1,4 @@
+apps/form/src/integration/tests/account-switch-session.test.cjs
+apps/form/src/integration/tests/manual-progress-session.test.cjs
+apps/form/src/integration/tests/runtime-lifecycle-composition.test.cjs
+apps/form/src/integration/tests/settings-mode-http.test.cjs

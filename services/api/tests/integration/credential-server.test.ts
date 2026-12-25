@@ -7,6 +7,9 @@ import { join } from 'node:path';
 import { createServer, type FormServer, type ServerConfig } from '../../src/server.js';
 import type { SocialProviders } from '../../src/auth.js';
 import type { CredentialMailInput, CredentialMailStatus } from '../../src/credentials/mail.js';
+import Database from 'better-sqlite3';
+import { CompiledQuery } from 'kysely';
+import { authDatabase } from '../../src/auth-database.js';
 import { copySeededStorageTemplate, copySeededStorageTemplateWithState } from '../template-db.js';
 
 const baseURL = 'http://127.0.0.1:47832';
@@ -18,14 +21,14 @@ const peerAddress = '192.0.2.10';
 type SeededSignup = { token: string; userId: string };
 type Fixture = ReturnType<typeof client>;
 function client(backend: FormServer, seeded?: SeededSignup) {
-  const request = async (path: string, input?: unknown, token?: string, extra: Record<string, string> = {}, signal?: AbortSignal) => {
+  const request = async (path: string, input?: unknown, token?: string, extra: Record<string, string> = {}, signal?: AbortSignal, peer = peerAddress) => {
     const headers = { origin: baseURL, 'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra };
     const response = await backend.handleRequest(new Request(baseURL + path, {
       method: input === undefined ? 'GET' : 'POST', headers,
       ...(signal ? { signal } : {}),
       ...(input === undefined ? {} : { body: JSON.stringify(input) }),
-    }), peerAddress);
+    }), peer);
     const text = await response.text();
     return { status: response.status, headers: response.headers, text, body: text ? JSON.parse(text) : null };
   };
@@ -410,3 +413,300 @@ test('server forwards the injected mail port and reports its current status', as
     assert.equal(sent[1]!.email, 'new@synthetic.invalid'); assert.equal(sent[1]!.type, 'change-email');
   }, { credentialMail: { status: () => status, dispatch: input => { sent.push(input); if (sent.length === 1) notifyFirst(); } } }, { seeded: true });
 });
+
+const proxyAddress = '127.0.0.1';
+const resetMail = { status: () => 'configured_unverified' as const, dispatch: () => {} };
+const askForReset = async (f: Fixture, peer: string, headers: Record<string, string> = {}) =>
+  (await f.request('/api/auth/email-otp/request-password-reset', { email }, undefined, headers, undefined, peer)).status;
+
+test('visitors behind the configured proxy get separate limits, and only the proxy can name a visitor', () => fixture(async f => {
+  const via = (forwarded: string) => askForReset(f, proxyAddress, { 'x-forwarded-for': forwarded });
+  for (let i = 0; i < 3; i++) assert.equal(await via('198.51.100.1'), 200);
+  assert.equal(await via('198.51.100.1'), 429);
+  assert.equal(await via('198.51.100.2'), 200, 'another visitor keeps their own limit');
+  assert.equal(await askForReset(f, `::ffff:${proxyAddress}`, { 'x-forwarded-for': '2001:db8:1::1' }), 200, 'IPv4 proxy on a dual-stack listener');
+  assert.equal(await via('203.0.113.9, 198.51.100.1'), 429, 'an invented earlier entry changes nothing');
+  assert.equal(await askForReset(f, proxyAddress, { 'x-forwarded-for': '198.51.100.1', 'x-real-ip': '203.0.113.9', 'x-form-peer-ip': '203.0.113.9' }), 429);
+
+  for (let i = 0; i < 3; i++) assert.equal(await askForReset(f, '192.0.2.77', { 'x-forwarded-for': `203.0.113.${i + 20}` }), 200);
+  assert.equal(await askForReset(f, '192.0.2.77', { 'x-forwarded-for': '203.0.113.30' }), 429, 'a direct visitor cannot name an address');
+  assert.equal(await via('203.0.113.20'), 200, 'and cannot use up another visitor’s limit');
+
+  const signin = await f.request('/api/auth/sign-in/email', { email, password }, undefined, { 'x-forwarded-for': '203.0.113.9, 198.51.100.7' }, undefined, proxyAddress);
+  assert.equal(signin.status, 200, signin.text);
+  assert.equal((f.backend.db.prepare('SELECT ipAddress FROM session WHERE token=?').get(signin.body.token) as { ipAddress: string }).ipAddress,
+    '198.51.100.7', 'the visitor address is stored on the session');
+
+  for (const value of ['unknown', '198.51.100.3:443', '198.51.100.3,']) assert.equal(await via(value), 200);
+  assert.equal(await askForReset(f, proxyAddress), 429, 'missing or malformed values share the proxy’s own limit');
+}, { credentialMail: resetMail, trustedProxy: { addresses: [proxyAddress] } }, { seeded: true }));
+
+test('the proxy setting can read x-real-ip, and forwarded addresses are ignored without it', async () => {
+  await fixture(async f => {
+    for (let i = 0; i < 3; i++) assert.equal(await askForReset(f, '::1', { 'x-real-ip': '198.51.100.1', 'x-forwarded-for': `203.0.113.${i}` }), 200);
+    assert.equal(await askForReset(f, '::1', { 'x-real-ip': '198.51.100.1' }), 429);
+    assert.equal(await askForReset(f, '::1', { 'x-real-ip': '198.51.100.2' }), 200);
+  }, { credentialMail: resetMail, trustedProxy: { addresses: ['::1'], header: 'x-real-ip' } }, { seeded: true });
+  await fixture(async f => {
+    for (let i = 0; i < 3; i++) assert.equal(await askForReset(f, proxyAddress, { 'x-forwarded-for': `198.51.100.${i}` }), 200);
+    assert.equal(await askForReset(f, proxyAddress, { 'x-forwarded-for': '198.51.100.9' }), 429);
+  }, { credentialMail: resetMail }, { seeded: true });
+});
+
+const other = 'joining@synthetic.invalid';
+const twoPeople: Partial<ServerConfig> = { registration: { mode: 'allowlist', emails: [email, other] } };
+const signal = () => { let fire = () => {}; const reached = new Promise<void>(resolve => { fire = resolve; }); return { fire, reached }; };
+/** Sends only the headers, as a slow phone does. The server asks for the body once it has checked who is calling. */
+function slowRequest(f: Fixture, token: string, method: string, path: string, input: unknown, key?: string) {
+  const text = JSON.stringify(input);
+  const asked = signal();
+  let send = () => {};
+  const body = new ReadableStream<Uint8Array>({ start(controller) {
+    send = () => { controller.enqueue(new TextEncoder().encode(text)); controller.close(); };
+  }, pull: asked.fire }, { highWaterMark: 0 });
+  const answered = Promise.resolve(f.backend.handleRequest(new Request(baseURL + path, { method, body, duplex: 'half', headers: {
+    authorization: `Bearer ${token}`, 'content-type': 'application/json', 'content-length': String(text.length), ...(key ? { 'idempotency-key': key } : {}) },
+  } as RequestInit), peerAddress));
+  return { asked: asked.reached, send, answered };
+}
+/** A save is authorized, then its body arrives while someone else's sign-up is hashing a password. The sign-up ends 200 ms later. */
+async function saveDuringSignup(f: Fixture, signupFails: boolean, token: string, method: string, path: string, input: unknown, atAnswer = () => {}) {
+  const { password: hasher } = await f.backend.auth.$context, { hash } = hasher;
+  const hashing = signal(), resumed = signal();
+  const { asked, send, answered } = slowRequest(f, token, method, path, input, 'during-signup');
+  await asked;
+  hasher.hash = async value => {
+    hashing.fire(); await resumed.reached;
+    if (signupFails) throw new Error('synthetic sign-up failure');
+    return hash(value);
+  };
+  const signup = f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  await hashing.reached;
+  setTimeout(resumed.fire, 200); send();
+  const { status } = await answered; atAnswer();
+  assert.equal((await signup).status === 200, !signupFails);
+  hasher.hash = hash;
+  return status;
+}
+async function memberWithProfile(f: Fixture) {
+  const { token } = await f.signup();
+  assert.equal((await f.request('/v1/me', undefined, token)).status, 200);
+  return { token, revision: (await f.request('/v1/me/profile', undefined, token)).body.revision as number };
+}
+
+test('a save is stored before it is confirmed, even while someone else is signing up', () => fixture(async f => {
+  const { token, revision } = await memberWithProfile(f);
+  const outside = new Database(f.backend.db.name, { readonly: true });
+  let stored: unknown;
+  try {
+    assert.equal(await saveDuringSignup(f, false, token, 'PATCH', '/v1/me/profile', { expectedRevision: revision, name: 'Saved name' }, () => {
+      stored = outside.prepare("SELECT json_extract(data,'$.name') FROM documents WHERE kind='profile'").pluck().get();
+    }), 200);
+  } finally { outside.close(); }
+  assert.equal(stored, 'Saved name');
+}, twoPeople));
+
+test("a confirmed save survives someone else's sign-up failing", () => fixture(async f => {
+  const { token, revision } = await memberWithProfile(f);
+  assert.equal(await saveDuringSignup(f, true, token, 'PATCH', '/v1/me/profile', { expectedRevision: revision, name: 'Saved name' }), 200);
+  assert.equal((await f.request('/v1/me/profile', undefined, token)).body.name, 'Saved name');
+}, twoPeople));
+
+const span = (value: number, low: number, high: number) => ({ value, low, high });
+const firstSaves = [
+  ['/v1/body/scans', { schema: 'form.body-scan/v1', method: 'projected_2d_v1', confidence: 'medium', minimumConfidence: 0.8, disagreement: 0.03,
+    ranges: { torsoToLeg: span(0.615, 0.55, 0.68), shoulderToHip: span(1.5, 1.31, 1.69), upperArmToForearm: span(1.1, 0.96, 1.24), armSpanToHeight: span(1.01, 0.88, 1.14) },
+    femurToTibiaRatio: 1.02, capture: { motion: 'measured', maxTiltDeg: 1.2, shortEdgePx: 3024, lensType: 'rear_wide', zoomFactor: 1, visionRevision: 1 },
+    consentedAt: '2026-12-15T10:00:00.000Z' }],
+  ['/v1/movement-assessments', { schemaVersion: 1, exerciseKind: 'squat', exerciseLabel: 'High-bar squat', workoutSessionId: 'session-1',
+    exerciseOccurrenceId: 'occurrence-1', setId: 'set-1', setRevision: 2, captureMode: 'post_clip',
+    captureProtocol: { cameraView: 'side', fps: 30, trackerMode: 'pose_only', plateCalibrated: false, plateDiameterMm: null, protocolFingerprint: 'side-30-pose-v1' },
+    summary: { repCount: 1, validFrameRatio: 0.96, avgBottomKneeAngleDeg: 78, avgBottomThighAngleDeg: -4, avgTorsoLeanDeg: 38, avgEccentricSec: 2.1,
+      avgConcentricSec: 1.1, maxHorizontalDriftPct: 3.2, maxHorizontalDriftCm: null, meanConcentricVelocityMs: null, velocityLossPct: 6 },
+    reps: [{ repIndex: 1, bottomKneeAngleDeg: 78, bottomThighAngleDeg: -4, torsoLeanDeg: 38, eccentricSec: 2.1, pauseSec: 0.3,
+      concentricSec: 1.1, horizontalDriftPct: 2.4, horizontalDriftCm: null, meanVelocityMs: null, status: 'pass' }],
+    barPathSummary: [], critique: { strengths: ['Consistent depth'], issues: [], proportionAdjusted: true },
+    capability: { depthConsistency: 80, tempoControl: 70, barPathEfficiency: 75, romScore: 88, overallScore: 72 } }],
+] as const;
+for (const [path, input] of firstSaves) test(`the first save to ${path} is kept when someone else's sign-up fails`, () => fixture(async f => {
+  const { token } = await memberWithProfile(f);
+  assert.equal(await saveDuringSignup(f, true, token, 'POST', path, input), 201);
+  const listed = await f.request(path, undefined, token);
+  assert.equal(listed.status, 200, listed.text); assert.equal(listed.body.items.length, 1);
+  assert.equal((await f.request(path, input, token, { 'idempotency-key': 'after-signup' })).status, 201);
+}, twoPeople));
+
+test('a sign-up that is stuck does not hold up anyone else', () => fixture(async f => {
+  const { token, revision } = await memberWithProfile(f);
+  const { password: hasher } = await f.backend.auth.$context, { hash } = hasher;
+  const hashing = signal(), resumed = signal();
+  hasher.hash = async value => { hashing.fire(); await resumed.reached; return hash(value); };
+  const stuck = f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  await hashing.reached;
+  const saving = slowRequest(f, token, 'PATCH', '/v1/me/profile', { expectedRevision: revision, name: 'Saved name' }); saving.send();
+  const late = new Promise<string>(resolve => { setTimeout(resolve, 3000, 'still waiting').unref(); });
+  const first = await Promise.race([saving.answered.then(({ status }) => status), late]);
+  resumed.fire(); assert.equal((await stuck).status, 200);
+  assert.equal(first, 200);
+}, twoPeople));
+
+test('two sign-ups with one address at once make one account', () => fixture(async f => {
+  const join = () => f.request('/api/auth/sign-up/email', { name: 'Synthetic member', email, password });
+  const [first, second] = await Promise.all([join(), join()]);
+  assert.equal(first.status, 200, first.text); assert.equal(second.status, 422, second.text);
+  assert.equal(second.body.code, 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL');
+  for (const table of ['user', 'account', 'session']) assert.equal(f.backend.db.prepare(`SELECT count(*) FROM "${table}"`).pluck().get(), 1, table);
+}));
+
+test('an account is made completely or not at all', t => fixture(async f => {
+  const google = syntheticGoogle(t);
+  const attempts = {
+    email: () => f.request('/api/auth/sign-up/email', { name: 'Synthetic member', email, password }),
+    google: async () => f.request(socialPath, google.proof(await challenge(f))),
+  };
+  for (const [name, failsAt] of [['email', 'account'], ['email', 'session'], ['google', 'account']] as const) {
+    f.backend.db.exec(`CREATE TRIGGER synthetic_failure BEFORE INSERT ON "${failsAt}" BEGIN SELECT RAISE(ABORT,'synthetic failure'); END`);
+    assert.notEqual((await attempts[name]()).status, 200, `${name} ${failsAt}`);
+    f.backend.db.exec('DROP TRIGGER synthetic_failure');
+    for (const table of ['user', 'account', 'session'])
+      assert.equal(f.backend.db.prepare(`SELECT count(*) FROM "${table}"`).pluck().get(), 0, `${name} ${failsAt}: ${table}`);
+  }
+  const joined = await attempts.google(); assert.equal(joined.status, 200, joined.text);
+}, googleConfig));
+
+test('an account change stores nothing if what it relied on has changed meanwhile', () => fixture(async f => {
+  const { adapter } = await f.backend.auth.$context, { db } = f.backend, { userId } = f.seeded!;
+  const where = [{ field: 'id', value: userId }], name = () => db.prepare('SELECT name FROM "user" WHERE id=?').pluck().get(userId);
+  await assert.rejects(adapter.transaction(async inside => {
+    await inside.update({ model: 'user', where, update: { name: 'First change' } });
+    assert.equal((await inside.findOne<{ name: string }>({ model: 'user', where }))?.name, 'First change');
+    assert.equal(name(), 'Synthetic member');
+    db.prepare('UPDATE "user" SET email=? WHERE id=?').run('changed@synthetic.invalid', userId);
+  }), /changed the same sign-in records/);
+  assert.equal(name(), 'Synthetic member');
+  await adapter.transaction(async inside => { await inside.update({ model: 'user', where, update: { name: 'Second change' } }); });
+  assert.equal(name(), 'Second change');
+}, {}, { seeded: true }));
+
+test('nothing is confirmed inside a transaction that something else left open', () => fixture(async f => {
+  const { adapter } = await f.backend.auth.$context, { db } = f.backend, { userId } = f.seeded!;
+  const where = [{ field: 'id', value: userId }], name = () => db.prepare('SELECT name FROM "user" WHERE id=?').pluck().get(userId);
+  const open = () => { db.exec('BEGIN IMMEDIATE'); };
+  open();
+  const refused = await f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  assert.ok(refused.status >= 500, refused.text);
+  db.exec('ROLLBACK');
+  // Opened before the change begins, between two of its statements, and just before its commit.
+  for (const [before, between, last] of [[open], [undefined, open], [undefined, undefined, open]]) {
+    before?.();
+    await assert.rejects(adapter.transaction(async inside => {
+      await inside.update({ model: 'user', where, update: { name: 'First change' } }); between?.();
+      await inside.update({ model: 'user', where, update: { name: 'Second change' } }); last?.();
+    }), /Another transaction is open/);
+    db.exec('COMMIT'); assert.equal(name(), 'Synthetic member');
+  }
+  const joined = await f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  assert.equal(joined.status, 200, joined.text);
+}, twoPeople, { seeded: true }));
+
+test('an account change cannot begin twice, outlive its connection, or lose the ID of a new row', () => fixture(async f => {
+  const { db } = f.backend, driver = authDatabase(db).dialect.createDriver();
+  const rename = CompiledQuery.raw('UPDATE "user" SET name=?', ['Changed']), name = () => db.prepare('SELECT name FROM "user"').pluck().get();
+  const connection = await driver.acquireConnection();
+  await driver.beginTransaction(connection, {}); await connection.executeQuery(rename);
+  await assert.rejects(driver.beginTransaction(connection, {}), /already begun/);
+  await driver.releaseConnection(connection);
+  await assert.rejects(driver.commitTransaction(connection)); assert.equal(name(), 'Synthetic member');
+  await driver.beginTransaction(connection, {}); await connection.executeQuery(rename); await driver.commitTransaction(connection);
+  assert.equal(name(), 'Changed');
+  const insert = 'INSERT INTO rateLimit(id,key,count,lastRequest) VALUES(?,?,1,1)', rows = () => db.prepare("SELECT count(*) FROM rateLimit WHERE id='new'").pluck().get();
+  await assert.rejects(connection.executeQuery(CompiledQuery.raw(insert, ['new', 'new'])), /must return its row/); assert.equal(rows(), 0);
+  assert.deepEqual((await connection.executeQuery(CompiledQuery.raw(`${insert} RETURNING id`, ['new', 'new']))).rows, [{ id: 'new' }]); assert.equal(rows(), 1);
+}, {}, { seeded: true }));
+
+test('while the server stops, only requests it already accepted finish', () => fixture(async f => {
+  const { token, revision } = await memberWithProfile(f), { backend } = f;
+  const running = slowRequest(f, token, 'PATCH', '/v1/me/profile', { expectedRevision: revision, name: 'Saved name' });
+  await running.asked;
+  const stopped = backend.stop(5000);
+  const late = await backend.app.fetch(new Request(`${baseURL}/api/auth/sign-in/email`, { method: 'POST', body: JSON.stringify({ email, password }),
+    headers: { origin: baseURL, 'content-type': 'application/json', 'x-form-peer-ip': peerAddress } }));
+  running.send(); assert.equal((await running.answered).status, 200); await stopped;
+  assert.equal(late.status, 503);
+}));
+
+test('a sign-up stuck in a stopped server does not hold up the same address in the next one', () => fixture(async f => {
+  const { password: hasher } = await f.backend.auth.$context, { hash } = hasher;
+  const hashing = signal(), resumed = signal();
+  hasher.hash = async value => { hashing.fire(); await resumed.reached; return hash(value); };
+  const join = (on: Fixture) => on.request('/api/auth/sign-up/email', { name: 'Synthetic member', email, password });
+  const stuck = join(f); await hashing.reached; await f.backend.stop(0);
+  const next = await createServer({ dbPath: f.backend.db.name, baseURL, secret, registration: { mode: 'allowlist', emails: [email] } });
+  const late = new Promise<string>(resolve => { setTimeout(resolve, 3000, 'still waiting').unref(); });
+  try { assert.equal(await Promise.race([join(client(next)).then(({ status }) => status), late]), 200); }
+  finally { resumed.fire(); assert.notEqual((await stuck).status, 200); await next.stop(0); }
+}));
+
+const people = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}-${index}@synthetic.invalid`);
+const savers = people('saver', 4), joiners = people('joiner', 24);
+test('every confirmed save is stored and every account is complete while many people sign up', () => fixture(async f => {
+  const { db } = f.backend;
+  const join = (address: string, peer: string) => f.request('/api/auth/sign-up/email', { name: 'Synthetic member', email: address, password }, undefined, {}, undefined, peer);
+  const accounts = await Promise.all(savers.map(async (address, index) => {
+    const joined = await join(address, `198.51.100.${index + 1}`); assert.equal(joined.status, 200, joined.text);
+    const token = joined.headers.get('set-auth-token')!;
+    return { token, accountId: (await f.request('/v1/me', undefined, token)).body.accountId as string,
+      revision: (await f.request('/v1/me/profile', undefined, token)).body.revision as number };
+  }));
+  const { password: hasher } = await f.backend.auth.$context, { hash } = hasher;
+  let hashes = 0, joining = true;
+  hasher.hash = async value => { const fails = ++hashes % 3 === 0, hashed = await hash(value); if (fails) throw new Error('synthetic sign-up failure'); return hashed; };
+  const outside = new Database(db.name, { readonly: true });
+  const stored = outside.prepare("SELECT json_extract(data,'$.name') FROM document_revisions WHERE account_id=? AND kind='profile' AND revision=?").pluck();
+  const confirmed: { accountId: string; revision: number; name: string }[] = [], lost: string[] = [];
+  const save = async (account: typeof accounts[number], index: number) => {
+    for (let count = 0; joining; count++) {
+      const name = `Save ${index}-${count}`;
+      const { asked, send, answered } = slowRequest(f, account.token, 'PATCH', '/v1/me/profile', { expectedRevision: account.revision, name });
+      void asked.then(() => setTimeout(send, count % 7 * 5));
+      const response = await answered;
+      if (response.status !== 200) { lost.push(`${name} was answered ${response.status}`); return; }
+      account.revision = (await response.json() as { revision: number }).revision;
+      confirmed.push({ accountId: account.accountId, revision: account.revision, name });
+      if (stored.get(account.accountId, account.revision) !== name) lost.push(`${name} at its answer`);
+    }
+  };
+  const signUps = async () => {
+    const results = new Map<string, number>();
+    try {
+      for (let start = 0; start < joiners.length; start += 4) await Promise.all(joiners.slice(start, start + 4).map(async (address, index) => {
+        results.set(address, (await join(address, `203.0.113.${start + index + 1}`)).status);
+      }));
+    } finally { joining = false; }
+    return results;
+  };
+  const joined = signUps(), saving = accounts.map(save);
+  try {
+    const results = await joined; await Promise.all(saving);
+    for (const { accountId, revision, name } of confirmed) if (stored.get(accountId, revision) !== name) lost.push(`${name} afterwards`);
+    assert.deepEqual(lost, []);
+    assert.ok(confirmed.length >= savers.length * 3, `only ${confirmed.length} saves`);
+    assert.equal([...results.values()].filter(status => status === 200).length, 16);
+    for (const [address, status] of results) assert.deepEqual(outside.prepare(`SELECT (SELECT count(*) FROM "user" WHERE email=@address) AS users,
+      (SELECT count(*) FROM account a JOIN "user" u ON u.id=a.userId WHERE u.email=@address AND a.password IS NOT NULL) AS passwords,
+      (SELECT count(*) FROM session s JOIN "user" u ON u.id=s.userId WHERE u.email=@address) AS sessions`).get({ address }),
+      status === 200 ? { users: 1, passwords: 1, sessions: 1 } : { users: 0, passwords: 0, sessions: 0 }, address);
+  } finally { await Promise.allSettled([joined, ...saving]); outside.close(); }
+}, { registration: { mode: 'allowlist', emails: [...savers, ...joiners] } }));
+
+test('settings open for a person whose sign-in provider sent no name, who can then add one', () => fixture(async f => {
+  const { token, body } = await f.signup();
+  f.backend.db.prepare('UPDATE "user" SET name=? WHERE id=?').run('', body.user.id);
+  assert.equal((await f.request('/v1/me', undefined, token)).status, 200);
+  const settings = await f.request('/v1/me/settings', undefined, token);
+  assert.equal(settings.status, 200, settings.text); assert.equal(settings.body.identity.displayName, '');
+  const { revision } = (await f.request('/v1/me/profile', undefined, token)).body;
+  const { send, answered } = slowRequest(f, token, 'PATCH', '/v1/me/profile', { expectedRevision: revision, name: 'Added name' }); send();
+  assert.equal((await answered).status, 200);
+  assert.equal((await f.request('/v1/me/settings', undefined, token)).body.identity.displayName, 'Added name');
+}));

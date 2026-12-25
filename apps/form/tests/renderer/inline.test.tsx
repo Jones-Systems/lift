@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { BusyIndicator, FieldError, InlineStatus, StatusBadge, useInlineTask } from '../../src/features/shared/inline';
 import { Highlight, Shake, useHighlight, useShake } from '../../src/features/shared/motionFeedback';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
-import { StepperField, TextAnswer } from '../../src/features/shared/ui';
+import { Nav, StepperField, TextAnswer } from '../../src/features/shared/ui';
 
 // RN's jest setup already mocks AccessibilityInfo, so spyOn returns the shared mock: clear earlier calls.
 function spyOnAnnounce() {
@@ -103,6 +103,78 @@ describe('field integration', () => {
     expect(screen.getByText('8')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Increase Reps'));
     expect(onStep).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('StepperField entry', () => {
+  // Real callers work out the next value from the one they last rendered.
+  function Counter({ start = 0, max = 1000 }: { start?: number; max?: number }) {
+    const [value, setValue] = useState(start);
+    return <StepperField testID="weight" label="Weight" value={String(value)} onStep={d => setValue(Math.min(max, Math.max(0, value + d)))} />;
+  }
+  const shown = () => Number(screen.getByTestId('weight-value').props.accessibilityValue.text);
+  const pass = async (ms: number) => {
+    // Step in small slices so each repeat renders before the next, as it does on a device.
+    for (let elapsed = 0; elapsed < ms; elapsed += 10) await act(async () => { jest.advanceTimersByTime(10); });
+  };
+
+  test('a tap is exactly one step', async () => {
+    await render(motion(false, <Counter start={5} />));
+    await fireEvent.press(screen.getByLabelText('Increase Weight'));
+    expect(shown()).toBe(6);
+    await fireEvent.press(screen.getByLabelText('Decrease Weight'));
+    expect(shown()).toBe(5);
+  });
+
+  test('holding repeats single steps, speeds up, and stops on release', async () => {
+    jest.useFakeTimers();
+    try {
+      await render(motion(false, <Counter />));
+      const plus = screen.getByLabelText('Increase Weight');
+      await fireEvent(plus, 'longPress');
+      expect(shown()).toBe(1);
+      await pass(1000);
+      const early = shown();
+      await pass(1000);
+      const later = shown() - early;
+      expect(early).toBeGreaterThan(5);
+      expect(later).toBeGreaterThan(early);
+      expect(later).toBeLessThanOrEqual(20);
+      await fireEvent(plus, 'pressOut');
+      const released = shown();
+      await pass(1000);
+      expect(shown()).toBe(released);
+    } finally { jest.useRealTimers(); }
+  });
+
+  test('holding stays inside the caller’s limits and ends when the field goes away', async () => {
+    jest.useFakeTimers();
+    try {
+      const view = await render(motion(false, <Counter start={3} />));
+      await fireEvent(screen.getByLabelText('Decrease Weight'), 'longPress');
+      await pass(2000);
+      expect(shown()).toBe(0);
+      const onStep = jest.fn();
+      await view.rerender(motion(false, <StepperField label="Reps" value="8" onStep={onStep} />));
+      await fireEvent(screen.getByLabelText('Increase Reps'), 'longPress');
+      await view.unmount();
+      onStep.mockClear();
+      await pass(1000);
+      expect(onStep).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
+  });
+
+  test('VoiceOver can adjust the value one step at a time, and both buttons stay available', async () => {
+    await render(motion(false, <Counter start={5} />));
+    const value = () => screen.getByTestId('weight-value');
+    expect(value().props).toMatchObject({ accessible: true, accessibilityRole: 'adjustable', accessibilityLabel: 'Weight' });
+    await fireEvent(value(), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(shown()).toBe(6);
+    await fireEvent(value(), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    await fireEvent(value(), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    expect(shown()).toBe(4);
+    expect(screen.getByRole('button', { name: 'Increase Weight' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Decrease Weight' })).toBeTruthy();
   });
 });
 
@@ -275,4 +347,13 @@ describe('motion feedback', () => {
       }).not.toThrow();
     }
   });
+});
+
+test('Back says where it goes, unless its text is already a command', async () => {
+  const view = await render(<Nav back="Plans" onBack={() => {}} />);
+  expect(screen.getByTestId('a-back').props.accessibilityLabel).toBe('Back to Plans');
+  for (const word of ['Back', 'Cancel']) {
+    await view.rerender(<Nav back={word} onBack={() => {}} />);
+    expect(screen.getByTestId('a-back').props.accessibilityLabel).toBe(word);
+  }
 });

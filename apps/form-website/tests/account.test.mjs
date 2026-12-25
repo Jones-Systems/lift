@@ -152,7 +152,7 @@ test('logout failure clears local access and reports unconfirmed server effect',
 });
 
 test('generated account and privacy routes use external modules and disabled credential fields', () => {
-  const pages = accountPages(); assert.deepEqual(pages.map(x => x.path), ['account/index.html', 'privacy/index.html']);
+  const pages = accountPages(); assert.deepEqual(pages.map(x => x.path), ['account/index.html', 'preview-privacy/index.html']);
   for (const { html } of pages) { assert.match(html, /^<!doctype html>/i); assert.doesNotMatch(html, /<script(?![^>]*src=)[^>]*>/); assert.doesNotMatch(html, /on(?:click|submit|change)=/); }
   assert.match(pages[0].html, /<fieldset disabled>/); assert.match(pages[0].html, /password recovery|Password recovery/);
 });

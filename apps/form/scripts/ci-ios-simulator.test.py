@@ -823,20 +823,6 @@ class SimulatorCleanupTests(unittest.TestCase):
             self.assertTrue(manifest['simulator_removed'])
             self.assertNotIn('cleanup_errors', manifest)
             clean_dirs.assert_called_once_with('owned-device')
-        with patch.object(ci, '_cleanup_simulator_state_dirs') as clean_dirs:
-            calls = []
-            def delete_only(command, **kwargs):
-                calls.append(command[2])
-                if command[2] == 'list':
-                    return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
-                return subprocess.CompletedProcess(command, 0, '', '')
-            manifest = {}
-            with patch.object(ci.subprocess, 'run', side_effect=delete_only):
-                ci.cleanup_simulator('owned-device', manifest, cancelled=False, already_shutdown=True)
-            self.assertEqual(calls, ['delete', 'list'])
-            self.assertTrue(manifest['simulator_removed'])
-            self.assertNotIn('cleanup_errors', manifest)
-            clean_dirs.assert_called_once_with('owned-device')
         with patch.object(ci, '_cleanup_simulator_state_dirs') as clean_dirs, \
              patch.object(ci, 'SIMULATOR_REMOVAL_CONFIRM_SECONDS', 0):
             manifest, _, _ = self.cleanup({}, [True])
@@ -857,7 +843,7 @@ class CacheTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.parent = Path(self.temp.name)
 
-    def launch(self, case, *, cache=None, jobs=None):
+    def launch(self, case, *, cache=None, jobs=None, read_only=False, metro_transform=None):
         from types import SimpleNamespace
         import tarfile
         source = self.parent / (case + '-source')
@@ -868,7 +854,7 @@ class CacheTests(unittest.TestCase):
         (app / 'ios/Podfile.lock').write_text('locked')
         output = self.parent / (case + '-evidence')
         args = SimpleNamespace(source=str(source), output=str(output),
-                               scratch_parent=str(self.parent), sha='b' * 40)
+                               scratch_parent=str(self.parent), sha='b' * 40, cache_read_only=read_only)
         if cache is not None:
             args.cache_root = str(cache)
         if jobs is not None:
@@ -879,6 +865,7 @@ class CacheTests(unittest.TestCase):
             if command[:2] == ['git', 'status']: return ''
             if command == ['uname', '-m']: return 'arm64'
             if command == ['xcodebuild', '-version']: return 'Xcode 27.0\nBuild version 27A266a'
+            if command[:2] == ['xcrun', 'lipo']: return 'arm64'
             if command[:3] == ['xcrun', 'simctl', 'create']: return 'owned-device'
             if command[:3] == ['xcrun', 'simctl', 'launch']: return 'com.jonessystems.form.private: 123'
             if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
@@ -901,11 +888,16 @@ class CacheTests(unittest.TestCase):
                 seen['has_cp_repos_dir'] = 'CP_REPOS_DIR' in env
             if command[:2] == ['pod', 'install']:
                 seen['expo_precompiled_flavor'] = env.get('EXPO_PRECOMPILED_FLAVOR')
+                (cwd.parent / 'package.json').write_text('{"scripts":{"ios":"expo run:ios"}}')
             if command[:3] == ['xcrun', 'simctl', 'boot']:
                 seen['simctl_boot'] = command
             if command[0] == 'xcodebuild':
                 seen['xcodebuild'] = command
                 seen['xcode_env_local'] = (cwd / 'ios/.xcode.env.local').read_text()
+                if metro_transform is not None:
+                    entry = Path(seen['scratch']) / 'metro-cache/ab/entry'
+                    entry.parent.mkdir(parents=True, exist_ok=True)
+                    entry.write_bytes(metro_transform)
                 built = Path(command[command.index('-derivedDataPath') + 1]) / 'Build/Products/Release-iphonesimulator/Form.app'
                 seen['products_in_scratch'] = Path(seen['scratch']) in built.parents
                 built.mkdir(parents=True)
@@ -936,6 +928,8 @@ class CacheTests(unittest.TestCase):
             data = path.read_bytes() if path.is_file() else b''
             return ci.TEMPLATE_SHA256 if data == b'pinned template' else actual_hash(path)
         rn_home = self.parent / (case + '-rn-cache')
+        action_output = self.parent / (case + '-outputs')
+        action_output.touch()
         with patch.object(ci, 'capture', side_effect=capture), patch.object(ci, 'run', side_effect=run), \
              patch.object(ci.subprocess, 'run', side_effect=native), patch.object(ci.sys, 'platform', 'darwin'), \
              patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
@@ -944,10 +938,118 @@ class CacheTests(unittest.TestCase):
              patch.object(ci, 'verify_simulator_disabled_jobs', return_value=84), \
              patch.object(ci, 'react_native_cache_dir', return_value=rn_home), \
              patch.object(ci.time, 'sleep'), patch.object(ci, 'check_launch'), \
-             patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.parent / (case + '-summary.md'))}), \
+             patch.dict(os.environ, {'GITHUB_STEP_SUMMARY': str(self.parent / (case + '-summary.md')),
+                                     'GITHUB_OUTPUT': str(action_output)}), \
              redirect_stdout(io.StringIO()):
             ci.build(args)
+        seen['action_output'] = action_output.read_text()
         return json.loads((output / 'manifest.json').read_text()), seen
+
+    def test_metro_export_requires_new_nonempty_files_in_only_the_current_namespace(self):
+        cache = self.parent / 'cache'
+        root = cache / 'metro-cache'
+        (root / 'old').mkdir(parents=True)
+        (root / 'old/entry').write_bytes(b'stale')
+        manifest, seen = self.launch('missing', cache=cache)
+        self.assertEqual(seen['action_output'], '')
+        self.assertEqual(manifest['cache']['metro_cache_restored_files'], 0)
+        _, seen = self.launch('empty', cache=cache, metro_transform=b'')
+        self.assertEqual(seen['action_output'], '')
+        manifest, seen = self.launch('populated', cache=cache, metro_transform=b'transform')
+        namespace = manifest['cache']['metro_cache_namespace']
+        self.assertEqual(namespace, ci.compute_metro_cache_namespace(self.parent / 'populated-source/apps/form'))
+        self.assertEqual(seen['action_output'], f'metro_export={namespace}\n')
+        _, seen = self.launch('read-only', cache=cache, read_only=True, metro_transform=b'another')
+        self.assertEqual(seen['action_output'], '')
+        directory = root / namespace
+        self.assertFalse(ci.metro_export_ready(directory, 0))
+        self.assertFalse(ci.metro_export_ready(directory, 2))
+        (directory / 'link').symlink_to(directory / 'ab/entry')
+        self.assertFalse(ci.metro_export_ready(directory, 1))
+        (directory / 'link').unlink()
+        (root / 'stale').mkdir()
+        self.assertFalse(ci.metro_export_ready(directory, 1))
+
+    def test_download_and_compiler_outputs_require_populated_archives(self):
+        cache = self.parent / 'cache'
+        manifest, seen = self.launch('empty', cache=cache)
+        self.assertEqual(seen['action_output'], '')
+        for key in ('downloads_ready', 'compiler_ready', 'prebuilt_pods_ready'):
+            self.assertIs(manifest['cache'][key], False)
+        compiler = cache / 'xcode-cas/data'
+        compiler.touch()
+        (cache / 'xcode-cas/link').symlink_to(cache / 'expo-template' / Path(ci.TEMPLATE_URL).name)
+        (cache / 'npm/_logs').mkdir()
+        (cache / 'npm/_logs/install.log').write_text('not a package')
+        (cache / 'cocoapods/Pods').mkdir()
+        (cache / 'cocoapods/Pods/VERSION').write_text('1.17')
+        (cache / 'react-native/core.tar.gz.sha1').write_text('checksum')
+        _, seen = self.launch('metadata-only', cache=cache)
+        self.assertEqual(seen['action_output'], '')
+        compiler.write_bytes(b'object')
+        (cache / 'xcode-cas/link').unlink()
+        parts = ('npm/_cacache/content-v2/sha512/package', 'cocoapods/Pods/Release/archive',
+                 'react-native/core.tar.gz')
+        for rel in parts:
+            path = cache / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'payload')
+        _, seen = self.launch('full', cache=cache)
+        self.assertEqual(set(seen['action_output'].splitlines()), {'downloads_ready=true', 'compiler_ready=true'})
+        _, seen = self.launch('consumer', cache=cache, read_only=True)
+        self.assertEqual(seen['action_output'], '')
+        for rel in parts:
+            path = cache / rel
+            path.write_bytes(b'')
+            self.assertFalse(ci.downloads_export_ready(cache), rel)
+            path.write_bytes(b'payload')
+        template = cache / 'expo-template' / Path(ci.TEMPLATE_URL).name
+        with patch.object(ci, 'TEMPLATE_SHA256', ci.sha256(template)):
+            self.assertTrue(ci.downloads_export_ready(cache))
+            template.write_bytes(b'tampered')
+            self.assertFalse(ci.downloads_export_ready(cache))
+
+    def test_pod_output_revalidates_all_generations_and_expected_jsi_slice(self):
+        cache = self.parent / 'cache'
+        hashes = {pod: 'a' * 64 for pod in ci.PREBUILT_PODS}
+        derived = self.parent / 'derived'
+        for pod in hashes:
+            archive = derived / 'Build/Products/Release-iphonesimulator' / pod / f'lib{pod}.a'
+            archive.parent.mkdir(parents=True)
+            archive.write_bytes(ci.BSD_ARCHIVE_MAGIC + pod.encode())
+        with patch.object(ci, 'run'):
+            self.assertEqual(ci.save_prebuilt_pods_cache(
+                cache=cache, derived=derived, pod_hashes=hashes, hit_pods=set(), cwd=self.parent,
+                env={}, output=self.parent, manifest={}), len(ci.PREBUILT_PODS))
+        jsi_hash = 'b' * 64
+        built = (self.parent / 'node_modules/expo-modules-jsi/apple/Products/ExpoModulesJSI.xcframework'
+                 / ci.EXPO_MODULES_JSI_SLICE_ID)
+        (built / 'ExpoModulesJSI.framework').mkdir(parents=True)
+        (built / '.build-hash').write_text(jsi_hash)
+        (built / 'ExpoModulesJSI.framework/ExpoModulesJSI').write_bytes(self._arm64_sim_macho())
+        with patch.object(ci, 'capture', return_value='arm64'):
+            self.assertTrue(ci.save_expo_modules_jsi_cache(app=self.parent, cache=cache))
+        # Counts alone would accept a stale or damaged generation after restore.
+        with patch.object(ci, 'restore_prebuilt_pods_cache', return_value=(hashes, set(hashes))), \
+             patch.object(ci, 'compute_expo_modules_jsi_hash', return_value=jsi_hash) as expected:
+            _, seen = self.launch('complete', cache=cache)
+            self.assertEqual(seen['action_output'], 'prebuilt_pods_ready=true\n')
+            expected.return_value = 'c' * 64
+            _, seen = self.launch('stale-jsi', cache=cache)
+            self.assertEqual(seen['action_output'], '')
+            expected.return_value = jsi_hash
+            archive = cache / 'prebuilt-pods/RNSVG' / hashes['RNSVG'] / 'libRNSVG.a'
+            original = archive.read_bytes()
+            archive.unlink()
+            _, seen = self.launch('missing-pod', cache=cache)
+            self.assertEqual(seen['action_output'], '')
+            archive.write_bytes(original + b'tampered')
+            _, seen = self.launch('corrupt-pod', cache=cache)
+            self.assertEqual(seen['action_output'], '')
+            archive.write_bytes(original)
+            (cache / 'expo-modules-jsi' / ci.EXPO_MODULES_JSI_SLICE_ID / 'slice/.build-hash').write_text('bad')
+            _, seen = self.launch('corrupt-jsi', cache=cache)
+            self.assertEqual(seen['action_output'], '')
 
     def test_default_build_keeps_cold_single_job_behavior(self):
         manifest, seen = self.launch('default')
@@ -1018,7 +1120,6 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(manifest['cache']['prebuilt_pods_hits'], 0)
         self.assertEqual(manifest['cache']['prebuilt_pods_misses'], len(ci.PREBUILT_PODS))
         self.assertEqual(manifest['cache']['prebuilt_pods_saved'], 0)
-        self.assertEqual(manifest['cache']['sim_image_cache'], 'disabled')
         self.assertEqual(manifest['cache']['metro_cache'], 'cold')
         self.assertIn('node-metro-shim', seen['xcode_env_local'])
         self.assertEqual(manifest['xcodebuild_jobs'], 2)
@@ -1035,6 +1136,13 @@ class CacheTests(unittest.TestCase):
         (cache / 'metro-cache' / metro_ns / 'ab/entry1').write_bytes(b'cached-transform')
         (cache / 'metro-cache' / 'stale-ns').mkdir(parents=True)
         (cache / 'metro-cache' / 'stale-ns/old').write_bytes(b'stale')
+        with patch.object(ci, 'save_prebuilt_pods_cache') as pods, patch.object(ci, 'save_expo_modules_jsi_cache') as jsi:
+            read, _ = self.launch('read', cache=cache, jobs=2, read_only=True)
+            self.assertEqual(read['cache']['metro_cache'], 'warm')
+            self.assertNotIn('metro_cache_saved_files', read['cache'])
+            self.assertTrue((cache / 'metro-cache' / 'stale-ns/old').exists())
+            pods.assert_not_called()
+            jsi.assert_not_called()
         manifest, seen = self.launch('warm', cache=cache, jobs=2)
         self.assertEqual(manifest['cache']['expo_template'], 'hit')
         self.assertEqual(seen['downloads'], 0)
@@ -1520,182 +1628,38 @@ class CacheTests(unittest.TestCase):
         self.assertTrue((var_tmp / ('com.apple.CoreSimulator.SimDevice.' + other_udid)).is_symlink())
         self.assertTrue(priv_tmp.is_dir())
 
-    def test_simulator_image_save_restore_tamper_fallback_and_app_rejection(self):
-        import tarfile
-        src_udid = '11111111-2222-3333-4444-555555555555'
-        dst_udid = '66666666-7777-8888-9999-AAAAAAAAAAAA'
-        devices_dir = self.parent / 'Devices'
-        src_data = devices_dir / src_udid / 'data'
-        (src_data / 'Library/Preferences').mkdir(parents=True)
-        (src_data / 'Library/Preferences/com.apple.springboard.plist').write_bytes(b'migrated-state')
-        (src_data / 'Library/Keychains').mkdir(parents=True)
-        (src_data / 'Library/Keychains/keychain-2.db').write_bytes(b'secret-keychain')
-        (src_data / 'Library/TCC').mkdir(parents=True)
-        (src_data / 'Library/TCC/TCC.db').write_bytes(b'secret-tcc')
-        (src_data / 'Library/Caches/locationd').mkdir(parents=True)
-        (src_data / 'Library/Caches/locationd/stale.db').write_bytes(b'exclude-me')
-        (src_data / 'Library/ephemeral.pid').write_text('999')
-        (src_data / 'Library/ephemeral.lock').write_text('locked')
-        (src_data / 'var/run').mkdir(parents=True)
-        (src_data / 'var/run/daemon.pid').write_text('123')
-        (src_data / 'tmp').mkdir(parents=True)
-        (src_data / 'tmp/ephemeral').write_text('tmp')
-        (src_data / 'Containers/Bundle/Application').mkdir(parents=True)
-        # Legitimate Apple system app data container with an ephemeral Safari leak that gets stripped cleanly.
-        apple_container = src_data / 'Containers/Data/Application/APPLE-UUID-1'
-        (apple_container / 'Library/Preferences').mkdir(parents=True)
-        (apple_container / '.com.apple.mobile_container_manager.metadata.plist').write_bytes(
-            plistlib.dumps({'MCMMetadataIdentifier': 'com.apple.mobilesafari'})
-        )
-        (apple_container / 'Library/Preferences/com.apple.mobilesafari.plist').write_bytes(
-            plistlib.dumps({'HomePath': '/Users/runner/Devices/' + src_udid})
-        )
-        # Hardlinked files in source data must be serialized as REGTYPE (zero LNKTYPE members).
-        (src_data / 'Library/Hardlinks').mkdir(parents=True)
-        (src_data / 'Library/Hardlinks/a.dat').write_bytes(b'shared-inode-bytes')
-        os.link(src_data / 'Library/Hardlinks/a.dat', src_data / 'Library/Hardlinks/b.dat')
-        # Absolute internal symlink should be normalized to relative; external Logs symlink excluded.
-        (src_data / 'Library/Shortcuts').mkdir(parents=True)
-        (src_data / 'Library/Shortcuts/target.db').write_bytes(b'db')
-        (src_data / 'Library/Shortcuts/active').symlink_to(str(src_data / 'Library/Shortcuts/target.db'))
-        ext_logs = self.parent / 'external-sim-logs'
-        ext_logs.mkdir()
-        (src_data / 'Library/Logs').symlink_to(str(ext_logs))
+    def test_disabled_jobs_check_retries_only_a_timeout_and_stops_after_three(self):
+        def verify(outcomes):
+            manifest = {}
+            with patch.object(ci.subprocess, 'run', side_effect=outcomes) as run, redirect_stdout(io.StringIO()):
+                try:
+                    result = ci.verify_simulator_disabled_jobs(
+                        'dev-1', cwd=self.parent, env={}, output=self.parent, manifest=manifest)
+                except Exception as error:
+                    result = error
+            return result, [call.kwargs['timeout'] for call in run.call_args_list], manifest
 
-        sim_cache = self.parent / 'sim-image-cache'
-        meta = ci.save_simulator_image(device=src_udid, cache_dir=sim_cache, devices_dir=devices_dir)
-        self.assertEqual(meta['schema'], ci.SIM_IMAGE_SCHEMA)
-        self.assertEqual(meta['disabled_jobs_sha256'], ci.disabled_jobs_sha256())
-        self.assertEqual((sim_cache / ci.SIM_IMAGE_SHA).read_text().strip(), meta['tar_sha256'])
-        self.assertGreaterEqual(meta['excluded_ephemeral_leaks'], 1)
+        hang = subprocess.TimeoutExpired(['xcrun'], 30)
+        good = subprocess.CompletedProcess(['xcrun'], 0, '\t"com.apple.searchd" => disabled\n', '')
+        empty = subprocess.CompletedProcess(['xcrun'], 0, 'disabled services = {}\n', '')
+        failed = subprocess.CompletedProcess(['xcrun'], 1, '', 'spawn error')
 
-        # Verify zero hardlinks (LNKTYPE), zero Keychains/TCC/pid/lock, and stripped ephemeral leak in tar.
-        with tarfile.open(sim_cache / ci.SIM_IMAGE_TAR, 'r:gz') as archive:
-            members = archive.getmembers()
-            self.assertFalse(any(m.islnk() for m in members), 'tar must never emit LNKTYPE hardlinks')
-            names = {m.name for m in members}
-            for forbidden in ('Library/Keychains', 'Library/Keychains/keychain-2.db',
-                              'Library/TCC', 'Library/TCC/TCC.db',
-                              'Library/ephemeral.pid', 'Library/ephemeral.lock',
-                              'Containers/Data/Application/APPLE-UUID-1/Library/Preferences/com.apple.mobilesafari.plist'):
-                self.assertNotIn(forbidden, names)
-            self.assertIn('Library/Hardlinks/a.dat', names)
-            self.assertIn('Library/Hardlinks/b.dat', names)
+        result, timeouts, manifest = verify([hang, good])
+        self.assertEqual((result, timeouts), (1, [30, 60]))
+        self.assertEqual(manifest, {'simulator_disabled_jobs_attempts': 2, 'simulator_disabled_jobs_verified': 1})
 
-        # Prepare a fresh destination simulator and verify warm restore succeeds.
-        dst_data = devices_dir / dst_udid / 'data'
-        (dst_data / 'Library').mkdir(parents=True)
-        (dst_data / 'var/run').mkdir(parents=True)
-        (dst_data / 'var/run/memory_warning_simulation').write_bytes(b'')
-        os.chmod(dst_data, 0o755)
-        dst_logs = self.parent / 'dst-sim-logs'
-        dst_logs.mkdir()
-        (dst_data / 'Library/Logs').symlink_to(str(dst_logs))
-        with redirect_stdout(io.StringIO()):
-            self.assertTrue(ci.restore_simulator_image(device=dst_udid, cache_dir=sim_cache, devices_dir=devices_dir))
-        self.assertEqual(dst_data.stat().st_mode & 0o777, 0o755)
-        self.assertTrue((dst_data / 'var/run/memory_warning_simulation').is_file())
-        self.assertEqual((dst_data / 'Library/Preferences/com.apple.springboard.plist').read_bytes(), b'migrated-state')
-        self.assertEqual((dst_data / 'Library/Hardlinks/a.dat').read_bytes(), b'shared-inode-bytes')
-        self.assertEqual((dst_data / 'Library/Hardlinks/b.dat').read_bytes(), b'shared-inode-bytes')
-        self.assertFalse((dst_data / 'Library/Keychains').exists())
-        self.assertFalse((dst_data / 'Library/TCC').exists())
-        self.assertFalse((dst_data / 'Library/ephemeral.pid').exists())
-        self.assertFalse((dst_data / 'Library/ephemeral.lock').exists())
-        self.assertFalse((dst_data / 'var/run/daemon.pid').exists())
-        self.assertFalse((dst_data / 'tmp/ephemeral').exists())
-        self.assertFalse((dst_data / 'Library/Caches/locationd/stale.db').exists())
-        self.assertTrue((dst_data / 'Library/Shortcuts/active').is_symlink())
-        self.assertEqual(os.readlink(dst_data / 'Library/Shortcuts/active'), 'target.db')
-        self.assertTrue((dst_data / 'Library/Logs').is_symlink())
-        self.assertEqual(os.readlink(dst_data / 'Library/Logs'), str(dst_logs))
+        result, timeouts, manifest = verify([hang, hang, hang, good])
+        self.assertIsInstance(result, subprocess.TimeoutExpired)
+        self.assertEqual(timeouts, [30, 60, 60])
+        self.assertNotIn('simulator_disabled_jobs_verified', manifest)
 
-        # Essential plist or SQLite leaking source UDID or /Users/runner/ refuses publish!
-        (src_data / 'Library/Preferences/com.apple.springboard.plist').write_bytes(
-            plistlib.dumps({'Leaked': '/Users/runner/work/' + src_udid})
-        )
-        with self.assertRaisesRegex(RuntimeError, 'forbidden host/UDID reference'):
-            ci.save_simulator_image(device=src_udid, cache_dir=sim_cache, devices_dir=devices_dir)
-        (src_data / 'Library/Preferences/com.apple.springboard.plist').write_bytes(b'migrated-state')
-
-        # Refuses to snapshot a simulator containing a third-party app data container.
-        third_party = src_data / 'Containers/Data/Application/THIRD-PARTY-UUID'
-        third_party.mkdir(parents=True)
-        (third_party / '.com.apple.mobile_container_manager.metadata.plist').write_bytes(
-            plistlib.dumps({'MCMMetadataIdentifier': 'com.jonessystems.form.private'})
-        )
-        with self.assertRaisesRegex(RuntimeError, 'third-party app data container'):
-            ci.save_simulator_image(device=src_udid, cache_dir=sim_cache, devices_dir=devices_dir)
-        import shutil
-        shutil.rmtree(third_party)
-
-        # Refuses to snapshot a simulator that has an installed app bundle.
-        (src_data / 'Containers/Bundle/Application/UUID-APP').mkdir(parents=True)
-        with self.assertRaisesRegex(RuntimeError, 'installed apps'):
-            ci.save_simulator_image(device=src_udid, cache_dir=sim_cache, devices_dir=devices_dir)
-        shutil.rmtree(src_data / 'Containers/Bundle/Application/UUID-APP')
-
-        # Fail-closed on os.walk traversal errors during save.
-        def broken_walk(*args, onerror=None, **kwargs):
-            if onerror is not None:
-                onerror(PermissionError('unreadable dir'))
-            return iter(())
-        with patch.object(ci.os, 'walk', side_effect=broken_walk):
-            with self.assertRaises(PermissionError):
-                ci.save_simulator_image(device=src_udid, cache_dir=sim_cache, devices_dir=devices_dir)
-
-        # Helper to craft signed bad archives and verify restore rejects every single one.
-        def write_signed_archive(builder):
-            bad_tar = sim_cache / ci.SIM_IMAGE_TAR
-            with tarfile.open(bad_tar, 'w:gz') as archive:
-                builder(archive)
-            bad_hash = ci.sha256(bad_tar)
-            (sim_cache / ci.SIM_IMAGE_SHA).write_text(bad_hash + '\n')
-            bad_meta = dict(meta, tar_sha256=bad_hash)
-            (sim_cache / ci.SIM_IMAGE_META).write_text(json.dumps(bad_meta))
-
-        payload = self.parent / 'evil.txt'
-        payload.write_text('payload')
-        leak_plist = self.parent / 'leak.plist'
-        leak_plist.write_bytes(plistlib.dumps({'Host': '/Users/runner/secret'}))
-        third_party_meta = self.parent / 'tp-meta.plist'
-        third_party_meta.write_bytes(plistlib.dumps({'MCMMetadataIdentifier': 'com.example.evil'}))
-
-        def add_lnk(archive):
-            archive.add(payload, arcname='Library/a.txt')
-            info = tarfile.TarInfo('Library/b.txt')
-            info.type = tarfile.LNKTYPE
-            info.linkname = 'Library/a.txt'
-            archive.addfile(info)
-
-        bad_cases = [
-            ('installed-app', lambda a: a.add(payload, arcname='Containers/Bundle/Application/APP-1/Form.app')),
-            ('keychain', lambda a: a.add(payload, arcname='Library/Keychains/keychain-2.db')),
-            ('tcc', lambda a: a.add(payload, arcname='Library/TCC/TCC.db')),
-            ('pid-file', lambda a: a.add(payload, arcname='Library/foo.pid')),
-            ('hardlink', add_lnk),
-            ('leaked-host-path', lambda a: a.add(leak_plist, arcname='Library/Preferences/com.apple.test.plist')),
-            ('third-party-data', lambda a: a.add(
-                third_party_meta,
-                arcname='Containers/Data/Application/EVIL-1/.com.apple.mobile_container_manager.metadata.plist')),
-        ]
-        for label, builder in bad_cases:
-            with self.subTest(rejected_archive=label):
-                write_signed_archive(builder)
-                with redirect_stdout(io.StringIO()):
-                    self.assertFalse(ci.restore_simulator_image(
-                        device=dst_udid, cache_dir=sim_cache, devices_dir=devices_dir))
-
-        # Tampered metadata or corrupted bytes fall back cleanly.
-        with redirect_stdout(io.StringIO()):
-            self.assertFalse(ci.restore_simulator_image(
-                device=dst_udid, cache_dir=sim_cache,
-                runtime='com.apple.CoreSimulator.SimRuntime.iOS-99-0', devices_dir=devices_dir))
-            self.assertFalse(ci.restore_simulator_image(
-                device=dst_udid, cache_dir=sim_cache, jobs=('com.apple.other',), devices_dir=devices_dir))
-        (sim_cache / ci.SIM_IMAGE_TAR).write_bytes(b'corrupted')
-        with redirect_stdout(io.StringIO()):
-            self.assertFalse(ci.restore_simulator_image(device=dst_udid, cache_dir=sim_cache, devices_dir=devices_dir))
+        # A real answer that proves nothing still fails at once, also after a retry.
+        for outcomes, message in (([empty, good], 'did not confirm'), ([failed, good], 'print-disabled system failed'),
+                                  ([hang, empty, good], 'did not confirm')):
+            result, timeouts, _ = verify(outcomes)
+            self.assertIsInstance(result, RuntimeError)
+            self.assertIn(message, str(result))
+            self.assertEqual(len(timeouts), len(outcomes) - 1)
 
     def test_simctl_bootstatus_retries_once_only_on_devicepair_sigabrt(self):
         log = self.parent / 'bootstatus.log'
@@ -1775,10 +1739,9 @@ class CacheTests(unittest.TestCase):
         self.assertFalse(Path(manifest['scratch_root']).exists())
         self.assertEqual(sorted(events), ['scratch', 'simulator'])
 
-    def test_live_driver_uses_v5_base_cache_digest(self):
-        actual, effective = ci._prebuilt_driver_digests(Path(ci.__file__))
-        self.assertEqual(effective, V5_BASE_DRIVER_SHA256)
-        self.assertNotEqual(effective, actual)
+    def test_workflow_and_post_install_share_the_pod_cache_epoch(self):
+        epoch = subprocess.check_output([sys.executable, '-B', ci.__file__, '--cache-epoch'], text=True)
+        self.assertEqual(epoch.strip(), ci.PREBUILT_PODS_CACHE_EPOCH)
 
     def test_prebuilt_pods_hash_restore_patch_tamper_fallback_and_strip_save(self):
         app = self.parent / 'prebuilt-app'
@@ -1932,9 +1895,8 @@ class CacheTests(unittest.TestCase):
             self.assertRegex(h_svg_0, r'^[0-9a-f]{64}$')
             self.assertEqual(h_rea_0, ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0'))
 
-            # Freeze the driver's input to the SHA used to generate these values with 06e68410.
-            base_driver = V5_BASE_DRIVER_SHA256
-            with patch.object(ci, '_prebuilt_driver_digests', return_value=(base_driver, base_driver)):
+            # Preserve the v2 reference vectors from 06e68410 independently of future epoch bumps.
+            with patch.object(ci, 'PREBUILT_PODS_CACHE_EPOCH', V5_BASE_DRIVER_SHA256):
                 uncached = {pod: ci.compute_prebuilt_pod_hash(pod, app=app, env={}, sdk_version='27.0')
                             for pod in ci.PREBUILT_PODS}
                 with patch.object(ci, '_extract_pbxproj_section_blocks', wraps=ci._extract_pbxproj_section_blocks) as sections, \
@@ -1987,18 +1949,17 @@ class CacheTests(unittest.TestCase):
             self.assertIsNone(ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0'))
             pbx_path.write_text(render_pbxproj())
 
-            # App config, Podfile, and driver content all participate in the shared digest.
+            # App config, Podfile, and the cache epoch all participate in the shared digest.
             base_h = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
             (app / 'ios/Podfile').write_text('platform :ios, "16.0"\n')
             self.assertNotEqual(ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0'), base_h)
             (app / 'app.json').write_text('{"expo":{"name":"Form2"}}\n')
             base_h2 = ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0')
-            fake_driver = self.parent / 'driver-v2.py'
-            fake_driver.write_text('# changed driver\n')
-            self.assertNotEqual(
-                ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0', driver_path=fake_driver),
-                base_h2,
-            )
+            with patch.object(ci, 'PREBUILT_PODS_CACHE_EPOCH', 'a' * 64):
+                self.assertNotEqual(
+                    ci.compute_prebuilt_pod_hash('RNReanimated', app=app, env={}, sdk_version='27.0'),
+                    base_h2,
+                )
 
             # Cold restore reports 0 hits, 6 misses.
             manifest = {}
@@ -2196,174 +2157,6 @@ exports.project = path => {
                 output=output,
             )
         self.assertEqual(fake_pbx.read_text(), raw_bad_prod)
-
-    def test_build_sim_image_cold_seed_pr_miss_warm_hit_and_fallback_order(self):
-        from types import SimpleNamespace
-        import tarfile
-        udids = [
-            'A1B2C3D4-E5F6-4789-ABCD-EF0123456781',
-            'A1B2C3D4-E5F6-4789-ABCD-EF0123456782',
-            'A1B2C3D4-E5F6-4789-ABCD-EF0123456783',
-        ]
-        for scenario in ('pr-miss', 'seed-miss', 'seed-proof-fail', 'warm-hit', 'warm-preaccept-fallback', 'warm-launch-no-fallback'):
-            with self.subTest(scenario=scenario):
-                source = self.parent / (scenario + '-source')
-                app = source / 'apps/form'
-                (app / 'ios').mkdir(parents=True)
-                (app / 'package-lock.json').write_text('{}')
-                (app / 'package.json').write_text('{}')
-                (app / 'ios/Podfile.lock').write_text('locked')
-                output = self.parent / (scenario + '-evidence')
-                sim_cache = self.parent / (scenario + '-sim-cache')
-                sim_cache.mkdir()
-                args = SimpleNamespace(
-                    source=str(source), output=str(output), scratch_parent=str(self.parent),
-                    sha='e' * 40, jobs=2, sim_image_cache=str(sim_cache),
-                    save_sim_image=scenario in ('seed-miss', 'seed-proof-fail'),
-                )
-                events = []
-                created = []
-                timeouts_seen = []
-
-                def capture(command, **kwargs):
-                    if command[:2] == ['git', 'rev-parse']: return args.sha
-                    if command[:2] == ['git', 'status']: return ''
-                    if command == ['uname', '-m']: return 'arm64'
-                    if command == ['xcodebuild', '-version']: return 'Xcode 27.0\nBuild version 27A266a'
-                    if command[:3] == ['xcrun', 'simctl', 'create']:
-                        uid = udids[len(created)]
-                        created.append(uid)
-                        events.append(('create', uid))
-                        return uid
-                    if command[:3] == ['xcrun', 'simctl', 'launch']:
-                        events.append(('launch', command[3]))
-                        return 'com.jonessystems.form.private: 123'
-                    if 'resolve' in command: return 'FormSpeech FormStoreKit FormHealth FormPhotoCapture FormVoice'
-                    return 'version'
-
-                def native(command, **kwargs):
-                    if command[:2] == ['git', 'archive']:
-                        with tarfile.open(command[4], 'w') as archive:
-                            archive.add(source / 'apps', arcname='apps')
-                    if command[:4] == ['xcrun', 'simctl', 'list', 'devices']:
-                        return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
-                    if command[:3] == ['xcrun', 'simctl', 'delete']:
-                        events.append(('delete', command[3]))
-                    return subprocess.CompletedProcess(command, 0, '', '')
-
-                def run(command, *, cwd, env, log, timeout=None, **kwargs):
-                    if command[0] == 'xcodebuild':
-                        built = Path(command[command.index('-derivedDataPath') + 1]) / 'Build/Products/Release-iphonesimulator/Form.app'
-                        built.mkdir(parents=True)
-                        (built / 'main.jsbundle').write_text('bundle')
-                        (built / 'Form').write_bytes(b'executable')
-                    elif command[0] == 'ditto':
-                        Path(command[-1]).write_text('archive fixture')
-                    elif command[:3] == ['xcrun', 'simctl', 'boot']:
-                        events.append(('boot', command[3]))
-                        timeouts_seen.append(('boot', command[3], timeout))
-                        if scenario == 'warm-preaccept-fallback' and command[3] == udids[0]:
-                            raise subprocess.TimeoutExpired(command, timeout or 120)
-                    elif command[:3] == ['xcrun', 'simctl', 'bootstatus']:
-                        events.append(('bootstatus', command[3]))
-                        timeouts_seen.append(('bootstatus', command[3], timeout))
-                    elif command[:3] == ['xcrun', 'simctl', 'shutdown']:
-                        events.append(('shutdown', command[3]))
-                    elif command[:3] == ['xcrun', 'simctl', 'install']:
-                        events.append(('install', command[3]))
-                    return 0
-
-                def fake_restore(*, device, **kw):
-                    events.append(('restore', device))
-                    if scenario in ('warm-hit', 'warm-preaccept-fallback', 'warm-launch-no-fallback'):
-                        return True
-                    if scenario == 'seed-miss' and device == udids[1]:
-                        return True
-                    if scenario == 'seed-proof-fail' and device == udids[1]:
-                        return False
-                    return False
-
-                def fake_save(*, device, cache_dir, **kw):
-                    events.append(('save', device))
-                    (Path(cache_dir) / ci.SIM_IMAGE_TAR).write_bytes(b'tar')
-                    (Path(cache_dir) / ci.SIM_IMAGE_SHA).write_text('0' * 64 + '\n')
-                    (Path(cache_dir) / ci.SIM_IMAGE_META).write_text('{}\n')
-
-                def fake_check_launch(**kw):
-                    events.append(('check_launch', kw['device']))
-                    if scenario == 'warm-launch-no-fallback':
-                        raise RuntimeError('app crashed after install')
-
-                actual_hash = ci.sha256
-                def digest(path):
-                    data = path.read_bytes() if path.is_file() else b''
-                    return ci.TEMPLATE_SHA256 if data == b'pinned template' else actual_hash(path)
-
-                with patch.object(ci, 'capture', side_effect=capture), patch.object(ci, 'run', side_effect=run), \
-                     patch.object(ci.subprocess, 'run', side_effect=native), patch.object(ci.sys, 'platform', 'darwin'), \
-                     patch.object(ci.urllib.request, 'urlretrieve', side_effect=lambda u, p: Path(p).write_bytes(b'pinned template')), \
-                     patch.object(ci, 'sha256', side_effect=digest), patch.object(ci.time, 'sleep'), \
-                     patch.object(ci, 'write_simulator_disabled_jobs', side_effect=lambda d: events.append(('disabled', d))), \
-                     patch.object(ci, 'verify_simulator_disabled_jobs', side_effect=lambda d, **kw: (events.append(('verify-disabled', d)), 84)[1]), \
-                     patch.object(ci, 'restore_simulator_image', side_effect=fake_restore), \
-                     patch.object(ci, 'save_simulator_image', side_effect=fake_save), \
-                     patch.object(ci, 'check_launch', side_effect=fake_check_launch), redirect_stdout(io.StringIO()):
-                    if scenario in ('seed-proof-fail', 'warm-launch-no-fallback'):
-                        with self.assertRaises(RuntimeError):
-                            ci.build(args)
-                    else:
-                        ci.build(args)
-
-                manifest = json.loads((output / 'manifest.json').read_text())
-                self.assertIn('sim_image_restore_seconds', manifest['cache'])
-                if scenario == 'seed-miss':
-                    self.assertEqual(manifest['cache']['sim_image_cache'], 'saved')
-                    self.assertEqual(manifest['cache']['sim_image_seed_proof'], 'restored')
-                    self.assertTrue(manifest['cache']['sim_image_seed_source_removed'])
-                    self.assertEqual(manifest['simulator_udid'], udids[1])
-                    self.assertEqual(events, [
-                        ('create', udids[0]), ('restore', udids[0]),
-                        ('disabled', udids[0]), ('boot', udids[0]), ('bootstatus', udids[0]), ('verify-disabled', udids[0]),
-                        ('shutdown', udids[0]), ('save', udids[0]), ('delete', udids[0]),
-                        ('create', udids[1]), ('restore', udids[1]),
-                        ('disabled', udids[1]), ('boot', udids[1]), ('bootstatus', udids[1]), ('verify-disabled', udids[1]),
-                        ('install', udids[1]), ('launch', udids[1]), ('check_launch', udids[1]), ('delete', udids[1]),
-                    ])
-                    self.assertTrue((sim_cache / ci.SIM_IMAGE_TAR).is_file())
-                elif scenario == 'seed-proof-fail':
-                    self.assertEqual(manifest['cache']['sim_image_cache'], 'aborted')
-                    # Broken image files MUST be deleted so actions/cache/save never publishes them.
-                    self.assertFalse((sim_cache / ci.SIM_IMAGE_TAR).exists())
-                    self.assertFalse((sim_cache / ci.SIM_IMAGE_META).exists())
-                elif scenario == 'pr-miss':
-                    self.assertEqual(manifest['cache']['sim_image_cache'], 'miss')
-                    self.assertEqual(created, [udids[0]])
-                elif scenario == 'warm-hit':
-                    self.assertEqual(manifest['cache']['sim_image_cache'], 'hit')
-                    self.assertEqual(timeouts_seen, [
-                        ('boot', udids[0], ci.SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS),
-                        ('bootstatus', udids[0], ci.SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS),
-                    ])
-                elif scenario == 'warm-preaccept-fallback':
-                    self.assertEqual(manifest['status'], 'passed')
-                    self.assertEqual(manifest['cache']['sim_image_cache'], 'fallback')
-                    self.assertTrue(manifest['cache']['sim_image_fallback'])
-                    self.assertIn('timed out', manifest['cache']['sim_image_fallback_reason'])
-                    self.assertEqual(manifest['simulator_udid'], udids[1])
-                    self.assertEqual(created, [udids[0], udids[1]])
-                    self.assertEqual(events, [
-                        ('create', udids[0]), ('restore', udids[0]), ('disabled', udids[0]),
-                        ('boot', udids[0]), ('delete', udids[0]),
-                        ('create', udids[1]), ('disabled', udids[1]), ('boot', udids[1]),
-                        ('bootstatus', udids[1]), ('verify-disabled', udids[1]),
-                        ('install', udids[1]), ('launch', udids[1]), ('check_launch', udids[1]), ('delete', udids[1]),
-                    ])
-                elif scenario == 'warm-launch-no-fallback':
-                    # Post-install app launch failures MUST NEVER trigger cold fallback retries.
-                    self.assertEqual(manifest['status'], 'failed')
-                    self.assertEqual(created, [udids[0]])
-                    self.assertNotIn('sim_image_fallback', manifest['cache'])
-
 
     def test_e2e_ignores_warm_seed_and_preserves_reset_cache(self):
         api_url = 'http://127.0.0.1:47621'

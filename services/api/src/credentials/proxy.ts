@@ -8,7 +8,7 @@ import { DomainError } from '../errors.js';
 import { assertPrincipalActive } from '../lifecycle/guards.js';
 import { isPhoneEmail } from '../phone/index.js';
 import { googleChallengePath, googleChallengeRequest, googleProof, takeGoogleSessionId } from './google.js';
-import { credentialMailFor, eligibleCredential } from './mail.js';
+import { credentialMailFor, eligibleCredential, inTurn, prepareReset, resendEmailChange } from './mail.js';
 
 const email = z.email().max(254), password = z.string().min(12).max(128), currentPassword = z.string().min(1).max(128);
 const otp = z.string().regex(/^[0-9]{8}$/), empty = z.object({}).strict();
@@ -44,6 +44,17 @@ const schemas: Record<string, z.ZodType> = {
   '/email-otp/request-email-change': z.object({ newEmail: email, currentPassword }).strict(),
   '/email-otp/change-email': z.object({ newEmail: email, otp }).strict(),
 };
+/** Better Auth keys an email change by "old-new". Hyphens are legal in both, so another account's pair can spell the same key and share its code. */
+function sharesChangeKey(db: Sqlite, from: string, to: string): boolean {
+  const parts = `${from}-${to}`.toLowerCase().split('-');
+  return parts.some((_, i) => {
+    const owner = parts.slice(0, i).join('-');
+    return owner !== from.toLowerCase() && !!db.prepare('SELECT 1 FROM "user" WHERE email=? COLLATE NOCASE').get(owner);
+  });
+}
+const storedPassword = (db: Sqlite, userId: string): unknown =>
+  db.prepare("SELECT password FROM account WHERE userId=? AND providerId='credential'").pluck().get(userId);
+const ineligibleReset = 'ineligible-reset@form.invalid';
 const phonePaths = new Set(['/phone-number/challenge', '/phone-number/resend', '/phone-number/verify']);
 export function supportedAuthRoute(method: string, path: string, providers: readonly string[]): boolean {
   if (method === 'GET' && path === '/get-session') return true;
@@ -54,7 +65,7 @@ export function supportedAuthRoute(method: string, path: string, providers: read
   return (method === 'GET' || method === 'POST') && !!callback && providers.includes(callback[1]!);
 }
 const json = (value: unknown, status = 200) => Response.json(value, { status });
-export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; auth: Auth<BetterAuthOptions>; registration: Registration; providers: readonly string[]; wait?: (ms: number) => Promise<void> }): Promise<Response> {
+export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; auth: Auth<BetterAuthOptions>; registration: Registration; providers: readonly string[]; wait?: (ms: number) => Promise<void>; turnWaitMs?: number }): Promise<Response> {
   const path = new URL(request.url).pathname.slice('/api/auth'.length);
   if (!supportedAuthRoute(request.method, path, deps.providers)) return json({ error: { code: 'not_found', message: 'not_found' } }, 404);
   const resetRequest = path === '/email-otp/request-password-reset';
@@ -73,19 +84,24 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       if (path === '/sign-in/social' && !deps.providers.includes(input.provider as string)) return result = json({ error: { code: 'not_found' } }, 404);
     }
     if (path === '/sign-up/email' && (isPhoneEmail(input!.email as string) || deps.registration.mode === 'closed' || !deps.registration.emails.some(x => x.toLowerCase() === (input!.email as string).toLowerCase()))) throw new DomainError(403, 'registration_unavailable');
+    let signingIn: { id: string; password: unknown } | undefined;
     if (path === '/sign-in/email') {
       const user = deps.db.prepare('SELECT id FROM "user" WHERE email=? COLLATE NOCASE').get(input!.email) as { id: string } | undefined;
-      if (user) assertPrincipalActive(deps.db, user.id);
+      if (user) { assertPrincipalActive(deps.db, user.id); signingIn = { id: user.id, password: storedPassword(deps.db, user.id) }; }
     }
-    if (path === '/email-otp/reset-password' && !eligibleCredential(deps.db, input!.email as string)) return result = json({ code: 'INVALID_OTP', message: 'Invalid OTP' }, 400);
-    const anonymous = resetRequest || path === '/email-otp/reset-password';
+    const resetEmail = input?.email as string | undefined;
+    const resetSubmit = path === '/email-otp/reset-password';
+    // An ineligible address still spends the same rate budget: skipping it would show which emails have a password.
+    if (resetSubmit && !eligibleCredential(deps.db, input!.email as string)) input = { ...input, email: ineligibleReset };
+    const anonymous = resetRequest || resetSubmit;
     const before = anonymous ? null : await deps.auth.api.getSession({ headers: request.headers });
     if (before) assertPrincipalActive(deps.db, before.user.id);
     if (path === '/change-password') input = { ...input, revokeOtherSessions: true };
     if (path === '/email-otp/request-email-change' || path === '/email-otp/change-email') {
       if (!before) return result = json({ code: 'UNAUTHORIZED' }, 401);
       if (!eligibleCredential(deps.db, before.user.email)) return result = json({ code: 'CREDENTIAL_ACCOUNT_NOT_FOUND' }, 400);
-      if (isPhoneEmail(input!.newEmail as string) || (input!.newEmail as string).toLowerCase() === before.user.email.toLowerCase()) throw new DomainError(422, 'invalid_request');
+      if (isPhoneEmail(input!.newEmail as string) || (input!.newEmail as string).toLowerCase() === before.user.email.toLowerCase()
+        || sharesChangeKey(deps.db, before.user.email, input!.newEmail as string)) throw new DomainError(422, 'invalid_request');
       if (path.endsWith('/request-email-change')) {
         const budgetKey = `form:email-change-password:${before.user.id}`, now = Date.now();
         const permitted = deps.db.transaction(() => {
@@ -103,7 +119,16 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
     const forwarded = input === undefined ? request : new Request(request, { body: JSON.stringify(input) });
     let issuedSessionId: string | undefined;
     try {
-      const response = await deps.auth.handler(forwarded);
+      const handle = async () => {
+        if (resetRequest) await prepareReset(deps.auth, resetEmail!);
+        if (path === '/email-otp/request-email-change' && await resendEmailChange(deps.db, deps.auth, before!.user.email, input!.newEmail as string))
+          return json({ success: true });
+        return deps.auth.handler(forwarded);
+      };
+      // Sign-ups with one address also take turns, so that the second one finds the first one's account.
+      const person = anonymous || path === '/sign-up/email' ? resetEmail
+        : path.startsWith('/email-otp/') || path === '/change-password' ? before?.user.email : undefined;
+      const response = person === undefined ? await handle() : await inTurn(deps.db, person.toLowerCase(), handle, deps.turnWaitMs);
       if (before) assertPrincipalActive(deps.db, before.user.id);
       result = response;
     } finally {
@@ -112,8 +137,19 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       if (issuedSessionId && (!result || result.status >= 400 || request.signal.aborted))
         deps.db.prepare('DELETE FROM session WHERE id=?').run(issuedSessionId);
     }
+    // The password was replaced while this sign-in was being checked, which signed out every session but this new one.
+    if (signingIn && result.status === 200 && storedPassword(deps.db, signingIn.id) !== signingIn.password) {
+      const { token } = await result.json() as { token: string };
+      deps.db.prepare('DELETE FROM session WHERE token=?').run(token);
+      return result = json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }, 401);
+    }
     if (issuedSessionId && request.signal.aborted) return result = json({ code: 'invalid_google_proof' }, 401);
     if (resetRequest && result.status !== 429) result = json({ success: true });
+    // Only a real password account can have an expired or exhausted code, so every refused code gets this one response.
+    if (resetSubmit && result.status >= 400) {
+      const { code } = await result.clone().json().catch(() => ({})) as { code?: unknown };
+      if (code === 'INVALID_OTP' || code === 'OTP_EXPIRED' || code === 'TOO_MANY_ATTEMPTS') result = json({ code: 'INVALID_OTP', message: 'Invalid OTP' }, 400);
+    }
     return result;
   } finally {
     if (resetRequest && result?.status !== 429) {

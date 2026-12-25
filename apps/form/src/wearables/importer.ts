@@ -1,8 +1,8 @@
-import type { BoundHealthApi, ImportAck, SessionFence } from './model.js';
-import type { FormHealthNative } from './native.js';
-import { normalizeNative } from './normalize.js';
-import { sameIntent } from './upload-intent.js';
-import type { AcknowledgedUploadIntent, HealthImportInput, ReconcileHealthCheckpoint, UploadIntentBinding, UploadIntentJournal, UploadIntentMetadata, UploadIntentRecord, UploadIntentSnapshot } from './upload-intent.js';
+import type { BoundHealthApi, ImportAck, SessionFence } from './model.ts';
+import type { FormHealthNative } from './native.ts';
+import { normalizeNative } from './normalize.ts';
+import { sameIntent } from './upload-intent.ts';
+import type { AcknowledgedUploadIntent, HealthImportInput, ReconcileHealthCheckpoint, UploadIntentBinding, UploadIntentJournal, UploadIntentMetadata, UploadIntentRecord, UploadIntentSnapshot } from './upload-intent.ts';
 export type ImportStatus = {status:'complete'|'unknown_no_accessible_data'|'unavailable'|'cancelled'|'unknown';pages:number};
 export function createHealthImport(options:{native:FormHealthNative;api:BoundHealthApi;session:SessionFence;
   configured:boolean;consentCurrent:()=>boolean;newKey:()=>string;isUnknown:(e:unknown)=>boolean;
@@ -92,11 +92,21 @@ export function createHealthImport(options:{native:FormHealthNative;api:BoundHea
     return ack&&ack.pageId===pageId&&ack.cursor===cursor&&Number.isSafeInteger(ack.accepted)&&ack.accepted>=0&&
       Number.isSafeInteger(ack.duplicates)&&ack.duplicates>=0;
   }
+  // Fail safe: anything other than an explicit false (including a throwing classifier) may have been dispatched.
+  function definitive(error:unknown){try{return options.isUnknown(error)===false;}catch{return false;}}
   async function send(generation:number){
     check(generation);
     if(pending?.phase==='prepared'){
       const command=structuredClone(pending);
-      const ack=await options.api.importPage(structuredClone(command.page),command.key);check(generation);
+      let ack:ImportAck;
+      try{ack=await options.api.importPage(structuredClone(command.page),command.key);}
+      catch(error){
+        check(generation);
+        // Only a definitive rejection settles the immutable page; the server committed nothing for this key.
+        if(definitive(error))await commit(null,generation);
+        throw error;
+      }
+      check(generation);
       if(!validAck(ack,command.pageId,command.page.nextCursor))throw new Error('health_import_ack_unknown');
       await commit({...metadata(command)!,phase:'acknowledged',ack:structuredClone(ack)},generation);
     }
@@ -131,13 +141,16 @@ export function createHealthImport(options:{native:FormHealthNative;api:BoundHea
           const result=await options.native.query({type:input.type,from:input.from,to:input.to,anchor,limit:100});check(generation);
           if(result.logicalBucketsComplete!==true||result.records.length>100||result.tombstones.length>500)throw new Error('health_native_contract');
           if(result.more&&(result.anchor===null||result.anchor===anchor))throw new Error('health_native_cursor_cycle');
+          // The position did not move and nothing came back, so the server already has everything.
+          if(anchor!==null&&result.anchor===anchor&&!result.more&&!result.records.length&&!result.tombstones.length)
+            return {status:count?'complete':'unknown_no_accessible_data',pages};
           const batch=result.records.flatMap(normalizeNative);if(batch.length+result.tombstones.length>500)throw new Error('health_native_contract');
           // Key is opaque and bound to this immutable account/session intent; no body-derived hash.
           const key=options.newKey();
           pending={phase:'prepared',binding:structuredClone(binding),key,pageId:key,page:{version:1,connectionId:input.connectionId,generation:input.generation,
             stream:binding.stream,fromCursor:anchor,nextCursor:result.anchor,pageId:key,batch,
             tombstones:result.tombstones.map(t=>({id:t.id,revision:{...t.revision}}))}};
-          await commit(pending,generation);await send(generation);pages++;count+=batch.length;anchor=result.anchor;
+          await commit(pending,generation);await send(generation);pages++;count+=batch.length+result.tombstones.length;anchor=result.anchor;
           if(!result.more)return {status:count?'complete':'unknown_no_accessible_data',pages};
         }
         throw new Error('health_native_page_budget');

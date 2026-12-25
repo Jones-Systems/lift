@@ -1,7 +1,8 @@
 import { assertPrincipalActive } from './lifecycle/guards.js';
+import { authDatabase } from './auth-database.js';
 import { betterAuth, type BetterAuthOptions, type Auth } from 'better-auth';
 import { emailOTP } from 'better-auth/plugins/email-otp';
-import { bindCredentialMail, type CredentialMailPort } from './credentials/mail.js';
+import { bindCredentialMail, codeAttempts, codeLifetimeSeconds, codeStorage, type CredentialMailPort } from './credentials/mail.js';
 import { createGoogleAuth } from './credentials/google.js';
 import { bearer } from 'better-auth/plugins/bearer';
 import type { Registration } from './schemas.js';
@@ -18,7 +19,7 @@ export function createAuth(db: Sqlite, config: {
     config.registration.emails.some(allowed => allowed.toLowerCase() === email.toLowerCase());
   const google = config.socialProviders?.google ? createGoogleAuth(canRegisterEmail) : undefined;
   const options: BetterAuthOptions = {
-    appName: 'Form', baseURL: config.baseURL, basePath: '/api/auth', secret: config.secret, database: db,
+    appName: 'Form', baseURL: config.baseURL, basePath: '/api/auth', secret: config.secret, database: authDatabase(db),
     trustedOrigins: config.trustedOrigins,
     emailAndPassword: {
       enabled: true, disableSignUp: config.registration.mode === 'closed',
@@ -29,7 +30,9 @@ export function createAuth(db: Sqlite, config: {
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24, cookieCache: { enabled: false } },
     socialProviders: config.socialProviders ?? {},
     plugins: [bearer({ requireSignature: true }), phoneAuth.plugin, ...(google ? [google.plugin] : []),
-      emailOTP({ otpLength: 8, expiresIn: 600, allowedAttempts: 3, storeOTP: 'hashed', disableSignUp: true,
+      // A resend repeats the live code and keeps its used attempts, so mail that is limited, refused or late cannot
+      // cancel a code already received. That needs a recoverable code: encrypted, not hashed.
+      emailOTP({ otpLength: 8, expiresIn: codeLifetimeSeconds, allowedAttempts: codeAttempts, storeOTP: codeStorage(config.secret), resendStrategy: 'reuse', disableSignUp: true,
         changeEmail: { enabled: true, verifyCurrentEmail: false },
         sendVerificationOTP: async input => { if (input.type === 'forget-password' || input.type === 'change-email') credentialMail.dispatch({ ...input, type: input.type }); },
       })],

@@ -34,8 +34,9 @@ export function createMovementAssessmentRoutes(deps: { context(c: Context): Acco
   routes.get('/', c => { const { actor, service } = binding(c); return c.json(service.list(actor, params(c))); });
   // Registered before the identifier route so "capabilities" is never read as an assessment id.
   routes.get('/capabilities', c => { const { actor, service } = binding(c); return c.json(service.capabilities(actor, params(c))); });
-  routes.post('/', async c => { const { actor, service } = binding(c);
-    return c.json(service.save(actor, await json(c), c.req.header('idempotency-key')), 201); });
+  // Read the upload first: the account must still be active at the moment of the save, not when the upload began.
+  routes.post('/', async c => { const input = await json(c); const { actor, service } = binding(c);
+    return c.json(service.save(actor, input, c.req.header('idempotency-key')), 201); });
   routes.get('/:id', c => { const { actor, service } = binding(c); noQuery(c); return c.json(service.get(actor, c.req.param('id'))); });
   routes.delete('/:id', c => { const { actor, service } = binding(c); noQuery(c);
     return c.json(service.delete(actor, c.req.param('id'), c.req.header('idempotency-key'))); });

@@ -1,6 +1,7 @@
 """CI-placement contract: opt-in, trust and cancellation without native builds."""
 
 import fnmatch
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -28,7 +29,10 @@ class PlacementTests(unittest.TestCase):
         self.assertIn("  cancel-in-progress: true\n", E2E)
         self.assertIn("SOURCE_SHA: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}", E2E)
         checkouts = [step for step in E2E.split("\n      - ") if step.startswith("uses: actions/checkout@")]
-        self.assertEqual(len(checkouts), 1)
+        self.assertEqual(len(checkouts), 2)
+        self.assertIn("path: tooling", checkouts[1])
+        self.assertIn("persist-credentials: false", checkouts[1])
+        self.assertIn("tooling/scripts/native-impact.py --source source --tooling tooling --e2e", E2E)
         self.assertIn("ref: ${{ env.SOURCE_SHA }}", checkouts[0])
         self.assertIn("path: source", checkouts[0])
         self.assertIn("persist-credentials: false", checkouts[0])
@@ -36,6 +40,9 @@ class PlacementTests(unittest.TestCase):
         self.assertIn("lift-pair/v1 head=${{ github.event.pull_request.head.sha || inputs.source_sha || github.sha }}", E2E)
         self.assertIn("name: Public app, API and portable checks", PUBLIC)
         self.assertIn("run: python3 -B scripts/ci-placement.test.py", PUBLIC)
+        # The exact step, so it cannot gain a condition or be allowed to fail.
+        self.assertIn("\n      - name: Check test placement contract\n"
+                      "        run: python3 -B scripts/run-public-breadth.test.py\n      - ", PUBLIC)
         # App or simulator-driver changes run the simulator. API-only, website,
         # packages, prose and the independent breadth runner stay outside the
         # simulator's PR path filters (guarded by the runtime-import check below).
@@ -85,15 +92,32 @@ class PlacementTests(unittest.TestCase):
                 self.assertFalse(self._matches_github_paths(source, patterns), source)
         self.assertIn("    branches: [build/lift]\n", simulator_push)
         push_patterns = re.findall(r"      - '([^']+)'", simulator_push)
-        for source in ("apps/form/package-lock.json", "apps/form/app.json", "apps/form/app.config.ts",
+        for source in ("apps/form/package.json", "apps/form/package-lock.json", "apps/form/app.json",
+                       "apps/form/app.config.ts", "apps/form/scripts/ship-config.cjs", "scripts/native-impact.py",
+                       "apps/form/app.config.js", "apps/form/babel.config.cjs", "apps/form/metro.config.js",
+                       "apps/form/.babelrc", "apps/form/.babelrc.cjs", "apps/form/tsconfig.json",
+                       "apps/form/app.config.cjs", "apps/form/app.config.mjs", "apps/form/plugins/config.js",
+                       "apps/form/plugins/nested/plugin.ts", "apps/form/plugins/nested/descriptor.json",
+                       "apps/form/scripts/ios_e2e.py",
                        "apps/form/modules/FormHealth/index.ts", "apps/form/scripts/ci-ios-simulator.py",
                        ".github/workflows/form-ios-simulator.yml"):
             with self.subTest(push_source=source):
                 self.assertTrue(self._matches_github_paths(source, push_patterns), source)
         for source in ("apps/form/src/app.tsx", "apps/form/modules/form-speech/README.md",
-                       "apps/form/modules/README.md", "services/api/src/server.ts", "README.md"):
+                       "apps/form/modules/README.md", "apps/form/plugins/README.md", "services/api/src/server.ts", "README.md",
+                       "services/api/package-lock.json"):
             with self.subTest(push_excluded=source):
                 self.assertFalse(self._matches_github_paths(source, push_patterns), source)
+
+    def test_retired_shared_test_list_is_refused_with_its_replacement(self):
+        # Runs here, in the required job, so a pull request that still edits the old list is told where its entry goes.
+        spec = importlib.util.spec_from_file_location("breadth", ROOT / "scripts/run-public-breadth.py")
+        breadth = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(breadth)
+        try:
+            breadth.refuse_retired_manifest(ROOT)
+        except ValueError as error:
+            self.fail(str(error))
 
     def test_public_and_simulator_pr_metadata_edits_do_not_queue_work(self):
         for workflow in (PUBLIC, SIMULATOR):
@@ -862,7 +886,7 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         step = E2E.split(f"      - name: {name}\n", 1)[1].split("\n      - ", 1)[0]
         return "\n".join(line[10:] for line in step.split("\n        run: |\n", 1)[1].splitlines())
 
-    def test_e2e_shares_v5_simulator_caches_strictly_readonly_with_zero_cache_writes(self):
+    def test_e2e_shares_selected_simulator_caches_strictly_readonly_with_zero_cache_writes(self):
         import importlib.util
 
         spec = importlib.util.spec_from_file_location("ios_e2e", ROOT / "apps/form/scripts/ios_e2e.py")
@@ -873,32 +897,40 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         self.assertIn("    cache-mode: read\n", E2E)
         self.assertNotIn("uses: actions/cache@", E2E)
         self.assertNotIn("uses: actions/cache/save@", E2E)
-        self.assertEqual(E2E.count("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 5)
+        self.assertEqual(E2E.count("uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"), 4)
         keys = [k for k in re.findall(r"^          key: (?:&[a-z_]+ )?(.+)$", E2E, re.M) if not k.startswith("*")]
         expected_maestro_key = f"lift-maestro-v1-{e2e.MAESTRO_VERSION}-{e2e.MAESTRO_SHA256[:16]}"
         self.assertEqual(keys, [
             "lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
-            "lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-"
-            "${{ steps.cache_keys.outputs.driver }}-${{ steps.cache_keys.outputs.lock }}",
+            "lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-${{ steps.cache_keys.outputs.lock }}",
             "lift-ios-pods-v1-${{ steps.cache_keys.outputs.prebuilt_pods }}",
-            "lift-ios-simimg-v2-${{ steps.cache_keys.outputs.sim_image }}",
             expected_maestro_key,
         ])
         for key in keys:
             self.assertIn(key, SIMULATOR)
         for path in ("~/.lift-ios-cache/react-native", "~/.lift-ios-cache/expo-modules-jsi",
-                     "~/.lift-ios-cache/metro-cache", "~/.lift-ios-cache/prebuilt-pods",
-                     "~/.lift-ios-cache/sim-image", "~/.lift-maestro-cache"):
+                     "~/.lift-ios-cache/prebuilt-pods",
+                     "~/.lift-maestro-cache"):
             self.assertIn(path, E2E)
             self.assertIn(path, SIMULATOR)
         self.assertNotIn("cocoapods-repos", E2E)
         self.assertNotIn("cocoapods-repos", SIMULATOR)
-        self.assertNotIn("--save-sim-image", E2E)
-        # Only downloads and compiler CAS use prefix restore-keys; prebuilt-pods, sim-image and Maestro are exact-key.
+        self.assertNotIn("metro-cache", E2E)
+        self.assertNotIn("lift-ios-metro", E2E)
+        self.assertNotIn("lookup-only:", E2E)
+        self.assertNotIn("services/api/package-lock.json", E2E)
+        self.assertNotIn("steps.warm", E2E)
+        self.assertIn("--cache-summary", E2E)
+        for workflow in (SIMULATOR, E2E):
+            self.assertNotIn("api-deps-v1", workflow)
+            self.assertNotIn("simimg", workflow)
+            self.assertNotIn("sim-image", workflow)
+            self.assertIn("node-version: ${{ steps.native_identity.outputs.node_version }}", workflow)
+        # Only downloads and compiler CAS use prefix restore-keys; prebuilt-pods and Maestro are exact-key.
         self.assertEqual(
             re.findall(r"^            (lift-ios-[^\n]+)$", E2E, re.M),
             ["lift-ios-deps-v3-${{ steps.cache_keys.outputs.toolchain }}-",
-             "lift-ios-xcas-v5-${{ steps.cache_keys.outputs.toolchain }}-"],
+             "lift-ios-xcas-v6-${{ steps.cache_keys.outputs.toolchain }}-"],
         )
         self.assertEqual(E2E.count("restore-keys:"), 2)
         # Trusted build/lift seed job in form-ios-simulator.yml owns Maestro cache publication.
@@ -909,43 +941,47 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
         self.assertIn("path: *maestro_cache_path", maestro_save)
         self.assertIn("github.job == 'seed'", maestro_save)
 
-    def test_e2e_cache_key_inputs_match_simulator_toolchain_hash(self):
+    def test_e2e_cache_inputs_match_simulator_and_ignore_unrelated_driver_edits(self):
         import os
+        import tempfile
 
-        self.assertIn("DRIVER: ${{ hashFiles('source/apps/form/scripts/ci-ios-simulator.py') }}", E2E)
+        sim = SIMULATOR.split("        id: cache_keys\n", 1)[1].split("\n      - ", 1)[0]
+        e2e = E2E.split("        id: cache_keys\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("CACHE_ALLOWED: ${{ steps.native_identity.outputs.read_cache_eligible == 'true' }}", e2e)
+        self.assertNotIn("        if:", e2e)
+        self.assertIn("SIM_DRIVER:-source/apps/form/scripts/ci-ios-simulator.py", e2e)
+        self.assertEqual(sim.split("          NODE_VERSION:", 1)[1].split("\n      #", 1)[0],
+                         e2e.split("          NODE_VERSION:", 1)[1].replace("SIM_DRIVER:-source/", "SIM_DRIVER:-tooling/"))
         script = """
           xcodebuild() { printf 'Xcode 27.0\\nBuild version 27A266a\\n'; }
           xcrun() { echo 27.0; }
-          node() { echo v24.22.3; }
+          node() { echo v24.24.0; }
           pod() { echo 1.17.0; }
         """ + self.step_shell("Cache key inputs")
-        sim_step = SIMULATOR.split("      - name: Cache key inputs\n", 1)[1].split("\n      - ", 1)[0]
-        sim_script = """
-          xcodebuild() { printf 'Xcode 27.0\\nBuild version 27A266a\\n'; }
-          xcrun() { echo 27.0; }
-          node() { echo v24.22.3; }
-          pod() { echo 1.17.0; }
-        """ + "\n".join(line[10:] for line in sim_step.split("\n        run: |\n", 1)[1].splitlines())
+        driver = ROOT / "apps/form/scripts/ci-ios-simulator.py"
         env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
-               "ImageVersion": "20261123.0387.2", "LOCK": "1" * 64, "DRIVER": "2" * 64, "API_LOCK": "3" * 64,
-               "APP_JSON": "4" * 64, "APP_CONFIG": "5" * 64, "MODULES_NATIVE": "6" * 64,
-               "SIM_DRIVER": str(ROOT / "apps/form/scripts/ci-ios-simulator.py")}
-        output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script], env=env, text=True)
-        sim_output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", sim_script], env=env, text=True)
-        e2e_map = dict(line.split("=", 1) for line in output.splitlines())
-        sim_map = dict(line.split("=", 1) for line in sim_output.splitlines())
-        self.assertEqual(e2e_map["toolchain"], "17eb4e8b71489787")
-        self.assertEqual(e2e_map["lock"], env["LOCK"])
-        self.assertEqual(e2e_map["driver"], env["DRIVER"])
-        self.assertEqual(e2e_map["api_lock"], env["API_LOCK"])
-        self.assertRegex(e2e_map["prebuilt_pods"], r"^[0-9a-f]{16}$")
-        self.assertEqual(e2e_map["prebuilt_pods"], sim_map["prebuilt_pods"])
-        self.assertRegex(e2e_map["sim_image"], r"^[0-9a-f]{16}$")
-        self.assertEqual(e2e_map["sim_image"], sim_map["sim_image"])
-        for field in ("LOCK", "DRIVER", "API_LOCK", "APP_JSON", "APP_CONFIG", "MODULES_NATIVE", "ImageOS", "ImageVersion"):
-            empty = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
-                                            env={**env, field: ""}, text=True)
-            self.assertEqual(empty, "", field)
+               "LOCK": "1" * 64, "PACKAGE": "2" * 64,
+               "CACHE_ALLOWED": "true", "NODE_VERSION": "24.24.0", "SIM_DRIVER": str(driver)}
+
+        def keys(**changes):
+            result = subprocess.run(["bash", "-eo", "pipefail", "-c", script], check=True,
+                                    cwd=folder, env={**env, **changes}, text=True, capture_output=True)
+            return dict(line.split("=", 1) for line in result.stdout.splitlines())
+
+        with tempfile.TemporaryDirectory(dir=ROOT / "scripts") as folder:
+            (Path(folder) / "source").symlink_to(ROOT, target_is_directory=True)
+            baseline = keys()
+            self.assertRegex(baseline["prebuilt_pods"], r"^[0-9a-f]{16}$")
+            self.assertEqual(keys(CACHE_ALLOWED="false"), {})
+            edited = Path(folder) / driver.name
+            (edited.parent / "ios_e2e.py").write_bytes(driver.with_name("ios_e2e.py").read_bytes())
+            edited.write_text(driver.read_text() + "\n# unrelated driver change\n")
+            self.assertEqual(keys(SIM_DRIVER=str(edited)), baseline)
+            edited.write_text(re.sub(r"(?m)^PREBUILT_PODS_CACHE_EPOCH = '.*'$",
+                                     f"PREBUILT_PODS_CACHE_EPOCH = '{'a' * 64}'", edited.read_text()))
+            bumped = keys(SIM_DRIVER=str(edited))
+            self.assertNotEqual(bumped["prebuilt_pods"], baseline["prebuilt_pods"])
+            self.assertEqual(bumped["toolchain"], baseline["toolchain"])
 
     def test_e2e_build_step_guards_partial_restores_and_passes_jobs_2(self):
         import tempfile
@@ -955,10 +991,10 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
             root = Path(folder) / ".lift-ios-cache"
             maestro_root = Path(folder) / ".lift-maestro-cache"
             env = {"HOME": folder, "GITHUB_WORKSPACE": folder, "SOURCE_SHA": "a" * 40,
-                   "TOOLCHAIN": "known", "SIM_IMAGE_KEY": "0123456789abcdef",
+                   "TOOLCHAIN": "known",
                    "GITHUB_OUTPUT": "/dev/null"}
 
-            def check(cache_enabled, maestro_enabled, sim_enabled=True, **changes):
+            def check(cache_enabled, maestro_enabled, **changes):
                 lines = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
                                                 env={**env, **changes}, text=True).splitlines()
                 expected_maestro = f"MAESTRO_DIR={maestro_root}" if maestro_enabled else "MAESTRO_DIR="
@@ -967,56 +1003,191 @@ class E2EWorkflowCacheContractTests(unittest.TestCase):
                                 "--sha", env["SOURCE_SHA"], "--jobs", "2"]
                 if cache_enabled:
                     expected_cmd.extend(["--cache-root", str(root)])
-                if sim_enabled:
-                    expected_cmd.extend(["--sim-image-cache", str(root / "sim-image")])
                 self.assertEqual(lines, [expected_maestro, *expected_cmd])
 
             # Read-only Maestro consumer only exports LIFT_MAESTRO_CACHE_DIR on a verified hit.
-            check(True, False, True)
-            check(False, False, True, TOOLCHAIN="")
-            check(True, False, False, SIM_IMAGE_KEY="")
+            check(True, False)
+            check(False, False, TOOLCHAIN="")
             (root / "xcode-cas").mkdir(parents=True)
-            check(False, False, True, COMPILER_MATCHED="")
-            check(False, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
-            (root / "metro-cache").mkdir()
-            check(True, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev")
+            check(False, False)
+            matched = {"COMPILER_MATCHED": "lift-ios-xcas-v6-known-prev"}
+            check(True, False, **matched)
             (root / "prebuilt-pods").mkdir()
-            check(False, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev", PREBUILT_PODS_MATCHED="")
-            check(False, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
+            check(False, False, **matched)
+            matched["PREBUILT_PODS_MATCHED"] = "lift-ios-pods-v1-0123456789abcdef"
+            check(False, False, **matched)
             (root / "expo-modules-jsi").mkdir()
-            check(True, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef")
-            (root / "sim-image").mkdir()
-            check(True, False, False, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef", SIM_IMAGE_MATCHED="")
-            check(True, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef")
+            check(True, False, **matched)
             maestro_root.mkdir()
-            check(True, False, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef", MAESTRO_MATCHED="")
-            check(True, True, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef",
-                  MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
+            check(True, False, **matched)
+            matched["MAESTRO_MATCHED"] = "lift-maestro-v1-2.11.0-5384593cb4e7a106"
+            check(True, True, **matched)
             for name in ("npm", "cocoapods", "react-native", "expo-template"):
                 (root / name).mkdir()
-            check(True, True, True, COMPILER_MATCHED="lift-ios-xcas-v5-known-prev",
-                  PREBUILT_PODS_MATCHED="lift-ios-pods-v1-0123456789abcdef",
-                  DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev",
-                  SIM_IMAGE_MATCHED="lift-ios-simimg-v2-0123456789abcdef",
-                  MAESTRO_MATCHED="lift-maestro-v1-2.11.0-5384593cb4e7a106")
+            check(True, True, **matched, DOWNLOAD_MATCHED="lift-ios-deps-v3-known-prev")
 
 
 class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
+    CACHE_PIN = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+    NPM_KEY = ("npm-public-v1-${{ runner.os }}-node24-"
+               "${{ hashFiles('services/api/package-lock.json', 'apps/form/package-lock.json') }}")
+    NPM_PREFIX = "npm-public-v1-${{ runner.os }}-node24-"
+    TRUSTED_TRUNK = ("github.repository == 'Jones-Systems/lift' && github.event.repository.default_branch == 'build/lift' "
+                     "&& github.ref == 'refs/heads/build/lift'")
+
+    def test_public_checks_keeps_single_required_job_and_tier_zero_order(self):
+        jobs_block = PUBLIC.split("\njobs:\n", 1)[1]
+        job_ids = re.findall(r"^  ([a-z0-9][a-z0-9_-]*):\s*$", jobs_block, re.M)
+        self.assertEqual(job_ids, ["public-checks"])
+        self.assertEqual(PUBLIC.count("name: Public app, API and portable checks"), 1)
+        self.assertNotIn("cache-mode:", PUBLIC)
+        job_guard = re.search(r"^    if: (.+)$", jobs_block, re.M).group(1)
+        home, trunk = "Jones-Systems/lift", "refs/heads/build/lift"
+        cases = [
+            ("same-repo PR", {"event_name": "pull_request", "repository": home, "ref": "refs/pull/7/merge",
+                              "event": {"pull_request": {"head": {"repo": {"full_name": home}}}}}, True),
+            ("fork PR", {"event_name": "pull_request", "repository": home, "ref": "refs/pull/7/merge",
+                         "event": {"pull_request": {"head": {"repo": {"full_name": "fork/lift"}}}}}, False),
+            ("push to build/lift", {"event_name": "push", "repository": home, "ref": trunk,
+                                    "event": {"pull_request": {}}}, True),
+            ("workflow_dispatch", {"event_name": "workflow_dispatch", "repository": home, "ref": trunk,
+                                   "event": {"pull_request": {}}}, True),
+        ]
+        script = (
+            "const fs = require('node:fs'), vm = require('node:vm');"
+            "const {guard, cases} = JSON.parse(fs.readFileSync(0, 'utf8'));"
+            "process.stdout.write(JSON.stringify(cases.map(({github}) => Boolean(vm.runInNewContext(guard, {github})))));"
+        )
+        out = subprocess.check_output(["node", "-e", script],
+                                      input=json.dumps({"guard": job_guard, "cases": [{"github": g} for _, g, _ in cases]}),
+                                      text=True, timeout=10)
+        for (label, _, expected), actual in zip(cases, json.loads(out), strict=True):
+            with self.subTest(case=label):
+                self.assertEqual(actual, expected)
+        # Tier 0 ordering: checkout -> exact source -> public boundary -> setup-node -> placement -> restores -> run -> upload -> saves.
+        steps = jobs_block.split("\n    steps:\n", 1)[1].split("\n      - ")
+
+        def step_index(marker):
+            matches = [i for i, step in enumerate(steps) if marker in step]
+            self.assertEqual(len(matches), 1, marker)
+            return matches[0]
+
+        checkout = step_index("uses: actions/checkout@")
+        identity = step_index('test "$(git rev-parse HEAD)" = "$SOURCE_SHA"')
+        boundary = step_index("python3 -B scripts/public-boundary.py\n")
+        setup_node = step_index("uses: actions/setup-node@")
+        placement = step_index("run: python3 -B scripts/ci-placement.test.py")
+        npm_restore = step_index("id: npm_cache\n        uses: actions/cache/restore@")
+        jest_restore = step_index("id: jest_cache\n        uses: actions/cache/restore@")
+        run_step = step_index("python3 -B scripts/run-public-checks.py")
+        upload = step_index("uses: actions/upload-artifact@")
+        saves = [i for i, step in enumerate(steps) if "uses: actions/cache/save@" in step]
+        self.assertEqual(boundary, identity + 1)
+        self.assertIn("python3 -B scripts/public-boundary.test.py", steps[boundary])
+        self.assertEqual(len(saves), 2)
+        self.assertEqual([checkout, identity, boundary, setup_node, placement, npm_restore, jest_restore, run_step, upload, *saves],
+                         sorted([checkout, identity, boundary, setup_node, placement, npm_restore, jest_restore, run_step, upload, *saves]))
+        self.assertIn("if: always()", steps[upload])
+        self.assertIn("permissions:\n  contents: read\n", PUBLIC)
+        self.assertNotIn("secrets.", PUBLIC)
+        self.assertNotIn("pull_request_target", PUBLIC)
+
+    def test_public_checks_and_breadth_align_npm_cache_and_save_only_on_trusted_trunk(self):
+        breadth = (ROOT / ".github/workflows/public-breadth.yml").read_text()
+        workflows = [
+            ("public-checks", PUBLIC, 'npm_cache="$orig_home/.npm"\n', 'jest_cache="$orig_home/.lift-jest-cache"\n', False),
+            ("public-breadth", breadth, 'npm_cache="$HOME/.npm"\n', 'jest_cache="$HOME/.lift-jest-cache"\n', True),
+        ]
+        home, trunk, other, sha = "Jones-Systems/lift", "refs/heads/build/lift", "refs/heads/work/example", "a" * 40
+        eval_script = (
+            "const fs = require('node:fs'), vm = require('node:vm');"
+            "const {expr, cases} = JSON.parse(fs.readFileSync(0, 'utf8'));"
+            "const js = expr.replaceAll('.cache-hit', \"['cache-hit']\");"
+            "process.stdout.write(JSON.stringify(cases.map(c => Boolean(vm.runInNewContext(js, "
+            "{github: c.github, inputs: c.inputs, steps: c.steps, success: () => c.ok})))));"
+        )
+        for name, workflow, npm_var, jest_var, has_source_sha_input in workflows:
+            with self.subTest(workflow=name):
+                self.assertNotIn("actions/cache@", workflow)
+                self.assertNotIn("cache: npm", workflow)
+                self.assertNotIn("cache-dependency-path", workflow)
+                self.assertNotIn("npm config get cache", workflow)
+                self.assertEqual(workflow.count(f"uses: actions/cache/restore@{self.CACHE_PIN}\n"), 2)
+                self.assertEqual(workflow.count(f"uses: actions/cache/save@{self.CACHE_PIN}\n"), 2)
+                self.assertIn("path: &npm_cache_path ~/.npm\n", workflow)
+                self.assertIn(f"key: &npm_cache_key {self.NPM_KEY}\n", workflow)
+                self.assertIn(f"          restore-keys: |\n            {self.NPM_PREFIX}\n", workflow)
+                self.assertIn("path: &jest_cache_path ~/.lift-jest-cache\n", workflow)
+                self.assertIn(npm_var, workflow)
+                self.assertIn(jest_var, workflow)
+                steps = workflow.split("\n    steps:\n", 1)[1].split("\n      - ")
+                restores = [i for i, step in enumerate(steps) if "uses: actions/cache/restore@" in step]
+                saves_idx = [i for i, step in enumerate(steps) if "uses: actions/cache/save@" in step]
+                run_idx = next(i for i, step in enumerate(steps) if "python3 -B scripts/run-public-" in step)
+                self.assertEqual(len(restores), 2)
+                self.assertEqual(len(saves_idx), 2)
+                self.assertLess(max(restores), run_idx)
+                self.assertGreater(min(saves_idx), run_idx)
+                saves = [steps[i] for i in saves_idx]
+                for step, step_id, key_alias, path_alias in zip(
+                    saves, ("npm_cache", "jest_cache"), ("*npm_cache_key", "*jest_cache_key"),
+                    ("*npm_cache_path", "*jest_cache_path"), strict=True
+                ):
+                    lines = step.splitlines()
+                    self.assertIn(f"          key: {key_alias}", lines)
+                    self.assertIn(f"          path: {path_alias}", lines)
+                    expr = re.search(r"^        if: \$\{\{ (.+) \}\}$", step, re.M).group(1)
+                    if name == "public-breadth":
+                        self.assertIn("github.repository == 'Jones-Systems/lift' && "
+                                      "(github.event.repository.default_branch == 'build/lift' || "
+                                      "(github.event_name == 'schedule' && !github.event.repository.default_branch)) "
+                                      "&& github.ref == 'refs/heads/build/lift'", expr)
+                    else:
+                        self.assertIn(self.TRUSTED_TRUNK, expr)
+                    cases = [
+                        ("PR miss", "pull_request", "refs/pull/7/merge", home, "build/lift", "", True, "false", False),
+                        ("PR with trunk ref", "pull_request", trunk, home, "build/lift", "", True, "false", False),
+                        ("push build/lift miss", "push", trunk, home, "build/lift", "", True, "false", True),
+                        ("push build/lift hit", "push", trunk, home, "build/lift", "", True, "true", False),
+                        ("push build/lift failure", "push", trunk, home, "build/lift", "", False, "false", False),
+                        ("push other branch", "push", other, home, "build/lift", "", True, "false", False),
+                        ("dispatch build/lift tip", "workflow_dispatch", trunk, home, "build/lift", "", True, "false", True),
+                        ("dispatch build/lift matching sha", "workflow_dispatch", trunk, home, "build/lift", sha, True, "false", True),
+                        ("dispatch other branch", "workflow_dispatch", other, home, "build/lift", "", True, "false", False),
+                        ("schedule build/lift miss", "schedule", trunk, home, "build/lift", "", True, "false", name == "public-breadth"),
+                        ("schedule missing default", "schedule", trunk, home, None, "", True, "false", name == "public-breadth"),
+                        ("push missing default", "push", trunk, home, None, "", True, "false", False),
+                        ("dispatch missing default", "workflow_dispatch", trunk, home, None, "", True, "false", False),
+                        ("dispatch other default", "workflow_dispatch", trunk, home, "other", "", True, "false", False),
+                        ("schedule build/lift hit", "schedule", trunk, home, "build/lift", "", True, "true", False),
+                        ("schedule failure", "schedule", trunk, home, "build/lift", "", False, "false", False),
+                        ("schedule other branch", "schedule", other, home, "build/lift", "", True, "false", False),
+                        ("schedule fork", "schedule", trunk, "fork/lift", "build/lift", "", True, "false", False),
+                        ("schedule other default", "schedule", trunk, home, "main", "", True, "false", False),
+                        ("fork push", "push", trunk, "fork/lift", "build/lift", "", True, "false", False),
+                        ("non-build/lift default", "push", trunk, home, "main", "", True, "false", False),
+                    ]
+                    if has_source_sha_input:
+                        cases.append(("dispatch foreign source_sha", "workflow_dispatch", trunk, home, "build/lift", "b" * 40, True, "false", False))
+                    payload = {"expr": expr, "cases": [
+                        {"github": {"event_name": ev, "ref": ref, "repository": repo, "sha": sha,
+                                    "event": {"repository": {} if default_br is None else {"default_branch": default_br}}},
+                         "inputs": {"source_sha": src_sha},
+                         "steps": {step_id: {"outputs": {"cache-hit": hit}}},
+                         "ok": ok}
+                        for _, ev, ref, repo, default_br, src_sha, ok, hit, _ in cases
+                    ]}
+                    out = subprocess.check_output(["node", "-e", eval_script], input=json.dumps(payload), text=True, timeout=10)
+                    for (label, *_, expected), actual in zip(cases, json.loads(out), strict=True):
+                        with self.subTest(save=step_id, case=label):
+                            self.assertEqual(actual, expected)
+
     def test_public_checks_and_breadth_use_distinct_jest_cache_prefixes_and_guarded_tmpfs(self):
         breadth = (ROOT / ".github/workflows/public-breadth.yml").read_text()
-        self.assertIn("key: jest-checks-v1-${{ runner.os }}-node24-", PUBLIC)
+        self.assertIn("key: &jest_cache_key jest-checks-v1-${{ runner.os }}-node24-", PUBLIC)
         self.assertIn("jest-checks-v1-${{ runner.os }}-node24-\n", PUBLIC)
         self.assertNotIn("key: jest-v1-", PUBLIC)
-        self.assertIn("key: jest-breadth-v1-${{ runner.os }}-node24-", breadth)
+        self.assertIn("key: &jest_cache_key jest-breadth-v1-${{ runner.os }}-node24-", breadth)
         self.assertIn("jest-breadth-v1-${{ runner.os }}-node24-\n", breadth)
         self.assertNotIn("key: jest-v1-", breadth)
         for name, workflow in (("public-checks", PUBLIC), ("public-breadth", breadth)):
@@ -1029,49 +1200,22 @@ class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
 
 
 class TierOneSimulatorCacheContractTests(unittest.TestCase):
-    def test_only_maestro_seed_uses_lookup_only(self):
+    def test_maestro_lookup_only_on_seed(self):
         seed = SIMULATOR.split("      - name: Check verified Maestro CLI cache\n", 1)[1].split("\n      - ", 1)[0]
         consumer = E2E.split("      - name: Restore verified Maestro CLI cache\n", 1)[1].split("\n      - ", 1)[0]
         self.assertIn("          lookup-only: true", seed.splitlines())
         self.assertIn("github.job == 'seed'", seed)
         self.assertNotIn("lookup-only:", consumer)
 
-    def test_pinned_driver_keeps_existing_compiler_and_pod_cache_keys(self):
-        import hashlib
-        import os
+    def test_daily_seed_precedes_e2e_and_e2e_always_builds(self):
+        def minute(workflow):
+            cron = re.search(r"cron: '(\d+) (\d+) \* \* \*'", workflow)
+            return 60 * int(cron[2]) + int(cron[1])
 
-        driver = ROOT / "apps/form/scripts/ci-ios-simulator.py"
-
-        def hash_files(raw_digest):
-            return hashlib.sha256(raw_digest).hexdigest()
-
-        base = hash_files(bytes.fromhex("955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c"))
-        data = driver.read_bytes()
-        changed = hash_files(hashlib.sha256(data).digest())
-        pin = re.search(rb"(?m)^PREBUILT_COMPATIBILITY_REVISION_SHA256 = '([0-9a-f]{64})'$", data)
-        normalized = data[:pin.start(1)] + b"0" * 64 + data[pin.end(1):]
-        # Any subsequent driver revision must resume using its own digest.
-        expected = base if hashlib.sha256(normalized).hexdigest().encode() == pin[1] else changed
-        self.assertNotEqual(base, changed)
-        tools = """
-          xcodebuild() { printf 'Xcode 27.0\nBuild version 27A266a\n'; }
-          xcrun() { echo 27.0; }
-          node() { echo v24.22.3; }
-          pod() { echo 1.17.0; }
-        """
-        env = {"PATH": os.environ["PATH"], "GITHUB_OUTPUT": "/dev/stdout", "ImageOS": "macos27",
-               "ImageVersion": "20261123.0387.2", "LOCK": "1" * 64, "API_LOCK": "3" * 64,
-               "APP_JSON": "4" * 64, "APP_CONFIG": "5" * 64, "MODULES_NATIVE": "6" * 64,
-               "SIM_DRIVER": str(driver)}
-        for workflow in (SIMULATOR, E2E):
-            step = workflow.split("      - name: Cache key inputs\n", 1)[1].split("\n      - ", 1)[0]
-            script = tools + "\n".join(line[10:] for line in step.split("\n        run: |\n", 1)[1].splitlines())
-            expected_output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
-                                                      env={**env, "DRIVER": expected})
-            new_output = subprocess.check_output(["bash", "-eo", "pipefail", "-c", script],
-                                                 env={**env, "DRIVER": changed})
-            self.assertEqual(new_output, expected_output)
-            self.assertIn(f"driver={expected}\n".encode(), new_output)
+        self.assertLess(minute(SIMULATOR), minute(E2E))
+        build = E2E.split("        id: native_build\n", 1)[1].split("\n      - ", 1)[0]
+        self.assertNotIn("        if:", build)
+        self.assertEqual(build.count("python3 source/apps/form/scripts/ci-ios-simulator.py --mode e2e"), 1)
 
 
 if __name__ == "__main__":

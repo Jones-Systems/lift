@@ -35,7 +35,7 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
         {error ? <Notice kind="error" text={error} action={{ label: 'Try again', onPress: onRetry }} /> : null}
         {active ? (
           <Panel testID="a-plan-active">
-            <Txt role="meta" tone="secondary">Active</Txt>
+            <Txt role="meta" tone="secondary">Last changed</Txt>
             <Txt role="sectionTitle">{active.name}</Txt>
             <MetaLine items={[`${active.minutes} minutes`, movementWord(active.items.length)]} />
             <View style={s.panelAction}><PlainAction label="Edit plan" captureId="a-plan-edit" onPress={() => onOpen(active.id)} /></View>
@@ -76,6 +76,7 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   const [items, setItems] = useState<PlanItem[]>(plan?.items ?? []);
   const [editing, setEditing] = useState<{ item: PlanItem; isNew: boolean } | null>(null);
   const [picking, setPicking] = useState(plan === null);
+  const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const pending = useRef<PlanCommand | null>(null);
@@ -96,6 +97,9 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   const blocked = busy || pending.current !== null;
   const canEdit = () => alive.current && !sending.current && pending.current === null;
   const leave = () => { if (canEdit()) onBack(); };
+  // A new plan with no movements has nothing to lose.
+  const unsaved = current ? dirty : items.length > 0;
+  const back = () => { if (unsaved && canEdit()) setLeaving(true); else leave(); };
 
   const reload = async (): Promise<Plan> => {
     const originalResources = resources, planId = current?.id;
@@ -191,7 +195,7 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   return (
     <>
       <Screen testID="screen-plan-edit"
-        nav={<Nav back="Plans" onBack={leave} trailing={<PlainAction label="Done" captureId="a-plan-done" chevron={null} placement="trailing"
+        nav={<Nav back="Plans" onBack={back} trailing={<PlainAction label="Done" captureId="a-plan-done" chevron={null} placement="trailing"
           disabled={blocked || items.length === 0} onPress={done} />} />}>
         <Gutter>
           <Title text={title} testID="a-plan-title" />
@@ -235,6 +239,18 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
         {exercises.filter((e) => !e.retired).map((e, i, list) => (
           <AccountRow key={e.id} label={e.name} onPress={() => addMovement(e)} last={i === list.length - 1} />
         ))}
+      </Sheet>
+      <Sheet visible={leaving} title={current ? 'Save your plan changes?' : 'Save your new plan?'} onClose={() => setLeaving(false)}
+        testID="a-plan-leave" closeTestID="a-plan-leave-close"
+        actions={<>
+          <PrimaryAction label="Save" captureId="a-plan-leave-save" disabled={items.length === 0}
+            onPress={() => { setLeaving(false); done(); }} />
+          <PlainAction label="Discard" captureId="a-plan-leave-discard" tone="ink" chevron={null} placement="centered" onPress={leave} />
+          <PlainAction label="Keep editing" captureId="a-plan-leave-keep" chevron={null} placement="centered" onPress={() => setLeaving(false)} />
+        </>}>
+        <Txt role="body" tone="secondary">{current
+          ? `You changed ${title} and haven’t saved it.`
+          : 'You haven’t saved this plan yet.'}</Txt>
       </Sheet>
     </>
   );

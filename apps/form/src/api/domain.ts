@@ -45,6 +45,8 @@ export type WorkoutSession = Revision & {
 };
 export type CuePreferences = Revision & {
   kept: string[]; rejected: string[]; order: string[]; replacementRequested: string[];
+  /** Up to two starred kept cues, in order. Absent when the API predates starred cues, so starring is unavailable. */
+  primary?: string[];
   exerciseId: string; requiredConstraints: Cue[]; availableCues: Cue[];
 };
 export type List<T> = { items: T[] };
@@ -74,6 +76,8 @@ export type Capabilities = {
   transcription: { grok: { status: string }; appleOnDevice: { status: string } };
   purchases: { apple: { status: string }; chargesEnabled: false };
   promos: { status: string; chargesEnabled: false };
+  /** `complete` means this server can finish deletions, even while it is not accepting new ones. */
+  runtimeModules?: { accountDeletion?: { supported: boolean; complete: boolean } };
 };
 
 export type LegacyPlan = Plan;
@@ -148,9 +152,10 @@ export type ScheduleTime = { kind: 'any' | 'morning' | 'afternoon' | 'evening' }
 export type ScheduleTemplateEntry = { weekday: ScheduleWeekday; planId: string; time?: ScheduleTime };
 export type ScheduleConflictChoice = 'swap' | 'shift';
 export type ScheduleChangeInput =
-  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice }
+  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice; time?: ScheduleTime }
   | { kind: 'skip'; fromDate: string }
-  | { kind: 'shift'; fromDate: string; days: number };
+  | { kind: 'shift'; fromDate: string; days: number }
+  | { kind: 'time'; fromDate: string; time: ScheduleTime };
 export type ScheduleChange = ScheduleChangeInput & { id: string; createdAt: string };
 export type ScheduleDay = {
   date: string; planId: string; planName: string; status: 'planned' | 'done' | 'skipped';

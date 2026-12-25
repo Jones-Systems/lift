@@ -1,4 +1,4 @@
-// Generated from the immutable a/v2 ready package by generate-source.py. Do not edit.
+// Generated from the immutable a/v2 ready package. The generator is not kept in this repository.
 // Fictional local demo data only (Alex; week Oct 5–11). No account, network or live coach.
 export const fixtures = {
   "source": {

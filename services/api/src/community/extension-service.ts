@@ -21,6 +21,8 @@ type Motion = { id: string; group_id: string; group_generation: number; sponsor_
 type Reservation = { id: string; motion_id: string; group_id: string; group_generation: number; sponsor_account_id: string; sponsor_generation: number;
  seats: number; consumed: number; state: FriendReservationView['state']; expires_at: string; invitation_id: string | null };
 type Case = { id: string; account_id: string; state: string; revision: number; created_at: string; expires_at: string };
+// The same limit the database puts on a report's text.
+const REPORT_BYTES = 2048;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.map(canonical).join(',')}]` : value && typeof value === 'object'
  ? `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}` : JSON.stringify(value) ?? 'null';
@@ -502,8 +504,18 @@ export class CommunityExtensionService {
  report(actor: AccountContext, raw: unknown, key: string): SafetyCaseView { const input = s.parse(s.report, raw); return this.active(actor, () => {
   if (input.safetyReference && !this.get('SELECT 1 FROM community_safety_references WHERE id=? AND account_id=? AND expires_at>?', input.safetyReference, actor.accountId, this.now())) missing();
   const prior = this.replay(actor, 'report', key, input); if (prior) { const row = this.get<Case>('SELECT * FROM community_reports WHERE id=? AND account_id=?', prior, actor.accountId); if (!row) missing(); return this.caseView(row); }
-  const duplicate = input.safetyReference ? this.get<Case>("SELECT * FROM community_reports WHERE account_id=? AND safety_reference=? AND category=? AND state='pending' AND expires_at>?", actor.accountId, input.safetyReference, input.category, this.now()) : undefined;
-  if (duplicate) { this.receipt(actor, 'report', key, input, duplicate.id); return this.caseView(duplicate); }
+  const duplicate = input.safetyReference ? this.get<Case & { text: string }>("SELECT * FROM community_reports WHERE account_id=? AND safety_reference=? AND category=? AND state='pending' AND expires_at>?", actor.accountId, input.safetyReference, input.category, this.now()) : undefined;
+  if (duplicate) {
+   // One open case holds everything reported about it: the first text, then one line per later text with its time.
+   // Report text can never contain a line break, so nobody can write a line that looks like another entry.
+   const [first, ...added] = duplicate.text.split('\n');
+   if (first !== input.text && !added.some(line => line.slice(line.indexOf('] ') + 2) === input.text)) {
+    const text = `${duplicate.text}\n[${this.now()}] ${input.text}`;
+    if (Buffer.byteLength(text) > REPORT_BYTES) throw new DomainError(409, 'community_report_full', 'This report is full. Nothing was added to it.');
+    this.write("UPDATE community_reports SET text=?,revision=revision+1 WHERE id=? AND state='pending'", text, duplicate.id);
+   }
+   this.receipt(actor, 'report', key, input, duplicate.id); return this.caseView(this.get<Case>('SELECT * FROM community_reports WHERE id=?', duplicate.id)!);
+  }
   this.limit(actor, 'report'); if (this.count('SELECT count(*) n FROM community_reports WHERE account_id=? AND created_at>?', actor.accountId, new Date(Date.parse(this.now()) - DAY_MS).toISOString()) >= 10) throw new DomainError(429, 'community_report_quota', 'community_report_quota', { support: this.deps.support ? 'pending' : 'unavailable' });
   const id = randomUUID(), now = this.now(); this.write("INSERT INTO community_reports VALUES(?,?,?,?,?,'pending',1,?,?)", id, actor.accountId, input.safetyReference ?? null, input.category, input.text, now, new Date(Date.parse(now) + 180 * DAY_MS).toISOString());
   this.receipt(actor, 'report', key, input, id); return this.caseView(this.get<Case>('SELECT * FROM community_reports WHERE id=?', id)!);

@@ -4,14 +4,20 @@ import { ApiError } from '../../api/client';
 
 export const COPY = {
   network: 'Couldn’t reach Form. Check your connection, then try again.',
+  requestBusy: 'Form is still working on another request for this email. Wait a moment, then try again.',
   invalidCredentials: 'That email and password don’t match an account. Check both and try again.',
   registrationUnavailable: 'This email isn’t on the invite list. Check it, or ask for an invite.',
   stale: 'This changed on another device. We’ve loaded the latest, so check it and save again.',
+  starHelp: 'Star up to two to see them while you train. The first one you star is the largest.',
+  starLimit: 'You can star two cues. Unstar one first.',
+  starUnavailable: 'Starring isn’t available right now.',
   promoUnavailable: 'That code has expired or has already been used. Check it, or ask for a new one.',
-  promoAlreadyRedeemed: 'You’ve already used this code. Your access is in Account.',
+  promoAlreadyRedeemed: 'You’ve already used this code. Your access is in Settings.',
   onboardingIncomplete: 'A few answers are missing. We’ll take you back to them.',
   signedOut: 'You’ve been signed out. Sign in to pick up where you left off.',
-  speechDenied: 'Form doesn’t have access to the microphone. Turn it on in Settings, or type your answer.',
+  passwordUnconfirmed: 'You’ve been signed out, so your password probably changed. Sign in with the new one. If that fails, use the old one.',
+  speechDenied: 'Voice answers need microphone and speech recognition access. Turn both on for Form in Settings, or type your answer.',
+  speechRestricted: 'Microphone or speech recognition is restricted on this iPhone, for example by Screen Time or device management, and Form can’t change that. You can type your answer instead.',
   speechMissed: 'We didn’t catch that. Try again, or type it.',
   providersPending: 'Apple, Google and phone sign-in aren’t set up yet. Use your email for now.',
   appleUnconfigured: 'Apple sign-in isn’t set up yet. Use your email for now.',
@@ -29,6 +35,7 @@ export function errorCopy(error: unknown): string {
   switch (error.code) {
     case 'network_unavailable': return error.effectUnknown ? error.message : COPY.network;
     case 'invalid_response': return error.message;
+    case 'credential_request_busy': return COPY.requestBusy;
     case 'registration_unavailable': return COPY.registrationUnavailable;
     case 'stale_revision': return COPY.stale;
     case 'promo_unavailable': return COPY.promoUnavailable;

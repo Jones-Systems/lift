@@ -396,7 +396,7 @@ def simulator_listed(device, *, timeout=30):
 SIMULATOR_ALREADY_SHUTDOWN_RE = re.compile(r'Unable to shutdown device in current state:\s*Shutdown')
 
 
-def cleanup_simulator(device, manifest, *, cancelled, already_shutdown=False):
+def cleanup_simulator(device, manifest, *, cancelled):
     """Shut down and delete the owned simulator, failing unless removal is proven.
 
     A slow CoreSimulator can finish an operation after the client times out, so a
@@ -406,8 +406,7 @@ def cleanup_simulator(device, manifest, *, cancelled, already_shutdown=False):
     started = time.monotonic()
     errors, timeouts = [], []
     listed = None
-    operations = ['delete'] if already_shutdown else ['shutdown', 'delete']
-    for operation in operations:
+    for operation in ('shutdown', 'delete'):
         try:
             result = subprocess.run(['xcrun', 'simctl', operation, device], capture_output=True, text=True,
                                     timeout=1 if cancelled else SIMULATOR_CLEANUP_TIMEOUTS[operation])
@@ -583,6 +582,72 @@ def cached_template(cache, scratch, manifest, *, cache_write=True):
         stored.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(template, stored)
     return template
+
+
+def _has_cache_data(cache, *parts, pattern='**/*'):
+    try:
+        directory = cache
+        for part in parts:
+            directory = directory / part
+            if directory.is_symlink() or not directory.is_dir():
+                return False
+        for path in directory.glob(pattern):
+            info = path.lstat()
+            if stat.S_ISREG(info.st_mode) and info.st_size > 0:
+                return True
+    except OSError:
+        return False
+    return False
+
+
+def downloads_export_ready(cache):
+    """Logs, version files and checksum sidecars alone are not downloads."""
+    template = cache / 'expo-template' / Path(TEMPLATE_URL).name
+    try:
+        return (not template.parent.is_symlink() and not template.is_symlink() and
+                template.is_file() and sha256(template) == TEMPLATE_SHA256 and
+                _has_cache_data(cache, 'npm', '_cacache', 'content-v2') and
+                any(_has_cache_data(cache, 'cocoapods', 'Pods', kind) for kind in ('Release', 'External')) and
+                _has_cache_data(cache, 'react-native', pattern='*.tar.gz'))
+    except OSError:
+        return False
+
+
+def compiler_reuse(log):
+    # Xcode can print both a replay diagnostic and a bare hit for one CAS key.
+    seen = {'hit': set(), 'miss': set()}
+    remark = re.compile(r'^note: (?:replayed cache (hit)|cache (hit|miss)): llvmcas://([0-9a-f]{64})(?: |$)')
+    try:
+        with log.open(errors='replace') as stream:
+            for line in stream:
+                match = remark.match(line)
+                if match:
+                    seen[match[1] or match[2]].add(match[3])
+    except OSError:
+        return 'unavailable'
+    if not any(seen.values()):
+        return 'unavailable'
+    return f"hits={len(seen['hit'])} misses={len(seen['miss'])}"
+
+
+def cache_summary(evidence, env):
+    """Report archive matches separately from measured compiler and journey work."""
+    try:
+        manifest = json.loads((evidence / 'manifest.json').read_text())
+    except (OSError, ValueError):
+        manifest = {}
+
+    def duration(section, key):
+        values = manifest.get(section) if isinstance(manifest, dict) else None
+        seconds = values.get(key) if isinstance(values, dict) else None
+        return f'{seconds}s' if type(seconds) in (int, float) and seconds >= 0 else 'n/a'
+
+    names = ('downloads', 'compiler', 'prebuilt_pods', 'metro', 'maestro')
+    states = ' '.join(f"{name}={env.get(name.upper(), 'n/a')}" for name in names)
+    return (f"Archives — {states} cache_root_enabled={env.get('CACHE_USABLE') == 'true'} "
+            f"xcodebuild={duration('build_telemetry', 'elapsed_seconds')} "
+            f"maestro_journeys={duration('startup_seconds', 'maestro')} "
+            f"— Distinct compiler CAS keys {compiler_reuse(evidence / 'xcodebuild.log')}")
 
 
 def write_step_summary(manifest):
@@ -877,59 +942,9 @@ SIMULATOR_CORESIM_STATE_DIR = Path('/private/tmp')
 BOOTSTATUS_DEVICEPAIR_RE = re.compile(r'Invalid parameter not satisfying:\s*devicePair')
 LAUNCHCTL_DISABLED_LINE_RE = re.compile(r'^\s*"([^"]+)"\s*=>\s*(disabled|true)\s*$')
 
-SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS = 120
-SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS = 120
 SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS = 300
 SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS = 300
 SIMULATOR_INSTALL_TIMEOUT_SECONDS = 180
-SIMULATOR_SHUTDOWN_TIMEOUT_SECONDS = 120
-
-SIM_IMAGE_SCHEMA = 'lift-ios-simimg/v2'
-SIM_IMAGE_TAR = 'sim-image.tar.gz'
-SIM_IMAGE_SHA = 'sim-image.sha256'
-SIM_IMAGE_META = 'metadata.json'
-SIM_IMAGE_EXCLUDED_DIRS = frozenset({
-    'Library/Keychains',
-    'Library/TCC',
-    'var/run',
-    'var/db/diagnostics',
-    'tmp',
-    'Library/Logs',
-    'Library/Caches/locationd',
-    'Library/com.apple.nsurlsessiond',
-    'private/var/MobileAsset/AssetsV2/locks',
-    'private/var/MobileAsset/AssetsV2/persisted',
-    'Media/iTunes_Control',
-})
-SIM_IMAGE_EXCLUDED_DIR_CONTENTS = tuple(path + '/' for path in SIM_IMAGE_EXCLUDED_DIRS)
-SIM_IMAGE_EXCLUDED_EXACT = frozenset({
-    'Library/Keychains',
-    'Library/TCC',
-    'Library/Logs',
-    'Library/com.apple.nsurlsessiond',
-    'private/var/MobileAsset/AssetsV2/locks',
-    'private/var/MobileAsset/AssetsV2/persisted',
-    'Media/iTunes_Control',
-})
-SIM_IMAGE_EXCLUDED_SUFFIXES = ('.pid', '.lock', '.locker')
-SIM_IMAGE_SCAN_SUFFIXES = frozenset({
-    '.plist', '.sqlite', '.sqlite3', '.db', '.sqlitedb',
-    '.db-wal', '.sqlite-wal', '.sqlite3-wal',
-    '.db-shm', '.sqlite-shm', '.sqlite3-shm', '.state',
-})
-SIM_IMAGE_SCAN_MAX_FILE_BYTES = 32 * 1024 * 1024
-SIM_IMAGE_SCAN_MAX_TOTAL_BYTES = 512 * 1024 * 1024
-SIM_IMAGE_EPHEMERAL_APPLE_PREF_RE = re.compile(
-    r'^Containers/Data/Application/[^/]+/Library/Preferences/com\.apple\.[A-Za-z0-9._-]+\.plist$'
-)
-SIM_IMAGE_EPHEMERAL_APP_CACHE_RE = re.compile(
-    r'^Containers/Data/Application/[^/]+/Library/Caches/.+$'
-)
-SIM_IMAGE_EPHEMERAL_EXACT_PREFS = frozenset({
-    'Library/Preferences/com.apple.businessservicesd.plist',
-    'Library/Preferences/com.apple.mediaanalysisd.plist',
-    'Library/Preferences/com.apple.assetsd.plist',
-})
 
 PREBUILT_PODS = (
     'RNReanimated',
@@ -953,11 +968,10 @@ PREBUILT_POD_NATIVE_SUFFIXES = frozenset({
     '.metal', '.def', '.pch', '.xcconfig', '.plist', '.rb',
 })
 PREBUILT_POD_HASH_SCHEMA = 'v2'
-# W2-10 leaves the archives and their hashed build inputs compatible with the
-# base driver. The alias applies only to this exact driver; later edits use
-# their own digest. Normalize the expected hash itself to avoid self-reference.
-PREBUILT_COMPATIBLE_DRIVER_SHA256 = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
-PREBUILT_COMPATIBILITY_REVISION_SHA256 = '308155eed746b01ca588725d155278834f5fb051d5d4d28d0accf7a2e50de864'
+# The initial epoch preserves the v2 digest's historical DRIVER_SHA256 field.
+# Bump only for incompatible pod build or archive changes not covered by the
+# post-install fingerprints. Unrelated edits to this script must not churn it.
+PREBUILT_PODS_CACHE_EPOCH = '955028fc9a59659a60bad77556f88b11a06c11582cf934405c7b6492a45e071c'
 PREBUILT_POD_MANIFEST_SCHEMA = 'lift-prebuilt-pod/v2'
 EXPO_MODULES_JSI_MANIFEST_SCHEMA = 'lift-expo-modules-jsi/v2'
 METRO_CACHE_NAMESPACE_SCHEMA = 'v1'
@@ -1255,14 +1269,6 @@ def _write_bytes_atomic(dst, data, *, mode=0o644):
         raise
 
 
-def disabled_jobs_sha256(jobs=SLIM_SIMULATOR_DISABLED_JOBS):
-    return hashlib.sha256('\n'.join(jobs).encode('utf-8')).hexdigest()
-
-
-def simulator_devices_dir():
-    return Path.home() / 'Library/Developer/CoreSimulator/Devices'
-
-
 def write_simulator_disabled_jobs(device, jobs=SLIM_SIMULATOR_DISABLED_JOBS, *,
                                   base_dir=SIMULATOR_LAUNCHD_STATE_DIR):
     """Merge and atomically write launchd_sim's disabled.plist under /private/var/tmp (0o700 dir)."""
@@ -1302,13 +1308,24 @@ def write_simulator_disabled_jobs(device, jobs=SLIM_SIMULATOR_DISABLED_JOBS, *,
 
 
 def verify_simulator_disabled_jobs(device, *, jobs=SLIM_SIMULATOR_DISABLED_JOBS,
-                                   cwd, env, output, manifest, timeout=30):
-    """Prove launchd_sim applied our disabled jobs via `launchctl print-disabled system`."""
-    result = subprocess.run(
-        ['xcrun', 'simctl', 'spawn', device, 'launchctl', 'print-disabled', 'system'],
-        cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False,
-    )
+                                   cwd, env, output, manifest, timeouts=(30, 60, 60)):
+    """Prove launchd_sim applied our disabled jobs via `launchctl print-disabled system`.
+
+    A freshly booted simulator on a small runner can leave this read-only query hanging, so only a timeout is
+    tried again. Any answer, including a failed or empty one, is final.
+    """
+    command = ['xcrun', 'simctl', 'spawn', device, 'launchctl', 'print-disabled', 'system']
     log_path = Path(output) / 'simulator-disabled-jobs.log'
+    for attempt, timeout in enumerate(timeouts, start=1):
+        manifest['simulator_disabled_jobs_attempts'] = attempt
+        try:
+            result = subprocess.run(
+                command, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+            break
+        except subprocess.TimeoutExpired:
+            if attempt == len(timeouts):
+                raise
+            print(f'Retrying launchctl print-disabled after no answer in {timeout} seconds', flush=True)
     try:
         with log_path.open('a', encoding='utf-8') as stream:
             stream.write(f'$ xcrun simctl spawn {device} launchctl print-disabled system\n')
@@ -1373,438 +1390,6 @@ def run_simctl_bootstatus(device, *, cwd, env, log, timeout=None):
                     time.sleep(2)
                     continue
             raise
-
-
-def _assert_no_installed_apps(data_dir):
-    apps_dir = Path(data_dir) / 'Containers/Bundle/Application'
-    if apps_dir.is_symlink() or (apps_dir.exists() and (not apps_dir.is_dir() or any(apps_dir.iterdir()))):
-        raise RuntimeError('simulator container contains installed apps')
-    data_apps_dir = Path(data_dir) / 'Containers/Data/Application'
-    if data_apps_dir.is_symlink():
-        raise RuntimeError('simulator container has symlinked application data directory')
-    if data_apps_dir.exists():
-        if not data_apps_dir.is_dir():
-            raise RuntimeError('simulator container has non-directory application data path')
-        for container in sorted(data_apps_dir.iterdir()):
-            if container.is_symlink() or not container.is_dir():
-                raise RuntimeError('unexpected non-directory app data container: ' + container.name)
-            meta_plist = container / '.com.apple.mobile_container_manager.metadata.plist'
-            if meta_plist.is_symlink() or not meta_plist.is_file():
-                raise RuntimeError('app data container missing metadata plist: ' + container.name)
-            try:
-                with _open_regular_nofollow(meta_plist) as (stream, _):
-                    meta = plistlib.loads(stream.read())
-            except (OSError, ValueError, plistlib.InvalidFileException) as exc:
-                raise RuntimeError('malformed app data container metadata: ' + container.name) from exc
-            bundle_id = meta.get('MCMMetadataIdentifier') if isinstance(meta, dict) else None
-            if not isinstance(bundle_id, str) or not bundle_id.startswith('com.apple.'):
-                raise RuntimeError(
-                    'unexpected third-party app data container in simulator: ' + repr(bundle_id)
-                )
-
-
-def _is_sim_image_excluded_path(rel_path):
-    return (
-        rel_path in SIM_IMAGE_EXCLUDED_EXACT or
-        rel_path.startswith(SIM_IMAGE_EXCLUDED_DIR_CONTENTS) or
-        rel_path.lower().endswith(SIM_IMAGE_EXCLUDED_SUFFIXES)
-    )
-
-
-def _is_sim_image_ephemeral_prunable(rel_path):
-    if rel_path in SIM_IMAGE_EPHEMERAL_EXACT_PREFS:
-        return True
-    if rel_path.startswith(('Library/Caches/', 'Library/Photos/', 'Library/com.apple.ManagedSettings/')):
-        return True
-    if SIM_IMAGE_EPHEMERAL_APPLE_PREF_RE.fullmatch(rel_path):
-        return True
-    if SIM_IMAGE_EPHEMERAL_APP_CACHE_RE.fullmatch(rel_path):
-        return True
-    return False
-
-
-def _sim_image_leak_tokens(*, source_udid=None, devices_root=None):
-    raw_texts = ['/Users/runner/', 'CoreSimulator/Devices/']
-    for candidate in (Path.home(), Path.home().resolve()):
-        text = str(candidate)
-        if len(text) >= 4:
-            raw_texts.append(text.rstrip('/') + '/')
-            raw_texts.append(text.rstrip('/'))
-    if devices_root is not None:
-        dev_text = str(Path(devices_root).resolve()).rstrip('/')
-        if len(dev_text) >= 4:
-            raw_texts.append(dev_text)
-    if source_udid:
-        raw_texts.append(source_udid)
-    tokens = []
-    seen = set()
-    for text in raw_texts:
-        lower = text.lower()
-        for encoding in ('utf-8', 'utf-16-le'):
-            encoded = lower.encode(encoding)
-            if encoded not in seen:
-                seen.add(encoded)
-                tokens.append((text, encoded))
-    return tokens
-
-
-def _is_sim_image_leak_candidate(path, rel_path):
-    if Path(rel_path).suffix.lower() in SIM_IMAGE_SCAN_SUFFIXES:
-        return True
-    with _open_regular_nofollow(path) as (stream, _):
-        head = stream.read(16)
-    return head.startswith((b'bplist00', b'SQLite format 3\x00', b'<?xml'))
-
-
-def _scan_file_for_tokens(path, tokens, *, max_file_bytes=SIM_IMAGE_SCAN_MAX_FILE_BYTES):
-    overlap = max((len(pattern) for _, pattern in tokens), default=0)
-    scanned = 0
-    prev = b''
-    with _open_regular_nofollow(path) as (stream, st):
-        if st.st_size > max_file_bytes:
-            raise RuntimeError(f'sim-image scanned file exceeds {max_file_bytes} bytes: {path.name}')
-        while True:
-            chunk = stream.read(1024 * 1024)
-            if not chunk:
-                break
-            scanned += len(chunk)
-            if scanned > max_file_bytes:
-                raise RuntimeError(f'sim-image scanned file exceeds {max_file_bytes} bytes: {path.name}')
-            window = prev + chunk.lower()
-            for label, pattern in tokens:
-                if pattern in window:
-                    return label, scanned
-            prev = window[-overlap:] if overlap else b''
-    return None, scanned
-
-
-def _scan_sim_image_tree_for_leaks(data_dir, *, tokens, allow_ephemeral_prune=False):
-    total_scanned = 0
-    excluded_ephemeral = set()
-    for root, dirs, files in os.walk(data_dir, followlinks=False, onerror=_raise_walk_error):
-        rel_root = Path(root).relative_to(data_dir).as_posix()
-        if rel_root in SIM_IMAGE_EXCLUDED_DIRS:
-            dirs[:] = []
-            continue
-        kept_dirs = []
-        for name in sorted(dirs):
-            child = Path(root) / name
-            rel_child = child.relative_to(data_dir).as_posix()
-            if _is_sim_image_excluded_path(rel_child):
-                continue
-            st = os.lstat(child)
-            if stat.S_ISDIR(st.st_mode) and rel_child not in SIM_IMAGE_EXCLUDED_DIRS:
-                kept_dirs.append(name)
-        dirs[:] = kept_dirs
-        for name in sorted(files):
-            child = Path(root) / name
-            rel_child = child.relative_to(data_dir).as_posix()
-            if _is_sim_image_excluded_path(rel_child):
-                continue
-            st = os.lstat(child)
-            if not stat.S_ISREG(st.st_mode):
-                continue
-            if not _is_sim_image_leak_candidate(child, rel_child):
-                continue
-            hit, scanned = _scan_file_for_tokens(child, tokens)
-            total_scanned += scanned
-            if total_scanned > SIM_IMAGE_SCAN_MAX_TOTAL_BYTES:
-                raise RuntimeError('sim-image leak scan exceeded total byte budget')
-            if hit is not None:
-                if allow_ephemeral_prune and _is_sim_image_ephemeral_prunable(rel_child):
-                    excluded_ephemeral.add(rel_child)
-                    for suffix in ('-wal', '-shm'):
-                        if rel_child.endswith(suffix):
-                            excluded_ephemeral.add(rel_child[:-len(suffix)])
-                        else:
-                            excluded_ephemeral.add(rel_child + suffix)
-                else:
-                    raise RuntimeError(
-                        f'sim-image contains forbidden host/UDID reference ({hit}) in {rel_child}'
-                    )
-    return excluded_ephemeral
-
-
-def _clear_sim_image_cache(cache_dir):
-    """Remove any staged or published sim-image files so a broken image is never published."""
-    if cache_dir is None:
-        return
-    cache_path = Path(cache_dir)
-    if cache_path.is_symlink() or not cache_path.is_dir():
-        return
-    for name in (SIM_IMAGE_TAR, SIM_IMAGE_SHA, SIM_IMAGE_META):
-        target = cache_path / name
-        if target.is_file() and not target.is_symlink():
-            try:
-                target.unlink()
-            except OSError:
-                pass
-
-
-def _safe_relative_symlink_target(link_path, data_root_resolved):
-    raw_target = os.readlink(link_path)
-    root_str = str(data_root_resolved)
-    parent_str = str(link_path.parent.resolve())
-    if os.path.isabs(raw_target):
-        norm_target = os.path.normpath(raw_target)
-        if norm_target != root_str and not norm_target.startswith(root_str + '/'):
-            return None
-        rel_target = os.path.relpath(norm_target, parent_str)
-    else:
-        norm_target = os.path.normpath(os.path.join(parent_str, raw_target))
-        if norm_target != root_str and not norm_target.startswith(root_str + '/'):
-            return None
-        rel_target = raw_target
-    return rel_target
-
-
-def save_simulator_image(*, device, cache_dir, runtime=SIMULATOR_RUNTIME,
-                         device_type=SIMULATOR_DEVICE_TYPE, jobs=SLIM_SIMULATOR_DISABLED_JOBS,
-                         devices_dir=None):
-    """Snapshot a clean, portable shut-down simulator data container into cache_dir."""
-    if not isinstance(device, str) or not SIMULATOR_UDID_RE.fullmatch(device):
-        raise ValueError('invalid simulator UDID: ' + repr(device))
-    devices_root = Path(devices_dir) if devices_dir is not None else simulator_devices_dir()
-    data_dir = devices_root / device / 'data'
-    if data_dir.is_symlink() or not data_dir.is_dir():
-        raise RuntimeError('missing simulator data container: ' + str(data_dir))
-    _assert_no_installed_apps(data_dir)
-    tokens = _sim_image_leak_tokens(source_udid=device, devices_root=devices_root)
-    excluded_ephemeral = _scan_sim_image_tree_for_leaks(
-        data_dir, tokens=tokens, allow_ephemeral_prune=True
-    )
-
-    cache_path = Path(cache_dir)
-    if cache_path.is_symlink():
-        raise RuntimeError('refusing symlink sim-image cache dir: ' + str(cache_path))
-    cache_path.mkdir(parents=True, exist_ok=True)
-    if cache_path.is_symlink() or not cache_path.is_dir():
-        raise RuntimeError('invalid sim-image cache dir: ' + str(cache_path))
-
-    tar_path = cache_path / SIM_IMAGE_TAR
-    sha_path = cache_path / SIM_IMAGE_SHA
-    meta_path = cache_path / SIM_IMAGE_META
-    for target in (tar_path, sha_path, meta_path):
-        if target.is_symlink() or target.is_dir():
-            raise RuntimeError('refusing unsafe sim-image target: ' + str(target))
-
-    data_root_resolved = data_dir.resolve()
-    fd, tmp_tar_name = tempfile.mkstemp(prefix='.' + SIM_IMAGE_TAR + '.tmp.', dir=cache_path)
-    os.close(fd)
-    tmp_tar = Path(tmp_tar_name)
-    try:
-        with tarfile.open(tmp_tar, mode='w:gz', compresslevel=1) as archive:
-            for root, dirs, files in os.walk(data_dir, followlinks=False, onerror=_raise_walk_error):
-                rel_root = Path(root).relative_to(data_dir).as_posix()
-                if rel_root in SIM_IMAGE_EXCLUDED_DIRS:
-                    dirs[:] = []
-                    continue
-                kept_dirs = []
-                for name in sorted(dirs):
-                    child = Path(root) / name
-                    rel_child = child.relative_to(data_dir).as_posix()
-                    if _is_sim_image_excluded_path(rel_child):
-                        continue
-                    st = os.lstat(child)
-                    if stat.S_ISLNK(st.st_mode):
-                        rel_target = _safe_relative_symlink_target(child, data_root_resolved)
-                        if rel_target is not None:
-                            info = tarfile.TarInfo(rel_child)
-                            info.type = tarfile.SYMTYPE
-                            info.linkname = rel_target
-                            info.mtime = int(st.st_mtime)
-                            info.uid = 0
-                            info.gid = 0
-                            info.uname = ''
-                            info.gname = ''
-                            archive.addfile(info)
-                    elif stat.S_ISDIR(st.st_mode):
-                        info = tarfile.TarInfo(rel_child)
-                        info.type = tarfile.DIRTYPE
-                        info.linkname = ''
-                        info.mode = st.st_mode & 0o7777
-                        info.mtime = int(st.st_mtime)
-                        info.uid = 0
-                        info.gid = 0
-                        info.uname = ''
-                        info.gname = ''
-                        archive.addfile(info)
-                        if rel_child not in SIM_IMAGE_EXCLUDED_DIRS:
-                            kept_dirs.append(name)
-                dirs[:] = kept_dirs
-                for name in sorted(files):
-                    child = Path(root) / name
-                    rel_child = child.relative_to(data_dir).as_posix()
-                    if _is_sim_image_excluded_path(rel_child) or rel_child in excluded_ephemeral:
-                        continue
-                    st = os.lstat(child)
-                    if stat.S_ISREG(st.st_mode):
-                        # Explicitly serialize REGTYPE via TarInfo so hardlinks (LNKTYPE) are never emitted.
-                        with _open_regular_nofollow(child) as (fh, fst):
-                            info = tarfile.TarInfo(rel_child)
-                            info.type = tarfile.REGTYPE
-                            info.linkname = ''
-                            info.size = fst.st_size
-                            info.mode = fst.st_mode & 0o7777
-                            info.mtime = int(fst.st_mtime)
-                            info.uid = 0
-                            info.gid = 0
-                            info.uname = ''
-                            info.gname = ''
-                            archive.addfile(info, fh)
-                    elif stat.S_ISLNK(st.st_mode):
-                        rel_target = _safe_relative_symlink_target(child, data_root_resolved)
-                        if rel_target is not None:
-                            info = tarfile.TarInfo(rel_child)
-                            info.type = tarfile.SYMTYPE
-                            info.linkname = rel_target
-                            info.mtime = int(st.st_mtime)
-                            info.uid = 0
-                            info.gid = 0
-                            info.uname = ''
-                            info.gname = ''
-                            archive.addfile(info)
-        os.chmod(tmp_tar, 0o644)
-        os.replace(tmp_tar, tar_path)
-    except BaseException:
-        try:
-            tmp_tar.unlink()
-        except OSError:
-            pass
-        raise
-
-    tar_hash = sha256(tar_path)
-    metadata = {
-        'schema': SIM_IMAGE_SCHEMA,
-        'runtime': runtime,
-        'device_type': device_type,
-        'disabled_jobs_sha256': disabled_jobs_sha256(jobs),
-        'tar_sha256': tar_hash,
-        'excluded_ephemeral_leaks': len(excluded_ephemeral),
-    }
-    _write_bytes_atomic(sha_path, (tar_hash + '\n').encode('utf-8'), mode=0o644)
-    _write_bytes_atomic(meta_path, (json.dumps(metadata, indent=2, sort_keys=True) + '\n').encode('utf-8'), mode=0o644)
-    return metadata
-
-
-def restore_simulator_image(*, device, cache_dir, runtime=SIMULATOR_RUNTIME,
-                            device_type=SIMULATOR_DEVICE_TYPE, jobs=SLIM_SIMULATOR_DISABLED_JOBS,
-                            devices_dir=None):
-    """Verify and restore a pre-migrated shut-down simulator container into a fresh UDID."""
-    staging = None
-    backup = None
-    data_dir = None
-    try:
-        if not isinstance(device, str) or not SIMULATOR_UDID_RE.fullmatch(device):
-            raise ValueError('invalid simulator UDID')
-        cache_path = Path(cache_dir)
-        if cache_path.is_symlink() or not cache_path.is_dir():
-            return False
-        tar_path = cache_path / SIM_IMAGE_TAR
-        sha_path = cache_path / SIM_IMAGE_SHA
-        meta_path = cache_path / SIM_IMAGE_META
-        for path in (tar_path, sha_path, meta_path):
-            if path.is_symlink() or not path.is_file():
-                return False
-        metadata = json.loads(meta_path.read_text(encoding='utf-8'))
-        if not isinstance(metadata, dict):
-            raise ValueError('malformed sim-image metadata')
-        expected_hash = metadata.get('tar_sha256')
-        if (metadata.get('schema') != SIM_IMAGE_SCHEMA or
-                metadata.get('runtime') != runtime or
-                metadata.get('device_type') != device_type or
-                metadata.get('disabled_jobs_sha256') != disabled_jobs_sha256(jobs) or
-                not isinstance(expected_hash, str) or
-                not re.fullmatch('[0-9a-f]{64}', expected_hash)):
-            raise ValueError('sim-image metadata mismatch')
-        if sha_path.read_text(encoding='utf-8').strip() != expected_hash:
-            raise ValueError('sim-image sha256 file mismatch')
-        if sha256(tar_path) != expected_hash:
-            raise ValueError('sim-image archive digest mismatch')
-
-        devices_root = Path(devices_dir) if devices_dir is not None else simulator_devices_dir()
-        device_dir = devices_root / device
-        if device_dir.is_symlink() or not device_dir.is_dir():
-            raise RuntimeError('missing simulator device directory')
-        data_dir = device_dir / 'data'
-        if data_dir.is_symlink():
-            raise RuntimeError('refusing symlink simulator data directory')
-
-        staging = Path(tempfile.mkdtemp(prefix='.data.restore-', dir=device_dir))
-        staging_resolved = str(staging.resolve())
-        with tarfile.open(tar_path, mode='r:gz') as archive:
-            for member in archive.getmembers():
-                if not member.name or member.name.startswith('/'):
-                    raise ValueError('unsafe absolute path in sim-image archive')
-                posix = PurePosixPath(member.name)
-                if '..' in posix.parts:
-                    raise ValueError('path traversal in sim-image archive')
-                norm = posix.as_posix().lstrip('./')
-                if norm == 'Containers/Bundle/Application' and not member.isdir():
-                    raise ValueError('unexpected non-directory app container in sim-image')
-                if norm.startswith('Containers/Bundle/Application/'):
-                    raise ValueError('sim-image contains installed app entries')
-                if _is_sim_image_excluded_path(norm):
-                    raise ValueError('sim-image contains forbidden excluded path: ' + norm)
-                if member.islnk() or member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE, tarfile.SYMTYPE):
-                    raise ValueError('unsupported entry type in sim-image archive: ' + member.name)
-                if member.issym():
-                    if os.path.isabs(member.linkname):
-                        raise ValueError('absolute symlink in sim-image archive: ' + member.name)
-                    target_resolved = os.path.normpath(
-                        os.path.join(staging_resolved, os.path.dirname(norm), member.linkname))
-                    if target_resolved != staging_resolved and not target_resolved.startswith(staging_resolved + '/'):
-                        raise ValueError('escaping symlink in sim-image archive: ' + member.name)
-            archive.extractall(staging, filter='data')
-        _assert_no_installed_apps(staging)
-        restore_tokens = _sim_image_leak_tokens(devices_root=devices_root)
-        _scan_sim_image_tree_for_leaks(staging, tokens=restore_tokens, allow_ephemeral_prune=False)
-
-        orig_logs = data_dir / 'Library/Logs'
-        staged_logs = staging / 'Library/Logs'
-        if orig_logs.is_symlink() and not staged_logs.exists() and not staged_logs.is_symlink():
-            staged_logs.parent.mkdir(parents=True, exist_ok=True)
-            os.symlink(os.readlink(orig_logs), staged_logs)
-
-        # CoreSimulator creates var/run/memory_warning_simulation at simctl create time;
-        # libdispatch aborts simulator daemons with ENOENT if it is absent on boot.
-        orig_memwarn = data_dir / 'var/run/memory_warning_simulation'
-        staged_memwarn = staging / 'var/run/memory_warning_simulation'
-        if not staged_memwarn.exists() and not staged_memwarn.is_symlink():
-            staged_memwarn.parent.mkdir(parents=True, exist_ok=True)
-            if orig_memwarn.is_file() and not orig_memwarn.is_symlink():
-                shutil.copy2(orig_memwarn, staged_memwarn)
-            else:
-                staged_memwarn.write_bytes(b'')
-                os.chmod(staged_memwarn, 0o644)
-
-        orig_mode = (data_dir.stat().st_mode & 0o777) if data_dir.is_dir() else 0o755
-        os.chmod(staging, orig_mode)
-
-        if data_dir.exists():
-            backup = device_dir / ('.data.old-' + str(os.getpid()))
-            if backup.exists():
-                shutil.rmtree(backup)
-            os.replace(data_dir, backup)
-        os.replace(staging, data_dir)
-        staging = None
-        if backup is not None and backup.exists():
-            try:
-                remove_owned_tree(backup, device_dir)
-            except OSError:
-                shutil.rmtree(backup, ignore_errors=True)
-            backup = None
-        return True
-    except (OSError, ValueError, RuntimeError, tarfile.TarError, json.JSONDecodeError) as exc:
-        print('sim-image cache fallback: ' + str(exc), flush=True)
-        if staging is not None and staging.exists():
-            shutil.rmtree(staging, ignore_errors=True)
-        if backup is not None and backup.exists() and data_dir is not None and not data_dir.exists():
-            try:
-                os.replace(backup, data_dir)
-            except OSError as rollback_exc:
-                raise RuntimeError('sim-image restore rollback failed: ' + str(rollback_exc)) from exc
-        return False
 
 
 def _extract_pbxproj_section_blocks(text, section_name):
@@ -2119,27 +1704,45 @@ def _hash_directory_files(digest, base_dir, *, prefix, suffixes=None, skip_dirs=
             digest.update(b'\n')
 
 
-def _prebuilt_driver_digests(driver):
-    data = driver.read_bytes()
-    actual = hashlib.sha256(data).hexdigest()
-    normalized = re.sub(rb"(?m)^PREBUILT_COMPATIBILITY_REVISION_SHA256 = '[0-9a-f]{64}'$",
-                        b"PREBUILT_COMPATIBILITY_REVISION_SHA256 = '" + b'0' * 64 + b"'", data)
-    if hashlib.sha256(normalized).hexdigest() == PREBUILT_COMPATIBILITY_REVISION_SHA256:
-        return actual, PREBUILT_COMPATIBLE_DRIVER_SHA256
-    return actual, actual
+def _hash_pod_config(digest, app_path, *, installed):
+    """Keep the Actions key and installed Pod fingerprints on the same source inputs."""
+    configs = ('app.config.ts', 'app.config.js', 'app.config.cjs', 'app.config.mjs', 'scripts/ship-config.cjs')
+    if not installed:
+        if not (app_path / 'app.json').is_file() or not any((app_path / name).is_file() for name in configs):
+            raise ValueError('missing Pod configuration')
+        descriptors = ('*.podspec', 'app.plugin.*', 'expo-module.config.json')
+        if not any(path.is_file() for pattern in descriptors for path in (app_path / 'modules').rglob(pattern)):
+            raise ValueError('missing local module descriptors')
+    for rel_file in ('app.json', *configs):
+        _hash_optional_file(digest, app_path, rel_file)
+    if installed:
+        # Preserve the v2 byte order for generated inputs.
+        _hash_optional_file(digest, app_path, 'ios/Pods/React-Core-prebuilt/React-VFS.yaml')
+
+    # Local config plugins and local native module descriptors/podspecs.
+    for extra_dir in ('modules', 'plugins'):
+        target_dir = app_path / extra_dir
+        if target_dir.is_dir() and not target_dir.is_symlink():
+            _hash_directory_files(
+                digest, target_dir, prefix=extra_dir,
+                suffixes=frozenset({'.podspec', '.json', '.js', '.cjs', '.mjs', '.ts'}),
+                skip_dirs=('node_modules', '.git', 'build'),
+            )
+        else:
+            digest.update(os.fsencode(f'ABSENT_DIR {extra_dir}\n'))
 
 
-def workflow_cache_driver_digest(driver, expected):
-    # Actions hashFiles hashes the binary file digest again, even for one file.
-    actual, compatible = _prebuilt_driver_digests(driver)
-    if hashlib.sha256(bytes.fromhex(actual)).hexdigest() != expected:
-        return expected
-    return hashlib.sha256(bytes.fromhex(compatible)).hexdigest()
+def compute_pod_input_digest(app):
+    if not re.fullmatch('[0-9a-f]{64}', PREBUILT_PODS_CACHE_EPOCH):
+        raise ValueError('invalid Pod cache epoch')
+    digest = hashlib.sha256(os.fsencode(f'DRIVER_SHA256={PREBUILT_PODS_CACHE_EPOCH}\n'))
+    _hash_pod_config(digest, Path(app), installed=False)
+    return digest.hexdigest()
 
 
 def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_version=None,
                                        swiftc_version=None, sdk_version=None, pbxproj_text=None,
-                                       driver_path=None, parsed=None):
+                                       parsed=None):
     """Compute the post-pod-install shared native-input digest across toolchain, config, and all 6 pods."""
     app_path = Path(app)
     app_resolved = app_path.resolve()
@@ -2147,9 +1750,6 @@ def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_ve
     podfile_lock = app_path / 'ios/Podfile.lock'
     if (pbxproj.is_symlink() or not pbxproj.is_file() or
             podfile_lock.is_symlink() or not podfile_lock.is_file()):
-        return None
-    driver = Path(driver_path) if driver_path is not None else Path(__file__)
-    if driver.is_symlink() or not driver.is_file():
         return None
     if parsed is None:
         if pbxproj_text is None:
@@ -2194,36 +1794,15 @@ def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_ve
         f'CLANG_VERSION={clang_version}\n'
         f'SWIFTC_VERSION={swiftc_version}\n'
         f'SDK_VERSION={sdk_version}\n'
-        f'DRIVER_SHA256={_prebuilt_driver_digests(driver)[1]}\n'
+        f'DRIVER_SHA256={PREBUILT_PODS_CACHE_EPOCH}\n'
         f'PODFILE_LOCK_SHA256={sha256(podfile_lock)}\n'
         'PROJECT_PBXPROJ\n'
         f'{project_fp}\n'
     ))
 
-    for rel_file in (
-        'ios/Podfile',
-        'ios/Podfile.properties.json',
-        'app.json',
-        'app.config.ts',
-        'app.config.js',
-        'app.config.cjs',
-        'app.config.mjs',
-        'scripts/ship-config.cjs',
-        'ios/Pods/React-Core-prebuilt/React-VFS.yaml',
-    ):
+    for rel_file in ('ios/Podfile', 'ios/Podfile.properties.json'):
         _hash_optional_file(digest, app_path, rel_file)
-
-    # Local config plugins and local native module descriptors/podspecs.
-    for extra_dir in ('modules', 'plugins'):
-        target_dir = app_path / extra_dir
-        if target_dir.is_dir() and not target_dir.is_symlink():
-            _hash_directory_files(
-                digest, target_dir, prefix=extra_dir,
-                suffixes=frozenset({'.podspec', '.json', '.js', '.cjs', '.mjs', '.ts'}),
-                skip_dirs=('node_modules', '.git', 'build'),
-            )
-        else:
-            digest.update(os.fsencode(f'ABSENT_DIR {extra_dir}\n'))
+    _hash_pod_config(digest, app_path, installed=True)
 
     # Shared generated ReactCodegen headers + CocoaPods public/private headers & support files.
     headers_dir = app_path / 'ios/Pods/Headers'
@@ -2270,7 +1849,7 @@ def compute_prebuilt_pod_shared_digest(*, app, env, xcode_version=None, clang_ve
 
 def compute_prebuilt_pod_hash(pod_name, *, app, env, xcode_version=None, clang_version=None,
                               swiftc_version=None, sdk_version=None, pbxproj_text=None,
-                              shared_digest=None, driver_path=None, parsed=None):
+                              shared_digest=None, parsed=None):
     """Compute a deterministic SHA-256 build hash for a pure-C/C++ static-library pod."""
     source_rel = PREBUILT_POD_SOURCE_DIRS.get(pod_name)
     if not source_rel:
@@ -2296,7 +1875,7 @@ def compute_prebuilt_pod_hash(pod_name, *, app, env, xcode_version=None, clang_v
             app=app_path, env=env, xcode_version=xcode_version,
             clang_version=clang_version, swiftc_version=swiftc_version,
             sdk_version=sdk_version, pbxproj_text=pbxproj_text,
-            driver_path=driver_path, parsed=parsed,
+            parsed=parsed,
         )
     if not shared_digest or not re.fullmatch('[0-9a-f]{64}', shared_digest):
         return None
@@ -2399,6 +1978,15 @@ def patch_pods_xcodeproj_for_prebuilt(*, app, hit_archives, env, output):
         cwd=app, env=env, log=output / 'prebuilt-pods-patch.log', timeout=30)
 
 
+def _verified_pod_archive(cache, pod_name, expected_hash):
+    root = Path(cache) / 'prebuilt-pods'
+    pod_dir = root / pod_name
+    if (not expected_hash or not re.fullmatch('[0-9a-f]{64}', expected_hash) or
+            root.is_symlink() or not root.is_dir() or pod_dir.is_symlink() or not pod_dir.is_dir()):
+        return None
+    return _validate_prebuilt_pod_generation(pod_dir / expected_hash, pod_name=pod_name, expected_hash=expected_hash)
+
+
 def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None, output, manifest):
     """Verify immutable prebuilt-pod generations independently per pod and patch Pods.xcodeproj for hits."""
     app_path = Path(app)
@@ -2413,7 +2001,6 @@ def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None
             app=app_path, env=env, xcode_version=xcode_version,
             sdk_version=sdk, parsed=parsed,
         )
-    pods_cache_root = Path(cache) / 'prebuilt-pods'
     pod_hashes = {}
     verified_hits = {}
     for pod_name in PREBUILT_PODS:
@@ -2422,15 +2009,7 @@ def restore_prebuilt_pods_cache(*, app, cache, env, xcode_version=None, sdk=None
             sdk_version=sdk, shared_digest=shared_digest, parsed=parsed,
         ) if shared_digest else None
         pod_hashes[pod_name] = expected_hash
-        if not expected_hash or not re.fullmatch('[0-9a-f]{64}', expected_hash):
-            continue
-        if pods_cache_root.is_symlink() or not pods_cache_root.is_dir():
-            continue
-        pod_dir = pods_cache_root / pod_name
-        if pod_dir.is_symlink() or not pod_dir.is_dir():
-            continue
-        gen_dir = pod_dir / expected_hash
-        verified = _validate_prebuilt_pod_generation(gen_dir, pod_name=pod_name, expected_hash=expected_hash)
+        verified = _verified_pod_archive(cache, pod_name, expected_hash)
         if verified is not None:
             verified_hits[pod_name] = verified
 
@@ -2956,6 +2535,7 @@ def _validate_cached_expo_modules_jsi(cached_entry, *, expected_hash, cwd, env):
 def restore_expo_modules_jsi_cache(*, app, cache, env, output, manifest):
     """Restore prebuilt ExpoModulesJSI simulator slice only on full manifest + arm64 + hash match."""
     expected_hash = compute_expo_modules_jsi_hash(app=app, env=env, output=output)
+    manifest.setdefault('cache', {})['expo_modules_jsi_expected_hash'] = expected_hash
     cached_entry = Path(cache) / 'expo-modules-jsi' / EXPO_MODULES_JSI_SLICE_ID
     if expected_hash and re.fullmatch('[0-9a-f]{64}', expected_hash):
         cached_slice = _validate_cached_expo_modules_jsi(
@@ -3040,13 +2620,24 @@ def save_expo_modules_jsi_cache(*, app, cache, env=None):
         return False
 
 
+def prebuilt_pods_export_ready(*, cache, pod_hashes, jsi_hash, app, env):
+    """A save can skip a valid hit or fail. Verify the actual combined archive inputs."""
+    jsi = cache / 'expo-modules-jsi'
+    if not jsi_hash or not re.fullmatch('[0-9a-f]{64}', jsi_hash) or jsi.is_symlink():
+        return False
+    if any(_verified_pod_archive(cache, pod, pod_hashes.get(pod)) is None for pod in PREBUILT_PODS):
+        return False
+    return _validate_cached_expo_modules_jsi(
+        jsi / EXPO_MODULES_JSI_SLICE_ID, expected_hash=jsi_hash, cwd=app, env=env) is not None
+
+
 def compute_metro_cache_namespace(app):
     """Namespace Metro transforms by lockfile + Babel/Metro/Expo config so edits never hit stale entries."""
     app_path = Path(app)
     digest = hashlib.sha256()
     digest.update(os.fsencode(f'METRO_CACHE_NAMESPACE_SCHEMA={METRO_CACHE_NAMESPACE_SCHEMA}\n'))
-    rel_candidates = ['package-lock.json', 'app.json', 'scripts/ship-config.cjs']
-    for pattern in ('babel.config.*', 'metro.config.*', 'app.config.*'):
+    rel_candidates = ['package.json', 'package-lock.json', 'tsconfig.json', 'app.json', 'scripts/ship-config.cjs']
+    for pattern in ('babel.config.*', '.babelrc*', 'metro.config.*', 'app.config.*'):
         rel_candidates.extend(sorted(
             p.relative_to(app_path).as_posix()
             for p in app_path.glob(pattern)
@@ -3096,6 +2687,24 @@ def _metro_regular_files(root):
             if not stat.S_ISREG(path.lstat().st_mode):
                 raise ValueError('Metro cache contains a non-regular file')
             yield path
+
+
+def metro_export_ready(directory, saved_files):
+    """Only publish a complete launch namespace that this build populated."""
+    if not saved_files:
+        return False
+    root = directory.parent
+    try:
+        if root.is_symlink() or set(root.iterdir()) != {directory}:
+            return False
+        count = 0
+        for path in _metro_regular_files(directory):
+            if not path.stat().st_size:
+                return False
+            count += 1
+        return count >= saved_files
+    except (OSError, ValueError):
+        return False
 
 
 def copy_metro_tree(source, destination):
@@ -3196,13 +2805,10 @@ def write_node_metro_shim(*, scratch, real_node):
 
 def build(args):
     mode = getattr(args, 'mode', 'launch')
-    cache_mode = 'read' if mode == 'e2e' else 'write'
+    cache_mode = 'read' if mode == 'e2e' or getattr(args, 'cache_read_only', False) else 'write'
     jobs = int(getattr(args, 'jobs', 1) or 1)
     cache = getattr(args, 'cache_root', None)
     cache = Path(cache).resolve() if cache else None
-    sim_image_cache = getattr(args, 'sim_image_cache', None)
-    sim_image_cache = Path(sim_image_cache).resolve() if sim_image_cache else None
-    save_sim_image = bool(getattr(args, 'save_sim_image', False))
     source = Path(args.source).resolve()
     output = Path(args.output).resolve()
     output.mkdir(parents=True, exist_ok=False)
@@ -3219,7 +2825,6 @@ def build(args):
     env = os.environ.copy()
     device = None
     device_cleaned = False
-    sim_image_saved_this_run = False
     enter_stage(manifest, 'identity')
     try:
         if not 1 <= jobs <= 4:
@@ -3337,8 +2942,9 @@ def build(args):
                 prebuilt_pod_hashes, prebuilt_hit_pods = restore_prebuilt_pods_cache(
                     app=app, cache=cache, env=env, xcode_version=manifest['xcode'],
                     sdk=manifest['sdk'], output=output, manifest=manifest)
+            # Expo prebuild can rewrite the scratch app's package.json. Key the same source as Actions.
             node_binary, metro_cache_dir = prepare_metro_cache(
-                app=app, scratch=scratch, cache=cache, mode=mode, cache_mode=cache_mode,
+                app=source / 'apps/form', scratch=scratch, cache=cache, mode=mode, cache_mode=cache_mode,
                 manifest=manifest, env=env, real_node=shutil.which('node'))
             (app / 'ios/.xcode.env.local').write_text('export NODE_BINARY=' + json.dumps(node_binary) + '\n')
             manifest['pod_lock_sha256'] = sha256(app / 'ios/Podfile.lock')
@@ -3398,6 +3004,12 @@ def build(args):
                 save_prebuilt_pods_cache(
                     derived=derived, cache=cache, pod_hashes=prebuilt_pod_hashes,
                     hit_pods=prebuilt_hit_pods, cwd=app, env=env, output=output, manifest=manifest)
+                manifest['cache'].update(
+                    downloads_ready=downloads_export_ready(cache),
+                    compiler_ready=_has_cache_data(cache, 'xcode-cas'),
+                    prebuilt_pods_ready=prebuilt_pods_export_ready(
+                        cache=cache, pod_hashes=prebuilt_pod_hashes, app=app, env=env,
+                        jsi_hash=manifest['cache']['expo_modules_jsi_expected_hash']))
             if cache_mode == 'write' and metro_cache_dir is not None:
                 manifest['cache']['metro_cache_saved_files'] = copy_regular_tree(
                     scratch / 'metro-cache', metro_cache_dir)
@@ -3429,131 +3041,15 @@ def build(args):
             manifest.update(simulator_udid=device, simulator_runtime=SIMULATOR_RUNTIME,
                             simulator_device_type=SIMULATOR_DEVICE_TYPE,
                             simulator_disabled_jobs_count=len(SLIM_SIMULATOR_DISABLED_JOBS))
-            sim_image_hit = False
-            if sim_image_cache is not None:
-                restore_started = time.monotonic()
-                sim_image_hit = restore_simulator_image(
-                    device=device, cache_dir=sim_image_cache,
-                    runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
-                    jobs=SLIM_SIMULATOR_DISABLED_JOBS)
-                manifest.setdefault('cache', {})['sim_image_restore_seconds'] = round(
-                    time.monotonic() - restore_started, 1)
-                manifest['cache']['sim_image_cache'] = 'hit' if sim_image_hit else 'miss'
-            elif cache:
-                manifest.setdefault('cache', {})['sim_image_cache'] = 'disabled'
-
-            if sim_image_hit:
-                # Warm consumer hit: enforce bounded timeouts and allow 1 clean cold slim-boot
-                # fallback ONLY on pre-acceptance failures (never retrying app launch or Maestro).
-                try:
-                    write_simulator_disabled_jobs(device)
-                    run(simulator_boot_command(device), cwd=app, env=env,
-                        log=output / 'simulator.log', timeout=SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS)
-                    run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                          timeout=SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS)
-                    verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-                    manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
-                    run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
-                        log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
-                except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as warm_exc:
-                    print('sim-image warm pre-acceptance failed, falling back to clean cold slim-boot: ' +
-                          str(warm_exc), flush=True)
-                    broken_device = device
-                    fallback_cleanup = {}
-                    cleanup_simulator(broken_device, fallback_cleanup, cancelled=CANCELLED)
-                    if fallback_cleanup.get('cleanup_errors') or not fallback_cleanup.get('simulator_removed'):
-                        cleanup_errs = fallback_cleanup.get('cleanup_errors') or [
-                            'warm sim-image fallback simulator removal unconfirmed'
-                        ]
-                        manifest.setdefault('cleanup_errors', []).extend(cleanup_errs)
-                        device = None
-                        device_cleaned = True
-                        raise RuntimeError('warm sim-image rollback cleanup failed: ' + '; '.join(cleanup_errs)) from warm_exc
-                    device = None
-                    fallback_boot_started = time.monotonic()
-                    device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12] + '-fallback',
-                                      SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME], cwd=app, env=env)
-                    manifest['simulator_udid'] = device
-                    manifest.setdefault('cache', {}).update(
-                        sim_image_cache='fallback',
-                        sim_image_fallback=True,
-                        sim_image_fallback_reason=str(warm_exc),
-                    )
-                    write_simulator_disabled_jobs(device)
-                    run(simulator_boot_command(device), cwd=app, env=env,
-                        log=output / 'simulator.log', timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS)
-                    run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                          timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
-                    verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-                    manifest['simulator_boot_seconds'] = round(time.monotonic() - fallback_boot_started, 1)
-                    run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
-                        log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
-            elif sim_image_cache is not None and save_sim_image:
-                # Seed proof: cold boot UDID A -> verify disabled jobs -> shutdown -> save image ->
-                # positively delete UDID A -> create fresh UDID B -> restore image into B -> boot B
-                # -> install & accept Form.app on B BEFORE publishing.
-                write_simulator_disabled_jobs(device)
-                run(simulator_boot_command(device), cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS)
-                run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                      timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
-                verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-                save_started = time.monotonic()
-                run(['xcrun', 'simctl', 'shutdown', device], cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_SHUTDOWN_TIMEOUT_SECONDS)
-                save_simulator_image(
-                    device=device, cache_dir=sim_image_cache,
-                    runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
-                    jobs=SLIM_SIMULATOR_DISABLED_JOBS)
-                sim_image_saved_this_run = True
-                manifest.setdefault('cache', {})['sim_image_save_seconds'] = round(
-                    time.monotonic() - save_started, 1)
-                source_device = device
-                seed_cleanup = {}
-                cleanup_simulator(source_device, seed_cleanup, cancelled=CANCELLED, already_shutdown=True)
-                if seed_cleanup.get('cleanup_errors') or not seed_cleanup.get('simulator_removed'):
-                    cleanup_errs = seed_cleanup.get('cleanup_errors') or [
-                        'seed source simulator removal unconfirmed'
-                    ]
-                    manifest.setdefault('cleanup_errors', []).extend(cleanup_errs)
-                    device = None
-                    device_cleaned = True
-                    raise RuntimeError('seed source simulator cleanup failed: ' + '; '.join(cleanup_errs))
-                device = None
-                manifest['cache']['sim_image_seed_source_removed'] = True
-                proof_boot_started = time.monotonic()
-                device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12] + '-proof',
-                                  SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME], cwd=app, env=env)
-                if device == source_device:
-                    raise RuntimeError('seed proof simulator reused source UDID')
-                manifest['simulator_udid'] = device
-                if not restore_simulator_image(
-                    device=device, cache_dir=sim_image_cache,
-                    runtime=SIMULATOR_RUNTIME, device_type=SIMULATOR_DEVICE_TYPE,
-                    jobs=SLIM_SIMULATOR_DISABLED_JOBS,
-                ):
-                    raise RuntimeError('seed proof restore into fresh UDID failed')
-                write_simulator_disabled_jobs(device)
-                run(simulator_boot_command(device), cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_WARM_BOOT_TIMEOUT_SECONDS)
-                run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                      timeout=SIMULATOR_WARM_BOOTSTATUS_TIMEOUT_SECONDS)
-                verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-                manifest['cache']['sim_image_cache'] = 'saved'
-                manifest['cache']['sim_image_seed_proof'] = 'restored'
-                manifest['simulator_boot_seconds'] = round(time.monotonic() - proof_boot_started, 1)
-                run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
-            else:
-                write_simulator_disabled_jobs(device)
-                run(simulator_boot_command(device), cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS)
-                run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                      timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
-                verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
-                manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
-                run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
-                    log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
+            write_simulator_disabled_jobs(device)
+            run(simulator_boot_command(device), cwd=app, env=env,
+                log=output / 'simulator.log', timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS)
+            run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
+                                  timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
+            verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
+            manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
+            run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
+                log=output / 'simulator.log', timeout=SIMULATOR_INSTALL_TIMEOUT_SECONDS)
             if mode == 'e2e':
                 enter_stage(manifest, 'journeys')
                 e2e.execute(tree=tree, scratch=scratch, output=output, device=device, env=env,
@@ -3577,9 +3073,6 @@ def build(args):
                 enter_stage(manifest, 'complete')
                 manifest.update(status='passed', process_alive_after_seconds=15)
     except BaseException as exc:
-        if sim_image_saved_this_run:
-            _clear_sim_image_cache(sim_image_cache)
-            manifest.setdefault('cache', {})['sim_image_cache'] = 'aborted'
         manifest['error'] = str(exc)
         raise
     finally:
@@ -3597,9 +3090,6 @@ def build(args):
                  for name in CACHE_METRIC_DIRS if (cache / name).is_dir()})
         cleanup_failed = bool(manifest.get('cleanup_errors')) and manifest['status'] == 'passed'
         if cleanup_failed:
-            if sim_image_saved_this_run:
-                _clear_sim_image_cache(sim_image_cache)
-                manifest.setdefault('cache', {})['sim_image_cache'] = 'aborted'
             manifest['status'] = 'failed'
         if mode == 'e2e':
             e2e.write_evidence_manifest(output, manifest)
@@ -3610,10 +3100,29 @@ def build(args):
         if cleanup_failed:
             raise RuntimeError('simulator cleanup failed; see manifest')
 
+    action_output = os.environ.get('GITHUB_OUTPUT')
+    if action_output and cache and cache_mode == 'write':
+        with open(action_output, 'a', encoding='utf-8') as stream:
+            for field in ('downloads_ready', 'compiler_ready', 'prebuilt_pods_ready'):
+                if manifest['cache'][field]:
+                    stream.write(f'{field}=true\n')
+            if (metro_cache_dir is not None and
+                    metro_export_ready(metro_cache_dir, manifest['cache']['metro_cache_saved_files'])):
+                stream.write(f'metro_export={metro_cache_dir.name}\n')
+
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == '--cache-key-driver':
-        print(workflow_cache_driver_digest(Path(__file__), sys.argv[2]))
+    if sys.argv[1:] == ['--cache-summary']:
+        print(cache_summary(Path('evidence'), os.environ))
+        sys.exit(0)
+    if sys.argv[1:] == ['--cache-epoch']:
+        print(PREBUILT_PODS_CACHE_EPOCH)
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--pod-input-digest':
+        print(compute_pod_input_digest(sys.argv[2]))
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[1] == '--metro-namespace':
+        print(compute_metro_cache_namespace(sys.argv[2]))
         sys.exit(0)
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ['source', 'output', 'scratch-parent', 'sha']:
@@ -3621,9 +3130,7 @@ if __name__ == '__main__':
     parser.add_argument('--mode', choices=['launch', 'e2e'], default='launch')
     parser.add_argument('--jobs', type=int, default=1, help='xcodebuild -jobs (1-4)')
     parser.add_argument('--cache-root', help='Persistent integrity-checked download and compiler cache root')
-    parser.add_argument('--sim-image-cache', help='Directory for pre-migrated shut-down simulator container cache')
-    parser.add_argument('--save-sim-image', action='store_true',
-                        help='Snapshot and save pre-migrated simulator container on cold miss (seed job only)')
+    parser.add_argument('--cache-read-only', action='store_true', help='Do not prepare archives for publication')
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
     build(parser.parse_args())
