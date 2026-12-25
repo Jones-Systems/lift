@@ -383,8 +383,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
     } catch { if (isCurrent(who)) setCapabilities(null); }
   }, [resources, actor, isCurrent]);
 
+  /** Refreshes in the order they started, and the last one whose plans are shown: a late answer never replaces newer plans. */
+  const planReads = useRef({ started: 0, shown: 0 });
   const loadPlans = useCallback(async (who: Actor) => {
     if (!isCurrent(who) || !who.accountId) return;
+    const read = ++planReads.current.started;
     const auth = resources.api.captureAuthContext();
     const current = () => currentResources.current === resources && auth.isCurrent() && isCurrent(who) && latest.current.account?.accountId === who.accountId;
     const scoped = resources.boundTo(current);
@@ -395,12 +398,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
       const plans = await training.plans();
       if (!current()) return;
       const exercises = await scoped.exercises();
-      if (!current()) return;
+      if (!current() || read <= planReads.current.shown) return;
+      planReads.current.shown = read;
       commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), exercises: exercises.items, plansError: null } : d);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.status === 401) { signedOut(COPY.signedOut); return; }
-      commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error) } : d);
+      if (read > planReads.current.shown) commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error) } : d);
     }
   }, [resources, commitFor, isCurrent, signedOut]);
 
@@ -476,7 +480,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const reload = useCallback(async () => {
     const who = actor();
     if (!who.accountId || !accountSession?.isCurrentSession()) return;
-    const scoped = accountSession.resources;
+    const scoped = accountSession.resources, read = ++planReads.current.started;
     try {
       const [account, entitlements] = await Promise.all([scoped.account(), scoped.entitlements()]);
       if (!accountSession.isCurrentSession()) return;
@@ -488,7 +492,9 @@ export function FormAccountApp(props: FormAccountAppProps) {
       await loadPlans(who);
     } catch (error) {
       if (!accountSession.isCurrentSession()) return;
-      if (error instanceof ApiError && error.status === 401) unauthenticatedFor(who);
+      if (error instanceof ApiError && error.status === 401) { unauthenticatedFor(who); return; }
+      // The plans were not read again either, so Plans offers Try again.
+      if (read > planReads.current.shown) commitFor(who, (d) => ({ ...d, plansError: errorCopy(error) }));
     }
   }, [accountSession, actor, commitFor, loadPlans, unauthenticatedFor]);
 
@@ -656,7 +662,17 @@ export function FormAccountApp(props: FormAccountAppProps) {
           transitionRoutes([{ name: 'home' }, { name: 'plans', back: 'Today' }, { name: 'plan-edit', planId: null }], currentView);
           void reload();
         }}
-        onDone={() => { if (currentView()) { setPhase('ready'); transitionRoutes([{ name: 'home' }], currentView); void reload(); } }} />
+        onDone={(plan) => {
+          if (!currentView()) return;
+          if (plan) {
+            // Shown until a newer list replaces it: the refresh below can fail, and an earlier one can still answer without it.
+            planReads.current.shown = planReads.current.started;
+            commitFor(who, (d) => ({ ...d, plans: sortPlans([plan, ...d.plans.filter((p) => p.id !== plan.id)]), plansError: null }));
+          }
+          setPhase('ready');
+          transitionRoutes([{ name: 'home' }], currentView);
+          void reload();
+        }} />
     );
   }
 
