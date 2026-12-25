@@ -40,7 +40,7 @@ for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'leg
   helpers[name] = actualFunction('TrainingSlot.tsx', name, { ...helpers, decodePlan });
 }
 const ui = Object.fromEntries(['View', 'Screen', 'Nav', 'Txt', 'Gutter', 'Title', 'Section', 'ErrorNotice', 'LoadingSkeleton',
-  'SessionSummary', 'PrimaryAction', 'PlainAction', 'Choices', 'ChoiceRow', 'Notice'].map(name => [name, name]));
+  'SessionSummary', 'ResumeAction', 'PrimaryAction', 'PlainAction', 'Choices', 'ChoiceRow', 'Notice'].map(name => [name, name]));
 const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, s: { targets: {} } });
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
@@ -82,6 +82,8 @@ function fixture(startWorkout, accountId = 'account-1') {
     : unexpected(name));
   const resources = {
     history: async () => { calls.history++; return { items: [session('existing-session')], nextBefore: null }; },
+    activeWorkout: async () => session('existing-session'), workout: async id => session(id),
+    startIfNoneActive: unexpected, // a workout is in front of the person, so Start means another one
     stats: async () => ({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [] }),
     startWorkout: (value, commandKey) => {
       calls.start.push({ planId: value.id, expectedPlanRevision: value.revision, key: commandKey });
