@@ -6,4 +6,5 @@ apps/form/tests/renderer/training/long-history.test.tsx
 apps/form/tests/renderer/training/overtaken-sets.test.tsx
 apps/form/tests/renderer/training/start-resume.test.tsx
 apps/form/tests/renderer/training/today-large-text.test.tsx
+apps/form/tests/renderer/training/waiting-changes.test.tsx
 apps/form/tests/renderer/training/workout-spoken.test.tsx

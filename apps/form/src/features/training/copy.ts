@@ -18,6 +18,7 @@ export const TC = {
   keepGoing: 'Keep going',
   finishPending: 'Finishing your workout…',
   finishUnknown: 'This workout may have finished. Try again to confirm it before you log or change sets. It won’t be finished twice.',
+  finishUnknownSheet: 'This workout may have finished. Tap “Finish workout” again to confirm it. It won’t be finished twice.',
   notLogged: (entry: string) => `Not logged yet: ${entry}`,
   alreadyStarted: 'A workout is already in progress. Resume it, or start another one below.',
   resumeFootnote: 'Your unfinished workout stays in History.',
