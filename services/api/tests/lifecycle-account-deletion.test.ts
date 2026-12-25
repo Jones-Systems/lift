@@ -16,6 +16,7 @@ import { assertActive, bindSuppressionAuthority } from '../src/lifecycle/guards.
 import { ExistingSuppressionLedger } from '../src/lifecycle/ledger.js';
 import { createBodyScans } from '../src/body/scans.js';
 import { createMovementAssessments } from '../src/movement-assessments/assessments.js';
+import { backupWithLedger, checkWithLedger, restoreWithLedger } from '../src/lifecycle/deletion-storage.js';
 import { tombstoneEmail } from '../src/lifecycle/account-deletion.js';
 import { lifecyclePolicy } from '../src/lifecycle/service.js';
 import type { Sqlite } from '../src/storage.js';
@@ -71,7 +72,7 @@ async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?
   t.after(async () => { await stop(); rmSync(root, { recursive: true, force: true }); });
   const start = async (deletion: false | { acceptRequests: boolean } = options.deletion === false ? false : { acceptRequests: true }) => {
     await stop();
-    if (deletion && !setUp) { assert.deepEqual(setUpAccountDeletion({ ledgerPath }, dbPath), { created: true, closedAccounts: 0 }); setUp = true; }
+    if (deletion && !setUp) { const { created, closedAccounts } = setUpAccountDeletion({ ledgerPath }, dbPath, 'first-time'); assert.deepEqual({ created, closedAccounts }, { created: true, closedAccounts: 0 }); setUp = true; }
     const composed = deletion ? openAccountDeletion({ ledgerPath, ...deletion }, dbPath) : undefined;
     closeLedger = composed?.close;
     backend = await createServer({ dbPath, baseURL: base, secret, registration: { mode: 'allowlist', emails: [first.email, second.email] }, starterFirstPlan: true,
@@ -210,15 +211,14 @@ for (const [name, point] of crashes) test(`a deletion interrupted ${name} finish
   assert.equal(confirmed.status, name.startsWith('after the ledger') ? 503 : 200);
   const waiting = await status();
   assert.equal(waiting.complete, false); assert.equal(waiting.disabled, true);
-  assert.ok(f.events.some(event => event.code === 'account_deletion_interrupted'), 'the operator is told');
+  assert.ok(f.events.some(event => event.code === (name.startsWith('after the ledger') ? 'account_deletion_restore_conflict' : 'account_deletion_interrupted')), 'the operator is told');
   assert.doesNotMatch(JSON.stringify(f.events), /quillfeather/i);
   assert.equal((await f.request('/v1/me', one.token)).status === 200, false, 'the account stays closed meanwhile');
   // Finishing is recorded last, after the name and email are gone and the database log is empty.
   assert.equal(!!mentions(f.db, first.email).user, name !== 'at the completion record');
   // A restart that still fails must neither stop the server nor lose the request.
-  // The one exception is an account that cannot be closed again: serving it would reopen it, so the server refuses to start.
-  if (name.startsWith('after the ledger')) await assert.rejects(f.start(), /synthetic_crash/);
-  else { await f.start(); assert.equal((await status()).complete, false); }
+  await f.start(); assert.equal((await status()).complete, false);
+  assert.notEqual((await f.request('/v1/me', one.token)).status, 200); assert.equal((await f.request('/v1/me', two.token)).status, 200);
   await f.stop();
   const repair = new Database(f.dbPath); try { repair.exec('DROP TRIGGER synthetic_crash'); } finally { repair.close(); }
   await f.start();
@@ -284,6 +284,175 @@ test('a restored backup with Community data keeps the account closed and leaves 
   assert.equal((await f.request('/v1/me', one.token)).status, 401); assert.equal((await f.request('/v1/me', two.token)).status, 200);
   assert.deepEqual(community(f.db), shared);
   assert.deepEqual(f.events.map(event => event.code), ['account_deletion_waiting:community']);
+});
+
+/** Changes a stopped copy of a database behind the server's back, as if it had been made at another moment. */
+function editCopy(path: string, change: (db: Sqlite) => void) {
+  const db = new Database(path);
+  try {
+    const triggers = db.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger'").all() as { name: string; sql: string }[];
+    db.pragma('foreign_keys = OFF'); for (const { name } of triggers) db.exec(`DROP TRIGGER "${name}"`);
+    change(db); for (const { sql } of triggers) db.exec(sql);
+    assert.deepEqual(db.pragma('foreign_key_check'), []); db.pragma('wal_checkpoint(TRUNCATE)');
+  } finally { db.close(); }
+}
+const rename = (db: Sqlite, from: string, to: string) => {
+  db.prepare('UPDATE form_accounts SET id=? WHERE id=?').run(to, from);
+  for (const table of tables(db)) if ((db.pragma(`table_info(${table})`) as { name: string }[]).some(column => column.name === 'account_id')) db.prepare(`UPDATE ${table} SET account_id=? WHERE account_id=?`).run(to, from);
+};
+/** The database file and its log, as anyone who copies the disk would read them. */
+const onDisk = (f: Fixture) => Buffer.concat(['', '-wal'].filter(suffix => existsSync(f.dbPath + suffix)).map(suffix => readFileSync(f.dbPath + suffix)));
+
+test('a closed person stays closed under another account ID, and a new sign-up with the same address does not', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second); await f.fill(one, first.email); await f.stop();
+  // Restored from before first use, the same sign-in gets a new account ID the next time the person opens the app.
+  const otherId = randomUUID(), renamed = await f.backup('renamed.sqlite'); editCopy(renamed, db => rename(db, one.accountId, otherId));
+  // No real backup holds this, but if two people's rows were crossed, both permanent IDs still close.
+  const crossed = await f.backup('crossed.sqlite'); editCopy(crossed, db => { const set = db.prepare('UPDATE form_accounts SET auth_user_id=? WHERE id=?');
+    set.run('parked', one.accountId); set.run(one.authUserId, two.accountId); set.run(two.authUserId, one.accountId); });
+  await f.start(); const { requestId, confirmed } = await f.erase(one); assert.equal(confirmed.value.complete, true); await f.stop();
+
+  f.restore(renamed); await f.start();
+  assert.equal((await f.request('/v1/me', one.token)).status, 401); assertErased(f, { ...one, accountId: otherId });
+  assert.equal(f.db.prepare('SELECT phase FROM account_deletion_requests WHERE id=?').pluck().get(requestId), 'complete'); assert.deepEqual(f.events, []);
+  // The address is free again. The new person is somebody else to the ledger, also after a restart.
+  const again = await f.join(first); assert.notEqual(again.authUserId, one.authUserId);
+  await f.start(); assert.equal((await f.request('/v1/me', again.token)).status, 200); assert.equal((await f.request('/v1/me', two.token)).status, 200);
+  assert.equal((await f.erase(again)).confirmed.value.complete, true); assertErased(f, again);
+
+  await f.stop(); f.restore(crossed); await f.start();
+  for (const token of [one.token, two.token]) assert.notEqual((await f.request('/v1/me', token)).status, 200);
+});
+
+test('a restore leaves no readable trace in the database file or its log, whenever the backup was made', async t => {
+  const f = await fixture(t, { deletion: false });
+  const one = await f.join(first), two = await f.join(second), marker = 'uillfeather-earlier-note'.repeat(8);
+  // Removed before deletion was ever on, when SQLite still left such rows readable in the file.
+  const add = f.db.prepare('INSERT INTO rateLimit VALUES(?,?,1,1)'); for (let index = 0; index < 200; index++) add.run(`gone-${index}`, `${marker}-${index}`);
+  f.db.prepare("DELETE FROM rateLimit WHERE id LIKE 'gone-%'").run(); await f.fill(one, first.email); await f.stop();
+  const beforeSetting = await f.backup('before-setting.sqlite');
+  await f.start({ acceptRequests: true }); assert.equal(onDisk(f).includes(marker), false, 'turning it on clears what was removed earlier'); await f.stop();
+  const beforeRequest = await f.backup('before-request.sqlite');
+  await f.start({ acceptRequests: true });
+  const session = (path: string) => { const db = new Database(path, { readonly: true }); try { return db.prepare('SELECT token FROM session WHERE userId=?').pluck().get(one.authUserId) as string; } finally { db.close(); } };
+  const traces = ['uillfeather', session(beforeRequest)];
+  assert.equal((await f.erase(one)).confirmed.value.complete, true); await f.stop();
+  for (const copy of [beforeSetting, beforeRequest]) {
+    f.restore(copy); for (const trace of traces) assert.ok(onDisk(f).includes(trace), 'the backup really holds it');
+    await f.start({ acceptRequests: true });
+    for (const when of ['while running', 'after a clean stop']) { for (const trace of traces) assert.equal(onDisk(f).includes(trace), false, `${copy} ${when}`); if (when === 'while running') await f.stop(); }
+  }
+  await f.start({ acceptRequests: true }); assert.equal((await f.request('/v1/me', two.token)).status, 200);
+});
+
+test('what another service may still hold keeps a restored request waiting until the operator has dealt with it', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second); f.db.exec(wearablePersistenceSql); f.db.exec(providerAuthStateSql); await f.start();
+  await f.fill(one, first.email); await f.stop();
+  const seeds: Record<string, (db: Sqlite) => void> = {
+    wearables: db => { connect(db, one, 'oura'); connect(db, one, 'healthkit');
+      db.prepare('INSERT INTO wearable_provider_auth_state VALUES(?,?,1,?)').run('key', one.accountId, JSON.stringify({ schema: 1, key: 'key', scope: { accountId: one.accountId }, revision: 1 })); },
+    bugIntake: db => { db.prepare("INSERT INTO bug_intake_reports VALUES(?,'report','hash','{}','now','dispatch_unknown',NULL,NULL)").run(one.accountId); },
+    usage_limits: db => { db.prepare("INSERT INTO usage_accounts VALUES(?,'policy')").run(one.accountId); db.prepare("INSERT INTO usage_periods VALUES(?,'period',0,1)").run(one.accountId);
+      db.prepare("INSERT INTO usage_reservations VALUES('reservation',?,'period',?,'session',0,'coach','key','hash','subject','print','policy','dispatching',1,NULL,NULL)").run(one.accountId, one.authUserId); } };
+  const copies = new Map<string, string>();
+  for (const [category, seed] of Object.entries(seeds)) { const copy = await f.backup(`${category}.sqlite`); editCopy(copy, seed); copies.set(category, copy); }
+  await f.start(); const { requestId, confirmed } = await f.erase(one); assert.equal(confirmed.value.complete, true);
+  assert.throws(() => f.server.accountDeletion!.settleElsewhere(randomUUID()), /No confirmed deletion/);
+  for (const [category, copy] of copies) {
+    await f.stop(); f.restore(copy);
+    // Twice, because a restart must neither fail nor forget it.
+    for (let start = 0; start < 2; start++) {
+      f.events.length = 0; await f.start();
+      assert.equal((await f.request('/v1/me', one.token)).status, 401, category); assert.equal((await f.request('/v1/me', two.token)).status, 200, category);
+      assert.deepEqual(f.events, [{ requestId, code: `account_deletion_waiting:${category}` }]);
+    }
+    assert.equal(f.db.prepare('SELECT phase FROM account_deletion_requests WHERE id=?').pluck().get(requestId), 'pending_external');
+    if (category === 'wearables') { assert.deepEqual(f.db.prepare("SELECT json_extract(data,'$.provider') FROM wearable_connections WHERE account_id=?").pluck().all(one.accountId), ['oura']);
+      assert.equal(mentions(f.db, one.accountId).wearable_measures, undefined, 'the health records themselves are gone'); }
+    assert.deepEqual(f.server.accountDeletion!.settleElsewhere(requestId), { settled: [category], finished: true }); assertErased(f, one);
+  }
+});
+
+test('one account that cannot be brought in line never stops the server for everybody else', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second); await f.fill(one, first.email); await f.stop();
+  const copy = await f.backup('before.sqlite'); editCopy(copy, db => db.exec("CREATE TRIGGER synthetic_refusal BEFORE INSERT ON account_deletion_requests BEGIN SELECT RAISE(ABORT,'synthetic_refusal'); END"));
+  await f.start(); const { requestId, confirmed } = await f.erase(one); assert.equal(confirmed.value.complete, true); await f.stop();
+  f.restore(copy); await f.start();
+  assert.deepEqual(f.events, [{ requestId, code: 'account_deletion_restore_conflict' }]);
+  assert.equal((await f.request('/v1/me', two.token)).status, 200); assert.notEqual((await f.request('/v1/me', one.token)).status, 200);
+  assert.notEqual((await f.request('/api/auth/sign-in/email', undefined, 'POST', { email: first.email, password })).status, 200);
+  f.db.exec('DROP TRIGGER synthetic_refusal'); await f.start(); assertErased(f, one);
+});
+
+test('setting up never guesses: a recovery needs the ledger the operator wrote down', async t => {
+  const f = await fixture(t, { deletion: false });
+  const one = await f.join(first); await f.stop();
+  const beforeSetting = await f.backup('before-setting.sqlite');
+  await f.start({ acceptRequests: true }); const emptyLedger = readFileSync(f.ledgerPath);
+  const said: string[] = [], real = process.stderr.write; process.stderr.write = ((text: string) => { said.push(String(text)); return true; }) as typeof process.stderr.write;
+  try { assert.equal((await f.erase(one)).confirmed.value.complete, true); } finally { process.stderr.write = real; }
+  const ledger = await f.identity(), record = { ledger, closedAccounts: 1 };
+  assert.ok(said.includes(`Account deletion ledger ${ledger} now lists 1 closed account. Copy it somewhere else.\n`), JSON.stringify(said)); await f.stop();
+  const fullLedger = readFileSync(f.ledgerPath);
+
+  // Another computer: the backup looks like a database that never used deletion.
+  f.restore(beforeSetting); rmSync(witnessPath(f.dbPath)); rmSync(f.ledgerPath);
+  assert.throws(() => setUpAccountDeletion(f, f.dbPath, undefined), /Nothing here shows/); assert.equal(existsSync(f.ledgerPath), false);
+  assert.throws(() => setUpAccountDeletion(f, f.dbPath, record), /ledger is missing/); assert.equal(existsSync(f.ledgerPath), false);
+  await assert.rejects(f.start({ acceptRequests: true }), /not set up/);
+  writeFileSync(f.ledgerPath, emptyLedger, { mode: 0o600 }); assert.throws(() => setUpAccountDeletion(f, f.dbPath, record), /old copy: it lists 0 closed accounts and your record says 1/);
+  writeFileSync(f.ledgerPath, fullLedger, { mode: 0o600 });
+  assert.throws(() => setUpAccountDeletion(f, f.dbPath, undefined), /Nothing here shows/);
+  assert.throws(() => setUpAccountDeletion(f, f.dbPath, 'first-time'), /has been used before/);
+  assert.throws(() => setUpAccountDeletion(f, f.dbPath, { ledger: randomUUID(), closedAccounts: 1 }), /not the account deletion ledger in your record/);
+  assert.equal(existsSync(witnessPath(f.dbPath)), false);
+  assert.deepEqual(setUpAccountDeletion(f, f.dbPath, record), { created: false, ...record });
+  await f.start({ acceptRequests: true }); assert.notEqual((await f.request('/v1/me', one.token)).status, 200); assertErased(f, one);
+});
+
+test('a database with deletion on has its own check, backup and restore', async t => {
+  const f = await fixture(t);
+  const one = await f.join(first), two = await f.join(second); await f.fill(one, first.email);
+  const cli = fileURLToPath(new URL('../src/storage-cli.js', import.meta.url));
+  const run = (...args: string[]) => new Promise<{ code: number; said: string; value: any }>(resolve => execFile(process.execPath, [cli, ...args], { encoding: 'utf8', timeout: 30_000 },
+    (error, stdout, stderr) => resolve({ code: error ? 1 : 0, said: stderr, value: stdout ? JSON.parse(stdout) : null })));
+  const backup = join(f.root, 'kept', 'main.sqlite'), copy = join(f.root, 'kept-ledger', 'closed.sqlite'), ledger = await f.identity();
+  assert.equal(f.db.prepare('SELECT max(version) FROM form_migrations').pluck().get(), 16);
+  // Checking and backing up work while the server runs.
+  assert.deepEqual((await run('check', f.dbPath)).value, { action: 'check', verified: true });
+  assert.deepEqual((await run('check', f.dbPath, f.ledgerPath)).value, { action: 'check', verified: true, ledger, closedAccounts: 0 });
+  assert.match((await run('backup', f.dbPath, backup)).said, /back up its ledger too/); assert.equal(existsSync(backup), false);
+  assert.deepEqual((await run('backup', f.dbPath, backup, f.ledgerPath, copy)).value, { action: 'backup', verified: true, ledger, closedAccounts: 0 });
+  for (const path of [backup, copy]) assert.equal(statSync(path).mode & 0o777, 0o600);
+  assert.equal((await run('check', backup, copy)).code, 0);
+  assert.equal((await f.erase(one)).confirmed.value.complete, true);
+
+  const unchanged = async (reason: RegExp, args: string[]) => {
+    const before = readFileSync(f.dbPath), names = readdirSync(join(f.root, 'data')); const result = await run(...args);
+    assert.equal(result.code, 1); assert.match(result.said, reason); assert.deepEqual(readFileSync(f.dbPath), before); assert.deepEqual(readdirSync(join(f.root, 'data')), names); };
+  await unchanged(/Stop the server first/, ['restore', backup, f.dbPath, f.ledgerPath]);
+  assert.equal((await f.request('/v1/me', two.token)).status, 200); await f.stop();
+  await unchanged(/old copy/, ['restore', backup, f.dbPath, copy]);
+  const damaged = join(f.root, 'damaged.sqlite'), bytes = readFileSync(backup); bytes.fill(7, 8192, 40_960); writeFileSync(damaged, bytes); await unchanged(/./, ['restore', damaged, f.dbPath, f.ledgerPath]);
+  await unchanged(/Usage/, ['restore', backup, f.dbPath]);
+
+  const restored = await run('restore', backup, f.dbPath, f.ledgerPath); assert.equal(restored.code, 0, restored.said);
+  const { replaced, ...rest } = restored.value; assert.deepEqual(rest, { action: 'restore', verified: true, ledger, closedAccounts: 1 }); assert.ok(existsSync(replaced));
+  assert.deepEqual(readFileSync(f.dbPath), readFileSync(backup));
+  await f.start(); assert.notEqual((await f.request('/v1/me', one.token)).status, 200); assertErased(f, one); assert.equal((await f.request('/v1/me', two.token)).status, 200);
+  assert.equal((await run('backup', f.dbPath, join(f.root, 'later', 'main.sqlite'), f.ledgerPath, join(f.root, 'later-ledger', 'closed.sqlite'))).value.closedAccounts, 1); await f.stop();
+
+  // A damaged database, with a log beside it that must not be added to the restored one.
+  writeFileSync(f.dbPath, 'not a database'); writeFileSync(`${f.dbPath}-wal`, 'left over');
+  assert.ok(restoreWithLedger(backup, f.dbPath, f.ledgerPath).replaced); assert.equal(existsSync(`${f.dbPath}-wal`), false);
+  await f.start(); assertErased(f, one); assert.equal((await f.request('/v1/me', two.token)).status, 200); await f.stop();
+  // A backup that is newer than the ledger offered with it is refused, and so is a ledger copy beside the backup.
+  assert.throws(() => checkWithLedger(join(f.root, 'later', 'main.sqlite'), copy), /does not match this database/);
+  const live = new Database(f.dbPath, { readonly: true });
+  try { await assert.rejects(backupWithLedger(live, f.dbPath, join(f.root, 'x.sqlite'), f.ledgerPath, join(f.root, 'y.sqlite')), /different directory/); } finally { live.close(); }
 });
 
 test('a table nobody classified turns the offer off, and any reference to an account counts, whatever its name', async t => {
@@ -487,10 +656,10 @@ test('a note whose directory could not be saved never counts, even after restart
 test('a set-up that failed while saving is repeated in full, and the ledger commits with its strictest setting', async t => {
   const root = mkdtempSync(join(tmpdir(), 'form-account-deletion-setup-')); t.after(() => rmSync(root, { recursive: true, force: true }));
   const disk = breakDirectorySync(t), ledgerPath = join(root, 'ledger', 'closed.sqlite'), dbPath = join(root, 'data', 'main.sqlite');
-  disk.broken = true; assert.throws(() => setUpAccountDeletion({ ledgerPath }, dbPath), /synthetic_sync_failure/);
+  disk.broken = true; assert.throws(() => setUpAccountDeletion({ ledgerPath }, dbPath, 'first-time'), /synthetic_sync_failure/);
   assert.throws(() => openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath), /is not set up/);
-  assert.throws(() => setUpAccountDeletion({ ledgerPath }, dbPath), /synthetic_sync_failure/); assert.equal(existsSync(witnessPath(dbPath)), false);
-  disk.broken = false; setUpAccountDeletion({ ledgerPath }, dbPath);
+  assert.throws(() => setUpAccountDeletion({ ledgerPath }, dbPath, 'first-time'), /synthetic_sync_failure/); assert.equal(existsSync(witnessPath(dbPath)), false);
+  disk.broken = false; setUpAccountDeletion({ ledgerPath }, dbPath, 'first-time');
   assert.deepEqual(disk.synced.map(path => path.slice(root.length)), ['/ledger', '/data']);
   const composed = openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath); t.after(composed.close);
   // 3 is EXTRA: the end of each transaction is saved too. With FULL, a power cut can undo a closure the database already has.
@@ -519,7 +688,7 @@ test('a server that stopped while writing the ledger or the database starts agai
   assert.equal((await f.request('/v1/me', two.token)).status, 200); await f.stop();
   interruptWrite(f.ledgerPath, db => { const add = db.prepare('INSERT INTO suppression_records VALUES(?,?,?,1,?,1)');
     for (let index = 2; index < 3000; index++) add.run(index, `account-${index}`, `user-${index}`, `request-${index}`); });
-  assert.deepEqual(setUpAccountDeletion(f, f.dbPath), { created: false, closedAccounts: 1 });
+  assert.deepEqual(setUpAccountDeletion(f, f.dbPath, undefined), { created: false, ledger: await f.identity(), closedAccounts: 1 });
   // A ledger that others could write to is refused before anything is opened for writing.
   chmodSync(f.ledgerPath, 0o666); await assert.rejects(f.start(), /restricted existing file/); chmodSync(f.ledgerPath, 0o600);
   interruptWrite(f.dbPath, db => { const add = db.prepare('INSERT INTO rateLimit VALUES(?,?,1,1)'); for (let index = 0; index < 5000; index++) add.run(`id-${index}`, `key-${index}`); });
@@ -545,8 +714,8 @@ const connect = (db: Sqlite, person: Person, provider: string) => {
   db.prepare('INSERT INTO wearable_connections VALUES(?,?,1,?)').run(accountId, id, JSON.stringify({ id, provider, generation: 1, connected: true }));
   db.prepare('INSERT INTO wearable_measures VALUES(?,?,1,?,?,?)').run(accountId, id, 'record', '2026-12-20', JSON.stringify({ value: 61, aiEligible: false, provenance: 'unqualified_import' }));
   db.prepare("INSERT INTO wearable_cursors VALUES(?,?,1,'steps','cursor')").run(accountId, id);
-  db.prepare("INSERT INTO wearable_receipts VALUES(?,'import','hash',?,1,0,'{}')").run(accountId, id);
-  db.prepare("INSERT INTO wearable_suggestions VALUES(?,'suggestion','{}')").run(accountId);
+  db.prepare("INSERT INTO wearable_receipts VALUES(?,?,'hash',?,1,0,'{}')").run(accountId, `${id}-import`, id);
+  db.prepare("INSERT INTO wearable_suggestions VALUES(?,?,'{}')").run(accountId, `${id}-suggestion`);
 };
 
 test('Apple Health imports are removed with the account, and nobody else loses theirs', async t => {
@@ -733,25 +902,26 @@ test('the ledger is set up on purpose, belongs to one database, and is never rep
 
   renameSync(f.ledgerPath, kept);
   await assert.rejects(f.start(), /ledger is missing/); assert.equal(existsSync(f.ledgerPath), false);
-  assert.throws(() => setUpAccountDeletion(f, f.dbPath), /ledger is missing/);
+  for (const how of [undefined, 'first-time', { ledger: randomUUID(), closedAccounts: 1 }] as const) assert.throws(() => setUpAccountDeletion(f, f.dbPath, how), /ledger is missing/);
   // An old database beside an old ledger agree with each other. Only the note shows that an account was closed since.
   f.restore(oldDatabase); await assert.rejects(f.start(), /ledger is missing/);
   writeFileSync(f.ledgerPath, emptyLedger, { mode: 0o600 });
   await assert.rejects(f.start(), /old copy: it lists 0 closed accounts and 1 are known/);
-  assert.throws(() => setUpAccountDeletion(f, f.dbPath), /old copy/);
+  assert.throws(() => setUpAccountDeletion(f, f.dbPath, undefined), /old copy/);
   // The database notices an old ledger by itself as well.
   f.restore(newDatabase); writeFileSync(witnessPath(f.dbPath), oldNote); await assert.rejects(f.start(), /does not match this database/);
 
   // Another installation's ledger is refused, even when both are empty.
   const strangerLedger = join(f.root, 'stranger', 'closed.sqlite'), strangerDb = join(f.root, 'stranger-data', 'main.sqlite');
-  setUpAccountDeletion({ ledgerPath: strangerLedger }, strangerDb);
+  setUpAccountDeletion({ ledgerPath: strangerLedger }, strangerDb, 'first-time');
   f.restore(oldDatabase); copyFileSync(strangerLedger, f.ledgerPath); copyFileSync(witnessPath(strangerDb), witnessPath(f.dbPath));
   await assert.rejects(f.start(), /does not match this database/);
 
   // On another computer the database and ledger arrive without the note, and connecting them is a deliberate step.
   f.restore(newDatabase); renameSync(kept, f.ledgerPath); rmSync(witnessPath(f.dbPath));
   await assert.rejects(f.start(), /is not set up/);
-  assert.deepEqual(setUpAccountDeletion(f, f.dbPath), { created: false, closedAccounts: 1 });
+  const ledgerId = await f.identity();
+  assert.deepEqual(setUpAccountDeletion(f, f.dbPath, { ledger: ledgerId, closedAccounts: 1 }), { created: false, ledger: ledgerId, closedAccounts: 1 });
   await f.start(); assertErased(f, one);
   const ledger = new Database(f.ledgerPath, { readonly: true });
   try { assert.doesNotMatch(JSON.stringify(ledger.prepare('SELECT * FROM suppression_records').all()), /synthetic\.invalid|uillfeather/); } finally { ledger.close(); }
@@ -775,13 +945,18 @@ test('the startup setting is strict, stays apart from the database and refuses r
   assert.equal(await check({ ledgerPath }, { FORM_RUNTIME_MODULES: JSON.stringify({ version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'),
     authorityId: randomUUID(), ownerUid: 1000, publicLifecycle: 'disabled', communityLimiter: 'bounded-single-process-v1' }) }), null);
   assert.deepEqual(readdirSync(root), [], 'checking the setting creates nothing');
-  const setUp = (extra: Record<string, string>) => new Promise<{ failed: boolean; stdout: string; stderr: string }>(resolve => execFile(process.execPath, [cli, '--set-up-account-deletion'],
+  const setUp = (extra: Record<string, string>, ...how: string[]) => new Promise<{ failed: boolean; stdout: string; stderr: string }>(resolve => execFile(process.execPath, [cli, '--set-up-account-deletion', ...how],
     { encoding: 'utf8', timeout: 15_000, env: { FORM_DATABASE_PATH: join(root, 'data', 'main.sqlite'), BETTER_AUTH_SECRET: secret, FORM_BASE_URL: base, ...extra } },
     (error, stdout, stderr) => resolve({ failed: !!error, stdout, stderr })));
   assert.match((await setUp({})).stderr, /Set FORM_ACCOUNT_DELETION first/); assert.deepEqual(readdirSync(root), []);
   const FORM_ACCOUNT_DELETION = JSON.stringify({ ledgerPath });
-  assert.deepEqual(JSON.parse((await setUp({ FORM_ACCOUNT_DELETION })).stdout), { setUp: 'account-deletion', created: true, closedAccounts: 0 });
-  assert.deepEqual(JSON.parse((await setUp({ FORM_ACCOUNT_DELETION })).stdout), { setUp: 'account-deletion', created: false, closedAccounts: 0 });
+  // The operator says which it is: the first time, or a recovery with the ledger that was used before.
+  assert.match((await setUp({ FORM_ACCOUNT_DELETION })).stderr, /^Account deletion was not set up: Nothing here shows whether accounts were ever deleted/); assert.deepEqual(readdirSync(root), []);
+  for (const how of [['--first'], ['--ledger', randomUUID()], ['--ledger', 'x', '--closed-accounts', '1'], ['--ledger', randomUUID(), '--closed-accounts', '-1']])
+    assert.match((await setUp({ FORM_ACCOUNT_DELETION }, ...how)).stderr, /^Usage: cli\.js/);
+  const { ledger, ...made } = JSON.parse((await setUp({ FORM_ACCOUNT_DELETION }, '--first-time')).stdout);
+  assert.deepEqual(made, { setUp: 'account-deletion', created: true, closedAccounts: 0 });
+  assert.deepEqual(JSON.parse((await setUp({ FORM_ACCOUNT_DELETION })).stdout), { setUp: 'account-deletion', created: false, ledger, closedAccounts: 0 });
   // Once set up, leaving the setting out would ignore the ledger. A database from before it was turned on would then reopen closed accounts.
   assert.equal(await check(), null); assert.equal(await check({ ledgerPath }), true);
   const before = readdirSync(root, { recursive: true });
@@ -797,6 +972,6 @@ test('the startup setting is strict, stays apart from the database and refuses r
   assert.equal((await setUp({ FORM_ACCOUNT_DELETION })).stderr, `Account deletion was not set up: ${missing}\n`);
   writeFileSync(join(root, 'file'), '');
   rmSync(witnessPath(join(root, 'data', 'main.sqlite')));
-  assert.equal((await setUp({ FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'file', 'inner', 'closed.sqlite') }) })).stderr, 'Account deletion was not set up: ENOTDIR\n');
+  assert.equal((await setUp({ FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'file', 'inner', 'closed.sqlite') }) }, '--first-time')).stderr, 'Account deletion was not set up: ENOTDIR\n');
   assert.match((await setUp({ FORM_ACCOUNT_DELETION: '{}' })).stderr, /^Account deletion was not set up: FORM_ACCOUNT_DELETION must be a JSON object with ledgerPath/);
 });

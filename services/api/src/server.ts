@@ -24,7 +24,7 @@ import { AccountDeletionExecutor, createCommunityHoldAdapter, deletionOffer as o
 import { createDerivedResultAdapter, derivedResultTables } from './lifecycle/derived-results.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
 import { AccountLifecycle, actionGrantRequest, deletionRequest, deletionConfirmation, deletionStatusRequest, exportRequest } from './lifecycle/service.js';
-import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority } from './lifecycle/guards.js';
+import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority, ledgerForDatabase } from './lifecycle/guards.js';
 import type { AccountContext, AdultEligibility, LifecycleAdapter, LifecycleBindings, SuppressionLedger } from './lifecycle/types.js';
 import { readAccountSettings } from './settings.js';
 import { bodyCapabilities, rejectBodyOperation, type BodyOperation } from './body/index.js';
@@ -135,7 +135,7 @@ function isBugReportPath(path: string): boolean {
   return path === '/v1/bug-reports' || path.startsWith('/v1/bug-reports/');
 }
 
-export type FormServer = { lifecycle?: AccountLifecycle; sourceAccountModules?: ReturnType<typeof createSourceAccountModules>; reconcileModulesRestore?: ReturnType<typeof createSourceRequestFactories>['reconcileRestore']; app: Hono<Env>; auth: ReturnType<typeof createAuth>; domain: Domain; db: Sqlite; migrationBackups: string[]; handleRequest: (request: Request, peerAddress: string) => Response | Promise<Response>; /** Refuses new requests, lets running ones finish for a limited time, then closes cleanly. */
+export type FormServer = { lifecycle?: AccountLifecycle; accountDeletion?: AccountDeletionExecutor; sourceAccountModules?: ReturnType<typeof createSourceAccountModules>; reconcileModulesRestore?: ReturnType<typeof createSourceRequestFactories>['reconcileRestore']; app: Hono<Env>; auth: ReturnType<typeof createAuth>; domain: Domain; db: Sqlite; migrationBackups: string[]; handleRequest: (request: Request, peerAddress: string) => Response | Promise<Response>; /** Refuses new requests, lets running ones finish for a limited time, then closes cleanly. */
   stop: (waitMs: number) => Promise<void>; close: (clean?: boolean) => void | Promise<void> };
 export async function createServer(config: ServerConfig): Promise<FormServer> {
   try { return await createServerCandidate(config); }
@@ -219,7 +219,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   runtime?.beforeOpen(config.dbPath);
   const closure = await openSourceClosureStorage(config);
   let storage: Awaited<ReturnType<typeof openStorage>>;
-  try { storage = closure ?? await openStorage(config.dbPath, selectedMigrations, config.sourceReportedLoad, config.sourceManualRetention); }
+  try { storage = closure ?? await openStorage(config.dbPath, selectedMigrations, config.sourceReportedLoad, config.sourceManualRetention,
+    undefined, undefined, undefined, undefined, !!config.accountDeletion); }
   catch(error) { runtime?.close(false); throw error; }
   const db = storage.db, domain = new Domain(db, ['usage-bug-training-feedback-and-source-prescription',
     'usage-bug-training-feedback-source-prescription-and-board-correction'].includes(config.sourceAccountModules?.modules ?? '')
@@ -227,7 +228,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   let nutrition: NutritionController | undefined;
   try {
     runtime?.attachMain(db);
-    if (config.lifecycle) bindSuppressionAuthority(db, config.lifecycle.ledger);
+    const lifecycleLedger = config.lifecycle && (config.accountDeletion ? ledgerForDatabase(db, config.lifecycle.ledger) : config.lifecycle.ledger);
+    if (lifecycleLedger) bindSuppressionAuthority(db, lifecycleLedger);
     const writer = createCanonicalAccountWriter(db), bindings = writer.lifecycle;
     const commerce = await prepareCommerce(storage, writer,
       actor => domain.entitlements(actor.accountId).active.includes('form_plus'));
@@ -283,7 +285,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const assertDeletable = (actor: AccountContext): void => {
       if (config.accountDeletion && deletionOffer(actor.accountId, actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
     };
-    let lifecycle = closureHost?.lifecycle ?? (config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger,
+    let lifecycle = closureHost?.lifecycle ?? (lifecycleLedger && !runtime ? new AccountLifecycle(db, adapters, lifecycleLedger,
       undefined, undefined, undefined, config.accountDeletion ? { assertDeletable } : undefined) : undefined);
     if (hasLifecycleSchema(db) && !lifecycle && !runtime) throw new DomainError(503, 'suppression_authority_required');
     domain.configurePromos(promos);
@@ -781,7 +783,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     deletion?.resume();
     const deletionTimer = deletion ? setInterval(() => { closeAbandonedTurns(false); deletion.resume(); }, deletionRetryMs) : undefined;
     deletionTimer?.unref();
-    return { ...(lifecycle?{lifecycle}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
+    return { ...(lifecycle?{lifecycle}:{}), ...(deletion?{accountDeletion:deletion}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
       handleRequest: (request, peerAddress) => {
         if(closing||stopping) return new Response(null,{status:503});
         runtime?.assertServing();

@@ -32,7 +32,13 @@ async function itemKey(binding: string): Promise<string> {
 export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetScope,
   items: SecureItemPort = deviceSecureItems): PendingSetStore {
   const binding = JSON.stringify([baseURL, accountId, sessionId]);
-  let last: { text: string; done: Promise<void> } | null = null;
+  let last: { text: string; done: Promise<void> } | null = null, listed = false;
+  // After the set is safe, and never in its way: a list that cannot be written neither delays nor loses a set.
+  const list = (name: string) => {
+    if (listed) return;
+    listed = true;
+    void listItem(accountId, baseURL, name, items).catch(() => { listed = false; });
+  };
   return {
     load: () => serialize(binding, async () => {
       const key = await itemKey(binding), text = await items.getItem(key);
@@ -47,6 +53,7 @@ export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetSco
       const done = serialize(binding, async () => {
         const key = await itemKey(binding);
         await (commands.length ? items.setItem(key, text) : items.deleteItem(key));
+        if (commands.length) list(key);
       });
       const written = { text, done };
       last = written;
@@ -75,32 +82,67 @@ function isCommand(value: unknown): value is StoredSetCommand {
   return typeof p.setId === 'string' && (p.kind === 'void' || (p.kind === 'edit' && plain(p.changes)));
 }
 
-// Account deletion. The Keychain cannot be searched, so the names come from the account's own workouts, read while it is
-// still open. They are noted on the device before the deletion is confirmed, so clearing also works after an app kill.
-async function cleanupKey(baseURL: string, accountId: string): Promise<string> {
-  return (await itemKey(JSON.stringify([baseURL.replace(/\/$/, ''), accountId]))).replace('pending-sets.', 'pending-sets-cleanup.');
+// Account deletion. The Keychain cannot be searched, so each account has a list of the items that can hold its unsent sets.
+// Every set saved on this phone adds its item. The list is known to be complete only after it was compared with the
+// account's own workouts, which needs the account open: a set saved by an earlier version may not be on it.
+type ItemList = { version: 1; names: string[]; complete: boolean };
+/** One at a time for each account, and queued at once, so clearing never overlooks a set that is just being listed. */
+function withList<T>(baseURL: string, accountId: string, operation: (key: string) => Promise<T>): Promise<T> {
+  const binding = JSON.stringify([baseURL.replace(/\/$/, ''), accountId]);
+  return serialize(binding, async () => operation((await itemKey(binding)).replace('pending-sets.', 'pending-sets-list.')));
 }
-/** Notes every item that could hold an unsent set of this account. It removes nothing, and rejects unless the note is saved. */
-export async function preparePendingSetsCleanup(accountId: string, baseURL: string, workouts: readonly { id: string; status: string }[],
-  items: SecureItemPort = deviceSecureItems): Promise<void> {
-  const names: string[] = [];
-  for (const { id, status } of workouts) {
-    const name = await itemKey(JSON.stringify([baseURL, accountId, id]));
-    // An open workout can still store a set that fails to send meanwhile.
-    if (status === 'active' || await items.getItem(name) !== null) names.push(name);
-  }
-  const key = await cleanupKey(baseURL, accountId), text = JSON.stringify(names);
+async function readList(key: string, items: SecureItemPort): Promise<ItemList> {
+  const text = await items.getItem(key);
+  try {
+    const list = JSON.parse(text ?? '') as ItemList;
+    if (list.version === 1 && list.names.every(name => typeof name === 'string')) return { version: 1, names: list.names, complete: list.complete === true };
+  } catch { /* None yet, or unreadable: nothing is known. */ }
+  return { version: 1, names: [], complete: false };
+}
+async function writeList(key: string, list: ItemList, items: SecureItemPort): Promise<void> {
+  const text = JSON.stringify(list);
   await items.setItem(key, text);
   if (await items.getItem(key) !== text) throw new Error('pending_sets_unavailable');
 }
-/** Removes the noted items, once the account is closed. */
-export async function clearPendingSets(accountId: string, baseURL: string, items: SecureItemPort = deviceSecureItems): Promise<void> {
-  await Promise.all(operations.values());
-  const key = await cleanupKey(baseURL, accountId), text = await items.getItem(key);
-  if (text === null) return;
-  for (const name of JSON.parse(text) as string[]) {
-    await items.deleteItem(name);
-    if (await items.getItem(name) !== null) throw new Error('pending_sets_unavailable');
-  }
-  await items.deleteItem(key);
+function listItem(accountId: string, baseURL: string, name: string, items: SecureItemPort): Promise<void> {
+  return withList(baseURL, accountId, async key => {
+    const list = await readList(key, items);
+    if (list.names.includes(name)) return;
+    const names = [name];
+    // Workouts whose sets were all sent have no item any more.
+    for (const other of list.names) if (await items.getItem(other) !== null) names.push(other);
+    try { await writeList(key, { ...list, names }, items); }
+    catch (error) {
+      // A list that misses an item must not keep calling itself complete.
+      if (list.complete) await items.deleteItem(key);
+      throw error;
+    }
+  });
+}
+/** Completes the list from the account's own workouts. It removes no set, and rejects unless the list is saved. */
+export async function preparePendingSetsCleanup(accountId: string, baseURL: string, workouts: readonly { id: string; status: string }[],
+  items: SecureItemPort = deviceSecureItems): Promise<void> {
+  await withList(baseURL, accountId, async key => {
+    const names = new Set((await readList(key, items)).names);
+    for (const { id, status } of workouts) {
+      const name = await itemKey(JSON.stringify([baseURL, accountId, id]));
+      // An open workout can still store a set that fails to send meanwhile.
+      if (status === 'active' || await items.getItem(name) !== null) names.add(name);
+    }
+    await writeList(key, { version: 1, names: [...names], complete: true }, items);
+  });
+}
+/** Removes every listed item, once the account is closed. Returns false if this phone cannot know that the list was complete. */
+export async function clearPendingSets(accountId: string, baseURL: string, items: SecureItemPort = deviceSecureItems): Promise<boolean> {
+  while (operations.size) await Promise.all(operations.values());
+  return withList(baseURL, accountId, async key => {
+    const list = await readList(key, items);
+    for (const name of list.names) {
+      await items.deleteItem(name);
+      if (await items.getItem(name) !== null) throw new Error('pending_sets_unavailable');
+    }
+    // It holds no names now, and stays so that a later check knows whether everything was covered.
+    if (list.names.length) await writeList(key, { ...list, names: [] }, items);
+    return list.complete;
+  });
 }

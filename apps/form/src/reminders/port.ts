@@ -10,7 +10,7 @@ export type RemindersPort = {
   requestPermission(): Promise<ReminderPermission>;
   /** Replace every Form reminder with one repeating weekly reminder per plan weekday. */
   replaceSchedule(plan: ReminderPlan): Promise<void>;
-  /** Remove every scheduled Form reminder. */
+  /** Remove every scheduled Form reminder. Rejects unless the phone did so. */
   cancelAll(): Promise<void>;
   /** The app's page in the system Settings app, where a refused permission can be turned back on. */
   openSettings(): Promise<void>;

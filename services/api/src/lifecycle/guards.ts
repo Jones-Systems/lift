@@ -34,6 +34,24 @@ export function hasLifecycleSchema(db: Sqlite): boolean {
 export function bindSuppressionAuthority(db: Sqlite, ledger: SuppressionLedger): void {
   ledger.currentSequence(); authorities.set(db, ledger);
 }
+/** Reads the ledger by both permanent IDs, and answers with the account ID this database uses. The ledger lists one account ID
+ *  per person, but a backup from before first use makes a new one when the person comes back. */
+export function ledgerForDatabase(db: Sqlite, ledger: SuppressionLedger): SuppressionLedger {
+  const byUser = (authUserId: string) => ledger.lookupUser?.(authUserId) ?? null;
+  return Object.freeze({ recordDisable: input => ledger.recordDisable(input), currentSequence: () => ledger.currentSequence(), lookupUser: byUser,
+    lookup: accountId => {
+      const listed = ledger.lookup(accountId);
+      if (listed) return listed;
+      const mapping = prepareCached(db, 'SELECT auth_user_id FROM form_accounts WHERE id=?').get(accountId) as { auth_user_id: string } | undefined;
+      const person = mapping ? byUser(mapping.auth_user_id) : null;
+      return person && Object.freeze({ ...person, accountId });
+    },
+    reconcileRestore: apply => ledger.reconcileRestore(entry => {
+      const mapping = prepareCached(db, 'SELECT id FROM form_accounts WHERE auth_user_id=?').get(entry.authUserId) as { id: string } | undefined;
+      apply(!mapping || mapping.id === entry.accountId ? entry : Object.freeze({ ...entry, accountId: mapping.id }));
+    }),
+  } satisfies SuppressionLedger);
+}
 export function boundSuppressionAuthority(db: Sqlite): SuppressionLedger {
   const ledger = authorities.get(db);
   if (!ledger) throw new DomainError(503, 'suppression_authority_required');

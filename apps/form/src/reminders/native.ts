@@ -86,7 +86,9 @@ export function createNativeReminders(options: {
     },
     async cancelAll() {
       const n = notifications();
-      if (n) await n.cancelAllScheduledNotificationsAsync();
+      // The browser never scheduled any. A phone may have, from a build that still had the component.
+      if (!n && supported) throw new Error('Reminders could not be cancelled on this device.');
+      await n?.cancelAllScheduledNotificationsAsync();
     },
     openSettings: options.openSettings ?? (async () => { await Linking?.openSettings(); }),
   };
