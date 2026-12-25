@@ -45,22 +45,22 @@ const newer = new WeakSet<object>();
 export const newerThanApp = <E extends object>(error: E): E => { newer.add(error); return error; };
 export const isNewerThanApp = (error: unknown): boolean => typeof error === 'object' && error !== null && newer.has(error);
 
-/** Reads a list one item at a time. An item newer than this app is left out, logged and counted by its ID in `newer`.
- *  Nothing else in it is trusted: it still needs an ID, must be about what was `asked` for where it says so, and must say so
- *  for every name in `needed`. Any other fault refuses the whole list. */
-export function replyItems<T>(list: string, items: readonly unknown[], read: (item: unknown) => T,
-  { asked = {}, needed = [] }: { asked?: Readonly<Record<string, unknown>>; needed?: readonly string[] } = {}): { items: T[]; newer: string[] } {
-  const known: T[] = [], unread: string[] = [];
+/** Reads a list one item at a time. An item newer than this app is left out, logged and named in `newer` by its ID and the
+ *  fields to `keep`, unchecked. Nothing else in it is trusted: it still needs an ID, must be about what was `asked` for where
+ *  it says so, and must say so for every name in `needed`. Any other fault refuses the whole list. */
+export function replyItems<T>(list: string, items: readonly unknown[], read: (item: unknown) => T, { id: idName = 'id', asked = {}, needed = [], keep = [] }:
+  { id?: string; asked?: Readonly<Record<string, unknown>>; needed?: readonly string[]; keep?: readonly string[] } = {}): { items: T[]; newer: (ReplyFields & { id: string })[] } {
+  const known: T[] = [], newerItems: (ReplyFields & { id: string })[] = [];
   for (const item of items) {
     try { known.push(read(item)); } catch (error) {
       if (!isNewerThanApp(error)) throw error;
-      const id = sentField(item, 'id');
+      const id = sentField(item, idName);
       if (typeof id !== 'string' || !/^[A-Za-z0-9._:-]{1,100}$/.test(id) || needed.some(name => sentField(item, name) === undefined)
         || Object.keys(item as object).some(name => (Object.hasOwn(asked, name) || /(?:account|user)(?:Id|Key)$/i.test(name))
           && sentField(item, name) !== asked[name])) throw error;
       console.warn(`Left out one item newer than this app: ${list} ${id}`);
-      unread.push(id);
+      newerItems.push({ ...Object.fromEntries(keep.map(name => [name, sentField(item, name)])), id });
     }
   }
-  return { items: known, newer: unread };
+  return { items: known, newer: newerItems };
 }

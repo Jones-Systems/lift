@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { MovementAssessmentRecord } from '../../api/movementAssessments';
 import { Icon } from '../shared/icons';
+import { newerItemsCopy } from '../shared/copy';
 import { L, t } from '../shared/tokens';
 import { Notice, PlainAction, Txt } from '../shared/ui';
 import { MC } from './copy';
@@ -32,6 +33,9 @@ export function FormCheckEntry({ ports, target, assessments, sets, testID = 'for
   const occurrence = target.exerciseOccurrenceId ? assessments.byOccurrence.get(target.exerciseOccurrenceId) : undefined;
   if (occurrence && !shown.has(occurrence.id)) badges.push({ label: badgeText(occurrence), record: occurrence });
 
+  const newer = assessments.newer.filter(check => check.exerciseOccurrenceId !== undefined
+    ? check.exerciseOccurrenceId === target.exerciseOccurrenceId : sets.some(set => set.id === check.setId)).length;
+
   // A finished workout lists several movements, each with these buttons.
   const spoken = (text: string) => (target.exerciseLabel ? `${text}, ${target.exerciseLabel}` : text);
 
@@ -48,6 +52,7 @@ export function FormCheckEntry({ ports, target, assessments, sets, testID = 'for
           <Txt role="caption" tone="ink">{badge.label}</Txt>
         </Pressable>
       ))}
+      {newer ? <Txt role="caption" tone="secondary" testID={`${testID}-newer`}>{newerItemsCopy(newer)}</Txt> : null}
       {assessments.status === 'error' ? (
         <Notice kind="info" text={MC.sessionAssessmentsFailed} captureId={`${testID}-error`} action={{ label: MC.tryAgain, onPress: assessments.reload }} />
       ) : null}

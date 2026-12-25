@@ -12,6 +12,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Active workout, under a movement; Session detail, under a movement
 - Reachable: Shipped
 - Source: [features/movement/FormCheckEntry.tsx](../src/features/movement/FormCheckEntry.tsx)
+- States: default; a check newer than this app
 - Test ids: `a-form-check` `a-session-form-check-*`
 
 ## Movement capabilities section
@@ -20,8 +21,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Progress, below the stats
 - Reachable: Shipped
 - Source: [features/movement/MovementCapabilitiesSection.tsx](../src/features/movement/MovementCapabilitiesSection.tsx)
-- States: default; stale after a failed refresh
-- Test ids: `movement-capabilities` `movement-capabilities-start` `movement-capabilities-empty` `movement-capabilities-error` `movement-recent-*` `movement-capabilities-stale`
+- States: default; stale after a failed refresh; a lift or check newer than this app
+- Test ids: `movement-capabilities` `movement-capabilities-start` `movement-capabilities-empty` `movement-capabilities-error` `movement-recent-*` `movement-capabilities-stale` `movement-capabilities-newer`
 - Note: Not shown while Progress itself is loading or has failed.
 
 ## Check form: setup

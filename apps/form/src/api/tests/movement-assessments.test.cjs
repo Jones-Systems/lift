@@ -80,8 +80,8 @@ test('save, list, get, delete and capabilities use the exact contract, paths and
   const value = input();
   assert.equal((await f.store.saveMovementAssessment(value, 'intent-1')).id, id);
   assert.deepEqual(f.calls[0], ['/v1/movement-assessments', 'POST', value, 'intent-1']);
-  assert.equal((await f.store.listMovementAssessments()).length, 2);
-  assert.equal((await f.store.listMovementAssessments({ exerciseKind: 'squat', workoutSessionId: 'session-1', limit: 10 })).length, 2);
+  assert.equal((await f.store.listMovementAssessments()).items.length, 2);
+  assert.equal((await f.store.listMovementAssessments({ exerciseKind: 'squat', workoutSessionId: 'session-1', limit: 10 })).items.length, 2);
   assert.equal((await f.store.getMovementAssessment(id)).captureProtocol.protocolFingerprint, 'side-30-plate-450-v1');
   await f.store.deleteMovementAssessment(id, 'intent-2');
   assert.equal((await f.store.getMovementCapabilities({ exerciseKind: 'squat' })).exercises[0].cohorts[0].metrics.overallScore.latest, 78);
@@ -173,7 +173,7 @@ test('a newer server’s extra fields are ignored and never kept', async () => {
   assert.deepEqual(decodeMovementAssessment(newerReply(saved())), decodeMovementAssessment(saved()));
   assert.deepEqual(decodeMovementCapabilities(newerReply(capabilities())), decodeMovementCapabilities(capabilities()));
   const f = fixture(async (path, method) => newerReply(method === 'DELETE' ? { deleted: true, id: saved().id } : { items: [saved()] }));
-  assert.deepEqual(await f.store.listMovementAssessments(), [decodeMovementAssessment(saved())]);
+  assert.deepEqual(await f.store.listMovementAssessments(), { items: [decodeMovementAssessment(saved())] });
   await f.store.deleteMovementAssessment(saved().id, 'intent');
 });
 
@@ -193,6 +193,43 @@ test('a reply about another account, workout, set or movement is refused', async
   for (const change of [{ workoutSessionId: 'session-2' }, { workoutSessionId: undefined }, { exerciseKind: 'deadlift' }])
     await refused({ items: [saved(), saved({ id: 'second', ...change })] }, s => s.listMovementAssessments(filters));
   await refused(capabilities(), s => s.getMovementCapabilities({ exerciseKind: 'deadlift' }));
+});
+
+test('one check newer than the app leaves the others readable, and saving, opening and deleting stay strict', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const later = change => saved({ id: 'later', ...change });
+  const { summary, reps, ...reshaped } = later({ schemaVersion: 2 });
+  assert.ok(summary && reps);
+  const newer = [reshaped, later({ exerciseKind: 'lunge' }), later({ captureMode: 'upload' }), later({ captureProtocol: { ...calibrated, cameraView: 'front' } }),
+    later({ reps: [rep(1, { status: 'great' }), rep(2)] }), later({ critique: { ...input().critique, issues: [{ ...input().critique.issues[0], severity: 'urgent' }] } })];
+  const list = (items, filters) => fixture(async () => ({ items })).store.listMovementAssessments(filters);
+  const known = decodeMovementAssessment(saved()), { setId, exerciseOccurrenceId } = known;
+  for (const item of newer) {
+    assert.deepEqual(await list([saved(), item, saved({ id: 'second' })]),
+      { items: [known, { ...known, id: 'second' }], newer: [{ id: 'later', setId, exerciseOccurrenceId }] }, JSON.stringify(item).slice(0, 200));
+    await assert.rejects(fixture(async () => item).store.saveMovementAssessment(input(), 'intent'), { name: 'ApiError', code: 'invalid_response' });
+    await assert.rejects(fixture(async () => item).store.getMovementAssessment('later'), { name: 'ApiError', code: 'invalid_response' });
+  }
+  const refused = (item, filters) => assert.rejects(list([saved(), item], filters), { code: 'invalid_response' }, JSON.stringify(item).slice(0, 200));
+  for (const change of [{ id: undefined }, { accountId: undefined }, { accountId: 'a1b2c3d4-0000-4000-8000-000000000009' }, { deleted: true }]) await refused({ ...reshaped, ...change });
+  await refused({ ...reshaped, workoutSessionId: 'session-2' }, { workoutSessionId: 'session-1' });
+  await refused({ ...reshaped, workoutSessionId: undefined }, { workoutSessionId: 'session-1' });
+  await refused(newer[1], { exerciseKind: 'squat' });
+  for (const broken of [later({ schemaVersion: '2' }), later({ schemaVersion: 0 }), later({ exerciseKind: 7 }), later({ summary: { ...input().summary, repCount: 0 } })]) await refused(broken);
+});
+
+test('a lift newer than the app leaves the other lifts of the summary readable', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const squat = capabilities().exercises[0], store = exercises => fixture(async () => capabilities({ exercises })).store;
+  const unknownWord = capabilities(); unknownWord.exercises[0].cohorts[0].metrics.overallScore.direction = 'sideways';
+  const unread = decodeMovementCapabilities(unknownWord); assert.deepEqual([unread.exercises, unread.newer], [[], ['squat']]);
+  for (const later of [{ exerciseKind: 'lunge', scores: [] }, { ...squat, exerciseKind: 'lunge' }]) {
+    const read = await store([squat, later]).getMovementCapabilities();
+    assert.deepEqual([read.exercises, read.newer], [decodeMovementCapabilities(capabilities()).exercises, ['lunge']]);
+    await assert.rejects(store([squat, later]).getMovementCapabilities({ exerciseKind: 'squat' }), { code: 'invalid_response' });
+  }
+  await assert.rejects(store([{ ...squat, exerciseKind: undefined }]).getMovementCapabilities(), { code: 'invalid_response' });
+  await assert.rejects(store([squat, { exerciseKind: 'lunge', accountId: 'other' }]).getMovementCapabilities(), { code: 'invalid_response' });
 });
 
 test('malformed server results are rejected rather than displayed', () => {
@@ -261,8 +298,8 @@ test('capabilities decode with per-protocol cohorts and refuse mixed or contradi
     bad(exercise => { exercise.comparability.currentProtocolFingerprint = 'someone-else-1'; }),
     bad(exercise => { exercise.cohorts[0].plateCalibrated = false; }),
     bad(exercise => { exercise.cohorts[0].faults.counts.recurring = 3; }),
-    bad(exercise => { exercise.cohorts[0].metrics.overallScore.direction = 'sideways'; }),
     bad(exercise => { delete exercise.cohorts[0].metrics.tempoControl; }),
-    bad(exercise => { exercise.exerciseKind = 'curl'; }),
+    bad(exercise => { exercise.cohorts[0].metrics.overallScore.direction = 1; }),
+    bad(exercise => { exercise.exerciseKind = ''; }),
   ]) assert.throws(() => decodeMovementCapabilities(value), { code: 'invalid_response' });
 });

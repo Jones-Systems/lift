@@ -5,9 +5,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api/client';
 import type {
-  MovementAssessmentRecord, MovementCapabilities, MovementCohort, MovementExerciseCapability,
+  MovementAssessmentList, MovementAssessmentRecord, MovementCapabilities, MovementCohort, MovementExerciseCapability,
 } from '../../api/movementAssessments';
 import { EmptyBlock } from '../../variants/a/components';
+import { newerItemsCopy } from '../shared/copy';
 import { L, t } from '../shared/tokens';
 import { Notice, Panel, PlainAction, Spinner, Txt } from '../shared/ui';
 import { sessionDate } from '../training/model';
@@ -18,7 +19,8 @@ import { MovementCaptureFlow, SavedAssessmentModal } from './MovementCaptureFlow
 import type { MovementPorts } from './ports';
 import { badgeText } from './review';
 
-type Loaded = { capabilities: MovementCapabilities; recent: readonly MovementAssessmentRecord[] };
+/** `newer`: how many saved checks only a newer app can show. */
+type Loaded = { capabilities: MovementCapabilities; recent: readonly MovementAssessmentRecord[]; newer: number };
 type State = { status: 'loading' } | { status: 'error' } | { status: 'absent' } | { status: 'ready'; value: Loaded; refreshFailed: boolean };
 
 const RECENT_PER_LIFT = 3;
@@ -26,13 +28,17 @@ const RECENT_PER_LIFT = 3;
 const READ_CHECKS = 50;
 
 /** The newest checks can all be of other lifts, so a lift they leave short is read on its own. */
-async function recentChecks(store: NonNullable<MovementPorts['assessments']>, capabilities: MovementCapabilities, recent: readonly MovementAssessmentRecord[]) {
-  const short = recent.length < READ_CHECKS ? [] : capabilities.exercises.filter(exercise =>
+async function recentChecks(store: NonNullable<MovementPorts['assessments']>, capabilities: MovementCapabilities, { items: recent, newer = [] }: MovementAssessmentList) {
+  const short = recent.length + newer.length < READ_CHECKS ? [] : capabilities.exercises.filter(exercise =>
     recent.filter(r => r.exerciseKind === exercise.exerciseKind).length < Math.min(RECENT_PER_LIFT, exercise.assessmentCount));
   const own = await Promise.all(short.map(exercise => store.listMovementAssessments({ exerciseKind: exercise.exerciseKind, limit: READ_CHECKS })));
   const kinds = new Set(short.map(exercise => exercise.exerciseKind));
-  return [...recent.filter(r => !kinds.has(r.exerciseKind)), ...own.flat()];
+  return { recent: [...recent.filter(r => !kinds.has(r.exerciseKind)), ...own.flatMap(list => list.items)],
+    newer: new Set([newer, ...own.map(list => list.newer ?? [])].flat().map(check => check.id)).size };
 }
+
+/** A lift this app has no name for and its own checks are the same items, so they count once. */
+const newerIn = ({ capabilities, newer }: Loaded) => Math.max(capabilities.newer?.length ?? 0, newer);
 
 function Delta({ cohort, testID }: { cohort: MovementCohort; testID: string }) {
   const trend = cohort.metrics.overallScore;
@@ -112,14 +118,14 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     const v = ++version.current;
     setState(prev => (prev.status === 'ready' ? { ...prev, refreshFailed: false } : { status: 'loading' }));
     Promise.all([store.getMovementCapabilities(), store.listMovementAssessments({ limit: READ_CHECKS })])
-      .then(async ([capabilities, newest]) => ({ capabilities, recent: await recentChecks(store, capabilities, newest) }))
-      .then(({ capabilities, recent }) => { if (v === version.current) setState({ status: 'ready', value: { capabilities, recent }, refreshFailed: false }); })
+      .then(async ([capabilities, newest]) => ({ capabilities, ...await recentChecks(store, capabilities, newest) }))
+      .then(value => { if (v === version.current) setState({ status: 'ready', value, refreshFailed: false }); })
       .catch((error: unknown) => {
         if (v !== version.current) return;
         // This server doesn't keep form checks, so trying again can never help.
         if (error instanceof ApiError && error.status === 501) { setState({ status: 'absent' }); return; }
         // Loaded scores stay on screen. An earlier empty answer does not: a check may have been saved since.
-        setState(prev => (prev.status === 'ready' && prev.value.capabilities.exercises.length
+        setState(prev => (prev.status === 'ready' && (prev.value.capabilities.exercises.length || newerIn(prev.value))
           ? { ...prev, refreshFailed: true } : { status: 'error' }));
       });
   }, [store]);
@@ -137,7 +143,7 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     body = <View style={s.row}><Spinner /><Txt role="meta" tone="secondary">{MC.capabilitiesLoading}</Txt></View>;
   } else if (state.status === 'error') {
     body = <Notice kind="error" text={MC.capabilitiesFailed} announce captureId="movement-capabilities-error" action={{ label: MC.tryAgain, onPress: load }} />;
-  } else if (!state.value.capabilities.exercises.length) {
+  } else if (!state.value.capabilities.exercises.length && !newerIn(state.value)) {
     body = (
       <EmptyBlock title={MC.emptyTitle} body={MC.emptyBody} action={MC.emptyAction} onAction={() => setChecking(true)} art={false}
         captureId="movement-capabilities-empty" actionId="movement-capabilities-start" />
@@ -154,6 +160,7 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
           <CapabilityCard key={exercise.exerciseKind} exercise={exercise} onOpen={setOpen}
             recent={newest.filter(r => r.exerciseKind === exercise.exerciseKind)} />
         ))}
+        {newerIn(state.value) ? <Txt role="body" tone="secondary" testID="movement-capabilities-newer">{newerItemsCopy(newerIn(state.value))}</Txt> : null}
         {capabilities.window.truncated ? <Txt role="meta" tone="secondary">{MC.windowTruncated}</Txt> : null}
         <PlainAction label={MC.emptyAction} captureId="movement-capabilities-start" onPress={() => setChecking(true)} />
       </>

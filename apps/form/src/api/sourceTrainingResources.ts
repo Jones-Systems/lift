@@ -1,4 +1,4 @@
-import { replyFields, replyItems, sentField } from './replyFields';
+import { replyFields, replyItems } from './replyFields';
 import { ApiError } from './transport';
 import { decodeSourcePerformance, decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats, readPlan, readWorkoutSession } from './trainingCodec';
 import type { SourcePerformance, SourceSetCreate, SourceSetPatch, SourcePerformedSet, StoredPlan, StoredWorkoutSession } from './domain';
@@ -163,11 +163,10 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
         if (!entry || !Object.hasOwn(entry, 'value') || !entry.enumerable) return badInput();
         sent.push(entry.value);
       }
-      const { items, newer } = replyItems('plan', sent, readPlan, { asked: { accountId } });
-      if (new Set([...items.map(item => item.id), ...newer]).size !== sent.length) return badInput();
-      const archived = new Set(sent.filter(plan => sentField(plan, 'archived') === true).map(plan => sentField(plan, 'id')));
-      const shown = newer.filter(planId => !archived.has(planId));
-      return { items, ...(shown.length ? { newer: shown } : {}) };
+      const { items, newer } = replyItems('plan', sent, readPlan, { asked: { accountId }, keep: ['archived'] });
+      if (new Set([...items, ...newer].map(item => item.id)).size !== sent.length) return badInput();
+      const inUse = newer.filter(plan => plan.archived !== true).map(plan => plan.id);
+      return { items, ...(inUse.length ? { newer: inUse } : {}) };
     }),
     workout: (sessionId: string) => {
       const requested = id(sessionId);

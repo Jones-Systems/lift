@@ -49,7 +49,7 @@ test('one item newer than the app is left out and logged, and the rest of the li
     return item.id;
   };
   const known = { id: 'a', kind: 'known' }, later = { id: 'b', kind: 'later', accountId: 'mine', deleted: false }, asked = { accountId: 'mine', deleted: false };
-  assert.deepEqual(replyItems('plan', [known, later, { ...known, id: 'c' }], read, { asked, needed: ['accountId'] }), { items: ['a', 'c'], newer: ['b'] });
+  assert.deepEqual(replyItems('plan', [known, later, { ...known, id: 'c' }], read, { asked, needed: ['accountId'], keep: ['kind'] }), { items: ['a', 'c'], newer: [{ kind: 'later', id: 'b' }] });
   assert.deepEqual(warn.mock.calls.map(call => call.arguments), [['Left out one item newer than this app: plan b']]);
   // A broken item is a fault of the server, which no update of the app would fix.
   assert.throws(() => replyItems('plan', [known, { id: 'b', kind: 2 }], read), /broken/);

@@ -2,9 +2,10 @@ import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { ApiError } from '../../../src/api/client';
 import type { Exercise, Stats, WorkoutSession } from '../../../src/api/domain';
-import { decodeMovementCapabilities, type MovementAssessmentRecord } from '../../../src/api/movementAssessments';
+import { decodeMovementCapabilities, type MovementAssessmentList, type MovementAssessmentRecord } from '../../../src/api/movementAssessments';
 import type { FormResources } from '../../../src/api/resources';
 import { MC } from '../../../src/features/movement/copy';
+import { MovementCapabilitiesSection } from '../../../src/features/movement/MovementCapabilitiesSection';
 import { reviewFromInput } from '../../../src/features/movement/review';
 import { ready } from '../../../src/features/training/model';
 import { SessionDetailScreen, StatsScreen } from '../../../src/features/training/screens';
@@ -129,7 +130,7 @@ test('Workout: a list of saved checks that was already loading never takes away 
   const { store, items } = fakeStore([kept]);
   const fake = fakeNative();
   // The first answer is what the server knew when the screen opened, and arrives only after the new check is saved.
-  const slow = deferred<MovementAssessmentRecord[]>();
+  const slow = deferred<MovementAssessmentList>();
   store.listMovementAssessments.mockImplementationOnce(() => slow.promise);
   await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
     stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
@@ -141,7 +142,7 @@ test('Workout: a list of saved checks that was already loading never takes away 
   await press('movement-save');
   await press('movement-close');
   expect(screen.getByTestId('a-form-check-badge-saved-1')).toBeTruthy();
-  await act(async () => { slow.resolve(before); });
+  await act(async () => { slow.resolve({ items: before }); });
   expect(screen.getByTestId('a-form-check-badge-saved-1')).toBeTruthy();
   expect(screen.getByTestId('a-form-check-badge-a-1')).toBeTruthy();
 });
@@ -149,7 +150,7 @@ test('Workout: a list of saved checks that was already loading never takes away 
 test('Workout: a list of saved checks that was already loading never brings back the badge of a check just deleted', async () => {
   const { store, items } = fakeStore();
   const fake = fakeNative();
-  const slow = deferred<MovementAssessmentRecord[]>();
+  const slow = deferred<MovementAssessmentList>();
   store.listMovementAssessments.mockImplementationOnce(async () => { throw new Error('offline'); }).mockImplementationOnce(() => slow.promise);
   await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
     stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
@@ -167,7 +168,7 @@ test('Workout: a list of saved checks that was already loading never brings back
   await press('movement-delete');
   await press('movement-delete-confirm-action');
   expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
-  await act(async () => { slow.resolve(before); });
+  await act(async () => { slow.resolve({ items: before }); });
   expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
 });
 
@@ -182,6 +183,23 @@ test('Workout: checking a different lift from the one being logged is never save
   await press('movement-close');
   // The squat shows no badge scored on a deadlift.
   expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
+});
+
+test('Workout: a check newer than the app is one line under its own movement, next to the badges of the others', async () => {
+  const { store } = fakeStore([savedFor('a-1', 'set-1')]);
+  const all = store.listMovementAssessments.getMockImplementation()!;
+  let about: object = { exerciseOccurrenceId: 'occ-1', setId: 'set-2' };
+  store.listMovementAssessments.mockImplementation(async filters => ({ ...await all(filters), newer: [{ id: 'later', ...about }] }));
+  const open = async () => { await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
+    stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ assessments: store })} />); await act(async () => {}); };
+  await open();
+  expect(screen.getByTestId('a-form-check-newer')).toHaveTextContent('Update the app to see this');
+  expect(screen.getByTestId('a-form-check-badge-a-1')).toBeTruthy();
+  expect(screen.queryByTestId('a-form-check-error')).toBeNull();
+  await cleanup();
+  about = { exerciseOccurrenceId: 'occ-2' };
+  await open();
+  expect(screen.queryByTestId('a-form-check-newer')).toBeNull();
 });
 
 test('Workout without Form Check seams shows no entry and makes no request', async () => {
@@ -270,6 +288,16 @@ test('Progress: a baseline still building and an empty history both explain them
   await press('movement-capabilities-start');
   expect(screen.getByTestId('movement-flow')).toBeTruthy();
   expect(screen.getByText(MC.exercisePick)).toBeTruthy();
+});
+
+test('Progress: a lift or check newer than the app is one line, and never reads as no form checks', async () => {
+  const { store } = fakeStore([savedFor('a-1', 'set-1')], { ...emptyCapabilities(), newer: ['lunge'] });
+  store.listMovementAssessments.mockImplementation(async () => ({ items: [], newer: [{ id: 'later' }] }));
+  await render(<MovementCapabilitiesSection ports={ports({ assessments: store })} />);
+  await act(async () => {});
+  expect(screen.getByTestId('movement-capabilities-newer')).toHaveTextContent('Update the app to see this');
+  expect(screen.queryByText(MC.emptyTitle)).toBeNull();
+  expect(screen.getByTestId('movement-capabilities-start')).toBeTruthy();
 });
 
 test('Progress: a failed load offers a retry', async () => {

@@ -9347,7 +9347,8 @@
         "Session detail, under a movement"
       ],
       "states": [
-        "default"
+        "default",
+        "a check newer than this app"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9393,6 +9394,10 @@
         {
           "testID": "movement-capabilities-stale",
           "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
+        },
+        {
+          "testID": "movement-capabilities-newer",
+          "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
         }
       ],
       "entryPoints": [
@@ -9400,7 +9405,8 @@
       ],
       "states": [
         "default",
-        "stale after a failed refresh"
+        "stale after a failed refresh",
+        "a lift or check newer than this app"
       ],
       "variants": {
         "appMode": "n/a",
