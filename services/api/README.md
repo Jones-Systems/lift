@@ -146,6 +146,12 @@ node dist/src/storage-cli.js backup /path/to/Form /new/backup/file
 
 `check` accepts a database only if the server would: the exact migration history, every table, index and trigger those migrations make, and SQLite's own integrity and foreign-key checks. `backup` makes the same check first, copies into a private folder, verifies the copy, and only then gives it its name. It never replaces anything, even if two backups want the same name at once. A database with [account deletion](#account-deletion) on needs its ledger in both commands; see [Backing up](#backing-up). Other databases newer than version 7 belong to the runtime modules, and these commands refuse them. Do not copy just a live WAL-mode database file as a backup. There is no live restore/reset endpoint or destructive migration helper. On startup/migration failure keep the service stopped, preserve the database and backups, and reconcile state. Recovery requires a parent-selected backup, stopped API, new isolated destination, integrity/foreign-key checks and synthetic auth/profile/history readback with outbound provider work disabled. Switching a service to a restored database or reverting source is a separately bound operational effect; the builder does not replace/delete live state or assume old source can read a newer schema. Keep the auth secret and source revision binding stable for meaningful session recovery.
 
+Going back to a server from before saved refusals (`final: true`, December 2026) loses nothing, but that server can't read a saved refusal of a first plan. For an account that has one, repeating that request gives `503 first_plan_receipt_invalid`, and exporting the account's data gives `503 account_export_invalid_data`. Both work again once the newer server is back. These are the accounts concerned:
+
+```sql
+SELECT DISTINCT account_id FROM command_receipts WHERE operation='plan.first' AND status>=400;
+```
+
 
 ## First-user cohort report
 

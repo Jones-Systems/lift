@@ -10,7 +10,7 @@ import type { Account, Exercise, Onboarding, Preferences, Profile, StoredPlan } 
 import type { FormResources } from '../../api/resources';
 import { easeOut, useAccessibilityPrefs } from '../../variants/a/theme';
 import type { FirstPlanCommand, PlanDraft, SaveResult, SpeechPort } from '../contract';
-import { guardedSave, useBusy, useCommandKey } from '../shared/commands';
+import { equal, guardedSave, suppliedMatches, useBusy, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, movementWord } from '../shared/copy';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
@@ -894,15 +894,6 @@ function UrgentCareSheet({ visible, onClose }: { visible: boolean; onClose: () =
 }
 
 /* ---------------- helpers ---------------- */
-
-const equal = (left: unknown, right: unknown): boolean => {
-  if (Object.is(left, right)) return true;
-  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
-  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
-  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
-};
-const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
-  value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
 
 function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboarding, schedule: Prefs): boolean {
   return fresh.accountId === accountId && fresh.onboarding.status === 'completed' &&
