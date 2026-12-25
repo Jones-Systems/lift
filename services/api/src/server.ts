@@ -550,7 +550,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       const offer = deletionOffer(account(c), c.get('authUserId')), initiation = publicExport || offer === 'offered';
       return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
         status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation, passwordActionReauthentication: initiation,
-        phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: 16 * 1024 * 1024, billingCancellation: 'not_performed' } });
+        phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: ACCOUNT_EXPORT_MAX_BYTES, export: publicExport, billingCancellation: 'not_performed' } });
     });
     app.post('/v1/me/account-action-grants', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
