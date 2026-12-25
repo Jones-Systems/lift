@@ -454,6 +454,14 @@ function TrainingHome(ctx: TrainingProps) {
       onRefresh={refreshAll} onOpenTrends={openTrends} onOpenHistory={() => setProgress((r) => [...r, { name: 'history' }])}
       onOpenSession={(id) => openDetail(id, 'Progress')} onStartWorkout={() => setTab('workout')} movement={movement} />;
   }
+  // A workout opened from a long page covers it instead of replacing it, so going back finds the page as it was left: the same
+  // place in the list, the same choices. Until then it is the element last shown, so nothing in it is drawn or said aloud.
+  // Progress is not kept: it reads the form checks when it appears, and a workout's page can add one.
+  const onWorkout = tab === 'progress' && route.name === 'session';
+  const kept = tab === 'progress' && (route.name === 'trends' || (route.name === 'history' && !needsSource)) ? route.name : null;
+  const left = useRef<{ name: string; element: ReactNode } | null>(null);
+  if (!onWorkout) left.current = kept ? { name: kept, element: screen } : null;
+  const pages = [...(onWorkout && left.current ? [{ ...left.current, hidden: true }] : []), { name: kept ?? 'page', element: screen, hidden: false }];
   const workoutShown = tab === 'workout' && !!openSession;
   const known = useMemo(() => [...(history.status === 'ready' ? history.value.items : []), ...(detail.status === 'ready' ? [detail.value] : [])], [history, detail]);
   const leave = () => { if (isCurrent()) { activeOwner.current = null; setOpenSession(null); void loadHistory(); } };
@@ -475,7 +483,8 @@ function TrainingHome(ctx: TrainingProps) {
     </HiddenScreens></View> : null}
     {coach}
     {coachVisible ? spokenCoaching : null}
-    {workoutShown || coachVisible ? null : <View style={s.fill}>{screen}</View>}
+    {workoutShown || coachVisible ? null : <View style={s.fill}>{pages.map(page => <View key={page.name} style={s.page} accessibilityElementsHidden={page.hidden}
+      importantForAccessibility={page.hidden ? 'no-hide-descendants' : 'auto'}><HiddenScreens hidden={page.hidden}>{page.element}</HiddenScreens></View>)}</View>}
     <KeptSets sessions={known} openId={openSession?.id ?? null} visible={!workoutShown && !coachVisible} accountId={account.accountId} resources={resources}
       source={port.current} exercises={exercises} loadUnit={loadUnit} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged}
       onSession={learn} />
@@ -537,4 +546,6 @@ function ActiveWorkout({ ctx, initial, exercises, loadUnit, stats, onUnauthentic
     movement={movement} />;
 }
 
-const s = StyleSheet.create({ fill: { flex: 1, backgroundColor: t.color.canvas }, hidden: { display: 'none' } });
+const s = StyleSheet.create({ fill: { flex: 1, backgroundColor: t.color.canvas }, hidden: { display: 'none' },
+  // Pages lie over each other at full size. `display: none` would give a covered list no height, and iOS may then lose its place.
+  page: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: t.color.canvas } });
