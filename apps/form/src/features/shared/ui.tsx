@@ -274,13 +274,15 @@ export function ChipSet({ children, label }: { children: ReactNode; label?: stri
 /* ---------------- unit toggle ---------------- */
 
 /** `fill` shares the full row equally, so three or four short labels fit a narrow phone. */
-export function Segmented<T extends string>({ items, selected, onSelect, testID, label, disabled, fill }: {
+export function Segmented<T extends string>({ items, selected, onSelect, testID, label, disabled, fill, wrap }: {
   /** The question the bar answers. */
   label?: string; disabled?: boolean; fill?: boolean;
+  /** For a bar whose choices together are wider than a phone. */
+  wrap?: boolean;
   items: readonly { value: T; label: string }[]; selected: T; onSelect: (value: T) => void; testID?: string;
 }) {
-  // Labels only need more room once text is larger than normal; then they wrap instead of running off the screen.
-  const scaled = useTextScale().fontScale > 1;
+  // Most labels only need more room once text is larger than normal; then they wrap instead of running off the screen.
+  const scaled = useTextScale().fontScale > 1 || !!wrap;
   return (
     <View testID={testID} accessibilityRole="radiogroup" style={[s.segmented, fill && s.segmentedFill, scaled && s.segmentedScaled]}>
       {items.map((item) => {
@@ -645,8 +647,9 @@ const s = StyleSheet.create({
     paddingVertical: t.space.s8, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
   },
   arowLast: { borderBottomWidth: 0 },
-  rowText: { flex: 1, minWidth: 0, gap: t.space.s2 },
-  rowValue: { textAlign: 'right' },
+  // A long value wraps instead of pushing the label and the arrow out of the row.
+  rowText: { flex: 1, minWidth: 2 * L.frame.minimumTarget, gap: t.space.s2 },
+  rowValue: { textAlign: 'right', flexShrink: 1 },
   source: {
     marginTop: L.outcome.sourceGap, paddingTop: t.space.s16, borderTopWidth: t.stroke.divider,
     borderTopColor: t.color.line, gap: t.space.s4,

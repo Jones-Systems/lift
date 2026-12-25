@@ -46,8 +46,9 @@ export function captureFormRequestAttemptContext(value: unknown): FormRequestAtt
 }
 
 export class ApiError extends Error {
+  /** `final`: the server says nothing was saved under this request's key and nothing will be. */
   constructor(public status: number, public code: string, message: string, public effectUnknown = false,
-    public originalEffectUnknown = false) {
+    public originalEffectUnknown = false, public final = false) {
     super(message);
     this.name = 'ApiError';
   }
@@ -376,7 +377,8 @@ export class FormTransport {
     try {
       const { data, response } = await this.perform('/api/auth/google/challenge', 'POST', {}, undefined, false, true);
       if (!current()) throw this.changed(true);
-      if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).length !== 1
+      // The rule in replyFields.ts, written out because this file loads no other: new fields are fine, a finished sign-in's are not.
+      if (!data || typeof data !== 'object' || Array.isArray(data) || ['token', 'user', 'session'].some(name => Object.hasOwn(data, name))
         || !isGoogleNonce(data.nonce) || response.headers.has('set-auth-token'))
         throw new ApiError(502, 'invalid_google_challenge', 'Google sign-in could not be started.', true);
       return { nonce: data.nonce };
@@ -439,7 +441,6 @@ export class FormTransport {
       if (!current()) throw this.changed(true);
       const row = result.data;
       if (!row || typeof row !== 'object' || Array.isArray(row)
-        || Object.keys(row).sort().join(',') !== 'challengeId,expiresAt,phoneNumber,resendAfter,status'
         || typeof row.challengeId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.challengeId)
         || (body.challengeId !== undefined && row.challengeId !== body.challengeId)
         || row.phoneNumber !== body.phoneNumber || row.status !== 'pending'
@@ -666,12 +667,12 @@ export class FormTransport {
         await this.clearSession(generation, auth);
       }
       const error = data?.error && typeof data.error === 'object'
-        ? data.error as { code?: unknown; message?: unknown } : data;
-      const code = typeof error?.code === 'string' ? error.code : 'request_failed';
+        ? data.error as { code?: unknown; message?: unknown; final?: unknown } : data;
+      const code = typeof error?.code === 'string' ? error.code : 'request_failed', final = error?.final === true;
       throw new ApiError(response.status, code,
         typeof error?.message === 'string' ? error.message : authResponse ? 'Sign-in didn’t go through. Try again.' : 'Form could not save this change.',
         // An uncertain phone operation is a 409 that only its body explains.
-        method !== 'GET' && (code === 'phone_outcome_unknown' || response.status >= 500 || (stalled && response.status === 409)));
+        method !== 'GET' && !final && (code === 'phone_outcome_unknown' || response.status >= 500 || (stalled && response.status === 409)), false, final);
     }
     const nullableRead = method === 'GET' && (path === '/v1/activity/calendar' || path === '/v1/activity/schedule');
     if (!authResponse && (!validJSON || (data === null && !nullableRead))) throw new ApiError(502, 'invalid_response',

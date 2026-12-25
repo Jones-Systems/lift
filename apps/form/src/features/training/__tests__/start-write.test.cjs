@@ -34,14 +34,15 @@ const { ApiError } = load('../../api/transport.ts', unexpected);
 const model = load('model.ts', name => name === '../../api/client' ? { ApiError }
   : name === '../cues/CuesScreen' ? { normalizeCues: unexpected } : unexpected(name));
 const copy = load('copy.ts', unexpected);
-const { decodePlan } = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : unexpected(name));
+const { decodePlan } = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : name === './replyFields' ? load('../../api/replyFields.ts', unexpected) : unexpected(name));
 const helpers = {};
 for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'legacyHistory', 'legacyStats', 'legacyDetail', 'freezePlan']) {
   helpers[name] = actualFunction('TrainingSlot.tsx', name, { ...helpers, decodePlan });
 }
 const ui = Object.fromEntries(['View', 'Screen', 'Nav', 'Txt', 'Gutter', 'Title', 'Section', 'ErrorNotice', 'LoadingSkeleton',
   'SessionSummary', 'ResumeAction', 'ShortMovements', 'PrimaryAction', 'PlainAction', 'Choices', 'ChoiceRow', 'Notice'].map(name => [name, name]));
-const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, s: { targets: {} } });
+const startedAt = actualFunction('screens.tsx', 'startedAt', model);
+const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, startedAt, s: { targets: {} } });
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
   let resolve, reject;
@@ -78,7 +79,7 @@ function fixture(startWorkout, accountId = 'account-1') {
     : name === '../../api/client' ? { ApiError, commandKey: () => `${accountId}-command-${++key}` } : unexpected(name));
   const feedback = load('useTrainingFeedback.ts', name => name === 'react' ? react
     : name === '../../api/transport' ? { ApiError }
-    : name === '../../api/training-feedback' ? load('../../api/training-feedback.ts', name => name === './transport' ? { ApiError } : unexpected(name))
+    : name === '../../api/training-feedback' ? load('../../api/training-feedback.ts', name => name === './transport' ? { ApiError } : name === './replyFields' ? load('../../api/replyFields.ts', unexpected) : unexpected(name))
     : unexpected(name));
   const resources = {
     history: async () => { calls.history++; return { items: [session('existing-session')], nextBefore: null }; },
@@ -96,7 +97,7 @@ function fixture(startWorkout, accountId = 'account-1') {
   const TrainingHome = actualFunction('TrainingSlot.tsx', 'TrainingHome', { ...react, ...model, ...helpers, decodePlan, useCommandKey: commands.useCommandKey,
     ...feedback, HiddenScreens: 'HiddenScreens',
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
-    CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen',
+    CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen', KeptSets: 'KeptSets',
     StatsScreen: 'StatsScreen', Notice: 'Notice', ActiveSourceWorkout: 'ActiveSourceWorkout', ActiveWorkout: 'ActiveWorkout', s: { fill: {}, hidden: {} },
     useShortSession: () => ({ offer: null, short: null, choose() {}, clear() {}, stillToday: () => true }), ...copy, movementPortsFor: () => null, TrendsScreen: 'TrendsScreen', useTrends: () => ({ trends: { status: 'loading' }, refresh() {}, refreshShown: { current() {} } }) });
   const read = () => { cursor = 0; return TrainingHome(ctx); };

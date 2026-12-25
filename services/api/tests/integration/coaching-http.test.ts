@@ -107,6 +107,22 @@ test('starterFirstPlan saves the onboarding result and a workout uses the edited
   assert.equal(corrected.set.status, correction.status);
   const saved = await send<Session>('GET', path, 200);
   assert.deepEqual(saved.sets, [corrected.set]);
+  const voided = await send<typeof corrected>('POST', `${path}/sets/${logged.set.id}/void`, 200, { expectedRevision: corrected.set.revision }, 'void');
+  const completed = await send<Session>('POST', path + '/complete', 200, { expectedRevision: voided.sessionRevision }, 'complete-workout');
+
+  // The app refuses any other field in these replies.
+  const exact = (reply: object, fields: string) => assert.deepEqual(Object.keys(reply).sort(), fields.split(' ').sort());
+  exact(edited, 'id revision name minutes items archived createdAt updatedAt');
+  for (const item of edited.items) exact(item, 'id exerciseId setTarget repMin repMax targetKg');
+  for (const workout of [session, completed]) {
+    exact(workout, 'id planId planRevision revision status planSnapshot startedAt completedAt occurrences sets');
+    assert.deepEqual(workout.planSnapshot, edited);
+    for (const occurrence of workout.occurrences) exact(occurrence, 'id itemId exerciseId position target');
+  }
+  for (const reply of [logged, corrected, voided]) {
+    exact(reply, 'set sessionRevision');
+    exact(reply.set, 'id occurrenceId setNumber reps weightKg status revision createdAt updatedAt');
+  }
 });
 
 const source = (id: string): SourceRef => ({

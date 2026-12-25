@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 const cache = new Map();
 function load(name) {
   if (cache.has(name)) return cache.get(name);
@@ -89,6 +90,15 @@ test('actual source add sends practice without numeric fillers and draft zero as
   }
 });
 
+test('the next set names itself by its key and leaves the number and revision to the server', async () => {
+  const answer = (overrides = {}) => ({ set: saved(draft(8), { id: 'key-1', setNumber: 4, ...overrides }), sessionRevision: 9 });
+  let f = await fixture(() => answer());
+  assert.deepEqual(await f.source.addSet(session(), draft(8), 'key-1', true), answer());
+  const { setNumber, ...values } = draft(8); assert.deepEqual(JSON.parse(f.calls[0].body), { ...values, next: true, id: 'key-1' });
+  f = await fixture(() => answer({ id: 'another-set' }));
+  await assert.rejects(f.source.addSet(session(), draft(8), 'key-1', true), invalidWrite);
+});
+
 test('captured nested source intent retains exact wire body and key after a lost acknowledgement', async () => {
   let sends = 0; const f = await fixture(() => { if (++sends === 1) throw new Error('lost response'); return { set: saved(draft(8)), sessionRevision: 5 }; });
   const original = draft(8), captured = captureSourceSetDraft(original);
@@ -165,6 +175,20 @@ test('read corruption is unavailable readback and completion verifies original i
   const done = session({ revision: 5, status: 'completed', completedAt: date });
   const good = await fixture(() => done);
   assert.deepEqual(await good.source.completeWorkout(session(), 'key'), done);
+});
+
+test('a newer server’s extra fields are left out of what is read, while the replies that confirm training writes stay exact', async () => {
+  const f = await fixture(call => newerReply(call.url.endsWith('/plans') ? { items: [plan()] } : call.url.endsWith('/active') ? { session: session() }
+    : call.url.includes('/history') ? { items: [session()], nextBefore: null } : call.url.endsWith('/stats') ? stats() : session()));
+  const { items: [read] } = await f.source.plans(); assert.deepEqual(read, plan());
+  assert.deepEqual(await f.source.workout('session_1'), session()); assert.deepEqual(await f.source.stats(), stats());
+  assert.deepEqual(await f.source.activeWorkout(), session());
+  assert.deepEqual(await f.source.history(), { items: [session()], nextBefore: null });
+  await assert.rejects(f.source.startWorkout(read, 'start-key'), invalidWrite); await assert.rejects(f.source.completeWorkout(session(), 'finish-key'), invalidWrite);
+  const start = await fixture(() => newerReply({ started: true, session: session() }));
+  await assert.rejects(start.source.startIfNoneActive(plan(), 'start-key'), invalidWrite);
+  const set = await fixture(() => newerReply({ set: saved(), sessionRevision: 5 }));
+  await assert.rejects(set.source.addSet(session(), draft(), 'set-key'), invalidWrite);
 });
 
 const legacyItem = (id, exerciseId) => ({ id, exerciseId, setTarget: 2, repMin: 8, repMax: 10, targetKg: 10 });

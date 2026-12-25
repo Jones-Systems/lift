@@ -502,7 +502,7 @@ function PlateChoiceField({ plate, customMm, onPlate, onCustom }: {
   return (
     <View style={s.block}>
       <Txt role="bodyStrong">{MC.plate}</Txt>
-      <Segmented label={MC.plate} items={PLATE_ITEMS} selected={plate} onSelect={onPlate} testID="movement-plate" />
+      <Segmented label={MC.plate} items={PLATE_ITEMS} selected={plate} onSelect={onPlate} testID="movement-plate" wrap />
       {plate === 'custom' ? (
         <StepperField label={MC.customPlate} value={String(customMm)} testID="movement-plate-custom"
           onStep={d => onCustom(Math.min(PLATE_DIAMETER_MM.max, Math.max(PLATE_DIAMETER_MM.min, customMm + d * PLATE_STEP_MM)))} />

@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import type { AdaptiveRequest, Symptom } from '../../../../../services/api/src/planning/adaptive/contracts';
 import type { Plan } from '../../api/domain';
+import { useTextScale } from '../../variants/a/theme';
 import { useAnnounce } from '../shared/announce';
+import { Settled } from '../shared/Settled';
 import { ChoiceRow, Choices, Gutter, Nav, Notice, Panel, PlainAction, PrimaryAction, Screen, Section, Stack, Subtitle, TextAnswer, Title, Txt } from '../shared/ui';
 import { isWarning, type Warning } from './safety';
 import { answers, efforts, equipmentLabel, goalLabel, issue, lastEfforts, symptoms, validId, type Draft } from './updates';
@@ -60,10 +62,13 @@ export function WarningChoices({ onWarning, reports }: {
   return (
     <Section>
       <Txt role="bodyStrong" accessibilityRole="header">{reports ? 'Other warning signs' : 'New symptoms'}</Txt>
-      <Choices multi>
-        {warnings.filter(value => !reports?.has(value)).map(value =>
-          <ChoiceRow multi key={value} title={symptoms[value]} selected={false} onPress={() => onWarning(value)} />)}
-      </Choices>
+      {/* One tap here stops Coach until the app is opened again. */}
+      <Settled>
+        <Choices multi>
+          {warnings.filter(value => !reports?.has(value)).map(value =>
+            <ChoiceRow multi key={value} title={symptoms[value]} selected={false} onPress={() => onWarning(value)} />)}
+        </Choices>
+      </Settled>
     </Section>
   );
 }
@@ -95,14 +100,16 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
   const movements = keys(plan.items.map(item => item.exerciseId));
   const correction = !!request.turns.length;
   const nav = <Nav leading={<Txt role="bodyStrong">Coach</Txt>} />;
-  const footer = !review && (
+  // At large text these two would cover the whole page on a small phone, so they follow the answers instead.
+  const { large } = useTextScale();
+  const finish = !review && (
     <Stack gap="s4">
       {reason && <Txt tone="secondary">{reason}</Txt>}
       <PrimaryAction label="Review answers" disabled={!!reason} onPress={() => { if (!reason) setReview(true); }} />
     </Stack>
   );
   return (
-    <Screen key={review ? 'review' : uncertain ? 'uncertain' : 'edit'} testID="screen-coach" nav={nav} footer={footer}
+    <Screen key={review ? 'review' : uncertain ? 'uncertain' : 'edit'} testID="screen-coach" nav={nav} footer={large ? null : finish}
       focusTitle={!uncertain}>
       {uncertain && <Section tight><Notice kind="warning" announce
         text="Stop exercising. If you’re unsure about symptoms, get medical advice before training. For chest pain, severe trouble breathing or sudden weakness, call local emergency services now." /></Section>}
@@ -123,16 +130,18 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
         <>
           <Section>
             <Txt role="bodyStrong" accessibilityRole="header">Symptoms and recent injuries</Txt>
-            <Options label="Symptoms and recent injuries" labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
-              choose={value => {
-                if (isWarning(value)) {
-                  onWarning(value);
-                  return;
-                }
-                onUncertain(value === 'uncertain');
-                if (value !== 'uncertain') update({ symptoms: value });
-                setAllSymptoms(value === 'uncertain');
-              }} />
+            <Settled page={allSymptoms}>
+              <Options label="Symptoms and recent injuries" labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
+                choose={value => {
+                  if (isWarning(value)) {
+                    onWarning(value);
+                    return;
+                  }
+                  onUncertain(value === 'uncertain');
+                  if (value !== 'uncertain') update({ symptoms: value });
+                  setAllSymptoms(value === 'uncertain');
+                }} />
+            </Settled>
             {!allSymptoms && <PlainAction label="More symptoms" onPress={() => setAllSymptoms(true)} />}
           </Section>
           <Section tight>
@@ -181,6 +190,7 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
                 setAllSymptoms(false);
               }} />
           </Section>
+          {large && <Section tight>{finish}</Section>}
         </>
       )}
     </Screen>

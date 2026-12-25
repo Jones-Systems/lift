@@ -4,7 +4,7 @@
 // schedule template when a schedule port and weekdays exist. Saving on every step is not used here.
 import { ApiError } from '../../api/transport';
 import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanConfirmation } from '../../api/firstPlan';
-import type { Account, Exercise, Onboarding, Plan } from '../../api/domain';
+import type { Account, Exercise, Onboarding, StoredPlan } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { FirstPlanCommand, PlanDraft } from '../contract';
 import { serializeInjury } from './model';
@@ -51,7 +51,7 @@ export type CommitInput = {
   /** Cleared after a successful commit. */
   drafts?: DraftStore;
 };
-export type CommitResult = { account: Account; plan: Plan | null };
+export type CommitResult = { account: Account; plan: StoredPlan | null };
 
 export type CommitStopReason = 'unauthenticated' | 'session_changed' | 'already_set_up';
 /**
@@ -198,12 +198,12 @@ export function commitOnboarding(input: CommitInput, onEvent: (event: CommitEven
     });
 
     // 3. The first plan.
-    let plan: Plan | null = null;
+    let plan: StoredPlan | null = null;
     const command = input.firstPlanCommand, generator = input.firstPlan;
     if (command) {
       let confirmation!: FirstPlanConfirmation;
       let key = '';
-      plan = await runStage<Plan | null>({
+      plan = await runStage<StoredPlan | null>({
         stage: 'plan',
         prepare: async () => {
           account = await resources.account();
@@ -217,7 +217,7 @@ export function commitOnboarding(input: CommitInput, onEvent: (event: CommitEven
     } else if (generator) {
       let fields: Readonly<PlanDraft> | null = null;
       let key = '';
-      plan = await runStage<Plan | null>({
+      plan = await runStage<StoredPlan | null>({
         stage: 'plan',
         prepare: async () => {
           account = await resources.account();
