@@ -106,6 +106,8 @@ export function createWearablesService(root: RootPorts) {
       if(c.provider!==provider)fail('health_route_mismatch',403);
       if(!c.connected||!c.retentionConsent)fail('health_consent_required',403);
     },
+    // The phone's own clock can be wrong, so it chooses which days to read by this one.
+    now():string { return root.now(); },
     connections(ctx:AccountContext) { active(ctx); return root.store.connections(ctx); },
     summary(ctx:AccountContext,from:string,to:string) {
       active(ctx); day(from);day(to);if(from>to) fail('health_invalid_window');

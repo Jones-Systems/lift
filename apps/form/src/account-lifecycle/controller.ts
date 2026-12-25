@@ -15,9 +15,8 @@ export type LifecycleContext = {
   actionsQualified?: boolean; onAccessDisabled?: (receipt?: DeletionReceipt) => Promise<void>;
   recoveryOnly?: boolean; lastDisabledReceipt?: DeletionReceipt; refreshDeletionAccess?: () => Promise<boolean>;
   receipts?: ReceiptStore; createReceipt?: () => Promise<RecoveryReceipt>;
-  /** Notes what to clear from this device while the account can still be read. Nothing is confirmed if it fails.
-   *  With leaveHealth, an unfinished Apple Health sync no longer stops it. */
-  prepareConfirmation?: (leaveHealth: boolean) => Promise<void>;
+  /** Notes what to clear from this device while the account can still be read. Nothing is confirmed if it fails. */
+  prepareConfirmation?: () => Promise<void>;
   deliverExport?: (receipt: ExportReceipt, isCurrent: () => boolean) => Promise<'delivered' | 'cancelled'>;
 };
 export type LifecycleState = Readonly<{
@@ -28,8 +27,6 @@ export type LifecycleState = Readonly<{
   receiptCurrent: boolean; canCheckStatus: boolean; canConfirmDeletion: boolean;
   /** Signed out, and the server cannot say what became of the request. The person can still clear this phone. */
   canClearDevice: boolean;
-  /** Apple Health has not finished on this phone. Confirming again deletes the account and leaves that part here for now. */
-  leavesHealth: boolean;
   exportStatus: 'none' | 'delivered' | 'cancelled'; message: string;
 }>;
 const parts: Record<DevicePart, string> = { sets: 'workout sets that never sent', times: 'reminder times',
@@ -47,7 +44,7 @@ function leftHere(error: unknown, next: string): string {
 export function createAccountLifecycleController(context: LifecycleContext) {
   let disposed = false, busy = false, initialized = false, recovery: RecoveryReceipt | null = null, held = false;
   let state: LifecycleState = { phase: 'idle', available: false, exportAvailable: false, deletionAvailable: false,
-    receipt: null, receiptCurrent: true, canCheckStatus: false, canConfirmDeletion: false, canClearDevice: false, leavesHealth: false, exportStatus: 'none', message: '' };
+    receipt: null, receiptCurrent: true, canCheckStatus: false, canConfirmDeletion: false, canClearDevice: false, exportStatus: 'none', message: '' };
   const listeners = new Set<() => void>();
   const current = () => !disposed && context.isCurrent();
   const publish = (patch: Partial<LifecycleState>) => {
@@ -61,14 +58,12 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       e.code === 'deletion_effect_unknown' || e.code === 'deletion_confirmation_unavailable');
     held ||= unknown || e?.code === 'action_reauthentication_unqualified';
     const canClearDevice = context.recoveryOnly === true && !!context.onAccessDisabled && e?.code === 'status_receipt_invalid';
-    publish({ phase: unknown ? 'unknown' : 'error', canConfirmDeletion: !held && state.canConfirmDeletion, canClearDevice,
-      leavesHealth: state.leavesHealth || e?.code === 'health_reading_unfinished', message: unknown
+    publish({ phase: unknown ? 'unknown' : 'error', canConfirmDeletion: !held && state.canConfirmDeletion, canClearDevice, message: unknown
       ? 'We don’t know if that worked. Don’t try again yet. Check the deletion status first.'
       : e?.code === 'action_reauthentication_failed' ? 'That password didn’t work. Enter it again.'
       : e?.code === 'action_reauthentication_rate_limited' ? 'Too many attempts. Wait before trying again.'
       : e?.code === 'action_reauthentication_unqualified' ? 'This account can’t be deleted here because it doesn’t use a password.'
       : e?.code === 'device_data_unlisted' ? 'We couldn’t check this phone for workout sets that never sent, so nothing was deleted. Try again.'
-      : e?.code === 'health_reading_unfinished' ? 'Apple Health hasn’t finished syncing on this phone, so nothing was deleted. Finish or disconnect it in Settings first. If you can’t, you can still delete your account. Form’s place in Apple Health then stays on this phone for now, and can include readings it never sent.'
       : canClearDevice ? 'The server can’t confirm this request any more. It may have expired.'
       : e?.code === 'status_receipt_invalid' ? 'This request is no longer valid or has expired. Contact support.'
       : e?.code === 'status_unavailable' ? 'We couldn’t check the status. Try again later.'
@@ -126,7 +121,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
   }
   return {
     snapshot: (): LifecycleState => current() ? state : { ...state, phase: 'disposed', receipt: null, available: false,
-      exportAvailable: false, deletionAvailable: false, canCheckStatus: false, canConfirmDeletion: false, canClearDevice: false, leavesHealth: false, exportStatus: 'none', message: '' },
+      exportAvailable: false, deletionAvailable: false, canCheckStatus: false, canConfirmDeletion: false, canClearDevice: false, exportStatus: 'none', message: '' },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     initialize: () => run(async () => {
       if (initialized) return;
@@ -219,7 +214,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
         if (!state.canConfirmDeletion || context.actionsQualified !== true || !context.onAccessDisabled || held || !recovery ||
           state.receipt?.phase !== 'awaiting_reauthentication' || confirmation !== 'DELETE' || !password || password.length > 128) return;
         publish({ phase: 'pending', message: 'Deleting your account…' });
-        try { await context.prepareConfirmation?.(state.leavesHealth); } catch (error) { throw new LifecycleError((error as { code?: string } | null)?.code === 'health_reading_unfinished' ? 'health_reading_unfinished' : 'device_data_unlisted'); }
+        try { await context.prepareConfirmation?.(); } catch { throw new LifecycleError('device_data_unlisted'); }
         if (!current()) return;
         sent = true;
         const grant = grantReceipt(await context.api.grant('account_delete', password), 'account_delete', Date.now());

@@ -13,7 +13,8 @@ import { canonicalPath, fileDigest } from '../../src/runtime-modules/files.js';
 import { runtimeMigrations } from '../../src/runtime-modules/migrations.js';
 import { migrations } from '../../src/storage.js';
 import { createServer } from '../../src/server.js';
-import { deployment, provision, start, readAdmission, origin, secret } from './fixture.js';
+import { deployment, login, provision, request, start, readAdmission, origin, secret, emails } from './fixture.js';
+import { usageSettings } from '../usage-limits/policy-fixture.js';
 
 test('startup config preflight reports sanitized config and rejects invalid inputs without runtime effects', t => {
   const root = mkdtempSync(join(tmpdir(), 'form-startup-config-test-'));
@@ -49,7 +50,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   const defaults = {
     check: 'startup-config-preflight', valid: true, registration: 'closed', runtimeModulesConfigured: false,
     promosConfigured: false, browserOriginsConfigured: false, trustedProxyConfigured: false, starterPlanEnabled: false, googleConfigured: false, appleSignInConfigured: false,
-    grokTranscriptionConfigured: false, phoneConfigured: false, credentialMailConfigured: false, applePurchasesConfigured: false,
+    grokTranscriptionConfigured: false, phoneConfigured: false, credentialMailConfigured: false, applePurchasesConfigured: false, usageLimitsConfigured: false,
     accountDeletionConfigured: false,
   };
   function assertSuccess(result: ReturnType<typeof check>, expected: typeof defaults) {
@@ -81,10 +82,11 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     FORM_APPLE_PURCHASES: JSON.stringify({ bundleId: 'invalid.synthetic.form',
       products: [{ productId: 'synthetic.product', type: 'Non-Consumable', entitlement: 'form_plus' }] }),
     FORM_RUNTIME_MODULES: JSON.stringify(modules),
+    FORM_USAGE_LIMITS: JSON.stringify(usageSettings()),
   }), {
     ...defaults, registration: 'allowlist', runtimeModulesConfigured: true, promosConfigured: true,
     browserOriginsConfigured: true, trustedProxyConfigured: true, googleConfigured: true, appleSignInConfigured: true,
-    grokTranscriptionConfigured: true, phoneConfigured: true, credentialMailConfigured: true, applePurchasesConfigured: true,
+    grokTranscriptionConfigured: true, phoneConfigured: true, credentialMailConfigured: true, applePurchasesConfigured: true, usageLimitsConfigured: true,
   });
 
   // Each wrong setting is named with what it accepts, and its value never appears.
@@ -137,6 +139,17 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     rejects('FORM_TRUSTED_PROXY', JSON.stringify(proxy), /exact IP addresses/);
   for (const authorityDirectory of [fileURLToPath(new URL('./authority', cli)), root])
     rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, authorityDirectory }), /outside the server’s folder and apart from the database/, {}, [authorityDirectory]);
+  const limits = usageSettings(), withModules = { FORM_RUNTIME_MODULES: JSON.stringify(modules) };
+  rejects('FORM_USAGE_LIMITS', JSON.stringify(limits), /also needs FORM_RUNTIME_MODULES/);
+  const grants = (change: object) => ({ ...limits, grants: { ...limits.grants, ...change } });
+  for (const [invalid, hint] of [
+    [{}, /check policy/], [{ policy: limits.policy }, /check grants/], [{ ...limits, enabled: true }, /field that isn’t accepted/],
+    [{ ...limits, policy: { ...limits.policy, limits: { ...limits.policy.limits, coach_messages: -1 } } }, /policy and grants/],
+    [grants({ operations: ['live_voice_session'] }), /policy and grants/],
+    [grants({ everyone: ['has a space'] }), /check grants\.everyone\[0\]/],
+    [grants({ entitlements: { form_plus: ['cap.ok', 'has a space'] } }), /check grants\.entitlements\.form_plus\[1\]/],
+    [grants({ everyone: Array.from({ length: 32 }, (_, i) => `cap.${i}`), entitlements: { form_plus: ['cap.more'] } }), /check grants/],
+  ] as const) rejects('FORM_USAGE_LIMITS', JSON.stringify(invalid), hint, withModules);
   rejects('FORM_ACCOUNT_DELETION', JSON.stringify({ ledgerPath: 'hidden-word.sqlite' }), /check ledgerPath/, {}, ['hidden-word']);
   assert.equal(alsoAtStartup.size, 0);
   assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config | --set-up-account-deletion [--first-time | --ledger ID --closed-accounts NUMBER] | --finish-account-deletion REQUEST_ID]\n' });
@@ -161,6 +174,16 @@ test('canonical existing paths reject link aliases, mode and UID mismatch',async
 test('missing main is never recreated; repeated init is exclusive and partial init held',async t=>{
  const d=await deployment(t);await provision(d);assert.throws(()=>initializeAuthority({configuration:d.configuration,mainPath:d.path,expectedMainDigest:fileDigest(d.path,d.configuration.ownerUid),operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest}));
  unlinkSync(d.path);assert.throws(()=>new RuntimeOwner(d.configuration,d.path));assert.equal(existsSync(d.path),false);
+});
+test('usage limits are off by default and turn on for the runtime only through their setting',async t=>{
+ const d=await deployment(t);await provision(d);
+ const off=await start(d),user=await login(off.server,emails[0],true);
+ assert.equal((await request(off.server,'/v1/usage',user)).status,404);
+ await off.server.close();
+ const on=await start(d,{usageLimits:usageSettings()});
+ assert.equal((await request(on.server,'/v1/usage')).status,401);
+ const after=await (await request(on.server,'/v1/usage',user)).json() as {configured:boolean;metrics:{coach_messages:object}};assert.equal(after.configured,true);assert.deepEqual(after.metrics.coach_messages,{limit:2,settled:0,reserved:0,unknown:0,remaining:2});
+ await on.server.close();
 });
 test('runtime and raw source injection cannot be mixed; acquired owner is closed as failed',async t=>{
  const d=await deployment(t);await provision(d);const owner=new RuntimeOwner(d.configuration,d.path);

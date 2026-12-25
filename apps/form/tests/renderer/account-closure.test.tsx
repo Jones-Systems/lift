@@ -88,18 +88,6 @@ test('closure requires an explicit request, fresh password and exact confirmatio
   expect(f.effects).toEqual(['save', 'initiate', 'grant', 'grant', 'confirm', 'cleanup']);
 });
 
-test('an unfinished Apple Health sync explains itself, and the next button says that deleting goes ahead anyway', async () => {
-  const f = fixture(), asked: boolean[] = [];
-  const context = { ...f.context, prepareConfirmation: async (leaveHealth: boolean) => { asked.push(leaveHealth); if (!leaveHealth) throw new LifecycleError('health_reading_unfinished'); } };
-  await render(<AccountLifecycleScreen context={context} onBack={f.onBack} />);
-  await press('Continue'); await enter('lifecycle-password', 'synthetic-password'); await enter('lifecycle-confirmation', 'DELETE'); await press(confirm);
-  expect(await screen.findByText(/Finish or disconnect it in Settings first.*you can still delete your account/)).toBeTruthy();
-  expect(f.effects).toEqual(['save', 'initiate']); expect(screen.queryByRole('button', { name: confirm })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Delete my account anyway', disabled: true })).toBeTruthy();
-  await enter('lifecycle-password', 'synthetic-password'); await enter('lifecycle-confirmation', 'DELETE'); await press('Delete my account anyway');
-  expect(await screen.findByText('Account closed. Deleting your data.')).toBeTruthy(); expect(asked).toEqual([false, true]);
-});
-
 test('leaving a saved request sends no confirmation, and an unqualified host cannot resume it', async () => {
   const f = fixture();
   const view = await render(<AccountLifecycleScreen context={f.context} onBack={f.onBack} />);

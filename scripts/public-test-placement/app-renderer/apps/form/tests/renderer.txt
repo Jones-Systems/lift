@@ -28,7 +28,9 @@ apps/form/tests/renderer/settings-details.test.tsx
 apps/form/tests/renderer/settings-privacy.test.tsx
 apps/form/tests/renderer/settings-reminders.test.tsx
 apps/form/tests/renderer/signed-out-recovery.test.tsx
+apps/form/tests/renderer/spoken-coaching.test.tsx
 apps/form/tests/renderer/starter-recovery.test.tsx
 apps/form/tests/renderer/toast.test.tsx
+apps/form/tests/renderer/unavailable-button.test.tsx
 apps/form/tests/renderer/voice-permission-recovery.test.tsx
 apps/form/tests/renderer/workout-recovery.test.tsx

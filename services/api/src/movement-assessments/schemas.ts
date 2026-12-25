@@ -32,6 +32,8 @@ export const movementCaptureProtocolSchema = z.object({
   plateCalibrated: z.boolean(),
   plateDiameterMm: nullable(50, 700),
   protocolFingerprint: fingerprint,
+  // Width over height of the filmed picture, so a saved bar path can be drawn in proportion. Older clips have none.
+  aspectRatio: num(0.2, 5).optional(),
 }).strict().superRefine((protocol, context) => {
   if (protocol.plateCalibrated !== (protocol.plateDiameterMm !== null)) {
     context.addIssue({ code: 'custom', message: 'A plate diameter is recorded exactly when the plate is calibrated.' });

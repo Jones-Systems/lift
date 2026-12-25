@@ -114,10 +114,9 @@ function lazyReceipts(accountId: string, baseURL: string, custody: LifecycleRece
 /** Removes what the app stored on this device for an account that is now deleted. */
 export type ClearDeviceData = (accountId: string, baseURL: string) => Promise<void>;
 /** Notes what that will be, before the account closes and its workouts can no longer be listed. */
-export type PrepareDeviceData = (accountId: string, baseURL: string, workouts: readonly { id: string; status: string }[], leaveHealth: boolean) => Promise<void>;
-const prepareDevice: PrepareDeviceData = async (accountId, baseURL, workouts, leaveHealth) => {
-  if (!leaveHealth) await (await import('../health/cleanup')).assertHealthReadingSettled(accountId);
-  await (await import('../features/training/pendingSets')).preparePendingSetsCleanup(accountId, baseURL, workouts);
+export type PrepareDeviceData = (accountId: string, baseURL: string, workouts: readonly { id: string; status: string }[]) => Promise<void>;
+const prepareDevice: PrepareDeviceData = async (accountId, ...scope) => {
+  await (await import('../features/training/pendingSets')).preparePendingSetsCleanup(accountId, ...scope);
 };
 async function listWorkouts(request: (path: string) => Promise<unknown>): Promise<{ id: string; status: string }[]> {
   const workouts: { id: string; status: string }[] = [], pages = new Set<string>();

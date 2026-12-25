@@ -1,3 +1,31 @@
+/*
+ * How one use moves through the ledger. Each arrow is one committed transaction.
+ *
+ *   reserved --> dispatching --> unknown --> settled
+ *       \_____________\____________\_______> released
+ *
+ * state        recorded                                          a repeat of the same key is told
+ * reserved     before anything is sent to a provider             not decided yet
+ * dispatching  before each provider call                         not decided yet
+ * unknown      before the answer is released to the person       not decided yet
+ * settled      after the answer was handed to the connection     it was charged
+ * released     when no answer was handed over                    it was not charged
+ *
+ * - The first three hold the unit, so it cannot be used twice. Only `settled` charges it. The last two are final.
+ * - A repeat never calls a provider, never returns the answer and never changes the state of a live turn.
+ * - If the write before a step fails, the step does not happen: no provider call, or no answer.
+ * - The person's right to coaching and the `unknown` row are checked again just before the first and the last piece of
+ *   the answer are sent. If either check fails, or the deadline passes, sending stops first and the row closes after,
+ *   so a turn that was given back never completes.
+ * - When in doubt the person is not charged. An answer whose `settled` write failed, or that was cut off by a crash,
+ *   ends as `released`: a free answer is acceptable, a charge without an answer is not.
+ * - Who may close another server's reservation: only `closeAbandoned` below, and only when that server is proven
+ *   stopped or the reservation is older than any turn is allowed to run. A turn closed this way cannot come back:
+ *   its next step finds `released` and is refused, so its answer is withheld or, if already sent, free.
+ * - That runs at startup and whenever an account reserves, reads its usage, or is being deleted, with limits on or off.
+ * - Operations without a `recovery` entry (live voice) are never closed this way; their `unknown` rows wait for
+ *   `reconcile` with evidence from the provider.
+ */
 import { randomUUID } from 'node:crypto';
 import type { AccountContext, LifecycleResult } from '../lifecycle/types.js';
 import { canonical, hash } from '../storage.js';
@@ -21,6 +49,8 @@ const accountTables = ['usage_reservations', 'usage_counters', 'usage_periods', 
 export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
   const { db, lifecycle } = options;
   const policy = options.policy ? policyCopy(options.policy) : undefined;
+  const resolveRights = options.resolveRights;
+  const configured = !!policy && typeof resolveRights === 'function';
   const handles = new WeakMap<UsageReservationHandle, Readonly<{ id: string; actor: AccountContext }>>();
   const dispatchOwners = new WeakSet<UsageReservationHandle>();
   const transaction = <T>(effect: () => T): T => db.transaction(effect).immediate();
@@ -35,10 +65,10 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
     return result;
   }));
   const authorize = (actor: AccountContext, operation: string) => {
-    if (!policy || !options.resolveRights) fail('usage_unconfigured', 503);
+    if (!configured) fail('usage_unconfigured', 503);
     const rule = Object.hasOwn(policy.operations, operation) ? policy.operations[operation] : undefined;
     if (!rule) fail('usage_operation_unconfigured', 503);
-    const rights = options.resolveRights(actor);
+    const rights = resolveRights(actor);
     identifier(rights.policyId);
     if (!Array.isArray(rights.capabilities) || !Array.isArray(rights.configuredOperations)) fail('usage_rights_unconfigured', 503);
     if (!rights.configuredOperations.includes(operation)) fail('usage_provider_unconfigured', 503);
@@ -63,8 +93,23 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
     if (collision.some(row => row.period_id !== period.id || row.start_ms !== period.startMs || row.end_ms !== period.endMs))
       fail('usage_period_changed', 503);
   };
+  const currentPeriod = (accountId: string, atMs: number): UsagePeriod => {
+    if (!policy) return fail('usage_unconfigured', 503);
+    const resolveAccount = policy.accountPeriodResolver;
+    let period: UsagePeriod;
+    if (resolveAccount) {
+      // An open period keeps its end when the person changes time zone; the new zone applies from the next period.
+      const find = (condition: string) => db.prepare(`SELECT period_id AS id,start_ms AS startMs,end_ms AS endMs
+        FROM usage_periods WHERE account_id=@accountId AND ${condition} ORDER BY end_ms DESC LIMIT 1`)
+        .get({ accountId, atMs }) as UsagePeriod | undefined;
+      period = periodCopy(policy, atMs, find('start_ms<=@atMs AND end_ms>@atMs')
+        ?? resolveAccount(atMs, options.timeZoneFor?.(accountId), find('end_ms<=@atMs') ?? null));
+    } else period = periodCopy(policy, atMs);
+    validatePeriodBinding(accountId, period);
+    return period;
+  };
   const snapshot = (accountId: string, period: UsagePeriod | null, atMs = now()): UsageSnapshot => ({
-    schemaVersion: 1, configured: !!policy && !!options.resolveRights, policyId: policy?.id ?? null,
+    schemaVersion: 1, configured, policyId: configured ? policy.id : null,
     serverTimeMs: atMs, period,
     metrics: policy && period ? Object.fromEntries(usageMetrics.map(metric => {
       const value = counter(accountId, period.id, metric), limit = policy.limits[metric];
@@ -125,6 +170,19 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
       .run(settlement ? 'settled' : 'released', resolutionHash, evidenceId, row.id);
     return snapshot(row.account_id, storedPeriod(row));
   };
+  const recovery = Object.entries(options.recovery ?? {});
+  for (const [operation, rule] of recovery) { identifier(operation); identifier(rule.evidenceId); integer(rule.abandonedAfterMs, 1); }
+  const closeAbandoned = (accountId: string | null, othersStopped: boolean): number => {
+    let closed = 0;
+    for (const [operation, rule] of recovery) {
+      const rows = db.prepare(`SELECT * FROM usage_reservations WHERE operation=? AND state IN ('reserved','dispatching','unknown')
+        AND (? IS NULL OR account_id=?) AND (? OR created_at_ms<?)`)
+        .all(operation, accountId, accountId, othersStopped ? 1 : 0, now() - rule.abandonedAfterMs) as Reservation[];
+      for (const row of rows) resolve(row, null, rule.evidenceId);
+      closed += rows.length;
+    }
+    return closed;
+  };
   const unresolved = (accountId: string) => (db.prepare(`SELECT count(*) AS n FROM usage_reservations
     WHERE account_id=? AND state IN ('dispatching','unknown')`).get(accountId) as { n: number }).n;
   const count = (accountId: string) => accountTables.reduce((total, table) => total + (db.prepare(`SELECT count(*) AS n FROM ${table} WHERE account_id=?`)
@@ -136,6 +194,7 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
       reserve(inputActor, input) {
         const actor = actorCopy(inputActor), intent = intentCopy(input);
         return active(actor, () => {
+          closeAbandoned(actor.accountId, false);
           const prior = db.prepare('SELECT * FROM usage_reservations WHERE account_id=? AND operation=? AND idempotency_key=?')
             .get(actor.accountId, intent.operation, intent.idempotencyKey) as Reservation | undefined;
           const fingerprint = hash(canonical(intent));
@@ -148,8 +207,7 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
           if (!policy) fail('usage_unconfigured', 503);
           if (intent.charges.length !== rule.metrics.length || intent.charges.some(entry => !rule.metrics.includes(entry.metric)))
             fail('usage_charge_policy_mismatch');
-          const atMs = now(), period = periodCopy(policy, atMs);
-          validatePeriodBinding(actor.accountId, period);
+          const atMs = now(), period = currentPeriod(actor.accountId, atMs);
           const live = intent.charges.find(entry => entry.metric === 'live_voice_ms');
           if (live && live.amount > period.endMs - atMs) fail('usage_period_boundary', 409);
           for (const entry of intent.charges) {
@@ -202,8 +260,8 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
       status(inputActor) {
         const actor = actorCopy(inputActor);
         return active(actor, () => {
-          const atMs = now(), period = policy ? periodCopy(policy, atMs) : null;
-          if (period) validatePeriodBinding(actor.accountId, period);
+          closeAbandoned(actor.accountId, false);
+          const atMs = now(), period = configured ? currentPeriod(actor.accountId, atMs) : null;
           return snapshot(actor.accountId, period, atMs);
         });
       },
@@ -241,6 +299,12 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
           return snapshot(row.account_id, storedPeriod(row));
         });
       },
+      assertDeliverable(handle) {
+        active(handle.actor, () => {
+          const row = bound(handle); authorize(handle.actor, row.operation);
+          if (row.state !== 'unknown') fail('usage_delivery_state_invalid', 409);
+        });
+      },
       reconcile(handle, evidence) {
         identifier(evidence.evidenceId);
         if (evidence.outcome !== 'settled' && evidence.outcome !== 'not_consumed') fail('usage_reconciliation_invalid');
@@ -251,6 +315,7 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
         });
       },
     },
+    recoverInterrupted: othersStopped => transaction(() => closeAbandoned(null, othersStopped === true)),
     lifecycle: {
       category,
       inventory(actor) { return active(actorCopy(actor), () => ({ status: 'complete', category, count: count(actor.accountId) })); },
@@ -276,8 +341,14 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
           options.lifecycleControl!.assertSuppression(accountId, epoch);
           db.prepare(`INSERT INTO usage_suppressions VALUES(?,?) ON CONFLICT(account_id) DO UPDATE SET epoch=max(epoch,excluded.epoch)`)
             .run(accountId, epoch);
-          const reserved = db.prepare("SELECT * FROM usage_reservations WHERE account_id=? AND state='reserved'").all(accountId) as Reservation[];
-          for (const row of reserved) resolve(row, null, null);
+          // Closing old turns is tidying up. If it fails the suppression still stands, and `purge` tries again.
+          try {
+            db.transaction(() => {
+              closeAbandoned(accountId, false);
+              const reserved = db.prepare("SELECT * FROM usage_reservations WHERE account_id=? AND state='reserved'").all(accountId) as Reservation[];
+              for (const row of reserved) resolve(row, null, null);
+            })();
+          } catch (error) { if (!db.inTransaction) throw error; }
           return { status: 'complete', reason: unresolved(accountId) ? 'admission_suppressed_provider_effects_unresolved' : 'admission_suppressed' };
         });
       },
@@ -294,8 +365,8 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
         if (!options.lifecycleControl) return { status: 'unavailable', reason: 'usage_lifecycle_control_required' };
         return transaction(() => {
           options.lifecycleControl!.assertPurge(requestId, accountId);
-          if (!db.prepare('SELECT 1 FROM usage_suppressions WHERE account_id=?').get(accountId))
-            return count(accountId) === 0 ? { status: 'complete', count: 0 } : { status: 'unavailable', reason: 'usage_suppression_required' };
+          // `assertPurge` has just proven the account disabled, so a marker that failed to save cannot hold up deletion.
+          closeAbandoned(accountId, false);
           const pending = unresolved(accountId);
           if (pending) return { status: 'pending', count: pending, reason: 'usage_provider_reconciliation_required' };
           const total = count(accountId);

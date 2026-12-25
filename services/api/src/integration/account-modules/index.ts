@@ -3,6 +3,8 @@ import { DomainError } from '../../errors.js';
 import { boundSuppressionAuthority, hasLifecycleSchema, prepareCached, suppressionAuthority } from '../../lifecycle/guards.js';
 import type { AccountContext, LifecycleAdapter, LifecycleBindings } from '../../lifecycle/types.js';
 import { createUsageLedger } from '../../usage-limits/index.js';
+import { standardTurnRecovery } from '../standard-coaching/usage-binding.js';
+import type { UsageLimitsBinding } from '../../usage-limits/settings.js';
 import { createBugIntakeLifecycleAdapter, createBugIntakeServiceFactory } from '../../bug-intake/index.js';
 import type { Domain } from '../../domain.js';
 import type { ActivityService } from '../../activity/service.js';
@@ -41,7 +43,7 @@ export type SourceTrainingFeedback = Readonly<{
   invalidateWithinWrite(context: AccountContext, sources: readonly FeedbackSourceKey[]): AnalysisResult<FeedbackCurrentView>;
 }>;
 const cache = new WeakMap<Sqlite, { bindings: LifecycleBindings; training: SourceTrainingFeedbackBindings | undefined;
-  assertBindingIdentity(): void; modules: ReturnType<typeof compose> }>();
+  usageLimits: UsageLimitsBinding | undefined; assertBindingIdentity(): void; modules: ReturnType<typeof compose> }>();
 const alreadyBound = (): never => { throw new DomainError(503, 'account_modules_already_bound'); };
 const trainingUnavailable = (code: string): never => { throw new DomainError(503, code); };
 function immutable<T>(value: T): T {
@@ -103,10 +105,11 @@ export function hasRetainedFeedbackWithinWrite(db: Sqlite, writer: CanonicalAcco
   guard(); return retained;
 }
 
-export function createSourceAccountModules(db: Sqlite, bindings: LifecycleBindings, training?: SourceTrainingFeedbackBindings) {
+export function createSourceAccountModules(db: Sqlite, bindings: LifecycleBindings, training?: SourceTrainingFeedbackBindings,
+  usageLimits?: UsageLimitsBinding) {
   const existing = cache.get(db);
   if (existing) {
-    if (existing.bindings !== bindings || existing.training !== training) return alreadyBound();
+    if (existing.bindings !== bindings || existing.training !== training || existing.usageLimits !== usageLimits) return alreadyBound();
     existing.assertBindingIdentity(); return existing.modules;
   }
   if (!hasLifecycleSchema(db)) throw new DomainError(503, 'account_modules_lifecycle_required');
@@ -122,12 +125,13 @@ export function createSourceAccountModules(db: Sqlite, bindings: LifecycleBindin
         training.retentionAllowedWithinWrite !== configured.retentionAllowedWithinWrite ||
         training.activity?.entry !== activityEntry || training.activity?.deps !== activityDeps)) alreadyBound();
   };
-  const modules = compose(db, lifecycle, configured, assertBindingIdentity);
-  cache.set(db, { bindings, training, assertBindingIdentity, modules });
+  const modules = compose(db, lifecycle, configured, assertBindingIdentity, usageLimits);
+  cache.set(db, { bindings, training, usageLimits, assertBindingIdentity, modules });
   return modules;
 }
 
-function compose(db: Sqlite, lifecycle: LifecycleBindings, training: SourceTrainingFeedbackBindings | undefined, assertBindingIdentity: () => void) {
+function compose(db: Sqlite, lifecycle: LifecycleBindings, training: SourceTrainingFeedbackBindings | undefined, assertBindingIdentity: () => void,
+  usageLimits: UsageLimitsBinding | undefined) {
   const trainingFeedback = training ? composeTraining(db, training, assertBindingIdentity) : undefined;
   const assertSuppression = (accountId: string, epoch: number) => {
     if (!db.inTransaction || !Number.isSafeInteger(epoch) || epoch < 1)
@@ -143,7 +147,7 @@ function compose(db: Sqlite, lifecycle: LifecycleBindings, training: SourceTrain
       throw new DomainError(503, 'canonical_suppression_unproved');
   };
   const writer = createCanonicalAccountWriter(db);
-  const ledger = createUsageLedger({ db, lifecycle, now: Date.now, lifecycleControl: {
+  const ledger = createUsageLedger({ db, lifecycle, now: Date.now, ...usageLimits, recovery: standardTurnRecovery, lifecycleControl: {
     assertSuppression, assertPurge: (requestId, accountId) => {
       if (writer.purgeReadiness(requestId, accountId).status !== 'ready')
         throw new DomainError(503, 'exact_purge_executor_binding_required');
@@ -161,7 +165,7 @@ function compose(db: Sqlite, lifecycle: LifecycleBindings, training: SourceTrain
     lifecycle.assertActive(actor);
     return bugFactory(actor);
   };
-  return Object.freeze({ usage: ledger.usage, trusted: ledger.trusted, bugFor, trainingFeedback,
+  return Object.freeze({ usage: ledger.usage, trusted: ledger.trusted, recoverInterrupted: ledger.recoverInterrupted, bugFor, trainingFeedback,
     adapters: Object.freeze([guarded(ledger.lifecycle), guarded(createBugIntakeLifecycleAdapter(bugDependencies))]),
   });
 }

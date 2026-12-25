@@ -69,7 +69,7 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
       {passwordField}
       <TextAnswer label="Type DELETE to confirm" value={confirmation} onChangeText={setConfirmation} maxLength={6}
         autoCapitalize="characters" autoComplete="off" testID="lifecycle-confirmation" />
-      <PrimaryAction label={state.leavesHealth ? 'Delete my account anyway' : 'Delete my account'} captureId="lifecycle-confirm" disabled={!canConfirm}
+      <PrimaryAction label="Delete my account" captureId="lifecycle-confirm" disabled={!canConfirm}
         onPress={() => {
           if (!canConfirm) return;
           clearInputs();
@@ -109,7 +109,6 @@ const kept = [
   'The deletion request on this device, so you can check progress. It can stay after you remove the app.',
   'Workout sets and Apple Health readings that another phone never sent. They stay on that phone.',
   'If the app closes before it’s done, workout sets and reminders on this phone stay until you check the deletion status.',
-  'If Apple Health hasn’t finished syncing here and you delete anyway, Form’s place in Apple Health, which can include readings it never sent.',
 ];
 const outcomes: Record<string, string> = { complete: 'Deleted', retained: 'Kept', not_applicable: 'Nothing saved' };
 const categories = new Map(Object.entries({
