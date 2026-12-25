@@ -103,7 +103,7 @@ export async function restoreToFolder(backupPath: string, folder: string, ledger
     const { ledger } = checkStorage(database, ledgerPath)!;
     // Upgraded here, so the server has nothing left to upgrade. The copies made on the way hold closed accounts' data, and the
     // backup itself is still there, so none of them is kept.
-    const { db, migrationBackups } = await openStorage(database, runtimeMigrations);
+    const { db, migrationBackups } = await openStorage(database, runtimeMigrations, undefined, undefined, undefined, undefined, undefined, undefined, true);
     try { bindLedger(db, ledger); } finally { db.close(); }
     for (const copy of new Set(migrationBackups.map(path => dirname(path)))) rmSync(copy, { recursive: true });
     settleFile(database);

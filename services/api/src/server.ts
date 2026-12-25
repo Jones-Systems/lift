@@ -219,7 +219,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   runtime?.beforeOpen(config.dbPath);
   const closure = await openSourceClosureStorage(config);
   let storage: Awaited<ReturnType<typeof openStorage>>;
-  try { storage = closure ?? await openStorage(config.dbPath, selectedMigrations, config.sourceReportedLoad, config.sourceManualRetention); }
+  try { storage = closure ?? await openStorage(config.dbPath, selectedMigrations, config.sourceReportedLoad, config.sourceManualRetention,
+    undefined, undefined, undefined, undefined, !!config.accountDeletion); }
   catch(error) { runtime?.close(false); throw error; }
   const db = storage.db, domain = new Domain(db, ['usage-bug-training-feedback-and-source-prescription',
     'usage-bug-training-feedback-source-prescription-and-board-correction'].includes(config.sourceAccountModules?.modules ?? '')
