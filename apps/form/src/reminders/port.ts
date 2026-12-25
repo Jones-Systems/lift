@@ -10,11 +10,16 @@ export type RemindersPort = {
   requestPermission(): Promise<ReminderPermission>;
   /** Replace every Form reminder with one repeating weekly reminder per plan weekday. */
   replaceSchedule(plan: ReminderPlan): Promise<void>;
-  /** Remove every scheduled Form reminder. */
+  /** Remove every scheduled Form reminder. Rejects unless the phone did so: with RemindersMissing if this build cannot ask it. */
   cancelAll(): Promise<void>;
   /** The app's page in the system Settings app, where a refused permission can be turned back on. */
   openSettings(): Promise<void>;
 };
+
+/** This build has no notifications component. Nothing else means that, and least of all a permission that could not be read. */
+export class RemindersMissing extends Error {
+  constructor() { super('Reminders could not be cancelled on this device.'); }
+}
 
 export function canDeliver(permission: ReminderPermission): boolean {
   return permission === 'granted' || permission === 'provisional';

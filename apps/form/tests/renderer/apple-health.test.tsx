@@ -26,7 +26,7 @@ type Fault = 'off' | 'offline' | 'lost' | 'refused' | null;
 /** Follows services/api/src/wearables: replayed keys, committed positions and deletion on disconnect. */
 function fakeServer(clock: { server: () => Date }) {
   const state = { connections: [] as Row[], cursors: new Map<string, string | null>(), measures: new Map<string, { metric: string; value: number; day: string }>(), stored: 0,
-    receipts: new Map<string, unknown>(), clock: true, calls: [] as { method: string; path: string; key?: string }[], fault: (_call: { method: string; path: string }): Fault => null };
+    receipts: new Map<string, unknown>(), clock: true, badTime: null as string | null, calls: [] as { method: string; path: string; key?: string }[], fault: (_call: { method: string; path: string }): Fault => null };
   const find = (id: string, generation?: number) => {
     const row = state.connections.find(item => item.id === id);
     if (!row) throw new ApiError(404, 'health_connection_missing', 'missing');
@@ -34,7 +34,7 @@ function fakeServer(clock: { server: () => Date }) {
     return row;
   };
   function handle(method: string, url: URL, body: any): unknown {
-    if (method === 'GET' && url.pathname === '/v1/health/connections') return { items: state.connections, ...(state.clock ? { now: clock.server().toISOString() } : {}) };
+    if (method === 'GET' && url.pathname === '/v1/health/connections') return { items: state.connections, ...(state.clock ? { now: state.badTime ?? clock.server().toISOString() } : {}) };
     if (method === 'GET' && url.pathname === '/v1/health/summary') return { items: [...state.measures.values()]
       .filter(({ day }) => day >= url.searchParams.get('from')! && day <= url.searchParams.get('to')!).map(({ metric }) => ({ selected: { metric, provider: 'healthkit' } })) };
     if (method === 'GET') {
@@ -50,6 +50,8 @@ function fakeServer(clock: { server: () => Date }) {
     const row = find(body.connectionId, body.generation);
     if (url.pathname.endsWith('/consent')) { row.consentVersion = body.consentVersion; return { ...row }; }
     if (url.pathname === '/v1/health/imports') {
+      if (JSON.stringify(body).length > 64 * 1024) throw new ApiError(413, 'body_too_large', 'large');
+      if (body.batch.some((item: any) => item.source.name.length > 256)) throw new ApiError(400, 'health_invalid_input', 'name');
       if ((state.cursors.get(body.stream) ?? null) !== body.fromCursor) throw new ApiError(409, 'health_cursor_conflict', 'cursor');
       for (const item of body.batch) { state.stored += 1; state.measures.set(item.id, item); }
       for (const item of body.tombstones) state.measures.delete(item.id);
@@ -505,7 +507,7 @@ test('syncs that get nowhere wait longer each time; tapping never waits', async 
   h.server.state.fault = call => call.path.endsWith('/checkpoint') ? 'offline' : null;
   await openForm(h, '2026-02-03'); await h.open().keepUp();
   const later = async (minutes: number) => { h.clock.now = new Date(h.clock.now.getTime() + minutes * 60000); const calls = h.server.state.calls.length; await h.open().keepUp(); return h.server.state.calls.length > calls; };
-  expect([await later(10), await later(6), await later(30), await later(31), await later(300), await later(61)]).toEqual([false, true, false, true, false, true]);
+  expect([await later(0.5), await later(1), await later(10), await later(6), await later(30), await later(31), await later(300), await later(61)]).toEqual([false, true, false, true, false, true, false, true]);
   const connection = h.open(), calls = h.server.state.calls.length; await connection.load(); await connection.sync();
   expect(h.server.state.calls.length).toBeGreaterThan(calls + 2);
 });
@@ -597,10 +599,23 @@ test('after moving to another time zone, history stays, days join up and the scr
   expect(screen.queryByTestId('health-zone')).toBeNull();
 });
 
-test('a server without a clock in its answer still gets every day once', async () => {
-  const h = setup(); h.server.state.clock = false; await connected(h);
-  for (const day of daysFrom('2026-02-02', 40)) { h.phone.state.records.push(steps(day)); await openForm(h, day); }
-  expect(heldDays(h)).toEqual(daysFrom('2026-01-18', 55));
+test('without a real time from the server nothing is read, so a wrong phone clock cannot skip days', async () => {
+  for (const bad of [null, 'soon', '2026', '2026-13-45T00:00:00Z']) {
+    const h = setup(), breakClock = () => { h.server.state.clock = bad !== null; h.server.state.badTime = bad; h.clock.ahead = 42 * 86400000; };
+    breakClock();
+    const connection = h.open(); await connection.load(); await connection.connect();
+    expect(connection.getSnapshot()).toMatchObject({ phase: 'server_off' });
+    expect([h.phone.state.queries, h.server.writes().length]).toEqual([0, 0]);
+    h.server.state.clock = true; h.server.state.badTime = null; h.clock.ahead = 0; await connected(h);
+    breakClock();
+    const before = [h.phone.state.queries, h.server.writes().length], windows = structuredClone(h.device.saved!.windows);
+    h.phone.state.records.push(steps('2026-02-03'));
+    expect((await openForm(h, '2026-03-17')).getSnapshot()).toMatchObject({ phase: 'connected', problem: 'sync' });
+    expect([h.phone.state.queries, h.server.writes().length]).toEqual(before); expect(h.device.saved!.windows).toEqual(windows);
+    h.server.state.clock = true; h.server.state.badTime = null;
+    const back = h.open(); await back.load(); await back.sync();
+    expect(back.getSnapshot()).toMatchObject({ problem: null }); expect(heldDays(h)).toContain('2026-02-03');
+  }
 });
 
 test('opening the screen during an automatic sync joins it instead of stopping it', async () => {
@@ -869,4 +884,68 @@ test('a disconnect that could not be saved or sent is not undone by opening Form
   expect(connection.getSnapshot().phase).toBe('disconnect_unconfirmed'); expect(h.device.saved!.disconnectKey).toBeNull();
   h.device.failSave = false; h.server.state.fault = () => null;
   await restart(h, '2026-02-20'); expect(uploads(h)).toBe(0);
+});
+
+/** Connects on 1 February 2026 with whatever records the phone was given, however that goes. */
+async function join(h: ReturnType<typeof setup>) {
+  h.clock.now = new Date(Date.parse(dayStart('2026-02-01', ZONE)) + 9 * 3600000);
+  const connection = h.open(); await connection.load(); await connection.connect(); return connection.getSnapshot();
+}
+const workouts = (count: number): PhoneRecord[] => Array.from({ length: count }, (_, index) => ['workout_duration', 'workout_energy', 'workout_distance'].map((metric, at) => (
+  { type: 'workouts', metric, unit: ['s', 'kcal', 'm'][at], aggregation: 'workout', value: index + 1, originalId: `00000000-0000-4000-a000-${String(index + 100).padStart(12, '0')}` }))).flat();
+
+test('many workouts go up in requests the server accepts', async () => {
+  const h = setup({ records: workouts(100) }); h.phone.state.sourceName = 'S'.repeat(300);
+  expect(await join(h)).toMatchObject({ problem: null, failed: [] });
+  expect(h.server.state.measures.size).toBe(300); expect(h.server.state.stored).toBe(300);
+});
+
+test('a saved page the server will never take is tried twice in a whole sync, and only its type fails', async () => {
+  const h = setup({ records: [...workouts(100), ...SYNTHETIC_HEALTH.slice(1)] }); h.phone.state.pageBytes = 1e9;
+  h.phone.state.failQuery = 'workouts'; await join(h); expect(h.phone.waitingValues()).toBe(1); h.phone.state.failQuery = null;
+  const connection = await opened(h), before = uploads(h); await connection.sync();
+  expect(connection.getSnapshot()).toMatchObject({ problem: null, failed: ['workouts'] });
+  // Two for the page that is too large, and one for each of the six other types.
+  expect(uploads(h) - before).toBe(2 + 6); expect(h.phone.waitingValues()).toBe(0);
+  h.phone.state.pageBytes = 48 * 1024; await connection.sync();
+  expect(connection.getSnapshot()).toMatchObject({ problem: null, failed: [] });
+  expect([...h.server.state.measures.values()].filter(item => item.metric.startsWith('workout'))).toHaveLength(300);
+});
+
+test('a saved page that fails Form’s own checks does not hold everything up', async () => {
+  const spoil: ((output: any) => void)[] = [
+    output => { output.records[0].end = new Date(Date.parse(output.records[0].end) + 3600000).toISOString(); },
+    output => { output.records[0].revision.token = 'wrong'; }];
+  for (const change of spoil) {
+    const h = setup(); h.phone.state.failQuery = 'steps'; await join(h);
+    change([...journal(h).streams.values()].find(item => item.prepared)!.prepared![0].output);
+    h.phone.state.failQuery = null; const connection = await opened(h); await connection.sync();
+    expect(connection.getSnapshot()).toMatchObject({ problem: null, failed: [] });
+    expect([...h.server.state.measures.values()].filter(item => item.metric === 'steps')).toHaveLength(1);
+  }
+});
+
+test('a retry the server refuses does not block the rest of the visit', async () => {
+  const h = setup(); await connected(h); h.phone.state.records.push(steps('2026-02-03')); h.clock.now = new Date('2026-02-03T17:00:00Z');
+  const connection = await opened(h);
+  h.server.state.fault = call => call.path.endsWith('/imports') ? 'offline' : null; await connection.sync();
+  expect(connection.getSnapshot()).toMatchObject({ problem: 'sync' });
+  h.server.state.fault = call => call.path.endsWith('/imports') ? 'refused' : null; await connection.sync();
+  h.server.state.fault = () => null; await connection.sync();
+  expect(connection.getSnapshot()).toMatchObject({ problem: null, failed: [] }); expect(heldDays(h)).toContain('2026-02-03');
+});
+
+test('types that could not be read are still named after Form is closed and opened', async () => {
+  const h = setup(); await connected(h);
+  h.phone.state.failScan = 'sleep'; await openForm(h, '2026-02-04');
+  const again = await opened(h);
+  expect(again.getSnapshot()).toMatchObject({ phase: 'connected', problem: null, failed: ['sleep'] });
+  h.phone.state.failScan = null; await again.sync();
+  expect(again.getSnapshot()).toMatchObject({ failed: [] }); expect(h.device.saved!.failed).toEqual([]);
+});
+
+test('opening Form with the server unreachable waits longer each time too', async () => {
+  const h = setup(); await connected(h); h.clock.now = new Date('2026-02-04T17:00:00Z'); h.server.state.fault = () => 'offline';
+  const tried = async (minutes: number) => { h.clock.now = new Date(h.clock.now.getTime() + minutes * 60000); const calls = h.server.state.calls.length; await h.open().keepUp(); return h.server.state.calls.length > calls; };
+  expect([await tried(0), await tried(0.5), await tried(1), await tried(10), await tried(6)]).toEqual([true, false, true, false, true]);
 });

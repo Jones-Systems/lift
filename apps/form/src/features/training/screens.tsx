@@ -2,7 +2,7 @@
 // (settings-training v2 DESIGN #training, flow.md, contracts.md#mode-matrix). Server data only; no sample numbers.
 import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
-import type { AppMode, Exercise, History, Plan, Preferences, Stats, WorkoutSession } from '../../api/domain';
+import type { AppMode, Exercise, History, Plan, Preferences, Stats, Trends, WorkoutSession } from '../../api/domain';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
 import { FormCheckEntry } from '../movement/FormCheckEntry';
 import { MovementCapabilitiesSection } from '../movement/MovementCapabilitiesSection';
@@ -15,33 +15,36 @@ import {
   AccountRow, Art, ChoiceRow, Choices, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Spinner, StatusLine,
   Subtitle, Title, Txt, Wordmark,
 } from '../shared/ui';
+import { PC, trendsErrorCopy } from '../progress/copy';
 import { TC, trainingErrorCopy } from './copy';
 import {
-  completedPerWeek, historyCovers, loadLabel, orderedOccurrences, plural, repsRange, sessionDate, sessionMinutes, sessionTotals,
-  setsOf, startedTime, weekStart, type PendingCommand, type Remote, type ServerError,
+  loadLabel, orderedOccurrences, plural, repsRange, sessionDate, sessionMinutes, sessionTotals,
+  setsOf, startedTime, type PendingCommand, type Remote, type ServerError,
 } from './model';
 import { ExerciseStatRow, rowStatus, SessionRow, TargetTable, WeekBars } from './parts';
 
 type LoadUnit = Preferences['loadUnit'];
 
-function ErrorNotice({ remote, onRetry }: { remote: Remote<unknown>; onRetry: () => void }) {
+function ErrorNotice({ remote, onRetry, pageTitle }: { remote: Remote<unknown>; onRetry: () => void; pageTitle?: boolean }) {
   if (remote.status !== 'error') return null;
-  return <Notice kind="error" text={trainingErrorCopy(remote.error, false)} announce action={{ label: TC.tryAgain, onPress: onRetry }} />;
+  return <Notice kind="error" text={trainingErrorCopy(remote.error, false)} announce pageTitle={pageTitle} action={{ label: TC.tryAgain, onPress: onRetry }} />;
 }
 
 /* ---------------- Today ---------------- */
 
-export function TodayScreen({ name, appMode, activePlan, active, history, stats, onSettings, onStart, onResume, onCreatePlan,
+/** This week, or the last weeks, from the server; the answer may still be for the range chosen in Trends. */
+const weeksOf = (trends: Remote<Trends> | undefined) => trends?.status === 'ready' && trends.value.series.bucket === 'week' ? trends.value.series.items : null;
+
+export function TodayScreen({ name, appMode, activePlan, active, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
   entries }: {
   name: string; appMode: AppMode; activePlan: Plan | null; active: WorkoutSession | null;
-  history: Remote<History>; stats: Remote<Stats>;
+  /** The server's figures, as Trends shows them. */
+  trends: Remote<Trends>; onRetryTrends: () => void;
   onSettings: () => void; onStart: () => void; onResume: (session: WorkoutSession) => void; onCreatePlan: () => void;
   entries: { label: string; onPress: () => void; testID: string }[];
 }) {
   const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  const week = weekStart(new Date()).getTime();
-  const thisWeek = history.status === 'ready' && historyCovers(history.value, new Date(week))
-    ? history.value.items.filter((s) => s.status === 'completed' && s.completedAt && Date.parse(s.completedAt) >= week) : null;
+  const thisWeek = weeksOf(trends)?.at(-1);
   return (
     <Screen testID="screen-today" nav={(
       <Nav leading={<Wordmark />} trailing={(
@@ -75,11 +78,15 @@ export function TodayScreen({ name, appMode, activePlan, active, history, stats,
           <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={onCreatePlan} />
         )}
       </Section>
-      {appMode === 'advanced' && thisWeek && stats.status === 'ready' ? (
+      {appMode === 'advanced' && (thisWeek || trends.status === 'error') ? (
         <Section tight>
           <Txt role="meta" tone="secondary">This week</Txt>
-          <MetaLine items={[plural(thisWeek.length, 'workout finished', 'workouts finished'),
-            plural(thisWeek.reduce((n, x) => n + sessionTotals(x).confirmedSets, 0), 'confirmed set', 'confirmed sets')]} />
+          {thisWeek ? <MetaLine items={[plural(thisWeek.completedSessions, 'workout finished', 'workouts finished'),
+            plural(thisWeek.confirmedSets, 'confirmed set', 'confirmed sets')]} /> : null}
+          {trends.status === 'error' ? <Notice kind="info" text={trendsErrorCopy(trends.error)}
+            {...(trends.error.status === 404 ? {} : { announce: true, action: { label: 'Retry', onPress: onRetryTrends } })} /> : null}
+          {trends.status === 'ready' && trends.refreshError
+            ? <Notice kind="info" announce text={TC.statsStale} action={{ label: 'Retry', onPress: onRetryTrends }} /> : null}
         </Section>
       ) : null}
       {entries.length ? (
@@ -161,24 +168,21 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
 
 /* ---------------- Stats (Progress tab root) ---------------- */
 
-export function StatsScreen({ appMode, stats, history, active, exercises, loadUnit, onRefresh, onOpenHistory, onOpenSession,
+export function StatsScreen({ appMode, stats, trends, history, active, exercises, loadUnit, onRefresh, onOpenTrends, onOpenHistory, onOpenSession,
   onStartWorkout, movement = null }: {
-  appMode: AppMode; stats: Remote<Stats>; history: Remote<History>; active: WorkoutSession | null;
+  appMode: AppMode; stats: Remote<Stats>; trends?: Remote<Trends>; history: Remote<History>; active: WorkoutSession | null;
   exercises: Record<string, Exercise>; loadUnit: LoadUnit;
-  onRefresh: () => void; onOpenHistory: () => void; onOpenSession: (id: string) => void; onStartWorkout: () => void;
+  onRefresh: () => void; onOpenTrends?: () => void; onOpenHistory: () => void; onOpenSession: (id: string) => void; onStartWorkout: () => void;
   /** Form Check seams; absent means no Movement capabilities section. */
   movement?: MovementPorts | null;
 }) {
   const advanced = appMode === 'advanced';
   const nav = <Nav leading={<Txt role="bodyStrong">Progress</Txt>} />;
   if (stats.status === 'loading') return <Screen testID="screen-stats" nav={nav}><Section><LoadingSkeleton /></Section></Screen>;
-  if (stats.status === 'error') return <Screen testID="screen-stats" nav={nav}><Section><ErrorNotice remote={stats} onRetry={onRefresh} /></Section></Screen>;
+  if (stats.status === 'error') return <Screen testID="screen-stats" page="error" nav={nav}><Section><ErrorNotice pageTitle remote={stats} onRetry={onRefresh} /></Section></Screen>;
   const value = stats.value;
   const empty = value.completedSessions === 0 && value.confirmedSets === 0;
-  const now = new Date();
-  const since = weekStart(now, -3);
-  const weeks = advanced && history.status === 'ready' && historyCovers(history.value, since)
-    ? completedPerWeek(history.value.items, now, 4) : null;
+  const weeks = advanced ? weeksOf(trends)?.slice(-4).map(item => ({ start: new Date(`${item.start}T12:00:00`), count: item.completedSessions })) : null;
   return (
     <Screen testID="screen-stats" nav={nav}>
       <Gutter><Title text="Look what adds up." testID="a-progress-heading" /></Gutter>
@@ -219,6 +223,9 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
           ) : null}
         </>
       )}
+      {onOpenTrends ? (
+        <Section tight><AccountRow label={PC.entry} detail={PC.entryDetail} testID="a-progress-trends" onPress={onOpenTrends} last /></Section>
+      ) : null}
       {movement ? <Section><MovementCapabilitiesSection ports={movement} /></Section> : null}
       <Section>
         <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>
@@ -302,8 +309,8 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
     movement && session.status === 'ready' ? session.value.id : null);
   if (session.status !== 'ready') {
     return (
-      <Screen testID="screen-session" nav={nav}>
-        <Section>{session.status === 'loading' ? <LoadingSkeleton /> : <ErrorNotice remote={session} onRetry={onRetry} />}</Section>
+      <Screen testID="screen-session" page={session.status === 'error' ? 'error' : undefined} nav={nav}>
+        <Section>{session.status === 'loading' ? <LoadingSkeleton /> : <ErrorNotice pageTitle remote={session} onRetry={onRetry} />}</Section>
       </Screen>
     );
   }

@@ -33,7 +33,8 @@
       "tests/settings.test.ts",
       "tests/source-prescription-domain.test.ts",
       "tests/source-prescription-migration.test.ts",
-      "tests/source-prescription.test.ts"
+      "tests/source-prescription.test.ts",
+      "tests/start-if-none-active.test.ts"
     ],
     "body": [
       "tests/body/body.test.ts",

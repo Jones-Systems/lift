@@ -56,6 +56,7 @@ function loader(react, key, appState) {
       if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice', HiddenScreens: 'HiddenScreens' };
       if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar' };
       if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
+      if (specifier === '../progress/TrendsScreen') return { TrendsScreen: 'TrendsScreen' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
       if (specifier === './pendingSets') return { pendingSetStore: () => null };
       if (specifier === '../movement/ports') return { movementPortsFor: () => null };
@@ -331,7 +332,7 @@ test('legacy-only data still mounts legacy screens through the same closed resou
   const legacy = sessionFor(legacyPlan(), 'legacy_workout', true);
   const f = fixture({ plans: [legacyPlan()], history: { items: [legacy], nextBefore: null } });
   await f.ready(); const today = find(f.read(), 'TodayScreen'); assert.ok(today);
-  assert.deepEqual(today.props.history.value.items, [legacy]); assert.equal(today.props.stats.value.volumeKg, 0);
+  assert.equal(today.props.trends.status, 'loading'); assert.equal(today.props.activePlan.id, legacyPlan().id);
   assert.equal(find(f.read(), 'SourcePresenter'), undefined); assert.equal(f.acquisitions(), 1); f.unmount();
 });
 

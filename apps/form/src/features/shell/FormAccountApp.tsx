@@ -598,7 +598,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   if (phase === 'error') {
     return (
       <Screen testID="screen-error" nav={<Nav leading={<Wordmark />} />}>
-        <Section><Notice kind="error" text={fatal ?? COPY.network} announce action={{ label: 'Try again', onPress: () => void restore() }} /></Section>
+        <Section><Notice kind="error" text={fatal ?? COPY.network} announce pageTitle action={{ label: 'Try again', onPress: () => void restore() }} /></Section>
       </Screen>
     );
   }

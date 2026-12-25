@@ -2,6 +2,8 @@
 // Detail can show a compact badge per set. A failed load shows a quiet notice and no badges; it never blocks logging.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MovementAssessmentRecord, MovementAssessmentStore } from '../../api/movementAssessments';
+import { useAnnounce } from '../shared/announce';
+import { MC } from './copy';
 
 export type SessionAssessments = {
   status: 'idle' | 'loading' | 'ready' | 'error';
@@ -32,6 +34,8 @@ export function useSessionAssessments(store: MovementAssessmentStore | null, wor
   const [state, setState] = useState<{ status: SessionAssessments['status']; items: readonly MovementAssessmentRecord[] }>({ status: 'idle', items: [] });
   const version = useRef(0);
   const loading = useRef(false);
+  // Said here, once: every movement of a finished workout shows the same notice.
+  useAnnounce(state.status === 'error' ? MC.sessionAssessmentsFailed : null);
   const load = useCallback(() => {
     const v = ++version.current;
     loading.current = false;

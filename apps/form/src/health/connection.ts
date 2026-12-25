@@ -52,6 +52,8 @@ export type HealthView =
 export interface HealthSource extends FormHealthNative {
   bindContext(owner: HealthKitSourceBinding, mode: HealthKitBindMode): Promise<HealthKitJournalReceipt>;
   reconcileCheckpoint(): Promise<HealthKitJournalReceipt>;
+  /** Drops a page that was turned down, so it is read from Apple Health again and holds nothing else up. */
+  discardPage(): Promise<HealthKitJournalReceipt>;
   dispose(): Promise<void>;
 }
 export type HealthConnectionPorts = {
@@ -75,6 +77,12 @@ const codeOf = (error: unknown) => String((error as { code?: unknown } | null)?.
 const stopsEverything = (error: unknown) => (error instanceof ApiError && (error.status === 0 || error.status === 401 || error.status === 429 || error.status >= 500))
   || ['health_cancelled', 'health_backgrounded', 'health_cancel_pending', 'health_module_destroyed', 'health_context_changed', 'health_context_unavailable', 'health_agreement_required'].includes(codeOf(error))
   || (error instanceof Error && ['health_visit_ended', 'health_upload_unconfirmed'].includes(error.message));
+/** The page itself was turned down, by the server or by the check before sending it. Sending the same one again cannot work. */
+const turnedDown = (error: unknown) => (error instanceof ApiError && !error.effectUnknown && [400, 413, 422].includes(error.status))
+  || ['health_native_contract', 'health_revision_invalid', 'health_replay_changed', 'health_incarnation_reused'].includes(codeOf(error))
+  || (error instanceof Error && error.message === 'health_native_contract');
+/** A time the server wrote, as opposed to anything else that could pass for one. */
+const instant = (value: unknown) => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(value) && Number.isFinite(Date.parse(value)) ? value : null;
 
 /** One visit to the Apple Health screen, bound to one sign-in. Nothing asks for permission or reads until connect() or sync(). */
 export function createHealthConnection(ports: HealthConnectionPorts) {
@@ -83,8 +91,10 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
   let view: HealthView = { phase: 'loading' };
   let record: HealthDeviceRecord | null = null, connection: Connection | null = null;
   let disposed = false, run = 0, attemptedAt = 0;
-  /** The server's clock when it was last asked, and how far this phone's was from it. */
-  let serverNow = '', skew = 0;
+  /** The server's clock when it was last asked, and how far this phone's was from it. Null when it didn't say. */
+  let serverNow: string | null = null, skew = 0;
+  /** Windows with a page that was turned down in this sync, and types that were given up because it happened twice. */
+  const turned = new Set<string>(), givenUp = new Map<HealthType, unknown>();
   const listeners = new Set<() => void>();
   let importers = new Map<string, { importer: ReturnType<typeof createHealthImport>; unresolved: boolean }>();
 
@@ -97,9 +107,9 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
     const { items, now } = await ports.api.request<{ items: Connection[]; now?: string }>('/v1/health/connections');
     const live = items.filter(item => item.provider === 'healthkit' && item.connected);
     const mine = live.find(item => item.id === record?.connectionId) ?? live[0] ?? null;
-    // A server from before this field leaves only the phone's own clock to go by. Update the server first.
-    serverNow = now ?? ports.now().toISOString();
-    skew = Date.parse(serverNow) - ports.now().getTime();
+    // Without the server's clock nothing is read. The phone's own could be wrong, and skip days for good.
+    serverNow = instant(now);
+    if (serverNow) skew = Date.parse(serverNow) - ports.now().getTime();
     return mine;
   }
   const time = () => ports.now().getTime() + skew;
@@ -126,7 +136,9 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
   }
   function connected(found: Readonly<Record<HealthType, boolean>> | null, extra: { syncing?: boolean; problem?: SyncProblem | null; failed?: readonly HealthType[]; lost?: boolean } = {}): HealthView {
     const here = own(), last = here && connection!.consentVersion === STOPS_ON_LAST_DAY ? record!.reader!.to : null;
-    return { phase: 'connected', syncing: false, problem: null, failed: [], lost: false, found, here, zone: here ? record!.reader!.timeZone : null, otherZone: otherZone(),
+    // What could not be read last time is still missing after Form is opened again.
+    const kept = here ? record!.failed ?? [] : [], gone = here && !!record!.lost?.length, none = kept.length === HEALTH_TYPES.length;
+    return { phase: 'connected', syncing: false, problem: none ? (gone ? 'reconnect' : 'sync') : null, failed: none ? [] : kept, lost: gone, found, here, zone: here ? record!.reader!.timeZone : null, otherZone: otherZone(),
       lastSyncAt: (here && record!.syncedAt) || (connection?.lastImportAt ?? null), leftover: record !== null && record.connectionId !== connection?.id,
       readsUntil: last && new Date(Date.parse(last) - 1).toISOString(), ended: ended(), ...extra };
   }
@@ -231,6 +243,7 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
       const live = await readConnection();
       check(id);
       if (live && live.id !== record?.connectionId) { connection = live; show(id, connected(await readFound())); return; }
+      if (!serverNow) { show(id, { phase: 'server_off' }); return; }
     } catch (error) {
       if (serverOff(error)) show(id, { phase: 'server_off' }); else ready(record ? 'connect_unconfirmed' : 'connect');
       return;
@@ -279,7 +292,23 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
       checkpoint: { read: () => ports.api.request<HealthKitCheckpoint>(`/v1/health/connections/healthkit/checkpoint?${query}`) },
     };
   }
+  /** A page that was turned down is dropped and read again, once per sync however many times that window comes up. */
   async function readWindow(id: number, type: HealthType, window: HealthWindow) {
+    const key = `${type} ${window.from}`;
+    for (;;) {
+      if (givenUp.has(type)) throw givenUp.get(type);
+      try { await readPages(id, type, window); return; }
+      catch (error) {
+        check(id);
+        if (!turnedDown(error)) throw error;
+        if (turned.has(key)) givenUp.set(type, error);
+        turned.add(key);
+        try { await source.discardPage(); } catch { throw error; }
+        check(id);
+      }
+    }
+  }
+  async function readPages(id: number, type: HealthType, window: HealthWindow) {
     const held = record!, { context, checkpoint } = target(held, type, window), key = `${type} ${context.from}`;
     const input = { connectionId: held.connectionId, generation: context.generation, type, from: context.from, to: context.to };
     let entry = importers.get(key);
@@ -296,10 +325,11 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
       check(id);
       if (!started(held)) await remember(id, { ...record!, started: true });
       if (entry.unresolved) {
+        // If the retry is refused, the upload is settled: it was not saved, and nothing is left to retry.
+        entry.unresolved = false;
         const retried = await entry.importer.retryUnknown();
         check(id);
-        if (retried.status !== 'complete') throw new Error('health_upload_unconfirmed');
-        entry.unresolved = false;
+        if (retried.status !== 'complete') { entry.unresolved = retried.status === 'unknown'; throw new Error('health_upload_unconfirmed'); }
         receipt = await source.reconcileCheckpoint();
       }
       const result = await entry.importer.refresh({ ...input, cursor: receipt.cursor });
@@ -335,29 +365,36 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
     if (latest?.id !== record!.connectionId) throw new Error('health_connection_gone');
     connection = latest;
     if (ended()) return;
+    if (!serverNow) throw new Error('health_server_clock_missing');
     const now = serverNow, waiting = async () => started(record!) ? ports.waiting(identityOf(record!)!) : null;
     // A saved page is finished first. The phone refuses every other read until then.
     const page = await waiting();
     check(id);
-    if (page) { await readWindow(id, page.type, { from: page.from, to: page.to }); outcome.progress = true; }
+    if (page) {
+      try { await readWindow(id, page.type, { from: page.from, to: page.to }); outcome.progress = true; }
+      // Once the page is out of the way, the round below reads that type or names it as failed.
+      catch (error) { check(id); if (stopsEverything(error) || await waiting()) throw error; }
+    }
     for (let resumed = !!record!.todo?.length; ; resumed = false) {
       if (!resumed) await remember(id, { ...record!, todo: [...HEALTH_TYPES], since: now });
-      const failed: HealthType[] = [];
       for (const type of record!.todo!) {
         // The agreement can end partway. What is left waits for the person to agree again.
         if (ended()) return;
+        // Saved with the round, so a visit that is cut short does not forget what could not be read.
+        const without = (types: HealthType[] | undefined) => (types ?? []).filter(item => item !== type);
+        let failed = without(record!.failed), lost = without(record!.lost);
         try { await readType(id, type, now); outcome.progress = true; }
         catch (error) {
           check(id);
           if (stopsEverything(error) || await waiting()) throw error;
-          failed.push(type);
           outcome.error = error;
-          if (PLACE_LOST.has(codeOf(error))) outcome.lost = true;
+          failed = [...failed, type];
+          if (PLACE_LOST.has(codeOf(error))) lost = [...lost, type];
         }
-        await remember(id, { ...record!, todo: record!.todo!.filter(item => item !== type) });
+        await remember(id, { ...record!, failed, lost, todo: record!.todo!.filter(item => item !== type) });
       }
-      outcome.failed = failed;
-      if (failed.length === HEALTH_TYPES.length) throw outcome.error;
+      outcome.failed = record!.failed ?? []; outcome.lost = !!record!.lost?.length;
+      if (outcome.failed.length === HEALTH_TYPES.length) throw outcome.error ?? new Error('health_read_failed');
       await remember(id, { ...record!, todo: null, syncedAt: record!.since ?? null });
       outcome.done = true;
       // Finishing a round begun earlier leaves its first types out of date. Someone who taps Sync wants every type.
@@ -366,7 +403,8 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
   }
   async function readAll(id: number, asked = true) {
     const before = view.phase === 'connected' ? view.found : null, outcome: Outcome = { failed: [], lost: false, progress: false, done: false, error: null };
-    show(id, connected(before, { syncing: true }));
+    turned.clear(); givenUp.clear();
+    show(id, connected(before, { syncing: true, problem: null, failed: [], lost: false }));
     let problem: SyncProblem | null = null;
     try { await readTypes(id, asked, outcome); }
     catch (error) {
@@ -402,8 +440,12 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
     if (disposed || !held?.reader || held.generation === null) return;
     // Ended but not yet confirmed or cleared. Loading tries both again.
     if (held.disconnectKey) { attemptedAt = ports.now().getTime(); await load(); return; }
-    if (held.tries && since(held.triedAt ?? 0) < RETRY_MINUTES[Math.min(held.tries, RETRY_MINUTES.length - 1)] * 60000) return;
+    if (held.tries && since(held.triedAt ?? 0) < RETRY_MINUTES[Math.min(held.tries, RETRY_MINUTES.length) - 1] * 60000) return;
     if (view.phase !== 'connected') await load();
+    if (view.phase === 'load_failed' && record) {
+      await remember(run, { ...record, tries: (record.tries ?? 0) + 1, triedAt: ports.now().getTime() }).catch(() => {});
+      return;
+    }
     if (view.phase !== 'connected' || !view.here || !keepsReading()) return;
     // The first read belongs to someone tapping Connect or Sync. A disconnect this phone could not save looks the same.
     if (!record || !started(record)) return;
@@ -414,7 +456,7 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
   async function keepReading() {
     if (view.phase !== 'connected' || view.syncing || !view.here || !connection || keepsReading()) return;
     const id = ++run, { found } = view, { id: connectionId, generation } = connection;
-    show(id, connected(found, { syncing: true }));
+    show(id, connected(found, { syncing: true, problem: null, failed: [], lost: false }));
     try {
       connection = await ports.api.request<Connection>('/v1/health/connections/healthkit/consent', 'POST',
         { connectionId, generation, consentVersion: HEALTH_CONSENT_VERSION, retentionConsent: true }, ports.newKey());
