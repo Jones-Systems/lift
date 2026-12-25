@@ -1,6 +1,8 @@
 import { describe, expect, test } from '@jest/globals';
-import { cleanup, render, screen } from '@testing-library/react-native';
+import { act, cleanup, render, screen, within } from '@testing-library/react-native';
+import { decodeMovementCapabilities } from '../../../src/api/movementAssessments';
 import { MC } from '../../../src/features/movement/copy';
+import { MovementCapabilitiesSection } from '../../../src/features/movement/MovementCapabilitiesSection';
 import { angleText, MovementReviewView } from '../../../src/features/movement/MovementReviewView';
 import {
   assessmentFingerprint, coreProportions, nativeProportions, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleClipFor, sampleInput,
@@ -8,7 +10,7 @@ import {
 import { toLiftSetInput } from '../../../src/native/movementVision';
 import { EXERCISE_KINDS, POSE_COPY, findProhibitedClaims, withheldSentence, type ExerciseKind } from '../../../src/pose';
 import { collectStrings } from '../../../src/pose/copy';
-import { CLIP, SAVED_PROPORTIONS, calibrationFor, clipResult, emptySummary, liveRep, record } from './harness';
+import { CLIP, SAVED_PROPORTIONS, calibrationFor, clipResult, emptySummary, fakeStore, liveRep, ports, record } from './harness';
 
 const FINGERPRINT = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/;
 const link = { workoutSessionId: 'session-1', exerciseOccurrenceId: 'occ-1', setId: 'set-1', setRevision: 2 };
@@ -295,6 +297,38 @@ describe('a live set with no replay recording', () => {
 test('a thigh that rounds to level has no minus sign', () => {
   const rep = (thighAngleDeg: number) => ({ thighAngleDeg }) as Parameters<typeof angleText>[0];
   expect([-0.3, 0.3, -4.6].map(degrees => angleText(rep(degrees), 'squat'))).toEqual(['0° thigh', '0° thigh', '−5° thigh']);
+});
+
+test('a change from baseline too small to round to a point has no sign', () => {
+  expect([0.33, -0.33, 0, 1.6, -4].map(MC.vsBaseline)).toEqual(['±0 vs baseline', '±0 vs baseline', '±0 vs baseline', '+2 vs baseline', '−4 vs baseline']);
+});
+
+test('fifty newer checks of another lift do not hide this lift’s range score or its recent checks', async () => {
+  const review = reviewFromInput(toLiftSetInput(clipResult(CLIP, 'squat', false) as never, null), { captureMode: 'post_clip' });
+  const squat = record('a-1', review.saveInput!, '2026-12-15T09:30:00.000Z');
+  const others = Array.from({ length: 50 }, (_, i) => ({ ...squat, id: `b-${i}`, createdAt: `2026-12-16T09:00:${String(i).padStart(2, '0')}.000Z`,
+    exerciseKind: 'bench_press' as const }));
+  const trend = { status: 'insufficient_history', sampleCount: 1, latest: 80, baseline: null, deltaFromBaseline: null, recentDelta: null, direction: null, assessment: null };
+  const { store } = fakeStore([squat, ...others], decodeMovementCapabilities({
+    schema: 'form.movement-capabilities/v1', generatedAt: '2026-12-16T12:00:00.000Z', window: { assessmentCount: 51, limit: 200, truncated: false },
+    exercises: [{ exerciseKind: 'squat', assessmentCount: 1, latestAt: squat.createdAt,
+      comparability: { status: 'single_protocol', currentProtocolFingerprint: 'p1', comparableAssessmentCount: 1, excludedAssessmentCount: 0 },
+      cohorts: [{ protocolFingerprint: 'p1', isCurrent: true, cameraView: 'side', trackerMode: 'pose_only', plateCalibrated: false, plateDiameterMm: null,
+        fps: 30, assessmentCount: 1, captureModes: { post_clip: 1, live: 0 }, firstAt: squat.createdAt, lastAt: squat.createdAt, latestAssessmentId: 'a-1',
+        metrics: Object.fromEntries(['overallScore', 'depthConsistency', 'tempoControl', 'barPathEfficiency', 'avgEccentricSec', 'maxHorizontalDriftPct']
+          .map(name => [name, trend])),
+        velocity: { status: 'uncalibrated', sampleCount: 0 },
+        faults: { counts: { recurring: 0, resolved: 0, new: 0 }, recurring: [], resolved: [], new: [] } }] }],
+  }));
+  // The server answers with the newest first and never more than the limit.
+  const all = store.listMovementAssessments.getMockImplementation()!;
+  store.listMovementAssessments.mockImplementation(async filters => [...await all(filters)]
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, (filters as { limit?: number } | undefined)?.limit ?? 50));
+  await render(<MovementCapabilitiesSection ports={ports({ assessments: store })} />);
+  await act(async () => {});
+  expect(screen.getByTestId('movement-recent-a-1')).toBeTruthy();
+  expect(within(screen.getByTestId('movement-capability-squat-scores-rom')).getByText(String(squat.capability.romScore))).toBeTruthy();
+  await cleanup();
 });
 
 test('Form Check copy and generated reviews make no prohibited claims', () => {

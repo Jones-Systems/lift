@@ -251,25 +251,6 @@ test('Progress: Movement capabilities show scores, the comparable trend, the pro
   expect(store.getMovementCapabilities).toHaveBeenCalledTimes(2);
 });
 
-test('Progress: many newer checks of another lift do not hide this lift\'s range score or its recent checks', async () => {
-  const squat = savedFor('a-1', 'set-1');
-  const others = Array.from({ length: 50 }, (_, i) => ({ ...squat, id: `b-${i}`, createdAt: `2026-12-16T09:00:${String(i).padStart(2, '0')}.000Z`,
-    exerciseKind: 'bench_press' as const }));
-  const { store } = fakeStore([squat, ...others], capabilities);
-  const list = store.listMovementAssessments.getMockImplementation()!;
-  store.listMovementAssessments.mockImplementation(async filters => [...await list(filters)]
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, (filters as { limit?: number } | undefined)?.limit ?? 50));
-  await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
-    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
-  await act(async () => {});
-  expect(screen.getByTestId('movement-recent-a-1')).toBeTruthy();
-  expect(within(screen.getByTestId('movement-capability-squat-scores-rom')).getByText(String(squat.capability.romScore))).toBeTruthy();
-});
-
-test('Progress: a change too small to round to a point has no sign', () => {
-  expect([0.33, -0.33, 0, 1.6, -4].map(MC.vsBaseline)).toEqual(['±0 vs baseline', '±0 vs baseline', '±0 vs baseline', '+2 vs baseline', '−4 vs baseline']);
-});
-
 test('Progress: a baseline still building and an empty history both explain themselves', async () => {
   const building = decodeMovementCapabilities(JSON.parse(JSON.stringify(capabilities), (key, value) =>
     key === 'overallScore' && value && typeof value === 'object' && 'status' in value ? trend(80, null, null, 'insufficient_history', null) : value));
