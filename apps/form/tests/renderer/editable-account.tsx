@@ -14,11 +14,11 @@ const failure = (status: number, code: string, message = 'Synthetic failure') =>
 export type Write = { path: string; body: Record<string, unknown> };
 export type Reply = 'refuse' | 'lose-request' | 'lose-reply';
 
-export async function openSettings() {
+export async function openSettings(name = 'Rowan') {
   const account: Account = {
     accountId: 'synthetic', appAccountToken: 'synthetic-token',
     onboarding: { revision: 1, step: 'review', answers: {}, preferences: {}, status: 'completed', completedAt: null },
-    profile: { revision: 4, name: 'Rowan', age: 40, heightCm: null, weightKg: null, trainingBackground: 'new',
+    profile: { revision: 4, name, age: 40, heightCm: null, weightKg: null, trainingBackground: 'new',
       trainingContext: 'Rowing', injuryHistory: '', goals: ['stronger'] },
     preferences: { revision: 7, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
       coachVoice: 'direct', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35,

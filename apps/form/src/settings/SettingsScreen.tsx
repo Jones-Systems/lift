@@ -149,7 +149,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         </SettingsGroup>
         <SettingsGroup heading="Profile">
           <View>
-            <AccountRow label="Name" value={profile.name} testID="a-row-name" onPress={() => openDetail('profile.name', 'name')} />
+            <AccountRow label="Name" value={profile.name || 'Not set'} testID="a-row-name" onPress={() => openDetail('profile.name', 'name')} />
             <AccountRow label="Age" value={profile.age === null ? 'Not shared' : String(profile.age)} testID="a-row-age" onPress={() => openDetail('profile.age', 'age')} />
             <AccountRow label="Body details" value={body || 'Not shared'} testID="a-row-body" onPress={() => model.onRow('profile.body')} />
             <AccountRow label="Experience" value={EXPERIENCE.find(item => item.value === profile.trainingBackground)?.title ?? 'Not set'}

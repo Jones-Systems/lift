@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { connect, createServer as listen, type AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { localDate, type ActivityEntry } from '../../src/activity/index.js';
 import { createSubjectEligibilityProvider } from '../../src/server.js';
 import { createSourceRequestFactories } from '../../src/lifecycle/request-factories.js';
 import { assertActive, withActiveWrite, adultEligibility } from '../../src/lifecycle/guards.js';
 import { personalFields, unknownLoad } from '../activity/fixture.js';
-import { deployment, provision, start, users, request, boardInput, origin, secret, type Deployment, type User } from './fixture.js';
+import { deployment, provision, start, users, request, boardInput, origin, readAdmission, secret, type Deployment, type User } from './fixture.js';
 import {usefulActivity,paused} from './http-fixture.js';
 test('maintained auth plus durable witness actual16 supports useful isolated Activity and private pending board',async t=>{
  const d=await deployment(t);await provision(d);const {server,owner}=await start(d);const [a,b]=await users(server);
@@ -63,8 +66,7 @@ test('streamed B4 enrollment retains A while B reads and late minor profile deni
  slow.finish();assert.equal((await slow.pending).status,403);assert.equal((server.db.prepare('SELECT count(*) n FROM community_match_enrollments').get() as {n:number}).n,0);
 });
 
-// Known fault, saved before its fix, which belongs in cli.ts and server.ts once the open changes to them have merged.
-async function serve(t: TestContext, d: Deployment) {
+async function launch(t: TestContext, d: Deployment) {
   const probe = listen().listen(0, '127.0.0.1'); await once(probe, 'listening');
   const { port } = probe.address() as AddressInfo; probe.close(); await once(probe, 'close');
   const child = spawn(process.execPath, [fileURLToPath(new URL('../../src/cli.js', import.meta.url))], { stdio: 'ignore', env: {
@@ -72,10 +74,13 @@ async function serve(t: TestContext, d: Deployment) {
     FORM_RUNTIME_MODULES: JSON.stringify(d.configuration) } });
   t.after(() => { child.kill('SIGKILL'); });
   const exited = once(child, 'exit').then(([code]) => code as number | null);
-  for (let tries = 0; tries < 150 && child.exitCode === null; tries++) {
-    const ready = await fetch(`http://127.0.0.1:${port}/health`, { headers: { connection: 'close' } }).then(response => response.ok, () => false);
-    if (ready) return { port, stop: () => { child.kill('SIGTERM'); return exited; } };
-    await new Promise(resolve => setTimeout(resolve, 100));
+  return { port, running: () => child.exitCode === null, stop: () => { child.kill('SIGTERM'); return exited; } };
+}
+async function serve(t: TestContext, d: Deployment) {
+  const server = await launch(t, d);
+  for (let tries = 0; tries < 150 && server.running(); tries++) {
+    if (await fetch(`http://127.0.0.1:${server.port}/health`, { headers: { connection: 'close' } }).then(response => response.ok, () => false)) return server;
+    await delay(100);
   }
   return assert.fail('the server did not start');
 }
@@ -84,9 +89,32 @@ test('the server starts again after a normal stop while a phone is still sending
   const first = await serve(t, d);
   const phone = connect(first.port, '127.0.0.1'); phone.on('error', () => {}); t.after(() => { phone.destroy(); });
   phone.write(`POST /api/auth/sign-in/email HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 200\r\n\r\n{"email":"`);
-  await new Promise(resolve => setTimeout(resolve, 300));
+  await delay(300);
+  assert.equal(await first.stop(), 0); assert.equal(readAdmission(d).state, 'closed_clean');
+  assert.equal(await (await serve(t, d)).stop(), 0);
+});
+test('the server starts again after a stop that came while it was starting', async t => {
+  const d = await deployment(t); await provision(d);
+  const first = await launch(t, d), lock = join(d.configuration.authorityDirectory, 'owner.lock');
+  while (!existsSync(lock) && first.running()) await delay(2);
   const code = await first.stop();
-  const second = await serve(t, d);
-  assert.equal(await second.stop(), 0);
-  assert.equal(code, 0);
+  assert.equal(existsSync(lock), false); assert.equal(code, 0); assert.equal(readAdmission(d).state, 'closed_clean');
+  assert.equal(await (await serve(t, d)).stop(), 0);
+});
+test('a stop refuses new requests, lets a running save finish and does not wait forever for a stuck one', async t => {
+  const d = await deployment(t); await provision(d);
+  const calendar = '/v1/activity/calendar', input = { timeZone: 'America/New_York', confirmed: true };
+  const saved = (server: Awaited<ReturnType<typeof start>>['server']) => server.db.prepare('SELECT count(*) FROM activity_calendar').pluck().get();
+  const first = await start(d), [a, b] = await users(first.server);
+  const stuck = paused(first.server, a, calendar, input, t); await stuck.ready;
+  const began = performance.now(); await first.server.stop(100); assert.ok(performance.now() - began < 2000);
+  assert.equal(readAdmission(d).state, 'closed_clean');
+  stuck.finish(); assert.ok((await stuck.pending).status >= 500);
+  const second = await start(d); assert.equal(saved(second.server), 0);
+  const running = paused(second.server, a, calendar, input, t); await running.ready;
+  const stopped = second.server.stop(5000);
+  assert.equal((await request(second.server, calendar, b)).status, 503);
+  running.finish(); assert.equal((await running.pending).status, 201); await stopped;
+  assert.equal(readAdmission(d).state, 'closed_clean');
+  assert.equal(saved((await start(d)).server), 1);
 });

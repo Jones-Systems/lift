@@ -55,6 +55,19 @@ test('the saved name also replaces the name in the Settings heading', async () =
   expect(screen.getByText('Robin · rowan@example.invalid')).toBeTruthy();
 });
 
+test('a person whose sign-in provider sent no name can add one', async () => {
+  const f = await openSettings('');
+  expect(screen.getByText('rowan@example.invalid')).toBeTruthy();
+  shows('a-row-name', 'Not set');
+  await press('a-row-name');
+  expect(screen.getByTestId('a-name-save')).toBeDisabled();
+  await fireEvent.changeText(screen.getByTestId('a-name-field-input'), 'Robin');
+  await press('a-name-save');
+  expect(f.writes).toEqual([{ path: PROFILE, body: { name: 'Robin', expectedRevision: 4 } }]);
+  closed('name');
+  shows('a-row-name', 'Robin');
+});
+
 test('age can be withdrawn, and an empty name or no goals cannot be saved', async () => {
   const f = await openSettings();
   await press('a-row-age'); await press('a-age-clear'); await press('a-age-save');
