@@ -300,7 +300,7 @@ test('a rejected or failed disconnect changes nothing and the same key can compl
 test('a stale disconnect generation cannot erase data imported after a reconnect',t=>{
   const h=fixture(t);h.service.ingest(a,'first',page());
   h.service.disconnect(a,'disconnect',{connectionId:'hk',generation:1});
-  assert.equal(h.service.connectHealthKit(a,'reconnect',{connectionId:'hk',types:['steps'],consentVersion:'synthetic',retentionConsent:true}).generation,3);
+  assert.equal(h.service.connectHealthKit(a,'reconnect',{connectionId:'hk',types:['steps'],consentVersion:'apple-health-connect-v3',retentionConsent:true}).generation,3);
   h.service.ingest(a,'second',page({generation:3,pageId:'second-page',batch:[recordNamed('fresh')]}));
   const before=accountRows(h,'a');
   for(const generation of [1,2])assert.throws(()=>h.service.disconnect(a,'stale-'+generation,{connectionId:'hk',generation}),/health_connection_changed/);

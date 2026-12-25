@@ -32,6 +32,8 @@ const speech: StandardSpeech = { audio: new Uint8Array([82, 73, 70, 70, 1, 2, 3]
 const defaultRequest = codec.encodeRequest({ audio: audioBytes, mediaType: 'audio/wav' });
 const otherRequest = codec.encodeRequest({ audio: otherAudioBytes, mediaType: 'audio/wav' });
 const url = 'https://form.example.invalid/v1/coaching/standard/turn';
+/** What the current app sends. */
+const readsDelivered = 'application/json;accounting=delivered';
 const stageList = ['transcribe', 'complete', 'synthesize'] as const;
 type StageName = typeof stageList[number];
 type Behaviour<T> = () => StandardOutcome<T> | Promise<StandardOutcome<T>>;
@@ -142,8 +144,8 @@ function fixture(t: TestContext, options: { cap?: number; configured?: boolean; 
   app.onError((error, c) => error instanceof DomainError ? c.json({ error: { code: error.code } }, error.status) : c.json({ error: 'unexpected' }, 500));
   app.route('/v1/coaching/standard', createStandardCoachingRoutes({ context: () => state.actor, lifecycle, configuration: configurationForRoutes, ledger: wrapped }));
 
-  const raw = async (key?: string, body: string = defaultRequest, signal?: AbortSignal) => app.fetch(new Request(url, { method: 'POST',
-    headers: { 'content-type': 'application/json', ...(key === undefined ? {} : { 'idempotency-key': key }) }, body, ...(signal ? { signal } : {}) }));
+  const raw = async (key?: string, body: string = defaultRequest, signal?: AbortSignal, accept = readsDelivered) => app.fetch(new Request(url, { method: 'POST',
+    headers: { 'content-type': 'application/json', accept, ...(key === undefined ? {} : { 'idempotency-key': key }) }, body, ...(signal ? { signal } : {}) }));
   /** Like a client that reads the whole answer; until something does, the turn is not charged. */
   const send = async (...request: Parameters<typeof raw>) => { const response = await raw(...request); return new Response(await response.text(), response); };
   const snapshot = () => usageOwnedTables.map(table => ({ table, rows: db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all() }));
@@ -208,11 +210,23 @@ test('a new key is a new reservation', async t => {
   assert.equal(f.calls.length, 6);
 });
 
-test('a missing or malformed Idempotency-Key is refused before any reservation or provider call', async t => {
+test('an earlier app without a turn key gets answers it can read, and each is counted once', async t => {
+  const f = fixture(t, { cap: 2 }), ask = async () => decode(await f.send(undefined, defaultRequest, undefined, 'application/json'));
+  // Those apps play an answer only when it says `settled`, and reject a word they do not know.
+  for (const settled of [1, 2]) {
+    assert.deepEqual([(await ask()).accounting, f.metrics().coach_messages.settled], ['settled', settled]);
+    assert.match(f.rows().at(-1)!.idempotency_key, /^no-key:[a-f0-9-]{36}$/);
+  }
+  assert.deepEqual(await ask(), { accounting: 'not_reserved', outcome: { kind: 'not_dispatched', reason: 'usage_limit_reached' } });
+  // An app from between the two sends a key, but cannot read `delivered` either.
+  const keyed = fixture(t, { cap: 1 });
+  assert.equal((await decode(await keyed.send('std-turn:1', defaultRequest, undefined, 'application/json, text/plain'))).accounting, 'settled');
+  const failing = fixture(t, { cap: 1 }); failing.script.complete = failed();
+  assert.equal((await decode(await failing.send(undefined, defaultRequest, undefined, 'application/json'))).accounting, 'not_consumed');
+});
+
+test('a malformed Idempotency-Key is refused before any reservation or provider call', async t => {
   const f = fixture(t, { cap: 5 });
-  const missing = await f.send();
-  assert.equal(missing.status, 400); assert.equal((await body(missing)).error.code, 'idempotency_key_required');
-  assert.equal(f.scopes.length, 1, 'the factory runs for the missing-key case and refuses there');
   const scopesBefore = f.scopes.length;
   for (const key of ['bad key', 'k'.repeat(200), 'short', 'a'.repeat(129), 'has/slash-key', 'émoji-key-1']) {
     const response = await f.send(key);
@@ -400,6 +414,22 @@ test('another server returns a cut-off turn only once its owner is proven stoppe
   assert.equal(second.recoverInterrupted(true), 0);
 });
 
+test('a turn that cannot be closed holds up no other, and a stopping server closes only what it started', async t => {
+  const f = fixture(t, { cap: 9 });
+  await f.send('key-finished-01'); cutOff(f); f.clock.ms += standardTurnMaxDeadlineMs + 1;
+  const stuck = f.rows()[1]!.idempotency_key;
+  f.db.exec(`CREATE TRIGGER synthetic_failure BEFORE UPDATE OF state ON usage_reservations WHEN OLD.idempotency_key='${stuck}' BEGIN SELECT RAISE(ABORT,'synthetic_failure'); END`);
+  const other = f.openLedger();
+  assert.throws(() => other.recoverInterrupted(false), AggregateError);
+  assert.deepEqual(f.rows().map(row => row.state), ['settled', 'reserved', 'released', 'released']);
+  assert.equal(other.finishOwn(), 1, 'the operator is told that one is left');
+  f.db.exec('DROP TRIGGER synthetic_failure'); assert.equal(other.finishOwn(), 0);
+
+  const live = fixture(t, { cap: 9 }); await live.send('key-finished-01'); cutOff(live);
+  assert.equal(live.openLedger().finishOwn(), 3, 'another server may still be running these');
+  assert.equal(live.ledger.finishOwn(), 0); assert.equal(heldRows(live), 0);
+});
+
 test('a turn past its deadline is returned whenever the person asks, checks their usage or is deleted, with limits on or off', async t => {
   for (const path of ['startup', 'status', 'reserve', 'suppress', 'purge'] as const) for (const limited of [true, false]) {
     if (path === 'reserve' && !limited) continue;
@@ -442,7 +472,10 @@ test('whatever goes wrong at any step, nobody is charged without an answer and n
     const answered = text.includes(markers.reply);
     if (event === 'second server starts') assert.deepEqual([answered, f.rows()[0]?.state], [true, 'settled'], label);
     const charged = () => f.rows().some(row => row.state === 'settled');
-    if (charged()) assert.ok(answered, `${label}: charged without an answer`);
+    // From the last check on, nearly the whole answer has left, so what the person does no longer makes it free.
+    const keptMost = ['sign-out', 'authority lost', 'cancel'].includes(event) && ['before check 3', 'after check 3'].includes(point);
+    if (keptMost) assert.deepEqual([answered, charged()], [false, true], label);
+    else if (charged()) assert.ok(answered, `${label}: charged without an answer`);
     // What a dead or disconnected server left behind is closed without a charge.
     const before = charged();
     f.openLedger(false).recoverInterrupted(true);
@@ -473,6 +506,39 @@ test('an answer nobody reads is not charged, and its unit returns at the deadlin
   const cancelled = await f.raw('key-dropped-03');
   await cancelled.body?.cancel();
   assert.deepEqual(f.metrics().coach_messages, { limit: 1, settled: 0, reserved: 0, unknown: 0, remaining: 1 });
+});
+
+test('somebody who takes most of an answer and leaves is charged once, unless the server is what failed', async t => {
+  for (const [label, act, state] of [
+    ['leaves', () => {}, 'settled'], ['signs out', (f: Fixture) => { f.state.epoch = 2; }, 'settled'],
+    ['loses coaching', (f: Fixture) => { f.grantState.capabilities = []; }, 'settled'],
+    ['the database fails', (f: Fixture) => { f.hooks.step = point => { if (point === 'before check 3') throw new Error('synthetic database failure'); }; }, 'released'],
+    ['already given back', (f: Fixture) => { f.openLedger(false).recoverInterrupted(true); }, 'released'],
+  ] as const) {
+    const f = fixture(t, { cap: 1 }), reader = (await f.raw('key-most-00001')).body!.getReader();
+    const first = await reader.read();
+    assert.ok(new TextDecoder().decode(first.value).includes(markers.reply), label);
+    assert.equal(f.rows()[0]?.state, 'unknown', 'one state holds the unit until the end');
+    act(f);
+    if (label === 'leaves') await reader.cancel(); else await assert.rejects(reader.read(), label);
+    assert.equal(f.rows()[0]?.state, state, label);
+    assert.deepEqual(f.db.prepare("SELECT settled,reserved,unknown FROM usage_counters WHERE metric='coach_messages'").get(),
+      { settled: state === 'settled' ? 1 : 0, reserved: 0, unknown: 0 }, label);
+  }
+});
+
+test('the charge is always the one message that was reserved, whatever a composition answers', async t => {
+  for (const amount of [0, 2, 500]) {
+    const f = fixture(t, { cap: 5 }), forTurn = f.configuration.forTurn;
+    const app = new Hono();
+    app.route('/', createStandardCoachingRoutes({ context: () => actor, lifecycle: f.lifecycle, ledger: f.wrapped, configuration: { ...f.configuration, forTurn(...given) {
+      const bindings = forTurn(...given)!;
+      return { ...bindings, policy: { ...bindings.policy!, resolve: () => ({ kind: 'settle', settlement: { charges: [{ metric: 'coach_messages', amount }] } }) } };
+    } } }));
+    const response = await app.request('/turn', { method: 'POST', body: defaultRequest, headers: { 'content-type': 'application/json', 'idempotency-key': 'key-amount-001' } });
+    await response.text();
+    assert.equal(f.metrics().coach_messages.settled, 1, String(amount));
+  }
 });
 
 test('a blank answer is not charged and is never spoken', async t => {
@@ -548,7 +614,7 @@ test('over a real connection the turn is charged only after the answer has been 
   if (!server.listening) await once(server, 'listening');
   const { port } = server.address() as AddressInfo;
   const reply = await fetch(`http://127.0.0.1:${port}/v1/coaching/standard/turn`, { method: 'POST', body: defaultRequest,
-    headers: { 'content-type': 'application/json', 'idempotency-key': 'key-socket-0001' } });
+    headers: { 'content-type': 'application/json', accept: readsDelivered, 'idempotency-key': 'key-socket-0001' } });
   assert.equal(codec.decodeResult(await reply.text()).accounting, 'delivered');
   assert.equal(f.rows()[0]?.state, 'settled');
 
@@ -561,15 +627,16 @@ test('over a real connection the turn is charged only after the answer has been 
   await drain();
   assert.equal(f.rows()[1]?.state, 'unknown', 'not charged while the answer is still being sent');
   client.destroy();
-  for (let i = 0; i < 200 && f.rows()[1]?.state === 'unknown'; i++) await new Promise(resolve => setTimeout(resolve, 10));
-  assert.equal(f.rows()[1]?.state, 'released');
-  assert.equal(f.metrics().coach_messages.settled, 1);
+  for (let i = 0; i < 1000 && f.rows()[1]?.state === 'unknown'; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(f.rows()[1]?.state, 'settled', 'most of the answer was on its way, so leaving does not make it free');
+  assert.equal(f.metrics().coach_messages.settled, 2);
 });
 
-test('over a real connection a turn that was given back never delivers its whole answer', async t => {
+test('over a real connection a slow reader is charged once, and an answer that was cut off never completes', async t => {
   const large = { maxAudioBytes: 6_000_000, maxEnvelopeBytes: 10_000_000, maxTextCharacters: 128 };
   for (const cause of ['deadline', 'closed by another server', 'coaching removed'] as const) {
-    const f = fixture(t, { cap: 1, limits: large, deadlineMs: 60_000 });
+    const first = cause === 'closed by another server' ? 'released' : 'settled';
+    const f = fixture(t, { cap: 2, limits: large, deadlineMs: 60_000 });
     const server = serve({ fetch: f.app.fetch, port: 0, hostname: '127.0.0.1' });
     if (!server.listening) await once(server, 'listening');
     const { port } = server.address() as AddressInfo;
@@ -587,7 +654,7 @@ test('over a real connection a turn that was given back never delivers its whole
       else f.grantState.capabilities = [];
       delete f.script.synthesize;
       if (cause !== 'coaching removed') {
-        assert.equal(f.rows()[0]?.state, 'released', cause);
+        assert.equal(f.rows()[0]?.state, first, cause);
         const second = await fetch(`http://127.0.0.1:${port}/v1/coaching/standard/turn`, { method: 'POST', body: defaultRequest,
           headers: { 'content-type': 'application/json', 'idempotency-key': 'key-slow-00002', connection: 'close' } });
         assert.equal((await decode(second)).review?.reply, markers.reply, cause);
@@ -599,7 +666,7 @@ test('over a real connection a turn that was given back never delivers its whole
       assert.match(text, /^HTTP\/1\.1 200/, cause);
       assert.equal(text.endsWith('0\r\n\r\n'), false, `${cause}: the answer must not be complete`);
       assert.throws(() => codec.decodeResult(text.slice(text.indexOf('{'))), cause);
-      assert.deepEqual(f.rows().map(row => row.state), cause === 'coaching removed' ? ['released'] : ['released', 'settled'], cause);
+      assert.deepEqual(f.rows().map(row => row.state), cause === 'coaching removed' ? [first] : [first, 'settled'], cause);
     } finally {
       t.mock.timers.reset(); slow.destroy();
       await new Promise(resolve => { server.close(resolve); if ('closeAllConnections' in server) server.closeAllConnections(); });
@@ -720,7 +787,7 @@ test('the factory receives the optional header and the SHA-256 of the exact requ
   const f = fixture(t, { cap: 5 });
   await f.send('key-digest-001'); await f.send(undefined, otherRequest);
   assert.deepEqual(f.turnRequests, [{ idempotencyKey: 'key-digest-001', requestSha256: sha256(defaultRequest) },
-    { idempotencyKey: undefined, requestSha256: sha256(otherRequest) }]);
+    { idempotencyKey: f.rows()[1]?.idempotency_key, requestSha256: sha256(otherRequest) }]);
   assert.ok(f.turnRequests.every(Object.isFrozen));
   assert.notEqual(f.turnRequests[0]?.requestSha256, f.turnRequests[1]?.requestSha256);
 });
@@ -734,7 +801,7 @@ test('a legacy one-argument factory still type-checks and behaves the same witho
   app.route('/v1/coaching/standard', createStandardCoachingRoutes({ context: () => actor, lifecycle: { assertActive() {} }, configuration: legacy }));
   const response = await app.fetch(new Request(url, { method: 'POST', body: defaultRequest, headers: { 'content-type': 'application/json' } }));
   assert.equal(response.status, 200);
-  assert.equal((await decode(response)).accounting, 'delivered');
+  assert.equal((await decode(response)).accounting, 'settled');
   assert.deepEqual(f.rows().map(row => row.idempotency_key), ['legacy-key-01']);
 });
 

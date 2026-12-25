@@ -2,6 +2,17 @@ import type { AccountContext, Connection, ImportChannel, ImportResult, Measure, 
 import { day, digest, fail, integer, metric, object, page, stable, text } from './validation.js';
 import { suggestionCommand } from './suggestions.js';
 
+// The wordings the app has shown, which the app lists too. Version 1 promised to stop after its last day; the others
+// last until the person disconnects. A connection under any other wording is kept, but nothing is read or saved for it.
+const continuingAgreements=new Set(['apple-health-connect-v2','apple-health-connect-v3']),agreementWithLastDay='apple-health-connect-v1';
+function assertAgreement(consentVersion:string,windowTo:unknown,now:string) {
+  if(continuingAgreements.has(consentVersion)) return;
+  const lastDay=consentVersion===agreementWithLastDay&&typeof windowTo==='string'?Date.parse(windowTo):NaN;
+  if(!(Date.parse(now)<lastDay)) fail('health_agreement_required',409);
+}
+/** The end of the window a phone's position belongs to. */
+function windowTo(stream:string):unknown { try{const parts=JSON.parse(stream);return Array.isArray(parts)?parts[3]:null;}catch{return null;} }
+
 export function createWearablesService(root: RootPorts) {
   function active(ctx:AccountContext) { root.assertActive(ctx); if(!root.enabled?.()) fail('health_not_configured',503); }
   function connection(ctx:AccountContext,id:string,generation?:number):Connection {
@@ -34,6 +45,8 @@ export function createWearablesService(root: RootPorts) {
         return receipt(ctx,key,{op:'connect',id,types,consentVersion},()=>{
           const old=root.store.connection(ctx,id); if(old && old.provider!=='healthkit') fail('health_not_found',404);
           if(old?.connected) fail('health_already_connected',409);
+          // Two phones would send the same days twice, and disconnecting one would leave the other sending.
+          if(root.store.connections(ctx).some(c=>c.provider==='healthkit'&&c.connected&&c.id!==id)) fail('health_connection_exists',409);
           const c:Connection={id,provider:'healthkit',generation:(old?.generation??0)+1,connected:true,types,consentVersion,retentionConsent:true,lastImportAt:null};
           root.store.putConnection(ctx,c); return c;
         },{connectionId:id,generation:(root.store.connection(ctx,id)?.generation??0)+1});
@@ -64,6 +77,7 @@ export function createWearablesService(root: RootPorts) {
         const c=connection(ctx,p.connectionId,p.generation);
         if(c.provider!==channel.provider) fail('health_route_mismatch',403);
         if(!c.connected||!c.retentionConsent) fail('health_consent_required',403);
+        if(c.provider==='healthkit') assertAgreement(c.consentVersion,windowTo(p.stream),root.now());
         if(p.batch.some(v=>!c.types.includes(v.metric))) fail('health_type_not_consented',403);
         return receipt(ctx,key,{op:'import',page:p,provider:channel.provider},()=>{
           const pageKey=stable(['wearables-page',c.id,c.generation,p.stream,p.pageId]);
@@ -101,10 +115,11 @@ export function createWearablesService(root: RootPorts) {
         },{connectionId:p.connectionId,generation:p.generation});
       });
     },
-    authorizeImport(ctx:AccountContext,provider:ImportChannel['provider'],id:string,generation:number) {
+    authorizeImport(ctx:AccountContext,provider:ImportChannel['provider'],id:string,generation:number,to?:string) {
       active(ctx);root.assertImportAllowed(ctx,provider);const c=connection(ctx,id,generation);
       if(c.provider!==provider)fail('health_route_mismatch',403);
       if(!c.connected||!c.retentionConsent)fail('health_consent_required',403);
+      if(provider==='healthkit')assertAgreement(c.consentVersion,to,root.now());
     },
     // The phone's own clock can be wrong, so it chooses which days to read by this one.
     now():string { return root.now(); },

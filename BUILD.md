@@ -345,7 +345,10 @@ its position in the newest two windows of each type, so later changes to older d
 not picked up; the copy already on Form stays. Apple forgets old deletions, so once a week the phone reads those
 windows whole. An entry that is gone counts as deleted only if an older one is still visible; otherwise it may just be
 hidden, and Form keeps its copy. Connections made under the first wording
-stop on their last day until the person agrees to go on.
+stop on their last day until the person agrees to go on. An agreement the app or server doesn't
+recognise allows no reading. When the wording changes, add its version to `CONTINUES` in `src/health/connection.ts` and
+to `continuingAgreements` in `services/api/src/wearables/service.ts`, and deploy the server first. An account has one
+Apple Health connection at a time.
 
 Deploy the server before an app build with this switch on. The app needs two things an older server lacks: the
 `/v1/health/connections/healthkit/consent` route, without which **Keep syncing** always fails, and the server's time
