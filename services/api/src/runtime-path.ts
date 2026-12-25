@@ -22,6 +22,8 @@ function contains(root: string, path: string): boolean {
 
 export function assertExternalRuntimeDatabase(dbPath: string, apiPackageRoot: string): void {
   if (!isAbsolute(dbPath)) throw new Error('Runtime database path must be absolute');
+  // Such a path names a folder, and nothing could be opened there.
+  if (/\/\.{0,2}$/.test(dbPath)) throw new Error('Runtime database path must end in a file name');
   const source = canonicalPath(apiPackageRoot);
   const database = canonicalPath(dbPath);
   if (contains(source, database)) throw new Error('Runtime database must be outside the API source');
