@@ -11,7 +11,7 @@ import { t } from '../shared/tokens';
 import { Gutter, Notice, PlainAction, PrimaryAction, Sheet, Txt } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
 import { loadLabel, orderedOccurrences, plural, sessionDate, type CommandState, type SetChanges } from './model';
-import { pendingSetStore, type PendingEntry, type PendingSetStore } from './pendingSets';
+import { holdsForOthers, pendingSetStore, type PendingEntry, type PendingSetStore } from './pendingSets';
 import { UNREADABLE, useSourceWorkout, useWorkout, type WorkoutNotice } from './useWorkout';
 import { useWorkoutSpeech } from './workoutSpeech';
 
@@ -37,11 +37,27 @@ const isSource = (session: StoredWorkoutSession): session is SourceWorkoutSessio
 
 export function KeptSets({ sessions, openId, closed, accountId, resources, source, ...shared }: Props) {
   const [found, setFound] = useState<readonly { session: StoredWorkoutSession; pending: PendingSetStore }[]>([]);
-  const looked = useRef(new Set<string>()), alive = useRef(true);
+  const looked = useRef(new Set<string>()), alive = useRef(true), searched = useRef(false);
+  const [older, setOlder] = useState<readonly StoredWorkoutSession[]>([]);
   const { height } = useWindowDimensions();
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  // The workout can be further back than what is loaded. Older pages are read once, and only while something here belongs to none of the others.
   useEffect(() => {
-    for (const session of sessions) {
+    if (searched.current || !source || !sessions.length) return;
+    searched.current = true;
+    const all = new Map(sessions.map((session) => [session.id, session])), { baseURL } = resources.api;
+    const more = () => holdsForOthers({ baseURL, accountId }, [...all.keys(), ...(openId ? [openId] : [])]);
+    void (async () => {
+      for (let before: string | null | undefined; before !== null && await more() && alive.current && shared.isCurrent();) {
+        const page = await source.history(before);
+        for (const session of page.items) all.set(session.id, session);
+        before = page.nextBefore;
+      }
+      if (alive.current) setOlder([...all.values()]);
+    })().catch(() => { searched.current = false; }); // the next refresh asks again
+  }, [sessions, openId, source, accountId, resources]);
+  useEffect(() => {
+    for (const session of [...sessions, ...older]) {
       const { id } = session;
       if (session.status !== 'completed' || id === openId || looked.current.has(id)) continue;
       looked.current.add(id);
@@ -50,7 +66,7 @@ export function KeptSets({ sessions, openId, closed, accountId, resources, sourc
         if (alive.current && (entries.length || finish || unreadable.length)) setFound((all) => [...all, { session, pending }]);
       }, () => { looked.current.delete(id); }); // the phone could not read it, so the next refresh asks again
     }
-  }, [sessions, openId, accountId, resources]);
+  }, [sessions, older, openId, accountId, resources]);
   if (!found.length && !(closed && shared.visible)) return null;
   // The notices share the screen with the page and the tabs. Large text or several workouts scroll here instead of pushing those away.
   return <ScrollView style={[s.area, { maxHeight: height / 3 }]} alwaysBounceVertical={false}>

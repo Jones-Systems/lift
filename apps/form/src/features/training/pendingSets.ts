@@ -166,6 +166,15 @@ function storeListed(owner: Owner, name: string, text: string, items: SecureItem
     await items.setItem(name, text);
   });
 }
+/** Whether this phone still holds something for a workout that is not one of these. The list holds digests, so it cannot say which. */
+export function holdsForOthers({ baseURL, accountId }: Owner, sessionIds: readonly string[], items: SecureItemPort = deviceSecureItems): Promise<boolean> {
+  return withList({ baseURL, accountId }, async keys => {
+    const names = new Set(await readNames(keys.names, items) ?? []);
+    for (const id of sessionIds) names.delete(await itemKey(JSON.stringify([baseURL, accountId, id])));
+    for (const name of names) if (await items.getItem(name) !== null) return true;
+    return false;
+  });
+}
 /** Completes the list from the account's own workouts, while it is still open. It removes no set, and rejects unless the list is saved. */
 export async function preparePendingSetsCleanup(accountId: string, baseURL: string, workouts: readonly { id: string; status: string }[],
   items: SecureItemPort = deviceSecureItems): Promise<void> {
