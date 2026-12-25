@@ -1,8 +1,9 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import fs, { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import fs, { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,7 +23,7 @@ import { buildAccountExport } from '../src/lifecycle/export.js';
 import type { LifecycleBindings } from '../src/lifecycle/types.js';
 import { createWearableLifecycleAdapter } from '../src/wearables/persistence/index.js';
 import { backupAndVerify, type Sqlite } from '../src/storage.js';
-import { backupWithLedger, checkStorage, inFolder } from '../src/storage-operator.js';
+import { backupWithLedger, checkStorage, inFolder, restoreToFolder } from '../src/storage-operator.js';
 import { wearablePersistenceSql, wearableTables } from '../src/wearables/persistence/schema.js';
 import { providerAuthStateSql } from '../src/wearables/direct-provider-transport/auth-store-schema.js';
 
@@ -67,7 +68,7 @@ function mentions(db: Sqlite, ...needles: string[]): Record<string, unknown[]> {
 
 async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?: boolean; healthExport?: boolean; server?: Partial<ServerConfig> } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'form-account-deletion-')); chmodSync(root, 0o700);
-  const dbPath = join(root, 'data', 'main.sqlite'), ledgerPath = join(root, 'ledger', 'closed-accounts.sqlite');
+  let dbPath = join(root, 'data', 'main.sqlite'); const ledgerPath = join(root, 'ledger', 'closed-accounts.sqlite');
   mkdirSync(join(root, 'data'), { mode: 0o700 });
   const events: Event[] = [];
   let backend: FormServer | undefined, closeLedger: (() => void) | undefined, setUp = false;
@@ -130,7 +131,7 @@ async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?
     const confirmed = await request(`/v1/me/deletion-requests/${requestId}/confirm`, person.token, 'POST', { ...intent, grant });
     return { requestId, confirmed, status: async () => ok(request('/v1/account-deletion/status', undefined, 'POST', { requestId }, undefined, `DeletionReceipt ${statusSecret}`)) };
   };
-  return { root, dbPath, ledgerPath, events, start, stop, backup, restore, request, ok, join: join_, fill, erase, send, get db() { return backend!.db; }, get server() { return backend!; },
+  return { root, get dbPath() { return dbPath; }, /** Points the server at another database, as FORM_DATABASE_PATH does. */ moveTo: (path: string) => { dbPath = path; }, ledgerPath, events, start, stop, backup, restore, request, ok, join: join_, fill, erase, send, get db() { return backend!.db; }, get server() { return backend!; },
     identity: async () => { const ledger = new Database(ledgerPath, { readonly: true }); try { return ledger.prepare('SELECT identity FROM suppression_authority').pluck().get() as string; } finally { ledger.close(); } } };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -291,6 +292,21 @@ test('a restored backup with Community data keeps the account closed and leaves 
   assert.deepEqual(f.events.map(event => event.code), ['account_deletion_waiting:community']);
 });
 
+test('the command that finishes a deletion fails while something still waits, and makes no database of its own', async t => {
+  const f = await fixture(t), one = await f.join(first), two = await f.join(second); await f.stop();
+  const copy = await f.backup('before-request.sqlite'); editCopy(copy, db => seedCommunity(db, one, two));
+  await f.start(); const { requestId } = await f.erase(one); await f.stop(); f.restore(copy); await f.start(); await f.stop();
+  const finish = (extra: Record<string, string>) => new Promise<{ code: number; stdout: string; stderr: string }>(resolve => execFile(process.execPath, [fileURLToPath(new URL('../src/cli.js', import.meta.url)), '--finish-account-deletion', requestId],
+    { encoding: 'utf8', timeout: 30_000, env: { FORM_DATABASE_PATH: f.dbPath, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: base, ...extra } }, (error, stdout, stderr) => resolve({ code: error ? 1 : 0, stdout, stderr })));
+  const on = { FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: f.ledgerPath }) }, waiting = await finish(on);
+  assert.equal(JSON.parse(waiting.stdout).finished, false); assert.equal(waiting.code, 1);
+  // Without the setting, or with a path where no database is, there is nothing to finish.
+  const elsewhere = join(f.root, 'elsewhere', 'main.sqlite'), off = await finish({ FORM_DATABASE_PATH: elsewhere });
+  assert.equal(off.code, 1); assert.match(off.stderr, /Set FORM_ACCOUNT_DELETION first/); assert.equal(existsSync(join(f.root, 'elsewhere')), false);
+  rmSync(f.dbPath); for (const suffix of ['-wal', '-shm']) rmSync(f.dbPath + suffix, { force: true });
+  const missing = await finish(on); assert.equal(missing.code, 1); assert.match(missing.stderr, /no database/); assert.equal(existsSync(f.dbPath), false);
+});
+
 /** Changes a stopped copy of a database behind the server's back, as if it had been made at another moment. */
 function editCopy(path: string, change: (db: Sqlite) => void) {
   const db = new Database(path);
@@ -404,7 +420,7 @@ test('a backup is never half there and never replaces another one that appears a
   // The disk fails after the database was copied and before the ledger is.
   await assert.rejects(afterEachCopy(copies => { if (copies === 2) throw new Error('synthetic disk failure'); }, () => backupWithLedger(f.dbPath, folder, f.ledgerPath)), /synthetic disk failure/);
   assert.deepEqual(readdirSync(join(f.root, 'kept')), []);
-  await assert.rejects(afterEachCopy(copies => { if (copies === 2) { mkdirSync(folder); writeFileSync(join(folder, 'other'), 'theirs'); } }, () => backupWithLedger(f.dbPath, folder, f.ledgerPath)), /EEXIST/);
+  await assert.rejects(afterEachCopy(copies => { if (copies === 2) { mkdirSync(folder); writeFileSync(join(folder, 'other'), 'theirs'); } }, () => backupWithLedger(f.dbPath, folder, f.ledgerPath)), /EEXIST|ENOTEMPTY/);
   assert.equal(readFileSync(join(folder, 'other'), 'utf8'), 'theirs');
   await assert.rejects(afterEachCopy(() => writeFileSync(file, 'theirs'), () => backupAndVerify(f.db, file)), /EEXIST/);
   assert.equal(readFileSync(file, 'utf8'), 'theirs'); assert.deepEqual(readdirSync(join(f.root, 'kept')).sort(), ['monday', 'plain.sqlite']);
@@ -427,6 +443,89 @@ test('a database that lost something the server needs is not called good, with d
       const name = join(f.root, 'kept'); assert.match((await storageCommand('backup', copy, name, ...args)).said, reason); assert.equal(existsSync(name), false);
     }
   }
+});
+
+/** Every file under a folder with its exact bytes. */
+const everyFile = (root: string) => new Map((readdirSync(root, { recursive: true }) as string[]).filter(name => statSync(join(root, name)).isFile()).map(name => [name, readFileSync(join(root, name)).toString('base64')]));
+
+test('a restore makes a new folder that the server can use at once, and changes nothing that exists', async t => {
+  const f = await fixture(t, { deletion: false }), one = await f.join(first), two = await f.join(second); await f.fill(one, first.email); await f.stop();
+  const early = await f.backup('early.sqlite'); assert.equal(checkStorage(early), null, 'made by a server that never had deletion on');
+  await f.start({ acceptRequests: true }); await f.stop(); const kept = join(f.root, 'kept'); await backupWithLedger(f.dbPath, kept, f.ledgerPath); const late = inFolder(kept).database;
+  await f.start({ acceptRequests: true }); assert.equal((await f.erase(one)).confirmed.value.complete, true); await f.stop();
+  const ledger = await f.identity(), previous = f.dbPath; checkStorage(previous, f.ledgerPath); const before = everyFile(f.root);
+  for (const [name, backup] of [['from-early', early], ['from-late', late]] as const) {
+    const folder = join(f.root, name), { value, said } = await storageCommand('restore', backup, folder, f.ledgerPath, '--previous', previous);
+    assert.deepEqual(value, { action: 'restore', verified: true, database: join(folder, 'database.sqlite'), ledger, closedAccounts: 1 }, said);
+    // No copies of the closed account's data from upgrading it, here or in the ordinary backups.
+    assert.deepEqual(readdirSync(folder).sort(), ['database.sqlite', 'database.sqlite.deletion-ledger.json']);
+    assert.deepEqual(new Map([...everyFile(f.root)].filter(([path]) => !path.startsWith(name))), before);
+    f.moveTo(value.database); await f.start({ acceptRequests: true });
+    assert.deepEqual(f.server.migrationBackups, []); assert.notEqual((await f.request('/v1/me', one.token)).status, 200); assertErased(f, one);
+    assert.equal((await f.request('/v1/me', two.token)).status, 200); await f.stop();
+    rmSync(folder, { recursive: true }); assert.deepEqual(everyFile(f.root), before);
+  }
+});
+
+test('a restore refuses a ledger that is older than what the previous database knows, and says so when it cannot look', async t => {
+  const f = await fixture(t), one = await f.join(first), kept = join(f.root, 'kept'), folder = join(f.root, 'new'), copy = inFolder(kept), ledger = await f.identity();
+  await backupWithLedger(f.dbPath, kept, f.ledgerPath); assert.equal((await f.erase(one)).confirmed.value.complete, true); await f.stop();
+  const restore = (...how: string[]) => storageCommand('restore', copy.database, folder, copy.ledger, ...how);
+  assert.match((await restore('--previous', f.dbPath)).said, /old copy: it lists 0 closed accounts and 1 are known/);
+  // Also when only the database itself still knows it.
+  const note = witnessPath(f.dbPath); renameSync(note, `${note}.away`); assert.match((await restore('--previous', f.dbPath)).said, /does not match this database/); renameSync(`${note}.away`, note);
+  const broken = join(f.root, 'broken.sqlite'); writeFileSync(broken, 'not a database'); assert.match((await restore('--previous', broken)).said, /previous database cannot be read/);
+  assert.match((await restore('--previous', join(f.root, 'nothing'))).said, /say --previous-gone/);
+  for (const how of [[], ['--previous'], ['--previous-gone', f.dbPath], ['--force']]) assert.match((await restore(...how)).said, /Usage/);
+  assert.equal(existsSync(folder), false);
+  const gone = await restore('--previous-gone'); assert.equal(gone.code, 0, gone.said); assert.equal(gone.value.closedAccounts, 0);
+  assert.match(gone.said, new RegExp(`^Not checked, because the previous database is gone: whether an account was closed that this ledger does not list\\..*${ledger} lists 0 closed accounts\\.`));
+});
+
+test('a file that says nothing about account deletion is never taken for the previous database, nor called good with a ledger', async t => {
+  const f = await fixture(t, { deletion: false }), one = await f.join(first); await f.stop(); const early = await f.backup('early.sqlite');
+  await f.start({ acceptRequests: true }); const kept = join(f.root, 'kept'), copy = inFolder(kept); await backupWithLedger(f.dbPath, kept, f.ledgerPath);
+  assert.equal((await f.erase(one)).confirmed.value.complete, true); await f.stop();
+  // The operator names an old copy by mistake. Neither it nor the old ledger can show that an account was closed since.
+  const folder = join(f.root, 'new'), restored = await storageCommand('restore', copy.database, folder, copy.ledger, '--previous', early);
+  assert.equal(restored.code, 1); assert.match(restored.said, /records nothing about account deletion/); assert.equal(existsSync(folder), false);
+  const checked = await storageCommand('check', early, f.ledgerPath);
+  assert.equal(checked.code, 1); assert.equal(checked.value, null); assert.match(checked.said, /records no ledger/); assert.equal((await storageCommand('check', early)).code, 0);
+});
+
+test('the note of a damaged previous database still shows that a ledger is too old', async t => {
+  const f = await fixture(t), one = await f.join(first), kept = join(f.root, 'kept'), copy = inFolder(kept); await backupWithLedger(f.dbPath, kept, f.ledgerPath);
+  assert.equal((await f.erase(one)).confirmed.value.complete, true); await f.stop(); for (const suffix of ['', '-wal', '-shm']) rmSync(f.dbPath + suffix, { force: true }); writeFileSync(f.dbPath, 'damaged');
+  const restore = (ledger: string) => storageCommand('restore', copy.database, join(f.root, 'new'), ledger, '--previous', f.dbPath);
+  assert.match((await restore(copy.ledger)).said, /old copy: it lists 0 closed accounts and 1 are known/);
+  assert.match((await restore(f.ledgerPath)).said, /previous database cannot be read/);
+});
+
+test('a backup that is stopped halfway leaves nobody\'s data behind', async t => {
+  // Stands still after each copy, as a large database would.
+  const slow = `data:text/javascript,${encodeURIComponent(`import{createRequire}from'node:module';const D=createRequire(${JSON.stringify(import.meta.url)})('better-sqlite3'),real=D.prototype.backup;
+    D.prototype.backup=async function(...input){await real.apply(this,input);process.stdout.write('copied');await new Promise(done=>setTimeout(done,20000));};`)}`;
+  for (const [deletion, signal] of [[true, 'SIGTERM'], [false, 'SIGINT']] as const) {
+    const f = await fixture(t, { deletion }), place = join(f.root, 'kept'); await f.join(first); mkdirSync(place);
+    const child = spawn(process.execPath, ['--import', slow, fileURLToPath(new URL('../src/storage-cli.js', import.meta.url)), 'backup', f.dbPath, join(place, 'monday'), ...(deletion ? [f.ledgerPath] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const ended = once(child, 'exit'); await once(child.stdout, 'data');
+    const [room] = readdirSync(place); assert.match(room!, /^\.unfinished-/); assert.ok(everyFile(place).size);
+    child.kill(signal); assert.deepEqual(await ended, [null, signal]); assert.deepEqual(readdirSync(place), []);
+  }
+});
+
+test('a restore refuses names that exist, files that are the same one, and a backup that is not good', async t => {
+  const f = await fixture(t); await f.join(first); const kept = join(f.root, 'kept'), copy = inFolder(kept), folder = join(f.root, 'new');
+  await backupWithLedger(f.dbPath, kept, f.ledgerPath); await f.stop(); checkStorage(f.dbPath, f.ledgerPath);
+  const twin = join(f.root, 'twin.sqlite'); linkSync(f.dbPath, twin); mkdirSync(join(f.root, 'empty'), { mode: 0o700 });
+  const bad = join(f.root, 'bad.sqlite'); copyFileSync(copy.database, bad); const db = new Database(bad); try { db.exec('DROP TABLE verification'); } finally { db.close(); }
+  const used = join(f.root, 'used.sqlite'); copyFileSync(copy.database, used); writeFileSync(`${used}-wal`, 'rows that are not in the file yet');
+  const before = everyFile(f.root), refuse = async (reason: RegExp, ...args: Parameters<typeof restoreToFolder>) => { await assert.rejects(restoreToFolder(...args), reason); assert.deepEqual(everyFile(f.root), before); assert.equal(existsSync(folder), false); };
+  // The database in use, the ledger, another folder, even an empty one.
+  for (const taken of [f.dbPath, f.ledgerPath, kept, join(f.root, 'empty')]) await refuse(/new folder/, copy.database, taken, f.ledgerPath, f.dbPath);
+  await refuse(/outside the ledger/, copy.database, join(f.root, 'ledger', 'new'), f.ledgerPath, f.dbPath);
+  await refuse(/different files/, twin, folder, f.ledgerPath, f.dbPath); await refuse(/different files/, f.ledgerPath, folder, f.ledgerPath, null);
+  await refuse(/verification is missing/, bad, folder, f.ledgerPath, f.dbPath); await refuse(/was in use/, used, folder, f.ledgerPath, f.dbPath);
 });
 
 test('when the ledger and the database disagree about whose account is whose, both people are refused and nothing is erased', async t => {

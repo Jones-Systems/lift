@@ -59,6 +59,15 @@ export function tombstoneEmail(authUserId: string): string {
   return `deleted-${hash(`form-deleted-identity-v1:${authUserId}`).slice(0, 40)}@deleted.invalid`;
 }
 
+/** Writes the ledger's ID into the database, which can then never be used with another ledger. */
+export function bindLedger(db: Sqlite, ledgerId: string): void {
+  db.transaction(() => {
+    db.exec(`CREATE TABLE IF NOT EXISTS ${ledgerBindingTable}(id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT NOT NULL)`);
+    db.prepare(`INSERT INTO ${ledgerBindingTable} VALUES(1,?) ON CONFLICT(id) DO NOTHING`).run(ledgerId);
+    if (db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() !== ledgerId) throw new Error('This database uses another account deletion ledger.');
+  }).immediate();
+}
+
 /** Deletion is confirmed with a password, so it is offered only when a password is the account's only sign-in. */
 export function deletionEligible(db: Sqlite, authUserId: string): boolean {
   const rows = db.prepare('SELECT providerId,password IS NOT NULL AS usable FROM account WHERE userId=?').all(authUserId) as { providerId: string; usable: number }[];
@@ -127,11 +136,7 @@ export class AccountDeletionExecutor {
     private readonly report: AccountDeletionReport = () => {}, private readonly clock: () => number = Date.now) {
     // Overwrite freed pages so removed rows do not linger as readable bytes in the database file.
     db.pragma('secure_delete = ON');
-    db.transaction(() => {
-      db.exec(`CREATE TABLE IF NOT EXISTS ${ledgerBindingTable}(id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT NOT NULL)`);
-      db.prepare(`INSERT INTO ${ledgerBindingTable} VALUES(1,?) ON CONFLICT(id) DO NOTHING`).run(configuration.ledgerId);
-      if (db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() !== configuration.ledgerId) throw new Error('This database uses another account deletion ledger.');
-    }).immediate();
+    bindLedger(db, configuration.ledgerId);
   }
 
   /** Removes everything except what is kept, and returns the categories that still wait. */
