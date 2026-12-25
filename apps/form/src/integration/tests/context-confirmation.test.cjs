@@ -305,12 +305,26 @@ test('a refusal that is not final keeps the wait, so no second plan can start', 
 });
 test('every final refusal of a lost save lets the person start again', async () => {
   for (const [status, code] of [[409, 'first_plan_confirmation_stale'], [422, 'first_plan_blocked'], [422, 'first_plan_infeasible'],
-    [501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable']]) {
+    [503, 'first_plan_preparation_unavailable']]) {
     const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
     await review.confirm(); f.post = () => failure(status, code, true); const refused = await f.controller.retry();
     assert.equal(refused.refused, true, code); assert.equal(f.controller.mayLeave(), true, code);
     f.post = null; const next = await f.controller.startAnother(); assert.equal((await next.review.confirm()).snapshot.status, 'saved', code);
     assert.notEqual(f.posts()[2].key, f.posts()[0].key, code);
+  }
+});
+test('a server that keeps refusing without calling it final lets the person leave, and keeps the same request to retry', async () => {
+  for (const [status, code] of [[501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable'], [422, 'first_plan_blocked'],
+    [422, 'first_plan_infeasible'], [409, 'first_plan_confirmation_stale']]) {
+    const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
+    await review.confirm(); f.post = () => failure(status, code);
+    await f.controller.retry(); assert.equal(f.controller.mayLeave(), false, code);
+    const again = await f.controller.retry(); assert.equal(f.controller.mayLeave(), true, code);
+    assert.equal(again.refused, undefined, code); assert.equal(again.snapshot.effect, 'unknown', code); assert.equal(again.snapshot.canRetry, true, code);
+    // Coming back finds the same unanswered request, never a new one.
+    assert.equal((await f.controller.startAnother()).snapshot.status, 'unknown', code);
+    f.post = null; assert.equal((await f.controller.retry()).snapshot.status, 'saved', code);
+    assert.equal(f.keys, 1, code); for (const post of f.posts()) assert.deepEqual(post, f.posts()[0], code);
   }
 });
 test('a key that keeps belonging to another request lets the person leave, and nothing is sent again', async () => {

@@ -241,6 +241,25 @@ test('a save lost offline and then finally refused does not trap the person', as
   expect(backend.posts.at(-1)!.key).not.toBe(backend.posts[0]!.key);
 });
 
+test('a save that an older server keeps refusing lets the person go back, and keeps its key', async () => {
+  const backend = server();
+  await openReview(backend);
+  backend.offline = true;
+  await press('a-context-confirm');
+  backend.offline = false;
+  backend.post = () => refused(501, 'first_plan_unavailable');
+  await press('a-context-retry');
+  expect(screen.queryByTestId('a-back')).toBeNull();
+  await press('a-context-retry');
+  await press('a-back');
+  expect(screen.getByTestId('screen-today')).toBeTruthy();
+  await press('a-entry-context-review');
+  expect(screen.queryByTestId('a-context-confirm')).toBeNull();
+  await press('a-context-retry');
+  expect(backend.posts).toHaveLength(4);
+  for (const post of backend.posts) expect(post).toEqual(backend.posts[0]);
+});
+
 test('a save whose key keeps belonging to another request lets the person go back, and never sends it again', async () => {
   const backend = server();
   await openReview(backend);

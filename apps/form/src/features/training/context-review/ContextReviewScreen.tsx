@@ -62,9 +62,9 @@ export function ContextReviewScreen({ ctx }: { ctx: ContextConfirmationSlotConte
   const saving = status === 'pending', refused = !saving && !!result?.refused;
   const conflict = !saving && !!result?.conflict;
   const unknown = status === 'unknown' && !refused && !conflict || saving && result?.snapshot.status === 'unknown';
-  // The shell holds navigation until a started save has an answer, so no Back is offered then.
   const held = saving || unknown;
-  const nav = <Nav {...(held || opening ? {} : { back: 'Today', onBack: ctx.close })} />;
+  // The shell holds navigation until a started save has an answer, so no Back is offered then.
+  const nav = <Nav {...(opening || !confirmation.mayLeave() ? {} : { back: 'Today', onBack: ctx.close })} />;
   const recheck = () => follow(refused ? confirmation.startAnother() : confirmation.capture());
 
   if (receipt) {

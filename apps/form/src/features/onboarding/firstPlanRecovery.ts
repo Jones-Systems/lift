@@ -19,7 +19,11 @@ export function firstPlanGap(error: ApiError): keyof typeof NO_PLAN | null {
 }
 
 /**
- * True when the server says its refusal is final: it found nothing saved under the request's key and closed that key.
+ * True when the server says its refusal is final: it saved that refusal under the request's key, so every repeat gets it.
  * Any other refusal leaves a lost first attempt open. It may still be running, and an older server doesn't say.
  */
 export const provesNothingSaved = (error: ApiError): boolean => error.final && !error.originalEffectUnknown;
+
+/** True when the server looked at this very request and refused it. After two of these in a row the person may leave; the key is kept. */
+export const refusedRequest = (error: ApiError): boolean =>
+  !!firstPlanGap(error) || error.status === 409 && !error.effectUnknown && !error.originalEffectUnknown;

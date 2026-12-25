@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { catalogSeed } from './catalog.js';
-import { DomainError } from './errors.js';
+import { DomainError, errorBody } from './errors.js';
 import { phoneMigrationSql } from './phone/migration.js';
 import { applePurchaseMigrationSql } from './purchases/migration.js';
 
@@ -358,21 +358,28 @@ export function canonical(value: unknown): string {
   if (value !== null && typeof value === 'object') return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
   return JSON.stringify(value);
 }
-export type CommandResult = { status: 200 | 201; body: unknown };
+/** What a request did under its key. A saved refusal has the status and body of its error reply. */
+export type CommandResult = { status: 200 | 201 | DomainError['status']; body: unknown };
+/** Does a request once per key. An error whose code is in `refusals` is saved too, as the final answer for its key. */
 export function command(db: Sqlite, accountId: string, operation: string, key: string | undefined, intent: unknown,
-  authorize: () => void, effect: () => CommandResult): CommandResult {
+  authorize: () => void, effect: () => CommandResult, refusals?: ReadonlySet<string>): CommandResult {
   if (!key || !/^[A-Za-z0-9_.:-]{1,128}$/.test(key)) throw new DomainError(400, 'idempotency_key_required');
   return db.transaction(() => {
     assertAccountActive(db, accountId);
     authorize();
     const fingerprint = hash(canonical(intent));
     const receipt = prepareCached(db, 'SELECT intent_hash,status,result FROM command_receipts WHERE account_id=? AND operation=? AND key=?')
-      .get(accountId, operation, key) as { intent_hash: string; status: 200 | 201; result: string } | undefined;
+      .get(accountId, operation, key) as { intent_hash: string; status: CommandResult['status']; result: string } | undefined;
     if (receipt) {
       if (receipt.intent_hash !== fingerprint) throw new DomainError(409, 'idempotency_mismatch');
       return { status: receipt.status, body: JSON.parse(receipt.result) as unknown };
     }
-    const result = effect();
+    let result: CommandResult;
+    try { result = refusals ? db.transaction(effect)() : effect(); } // Its own transaction, so a refusal leaves none of the effect behind.
+    catch (error) {
+      if (!(error instanceof DomainError && refusals?.has(error.code))) throw error;
+      result = { status: error.status, body: errorBody(error, true) };
+    }
     prepareCached(db, 'INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)')
       .run(accountId, operation, key, fingerprint, result.status, JSON.stringify(result.body), new Date().toISOString());
     return result;
