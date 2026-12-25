@@ -208,7 +208,8 @@ the resulting `launch.png` before claiming that the initial screen rendered.
 
 ## Server build
 
-Build and start the API from this repository alone, with Node 24 or later:
+[First server](services/api/first-server.md) sets up a server people will use, step by step. To build and start
+the API from this repository alone, with Node 24 or later:
 
 ```sh
 cd services/api
@@ -222,7 +223,8 @@ FORM_RELEASE_ID="$(git rev-parse --short=12 HEAD)" npm start
 files from private inputs, so outside the private Form repository it stops after compiling.
 A server without those files runs, but reports its research answers as unavailable.
 Set the required settings first; `services/api/README.md` lists them. `--check-config` names
-a wrong setting without starting anything. `/health` returns `FORM_RELEASE_ID` as `release`,
+a wrong setting without starting anything. With `FORM_ACCOUNT_DELETION` set, the server also needs
+`node dist/src/cli.js --set-up-account-deletion` once before its first start. `/health` returns `FORM_RELEASE_ID` as `release`,
 or `unknown` when it isn't set.
 
 ## Local shipping hooks

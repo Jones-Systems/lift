@@ -56,6 +56,7 @@ API_TESTS = {
     "lifecycle-wire-v2": ("tests/lifecycle-wire-v2.test.ts",),
     "lifecycle-runtime": (
         "tests/bug-intake/lifecycle-chain.test.ts",
+        "tests/first-server-guide.test.ts",
         "tests/integration/account-modules/canonical-writer.test.ts",
         "tests/integration/account-modules/composition.test.ts",
         "tests/integration/account-modules/server.test.ts",
@@ -111,6 +112,7 @@ LIFECYCLE_RUNTIME_SHARDS = 7
 LIFECYCLE_RUNTIME_SECONDS = {
     "tests/lifecycle-account-deletion.test.ts": 18,
     "tests/limits-with-account-deletion.test.ts": 8,
+    "tests/first-server-guide.test.ts": 4,
     "tests/purchases/status-source.test.ts": 19, "tests/purchases/status-projection.test.ts": 12,
     "tests/lifecycle-evidence.test.ts": 11, "tests/runtime-modules/closed-read-admission.test.ts": 9,
     "tests/integration/account-modules/server.test.ts": 7, "tests/runtime-modules/late-boundary-regression.test.ts": 7,
