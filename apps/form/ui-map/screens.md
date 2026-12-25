@@ -132,10 +132,10 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 123 in all. 73 are in 
 | Body Scan: consent | Body assessment overview > Body Scan | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: camera permission | Consent > Continue, when camera access is not yet granted | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: working and releasing photos | Shown between steps | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: live camera and spoken steps | After consent and permission; Check your photos > Retake front or Retake side | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: check the photos | After the last photo | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: result | Check your photos > Use these photos | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: could not measure | Check your photos > Use these photos, when it cannot measure them | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: live camera and spoken steps | After consent and permission; Check your photo > Retake front | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: check the photo | After the last photo | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: result | Check your photo > Use this photo | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: could not measure | Check your photo > Use this photo, when it cannot measure it | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 
 ## [Settings, account and form access](settings-account.md)
 

@@ -61,5 +61,5 @@ test('without VoiceOver the waits are still announced and Form speaks the steps 
   await camera.lose();
   await untilReview();
   expect(camera.said).toContain(STEP.timer_front.say);
-  expect(announced).toEqual(['Starting the camera…', 'Getting your photos ready…', 'Your photo is ready to check.']);
+  expect(announced).toEqual(['Starting the camera…', 'Getting your photo ready…', 'Your photo is ready to check.']);
 });

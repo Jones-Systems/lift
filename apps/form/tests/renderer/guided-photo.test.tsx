@@ -14,6 +14,11 @@ import { FIX, STEP } from '../../src/body/capture/prompts';
 import * as native from '../../src/native/runtime';
 import { consent, frame, next, nobody, obey, pass, press, scan, scanCamera, standing, timedScan, untilReview } from './body/scanCamera';
 
+// These run the scan with the side view turned on. body/guided-photo-front-only.test.tsx runs it as it ships.
+jest.mock('../../src/body/capture/limits', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../src/body/capture/limits'), SCAN_VIEWS: ['front', 'side'],
+}));
+
 beforeEach(() => { jest.useFakeTimers(); });
 afterEach(async () => { await cleanup(); jest.useRealTimers(); });
 
@@ -141,7 +146,7 @@ test('session choices, system permission, starting, and measuring the photos sho
   await pass(20_000);
   expect(f.calls).not.toContain('front');
   await timedScan();
-  expect(f.shown.map(p => p.frameId)).toEqual(['front1', 'side2']);
+  expect(f.shown.map(p => p.frameId)).toEqual(['front3', 'side4']);
   await press('photo-retake-front');
   expect(screen.queryByTestId('photo-review')).toBeNull();
   expect(f.calls).not.toContain('retake front');
@@ -153,11 +158,11 @@ test('session choices, system permission, starting, and measuring the photos sho
   await frame();
   expect(f.calls).toContain('retake front');
   expect(screen.getByTestId('photo-review')).toBeTruthy();
-  expect(f.shown.slice(2).map(p => p.frameId)).toEqual(['front3', 'side2']);
+  expect(f.shown.slice(2).map(p => p.frameId)).toEqual(['front5', 'side4']);
   expect(f.analyses).toEqual([]);
   await next();
   expect(f.analyses).toEqual([{ purpose: 'on_device_ratios_v1', decision: 'allow', leaseId: 'request-2',
-    operationId: 'operation', frontFrameId: 'front3', sideFrameId: 'side2' }]);
+    operationId: 'operation', frontFrameId: 'front5', sideFrameId: 'side4' }]);
   const only = { choice: 'session_only', consentVersion: null };
   for (const scope of f.scopes) {
     expect(scope).toEqual({ accountId: f.session.accountId, generation: 0, shellSessionGeneration: f.session.sessionGeneration,
@@ -245,7 +250,7 @@ test('a mismatched preview cannot be confirmed and unknown cleanup blocks anothe
   await f.open();
   await consent();
   await press('a-footer-secondary');
-  await pass(25_000);
+  await pass(60_000);
   expect(screen.getByText(/couldn’t confirm the camera session ended/)).toBeTruthy();
   expect(screen.getByTestId('body-guided-photos').props.onPress).toBeUndefined();
   await press('body-guided-photos');
@@ -280,7 +285,7 @@ test('an unusable side view withholds numbers, explains the retake and starts a 
   await timedScan();
   expect(f.analyses).toHaveLength(1);
   await next();
-  expect(f.analyses[1]).toMatchObject({ frontFrameId: 'front3', sideFrameId: 'side4' });
+  expect(f.analyses[1]).toMatchObject({ frontFrameId: 'front7', sideFrameId: 'side8' });
   expect(f.analyses[1]!.leaseId).not.toBe(f.analyses[0]!.leaseId);
   expect(screen.getByTestId('scan-result')).toBeTruthy();
   expect(f.cancelled).toHaveLength(2);
@@ -304,7 +309,7 @@ test('a failed retake drops the old photo and takes a new one before anything ca
   expect(screen.getByTestId('photo-review')).toBeTruthy();
   expect(f.analyses).toHaveLength(0);
   await next();
-  expect(f.analyses[0]).toMatchObject({ frontFrameId: 'front3', sideFrameId: 'side2' });
+  expect(f.analyses[0]).toMatchObject({ frontFrameId: 'front5', sideFrameId: 'side4' });
   expect(screen.getByTestId('scan-result')).toBeTruthy();
 });
 
@@ -430,7 +435,7 @@ test('with the voice off the light marks each step and nothing is spoken', async
   await fireEvent(screen.getByLabelText('Speak each step'), 'valueChange', false);
   await timedScan();
   expect(f.camera.said).toEqual([]);
-  expect(f.camera.signals).toEqual([...Array(2).fill(['count', 'count', 'count', 'taken']).flat(), 'done']);
+  expect(f.camera.signals).toEqual([...Array(4).fill(['count', 'count', 'count', 'taken']).flat(), 'done']);
 });
 
 test('when live checks stop working the timer finishes the scan', async () => {
@@ -442,8 +447,8 @@ test('when live checks stop working the timer finishes the scan', async () => {
   await obey(f.camera, () => f.camera.watched() === 'side');
   f.camera.instant();
   await f.camera.lose();
-  await untilReview(12_000);
-  expect(f.calls.filter(call => /front|side/.test(call))).toEqual(['front', 'side']);
+  await untilReview(45_000);
+  expect(f.calls.filter(call => /front|side/.test(call))).toEqual(['front', 'side', 'extend front', 'extend side']);
 });
 
 test('without live checks from the start, Start runs the timer', async () => {
@@ -453,8 +458,8 @@ test('without live checks from the start, Start runs the timer', async () => {
   await consent();
   expect(screen.getByText(/so Form will use a timer/)).toBeTruthy();
   await next();
-  await untilReview(25_000);
-  expect(f.calls.filter(call => /front|side/.test(call))).toEqual(['front', 'side']);
+  await untilReview(45_000);
+  expect(f.calls.filter(call => /front|side/.test(call))).toEqual(['front', 'side', 'extend front', 'extend side']);
 });
 
 test('a live view for another lease ends the visit', async () => {
@@ -471,15 +476,16 @@ test('retaking one view leaves the other, and changing your mind keeps both', as
   const f = fixture();
   await f.open();
   await takePhotos();
+  const taken = f.calls.length;
   await press('photo-retake-side');
   expect(f.camera.watched()).toBe('side');
   expect(f.camera.said.at(-1)).toBe(STEP.side_start.say);
   await press('photo-keep');
   await frame();
   expect(screen.getByTestId('photo-review')).toBeTruthy();
-  expect(f.calls.some(call => /retake|extend/.test(call))).toBe(false);
+  expect(f.calls.slice(taken).some(call => /retake|extend|front|side/.test(call))).toBe(false);
   await next();
-  expect(f.analyses).toEqual([expect.objectContaining({ frontFrameId: 'front1', sideFrameId: 'side2' })]);
+  expect(f.analyses).toEqual([expect.objectContaining({ frontFrameId: 'front3', sideFrameId: 'side4' })]);
 });
 
 test('an open camera without photos ends after five minutes', async () => {

@@ -34,7 +34,7 @@ async function fixture({ port = {}, context = {}, choices = source, oneView = fa
   const lifecycle = createPhotoCaptureLifecycle({
     bodyFence: fence, shellSessionGeneration: 'synthetic-shell', signal: new AbortController().signal,
     isCurrentShellSession: () => current.shell, isCurrentBodySession: () => current.body, isCurrentAuth: () => current.auth,
-    createRequestId: () => 'synthetic-request', isAnalysisConsentCurrent: () => current.consent, ...context,
+    views: ['front', 'side'], createRequestId: () => 'synthetic-request', isAnalysisConsentCurrent: () => current.consent, ...context,
   }, {
     synthetic: true,
     availability: async () => ({ ready: true, reason: 'ready' }),

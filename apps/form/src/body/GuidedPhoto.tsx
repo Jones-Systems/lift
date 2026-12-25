@@ -33,8 +33,10 @@ type Props = {
   /** Hands the derived result to the host, which releases the camera lease and photos immediately. */
   complete(result: PhotoAnalysisResult): void;
   end(reason: CaptureCloseReason, issue?: string): void;
-  /** A retake keeps the session choices already made for this sign-in. */
+  /** A retake keeps the session choices already made for this sign-in, and the height typed for this scan. */
   consented?: boolean;
+  typedHeight?: TypedHeight | null;
+  onTypedHeight?(height: TypedHeight): void;
 };
 type Page =
   | { step: 'consent'; photos: boolean; derived: boolean }
@@ -42,7 +44,9 @@ type Page =
   | { step: 'live'; views: readonly CaptureView[]; again: boolean }
   | { step: 'review'; previews: readonly CapturePreview[] }
   | { step: 'busy'; label: string };
-type Height = Readonly<{ cm: number | null; unit: HeightUnit; edited: boolean }>;
+/** What the person set here themselves. Null centimetres means they left it out. */
+export type TypedHeight = Readonly<{ cm: number | null; unit: HeightUnit }>;
+type Height = TypedHeight & Readonly<{ edited: boolean }>;
 
 const unable = 'Body Scan couldn’t continue. You can still enter measurements.';
 const expired = 'This scan ended and its photos were released. Start again to take new ones.';
@@ -63,19 +67,20 @@ function stepped(height: Height, by: -1 | 1): Height {
   return { ...height, cm: Math.min(HEIGHT.max, Math.max(HEIGHT.min, next)), edited: true };
 }
 
-export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, current, decide, complete, end, consented = false }: Props) {
+export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, current, decide, complete, end, consented = false,
+  typedHeight = null, onTypedHeight }: Props) {
   const [page, setPage] = useState<Page>({ step: 'consent', photos: consented, derived: consented });
   const latest = useRef(page);
-  const [height, setHeight] = useState<Height>({ cm: null, unit: 'cm', edited: false });
+  const [height, setHeight] = useState<Height>(typedHeight ? { ...typedHeight, edited: true } : { cm: null, unit: 'cm', edited: false });
   const [voice, setVoice] = useState(true);
   const reader = useScreenReader();
   const [attached, setAttached] = useState<ReadonlySet<string>>(new Set());
   const deadline = useRef<ReturnType<typeof setTimeout> | null>(null);
   const photographed = useRef(false);
   const { large } = useTextScale();
-  const both = views.length > 1;
+  const both = views.length > 1, photos = both ? 'photos' : 'photo';
   const ready = page.step === 'review' && page.previews.every(preview => attached.has(preview.previewId));
-  useAnnounce(page.step === 'busy' ? page.label : ready ? `Your ${both ? 'photos are' : 'photo is'} ready to check.` : null);
+  useAnnounce(page.step === 'busy' ? page.label : ready ? `Your ${photos} ${both ? 'are' : 'is'} ready to check.` : null);
   const source: CaptureChoiceSource = {
     ...lifecycle.identity.bodyFence, choices: { photos: sessionOnly, derived: sessionOnly },
   };
@@ -83,6 +88,9 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
   useLayoutEffect(() => () => {
     if (deadline.current !== null) clearTimeout(deadline.current);
   }, []);
+  const tellHeight = useRef(onTypedHeight);
+  tellHeight.current = onTypedHeight;
+  useEffect(() => { if (height.edited) tellHeight.current?.({ cm: height.cm, unit: height.unit }); }, [height]);
   const readHeight = useRef(savedHeight);
   useEffect(() => {
     let live = true;
@@ -138,7 +146,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
   }
 
   function review() {
-    void run('Getting your photos ready…', async () => {
+    void run(`Getting your ${photos} ready…`, async () => {
       const previews: CapturePreview[] = [];
       for (const view of views) previews.push(await lifecycle.preview(view));
       return { step: 'review', previews };
@@ -156,7 +164,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
   function measure() {
     if (page.step !== 'review' || !ready) return;
     const shown = page.previews;
-    void run('Measuring your photos…', async () => {
+    void run(`Measuring your ${photos}…`, async () => {
       const { lease, frames } = lifecycle.getState();
       const front = shown.find(preview => preview.view === 'front'), side = shown.find(preview => preview.view === 'side');
       if (!front || !!side !== views.includes('side') || !lease?.operationId || frames.length !== shown.length
@@ -170,7 +178,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
       if (!current() || lifecycle.getState().analysis !== result) throw new Error();
       // The host ends this visit now, so the photos are released as soon as the numbers exist.
       complete(result);
-      return { step: 'busy', label: 'Releasing photos…' };
+      return { step: 'busy', label: `Releasing your ${photos}…` };
     });
   }
 
@@ -196,7 +204,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
               detail="Form checks how you’re standing, then takes photos. They stay in memory on this phone and are never saved or uploaded." selected={page.photos}
               onPress={() => { if (latest.current === page) move({ ...page, photos: !page.photos }); }} />
             <ChoiceRow multi testID="photo-choice-derived" title="Show results on this screen"
-              detail="Proportion ranges are saved to your profile only if you tap Save afterwards." selected={page.derived}
+              detail="Your proportions, arm span, leg length and the height you enter are saved to your profile only if you tap Save afterwards." selected={page.derived}
               onPress={() => { if (latest.current === page) move({ ...page, derived: !page.derived }); }} />
           </Choices>
         </Section>
@@ -213,7 +221,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
             <StepperField full testID="photo-height" label={height.unit === 'cm' ? 'Height, cm' : 'Height, ft in'}
               value={heightText(height)} onStep={by => setHeight(shown => stepped(shown, by))} />
           </Fields>
-          <Txt role="meta" tone="secondary" style={s.note}>It helps Form tell how far back you’re standing. It’s used for this scan only.</Txt>
+          <Txt role="meta" tone="secondary" style={s.note}>Form needs it to estimate your arm span and leg length. It also shows how far back you’re standing.</Txt>
           {height.cm === null ? null : <PlainAction captureId="photo-height-clear" label="Leave my height out" chevron={null}
             onPress={() => setHeight(shown => ({ ...shown, cm: null, edited: true }))} />}
         </Section>
@@ -228,7 +236,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
       <Screen testID="photo-permission" nav={nav} footer={footer('Ask for camera access', () => prepare(true))}>
         <Gutter>
           <Title text="Allow camera access?" />
-          <Subtitle text="Your phone will ask next. Nothing is photographed until you tap Start, and nothing is measured until you’ve checked the photos." />
+          <Subtitle text={`Your phone will ask next. Nothing is photographed until you tap Start, and nothing is measured until you’ve checked the ${photos}.`} />
         </Gutter>
       </Screen>
     );
@@ -244,7 +252,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
     return (
       <Screen testID="photo-review" nav={nav} footer={footer(both ? 'Use these photos' : 'Use this photo', measure, !ready)}>
         <Gutter>
-          <Title text={both ? 'Check your photos' : 'Check your photo'} />
+          <Title text={`Check your ${photos}`} />
           <Subtitle text={ready ? 'Is your whole body in view, with nothing in the way?' : 'Waiting for the preview…'} />
         </Gutter>
         <Section>
@@ -260,7 +268,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
           </View>
         </Section>
         <Section tight>
-          <Txt role="body" tone="secondary">If you continue, Form finds points such as your shoulders, hips and ankles in these photos, on this phone. If a check fails, it shows what to fix instead of guessing.</Txt>
+          <Txt role="body" tone="secondary">If you continue, Form finds points such as your shoulders, hips and ankles in {both ? 'these photos' : 'this photo'}, on this phone. If a check fails, it shows what to fix instead of guessing.</Txt>
         </Section>
       </Screen>
     );

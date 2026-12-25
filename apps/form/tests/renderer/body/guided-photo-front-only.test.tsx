@@ -1,42 +1,57 @@
-// The side view is one setting in capture/limits.ts. This turns it off there and runs the whole visit.
+// The scan as it ships: the front view only, which is `SCAN_VIEWS` in capture/limits.ts.
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { cleanup, render, screen } from '@testing-library/react-native';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { BodyFlow } from '../../../src/body/BodyFlow';
-import type { PhotoAnalysisConsent, PhotoCapturePort } from '../../../src/body/capture';
+import { SCAN_VIEWS, type PhotoAnalysisConsent, type PhotoCapturePort } from '../../../src/body/capture';
+import * as estimate from '../../../src/body/capture/estimate';
 import * as binding from '../../../src/body/qualifiedCapture';
-import { consent, frame, next, obey, press, scan, scanCamera } from './scanCamera';
-
-jest.mock('../../../src/body/capture/limits', () => ({
-  ...jest.requireActual<Record<string, unknown>>('../../../src/body/capture/limits'), SCAN_VIEWS: ['front'],
-}));
+import type { BodyScanSaveInput, SavedBodyScan } from '../../../src/body/scan/proportions';
+import { consent, frame, next, obey, pass, press, scan, scanCamera, untilReview } from './scanCamera';
 
 beforeEach(() => { jest.useFakeTimers(); });
 afterEach(async () => { await cleanup(); jest.useRealTimers(); });
 
+const twoViews = /\bside\b|sideways|\bviews\b|\bboth (photos|views)\b/i;
 const says = (pattern: RegExp) => screen.queryAllByText(pattern).map(node => node.props.children);
 
-test('with the side view off, no screen, prompt, photo or decision mentions a side', async () => {
+type Observations = ReturnType<typeof scan.pair>;
+async function open({ vision = false, asked = true, seen = value => value }:
+  { vision?: boolean; asked?: boolean; seen?: (value: Observations, attempt: number, decision: PhotoAnalysisConsent) => Observations } = {}) {
   const camera = scanCamera();
   camera.burstTakesTime();
-  const analyses: PhotoAnalysisConsent[] = [];
+  const analyses: PhotoAnalysisConsent[] = [], leases: string[] = [], released: string[] = [], saved: BodyScanSaveInput[] = [];
   let request = 0;
-  const port: PhotoCapturePort = { ...camera.port, synthetic: true,
+  const port: PhotoCapturePort = { ...camera.port, ...(vision ? {} : { synthetic: true as const }),
     availability: async () => ({ ready: true, reason: 'ready' }),
-    permissionStatus: async () => ({ status: 'not_determined' }),
-    requestPermission: async (_, requestId) => ({ requestId, status: 'granted' }),
+    permissionStatus: async () => ({ status: asked ? 'granted' : 'not_determined' }),
     permissionRetirement: operation => ({ operation, status: 'retired' }),
-    acquire: async ({ leaseId, requestId }) => ({ leaseId, requestId, operationId: 'operation' }),
-    cancel: async ({ leaseId }) => ({ leaseId, status: 'released' }),
+    requestPermission: async (_, requestId) => ({ requestId, status: 'granted' }),
+    acquire: async ({ leaseId, requestId }) => { leases.push(leaseId); return { leaseId, requestId, operationId: 'operation' }; },
+    cancel: async ({ leaseId }) => { released.push(leaseId); return { leaseId, status: 'released' }; },
     isAnalysisCurrent: () => true,
-    analyze: async (_, decision) => { analyses.push(decision); return scan.pair(decision); } };
-  jest.spyOn(binding, 'qualifiedCapture').mockReturnValue({ port, Preview: camera.Preview, Live: camera.Live });
-  await render(<BodyFlow appMode="basic" onClose={() => {}} accountId="synthetic" scans={null} photoSession={{
+    analyze: async (_, decision) => { analyses.push(decision);
+      return seen(scan.pair(decision, { score: 0.8 }), analyses.length, decision); } };
+  const scans = { latest: async () => null, list: async () => [], remove: async () => {}, latestProportions: async () => null,
+    save: async (input: BodyScanSaveInput) => { saved.push(input); return { ...input, id: 'scan-1', createdAt: '2026-12-25T10:00:00.000Z' } as SavedBodyScan; } };
+  jest.spyOn(binding, 'qualifiedCapture').mockReturnValue({ port, Preview: camera.Preview, Live: camera.Live,
+    savedHeight: async () => ({ heightCm: 180, unit: 'cm' as const }) });
+  await render(<BodyFlow appMode="basic" onClose={() => {}} accountId="synthetic" scans={scans} photoSession={{
     accountId: 'synthetic', sessionGeneration: 'sign-in', signal: new AbortController().signal, isCurrentSession: () => true,
     createRequestId: () => 'request-' + ++request, retainCleanup: () => {} }} />);
   await press('body-guided-photos');
-  const twoViews = /\bside\b|sideways|\bviews\b/i;
+  return { camera, analyses, leases, released, saved };
+}
+const reviewing = () => screen.queryByTestId('photo-review') !== null;
+const views = (calls: readonly string[]) => calls.filter(call => /front|side/.test(call));
+
+test('one tap takes two rounds of the front, and no screen, prompt, photo or decision mentions a side', async () => {
+  expect(SCAN_VIEWS).toEqual(['front']);
+  const estimated = jest.spyOn(estimate, 'estimateFromFrames');
+  const f = await open({ asked: false });
   expect(says(twoViews)).toEqual([]);
+  // Everything that Save would keep is named before the camera opens.
+  expect(screen.getByText(/proportions, arm span, leg length and the height you enter are saved to your profile only if you tap Save/)).toBeTruthy();
   await consent();
   expect(says(twoViews)).toEqual([]);
   await next();
@@ -44,13 +59,61 @@ test('with the side view off, no screen, prompt, photo or decision mentions a si
   expect(says(twoViews)).toEqual([]);
   await next();
   expect(screen.getByTestId('photo-step')).toHaveTextContent('Front · 1 of 2');
-  await obey(camera, () => screen.queryByTestId('photo-review') !== null);
-  expect(camera.calls.filter(call => /front|side/.test(call))).toEqual(['front', 'extend front']);
-  expect(camera.said.filter(text => twoViews.test(text))).toEqual([]);
+  await obey(f.camera, reviewing);
+  expect(views(f.camera.calls)).toEqual(['front', 'extend front']);
+  expect(f.camera.said.filter(text => twoViews.test(text))).toEqual([]);
   expect(screen.getByText('Check your photo')).toBeTruthy();
   expect(says(twoViews)).toEqual([]);
   expect(screen.queryByTestId('photo-retake-side')).toBeNull();
   await next();
-  expect(analyses).toEqual([expect.objectContaining({ frontFrameId: 'front2', sideFrameId: null })]);
+  expect(f.analyses).toEqual([expect.objectContaining({ frontFrameId: 'front2', sideFrameId: null })]);
+  // The lengths need the height, so it goes along with the photos.
+  expect(estimated.mock.calls.at(-1)!.slice(1)).toEqual([[], 'synthetic', { heightCm: 180 }]);
   expect(screen.getByTestId('scan-result')).toBeTruthy();
+  expect(f.released).toEqual(f.leases);
+});
+
+test('a retake replaces the photo, and saving still waits for Save', async () => {
+  const f = await open({ vision: true });
+  await consent();
+  await next();
+  await obey(f.camera, reviewing);
+  await press('photo-retake-front');
+  await frame();
+  await obey(f.camera, reviewing);
+  expect(views(f.camera.calls)).toEqual(['front', 'extend front', 'retake front', 'extend front']);
+  await next();
+  expect(f.analyses).toEqual([expect.objectContaining({ frontFrameId: 'front4', sideFrameId: null })]);
+  expect(f.saved).toEqual([]);
+  await press('scan-save');
+  expect(f.saved).toHaveLength(1);
+  expect(JSON.stringify(f.saved)).not.toMatch(/photo|image|joint|frameId|lease|operation|preview|deviceModel/i);
+});
+
+test('the timer also takes two rounds, and an unusable photo says why, then starts again with the same height', async () => {
+  const f = await open({ seen: (value, attempt, decision) => attempt > 1 ? value : { ...value, front: { view: 'front',
+    frameId: decision.frontFrameId, frames: [{ stand: 1, poseCount: 2, personCount: 2, capture: scan.capture() }] } } });
+  const estimated = jest.spyOn(estimate, 'estimateFromFrames');
+  f.camera.instant();
+  await fireEvent.press(screen.getByLabelText('Increase Height, cm'));
+  await consent();
+  await press('a-footer-secondary');
+  await untilReview();
+  expect(views(f.camera.calls)).toEqual(['front', 'extend front']);
+  expect(says(twoViews)).toEqual([]);
+  await next();
+  expect(screen.getByTestId('scan-abstain')).toBeTruthy();
+  expect(screen.getByText('Make sure only you are in the frame.')).toBeTruthy();
+  expect(f.released).toEqual(['request-1']);
+  await press('scan-retake');
+  expect(screen.getByTestId('photo-height-value').props.accessibilityValue.text).toBe('181');
+  await next();
+  await frame();
+  await press('a-footer-secondary');
+  await untilReview();
+  await next();
+  expect(screen.getByTestId('scan-result')).toBeTruthy();
+  expect(estimated.mock.lastCall![3]).toEqual({ heightCm: 181 });
+  expect(f.released).toEqual(['request-1', 'request-2']);
+  await pass(1000);
 });

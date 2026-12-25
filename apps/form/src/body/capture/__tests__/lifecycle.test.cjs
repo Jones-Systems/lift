@@ -37,7 +37,7 @@ function fixture(overrides = {}) {
   let shell = originalShell, authCurrent = true, bodyGeneration = 8;
   const context = {
     shellSessionGeneration: originalShell,
-    isCurrentShellSession: () => shell === originalShell,
+    views: ['front', 'side'], isCurrentShellSession: () => shell === originalShell,
     isCurrentAuth: () => authCurrent,
     bodyFence: { ...fence },
     isCurrentBodySession: () => bodyGeneration === 8,

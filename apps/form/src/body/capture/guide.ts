@@ -40,6 +40,8 @@ export const GUIDE = Object.freeze({
   optionalFor: 45_000,
   timerFirst: 10_000,
   timerNext: 8_000,
+  /** Long enough to hear the instruction, step away and come back. */
+  timerAgain: 12_000,
   /** Largest movement while holding still, as a share of nose-to-ankle height. Outstretched arms sway more. */
   bodySway: 0.03,
   armSway: 0.06,
@@ -61,14 +63,13 @@ export type GuideView = Readonly<{
   posed: boolean;
   /** Offer the timer: guidance has not worked for a while. */
   trouble: boolean;
-  /** Views still without a good stand. */
-  left: readonly CaptureView[];
   /** Every view has at least one good stand, so the person may stop here. */
   canFinish: boolean;
 }>;
 export type GuideEvent =
   | { type: 'reading'; reading: CaptureReading; at: number }
   | { type: 'tick'; at: number }
+  /** The timer may also take over partway, from the photo that is due. */
   | { type: 'start'; mode: 'auto' | 'timer'; at: number }
   /** The manual shutter: takes this view now, whatever the checks say. */
   | { type: 'shutter'; at: number }
@@ -136,7 +137,7 @@ export function createScanGuide({ views, heightCm = null, maxRoundDifference = M
   let shots = planShots(views, GUIDE.stands);
   let index = 0;
   let phase: GuidePhase = 'ready';
-  let timed = false;
+  let timed = false, wait = 0;
   let prompt: Prompt = views[0] === 'side' ? STEP.side_start : STEP.front_start;
   let count: number | null = null;
   let samples: Sample[] = [];
@@ -201,7 +202,7 @@ export function createScanGuide({ views, heightCm = null, maxRoundDifference = M
     }
     if (index === shots.length - 1) { finish(at); return; }
     index += 1;
-    if (timed) { begin(at, STEP.timer_side); return; }
+    if (timed) { wait = shot().view === 'side' ? GUIDE.timerNext : GUIDE.timerAgain; begin(at, timerPrompt()); return; }
     if (shot().stand > before.stand) {
       optionalUntil = at + GUIDE.optionalFor;
       anchor = burst.at(-1) ?? null; away = 0; samples = [];
@@ -272,8 +273,9 @@ export function createScanGuide({ views, heightCm = null, maxRoundDifference = M
     quietUntil = at + GUIDE.countStep;
     effects.push({ type: 'say', text: String(next) }, { type: 'signal', kind: 'count' });
   }
+  const timerPrompt = () => shot().view === 'side' ? STEP.timer_side : shot().stand > 1 ? STEP.timer_again : STEP.timer_front;
   function timer(at: number) {
-    const left = Math.ceil(((index === 0 ? GUIDE.timerFirst : GUIDE.timerNext) - (at - phaseSince)) / 1000);
+    const left = Math.ceil((wait - (at - phaseSince)) / 1000);
     if (left < 1) { take(at, false); return; }
     if (left === count) return;
     if (left <= GUIDE.countFrom) tell(left, at); else count = left;
@@ -314,11 +316,11 @@ export function createScanGuide({ views, heightCm = null, maxRoundDifference = M
         if (phase === 'counting' && sample.issue === null && anchor && steady([anchor, sample], 1.5)) lastGood = at;
         step(at);
       } else if (event.type === 'start') {
-        if (phase !== 'ready') return effects;
-        timed = event.mode === 'timer';
-        // The timer takes each view once. Without checks there is no telling whether a second stand helped.
-        if (timed) shots = planShots(views, 1);
-        begin(at, timed ? views[0] === 'side' ? STEP.timer_side : STEP.timer_front : prompt);
+        if (event.mode === 'timer') {
+          timed = true; trouble = false; wait = GUIDE.timerFirst; optionalUntil = null;
+          // A burst that has begun is kept. Nothing is left to check it with.
+          if (phase === 'capturing') verify = false; else begin(at, timerPrompt());
+        } else if (phase === 'ready') begin(at, prompt);
       } else if (event.type === 'shutter') {
         if (phase !== 'capturing') take(at, false);
       } else if (event.type === 'captured') {
@@ -329,10 +331,7 @@ export function createScanGuide({ views, heightCm = null, maxRoundDifference = M
       } else step(at);
       return effects;
     },
-    view: () => {
-      const left = views.filter(view => !accepted.has(view));
-      return Object.freeze({ phase, shot: shot(), step: index + 1, steps: shots.length, prompt, count,
-        posed: latest()?.issue === null, trouble, left, canFinish: left.length === 0 });
-    },
+    view: () => Object.freeze({ phase, shot: shot(), step: index + 1, steps: shots.length, prompt, count,
+      posed: latest()?.issue === null, trouble, canFinish: views.every(view => accepted.has(view)) }),
   });
 }

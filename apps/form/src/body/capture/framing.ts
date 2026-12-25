@@ -3,8 +3,11 @@ import type { CapturedObservation } from './types';
 
 /** Where to stand. At 2 m a point 10 cm off the body's plane shifts 5% in size; at 3 m, 3.3%. */
 export const TARGET_DISTANCE_M = 3;
-/** Nearer than this, Form asks for more room once. It is advice: the scan still works. */
-export const NEAR_DISTANCE_M = 2.6;
+/**
+ * Nearer than this, Form asks for more room once. It is advice: the scan still works. The bench's arm error was 4.2 cm
+ * beyond this distance and 5.8 cm under 2 m.
+ */
+export const NEAR_DISTANCE_M = 2.8;
 /** Eye-to-ankle height over full height: 0.88 in both men and women (ANSUR II, n = 6,068, SD 0.005). */
 const NOSE_TO_ANKLE = 0.88;
 const TYPICAL_HEIGHT_CM = 170;

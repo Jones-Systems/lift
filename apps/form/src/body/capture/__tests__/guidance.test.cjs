@@ -32,7 +32,7 @@ function fixture(overrides = {}) {
   const original = 'original-opaque-shell';
   let shell = original, auth = true, generation = 4, frames = 0;
   const context = { shellSessionGeneration: original, bodyFence: { accountId: 'synthetic-owner', generation: 4 },
-    isCurrentShellSession: () => shell === original, isCurrentAuth: () => auth,
+    views: ['front', 'side'], isCurrentShellSession: () => shell === original, isCurrentAuth: () => auth,
     isCurrentBodySession: () => generation === 4, signal: controller.signal };
   const port = {
     synthetic: true,

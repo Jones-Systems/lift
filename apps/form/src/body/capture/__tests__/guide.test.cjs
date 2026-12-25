@@ -131,6 +131,21 @@ test('one instruction at a time: it must last, never cuts off the last one, and 
   for (let i = 1; i < repeated.length; i += 1) assert.ok(repeated[i].at - repeated[i - 1].at >= GUIDE.repeatAfter);
 });
 
+test('the screen moves on to a new problem while the voice is still finishing the last one', () => {
+  // Arms down, then too far away as soon as Form starts talking about the arms.
+  let changed = null, shownAt = null;
+  const result = run(createScanGuide({ views: ['front'] }), ({ said, at, prompt }) => {
+    if (said?.text === FIX.arms_position.say) changed ??= at;
+    if (prompt === FIX.too_far) shownAt ??= at;
+    return person('front', changed ? { scale: 0.7 } : { arms: false });
+  }, { until: 20_000 });
+  const lines = result.log.filter(e => e.type === 'say'), arms = lines.findIndex(e => e.text === FIX.arms_position.say);
+  const [first, next] = lines.slice(arms);
+  assert.equal(next.text, FIX.too_far.say);
+  assert.ok(next.at - first.at >= 60 * first.text.length, 'the voice finishes first');
+  assert.ok(shownAt < next.at - 1000, `shown at ${shownAt}, spoken at ${next.at}`);
+});
+
 test('a stalled camera says so instead of guessing, and trouble offers the timer', () => {
   const guide = createScanGuide({ views: ['front', 'side'] });
   const stalled = run(guide, ({ at }) => at < 3000 ? person('front', { arms: false }) : null, { until: 12_000 });
@@ -141,11 +156,34 @@ test('a stalled camera says so instead of guessing, and trouble offers the timer
   assert.equal(stuck.view().trouble, true);
 });
 
-test('the timer needs no position checks, takes each view once and counts the last three seconds', () => {
+test('the timer needs no position checks, still takes two rounds and counts the last three seconds', () => {
+  const front = run(createScanGuide({ views: ['front'] }), () => null, { mode: 'timer' });
+  assert.deepEqual(front.shots, ['front1', 'front2']);
+  assert.deepEqual(front.spoken.filter(text => !/^\d$/.test(text)), [STEP.timer_front.say, STEP.timer_again.say, STEP.done.say]);
+  assert.ok(front.captures[1].at - front.captures[0].at >= GUIDE.timerAgain);
   const result = run(createScanGuide({ views: ['front', 'side'] }), () => null, { mode: 'timer' });
-  assert.deepEqual(result.shots, ['front1', 'side1']);
+  assert.deepEqual(result.shots, ['front1', 'side1', 'front2', 'side2']);
   assert.ok(result.captures[0].at >= GUIDE.timerFirst && result.captures[0].at <= GUIDE.timerFirst + 200);
-  assert.deepEqual(result.spoken.filter(text => /^\d$/.test(text)), ['3', '2', '1', '3', '2', '1']);
+  assert.deepEqual(result.spoken.filter(text => /^\d$/.test(text)), Array(4).fill(['3', '2', '1']).flat());
+});
+
+test('the timer can take over partway: it starts from the photo that is due and keeps what was taken', () => {
+  const guide = createScanGuide({ views: ['front'] });
+  run(guide, state => state.phase === 'clearing' ? person('front') : obedient(state), { until: 20_000 });
+  assert.deepEqual([guide.view().phase, guide.view().step], ['clearing', 2]);
+  const taken = run(guide, () => null, { mode: 'timer', until: 40_000 });
+  assert.deepEqual(taken.shots, ['front2']);
+  assert.equal(taken.spoken[0], STEP.timer_again.say);
+  assert.ok(taken.captures[0].at >= GUIDE.timerFirst, 'there is time to walk back');
+  assert.equal(taken.log.at(-1).type, 'done');
+
+  // Taking over during a burst keeps that burst, although no checks can confirm it any more.
+  const during = createScanGuide({ views: ['front'] });
+  during.handle({ type: 'shutter', at: 0 });
+  assert.deepEqual(during.handle({ type: 'start', mode: 'timer', at: 10 }), []);
+  during.handle({ type: 'captured', ok: true, at: 900 });
+  during.handle({ type: 'tick', at: 900 + GUIDE.burstSettle });
+  assert.deepEqual([during.view().phase, during.view().step, during.view().prompt], ['guiding', 2, STEP.timer_again]);
 });
 
 test('the manual shutter works at any time and is never judged', () => {

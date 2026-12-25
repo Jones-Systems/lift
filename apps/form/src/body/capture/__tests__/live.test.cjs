@@ -15,7 +15,7 @@ async function fixture(port = {}, context = {}) {
   const lifecycle = createPhotoCaptureLifecycle({
     bodyFence: fence, shellSessionGeneration: 'synthetic-shell', signal: controller.signal,
     isCurrentShellSession: () => current.shell, isCurrentBodySession: () => true, isCurrentAuth: () => true,
-    createRequestId: () => 'synthetic-request', isAnalysisConsentCurrent: () => true, ...context,
+    views: ['front', 'side'], createRequestId: () => 'synthetic-request', isAnalysisConsentCurrent: () => true, ...context,
   }, {
     synthetic: true,
     availability: async () => ({ ready: true, reason: 'ready' }),
@@ -88,16 +88,16 @@ test('another stand issues a new handle, so an earlier decision no longer covers
   assert.equal(f.lifecycle.getState().frames.length, 2);
 });
 
-test('with the side view turned off, one front view is the whole scan and the decision says so', async () => {
-  const f = await fixture({}, { views: ['front'] });
+test('by default one front view is the whole scan and the decision says so', async () => {
+  const f = await fixture({}, { views: undefined });
   await assert.rejects(f.lifecycle.capture('side'), { code: 'invalid_view' });
-  const alone = await fixture({}, { views: ['front'] });
+  const alone = await fixture({}, { views: undefined });
   const front = await alone.lifecycle.capture('front');
   const decision = { purpose: 'on_device_ratios_v1', decision: 'allow', leaseId: alone.lease.leaseId,
     operationId: alone.lease.operationId, frontFrameId: front.frameId, sideFrameId: null };
   await assert.rejects(alone.lifecycle.analyze({ ...decision, sideFrameId: 'side-1' }), { code: 'analysis_consent_required' });
   assert.equal((await alone.lifecycle.analyze(decision)).status, 'estimated');
-  // The normal scan still needs both views.
+  // With the side view turned on, a scan needs both.
   const both = await fixture();
   const only = await both.lifecycle.capture('front');
   await assert.rejects(both.lifecycle.analyze({ ...decision, leaseId: both.lease.leaseId, frontFrameId: only.frameId }), { code: 'pair_required' });

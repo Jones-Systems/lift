@@ -1,10 +1,13 @@
 import type { CaptureView } from './types';
 
-/** The views a scan takes. Remove 'side' to scan from the front only: screens, prompts, consent and analysis all follow. */
-export const SCAN_VIEWS: readonly CaptureView[] = Object.freeze(['front', 'side'] as const);
 /**
- * Take a third round when the first two differ by more than this share of torso ÷ leg. Null means never. Good scans
- * from one session already differ by 5% one time in ten, so the accuracy bench sets this, not a guess.
+ * The views a scan takes. The side view added nothing to either length on held-out people, so it is off. Add 'side' to
+ * bring it back: screens, prompts, consent and analysis all follow.
+ */
+export const SCAN_VIEWS: readonly CaptureView[] = Object.freeze(['front'] as const);
+/**
+ * Take a third round when the first two differ by more than this share of torso ÷ leg. Null means never, which is right:
+ * arm error falls from 4.6 to 3.6 cm with a second round, but only to 3.4 with a third.
  */
 export const MAX_ROUND_DIFFERENCE: number | null = null;
 

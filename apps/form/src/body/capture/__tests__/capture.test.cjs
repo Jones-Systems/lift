@@ -41,7 +41,7 @@ function fixture(overrides = {}) {
     cancel: async lease => { calls.push(['cancel', lease]); return { leaseId: lease.leaseId, status: 'released' }; },
     ...overrides,
   };
-  const context = { accountId: 'synthetic-account', generation: 7, signal: controller.signal,
+  const context = { accountId: 'synthetic-account', generation: 7, signal: controller.signal, views: ['front', 'side'],
     isCurrentSession: () => current };
   const adapter = new FormPhotoCaptureAdapter(context, port);
   return { adapter, calls, controller, context, port, stale: () => { current = false; } };

@@ -44,7 +44,7 @@ const LEVEL_SETTLE_MS = 1200;
 const VIEW_NAME: Readonly<Record<CaptureView, string>> = { front: 'Front', side: 'Side' };
 const now = () => performance.now();
 const same = (a: GuideView, b: GuideView) =>
-  (Object.keys(a) as (keyof GuideView)[]).every(key => key === 'left' ? a.left.length === b.left.length : a[key] === b[key]);
+  (Object.keys(a) as (keyof GuideView)[]).every(key => a[key] === b[key]);
 
 /** The largest size at which the words wrap, unbroken, into the space. */
 export function promptSize(text: string, width: number, height: number): number {
@@ -119,20 +119,14 @@ export function GuidedPhotoLive(props: Props) {
   const send = useRef(dispatch);
   send.current = dispatch;
 
-  /** Starts over with the timer for whatever is still missing. */
-  const startTimer = () => {
-    const { left } = guide.current.view();
-    if (left.length === 0) { send.current({ type: 'finish', at: now() }); return; }
-    guide.current = createScanGuide({ views: left, heightCm: latest.current.heightCm });
-    send.current({ type: 'start', mode: 'timer', at: now() });
-  };
+  const startTimer = () => send.current({ type: 'start', mode: 'timer', at: now() });
   const lost = useRef(() => {});
   lost.current = () => {
     if (!checked) return;
     setChecked(false);
     const { phase } = guide.current.view();
     // Nobody may be near the phone, so the timer finishes the scan instead of waiting for checks that will not come.
-    if (phase === 'guiding' || phase === 'counting' || phase === 'clearing') startTimer();
+    if (phase !== 'ready' && phase !== 'done') startTimer();
   };
 
   useEffect(() => {
@@ -172,10 +166,10 @@ export function GuidedPhotoLive(props: Props) {
     : room < scan.camera.shortRoom ? scan.camera.readyShort : scan.camera.ready;
   const cameraHeight = Math.min(room * share, (window.width - 2 * L.frame.gutter) / scan.camera.aspectRatio);
   const actions = [
-    view.canFinish && phase !== 'capturing' && { label: 'Finish with these photos', testID: 'photo-finish', onPress: () => dispatch({ type: 'finish', at: now() }) },
+    view.canFinish && phase !== 'capturing' && { label: 'Finish now', testID: 'photo-finish', onPress: () => dispatch({ type: 'finish', at: now() }) },
     view.trouble && { label: 'Use a timer instead', testID: 'photo-timer', onPress: startTimer },
     phase !== 'capturing' && phase !== 'done' && { label: 'Take photo now', testID: 'photo-shutter', onPress: () => dispatch({ type: 'shutter', at: now() }) },
-    again && !taken && { label: 'Keep the photos I have', testID: 'photo-keep', onPress: props.onKeep },
+    again && !taken && { label: 'Keep what I have', testID: 'photo-keep', onPress: props.onKeep },
   ].filter(action => action !== false);
   const promptHeight = room - cameraHeight - actions.length * (scan.action.minHeight + t.space.s12) - t.space.s12;
   const start = () => { selectionHaptic(); if (checked) dispatch({ type: 'start', mode: 'auto', at: now() }); else startTimer(); };
@@ -212,7 +206,7 @@ export function GuidedPhotoLive(props: Props) {
             <ScrollView style={s.fill} contentContainerStyle={s.setup}>
               <Gutter>
                 <Title text="Set up your phone" />
-                <Subtitle text="Stand it upright at hip height, with the back camera facing where you’ll stand, about 10 feet (3 m) away. The outline’s feet should meet the floor there." />
+                <Subtitle text="Stand it upright at hip height, with the back camera facing where you’ll stand, at least 10 feet (3 m) away. The outline’s feet should meet the floor there." />
               </Gutter>
               <Section tight>
                 <Row style={s.level}>
