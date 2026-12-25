@@ -65,7 +65,7 @@ def main(work, real):
             for item in archive.infolist():
                 target = data / pathlib.PurePosixPath(item.filename).name
                 if target.suffix == '.npz' and not target.exists(): target.write_bytes(archive.read(item))
-    if real:  # about 2.5 GB of video, of which real.py keeps a few hundred still frames
+    if real:  # about 1.1 GB of video, of which real.py keeps a few hundred still frames
         folder = data / 'comfi'
         folder.mkdir(exist_ok=True)
         members('metadata', r'\d{4}\.yaml$', folder)

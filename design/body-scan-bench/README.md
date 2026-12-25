@@ -9,10 +9,11 @@ truth. The numbers are in [RESULTS.md](RESULTS.md).
 ./run.sh <work folder> --real   # the same, and recordings of real people
 ```
 
-Use a work folder outside the repository. The first run downloads about 400 MB (3 GB with `--real`), draws about 3,300
-photos and takes about 10 minutes after that. Later runs reuse the photos and only score again, in a few seconds. It
-needs macOS, Xcode, Node 24 or newer and Python 3 with numpy; `--real` also needs ffmpeg. Apple can change the pose reader
-in any macOS release, so small differences from RESULTS.md on another version are expected.
+Use a work folder outside the repository. The first run downloads about 400 MB, draws about 3,300 photos and then takes about
+10 minutes. `--real` downloads another 1 GB from a slow server, which can take an hour; it continues where it stopped. Later
+runs reuse the photos and only score again, in a few seconds. It needs macOS, Xcode, Node 24 or newer and Python 3 with numpy;
+`--real` also needs ffmpeg. Apple can change the pose reader in any macOS release, so small differences from RESULTS.md on
+another version are expected.
 
 | File | Does |
 |---|---|
