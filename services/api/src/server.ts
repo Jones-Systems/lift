@@ -24,7 +24,7 @@ import { AccountDeletionExecutor, createCommunityHoldAdapter, deletionOffer as o
 import { createDerivedResultAdapter, derivedResultTables } from './lifecycle/derived-results.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
 import { AccountLifecycle, actionGrantRequest, deletionRequest, deletionConfirmation, deletionStatusRequest, exportRequest } from './lifecycle/service.js';
-import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority } from './lifecycle/guards.js';
+import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority, ledgerForDatabase } from './lifecycle/guards.js';
 import type { AccountContext, AdultEligibility, LifecycleAdapter, LifecycleBindings, SuppressionLedger } from './lifecycle/types.js';
 import { readAccountSettings } from './settings.js';
 import { bodyCapabilities, rejectBodyOperation, type BodyOperation } from './body/index.js';
@@ -227,7 +227,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   let nutrition: NutritionController | undefined;
   try {
     runtime?.attachMain(db);
-    if (config.lifecycle) bindSuppressionAuthority(db, config.lifecycle.ledger);
+    const lifecycleLedger = config.lifecycle && (config.accountDeletion ? ledgerForDatabase(db, config.lifecycle.ledger) : config.lifecycle.ledger);
+    if (lifecycleLedger) bindSuppressionAuthority(db, lifecycleLedger);
     const writer = createCanonicalAccountWriter(db), bindings = writer.lifecycle;
     const commerce = await prepareCommerce(storage, writer,
       actor => domain.entitlements(actor.accountId).active.includes('form_plus'));
@@ -283,7 +284,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const assertDeletable = (actor: AccountContext): void => {
       if (config.accountDeletion && deletionOffer(actor.accountId, actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
     };
-    let lifecycle = closureHost?.lifecycle ?? (config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger,
+    let lifecycle = closureHost?.lifecycle ?? (lifecycleLedger && !runtime ? new AccountLifecycle(db, adapters, lifecycleLedger,
       undefined, undefined, undefined, config.accountDeletion ? { assertDeletable } : undefined) : undefined);
     if (hasLifecycleSchema(db) && !lifecycle && !runtime) throw new DomainError(503, 'suppression_authority_required');
     domain.configurePromos(promos);

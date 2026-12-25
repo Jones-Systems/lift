@@ -11,7 +11,7 @@ import { ledgerBindingTable } from './account-deletion.js';
 import { assertLedgerCustody, ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
 
 type Configuration = Readonly<{ ledgerPath: string; acceptRequests: boolean }>;
-type Closure = { accountId: string; epoch: number; sequence: number };
+type Closure = { authUserId: string; epoch: number; sequence: number };
 const setUpFirst = 'Account deletion is not set up for this database. Run the server command with --set-up-account-deletion.';
 const ledgerMissing = 'The account deletion ledger is missing. Restore it; a new one would reopen closed accounts.';
 
@@ -44,7 +44,7 @@ function recorded(dbPath: string): Readonly<{ ledger: string | null; closures: r
     const has = (table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
     return { ledger: has(ledgerBindingTable) ? db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() as string | undefined ?? null : null,
       closures: has('account_lifecycle')
-        ? db.prepare("SELECT account_id accountId,epoch,suppression_seq sequence FROM account_lifecycle WHERE state='disabled'").all() as Closure[] : [] };
+        ? db.prepare("SELECT f.auth_user_id authUserId,l.epoch,l.suppression_seq sequence FROM account_lifecycle l JOIN form_accounts f ON f.id=l.account_id WHERE l.state='disabled'").all() as Closure[] : [] };
   } finally { db.close(); }
 }
 
@@ -82,7 +82,8 @@ function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null)
     if (witness && ledger.currentSequence() < witness.closedAccounts)
       throw new Error(`The account deletion ledger is an old copy: it lists ${ledger.currentSequence()} closed accounts and ${witness.closedAccounts} are known.`);
     for (const closure of known.closures) {
-      const entry = ledger.lookup(closure.accountId);
+      // By sign-in ID, because this database can hold another account ID for the same person than the ledger lists.
+      const entry = ledger.lookupUser(closure.authUserId);
       if (entry?.epoch !== closure.epoch || entry.sequence !== closure.sequence) throw new Error('The account deletion ledger does not match this database.');
     }
     return { id, ledger };
