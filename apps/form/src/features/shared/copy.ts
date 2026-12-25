@@ -4,6 +4,7 @@ import { ApiError } from '../../api/client';
 
 export const COPY = {
   network: 'Couldn’t reach Form. Check your connection, then try again.',
+  requestBusy: 'Form is still working on another request for this email. Wait a moment, then try again.',
   invalidCredentials: 'That email and password don’t match an account. Check both and try again.',
   registrationUnavailable: 'This email isn’t on the invite list. Check it, or ask for an invite.',
   stale: 'This changed on another device. We’ve loaded the latest, so check it and save again.',
@@ -31,6 +32,7 @@ export function errorCopy(error: unknown): string {
   switch (error.code) {
     case 'network_unavailable': return error.effectUnknown ? error.message : COPY.network;
     case 'invalid_response': return error.message;
+    case 'credential_request_busy': return COPY.requestBusy;
     case 'registration_unavailable': return COPY.registrationUnavailable;
     case 'stale_revision': return COPY.stale;
     case 'promo_unavailable': return COPY.promoUnavailable;

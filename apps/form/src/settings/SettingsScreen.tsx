@@ -126,7 +126,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
       <Screen testID="screen-settings" nav={<Nav back="Today" onBack={model.onBack} />}>
         <Gutter>
           <Title text="Settings" testID="a-settings-title" />
-          <View testID="a-settings-identity"><Subtitle text={[profile.name, facts.email].filter(Boolean).join(' · ')} /></View>
+          <View testID="a-settings-identity"><Subtitle text={[profile.name.trim(), facts.email].filter(Boolean).join(' · ')} /></View>
         </Gutter>
         <SettingsGroup heading="App experience" first testID="a-mode-group">
           <View style={s.choiceGroup}>
@@ -152,7 +152,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         </SettingsGroup>
         <SettingsGroup heading="Profile">
           <View>
-            <AccountRow label="Name" value={profile.name || 'Not set'} testID="a-row-name" onPress={() => openDetail('profile.name', 'name')} />
+            <AccountRow label="Name" value={profile.name.trim() || 'Not set'} testID="a-row-name" onPress={() => openDetail('profile.name', 'name')} />
             <AccountRow label="Age" value={profile.age === null ? 'Not shared' : String(profile.age)} testID="a-row-age" onPress={() => openDetail('profile.age', 'age')} />
             <AccountRow label="Body details" value={body || 'Not shared'} testID="a-row-body" onPress={() => openDetail('profile.body', 'body')} />
             <AccountRow label="Experience" value={EXPERIENCE.find(item => item.value === profile.trainingBackground)?.title ?? 'Not set'}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, renameSync } from 'node:fs';
 import { connect, createServer as listen, type AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -100,6 +100,15 @@ test('the server starts again after a stop that came while it was starting', asy
   const code = await first.stop();
   assert.equal(existsSync(lock), false); assert.equal(code, 0); assert.equal(readAdmission(d).state, 'closed_clean');
   assert.equal(await (await serve(t, d)).stop(), 0);
+});
+test('a server that lost its admission record does not report a clean stop, and stays locked', async t => {
+  const d = await deployment(t); await provision(d);
+  const server = await serve(t, d), record = join(d.configuration.authorityDirectory, 'admission.json');
+  renameSync(record, `${record}.away`);
+  assert.equal((await fetch(`http://127.0.0.1:${server.port}/health`, { headers: { connection: 'close' } })).ok, false);
+  renameSync(`${record}.away`, record);
+  assert.equal(await server.stop(), 1);
+  assert.equal(readAdmission(d).state, 'running'); assert.equal(existsSync(join(d.configuration.authorityDirectory, 'owner.lock')), true);
 });
 test('a stop refuses new requests, lets a running save finish and does not wait forever for a stuck one', async t => {
   const d = await deployment(t); await provision(d);

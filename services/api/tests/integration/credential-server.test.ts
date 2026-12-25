@@ -8,6 +8,8 @@ import { createServer, type FormServer, type ServerConfig } from '../../src/serv
 import type { SocialProviders } from '../../src/auth.js';
 import type { CredentialMailInput, CredentialMailStatus } from '../../src/credentials/mail.js';
 import Database from 'better-sqlite3';
+import { CompiledQuery } from 'kysely';
+import { authDatabase } from '../../src/auth-database.js';
 import { copySeededStorageTemplate, copySeededStorageTemplateWithState } from '../template-db.js';
 
 const baseURL = 'http://127.0.0.1:47832';
@@ -585,6 +587,65 @@ test('an account change stores nothing if what it relied on has changed meanwhil
   await adapter.transaction(async inside => { await inside.update({ model: 'user', where, update: { name: 'Second change' } }); });
   assert.equal(name(), 'Second change');
 }, {}, { seeded: true }));
+
+test('nothing is confirmed inside a transaction that something else left open', () => fixture(async f => {
+  const { adapter } = await f.backend.auth.$context, { db } = f.backend, { userId } = f.seeded!;
+  const where = [{ field: 'id', value: userId }], name = () => db.prepare('SELECT name FROM "user" WHERE id=?').pluck().get(userId);
+  const open = () => { db.exec('BEGIN IMMEDIATE'); };
+  open();
+  const refused = await f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  assert.ok(refused.status >= 500, refused.text);
+  db.exec('ROLLBACK');
+  // Opened before the change begins, between two of its statements, and just before its commit.
+  for (const [before, between, last] of [[open], [undefined, open], [undefined, undefined, open]]) {
+    before?.();
+    await assert.rejects(adapter.transaction(async inside => {
+      await inside.update({ model: 'user', where, update: { name: 'First change' } }); between?.();
+      await inside.update({ model: 'user', where, update: { name: 'Second change' } }); last?.();
+    }), /Another transaction is open/);
+    db.exec('COMMIT'); assert.equal(name(), 'Synthetic member');
+  }
+  const joined = await f.request('/api/auth/sign-up/email', { name: 'Synthetic other', email: other, password });
+  assert.equal(joined.status, 200, joined.text);
+}, twoPeople, { seeded: true }));
+
+test('an account change cannot begin twice, outlive its connection, or lose the ID of a new row', () => fixture(async f => {
+  const { db } = f.backend, driver = authDatabase(db).dialect.createDriver();
+  const rename = CompiledQuery.raw('UPDATE "user" SET name=?', ['Changed']), name = () => db.prepare('SELECT name FROM "user"').pluck().get();
+  const connection = await driver.acquireConnection();
+  await driver.beginTransaction(connection, {}); await connection.executeQuery(rename);
+  await assert.rejects(driver.beginTransaction(connection, {}), /already begun/);
+  await driver.releaseConnection(connection);
+  await assert.rejects(driver.commitTransaction(connection)); assert.equal(name(), 'Synthetic member');
+  await driver.beginTransaction(connection, {}); await connection.executeQuery(rename); await driver.commitTransaction(connection);
+  assert.equal(name(), 'Changed');
+  const insert = 'INSERT INTO rateLimit(id,key,count,lastRequest) VALUES(?,?,1,1)', rows = () => db.prepare("SELECT count(*) FROM rateLimit WHERE id='new'").pluck().get();
+  await assert.rejects(connection.executeQuery(CompiledQuery.raw(insert, ['new', 'new'])), /must return its row/); assert.equal(rows(), 0);
+  assert.deepEqual((await connection.executeQuery(CompiledQuery.raw(`${insert} RETURNING id`, ['new', 'new']))).rows, [{ id: 'new' }]); assert.equal(rows(), 1);
+}, {}, { seeded: true }));
+
+test('while the server stops, only requests it already accepted finish', () => fixture(async f => {
+  const { token, revision } = await memberWithProfile(f), { backend } = f;
+  const running = slowRequest(f, token, 'PATCH', '/v1/me/profile', { expectedRevision: revision, name: 'Saved name' });
+  await running.asked;
+  const stopped = backend.stop(5000);
+  const late = await backend.app.fetch(new Request(`${baseURL}/api/auth/sign-in/email`, { method: 'POST', body: JSON.stringify({ email, password }),
+    headers: { origin: baseURL, 'content-type': 'application/json', 'x-form-peer-ip': peerAddress } }));
+  running.send(); assert.equal((await running.answered).status, 200); await stopped;
+  assert.equal(late.status, 503);
+}));
+
+test('a sign-up stuck in a stopped server does not hold up the same address in the next one', () => fixture(async f => {
+  const { password: hasher } = await f.backend.auth.$context, { hash } = hasher;
+  const hashing = signal(), resumed = signal();
+  hasher.hash = async value => { hashing.fire(); await resumed.reached; return hash(value); };
+  const join = (on: Fixture) => on.request('/api/auth/sign-up/email', { name: 'Synthetic member', email, password });
+  const stuck = join(f); await hashing.reached; await f.backend.stop(0);
+  const next = await createServer({ dbPath: f.backend.db.name, baseURL, secret, registration: { mode: 'allowlist', emails: [email] } });
+  const late = new Promise<string>(resolve => { setTimeout(resolve, 3000, 'still waiting').unref(); });
+  try { assert.equal(await Promise.race([join(client(next)).then(({ status }) => status), late]), 200); }
+  finally { resumed.fire(); assert.notEqual((await stuck).status, 200); await next.stop(0); }
+}));
 
 const people = (prefix: string, count: number) => Array.from({ length: count }, (_, index) => `${prefix}-${index}@synthetic.invalid`);
 const savers = people('saver', 4), joiners = people('joiner', 24);

@@ -55,8 +55,8 @@ test('the saved name also replaces the name in the Settings heading', async () =
   expect(screen.getByText('Robin · rowan@example.invalid')).toBeTruthy();
 });
 
-test('a person whose sign-in provider sent no name can add one', async () => {
-  const f = await openSettings('');
+test.each(['', '   '])('a person whose sign-in provider sent the name "%s" can add one', async sent => {
+  const f = await openSettings(sent);
   expect(screen.getByTestId('a-settings-identity')).toHaveTextContent('rowan@example.invalid');
   shows('a-row-name', 'Not set');
   await press('a-row-name');

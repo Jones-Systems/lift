@@ -11,19 +11,28 @@ type Answer = Readonly<{ rows: unknown[]; changes: number }>;
  * So a transaction here is only a list of statements. Each new one is tried after the earlier ones and undone again, and
  * the commit runs the whole list without waiting. If any statement then answers differently, someone else changed what
  * this transaction relied on: the commit fails and stores nothing.
+ *
+ * Nothing runs here while a transaction is open on the connection: whoever opened it could still undo what was confirmed.
  */
 class AuthConnection implements DatabaseConnection {
   private steps: { query: CompiledQuery; answer: string }[] | undefined;
   constructor(private readonly db: Sqlite) {}
 
-  begin(): void { this.steps = []; }
+  private assertFree(): void { if (this.db.inTransaction) throw new Error('Another transaction is open on this connection'); }
+  begin(): void {
+    this.assertFree();
+    if (this.steps) throw new Error('This transaction has already begun');
+    this.steps = [];
+  }
   commit(): void {
+    this.assertFree();
     this.db.transaction(() => this.repeat()).immediate();
     this.steps = undefined;
   }
   rollback(): void { this.steps = undefined; }
 
   async executeQuery<R>(query: CompiledQuery): Promise<QueryResult<R>> {
+    this.assertFree();
     const { rows, changes } = this.steps ? this.attempt(query, this.steps) : this.run(query);
     return { rows: rows as R[], numAffectedRows: BigInt(changes) };
   }
@@ -45,8 +54,10 @@ class AuthConnection implements DatabaseConnection {
   }
   private run({ sql, parameters }: CompiledQuery): Answer {
     const statement = this.db.prepare(sql);
-    return statement.reader ? { rows: statement.all(...parameters), changes: 0 }
-      : { rows: [], changes: statement.run(...parameters).changes };
+    if (statement.reader) return { rows: statement.all(...parameters), changes: 0 };
+    // The caller would look for the new row's ID in insertId, which is never filled in here.
+    if (/^\s*insert\b/i.test(sql)) throw new Error('An insert must return its row');
+    return { rows: [], changes: statement.run(...parameters).changes };
   }
 }
 
@@ -59,8 +70,9 @@ class AuthDialect extends SqliteDialect {
   override createAdapter(): SqliteAdapter { return new AuthAdapter(); }
   override createDriver(): Driver {
     return {
-      init: async () => {}, destroy: async () => {}, releaseConnection: async () => {},
+      init: async () => {}, destroy: async () => {},
       acquireConnection: async () => new AuthConnection(this.db),
+      releaseConnection: async connection => { (connection as AuthConnection).rollback(); },
       beginTransaction: async connection => { (connection as AuthConnection).begin(); },
       commitTransaction: async connection => { (connection as AuthConnection).commit(); },
       rollbackTransaction: async connection => { (connection as AuthConnection).rollback(); },

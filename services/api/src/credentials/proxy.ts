@@ -128,7 +128,7 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       // Sign-ups with one address also take turns, so that the second one finds the first one's account.
       const person = anonymous || path === '/sign-up/email' ? resetEmail
         : path.startsWith('/email-otp/') || path === '/change-password' ? before?.user.email : undefined;
-      const response = person === undefined ? await handle() : await inTurn(person.toLowerCase(), handle, deps.turnWaitMs);
+      const response = person === undefined ? await handle() : await inTurn(deps.db, person.toLowerCase(), handle, deps.turnWaitMs);
       if (before) assertPrincipalActive(deps.db, before.user.id);
       result = response;
     } finally {

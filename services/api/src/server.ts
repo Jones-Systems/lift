@@ -325,7 +325,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.use('*', errorLog.observe);
     let closing=false, stopping=false, activeRequests=0;
     app.use('*', async (c, next) => {
-      if(closing) throw new DomainError(503,'server_closed');
+      if(closing||stopping) throw new DomainError(503,'server_closed');
       runtime?.assertServing(); activeRequests++;
       try { await next(); runtime?.assertServing(); } finally { activeRequests--; }
     });
