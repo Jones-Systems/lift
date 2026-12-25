@@ -8,8 +8,9 @@
  * reserved     before anything is sent to a provider             not decided yet
  * dispatching  before each provider call                         not decided yet
  * unknown      before the answer is released to the person       not decided yet
- * settled      after the answer was handed to the connection     it was charged
- * released     when no answer was handed over                    it was not charged
+ * settled      after the answer was handed to the connection,    it was charged
+ *              or sending had begun and the person's side ended it
+ * released     when none was sent, or the server failed          it was not charged
  *
  * - The first three hold the unit, so it cannot be used twice. Only `settled` charges it. The last two are final.
  * - A repeat never calls a provider, never returns the answer and never changes the state of a live turn.
@@ -17,9 +18,13 @@
  * - The person's right to coaching and the `unknown` row are checked again just before the first and the last piece of
  *   the answer are sent. If either check fails, or the deadline passes, sending stops first and the row closes after,
  *   so a turn that was given back never completes.
- * - When in doubt the person is not charged. An answer whose `settled` write failed, or that was cut off by a crash,
- *   ends as `released`: a free answer is acceptable, a charge without an answer is not.
- * - Who may close another server's reservation: only `closeAbandoned` below, and only when that server is proven
+ * - The first piece is nearly all of the answer. Once it is on its way, leaving, cancelling, signing out, losing the right
+ *   to coaching or running out of time still charges the unit, so reading slowly is not a way to get answers free. The
+ *   row stays `unknown` until the end instead of being charged early, because `settled` is final and a crash could not
+ *   give it back.
+ * - When the server fails, the person is not charged. An answer whose `settled` write failed, or that was cut off by a
+ *   crash, ends as `released`.
+ * - A server that stops closes the turns it started. It may close another server's only when that server is proven
  *   stopped or the reservation is older than any turn is allowed to run. A turn closed this way cannot come back:
  *   its next step finds `released` and is refused, so its answer is withheld or, if already sent, free.
  * - That runs at startup and whenever an account reserves, reads its usage, or is being deleted, with limits on or off.
@@ -30,7 +35,7 @@ import { randomUUID } from 'node:crypto';
 import type { AccountContext, LifecycleResult } from '../lifecycle/types.js';
 import { canonical, hash } from '../storage.js';
 import { usageMetrics } from './types.js';
-import type { ReservationState, UsageCharge, UsageIntent, UsageLedger, UsageLedgerOptions,
+import type { ReservationState, UsageCharge, UsageIntent, UsageLedger, UsageLedgerOptions, UsageReservationResult,
   UsageMetric, UsagePeriod, UsageReservationHandle, UsageSettlement, UsageSnapshot } from './types.js';
 import { actorCopy, charges, economicsCopy, fail, identifier, integer, intentCopy, periodCopy, policyCopy } from './validation.js';
 
@@ -172,16 +177,36 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
   };
   const recovery = Object.entries(options.recovery ?? {});
   for (const [operation, rule] of recovery) { identifier(operation); identifier(rule.evidenceId); integer(rule.abandonedAfterMs, 1); }
-  const closeAbandoned = (accountId: string | null, othersStopped: boolean): number => {
+  const abandoned = (accountId: string | null, othersStopped: boolean): Reservation[] => recovery.flatMap(([operation, rule]) =>
+    db.prepare(`SELECT * FROM usage_reservations WHERE operation=? AND state IN ('reserved','dispatching','unknown')
+      AND (? IS NULL OR account_id=?) AND (? OR created_at_ms<?)`)
+      .all(operation, accountId, accountId, othersStopped ? 1 : 0, now() - rule.abandonedAfterMs) as Reservation[]);
+  const closeRow = (row: Reservation) => resolve(row, null, options.recovery![row.operation]!.evidenceId);
+  const closeAbandoned = (accountId: string): void => { for (const row of abandoned(accountId, false)) closeRow(row); };
+  /** One transaction for each turn, so that a turn that cannot be closed holds up nobody else's. */
+  const closeEach = (rows: readonly Reservation[]): number => {
+    const failures: unknown[] = [];
     let closed = 0;
-    for (const [operation, rule] of recovery) {
-      const rows = db.prepare(`SELECT * FROM usage_reservations WHERE operation=? AND state IN ('reserved','dispatching','unknown')
-        AND (? IS NULL OR account_id=?) AND (? OR created_at_ms<?)`)
-        .all(operation, accountId, accountId, othersStopped ? 1 : 0, now() - rule.abandonedAfterMs) as Reservation[];
-      for (const row of rows) resolve(row, null, rule.evidenceId);
-      closed += rows.length;
+    for (const { id } of rows) {
+      try {
+        closed += transaction(() => {
+          const row = readRow(id);
+          if (row.state === 'settled' || row.state === 'released') return 0;
+          closeRow(row); return 1;
+        });
+      } catch (error) {
+        failures.push(error);
+        // Someone else is writing. Each further turn would wait just as long.
+        if ((error as { code?: unknown }).code === 'SQLITE_BUSY') break;
+      }
     }
+    if (failures.length) throw new AggregateError(failures, 'Some interrupted turns could not be closed');
     return closed;
+  };
+  // Turns this server started and has not finished. Only they may be closed early when it stops.
+  const own = new Set<string>();
+  const finish = <T>(handle: UsageReservationHandle, effect: () => T): T => {
+    const result = transaction(effect); own.delete(handle.reservationId); return result;
   };
   const unresolved = (accountId: string) => (db.prepare(`SELECT count(*) AS n FROM usage_reservations
     WHERE account_id=? AND state IN ('dispatching','unknown')`).get(accountId) as { n: number }).n;
@@ -193,8 +218,8 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
     usage: {
       reserve(inputActor, input) {
         const actor = actorCopy(inputActor), intent = intentCopy(input);
-        return active(actor, () => {
-          closeAbandoned(actor.accountId, false);
+        const result = active(actor, (): UsageReservationResult => {
+          closeAbandoned(actor.accountId);
           const prior = db.prepare('SELECT * FROM usage_reservations WHERE account_id=? AND operation=? AND idempotency_key=?')
             .get(actor.accountId, intent.operation, intent.idempotencyKey) as Reservation | undefined;
           const fingerprint = hash(canonical(intent));
@@ -232,6 +257,8 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
           const row = readRow(id);
           return { kind: 'new', handle: makeHandle(row, true), state: row.state, snapshot: snapshot(actor.accountId, period, atMs) };
         });
+        if (result.kind === 'new') own.add(result.handle.reservationId);
+        return result;
       },
       markDispatching(handle, stage) {
         // A savepoint inside a caller transaction cannot authorize external I/O.
@@ -260,7 +287,7 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
       status(inputActor) {
         const actor = actorCopy(inputActor);
         return active(actor, () => {
-          closeAbandoned(actor.accountId, false);
+          closeAbandoned(actor.accountId);
           const atMs = now(), period = configured ? currentPeriod(actor.accountId, atMs) : null;
           return snapshot(actor.accountId, period, atMs);
         });
@@ -276,14 +303,14 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
         });
       },
       settle(handle, settlement) {
-        return transaction(() => {
+        return finish(handle, () => {
           const row = bound(handle);
           if (row.state !== 'dispatching' && row.state !== 'settled') fail('usage_settlement_state_invalid', 409);
           return resolve(row, settlement, null);
         });
       },
       release(handle) {
-        return transaction(() => {
+        return finish(handle, () => {
           const row = bound(handle);
           if (row.state !== 'reserved' && row.state !== 'released') fail('usage_release_requires_reconciliation', 409);
           return resolve(row, null, null);
@@ -308,14 +335,19 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
       reconcile(handle, evidence) {
         identifier(evidence.evidenceId);
         if (evidence.outcome !== 'settled' && evidence.outcome !== 'not_consumed') fail('usage_reconciliation_invalid');
-        return transaction(() => {
+        return finish(handle, () => {
           const row = bound(handle);
           if (!['unknown', 'dispatching', 'settled', 'released'].includes(row.state)) fail('usage_reconciliation_state_invalid', 409);
           return resolve(row, evidence.outcome === 'settled' ? evidence.settlement : null, evidence.evidenceId);
         });
       },
     },
-    recoverInterrupted: othersStopped => transaction(() => closeAbandoned(null, othersStopped === true)),
+    recoverInterrupted: othersStopped => closeEach(abandoned(null, othersStopped === true)),
+    finishOwn() {
+      const unfinished = () => abandoned(null, true), expired = new Set(abandoned(null, false).map(row => row.id));
+      try { closeEach(unfinished().filter(row => own.has(row.id) || expired.has(row.id))); } catch { /* Counted below. */ }
+      return unfinished().length;
+    },
     lifecycle: {
       category,
       inventory(actor) { return active(actorCopy(actor), () => ({ status: 'complete', category, count: count(actor.accountId) })); },
@@ -344,7 +376,7 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
           // Closing old turns is tidying up. If it fails the suppression still stands, and `purge` tries again.
           try {
             db.transaction(() => {
-              closeAbandoned(accountId, false);
+              closeAbandoned(accountId);
               const reserved = db.prepare("SELECT * FROM usage_reservations WHERE account_id=? AND state='reserved'").all(accountId) as Reservation[];
               for (const row of reserved) resolve(row, null, null);
             })();
@@ -366,7 +398,7 @@ export function createUsageLedger(options: UsageLedgerOptions): UsageLedger {
         return transaction(() => {
           options.lifecycleControl!.assertPurge(requestId, accountId);
           // `assertPurge` has just proven the account disabled, so a marker that failed to save cannot hold up deletion.
-          closeAbandoned(accountId, false);
+          closeAbandoned(accountId);
           const pending = unresolved(accountId);
           if (pending) return { status: 'pending', count: pending, reason: 'usage_provider_reconciliation_required' };
           const total = count(accountId);

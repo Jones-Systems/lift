@@ -140,7 +140,9 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   for (const authorityDirectory of [fileURLToPath(new URL('./authority', cli)), root])
     rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, authorityDirectory }), /outside the server’s folder and apart from the database/, {}, [authorityDirectory]);
   const limits = usageSettings(), withModules = { FORM_RUNTIME_MODULES: JSON.stringify(modules) };
-  rejects('FORM_USAGE_LIMITS', JSON.stringify(limits), /also needs FORM_RUNTIME_MODULES/);
+  rejects('FORM_USAGE_LIMITS', JSON.stringify(limits), /also needs FORM_ACCOUNT_DELETION or FORM_RUNTIME_MODULES/);
+  assertSuccess(check({ FORM_USAGE_LIMITS: JSON.stringify(limits), FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'ledger', 'closed.sqlite') }) }),
+    { ...defaults, usageLimitsConfigured: true, accountDeletionConfigured: true });
   const grants = (change: object) => ({ ...limits, grants: { ...limits.grants, ...change } });
   for (const [invalid, hint] of [
     [{}, /check policy/], [{ policy: limits.policy }, /check grants/], [{ ...limits, enabled: true }, /field that isn’t accepted/],

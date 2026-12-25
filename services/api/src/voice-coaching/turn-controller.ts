@@ -43,8 +43,9 @@ export type StandardTurnPolicy = Readonly<{
   /**
    * When set, the turn is charged only for an answer that was handed over, in the order written at the top of
    * `usage-limits/ledger.ts`: the result carries a `delivery` that its caller must finish. Every turn that delivers no
-   * written reply is closed without a charge. A fixed safety reply that cannot be charged is handed over anyway, for
-   * free and without a `delivery`. Without this policy, `resolve` settles before the result is returned, and
+   * written reply is closed without a charge. The charge is always the amount reserved. A fixed safety reply that cannot
+   * be charged is handed over anyway, for free and without a `delivery`. Without this policy, `resolve` settles before
+   * the result is returned, and
    * uncertain provider effects stay held as `unknown` for reconciliation.
    */
   delivery?: Readonly<{ deliveredEvidenceId: string; undeliveredEvidenceId: string }>;
@@ -54,7 +55,8 @@ export type StandardTurnAccounting = 'not_reserved' | 'replay' | 'released' | 's
 /**
  * Hands over an answer that is ready but not charged yet. The caller owns it from then on, including on cancellation.
  * `assertCurrent` throws unless the person may still have the answer and the turn still holds its unit; check it right
- * before sending. Then call `delivered`, or stop sending and call `abandoned`. Only the first of the two counts, and
+ * before sending. Call `delivered` once all of it was sent, or once the person's side ended it after sending began. If
+ * nothing was sent, or this server failed, stop sending and call `abandoned`. Only the first of the two counts, and
  * neither throws: a write that fails leaves the turn to the ledger's recovery, which never charges.
  */
 export type StandardTurnDelivery = Readonly<{ assertCurrent(): void; delivered(): void; abandoned(): void }>;
@@ -326,11 +328,10 @@ export function createStandardTurnController(options: Readonly<{
         // Without a charge there is no coaching. A fixed safety reply is still handed over, for free.
         const uncharged = (): StandardTurnResult => stop
           ? { outcome, accounting: closeUndelivered(undeliveredEvidenceId), ...(review ? { review } : {}) } : withhold('usage_accounting_unresolved');
-        let settlement: UsageSettlement;
+        // Exactly what was reserved. `resolve` only decides whether this answer is charged, never how much.
+        const settlement: UsageSettlement = { charges: intent.charges };
         try {
-          const decision = resolve(evidence);
-          if (decision.kind !== 'settle') return uncharged();
-          settlement = decision.settlement;
+          if (resolve(evidence).kind !== 'settle') return uncharged();
           // Recorded before the answer can leave. If this fails, or another server closed the turn, there is no answer.
           trusted.markUnknown(handle);
         } catch { return uncharged(); }

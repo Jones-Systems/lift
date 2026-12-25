@@ -87,7 +87,8 @@ export function readAccountSettings(db: Sqlite, authenticatedAccountId: string, 
       WHERE f.id = ? AND f.auth_user_id = ?
     `).get(authenticatedAccountId, authUserId) as IdentityRow | undefined;
     if (!identity) throw new DomainError(403, 'account_session_mismatch');
-    if (typeof identity.displayName !== 'string' || !identity.displayName.trim())
+    // Empty is a real answer: Apple sends a name only once, or not at all, and Settings is where a person adds one.
+    if (typeof identity.displayName !== 'string')
       throw new DomainError(503, 'settings_profile_unavailable');
 
     const email = isPhoneEmail(identity.email) ? null : identity.email;

@@ -35,7 +35,7 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
         {error ? <Notice kind="error" text={error} action={{ label: 'Try again', onPress: onRetry }} /> : null}
         {active ? (
           <Panel testID="a-plan-active">
-            <Txt role="meta" tone="secondary">Active</Txt>
+            <Txt role="meta" tone="secondary">Last changed</Txt>
             <Txt role="sectionTitle">{active.name}</Txt>
             <MetaLine items={[`${active.minutes} minutes`, movementWord(active.items.length)]} />
             <View style={s.panelAction}><PlainAction label="Edit plan" captureId="a-plan-edit" onPress={() => onOpen(active.id)} /></View>
