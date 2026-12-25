@@ -300,9 +300,9 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       }
       const starter = receipt.provenance.sources.some(source => source.id === 'form-generic-starter');
       const candidate = receipt.provenance.selectedCandidateId;
-      const guide = candidate.startsWith('starter-bodyweight-') ? START_GUIDE.body
+      const guide = () => candidate.startsWith('starter-bodyweight-') ? START_GUIDE.body
         : candidate.startsWith('starter-bands-') ? START_GUIDE.band : START_GUIDE.weight;
-      settle(receipt, starter ? { kind: 'info', text: guide } : null);
+      settle(receipt, starter ? { kind: 'info', text: guide() } : null);
     };
     await send();
   };
