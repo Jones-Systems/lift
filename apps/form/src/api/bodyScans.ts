@@ -87,7 +87,8 @@ export function createBodyScanStore(request: BodyScanRequest, isCurrent: () => b
     if (!isCurrent()) throw changed(method !== 'GET');
     return result;
   };
-  const asked = { accountId }, decode = (value: unknown) => decodeSavedBodyScan(value, asked);
+  // No reply about a saved scan says it was deleted.
+  const asked = { accountId, deleted: false }, decode = (value: unknown) => decodeSavedBodyScan(value, asked);
   const store: BodyScanStore = {
     async latest() {
       const row = fields(await call('/v1/body/scans/latest'), ['scan'], asked);
@@ -99,11 +100,13 @@ export function createBodyScanStore(request: BodyScanRequest, isCurrent: () => b
       return Object.freeze(row.items.map(decode));
     },
     async save(input, key) {
-      return decode(await call('/v1/body/scans', 'POST', input, key));
+      const scan = decode(await call('/v1/body/scans', 'POST', input, key));
+      // The scan that was sent, with the same measurements and consent.
+      if (JSON.stringify(scan) !== JSON.stringify(decode({ ...input, id: scan.id, createdAt: scan.createdAt }))) throw invalid();
+      return scan;
     },
     async remove(id, key) {
-      const row = fields(await call(`/v1/body/scans/${scanId(id)}`, 'DELETE', undefined, key), ['deleted', 'id'], { ...asked, id });
-      if (row.deleted !== true) throw invalid();
+      fields(await call(`/v1/body/scans/${scanId(id)}`, 'DELETE', undefined, key), ['deleted', 'id'], { accountId, id, deleted: true });
     },
     async latestProportions() {
       const scan = await store.latest();

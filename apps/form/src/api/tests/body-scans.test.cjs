@@ -94,6 +94,17 @@ test('a reply about another account or scan is refused', async () => {
   assert.deepEqual(await fixture(async () => ({ scan: saved({ accountId: 'account-1' }), accountId: 'account-1' })).store.latest(), saved());
 });
 
+test('a scan is saved only when the reply holds the scan that was sent', async () => {
+  const other = { ...input().ranges, torsoToLeg: range(0.7, 0.6, 0.8) };
+  for (const reply of [saved({ femurToTibiaRatio: 1.3 }), saved({ ranges: other }), saved({ confidence: 'high' }), saved({ capture: { ...input().capture, maxTiltDeg: 2 } }),
+    saved({ consentedAt: '2026-12-14T10:00:00.000Z' }), saved({ deleted: true })])
+    await assert.rejects(fixture(async () => reply).store.save(input(), 'intent'), { code: 'invalid_response' });
+  assert.deepEqual(await fixture(async () => newerReply(saved())).store.save(input(), 'intent'), saved());
+  // A scan that was deleted is never shown as a saved one.
+  for (const [reply, run] of [[{ scan: saved({ deleted: true }) }, s => s.latest()], [{ items: [saved({ deleted: true })] }, s => s.list()]])
+    await assert.rejects(run(fixture(async () => reply).store), { code: 'invalid_response' });
+});
+
 test('malformed server results are rejected rather than displayed', () => {
   const incomplete = saved(); delete incomplete.consentedAt;
   for (const value of [

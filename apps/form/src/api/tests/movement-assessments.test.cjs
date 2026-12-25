@@ -185,7 +185,9 @@ test('a reply about another account, workout, set or movement is refused', async
     [capabilities({ accountId: other.accountId }), s => s.getMovementCapabilities()],
     [{ deleted: true, id, accountId: other.accountId }, s => s.deleteMovementAssessment(id, 'intent')]]) await refused(reply, run);
   for (const change of [{ workoutSessionId: 'session-2' }, { exerciseOccurrenceId: 'occurrence-2' }, { setId: 'set-2' }, { setRevision: 9 },
-    { bodyScanId: 'scan-2' }, { exerciseKind: 'deadlift' }, { captureMode: 'live' }, { workoutSessionId: undefined }])
+    { bodyScanId: 'scan-2' }, { exerciseKind: 'deadlift' }, { captureMode: 'live' }, { workoutSessionId: undefined }, { deleted: true },
+    { summary: { ...input().summary, avgTorsoLeanDeg: 20 } }, { reps: [rep(1), rep(2)] }, { capability: { ...input().capability, overallScore: 73 } },
+    { captureProtocol: { ...calibrated, fps: 60 } }])
     await refused(saved(change), s => s.saveMovementAssessment(input(), 'intent'));
   const filters = { exerciseKind: 'squat', workoutSessionId: 'session-1' };
   for (const change of [{ workoutSessionId: 'session-2' }, { workoutSessionId: undefined }, { exerciseKind: 'deadlift' }])
@@ -218,6 +220,20 @@ test('malformed server results are rejected rather than displayed', () => {
     saved({ critique: { ...input().critique, issues: [{ ...input().critique.issues[0], code: 'Bad Code' }] } }),
     saved({ critique: { ...input().critique, issues: [{ ...input().critique.issues[0], severity: 'urgent' }] } }),
   ]) assert.throws(() => decodeMovementAssessment(value), { code: 'invalid_response' });
+});
+
+test('a summary of everything the server looks at is read, even when each check had its own camera setup', () => {
+  const total = 500, faults = Array.from({ length: 120 }, (_, index) => fault(`fault_${index}`));
+  const cohorts = Array.from({ length: total }, (_, index) => cohort({ protocolFingerprint: `side-30-plate-${index}-v1`, isCurrent: index === 0, assessmentCount: 1 }));
+  const summary = (cohorts, assessmentCount) => capabilities({ window: { assessmentCount, limit: 500, truncated: true },
+    exercises: [{ ...capabilities().exercises[0], assessmentCount, cohorts, comparability: { status: cohorts.length === 1 ? 'single_protocol' : 'protocol_changed',
+      currentProtocolFingerprint: cohorts[0].protocolFingerprint, comparableAssessmentCount: cohorts[0].assessmentCount,
+      excludedAssessmentCount: assessmentCount - cohorts[0].assessmentCount } }] });
+  assert.equal(decodeMovementCapabilities(summary(cohorts, total)).exercises[0].cohorts.length, total);
+  const resolved = cohort({ assessmentCount: total, faults: { counts: { recurring: 0, resolved: faults.length, new: 0 }, recurring: [], resolved: faults, new: [] } });
+  assert.equal(decodeMovementCapabilities(summary([resolved], total)).exercises[0].cohorts[0].faults.resolved.length, faults.length);
+  // There can't be more camera setups than checks.
+  assert.throws(() => decodeMovementCapabilities(summary(cohorts, total - 1)), { code: 'invalid_response' });
 });
 
 test('capabilities decode with per-protocol cohorts and refuse mixed or contradictory results', () => {

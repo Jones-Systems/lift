@@ -210,7 +210,7 @@ function decodeIssue(value: unknown): MovementIssue {
 }
 const score = (value: unknown) => number(value, 0, 100);
 
-/** What an assessment is about. A saved one names the same things as the one sent. */
+/** What an assessment is about. */
 const subject = ['exerciseKind', 'captureMode', 'workoutSessionId', 'exerciseOccurrenceId', 'setId', 'setRevision', 'bodyScanId'] as const;
 
 export function decodeMovementAssessment(value: unknown, asked?: Readonly<{ accountId: string }>): MovementAssessmentRecord {
@@ -282,9 +282,10 @@ function decodeCohort(value: unknown): MovementCohort {
   const metrics = fields(row.metrics, MOVEMENT_TREND_METRICS);
   const faults = fields(row.faults, ['counts', 'recurring', 'resolved', 'new']);
   const counts = fields(faults.counts, ['recurring', 'resolved', 'new']);
-  const list = (items: unknown) => Object.freeze(array(items, 100).map(decodeFault)) as MovementFault[];
+  const assessmentCount = integer(row.assessmentCount, 1, 1000);
+  const list = (items: unknown) => Object.freeze(array(items, assessmentCount * MOVEMENT_LIMITS.issues).map(decodeFault)) as MovementFault[];
   const result = { recurring: list(faults.recurring), resolved: list(faults.resolved), new: list(faults.new) };
-  for (const kind of ['recurring', 'resolved', 'new'] as const) if (integer(counts[kind], 0, 100) !== result[kind].length) throw invalid();
+  for (const kind of ['recurring', 'resolved', 'new'] as const) if (counts[kind] !== result[kind].length) throw invalid();
   const velocity: MovementVelocityTrend = record(row.velocity) && row.velocity.status === 'uncalibrated'
     ? decodeUncalibrated(row.velocity) : decodeTrend(row.velocity);
   // An uncalibrated protocol can never report a physical velocity trend.
@@ -293,7 +294,7 @@ function decodeCohort(value: unknown): MovementCohort {
     protocolFingerprint: row.protocolFingerprint, isCurrent: row.isCurrent,
     cameraView: oneOf(row.cameraView, ['side', 'oblique_45'] as const), trackerMode: oneOf(row.trackerMode, ['pose_only', 'pose_and_plate'] as const),
     plateCalibrated: row.plateCalibrated, plateDiameterMm: maybe(row.plateDiameterMm, 50, 700), fps: number(row.fps, 1, 240),
-    assessmentCount: integer(row.assessmentCount, 1, 1000),
+    assessmentCount,
     captureModes: Object.freeze({ post_clip: integer(modes.post_clip, 0, 1000), live: integer(modes.live, 0, 1000) }),
     firstAt: instant(row.firstAt), lastAt: instant(row.lastAt), latestAssessmentId: text(row.latestAssessmentId, 64),
     metrics: Object.freeze(Object.fromEntries(MOVEMENT_TREND_METRICS.map(id => [id, decodeTrend(metrics[id])]))) as MovementCohort['metrics'],
@@ -310,12 +311,13 @@ export function decodeMovementCapabilities(value: unknown, asked?: Readonly<{ ac
   const exercises = array(row.exercises, MOVEMENT_EXERCISE_KINDS.length).map(item => {
     const exercise = fields(item, ['exerciseKind', 'assessmentCount', 'latestAt', 'comparability', 'cohorts']);
     const comparability = fields(exercise.comparability, ['status', 'currentProtocolFingerprint', 'comparableAssessmentCount', 'excludedAssessmentCount']);
-    const cohorts = array(exercise.cohorts, 100).map(decodeCohort);
+    const assessmentCount = integer(exercise.assessmentCount, 1, 1000);
+    const cohorts = array(exercise.cohorts, assessmentCount).map(decodeCohort);
     const status = oneOf(comparability.status, ['single_protocol', 'protocol_changed'] as const);
     // The server never mixes protocols in a comparison; a response that does is refused rather than displayed.
     if (cohorts.length < 1 || (status === 'single_protocol') !== (cohorts.length === 1) || cohorts.filter(cohort => cohort.isCurrent).length !== 1
       || cohorts.some(cohort => cohort.isCurrent && cohort.protocolFingerprint !== comparability.currentProtocolFingerprint)) throw invalid();
-    return Object.freeze({ exerciseKind: oneOf(exercise.exerciseKind, MOVEMENT_EXERCISE_KINDS), assessmentCount: integer(exercise.assessmentCount, 1, 1000),
+    return Object.freeze({ exerciseKind: oneOf(exercise.exerciseKind, MOVEMENT_EXERCISE_KINDS), assessmentCount,
       latestAt: instant(exercise.latestAt),
       comparability: Object.freeze({ status, currentProtocolFingerprint: text(comparability.currentProtocolFingerprint, 96),
         comparableAssessmentCount: integer(comparability.comparableAssessmentCount, 1, 1000),
@@ -364,7 +366,8 @@ function listQuery(filters: MovementListFilters = {}): string {
  * a previous sign-in can never surface in the current one. It also has to be about this account and what was asked for.
  */
 export function createMovementAssessmentStore(request: MovementAssessmentRequest, isCurrent: () => boolean, accountId: string): MovementAssessmentStore {
-  const asked = Object.freeze({ accountId });
+  // No reply about a saved assessment says it was deleted.
+  const asked = Object.freeze({ accountId, deleted: false });
   const changed = (write: boolean) => new ApiError(409, 'session_changed',
     'The account session changed. Check the original account before repeating a change.', false, write);
   const call = async (path: string, method = 'GET', body?: unknown, key?: string): Promise<unknown> => {
@@ -378,7 +381,10 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
       assertDerivedOnly(input);
       const save = async (body: MovementAssessmentInput) => {
         const saved = decodeMovementAssessment(await call('/v1/movement-assessments', 'POST', body, key), asked);
-        if (subject.some(name => saved[name] !== body[name])) throw invalid();
+        const sent = decodeMovementAssessment({ ...body, id: saved.id, accountId, createdAt: saved.createdAt });
+        // The assessment that was sent, apart from its text, which the server may trim.
+        if (([...subject, 'captureProtocol', 'summary', 'reps', 'capability'] as const)
+          .some(name => JSON.stringify(saved[name]) !== JSON.stringify(sent[name]))) throw invalid();
         return saved;
       };
       try { return await save(input); } catch (error) {
@@ -403,9 +409,8 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
       return result;
     },
     async deleteMovementAssessment(id, key) {
-      const row = fields(await call(`/v1/movement-assessments/${assessmentId(id)}`, 'DELETE', undefined, key), ['deleted', 'id'],
-        { asked: { ...asked, id, assessmentId: id } });
-      if (row.deleted !== true) throw invalid();
+      fields(await call(`/v1/movement-assessments/${assessmentId(id)}`, 'DELETE', undefined, key), ['deleted', 'id'],
+        { asked: { accountId, id, assessmentId: id, deleted: true } });
     },
     async getMovementCapabilities(filters) {
       if (filters?.exerciseKind !== undefined && !(MOVEMENT_EXERCISE_KINDS as readonly string[]).includes(filters.exerciseKind)) {
