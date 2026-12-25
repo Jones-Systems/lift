@@ -17,7 +17,7 @@ exercises/*.json -> parseExercise -> compileTrack -> MotionPlayer -> any number 
 | `motion.ts`, `solve.ts` | Turning a file into poses. Feet, hands and bar are fixed contacts; joint angles follow from them |
 | `track.ts` | The solved rep, about 30 poses a second, blended between |
 | `player.ts` | The only clock: play, pause, seek, speed, change of exercise, suspend |
-| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, arms that a lifter would not hold a weight with, sudden turns, target angles |
+| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, weights that go into the body, arms that a lifter would not hold a weight with, sudden turns, target angles |
 
 ## Rules that keep it stable
 
@@ -47,7 +47,9 @@ them without tuning.
   point about ten degrees inward, as pressing athletes hold it. Any other bar hangs from the base of the fingers with a
   straight wrist. `pose.wrist` replaces either angle, and bends a free hand that holds a dumbbell. Both deadlifts use 15
   degrees, where the bar hangs in line with the forearm, as in tracked lifters.
-- **A hanging bar stays against the legs**, up to 16 cm behind the shoulders of a lifter who leans over it.
+- **A hanging bar stays against the legs**, up to 16 cm behind the shoulders of a lifter who leans over it. It touches the
+  skin of the shins, kneecaps and thighs (`LEG_OUTLINE` in `motion.ts`) and does not go in. In a row it passes in front of
+  the thighs the same way.
 - **A hand on the floor lies flat.** The heel of the hand is thicker than the fingers, so the wrist stands higher than the
   knuckles. With straight arms the wrists are within 3 cm of straight below the shoulders.
 - **A hanging body hangs straight below its hands**, by its centre of mass.
@@ -70,6 +72,7 @@ The audit checks these through the whole rep, not only at the end:
 | `elbow-jolt` | The elbow changes speed by more than 12 m/s² against the trunk |
 | `wrist-side` | The wrist bends over 10 degrees sideways of its place on the bar: straight, or 8 degrees toward the thumb under a pressed bar |
 | `head` | A bar touches the skin of the head or neck, seen from the side |
+| `skin` | A bar or dumbbell goes more than 5 mm into a thigh, or 10 mm into the front of the trunk. A bar on the back is not checked |
 | `head-rest` | On a bench, the back of the head is more than 12 mm off the pad or into it |
 
 The limits for `load-line`, `press-wrist`, `hang`, `one-leg` and `elbow-jolt` are Form's own estimates.

@@ -64,24 +64,37 @@ function plant(body: Body, e: Exercise): Feet {
   return feet;
 }
 
-/** Front of the thigh or shin at a height, so a hanging bar skims the leg and never passes through it. */
-function legFront(bones: Bones, y: number): number {
-  const hip = bones.femL.p, knee = bones.tibL.p, ankle = bones.footL.p;
-  const line = (a: Vec, b: Vec, upper: number, lower: number): number => {
-    const drop = a[1] - b[1] || 1, t = clamp((a[1] - y) / drop, -0.3, 1.3);
-    return a[2] + (b[2] - a[2]) * t + lerp(upper, lower, clamp(t, 0, 1)) * Math.hypot(1, (b[2] - a[2]) / drop);
+/** The larger of two lengths, rounded where they cross, so a bar never kinks when what holds it in front changes. */
+const larger = (a: number, b: number, round = 0.012): number => (a + b + Math.hypot(a - b, round)) / 2;
+
+/**
+ * Skin of the leg seen from the side, in metres: how far it stands in front of the line from hip to knee, and from knee to
+ * ankle, by share of the way down. The kneecap between them is a circle just in front of the joint, so it fits a knee bent
+ * by any amount. Measured on the Athletic build; a test compares it with the mesh.
+ */
+export const LEG_OUTLINE = {
+  thigh: [[0, 0.096], [0.2, 0.115], [0.4, 0.121], [0.6, 0.106], [0.8, 0.088], [1, -0.02]] as [number, number][],
+  shin: [[0, 0.055], [0.25, 0.0425], [0.5, 0.0365], [0.75, 0.0225], [1, 0.035]] as [number, number][],
+  knee: { radius: 0.069, up: 0.037 },
+};
+/** How far forward the centre of a bar at height `y` lies when it touches the front of the legs. */
+export function legFront(bones: Bones, y: number): number {
+  const hip = bones.femL.p, knee = bones.tibL.p, ankle = bones.footL.p, { thigh, shin, knee: cap } = LEG_OUTLINE;
+  const along = (a: Vec, b: Vec, skin: [number, number][]): number => {
+    const down = a[1] - b[1] || 1e-6, ahead = b[2] - a[2], long = Math.hypot(down, ahead);
+    // A round bar touches a sloping leg a little above or below its own height, so the place is found by repeating.
+    let t = (a[1] - y) / down, off = 0;
+    for (let i = 0; i < 5; i += 1) { off = read(skin, clamp(t, 0, 1)) + BAR_RADIUS; t = clamp((a[1] - y + off * ahead / long) / down, -0.3, 1.3); }
+    return a[2] + ahead * t + off * down / long;
   };
-  const thigh = line(hip, knee, 0.126, 0.074), shin = line(knee, ankle, 0.066, 0.026);
-  // The kneecap is where the two surfaces meet. A rounded join keeps the bar from jumping as it passes.
-  const x = clamp((y - knee[1]) / 0.16 + 0.5, 0, 1), over = x * x * (3 - 2 * x);
-  return lerp(shin, thigh, over);
+  // Past the knee neither the thigh nor the shin holds the bar any more, so each falls away behind the kneecap. Above the hips the legs end.
+  const over = along(hip, knee, thigh) - 2 * Math.max(0, knee[1] - 0.03 - y, y - hip[1]), under = along(knee, ankle, shin) - 2 * Math.max(0, y - knee[1] - 0.03);
+  const reach = cap.radius + BAR_RADIUS, rise = y - knee[1] - cap.up;
+  return larger(larger(over, under), knee[2] + Math.sqrt(Math.max(0, reach * reach - rise * rise)) - 3 * Math.max(0, Math.abs(rise) - reach), 0.006);
 }
 
 /** Metres. At the bottom of a Romanian deadlift tracked lifters hold their knuckles 10 to 17 cm behind the shoulder, and the bar lies a little further back. */
 const PULLED_IN = 0.16;
-
-/** The larger of two lengths, rounded where they cross, so a bar never kinks when what holds it in front changes. */
-const larger = (a: number, b: number): number => (a + b + Math.hypot(a - b, 0.012)) / 2;
 
 /** Root of a rising or falling function on [lo, hi] by bisection. Always lands in range, even if no root exists. */
 function solve1(f: (x: number) => number, lo: number, hi: number, steps = 22): number {
@@ -150,7 +163,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     // muscles hold a hanging bar in against the legs, up to `PULLED_IN` behind the shoulders of a lifter who leans over it.
     const place = (drop: number): Vec => {
       const y = g[1] + up * drop;
-      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT) : larger(larger(legFront(bones, y) + BAR_RADIUS, g[2] - PULLED_IN), mid[2] - 0.03)];
+      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT) : larger(larger(legFront(bones, y), g[2] - PULLED_IN), mid[2] - 0.03)];
     };
     const drop = straighten(reach[up] ?? straight * 0.97, (x) => grab(bones, place(x), d));
     reach[up] = drop;
@@ -162,6 +175,8 @@ export function createClip(body: Body, e: Exercise): Clip {
       const a = anchor(bones, h.from, d), b = h.to === h.from ? a : anchor(bones, h.to, d);
       const late = h.late ?? 0, back = clamp((d - late) / (1 - late), 0, 1);
       let bar: Vec = [0, lerp(a[1], b[1], d), lerp(a[2], b[2], back) + (h.bow ?? 0) * Math.sin(Math.PI * d) ** 2];
+      // On its way up from a hang the bar slides along the thighs, not through them.
+      if ((h.from === 'hang' || h.to === 'hang') && h.from !== h.to) bar[2] = larger(bar[2], legFront(bones, bar[1]), 0.004);
       // Mid-path the shoulder blades move, which can leave a near-straight arm short. Bring the bar in, never stretch.
       for (let i = 0; i < 8; i += 1) {
         const spare = grab(bones, bar, d);

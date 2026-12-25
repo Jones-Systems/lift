@@ -10,7 +10,7 @@
   "hands": {
     "mode": "free",
     "elevation": [
-      10,
+      14,
       16
     ],
     "plane": [
@@ -34,7 +34,7 @@
   "tempo": {
     "first": "lift",
     "start": 0.3,
-    "out": 1.2,
+    "out": 1.6,
     "end": 0.25,
     "back": 1.9
   },
