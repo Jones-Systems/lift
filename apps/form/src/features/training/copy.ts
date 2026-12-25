@@ -5,6 +5,7 @@ export const TC = {
   confirm: 'Confirm set',
   confirmedOnly: 'Only confirmed sets count toward your stats.',
   saving: 'Saving…',
+  waiting: 'Waiting to save',
   saved: 'Saved',
   unconfirmed: 'Not confirmed',
   setUnknown: (n: number) => `Set ${n} may not have saved. Try again. It won’t be counted twice.`,

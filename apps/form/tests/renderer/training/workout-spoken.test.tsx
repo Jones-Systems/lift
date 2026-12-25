@@ -104,6 +104,23 @@ test('a changed or removed set is announced, and so is one saved for another mov
     'Dumbbell row: Set 2 removed. 1 of 2 sets done.', 'Set 1 saved. 1 of 2 sets done.']);
 });
 
+test('a set that waits for an earlier one says so once, in its row and aloud, and Try again on the earlier one stays reachable', async () => {
+  const add = (key: string, status: string, waiting: PerformedSet) => ({ key, state: { status }, payload: { kind: 'add', set: waiting } });
+  const remove = { key: 'c', state: { status: 'idle' }, payload: { kind: 'void', setId: 'set-one-1' } };
+  const view = await open([set(1)], { commands: [add('a', 'pending', set(2))] });
+  expect(said).toEqual([]);
+  await view.show([set(1)], { commands: [add('a', 'unknown', set(2)), add('b', 'idle', set(3))] });
+  expect(said).toEqual(['Set 3 waiting to save.']);
+  expect(screen.getByLabelText('Set 3 · 8 reps · 10 kg, Waiting to save').props.accessible).toBe(true);
+  expect(hidden(screen.getByRole('button', { name: `${TC.tryAgain}, set 2` }))).toBe(false);
+  await view.show([set(1)], { commands: [add('a', 'unknown', set(2)), add('b', 'idle', set(3)), remove] });
+  expect(said.at(-1)).toBe('Change to set 1 waiting to save.');
+  await view.show([set(1), set(2)], { commands: [add('b', 'pending', set(3)), remove] });
+  await view.show([set(1), set(2), set(3)], { commands: [{ ...remove, state: { status: 'pending' } }] });
+  await view.show([set(1, { status: 'voided', revision: 2 }), set(2), set(3)]);
+  expect(said.slice(2)).toEqual(['Set 2 saved. 2 of 2 sets done.', 'Set 3 saved. 3 of 2 sets done.', 'Set 1 removed. 2 of 2 sets done.']);
+});
+
 test('moving to the next movement is announced', async () => {
   await open([set(1), set(2)]);
   // Resuming starts at the first unfinished movement; go back, then on.

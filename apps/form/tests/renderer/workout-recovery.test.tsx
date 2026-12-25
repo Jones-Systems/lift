@@ -58,8 +58,8 @@ function server() {
   const apply = ({ route, body }: Call) => {
     session = { ...session, revision: session.revision + 1 };
     if (route.endsWith('/complete')) return session = { ...session, status: 'completed', completedAt: at };
-    const { expectedRevision: _, ...fields } = body;
-    const set = { ...savedSet(Number(body.setNumber)), ...fields } as PerformedSet;
+    const { next: _, ...fields } = body;
+    const set = { ...savedSet(session.sets.length + 1), ...fields } as PerformedSet;
     session = { ...session, sets: [...session.sets, set] };
     return { set, sessionRevision: session.revision };
   };
@@ -74,7 +74,7 @@ function server() {
     writes.push(call);
     if (state.lose === 'request') throw new Error('Synthetic lost request');
     if (!receipts.has(call.key!)) {
-      if (call.body.expectedRevision !== session.revision) return json({ error: { code: 'stale_revision', message: 'Changed' } }, 409);
+      if (call.route.endsWith('/complete') && call.body.expectedRevision !== session.revision) return json({ error: { code: 'stale_revision', message: 'Changed' } }, 409);
       receipts.set(call.key!, apply(call));
     }
     if (state.lose === 'reply') throw new Error('Synthetic lost reply');
@@ -166,6 +166,7 @@ for (const lose of ['request', 'reply'] as const) {
     await press('a-workout-primary');
     expect(screen.getByText(TC.setUnknown(2))).toBeTruthy();
     const original = sets(backend)[0]!;
+    expect(original.body).toEqual({ occurrenceId: 'occ', reps: 8, weightKg: 10, status: 'confirmed', next: true, id: original.key });
     await cleanup();
     expect(storedSets()).toBe(1);
 

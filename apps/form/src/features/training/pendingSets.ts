@@ -1,16 +1,30 @@
-// Set commands the server has not confirmed, kept on this device so closing the app cannot lose them or their keys.
-// One this-device-only Keychain item per account and workout. The item name is a digest and the value holds only the
-// commands: no token, name or account identifier. The browser reference build keeps it in memory, like the session.
+// What a workout still has to tell the server, kept on this device so closing the app cannot lose it.
+// One this-device-only Keychain item per account and workout. The item name is a digest and the value holds only sets,
+// changes and keys: no token, name or account identifier. The browser reference build keeps it in memory, like the session.
 import * as Crypto from 'expo-crypto';
+import { decodeSourcePerformance } from '../../api/trainingCodec';
+import type { SavedSet } from '../../api/domain';
 import { deviceSecureItems, type SecureItemPort } from '../onboarding/draft';
-import type { StoredSetCommand } from './useWorkout';
+import type { SetChanges, SetDraft } from './model';
 
 export type PendingSetScope = { baseURL: string; accountId: string; sessionId: string };
+type WithoutNumber<T> = T extends unknown ? Omit<T, 'setNumber'> : never;
+/** Never altered once made. A new set keeps one key for life; a change names the whole version the person saw. */
+export type PendingEntry<T extends SavedSet = SavedSet, D extends SetDraft = SetDraft, C extends SetChanges = SetChanges> =
+  | { readonly key: string; readonly kind: 'add'; readonly set: Readonly<WithoutNumber<D>> }
+  | { readonly key: string; readonly kind: 'edit'; readonly base: T; readonly changes: C }
+  | { readonly key: string; readonly kind: 'void'; readonly base: T };
+export type PendingFinish = { readonly key: string; readonly expectedRevision: number };
+export type PendingRecord<E = PendingEntry> = {
+  readonly entries: readonly E[]; readonly finish: PendingFinish | null;
+  /** What could not be read, exactly as it was found. It is never sent. */
+  readonly unreadable: readonly unknown[];
+};
 export type PendingSetStore = {
   /** Rejects when the item cannot be read; the caller must then leave it alone. */
-  load(): Promise<StoredSetCommand[]>;
-  /** Resolves once this exact list is stored. An empty list removes the item. */
-  save(commands: readonly StoredSetCommand[]): Promise<void>;
+  load(): Promise<PendingRecord>;
+  /** Resolves once exactly this is stored. An empty record removes the item. */
+  save(record: PendingRecord): Promise<void>;
 };
 
 // A reopened workout must not read ahead of a write that its previous owner already issued.
@@ -32,21 +46,17 @@ async function itemKey(binding: string): Promise<string> {
 export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetScope,
   items: SecureItemPort = deviceSecureItems): PendingSetStore {
   const binding = JSON.stringify([baseURL, accountId, sessionId]);
-  let last: { text: string; done: Promise<void> } | null = null;
+  let last: { text: string | null; done: Promise<void> } | null = null;
   return {
-    load: () => serialize(binding, async () => {
-      const key = await itemKey(binding), text = await items.getItem(key);
-      if (text === null) return [];
-      const commands = parse(text);
-      if (!commands) await items.deleteItem(key);
-      return commands ?? [];
-    }),
-    save(commands) {
-      const text = JSON.stringify({ version: 1, commands });
+    load: () => serialize(binding, async () => parse(await items.getItem(await itemKey(binding)))),
+    // The only place that writes the item, whatever it holds.
+    save({ entries, finish, unreadable }) {
+      const text = entries.length || finish || unreadable.length ? JSON.stringify({ version: 2, commands: entries,
+        ...(finish ? { finish } : {}), ...(unreadable.length ? { unreadable } : {}) }) : null;
       if (last?.text === text) return last.done;
       const done = serialize(binding, async () => {
         const key = await itemKey(binding);
-        await (commands.length ? storeListed({ baseURL, accountId }, key, text, items) : items.deleteItem(key));
+        await (text === null ? items.deleteItem(key) : storeListed({ baseURL, accountId }, key, text, items));
       });
       const written = { text, done };
       last = written;
@@ -57,22 +67,49 @@ export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetSco
 }
 
 const plain = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
-const revision = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 1;
+const whole = (value: unknown, min: number, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
+const name = (value: unknown) => typeof value === 'string' && /^[\w.:-]{1,128}$/.test(value);
 
-/** A list with anything unrecognized is not resent in part: order and keys only mean something together. */
-function parse(text: string): StoredSetCommand[] | null {
+/** Every entry stands alone, so a damaged one is set aside without the others. */
+function parse(text: string | null): PendingRecord {
+  if (text === null) return { entries: [], finish: null, unreadable: [] };
   let row: unknown;
-  try { row = JSON.parse(text); } catch { return null; }
-  return plain(row) && row.version === 1 && Array.isArray(row.commands) && row.commands.every(isCommand) ? row.commands : null;
+  try { row = JSON.parse(text); } catch { /* set aside below */ }
+  if (!plain(row) || (row.version !== 1 && row.version !== 2) || !Array.isArray(row.commands)) return { entries: [], finish: null, unreadable: [text] };
+  const entries: PendingEntry[] = [], unreadable: unknown[] = Array.isArray(row.unreadable) ? [...row.unreadable] : [];
+  for (const item of row.commands) {
+    const entry: unknown = row.version === 1 ? fromVersion1(item) : item;
+    if (isEntry(entry) && !entries.some((other) => other.key === entry.key)) entries.push(entry); else unreadable.push(item);
+  }
+  const finish = isFinish(row.finish) ? row.finish : null;
+  if (row.finish && !finish) unreadable.push(row.finish);
+  return { entries, finish, unreadable };
 }
 
-function isCommand(value: unknown): value is StoredSetCommand {
-  if (!plain(value) || typeof value.key !== 'string' || !value.key || typeof value.wasUnknown !== 'boolean' || !plain(value.payload)) return false;
-  if (value.sentRevision !== null && !revision(value.sentRevision)) return false;
-  if (value.sentSet !== null && !(plain(value.sentSet) && typeof value.sentSet.id === 'string' && revision(value.sentSet.revision))) return false;
-  const p = value.payload;
-  if (p.kind === 'add') return plain(p.set) && typeof p.set.occurrenceId === 'string' && revision(p.set.setNumber);
-  return typeof p.setId === 'string' && (p.kind === 'void' || (p.kind === 'edit' && plain(p.changes)));
+/** Earlier versions stored a set's number and session revision. The key alone already stands for the set. */
+function fromVersion1(item: unknown): unknown {
+  if (!plain(item) || !plain(item.payload)) return null;
+  const { key, payload: { kind, set, setId, changes }, sentSet: base } = item;
+  if (kind === 'add' && plain(set)) { const { setNumber: _, ...values } = set; return { key, kind, set: values }; }
+  return plain(base) && base.id === setId ? { key, kind, base, ...(kind === 'edit' ? { changes } : {}) } : null;
+}
+
+function isEntry(value: unknown): value is PendingEntry {
+  if (!plain(value) || !name(value.key)) return false;
+  if (value.kind === 'add') return plain(value.set) && name(value.set.occurrenceId) && hasValues(value.set);
+  const { base } = value;
+  return (value.kind === 'void' || (value.kind === 'edit' && plain(value.changes) && hasValues(value.changes)))
+    && plain(base) && name(base.id) && name(base.occurrenceId) && whole(base.setNumber, 1, 100) && whole(base.revision, 1) && hasValues(base);
+}
+const isFinish = (value: unknown): value is PendingFinish => plain(value) && name(value.key) && whole(value.expectedRevision, 1);
+
+/** Complete: everything the server is sent and the screen shows. */
+function hasValues(set: Record<string, unknown>): boolean {
+  if (set.status !== 'draft' && set.status !== 'confirmed') return false;
+  if (!('schema' in set)) return whole(set.reps, 0, 100) && typeof set.weightKg === 'number' && set.weightKg >= 0 && set.weightKg <= 500;
+  try {
+    return set.schema === decodeSourcePerformance(set.performance).schema.replace('performance', 'performed-set');
+  } catch { return false; }
 }
 
 // Account deletion. The Keychain cannot be searched, so each account has a list of the items that can hold its unsent sets.

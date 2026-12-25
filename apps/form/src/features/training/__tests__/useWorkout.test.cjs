@@ -241,15 +241,17 @@ function setResponse(kind, args, sessionRevision) {
     : { ...args[1], ...(kind === 'edit' ? args[2] : { status: 'voided' }), revision: args[1].revision + 1 };
   return { set, sessionRevision };
 }
-const tailCalls = calls => calls.add.filter(([, set]) => set.setNumber === 3);
-const headCalls = (calls, kind) => kind === 'add' ? calls.add.filter(([, set]) => set.setNumber === 2) : calls[kind];
+// The queue numbers sets itself, so the one behind the head is known by its reps.
+const tail = { ...draft(3), reps: 7 }, isTail = set => set.reps === tail.reps;
+const tailCalls = calls => calls.add.filter(([, set]) => isTail(set));
+const headCalls = (calls, kind) => kind === 'add' ? calls.add.filter(([, set]) => !isTail(set)) : calls[kind];
 const tailResponse = args => ({ set: { ...args[1], id: 'set-3', revision: 1 }, sessionRevision: args[0].revision + 1 });
 
 for (const kind of ['add', 'edit', 'void']) test(`unknown ${kind} retains its request after later 422/500 rejection until same-key success`, async () => {
   for (const status of [422, 500]) {
     let attempts = 0;
     const { read, calls } = fixture({ [setMethod[kind]]: async (...args) => {
-      if (kind === 'add' && args[1].setNumber === 3) return tailResponse(args);
+      if (kind === 'add' && isTail(args[1])) return tailResponse(args);
       if (++attempts === 1) throw unknown();
       if (attempts === 2) throw new ApiError(status, 'rejected_retry', 'Retry rejected');
       return setResponse(kind, args, 5);
@@ -257,7 +259,7 @@ for (const kind of ['add', 'edit', 'void']) test(`unknown ${kind} retains its re
     enqueueHead(read, kind); await drain();
     const key = read().commands[0].key;
     const first = structuredClone(headCalls(calls, kind)[0]);
-    read().logSet(draft(3)); read().retryCommand(key); read().retryCommand(key); await drain();
+    read().logSet(tail); read().retryCommand(key); read().retryCommand(key); await drain();
     await read().finish();
     assert.equal(read().commands[0]?.key, key, `${kind}/${status} retains its original command`);
     assert.equal(read().commands[0].state.status, 'unknown');
@@ -274,12 +276,13 @@ for (const kind of ['add', 'edit', 'void']) test(`unknown ${kind} retains its re
 });
 
 for (const readback of ['failed', 'nonmatching']) test(`unknown set conflict with ${readback} readback retains its retry and blocks later commands`, async () => {
-  for (const [kind, code] of [['add', 'stale_revision'], ['edit', 'stale_revision'], ['void', 'stale_revision'],
+  // An older server refuses a numbered set once the workout has moved on. That is sent again at once: see useWorkout-orders.
+  for (const [kind, code] of [...(readback === 'failed' ? [['add', 'stale_revision']] : []), ['edit', 'stale_revision'], ['void', 'stale_revision'],
     ['edit', 'set_voided'], ['void', 'set_voided']]) {
     let attempts = 0;
     const { read, calls } = fixture({
       [setMethod[kind]]: async (...args) => {
-        if (kind === 'add' && args[1].setNumber === 3) return tailResponse(args);
+        if (kind === 'add' && isTail(args[1])) return tailResponse(args);
         if (++attempts === 1) throw unknown();
         throw new ApiError(409, code, 'Changed');
       },
@@ -290,7 +293,7 @@ for (const readback of ['failed', 'nonmatching']) test(`unknown set conflict wit
     });
     enqueueHead(read, kind); await drain(); const key = read().commands[0].key;
     const first = structuredClone(headCalls(calls, kind)[0]);
-    read().logSet(draft(3)); read().retryCommand(key); await drain(); await read().finish();
+    read().logSet(tail); read().retryCommand(key); await drain(); await read().finish();
     assert.equal(read().commands[0]?.key, key, `${kind}/${code} retains the unknown command`);
     assert.equal(read().commands[0].state.status, 'unknown');
     assert.equal(read().notice?.retryKey, key);
@@ -302,22 +305,26 @@ for (const readback of ['failed', 'nonmatching']) test(`unknown set conflict wit
   }
 });
 
-for (const kind of ['add', 'edit', 'void']) test(`matching ${kind} readback settles the unknown head before dispatching the queued tail`, async () => {
-  const pending = deferred();
+for (const kind of ['add', 'edit', 'void']) test(`checking settles the unknown ${kind} before dispatching the queued tail`, async () => {
+  const pending = deferred(); let answer = null;
   const { read, calls } = fixture({
     [setMethod[kind]]: async (...args) => {
-      if (kind === 'add' && args[1].setNumber === 3) return tailResponse(args);
-      throw unknown();
+      if (kind === 'add' && isTail(args[1])) return tailResponse(args);
+      if (!answer) throw unknown();
+      return { set: answer, sessionRevision: 7 };
     },
     workout: () => pending.promise,
   });
-  enqueueHead(read, kind); await drain(); read().logSet(draft(3));
-  const refresh = read().reconcile();
-  const changed = kind === 'add' ? { ...draft(2), id: 'set-2', revision: 1 }
+  enqueueHead(read, kind); await drain(); read().logSet(tail);
+  const refresh = read().reconcile(), key = read().commands[0].key;
+  // A new set is found by its ID. For a change only the server's own answer counts, so the same request goes again.
+  const changed = kind === 'add' ? { ...draft(2), id: key, revision: 1 }
     : { ...performed, ...(kind === 'edit' ? { reps: 9 } : { status: 'voided' }), revision: 2 };
+  if (kind !== 'add') answer = changed;
   try { assert.equal(tailCalls(calls).length, 0); await read().finish(); assert.equal(calls.complete.length, 0); }
   finally { pending.resolve(session({ revision: 8, sets: kind === 'add' ? [performed, changed] : [changed] })); await refresh; await drain(); }
-  assert.equal(headCalls(calls, kind).length, 1); assert.equal(read().commands.length, 0);
+  const [first, ...again] = headCalls(calls, kind); assert.equal(read().commands.length, 0);
+  assert.deepEqual(again, kind === 'add' ? [] : [first]);
   assert.equal(tailCalls(calls).length, 1); assert.equal(tailCalls(calls)[0][0].revision, 8);
   assert.equal(read().notice, null);
   await read().finish(); assert.equal(calls.complete[0][0].revision, 9);
@@ -326,10 +333,10 @@ for (const kind of ['add', 'edit', 'void']) test(`matching ${kind} readback sett
 test('definite first set rejection still releases the queue without retrying the rejected command', async () => {
   for (const kind of ['add', 'edit', 'void']) {
     const { read, calls } = fixture({ [setMethod[kind]]: async (...args) => {
-      if (kind === 'add' && args[1].setNumber === 3) return tailResponse(args);
+      if (kind === 'add' && isTail(args[1])) return tailResponse(args);
       throw new ApiError(422, 'invalid_set', 'Rejected');
     } });
-    enqueueHead(read, kind); read().logSet(draft(3)); await drain();
+    enqueueHead(read, kind); read().logSet(tail); await drain();
     assert.equal(headCalls(calls, kind).length, 1); assert.equal(read().commands.length, 0);
     assert.equal(tailCalls(calls).length, 1); assert.equal(tailCalls(calls)[0][0].revision, 4);
     await read().finish(); assert.equal(calls.complete[0][0].revision, 5);
@@ -357,15 +364,15 @@ test('enqueue snapshots keep the original user values through queued delay and u
   assert.equal(read().commands.length, 0);
 });
 
-test('unknown add requires exact status, original session identity and revision advancement in readback', async () => {
-  for (const overrides of [{ status: 'draft' }, { sessionRevision: 4 }, { sessionId: 'foreign-session' }]) {
-    const candidate = { ...draft(2), id: 'set-2', revision: 1, status: overrides.status ?? 'confirmed' };
+test('a read settles an unknown add only by the ID of that very set, in that very workout', async () => {
+  for (const [overrides, sends] of [[{}, 2], [{ status: 'draft' }, 2], [{ sessionId: 'foreign-session', id: 'command-1' }, 1]]) {
+    const candidate = { ...draft(2), id: overrides.id ?? 'set-2', revision: 1, status: overrides.status ?? 'confirmed' };
     const { read, calls } = fixture({ addSet: async () => { throw unknown(); },
-      workout: async () => session({ id: overrides.sessionId ?? 'workout-1', revision: overrides.sessionRevision ?? 5, sets: [performed, candidate] }) });
+      workout: async () => session({ id: overrides.sessionId ?? 'workout-1', revision: 5, sets: [performed, candidate] }) });
     read().logSet(draft(2)); await drain(); const retained = read().commands[0];
-    await read().reconcile();
+    await read().reconcile(); await drain();
     assert.equal(read().commands[0]?.key, retained.key); assert.equal(read().commands[0]?.state.status, 'unknown');
-    assert.equal(calls.add.length, 1); assert.equal(read().session.id, 'workout-1');
+    assert.equal(calls.add.length, sends); assert.ok(calls.add.every(([, , key]) => key === retained.key)); assert.equal(read().session.id, 'workout-1');
   }
 });
 
@@ -462,7 +469,7 @@ test('source practice unknown retry preserves nested intent, key and revision be
 
 test('source corrections snapshot original nested set and changes across lost acknowledgement and later rejection', async () => {
   let sends = 0;
-  const initial = sourceSession(), originalSet = initial.sets[0];
+  const initial = sourceSession(), originalSet = structuredClone(initial.sets[0]);
   const { read, calls } = sourceFixture({ editSet: async (id, set, patch) => {
     if (++sends === 1) throw unknown();
     if (sends === 2) throw new ApiError(422, 'rejected_retry', 'Rejected retry');
@@ -563,6 +570,7 @@ const { pendingSetStore, preparePendingSetsCleanup, clearPendingSets } = load('p
   if (name === 'expo-crypto') return { CryptoDigestAlgorithm: { SHA256: 'sha256' },
     digestStringAsync: async (algorithm, value) => createHash(algorithm).update(value).digest('hex') };
   if (name === '../onboarding/draft') return { deviceSecureItems: null };
+  if (name === '../../api/trainingCodec') return load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : unexpected(name));
   return unexpected(name);
 });
 const device = () => {
@@ -597,12 +605,12 @@ test('sets are refused, not swallowed, while completion is pending or unknown', 
 
 for (const kind of ['add', 'edit', 'void']) test(`an app kill keeps an unconfirmed ${kind} and the set behind it; reopening resends the same key and body first`, async () => {
   const items = device(), first = await launch(items, 'first', offline);
-  enqueueHead(first.read, kind); await drain(); first.read().logSet(draft(3)); await drain();
+  enqueueHead(first.read, kind); await drain(); first.read().logSet(tail); await drain();
   const original = structuredClone(headCalls(first.calls, kind)[0]);
   assert.equal(tailCalls(first.calls).length, 0); first.unmount();
 
   const again = await launch(items, 'second', { [setMethod[kind]]: async (...args) =>
-    kind === 'add' && args[1].setNumber === 3 ? tailResponse(args) : setResponse(kind, args, 5) });
+    kind === 'add' && isTail(args[1]) ? tailResponse(args) : setResponse(kind, args, 5) });
   await drain();
   const request = args => kind === 'add' ? [args[0].id, args[0].revision, args[1], args[2]] : args;
   assert.deepEqual(headCalls(again.calls, kind).map(request), [request(original)]);
@@ -610,15 +618,15 @@ for (const kind of ['add', 'edit', 'void']) test(`an app kill keeps an unconfirm
   assert.equal(again.read().commands.length, 0); assert.equal(setItems(items).length, 0, 'confirmed commands leave nothing behind');
 });
 
-test('the key and revision are on the device before the request leaves, so a kill mid-request resends exactly it', async () => {
+test('the set and its key are on the device before the request leaves, so a kill mid-request resends exactly it', async () => {
   const items = device(); let atSend;
   const first = await launch(items, 'first', { addSet: () => { atSend = stored(items); return new Promise(() => {}); } });
   first.read().logSet(draft(2)); await drain(); first.unmount();
-  assert.deepEqual(atSend, [{ key: 'first-1', payload: { kind: 'add', set: draft(2) }, sentRevision: 4, sentSet: null, wasUnknown: true }]);
+  const { setNumber: _, ...values } = draft(2); assert.deepEqual(atSend, [{ key: 'first-1', kind: 'add', set: values }]);
 
-  // Another device moved the session on meanwhile: the resend still carries the original revision.
+  // Another device moved the session on meanwhile. The key and values are what make it the same set.
   const again = await launch(items, 'second', offline, { initial: session({ revision: 9 }) });
-  assert.deepEqual(again.calls.add.map(([value, set, key]) => [value.revision, set, key]), [[4, draft(2), 'first-1']]);
+  assert.deepEqual(again.calls.add.map(([, set, key, next]) => [set, key, next]), [[draft(2), 'first-1', true]]);
   assert.equal(again.read().commands[0].state.status, 'unknown'); assert.equal(again.read().notice.retryKey, 'first-1');
   await again.read().finish(); assert.equal(again.calls.complete.length, 0, 'finish still waits for the restored set');
 });
@@ -626,7 +634,7 @@ test('the key and revision are on the device before the request leaves, so a kil
 test('a set the reopened session already shows is settled without another request', async () => {
   const items = device(), first = await launch(items, 'first', offline);
   first.read().logSet(draft(2)); await drain(); first.unmount();
-  const applied = { ...draft(2), id: 'set-2', revision: 1 };
+  const applied = { ...draft(2), id: 'first-1', revision: 1 };
   const again = await launch(items, 'second', {}, { initial: session({ revision: 5, sets: [performed, applied] }) });
   assertNoSets(again.calls); assert.equal(again.read().commands.length, 0); assert.equal(setItems(items).length, 0);
 });
@@ -648,20 +656,19 @@ test('another account, workout or server neither sees nor sends the stored comma
 test('the end of a sign-in keeps the stored commands for the same account', async () => {
   for (const ended of [new ApiError(401, 'unauthenticated', 'Signed out'), new ApiError(409, 'session_changed', 'Changed', false, true)]) {
     const items = device(), first = await launch(items, 'first', { addSet: async () => { throw ended; } });
-    first.read().logSet(draft(2)); await drain(); assert.equal(first.read().commands.length, 0); first.unmount();
+    first.read().logSet(draft(2)); await drain(); assert.equal(first.read().commands[0].state.status, 'unknown'); first.unmount();
     assert.deepEqual((await launch(items, 'second')).calls.add.map(args => args[2]), ['first-1']);
   }
 });
 
-test('a lasting rejection of a resend is not stored, so it cannot block every later visit', async () => {
-  for (const [rejection, kept] of [[stale(), false], [new ApiError(422, 'invalid_set', 'Rejected'), false], [new ApiError(429, 'rate_limited', 'Slow down'), true]]) {
+test('a lasting rejection after a restart is reported and cannot block every later visit', async () => {
+  for (const [rejection, kept] of [[new ApiError(422, 'invalid_set', 'Rejected'), false], [new ApiError(429, 'rate_limited', 'Slow down'), true]]) {
     const items = device(), first = await launch(items, 'first', offline);
     first.read().logSet(draft(2)); await drain(); first.unmount();
-    const again = await launch(items, 'second', { addSet: async () => { throw rejection; }, workout: async () => session({ revision: 8 }) });
-    // The guard is as strict as before while the workout stays open.
-    assert.equal(again.read().commands[0].state.status, 'unknown'); assert.equal(again.read().commands[0].key, 'first-1');
-    again.read().logSet(draft(3)); await drain(); assert.equal(tailCalls(again.calls).length, 0); again.unmount();
-    assert.deepEqual(stored(items).map(command => command.key), kept ? ['first-1', 'second-1'] : ['second-1']);
+    const again = await launch(items, 'second', { addSet: async (...args) => { if (isTail(args[1])) return tailResponse(args); throw rejection; } });
+    if (kept) assert.equal(again.read().commands[0].state.status, 'unknown'); else assert.deepEqual(again.read().notice, { kind: 'error', text: 'Rejected' });
+    again.read().logSet(tail); await drain(); assert.equal(tailCalls(again.calls).length, kept ? 0 : 1); again.unmount();
+    assert.deepEqual(stored(items).map(command => command.key), kept ? ['first-1', 'second-1'] : []);
   }
 });
 
@@ -681,7 +688,8 @@ test('a replayed receipt cannot roll back a newer version of the set', async () 
   const items = device(), first = await launch(items, 'first', offline);
   first.read().logSet(draft(2)); await drain(); first.unmount();
   const newer = { ...draft(2), id: 'set-2', reps: 11, revision: 2 };
-  const again = await launch(items, 'second', {}, { initial: session({ revision: 6, sets: [performed, newer] }) });
+  const again = await launch(items, 'second', { addSet: async () => ({ set: { ...draft(2), id: 'set-2', revision: 1 }, sessionRevision: 5 }) },
+    { initial: session({ revision: 6, sets: [performed, newer] }) });
   assert.equal(again.calls.add.length, 1); assert.equal(again.read().commands.length, 0);
   assert.equal(again.read().session.sets[1].reps, 11); assert.equal(again.read().session.revision, 6);
 });
@@ -713,58 +721,69 @@ test('source performances survive a restart with their nested intent and key', a
   assert.equal(again.read().commands.length, 0); assert.equal(setItems(items).length, 0); again.unmount();
 });
 
+const kept = (...entries) => ({ entries, finish: null, unreadable: [] }), removal = { key: 'key-1', kind: 'void', base: performed };
+/** The same as earlier versions stored it. */
 const unsent = { key: 'key-1', payload: { kind: 'void', setId: 'set-1' }, sentRevision: 4, sentSet: null, wasUnknown: true };
 const itemName = (...binding) => `form.workout.pending-sets.v1.${createHash('sha256').update(JSON.stringify(binding)).digest('hex')}`;
 /** Where earlier versions noted the account's items before a deletion, and where the list is now. */
 const listName = itemName(scope.baseURL, scope.accountId).replace('pending-sets.', 'pending-sets-cleanup.');
 
+test('whatever a workout keeps is one listed item, and nothing of it is left once it is sent', async () => {
+  const items = device(), name = itemName(scope.baseURL, scope.accountId, scope.sessionId);
+  for (const record of [kept(removal), { ...kept(), finish: { key: 'key-2', expectedRevision: 4 } }, { ...kept(), unreadable: ['damaged'] }]) {
+    const store = pendingSetStore(scope, items); await store.save(record);
+    assert.deepEqual(setItems(items), [name]); assert.deepEqual(JSON.parse(items.values.get(listName)), [name]);
+    assert.deepEqual(await pendingSetStore(scope, items).load(), record, 'it is still there after reopening');
+    await store.save(kept()); assert.deepEqual(setItems(items), []); items.values.clear();
+  }
+});
+
 test('a workout is on the account\'s list before its set is stored, so closing the app in between hides nothing', async () => {
   const items = device(), writes = [];
-  await pendingSetStore(scope, { ...items, setItem: async (key, value) => { writes.push(key); await items.setItem(key, value); } }).save([unsent]);
+  await pendingSetStore(scope, { ...items, setItem: async (key, value) => { writes.push(key); await items.setItem(key, value); } }).save(kept(removal));
   assert.deepEqual(writes, [listName, itemName(scope.baseURL, scope.accountId, scope.sessionId)]);
 });
 
 for (const failing of ['getItem', 'setItem']) test(`a list whose ${failing} fails never loses the set, and stops standing for everything`, async () => {
   const items = device(), workout = (sessionId, port) => pendingSetStore({ ...scope, sessionId }, port);
-  await workout('workout-1', items).save([unsent]); await preparePendingSetsCleanup('account-1', scope.baseURL, [], items);
+  await workout('workout-1', items).save(kept(removal)); await preparePendingSetsCleanup('account-1', scope.baseURL, [], items);
   const broken = { ...items, [failing]: async (key, value) => { if (key === listName) throw Error('synthetic'); return items[failing](key, value); } };
-  await workout('workout-2', broken).save([unsent]);
-  assert.deepEqual(await workout('workout-2', items).load(), [unsent], 'the set is still there after reopening');
+  await workout('workout-2', broken).save(kept(removal));
+  assert.deepEqual(await workout('workout-2', items).load(), kept(removal), 'the set is still there after reopening');
   assert.equal(await clearPendingSets('account-1', scope.baseURL, items), false, 'a missed set is not called clean');
   assert.deepEqual(setItems(items), [itemName(scope.baseURL, 'account-1', 'workout-2')], 'everything the list still names is gone');
   // Saved once more, now that the list works, it is listed after all.
-  await workout('workout-2', items).save([unsent]); await clearPendingSets('account-1', scope.baseURL, items); assert.deepEqual(setItems(items), []);
+  await workout('workout-2', items).save(kept(removal)); await clearPendingSets('account-1', scope.baseURL, items); assert.deepEqual(setItems(items), []);
 });
 
 test('deleting an account clears its unsent sets from every workout, also ones never reopened, and nobody else\'s', async () => {
-  const items = device(), command = { key: 'key-1', payload: { kind: 'void', setId: 'set-1' }, sentRevision: 4, sentSet: null, wasUnknown: true };
+  const items = device();
   const workout = (sessionId, accountId = 'account-1') => pendingSetStore({ ...scope, sessionId, accountId }, items);
-  // Saved exactly as the released app saves them.
-  for (const store of [workout('workout-1'), workout('workout-2'), workout('workout-1', 'account-2')]) await store.save([command]);
+  for (const store of [workout('workout-1'), workout('workout-2'), workout('workout-1', 'account-2')]) await store.save(kept(removal));
   const list = [{ id: 'workout-1', status: 'active' }, { id: 'workout-2', status: 'completed' }, { id: 'workout-3', status: 'completed' }];
 
   await assert.rejects(preparePendingSetsCleanup('account-1', scope.baseURL, list, { ...items, setItem: async () => { throw Error('locked'); } }));
   await assert.rejects(preparePendingSetsCleanup('account-1', scope.baseURL, list, { ...items, getItem: async () => { throw Error('locked'); } }));
   await preparePendingSetsCleanup('account-1', scope.baseURL, list, items);
-  assert.deepEqual(await workout('workout-2').load(), [command], 'preparing removes nothing');
+  assert.deepEqual(await workout('workout-2').load(), kept(removal), 'preparing removes nothing');
 
   await assert.rejects(clearPendingSets('account-1', scope.baseURL, { ...items, deleteItem: async () => { throw Error('locked'); } }));
   // A set that failed after the list was made, in the workout still open, is covered too.
-  const saving = workout('workout-1').save([command, { ...command, key: 'late' }]);
+  const saving = workout('workout-1').save(kept(removal, { ...removal, key: 'late' }));
   assert.equal(await clearPendingSets('account-1', scope.baseURL + '/', items), true); await saving;
-  assert.equal(setItems(items).length, 1); assert.deepEqual(await workout('workout-1', 'account-2').load(), [command]);
+  assert.equal(setItems(items).length, 1); assert.deepEqual(await workout('workout-1', 'account-2').load(), kept(removal));
   assert.equal(await clearPendingSets('account-1', scope.baseURL, items), true, 'and it can be repeated');
 });
 
 test('a phone that never compared its list with the account clears every set it knows and does not call that everything', async () => {
   const items = device(), workout = sessionId => pendingSetStore({ ...scope, sessionId }, items);
   assert.equal(await clearPendingSets('account-1', scope.baseURL, items), false, 'no list at all is not a clean phone');
-  await workout('workout-1').save([unsent]); const sent = workout('workout-2'); await sent.save([unsent]); await sent.save([]);
-  await workout('workout-3').save([unsent]);
+  await workout('workout-1').save(kept(removal)); const sent = workout('workout-2'); await sent.save(kept(removal)); await sent.save(kept());
+  await workout('workout-3').save(kept(removal));
   assert.deepEqual(JSON.parse(items.values.get(listName)).sort(), setItems(items).sort(), 'a workout whose sets were all sent leaves the list');
   assert.doesNotMatch([...items.values].join(), /account-1|workout-1/);
   // Clearing waits for a set that is still being saved.
-  void workout('workout-4').save([unsent]);
+  void workout('workout-4').save(kept(removal));
   assert.equal(await clearPendingSets('account-1', scope.baseURL, items), false); assert.deepEqual(setItems(items), []);
   // A damaged list says nothing about what it named.
   await preparePendingSetsCleanup('account-1', scope.baseURL, [], items); items.values.set(listName, '["form.worko');
@@ -778,12 +797,12 @@ test('a workout that left the list is listed again when it stores another set, a
   const port = { ...items, setItem: async (key, value) => { if (slow && key === first) await held; await items.setItem(key, value); } };
   const workout = sessionId => pendingSetStore({ ...scope, sessionId }, port), one = workout('workout-1');
   await preparePendingSetsCleanup('account-1', scope.baseURL, [{ id: 'workout-1', status: 'active' }], items);
-  await one.save([unsent]); await one.save([]);
-  await workout('workout-2').save([unsent]);
+  await one.save(kept(removal)); await one.save(kept());
+  await workout('workout-2').save(kept(removal));
   assert.equal(JSON.parse(items.values.get(listName)).includes(first), false, 'it has no item, so it left the list');
   // The same open workout stores again, and another workout looks for finished ones before that write lands.
-  slow = true; const again = one.save([{ ...unsent, key: 'late' }]); await drain();
-  const other = workout('workout-3').save([unsent]); await drain(); release(); await Promise.all([again, other]);
+  slow = true; const again = one.save(kept({ ...removal, key: 'late' })); await drain();
+  const other = workout('workout-3').save(kept(removal)); await drain(); release(); await Promise.all([again, other]);
   assert.equal(setItems(items).length, 3);
   assert.equal(await clearPendingSets('account-1', scope.baseURL, items), true); assert.deepEqual(setItems(items), []);
 });
@@ -792,7 +811,7 @@ test('sets stored by an earlier version are found: from its own note, and under 
   const items = device(), store = (...binding) => { items.values.set(itemName(...binding), JSON.stringify({ version: 1, commands: [unsent] })); };
   // The app was updated after the earlier version made its note and before the account closed.
   store(scope.baseURL, 'account-1', 'workout-1'); items.values.set(listName, JSON.stringify([itemName(scope.baseURL, 'account-1', 'workout-1')]));
-  await pendingSetStore({ ...scope, sessionId: 'workout-2' }, items).save([unsent]);
+  await pendingSetStore({ ...scope, sessionId: 'workout-2' }, items).save(kept(removal));
   assert.equal(await clearPendingSets('account-1', scope.baseURL, items), false); assert.deepEqual(setItems(items), []);
   for (const [stored, asked] of [[`${scope.baseURL}/`, scope.baseURL], [scope.baseURL, `${scope.baseURL}/`]]) {
     store(stored, 'account-1', 'workout-1');

@@ -65,7 +65,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const finishState = complete?.state.status;
   const finishUnresolved = finishState === 'pending' || finishState === 'unknown';
   const writable = active && !finishUnresolved;
-  useWorkoutSpeech(session, exercises, occurrence?.id);
+  useWorkoutSpeech(session, commands, exercises, occurrence?.id);
   useAnnounce(finishState === 'pending' ? TC.finishPending : null);
 
   if (!occurrence) {

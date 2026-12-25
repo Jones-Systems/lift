@@ -127,9 +127,9 @@ function fixture(options = {}) {
         storedSession = sessionFor(plans.find(plan => plan.id === body.planId)); return clone(storedSession);
       }
       if (url.endsWith('/sets')) {
-        const { expectedRevision, ...set } = body;
-        const saved = { ...set, id: 'saved_set', revision: 1, createdAt: date, updatedAt: date };
-        storedSession = { ...storedSession, revision: expectedRevision + 1, sets: [...storedSession.sets, saved] };
+        const { next, id, ...set } = body; assert.equal(next, true);
+        const saved = { ...set, id, setNumber: storedSession.sets.length + 1, revision: 1, createdAt: date, updatedAt: date };
+        storedSession = { ...storedSession, revision: storedSession.revision + 1, sets: [...storedSession.sets, saved] };
         return clone({ set: saved, sessionRevision: storedSession.revision });
       }
       if (url.endsWith('/complete')) {
@@ -457,8 +457,9 @@ test('mounted v2 uncertain create and correction retain exact intent until match
     { load: { state: 'notApplicable', reason: 'timedActivity' } },
   ];
   for (const { load, mismatches = [] } of cases) {
-    let readback;
+    let readback, answer = null;
     const f = fixture({ respond(call, { ApiError }) {
+      if (call.method === 'PATCH' && answer) return answer;
       if (call.url.endsWith('/sets') || call.method === 'PATCH') throw new ApiError(0, 'lost', 'Lost', true);
       if (call.method === 'GET' && call.url === '/v1/workout-sessions/source_workout') return readback;
     } });
@@ -472,14 +473,17 @@ test('mounted v2 uncertain create and correction retain exact intent until match
       f.workout().workout.retryCommand(command.key); await drain();
       const creates = f.calls.filter(call => call.url.endsWith('/sets'));
       assert.equal(creates.length, 2); assert.deepEqual(creates[1], creates[0]);
-      assert.deepEqual(creates[0].body, { ...original, expectedRevision: 1 });
-      const saved = { ...original, id: 'saved_set', revision: 1, createdAt: date, updatedAt: date };
+      const { setNumber, ...values } = original; assert.deepEqual(creates[0].body, { ...values, next: true, id: command.key });
+      const saved = { ...original, id: command.key, revision: 1, createdAt: date, updatedAt: date };
       for (const other of mismatches) {
-        readback = { ...sessionFor(), revision: 2, sets: [{ ...saved, performance: { ...saved.performance, load: other } }] };
+        readback = { ...sessionFor(), revision: 2, sets: [{ ...saved, id: 'other_set', performance: { ...saved.performance, load: other } }] };
         await f.workout().workout.reconcile(); await drain();
         assert.equal(f.workout().workout.commands[0].key, command.key);
         assert.equal(f.workout().workout.commands[0].state.status, 'unknown');
       }
+      // Equal values alone do not say whose set it is.
+      readback = { ...sessionFor(), revision: 2, sets: [{ ...saved, id: 'other_set' }] };
+      await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 1);
       readback = { ...sessionFor(), revision: 2, sets: [saved] };
       await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 0);
       const changes = { schema: original.schema, status: 'draft', performance: clone(original.performance) };
@@ -497,7 +501,10 @@ test('mounted v2 uncertain create and correction retain exact intent until match
         await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 1);
       }
       readback = { ...readback, sets: [{ ...saved, revision: 2, status: 'draft' }] };
+      await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 1, 'only the answer to this very change settles it');
+      answer = { set: readback.sets[0], sessionRevision: 3 };
       await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 0);
+      assert.ok(f.calls.filter(call => call.method === 'PATCH').every(call => call.key === correction.key && JSON.stringify(call.body) === JSON.stringify(patches[0].body)));
     } finally { f.unmount(); }
   }
 });
