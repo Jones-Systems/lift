@@ -244,7 +244,9 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
             if (!target.success) throw new DomainError(503, 'account_export_invalid_data');
             parsed = target.data; shape = undefined;
           }
-          if (source.category === 'operationHistory' && row.operation === firstPlanOperation) {
+          const refused = source.category === 'operationHistory' && (row.status as number) >= 400;
+          if (refused) shape = ['error', 'code', 'message', 'final', 'details', 'status', 'gapCodes', 'revision'];
+          else if (source.category === 'operationHistory' && row.operation === firstPlanOperation) {
             const receipt = firstPlanReceiptSchema.safeParse(parsed);
             if (!receipt.success) throw new DomainError(503, 'account_export_invalid_data');
             parsed = receipt.data;

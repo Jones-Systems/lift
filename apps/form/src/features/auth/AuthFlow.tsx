@@ -182,6 +182,8 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
 
 /* ---------------- email ---------------- */
 
+const ACCOUNT_EXISTS = 'There’s already an account with this email. Choose “I already have an account” to sign in.';
+
 function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onForgotPassword, onMode, onBack, onAuthenticated }: {
   auth: AuthSession; capabilities: Capabilities | null; mode: 'sign-in' | 'create';
   /** Carried back from a password reset. */
@@ -201,28 +203,37 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
   const minLength = 12; // server signup schema min(12)
   const valid = email.includes('@') && password.length >= (create ? minLength : 1) && (!create || name.trim().length > 0);
 
+  /** A sign-up whose reply was lost has already made the account, so the same details sign in to it. */
+  const signUp = async () => {
+    try { await auth.signUp(name.trim(), email.trim(), password); }
+    catch (e) {
+      if (!(e instanceof ApiError && e.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL')) throw e;
+      await auth.signIn(email.trim(), password);
+    }
+  };
+
   const submit = async () => {
     if (!valid || busy) return;
     setBusy(true); setError(null);
     try {
-      if (create) await auth.signUp(name.trim(), email.trim(), password);
+      if (create) await signUp();
       else await auth.signIn(email.trim(), password);
       onAuthenticated();
     } catch (e) {
       const invalid = e instanceof ApiError && e.status === 401;
-      setError({ text: invalid ? COPY.invalidCredentials : errorCopy(e), field: invalid });
+      setError(invalid && create ? { text: ACCOUNT_EXISTS, field: false }
+        : { text: invalid ? COPY.invalidCredentials : errorCopy(e), field: invalid });
     } finally { setBusy(false); }
   };
 
   return (
-    <Screen testID="screen-email" nav={<Nav back="Sign in" onBack={onBack} />}>
+    <Screen key={mode} testID="screen-email" nav={<Nav back="Sign in" onBack={onBack} />}>
       <Gutter>
         <Title text={create ? 'Create your account' : 'Sign in with email'} testID="a-email-title" />
         <Subtitle text={create ? 'Form is invite-only for now. Use the email address you were invited with.' : 'Use the email and password for your Form account.'} />
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32, gap: t.space.s20 }}>
-        {error ? <Notice kind="error" text={error.text} captureId="a-email-error" announce />
-          : notice ? <Notice kind="info" text={notice} captureId="a-email-notice" announce /> : null}
+        {!error && notice ? <Notice kind="info" text={notice} captureId="a-email-notice" announce /> : null}
         {create ? (
           <TextAnswer label="First name" value={name} onChangeText={setName} testID="a-name-field"
             autoComplete="given-name" textContentType="givenName" maxLength={100} />
@@ -237,6 +248,8 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
         {create ? <Txt role="meta" tone="secondary" testID="a-password-hint">At least 12 characters. A passphrase works well.</Txt> : null}
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
+        {/* Above the fields it can be off screen: a small phone with its keyboard open shows little more than this button. */}
+        {error ? <Notice kind="error" text={error.text} captureId="a-email-error" announce /> : null}
         <PrimaryAction label={create ? 'Create account' : 'Sign in'} captureId="a-email-submit" onPress={() => void submit()}
           disabled={!valid} loading={busy} />
         {onForgotPassword && !create ? (
@@ -267,6 +280,27 @@ function toE164(input: string): string | null {
 function displayNumber(e164: string): string {
   const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164);
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164;
+}
+
+const WRONG_CODE = 'That code didn’t work. Check it and try again.';
+/** The server sends these refusals without wording. The waits are its own: ten minutes between new codes, five codes an hour. */
+const PHONE_COPY: Record<string, string> = {
+  INVALID_OTP: WRONG_CODE,
+  invalid_phone_code: WRONG_CODE,
+  invalid_phone: 'Check the number and try again.',
+  phone_login_unavailable: 'This number isn’t on the invite list. Check it, or ask for an invite.',
+  phone_send_rejected: 'We couldn’t text this number. Check it and try again.',
+  phone_challenge_cooldown: 'We texted this number less than 10 minutes ago. Wait until 10 minutes have passed, then ask for a new code.',
+  phone_send_limit: 'We’ve texted this number too many times. Try again in an hour.',
+  phone_resend_limit: 'We can’t send another code yet. Go back to your number and ask for a new one 10 minutes after the last text.',
+  phone_attempt_limit: 'Too many wrong codes. Go back to your number and ask for a new one 10 minutes after the last text.',
+};
+
+function phoneErrorCopy(error: unknown): string {
+  const known = error instanceof ApiError ? PHONE_COPY[error.code] : undefined;
+  if (known) return known;
+  const text = errorCopy(error);
+  return /^\w+$/.test(text) ? 'That didn’t work. Try again.' : text;
 }
 
 type PhoneOperation = { phase: 'pending' } | { phase: 'retry'; intent: string };
@@ -370,7 +404,7 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
     }
     let key: string;
     try { key = keyFor(intent); }
-    catch (e) { setError(errorCopy(e)); return; }
+    catch (e) { setError(phoneErrorCopy(e)); return; }
     const owner = generation.current;
     const isCurrent = () => owner === generation.current && isVisible();
     updateOperation({ phase: 'pending' });
@@ -387,7 +421,7 @@ function PhoneScreen({ port, visible, lifecycle, invalidate, onBack, onAuthentic
         } else if (e instanceof ApiError && e.effectUnknown) {
           updateOperation({ phase: 'retry', intent });
           return;
-        } else setError(errorCopy(e));
+        } else setError(phoneErrorCopy(e));
       }
       settle();
       updateOperation(null);

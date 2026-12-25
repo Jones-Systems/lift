@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { AccountLifecycleScreen } from '../../src/account-lifecycle/AccountLifecycleScreen';
 import { LifecycleError, type DeletionReceipt, type RecoveryReceipt } from '../../src/account-lifecycle/contracts';
 import type { LifecycleContext } from '../../src/account-lifecycle/controller';
@@ -55,7 +56,8 @@ function fixture() {
 }
 
 test('closure requires an explicit request, fresh password and exact confirmation, then reports only the confirmed scope', async () => {
-  const f = fixture();
+  const f = fixture(), said: string[] = [];
+  jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(text => { said.push(text); });
   await render(<AccountLifecycleScreen context={f.context} onBack={f.onBack} backLabel="Settings" />);
   expect(screen.getByText(/does not cancel a subscription/)).toBeTruthy();
   for (const kept of [/without your name or email address/, /stay linked to that account ID/, /sign-in attempts by network address/, /Older server backups/, /can stay after you remove the app/, /invite list/, /another phone never sent/, /until you check the deletion status/, /imported Apple Health data/])
@@ -74,13 +76,16 @@ test('closure requires an explicit request, fresh password and exact confirmatio
   expect(f.effects).toEqual(['save', 'initiate']);
   await enter('lifecycle-confirmation', 'DELETE');
   await press(confirm);
-  expect(await screen.findByText(/password didn’t work/)).toBeTruthy();
+  // Beside the button, and aloud: the status line is off screen at the top of a long page.
+  expect(within(await screen.findByTestId('lifecycle-confirm-error')).getByText('That password didn’t work. Enter it again.')).toBeTruthy();
+  expect(said).toEqual(['That password didn’t work. Enter it again.']);
   expect(screen.getByTestId('lifecycle-password-input').props.value).toBe('');
   expect(screen.getByTestId('lifecycle-confirmation-input').props.value).toBe('');
   await enter('lifecycle-password', 'synthetic-password');
   await enter('lifecycle-confirmation', 'DELETE');
   await press(confirm);
   expect(await screen.findByText('Account closed. Deleting your data.')).toBeTruthy();
+  expect(screen.queryByTestId('lifecycle-confirm-error')).toBeNull();
   expect(screen.getByText(/still deleting your data/)).toBeTruthy();
   expect(screen.queryByText(/Your account is deleted|Account deleted/)).toBeNull();
   expect(screen.queryByTestId('lifecycle-password')).toBeNull();

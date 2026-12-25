@@ -6,15 +6,18 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { AppMode, Cue, CuePreferences } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
-import type { SaveResult } from '../contract';
 import { guardedSave, useBusy } from '../shared/commands';
 import { COPY, errorCopy } from '../shared/copy';
+import { UNCONFIRMED, useEdits } from '../shared/edits';
 import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
 import { Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, Subtitle, Title, Txt, selectionHaptic } from '../shared/ui';
 import { useTextScale } from '../../variants/a/theme';
 
 type Fields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'> & { primary: string[] };
+/** Moving or hiding a cue changes several lists at once, so they are saved as one answer. The stars are another. */
+type Answers = { lists: Pick<Fields, 'order' | 'rejected' | 'replacementRequested'>; primary: string[] };
+const NOT_LOADED: CuePreferences = { exerciseId: '', revision: 0, requiredConstraints: [], availableCues: [], kept: [], rejected: [], order: [], replacementRequested: [] };
 /** The API enforces the same limit. */
 const MAX_STARS = 2;
 const NARROW_WIDTH = 375;
@@ -32,6 +35,13 @@ export function normalizeCues(prefs: CuePreferences): Fields {
     primary: (prefs.primary ?? []).filter((id) => order.includes(id)) };
 }
 
+const answers = (prefs: CuePreferences): Answers => {
+  const { order, rejected, replacementRequested, primary } = normalizeCues(prefs);
+  return { lists: { order, rejected, replacementRequested }, primary };
+};
+// Another device may have hidden a cue that was starred here.
+const keptStars = ({ lists, primary }: Answers) => primary.filter((id) => lists.order.includes(id));
+
 export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, appMode, onBack, onUnauthenticated, onSaveAttempted }: {
   resources: FormResources; exerciseId: string; exerciseName: string; backLabel: string; appMode: AppMode;
   onBack: () => void; onUnauthenticated: () => void;
@@ -39,7 +49,18 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
   onSaveAttempted?: () => void;
 }) {
   const [current, setCurrent] = useState<CuePreferences | null>(null);
-  const [fields, setFields] = useState<Fields | null>(null);
+  const edits = useEdits<CuePreferences, Answers>({
+    saved: current ?? NOT_LOADED, view: answers, clean: (value) => ({ ...value, primary: keptStars(value) }),
+    // Stars are sent only when they changed. The server keeps the others, and an older one would refuse the field.
+    save: (changes, saved) => {
+      const { lists, primary } = { lists: answers(saved).lists, ...changes };
+      const body = { ...lists, kept: [...lists.order], ...(primary ? { primary } : {}) };
+      return guardedSave(() => resources.saveCues(saved, body), () => resources.cues(exerciseId));
+    },
+    // The screen shows what is saved now. Keeping the old lists would undo the other device's change on the next Done.
+    staleShowsLatest: true,
+  });
+  const { lists } = edits.value, primary = keptStars(edits.value);
   const { busy, run: single } = useBusy();
   const [banner, setBanner] = useState<Banner>(null);
   const [leaving, setLeaving] = useState(false);
@@ -49,8 +70,8 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
   const load = async () => {
     setBanner(null);
     try {
-      const prefs = await resources.cues(exerciseId);
-      setCurrent(prefs); setFields(normalizeCues(prefs));
+      setCurrent(await resources.cues(exerciseId));
+      edits.reset();
     } catch (error) {
       if ((error as { status?: number }).status === 401) onUnauthenticated();
       else setBanner({ kind: 'error', text: errorCopy(error), retry: () => void load() });
@@ -60,63 +81,52 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
   }, [exerciseId]);
 
   const byId = useMemo(() => new Map<string, Cue>((current?.availableCues ?? []).map((c) => [c.id, c])), [current]);
-  const dirty = !!current && !!fields && JSON.stringify(normalizeCues(current)) !== JSON.stringify(fields);
-
-  // Once cues are loaded, only an unconfirmed save leaves a retry on the banner.
-  const unconfirmed = !!banner?.retry;
+  const unconfirmed = edits.unconfirmed();
+  const dirty = unconfirmed || edits.hasUnsaved();
   const back = () => { if (dirty) setLeaving(true); else onBack(); };
 
-  const settle = (result: SaveResult<CuePreferences>) => {
+  const save = () => single(async () => {
+    setBanner(null);
+    const result = await edits.commit();
     onSaveAttempted?.();
     setLeaving(false); // any problem is explained on the screen underneath
     switch (result.status) {
-      case 'saved': setCurrent(result.value); setFields(normalizeCues(result.value)); onBack(); return;
-      // The screen shows what is saved now. Keeping the old fields would undo the other device's change on the next Done.
-      case 'stale': setCurrent(result.latest); setFields(normalizeCues(result.latest)); setBanner({ kind: 'info', text: COPY.stale }); return;
-      case 'unknown':
-        setBanner({ kind: 'error', text: 'The result could not be confirmed. Retry this same action without changing it.',
-          retry: () => void save(result.retry) });
-        return;
-      default:
+      case 'saved': if (!edits.hasUnsaved()) onBack(); return;
+      case 'stale': setBanner({ kind: 'info', text: COPY.stale }); return;
+      case 'unknown': setBanner({ kind: 'error', text: UNCONFIRMED, retry: () => void save() }); return;
+      case 'failed':
         if (result.error.status === 401) onUnauthenticated();
         else setBanner({ kind: 'error', text: errorCopy(result.error) });
     }
-  };
-  const save = (attempt?: () => Promise<SaveResult<CuePreferences>>) => single(async () => {
-    if (!current || !fields) return;
-    setBanner(null);
-    const base = current;
-    const { primary, ...rest } = fields;
-    // An API that does not report stars would refuse the field, and untouched stars are left to the server.
-    const starred = !!base.primary && JSON.stringify(primary) !== JSON.stringify(normalizeCues(base).primary);
-    const body = { ...rest, kept: [...fields.order], ...(starred ? { primary } : {}) };
-    settle(await (attempt ?? (() => guardedSave(() => resources.saveCues(base, body), () => resources.cues(exerciseId))))());
   });
 
-  const edit = (fn: (f: Fields) => Fields) => { setStarLimit(false); setFields((f) => (f ? fn(f) : f)); };
-  const reject = (id: string) => edit((f) => ({
-    order: f.order.filter((x) => x !== id), kept: f.kept.filter((x) => x !== id),
-    rejected: [...f.rejected, id], replacementRequested: f.replacementRequested.filter((x) => x !== id),
-    primary: f.primary.filter((x) => x !== id),
-  }));
-  const star = (id: string) => {
-    if (!fields || !current?.primary) return;
-    if (!fields.primary.includes(id) && fields.primary.length >= MAX_STARS) { setStarLimit(true); return; }
-    selectionHaptic();
-    edit((f) => ({ ...f, primary: f.primary.includes(id) ? f.primary.filter((x) => x !== id) : [...f.primary, id] }));
+  const edit = (next: Partial<Answers['lists']>) => { setStarLimit(false); edits.change({ lists: { ...lists, ...next } }); };
+  const editStars = (next: string[]) => { setStarLimit(false); edits.change({ primary: next }); };
+  const reject = (id: string) => {
+    edit({ order: lists.order.filter((x) => x !== id), rejected: [...lists.rejected, id],
+      replacementRequested: lists.replacementRequested.filter((x) => x !== id) });
+    if (primary.includes(id)) editStars(primary.filter((x) => x !== id));
   };
-  const restore = (id: string) => edit((f) => ({ ...f, rejected: f.rejected.filter((x) => x !== id), order: [...f.order, id], kept: [...f.kept, id] }));
-  const requestNew = (id: string) => edit((f) => (f.replacementRequested.includes(id) ? f : { ...f, replacementRequested: [...f.replacementRequested, id] }));
-  const cancelNew = (id: string) => edit((f) => ({ ...f, replacementRequested: f.replacementRequested.filter((x) => x !== id) }));
-  const move = (from: number, to: number) => edit((f) => {
-    const order = [...f.order];
+  const star = (id: string) => {
+    if (!current?.primary) return;
+    if (!primary.includes(id) && primary.length >= MAX_STARS) { setStarLimit(true); return; }
+    selectionHaptic();
+    editStars(primary.includes(id) ? primary.filter((x) => x !== id) : [...primary, id]);
+  };
+  const restore = (id: string) => edit({ rejected: lists.rejected.filter((x) => x !== id), order: [...lists.order, id] });
+  const requestNew = (id: string) => {
+    if (!lists.replacementRequested.includes(id)) edit({ replacementRequested: [...lists.replacementRequested, id] });
+  };
+  const cancelNew = (id: string) => edit({ replacementRequested: lists.replacementRequested.filter((x) => x !== id) });
+  const move = (from: number, to: number) => {
+    const order = [...lists.order];
     const target = Math.max(0, Math.min(order.length - 1, to));
-    if (target === from) return f;
+    if (target === from) return;
     const [id] = order.splice(from, 1);
     order.splice(target, 0, id);
     selectionHaptic();
-    return { ...f, order, kept: [...order] };
-  });
+    edit({ order });
+  };
 
   return (
     <Screen testID="screen-cues"
@@ -130,7 +140,7 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
       {banner ? (
         <Section tight><Notice kind={banner.kind} text={banner.text} announce action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} /></Section>
       ) : null}
-      {!current || !fields ? <Section><Spinner label="Loading cues" /></Section> : (
+      {!current ? <Section><Spinner label="Loading cues" /></Section> : (
         <>
           <Section style={s.first}>
             <View style={s.label}>
@@ -155,15 +165,15 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
             </View>
             {starLimit ? <Notice kind="info" text={COPY.starLimit} announce /> : null}
             <View testID="a-cues-mine" accessibilityRole="list">
-              {fields.order.map((id, i) => {
+              {lists.order.map((id, i) => {
                 const cue = byId.get(id);
                 if (!cue) return null;
-                const requested = fields.replacementRequested.includes(id);
+                const requested = lists.replacementRequested.includes(id);
                 return (
                   <View key={id}>
-                    <CueRow cue={cue} index={i} count={fields.order.length} advanced={advanced} requested={requested}
-                      last={i === fields.order.length - 1 && !requested}
-                      starred={fields.primary.includes(id)} onStar={current.primary ? () => star(id) : null}
+                    <CueRow cue={cue} index={i} count={lists.order.length} advanced={advanced} requested={requested}
+                      last={i === lists.order.length - 1 && !requested}
+                      starred={primary.includes(id)} onStar={current.primary ? () => star(id) : null}
                       onMove={(to) => move(i, to)} onReject={() => reject(id)} onReplace={() => requestNew(id)} />
                     {requested ? (
                       <View testID="a-cue-proposal" style={s.proposal}>
@@ -179,14 +189,14 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
             {advanced ? <Txt role="meta" tone="secondary">Drag to change the order. Swipe left to remove, right for new wording.</Txt>
               : <Txt role="meta" tone="secondary" testID="a-cues-basic-footnote">{CUES_BASIC_FOOTNOTE}</Txt>}
           </Section>
-          {advanced && fields.rejected.length ? (
+          {advanced && lists.rejected.length ? (
             <Section style={s.bottom}>
               <Txt role="bodyStrong">Not for me</Txt>
-              {fields.rejected.map((id, i) => {
+              {lists.rejected.map((id, i) => {
                 const cue = byId.get(id);
                 if (!cue) return null;
                 return (
-                  <View key={id} style={[s.row, i === fields.rejected.length - 1 && s.rowLast]}>
+                  <View key={id} style={[s.row, i === lists.rejected.length - 1 && s.rowLast]}>
                     <RemovedRow text={cue.text} onRestore={() => restore(id)} />
                   </View>
                 );

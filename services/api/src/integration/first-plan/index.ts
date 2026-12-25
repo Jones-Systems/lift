@@ -1,7 +1,7 @@
 import type { CanonicalAccountWriter } from '../account-modules/canonical-writer.js';
 import type { SavedPlan } from '../../schemas.js';
 import type { Domain } from '../../domain.js';
-import { DomainError } from '../../errors.js';
+import { DomainError, errorBody } from '../../errors.js';
 import { assertActive, withActiveWrite } from '../../lifecycle/guards.js';
 import type { AccountContext } from '../../lifecycle/types.js';
 import { selectFirstPlan, selectSourceFirstPlan, type PlanningContext, type SelectionTrace, type SourceSelectionTrace, type SourceReference } from '../../planning/first-plan/index.js';
@@ -18,6 +18,9 @@ function freeze<T>(value: T): T {
 class PreparationRequired {
   constructor(readonly context: PlanningContext) {}
 }
+// These settle a request: its key keeps the answer. `first_plan_sources_changed` doesn't, because the same request is prepared
+// again and can still save, and neither does `first_plan_unavailable`, because this server never looked at the request.
+const refusals = new Set(['first_plan_confirmation_stale', 'first_plan_preparation_unavailable', 'first_plan_blocked', 'first_plan_infeasible']);
 function boundedProvenance(trace: SelectionTrace | SourceSelectionTrace, confirmation: FirstPlanConfirmation): FirstPlanProvenance {
   const sources = new Map<string, { id: string; revision: string }>();
   const add = (source: SourceReference | undefined) => {
@@ -70,12 +73,13 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
       const parsed = firstPlanConfirmation.safeParse(input);
       if (!parsed.success) throw new DomainError(422, 'invalid_request');
       const confirmation = Object.freeze(parsed.data);
-      const attempt = (prepared?: { value: PreparedFirstPlan | PreparedSourceFirstPlan; captured: PlanningContext }): FirstPlanReceipt => {
+      const attempt = (prepared?: { value: PreparedFirstPlan | PreparedSourceFirstPlan; captured: PlanningContext } | 'failed'): FirstPlanReceipt => {
         const result = within(actor, () => command(db, actor.accountId, firstPlanOperation, key,
           confirmation, () => assertActive(db, actor), () => {
             if (!prepare) throw new DomainError(501, 'first_plan_unavailable');
             const current = context(actor, confirmation);
             if (!prepared) throw new PreparationRequired(current);
+            if (prepared === 'failed') throw new DomainError(503, 'first_plan_preparation_unavailable');
             if (canonical(current) !== canonical(prepared.captured)) throw new DomainError(409, 'first_plan_confirmation_stale');
             const source = prepared.value;
             if (!source || !Array.isArray(source.candidates) || source.candidates.length > 64 ||
@@ -118,7 +122,11 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
               currentSources();
             }
             return { status: 201, body: { plan, provenance } };
-          }));
+          }, refusals));
+        if (result.status !== 200 && result.status !== 201) {
+          const { error } = result.body as ReturnType<typeof errorBody>;
+          throw new DomainError(result.status, error.code, error.message, error.details, true);
+        }
         const receipt = firstPlanReceiptSchema.safeParse(result.body);
         if (!receipt.success) throw new DomainError(503, 'first_plan_receipt_invalid');
         assertActive(db, actor);
@@ -132,11 +140,7 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
       }
       let prepared: PreparedFirstPlan | PreparedSourceFirstPlan;
       try { prepared = await prepare!(actor, captured); }
-      catch {
-        assertActive(db, actor);
-        context(actor, confirmation);
-        throw new DomainError(503, 'first_plan_preparation_unavailable');
-      }
+      catch { return attempt('failed'); } // A plan saved meanwhile is returned instead.
       return attempt({ value: prepared, captured });
     },
   });
