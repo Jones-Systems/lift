@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { assertAccountActive, assertPrincipalActive } from './lifecycle/guards.js';
 import type { Exercise } from './catalog.js';
 import { DomainError, notFound, revision } from './errors.js';
-import { planFields, planItem, sourcePrescriptionPlanFields, sourcePrescriptionItem, storedPlanFields, storedPlanRevisionFields, savedPlan, savedLegacyPlan, savedSourcePlan, savedPlanRevision, savedSet, sourcePerformance, sourceSetCreate, sourceSetPatch, setCreate, setPatch,
-  type PlanFields, type PlanItem, type Preferences, type Profile, type PromoDefinition, type SourcePrescriptionPlanFields, type SourcePrescriptionItem, type SavedPlan, type SavedPlanRevision, type SavedSet, type SourceSetCreate, type SourceSetPatch } from './schemas.js';
+import { planFields, planItem, sourcePrescriptionPlanFields, sourcePrescriptionItem, storedPlanFields, storedPlanRevisionFields, savedPlan, savedLegacyPlan, savedSourcePlan, savedPlanRevision, savedSet, sourcePerformance, sourceSetCreate, sourceSetPatch, setCreate, setPatch, nextSetCreate, nextSourceSetCreate,
+  type PlanFields, type PlanItem, type Preferences, type Profile, type PromoDefinition, type SourcePrescriptionPlanFields, type SourcePrescriptionItem, type SavedPlan, type SavedPlanRevision, type SavedSet, type SourceSetCreate, type SourceSetPatch, type NextSetCreate, type NextSourceSetCreate } from './schemas.js';
 import type { z } from 'zod';
 import { assertSourceReportedLoadHistory, type SourceMigrationReceipt } from './integration/account-modules/migrations.js';
 import { sourcePrescriptionMigration } from './source-prescription-migration.js';
@@ -335,7 +335,7 @@ export class Domain {
     this.sessionRow(accountId, sessionId);
     if (!this.db.prepare('SELECT id FROM session_occurrences WHERE account_id=? AND session_id=? AND id=?').get(accountId, sessionId, occurrenceId)) notFound();
   }
-  private matchPerformance(accountId: string, sessionId: string, occurrenceId: string, input: SetInput | SourceSetCreate | SourceSetPatch | { reps: number }): void {
+  private matchPerformance(accountId: string, sessionId: string, occurrenceId: string, input: SetInput | SourceSetCreate | SourceSetPatch | NextSourceSetCreate | { reps: number }): void {
     const session = this.session(accountId, sessionId), occurrence = session.occurrences.find(item => item.id === occurrenceId);
     if (!occurrence) notFound();
     const target = occurrence.target;
@@ -349,24 +349,37 @@ export class Domain {
     const set = this.set(accountId, sessionId, setId);
     this.db.prepare('INSERT INTO set_revisions VALUES (?,?,?,?,?,?)').run(accountId, sessionId, setId, set.revision, JSON.stringify(set), now());
   }
-  createSet(accountId: string, sessionId: string, input: SetInput | SourceSetCreate) {
+  /** Runs inside the caller's write transaction, so the number it picks and the limit it checks cannot change before the insert. */
+  createSet(accountId: string, sessionId: string, input: SetInput | SourceSetCreate | NextSetCreate | NextSourceSetCreate) {
     assertAccountActive(this.db, accountId);
-    input = 'schema' in input ? sourceSetCreate.parse(input) : setCreate.parse(input);
+    if ('next' in input) input = 'schema' in input ? nextSourceSetCreate.parse(input) : nextSetCreate.parse(input);
+    else input = 'schema' in input ? sourceSetCreate.parse(input) : setCreate.parse(input);
     if ('schema' in input) {
       this.requireSourcePrescription();
       if (input.schema === 'form.source-performed-set/v2') this.requireSourceReportedLoad();
     }
-    const session = this.sessionRow(accountId, sessionId); revision(session.revision, input.expectedRevision);
+    const session = this.sessionRow(accountId, sessionId); if (!('next' in input)) revision(session.revision, input.expectedRevision);
     if (session.status !== 'active') throw new DomainError(409, 'session_completed');
     this.authorizeOccurrence(accountId, sessionId, input.occurrenceId);
     this.matchPerformance(accountId, sessionId, input.occurrenceId, input);
-    if (this.db.prepare('SELECT id FROM performed_sets WHERE account_id=? AND session_id=? AND occurrence_id=? AND set_number=?')
-      .get(accountId, sessionId, input.occurrenceId, input.setNumber)) throw new DomainError(409, 'set_number_exists');
-    const id = randomUUID(), date = now();
+    let id: string = randomUUID(), setNumber: number;
+    if ('next' in input) {
+      id = input.id;
+      if (this.db.prepare('SELECT id FROM performed_sets WHERE account_id=? AND session_id=? AND id=?').get(accountId, sessionId, id)) throw new DomainError(409, 'set_id_exists');
+      // Removed sets keep their number, so the next one follows the highest number ever used.
+      setNumber = (this.db.prepare('SELECT COALESCE(MAX(set_number),0)+1 AS next FROM performed_sets WHERE account_id=? AND session_id=? AND occurrence_id=?')
+        .get(accountId, sessionId, input.occurrenceId) as { next: number }).next;
+      if (setNumber > 100) throw new DomainError(409, 'set_limit_reached');
+    } else {
+      setNumber = input.setNumber;
+      if (this.db.prepare('SELECT id FROM performed_sets WHERE account_id=? AND session_id=? AND occurrence_id=? AND set_number=?')
+        .get(accountId, sessionId, input.occurrenceId, setNumber)) throw new DomainError(409, 'set_number_exists');
+    }
+    const date = now();
     if ('schema' in input) this.db.prepare('INSERT INTO performed_sets (account_id,session_id,id,occurrence_id,set_number,revision,reps,weight_kg,status,created_at,updated_at,performance) VALUES (?,?,?,?,?,1,NULL,NULL,?,?,?,?)')
-      .run(accountId, sessionId, id, input.occurrenceId, input.setNumber, input.status, date, date, JSON.stringify(input.performance));
+      .run(accountId, sessionId, id, input.occurrenceId, setNumber, input.status, date, date, JSON.stringify(input.performance));
     else this.db.prepare('INSERT INTO performed_sets (account_id,session_id,id,occurrence_id,set_number,revision,reps,weight_kg,status,created_at,updated_at) VALUES (?,?,?,?,?,1,?,?,?,?,?)')
-      .run(accountId, sessionId, id, input.occurrenceId, input.setNumber, input.reps, input.weightKg, input.status, date, date);
+      .run(accountId, sessionId, id, input.occurrenceId, setNumber, input.reps, input.weightKg, input.status, date, date);
     this.db.prepare('UPDATE workout_sessions SET revision=revision+1 WHERE account_id=? AND id=?').run(accountId, sessionId);
     this.setAudit(accountId, sessionId, id);
     return { set: this.set(accountId, sessionId, id), sessionRevision: session.revision + 1 };

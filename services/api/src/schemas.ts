@@ -67,6 +67,10 @@ const setShape = {
   status: z.enum(['draft', 'confirmed']),
 };
 export const setCreate = z.object({ ...setShape, expectedRevision }).strict().refine(x => x.status !== 'confirmed' || x.reps > 0, { message: 'A confirmed set requires 1–100 repetitions' });
+/** "Add as the next set": the caller names the set by its own ID and the server picks the number, so nothing another device does can refuse it. */
+const nextSetIdentity = { next: z.literal(true), id: z.uuid(), occurrenceId: resourceId };
+export const nextSetCreate = z.object({ ...nextSetIdentity, reps: setShape.reps, weightKg: setShape.weightKg, status: setShape.status })
+  .strict().refine(x => x.status !== 'confirmed' || x.reps > 0, { message: 'A confirmed set requires 1–100 repetitions' });
 export const setPatch = z.object({ expectedRevision, reps: z.number().int().min(1).max(100), weightKg: z.number().finite().min(0).max(500), status: z.enum(['draft', 'confirmed']) }).strict();
 export const cuePatch = z.object({
   expectedRevision,
@@ -202,6 +206,11 @@ export const sourceSetCreate = z.discriminatedUnion('schema', [
   z.object({ ...sourceSetV1Fields, ...sourceSetIdentity }).strict(),
   z.object({ ...sourceSetV2Fields, ...sourceSetIdentity }).strict(),
 ]).refine(confirmedSourcePerformance, { message: 'A confirmed repetition set requires 1–100 reported repetitions' });
+const { expectedRevision: _v1, ...nextSourceSetV1Fields } = sourceSetV1Fields, { expectedRevision: _v2, ...nextSourceSetV2Fields } = sourceSetV2Fields;
+export const nextSourceSetCreate = z.discriminatedUnion('schema', [
+  z.object({ ...nextSourceSetV1Fields, ...nextSetIdentity }).strict(),
+  z.object({ ...nextSourceSetV2Fields, ...nextSetIdentity }).strict(),
+]).refine(confirmedSourcePerformance, { message: 'A confirmed repetition set requires 1–100 reported repetitions' });
 export const sourceSetPatch = z.discriminatedUnion('schema', [
   z.object(sourceSetV1Fields).strict(), z.object(sourceSetV2Fields).strict(),
 ]).refine(confirmedSourcePerformance, { message: 'A confirmed repetition set requires 1–100 reported repetitions' });
@@ -220,4 +229,6 @@ export type SavedPlanRevision = z.infer<typeof savedPlanRevision>;
 export type SourcePerformance = z.infer<typeof sourcePerformance>;
 export type SourceSetCreate = z.infer<typeof sourceSetCreate>;
 export type SourceSetPatch = z.infer<typeof sourceSetPatch>;
+export type NextSetCreate = z.infer<typeof nextSetCreate>;
+export type NextSourceSetCreate = z.infer<typeof nextSourceSetCreate>;
 export type SavedSet = z.infer<typeof savedSet>;
