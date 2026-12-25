@@ -19,8 +19,8 @@ export type Track = {
 
 export function compileTrack(body: Body, exercise: Exercise, clip: Clip = createClip(body, exercise)): Track {
   const seconds = repSeconds(exercise);
-  // About 30 rows a second. Blending between them stays well under a millimetre at that spacing.
-  const samples = Math.min(360, Math.max(60, Math.ceil(seconds * 30)));
+  // About 30 rows a second, which keeps blending between them within 3 mm. A foot that steps swings faster than any weight, so it gets more.
+  const samples = Math.min(360, Math.max(60, Math.ceil(seconds * (exercise.feet.rear ? 45 : 30))));
   const bones = body.names.length, row = bones * STRIDE + EXTRA;
   const data = new Float32Array(samples * row);
   let first = null as ReturnType<Clip['pose']> | null;

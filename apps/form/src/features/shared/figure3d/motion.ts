@@ -78,23 +78,25 @@ export const LEG_OUTLINE = {
   knee: { radius: 0.069, up: 0.037 },
 };
 /** How far forward the centre of a bar at height `y` lies when it touches the front of the legs. */
-export function legFront(bones: Bones, y: number): number {
-  const hip = bones.femL.p, knee = bones.tibL.p, ankle = bones.footL.p, { thigh, shin, knee: cap } = LEG_OUTLINE;
+export function legFront(body: Body, bones: Bones, y: number): number {
+  const { size } = body.grown, hip = bones.femL.p, knee = bones.tibL.p, ankle = bones.footL.p, { thigh, shin, knee: cap } = LEG_OUTLINE;
   const along = (a: Vec, b: Vec, skin: [number, number][]): number => {
     const down = a[1] - b[1] || 1e-6, ahead = b[2] - a[2], long = Math.hypot(down, ahead);
     // A round bar touches a sloping leg a little above or below its own height, so the place is found by repeating.
     let t = (a[1] - y) / down, off = 0;
-    for (let i = 0; i < 5; i += 1) { off = read(skin, clamp(t, 0, 1)) + BAR_RADIUS; t = clamp((a[1] - y + off * ahead / long) / down, -0.3, 1.3); }
+    for (let i = 0; i < 5; i += 1) { off = read(skin, clamp(t, 0, 1)) * size + BAR_RADIUS; t = clamp((a[1] - y + off * ahead / long) / down, -0.3, 1.3); }
     return a[2] + ahead * t + off * down / long;
   };
   // Past the knee neither the thigh nor the shin holds the bar any more, so each falls away behind the kneecap. Above the hips the legs end.
   const over = along(hip, knee, thigh) - 2 * Math.max(0, knee[1] - 0.03 - y, y - hip[1]), under = along(knee, ankle, shin) - 2 * Math.max(0, y - knee[1] - 0.03);
-  const reach = cap.radius + BAR_RADIUS, rise = y - knee[1] - cap.up;
+  const reach = cap.radius * size + BAR_RADIUS, rise = y - knee[1] - cap.up * size;
   return larger(larger(over, under), knee[2] + Math.sqrt(Math.max(0, reach * reach - rise * rise)) - 3 * Math.max(0, Math.abs(rise) - reach), 0.006);
 }
 
 /** Metres. At the bottom of a Romanian deadlift tracked lifters hold their knuckles 10 to 17 cm behind the shoulder, and the bar lies a little further back. */
 const PULLED_IN = 0.16;
+/** Metres from the shoulder out to the hands of arms that hang at the sides. */
+const AT_SIDES = 0.085;
 
 /** The bar's path may bend toward the lifter no tighter than this, per metre: a circle of 40 cm. */
 const TIGHTEST = 2.5;
@@ -165,10 +167,21 @@ const SINK = { buttocks: 0.025, back: 0.008 };
 /** On a bench the bar stops this many metres toward the feet from the shoulders. All four tracked athletes stop there or further. */
 const BENCH_LOCKOUT = 0.04;
 
+/** One solved position. `support` is the place forward that the feet balance over. */
+export type Still = { bones: Bones; props: Props; support?: number };
+/** What the hands carry, as shares of body mass. */
+export const carried = (e: Exercise, p: Props): { at: Vec; share: number }[] => p.bar ? [{ at: p.bar, share: e.load.share }] : p.bells.map((b) => ({ at: b.at, share: e.load.share / 2 }));
+
 /** A step takes time while the load hardly moves, so a metre that the stepping foot travels counts as this many metres of the load's path. */
 const STEP_PACE = 0.15;
 
-export function createClip(body: Body, e: Exercise): Clip {
+/**
+ * Poses by how far the joints have gone, before the load gives the rep its pace and the hands close. `quick` leaves a bar
+ * between two hangs touching the legs instead of straightening its path, which changes little at either end.
+ */
+export function createStills(body: Body, e: Exercise, quick = false): (d: number) => Still {
+  // Lengths a file gives in metres are the figure's own, so they grow with the part of the body they lie along.
+  const { size, trunk: long, upper, fore, thigh } = body.grown;
   const feet = plant(body, e);
   const mid = mix(feet.L.mid, feet.R.mid, 0.5);
   const h = e.hands, hold = holdOf(e), trail = 'trail' in h ? h.trail : undefined;
@@ -179,7 +192,6 @@ export function createClip(body: Body, e: Exercise): Clip {
   // Last straight-arm drops, reused only as a first guess within one pose.
   const reach: Record<number, number | undefined> = {};
   const barDir: Vec = 'underhand' in h && h.underhand ? [-1, 0, 0] : [1, 0, 0];
-  const grasp = createGrasp(body, hold);
   const elbows = e.elbows ?? [[0.5, 0, -1], [0.5, 0, -1]];
   const ch = (name: keyof Exercise['pose'], d: number, fallback = 0) => read(e.pose[name], d, fallback);
   const trunkAt = (d: number): Trunk => ({ pelvisTilt: ch('pelvis', d), lumbar: ch('lumbar', d), neck: ch('neck', d), chin: ch('chin', d) });
@@ -190,17 +202,16 @@ export function createClip(body: Body, e: Exercise): Clip {
   const grab = (bones: Bones, bar: Vec, d: number): number => {
     let spare = Infinity;
     for (const S of SIDES) {
-      const c: HandContact = { at: [(S === 'L' ? 1 : -1) * half, bar[1], bar[2]], bar: barDir, wristExtension: ch('wrist', d, hold === 'press' ? 32 : 0), hold, loaded: !('from' in h && h.from === 'back'), trail: read(trail, d) };
+      const c: HandContact = { at: [(S === 'L' ? 1 : -1) * half, bar[1], bar[2]], bar: barDir, wristExtension: ch('wrist', d, hold === 'press' ? 32 : 0), hold, loaded: !('from' in h && h.from === 'back'), trail: read(trail, d) * fore };
       spare = Math.min(spare, solveArm(body, bones, S, c, shoulderAt(bones, S, d)));
     }
     return spare;
   };
-  const share = (p: Props) => p.bar ? [{ at: p.bar, share: e.load.share }] : p.bells.map((b) => ({ at: b.at, share: e.load.share / 2 }));
 
   const anchor = (bones: Bones, a: Anchor, d: number): Vec => {
     // High-bar shelf: on top of the trapezius, at the base of the neck.
-    if (a === 'back') return at(body, bones, 'thorax', [0, body.rest.neckA[1] + 0.002, body.rest.neckA[2] - 0.092]);
-    if (typeof a === 'object') { const y = body.rest.thorax[1] + a.chest[0]; return at(body, bones, 'thorax', [0, y, body.front(y) + BAR_RADIUS + a.chest[1]]); }
+    if (a === 'back') return at(body, bones, 'thorax', [0, body.rest.neckA[1] + 0.002 * size, body.rest.neckA[2] - 0.092 * size]);
+    if (typeof a === 'object') { const y = body.rest.thorax[1] + a.chest[0] * long; return at(body, bones, 'thorax', [0, y, body.front(y) + BAR_RADIUS + a.chest[1]]); }
     // Straight arms. The shoulder blade moves the socket, so the length is measured from where it ends up.
     const up = a === 'lockout' ? 1 : -1;
     const g = at(body, bones, 'thorax', body.rest.humL);
@@ -208,7 +219,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     // muscles hold a hanging bar in against the legs, up to `PULLED_IN` behind the shoulders of a lifter who leans over it.
     const place = (drop: number): Vec => {
       const y = g[1] + up * drop;
-      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT) : line ? line(y) : larger(larger(legFront(bones, y), g[2] - PULLED_IN), mid[2] - 0.03)];
+      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT * long) : line ? line(y) : larger(larger(legFront(body, bones, y), g[2] - PULLED_IN * (upper + fore) / 2), mid[2] - 0.03)];
     };
     const drop = straighten(reach[up] ?? straight * 0.97, (x) => grab(bones, place(x), d));
     reach[up] = drop;
@@ -219,9 +230,9 @@ export function createClip(body: Body, e: Exercise): Clip {
     if (h.mode === 'bar') {
       const a = anchor(bones, h.from, d), b = h.to === h.from ? a : anchor(bones, h.to, d);
       const late = h.late ?? 0, back = clamp((d - late) / (1 - late), 0, 1);
-      let bar: Vec = [0, lerp(a[1], b[1], d), lerp(a[2], b[2], back) + (h.bow ?? 0) * Math.sin(Math.PI * d) ** 2];
+      let bar: Vec = [0, lerp(a[1], b[1], d), lerp(a[2], b[2], back) + (h.bow ?? 0) * size * Math.sin(Math.PI * d) ** 2];
       // On its way up from a hang the bar slides along the thighs, not through them.
-      if ((h.from === 'hang' || h.to === 'hang') && h.from !== h.to) bar[2] = larger(bar[2], legFront(bones, bar[1]), 0.004);
+      if ((h.from === 'hang' || h.to === 'hang') && h.from !== h.to) bar[2] = larger(bar[2], legFront(body, bones, bar[1]), 0.004);
       // Mid-path the shoulder blades move, which can leave a near-straight arm short. Bring the bar in, never stretch.
       for (let i = 0; i < 8; i += 1) {
         const spare = grab(bones, bar, d);
@@ -239,15 +250,17 @@ export function createClip(body: Body, e: Exercise): Clip {
       } else {
         // Arms hang plumb at the sides, clear of the hips. A weight in the fingers is in line with the forearm when the
         // wrist is bent back 15 degrees.
-        const g = at(body, bones, 'thorax', body.rest['hum' + S]), x = g[0] + k * 0.085;
-        straighten(straight * 0.97, (drop) => solveArm(body, bones, S, { at: [x, g[1] - drop, g[2] + 0.012], bar: [0, 0, -k], wristExtension: ch('wrist', d, 15), bend: ch('elbow', d, 5) }, shoulderAt(bones, S, d)));
+        const g = at(body, bones, 'thorax', body.rest['hum' + S]), x = g[0] + k * AT_SIDES * size;
+        straighten(straight * 0.97, (drop) => solveArm(body, bones, S, { at: [x, g[1] - drop, g[2] + 0.012 * size], bar: [0, 0, -k], wristExtension: ch('wrist', d, 15), bend: ch('elbow', d, 5) }, shoulderAt(bones, S, d)));
       }
       bells.push({ at: at(body, bones, 'hand' + S, body.arm[S].grip), dir: unit(rotate(bones['hand' + S].r, rotate(body.arm[S].hand, [1, 0, 0]))) });
     }
     return { ...NO_PROPS, bells: e.load.kind === 'dumbbells' ? bells : [] };
   };
 
-  const stand = (d: number): Solvedish => {
+  // Heels on a wedge or in lifting shoes: the foot slopes, and still carries the body over its middle.
+  const wedge = Math.asin(clamp((e.feet.wedge ?? 0) / (body.leg.L.toe[2] - body.leg.L.heel[2]), 0, 0.5)) * 180 / Math.PI;
+  const stand = (d: number): Still => {
     const t = trunkAt(d), knee = ch('knee', d);
     const probe = solveTrunk(body, [0, 0, 0], t);
     const hip = at(body, probe, 'pelvis', body.leg.L.hip);
@@ -255,19 +268,19 @@ export function createClip(body: Body, e: Exercise): Clip {
     // The feet do not depend on the pelvis, so they are placed first and the pelvis is hung from them.
     const contact: Bones = {};
     const heel = read(e.feet.heel, d);
-    const front = solveFoot(body, contact, 'L', { toe: feet.L.toe, yaw: feet.L.yaw, heelRaise: heel });
+    const front = solveFoot(body, contact, 'L', { toe: feet.L.toe, yaw: feet.L.yaw, heelRaise: heel + wedge });
     const rear = e.feet.rear;
     const legLength = body.leg.L.thigh + body.leg.L.shank;
-    const aside = rear ? read(rear.shift, d) : 0, back = rear ? read(rear.back, d) : 0, full = rear ? Math.max(read(rear.back, 1), read(rear.back, 0)) : 0;
+    const aside = rear ? read(rear.shift, d) * size : 0, back = rear ? read(rear.back, d) : 0, full = rear ? Math.max(read(rear.back, 1), read(rear.back, 0)) : 0;
     // A foot that travels is lifted between its two contacts; one that never moves is never lifted.
     const travels = rear && typeof rear.back !== 'number' ? Math.sin(Math.PI * clamp(back / (full || 1), 0, 1)) : 0;
     const other = solveFoot(body, contact, 'R', rear
-      ? { toe: add(feet.R.toe, [0, rear.lift * travels, -back * legLength]), yaw: feet.R.yaw * (1 - clamp(back, 0, 1)), heelRaise: read(rear.heel, d), hang: 0.4 * read(rear.heel, d) * travels }
-      : { toe: feet.R.toe, yaw: feet.R.yaw, heelRaise: heel });
+      ? { toe: add(feet.R.toe, [0, rear.lift * thigh * travels, -back * legLength]), yaw: feet.R.yaw * (1 - clamp(back, 0, 1)), heelRaise: read(rear.heel, d), hang: 0.4 * read(rear.heel, d) * travels }
+      : { toe: feet.R.toe, yaw: feet.R.yaw, heelRaise: heel + wedge });
     // The body balances over the middle of the foot, and over the ball of the foot once both heels are clear of the floor.
     // In a lunge it balances over the front foot until the rear foot has landed and takes its share.
     const support = rear ? lerp(mid[2], contact.toeR.p[2], read(rear.weight, d)) : lerp(mid[2], (feet.L.toe[2] + feet.R.toe[2]) / 2, smooth(0, 30, heel));
-    const build = (z: number, withHands: boolean): Solvedish => {
+    const build = (z: number, withHands: boolean): Still => {
       const dx = aside + hip[0] - front[0], dz = z + hip[2] - front[2];
       const y = front[1] + Math.sqrt(Math.max(0.01, reach * reach - dx * dx - dz * dz)) - hip[1];
       const bones = solveTrunk(body, [aside, y, z], t);
@@ -277,12 +290,12 @@ export function createClip(body: Body, e: Exercise): Clip {
       return { bones, props: withHands ? hands(bones, d) : NO_PROPS, support };
     };
     const { over } = e.root as Extract<Exercise['root'], { mode: 'stand' }>;
-    if (typeof over !== 'string') return build(mid[2] - 0.045 + (typeof over === 'number' ? over * d : read(over, d)), true);
+    if (typeof over !== 'string') return build(mid[2] - 0.045 * size + (typeof over === 'number' ? over * d : read(over, d)), true);
     if (over === 'load' && h.mode === 'bar' && h.from === 'back') return build(support - anchor(probe, 'back', d)[2], true);
     // Hips move until body plus load balances over that point. Under a bar held in the hands, a lifter also
     // sways a little to keep the bar travelling straight up, just in front of the middle of the foot.
     const miss = (z: number) => {
-      const s = build(z, true), sway = centreOfMass(body, s.bones, share(s.props))[2] - support;
+      const s = build(z, true), sway = centreOfMass(body, s.bones, carried(e, s.props))[2] - support;
       return over === 'load' && s.props.bar ? 0.4 * sway + 0.6 * (s.props.bar[2] - support - 0.03) : sway;
     };
     let z0 = -0.02, z1 = -0.08, f0 = miss(z0), f1 = miss(z1);
@@ -303,17 +316,17 @@ export function createClip(body: Body, e: Exercise): Clip {
       const bones = solveTrunk(body, [0, ankle[1] + Math.cos(p) * length, ankle[2] + Math.sin(p) * length], { ...t, pelvisTilt: pitch + t.pelvisTilt });
       for (const S of SIDES) solveLeg(body, bones, S, solveFoot(body, bones, S, { toe: feet[S].toe, yaw: feet[S].yaw, heelRaise: raise }), [0, -1, 0.2]);
       // At arm's length the wrist is within 3 cm of straight below the shoulder, which puts the middle of the palm ahead of it.
-      const z = palm ?? at(body, bones, 'thorax', body.rest.humL)[2] + 0.045;
+      const z = palm ?? at(body, bones, 'thorax', body.rest.humL)[2] + 0.045 * size;
       // The heel of the hand is thicker than the fingers, so on a flat palm the wrist stands higher than the knuckles.
       for (const S of SIDES) {
         const k = S === 'L' ? 1 : -1;
-        solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, hold, flat: unit([-k * 0.08, 0.14, -1]), loaded: true, trail: read(trail, d) }, shoulderAt(bones, S, d));
+        solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, hold, flat: unit([-k * 0.08, 0.14, -1]), loaded: true, trail: read(trail, d) * fore }, shoulderAt(bones, S, d));
       }
       return { bones, palm: z };
     };
     const pitch = (d: number, palm: number | null) => solve1((x) => measure(body, build(x, d, palm).bones, 'L').elbow - ch('elbow', d), 58, 94, 18);
     const palm = build(pitch(0, null), 0, null).palm;
-    return (d: number): Solvedish => ({ bones: build(pitch(d, palm), d, palm).bones, props: NO_PROPS });
+    return (d: number): Still => ({ bones: build(pitch(d, palm), d, palm).bones, props: NO_PROPS });
   };
 
   // Hanging: hands fixed on the bar, body raised until the elbows reach their channel.
@@ -331,15 +344,15 @@ export function createClip(body: Body, e: Exercise): Clip {
         z -= off;
       }
     };
-    return (d: number): Solvedish => {
+    return (d: number): Still => {
       const y = solve1((v) => measure(body, build(v, d), 'L').elbow - ch('elbow', d), body.rest.pelvis[1] - 0.05, body.rest.pelvis[1] + bar[1] - body.rest.humL[1] - 0.05);
       return { bones: build(y, d), props: { ...NO_PROPS, fixedBar: bar } };
     };
   };
 
-  const bench = (height: number) => (d: number): Solvedish => {
+  const bench = (height: number) => (d: number): Still => {
     // Buttocks and upper back rest on the pad; the lumbar channel sets the arch between them.
-    const t = trunkAt(d), low = body.rest.femL[1] + 0.012, high = body.rest.neckA[1] - 0.108, seat: Vec = [0, low, body.back(low)], shoulders: Vec = [0, high, body.back(high)];
+    const t = trunkAt(d), low = body.rest.femL[1] + 0.012 * size, high = body.rest.neckA[1] - 0.108 * long, seat: Vec = [0, low, body.back(low)], shoulders: Vec = [0, high, body.back(high)];
     const lie = (tilt: number, y: number) => solveTrunk(body, [0, y, -0.26], { ...t, pelvisTilt: tilt });
     const tilt = solve1((x) => { const b = lie(x, 0); return at(body, b, 'pelvis', seat)[1] + SINK.buttocks - at(body, b, 'thorax', shoulders)[1] - SINK.back; }, -115, -65);
     const bones = lie(tilt, height - at(body, lie(tilt, 0), 'pelvis', seat)[1] - SINK.buttocks);
@@ -348,28 +361,32 @@ export function createClip(body: Body, e: Exercise): Clip {
   };
 
   const at0 = e.root.mode === 'stand' ? stand : e.root.mode === 'plank' ? plank() : e.root.mode === 'hang' ? hanging() : bench(e.root.height);
-  const rise0 = unit(sub(body.rest.neckA, body.rest.thorax));
+  const still = (d: number): Still => { reach[1] = reach[-1] = undefined; return at0(d); };
+  if (!quick && h.mode === 'bar' && h.from === 'hang' && h.to === 'hang') {
+    const places = Array.from({ length: 65 }, (_, i) => still(i / 64).props.bar!);
+    line = straightPath(places.map((p) => [p[1], p[2]]));
+  }
+  return still;
+}
+
+export function createClip(body: Body, e: Exercise): Clip {
+  const still = createStills(body, e), h = e.hands, grasp = createGrasp(body, holdOf(e)), barDir: Vec = 'underhand' in h && h.underhand ? [-1, 0, 0] : [1, 0, 0];
+  const mid = mix(...(SIDES.map((S) => plant(body, e)[S].mid) as [Vec, Vec]), 0.5), rise0 = unit(sub(body.rest.neckA, body.rest.thorax));
   // A file says which positions the body passes through; the load says when. Joint channels are read by distance along
   // the load's own path, so the weight keeps an even, heavy pace and the joints fit themselves to it, not the reverse.
   const loadAt = (d: number): [load: Vec, foot: Vec] => {
-    reach[1] = reach[-1] = undefined;
-    const s = at0(d);
+    const s = still(d);
     return [s.props.bar ?? (s.props.bells.length ? s.props.bells[0].at : centreOfMass(body, s.bones)), s.bones.toeR.p];
   };
-  if (h.mode === 'bar' && h.from === 'hang' && h.to === 'hang') {
-    const places = Array.from({ length: 65 }, (_, i) => loadAt(i / 64)[0]);
-    line = straightPath(places.map((p) => [p[1], p[2]]));
-  }
   const along: [number, number][] = [];
   // Where a bar slides off the kneecap its path turns within a centimetre, so it is measured in finer steps or it jolts there.
-  const steps = h.mode === 'bar' && h.from === 'hang' && !line ? 96 : 32;
+  const steps = h.mode === 'bar' && h.from === 'hang' && h.to !== 'hang' ? 96 : 32;
   let last = loadAt(0), far = 0;
   for (let i = 0; i <= steps; i += 1) { const p = loadAt(i / steps); far += len(sub(p[0], last[0])) + (e.feet.rear ? STEP_PACE * len(sub(p[1], last[1])) : 0) + 1e-5; along.push([far, i / steps]); last = p; }
   for (const a of along) a[0] = (a[0] - 1e-5) / (far - 1e-5);
   const pose = (t: number): Pose => {
     const { phase, x, depth } = phaseAt(e, t);
-    reach[1] = reach[-1] = undefined;
-    const s = at0(clamp(read(along, depth), 0, 1));
+    const s = still(clamp(read(along, depth), 0, 1));
     SIDES.forEach((S, i) => grasp(s.bones, S, s.props.bells[i]?.dir ?? barDir));
     solveHelpers(body, s.bones);
     const rise = rotate(s.bones.thorax.r, rise0);
@@ -377,11 +394,10 @@ export function createClip(body: Body, e: Exercise): Clip {
     return {
       ...s, angles: { L: measure(body, s.bones, 'L'), R: measure(body, s.bones, 'R') },
       trunk: (Math.atan2(rise[2], rise[1]) - Math.atan2(rise0[2], rise0[1])) * 180 / Math.PI,
-      com: centreOfMass(body, s.bones, share(s.props)), midfoot: [mid[0], mid[1], s.support ?? mid[2]], depth, phase,
+      com: centreOfMass(body, s.bones, carried(e, s.props)), midfoot: [mid[0], mid[1], s.support ?? mid[2]], depth, phase,
       // How brightly working muscles show: lifting above lowering above holding. A teaching cue, not measured EMG.
       effort: phase === 'lift' ? 0.78 + 0.22 * speed : phase === 'lower' ? 0.62 + 0.08 * speed : phase === 'end' ? 0.74 : 0.55,
     };
   };
   return { exercise: e, seconds: repSeconds(e), pose };
 }
-type Solvedish = { bones: Bones; props: Props; support?: number };

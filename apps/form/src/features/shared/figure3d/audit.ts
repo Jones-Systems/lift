@@ -30,7 +30,9 @@ export const HEAD_OUTLINE: readonly (readonly [number, number, number, number])[
   [1.42, 0.074, 0, 0], [1.455, 0.1, 0.3, 0.25], [1.47, 0.138, 0.9, 0.05], [1.515, 0.155, 1, 0], [1.545, 0.165, 1, 0], [1.575, 0.145, 1, 0], [1.62, 0.14, 1, 0], [1.65, 0.125, 1, 0],
   [1.675, 0.099, 1, 0], [1.686, 0.066, 1, 0], [1.685, 0.008, 1, 0], [1.66, -0.034, 1, 0], [1.625, -0.053, 1, 0], [1.6, -0.057, 1, 0], [1.525, -0.03, 0.65, 0.3], [1.49, -0.025, 0.3, 0.35], [1.425, -0.047, 0, 0],
 ];
-const headLine = (body: Body, bones: Bones): Vec[] => HEAD_OUTLINE.map(([y, z, head, upper]) => mix(at(body, bones, 'neckA', [0, y, z]), add(scale(at(body, bones, 'head', [0, y, z]), head / (head + upper || 1)), scale(at(body, bones, 'neckB', [0, y, z]), upper / (head + upper || 1))), head + upper));
+const headLine = (body: Body, bones: Bones): Vec[] => HEAD_OUTLINE.map(([up, ahead, head, upper]) => { const [y, z] = body.grown.skin(up, ahead); return mix(at(body, bones, 'neckA', [0, y, z]), add(scale(at(body, bones, 'head', [0, y, z]), head / (head + upper || 1)), scale(at(body, bones, 'neckB', [0, y, z]), upper / (head + upper || 1))), head + upper); });
+/** Metres the back of the head lies above the pad of a bench. Negative when it sinks in. */
+export const headRest = (body: Body, bones: Bones, pad: number): number => Math.min(...headLine(body, bones).map((q) => q[1])) - pad;
 /** Metres between a bar and the skin of the head and neck. Negative when the bar is inside them. */
 export function headGap(body: Body, bones: Bones, bar: Vec): number {
   const line = headLine(body, bones);
@@ -58,16 +60,16 @@ const SPINE = ['pelvis', 'L5', 'L4', 'L3', 'L2', 'L1', 'thorax', 'neckA'];
 type Gap = { thigh: number; trunk: number };
 /** Metres from a point to the skin of the nearer thigh and of the front of the trunk. Negative inside. */
 export function skinGap(body: Body, bones: Bones, point: Vec): Gap {
-  const gap = { thigh: Infinity, trunk: Infinity };
+  const { size, skin } = body.grown, gap = { thigh: Infinity, trunk: Infinity };
   const cut = (part: keyof Gap, ahead: number, aside: number, front: number, side: number) => { gap[part] = Math.min(gap[part], Math.hypot(ahead, aside) * (1 - 1 / Math.max(1e-6, Math.hypot(ahead / front, aside / side)))); };
   const resting = (name: string): Vec => add(body.rest[name], rotate(inv(bones[name].r), sub(point, bones[name].p)));
   for (const S of SIDES) {
     const { p: hip, r } = bones['fem' + S], thigh = sub(bones['tib' + S].p, hip), down = unit(thigh), aside = unit(cross(down, rotate(r, [0, 0, 1]))), ahead = cross(aside, down), d = sub(point, hip), t = dot(d, down) / len(thigh);
-    if (t > 0 && t < 1) cut('thigh', dot(d, ahead), dot(d, aside), read(THIGH.front, t), read(THIGH.side, t));
+    if (t > 0 && t < 1) cut('thigh', dot(d, ahead), dot(d, aside), read(THIGH.front, t) * size, read(THIGH.side, t) * size);
   }
   for (let i = 0; i + 1 < SPINE.length; i += 1) {
     const [x, y, z] = resting(SPINE[i]);
-    if (z > 0 && y > body.rest[SPINE[i]][1] - 0.01 && y < body.rest[SPINE[i + 1]][1] + 0.01) cut('trunk', z, x, body.front(y), read(TRUNK_WIDTH, y));
+    if (z > 0 && y > body.rest[SPINE[i]][1] - 0.01 && y < body.rest[SPINE[i + 1]][1] + 0.01) cut('trunk', z, x, body.front(y), read(TRUNK_WIDTH.map(([up, wide]) => [skin(up, 0)[0], wide * size]), y));
   }
   return gap;
 }
@@ -138,7 +140,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
     if (rod) clear = Math.min(clear, headGap(body, p.bones, rod));
     // A bar on the back lies in the muscle of the upper back, which this outline of the front does not cover.
     if (!('from' in e.hands && e.hands.from === 'back')) { const gap = loadGap(body, p.bones, p.props); skin = { thigh: Math.min(skin.thigh, gap.thigh), trunk: Math.min(skin.trunk, gap.trunk) }; }
-    if (p.props.bench) { const over = (Math.min(...headLine(body, p.bones).map((q) => q[1])) - p.props.bench.height) * 1000; if (Math.abs(over) > Math.abs(rested)) rested = over; }
+    if (p.props.bench) { const over = headRest(body, p.bones, p.props.bench.height) * 1000; if (Math.abs(over) > Math.abs(rested)) rested = over; }
     for (const S of SIDES) {
       const k = S === 'L' ? 1 : -1;
       joint = Math.max(joint, gap(at(body, p.bones, 'tib' + S, body.leg[S].ankle), p.bones['foot' + S].p), gap(at(body, p.bones, 'fem' + S, body.leg[S].knee), p.bones['tib' + S].p), gap(at(body, p.bones, 'hum' + S, body.arm[S].elbow), p.bones['ulna' + S].p), gap(at(body, p.bones, 'rad' + S, body.arm[S].wrist), p.bones['hand' + S].p));
@@ -186,12 +188,12 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
     const p = clip.pose(t);
     body.names.forEach((n, b) => { const q = b * STRIDE + 4; blend = Math.max(blend, gap([row[q], row[q + 1], row[q + 2]], p.bones[n].p)); });
   }
-  // Read from the rows that are played, about 30 a second, so what is judged is what is seen.
-  const step = track.seconds / track.samples, paths: [string, number][] = [['hips', body.names.indexOf('pelvis') * STRIDE + 4], ['head', body.names.indexOf('head') * STRIDE + 4]];
-  if (track.hasBar) paths.push(['bar', body.names.length * STRIDE]);
+  // Looked at 30 times a second, as the athletes it is compared with were, whatever rate the lift is played at.
+  const beats = Math.max(60, Math.ceil(clip.seconds * 30)), step = clip.seconds / beats, seen = Array.from({ length: beats }, (_, i) => clip.pose(i / beats)), paths: [string, Vec[]][] = [['hips', seen.map((p) => p.bones.pelvis.p)], ['head', seen.map((p) => p.bones.head.p)]];
+  if (track.hasBar) paths.push(['bar', seen.map((p) => p.props.bar!)]);
   let rough = 0;
-  for (const [name, o] of paths) {
-    const { sharp, peak, at: i } = joltOf(Array.from({ length: track.samples }, (_, s): Vec => { const q = s * track.row + o; return [track.data[q], track.data[q + 1], track.data[q + 2]]; }), step);
+  for (const [name, path] of paths) {
+    const { sharp, peak, at: i } = joltOf(path, step);
     rough = Math.max(rough, sharp);
     if (sharp > JOLT) fail('body-jolt', `The ${name} ${name === 'hips' ? 'jolt' : 'jolts'} ${(i * step).toFixed(2)} s into the rep: ${peak.toFixed(1)} m/s2, ${sharp.toFixed(0)} on a scale where an even swing is 2 and tracked athletes stay under ${JOLT}.`);
   }
@@ -204,16 +206,16 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   if (off > 10) fail('load-line', `The forearm tips ${off.toFixed(0)} degrees forward or back of the load. The elbow belongs straight above or below the hand.`);
   if (hold === 'press' && (flat < 20 || folded > 50)) fail('press-wrist', `The wrist bends back ${(flat < 20 ? flat : folded).toFixed(0)} degrees under a pressed bar; 20 to 50 puts the bar over the forearm.`);
   if (clear < 0) fail('head', `The bar passes ${(-clear * 1000).toFixed(0)} mm into the head or neck. Bring the head back or the bar out.`);
-  // The outline is good to about 5 mm, and a bar on the chest lies in the hollow between the two sides of it.
-  if (skin.thigh < -0.005) fail('skin', `The weight goes ${(-skin.thigh * 1000).toFixed(0)} mm into a thigh. Move the hands out or the bar forward.`);
+  // The outline is good to about 6 mm where a leg meets the hip, and a bar on the chest lies in the hollow between the two sides of it.
+  if (skin.thigh < -0.006) fail('skin', `The weight goes ${(-skin.thigh * 1000).toFixed(0)} mm into a thigh. Move the hands out or the bar forward.`);
   if (skin.trunk < -0.01) fail('skin', `The weight goes ${(-skin.trunk * 1000).toFixed(0)} mm into the trunk.`);
   if (Math.abs(rested) > 12) fail('head-rest', `The back of the head is ${Math.abs(rested).toFixed(0)} mm ${rested > 0 ? 'above' : 'into'} the bench. It belongs on the pad.`);
   if (swung > 4) fail('hang', `The body hangs ${swung.toFixed(0)} cm away from under the bar.`);
   if (jolt > 12) fail('elbow-jolt', `The elbow changes speed at ${jolt.toFixed(0)} m/s2 against the trunk.`);
   if (slip > 1) fail('slip', `A planted foot moves ${slip.toFixed(0)} mm.`);
   if (floor > 5) fail('floor', `A joint passes ${floor.toFixed(0)} mm into the floor.`);
-  if (balance > 7) warn('balance', `Body plus load is ${balance.toFixed(1)} cm from the point the feet balance on.`);
-  if (aside > 6) warn('one-leg', `Body plus load is ${aside.toFixed(1)} cm to the side of the front foot while the other is in the air.`);
+  if (balance > 7 * body.grown.size) warn('balance', `Body plus load is ${balance.toFixed(1)} cm from the point the feet balance on.`);
+  if (aside > 6 * body.grown.size) warn('one-leg', `Body plus load is ${aside.toFixed(1)} cm to the side of the front foot while the other is in the air.`);
   // Lifts pressed off a bench are also judged on where the elbow points: `tuck` is how far the upper arm stands out
   // from the trunk seen from above, `lean` how far the forearm is from upright under the bar.
   const upper = sub(end.bones.ulnaL.p, end.bones.humL.p), fore = sub(end.bones.handL.p, end.bones.ulnaL.p), side = rotate(end.bones.thorax.r, [1, 0, 0]), down = rotate(end.bones.thorax.r, [0, -1, 0]);

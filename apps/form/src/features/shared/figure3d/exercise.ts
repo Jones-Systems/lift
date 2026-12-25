@@ -11,7 +11,7 @@ export type Channel = number | [number, number] | [number, number][];
 export type Anchor = 'hang' | 'lockout' | 'back' | { chest: [number, number] };
 /** `trail` is how many metres a bent elbow stays behind the hands, as in a pull. */
 export type Hands =
-  | { mode: 'bar'; grip: number; trail?: Channel; underhand?: boolean; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number }
+  | { mode: 'bar'; grip: number; trail?: Channel; underhand?: boolean; /** The plates stand on the floor as the rep starts and ends. */ floor?: boolean; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number }
   | { mode: 'floor'; grip: number; trail?: Channel }
   | { mode: 'fixedBar'; grip: number; trail?: Channel; underhand?: boolean }
   | { mode: 'free'; elevation: Channel; plane: Channel; rotation?: Channel; bend: Channel; pronation: Channel }
@@ -34,8 +34,8 @@ export type Exercise = {
   root: Root; hands: Hands; load: { kind: 'barbell' | 'dumbbells' | 'none'; share: number };
   /** Seconds. `first` is the direction the rep opens with; `start` and `end` are the pauses. */
   tempo: { first: 'lower' | 'lift'; start: number; out: number; end: number; back: number; /** Where a heavy lift slows on the way up, as a share of the lift's time, and by how much. */ stick?: [number, number] };
-  /** Width in hip widths, toe-out in degrees. `rear` is the right foot stepping back, in leg lengths; `shift` is how many metres the hips move over the front foot meanwhile, and `weight` the share of the way the body's weight has gone from the front foot to the rear one. */
-  feet: { width: number; toeOut: number; heel?: Channel; rear?: { back: Channel; lift: number; heel: Channel; shift?: Channel; weight?: Channel } };
+  /** Width in hip widths, toe-out in degrees. `rear` is the right foot stepping back, in leg lengths; `shift` is how many metres the hips move over the front foot meanwhile, and `weight` the share of the way the body's weight has gone from the front foot to the rear one. `wedge` is how many metres the heels stand on, as on a slant board or in lifting shoes. */
+  feet: { width: number; toeOut: number; wedge?: number; heel?: Channel; rear?: { back: Channel; lift: number; heel: Channel; shift?: Channel; weight?: Channel } };
   pose: Partial<Record<PoseChannel, Channel>>;
   /** Elbow direction in the trunk frame [out, up, forward], at the start and end. */
   elbows?: [[number, number, number], [number, number, number]];
@@ -117,6 +117,7 @@ export function parseExercise(raw: unknown): Parsed {
       }
       if (h.bow !== undefined) num(h.bow, -0.2, 0.2, 'hands.bow');
       if (h.late !== undefined) num(h.late, 0, 0.9, 'hands.late');
+      if (h.floor !== undefined && (h.floor !== true || h.from !== 'hang')) errors.push('hands.floor can only be true, for a bar that starts from a hang');
       if ((h.from === 'back') !== (h.to === 'back')) errors.push('a bar on the back must stay there for the whole rep');
     }
     if (h.mode === 'free') { channel(h.elevation, 0, 175, 'hands.elevation'); channel(h.plane, -60, 130, 'hands.plane'); channel(h.bend, 0, 150, 'hands.bend'); channel(h.pronation, 0, 175, 'hands.pronation'); if (h.rotation !== undefined) channel(h.rotation, -90, 100, 'hands.rotation'); }
@@ -132,6 +133,7 @@ export function parseExercise(raw: unknown): Parsed {
   if (!obj(e.feet)) errors.push('feet is missing');
   else {
     num(e.feet.width, 0.2, 3.2, 'feet.width'); num(e.feet.toeOut, -15, 50, 'feet.toeOut');
+    if (e.feet.wedge !== undefined) num(e.feet.wedge, 0, 0.05, 'feet.wedge');
     if (e.feet.heel !== undefined) channel(e.feet.heel, 0, 70, 'feet.heel');
     if (e.feet.rear !== undefined) { if (!obj(e.feet.rear)) errors.push('feet.rear must be an object'); else { channel(e.feet.rear.back, 0, 1.3, 'feet.rear.back'); num(e.feet.rear.lift, 0, 0.3, 'feet.rear.lift'); channel(e.feet.rear.heel, 0, 75, 'feet.rear.heel'); if (e.feet.rear.shift !== undefined) channel(e.feet.rear.shift, 0, 0.12, 'feet.rear.shift'); if (e.feet.rear.weight !== undefined) channel(e.feet.rear.weight, 0, 0.6, 'feet.rear.weight'); } }
   }
