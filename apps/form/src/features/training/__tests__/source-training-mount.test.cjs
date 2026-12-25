@@ -61,7 +61,7 @@ function loader(react, key, appState) {
       if (specifier === './pendingSets') return { pendingSetStore: () => null };
       if (specifier === '../movement/ports') return { movementPortsFor: () => null };
       if (specifier === '../cues/CuesScreen') return { normalizeCues: unexpected };
-      if (specifier === './keptSets') return { KeptSets: 'KeptSets' };
+      if (specifier === './keptSets') return { KeptSets: 'KeptSets', RefusedSets: 'RefusedSets' };
       if (!specifier.startsWith('.')) return unexpected(specifier);
       const target = path.resolve(path.dirname(filename), specifier);
       const file = fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';
@@ -300,6 +300,22 @@ test('leaving a source workout keeps its queue without a page, which sends the s
   const writes = f.calls.filter(call => call.url.endsWith('/sets')); assert.ok(writes.length > 1);
   for (const write of writes) assert.deepEqual(write, writes[0]);
   f.unmount();
+});
+
+test('a source set refused after the person left stays with its queue, is not sent again by itself, and does not hold up the next', async () => {
+  let state = 'lost'; const sent = [], f = fixture({ respond(call, { ApiError }) {
+    if (!call.url.endsWith('/sets')) return;
+    sent.push(call.key); if (state === 'lost') throw new ApiError(0, 'network_unavailable', 'Lost', true);
+    if (call.key === sent[0]) throw new ApiError(422, 'invalid_set', 'Rejected');
+  } });
+  await f.ready(); await f.start(); f.workout().workout.logSet(practice()); await drain(); f.workout().workout.logSet(practice()); await drain();
+  f.workout().onLeave(); await drain(); f.readActive(); await drain(); state = 'refused';
+  for (let i = 0; i < 4; i++) { f.appState('active'); await drain(); f.readActive(); await drain(); }
+  const [first] = sent, after = sent.slice(sent.lastIndexOf(first) + 1), count = sent.length;
+  assert.equal(new Set(after).size, 1, 'the next set went'); assert.notEqual(after[0], first);
+  assert.ok(find(f.read(), f.activeType), 'its queue stays');
+  for (let i = 0; i < 3; i++) { f.appState('active'); await drain(); f.readActive(); await drain(); }
+  assert.equal(sent.length, count); f.unmount();
 });
 
 test('source completion retains the full practice session and refreshes mixed history and null statistics', async () => {
