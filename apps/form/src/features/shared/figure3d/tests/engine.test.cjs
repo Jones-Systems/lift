@@ -155,6 +155,17 @@ test('a pull-up starts with the shoulders by the ears, draws them down early, an
   for (const p of poses) { const [, y, z] = rotate(p.bones.head.r, [0, -0.158, 0.987]), up = Math.atan2(y, z) * 180 / Math.PI; assert.ok(up > 5 && up < 36, `the face points ${up.toFixed(0)} degrees up`); }
 });
 
+test('a curl starts with nearly straight arms at the sides and turns the palms up steadily', () => {
+  const file = files['biceps-curl'], clip = createClip(body, file), { start, out } = file.tempo, at = x => clip.pose((start + out * x * 0.9999) / clip.seconds);
+  // Three of the four lifters it is tuned to start with the elbow bent 6 to 15 degrees; the fourth never straightens it.
+  assert.ok(at(0).angles.L.elbow < 15 && at(0).angles.L.shoulder < 15);
+  // How far the forearm still is from palm up, by share of the way up. The tracked lifters' dumbbells tilt about 50, 30, 20 and 5 degrees there.
+  const height = p => p.props.bells[0].at[1], from = height(at(0)), all = height(at(1)) - from, poses = Array.from({ length: 101 }, (_, i) => at(i / 100));
+  for (const [share, tilt] of [[0.3, 50], [0.6, 30], [0.8, 20], [1, 5]]) { const p = poses.find(q => height(q) >= from + all * share - 1e-6), turn = p.angles.L.pronation; assert.ok(Math.abs(turn - tilt) < 16, `${turn.toFixed(0)} degrees at ${share}`); }
+  const elbow = p => p.bones.ulnaL.p, still = Math.max(...poses.map(p => Math.hypot(...[0, 1, 2].map(k => elbow(p)[k] - elbow(poses[0])[k]))));
+  assert.ok(still < 0.09, `the elbow wanders ${(still * 100).toFixed(0)} cm`);
+});
+
 test('a loaded bar bends, and its plates never sink into the floor', () => {
   for (const id of heavy) {
     const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;

@@ -10,52 +10,22 @@
   "hands": {
     "mode": "free",
     "elevation": [
-      [
-        0,
-        13
-      ],
-      [
-        0.5,
-        11
-      ],
-      [
-        1,
-        18
-      ]
+      10,
+      16
     ],
     "plane": [
-      [
-        0,
-        22
-      ],
-      [
-        0.4,
-        60
-      ],
-      [
-        1,
-        78
-      ]
+      10,
+      60
     ],
     "bend": [
-      12,
-      134
+      6,
+      128
     ],
     "pronation": [
-      [
-        0,
-        82
-      ],
-      [
-        0.45,
-        14
-      ],
-      [
-        1,
-        2
-      ]
+      80,
+      5
     ],
-    "rotation": 0
+    "rotation": 2
   },
   "load": {
     "kind": "dumbbells",
@@ -69,15 +39,16 @@
     "back": 1.9
   },
   "feet": {
-    "width": 1.1,
+    "width": 1.4,
     "toeOut": 8
   },
   "pose": {
-    "knee": 4,
-    "pelvis": 1,
+    "knee": 14,
+    "pelvis": 3,
     "lumbar": -1,
-    "neck": 0,
-    "retract": 6
+    "neck": -8,
+    "retract": 4,
+    "wrist": 10
   },
   "muscles": {
     "primary": [
@@ -95,7 +66,7 @@
   },
   "cues": [
     "Elbows stay beside the ribs",
-    "Palms face up all the way",
+    "Turn the palms up as you lift",
     "Lower slower than you lift"
   ],
   "targets": {
