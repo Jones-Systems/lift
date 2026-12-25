@@ -1,8 +1,9 @@
 // A workout opened from a page covers that page. Going back uncovers it as it was, so a long list is still at the same place.
+// The history is also kept while the person is on another tab, with every page they loaded.
 import 'react-native-gesture-handler/jestSetup';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { cleanup, screen } from '@testing-library/react-native';
-import { openApp, savedSet, server, tab, tap } from '../support/trainingHome';
+import { openApp, press, savedSet, server, settle, tab, tap, workout } from '../support/trainingHome';
 
 jest.mock('expo-crypto', () => ({
   randomUUID: () => require('node:crypto').randomUUID(),
@@ -42,15 +43,75 @@ test('going back from an old workout finds the history as it was left, with what
   expect(mockRows.made).toBe(0);
 });
 
-test('a page left for another tab does not stay under a workout', async () => {
+const finished = (id: string) => workout(id, `Workout ${id}`, { status: 'completed', completedAt: '2026-01-02T12:30:00.000Z' });
+const many = (name: string, count: number) => Array.from({ length: count }, (_, i) => finished(`${name}-${i}`));
+const rows = () => screen.getAllByTestId(/^a-history-(open|done|old-\d+|new-\d+)$/).map(row => String(row.props.testID).replace('a-history-', ''));
+/** Two of the three pages are loaded. */
+async function longHistory(adaptiveCoach = false) {
+  const backend = server(many('old', 58));
+  await openApp(backend, 'basic', adaptiveCoach); await tab('Progress'); await tap('a-history-all'); await tap('a-history-more');
+  expect(rows()).toHaveLength(40);
+  mockRows.made = 0;
+  return backend;
+}
+
+test.each(['Today', 'Workout', 'Coach', 'Progress'])('the history keeps its place and its pages when the person goes to %s and back', async name => {
+  await longHistory(); const before = rows();
+  await tab(name);
+  if (name !== 'Progress') expect(screen.queryByTestId('screen-history')).toBeNull();
+  await tab('Progress');
+  expect(rows()).toEqual(before);
+  expect(mockRows.made).toBe(0);
+  await tap('a-history-more');
+  expect(rows()).toHaveLength(60);
+  expect(screen.getByTestId('a-history-end')).toBeTruthy();
+});
+
+test('it also keeps them behind an open workout and behind the check-in', async () => {
+  await longHistory(true); await tab('Today'); await press('Resume workout');
+  expect(screen.getByTestId('screen-workout')).toBeTruthy();
+  expect(screen.queryByTestId('screen-history')).toBeNull();
+  await tab('Coach');
+  expect(screen.getByTestId('screen-coach')).toBeTruthy();
+  expect(screen.queryByTestId('screen-history')).toBeNull();
+  await tab('Progress');
+  expect(rows()).toHaveLength(40);
+  expect(mockRows.made).toBe(0);
+});
+
+test('a workout started on another phone meanwhile is on top, and the older pages stay', async () => {
+  const backend = await longHistory(), before = rows();
+  await tab('Today'); backend.add(finished('new-0')); await tab('Progress');
+  expect(rows()).toEqual(['new-0', ...before]);
+  expect(mockRows.made).toBe(1);
+});
+
+test('after more new workouts than one page holds, the history starts again instead of leaving some out', async () => {
+  const backend = await longHistory(), added = many('new', 25);
+  await tab('Today'); backend.add(...added); await tab('Progress');
+  expect(rows()).toHaveLength(20);
+  await tap('a-history-more');
+  expect(rows()).toEqual([...added, ...many('old', 13)].map(({ id }) => id).toSpliced(25, 0, 'open', 'done'));
+});
+
+test('a page that was still loading when the person left is there when they come back', async () => {
+  const backend = await longHistory(), release = backend.hold('GET /v1/history');
+  await tap('a-history-more'); await tab('Today'); release(); await settle(); await tab('Progress');
+  expect(rows()).toHaveLength(60);
+});
+
+test('a workout left for another tab still has the history under it, until the person leaves the history', async () => {
   await openApp(server()); await tab('Progress'); await tap('a-history-all'); await tap('a-history-done');
-  expect(screen.getByTestId('screen-history', { includeHiddenElements: true })).toBeTruthy();
+  mockRows.made = 0;
   await tab('Today');
-  expect(screen.queryByTestId('screen-history', { includeHiddenElements: true })).toBeNull();
+  expect(screen.queryByTestId('screen-history')).toBeNull();
   await tab('Progress');
   expect(screen.getByTestId('a-session-title')).toBeTruthy();
   await tap('a-back');
   expect(screen.getByTestId('a-history-done')).toBeTruthy();
+  expect(mockRows.made).toBe(0);
+  await tap('a-back'); await tab('Today');
+  expect(screen.queryByTestId('screen-history', { includeHiddenElements: true })).toBeNull();
 });
 
 test('Progress is not kept, because a workout’s page can add a form check to it', async () => {

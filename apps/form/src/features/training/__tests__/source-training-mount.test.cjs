@@ -251,6 +251,18 @@ test('mixed pagination keeps source and legacy sessions and nullable coverage wi
   assert.equal(f.calls.find(call => call.url.includes('?before=')).url, '/v1/history?before=opaque_page_2'); f.unmount();
 });
 
+test('without a presenter, an older page with a source workout is dropped at the next refresh, so it cannot block the other tabs', async () => {
+  const legacy = sessionFor(legacyPlan(), 'legacy_workout', true);
+  const f = fixture({ absentRenderer: true, plans: [legacyPlan()], history: { items: [legacy], nextBefore: 'opaque_page_2' },
+    nextHistory: { items: [sessionFor()], nextBefore: null } });
+  await f.ready(); const go = async tab => { find(f.read(), 'TabBar').props.onSelect(tab); await drain(); };
+  await go('progress'); find(f.read(), 'StatsScreen').props.onOpenHistory();
+  find(f.read(), 'HistoryScreen').props.onLoadMore(); await drain();
+  assert.equal(find(f.read(), 'HistoryScreen'), undefined);
+  await go('today');
+  assert.ok(find(f.read(), 'TodayScreen')); f.unmount();
+});
+
 test('source queue survives tabs, pushed-route hiding and presenter removal while stale renderer actions expire', async () => {
   let sets = 0; const f = fixture({ respond(call, { ApiError }) {
     if (call.url.endsWith('/sets') && ++sets === 1) throw new ApiError(0, 'network_unavailable', 'Lost', true);

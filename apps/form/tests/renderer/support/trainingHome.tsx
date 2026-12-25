@@ -44,13 +44,18 @@ export function server(older: readonly WorkoutSession[] = []) {
     get open() { return sessions.get('open')!; },
     /** What another phone does to the open workout. */
     other(patch: Partial<WorkoutSession>) { sessions.set('open', { ...state.open, ...patch, revision: state.open.revision + 1 }); },
+    /** Workouts that another phone started since, newest first. */
+    add(...started: WorkoutSession[]) { const all = [...sessions.values()]; sessions.clear(); for (const value of [...started, ...all]) sessions.set(value.id, value); },
     /** The next answer to this route is made at once and arrives when the returned function is called. */
     hold(route: string) { let release = () => {}; held.set(route, new Promise(resolve => { release = resolve; })); return () => release(); },
   };
-  const read = (path: string, before = 0): Reply => {
+  const read = (path: string, before: string | null = null): Reply => {
     const all = [...sessions.values()], sets = all.flatMap(value => value.sets).filter(set => set.status === 'confirmed');
     const sum = { repetitions: sets.reduce((total, set) => total + set.reps, 0), volumeKg: sets.reduce((total, set) => total + set.reps * set.weightKg, 0) };
-    if (path === '/v1/history') return { status: 200, body: { items: all.slice(before, before + 20), nextBefore: all.length > before + 20 ? String(before + 20) : null } };
+    if (path === '/v1/history') {
+      const from = all.findIndex(value => value.id === before) + 1, items = all.slice(from, from + 20);
+      return { status: 200, body: { items, nextBefore: all.length > from + 20 ? items.at(-1)!.id : null } };
+    }
     if (path === '/v1/stats') return { status: 200, body: { completedSessions: all.filter(value => value.status === 'completed').length, confirmedSets: sets.length,
       ...sum, byExercise: sets.length ? [{ exerciseId: 'row', confirmedSets: sets.length, ...sum, maxWeightKg: Math.max(...sets.map(set => set.weightKg)) }] : [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true } };
     if (path === '/v1/workout-sessions/active') return { status: 200, body: { session: all.find(value => value.status === 'active') ?? null } };
@@ -76,7 +81,7 @@ export function server(older: readonly WorkoutSession[] = []) {
     held.delete(route);
     const key = new Headers(init?.headers).get('Idempotency-Key');
     if (key !== null) state.writes++;
-    const reply = key === null ? read(path, Number(searchParams.get('before'))) : receipts.get(key) ?? write(path, key, JSON.parse(String(init?.body)) as Record<string, unknown>);
+    const reply = key === null ? read(path, searchParams.get('before')) : receipts.get(key) ?? write(path, key, JSON.parse(String(init?.body)) as Record<string, unknown>);
     if (key !== null && reply.status === 200) receipts.set(key, reply);
     if (key !== null && state.losing) throw new Error('Synthetic lost reply');
     const text = JSON.stringify(reply.body); // as it is now, however late it arrives
@@ -94,7 +99,7 @@ export const tap = async (id: string) => { await fireEvent.press(screen.getByTes
 export const tab = async (name: string) => { await fireEvent.press(screen.getByRole('tab', { name })); await settle(); };
 
 /** A fresh app process. */
-export async function openApp(backend: ReturnType<typeof server>, appMode: 'basic' | 'advanced' = 'basic') {
+export async function openApp(backend: ReturnType<typeof server>, appMode: 'basic' | 'advanced' = 'basic', adaptiveCoach = false) {
   await cleanup();
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const auth = api.captureAuthContext(), resources = new FormResources(api);
@@ -102,7 +107,7 @@ export async function openApp(backend: ReturnType<typeof server>, appMode: 'basi
   resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => {
     if (!auth.isCurrent()) throw new Error('Expired synthetic session');
   });
-  await render(<TrainingSlot account={account} resources={resources} appMode={appMode} sessionGeneration="first"
+  await render(<TrainingSlot account={account} resources={resources} appMode={appMode} adaptiveCoach={adaptiveCoach} sessionGeneration="first"
     isCurrentSession={auth.isCurrent} plans={[plan]} storedPlans={[plan]} activePlan={plan}
     exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}

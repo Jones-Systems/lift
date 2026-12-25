@@ -17,7 +17,7 @@ import { useCommandKey } from '../shared/commands';
 import { HiddenScreens, Notice } from '../shared/ui';
 import { t } from '../shared/tokens';
 import {
-  activeFrom, commandStateFrom, mergeSession, plural, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
+  activeFrom, commandStateFrom, mergeSession, newestOver, plural, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
 import { pendingSetStore } from './pendingSets';
@@ -203,11 +203,15 @@ function TrainingHome(ctx: TrainingProps) {
     if (!isCurrent()) return;
     void loadActive();
     const version = ++historyVersion.current;
-    setHistory((h) => refreshing(h)); setMore({ state: 'idle', error: null });
+    setHistory((h) => refreshing(h)); setMore((m) => ({ ...m, error: null }));
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
       const page = await source.history();
-      if (isCurrent() && version === historyVersion.current) { setHistory(ready(page)); learn(...page.items); }
+      if (isCurrent() && version === historyVersion.current) {
+        // One source workout blocks every page that cannot show it, so those older pages are not kept.
+        const keeps = (loaded: StoredHistory) => !!latest.current.renderSourceTraining || !loaded.items.some(isSourceSession);
+        setHistory((h) => ready(h.status === 'ready' && keeps(h.value) ? newestOver(page, h.value) : page)); learn(...page.items);
+      }
     } catch (error) {
       if (!isCurrent()) return;
       const e = failed(error);
@@ -217,18 +221,19 @@ function TrainingHome(ctx: TrainingProps) {
   }, [getSource, isCurrent, failed, learn, loadActive]);
   const loadMore = useCallback(async () => {
     if (!isCurrent() || history.status !== 'ready' || history.value.nextBefore === null || moreFlight.current) return;
-    const before = history.value.nextBefore, version = historyVersion.current;
+    const before = history.value.nextBefore;
     moreFlight.current = true; setMore({ state: 'loading', error: null });
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
       const page = await source.history(before);
-      if (!isCurrent() || version !== historyVersion.current) return;
+      if (!isCurrent()) return;
+      // The newest page may have been read again meanwhile. This page still belongs under the list if the list still ends where it did.
       setHistory((h) => (h.status === 'ready' && h.value.nextBefore === before
-        ? ready({ items: [...h.value.items, ...page.items.filter((x) => !h.value.items.some((y) => y.id === x.id))], nextBefore: page.nextBefore }) : h));
+        ? { ...h, value: { items: [...h.value.items, ...page.items.filter((x) => !h.value.items.some((y) => y.id === x.id))], nextBefore: page.nextBefore } } : h));
       learn(...page.items);
       setMore({ state: 'idle', error: null });
     } catch (error) {
-      if (isCurrent() && version === historyVersion.current) setMore({ state: 'idle', error: failed(error) });
+      if (isCurrent()) setMore({ state: 'idle', error: failed(error) });
     } finally { moreFlight.current = false; }
   }, [getSource, isCurrent, history, failed, learn]);
   const loadStats = useCallback(async () => {
@@ -466,13 +471,17 @@ function TrainingHome(ctx: TrainingProps) {
   }
   // A workout opened from a long page covers it instead of replacing it, so going back finds the page as it was left: the same
   // place in the list, the same choices. Until then it is the element last shown, so nothing in it is drawn or said aloud.
+  // The history also stays under the other tabs, until the person leaves it.
   // Progress is not kept: it reads the form checks when it appears, and a workout's page can add one.
   const onWorkout = tab === 'progress' && route.name === 'session';
   const kept = tab === 'progress' && (route.name === 'trends' || (route.name === 'history' && !needsSource)) ? route.name : null;
   const left = useRef<{ name: string; element: ReactNode } | null>(null);
-  if (!onWorkout) left.current = kept ? { name: kept, element: screen } : null;
-  const pages = [...(onWorkout && left.current ? [{ ...left.current, hidden: true }] : []), { name: kept ?? 'page', element: screen, hidden: false }];
+  const stays = left.current?.name === 'history' ? !needsSource && progress.some((r) => r.name === 'history') : onWorkout;
+  if (kept) left.current = { name: kept, element: screen };
+  else if (!stays) left.current = null;
   const workoutShown = tab === 'workout' && !!openSession;
+  const pagesShown = !workoutShown && !coachVisible;
+  const pages = [...(!kept && left.current ? [{ ...left.current, hidden: true }] : []), ...(pagesShown ? [{ name: kept ?? 'page', element: screen, hidden: false }] : [])];
   const known = useMemo(() => [...(history.status === 'ready' ? history.value.items : []), ...(detail.status === 'ready' ? [detail.value] : [])], [history, detail]);
   const leave = () => { if (isCurrent()) { activeOwner.current = null; setOpenSession(null); void loadHistory(); } };
   const completed = (done: StoredWorkoutSession | WorkoutSession) => {
@@ -483,6 +492,10 @@ function TrainingHome(ctx: TrainingProps) {
   };
   // Queue identity excludes tab, route and renderer: hidden or absent presentation cannot discard command keys.
   return <View style={s.fill}>
+    <View style={s.fill}>
+    {/* First, so an open workout and the check-in lie over the kept history. */}
+    {pages.length ? <View style={[s.page, !pagesShown && s.covered]}>{pages.map(page => <View key={page.name} style={s.page} accessibilityElementsHidden={page.hidden}
+      importantForAccessibility={page.hidden ? 'no-hide-descendants' : 'auto'}><HiddenScreens hidden={page.hidden}>{page.element}</HiddenScreens></View>)}</View> : null}
     {openSession ? <View style={[s.fill, !workoutShown && s.hidden]} accessibilityElementsHidden={!workoutShown}
       importantForAccessibility={workoutShown ? 'auto' : 'no-hide-descendants'}><HiddenScreens hidden={!workoutShown}>
       {isSourceSession(openSession) && port.current
@@ -497,8 +510,7 @@ function TrainingHome(ctx: TrainingProps) {
     </HiddenScreens></View> : null}
     {coach}
     {coachVisible ? spokenCoaching : null}
-    {workoutShown || coachVisible ? null : <View style={s.fill}>{pages.map(page => <View key={page.name} style={s.page} accessibilityElementsHidden={page.hidden}
-      importantForAccessibility={page.hidden ? 'no-hide-descendants' : 'auto'}><HiddenScreens hidden={page.hidden}>{page.element}</HiddenScreens></View>)}</View>}
+    </View>
     <KeptSets sessions={known} openId={openSession?.id ?? null} visible={!workoutShown && !coachVisible} accountId={account.accountId} resources={resources}
       source={port.current} exercises={exercises} loadUnit={loadUnit} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged}
       onSession={learn} />
@@ -561,6 +573,6 @@ function ActiveWorkout({ ctx, initial, known, unresolved, exercises, loadUnit, s
     movement={movement} />;
 }
 
-const s = StyleSheet.create({ fill: { flex: 1, backgroundColor: t.color.canvas }, hidden: { display: 'none' },
+const s = StyleSheet.create({ fill: { flex: 1, backgroundColor: t.color.canvas }, hidden: { display: 'none' }, covered: { opacity: 0 },
   // Pages lie over each other at full size. `display: none` would give a covered list no height, and iOS may then lose its place.
   page: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: t.color.canvas } });
