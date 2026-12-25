@@ -57,15 +57,6 @@ async function openSettings({ membership = false, purchases = 'configured_unveri
 const press = async (id: string) => { await fireEvent.press(await screen.findByTestId(id)); };
 const back = async (to: string) => { await fireEvent.press(screen.getByLabelText(`Back to ${to}`)); };
 
-test('the Account screen says its back button goes to Settings, and it does', async () => {
-  await openSettings();
-  await press('a-row-body');
-  await screen.findByTestId('screen-account');
-  expect(screen.queryByLabelText('Back to Today')).toBeNull();
-  await back('Settings');
-  expect(screen.getByTestId('screen-settings')).toBeTruthy();
-});
-
 test('Form access names Settings when it was opened from Settings', async () => {
   await openSettings();
   await press('a-row-access');
@@ -73,15 +64,6 @@ test('Form access names Settings when it was opened from Settings', async () => 
   expect(screen.queryByLabelText('Back to Account')).toBeNull();
   await back('Settings');
   expect(screen.getByTestId('screen-settings')).toBeTruthy();
-});
-
-test('Form access names Account when it was opened from Account', async () => {
-  await openSettings();
-  await press('a-row-body');
-  await press('a-row-access');
-  await screen.findByTestId('screen-access');
-  await back('Account');
-  expect(screen.getByTestId('screen-account')).toBeTruthy();
 });
 
 test('Privacy & data opens the body data choices page and Close returns there', async () => {

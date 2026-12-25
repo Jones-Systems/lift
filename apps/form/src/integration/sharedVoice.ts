@@ -183,6 +183,10 @@ export function createSharedVoice(options: Readonly<{
   }
   return {
     speech,
+    /** Whether a spoken question could be recorded now. False until native recording is qualified on this device. */
+    async standardReady(): Promise<boolean> {
+      try { return !disposed && (await standard?.availability())?.available === true; } catch { return false; }
+    },
     async startStandard(scope: SharedVoiceScope, sessionId: string, signal?: AbortSignal) {
       const record = await begin(scope, 'standard', sessionId, undefined, signal);
       const assertCurrent = () => {

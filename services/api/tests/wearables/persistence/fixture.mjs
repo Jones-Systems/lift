@@ -4,7 +4,7 @@ import { createWearablesService } from '../../../src/wearables/service.ts';
 import { createWearablePersistence,createWearableLifecycleAdapter,wearablePersistenceSql } from '../../../src/wearables/persistence/index.ts';
 export const a={accountId:'a',authUserId:'user-a',sessionId:'session-a',epoch:0};
 export const b={accountId:'b',authUserId:'user-b',sessionId:'session-b',epoch:0};
-export const connection={id:'hk',provider:'healthkit',generation:1,connected:true,types:['steps'],consentVersion:'synthetic',retentionConsent:true,lastImportAt:null};
+export const connection={id:'hk',provider:'healthkit',generation:1,connected:true,types:['steps'],consentVersion:'apple-health-connect-v2',retentionConsent:true,lastImportAt:null};
 export const complete={category:'external-wearables',inventory:()=>({status:'complete',count:0}),export:()=>({status:'complete',count:0}),
   suppress:()=>({status:'complete'}),purge:()=>({status:'complete'}),verifySuppressed:()=>({status:'complete'})};
 export function fixture(t,overrides={}){

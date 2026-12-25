@@ -4,10 +4,13 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { normalizeCredentialEmail, validCredentialEmail, type CredentialsPort } from '../../../api/credentials';
 import type { AccountSettings } from '../../../api/settings';
+import { useAnnounce } from '../../shared/announce';
 import { COPY } from '../../shared/copy';
 import { t } from '../../shared/tokens';
 import { Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Subtitle, TextAnswer, Title, Txt } from '../../shared/ui';
 import { createChangeEmailController } from '../model';
+
+const CHANGED = 'Email changed', UNCONFIRMED = 'We don’t know if your email changed';
 
 export function ChangeEmailScreen({ credentials, currentEmail, readSettings, onBack, onDone, leaving, leaveNotice }: {
   credentials: CredentialsPort;
@@ -38,11 +41,14 @@ export function ChangeEmailScreen({ credentials, currentEmail, readSettings, onB
   };
 
   const changed = state.step === 'done' ? state.newEmail : found;
+  const unconfirmed = !changed && state.step === 'code' && state.status === 'unknown';
+  // Each result replaces the whole form, so it is said aloud as well as shown.
+  useAnnounce(changed ? CHANGED : unconfirmed ? UNCONFIRMED : null);
   if (changed) {
     return (
       <Screen testID="screen-email-changed" nav={<Nav />}>
         <Gutter>
-          <Title text="Email changed" testID="a-email-change-title" />
+          <Title text={CHANGED} testID="a-email-change-title" />
           <Subtitle text={`Sign in with ${changed} from now on. Your password is the same.`} />
         </Gutter>
         <Gutter style={{ marginTop: t.space.s32, gap: t.space.s20 }}>
@@ -54,7 +60,7 @@ export function ChangeEmailScreen({ credentials, currentEmail, readSettings, onB
     );
   }
 
-  if (state.step === 'code' && state.status === 'unknown') {
+  if (unconfirmed) {
     const check = async () => {
       setChecking(true); setCheckNotice(null);
       const settings = await readSettings();
@@ -67,7 +73,7 @@ export function ChangeEmailScreen({ credentials, currentEmail, readSettings, onB
     return (
       <Screen testID="screen-email-unconfirmed" nav={<Nav back="Settings" onBack={onDone} />}>
         <Gutter>
-          <Title text="We don’t know if your email changed" testID="a-email-change-title" />
+          <Title text={UNCONFIRMED} testID="a-email-change-title" />
           <Subtitle text={state.issue?.code === 'network_unavailable'
             ? 'We lost the connection to Form before it answered. Check your connection, then look up which email is in use.'
             : 'Form didn’t confirm the change. Look up which email is in use before you try again.'} />

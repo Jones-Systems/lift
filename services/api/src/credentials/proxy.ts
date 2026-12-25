@@ -52,6 +52,8 @@ function sharesChangeKey(db: Sqlite, from: string, to: string): boolean {
     return owner !== from.toLowerCase() && !!db.prepare('SELECT 1 FROM "user" WHERE email=? COLLATE NOCASE').get(owner);
   });
 }
+const storedPassword = (db: Sqlite, userId: string): unknown =>
+  db.prepare("SELECT password FROM account WHERE userId=? AND providerId='credential'").pluck().get(userId);
 const ineligibleReset = 'ineligible-reset@form.invalid';
 const phonePaths = new Set(['/phone-number/challenge', '/phone-number/resend', '/phone-number/verify']);
 export function supportedAuthRoute(method: string, path: string, providers: readonly string[]): boolean {
@@ -82,9 +84,10 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       if (path === '/sign-in/social' && !deps.providers.includes(input.provider as string)) return result = json({ error: { code: 'not_found' } }, 404);
     }
     if (path === '/sign-up/email' && (isPhoneEmail(input!.email as string) || deps.registration.mode === 'closed' || !deps.registration.emails.some(x => x.toLowerCase() === (input!.email as string).toLowerCase()))) throw new DomainError(403, 'registration_unavailable');
+    let signingIn: { id: string; password: unknown } | undefined;
     if (path === '/sign-in/email') {
       const user = deps.db.prepare('SELECT id FROM "user" WHERE email=? COLLATE NOCASE').get(input!.email) as { id: string } | undefined;
-      if (user) assertPrincipalActive(deps.db, user.id);
+      if (user) { assertPrincipalActive(deps.db, user.id); signingIn = { id: user.id, password: storedPassword(deps.db, user.id) }; }
     }
     const resetEmail = input?.email as string | undefined;
     const resetSubmit = path === '/email-otp/reset-password';
@@ -122,8 +125,10 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
           return json({ success: true });
         return deps.auth.handler(forwarded);
       };
-      const response = path.startsWith('/email-otp/')
-        ? await inTurn((anonymous ? resetEmail! : before!.user.email).toLowerCase(), handle, deps.turnWaitMs) : await handle();
+      // Sign-ups with one address also take turns, so that the second one finds the first one's account.
+      const person = anonymous || path === '/sign-up/email' ? resetEmail
+        : path.startsWith('/email-otp/') || path === '/change-password' ? before?.user.email : undefined;
+      const response = person === undefined ? await handle() : await inTurn(deps.db, person.toLowerCase(), handle, deps.turnWaitMs);
       if (before) assertPrincipalActive(deps.db, before.user.id);
       result = response;
     } finally {
@@ -131,6 +136,12 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       issuedSessionId = takeGoogleSessionId(forwarded);
       if (issuedSessionId && (!result || result.status >= 400 || request.signal.aborted))
         deps.db.prepare('DELETE FROM session WHERE id=?').run(issuedSessionId);
+    }
+    // The password was replaced while this sign-in was being checked, which signed out every session but this new one.
+    if (signingIn && result.status === 200 && storedPassword(deps.db, signingIn.id) !== signingIn.password) {
+      const { token } = await result.json() as { token: string };
+      deps.db.prepare('DELETE FROM session WHERE token=?').run(token);
+      return result = json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }, 401);
     }
     if (issuedSessionId && request.signal.aborted) return result = json({ code: 'invalid_google_proof' }, 401);
     if (resetRequest && result.status !== 429) result = json({ success: true });

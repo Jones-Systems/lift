@@ -1,4 +1,4 @@
-// One rule for editing a saved answer. Sheets keep their fields here instead of handling save results themselves.
+// One rule for editing a saved answer. Sheets and the cue screen keep their fields here instead of handling save results themselves.
 //
 // - An unconfirmed save is settled first, by resending exactly that request. Its revision stops it applying twice.
 // - Edits made since then are sent next, as their own save. Only fields that differ from the saved answer are sent.
@@ -22,7 +22,8 @@ type Options<T extends { revision: number }, V extends object> = {
   /** Matches the server's own trimming and rounding, so an unchanged answer is recognized. */
   clean?: (value: V) => V;
   valid?: (value: V) => boolean;
-  save: (changes: Partial<V>) => Promise<SaveResult<T>>;
+  /** `saved` is the copy these changes were made to. Its revision guards the save. */
+  save: (changes: Partial<V>, saved: T) => Promise<SaveResult<T>>;
   /** After a conflict, show the other device's answer in place of the one that was sent. Newer edits always stay. */
   staleShowsLatest?: boolean;
 };
@@ -39,6 +40,7 @@ type State<T, V> = {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const keysOf = <V extends object>(value: Partial<V>) => Object.keys(value) as (keyof V)[];
+export const UNCONFIRMED = 'The result could not be confirmed. Try again checks it first, then saves anything you’ve changed since.';
 const blank = <T, V>(): State<T, V> => ({ values: {}, bases: {}, confirmed: null, pending: null, uncertain: false });
 
 export function useEdits<T extends { revision: number }, V extends object>(options: Options<T, V>) {
@@ -50,7 +52,8 @@ export function useEdits<T extends { revision: number }, V extends object>(optio
   const latest = useRef(options.saved);
   latest.current = options.saved;
 
-  const savedNow = (s: State<T, V>) => view(s.confirmed && s.confirmed.revision > latest.current.revision ? s.confirmed : latest.current);
+  const copyNow = (s: State<T, V>) => (s.confirmed && s.confirmed.revision > latest.current.revision ? s.confirmed : latest.current);
+  const savedNow = (s: State<T, V>) => view(copyNow(s));
   const unsaved = (s: State<T, V>, values = s.values): Partial<V> => {
     const saved = savedNow(s), now = clean(saved), wanted = clean({ ...saved, ...values });
     const changes: Partial<V> = {};
@@ -114,7 +117,7 @@ export function useEdits<T extends { revision: number }, V extends object>(optio
       rebase(s, keysOf(s.values));
       return { status: 'stale' };
     }
-    return send(s, changes, () => save(changes));
+    return send(s, changes, () => save(changes, copyNow(s)));
   };
 
   return {
@@ -155,8 +158,7 @@ export function useEditSheet<T extends { revision: number }, V extends object>({
       case 'saved': if (!edits.hasUnsaved()) close(); return;
       case 'closed': if (result.unconfirmed) void reload?.(); return;
       case 'stale': setBanner({ kind: 'info', text: COPY.stale }); return;
-      case 'unknown': setBanner({ kind: 'error', retry: true,
-        text: 'The result could not be confirmed. Try again checks it first, then saves anything you’ve changed since.' }); return;
+      case 'unknown': setBanner({ kind: 'error', retry: true, text: UNCONFIRMED }); return;
       default: setBanner({ kind: 'error', text: errorCopy(result.error) });
     }
   });

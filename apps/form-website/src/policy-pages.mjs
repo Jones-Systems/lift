@@ -21,7 +21,7 @@ export function policyPages(facts) {
 <li>Form keeps the answers you give and the workouts you log, so it can show them back to you and plan your training.</li>
 <li>Your voice, videos and typed body measurements stay on your phone.</li>
 <li>There are no ads and no analytics trackers. Form has no code that sends your information to advertisers or data brokers.</li>
-<li>You can’t delete your account inside the app yet. Write to ${mail} instead.</li>
+<li>If your account can be deleted in the app, Settings shows Delete account. If it doesn’t, write to ${mail}.</li>
 </ul>
 
 <h2>Who runs Form</h2>
@@ -59,10 +59,11 @@ export function policyPages(facts) {
 </ul>
 
 <h2>Who else receives your information</h2>
-<p>Form doesn’t send your answers or workouts to another company, and this version doesn’t send them to an AI service. Two sign-in choices involve someone else, and only if the app offers them and you pick one:</p>
+<p>Form doesn’t send your answers or workouts to another company, and this version doesn’t send them to an AI service. Some choices involve someone else, and only if the app offers them and you use one:</p>
 <ul>
 <li><strong>Apple or Google sign-in.</strong> That company learns you’re signing in to Form, and gives Form an account identifier and your email address. It may also give Form your name.</li>
 <li><strong>Phone sign-in.</strong> Your number goes to Twilio, which texts you the code and checks it.</li>
+<li><strong>Codes by email.</strong> If you ask for a code to reset your password or change your email address, a mail company delivers it: Postmark or Resend, whichever Form is using. It receives the email address the code goes to and the email itself, including the code.</li>
 </ul>
 <p>Links in the app, such as research sources, open other websites. Those sites have their own policies.</p>
 
@@ -74,8 +75,9 @@ export function policyPages(facts) {
 <ul>
 <li><strong>A form check:</strong> open it in Progress and choose Delete. Form keeps a small record that something was deleted, without the numbers.</li>
 <li><strong>Your age, height, weight or injury notes:</strong> clear them in the app, under Settings, where you can also change your other answers. The earlier version stays on the server, as described above.</li>
-<li><strong>Your whole account:</strong> the app can’t do this yet. Write to ${mail} from the email address on your account and ask for it to be deleted.</li>
+<li><strong>Your whole account:</strong> open Settings and choose Delete account, if it’s there. If it isn’t, write to ${mail} from the email address on your account and ask for it to be deleted.</li>
 </ul>
+<p>After your account is deleted, Form keeps a random account ID with a record that it was deleted, purchase records linked to that ID if you made any, and counts of recent sign-in attempts by network address. If you were invited, your email address stays on the invite list until we remove it. Older copies of the database can still hold your information, as described above.</p>
 
 <h2>Age</h2>
 <p>You must be at least ${fact('minimumAge')} to use Form. The app asks your age but doesn’t check it.</p>

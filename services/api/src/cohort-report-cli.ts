@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { operatorReason } from './safe-output.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SMALLEST_SHOWN_GROUP = 5;
@@ -136,7 +137,7 @@ if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[
     const db = openReportDatabase(path);
     try { process.stdout.write(formatReport(cohortReport(db, new Date()))); } finally { db.close(); }
   } catch (error) {
-    process.stderr.write(`Cohort report failed: ${error instanceof Error ? error.message : 'unknown error'}\n`);
+    process.stderr.write(`Cohort report failed: ${operatorReason(error)}\n`);
     process.exitCode = 1;
   }
 }

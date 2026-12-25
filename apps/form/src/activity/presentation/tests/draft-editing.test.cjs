@@ -55,6 +55,12 @@ test('optional blank fields are absent; count never manufactures observations, r
   result = e.changeLoad(result, id, { state: 'unknown', confirmed: true });
   assert.ok(e.reviewProblems(result).some(problem => problem.code === 'invalid_number'));
 });
+test('a decimal comma is read as typed, and a comma that could mean thousands stays invalid', () => {
+  for (const [text, value] of [['5,5', 5.5], [' 62,25 ', 62.25], [',5', 0.5], ['5.5', 5.5], ['0', 0]])
+    assert.equal(e.optionalNumber({}, 'value', text).value, value, text);
+  for (const text of ['5,', '1,500', '1,500.5', '1,2,3', '-5,5', 'five'])
+    assert.ok(Number.isNaN(e.optionalNumber({}, 'value', text).value), text);
+});
 test('multiple items, sets and splits retain exact supplied secure identities across edits/removal/resequencing', () => {
   let serial = 0;
   const key = () => `secure-observation-${++serial}`;

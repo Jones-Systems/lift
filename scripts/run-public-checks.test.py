@@ -139,7 +139,8 @@ class PublicChecksTests(unittest.TestCase):
             self.assertEqual(shard["test_sources"][-3:], ["services/api/tests/runtime-modules/restore-drill-fixture.ts",
                                                           "services/api/tests/lifecycle-reauthentication-fixture.ts",
                                                           "services/api/tests/purchases/status-source-fixture.ts"])
-        self.assertIn("dist/tests/purchases/status-source.test.js", shards[0]["argv"][4:])
+        slowest = max(checks.LIFECYCLE_RUNTIME_SECONDS, key=checks.LIFECYCLE_RUNTIME_SECONDS.get)
+        self.assertIn("dist/" + slowest.removesuffix(".ts") + ".js", shards[0]["argv"][4:])
         loads = [sum(checks.LIFECYCLE_RUNTIME_SECONDS.get(file[len("dist/"):].removesuffix(".js") + ".ts", 1)
                      for file in shard["argv"][4:]) for shard in shards]
         self.assertLessEqual(max(loads) - min(loads), 2)
@@ -371,6 +372,13 @@ class PublicChecksTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             checks.selection(self.root, ["native-e2e-app"])
 
+    def test_app_journey_runs_against_the_server_compiled_in_the_same_run(self):
+        contract = checks.selection(ROOT, ["app-journey"])
+        self.assertEqual(contract["groups"], ["api-compile", "app-journey"])
+        self.assertEqual(contract["commands"][1]["argv"], ["npm", "run", "test:renderer", "--", "--runTestsByPath",
+                                                           "tests/renderer/journey.test.tsx"])
+        self.assertEqual(checks.command_dependencies(contract["commands"])[1], frozenset({0}))
+
     def test_simulator_portable_requires_both_driver_and_e2e_helper_tests(self):
         contract = checks.selection(ROOT, ["simulator-portable"])
         self.assertEqual([command["argv"][2] for command in contract["commands"]],
@@ -421,6 +429,11 @@ class PublicChecksTests(unittest.TestCase):
         self.assertIn("public proof", (self.parent / "evidence" / receipt["results"][0]["log"]).read_text())
         self.assertFalse((self.root / "child-output").exists())
 
+    @staticmethod
+    def write_pid_whole(path):
+        """Child code: write its PID under another name, then rename, because the reader starts as soon as the file exists."""
+        return f"p=Path({str(path)!r}); p.with_suffix('.partial').write_text(str(os.getpid())); p.with_suffix('.partial').replace(p)"
+
     def test_private_home_under_exposed_ambient_home_follows_workspace_lifecycle(self):
         exposed = self.parent / "exposed-source-parent"
         exposed.mkdir(mode=0o775)
@@ -448,7 +461,9 @@ fixture.parent.chmod(0o700)
 record = fixture / 'continuity.json'
 record.write_text('{{}}')
 record.chmod(0o600)
-Path({str(report)!r}).write_text(json.dumps({{
+report = Path({str(report)!r})
+partial = report.with_suffix('.partial')
+partial.write_text(json.dumps({{
     'home': str(home), 'workspace': str(Path.cwd()), 'pid': os.getpid(),
     'modes': [p.stat().st_mode & 0o7777 for p in (home, fixture.parent, fixture)],
     'uids': [p.stat().st_uid for p in (home, fixture.parent, fixture)],
@@ -459,6 +474,7 @@ Path({str(report)!r}).write_text(json.dumps({{
     'ancestors': [{{'path': str(p), 'mode': p.lstat().st_mode & 0o7777,
                    'symlink': p.is_symlink()}} for p in (Path.cwd(), *Path.cwd().parents)]
 }}))
+partial.replace(report)
 {('time.sleep(60)' if outcome in (signal.SIGINT, signal.SIGTERM) else f'raise SystemExit({outcome})')}
 """
                 program = f"""
@@ -583,13 +599,31 @@ raise SystemExit(status)
         self.assertEqual(receipt["node_test_totals"], {"fixture": {"tests": 8, "skipped": 2}})
         self.assertEqual(receipt["not_run"], [])
 
+    def kill_leftover_commands_after_test(self):
+        """Kill any command the runner failed to stop, so that a failing test leaves nothing running."""
+        children, real_start = [], checks.CommandPool.start
+        def start(pool, *arguments):
+            real_start(pool, *arguments)
+            children.append(pool.running[-1][2])
+        patcher = patch.object(checks.CommandPool, "start", start)
+        patcher.start()
+        def kill_leftovers():
+            patcher.stop()
+            for child in children:
+                if child.poll() is None:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait()
+        self.addCleanup(kill_leftovers)
+
     def test_background_failure_stops_later_commands_and_terminates_other_shards(self):
+        self.kill_leftover_commands_after_test()
         ready = self.parent / "slow-shard"
-        slow = f"import os,time; from pathlib import Path; Path({str(ready)!r}).write_text(str(os.getpid())); time.sleep(60)"
+        slow = f"import os,time; from pathlib import Path; {self.write_pid_whole(ready)}; time.sleep(60)"
         failing = (f"import time; from pathlib import Path; deadline=time.monotonic()+10\n"
                    f"while not Path({str(ready)!r}).exists() and time.monotonic()<deadline: time.sleep(0.02)\n"
                    "print('shard failure proof'); raise SystemExit(9)")
-        later = "import time; time.sleep(1)"
+        # Only the runner ends this one. A short sleep could finish before the shard fails, and the next command would start.
+        later = "import time; time.sleep(60)"
         contract = {"groups": ["fixture"], "commands": [
             {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", slow], "test_sources": [], "background": True, "shard": "1/2"},
             {"group": "fixture", "cwd": ".", "argv": [sys.executable, "-c", failing], "test_sources": [], "background": True, "shard": "2/2"},
@@ -605,7 +639,7 @@ raise SystemExit(status)
         self.assertTrue(receipt["scratch_removed"])
         self.assertEqual(receipt["results"][0]["status"], "terminated")
         self.assertEqual(receipt["results"][1]["status"], "failed")
-        self.assertIn(receipt["results"][2]["status"], ("terminated", "passed"))
+        self.assertEqual((receipt["results"][2]["status"], receipt["results"][2]["returncode"]), ("terminated", -signal.SIGTERM))
         self.assertEqual(len(receipt["not_run"]), 1)
         self.assertIn("shard failure proof", (output / receipt["results"][1]["log"]).read_text())
         with self.assertRaises(ProcessLookupError):
@@ -651,7 +685,7 @@ raise SystemExit(status)
                 output = self.parent / f"signal-{sig}"
                 ready = self.parent / f"ready-{sig}"
                 body = ("import os,time; from pathlib import Path; "
-                        f"Path({str(ready)!r}).write_text(str(os.getpid())); "
+                        f"{self.write_pid_whole(ready)}; "
                         "Path('partial-child-output').write_text('owned'); time.sleep(60)")
                 program = ("import importlib.util; from pathlib import Path; from unittest.mock import patch; "
                            f"s=importlib.util.spec_from_file_location('checks', {str(ROOT / checks.HELPER)!r}); "
@@ -689,6 +723,27 @@ raise SystemExit(status)
         with patch.object(checks.subprocess, "check_output", return_value="a" * 40):
             status = checks.execute(self.root, output, contract)
         return status, json.loads((output / "receipt.json").read_text())
+
+    def test_a_stop_signal_during_a_child_status_check_is_not_lost(self):
+        original = subprocess.Popen._handle_exitstatus
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=sig):
+                later, arrived = self.parent / f"after-signal-{sig}", []
+                def signalled(child, *arguments):
+                    if not arrived:
+                        arrived.append(sig)
+                        signal.raise_signal(sig)
+                    return original(child, *arguments)
+                # Popen calls this while it checks a child, where it drops any OSError.
+                with patch.object(subprocess.Popen, "_handle_exitstatus", signalled):
+                    status, receipt = self.run_fixture(f"signal-during-check-{sig}", self.fixture_contract(
+                        (None, [sys.executable, "-c", "pass"], {}),
+                        (None, [sys.executable, "-c", f"from pathlib import Path; Path({str(later)!r}).touch()"], {})))
+                self.assertEqual(arrived, [sig])
+                self.assertEqual((status, receipt["status"]), (128 + sig, "cancelled"))
+                self.assertFalse(later.exists())
+                self.assertEqual(len(receipt["not_run"]), 1)
+                self.assertTrue(receipt["scratch_removed"])
 
     def test_every_selected_test_module_runs_under_a_count_guarded_runner(self):
         default = checks.selection(ROOT, [])
@@ -783,15 +838,17 @@ raise SystemExit(status)
                     self.assertEqual(counts, {"executed": 1, "skipped": 1, "todo": 0, "empty_files": []})
 
     def test_vacuous_background_shard_fails_and_stops_later_commands(self):
+        self.kill_leftover_commands_after_test()
         shard = "print('ℹ tests 2'); print('ℹ pass 0'); print('ℹ skipped 2')"
         later = self.parent / "after-vacuous-shard"
         status, receipt = self.run_fixture("vacuous-shard", self.fixture_contract(
             ("node", [sys.executable, "-c", shard], {"background": True, "shard": "1/1"}),
-            (None, [sys.executable, "-c", "import time; time.sleep(0.5)"], {}),
+            (None, [sys.executable, "-c", "import time; time.sleep(60)"], {}),
             (None, [sys.executable, "-c", f"from pathlib import Path; Path({str(later)!r}).touch()"], {})))
         self.assertEqual(status, 1)
         self.assertEqual(receipt["results"][0]["status"], "failed")
         self.assertIn("executed 0 tests", receipt["results"][0]["qualification_error"])
+        self.assertEqual((receipt["results"][1]["status"], receipt["results"][1]["returncode"]), ("terminated", -signal.SIGTERM))
         self.assertFalse(later.exists())
         self.assertEqual(len(receipt["not_run"]), 1)
 
@@ -817,6 +874,8 @@ raise SystemExit(status)
                 self.assertEqual(deps[index], frozenset(expected))
             elif group == "native-e2e-app" and cmd["runner"] == "jest":
                 self.assertEqual(deps[index], frozenset({app_install}))
+            elif group == "app-journey":
+                self.assertEqual(deps[index], frozenset({app_install, api_compile}))
             elif group in ("form208", "native-e2e-app", "lifecycle-wire-v2") and cwd == checks.APP and cmd["runner"] != "jest":
                 self.assertEqual(deps[index], frozenset({app_install, api_compile}), (group, cmd["argv"]))
             elif group in ("lifecycle-runtime", "plan-revision", "grounding-synthetic", "cohort-report", "native-e2e-backend") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):

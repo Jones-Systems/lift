@@ -84,7 +84,9 @@ test('lost HTTP acknowledgement survives a restart and expiry without reviving a
   const initial = service(db);
   // Drop the response after commit. Only the test oracle retains the original ID.
   const lost = await initial.deliver(actor.accountId, request, actor);
-  assert.equal(lost.status, 'delivered');
+  assert.ok(lost.status === 'delivered');
+  assert.deepEqual(lost, { status: 'delivered', accountId: actor.accountId, transactionId: request.transactionId,
+    productId: request.productId, serverDeliveryId: lost.serverDeliveryId });
   assert.deepEqual(initial.entitlements(actor.accountId).active, ['form_plus']);
   db.close();
 

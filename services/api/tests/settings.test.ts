@@ -94,11 +94,13 @@ test('Settings hides reserved phone email and reads only the current own verifie
   assert.deepEqual(readAccountSettings(db, 'form-a', 'auth-a').identity.signInMethods, ['emailPassword', 'google']);
 }));
 
-test('Settings uses Form profile truth and fails closed if the display name is unavailable', () => fixture(db => {
+test('Settings uses Form profile truth, opens without a name and fails closed if the profile is unusable', () => fixture(db => {
   db.prepare('UPDATE documents SET data=json_set(data,\'$.name\',?),revision=revision+1 WHERE account_id=? AND kind=\'profile\'')
     .run('Edited Form name', 'form-a');
   assert.equal(readAccountSettings(db, 'form-a', 'auth-a').identity.displayName, 'Edited Form name');
-  for (const name of [null, 123, '', '   ']) {
+  db.prepare('UPDATE documents SET data=? WHERE account_id=? AND kind=?').run(JSON.stringify({ name: '' }), 'form-a', 'profile');
+  assert.equal(readAccountSettings(db, 'form-a', 'auth-a').identity.displayName, '');
+  for (const name of [null, 123]) {
     db.prepare('UPDATE documents SET data=? WHERE account_id=? AND kind=?').run(JSON.stringify({ name }), 'form-a', 'profile');
     assert.throws(() => readAccountSettings(db, 'form-a', 'auth-a'), error =>
       error instanceof DomainError && error.status === 503 && error.code === 'settings_profile_unavailable');

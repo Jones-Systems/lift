@@ -209,5 +209,5 @@ test('refuses anything but an existing database at a real absolute path, without
   const other = runCli(dbPath);
   assert.equal(other.status, 1);
   assert.equal(other.stdout, '');
-  assert.match(other.stderr, /^Cohort report failed: no such table/);
+  assert.equal(other.stderr, 'Cohort report failed: SQLITE_ERROR\n');
 });

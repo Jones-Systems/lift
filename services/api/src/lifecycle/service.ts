@@ -11,6 +11,8 @@ import type { AccountContext, DisableRecord, LifecycleAdapter, SuppressionLedger
 import { usageOwnedTables } from '../usage-limits/migration.js';
 import { bugIntakeOwnedTables } from '../bug-intake/migration.js';
 import { progressComparisonOwnedTables } from '../progress-comparison/migration.js';
+import { bodyScanOwnedTables } from '../body/scans.js';
+import { movementAssessmentOwnedTables } from '../movement-assessments/assessments.js';
 import { manualRetentionOwnedTables } from '../body/manual-retention-migration.js';
 import { feedbackOwnedTables } from '../training-feedback/migration.js';
 import type { ProviderConfirmationHook } from './providers/types.js';
@@ -23,16 +25,23 @@ export const deletionRequest = z.object({ requestId: z.uuid(), policyVersion: z.
   confirmation: z.literal('delete_whole_account'), statusSecret: secretSchema }).strict();
 export const deletionConfirmation = z.object({ grant: secretSchema, policyVersion: z.literal(lifecyclePolicy), confirmation: z.literal('delete_whole_account') }).strict();
 export const deletionStatusRequest = z.object({ requestId: z.uuid() }).strict();
-export const exportRequest = z.object({ grant: secretSchema }).strict();
+export const exportRequest = z.object({ grant: secretSchema, next: z.object({ category: z.string().min(1).max(80), after: z.number().int().nonnegative(),
+  version: z.string().regex(/^[0-9a-f]{64}$/) }).strict().optional() }).strict();
 type RequestRow = { id: string; account_id: string; command_key: string; intent_hash: string; phase: string;
  requested_at_ms: number; disabled_at_ms: number | null; local_purged_at_ms: number | null; status_token_hash: string; status_token_expires_at_ms: number };
 export const deletionCategories = Object.freeze(['form_training_history', 'phone_challenges', 'purchase_proofs', 'auth_identity', 'backups', 'providers', 'activity', 'community']);
-const localCoreTables = ['command_receipts', 'transcription_attempts', 'set_revisions', 'performed_sets', 'session_occurrences',
+export const localCoreTables = ['command_receipts', 'transcription_attempts', 'set_revisions', 'performed_sets', 'session_occurrences',
   'workout_sessions', 'plan_item_ids', 'plan_revisions', 'plans', 'document_revisions', 'documents', 'entitlement_grants'];
+
+/** What only a server that finishes whole-account deletions turns on: a last check inside the closing transaction,
+ *  replacing a request nobody confirmed, and rebuilding work that a restored backup has forgotten. */
+type RestoreTrouble = Readonly<{ requestId: string; code: 'account_deletion_id_conflict' | 'account_deletion_restore_incomplete' }>;
+export type AccountDeletionPolicy = Readonly<{ assertDeletable(context: AccountContext): void }>;
 
 export class AccountLifecycle {
   constructor(private readonly db: Sqlite, readonly adapters: readonly LifecycleAdapter[], ledger: SuppressionLedger,
-    private readonly clock: () => number = Date.now, private readonly evidenceStore?: LifecycleEvidenceStore, private readonly providerConfirmation?: ProviderConfirmationHook) {
+    private readonly clock: () => number = Date.now, private readonly evidenceStore?: LifecycleEvidenceStore, private readonly providerConfirmation?: ProviderConfirmationHook,
+    private readonly deletion?: AccountDeletionPolicy) {
     evidenceStore?.assertDatabase(db);
     if (!hasLifecycleSchema(db)) throw new DomainError(503, 'lifecycle_migration_required');
     if (new Set(adapters.map(x => x.category)).size !== adapters.length) throw new Error('Duplicate lifecycle category');
@@ -42,6 +51,7 @@ export class AccountLifecycle {
       if (stored && !adapters.some(adapter => adapter.category === category)) throw new DomainError(503, 'lifecycle_adapter_required');
     }
     for (const [category, tables] of [['usage_limits', usageOwnedTables], ['bugIntake', bugIntakeOwnedTables],
+      ['bodyScans', bodyScanOwnedTables], ['movementAssessments', movementAssessmentOwnedTables],
       ['progressComparison', progressComparisonOwnedTables], ['trainingFeedback', feedbackOwnedTables],
       ['body', ['body_manual_measurements', 'body_manual_receipts', ...manualRetentionOwnedTables]]] as const) {
       const stored = tables.some(table => db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));
@@ -51,10 +61,10 @@ export class AccountLifecycle {
     bindLocalPurgeExecutor(this, db);
   }
   assertActive(context: AccountContext): void { assertActive(this.db, context); }
-  private grant(context: AccountContext, token: string, purpose: 'account_delete' | 'account_export'): void {
+  private grant(context: AccountContext, token: string, purpose: 'account_delete' | 'account_export', used = false): void {
     const row = prepareCached(this.db, 'SELECT epoch,purpose,method,expires_at_ms,consumed_at_ms FROM account_action_grants WHERE token_hash=? AND account_id=? AND session_id=?')
       .get(hash(token), context.accountId, context.sessionId) as { epoch: number; purpose: string; method: string; expires_at_ms: number; consumed_at_ms: number | null } | undefined;
-    if (!row || row.method !== 'password' || row.epoch !== context.epoch || row.purpose !== purpose || row.expires_at_ms <= this.clock() || row.consumed_at_ms !== null)
+    if (!row || row.method !== 'password' || row.epoch !== context.epoch || row.purpose !== purpose || row.expires_at_ms <= this.clock() || (row.consumed_at_ms !== null) !== used)
       throw new DomainError(403, 'action_grant_invalid');
   }
   async issueGrant(context: AccountContext, input: z.infer<typeof actionGrantRequest>, verifyPassword: () => Promise<boolean>) {
@@ -84,18 +94,38 @@ export class AccountLifecycle {
       const fingerprint = hash(canonical({ ...input, statusSecret: hash(input.statusSecret) }));
       const prior = prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE account_id=?').get(context.accountId) as RequestRow | undefined;
       if (prior) {
-        if (prior.command_key !== key || prior.intent_hash !== fingerprint) throw new DomainError(409, 'idempotency_mismatch');
-        return this.view(prior);
+        if (prior.command_key === key && prior.intent_hash === fingerprint) return this.view(prior);
+        // Nothing has happened for a request that was never confirmed, so a new one may take its place.
+        if (!this.deletion || prior.phase !== 'awaiting_reauthentication') throw new DomainError(409, 'idempotency_mismatch');
+        this.discardUnconfirmed(context.accountId);
       }
       const now = this.clock();
       if (prepareCached(this.db, 'SELECT id FROM account_deletion_requests WHERE id=?').get(input.requestId)) throw new DomainError(409, 'deletion_request_conflict');
       prepareCached(this.db, `INSERT INTO account_deletion_requests(id,account_id,command_key,intent_hash,policy_version,phase,requested_at_ms,status_token_hash,status_token_expires_at_ms)
         VALUES(?,?,?,?,?,'awaiting_reauthentication',?,?,?)`).run(input.requestId, context.accountId, key, fingerprint, input.policyVersion, now, hash(input.statusSecret), now + 30 * 86400_000);
-      const insertStep = prepareCached(this.db, "INSERT INTO account_deletion_steps VALUES(?,?,'pending',NULL,NULL,NULL,?)");
-      for (const category of new Set([...deletionCategories, ...this.adapters.map(x => x.category)]))
-        insertStep.run(input.requestId, category, now);
+      this.insertSteps(input.requestId, now);
       return this.view(prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE id=?').get(input.requestId) as RequestRow);
     });
+  }
+  private insertSteps(requestId: string, now: number): void {
+    const insertStep = prepareCached(this.db, "INSERT INTO account_deletion_steps VALUES(?,?,'pending',NULL,NULL,NULL,?)");
+    for (const category of new Set([...deletionCategories, ...this.adapters.map(x => x.category)])) insertStep.run(requestId, category, now);
+  }
+  /** Also ends any password confirmation given for the old request. */
+  private discardUnconfirmed(accountId: string): void {
+    prepareCached(this.db, "DELETE FROM account_deletion_steps WHERE request_id IN(SELECT id FROM account_deletion_requests WHERE account_id=? AND phase='awaiting_reauthentication')").run(accountId);
+    prepareCached(this.db, "DELETE FROM account_deletion_requests WHERE account_id=? AND phase='awaiting_reauthentication'").run(accountId);
+    prepareCached(this.db, "DELETE FROM account_action_grants WHERE account_id=? AND purpose='account_delete'").run(accountId);
+  }
+  /** A backup made before the request knows nothing about it. The ledger proves it was confirmed, so the work starts again. */
+  private restoreRequest(entry: DisableRecord): void {
+    if (prepareCached(this.db, 'SELECT 1 FROM account_deletion_requests WHERE id=? AND account_id=?').get(entry.requestId, entry.accountId)) return;
+    this.discardUnconfirmed(entry.accountId);
+    // The person's status secret is not in the ledger, so nobody can open this copy with an old receipt.
+    prepareCached(this.db, `INSERT INTO account_deletion_requests(id,account_id,command_key,intent_hash,policy_version,phase,requested_at_ms,disabled_at_ms,status_token_hash,status_token_expires_at_ms)
+      VALUES(?,?,?,?,?,'disabled_pending_purge',?,?,?,?)`).run(entry.requestId, entry.accountId, `restored:${entry.requestId}`, hash(`restored:${entry.requestId}`), lifecyclePolicy,
+      entry.disabledAtMs, entry.disabledAtMs, hash(randomBytes(32).toString('base64url')), entry.disabledAtMs);
+    this.insertSteps(entry.requestId, this.clock());
   }
   confirm(context: AccountContext, requestId: string, input: z.infer<typeof deletionConfirmation>) {
     return this.confirmWithProof(context, requestId, input);
@@ -112,6 +142,8 @@ export class AccountLifecycle {
         const row = prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE id=? AND account_id=?').get(requestId, context.accountId) as RequestRow | undefined;
         if (!row) throw new DomainError(404, 'not_found');
         if (row.phase !== 'awaiting_reauthentication') throw new DomainError(409, 'deletion_confirmation_unavailable');
+        // Checked again here, because this transaction is the last point where nothing has been closed or removed.
+        this.deletion?.assertDeletable(context);
         const verified = authority ? consumeSourceActionProof(authority, this.db, context, input.grant, 'account_delete', requestId) : null;
         if (!authority) this.grant(context, input.grant, 'account_delete');
         const now = verified?.usedAtMs ?? this.clock();
@@ -138,7 +170,8 @@ export class AccountLifecycle {
       throw new DomainError(503, 'deletion_effect_unknown', 'Use the retained status receipt to reconcile; do not retry blindly.');
     }
   }
-  private applyDisable(entry: DisableRecord): void {
+  /** Returns whether this database holds the account. */
+  private applyDisable(entry: DisableRecord): boolean {
     const mapping = prepareCached(this.db, 'SELECT auth_user_id FROM form_accounts WHERE id=?').get(entry.accountId) as { auth_user_id: string } | undefined;
     if (mapping && mapping.auth_user_id !== entry.authUserId) throw new Error('Suppression identity conflict');
     if (mapping) {
@@ -149,23 +182,45 @@ export class AccountLifecycle {
         .run(entry.epoch, entry.disabledAtMs, entry.sequence, entry.accountId);
     }
     prepareCached(this.db, 'DELETE FROM session WHERE userId=?').run(entry.authUserId);
+    return !!mapping;
   }
-  reconcileRestore(): void {
+  /** Closes every account the ledger lists. While deletion is on, one account that cannot be brought in line never stops the
+   *  others: the ledger is read on every request, so nobody can use it. An account whose IDs do not agree with the ledger is
+   *  left exactly as it is. Returns the requests that still need attention. */
+  reconcileRestore(): readonly RestoreTrouble[] {
+    const trouble: RestoreTrouble[] = [];
     this.db.transaction(() => {
       suppressionAuthority(this.db).reconcileRestore(entry => {
-        this.applyDisable(entry);
-        prepareCached(this.db, "UPDATE account_deletion_requests SET phase='disabled_pending_purge',disabled_at_ms=? WHERE id=? AND phase='awaiting_reauthentication'")
-          .run(entry.disabledAtMs, entry.requestId);
-        for (const adapter of this.adapters) {
-          const result = adapter.suppress(entry.accountId, entry.epoch);
-          if (result.status !== 'complete' || adapter.verifySuppressed(entry.accountId, entry.epoch).status !== 'complete')
-            throw new Error('Module suppression admission pending');
-        }
-      });
+        if (!this.deletion) { this.restoreEntry(entry); return; }
+        // Closed first and by itself, so that trouble with the rest cannot undo it.
+        try { this.db.transaction(() => this.applyDisable(entry))(); this.db.transaction(() => this.restoreEntry(entry))(); }
+        catch { trouble.push({ requestId: entry.requestId, code: 'account_deletion_restore_incomplete' }); }
+      }, this.deletion && (entry => { trouble.push({ requestId: entry.requestId, code: 'account_deletion_id_conflict' }); }));
     }).immediate();
+    return trouble;
   }
-  consumeExportGrant(context: AccountContext, token: string): void {
+  private restoreEntry(entry: DisableRecord): void {
+    const present = this.applyDisable(entry);
+    // A backup made before the account existed holds no module rows for it either: each one needs the account row.
+    if (this.deletion && !present) return;
+    prepareCached(this.db, "UPDATE account_deletion_requests SET phase='disabled_pending_purge',disabled_at_ms=? WHERE id=? AND phase='awaiting_reauthentication'")
+      .run(entry.disabledAtMs, entry.requestId);
+    if (this.deletion) this.restoreRequest(entry);
+    for (const adapter of this.adapters) {
+      if (this.deletion) {
+        // The purge asks each module again, and leaves the request waiting for one that is not ready.
+        try { this.db.transaction(() => adapter.suppress(entry.accountId, entry.epoch))(); } catch { /* The account itself stays closed. */ }
+        continue;
+      }
+      const result = adapter.suppress(entry.accountId, entry.epoch);
+      if (result.status !== 'complete' || adapter.verifySuppressed(entry.accountId, entry.epoch).status !== 'complete')
+        throw new Error('Module suppression admission pending');
+    }
+  }
+  /** One grant is good for one export. `continuing` reads the rest of that export, in the same session and before the grant expires. */
+  consumeExportGrant(context: AccountContext, token: string, continuing = false): void {
     withActiveWrite(this.db, context, () => {
+      if (continuing) { this.grant(context, token, 'account_export', true); return; }
       this.grant(context, token, 'account_export');
       prepareCached(this.db, 'UPDATE account_action_grants SET consumed_at_ms=? WHERE token_hash=? AND consumed_at_ms IS NULL').run(this.clock(), hash(token));
     });
@@ -295,6 +350,12 @@ export class AccountLifecycle {
       throw new DomainError(503, 'deletion_status_unknown');
     }
   }
+  /** Current receipt for the server's own confirmation response; callers outside it use status with the receipt secret. */
+  receipt(requestId: string) {
+    const row = prepareCached(this.db, 'SELECT * FROM account_deletion_requests WHERE id=?').get(requestId) as RequestRow | undefined;
+    if (!row) throw new DomainError(404, 'not_found');
+    return this.view(row);
+  }
   private view(row: RequestRow, phase?: string) {
     const steps = prepareCached(this.db, 'SELECT category,status,retain_until_ms FROM account_deletion_steps WHERE request_id=? ORDER BY category').all(row.id) as { category: string; status: string; retain_until_ms: number | null }[];
     let projection: LocalEvidenceProjection | null = null;
@@ -305,7 +366,7 @@ export class AccountLifecycle {
     }
     return { requestId: row.id, phase: phase ?? row.phase, initiated: true, disabled: !!row.disabled_at_ms || phase === 'disabled_pending_reconciliation',
       localPurged: this.evidenceStore ? projection?.localPurged === true : row.local_purged_at_ms !== null,
-      complete: false, requestedAt: new Date(row.requested_at_ms).toISOString(),
+      complete: !this.evidenceStore && row.phase === 'complete', requestedAt: new Date(row.requested_at_ms).toISOString(),
       backupExpiryAt: null, billingCancellation: 'not_performed', reauthentication: 'password_only_qualified_source', steps };
   }
 }

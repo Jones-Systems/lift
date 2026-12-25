@@ -2,6 +2,8 @@
 // Detail can show a compact badge per set. A failed load shows a quiet notice and no badges; it never blocks logging.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MovementAssessmentRecord, MovementAssessmentStore } from '../../api/movementAssessments';
+import { useAnnounce } from '../shared/announce';
+import { MC } from './copy';
 
 export type SessionAssessments = {
   status: 'idle' | 'loading' | 'ready' | 'error';
@@ -31,20 +33,35 @@ function newestBy(items: readonly MovementAssessmentRecord[], key: (r: MovementA
 export function useSessionAssessments(store: MovementAssessmentStore | null, workoutSessionId: string | null): SessionAssessments {
   const [state, setState] = useState<{ status: SessionAssessments['status']; items: readonly MovementAssessmentRecord[] }>({ status: 'idle', items: [] });
   const version = useRef(0);
+  const loading = useRef(false);
+  // Said here, once: every movement of a finished workout shows the same notice.
+  useAnnounce(state.status === 'error' ? MC.sessionAssessmentsFailed : null);
   const load = useCallback(() => {
     const v = ++version.current;
+    loading.current = false;
     if (!store || !workoutSessionId || !SESSION_ID.test(workoutSessionId)) { setState({ status: 'idle', items: [] }); return; }
+    loading.current = true;
     setState(prev => ({ status: 'loading', items: prev.items }));
+    const settle = (next: (items: readonly MovementAssessmentRecord[]) => typeof state) => {
+      if (v !== version.current) return;
+      loading.current = false;
+      setState(prev => next(prev.items));
+    };
     store.listMovementAssessments({ workoutSessionId, limit: 200 })
-      .then(items => { if (v === version.current) setState({ status: 'ready', items }); })
-      .catch(() => { if (v === version.current) setState(prev => ({ status: 'error', items: prev.items })); });
+      .then(items => settle(() => ({ status: 'ready', items })), () => settle(items => ({ status: 'error', items })));
   }, [store, workoutSessionId]);
   useEffect(() => { load(); return () => { version.current += 1; }; }, [load]);
+  // A list already on its way may not know about a check just saved or deleted, so it is asked for again.
+  const refresh = useCallback(() => { if (loading.current) load(); }, [load]);
   const added = useCallback((record: MovementAssessmentRecord) => {
     if (record.workoutSessionId !== workoutSessionId) return;
     setState(prev => ({ status: prev.status === 'idle' ? 'ready' : prev.status, items: [...prev.items.filter(i => i.id !== record.id), record] }));
-  }, [workoutSessionId]);
-  const removed = useCallback((id: string) => { setState(prev => ({ ...prev, items: prev.items.filter(i => i.id !== id) })); }, []);
+    refresh();
+  }, [workoutSessionId, refresh]);
+  const removed = useCallback((id: string) => {
+    setState(prev => ({ ...prev, items: prev.items.filter(i => i.id !== id) }));
+    refresh();
+  }, [refresh]);
   return useMemo(() => ({
     status: state.status, items: state.items,
     bySet: newestBy(state.items, r => r.setId), byOccurrence: newestBy(state.items, r => r.exerciseOccurrenceId),

@@ -6,6 +6,7 @@ import { ApiError, commandKey } from '../../api/client';
 import type { AppMode, Exercise, Plan, PlanItem } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SaveResult } from '../contract';
+import { useAnnounce } from '../shared/announce';
 import { guardedSave, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, loadText, movementWord, repsText, setWord } from '../shared/copy';
 import { KG_PER_LB } from '../onboarding/model';
@@ -32,10 +33,10 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
         <Subtitle text="Switch plans anytime. Your history stays with each workout." />
       </Gutter>
       <Section>
-        {error ? <Notice kind="error" text={error} action={{ label: 'Try again', onPress: onRetry }} /> : null}
+        {error ? <Notice kind="error" text={error} announce action={{ label: 'Try again', onPress: onRetry }} /> : null}
         {active ? (
           <Panel testID="a-plan-active">
-            <Txt role="meta" tone="secondary">Active</Txt>
+            <Txt role="meta" tone="secondary">Last changed</Txt>
             <Txt role="sectionTitle">{active.name}</Txt>
             <MetaLine items={[`${active.minutes} minutes`, movementWord(active.items.length)]} />
             <View style={s.panelAction}><PlainAction label="Edit plan" captureId="a-plan-edit" onPress={() => onOpen(active.id)} /></View>
@@ -60,6 +61,22 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
 /** DGR-004 defaults for a newly added movement; confirmed in the movement sheet before it joins the plan. */
 const NEW_ITEM = { setTarget: 3, repMin: 8, repMax: 10, targetKg: 0 } as const;
 
+/** Another phone saved first: what this person changed, added or removed stays, and everything else is as last saved. */
+function mergeItems(before: PlanItem[], mine: PlanItem[], latest: PlanItem[]): PlanItem[] {
+  const old = new Map(before.map((i) => [i.id, i])), edited = new Map(mine.map((i) => [i.id, i])), saved = new Set(latest.map((i) => i.id));
+  return [
+    ...latest.filter((i) => edited.has(i.id) || !old.has(i.id)).map((theirs) => {
+      const was = old.get(theirs.id), own = edited.get(theirs.id);
+      if (!was || !own) return own ?? theirs;
+      const reps = own.repMin === was.repMin && own.repMax === was.repMax ? theirs : own;
+      return { ...theirs, repMin: reps.repMin, repMax: reps.repMax,
+        setTarget: own.setTarget === was.setTarget ? theirs.setTarget : own.setTarget,
+        targetKg: own.targetKg === was.targetKg ? theirs.targetKg : own.targetKg };
+    }),
+    ...mine.filter((i) => !saved.has(i.id) && JSON.stringify(i) !== JSON.stringify(old.get(i.id))),
+  ];
+}
+
 export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, defaultMinutes, onBack, onSaved, onUnauthenticated }: {
   resources: FormResources;
   /** null creates a new plan (DGR-004). */
@@ -76,12 +93,15 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   const [items, setItems] = useState<PlanItem[]>(plan?.items ?? []);
   const [editing, setEditing] = useState<{ item: PlanItem; isNew: boolean } | null>(null);
   const [picking, setPicking] = useState(plan === null);
+  const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const pending = useRef<PlanCommand | null>(null);
   const alive = useRef(true);
   const [banner, setBanner] = useState<Banner>(null);
   const create = useCommandKey();
+  // Done and every row stop working until the save has an answer.
+  useAnnounce(busy ? 'Saving your plan…' : null);
   const currentResources = useRef(resources);
   currentResources.current = resources;
   const originalAuth = useMemo(() => resources.api.captureAuthContext(), [resources]);
@@ -96,6 +116,9 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   const blocked = busy || pending.current !== null;
   const canEdit = () => alive.current && !sending.current && pending.current === null;
   const leave = () => { if (canEdit()) onBack(); };
+  // A new plan with no movements has nothing to lose.
+  const unsaved = current ? dirty : items.length > 0;
+  const back = () => { if (unsaved && canEdit()) setLeaving(true); else leave(); };
 
   const reload = async (): Promise<Plan> => {
     const originalResources = resources, planId = current?.id;
@@ -131,7 +154,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
       case 'stale':
         if (command.kind === 'create' && command.wasUnknown) { showUnknown(command); return; }
         release(command);
-        setCurrent(result.latest); // local items stay as edited; the next Done saves against the latest revision
+        setCurrent(result.latest); // the next Done saves what is now shown against the latest revision
+        setItems(mergeItems(current?.items ?? [], items, result.latest.items));
         setBanner({ kind: 'info', text: COPY.stale });
         return;
       case 'unknown':
@@ -191,7 +215,7 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   return (
     <>
       <Screen testID="screen-plan-edit"
-        nav={<Nav back="Plans" onBack={leave} trailing={<PlainAction label="Done" captureId="a-plan-done" chevron={null} placement="trailing"
+        nav={<Nav back="Plans" onBack={back} trailing={<PlainAction label="Done" captureId="a-plan-done" chevron={null} placement="trailing"
           disabled={blocked || items.length === 0} onPress={done} />} />}>
         <Gutter>
           <Title text={title} testID="a-plan-title" />
@@ -235,6 +259,18 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
         {exercises.filter((e) => !e.retired).map((e, i, list) => (
           <AccountRow key={e.id} label={e.name} onPress={() => addMovement(e)} last={i === list.length - 1} />
         ))}
+      </Sheet>
+      <Sheet visible={leaving} title={current ? 'Save your plan changes?' : 'Save your new plan?'} onClose={() => setLeaving(false)}
+        testID="a-plan-leave" closeTestID="a-plan-leave-close"
+        actions={<>
+          <PrimaryAction label="Save" captureId="a-plan-leave-save" disabled={items.length === 0}
+            onPress={() => { setLeaving(false); done(); }} />
+          <PlainAction label="Discard" captureId="a-plan-leave-discard" tone="ink" chevron={null} placement="centered" onPress={leave} />
+          <PlainAction label="Keep editing" captureId="a-plan-leave-keep" chevron={null} placement="centered" onPress={() => setLeaving(false)} />
+        </>}>
+        <Txt role="body" tone="secondary">{current
+          ? `You changed ${title} and haven’t saved it.`
+          : 'You haven’t saved this plan yet.'}</Txt>
       </Sheet>
     </>
   );

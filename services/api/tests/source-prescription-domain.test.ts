@@ -129,6 +129,15 @@ test('four source occurrences retain six reported repetition sets and two practi
   assert.throws(() => buildAccountExport(f.db, f.one, actor => assertActive(f.db, actor), [], 100), code('account_export_packaging_required'));
 });
 
+test('the export keeps a source workout inside the answer to a start that asked for no second workout', t => {
+  const f = fixture(t), plan = f.within(() => f.domain.createSourcePlan(f.one.accountId, sourcePlan()));
+  const answer = f.within(() => command(f.db, f.one.accountId, 'session.create', 'start', { planId: plan.id }, () => {},
+    () => ({ status: 201, body: { started: true, session: f.domain.startSession(f.one.accountId, plan.id, 1) } })));
+  const exported = JSON.parse(buildAccountExport(f.db, f.one, actor => assertActive(f.db, actor)).json) as
+    { records: { category: string; value: Record<string, unknown> }[] };
+  assert.deepEqual(exported.records.find(row => row.category === 'operationHistory' && row.value.operation === 'session.create')!.value.result, answer.body);
+});
+
 test('explicit source capability plus exact installed migration are required while legacy INSERT and numeric metrics work on both schemas', t => {
   for (const upgraded of [false, true]) {
     const f = fixture(t, upgraded), disabled = new Domain(f.db);
@@ -228,6 +237,19 @@ test('malformed persisted source data is rejected without lossy projection in do
 });
 
 
+test('a source set can be added as the next set under its own ID', t => {
+  const f = fixture(t), plan = f.domain.createSourcePlan(f.one.accountId, sourcePlan()), session = f.domain.startSession(f.one.accountId, plan.id, 1);
+  const next = (n: number, performance: SourcePerformanceV1 = reported(5), occurrence = 0) => ({ next: true as const, id: `00000000-0000-4000-8000-00000000000${n}`,
+    schema: 'form.source-performed-set/v1' as const, occurrenceId: session.occurrences[occurrence]!.id, status: 'confirmed' as const, performance });
+  const add = (input: ReturnType<typeof next>) => f.within(() => f.domain.createSet(f.one.accountId, session.id, input));
+  assert.equal(add(next(1)).set.setNumber, 1);
+  const second = add(next(2)); assert.deepEqual([second.set.id, second.set.setNumber, second.sessionRevision], [next(2).id, 2, 3]);
+  assert.ok('schema' in second.set); assert.deepEqual(second.set.performance, reported(5));
+  assert.equal(add(next(3, practice, 3)).set.setNumber, 1);
+  assert.throws(() => add(next(4, practice)), code('set_performance_kind_mismatch')); assert.throws(() => add(next(1)), code('set_id_exists'));
+  assert.throws(() => f.within(() => f.domain.createSet(f.one.accountId, session.id, { next: true, id: next(5).id, occurrenceId: next(5).occurrenceId, reps: 5, weightKg: 0, status: 'confirmed' })),
+    code('set_format_mismatch'));
+});
 test('mixed legacy and source repetition metrics retain known counts while incomplete load never becomes zero or a subtotal', t => {
   const f = fixture(t), plan = f.domain.createSourcePlan(f.one.accountId, sourcePlan()), session = f.domain.startSession(f.one.accountId, plan.id, 1);
   f.domain.createSet(f.one.accountId, session.id, { schema: 'form.source-performed-set/v1', occurrenceId: session.occurrences[0]!.id,

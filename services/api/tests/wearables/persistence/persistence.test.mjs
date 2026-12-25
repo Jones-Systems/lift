@@ -171,14 +171,44 @@ test('export rejects an unusable snapshot before qualification and names the omi
     'connection_consent_metadata','suggestion_records','measure_tombstones']);
   assert.deepEqual([...new Set(sink.output.map(item=>item.value.kind))].sort(),['manifest','measure']);
 });
+test('years of measures fill the room there is, and the manifest counts the ones that did not fit',t=>{
+  const h=exporting(t),rows=6000;
+  h.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+    INSERT INTO wearable_measures SELECT 'a','hk',1,'bulk-'||i,'2026-10-09',json_set(data,'$.id','bulk-'||i) FROM n,wearable_measures WHERE account_id='a' AND record_id='day'`).run(rows);
+  // Deleted rows are neither exported nor counted as missing.
+  h.db.prepare("UPDATE wearable_measures SET data=json_set(data,'$.deleted',json('true')) WHERE account_id='a' AND record_id='bulk-7'").run();
+  const {n}=h.db.prepare("SELECT count(*) AS n FROM wearable_measures WHERE account_id='a' AND NOT coalesce(json_extract(data,'$.deleted'),0)").get();
+  for(const [room,some,whole] of [[256*1024,false,false],[1024*1024,true,false],[16*1024*1024,true,true]]){
+    const sink=collect(),result=h.adapter.export(a,{...sink.snapshot,remainingBytes:()=>room}),manifest=sink.output.find(item=>item.value.kind==='manifest').value;
+    const ids=exportedIds(sink.output);
+    assert.equal(new Set(ids).size,ids.length);assert.equal(ids.includes('bulk-7'),false);assert.equal(ids.length+(manifest.remaining??0),n);
+    assert.equal(ids.length>0,some);assert.equal(ids.length===n,whole);
+    assert.equal(result.status,whole?'complete':'pending');assert.equal(manifest.status,result.status);assert.equal(manifest.exported,ids.length);
+  }
+});
+test('an export that was cut short reads on until every record is out once, and refuses to mix two moments',t=>{
+  const h=exporting(t);let room=1024*1024;
+  h.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<6000)
+    INSERT INTO wearable_measures SELECT 'a','hk',1,'bulk-'||i,'2026-10-09',json_set(data,'$.id','bulk-'||i) FROM n,wearable_measures WHERE account_id='a' AND record_id='day'`).run();
+  const {n}=h.db.prepare("SELECT count(*) AS n FROM wearable_measures WHERE account_id='a'").get();
+  const part=(next,ctx=a)=>{const sink=collect();const result=h.adapter.export(ctx,{...sink.snapshot,remainingBytes:()=>room,...(next?{next}:{})});
+    return {result,ids:exportedIds(sink.output),manifest:sink.output.find(item=>item.value.kind==='manifest').value};};
+  const first=part(),ids=[...first.ids];let last=first,parts=1;
+  while(last.manifest.next){last=part(last.manifest.next);ids.push(...last.ids);assert.equal(ids.length+(last.manifest.remaining??0),n);
+    assert.equal(last.result.status,last.manifest.next?'pending':'complete');assert.ok(++parts<20);}
+  assert.ok(parts>2);assert.equal(ids.length,n);assert.equal(new Set(ids).size,n);
+  const {next}=first.manifest,changed={status:409,code:'account_export_changed'};
+  for(const bad of [{...next,after:n},{...next,version:'0'.repeat(64)}])assert.throws(()=>part(bad),changed);
+  assert.throws(()=>part(next,b),changed);
+  // The same number of records, but one of them reads differently, even one that was already sent.
+  h.db.prepare("UPDATE wearable_measures SET data=json_set(data,'$.value',124) WHERE account_id='a' AND record_id=?").run(first.ids[0]);
+  assert.throws(()=>part(next),changed);
+  room=16*1024*1024;assert.equal(part().ids.length,n);
+});
 test('export refuses oversized or malformed stored measures without appending or qualifying anything',t=>{
   const original=h=>JSON.parse(h.db.prepare('SELECT data FROM wearable_measures WHERE account_id=?').get('a').data);
   const attempts={
-    count:h=>h.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10001)
-      INSERT INTO wearable_measures SELECT 'a','hk',1,'bulk-'||i,'2026-10-09',(SELECT data FROM wearable_measures WHERE account_id='a' LIMIT 1) FROM n`).run(),
     largest:h=>h.db.prepare('UPDATE wearable_measures SET data=? WHERE account_id=?').run(JSON.stringify({...original(h),extra:'x'.repeat(1100000)}),'a'),
-    total:h=>{const data=JSON.stringify({...original(h),extra:'x'.repeat(1000000)});
-      for(let i=0;i<17;i++)h.db.prepare("INSERT INTO wearable_measures VALUES('a','hk',1,?,'2026-10-09',?)").run('big-'+i,data);},
   };
   for(const [name,mutate] of Object.entries(attempts)){
     const h=exporting(t),sink=collect();let qualified=0;mutate(h);h.deps.qualifyExport=()=>{qualified++;return true;};
@@ -276,7 +306,7 @@ test('a rejected or failed disconnect changes nothing and the same key can compl
 test('a stale disconnect generation cannot erase data imported after a reconnect',t=>{
   const h=fixture(t);h.service.ingest(a,'first',page());
   h.service.disconnect(a,'disconnect',{connectionId:'hk',generation:1});
-  assert.equal(h.service.connectHealthKit(a,'reconnect',{connectionId:'hk',types:['steps'],consentVersion:'synthetic',retentionConsent:true}).generation,3);
+  assert.equal(h.service.connectHealthKit(a,'reconnect',{connectionId:'hk',types:['steps'],consentVersion:'apple-health-connect-v3',retentionConsent:true}).generation,3);
   h.service.ingest(a,'second',page({generation:3,pageId:'second-page',batch:[recordNamed('fresh')]}));
   const before=accountRows(h,'a');
   for(const generation of [1,2])assert.throws(()=>h.service.disconnect(a,'stale-'+generation,{connectionId:'hk',generation}),/health_connection_changed/);

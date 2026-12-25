@@ -15,11 +15,11 @@ const failure = (status: number, code: string, message = 'Synthetic failure') =>
 export type Write = { path: string; body: Record<string, unknown> };
 export type Reply = 'refuse' | 'lose-request' | 'lose-reply';
 
-export async function openSettings() {
+export async function openSettings(name = 'Rowan') {
   const account: Account = {
     accountId: 'synthetic', appAccountToken: 'synthetic-token',
     onboarding: { revision: 1, step: 'review', answers: {}, preferences: {}, status: 'completed', completedAt: null },
-    profile: { revision: 4, name: 'Rowan', age: 40, heightCm: null, weightKg: null, trainingBackground: 'new',
+    profile: { revision: 4, name, age: 40, heightCm: null, weightKg: null, trainingBackground: 'new',
       trainingContext: 'Rowing', injuryHistory: '', goals: ['stronger'] },
     preferences: { revision: 7, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
       coachVoice: 'direct', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35,
@@ -56,7 +56,7 @@ export async function openSettings() {
       case '/v1/me/settings': return json({ accountId: account.accountId, identity: { displayName: account.profile.name,
         email: 'rowan@example.invalid', signInMethods: ['emailPassword'], displayNameSource: 'formProfile', phoneNumber: null,
         emailVerified: true }, capabilities: {}, policies: {} });
-      case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [] });
+      case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [], purchases: { status: 'unconfigured' } });
       case '/v1/plans': case '/v1/exercises': return json({ items: [] });
       default: throw new Error(`Unexpected synthetic request: ${path}`);
     }

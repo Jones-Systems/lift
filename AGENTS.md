@@ -49,6 +49,15 @@ authenticated product acceptance as separate claims.
 Do not enable paid runners, alter billing, deploy services, use signing accounts,
 or delete unrelated artifacts as part of a simulator build.
 
+## Local testing
+
+While editing, run only the tests the change affects, such as one renderer file
+with `npm run test:renderer -- --runTestsByPath <file>` in `apps/form`. For
+types, `npm run typecheck` in `apps/form` or `services/api` rechecks only what
+changed. Run the full public checks at most once per PR candidate, or leave them
+to CI; `scripts/run-public-checks.py --group <id>` runs one affected group. Every
+required check still has to pass before merge.
+
 ## CI placement and budget
 
 `Public app, API and portable checks` is required for routine Lift merges.
@@ -75,7 +84,8 @@ Keep this small contract alongside the existing public groups; their runner
 and PUBLIC-TESTING.md are maintained separately.
 
 The advisory public breadth workflow owns `public-breadth-contract`, checked by
-`python3 -B scripts/run-public-breadth.test.py`. Its exhaustive placement lists,
+`python3 -B scripts/run-public-breadth.test.py`, which the required public job
+also runs. Its exhaustive placement lists,
 eligible groups, unavailable-input holds and full execution command are documented
 in TEST-PLACEMENT.md. Add new test modules to their placement list and affected
 group in the same change; public eligibility never implies private or real-provider

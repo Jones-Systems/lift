@@ -174,6 +174,7 @@ test('parent cleanup failure rolls back membership and sharing in the same canon
     assertPairVisible: (actor, group, account) => extension.assertPairVisible(actor, group, account),
     guardLegacy: (actor, group, action, target) => extension.guardLegacy(actor, group, action, target),
     authorizeGroupText: (actor, purpose, text) => extension.authorizeGroupText(actor, purpose, text),
+    afterRoleChanges: (group, account, from, to) => extension.afterRoleChanges(group, account, from, to),
     afterMemberEnds: () => { throw new DomainError(503, 'synthetic_cleanup_failure'); },
     afterGroupCloses: group => extension.afterGroupCloses(group),
   } });

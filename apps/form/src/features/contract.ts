@@ -66,8 +66,6 @@ export type FormAccountAppProps = {
   /** Standalone speech factory; the root shared factory takes precedence when supplied. */
   speech?: () => SpeechPort;
   scopedSpeech?: (scope: SharedVoiceScope | null) => SpeechPort;
-  /** Explicitly opt in to the same device-only status recovery available after access is disabled. */
-  accountClosure?: 'source-only';
   lifecycleSession?: (binding: LifecycleShellBinding) => LifecycleHostSession;
   commandOwnerForSession?: (session: CommandOwnerSession) => CommandOwner | null;
   /** Root/backend-owned first-plan generator. Absent or null means no plan is invented. */
@@ -140,7 +138,7 @@ export type SettingsSlotContext = {
   openMembership?: () => void;
   openHealth?: () => void;
   /* Optional additive seams (settings-training v2 contracts.md#slot-adapter). Each is absent-safe: Settings draws the
-     documented fallback (openEdit → Settings' own detail sheets, or openAccount for body, injuries and coach;
+     documented fallback (openEdit → Settings' own detail sheets;
      no system-settings link; no body or community row). */
   /** The shell's existing edit sheets/screens for one Profile or Training row. */
   openEdit?: (target: SettingsEditTarget) => void;
@@ -191,6 +189,9 @@ export type BodyPrivacySummary =
 export type HomeSlotContext = {
   presentation?: PresentationPolicy;
   sessionGeneration: string;
+  voiceScope?: SharedVoiceScope;
+  /** Present only in a build with a spoken-coaching transport. Shows `fallback` until the server has coaching limits on. */
+  renderSpokenCoaching?: (fallback: ReactNode) => ReactNode;
   isCurrentSession(): boolean;
   account: Account;
   appMode: AppMode;
@@ -210,6 +211,8 @@ export type HomeSlotContext = {
   savedFirstPlanDestination(saved: ContextConfirmationResult): SavedFirstPlanDestination | null;
   openContextConfirmation?: () => void;
   openCues(exerciseId: string, backLabel: string): void;
+  /** Rises after each cue save attempt, so a screen kept mounted underneath reads its cues again. */
+  cueEdits?: number;
   openSettings(): void;
   openBody?: () => void;
   openCommunity?: () => void;
