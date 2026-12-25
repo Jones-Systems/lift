@@ -57,6 +57,12 @@ function middle(from: Vec, to: Vec, a: number, b: number, pole: Vec): { mid: Vec
 const OFF_LINE = 0.03;
 
 /**
+ * How far behind the wrist the elbow stays when the hands press on the floor, in metres: about 12 degrees of lean. The floor
+ * grips a hand where a bar would roll away. Tracked athletes lean 6 to 27 degrees half way down.
+ */
+const FLOOR_LEAN = 0.055;
+
+/**
  * Swings a loaded elbow around the line from shoulder to hold until the forearm stands in the upright plane through the
  * bar, as a lifter's does: off it, the weight twists the upper arm and bends the elbow to no purpose. The file's
  * direction picks the side, and decides alone while the arm is straight and has no elbow to place.
@@ -143,7 +149,7 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
     // Pronation carries the wrist around the ulna, so the forearm line is measured after it.
     const wrist0 = add(arm.radHead, rotate(turn(arm.pronAxis, pron), sub(arm.wrist, arm.radHead)));
     const fore = len(sub(arm.elbow, wrist0));
-    const free = middle(gh, wrist, arm.upper, fore, shoulder.pole), e = hand.loaded ? underLoad(gh, free, hand.flat ? wrist : hand.at) : free;
+    const free = middle(gh, wrist, arm.upper, fore, shoulder.pole), e = hand.loaded ? underLoad(gh, free, hand.flat ? add(wrist, scale(hand.flat, FLOOR_LEAN)) : hand.at) : free;
     spare = Math.sqrt(arm.upper ** 2 + fore ** 2 + 2 * arm.upper * fore * Math.cos(STRAIGHT)) - len(sub(wrist, gh));
     const axis = cross(e.dir, e.pole);
     elbow = e.mid;
@@ -215,7 +221,7 @@ export function solveLegAngles(body: Body, bones: Bones, S: Side, hipFlexion: nu
 }
 
 /** Fingers wrap the bar, or lie flat for a floor contact. */
-const WRAP: Record<Hold, readonly number[]> = { grip: [64, 158, 226], press: [96, 146, 172], palm: [6, 14, 18] };
+const WRAP: Record<Hold, readonly number[]> = { grip: [64, 158, 226], press: [96, 146, 172], palm: [0, 5, 9] };
 /** The three bones of the thumb: how far each bends round the bar, and how far it turns across the palm. */
 const THUMB: Record<Hold, readonly [number, number][]> = { grip: [[-29, 33], [60, 22], [65, 0]], press: [[-29, 45], [60, 22], [65, 0]], palm: [[0, -24], [0, -6], [0, 0]] };
 export function curl(body: Body, bones: Bones, S: Side, hold: Hold): void {

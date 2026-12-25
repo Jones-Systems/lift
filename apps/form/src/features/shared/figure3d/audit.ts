@@ -43,6 +43,9 @@ export function headGap(body: Body, bones: Bones, bar: Vec): number {
   return (inside ? -near : near) - BAR_RADIUS;
 }
 
+/** On the floor a forearm leans back from the wrist by this many degrees, where one under a bar stands upright. */
+const FLOOR_ANGLE = 12;
+
 export type Finding = { level: 'fail' | 'warn'; code: string; detail: string };
 export type Audit = { findings: Finding[]; measured: Record<string, number>; targets: { name: string; value: number; range: [number, number]; basis: string; ok: boolean }[]; stats: { gripMm: number; slipMm: number; jointMm: number; floorMm: number; blendMm: number; balanceCm: number; peakTurn: number; fileBytes: number; trackKb: number } };
 
@@ -75,7 +78,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
       const u = rotate(inv(p.bones.thorax.r), unit(sub(p.bones['ulna' + S].p, p.bones['hum' + S].p))), f = sub(p.bones['hand' + S].p, p.bones['ulna' + S].p);
       if (held && p.angles[S].elbow > 30) { crossed = Math.max(crossed, -Math.asin(u[0] * k) * 180 / Math.PI); splay = Math.max(splay, Math.atan2(Math.abs(f[0]), Math.hypot(f[1], f[2])) * 180 / Math.PI); }
       // Fore and aft is the one direction a held bar or a hanging body cannot push back in, so a bent forearm stays upright there.
-      if (loaded && p.angles[S].elbow > 50) off = Math.max(off, Math.atan2(Math.abs(f[2]), Math.abs(f[1])) * 180 / Math.PI);
+      if (loaded && p.angles[S].elbow > 50) off = Math.max(off, Math.abs(Math.atan2(f[2], Math.abs(f[1])) * 180 / Math.PI - (hold === 'palm' ? FLOOR_ANGLE : 0)));
       if (hold === 'press') { flat = Math.min(flat, p.angles[S].wrist); folded = Math.max(folded, p.angles[S].wrist); }
       const turned = p.angles[S].rotation, room = TURN_OUT[0] + (TURN_OUT[1] - TURN_OUT[0]) * Math.min(1, p.angles[S].shoulder / 90);
       if (turned > room) fail('rotation', `The upper arm is turned out ${turned.toFixed(0)} degrees; at that height a shoulder stops near ${room.toFixed(0)}.`);

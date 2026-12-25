@@ -234,10 +234,12 @@ export function createClip(body: Body, e: Exercise): Clip {
       const t = trunkAt(d);
       const bones = solveTrunk(body, [0, ankle[1] + Math.cos(p) * length, ankle[2] + Math.sin(p) * length], { ...t, pelvisTilt: pitch + t.pelvisTilt });
       for (const S of SIDES) solveLeg(body, bones, S, solveFoot(body, bones, S, { toe: feet[S].toe, yaw: feet[S].yaw, heelRaise: raise }), [0, -1, 0.2]);
-      const z = palm ?? at(body, bones, 'thorax', body.rest.humL)[2] - 0.02;
+      // At arm's length the wrist is within 3 cm of straight below the shoulder, which puts the middle of the palm ahead of it.
+      const z = palm ?? at(body, bones, 'thorax', body.rest.humL)[2] + 0.045;
+      // The heel of the hand is thicker than the fingers, so on a flat palm the wrist stands higher than the knuckles.
       for (const S of SIDES) {
         const k = S === 'L' ? 1 : -1;
-        solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, hold, flat: unit([-k * 0.08, 0, -1]), loaded: true }, shoulderAt(bones, S, d));
+        solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, hold, flat: unit([-k * 0.08, 0.14, -1]), loaded: true }, shoulderAt(bones, S, d));
       }
       return { bones, palm: z };
     };

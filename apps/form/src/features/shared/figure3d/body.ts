@@ -63,7 +63,7 @@ export function createBody(header: AnatomyHeader): Body {
       grip: add(knuckle, add(scale(z, BAR_RADIUS + 0.013), scale(y, -0.006))),
       // A pressed bar sits low in the palm. With the wrist bent back it is then straight above the forearm bones.
       press: add(wrist, add(scale(z, BAR_RADIUS + 0.022), scale(y, -0.05))),
-      palm: add(mix(knuckle, wrist, 0.45), scale(z, 0.026)),
+      palm: add(mix(knuckle, wrist, 0.45), scale(z, 0.03)),
       upper: len(sub(rest['hum' + S], rest['ulna' + S])),
       humerus: frame(sub(rest['hum' + S], rest['ulna' + S]), mark['elbAx' + S]),
     };

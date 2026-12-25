@@ -28,7 +28,7 @@ const { parseExercise } = part('exercise');
 const { mix, rotate } = part('math');
 const { createClip, holdOf } = part('motion');
 const { MotionPlayer } = part('player');
-const { measure, solveArm } = part('solve');
+const { at, measure, solveArm } = part('solve');
 const { compileTrack, sampleTrack, STRIDE } = part('track');
 const files = part('exercises/index').EXERCISE_FILES;
 
@@ -206,6 +206,23 @@ test('the head can be drawn straight back with the face level', () => {
   assert.ok(Math.abs(ahead(plain)[1] - ahead(back)[1]) < 1e-6, 'the face does not tilt');
 });
 
+test('a hand on the floor lies flat, below the shoulder', () => {
+  const clip = createClip(body, files['push-up']), [top, low] = [0, 0.5].map(clip.pose), mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views;
+  const pos = new Uint16Array(mesh.buffer.slice(mesh.byteOffset + v.pos[0], mesh.byteOffset + v.pos[0] + v.pos[1] * 2)), hand = /^(hand|[imrl][123]|th[ABC])L$/, height = [];
+  for (let i = 0; i < figure.count; i += 1) {
+    const held = [0, 1, 2, 3].map(k => ({ n: mesh[v.bone[0] + i * 4 + k], w: mesh[v.weight[0] + i * 4 + k] / 255 })).filter(x => x.w > 0);
+    if (!held.every(x => hand.test(figure.bones[x.n]))) continue;
+    const p = [0, 1, 2].map(k => figure.lo[k] + pos[i * 3 + k] / 65535 * (figure.hi[k] - figure.lo[k]));
+    height.push(1000 * held.reduce((sum, { n, w }) => {
+      const [x, y, z, a, b, c, d] = figure.bind[n], to = low.bones[figure.bones[n]];
+      return sum + w * (to.p[1] + rotate(to.r, rotate([-a, -b, -c, d], [p[0] - x, p[1] - y, p[2] - z]))[1]);
+    }, 0));
+  }
+  const least = Math.min(...height);
+  assert.ok(height.length > 100 && least > -8 && least < 2, `the lowest skin of the hand is ${least.toFixed(0)} mm above the floor`);
+  for (const S of ['L', 'R']) assert.ok(Math.abs(top.bones['hand' + S].p[2] - top.bones['hum' + S].p[2]) < 0.035, 'the wrist is not below the shoulder');
+});
+
 test('the audit catches movements a body cannot do', () => {
   const far = copy('reverse-lunge');
   far.feet.rear.back = [[0, 0], [0.3, 1.2], [1, 1.2]];
@@ -257,6 +274,20 @@ test('the audit catches arms no lifter would have', () => {
       return p;
     };
     assert.ok(!codes(file).includes('load-line') && codes(file, { ...clip, pose }).includes('load-line'), file.id);
+  }
+  // On the floor the elbow stays a little behind the wrist: neither straight above it with the arms wide, nor far back.
+  const floor = files['push-up'], plank = createClip(body, floor);
+  for (const [x, y, z] of [[1, -0.2, 0], [0.6, -1, -0.3]]) {
+    const pose = t => {
+      const p = plank.pose(t);
+      for (const S of ['L', 'R']) {
+        const k = S === 'L' ? 1 : -1;
+        solveArm(body, p.bones, S, { at: at(body, p.bones, 'hand' + S, body.arm[S].palm), bar: [1, 0, k * 0.08], wristExtension: 0, hold: 'palm', flat: [-k * 0.08, 0.14, -0.99] }, { retract: 0, pole: rotate(p.bones.thorax.r, [k * x, y, z]) });
+        p.angles[S] = measure(body, p.bones, S);
+      }
+      return p;
+    };
+    assert.ok(!codes(floor).includes('load-line') && codes(floor, { ...plank, pose }).includes('load-line'), `push-up, elbows ${[x, y, z]}`);
   }
   const hung = createClip(body, files['pull-up']);
   const adrift = t => { const p = hung.pose(t); return { ...p, com: [p.com[0], p.com[1], p.com[2] - 0.1] }; };
