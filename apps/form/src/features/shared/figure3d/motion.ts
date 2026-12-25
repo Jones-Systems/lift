@@ -225,7 +225,7 @@ export function createClip(body: Body, e: Exercise): Clip {
       : { toe: feet.R.toe, yaw: feet.R.yaw, heelRaise: heel });
     // The body balances over the middle of the foot, and over the ball of the foot once both heels are clear of the floor.
     // In a lunge it balances over the front foot until the rear foot has landed and takes its share.
-    const support = rear ? lerp(mid[2], contact.toeR.p[2], read(rear.weight, d)) : lerp(mid[2], (feet.L.toe[2] + feet.R.toe[2]) / 2, smooth(0, 15, heel));
+    const support = rear ? lerp(mid[2], contact.toeR.p[2], read(rear.weight, d)) : lerp(mid[2], (feet.L.toe[2] + feet.R.toe[2]) / 2, smooth(0, 30, heel));
     const build = (z: number, withHands: boolean): Solvedish => {
       const dx = aside + hip[0] - front[0], dz = z + hip[2] - front[2];
       const y = front[1] + Math.sqrt(Math.max(0.01, reach * reach - dx * dx - dz * dz)) - hip[1];

@@ -380,6 +380,23 @@ test('a hanging bar stays against the legs, and the arms hang from the shoulders
   }
 });
 
+// The hardest any joint in the list is thrown over a whole rep, in m/s2, read 60 times a second.
+function jolts(clip, names) {
+  const n = Math.round(clip.seconds * 60), poses = Array.from({ length: n }, (_, i) => clip.pose(i / n).bones);
+  return Object.fromEntries(names.map(name => [name, Math.max(...poses.map((b, i) => {
+    const before = poses[(i + n - 1) % n][name].p, after = poses[(i + 1) % n][name].p;
+    return Math.hypot(...b[name].p.map((x, k) => (after[k] + before[k] - 2 * x) * 3600));
+  }))]));
+}
+
+test('a calf raise lifts the body in one even push', () => {
+  const clip = createClip(body, files['calf-raise']), { start, out } = files['calf-raise'].tempo, height = x => clip.pose((start + out * x * 0.9999) / clip.seconds).bones.femL.p[1];
+  // The tracked athletes rise at 21 to 34 cm/s in one go. Ours crept up at 4 cm/s, then popped to 13 within a tenth of a second.
+  const share = (height(0.5) - height(0)) / (height(1) - height(0)), { femL, head } = jolts(clip, ['femL', 'head']);
+  assert.ok(share > 0.45 && share < 0.65, `halfway through the lift it has done ${(share * 100).toFixed(0)}% of the way`);
+  assert.ok(femL < 4 && head < 4, `hips ${femL.toFixed(1)}, head ${head.toFixed(1)} m/s2`);
+});
+
 test('a body up on its toes balances over the balls of the feet, with the weights hanging plumb', () => {
   const clip = createClip(body, files['calf-raise']), { start, out, end } = files['calf-raise'].tempo, top = clip.pose((start + out + end / 2) / clip.seconds);
   assert.ok(top.angles.L.ankle < -20, 'the ankle does the lifting');
@@ -406,15 +423,6 @@ test('a lunge stands on the front foot while the other steps, then plants it for
   delete between.feet.rear.shift;
   assert.ok(audit(body, between).findings.some(f => f.code === 'one-leg'));
 });
-
-// The hardest any joint in the list is thrown over a whole rep, in m/s2, read 60 times a second.
-function jolts(clip, names) {
-  const n = Math.round(clip.seconds * 60), poses = Array.from({ length: n }, (_, i) => clip.pose(i / n).bones);
-  return Object.fromEntries(names.map(name => [name, Math.max(...poses.map((b, i) => {
-    const before = poses[(i + n - 1) % n][name].p, after = poses[(i + 1) % n][name].p;
-    return Math.hypot(...b[name].p.map((x, k) => (after[k] + before[k] - 2 * x) * 3600));
-  }))]));
-}
 
 test('a lunge keeps its weight over what carries it all the way down and up, and steps without a jolt', () => {
   const file = files['reverse-lunge'], clip = createClip(body, file), { start, out, end, back } = file.tempo, { heel, ankle } = body.leg.L;
