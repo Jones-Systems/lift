@@ -40,6 +40,19 @@ export const WRECKS = [
   ['forearms leaning 15° out', lean(15), ['forearm', 'hand']],
   ['elbows swung 60° mid-rep only', flare(60, midway), ['upperArm', 'forearm']],
 ];
+/** The same kind of harm done to our own figure through its exercise file, as a careless tuner might. */
+const set = (id, change) => { const raw = structuredClone(EXERCISES[id]); change(raw); return raw; };
+export const SETTINGS = [
+  ['bench-press', 'grip narrowed to shoulder width', (e) => { e.hands.grip = 1.1; }, ['upperArm', 'forearm']],
+  ['bent-over-row', 'trunk 15° more upright', (e) => { e.pose.pelvis -= 15; }, ['trunk']],
+  ['back-squat', 'only half as deep', (e) => { e.pose.knee = [4, 62]; e.pose.pelvis = [8, 17]; }, ['thigh', 'shin']],
+  ['romanian-deadlift', 'stands still', (e) => { for (const [k, v] of Object.entries(e.pose)) if (Array.isArray(v)) e.pose[k] = Array.isArray(v[0]) ? v.map(([depth]) => [depth, v[0][1]]) : v.map(() => v[0]); }, ['trunk', 'thigh', 'neck']],
+];
+export function resettle([lift, , change]) {
+  const before = score(EXERCISES[lift]), after = score(set(lift, change));
+  return { before, after, rise: after.total - before.total, worse: ranked(before, after) };
+}
+const ranked = (before, after) => Object.keys(LIMBS).map((n) => [n, (after.limbs[n] ?? 0) - (before.limbs[n] ?? 0)]).sort((a, b) => b[1] - a[1]);
 /** The furthest any limb is turned by a wreck, in degrees. Swinging the elbow of a straight arm hardly moves it at all. */
 function moved(lift, spoil) {
   let most = 0;
@@ -50,8 +63,7 @@ function moved(lift, spoil) {
 /** Total before and after, and the limbs in order of how much worse they got. */
 export function wreck(lift, spoil, options = {}) {
   const before = score(EXERCISES[lift], undefined, options), after = score(EXERCISES[lift], undefined, { ...options, spoil });
-  const worse = Object.keys(LIMBS).map((n) => [n, (after.limbs[n] ?? 0) - (before.limbs[n] ?? 0)]).sort((a, b) => b[1] - a[1]);
-  return { before, after, rise: after.total - before.total, worse, phase: after.phase.map((v, i) => v - before.phase[i]) };
+  return { before, after, rise: after.total - before.total, worse: ranked(before, after), phase: after.phase.map((v, i) => v - before.phase[i]) };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -62,6 +74,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (!ok && !slight) missed += 1;
     const peak = phase.indexOf(Math.max(...phase));
     console.log(`${ok ? 'caught' : slight ? 'slight' : 'MISSED'}  ${lift.padEnd(18)} ${name.padEnd(34)} limb turned ${far.toFixed(0).padStart(2)}°  ${before.total.toFixed(1).padStart(5)} -> ${after.total.toFixed(1).padStart(5)}   ${worse.slice(0, 2).map(([n, d]) => `${n} +${d.toFixed(1)}`).join(', ').padEnd(30)} most at ${peak < 10 ? `${peak * 10 + 5}% out` : `${(peak - 10) * 10 + 5}% back`} (+${Math.max(...phase).toFixed(1)})`);
+  }
+  console.log('\nOur own figure, made worse through its exercise file.\n');
+  for (const [lift, name, change, blame] of SETTINGS.filter(([id]) => lifts.includes(id))) {
+    const { before, after, rise, worse } = resettle([lift, name, change]), ok = rise > 0.3 && blame.includes(worse[0][0]);
+    if (!ok) missed += 1;
+    console.log(`${ok ? 'caught' : 'MISSED'}  ${lift.padEnd(18)} ${name.padEnd(34)} ${before.total.toFixed(1).padStart(5)} -> ${after.total.toFixed(1).padStart(5)}   ${worse.slice(0, 3).map(([n, d]) => `${n} +${d.toFixed(1)}`).join(', ')}`);
   }
   console.log(`\n"slight": the change turned no limb by as much as 15 degrees, because the arm is straight there.\n${missed ? `${missed} missed` : 'Every other one was caught and blamed on the right limb'}.`);
 }

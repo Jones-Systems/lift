@@ -25,5 +25,5 @@ console.log('\n"over" is what is left after the spread is taken out. Under 2 deg
 console.log('"best" is what the average of the tuning athletes scores itself: no figure can do much better. "held out" athletes are never tuned to.');
 for (const r of results) {
   console.log(`\n${r.lift}: out ${r.phase.slice(0, 10).map((v) => n(v, 3)).join(' ')} | back ${r.phase.slice(10).map((v) => n(v, 3)).join(' ')}`);
-  for (const c of r.changes.slice(0, 3)) console.log(`  ${c.side ? `${c.side} ` : ''}${c.limb}: move the ${c.end} ${c.usually}. Worst ${Math.round(c.worst.turn)}° at ${Math.round(c.worst.level * 100)}% on the way ${c.worst.way}: ${c.worst.say}`);
+  for (const c of r.changes.slice(0, 3)) console.log(`  ${c.side ? `${c.side} ` : ''}${c.limb}: ${c.usually === 'no steady way' ? 'no steady way to move it' : `move the ${c.end} ${c.usually}`}. Worst ${Math.round(c.worst.turn)}° at ${Math.round(c.worst.level * 100)}% on the way ${c.worst.way}: ${c.worst.say}`);
 }

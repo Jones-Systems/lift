@@ -28,7 +28,7 @@ const image = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const
       for (const [k, v] of job.rows.entries()) {
         const b = boxes[k], W = wide[k], s = TALL / b.h, top = k * (2 * TALL + GAP + FOOT + 26) + 26, c = v.camera;
         cx.fillStyle = '#111'; cx.font = '600 15px system-ui'; cx.textAlign = 'left';
-        cx.fillText(`${job.lift}   ${v.id}, “${v.title}”${v.holdout ? ', held out of tuning' : ''}. Green: the athlete. Orange: our figure's limbs. Camera ${Math.round(c.yaw)}° round, ${Math.round(c.pitch)}° down.`, 4, top - 8);
+        cx.fillText(`${job.lift}   ${v.id}, “${v.title}”${v.holdout ? ', held out of tuning' : ''}. Green: the athlete. Orange: our figure's limbs. Camera ${Math.round(c.yaw)}° round, ${Math.round(c.pitch)}° down.`, 4, top - 8, out.width - 8);
         // The whole picture is drawn at this size, then cut to the window that holds both bodies.
         const H = Math.round(s), full = Math.round(H * v.aspect);
         for (const [i, cell] of v.cells.entries()) {
@@ -47,7 +47,7 @@ const image = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const
             await fetch(`/${job.lift}_${v.shot.replace('/', '-')}_${i}`, { method: 'POST', body: await new Promise<Blob>((ok) => { one.toBlob((q) => ok(q!), 'image/jpeg', 0.92); }) }); continue;
           }
           const y1 = top + TALL + GAP; clip(y1, () => { const [mx, my] = mid(y1); cx.save(); cx.translate(mx, my); cx.rotate(-c.roll * RAD); cx.drawImage(gl, -full, -H, full * 2, H * 2); cx.restore(); lines(cell.ours, y1, OURS, 2); });
-          cx.fillStyle = '#111'; cx.font = '600 14px system-ui'; cx.fillText(cell.word, x0 + 4, y1 + TALL + 16); cx.font = '13px system-ui'; cx.fillText(cell.errors.map(([m, e]) => `${m} ${Math.round(e)}°`).join('  '), x0 + 4, y1 + TALL + 33);
+          cx.fillStyle = '#111'; cx.font = '600 14px system-ui'; cx.fillText(cell.word, x0 + 4, y1 + TALL + 16); cx.font = '13px system-ui'; const says = cell.errors.map(([m, e]) => `${m.replace('A', ' a')} ${Math.round(e)}°`); while (says.length > 1 && cx.measureText(says.join('  ')).width > W - 4) says.pop(); cx.fillText(says.join('  '), x0 + 4, y1 + TALL + 33);
         }
       }
       if (!job.bare) await fetch(`/${job.lift}`, { method: 'POST', body: await new Promise<Blob>((ok) => { out.toBlob((q) => ok(q!), 'image/jpeg', 0.88); }) });

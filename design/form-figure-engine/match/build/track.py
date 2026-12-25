@@ -1,7 +1,9 @@
-"""Mark the joints of the athlete in every clip listed in clips.json, ten frames a second, with two pose models.
+"""Mark the joints of the athlete in every clip listed in clips.json, ten frames a second, twice over.
 
 usage: track.py <scratch folder> [shot ...]   (shots already done are skipped)
-Reads <scratch>/clips/<clip>.* and <scratch>/models/, writes <scratch>/pose/<shot>.npz: joints and scores of both models.
+Reads <scratch>/clips/<clip>.* and <scratch>/models/, writes <scratch>/pose/<shot>.npz: joints and scores of both looks.
+A look is a model and how far the picture is turned for it, in degrees. Usually the two models each see the picture as it
+is. Both know people who stand far better than people who lie down, so a bench press may turn the picture first.
 """
 import glob, json, os, sys
 import cv2
@@ -31,7 +33,19 @@ def follow(boxes, last, width):
     return best if overlap(best, last) > 0.2 else last
 
 
-def track(path, start, end, strip, find, models):
+def look(model, frame, box, turn):
+    if not turn:
+        p, s = model(frame, [box])
+        return p[0], s[0]
+    n, x, y = 640, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    M = cv2.getRotationMatrix2D((x, y), turn, n / np.hypot(box[2] - box[0], box[3] - box[1]))
+    M[:, 2] += [n / 2 - x, n / 2 - y]
+    corners = np.array([[box[i], box[j], 1] for i in (0, 2) for j in (1, 3)]) @ M.T
+    p, s = model(cv2.warpAffine(frame, M, (n, n), borderValue=(114, 114, 114)), [[*corners.min(0).clip(0, n), *corners.max(0).clip(0, n)]])
+    return np.c_[p[0], np.ones(len(p[0]))] @ cv2.invertAffineTransform(M).T, s[0]
+
+
+def track(path, start, end, strip, find, models, looks):
     clip = cv2.VideoCapture(path, cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 1])
     clip.set(cv2.CAP_PROP_POS_MSEC, start * 1000)
     rows, box, due, n = [], None, start, 0
@@ -48,8 +62,8 @@ def track(path, start, end, strip, find, models):
         if n % 4 == 0 or box is None: box = follow(find(frame), box, w)
         n += 1
         if box is None: continue
-        (p, s), (q, u) = (m(frame, [box]) for m in models)
-        rows.append((t, box, p[0], s[0], q[0], u[0]))
+        (p, s), (q, u) = (look(models[m], frame, box, turn) for m, turn in looks)
+        rows.append((t, box, p, s, q, u))
     return dict(zip('t box p s q u'.split(), map(np.array, zip(*rows))), w=w, h=h)
 
 
@@ -67,5 +81,5 @@ if __name__ == '__main__':
         out = f'{scratch}/pose/{shot}.npz'
         if (wanted and shot not in wanted) or os.path.exists(out): continue
         path = next(p for p in glob.glob(f"{scratch}/clips/{glob.escape(v['clip'])}.*") if p.endswith(('.mp4', '.webm')))
-        np.savez_compressed(out, **track(path, v['from'], v['to'], v.get('strip'), find, models))
+        np.savez_compressed(out, **track(path, v['from'], v['to'], v.get('strip'), find, models, v.get('looks', [[0, 0], [1, 0]])))
         print(shot, flush=True)

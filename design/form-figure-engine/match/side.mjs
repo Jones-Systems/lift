@@ -23,14 +23,14 @@ const jobs = lifts.map((lift) => {
   const ref = readReference(lift), m = motion(raw ?? EXERCISES[lift]), ways = [m.out, m.back], tempo = m.exercise.tempo;
   // Two camera angles that differ, so an arm hidden in one can be seen in the other.
   const all = ref.athletes.flatMap((a) => a.views.map((v) => ({ a, v }))).filter(({ a, v }) => !only || only.includes(a.id) || only.includes(v.shot));
-  const seen = ({ v }) => ['upperArm', 'forearm', 'thigh'].reduce((s, n) => s + v.limbs[n].seen.flat().reduce((x, y) => x + y, 0), 0), rank = [...all].sort((a, b) => seen(b) - seen(a));
+  const seen = ({ v }) => ['upperArm', 'forearm', 'thigh'].reduce((s, n) => s + MOMENTS.reduce((q, k) => q + v.limbs[n].seen[k][0] + v.limbs[n].seen[k][1], 0), 0) * 4, rank = [...all].sort((a, b) => seen(b) - seen(a));
   const turn = (a, b) => Math.abs(((a.v.camera.yaw - b.v.camera.yaw + 540) % 360) - 180), pair = only ? rank : [rank[0], rank.slice(1).sort((a, b) => Math.min(60, turn(b, rank[0])) + seen(b) / 4 - Math.min(60, turn(a, rank[0])) - seen(a) / 4)[0]].filter(Boolean);
   const rows = pair.map(({ a, v }) => {
     const R = camera(v.camera), p = ways.map((w) => progress(lift, w, R)), clip = clips[lift].flatMap((g) => g.views).find((x) => x.shot === v.shot).clip;
     const source = readdirSync(join(scratch, 'clips')).find((f) => f.startsWith(`${clip}.`) && /\.(mp4|webm)$/.test(f));
     const cells = MOMENTS.map((k) => {
       const way = k < LEVELS ? 0 : 1, level = way ? (k - LEVELS) / 10 : k / 10, i = p[way].reduce((b, x, j) => (Math.abs(x - level) < Math.abs(p[way][b] - level) ? j : b), 0), f = ways[way][i];
-      const time = v.picture.times[k], name = `${v.shot.replace('/', '-')}-${k}.jpg`;
+      const time = v.picture.times[k], name = `${v.shot.replace('/', '-')}-${Math.round(time * 1000)}.jpg`;
       if (!bare && time != null && !existsSync(join(frames, name))) execFileSync('ffmpeg', ['-v', 'error', '-threads', '2', '-ss', String(Math.max(0, time - 0.004)), '-i', join(scratch, 'clips', source), '-frames:v', '1', '-q:v', '2', '-y', join(frames, name)]);
       const real = {}, ours = {}, asked = {}, errors = [];
       for (const [n, [from, to, middle]] of Object.entries(LIMBS)) for (let s = 0; s < 2; s += 1) {

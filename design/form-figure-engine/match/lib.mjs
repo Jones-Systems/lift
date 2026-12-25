@@ -102,7 +102,12 @@ export function place(cam, p) {
 
 export const LEVELS = 11;
 /** Reference pictures are stored at eleven even steps of the way out, then eleven of the way back. */
-export const readReference = (id, folder = new URL('reference/', import.meta.url)) => JSON.parse(readFileSync(new URL(`${id}.json`, folder), 'utf8'));
+const read = new Map();
+export function readReference(id, folder = new URL('reference/', import.meta.url)) {
+  const { href } = new URL(`${id}.json`, folder);
+  if (!read.has(href)) read.set(href, JSON.parse(readFileSync(fileURLToPath(href), 'utf8')));
+  return read.get(href);
+}
 export const references = () => readdirSync(new URL('reference/', import.meta.url)).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort();
 
 // ---- Comparing ----
@@ -127,7 +132,14 @@ export function progress(lift, frames, R) {
     const foot = frames.map((f) => f.marks.ankle[1]), out = dot(sub(foot[0], frames[0].marks.ankle[0]), [0, 0, 1]) > dot(sub(foot.at(-1), frames.at(-1).marks.ankle[0]), [0, 0, 1]), stood = out ? foot[0] : foot.at(-1), all = len(sub(foot[0], foot.at(-1))) || 1e-9;
     share = share.map((v, i) => { const gone = Math.min(1, len(sub(foot[i], stood)) / all); return (Math.max(0, Math.min(1, v)) + (out ? gone : 1 - gone)) / 2; });
   }
-  return share.map((v) => (far = Math.max(far, Math.min(1, v))));
+  return share.map((v, i) => (far = i === share.length - 1 ? 1 : Math.max(far, Math.min(1, v))));
+}
+/** A body that leaps over part of the rep, or never moves, is held to every moment it skipped, in the pose it had. */
+function whole(samples) {
+  return samples.flatMap((s, i) => {
+    const gap = i + 1 < samples.length ? samples[i + 1].p - s.p : 0, n = gap > 0.05 ? Math.ceil(gap / 0.025) : 1;
+    return Array.from({ length: n }, (_, k) => (k ? { ...s, p: s.p + gap * k / n } : s));
+  });
 }
 
 /** Reads a stored row of eleven levels between its points. Returns null where the athlete could not be seen. */
@@ -246,32 +258,42 @@ const smoothMotion = (avg) => (way) => Array.from({ length: 61 }, (_, j) => {
 });
 const levelsOf = (rows, way) => rows.slice(way * LEVELS, (way + 1) * LEVELS);
 
+/** What the measuring alone gets wrong, in degrees (build/check.py). Stands in where only one athlete shows a limb. */
+const NOISE = 4;
+const floors = new WeakMap();
+/** What does not depend on our figure: the average athlete, and how far each athlete is from the average of the others. */
+function floor(ref) {
+  if (floors.has(ref)) return floors.get(ref);
+  const { lift } = ref, tuning = ref.athletes.filter((a) => !a.holdout), avg = average(lift, tuning);
+  // An average of only a few is itself off, by a known share, which is taken out so that the floor is not set too high.
+  const others = ref.athletes.map((a) => {
+    const rest = tuning.filter((b) => b.id !== a.id), k = Math.sqrt(rest.length / (rest.length + 1));
+    if (!rest.length) return null;
+    const o = athlete(asMotion(average(lift, rest)), a);
+    return { ...o, total: o.total == null ? null : o.total * k, limbs: Object.fromEntries(Object.entries(o.limbs).map(([n, v]) => [n, v == null ? null : v * k])) };
+  });
+  const got = { avg, others, best: gather(tuning.map((a) => athlete(smoothMotion(avg), a))) };
+  floors.set(ref, got);
+  return got;
+}
+const gather = (list) => ({ total: mean(list.map((a) => a.total)), limbs: Object.fromEntries(Object.keys(LIMBS).map((n) => [n, mean(list.map((a) => a.limbs[n]))])) });
+
 /**
  * Scores one exercise against its reference. Give a changed copy of the exercise file to try it out.
  * `spoil(limbs, { way, p })` bends the body on purpose, to test the score. `ideal` scores the average of the tuning
  * athletes in place of our figure.
  */
 export function score(raw, ref = readReference(raw.id), { spoil = null, ideal = false } = {}) {
-  const m = motion(raw), lift = ref.lift, tuning = ref.athletes.filter((a) => !a.holdout), held = ref.athletes.filter((a) => a.holdout);
+  const m = motion(raw), lift = ref.lift, { avg, others, best } = floor(ref), held = ref.athletes.filter((a) => a.holdout);
   const ways = [m.out, m.back];
   // The way back is measured from its own start, the bottom or top of the rep.
-  const plain = ideal ? smoothMotion(average(lift, tuning)) : (way, R) => { const p = progress(lift, ways[way], R); return ways[way].map((f, i) => ({ p: p[i], limbs: f.limbs })); };
+  const plain = ideal ? smoothMotion(avg) : (way, R) => { const p = progress(lift, ways[way], R); return whole(ways[way].map((f, i) => ({ p: p[i], limbs: f.limbs }))); };
   const moving = spoil ? (way, R) => plain(way, R).map(({ p, limbs: L }) => ({ p, limbs: spoil(L, { way, p }) })) : plain;
   const each = ref.athletes.map((a) => athlete(moving, a));
-  // The same comparison, with each athlete held against the average of the others: how much good lifters differ. An
-  // average of only a few is itself off, by a known share, which is taken out so that the floor is not set too high.
-  const others = ref.athletes.map((a) => {
-    const rest = tuning.filter((b) => b.id !== a.id), k = Math.sqrt(rest.length / (rest.length + 1));
-    if (!rest.length) return null;
-    const o = athlete(asMotion(average(lift, rest)), a);
-    return { ...o, total: o.total * k, limbs: Object.fromEntries(Object.entries(o.limbs).map(([n, v]) => [n, v == null ? null : v * k])) };
-  });
   const pick = (list, hold) => list.filter((a) => a && a.holdout === hold);
-  const gather = (list) => { const limb = Object.fromEntries(Object.keys(LIMBS).map((n) => [n, mean(list.map((a) => a.limbs[n]))])); return { total: mean(list.map((a) => a.total)), limbs: limb }; };
   const now = gather(pick(each, false)), spread = gather(others.filter(Boolean)), hold = held.length ? gather(pick(each, true)) : null;
-  const excess = Object.fromEntries(Object.keys(LIMBS).map((n) => [n, now.limbs[n] == null ? null : Math.sqrt(Math.max(0, now.limbs[n] ** 2 - (spread.limbs[n] ?? 0) ** 2))]));
+  const excess = Object.fromEntries(Object.keys(LIMBS).map((n) => [n, now.limbs[n] == null ? null : Math.sqrt(Math.max(0, now.limbs[n] ** 2 - (spread.limbs[n] ?? NOISE) ** 2))]));
   const phase = Array.from({ length: 2 * BINS }, (_, k) => total(Object.fromEntries(Object.keys(LIMBS).map((n) => [n, mean(pick(each, false).map((a) => a.cells[n][k]))]))));
-  const avg = average(lift, tuning), best = gather(tuning.map((a) => athlete(smoothMotion(avg), a)));
   return { lift, total: now.total, best: best.total, spread: spread.total, excess: total(excess), within: total(excess) < 2, holdout: hold?.total ?? null, limbs: now.limbs, limbSpread: spread.limbs, limbExcess: excess, holdoutLimbs: hold?.limbs ?? null, phase,
     athletes: each.map((a, i) => ({ id: a.id, holdout: a.holdout, total: a.total, others: others[i]?.total ?? null, limbs: a.limbs })), changes: changes(m, avg, each.filter((a) => !a.holdout), ref), joints: joints(m, avg) };
 }
@@ -292,7 +314,7 @@ function changes(m, avg, each, ref) {
     });
     if (!gaps.length) continue;
     const worst = gaps.reduce((a, b) => (b.turn > a.turn ? b : a)), usual = [0, 1, 2].map((k) => mean(gaps.map((g) => g.move[k])));
-    const say = (v) => v.map((x, k) => [Math.abs(x), `${Math.round(Math.abs(x))}° ${axes[k][x > 0 ? 0 : 1]}`]).filter(([x]) => x >= 4).sort((a, b) => b[0] - a[0]).map(([, s]) => s).join(', ') || 'little change';
+    const say = (v) => v.map((x, k) => [Math.abs(x), `${Math.round(Math.abs(x))}° ${axes[k][x > 0 ? 0 : 1]}`]).filter(([x]) => x >= 4).sort((a, b) => b[0] - a[0]).map(([, s]) => s).join(', ') || 'no steady way';
     list.push({ limb: n, side: lunge && (n === 'thigh' || n === 'shin') ? ['front', 'rear'][side] : null, end: WORDS[n], mean: mean(gaps.map((g) => g.turn)), usual, usually: say(usual), worst: { way: worst.way ? 'back' : 'out', level: worst.level, turn: worst.turn, move: worst.move, say: say(worst.move) } });
   }
   return list.sort((a, b) => b.mean * WEIGHT[b.limb] - a.mean * WEIGHT[a.limb]);
