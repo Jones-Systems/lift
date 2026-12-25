@@ -29,7 +29,7 @@ function Waiting({ text }: { text: string }) {
   return <Txt role="body" tone="secondary">{text}</Txt>;
 }
 export function ActivityFrame({ title, back, onBack, children }: { title: string; back?: string; onBack?: () => void; children: ReactNode }) {
-  return <Screen testID="screen-activity" nav={<Nav back={back} onBack={onBack} />}>
+  return <Screen testID="screen-activity" page={title} nav={<Nav back={back} onBack={onBack} />}>
     <Gutter style={{ gap: t.space.s16 }}><Title text={title} />{children}</Gutter>
   </Screen>;
 }

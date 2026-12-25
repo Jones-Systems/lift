@@ -42,7 +42,7 @@ export function isoWeekday(date: string): number {
 export function monthKey(date: string): string { return assertCivilDate(date).slice(0, 7); }
 
 // Search civil-date transitions, rather than adding an elapsed 24 hours to midnight.
-function firstInstantOnOrAfter(date: string, zone: string): number {
+export function firstInstantOnOrAfter(date: string, zone: string): number {
   const formatter = new Intl.DateTimeFormat('en-US-u-ca-iso8601-nu-latn', {
     timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
   });

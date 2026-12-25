@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { MovementAssessmentRecord, MovementAssessmentStore } from '../../api/movementAssessments';
+import { useAnnounce } from '../shared/announce';
 import { useCommandKey } from '../shared/commands';
 import { Icon } from '../shared/icons';
 import { L, light, t } from '../shared/tokens';
@@ -101,6 +102,8 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
   const calibrated = review.calibration.calibrated;
   const savedId = save.record?.id ?? review.savedId;
   useEffect(() => { setSelectedRep(review.reps[0]?.rep ?? null); setSave({ status: 'idle' }); setRemove('idle'); }, [review]);
+  // The question replaces the button that was pressed, and the waits only change a button's label.
+  useAnnounce(remove === 'confirm' ? MC.deleteConfirm : remove === 'deleting' ? MC.deleting : save.status === 'saving' ? MC.saving : null);
 
   const doSave = async () => {
     if (!store || !review.saveInput || save.status === 'saving' || save.status === 'saved') return;
