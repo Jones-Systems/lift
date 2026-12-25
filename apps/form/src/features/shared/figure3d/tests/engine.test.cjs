@@ -168,9 +168,17 @@ test('the deadlift is pushed by the legs, then finished by the hips', () => {
   const poses = Array.from({ length: 101 }, (_, i) => at(i / 100)), knee = p => p.angles.L.knee, bar = p => p.props.bar[1];
   const [floor, pass, top] = [poses[0], poses.find(p => bar(p) > p.bones.tibL.p[1] + 0.04), poses[100]];
   assert.ok(Math.abs(bar(floor) - 0.225) < 0.004, `the plates rest on the floor, not at ${bar(floor)}`);
-  // Most of the knee's work is done by the time the bar passes it, with the back at nearly the angle it started from.
-  assert.ok(knee(floor) - knee(pass) > 0.55 * (knee(floor) - knee(top)), `knee ${knee(floor)} ${knee(pass)} ${knee(top)}`);
-  assert.ok(floor.trunk - pass.trunk < 0.25 * (floor.trunk - top.trunk), `trunk ${floor.trunk} ${pass.trunk}`);
+  // The hips start well above the knees: the tracked lifters' thighs lean 48 to 58 degrees from upright there. It used to be 71, a squat.
+  const thigh = p => Math.atan2(p.bones.tibL.p[2] - p.bones.femL.p[2], p.bones.femL.p[1] - p.bones.tibL.p[1]) * 180 / Math.PI;
+  assert.ok(thigh(floor) > 46 && thigh(floor) < 62, `the thighs start ${thigh(floor).toFixed(0)} degrees from upright`);
+  // When the bar passes the knee, the tracked lifters have done 46 to 53% of the knee's work and 23 to 38% of the back's.
+  const share = (f, p) => (f(floor) - f(p)) / (f(floor) - f(top)), trunk = p => p.trunk;
+  assert.ok(share(knee, pass) > 0.46, `the knees have done ${share(knee, pass).toFixed(2)} of their work at the knee`);
+  assert.ok(share(trunk, pass) > 0.2 && share(trunk, pass) < 0.38, `the back has done ${share(trunk, pass).toFixed(2)} of its work at the knee`);
+  // Hips and shoulders then rise together. Theirs has done 32 to 47% at 60% of the way up and 58 to 70% at 80%, read a little early. Ours had done 15 and 42%.
+  const up = x => poses.find(p => bar(p) >= bar(floor) + x * (bar(top) - bar(floor)));
+  for (const [x, least] of [[0.6, 0.28], [0.8, 0.5]]) assert.ok(share(trunk, up(x)) > least, `the back has done ${share(trunk, up(x)).toFixed(2)} of its work at ${x}`);
+  assert.ok(top.trunk > -3 && top.trunk < 6, `it stands tall and does not lean back, not at ${top.trunk.toFixed(0)}`);
   // From there the hips travel forward to the bar while it stays against the legs.
   const hips = p => p.bones.femL.p[2];
   assert.ok(hips(top) - hips(pass) > 0.15, `the hips drive ${((hips(top) - hips(pass)) * 100).toFixed(0)} cm forward`);
