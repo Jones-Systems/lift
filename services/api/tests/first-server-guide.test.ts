@@ -64,7 +64,15 @@ test('the commands in the first-server guide build a server that starts, backs u
   assert.deepEqual(others, [], 'only the new backup is left');
   for (const file of ['database.sqlite', 'ledger/closed-accounts.sqlite']) assert.ok(existsSync(join(backups, backup!, file)), file);
   await stop();
-  const restored = JSON.parse(run(section('Putting a backup back')[0]!));
+  const [restore, startLift] = section('Putting a backup back');
+  assert.doesNotMatch(restore!, /start lift/, 'the owner can compare the ledger number before the server starts');
+  // The other way in, for a lost database: it warns, and the server is still stopped.
+  const before = readFileSync(settings, 'utf8'), gone = restore!.replace('--previous "$FORM_DATABASE_PATH"', '--previous-gone');
+  assert.notEqual(gone, restore); const lost = spawnSync('sh', ['-e'], { cwd: api, env, input: gone, encoding: 'utf8' });
+  assert.equal(lost.status, 0, lost.stderr); assert.match(lost.stderr, /^Not checked, .* lists 0 closed accounts\./m);
+  assert.doesNotMatch(readFileSync(asked, 'utf8'), /start lift/);
+  writeFileSync(settings, before); rmSync(dirname(JSON.parse(lost.stdout).database), { recursive: true });
+  const restored = JSON.parse(run(restore!)); run(startLift!);
   assert.equal(restored.verified, true);
   assert.ok(readFileSync(settings, 'utf8').includes(`FORM_DATABASE_PATH='${restored.database}'\n`), 'the server and the daily backup use the restored database');
   const stopAgain = await start();
@@ -73,7 +81,7 @@ test('the commands in the first-server guide build a server that starts, backs u
   assert.equal(JSON.parse(run('~/lift/backup.sh')).verified, true, 'the next daily backup copies the restored database');
   await stopAgain();
   assert.deepEqual(readFileSync(asked, 'utf8').trim().split('\n'), ['systemctl --user daemon-reload', 'systemctl --user enable --now lift', 'loginctl enable-linger',
-    'systemctl --user daemon-reload', 'systemctl --user enable --now lift-backup.timer', 'systemctl --user stop lift', 'systemctl --user start lift']);
+    'systemctl --user daemon-reload', 'systemctl --user enable --now lift-backup.timer', 'systemctl --user stop lift', 'systemctl --user stop lift', 'systemctl --user start lift']);
 });
 
 test('the guide names only settings the server knows, and keeps usage limits off', () => {

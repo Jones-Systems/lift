@@ -9,6 +9,8 @@ For one Linux computer with systemd. It sets up sign-in, sign-in email, account 
 - **Account:** a Postmark or Resend account that may send from your address.
 - **Administrator:** Node 24 or later, and something that gives the computer an `https://` address and passes requests on
   to `127.0.0.1:8766`, such as a web server or Tailscale. The server itself answers only on that computer.
+- **Home folder:** its path may not lead through a link. `echo ~` and `realpath ~` must print the same. If they don't, sign
+  in again after an administrator has made the real path your home folder.
 
 **Leave unset:** `FORM_USAGE_LIMITS`. This server has no coach to limit yet, and a person who has used up their messages
 would get no safety reply to a warning such as chest pain.
@@ -146,7 +148,7 @@ delete that account. The app must be built for this server with `EXPO_PUBLIC_FOR
 ## Putting a backup back
 
 This uses the newest backup with **today's** ledger, so accounts deleted since then are deleted again. It makes a new
-folder, changes `FORM_DATABASE_PATH` in `server.env` to the database in it, and starts the server with that.
+folder and changes `FORM_DATABASE_PATH` in `server.env` to the database in it.
 
 ```sh
 systemctl --user stop lift
@@ -154,13 +156,18 @@ systemctl --user stop lift
 backup=$(ls -d ~/lift/backups/*/ | tail -n 1)
 new=~/lift/restored-$(date +%Y-%m-%d-%H%M%S)
 node dist/src/storage-cli.js restore "${backup}database.sqlite" "$new" ~/lift/ledger/closed.sqlite --previous "$FORM_DATABASE_PATH" &&
-sed -i "s|^FORM_DATABASE_PATH=.*|FORM_DATABASE_PATH='$new/database.sqlite'|" ~/lift/server.env &&
-systemctl --user start lift)
+sed -i "s|^FORM_DATABASE_PATH=.*|FORM_DATABASE_PATH='$new/database.sqlite'|" ~/lift/server.env)
 ```
 
-It must print `"verified":true`. If it prints a reason instead, nothing was changed and the server stays stopped. When the
-old database is lost or cannot be read, put `--previous-gone` in place of `--previous "$FORM_DATABASE_PATH"`, and compare the
-number it prints with the newest ledger line you kept.
+It must print `"verified":true`. If it prints only a reason, nothing was changed. When the old database is lost or cannot be
+read, put `--previous-gone` in place of `--previous "$FORM_DATABASE_PATH"`. A line that starts with `Not checked` means that
+accounts people deleted could be open again: compare the ledger ID and number in it with the newest ledger line you kept. If
+the ID differs or the number is lower, do not start the server, and see [Restoring a backup](README.md#restoring-a-backup).
+Otherwise start it:
+
+```sh
+systemctl --user start lift
+```
 
 The old database stays where it was. It holds personal data, so remove it when you no longer need it, and never run a server
 on it again. For another computer or a lost ledger, see [Restoring a backup](README.md#restoring-a-backup).
