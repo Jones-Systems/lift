@@ -7,9 +7,10 @@ import type { ServerConfig } from '../server.js';
 import { moduleMigrations } from '../runtime-modules/migrations.js';
 import { syncDirectory } from '../runtime-modules/files.js';
 import { witnessPath } from '../configuration.js';
-import { writeLine } from '../safe-output.js';
+import { operatorReason, writeLine } from '../safe-output.js';
 import { ledgerBindingTable } from './account-deletion.js';
-import { assertLedgerCustody, ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
+import { assertLedgerCustody, assertLedgerFolder, ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
+import type { SuppressionLedger } from './types.js';
 
 type Configuration = Readonly<{ ledgerPath: string; acceptRequests: boolean }>;
 /** A ledger's ID and how many closed accounts it lists. */
@@ -43,10 +44,10 @@ export function writeWitness(dbPath: string, witness: Witness, place: (draft: st
 }
 
 /** What the main database already knows about deletion. */
-function recorded(dbPath: string): Readonly<{ ledger: string | null; closures: readonly Closure[] }> {
+function recorded(dbPath: string, readonly = false): Readonly<{ ledger: string | null; closures: readonly Closure[] }> {
   if (!existsSync(dbPath)) return { ledger: null, closures: [] };
-  // Writable, although nothing is written here: SQLite can then finish or undo a write that a crash interrupted.
-  const db = new Database(dbPath, { fileMustExist: true });
+  // Writable for the server, although nothing is written here: SQLite can then finish or undo a write that a crash interrupted.
+  const db = new Database(dbPath, { fileMustExist: true, readonly });
   try {
     const has = (table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
     return { ledger: has(ledgerBindingTable) ? db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() as string | undefined ?? null : null,
@@ -70,27 +71,30 @@ function createLedger(path: string, id: string): void {
   } finally { rmSync(draft, { force: true }); }
   syncDirectory(directory);
 }
-function ledgerIdentity(path: string): string {
+function ledgerIdentity(path: string, readonly: boolean): string {
   assertLedgerCustody(path);
   // Writable for the same reason. A read-only connection cannot open a ledger whose last write was interrupted.
-  const db = new Database(path, { fileMustExist: true });
+  const db = new Database(path, { fileMustExist: true, readonly });
   try { return z.uuid().parse(db.prepare('SELECT identity FROM suppression_authority').pluck().get()); }
-  catch { throw new Error('The account deletion ledger cannot be read.'); }
+  catch {
+    if (readonly && existsSync(`${path}-journal`)) throw new Error('The last write to the account deletion ledger is not finished. Only the server can finish it, so this check cannot tell. Start the server.');
+    throw new Error('The account deletion ledger cannot be read.');
+  }
   finally { db.close(); }
 }
 
 /** Opens the ledger only if it belongs to this database and is not older than the database or the note say it is. */
-export function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null): Readonly<{ id: string; ledger: ExistingSuppressionLedger;
+export function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null, readonly = false): Readonly<{ id: string; ledger: ExistingSuppressionLedger;
   /** False when neither the database nor the note names a ledger, so nothing shows that this one belongs to it. */ named: boolean }> {
-  const id = ledgerIdentity(ledgerPath), mismatch = 'The account deletion ledger does not match this database.';
+  const id = ledgerIdentity(ledgerPath, readonly), mismatch = 'The account deletion ledger does not match this database.';
   if (witness && witness.ledger !== id) throw new Error(mismatch);
-  const ledger = new ExistingSuppressionLedger(ledgerPath, id, 0);
+  const ledger = new ExistingSuppressionLedger(ledgerPath, id, 0, readonly);
   try {
     ledger.validateSchema();
     if (witness && ledger.currentSequence() < witness.closedAccounts)
       throw new Error(`The account deletion ledger is an old copy: it lists ${ledger.currentSequence()} closed accounts and ${witness.closedAccounts} are known.`);
     // After the note, which can still be read when the database is damaged.
-    const known = recorded(dbPath);
+    const known = recorded(dbPath, readonly);
     if (known.ledger !== null && known.ledger !== id) throw new Error(mismatch);
     for (const closure of known.closures) {
       // By sign-in ID, because this database can hold another account ID for the same person than the ledger lists.
@@ -108,6 +112,8 @@ export function openLedger(ledgerPath: string, dbPath: string, witness: Witness 
  *  exists, so an interrupted set-up goes on with that ledger only, and no other database can take an empty one that it finds.
  *  Otherwise it connects the ledger that is there, and only if that lists everything the operator's own record says. */
 export function setUpAccountDeletion(configuration: Pick<Configuration, 'ledgerPath'>, dbPath: string, setUp: LedgerSetUp): Readonly<{ created: boolean } & LedgerRecord> {
+  const folder = dirname(configuration.ledgerPath);
+  if (existsSync(folder)) assertLedgerFolder(folder);
   const noted = readWitness(dbPath), known = recorded(dbPath), created = !existsSync(configuration.ledgerPath);
   const used = known.ledger !== null || known.closures.length > 0, recovery = typeof setUp === 'object' ? setUp : null;
   // A first set-up that never finished proves nothing about a ledger the operator names instead.
@@ -135,17 +141,40 @@ export function setUpAccountDeletion(configuration: Pick<Configuration, 'ledgerP
   } finally { ledger.close(); }
 }
 
-/** Opens what the server needs to delete accounts. It never creates or replaces a ledger. */
-export function openAccountDeletion(configuration: Configuration, dbPath: string): Readonly<{
+/** Every request needs the ledger, and without it everyone is refused. The log says so once, and once more when it works again. */
+function watched(ledger: ExistingSuppressionLedger): SuppressionLedger {
+  let usable = true;
+  const lost = (error: unknown) => {
+    if (usable) writeLine(`The account deletion ledger cannot be used, so the server refuses everyone. Restart it to see what to change. (${operatorReason(error)})`);
+    usable = false;
+  };
+  const back = () => { if (!usable) writeLine('The account deletion ledger can be used again.'); usable = true; };
+  const read = <T>(effect: () => T): T => {
+    let result: T;
+    try { result = effect(); } catch (error) { lost(error); throw error; }
+    back(); return result;
+  };
+  // These two also fail for reasons of their own, so the ledger itself is asked.
+  const change = <T>(effect: () => T): T => {
+    try { return effect(); } catch (error) { try { ledger.currentSequence(); } catch (reason) { lost(reason); } throw error; }
+  };
+  return Object.freeze({ currentSequence: () => read(() => ledger.currentSequence()), lookup: id => read(() => ledger.lookup(id)),
+    lookupUser: id => read(() => ledger.lookupUser(id)), recordDisable: input => change(() => ledger.recordDisable(input)),
+    reconcileRestore: apply => change(() => ledger.reconcileRestore(apply)) } satisfies SuppressionLedger);
+}
+
+/** Opens what the server needs to delete accounts. It never creates or replaces a ledger. The operator's check opens the same
+ *  read-only, so whatever it accepts the server accepts too. */
+export function openAccountDeletion(configuration: Configuration, dbPath: string, readonly = false): Readonly<{
   server: Pick<ServerConfig, 'lifecycle' | 'moduleMigrations'> & Required<Pick<ServerConfig, 'accountDeletion'>>; close: () => void }> {
   const witness = readWitness(dbPath);
   if (witness?.settingUp) throw new Error('Setting up account deletion was interrupted. Run --set-up-account-deletion again.');
   if (!existsSync(configuration.ledgerPath)) {
-    const known = recorded(dbPath);
+    const known = recorded(dbPath, readonly);
     throw new Error(witness || known.ledger !== null || known.closures.length ? ledgerMissing : setUpFirst);
   }
   if (!witness) throw new Error(setUpFirst);
-  const { id, ledger } = openLedger(configuration.ledgerPath, dbPath, witness);
+  const { id, ledger: file } = openLedger(configuration.ledgerPath, dbPath, witness, readonly), ledger = watched(file);
   let said = -1;
   const witnessLedger = () => {
     const closedAccounts = ledger.currentSequence(), noted = readWitness(dbPath);
@@ -159,6 +188,6 @@ export function openAccountDeletion(configuration: Configuration, dbPath: string
     said = closedAccounts;
     writeLine(`Account deletion ledger ${id} lists ${closedAccounts} closed ${closedAccounts === 1 ? 'account' : 'accounts'}. Keep this line and a new copy of the ledger somewhere else.`);
   };
-  return Object.freeze({ close: () => ledger.close(), server: { lifecycle: { ledger }, moduleMigrations,
+  return Object.freeze({ close: () => file.close(), server: { lifecycle: { ledger }, moduleMigrations,
     accountDeletion: { acceptRequests: configuration.acceptRequests, ledgerId: id, witnessLedger } } });
 }

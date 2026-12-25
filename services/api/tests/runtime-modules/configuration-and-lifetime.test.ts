@@ -24,7 +24,9 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     import net from 'node:net';
     import { registerHooks } from 'node:module';
     const unexpected = () => process.exit(97);
-    net.Server.prototype.listen = unexpected;
+    // A free port shows whether the address exists. The server's own port is never taken.
+    const { listen } = net.Server.prototype;
+    net.Server.prototype.listen = function (options) { return options?.port === 0 ? listen.call(this, options) : unexpected(); };
     net.Socket.prototype.connect = unexpected;
     globalThis.fetch = unexpected;
     registerHooks({ resolve(specifier, context, nextResolve) {
@@ -67,7 +69,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     ownerUid: 1000, publicLifecycle: 'disabled', communityLimiter: 'bounded-single-process-v1',
   };
   assertSuccess(check({
-    FORM_HOST: 'preflight-host.invalid',
+    FORM_HOST: 'localhost',
     FORM_REGISTRATION: JSON.stringify({ mode: 'allowlist', emails: ['preflight@synthetic.invalid'] }),
     FORM_PROMOS: JSON.stringify([{ code: 'TEST_PROMO', entitlement: 'form_plus', days: 7, maxRedemptions: 1, expiresAt: '2099-01-01T00:00:00Z' }]),
     FORM_BROWSER_ORIGINS: JSON.stringify(['https://preflight.synthetic.invalid']),
@@ -107,8 +109,8 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     }
   }
   // Startup loads the server before it reads settings, so this run has no import guard.
-  function boot(overrides: Record<string, string>) {
-    const child = spawnSync(process.execPath, [fileURLToPath(cli)], {
+  function boot(overrides: Record<string, string>, ...args: string[]) {
+    const child = spawnSync(process.execPath, [fileURLToPath(cli), ...args], {
       env: { FORM_DATABASE_PATH: dbPath, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: origin, ...overrides }, encoding: 'utf8', timeout: 20000 });
     assert.ifError(child.error);
     assert.deepEqual(readdirSync(root), [], 'a refused start created files');
@@ -120,6 +122,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   rejects('BETTER_AUTH_SECRET', 'too-short-secret', /at least 32 characters/);
   for (const url of ['', 'not a url', 'https://user:hidden-word@form.invalid', 'https://form.invalid/path'])
     rejects('FORM_BASE_URL', url, /http:\/\/ or https:\/\//, {}, ['hidden-word']);
+  rejects('FORM_HOST', '192.0.2.7', /address of this computer/);
   rejects('FORM_PORT', '70001', /1 to 65535/);
   rejects('FORM_RELEASE_ID', 'has spaces', /up to 64 letters/);
   rejects('FORM_REGISTRATION', '{"mode":"allowlist","emails":["ok@synthetic.invalid","hidden-word"]}', /check emails\[1\]/, {}, ['hidden-word', 'ok@synthetic']);
@@ -142,8 +145,9 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, ownerUid: 1001 }), /ownerUid has to be 1000, and that user has to run the server/);
   const limits = usageSettings(), withModules = { FORM_RUNTIME_MODULES: JSON.stringify(modules) };
   rejects('FORM_USAGE_LIMITS', JSON.stringify(limits), /also needs FORM_ACCOUNT_DELETION or FORM_RUNTIME_MODULES/);
-  assertSuccess(check({ FORM_USAGE_LIMITS: JSON.stringify(limits), FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'ledger', 'closed.sqlite') }) }),
-    { ...defaults, usageLimitsConfigured: true, accountDeletionConfigured: true });
+  // Both settings read well together. What is left to do is setting up the ledger, which the server refuses to start without.
+  const unready = boot({ FORM_USAGE_LIMITS: JSON.stringify(limits), FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'ledger', 'closed.sqlite') }) }, '--check-config');
+  assert.equal(unready.status, 1); assert.match(unready.stderr, /^Form startup config preflight failed: Account deletion is not set up for this database\./);
   const grants = (change: object) => ({ ...limits, grants: { ...limits.grants, ...change } });
   for (const [invalid, hint] of [
     [{}, /check policy/], [{ policy: limits.policy }, /check grants/], [{ ...limits, enabled: true }, /field that isn’t accepted/],

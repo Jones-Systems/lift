@@ -222,7 +222,7 @@ FORM_RELEASE_ID="$(git rev-parse --short=12 HEAD)" npm start
 files from private inputs, so outside the private Form repository it stops after compiling.
 A server without those files runs, but reports its research answers as unavailable.
 Set the required settings first; `services/api/README.md` lists them. `--check-config` names
-a wrong setting without starting anything. `/health` returns `FORM_RELEASE_ID` as `release`,
+a wrong setting, or a database or ledger the server would refuse, without starting anything. `/health` returns `FORM_RELEASE_ID` as `release`,
 or `unknown` when it isn't set.
 
 ## Local shipping hooks
