@@ -258,7 +258,7 @@ const smoothMotion = (avg) => (way) => Array.from({ length: 61 }, (_, j) => {
 });
 const levelsOf = (rows, way) => rows.slice(way * LEVELS, (way + 1) * LEVELS);
 
-/** What the measuring alone gets wrong, in degrees (build/check.py). Stands in where only one athlete shows a limb. */
+/** What the measuring alone gets wrong, in degrees (build/check.py). Stands in where too few views show a limb to tell a spread. */
 const NOISE = 4;
 const floors = new WeakMap();
 /** What does not depend on our figure: the average athlete, and how far each athlete is from the average of the others. */

@@ -89,7 +89,9 @@ people. Never commit them, the clips, or the frames.**
   front (deadlift, bench press).
 - The hand line is short and the neck is loose, so both are the noisiest numbers
   and count half.
-- Legs in the overhead press and push-up are seen in only one tuned athlete.
+- The shin in the overhead press and the legs in the push-up are seen from too few
+  angles to say how much athletes differ there. The table shows `-`, and the
+  measuring error of 4° stands in for the spread.
 
 ## Clips
 
