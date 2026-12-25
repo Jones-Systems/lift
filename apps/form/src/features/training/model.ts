@@ -313,42 +313,6 @@ function cueTexts(prefs: CuePreferences, ids: readonly string[]): string[] {
   return ids.map((id) => byId.get(id)).filter((text): text is string => !!text);
 }
 
-/* ---------------- weeks (Advanced; derived from loaded history pages only) ---------------- */
-
-/** Monday 00:00 local, offset by calendar weeks so DST changes preserve midnight. */
-export function weekStart(date: Date, weekOffset = 0): Date {
-  const daysSinceMonday = (date.getDay() + 6) % 7;
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysSinceMonday + weekOffset * 7);
-}
-
-/** Completed sessions in loaded pages per week, oldest first; historyCovers checks whether the requested range is covered. */
-export function completedPerWeek(sessions: readonly WorkoutSession[], now: Date, weeks: number): { start: Date; count: number }[];
-export function completedPerWeek(sessions: readonly StoredWorkoutSession[], now: Date, weeks: number): { start: Date; count: number }[];
-export function completedPerWeek(sessions: readonly TrainingSession[], now: Date, weeks: number): { start: Date; count: number }[];
-export function completedPerWeek(sessions: readonly TrainingSession[], now: Date, weeks: number) {
-  return Array.from({ length: weeks }, (_, i) => {
-    const offset = i - (weeks - 1);
-    const start = weekStart(now, offset);
-    const end = weekStart(now, offset + 1).getTime();
-    const count = sessions.filter((s) => {
-      if (s.status !== 'completed' || !s.completedAt) return false;
-      const completedAt = Date.parse(s.completedAt);
-      return completedAt >= start.getTime() && completedAt < end;
-    }).length;
-    return { start, count };
-  });
-}
-
 export function weekLabel(start: Date): string {
   return start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
-/** True when the loaded history reaches back past `since` (or is complete), so derived counts are not truncated. */
-export function historyCovers(history: History, since: Date): boolean;
-export function historyCovers(history: StoredHistory, since: Date): boolean;
-export function historyCovers(history: History | StoredHistory, since: Date): boolean;
-export function historyCovers(history: History | StoredHistory, since: Date): boolean {
-  if (history.nextBefore === null) return true;
-  const last = history.items.at(-1);
-  return !!last && Date.parse(last.startedAt) < since.getTime();
 }
