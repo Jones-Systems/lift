@@ -14,12 +14,12 @@ jest.mock('expo-crypto', () => ({
 }));
 const mockDevice = new Map<string, string>(); let mockFull = false;
 /** While set, what the phone keeps is read or written only once this is over. */
-let mockSlowRead: Promise<void> | null = null, mockSlowWrite: Promise<void> | null = null;
+let mockSlowRead: Promise<void> | null = null, mockSlowWrite: Promise<void> | null = null, mockReads = 0;
 const mockItem = /pending-sets\.v1/;
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
   isAvailableAsync: async () => true,
-  getItemAsync: async (key: string) => { if (mockItem.test(key)) await mockSlowRead; return mockDevice.get(key) ?? null; },
+  getItemAsync: async (key: string) => { if (mockItem.test(key)) { mockReads++; await mockSlowRead; } return mockDevice.get(key) ?? null; },
   setItemAsync: async (key: string, value: string) => { if (mockItem.test(key)) await mockSlowWrite; if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.set(key, value); },
   deleteItemAsync: async (key: string) => { if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.delete(key); },
 }));
@@ -292,6 +292,22 @@ test('a change refused out of sight is kept too, and is made again on the versio
   for (const _ of ['first', 'second']) { await openApp(backend); await later(60); expect(shown('1 change not saved')).toBe(1); expect(stored()[0]!.commands).toHaveLength(1); }
   await press('Resume workout'); await tap('a-kept-open'); await inReview(/^Try again/);
   expect(backend.open.sets.map(set => set.reps)).toEqual([7]); expect(stored()).toEqual([]);
+});
+
+test('a set refused while the person is in the workout stays too, if the app closes before they read it or another phone finishes', async () => {
+  const backend = recorded(); backend.refusing = () => true; await openApp(backend); await press('Resume workout'); await press(TC.confirm);
+  expect(shown('That set can’t be saved.')).toBe(1); expect(screen.getByText(KEPT)).toBeTruthy();
+  backend.refusing = () => false; await press(TC.confirm); expect(backend.open.sets.map(set => set.setNumber)).toEqual([1, 2]);
+  await openApp(backend); expect(shown('1 set not saved')).toBe(1); expect(screen.getByText('2 sets logged')).toBeTruthy();
+  backend.other(finished); await tab('Progress'); await tab('Today'); await later(60);
+  expect(screen.getByText(KEPT)).toBeTruthy(); expect(shown(/^1 set not saved/)).toBe(0); expect(stored()[0]!.commands).toHaveLength(1); expect(backend.writes).toBe(2);
+});
+
+test('a phone that cannot remove what is saved by now tries again now and then, and says nothing', async () => {
+  const backend = recorded(); await logOffline(backend); await press(BACK); await tab('Today'); mockFull = true; backend.failing = online; await toFront();
+  expect(backend.open.sets).toHaveLength(2); mockReads = 0; await later(600); expect(mockReads).toBeLessThan(60); expect(shown(/waiting to save|not saved/)).toBe(0);
+  await openApp(backend); mockReads = 0; await later(600); expect(mockReads).toBeLessThan(60); expect(shown(/waiting to save|not saved/)).toBe(0);
+  mockFull = false; await later(60); expect(stored()).toEqual([]); expect(backend.open.sets).toHaveLength(2);
 });
 
 test('a set that only the app holds stays until the person has read that the finished workout refused it', async () => {

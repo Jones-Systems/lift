@@ -497,7 +497,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   /** The same by itself while the person is on another page, also about a finish. They have not read what was said, so that stays. */
   const askAgain = async () => {
     const unanswered = () => complete.current?.state.status === 'unknown';
-    if (isCurrent() && full.current && !journal.current.entries.every(isStored)) change({}); // there may be room by now, whatever the connection is like
+    if (isCurrent() && full.current) change({}); // there may be room by now, whatever the connection is like
     if (loaded.current !== 'failed' && !unanswered() && !journal.current.entries.some((e) => stateOf(e).status === 'unknown')) return;
     if (await recheck(false) && unanswered()) await finish(false);
   };
@@ -560,8 +560,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     const sets = refused.filter((e) => e.kind === 'add').length;
     return refused.length ? { why: 'refused', sets, changes: refused.length - sets, finished: session.current.status === 'completed' } : null;
   };
-  /** Anything this queue still has to send, to store, or to read from the phone first. */
-  const unfinished = () => loaded.current !== 'ready' || finishing() || journal.current.entries.some((e) => !isRefused(e) || !isStored(e));
+  /** Anything this queue still has to send, to store, to remove from the phone, or to read from it first. */
+  const unfinished = () => loaded.current !== 'ready' || full.current || finishing() || journal.current.entries.some((e) => !isRefused(e) || !isStored(e));
   /** Whether this queue has to stay: nobody else shows what an open workout still has here, or what only the app holds. */
   const needed = () => unfinished() || (session.current.status === 'active' && journal.current.entries.length + journal.current.unreadable.length > 0);
   /** Tries once more to store what this phone could not store, and to send everything: either is enough. */
