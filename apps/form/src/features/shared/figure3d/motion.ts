@@ -126,6 +126,9 @@ const SINK = { buttocks: 0.025, back: 0.008 };
 /** On a bench the bar stops this many metres toward the feet from the shoulders. All four tracked athletes stop there or further. */
 const BENCH_LOCKOUT = 0.04;
 
+/** A step takes time while the load hardly moves, so a metre that the stepping foot travels counts as this many metres of the load's path. */
+const STEP_PACE = 0.15;
+
 export function createClip(body: Body, e: Exercise): Clip {
   const feet = plant(body, e);
   const mid = mix(feet.L.mid, feet.R.mid, 0.5);
@@ -218,10 +221,11 @@ export function createClip(body: Body, e: Exercise): Clip {
     // A foot that travels is lifted between its two contacts; one that never moves is never lifted.
     const travels = rear && typeof rear.back !== 'number' ? Math.sin(Math.PI * clamp(back / (full || 1), 0, 1)) : 0;
     const other = solveFoot(body, contact, 'R', rear
-      ? { toe: add(feet.R.toe, [0, rear.lift * travels, -back * legLength]), yaw: feet.R.yaw * (1 - clamp(back, 0, 1)), heelRaise: read(rear.heel, d) }
+      ? { toe: add(feet.R.toe, [0, rear.lift * travels, -back * legLength]), yaw: feet.R.yaw * (1 - clamp(back, 0, 1)), heelRaise: read(rear.heel, d), hang: 0.4 * read(rear.heel, d) * travels }
       : { toe: feet.R.toe, yaw: feet.R.yaw, heelRaise: heel });
     // The body balances over the middle of the foot, and over the ball of the foot once both heels are clear of the floor.
-    const support = lerp(mid[2], (feet.L.toe[2] + feet.R.toe[2]) / 2, smooth(0, 15, heel));
+    // In a lunge it balances over the front foot until the rear foot has landed and takes its share.
+    const support = rear ? lerp(mid[2], contact.toeR.p[2], read(rear.weight, d)) : lerp(mid[2], (feet.L.toe[2] + feet.R.toe[2]) / 2, smooth(0, 15, heel));
     const build = (z: number, withHands: boolean): Solvedish => {
       const dx = aside + hip[0] - front[0], dz = z + hip[2] - front[2];
       const y = front[1] + Math.sqrt(Math.max(0.01, reach * reach - dx * dx - dz * dz)) - hip[1];
@@ -306,16 +310,16 @@ export function createClip(body: Body, e: Exercise): Clip {
   const rise0 = unit(sub(body.rest.neckA, body.rest.thorax));
   // A file says which positions the body passes through; the load says when. Joint channels are read by distance along
   // the load's own path, so the weight keeps an even, heavy pace and the joints fit themselves to it, not the reverse.
-  const loadAt = (d: number): Vec => {
+  const loadAt = (d: number): [load: Vec, foot: Vec] => {
     reach[1] = reach[-1] = undefined;
     const s = at0(d);
-    return s.props.bar ?? (s.props.bells.length ? s.props.bells[0].at : centreOfMass(body, s.bones));
+    return [s.props.bar ?? (s.props.bells.length ? s.props.bells[0].at : centreOfMass(body, s.bones)), s.bones.toeR.p];
   };
   const along: [number, number][] = [];
   // Where a bar slides off the kneecap its path turns within a centimetre, so it is measured in finer steps or it jolts there.
   const steps = h.mode === 'bar' && h.from === 'hang' ? 96 : 32;
   let last = loadAt(0), far = 0;
-  for (let i = 0; i <= steps; i += 1) { const p = loadAt(i / steps); far += len(sub(p, last)) + 1e-5; along.push([far, i / steps]); last = p; }
+  for (let i = 0; i <= steps; i += 1) { const p = loadAt(i / steps); far += len(sub(p[0], last[0])) + (e.feet.rear ? STEP_PACE * len(sub(p[1], last[1])) : 0) + 1e-5; along.push([far, i / steps]); last = p; }
   for (const a of along) a[0] = (a[0] - 1e-5) / (far - 1e-5);
   const pose = (t: number): Pose => {
     const { phase, x, depth } = phaseAt(e, t);

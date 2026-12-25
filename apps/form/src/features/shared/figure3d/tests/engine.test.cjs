@@ -407,6 +407,35 @@ test('a lunge stands on the front foot while the other steps, then plants it for
   assert.ok(audit(body, between).findings.some(f => f.code === 'one-leg'));
 });
 
+// The hardest any joint in the list is thrown over a whole rep, in m/s2, read 60 times a second.
+function jolts(clip, names) {
+  const n = Math.round(clip.seconds * 60), poses = Array.from({ length: n }, (_, i) => clip.pose(i / n).bones);
+  return Object.fromEntries(names.map(name => [name, Math.max(...poses.map((b, i) => {
+    const before = poses[(i + n - 1) % n][name].p, after = poses[(i + 1) % n][name].p;
+    return Math.hypot(...b[name].p.map((x, k) => (after[k] + before[k] - 2 * x) * 3600));
+  }))]));
+}
+
+test('a lunge keeps its weight over what carries it all the way down and up, and steps without a jolt', () => {
+  const file = files['reverse-lunge'], clip = createClip(body, file), { start, out, end, back } = file.tempo, { heel, ankle } = body.leg.L;
+  const hips = p => p.bones.femL.p[1], first = clip.pose(0), floor = first.bones.toeR.p[1], at = s => clip.pose(Math.min(0.99999, s / clip.seconds)), low = at(start + out);
+  for (const [from, time] of [[start, out], [start + out + end, back]]) {
+    let share = 0;
+    for (let i = 0; i <= 90; i += 1) {
+      const p = at(from + time * i / 90), air = p.bones.toeR.p[1] - floor > 0.004, front = p.bones.toeL.p[2], behind = p.bones.footL.p[2] + heel[2] - ankle[2];
+      // With the rear foot in the air only the front foot carries the body. The tracked athletes fall the last 3 to 5 cm into the step. Ours used to hang 13 cm behind its heel for half a second.
+      const rear = air ? behind : Math.min(behind, p.bones.toeR.p[2]);
+      assert.ok(p.com[2] > rear - 0.025 && p.com[2] < front, `at ${(from + time * i / 90).toFixed(2)} s the weight is ${((rear - p.com[2]) * 100).toFixed(1)} cm behind what carries it`);
+      if (air) share = Math.max(share, (hips(first) - hips(p)) / (hips(first) - hips(low)));
+    }
+    // Their rear foot is on the floor for all but the first 20 to 60% of the drop. Ours came down at 75%.
+    assert.ok(share > 0.15 && share < 0.55, `the rear foot is in the air until ${(share * 100).toFixed(0)}% of the drop`);
+  }
+  const { femL, head, footR } = jolts(clip, ['femL', 'head', 'footR']);
+  // The hips and head were thrown at 12 and 11 m/s2, the rear foot at 37.
+  assert.ok(femL < 8 && head < 8 && footR < 25, `hips ${femL.toFixed(1)}, head ${head.toFixed(1)}, rear foot ${footR.toFixed(1)} m/s2`);
+});
+
 test('a loaded bar bends, and its plates never sink into the floor', () => {
   for (const id of heavy) {
     const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;
