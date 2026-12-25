@@ -4,6 +4,7 @@ import { communityNamespace, requiresTextPort } from './runtime-modules/dispatch
 import { setTimeout as delay } from 'node:timers/promises';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { getMigrations } from 'better-auth/db/migration';
@@ -697,6 +698,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return receipt(c, `session.complete:${sessionId}`, input, () => { domain.session(account(c), sessionId); },
         () => ({ status: 200, body: changed(c, () => domain.completeSession(account(c), sessionId, input.expectedRevision), () => [{ kind: 'session', id: sessionId }]) }));
     });
+    // Every workout in a page repeats its whole plan, and apps already installed refuse a page without that. Compressed, a page is
+    // about a seventh of the size, which counts because Today and Progress read it each time they are opened.
+    app.use('/v1/history', compress({ encoding: 'gzip' }));
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);
