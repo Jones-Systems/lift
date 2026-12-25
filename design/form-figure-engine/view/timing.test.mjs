@@ -19,7 +19,7 @@ const at = (id, muscle, half, height) => { const l = all[id], k = l.muscles.inde
 const thirds = (id, muscle, half) => [0, 1, 2].map((n) => { let s = 0; for (let i = 0; i < 10; i += 1) s += at(id, muscle, half, (n + (i + 0.5) / 10) / 3).level; return s / 10; });
 
 /** Muscles that no study covers. They are drawn as unknown, and adding a curve for one must be a decision. */
-const UNKNOWN = { 'pull-up': ['deltRear', 'rhomboids'], 'reverse-lunge': ['adductors'] };
+const UNKNOWN = { 'pull-up': ['rhomboids'], 'reverse-lunge': ['adductors'] };
 
 test('every curve belongs to a main or helping muscle, stays between 0 and 1, and says where it comes from', () => {
   for (const id of LIFTS) {
@@ -103,9 +103,9 @@ test('overhead press: shoulders to past half way, triceps through the top half, 
   assert.deepEqual(all['overhead-press'].steady, { lift: ['trapUpper', 'trapLower'], lower: [] });
 });
 test('pull-up: lower traps, then biceps, then lats that stay busy to the bar', () => {
-  assert.ok(at('pull-up', 'trapLower', 'lift', 0.08).near && at('pull-up', 'biceps', 'lift', 0.38).near && !at('pull-up', 'biceps', 'lift', 0.75).near);
+  assert.ok(at('pull-up', 'trapLower', 'lift', 0.08).near && at('pull-up', 'biceps', 'lift', 0.38).near && at('pull-up', 'biceps', 'lift', 0.7).near, 'the biceps are held until both studies have them easing');
   assert.deepEqual(all['pull-up'].steady, { lift: ['lats'], lower: [] }); assert.ok(at('pull-up', 'lats', 'lift', 0.05).level < 0.5, 'lats build from the hang');
-  assert.ok(at('pull-up', 'biceps', 'lift', 0.95).level < 0.3, 'biceps do not finish the rep');
+  assert.ok(at('pull-up', 'biceps', 'lift', 0.97).level < 0.4, 'the biceps ease near the bar');
 });
 test('reverse lunge: the bottom is hardest, and only the front leg is meant', () => {
   assert.equal(TIMINGS['reverse-lunge'].side, 'L'); assert.ok(EXERCISES['reverse-lunge'].feet.rear, 'the engine steps back with the right foot');
@@ -138,7 +138,7 @@ test('other studies of the push-up, pull-up and lunge agree on the order', () =>
   assert.ok(top('push-up', 'deltFront') < top('push-up', 'pecs'));
   // Chou and others 2011, 14 men: elbow effort in a push-up is 20 Nm at the bottom and under 1 Nm at the top.
   assert.ok(at('push-up', 'triceps', 'lift', 0).level > at('push-up', 'triceps', 'lift', 1).level);
-  // Youdas and others 2010, 25 people on a bar: lower traps early, biceps and lats later. https://doi.org/10.1519/JSC.0b013e3181f1598c
+  // Youdas and others 2010, 25 people on a bar: lower traps early, biceps and lats later. Used to place where the biceps ease, so it checks the traps and lats. https://doi.org/10.1519/JSC.0b013e3181f1598c
   assert.ok(top('pull-up', 'trapLower') < top('pull-up', 'biceps') && top('pull-up', 'trapLower') < top('pull-up', 'lats'));
   // Hoogenboom and others 2024, 20 people, reverse lunge: most trials peak on the way up. https://doi.org/10.3390/app142411480
   for (const m of ['quads', 'gluteMax', 'hams']) { const mean = (half) => thirds('reverse-lunge', m, half).reduce((a, b) => a + b); assert.ok(mean('lift') > mean('lower'), m); }

@@ -110,23 +110,26 @@ export const TIMINGS: Record<string, Timing> = {
     sources: [{ title: 'Gundersen and others 2025, grip width in the shoulder press', url: 'https://doi.org/10.1080/14763141.2025.2590028' }, { title: 'Padovan and others 2025, front and back overhead press', url: 'https://doi.org/10.5114/jhk/205466' }, { title: 'Ebaugh and others 2005, shoulder muscles when raising the arm', url: 'https://doi.org/10.1016/j.clinbiomech.2005.03.008' }, { title: 'Wochatz and others 2017, shoulder blade muscles by arm angle', url: 'https://doi.org/10.1080/23335432.2017.1364668' }, { title: 'Sungkue and others 2024, shoulder blade muscles when raising the arm', url: 'https://doi.org/10.5114/jhk/186972' }],
     says: { lift: 'Delts from the shoulders to past half way. Triceps through the top half.', lower: 'All work less on the way down.' },
   },
-  // 13 climbers doing full pull-ups on a deep flat hold, with the body's height recorded alongside. No study gives the same for a bar. A pull-up on
-  // a bar has the same order in its peaks: lower traps early, then biceps and lats. Rhomboids and rear delt have only a model or other movements.
+  // 13 climbers doing full pull-ups on a deep flat hold, with the body's height recorded alongside. No study gives the same for a bar, only when each
+  // muscle peaks: lower traps early, then biceps and lats, both about three quarters of the way up. The climbers' biceps ease from half way, so
+  // the biceps are held until both agree that they fall. Rear delt: a front pulldown, split where the upper arm is level. Rhomboids: one model only.
   'pull-up': {
     lift: {
       lats: [[0, 0.3], [0.09, 0.53], [0.29, 0.83], [0.67, 0.9], [0.97, 1], [1, 0.83]],
-      biceps: [[0, 0.35], [0.09, 0.65], [0.29, 1], [0.45, 1], [0.59, 0.84], [0.82, 0.4], [1, 0.13]],
+      biceps: [[0, 0.35], [0.09, 0.65], [0.29, 1], [0.45, 1], [0.76, 0.86], [0.9, 0.5], [1, 0.13]],
       trapLower: [[0, 0.81], [0.04, 1], [0.18, 0.86], [0.45, 0.59], [0.82, 0.54], [1, 0.54]],
+      deltRear: [[0.25, 0.76], [0.75, 1]],
     },
     lower: {
       lats: [[0, 0.08], [0.12, 0.2], [0.28, 0.3], [0.5, 0.45], [0.76, 0.66], [1, 0.83]],
       biceps: [[0, 0.13], [0.05, 0.31], [0.34, 0.49], [0.5, 0.44], [0.84, 0.27], [1, 0.13]],
       trapLower: [[0, 0.76], [0.12, 0.81], [0.28, 0.81], [0.5, 0.76], [0.76, 0.65], [1, 0.54]],
+      deltRear: [[0.25, 0.33], [0.75, 0.48]],
     },
-    basis: { lats: 'measured', biceps: 'measured', trapLower: 'measured' }, from: '13 climbers doing full pull-ups on a deep climbing hold, not a bar. A study on a bar found the lower traps early too.',
-    view: [2.2, 0.1, 1.05, 0.04], moments: [['Leaving the hang', 'lift', 0.08], ['Below half way', 'lift', 0.38], ['Near the bar', 'lift', 0.95], ['Lowering', 'lower', 0.5]],
-    sources: [{ title: 'Alpsoy 2024, climbers doing pull-ups on different holds', url: 'https://openaccess.hacettepe.edu.tr/items/56593e91-58c7-4318-84d4-0ac69d03e07d' }, { title: 'Youdas and others 2010, muscle activity in the pull-up', url: 'https://doi.org/10.1519/JSC.0b013e3181f1598c' }, { title: 'Urbanczyk and others 2020, muscle force in three pull-ups', url: 'https://doi.org/10.1111/sms.13780' }],
-    says: { lift: 'Lower traps first, biceps below half way, lats all the way to the bar.', lower: 'Lats ease as you lower. Lower traps stay on.' },
+    basis: { lats: 'measured', biceps: 'measured', trapLower: 'measured', deltRear: 'estimated' }, from: '13 climbers on a deep climbing hold, checked against 25 people on a bar. The two disagree on when the biceps ease. Rear delt comes from a pulldown.',
+    view: [2.2, 0.1, 1.05, 0.04], moments: [['Leaving the hang', 'lift', 0.08], ['Half way', 'lift', 0.5], ['Near the bar', 'lift', 0.95], ['Lowering', 'lower', 0.5]],
+    sources: [{ title: 'Alpsoy 2024, climbers doing pull-ups on different holds', url: 'https://openaccess.hacettepe.edu.tr/items/56593e91-58c7-4318-84d4-0ac69d03e07d' }, { title: 'Youdas and others 2010, muscle activity in the pull-up', url: 'https://doi.org/10.1519/JSC.0b013e3181f1598c' }, { title: 'Pugh 2003, front and rear lat pulldown', url: 'https://ufdcimages.uflib.ufl.edu/uf/e0/00/07/72/00001/pugh_g.pdf' }],
+    says: { lift: 'Lower traps first, then biceps and lats. The biceps ease near the bar.', lower: 'Lats ease as you lower. Lower traps stay on.' },
   },
   // The front leg only. Going up: the mean of the measured effort at the joint and two computer models of a split squat, each against its own top.
   // They agree that the bottom is hardest and differ on how fast the quads ease. Going down: the same shape at the share a group kept on the way down in a

@@ -80,9 +80,9 @@ Under the strips the page sorts the muscles into four words, then says in one li
 | Push-up: the serratus peaks at the top | **Not supported** for an ordinary rep. It takes an extra push of the shoulder blades after the arms are straight. |
 | Overhead press: shoulders start it, triceps finish it | **Partly.** The shoulders stay near their peak to past half way, while the triceps are near theirs from half way to nine tenths. |
 | Pull-up: the bottom does little for the lats | **Mostly right.** At the hang the lats are at a third of their peak. They pass 80% about a third of the way up and stay there. |
-| Pull-up: the biceps finish the rep | **Not supported.** They peak below half way and are the least busy at the bar. |
+| Pull-up: the biceps finish the rep | **Studies disagree.** On a bar the biceps peaked late, about three quarters of the way up, close to the lats [14]. On a climbing hold [27], in a model [28] and in a pulldown [34] they were busier lower down. We hold them near their peak until all agree that they ease. |
 | Lunge: hardest at the bottom | **Right** for the front leg's quads, glutes and hamstrings. The side glutes work the whole way. |
-| Every lift has a clear order | **No.** The deadlift, squat and pull-up do, and the row mildly. In a push-up or a lunge the muscles work together. |
+| Every lift has a clear order | **No.** The deadlift and squat do, and the row mildly. In a pull-up only the lower traps stand apart, by starting first. In a push-up or a lunge the muscles work together. |
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.common-claims.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.lifts.001" -->
@@ -113,9 +113,10 @@ claim. Main muscles are in bold. The full curves of the first six lifts in the l
 | | Lower traps | .77 rising to 1; holds | .8 falling to .42 | E | [25], [26] |
 | | Serratus | .45, .86 at .5, 1 | .88 falling to .4 | E | [25], [26] |
 | **Pull-up** | **Lats** | .3, .83 at .29, 1 at .97; holds | .83 falling to .08 | M | [27], 13 climbers on a deep flat hold, not a bar |
-| | **Biceps** | .35, 1 at .29 to .45, .4 at .82, .13 | .49 at .34, .13 at both ends | M | [27] |
+| | **Biceps** | .35, 1 at .29 to .45, .86 at .76, .13 | .49 at .34, .13 at both ends | M | [27] eases from half way and [14] peaks near .76, so it holds until both agree |
 | | Lower traps | .81, 1 at .04, .59 at .45, .54 | .54 rising to .81 | M | [27], agreed by [14] on a bar |
-| | Rhomboids, rear shoulder | Plain | Plain | | One model that swings up and down [28], or other movements |
+| | Rear shoulder | .25:.76, .75:1 | .25:.33, .75:.48 | E | A front pulldown, one average for each side of level upper arms [34] |
+| | Rhomboids | Plain | Plain | | One model that swings up and down [28] |
 | **Reverse lunge**, front leg | **Quads** | 1, .89 at .2, .67 at .44, .2 | .09 rising to 1 | C | Mean of measured knee effort [29] and two models [30], [31]. They differ on how fast it eases. Lowering scaled by [32] |
 | | **Glutes** | 1, .84 at .2, .57 at .44, .28 | .08 rising to 1 | C | The same three, which agree. Lowering scaled by [32] |
 | | Hamstrings | 1, .72 at .2, .51 at .44, .6 | .5, .42 at .44, 1 | C | [30], [31]. Lowering scaled by [32] |
@@ -347,7 +348,8 @@ Doubts that still stand:
   weights may differ.
 - **One spot on the skin stands for a whole muscle.** The parts of the chest, quads and calves do not all peak together.
 - **The four later lifts rest on less.** The push-up comes from five men, the pull-up from climbers on a hold, the press from seated lifting, and the
-  lunge from split squats. One study of the standing press found the shoulders as active on the way down as up [33]. If a better study
+  lunge from split squats. One study of the standing press found the shoulders as active on the way down as up [33],
+  and with no weight at all the front shoulder gets steadily busier up to the top [23]. If a better study
   turns up, only numbers change.
 - **Some studies report time, not height.** Placing them on our figure can be off by a tenth to a fifth near the top.
 - **Lowering has been studied far less than lifting.**
@@ -385,7 +387,8 @@ Sources:
 [30] [Schellenberg and others 2017](https://doi.org/10.1186/s13102-017-0077-x) ·
 [31] [Jaeggi and others 2024](https://doi.org/10.3390/jfmk9020068) ·
 [32] [Escamilla and others 2025](https://doi.org/10.3390/jfmk10010042) ·
-[33] [An and others 2025](https://e-kjab.org/archive/detail/304)
+[33] [An and others 2025](https://e-kjab.org/archive/detail/304) ·
+[34] [Pugh 2003](https://ufdcimages.uflib.ufl.edu/uf/e0/00/07/72/00001/pugh_g.pdf)
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.research-decision-basis.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.stop-recovery-delivery.001" -->
