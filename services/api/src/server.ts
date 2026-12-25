@@ -800,7 +800,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         stopping=true;
         for(const end=performance.now()+waitMs; activeRequests && performance.now()<end;) await delay(20);
         // A request that never ends must not keep the server from starting again. Once the database is closed it can save nothing.
-        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close();
+        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); finishOwnTurns();
         if(runtime) runtime.close(true); else if(db.open) db.close();
       }, close: (clean=true) => {
         if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); if(clean) finishOwnTurns();

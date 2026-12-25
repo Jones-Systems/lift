@@ -106,8 +106,8 @@ async function coaching(t: TestContext) {
     ...createStandardTurnUsageBinding({ ledger: ledger!, turn, subjectId: 'synthetic-subject' }),
   }) };
   let server: FormServer | undefined, close = () => {};
-  const stop = async () => { if (server?.db.open) await server.close(); close(); };
-  t.after(stop);
+  const stop = async (how: 'close' | 'stop' = 'close') => { if (server?.db.open) await (how === 'stop' ? server.stop(0) : server.close()); close(); };
+  t.after(() => stop('stop'));
   const start = async () => {
     const settings = usageSettings(), deletion = openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath); close = deletion.close;
     const [capability] = Object.values(settings.policy.operations).map(operation => operation!.capability);
@@ -148,5 +148,17 @@ test('stopping the server finishes its own turns, so an earlier version finds no
   assert.equal(f.unfinished(), 0);
   await f.start();
   assert.equal(await f.left(one.token), 2);
+  // The command line stops through `stop`, which does not wait for ever: one question is at a provider, one answer is half sent.
+  const reader = (await f.ask(one.token, 'key-half-sent')).body!.getReader(); await reader.read();
+  let release!: () => void; f.gate.complete = new Promise(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { f.gate.entered = resolve; });
+  const running = f.ask(one.token, 'key-running-1'); await entered;
+  assert.equal(f.unfinished(), 2);
+  await f.stop('stop');
+  assert.equal(f.unfinished(), 0);
+  release(); assert.doesNotMatch(await (await running).text(), /"reply"/); await assert.rejects(reader.read());
+  delete f.gate.complete;
+  await f.start();
+  assert.equal(await f.left(one.token), 2, 'neither was charged');
   assert.equal((await f.erase(one.token)).value.complete, true);
 });
