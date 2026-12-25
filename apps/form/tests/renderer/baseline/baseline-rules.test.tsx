@@ -57,10 +57,17 @@ describe('what the check asks for', () => {
   test('the standing squat views are not offered after staying seated, skipping, stopping, pain or feeling unsteady', () => {
     const finish = (stood: StepResult | 'skipped' | null) => STARTING_CHECK.steps.filter((step) => !step.extra && step.id !== 'sit-stand')
       .reduce((all, step) => withStep(all, step.id, 'skipped'), stood ? withStep(emptyBaseline(), 'sit-stand', stood) : emptyBaseline());
-    const stood = { ...emptyResult('to-chair'), amount: 5, source: 'counted' as const };
-    expect(extrasOffered(finish(stood), STARTING_CHECK)).toBe(true);
-    for (const no of ['skipped', null, { ...stood, way: 'seated' }, { ...stood, amount: null, source: null }, { ...stood, stop: 'unsteady' }, { ...stood, stop: 'pain' }, { ...stood, pain: 'familiar' }] as const)
+    const stood = { ...emptyResult('to-chair'), amount: 5, source: 'counted' as const, pain: 'none' as const, stop: 'chose' as const };
+    expect(extrasOffered(finish(stood), STARTING_CHECK)).toBe(true); expect(extrasOffered(finish({ ...stood, stop: 'limit' }), STARTING_CHECK)).toBe(true);
+    // An unanswered question is not a yes.
+    for (const no of ['skipped', null, { ...stood, pain: null }, { ...stood, stop: null }, { ...stood, way: 'seated' }, { ...stood, amount: null, source: null }, { ...stood, effort: 'too_hard' },
+      ...(['unsteady', 'pain', 'tired', 'interrupted'] as const).map((stop) => ({ ...stood, stop })), ...(['familiar', 'new', 'unsure'] as const).map((pain) => ({ ...stood, pain }))] as const)
       expect(extrasOffered(finish(no as StepResult), STARTING_CHECK)).toBe(false);
+    // The second view needs the first one to have gone well too, and correcting that answer offers it again.
+    const first = (change: Partial<StepResult>) => withStep(finish(stood), 'squat-front', { ...stood, way: 'counter', ...change });
+    expect(extrasOffered(first({}), STARTING_CHECK)).toBe(true);
+    for (const no of [{ stop: 'unsteady' }, { pain: null }, { pain: 'familiar' }, { stop: null }] as const) expect(extrasOffered(first(no), STARTING_CHECK)).toBe(false);
+    expect(extrasOffered(withStep(finish(stood), 'side-hold-left', { ...emptyResult('wall'), amount: 9, stop: 'unsteady' }), STARTING_CHECK)).toBe(false);
     expect(extrasOffered(withStep(emptyBaseline(), 'sit-stand', stood), STARTING_CHECK)).toBe(false);
     expect(extrasOffered(withWarning(finish(stood), 'worsening'), STARTING_CHECK)).toBe(false);
   });
@@ -123,7 +130,8 @@ describe('what may change the first plan', () => {
   });
 
   test('new pain ends the check but can be corrected; a warning sign cannot', () => {
-    expect(mustStop(did({ pain: 'new' }))).toBe(true);
+    for (const stop of [{ pain: 'new' }, { pain: 'unsure' }, { stop: 'pain' }, { stop: 'pain', pain: 'none' }] as const) expect(mustStop(did(stop))).toBe(true);
+    for (const fine of [{}, { pain: 'none' }, { pain: 'familiar' }, { pain: 'familiar', stop: 'pain' }, { stop: 'unsteady' }] as const) expect(mustStop(did(fine))).toBe(false);
     expect(mustStop(withStep(did({ pain: 'new' }), 'push-up', { ...emptyResult('counter'), pain: 'familiar' }))).toBe(false);
     const warned = withWarning(did({}), 'chest_pain_or_pressure');
     expect(mustStop(withStep(warned, 'push-up', 'skipped'))).toBe(true);

@@ -56,7 +56,7 @@ export type Baseline = {
 };
 
 /** "Not sure" counts as pain until the person says otherwise. */
-const isPainful = (step: StepResult): boolean => (step.pain !== null && step.pain !== 'none') || step.stop === 'pain';
+export const isPainful = (step: StepResult): boolean => (step.pain !== null && step.pain !== 'none') || step.stop === 'pain';
 
 export const emptyBaseline = (protocol: Protocol = STARTING_CHECK, now = new Date()): Baseline =>
   ({ version: 1, protocol: protocol.version, updatedAt: now.toISOString(), steps: {}, warnings: [], easier: false, easierFrom: null, injuryAsked: false });
@@ -85,13 +85,20 @@ export const resultOf = (baseline: Baseline, id: StepId): StepResult | null => {
 /** The next part of the check itself. Extras are only opened from the notes. */
 export const nextStep = (baseline: Baseline, protocol: Protocol): Step | null =>
   protocol.steps.find((step) => !step.extra && !baseline.steps[step.id]) ?? null;
-/** New or worse pain and warning signs end the check. An answer can be corrected; a warning sign cannot. */
-export const mustStop = (baseline: Baseline): boolean => baseline.warnings.length > 0 ||
-  Object.values(baseline.steps).some((step) => !!step && step !== 'skipped' && step.pain === 'new');
-/** The squat views are done standing. They are offered only after the whole check, to someone who stood up in it without pain or feeling unsteady. */
+const doneSteps = (baseline: Baseline): StepResult[] => Object.values(baseline.steps).filter((step): step is StepResult => !!step && step !== 'skipped');
+/** Pain that is new, worse or unclear, as in the injury question. Pain the person knows does not end the check by itself. */
+export const endsCheck = (step: StepResult): boolean => step.pain === 'new' || step.pain === 'unsure' || (step.stop === 'pain' && step.pain !== 'familiar');
+/** Such pain and warning signs end the check. An answer can be corrected; a warning sign cannot. */
+export const mustStop = (baseline: Baseline): boolean => baseline.warnings.length > 0 || doneSteps(baseline).some(endsCheck);
+/** A part that hurt or felt unsteady is not offered again until that answer changes. */
+export const mayRepeat = (step: StepResult): boolean => !isPainful(step) && step.stop !== 'unsteady';
+/** The person said this standing part was fine: done, no pain, and stopped by choice or at the limit. No answer is not a yes. */
+const saidFine = (step: StepResult): boolean => step.way !== 'seated' && step.amount !== null && step.pain === 'none'
+  && (step.stop === 'chose' || step.stop === 'limit') && step.effort !== 'too_hard';
+/** The squat views are done standing. They are offered only after the whole check, while every standing part so far was said to be fine. */
 export function extrasOffered(baseline: Baseline, protocol: Protocol): boolean {
-  const stood = resultOf(baseline, 'sit-stand');
-  return !mustStop(baseline) && !nextStep(baseline, protocol) && !!stood && stood.way !== 'seated' && stood.amount !== null && stood.stop !== 'unsteady' && !isPainful(stood);
+  const standing = protocol.steps.filter((step) => step.id === 'sit-stand' || step.extra).map((step) => resultOf(baseline, step.id)).filter((step) => step !== null);
+  return !mustStop(baseline) && !nextStep(baseline, protocol) && !!resultOf(baseline, 'sit-stand') && standing.every(saidFine) && doneSteps(baseline).every(mayRepeat);
 }
 export const hasResults = (baseline: Baseline | null): baseline is Baseline =>
   !!baseline && (baseline.warnings.length > 0 || Object.values(baseline.steps).some((step) => step !== 'skipped'));
@@ -146,7 +153,7 @@ export type PlanInput = {
  * effort, stopping and pain. Times, counts, the way they did it and what they felt never change anything.
  */
 export function planInput(baseline: Baseline, background: Profile['trainingBackground'] | undefined, injury: InjuryAnswer): PlanInput {
-  const results = Object.values(baseline.steps).filter((step): step is StepResult => !!step && step !== 'skipped');
+  const results = doneSteps(baseline);
   const hard = results.some((step) => step.effort === 'hard' || step.effort === 'too_hard');
   const stopped = results.some((step) => step.stop === 'tired' || step.stop === 'unsteady');
   const painful = results.filter(isPainful);

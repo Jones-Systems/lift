@@ -219,7 +219,7 @@ function shellHarness() {
     '../../api/client': { ApiError, commandKey: () => 'synthetic-shell' },
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return { dispose: async () => {} }; } },
-    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../onboarding/OnboardingFlow': names,
+    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../baseline/BaselineFlow': names, '../onboarding/OnboardingFlow': names,
     '../plans/PlansScreens': names, '../shared/commands': {}, '../shared/copy': { COPY: {}, errorCopy: error => error.message },
     '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names };
   const { FormAccountApp } = loader(mocks)('features/shell/FormAccountApp.tsx');

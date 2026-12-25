@@ -14,8 +14,8 @@ import {
   Screen, Section, Segmented, Spinner, StepFooter, StepperField, Subtitle, Title, ToggleRow, Txt,
 } from '../shared/ui';
 import {
-  EFFORTS, NOTES, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, amountFor, amountText, answerLine, emptyBaseline, emptyResult, extrasOffered, hasResults,
-  injuryWithPain, mustStop, nextStep, planInput, resultLine, resultOf, trainingAnswer, warningMessage, withEasierStart, withInjuryAsked, withStep, withWarning,
+  EFFORTS, NOTES, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, amountFor, amountText, answerLine, emptyBaseline, emptyResult, endsCheck, extrasOffered, hasResults,
+  injuryWithPain, mayRepeat, mustStop, nextStep, planInput, resultLine, resultOf, trainingAnswer, warningMessage, withEasierStart, withInjuryAsked, withStep, withWarning,
   type Baseline, type StepResult,
 } from './model';
 import { LINES, STARTING_CHECK, firstWay, setupLines, stepOf, type GuideLine, type Protocol, type StepId, type Way } from './protocol';
@@ -30,6 +30,7 @@ type Page =
 /** What the person decided. `injury` is set when the injury question has to come next. */
 export type BaselineChoice = { injury: InjuryAnswer | null; background: 'regular' | 'returning' | null };
 
+const GET_CHECKED = 'Pain that is new, worse or hard to place should be checked by a clinician before you train it.';
 const QUIET: ReaderState = { status: 'idle', at: 0, failed: false };
 const deviceStore = createBaselineStore();
 const flip = <T,>(list: readonly T[] | null, item: T): T[] | null => {
@@ -328,15 +329,20 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
       const { result } = page;
       const put = (change: Partial<StepResult>) => setPage({ ...page, result: { ...result, ...change } });
       const hurts = result.pain !== null && result.pain !== 'none';
+      // What is on the page counts before it is saved, so pain or feeling unsteady can't be stepped around by going back, skipping or starting again.
+      const pending = withStep(baseline, step.id, result);
+      const clear = mayRepeat(result);
+      const again = clear && !held && !mustStop(pending) && (!step.extra || extrasOffered(pending, protocol));
+      const keepStop = () => { if (!clear) keep(pending); };
       body = (
         <>
-          {page.edit ? back('Your notes', () => show({ name: 'review' })) : <Nav trailing={skip('Skip this part', () => skipPart(step.id))} />}
+          {page.edit ? back('Your notes', () => { keepStop(); show({ name: 'review' }); }) : <Nav trailing={clear ? skip('Skip this part', () => skipPart(step.id)) : undefined} />}
           <Gutter><Eyebrow text={step.title} /><Title text="How did that go?" /><Subtitle text="Answer what you can. Leave the rest." /></Gutter>
           <Section>
             {info}
             {result.interrupted ? <Notice kind="info" text={result.amount === null
               ? 'You left the app before there was a time to save.' : `You left the app after ${amountText('hold', result.amount)}, so this time may be short.`}
-              captureId="a-interrupted" announce action={{ label: 'Start again', onPress: () => setup(step.id) }} /> : null}
+              captureId="a-interrupted" announce action={again ? { label: 'Start again', onPress: () => setup(step.id) } : null} /> : null}
             {result.source === 'camera' ? <Notice kind="info" text={`The camera counted ${result.amount}. Change it if that’s not right.`} captureId="a-camera-count" announce /> : null}
             <Fields>
               <StepperField full label={step.kind === 'hold' ? 'Seconds held' : 'How many'} testID="a-amount" value={result.amount === null ? '—' : String(result.amount)}
@@ -371,8 +377,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
                   </ChipSet>
                 </>
               ) : null}
-              {result.pain === 'new' ? <Notice kind="warning" captureId="a-pain-stop" announce
-                text="Leave the rest of the check for now. New or worse pain should be checked by a clinician before you train it." /> : null}
+              {endsCheck(result) ? <Notice kind="warning" captureId="a-pain-stop" announce text={`Leave the rest of the check for now. ${GET_CHECKED}`} /> : null}
             </View>
             <View style={s.group}>
               <Txt role="bodyStrong">Why did you stop?</Txt>
@@ -381,15 +386,14 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
                   onPress={() => put({ stop: result.stop === option.key ? null : option.key })} />)}
               </ChipSet>
             </View>
-            {page.edit && !held && !mustStop(baseline) && (!step.extra || extrasOffered(baseline, protocol)) ? <PlainAction label="Do this part again" captureId="a-again" onPress={() => setup(step.id)} /> : null}
-            {notWell}
+            {page.edit && again ? <PlainAction label="Do this part again" captureId="a-again" onPress={() => setup(step.id)} /> : null}
+            <PlainAction label="I don’t feel well" captureId="a-unwell" onPress={() => { keepStop(); unwell(); }} />
           </Section>
         </>
       );
       footer = <StepFooter label="Save" onPress={() => {
-        const next = withStep(baseline, step.id, result);
-        keep(next);
-        if (page.edit) show({ name: 'review' }); else onward(next);
+        keep(pending);
+        if (page.edit) show({ name: 'review' }); else onward(pending);
       }} />;
       break;
     }
@@ -440,11 +444,11 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
             <Section tight>
               {info}
               {stopText ? <Notice kind="warning" captureId="a-stopped" text={stopText} /> : held ? <Notice kind="warning" captureId="a-held" text={pauseText(injury.areas)} />
-                : stopped ? <Notice kind="warning" captureId="a-pain-stop" text="You had new or worse pain, so the check stops here. Get it checked before you train it." /> : null}
+                : stopped ? <Notice kind="warning" captureId="a-pain-stop" text={`The check stops here because of the pain you noted. ${GET_CHECKED}`} /> : null}
             </Section>
           ) : null}
           {[core, extras.filter((step) => baseline.steps[step.id] || (!held && extrasOffered(baseline, protocol)))].map((steps, group) => (steps.length ? (
-            <RowGroup key={group} heading={group ? 'Extras, only if you want them' : undefined}>
+            <RowGroup key={group} heading={group ? 'Extras, only if you feel steady and want more' : undefined}>
               {steps.map((step, i) => {
                 const result = resultOf(baseline, step.id);
                 return <AccountRow key={step.id} label={step.title} value={resultLine(step, baseline.steps[step.id])} detail={result ? answerLine(step, result) : null}

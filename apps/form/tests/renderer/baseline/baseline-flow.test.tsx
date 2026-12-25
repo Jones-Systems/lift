@@ -56,7 +56,7 @@ const openPart = async (title: string) => {
   while (!screen.queryByText(title)) await press('a-skip');
 };
 const notes = (['push-up', 'side-hold-left', 'side-hold-right'] as const).reduce((all, id) => withStep(all, id, 'skipped', DAY),
-  withStep(emptyBaseline(undefined, DAY), 'sit-stand', { ...emptyResult('to-chair'), amount: 6, source: 'counted', pain: 'none' }, DAY));
+  withStep(emptyBaseline(undefined, DAY), 'sit-stand', { ...emptyResult('to-chair'), amount: 6, source: 'counted', pain: 'none', stop: 'chose' }, DAY));
 
 test('the whole check can be skipped, or left part by part, with nothing made up', async () => {
   const first = await mount(); await press('a-skip');
@@ -238,4 +238,32 @@ test('someone told to get an injury checked first can read their notes but is no
   expect(screen.queryByText('Start the check')).toBeNull(); await press('a-continue'); expect(onDone).toHaveBeenCalledTimes(1);
   await cleanup(); await mount({ place: 'settings', injury, saved: notes }); expect(has('a-held')).toBe(true);
   await press('a-note-push-up'); expect(has('screen-baseline-review')).toBe(true); await press('a-note-sit-stand'); expect(has('a-again')).toBe(false);
+});
+
+test('pain or feeling unsteady on the page blocks another go before it is saved, and correcting it allows one', async () => {
+  const { writes } = await mount({ saved: notes }); await press('a-note-sit-stand'); expect(has('a-again')).toBe(true);
+  for (const stop of ['a-pain-new', 'a-pain-unsure', 'a-pain-familiar', 'a-stop-unsteady', 'a-stop-pain']) {
+    await press(stop); expect(has('a-again')).toBe(false); await press('a-pain-none'); await press('a-stop-chose'); expect(has('a-again')).toBe(true);
+  }
+  // Going back keeps the pain that was just reported, so the notes can't offer another go either.
+  await press('a-pain-new'); await press('a-back'); expect(writes.at(-1)!.steps['sit-stand']).toMatchObject({ pain: 'new' }); expect(has('a-pain-stop')).toBe(true);
+  expect(has('a-note-squat-front')).toBe(false); await press('a-note-push-up'); expect(has('screen-baseline-review')).toBe(true);
+  await press('a-note-sit-stand'); await press('a-pain-none'); await press('a-continue'); expect(has('a-pain-stop')).toBe(false); expect(has('a-note-squat-front')).toBe(true);
+});
+
+test('an interrupted hold offers another go only while no pain is on the page, and pain cannot be skipped away', async () => {
+  const { writes } = await mount(); await openPart('Side plank, left side'); await press('a-begin'); await pass(15); await leaveApp();
+  expect(screen.getByText('Start again')).toBeTruthy(); expect(has('a-skip')).toBe(true);
+  await press('a-pain-new'); expect(screen.queryByText('Start again')).toBeNull(); expect(has('a-skip')).toBe(false);
+  await press('a-pain-new'); expect(screen.getByText('Start again')).toBeTruthy();
+  await press('a-pain-unsure'); await press('a-unwell'); await press('a-footer-secondary');
+  expect(writes.at(-1)!.steps['side-hold-left']).toMatchObject({ pain: 'unsure', interrupted: true }); expect(has('a-pain-stop')).toBe(true);
+  await press('a-note-side-hold-right'); expect(has('screen-baseline-review')).toBe(true);
+});
+
+test('a second standing squat is not offered after an unsteady first one', async () => {
+  const { writes } = await mount({ saved: notes }); await press('a-note-squat-front'); expect(screen.getByText('Extra')).toBeTruthy();
+  await press('a-begin'); await press('a-add-one'); await press('a-stop'); await press('a-pain-none'); await press('a-stop-unsteady'); await press('a-continue');
+  expect(writes.at(-1)!.steps['squat-front']).toMatchObject({ amount: 1, stop: 'unsteady' }); expect(has('a-note-squat-front')).toBe(true); expect(has('a-note-squat-side')).toBe(false);
+  await press('a-note-squat-front'); expect(has('a-again')).toBe(false); await press('a-stop-chose'); expect(has('a-again')).toBe(true); await press('a-continue'); expect(has('a-note-squat-side')).toBe(true);
 });
