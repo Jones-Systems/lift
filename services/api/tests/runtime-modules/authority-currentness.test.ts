@@ -62,3 +62,17 @@ for(const mutation of ['unsafe','duplicate','mode','identity'])test(`strict witn
  if(mutation==='mode')chmodSync(path,0o644);else if(mutation==='duplicate')writeFileSync(path,'{"version":1,"version":1}');else{if(mutation==='unsafe')value.committedSequence=Number.MAX_SAFE_INTEGER+1;else value.authorityId=randomUUID();writeFileSync(path,JSON.stringify(value));}
  assert.throws(()=>new RuntimeOwner(d.configuration,d.path));
 });
+for(const change of ['closure','witness','lock'] as const)test(`one read over many accounts sees a closure at once and gives no answer after a changed ${change}`,async t=>{
+ const d=await deployment(t);await provision(d);const dir=d.configuration.authorityDirectory;const lock=new AuthorityLock(dir,d.configuration.ownerUid,randomUUID());
+ const authority=new CurrentSuppressionAuthority(lock,new JsonFile(join(dir,'currentness.json'),d.configuration.ownerUid,witnessSchema),join(dir,'ledger.sqlite'),d.configuration.authorityId);t.after(()=>authority.close());
+ assert.equal(authority.aroundRead(()=>authority.aroundRead(()=>authority.lookup(input.accountId))),null);
+ const replace=(path:string)=>{const bytes=readFileSync(path);renameSync(path,path+'.old');writeFileSync(path,bytes,{mode:0o600});};
+ assert.throws(()=>authority.aroundRead(()=>{
+  if(change==='closure'){authority.recordDisable(input);assert.equal(authority.lookup(input.accountId)?.sequence,1);}
+  else replace(change==='witness'?join(dir,'currentness.json'):join(dir,'owner.lock','owner.json'));
+  return 'answer';
+ }),{code:'suppression_authority_unavailable'});
+ if(change==='closure')assert.equal(authority.lookup(input.accountId)?.sequence,1);else assert.throws(()=>authority.lookup(input.accountId));
+ assert.throws(()=>authority.aroundRead(()=>{throw new Error('read failed');}),change==='closure'?/read failed/:{code:'suppression_authority_unavailable'});
+ if(change==='closure')assert.equal(authority.currentSequence(),1);
+});

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { DomainError, revision } from '../errors.js';
+import { prepareCached } from '../lifecycle/guards.js';
 import type { AccountContext, ExportSnapshot } from '../lifecycle/types.js';
 import { shareFields } from './types.js';
 import { estimateCommunityRows, addCommunityExportBounds, assertCommunityExportBounds, type CommunityExportBounds } from './export-bounds.js';
@@ -29,8 +30,8 @@ const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.m
 function missing(): never { throw new DomainError(404, 'community_not_found'); }
 export class CommunityExtensionService {
  constructor(private readonly deps: ExtensionDependencies) {}
- private get<T>(sql: string, ...args: unknown[]): T | undefined { return this.deps.db.prepare(sql).get(...args) as T | undefined; }
- private rows<T>(sql: string, ...args: unknown[]): T[] { return this.deps.db.prepare(sql).all(...args) as T[]; }
+ private get<T>(sql: string, ...args: unknown[]): T | undefined { return prepareCached(this.deps.db, sql).get(...args) as T | undefined; }
+ private rows<T>(sql: string, ...args: unknown[]): T[] { return prepareCached(this.deps.db, sql).all(...args) as T[]; }
  private write(sql: string, ...args: unknown[]) { return this.deps.db.prepare(sql).run(...args); }
  private now(): string { const value = this.deps.now(); if (!Number.isFinite(value.getTime())) throw new DomainError(503, 'community_clock_unavailable'); return value.toISOString(); }
  private session(actor: AccountContext): void { if (!actor?.accountId || !actor.authUserId || !actor.sessionId || !Number.isSafeInteger(actor.epoch) || actor.epoch < 0) throw new DomainError(401, 'unauthenticated');

@@ -50,6 +50,8 @@ export type CommunityDependencies = {
   extension?: CommunityParentHooks;
   activity?: ActivityCommunityReader;
   activityFor?: CommunityActivityReaderFactory;
+  /** Checks once before and once after a read of many accounts that the record of closed accounts is current. */
+  aroundRead?: <T>(read: () => T) => T;
 };
 export type GroupView = { id: string; name: string; revision: number; role: 'owner' | 'admin' | 'member'; memberId: string };
 export type MemberView = { memberId: string; alias: string; role: 'owner' | 'admin' | 'member'; revision: number };

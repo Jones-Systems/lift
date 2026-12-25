@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { DomainError } from '../errors.js';
 import { hash } from '../storage.js';
 import { ExistingSuppressionLedger, suppressionLedgerSchema } from '../lifecycle/ledger.js';
 import type { DisableRecord, SuppressionLedger } from '../lifecycle/types.js';
@@ -23,6 +24,7 @@ export class CurrentSuppressionAuthority implements SuppressionLedger {
   private readonly ledger: ExistingSuppressionLedger;
   private unusable = false;
   private closed = false;
+  private reading: Witness | undefined;
   constructor(private readonly lock: AuthorityLock, private readonly witness: JsonFile<Witness>, private readonly ledgerPath: string,
     private readonly authorityId: string, private readonly fault: FaultPoint = noFault) {
     lock.assert(); const value = witness.read(); this.bind(value);
@@ -67,12 +69,27 @@ export class CurrentSuppressionAuthority implements SuppressionLedger {
   checkpoint(): Witness {
     return this.readCurrentWitness().witness;
   }
+  private held(): Witness | undefined { return this.unusable || this.closed ? undefined : this.reading; }
   currentSequence(): number {
-    return this.readCurrentWitness().sequence;
+    return this.held()?.committedSequence ?? this.readCurrentWitness().sequence;
   }
   lookup(accountId: string): DisableRecord | null {
-    this.readCurrentWitness();
+    if (!this.held()) this.readCurrentWitness();
     return this.ledger.lookupVerified(accountId);
+  }
+  /** Runs one read that looks up many accounts, such as a group summary. Every account is still looked up in the ledger.
+   *  The lock and files that prove the ledger current are checked before and after the read instead of at every account,
+   *  and an answer is only given if both checks find the same ledger. */
+  aroundRead<T>(read: () => T): T {
+    if (this.reading) return read();
+    const current = () => { try { return this.checkpoint(); } catch { throw new DomainError(503, 'suppression_authority_unavailable'); } };
+    const before = current(); let result: T;
+    this.reading = before;
+    try { result = read(); } finally { this.reading = undefined; }
+    const after = current();
+    if (before.revision !== after.revision || before.committedHeadDigest !== after.committedHeadDigest)
+      throw new DomainError(503, 'suppression_authority_unavailable');
+    return result;
   }
   lookupWithCheckpoint(accountId: string): { checkpoint: Witness; record: DisableRecord | null } {
     const { witness } = this.readCurrentWitness();
