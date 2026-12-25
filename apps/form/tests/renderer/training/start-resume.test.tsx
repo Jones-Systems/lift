@@ -295,3 +295,27 @@ for (const [name, old, retried] of [['without either rule', true, false], ['with
     expect(shown('Movement 1 of 3')).toBe(true);
   });
 }
+
+test('an unfinished workout says when it began, with the day unless that is today', async () => {
+  for (const [daysAgo, began] of [[0, /started \d{1,2}:\d\d [AP]M$/], [2, /started \w{3}, \w{3} \d{1,2}, \d{1,2}:\d\d [AP]M$/]] as const) {
+    const server = backend(), date = new Date(); date.setDate(date.getDate() - daysAgo);
+    server.add({ startedAt: date.toISOString() });
+    await open(server);
+    expect(screen.getByText(began)).toBeTruthy();
+    await tab('Workout');
+    expect(screen.getByText(began)).toBeTruthy();
+    await cleanup();
+  }
+});
+
+test('Progress shows Recent workouts only when there are some', async () => {
+  const server = backend(); await open(server);
+  await tab('Progress');
+  expect(screen.getByText(TC.statsEmptyTitle)).toBeTruthy();
+  expect(screen.queryByText('Recent workouts')).toBeNull();
+  await cleanup();
+  server.add({ status: 'completed', completedAt: at }); await open(server);
+  await tab('Progress');
+  expect(screen.getByText('Recent workouts')).toBeTruthy();
+  expect(screen.getByTestId('a-history-all')).toBeTruthy();
+});

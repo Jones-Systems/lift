@@ -6,12 +6,13 @@ import Reanimated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue,
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ApiError } from '../../api/client';
 import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanReceipt } from '../../api/firstPlan';
-import type { Account, Exercise, Onboarding, Plan, Preferences, Profile } from '../../api/domain';
+import type { Account, Exercise, Onboarding, Preferences, Profile, StoredPlan } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { easeOut, useAccessibilityPrefs } from '../../variants/a/theme';
 import type { FirstPlanCommand, PlanDraft, SaveResult, SpeechPort } from '../contract';
 import { guardedSave, useBusy, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, movementWord } from '../shared/copy';
+import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import {
   AccountRow, Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
@@ -54,7 +55,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   onOpenSystemSettings?: () => void;
   onAccount: (account: Account) => void;
   onUnauthenticated: () => void;
-  onDone: (plan: Plan | null) => void;
+  onDone: (plan: StoredPlan | null) => void;
   onCreatePlan?: () => void;
 }) {
   const mounted = useRef(true);
@@ -82,8 +83,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const [sources, setSources] = useState<'pain' | 'plans' | null>(null);
   const [urgent, setUrgent] = useState(false);
   // Only an explicit null permits manual creation. An unconfirmed write remains undefined.
-  const [plan, setPlan] = useState<Plan | null>();
-  const settlePlan = (result: Plan | null) => {
+  const [plan, setPlan] = useState<StoredPlan | null>();
+  const settlePlan = (result: StoredPlan | null) => {
     planSettled.current = true;
     setPlan(result);
   };
@@ -758,7 +759,10 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   return (
     <>
-      <Screen testID={`screen-onboarding-${screen}`} nav={null} footer={footer}>{body}</Screen>
+      {/* Buttons sit in the same place on every page, so a double-tap could answer or skip the next one unseen. */}
+      <Settled page={stack} style={s.flex}>
+        <Screen testID={`screen-onboarding-${screen}`} nav={null} footer={footer}>{body}</Screen>
+      </Settled>
       {overlays}
     </>
   );
@@ -771,8 +775,11 @@ const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 const RING = 64; // design dash length for the circle-check ring (onboarding.css confirm-check)
 const TICK = 9;
 
+const planMinutes = (plan: StoredPlan) => 'minutes' in plan ? plan.minutes
+  : [...new Set([plan.duration.minMinutes, plan.duration.maxMinutes])].join('–');
+
 function Ready({ name, plan, areas, notice, showPlanPath }: {
-  name: string; plan: Plan | null | undefined; areas: readonly InjuryArea[]; notice: ReactNode; showPlanPath: boolean;
+  name: string; plan: StoredPlan | null | undefined; areas: readonly InjuryArea[]; notice: ReactNode; showPlanPath: boolean;
 }) {
   const { reduceMotion } = useAccessibilityPrefs();
   const rise = useSharedValue(0);
@@ -811,7 +818,7 @@ function Ready({ name, plan, areas, notice, showPlanPath }: {
         {plan ? (
           <Reanimated.View testID="a-ready-plan" style={[s.gap32, s.session, summary]}>
             <Txt role="sectionTitle">{plan.name}</Txt>
-            <MetaLine items={[`${plan.minutes} minutes`, movementWord(plan.items.length)]} />
+            <MetaLine items={[`${planMinutes(plan)} minutes`, movementWord(plan.items.length)]} />
           </Reanimated.View>
         ) : null}
         <Reanimated.View testID="a-ready-saved" style={[s.helper, s.gap16, reduceMotion ? summary : null]}>

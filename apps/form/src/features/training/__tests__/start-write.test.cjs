@@ -41,7 +41,8 @@ for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'leg
 }
 const ui = Object.fromEntries(['View', 'Screen', 'Nav', 'Txt', 'Gutter', 'Title', 'Section', 'ErrorNotice', 'LoadingSkeleton',
   'SessionSummary', 'ResumeAction', 'ShortMovements', 'PrimaryAction', 'PlainAction', 'Choices', 'ChoiceRow', 'Notice'].map(name => [name, name]));
-const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, s: { targets: {} } });
+const startedAt = actualFunction('screens.tsx', 'startedAt', model);
+const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, startedAt, s: { targets: {} } });
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
   let resolve, reject;

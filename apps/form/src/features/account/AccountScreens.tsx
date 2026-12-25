@@ -349,21 +349,33 @@ export function AccessScreen({ resources, entitlements, backLabel, onBack, onCha
     if (!valid) return;
     setBanner(null);
     const key = redeem.keyFor({ op: 'redeem', code: normalized });
-    try {
-      await resources.redeem(normalized, key);
+    try { await resources.redeem(normalized, key); }
+    catch (error) {
+      if (error instanceof ApiError && error.effectUnknown) {
+        setBanner({ kind: 'error', text: error.message, retry: () => void submit() }); // same key and code
+        return;
+      }
       redeem.settle();
+      if (error instanceof ApiError && error.status === 401) return onUnauthenticated();
+      setBanner({ kind: 'error', text: errorCopy(error) });
+      // An earlier use may have given access this screen doesn't show yet.
+      if (!(error instanceof ApiError && error.code === 'promo_already_redeemed')) return;
+    }
+    redeem.settle();
+    await readAccess();
+  });
+
+  /** The code is spent by now, so trying again must only read the access it gave. */
+  const readAccess = async (): Promise<void> => {
+    try {
       onChanged(await resources.entitlements());
       setCode('');
     } catch (error) {
-      if (error instanceof ApiError && error.effectUnknown) {
-        setBanner({ kind: 'error', text: error.message, retry: () => void submit() }); // same key and code
-      } else {
-        redeem.settle();
-        if (error instanceof ApiError && error.status === 401) onUnauthenticated();
-        else setBanner({ kind: 'error', text: errorCopy(error) });
-      }
+      if (error instanceof ApiError && error.status === 401) onUnauthenticated();
+      else setBanner({ kind: 'error', text: 'This code is on your account, but we couldn’t load your access. Try again.',
+        retry: () => void single(async () => { setBanner(null); await readAccess(); }) });
     }
-  });
+  };
 
   return (
     <Screen testID="screen-access" nav={<Nav back={backLabel} onBack={onBack} />}>

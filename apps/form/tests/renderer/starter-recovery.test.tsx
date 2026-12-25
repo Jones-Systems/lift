@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
-import type { Account } from '../../src/api/domain';
+import type { Account, Plan } from '../../src/api/domain';
 import type { FirstPlanReceipt } from '../../src/api/firstPlan';
 import { FormResources } from '../../src/api/resources';
 import { FormTransport } from '../../src/api/transport';
@@ -113,6 +113,36 @@ test('a confirmed starter uses the saved plan and only leaves once on an explici
   expect(f.calls[2].body).toEqual(confirmation);
   expect(f.calls[2].key).toBeTruthy();
   expect(f.calls[2].key).not.toEqual(f.calls[0].key);
+});
+
+const { minutes: _, items: __, ...saved } = starter.plan as Plan;
+/** The same plan in the server's other format, which has a range of minutes and no weights. */
+const sourced: FirstPlanReceipt = {
+  provenance: { ...starter.provenance, sources: [{ id: 'synthetic-source', revision: '1' }] },
+  plan: {
+    ...saved, schema: 'form.source-prescription-plan/v1', origin: { kind: 'form-adaptation', id: 'synthetic-origin', revision: '1' },
+    duration: { kind: 'estimated-range', minMinutes: 15, maxMinutes: 25 },
+    items: [{
+      id: 'source-item', native: { exercise_id: 'native-calf-raise', movement_pattern: 'calf', role: 'main', sets: 2, rest_seconds: 60, rep_range: [8, 12] },
+      registeredDomain: {
+        exerciseId: 'calf-raise', variantId: 'synthetic:calf-raise', recordDigest: 'c'.repeat(64),
+        identity: { repository: 'synthetic/repository', revision: '1', path: 'synthetic.json', sha256: 'a'.repeat(64), nativeId: 'native-calf-raise' },
+        registration: { id: 'synthetic-registration', revision: '1', digest: 'b'.repeat(64), bytes: 123 },
+      },
+      load: { kind: 'unspecified', basis: 'unknown' },
+    }],
+  },
+};
+test('setup finishes with a plan in the source format, also when its first reply was lost', async () => {
+  const f = await mount(attempt => attempt === 1 ? failure(502, 'bad_gateway') : json(sourced, 201));
+  expect(await screen.findByText(/Retry this same action/)).toBeTruthy();
+  await press('Try again');
+  expect(await screen.findByTestId('a-ready-plan')).toBeTruthy();
+  expect(screen.getByText('15–25 minutes')).toBeTruthy();
+  expect(f.calls[3]).toEqual(f.calls[2]);
+  await press('Go to Today');
+  expect(f.onDone).toHaveBeenCalledTimes(1);
+  expect(f.onDone).toHaveBeenCalledWith(sourced.plan);
 });
 
 test.each([

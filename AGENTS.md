@@ -49,6 +49,15 @@ authenticated product acceptance as separate claims.
 Do not enable paid runners, alter billing, deploy services, use signing accounts,
 or delete unrelated artifacts as part of a simulator build.
 
+## Local testing
+
+While editing, run only the tests the change affects, such as one renderer file
+with `npm run test:renderer -- --runTestsByPath <file>` in `apps/form`. For
+types, `npm run typecheck` in `apps/form` or `services/api` rechecks only what
+changed. Run the full public checks at most once per PR candidate, or leave them
+to CI; `scripts/run-public-checks.py --group <id>` runs one affected group. Every
+required check still has to pass before merge.
+
 ## CI placement and budget
 
 `Public app, API and portable checks` is required for routine Lift merges.

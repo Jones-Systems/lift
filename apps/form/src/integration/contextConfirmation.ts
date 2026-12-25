@@ -1,5 +1,5 @@
 import type { Preferences, Profile } from '../api/domain';
-import type { FirstPlanConfirmation, StoredFirstPlanReceipt } from '../api/firstPlan';
+import type { FirstPlanConfirmation, FirstPlanReceipt } from '../api/firstPlan';
 import type { FormResources } from '../api/resources';
 import { ApiError, type AuthAttemptGuard } from '../api/transport';
 import type { SettingsEditTarget } from '../features/contract';
@@ -34,7 +34,7 @@ export type ContextReview = Readonly<{
 export type ContextConfirmationResult = Readonly<{
   snapshot: ContextConfirmationSnapshot;
   review?: ContextReview;
-  receipt?: DeepReadonly<StoredFirstPlanReceipt>;
+  receipt?: DeepReadonly<FirstPlanReceipt>;
   /** Why the last read or save did not finish; absent once a later one starts. */
   error?: ApiError;
   /** The latest retry of an unconfirmed save got a definite refusal, so the person may leave or start over. */
@@ -92,12 +92,12 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
   const binding = Object.freeze({ resources, accountId: scope?.accountId ?? '', sessionGeneration: scope?.sessionGeneration ?? '' });
   const auth = scope?.originalAuth;
   const isCurrentSession = scope?.isCurrentSession;
-  const account = resources.account.bind(resources), createStoredFirstPlan = resources.createStoredFirstPlan.bind(resources);
+  const account = resources.account.bind(resources), createFirstPlan = resources.createFirstPlan.bind(resources);
   const configured = !!scope && !!binding.accountId && !!binding.sessionGeneration && !!auth && !!isCurrentSession && !!newIdempotencyKey;
   let disposed = false, expired = false, version = 0;
   let status: ContextConfirmationStatus = configured ? 'idle' : 'unavailable';
   let effect: ContextConfirmationSnapshot['effect'] = 'none';
-  let review: ContextReview | undefined, receipt: DeepReadonly<StoredFirstPlanReceipt> | undefined;
+  let review: ContextReview | undefined, receipt: DeepReadonly<FirstPlanReceipt> | undefined;
   let command: Readonly<{ confirmation: FirstPlanConfirmation; key: string }> | undefined;
   let stickyUnknown = false;
   let failure: ApiError | undefined;
@@ -150,7 +150,7 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
       }
       effect = 'pending';
       try {
-        const delivered = await createStoredFirstPlan(command.confirmation, command.key);
+        const delivered = await createFirstPlan(command.confirmation, command.key);
         if (!current()) { stickyUnknown = true; effect = 'unknown'; return result(); }
         receipt = freeze(delivered);
         effect = 'confirmed'; status = 'saved'; review = undefined;

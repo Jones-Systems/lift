@@ -77,10 +77,10 @@ export function TodayScreen({ name, appMode, activePlan, active, resumeFailed = 
     <Screen testID="screen-today" nav={(
       <Nav leading={<Wordmark />} trailing={(
         <View style={s.navTrail}>
-          <Txt role="meta" tone="secondary">{today}</Txt>
+          <Txt role="meta" tone="secondary" style={s.navDate}>{today}</Txt>
           {/* DGR-001 (v2): the avatar opens Settings directly. */}
           <Pressable testID="a-account-entry" accessibilityRole="button" accessibilityLabel={`Settings, ${name}`} onPress={onSettings} style={s.avatar}>
-            <Txt role="bodyStrong">{(name.trim()[0] ?? '·').toUpperCase()}</Txt>
+            <Txt role="bodyStrong" maxFontSizeMultiplier={L.account.avatar / t.type.bodyStrong.lineHeight}>{(name.trim()[0] ?? '·').toUpperCase()}</Txt>
           </Pressable>
         </View>
       )} />
@@ -93,7 +93,7 @@ export function TodayScreen({ name, appMode, activePlan, active, resumeFailed = 
       <Section>
         {active ? (
           <>
-            <SessionSummary eyebrow={`In progress · started ${startedTime(active.startedAt)}`} title={active.planSnapshot.name}
+            <SessionSummary eyebrow={`In progress · started ${startedAt(active.startedAt)}`} title={active.planSnapshot.name}
               meta={[plural(active.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged')]} />
             <ResumeAction session={active} label="Resume workout" captureId="a-today-primary" failed={resumeFailed} onResume={onResume} />
           </>
@@ -160,7 +160,7 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, resumeFa
         {active.status === 'loading' ? <LoadingSkeleton /> : null}
         {resume ? (
           <>
-            <SessionSummary eyebrow={`In progress · started ${startedTime(resume.startedAt)}`} title={resume.planSnapshot.name}
+            <SessionSummary eyebrow={`In progress · started ${startedAt(resume.startedAt)}`} title={resume.planSnapshot.name}
               meta={[plural(resume.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged')]} />
             {found === resume.id ? <Notice kind="info" text={TC.alreadyStarted} announce /> : null}
             <ResumeAction session={resume} label={`Resume ${resume.planSnapshot.name}`} captureId="a-resume" failed={resumeFailed} onResume={onResume} />
@@ -269,19 +269,27 @@ export function StatsScreen({ appMode, stats, trends, history, active, exercises
         <Section tight><AccountRow label={PC.entry} detail={PC.entryDetail} testID="a-progress-trends" onPress={onOpenTrends} last /></Section>
       ) : null}
       {movement ? <Section><MovementCapabilitiesSection ports={movement} /></Section> : null}
-      <Section>
-        <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>
-        <ErrorNotice remote={history} onRetry={onRefresh} />
-        {history.status === 'loading' ? <Spinner label="Loading recent workouts" /> : null}
-        {history.status === 'ready' ? history.value.items.slice(0, 3).map((x, i, list) => (
-          <SessionRow key={x.id} session={x} meta={historyMeta(x, appMode, loadUnit)} onPress={() => onOpenSession(x.id)} last={i === list.length - 1} />
-        )) : null}
-        {history.status === 'ready' && history.value.items.length ? (
-          <PlainAction label="See all workouts" captureId="a-history-all" onPress={onOpenHistory} />
-        ) : null}
-      </Section>
+      {history.status === 'ready' && !history.value.items.length ? null : (
+        <Section>
+          <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>
+          <ErrorNotice remote={history} onRetry={onRefresh} />
+          {history.status === 'loading' ? <Spinner label="Loading recent workouts" /> : null}
+          {history.status === 'ready' ? history.value.items.slice(0, 3).map((x, i, list) => (
+            <SessionRow key={x.id} session={x} meta={historyMeta(x, appMode, loadUnit)} onPress={() => onOpenSession(x.id)} last={i === list.length - 1} />
+          )) : null}
+          {history.status === 'ready' ? (
+            <PlainAction label="See all workouts" captureId="a-history-all" onPress={onOpenHistory} />
+          ) : null}
+        </Section>
+      )}
     </Screen>
   );
+}
+
+/** The time alone reads as today, so an unfinished workout from another day also says which day. */
+function startedAt(iso: string): string {
+  const day = sessionDate(iso), time = startedTime(iso);
+  return day === sessionDate(new Date().toISOString()) ? time : `${day}, ${time}`;
 }
 
 export function historyMeta(x: WorkoutSession, appMode: AppMode, unit: LoadUnit): string[] {
@@ -423,7 +431,9 @@ export function CoachUnavailable() {
 
 const s = StyleSheet.create({
   gap32: { marginTop: t.space.s32 },
-  navTrail: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 },
+  // Large text wraps the date; it never pushes the account button off the screen.
+  navTrail: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12, flexShrink: 1 },
+  navDate: { flexShrink: 1 },
   avatar: {
     width: L.account.avatar, height: L.account.avatar, borderRadius: t.radius.capsule, backgroundColor: t.color.selection,
     alignItems: 'center', justifyContent: 'center',

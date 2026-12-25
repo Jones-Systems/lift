@@ -1,2 +1,3 @@
 apps/form/tests/renderer/training/start-resume.test.tsx
+apps/form/tests/renderer/training/today-large-text.test.tsx
 apps/form/tests/renderer/training/workout-spoken.test.tsx
