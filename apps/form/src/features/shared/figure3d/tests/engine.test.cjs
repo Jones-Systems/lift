@@ -93,6 +93,23 @@ test('elbows and knees bend at the joint, not along the limb', () => {
   }
 });
 
+test('the skin is not folded over itself anywhere on the trunk and limbs', () => {
+  const mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views, read = (view, Type) => new Type(mesh.buffer.slice(mesh.byteOffset + view[0], mesh.byteOffset + view[0] + view[1] * Type.BYTES_PER_ELEMENT));
+  const packed = read(v.pos, Uint16Array), faces = read(v.idx, v.idx[2] === 'u2' ? Uint16Array : Uint32Array), point = i => [0, 1, 2].map(k => figure.lo[k] + packed[i * 3 + k] / 65535 * (figure.hi[k] - figure.lo[k]));
+  // Lips, eyelids, fingers and toes have real folds as sharp as these.
+  const plain = figure.bones.map(n => !/^(head|hand|foot|toe|th[ABC]|[imrl]\d)/.test(n)), calm = i => [0, 1, 2, 3].every(k => !mesh[v.weight[0] + i * 4 + k] || plain[mesh[v.bone[0] + i * 4 + k]]);
+  const flat = [], edges = new Map();
+  for (let t = 0; t < faces.length; t += 3) {
+    const [a, b, c] = [...faces.subarray(t, t + 3)]; if (![a, b, c].every(calm)) continue;
+    const [p, q, r] = [a, b, c].map(point), x = sub(q, p), y = sub(r, p); flat.push(unit([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]));
+    for (const [i, j] of [[a, b], [b, c], [c, a]]) { const key = Math.min(i, j) * figure.count + Math.max(i, j); edges.set(key, [...(edges.get(key) ?? []), flat.length - 1]); }
+  }
+  // A flipped triangle hardly shows at rest. Once the joint under it bends, the fold opens into teeth, as it did at the elbows.
+  const folds = [...edges.values()].filter(e => e.length === 2 && flat[e[0]].reduce((n, x, k) => n + x * flat[e[1]][k], 0) < Math.cos(110 * Math.PI / 180));
+  assert.ok(flat.length > 50000, `${flat.length} triangles looked at`);
+  assert.equal(folds.length, 0, `${folds.length} edges fold back on themselves`);
+});
+
 // How each bone carries the skin from the sculpted pose to this one, as three rows of a matrix.
 const boneMoves = row => figure.bind.map((bind, n) => {
   const now = [...row.subarray(n * STRIDE, n * STRIDE + 7)], r = mul(now.slice(0, 4), inv(bind.slice(3, 7)));

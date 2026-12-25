@@ -43,19 +43,25 @@ for i,n in enumerate(names):
     if re.match(r"(hum|ulna|scap|clav)",n): W[:,th]+=W[:,i]*k;W[:,i]*=1-k
 W=smooth(A,W,120,np.maximum.reduce([pit,cap,rear]));W=smooth(A,W,6,np.clip(1-np.maximum(fine,foot),0,1)*.8);W/=W.sum(1,keepdims=True)
 # ---------- hinges: an elbow and a knee bend at one place, and half-way bones keep hips and shoulders full
-def split(up,down,half,h_): m=W[:,up]+W[:,down];W[:,up]=m*np.clip(1-2*h_,0,1);W[:,down]=m*np.clip(2*h_-1,0,1);W[:,half]+=m*(1-np.abs(2*h_-1))
-for S,sg in(("L",1),("R",-1)):
+def hinges(W,v,S,sg):
+    """Share elbow, knee and palm among their bones by where the points v lie."""
+    part=lambda u:np.where(np.abs(u)<.4,(u+.4)**2/1.6,np.maximum(u,0)) # above 0, but without a corner at 0
+    def split(up,down,half,h_): m=W[:,up]+W[:,down]+W[:,half];x,y=part(1-2*h_),part(2*h_-1);W[:,up]=m*x;W[:,down]=m*y;W[:,half]=m*(1-x-y)
+    W[:,at("ulna"+S)]+=W[:,at("rad"+S)];W[:,at("rad"+S)]=0
     a=unit(Jc["hand"+S]-Jc["hum"+S]);c=Jc["ulna"+S];d=v-c;s=d@a;bend=unit((Jc["hum"+S]-c)/np.linalg.norm(Jc["hum"+S]-c)+(Jc["hand"+S]-c)/np.linalg.norm(Jc["hand"+S]-c));r=unit(d-s[:,None]*a)@bend;fr,bk=ss(.15,.75,r),ss(.15,.75,-r)
-    # The point of the elbow belongs to the forearm, the knobs at its sides to the upper arm.
-    split(at("hum"+S),at("ulna"+S),at("elbH"+S),smooth(A,ss(-.034,-.004,s)*bk+ss(-.020,.024,s)*fr+ss(-.014,.024,s)*(1-bk-fr),3))
+    # The point of the elbow belongs to the forearm, the knobs at its sides to the upper arm. Its back turns over 6 cm of skin:
+    # over 3 cm a deep bend draws the skin out six times. Averaging the shares over neighbours sets an uneven mesh at odds, so none is done.
+    split(at("hum"+S),at("ulna"+S),at("elbH"+S),ss(-.050,.012,s)*bk+ss(-.024,.028,s)*fr+ss(-.032,.028,s)*(1-bk-fr))
     a=unit(Jc["foot"+S]-Jc["fem"+S]);c=Jc["tib"+S];d=v-c;s=d@a;ahead=unit(np.array([sg*.3,0,1.]));r=unit(d-s[:,None]*a)@ahead;fr,bk=ss(.15,.75,r),ss(.15,.75,-r)
     # The kneecap glides: it turns half as far as the shin.
-    split(at("fem"+S),at("tib"+S),at("kneeH"+S),smooth(A,(.5*ss(-.075,-.030,s)+.5*ss(.0,.036,s))*fr+ss(-.022,.020,s)*bk+ss(-.018,.030,s)*(1-bk-fr),3))
+    split(at("fem"+S),at("tib"+S),at("kneeH"+S),(.5*ss(-.075,-.030,s)+.5*ss(.0,.036,s))*fr+ss(-.022,.020,s)*bk+ss(-.018,.030,s)*(1-bk-fr))
+    # Turning the palm spreads evenly down the forearm, from the elbow (ulna) to the wrist (radius).
+    E,ax=Jc["ulna"+S],Jc["hand"+S]-Jc["ulna"+S];t=np.clip((((v-E)@ax)/(ax@ax)-.08)/.86,0,1);b=W[:,at("ulna"+S)]+W[:,at("rad"+S)];W[:,at("ulna"+S)]=b*(1-t);W[:,at("rad"+S)]=b*t
+for S,sg in(("L",1),("R",-1)):
+    hinges(W,v,S,sg)
     for half,up,down in(("hipH","pelvis","fem"),("shoH","scap","hum")):
         lo,hi=at(down+S),W[:,at(down+S)]+0;others=1-W[:,[at(x+S) for x in((down,"tib","kneeH","foot","toe") if down=="fem" else(down,"ulna","elbH","hand"))]].sum(1);t=np.clip(others,0,1);m=2*np.minimum(t,hi)*.9;W[:,lo]-=m/2
         side=[i for i,n in enumerate(names) if W[:,i].any() and n in("pelvis","L5","L4","thorax","clav"+S,"scap"+S)];tot=W[:,side].sum(1);W[:,side]*=(1-(m/2)/np.maximum(tot,1e-9)).clip(0,1)[:,None];W[:,at(half+S)]+=m
-    # Turning the palm spreads evenly down the forearm, from the elbow (ulna) to the wrist (radius).
-    E,ax=Jc["ulna"+S],Jc["hand"+S]-Jc["ulna"+S];t=np.clip((((v-E)@ax)/(ax@ax)-.08)/.86,0,1);b=W[:,at("ulna"+S)]+W[:,at("rad"+S)];W[:,at("ulna"+S)]=b*(1-t);W[:,at("rad"+S)]=b*t
 W=W.clip(0);W/=W.sum(1,keepdims=True)
 # ---------- form: the sculpted body is a calm base plus the relief of its muscles, which a build can turn up or down
 keep=np.clip(np.maximum.reduce([head*1.6-.2,fine*1.5,foot*1.5]),0,1);HEM,WAIST=.672,.968
@@ -137,6 +143,15 @@ x2=lab[e[:,0]]!=lab[e[:,1]];cnt=np.bincount(lab,minlength=nl);a,b2=e[x2].T;big=(
 isb=np.zeros(nv,bool);isb[bd]=1;k=e[isb[e].all(1)];C=coo_matrix((np.ones(2*len(k)),(np.r_[k[:,0],k[:,1]],np.r_[k[:,1],k[:,0]])),shape=(nv,nv)).tocsr();dg=np.asarray(C.sum(1)).ravel();C=diags(1/np.maximum(dg,1))@C;calm=keep<.3;mv=(isb&(dg>1)&calm)[:,None];free=(~isb&calm)[:,None]
 for _ in range(12):
     st=(C@base-base)*mv*.5+(A@base-base)*free*.3;st-=(st*wide).sum(1,keepdims=True)*wide;base=base+st
+# Sliding a border can push one point past another. The skin is then folded over itself, which hardly shows until the joint
+# under it bends and the fold opens into teeth. Points round a folded triangle move to the middle of their neighbours until it lies flat.
+def folded(p): c=np.cross(p[f[:,1]]-p[f[:,0]],p[f[:,2]]-p[f[:,0]]);return ((c*wide[f].mean(1)).sum(1)<.3*np.linalg.norm(c,axis=1))&(keep[f].max(1)<.3)
+print("folded by the borders",int(folded(base).sum()),end=" ")
+for i in range(200):
+    q=folded(base)
+    if not q.any(): break
+    near_=np.zeros(nv);near_[f[q]]=1;near_=np.maximum(near_,.5*(A@near_>0));base=base+(.6*near_*(keep<.3))[:,None]*(A@base-base)
+print("left",int(folded(base).sum()),"after",i,"rounds")
 el=np.linalg.norm(base[e[:,0]]-base[e[:,1]],axis=1);G=coo_matrix((np.r_[el,el],(np.r_[e[:,0],e[:,1]],np.r_[e[:,1],e[:,0]])),shape=(nv,nv)).tocsr();dist=np.minimum(dijkstra(G,indices=bd,min_only=True,limit=.05),.05)
 dist=np.maximum(smooth(A,dist,2)-.0036,0)
 # Where named muscle stops at the wrist and the ankle there is no edge to see, only tendon.
@@ -153,6 +168,8 @@ D3-=(D3*wide).sum(1,keepdims=True)*wide;D3=unit(D3);turnx=np.cross(wide,D3);k=e[
 Gd=coo_matrix((np.r_[-np.ones(m_),np.ones(m_)],(np.r_[np.arange(m_),np.arange(m_)],np.r_[k[:,0],k[:,1]])),shape=(m_,nv)).tocsr();across=spsolve((Gd.T@Gd+identity(nv)*1e-5).tocsc(),Gd.T@rise)
 # ---------- neck and shoulders follow the bones as an elastic body would, over all the lifts
 W=skin.bind(base,f,W,names,Jc)
+# Easing the folds and borders has moved the points by some millimetres since the hinges were laid, so they are laid again.
+for S,sg in(("L",1),("R",-1)): hinges(W,base,S,sg)
 # ---------- eyes join the head, then everything is written
 eye=[D["eyeL"],D["eyeR"]];ef=[D["eyeLf"],D["eyeRf"]];n0,f0=nv,f;X=lambda a,fill:np.r_[a,np.full((sum(map(len,eye)),)+a.shape[1:],fill)]
 base=np.r_[base,*eye];f=np.r_[f,ef[0]+n0,ef[1]+n0+len(eye[0])];form,lab,lab2,dist,across,A0=X(form,0),X(lab,0),X(lab2,0),X(dist,.05),X(across,0),X(smooth(A,A0,3),.8);W=X(W,0.);W[n0:,at("head")]=1;nv=len(base)
