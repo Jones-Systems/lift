@@ -270,6 +270,26 @@ describe('movement capability', () => {
     expect(driftPull.overallScore!).toBeLessThan(cleanPull.overallScore!);
   });
 
+  test('a rep whose knee was hidden at the bottom shows no depth and never lowers the depth score', () => {
+    const clip = FIXTURE_CLIPS.squat(FPS);
+    const clean = analyzeLiftSet(input('squat', clip));
+    const { turnT } = clip.truth.reps[2]!;
+    const unseen = { confidence: 0.1 };
+    const frames = clip.frames.map(frame => (Math.abs(frame.t - turnT) > 0.9 ? frame : { ...frame, joints: { ...frame.joints,
+      leftKnee: { ...frame.joints.leftKnee!, ...unseen }, rightKnee: { ...frame.joints.rightKnee!, ...unseen } } }));
+    const analysis = analyzeLiftSet(input('squat', { ...clip, frames }));
+    expect(analysis.abstained).toBeNull();
+    expect(analysis.reps).toHaveLength(clean.reps.length);
+    expect(analysis.reps[2]!.checks.find(c => c.id === 'depth')).toMatchObject({ status: 'withheld', reason: 'joints_not_seen' });
+    // The few frames that did see the knee are near the top, so their angle is not this rep's depth.
+    expect(analysis.reps[2]!.measures).toMatchObject({ minKneeAngleDeg: null, bottomThighAngleDeg: null, bottomTorsoLeanDeg: null });
+    expect(critiqueLiftSet(analysis).rows[2]).toMatchObject({ depth: null, kneeAngle: null, torsoLean: null });
+    const scores = computeMovementCapability(analysis);
+    expect(computeMovementCapability(clean).scores.depthConsistency).toBeGreaterThan(90);
+    expect(scores.scores.depthConsistency).toBeNull();
+    expect(scores.withheld.depthConsistency).toBe('joints_not_seen');
+  });
+
   test('a machine lift withholds bar path efficiency; an abstained set withholds everything', () => {
     const hack = computeMovementCapability(analyzeLiftSet(input('hack_squat',
       generateClip(hackSquatMovement({ thighAboveLevel: -10 }), { fps: FPS }))));
