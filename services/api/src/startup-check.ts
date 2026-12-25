@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { errorName } from './safe-output.js';
 import { assertBackupFolder, assertDatabasePath } from './runtime-path.js';
+import { newPromos } from './promos.js';
 import type { PromoDefinition } from './schemas.js';
 import { SettingError, StartupError } from './startup-settings.js';
 
@@ -29,7 +30,6 @@ export async function checkStartup({ dbPath, hostname, port, accountDeletion, mo
   assertDatabasePath(dbPath);
   if (accountDeletion) (await import('./lifecycle/deletion-composition.js')).openAccountDeletion(accountDeletion, dbPath, true).close();
   // Runtime modules keep their own record of the database, which only their owner may open.
-  const { newPromos } = await import('./domain.js');
   if (!modules && existsSync(dbPath)) {
     const { checkDatabase, migrations } = await import('./storage.js');
     // An empty file is a database too, and holds no promos yet.

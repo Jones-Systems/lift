@@ -1,8 +1,9 @@
 import Database from 'better-sqlite3';
 import { assertAccountActive, prepareCached } from './lifecycle/guards.js';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
+import { canonical, hash } from './canonical.js';
 import { catalogSeed } from './catalog.js';
 import { DomainError } from './errors.js';
 import { assertBackupFolder, assertDatabasePath } from './runtime-path.js';
@@ -11,6 +12,7 @@ import { inPrivateFolder, publish } from './runtime-modules/files.js';
 import { phoneMigrationSql } from './phone/migration.js';
 import { applePurchaseMigrationSql } from './purchases/migration.js';
 
+export { canonical, hash };
 export type Sqlite = Database.Database;
 export type Migration = { version: number; sql: string };
 export const migrations: readonly Migration[] = [
@@ -409,12 +411,6 @@ export async function openStorage(dbPath: string, selected: readonly Migration[]
   } catch (error) { db.close(); throw error; }
 }
 
-export function hash(value: string): string { return createHash('sha256').update(value).digest('hex'); }
-export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (value !== null && typeof value === 'object') return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
-  return JSON.stringify(value);
-}
 export type CommandResult = { status: 200 | 201; body: unknown };
 export function command(db: Sqlite, accountId: string, operation: string, key: string | undefined, intent: unknown,
   authorize: () => void, effect: () => CommandResult): CommandResult {

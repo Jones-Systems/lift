@@ -728,10 +728,11 @@ test('a backup from before the request, the account or the setting is closed and
   // Sign-up was saved, but the account row was not yet.
   const signUpOnly = await f.backup('sign-up-only.sqlite'), partial = new Database(signUpOnly);
   try {
+    const guard = partial.prepare("SELECT sql FROM sqlite_master WHERE name='lifecycle_retained'").pluck().get() as string;
     partial.exec('PRAGMA foreign_keys=OFF; DROP TRIGGER lifecycle_retained');
     for (const table of tables(partial)) if ((partial.pragma(`table_info(${table})`) as { name: string }[]).some(column => column.name === 'account_id')) partial.prepare(`DELETE FROM ${table} WHERE account_id=?`).run(one.accountId);
     partial.prepare('DELETE FROM form_accounts WHERE id=?').run(one.accountId);
-    partial.prepare('DELETE FROM phone_challenges WHERE auth_user_id=?').run(one.authUserId);
+    partial.prepare('DELETE FROM phone_challenges WHERE auth_user_id=?').run(one.authUserId); partial.exec(guard);
   } finally { partial.close(); }
   await f.start({ acceptRequests: true });
   const { requestId, confirmed } = await f.erase(one); assert.equal(confirmed.value.complete, true); await f.stop();
