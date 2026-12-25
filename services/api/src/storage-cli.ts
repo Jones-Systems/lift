@@ -5,7 +5,9 @@ import { isAbsolute, resolve } from 'node:path';
 import { initializeAuthority, prepareAdmission, type InitializeAuthorityInput, type PrepareAdmissionInput } from './runtime-modules/admission.js';
 import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
 import { operatorReason, reportCrashes } from './safe-output.js';
-import { backupAndVerify, integrity } from './storage.js';
+import type { LedgerRecord } from './lifecycle/deletion-composition.js';
+import { backupWithLedger, checkStorage } from './storage-operator.js';
+import { backupAndVerify } from './storage.js';
 
 reportCrashes('Storage command failed', operatorReason);
 const [action, source, destination, ...extra] = process.argv.slice(2);
@@ -19,19 +21,20 @@ if (action === 'authority-init' || action === 'prepare-admission' || action === 
   else await operateClosedStorage(input as ClosedStorageInput);
   process.stdout.write(JSON.stringify({action, prepared:true, listener:false})+'\n');
 } else {
-if(extra.length) throw new Error('Unexpected arguments');
-if (!source || !isAbsolute(source) || !existsSync(source) || !statSync(source).isFile() || realpathSync(source) !== resolve(source))
-  throw new Error('An existing absolute regular non-symlink database is required');
-if (!['check', 'backup'].includes(action ?? '') || (action === 'backup' && (!destination || !isAbsolute(destination))))
-  throw new Error('Usage: storage-cli.js check DATABASE | backup DATABASE NEW_BACKUP');
-const db = new Database(source, { readonly: true, fileMustExist: true });
-try {
-  db.pragma('foreign_keys = ON'); db.pragma('busy_timeout = 5000');
-  const version=db.prepare('SELECT MAX(version) version FROM form_migrations').get() as {version:number};
-  if(version.version>7) throw new Error('Module storage requires exclusive runtime-storage custody');
-  integrity(db);
-  if (action === 'backup') await backupAndVerify(db, destination!);
-  process.stdout.write(JSON.stringify({ action, verified: true }) + '\n');
-} finally { db.close(); }
+const existing = (path: string | undefined) => !!path && isAbsolute(path) && existsSync(path) && statSync(path).isFile() && realpathSync(path) === resolve(path);
+const [ledger, ...more] = action === 'check' ? [destination, ...extra] : extra;
+if (!existing(source)) throw new Error('An existing absolute regular non-symlink database is required');
+if (more.length || (ledger !== undefined && !isAbsolute(ledger)) || !(action === 'check' || (action === 'backup' && destination && isAbsolute(destination))))
+  throw new Error('Usage: storage-cli.js check DATABASE [LEDGER] | backup DATABASE NEW_BACKUP | backup DATABASE NEW_FOLDER LEDGER');
+let record: LedgerRecord | null;
+if (action === 'backup' && ledger) record = await backupWithLedger(source!, destination!, ledger);
+else {
+  record = checkStorage(source!, ledger);
+  if (action === 'backup') {
+    const db = new Database(source!, { readonly: true, fileMustExist: true });
+    try { db.pragma('busy_timeout = 5000'); await backupAndVerify(db, destination!); } finally { db.close(); }
+  }
+}
+process.stdout.write(JSON.stringify({ action, verified: true, ...record }) + '\n');
 
 }
