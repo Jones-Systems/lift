@@ -61,7 +61,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Today > New plan from your details
 - Reachable: Switch: `EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true`
 - Source: [features/training/context-review/ContextReviewScreen.tsx](../src/features/training/context-review/ContextReviewScreen.tsx)
-- States: loading; ready; details missing; unreadable or changed; saving; save unconfirmed
+- States: loading; ready; details missing; unreadable or changed; saving; save unconfirmed; save unconfirmed with a conflict (check your plans)
 - Test ids: `screen-context-review` `a-context-title` `a-context-confirm` `a-context-notice` `a-context-retry` `a-context-recheck` `a-context-missing` `a-context-settings`
 - Note: No Back while a save has no answer.
 
