@@ -20,6 +20,9 @@ import type { StandardCoachingConfiguration } from '../src/integration/standard-
 import { createStandardWireCodec } from '../src/voice-coaching/standard/wire-codec.js';
 import { nutritionWireSchema } from '../src/integration/nutrition-conversation/wire.js';
 import { usageSettings } from './usage-limits/policy-fixture.js';
+import type { SuppressionLedger } from '../src/lifecycle/types.js';
+import { RuntimeOwner } from '../src/runtime-modules/admission.js';
+import { deployment, provision } from './runtime-modules/fixture.js';
 import { personalFields, unknownLoad } from './activity/fixture.js';
 import { manualRetentionAttempt, manualRetentionGrant } from './body/manual-retention-fixture.js';
 import { moduleMigrations, suppressionLedger } from './integration/account-modules/fixture.js';
@@ -314,6 +317,24 @@ const results: Row[] = [
   { route: 'DELETE /v1/movement-assessments/:id', path: w => `/v1/movement-assessments/${w.checkId}`, owner: 200, last: true },
 ];
 
+const attempt = (id: string) => (w: World) => ({ productId: 'form.plus.month', requestId: w[id] }), marker = '6f1f1c1e-1d1b-4c1a-8b1a-1a1a1a1a1a1d';
+const receipt = () => ({ transactionId: '10001', productId: 'form.plus.month', jwsRepresentation: 'synthetic.original.signature', idempotencyKey: 'purchase-1' });
+const purchases: Row[] = [
+  { route: 'GET /v1/purchases/apple/eligibility', owner: 200 },
+  // Somebody else's request IDs start purchases of their own.
+  { route: 'POST /v1/purchases/apple/reserve', key: 'first', body: attempt('firstId'), owner: 200, anyone: 200 },
+  { route: 'POST /v1/purchases/apple/cancel', body: attempt('firstId'), owner: 200, anyone: 200 },
+  { route: 'POST /v1/purchases/apple/reserve', key: 'second', body: attempt('secondId'), owner: 200, anyone: 200 },
+  { route: 'POST /v1/purchases/apple/dispatch', key: marker, body: attempt('secondId'), owner: 200, anyone: 200 },
+  { route: 'POST /v1/purchases/apple/recover', key: marker, body: attempt('secondId'), owner: 200, anyone: 200 },
+  { route: 'POST /v1/purchases/apple/restore', body: () => ({}), owner: 200 },
+  { route: 'POST /v1/purchases/apple/acknowledge', key: 'purchase-1', body: receipt, owner: 200, anyone: 200 },
+  { route: 'POST /v1/purchases/apple/verify', key: 'purchase-1', body: receipt, owner: 200, anyone: 200 },
+  // The shop itself is made up and never answers here.
+  { route: 'GET /v1/purchases/web/catalog', owner: 503 },
+  { route: 'POST /v1/purchases/web/checkout', body: () => ({ plan: 'monthly', intent: 'a'.repeat(64) }), owner: 409 },
+];
+
 function speech() {
   const bytes = 320, result = Buffer.alloc(44 + bytes);
   result.write('RIFF', 0); result.writeUInt32LE(36 + bytes, 4); result.write('WAVEfmt ', 8); result.writeUInt32LE(16, 16); result.writeUInt16LE(1, 20); result.writeUInt16LE(1, 22);
@@ -445,28 +466,37 @@ async function others(f: Setting, rows: readonly Row[], names: readonly Name[]) 
   for (const table of Object.keys(before)) if (table !== 'community_motion_electorate' && JSON.stringify(before[table]) !== JSON.stringify(after[table])) wrong.push(`${table}: the owner's rows changed`);
 }
 
-/** Nobody, a session that was ended and an account that is being deleted get one answer, whatever they ask. */
-async function shutOut(f: Setting, rows: readonly Row[], record?: (person: Person) => void) {
-  const { crowd, w, call, wrong, ok, send } = f;
-  await ok('POST', '/api/auth/sign-out', crowd.ended, {});
-  const requestId = randomUUID(), intent = { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' };
-  await ok('POST', '/v1/me/deletion-requests', crowd.closing, { ...intent, requestId, statusSecret: randomBytes(32).toString('base64url') }, { 'idempotency-key': 'close' });
-  const { grant } = await ok('POST', '/v1/me/account-action-grants', crowd.closing, { purpose: 'account_delete', password });
-  await ok('POST', `/v1/me/deletion-requests/${requestId}/confirm`, crowd.closing, { ...intent, grant });
-  const refuse = async (name: string, who: Person | undefined, status: number, code: string) => {
-    for (const row of rows) {
-      const reply = await call(row, w, who).reply;
-      if (reply.status !== status || reply.value?.error?.code !== code) wrong.push(`${name} ${row.route}: ${reply.status} ${reply.text.slice(0, 200)}`);
-    }
-  };
-  await refuse('nobody', undefined, 401, 'unauthenticated');
-  await refuse('ended', crowd.ended, 401, 'unauthenticated');
-  await refuse('closing', crowd.closing, 401, 'unauthenticated');
-  // The closing is written down apart from this database first. Until this database follows, the session is still there.
-  if (record) { record(crowd.left); await refuse('closing, still signed in', crowd.left, 403, 'account_disabled'); }
+async function refused({ w, call, wrong }: Setting, rows: readonly Row[], name: string, who: Person | undefined, status: number, code: string) {
+  for (const row of rows) {
+    const reply = await call(row, w, who).reply;
+    if (reply.status !== status || reply.value?.error?.code !== code) wrong.push(`${name} ${row.route}: ${reply.status} ${reply.text.slice(0, 200)}`);
+  }
+}
+
+/** Nobody, a session that was ended and a closed account get one answer, whatever they ask. */
+async function shutOut(f: Setting, rows: readonly Row[], ledger?: Pick<SuppressionLedger, 'recordDisable'>) {
+  await refused(f, rows, 'nobody', undefined, 401, 'unauthenticated');
+  await f.ok('POST', '/api/auth/sign-out', f.crowd.ended, {});
+  await refused(f, rows, 'ended', f.crowd.ended, 401, 'unauthenticated');
+  if (!ledger) return;
+  // A closing is written down apart from the database first. Until the database follows, the session is still there.
+  const { accountId, authUserId } = f.crowd.left;
+  ledger.recordDisable({ accountId, authUserId, requestId: randomUUID(), epoch: 1, disabledAtMs: Date.now() });
+  await refused(f, rows, 'closed, still signed in', f.crowd.left, 403, 'account_disabled');
+}
+
+/** Somebody deletes their account. That ends their access at once and touches nothing of the owner's, nor do the jobs that finish it. */
+async function deleting(f: Setting, rows: readonly Row[]) {
+  const { crowd: { closing }, ok, send, server } = f, before = stored(f), requestId = randomUUID(), intent = { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' };
+  await ok('POST', '/v1/me/deletion-requests', closing, { ...intent, requestId, statusSecret: randomBytes(32).toString('base64url') }, { 'idempotency-key': 'close' });
+  const { grant } = await ok('POST', '/v1/me/account-action-grants', closing, { purpose: 'account_delete', password });
+  await ok('POST', `/v1/me/deletion-requests/${requestId}/confirm`, closing, { ...intent, grant });
+  await refused(f, rows, 'closing', closing, 401, 'unauthenticated');
+  server.lifecycle!.reconcileRestore(); server.accountDeletion?.resume();
+  assert.deepEqual(stored(f), before, 'the owner keeps everything');
   const status = (id: string, receipt: string) => send('POST', '/v1/account-deletion/status', undefined, { requestId: id }, { authorization: `DeletionReceipt ${receipt}` });
   const guess = randomBytes(32).toString('base64url'), known = await status(requestId, guess), unknown = await status(randomUUID(), guess);
-  assert.deepEqual([known.status, known.text], [unknown.status, unknown.text], 'a deletion receipt nobody holds says nothing about the request');
+  assert.deepEqual([known.status, known.text], [unknown.status, unknown.text], 'a wrong deletion receipt says nothing about the request');
 }
 
 test('nobody else reaches one account through any route, not even in the same group', async t => {
@@ -508,7 +538,13 @@ test('nobody else reaches one account through any route, not even in the same gr
   await owner(rows.filter(row => !row.last && !community.includes(row)));
   assert.deepEqual(await shown(f, rows, crowd.stranger), empty, 'the owner changes nothing for a stranger');
   await others(f, rows, ['stranger', 'left', 'member']);
-  await shutOut(f, rows, ({ accountId, authUserId }) => { ledger.recordDisable({ accountId, authUserId, requestId: randomUUID(), epoch: 1, disabledAtMs: Date.now() }); });
+  // What a member of the same group takes home is the member's alone.
+  const { grant: exportGrant } = await ok('POST', '/v1/me/account-action-grants', crowd.member, { purpose: 'account_export', password });
+  const taken = JSON.stringify(await ok('POST', '/v1/me/account-export', crowd.member, { grant: exportGrant }));
+  assert.ok(taken.includes(address('member')) || taken.includes(crowd.member.accountId));
+  assert.deepEqual([address('owner'), crowd.owner.accountId, crowd.owner.authUserId, w.memberId].filter(text => taken.includes(text)), []);
+  await shutOut(f, rows, ledger);
+  await deleting(f, rows);
   await owner(rows.filter(row => row.last && row.route !== 'POST /v1/me/account-export'));
   assert.deepEqual(f.wrong, []);
 });
@@ -527,6 +563,26 @@ test('scans, form checks and everything else stay with their account on a server
   assert.deepEqual(await shown(f, rows, f.crowd.stranger), empty, 'the owner changes nothing for a stranger');
   await others(f, rows, ['stranger']);
   await shutOut(f, rows);
+  await deleting(f, rows);
   await f.owner(rows.filter(row => row.last));
   assert.deepEqual(f.wrong, []);
+});
+
+test('nobody else reaches one account through the purchase routes', async t => {
+  const place = await deployment(t); await provision(place);
+  const runtimeOwner = new RuntimeOwner(place.configuration, place.path);
+  const f = await open(t, { runtimeOwner, testCommerce: { mode: 'disposable-test',
+    configuration: { apple: { bundleId: 'org.example.form', environment: 'Sandbox', products: [{ productId: 'form.plus.month', type: 'Auto-Renewable Subscription', entitlement: 'form_plus' }] },
+      stripe: { enabled: true, livemode: false, stripeAccount: 'acct_synthetic', prices: { weekly: 'price_week', monthly: 'price_month', yearly: 'price_year' }, apiKeyEnv: 'TEST_KEY', webhookSecretEnvs: ['TEST_SIGNATURE'],
+        successUrl: 'https://example.invalid/return', cancelUrl: 'https://example.invalid/cancel' } },
+    stripe: { secret: name => name === 'TEST_KEY' ? `sk_test_${'0'.repeat(48)}` : `whsec_${'0'.repeat(48)}`, fetch: async () => new Response(null, { status: 503 }) } } }, place.path);
+  try {
+    Object.assign(f.w, { firstId: randomUUID(), secondId: randomUUID() });
+    const empty = await shown(f, purchases, f.crowd.stranger);
+    await f.owner(purchases);
+    assert.deepEqual(await shown(f, purchases, f.crowd.stranger), empty, 'the owner changes nothing for a stranger');
+    await others(f, purchases, ['stranger']);
+    await shutOut(f, purchases, runtimeOwner.ledger);
+    assert.deepEqual(f.wrong, []);
+  } finally { await f.server.close(false); }
 });
