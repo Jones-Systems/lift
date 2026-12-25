@@ -442,15 +442,16 @@ function TrainingHome(ctx: TrainingProps) {
       loadMore: () => { if (canPresent()) void loadMore(); }, openPlans: () => { if (canPresent()) ctx.openPlans(); },
     }) : <Notice kind="info" text="Source training display is unavailable." />;
   } else if (tab === 'today') {
-    screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} active={activeSession} resumeFailed={resumeFailed}
+    screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed}
       trends={trends.trends} onRetryTrends={trends.refresh} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} exercises={exercises} {...shortProps}
       onShorten={!offer || waiting ? null : changeShort(shortSession.choose, `${TC.shortMinutes(offer.minutes)}, ${TC.shortCount(offer.items.length, ctx.activePlan!.items.length)}`)} />;
   } else if (tab === 'workout') {
-    screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} exercises={exercises} active={activeRemote} resumeFailed={resumeFailed} found={found}
+    screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} plansUnread={ctx.plansUnread} exercises={exercises} active={activeRemote} resumeFailed={resumeFailed} found={found}
       selectedId={selectedPlan} start={start} onSelect={id => { if (isCurrent()) setSelectedPlan(id); }}
-      onStart={startPlan} onRetryStart={retryStart} onResume={(x) => void resume(x)} onOpenPlans={ctx.openPlans} onRetryLoad={() => void loadHistory()}
+      onStart={startPlan} onRetryStart={retryStart} onResume={(x) => void resume(x)} onOpenPlans={ctx.openPlans}
+      onRetryLoad={() => { void loadHistory(); ctx.plansUnread?.retry(); }}
       {...shortProps} shortExpired={shortExpired} />;
   } else if (route.name === 'history') {
     screen = <HistoryScreen appMode={appMode} pages={legacyPages} more={more} loadUnit={loadUnit} onBack={popProgress}

@@ -45,7 +45,7 @@ export const ACTIVITY_COPY = {
   savedEdit: 'Changes saved.',
   savedVoid: 'Removed. Your streak has been recounted.',
   unknownSave: 'We couldn’t confirm this was saved. Try again. It won’t be saved twice.',
-  stale: 'This changed on another device. We’ve loaded the latest, so check it and save again.',
+  stale: 'This changed on another device. Load the latest version, then check it and save again.',
   duplicateDraft: 'This log was already saved with different details. Check your activity for this day before saving again.',
   itemIdentity: 'That exercise changed. Remove it and add the new one instead.',
   futureDate: 'You can’t log activity for a day that hasn’t happened yet.',
