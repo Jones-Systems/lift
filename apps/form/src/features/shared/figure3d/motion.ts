@@ -312,8 +312,10 @@ export function createClip(body: Body, e: Exercise): Clip {
     return s.props.bar ?? (s.props.bells.length ? s.props.bells[0].at : centreOfMass(body, s.bones));
   };
   const along: [number, number][] = [];
+  // Where a bar slides off the kneecap its path turns within a centimetre, so it is measured in finer steps or it jolts there.
+  const steps = h.mode === 'bar' && h.from === 'hang' ? 96 : 32;
   let last = loadAt(0), far = 0;
-  for (let i = 0; i <= 32; i += 1) { const p = loadAt(i / 32); far += len(sub(p, last)) + 1e-5; along.push([far, i / 32]); last = p; }
+  for (let i = 0; i <= steps; i += 1) { const p = loadAt(i / steps); far += len(sub(p, last)) + 1e-5; along.push([far, i / steps]); last = p; }
   for (const a of along) a[0] = (a[0] - 1e-5) / (far - 1e-5);
   const pose = (t: number): Pose => {
     const { phase, x, depth } = phaseAt(e, t);

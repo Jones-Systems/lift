@@ -229,13 +229,17 @@ const TOGETHER = { i: -4, m: 0, r: 4, l: 8 };
 const GIVE = 0.0015;
 /**
  * The first bone of the thumb is placed: the way it points and the way its pad faces, for a left hand with x toward the
- * thumb, y toward the wrist and z out of the palm. The other two close, by no more than `limit` degrees each, until they
- * rest on the fingers or on the bar.
+ * thumb, y toward the wrist and z out of the palm, round a bar straight across the palm. The other two close, by no more
+ * than `limit` degrees each, until they rest on the fingers or on the bar.
  */
 const THUMB: Record<'grip' | 'press', { aim: Vec; pad: Vec; limit: number[] }> = {
-  grip: { aim: [0.44, -0.56, 0.7], pad: [-0.85, -0.52, 0.12], limit: [50, 80] },
-  press: { aim: [0.7, -0.1, 0.71], pad: [-0.59, -0.64, 0.49], limit: [60, 80] },
+  grip: { aim: [0.57, -0.57, 0.59], pad: [-0.85, -0.45, 0.22], limit: [50, 80] },
+  press: { aim: [0.76, -0.26, 0.6], pad: [-0.65, -0.64, 0.37], limit: [60, 80] },
 };
+/** The thumb crosses the bar and not the hand, so it turns with a slanted bar: degrees for each degree of slant. */
+const FOLLOW = 1.9;
+/** Flesh between the first bone of the thumb and the bar, in metres, at shares of the way along that bone. */
+const BALL = [[0.6, 0.022], [0.8, 0.018], [1, 0.0135]];
 /** The way the pad of the thumb faces in the scanned hand. */
 const THUMB_REST: Vec = [-0.84, -0.45, 0.25];
 
@@ -273,10 +277,17 @@ function closeDigit(root: Vec, bones: readonly Vec[], pads: readonly (readonly n
 
 /** From the last joint of a finger or the thumb to where its pad ends, in metres. */
 const TIP = 0.02;
+/** A bar rests on the flesh at both sides of a hollow this wide, in metres, so a thicker one stands out by more than its radius. */
+const HOLLOW = 0.024;
+/** Where the centre of a bar lies in a closed hand of the resting body. */
+export function seatOf(body: Body, S: Side, hold: 'grip' | 'press', radius = BAR_RADIUS): Vec {
+  const out = (r: number): number => Math.sqrt(r * r - HOLLOW * HOLLOW / 4);
+  return add(body.arm[S][hold], rotate(body.arm[S].hand, [0, 0, out(radius) - out(BAR_RADIUS)]));
+}
 /** Closes a hand round a bar that crosses it at `slant` degrees. Fingers of different length bend differently, and a thicker bar opens them all. */
 export function closeHand(body: Body, S: Side, hold: 'grip' | 'press', slant: number, radius = BAR_RADIUS): Grasp {
   const arm = body.arm[S], k = S === 'L' ? 1 : -1, q = arm.hand, axis = rotate(q, X), front = rotate(q, Z), out: Grasp = {}, under: [Vec, Vec, number][] = [];
-  const along = rotate(q, [Math.cos(slant * RAD), Math.sin(slant * RAD), 0]), centre = add(arm[hold], scale(front, radius - BAR_RADIUS));
+  const along = rotate(q, [Math.cos(slant * RAD), Math.sin(slant * RAD), 0]), centre = seatOf(body, S, hold, radius);
   const toBar = (p: Vec): number => len(cross(sub(p, centre), along)) - radius + GIVE;
   const bonesOf = (names: string[]): Vec[] => { const v = names.slice(1).map((n, i) => sub(body.rest[n], body.rest[names[i]])); return [...v, scale(unit(v[v.length - 1]), TIP)]; };
   for (const f of FINGERS) {
@@ -286,9 +297,13 @@ export function closeHand(body: Body, S: Side, hold: 'grip' | 'press', slant: nu
     names.forEach((n, i) => { out[n] = turns[i]; if (f === 'i' || f === 'm') under.push([joints[i], joints[i + 1], BACK[i]]); });
   }
   // The thumb goes round the bar the other way and closes over the index and middle fingers. Flesh gives on both sides.
-  const own = (v: Vec): Vec => rotate(q, [v[0] * k, v[1], v[2]]), { aim, pad, limit } = THUMB[hold], names = ['thA' + S, 'thB' + S, 'thC' + S], [first, ...others] = bonesOf(names);
-  const base = mul(frame(own(aim), own(pad)), inv(frame(first, own(THUMB_REST)))), hinge = unit(cross(first, own(THUMB_REST)));
-  const { turns } = closeDigit(add(body.rest[names[0]], rotate(base, first)), others, THUMB_PAD, limit, (_, bend) => mul(base, turn(hinge, bend)), (p) => Math.min(toBar(p), ...under.map(([a, b, back]) => {
+  const own = (v: Vec): Vec => rotate(q, [v[0] * k, v[1], v[2]]), across = (v: Vec): Vec => rotate(turn(front, FOLLOW * slant), own(v));
+  const { aim, pad, limit } = THUMB[hold], names = ['thA' + S, 'thB' + S, 'thC' + S], [first, ...others] = bonesOf(names), root = body.rest[names[0]];
+  const close = mul(frame(across(aim), across(pad)), inv(frame(first, own(THUMB_REST)))), raise = unit(cross(across(aim), front));
+  // Its first bone lies as close to the palm as the bar lets it.
+  const aside = until((lift) => Math.max(...BALL.map(([t, flesh]) => flesh - toBar(add(root, scale(rotate(mul(turn(raise, lift), close), first), t))))), 40);
+  const base = mul(turn(raise, aside), close), hinge = unit(cross(first, own(THUMB_REST)));
+  const { turns } = closeDigit(add(root, rotate(base, first)), others, THUMB_PAD, limit, (_, bend) => mul(base, turn(hinge, bend)), (p) => Math.min(toBar(p), ...under.map(([a, b, back]) => {
     const d = sub(b, a);
     return len(sub(p, add(a, scale(d, clamp(dot(sub(p, a), d) / dot(d, d), 0, 1))))) - back + 2 * GIVE;
   })));
