@@ -17,6 +17,8 @@ function load(relative, requireModule) {
   return module.exports;
 }
 const unexpected = name => { throw new Error(`Unexpected runtime import: ${name}`); };
+/** A key of the form the app makes; the phone takes no other back from storage. */
+const uuid = name => createHash('md5').update(name).digest('hex').replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12})$/, '$1-$2-4$3-8$4-$5');
 const { ApiError } = load('../../api/transport.ts', unexpected);
 const model = load('model.ts', name => {
   if (name === '../../api/client') return { ApiError };
@@ -62,7 +64,7 @@ function fixture(overrides = {}, initial = session(), source = false, keyPrefix 
   };
   const hooks = load('useWorkout.ts', name => {
     if (name === 'react') return react;
-    if (name === '../../api/client') return { ApiError, commandKey: () => `${keyPrefix}-${++key}` };
+    if (name === '../../api/client') return { ApiError, commandKey: () => uuid(`${keyPrefix}-${++key}`) };
     if (name === './model') return model;
     if (name === './copy') return copy;
     if (name === './source-rest') return load('source-rest.ts', unexpected);
@@ -365,7 +367,7 @@ test('enqueue snapshots keep the original user values through queued delay and u
 });
 
 test('a read settles an unknown add only by the ID of that very set, in that very workout', async () => {
-  for (const [overrides, sends] of [[{}, 2], [{ status: 'draft' }, 2], [{ sessionId: 'foreign-session', id: 'command-1' }, 1]]) {
+  for (const [overrides, sends] of [[{}, 2], [{ status: 'draft' }, 2], [{ sessionId: 'foreign-session', id: uuid('command-1') }, 1]]) {
     const candidate = { ...draft(2), id: overrides.id ?? 'set-2', revision: 1, status: overrides.status ?? 'confirmed' };
     const { read, calls } = fixture({ addSet: async () => { throw unknown(); },
       workout: async () => session({ id: overrides.sessionId ?? 'workout-1', revision: 5, sets: [performed, candidate] }) });
@@ -383,7 +385,7 @@ test('late set success or failure after hook teardown cannot publish or dispatch
     const staleCallback = read(); staleCallback.logSet(draft(2)); staleCallback.logSet(draft(3)); unmount();
     if (rejected) pending.reject(unknown());
     else pending.resolve({ set: { ...draft(2), id: 'set-2', revision: 1 }, sessionRevision: 5 });
-    await drain(); staleCallback.retryCommand('command-1'); await staleCallback.finish();
+    await drain(); staleCallback.retryCommand(uuid('command-1')); await staleCallback.finish();
     assert.equal(calls.add.length, 1); assert.equal(calls.changed, 0); assert.equal(calls.completed.length, 0);
     assert.equal(calls.complete.length, 0); assert.equal(calls.unauthenticated, 0);
   }
@@ -614,7 +616,7 @@ for (const kind of ['add', 'edit', 'void']) test(`an app kill keeps an unconfirm
   await drain();
   const request = args => kind === 'add' ? [args[0].id, args[0].revision, args[1], args[2]] : args;
   assert.deepEqual(headCalls(again.calls, kind).map(request), [request(original)]);
-  assert.deepEqual(tailCalls(again.calls).map(args => [args[0].revision, args[2]]), [[5, 'first-2']]);
+  assert.deepEqual(tailCalls(again.calls).map(args => [args[0].revision, args[2]]), [[5, uuid('first-2')]]);
   assert.equal(again.read().commands.length, 0); assert.equal(setItems(items).length, 0, 'confirmed commands leave nothing behind');
 });
 
@@ -622,19 +624,19 @@ test('the set and its key are on the device before the request leaves, so a kill
   const items = device(); let atSend;
   const first = await launch(items, 'first', { addSet: () => { atSend = stored(items); return new Promise(() => {}); } });
   first.read().logSet(draft(2)); await drain(); first.unmount();
-  const { setNumber: _, ...values } = draft(2); assert.deepEqual(atSend, [{ key: 'first-1', kind: 'add', set: values }]);
+  const { setNumber: _, ...values } = draft(2); assert.deepEqual(atSend, [{ key: uuid('first-1'), kind: 'add', set: values }]);
 
   // Another device moved the session on meanwhile. The key and values are what make it the same set.
   const again = await launch(items, 'second', offline, { initial: session({ revision: 9 }) });
-  assert.deepEqual(again.calls.add.map(([, set, key, next]) => [set, key, next]), [[draft(2), 'first-1', true]]);
-  assert.equal(again.read().commands[0].state.status, 'unknown'); assert.equal(again.read().notice.retryKey, 'first-1');
+  assert.deepEqual(again.calls.add.map(([, set, key, next]) => [set, key, next]), [[draft(2), uuid('first-1'), true]]);
+  assert.equal(again.read().commands[0].state.status, 'unknown'); assert.equal(again.read().notice.retryKey, uuid('first-1'));
   await again.read().finish(); assert.equal(again.calls.complete.length, 0, 'finish still waits for the restored set');
 });
 
 test('a set the reopened session already shows is settled without another request', async () => {
   const items = device(), first = await launch(items, 'first', offline);
   first.read().logSet(draft(2)); await drain(); first.unmount();
-  const applied = { ...draft(2), id: 'first-1', revision: 1 };
+  const applied = { ...draft(2), id: uuid('first-1'), revision: 1 };
   const again = await launch(items, 'second', {}, { initial: session({ revision: 5, sets: [performed, applied] }) });
   assertNoSets(again.calls); assert.equal(again.read().commands.length, 0); assert.equal(setItems(items).length, 0);
 });
@@ -647,17 +649,17 @@ test('another account, workout or server neither sees nor sends the stored comma
   for (const owner of [{ accountId: 'account-2' }, { sessionId: 'workout-2', initial: session({ id: 'workout-2' }) }, { baseURL: 'https://other.synthetic.invalid' }]) {
     const other = await launch(items, 'other', {}, owner);
     assert.equal(other.read().commands.length, 0); assertNoSets(other.calls);
-    other.read().logSet(draft(2)); await drain(); assert.deepEqual(other.calls.add.map(args => args[2]), ['other-1']); other.unmount();
+    other.read().logSet(draft(2)); await drain(); assert.deepEqual(other.calls.add.map(args => args[2]), [uuid('other-1')]); other.unmount();
     assert.deepEqual([...items.values].filter(([key]) => setItems(items).includes(key)), [[name, value]], 'the original record is untouched');
   }
-  assert.deepEqual((await launch(items, 'second')).calls.add.map(args => args[2]), ['first-1']);
+  assert.deepEqual((await launch(items, 'second')).calls.add.map(args => args[2]), [uuid('first-1')]);
 });
 
 test('the end of a sign-in keeps the stored commands for the same account', async () => {
   for (const ended of [new ApiError(401, 'unauthenticated', 'Signed out'), new ApiError(409, 'session_changed', 'Changed', false, true)]) {
     const items = device(), first = await launch(items, 'first', { addSet: async () => { throw ended; } });
     first.read().logSet(draft(2)); await drain(); assert.equal(first.read().commands[0].state.status, 'unknown'); first.unmount();
-    assert.deepEqual((await launch(items, 'second')).calls.add.map(args => args[2]), ['first-1']);
+    assert.deepEqual((await launch(items, 'second')).calls.add.map(args => args[2]), [uuid('first-1')]);
   }
 });
 
@@ -668,7 +670,7 @@ test('a lasting rejection after a restart is reported and cannot block every lat
     const again = await launch(items, 'second', { addSet: async (...args) => { if (isTail(args[1])) return tailResponse(args); throw rejection; } });
     if (kept) assert.equal(again.read().commands[0].state.status, 'unknown'); else assert.deepEqual(again.read().notice, { kind: 'error', text: 'Rejected' });
     again.read().logSet(tail); await drain(); assert.equal(tailCalls(again.calls).length, kept ? 0 : 1); again.unmount();
-    assert.deepEqual(stored(items).map(command => command.key), kept ? ['first-1', 'second-1'] : []);
+    assert.deepEqual(stored(items).map(command => command.key), kept ? [uuid('first-1'), uuid('second-1')] : []);
   }
 });
 
@@ -717,20 +719,20 @@ test('source performances survive a restart with their nested intent and key', a
   const first = await launch(items, 'first', offline, options);
   first.read().logSet(sourceDraft(2)); await drain(); first.unmount();
   const again = await launch(items, 'second', { workout: async () => sourceSession() }, options);
-  assert.deepEqual(again.calls.add.map(([value, set, key]) => [value.revision, set, key]), [[4, sourceDraft(2), 'first-1']]);
+  assert.deepEqual(again.calls.add.map(([value, set, key]) => [value.revision, set, key]), [[4, sourceDraft(2), uuid('first-1')]]);
   assert.equal(again.read().commands.length, 0); assert.equal(setItems(items).length, 0); again.unmount();
 });
 
-const kept = (...entries) => ({ entries, finish: null, unreadable: [] }), removal = { key: 'key-1', kind: 'void', base: performed };
+const kept = (...entries) => ({ entries, finish: null, unreadable: [] }), removal = { key: uuid('key-1'), kind: 'void', base: performed };
 /** The same as earlier versions stored it. */
-const unsent = { key: 'key-1', payload: { kind: 'void', setId: 'set-1' }, sentRevision: 4, sentSet: null, wasUnknown: true };
+const unsent = { key: uuid('key-1'), payload: { kind: 'void', setId: 'set-1' }, sentRevision: 4, sentSet: null, wasUnknown: true };
 const itemName = (...binding) => `form.workout.pending-sets.v1.${createHash('sha256').update(JSON.stringify(binding)).digest('hex')}`;
 /** Where earlier versions noted the account's items before a deletion, and where the list is now. */
 const listName = itemName(scope.baseURL, scope.accountId).replace('pending-sets.', 'pending-sets-cleanup.');
 
 test('whatever a workout keeps is one listed item, and nothing of it is left once it is sent', async () => {
   const items = device(), name = itemName(scope.baseURL, scope.accountId, scope.sessionId);
-  for (const record of [kept(removal), { ...kept(), finish: { key: 'key-2', expectedRevision: 4 } }, { ...kept(), unreadable: ['damaged'] }]) {
+  for (const record of [kept(removal), { ...kept(), finish: { key: uuid('key-2'), expectedRevision: 4 } }, { ...kept(), unreadable: ['damaged'] }]) {
     const store = pendingSetStore(scope, items); await store.save(record);
     assert.deepEqual(setItems(items), [name]); assert.deepEqual(JSON.parse(items.values.get(listName)), [name]);
     assert.deepEqual(await pendingSetStore(scope, items).load(), record, 'it is still there after reopening');

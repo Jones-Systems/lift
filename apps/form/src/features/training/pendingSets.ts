@@ -69,6 +69,8 @@ export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetSco
 const plain = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const whole = (value: unknown, min: number, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
 const name = (value: unknown) => typeof value === 'string' && /^[\w.:-]{1,128}$/.test(value);
+/** As the app makes them (`commandKey`). A set sent again under a damaged key would be a second set. */
+const madeKey = (value: unknown) => typeof value === 'string' && /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(value);
 
 /** Every entry stands alone, so a damaged one is set aside without the others. */
 function parse(text: string | null): PendingRecord {
@@ -95,13 +97,13 @@ function fromVersion1(item: unknown): unknown {
 }
 
 function isEntry(value: unknown): value is PendingEntry {
-  if (!plain(value) || !name(value.key)) return false;
+  if (!plain(value) || !madeKey(value.key)) return false;
   if (value.kind === 'add') return plain(value.set) && name(value.set.occurrenceId) && hasValues(value.set);
   const { base } = value;
   return (value.kind === 'void' || (value.kind === 'edit' && plain(value.changes) && hasValues(value.changes)))
     && plain(base) && name(base.id) && name(base.occurrenceId) && whole(base.setNumber, 1, 100) && whole(base.revision, 1) && hasValues(base);
 }
-const isFinish = (value: unknown): value is PendingFinish => plain(value) && name(value.key) && whole(value.expectedRevision, 1);
+const isFinish = (value: unknown): value is PendingFinish => plain(value) && madeKey(value.key) && whole(value.expectedRevision, 1);
 
 /** Complete: everything the server is sent and the screen shows. */
 function hasValues(set: Record<string, unknown>): boolean {

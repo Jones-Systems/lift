@@ -2,7 +2,7 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo } from 'react-native';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { Exercise, PerformedSet, PlanItem, WorkoutSession } from '../../../src/api/domain';
 import type { FormResources } from '../../../src/api/resources';
 import { TC } from '../../../src/features/training/copy';
@@ -143,4 +143,24 @@ test('finishing, waiting for sets and a failed refresh are announced', async () 
   expect(said).toHaveLength(2);
   await fireEvent.press(screen.getByTestId('a-workout-finish'));
   expect(said.at(-1)).toBe('Waiting for your sets to save first.');
+});
+
+test('a correction that is refused or not stored while Finish waits for it is shown there, and said once', async () => {
+  const finish = jest.fn(async () => {}), retry = jest.fn();
+  const change = { key: 'c', state: { status: 'pending' }, payload: { kind: 'edit', setId: 'set-one-1', changes: { reps: 9 } } };
+  const view = await open([set(1)], { commands: [change], finish });
+  await fireEvent.press(screen.getByTestId('a-workout-finish'));
+  const confirm = () => within(screen.getByTestId('a-finish-sheet')).getByRole('button', { name: 'Finish workout' });
+  await fireEvent.press(confirm());
+  for (const text of [TC.removeConflict, 'The phone couldn’t store that, so nothing changed.']) {
+    await view.show([set(1)], { notice: { kind: 'info', text }, finish });
+    expect(within(screen.getByTestId('a-finish-sheet')).getByText(text)).toBeTruthy();
+    expect(said.filter(line => line === text)).toHaveLength(1);
+  }
+  await view.show([set(1)], { notice: { kind: 'error', text: 'Not saved.', retryKey: 'c' }, retryCommand: retry, finish });
+  await fireEvent.press(within(screen.getByTestId('a-finish-sheet')).getByRole('button', { name: TC.tryAgain }));
+  expect(retry).toHaveBeenCalledWith('c');
+  expect(finish).not.toHaveBeenCalled();
+  await fireEvent.press(confirm());
+  expect(finish).toHaveBeenCalledTimes(1);
 });

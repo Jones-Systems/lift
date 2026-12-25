@@ -31,7 +31,7 @@ const refusal = (code, status = 409) => new ApiError(status, code, 'Refused');
 const lost = write => new ApiError(0, 'network_unavailable', 'Offline', write);
 /** Nothing here waits on a timer or a real device, so one turn of the event loop settles everything. */
 const settle = () => new Promise(done => setImmediate(done));
-const MOVEMENT = 'movement-1';
+const MOVEMENT = 'movement-1', PERFORMANCE = { schema: 'form.source-performance/v1', kind: 'repetitions', reps: 8, load: { kind: 'unspecified', basis: 'unknown' } };
 
 /**
  * One workout, a phone running the real queue over its real device store, and a second phone that is always online.
@@ -59,6 +59,7 @@ function world(pick = n => n % 2) {
     add: (key, by, body) => {
       if (body.next && server.older) throw refusal('invalid_request', 422);
       return command(key, body, () => {
+        if ('schema' in body) throw refusal('set_format_mismatch');
         if (!body.next && body.expectedRevision !== server.revision) throw refusal('stale_revision');
         if (server.status !== 'active') throw refusal('session_completed');
         const highest = Math.max(0, ...server.sets.map(set => set.setNumber));
@@ -83,7 +84,11 @@ function world(pick = n => n % 2) {
     finish: (key, by, expectedRevision) => command(key, { expectedRevision }, () => {
       if (expectedRevision !== server.revision) throw refusal('stale_revision');
       if (server.status !== 'active') throw refusal('session_completed');
-      if (by === 'phone') for (const set of w.sets.slice(0, w.finishes.get(key))) assert.ok(set.gone || set.refused || isSaved(w, set), `the workout was finished without ${set.key}`);
+      if (by === 'phone') {
+        const { asked, seen } = w.finishes.get(key);
+        for (const set of w.sets.slice(0, asked)) assert.ok(set.gone || set.refused || isSaved(w, set), `the workout was finished without ${set.key}`);
+        assert.deepEqual(versions(server.sets), seen, 'the workout was finished with sets the person had not seen');
+      }
       server.status = 'completed'; server.finishedBy = by; server.revision++;
       return read();
     }),
@@ -156,7 +161,7 @@ function world(pick = n => n % 2) {
           return [slots[index], () => { if (!due) { due = true; queueMicrotask(render); } }]; },
         useEffect(effect) { const index = cursor++; if (!slots[index]) { slots[index] = true; cleanups.push(effect()); } },
       };
-      if (name === '../../api/client') return { ApiError, commandKey: () => (w.lastKey = `run-${run}-${++key}`) };
+      if (name === '../../api/client') return { ApiError, commandKey: () => (w.lastKey = `${String(run).padStart(8, '0')}-0000-4000-8000-${String(++key).padStart(12, '0')}`) };
       if (name === './model') return model;
       if (name === './copy') return copy;
       if (name === './source-rest') return { createSourceRest: unexpected };
@@ -197,7 +202,10 @@ function world(pick = n => n % 2) {
       if (key) view.retryCommand(key); else if (view.complete?.state.status === 'unknown') w.acts.finish();
     },
     check() { void w.view?.reconcile(); },
-    finish() { const { lastKey } = w, asked = w.sets.length; void w.view?.finish(); if (w.lastKey !== lastKey) w.finishes.set(w.lastKey, asked); },
+    finish() {
+      const { lastKey } = w, asked = w.sets.length, seen = versions(w.view?.session.sets ?? []);
+      void w.view?.finish(); if (w.lastKey !== lastKey) w.finishes.set(w.lastKey, { asked, seen });
+    },
     async restart() { await leave(); await open(); },
     /** The same, but it was the released app that stored what waits, numbered, with its own request still on its way. */
     async update() {
@@ -231,6 +239,7 @@ function world(pick = n => n % 2) {
   return w;
 }
 
+const versions = sets => sets.map(set => set.stamp).sort();
 const isSaved = (w, set) => w.server.created.some(item => item.key === set.key);
 const REFUSED = /changed on another device|was removed|couldn’t store that|can’t read something/, LIMIT = /100 sets at most/;
 
@@ -367,6 +376,19 @@ test('a change or a finish the phone cannot store is not sent, and the person is
   assert.equal(held.stored().length, 2); assert.equal(held.view.commands.length, 2); assert.doesNotMatch(text(held), /nothing changed/); await assertFinishes(held);
 });
 
+test('a finish is only for the workout as the person sees it, also when the other phone changed it unnoticed', async () => {
+  for (const theirs of ['otherLog', 'otherChange', 'otherRemove']) {
+    const w = await play(['log', theirs, 'log']); // the answer for the second set says that something else changed too
+    assert.deepEqual(versions(w.view.session.sets), versions(w.server.sets)); await w.act('finish'); assert.equal(w.ended, 1);
+    const blind = await play(['log', theirs, 'patchy', 'log', 'finish']); assert.equal(blind.server.status, 'active', 'it cannot be read, so it is not finished');
+    assert.doesNotMatch(copy.trainingErrorCopy(blind.view.complete.state.error, true), /loaded the latest/);
+    await blind.act('good'); await blind.act('finish'); assert.match(copy.trainingErrorCopy(blind.view.complete.state.error, true), /loaded the latest/);
+    assert.deepEqual(versions(blind.view.session.sets), versions(blind.server.sets)); await blind.act('finish'); assert.equal(blind.ended, 1);
+  }
+  // What changed unnoticed can also be that the other phone finished it.
+  const over = await play(['log', 'otherFinish', 'lag', 'remove', 'arrive']); assert.equal(over.view.session.status, 'completed'); assert.equal(over.ended, 1);
+});
+
 test('a finish without an answer is asked about after a restart, before anything can change', async () => {
   const w = await play(['log', 'slow', 'finish', 'good', 'restart']);
   assert.equal(w.view.complete.state.status, 'unknown');
@@ -392,15 +414,15 @@ test('while the phone cannot read what it kept, it takes new sets only', async (
 test('a damaged entry is set aside, never sent and never shown; the others go', async () => {
   const waiting = await play(['log', 'log', 'none', 'log', 'remove']);
   const item = waiting.item(), text0 = waiting.values.get(item), [one, two] = waiting.server.sets, sound = JSON.parse(text0);
-  const removal = { key: 'old', sentRevision: 3, wasUnknown: false, payload: { kind: 'void', setId: one.id }, sentSet: one };
-  const add = set => ({ key: 'old', sentRevision: 3, sentSet: null, wasUnknown: true, payload: { kind: 'add', set } });
+  const old = '99999999-0000-4000-8000-000000000001', removal = { key: old, sentRevision: 3, wasUnknown: false, payload: { kind: 'void', setId: one.id }, sentSet: one };
+  const add = set => ({ key: old, sentRevision: 3, sentSet: null, wasUnknown: true, payload: { kind: 'add', set } });
   const broken = [
     [1, { ...removal, sentSet: two }], [1, { ...removal, sentSet: { ...one, weightKg: 99 } }], [1, { ...removal, sentSet: { ...one, revision: 2 } }],
     [1, { ...removal, sentSet: { ...one, setNumber: 2 } }], [1, { ...removal, sentSet: { ...one, reps: undefined } }], [1, { ...removal, sentSet: null }],
     [1, { ...removal, payload: { kind: 'edit', setId: one.id, changes: { reps: 8 } } }],
     [1, add({ occurrenceId: MOVEMENT, setNumber: 3, status: 'confirmed', weightKg: 10 })], [1, add({ occurrenceId: MOVEMENT, setNumber: 3, reps: 8, status: 'confirmed' })],
     [1, add({ schema: 'form.source-performed-set/v2', occurrenceId: MOVEMENT, setNumber: 3, status: 'confirmed', performance: { schema: 'form.source-performance/v2', kind: 'repetitions', reps: 8 } })],
-    [2, { key: 'old', kind: 'void', base: { ...one, revision: 0 } }], [2, { key: 'old', kind: 'add', set: 'x' }], [2, null], [2, { ...sound.commands[0] }],
+    [2, { key: old, kind: 'void', base: { ...one, revision: 0 } }], [2, { key: old, kind: 'add', set: 'x' }], [2, null], [2, { ...sound.commands[0] }],
   ];
   for (const [version, entry] of broken) {
     const w = world(); Object.assign(w.server, structuredClone({ ...waiting.server, receipts: undefined }), { receipts: new Map() });
@@ -418,9 +440,30 @@ test('a damaged entry is set aside, never sent and never shown; the others go', 
   assert.deepEqual(cut.record(), { version: 2, commands: [], unreadable: [text0.slice(0, -9)] });
 });
 
+test('a stored set whose key is damaged is not sent under another key', async () => {
+  const w = await play(['mute', 'log']), text0 = w.values.get(w.item()), [{ key }] = w.sets; // saved, but the phone does not know
+  for (const damaged of [key.slice(1), key.replace('4', 'g'), `${key}0`]) {
+    w.values.set(w.item(), text0.replace(key, damaged)); await w.act('good'); await w.act('restart');
+    assert.deepEqual(numbers(w), [1]); assert.match(text(w), /can’t read something/); assert.deepEqual(w.view.commands, []);
+  }
+  const over = await play(['log', 'none', 'finish']), name = over.item(), { finish } = over.record();
+  over.values.set(name, over.values.get(name).replace(finish.key, finish.key.slice(1))); await over.act('good'); await over.act('restart');
+  assert.equal(over.view.complete, null); assert.match(text(over), /can’t read something/);
+  await over.act('finish'); assert.equal(over.ended, 1); assert.deepEqual(over.record().unreadable, [{ ...finish, key: finish.key.slice(1) }]);
+});
+
+test('a stored set of another kind of workout is set aside once the server refuses it, and the next one goes', async () => {
+  const w = await play(['none', 'log', 'log']), record = w.record(), [first] = record.commands;
+  first.set = { schema: 'form.source-performed-set/v1', occurrenceId: MOVEMENT, status: 'confirmed', performance: PERFORMANCE };
+  w.values.set(w.item(), JSON.stringify(record)); w.sets.shift();
+  await w.act('good'); await w.act('restart'); assert.deepEqual(numbers(w), [1]); assert.deepEqual(w.view.commands, []);
+  assert.match(text(w), /can’t read something/); assert.deepEqual(w.record().unreadable, [first]);
+});
+
 test('a late read takes nothing back, also once the workout is finished', async () => {
   const w = await play(['log', 'otherFinish', 'lag', 'check', 'change', 'arrive']);
-  assert.equal(w.view.session.status, 'completed'); assert.deepEqual(w.view.session.sets, w.server.sets); assert.equal(w.view.session.revision, w.server.revision);
+  assert.equal(w.view.session.status, 'completed'); assert.deepEqual(w.view.session.sets, w.server.sets);
+  await w.act('arrive'); assert.deepEqual(w.view.session.sets, w.server.sets); assert.equal(w.view.session.revision, w.server.revision);
   const held = { revision: 4, status: 'active', sets: [], name: 'newer' }, read = { ...held, revision: 3, name: 'older' };
   assert.deepEqual([model.mergeSession(held, read).name, model.mergeSession(read, held).name, model.mergeSession(held, { ...read, status: 'completed' }).name], ['newer', 'newer', 'older']);
 });

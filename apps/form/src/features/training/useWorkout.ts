@@ -247,6 +247,11 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     unanswered.current.add(entry.key);
     mark(entry, { status: 'unknown', error: { ...error, effectUnknown: true } });
   };
+  /** Never sent again, but kept as it is and mentioned. */
+  const setAside = (entry: Entry) => {
+    change({ entries: journal.current.entries.filter((e) => e !== entry), unreadable: [...journal.current.unreadable, entry] });
+    say({ kind: 'info', text: UNREADABLE });
+  };
   /** The workout has that set, and at the version the person saw it is exactly what they saw. */
   const fits = ({ base }: Exclude<Entry, { kind: 'add' }>) => {
     const now = setOf(base.id);
@@ -261,11 +266,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       const fresh = await reload();
       if (!isCurrent()) return;
       if (!fresh) { unknown(entry, reading.current.error ?? LOST); return; }
-      if (!fits(entry)) {
-        change({ entries: journal.current.entries.filter((e) => e !== entry), unreadable: [...journal.current.unreadable, entry] });
-        say({ kind: 'info', text: UNREADABLE });
-        return;
-      }
+      if (!fits(entry)) { setAside(entry); return; }
     }
     const setNumber = entry.kind === 'add' ? Math.min(100, nextNumber(entry.set.occurrenceId)) : entry.base.setNumber;
     try {
@@ -274,7 +275,11 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
           : await resources.voidSet(current.id, entry.base, entry.key);
       if (!isCurrent()) return;
       settle(entry);
-      absorb({ ...session.current, revision: result.sessionRevision, sets: [result.set] });
+      // The answer is about one set. If the workout moved further than that, something else changed too: until it is read,
+      // the phone keeps the revision it has seen in full, so the server refuses a finish for a workout nobody saw.
+      const { revision } = session.current, more = result.sessionRevision > revision + 1;
+      absorb({ ...session.current, revision: more ? revision : result.sessionRevision, sets: [result.set] });
+      if (more) void reload().then(conclude);
       cb.current.onChanged();
     } catch (reason) {
       if (isCurrent() && has(entry)) await answered(entry, toServerError(reason), { setNumber, revision: current.revision });
@@ -295,6 +300,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       return;
     }
     if (error.status !== 409) { unknown(entry, error); return; }
+    if (code === 'set_format_mismatch') { setAside(entry); return; } // a set of another kind of workout: no retry can save it
 
     // The rest is about the workout as it is now.
     const fresh = await reload();
@@ -423,7 +429,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
         if (e.effectUnknown || e.status === 401 || (!dead && (asked || e.code === 'session_completed'))) {
           complete.current = { key, payload, state: { status: 'unknown', error: { ...e, effectUnknown: true } } };
         } else {
-          complete.current = { key, payload, state: commandStateFrom(e) };
+          // "We’ve loaded the latest" is only true if it was read.
+          const unread = changed && !fresh ? { ...(reading.current.error ?? LOST), effectUnknown: false } : null;
+          complete.current = { key, payload, state: commandStateFrom(unread ?? e) };
           if (asked) message.current = { kind: 'info', text: trainingErrorCopy(e, true) };
           change({ finish: null });
         }

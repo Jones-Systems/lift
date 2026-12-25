@@ -181,7 +181,8 @@ export function setsOf(session: TrainingSession, occurrenceId: string): SavedSet
 
 /**
  * Two versions of one workout, whichever arrived last. Its sets are never deleted, each has its own revision and a finished
- * workout never reopens, so an older read can neither take a set back nor restore what a correction replaced.
+ * workout never reopens, so an older read can neither take a set back nor restore what a correction replaced. The revision
+ * says that everything up to it is in here.
  */
 export function mergeSession<S extends { revision: number; status: string; sets: readonly SavedSet[] }>(held: S, read: S): S {
   const latest = read.status === held.status ? read.revision >= held.revision : read.status === 'completed';
