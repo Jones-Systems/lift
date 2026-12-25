@@ -4,10 +4,10 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { initializeAuthority, prepareAdmission, type InitializeAuthorityInput, type PrepareAdmissionInput } from './runtime-modules/admission.js';
 import { assertRuntimeUser, parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
+import { canonicalPath } from './runtime-path.js';
 import { operatorReason, reportCrashes, writeLine } from './safe-output.js';
 import type { LedgerRecord } from './lifecycle/deletion-composition.js';
 import { backupWithLedger, checkStorage, restoreToFolder } from './storage-operator.js';
-import { canonicalPath } from './runtime-path.js';
 import { backupAndVerify } from './storage.js';
 
 reportCrashes('Storage command failed', operatorReason);
