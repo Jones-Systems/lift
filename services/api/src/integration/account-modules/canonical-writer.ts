@@ -119,7 +119,7 @@ export function createCanonicalAccountWriter(db: Sqlite): CanonicalAccountWriter
       return admit({ live: true, db, kind: 'suppression', accountId, epoch,
         sequence: suppressionProof(accountId, epoch) }, effect);
     };
-    return Object.freeze({ category: adapter.category,
+    return Object.freeze({ category: adapter.category, ...(adapter.exportLast ? { exportLast: true as const } : {}),
       inventory: (context: AccountContext) => active(context, actor => adapter.inventory(actor)),
       export: (context: AccountContext, snapshot: ExportSnapshot) => active(context, actor => adapter.export(actor, snapshot)),
       suppress: (accountId: string, epoch: number) => suppressed(accountId, epoch, () => adapter.suppress(accountId, epoch)),
