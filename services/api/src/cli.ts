@@ -41,7 +41,8 @@ function readStartupConfiguration() {
   });
   const secret = setting('BETTER_AUTH_SECRET', () => z.string().min(32).parse(process.env.BETTER_AUTH_SECRET));
   const release = setting('FORM_RELEASE_ID', () => z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/).optional().parse(process.env.FORM_RELEASE_ID || undefined));
-  const hostname = process.env.FORM_HOST ?? '127.0.0.1';
+  // Node takes an empty address for every address of this computer.
+  const hostname = setting('FORM_HOST', () => z.string().min(1).parse(process.env.FORM_HOST ?? '127.0.0.1'));
   const port = setting('FORM_PORT', () => z.coerce.number().int().min(1).max(65535).parse(process.env.FORM_PORT ?? '8766'));
   const registrationConfig = setting('FORM_REGISTRATION', () => registration.parse(jsonConfiguration('FORM_REGISTRATION', { mode: 'closed' })));
   const promos = setting('FORM_PROMOS', () => z.array(promoDefinition).max(100).parse(jsonConfiguration('FORM_PROMOS', [])));

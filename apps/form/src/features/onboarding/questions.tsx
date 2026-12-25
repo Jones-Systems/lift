@@ -37,7 +37,7 @@ export const goalsAnswer = (goals: readonly string[], onChange: (goals: string[]
       const on = goals.includes(g.key);
       return (
         <ChoiceRow key={g.key} title={g.title} detail={g.detail} selected={on} multi testID={`a-goal-${i}`}
-          onPress={() => onChange(on ? goals.filter((k) => k !== g.key) : goals.length < MAX_GOALS ? [...goals, g.key] : [...goals])} />
+          disabled={!on && goals.length >= MAX_GOALS} onPress={() => onChange(on ? goals.filter((k) => k !== g.key) : [...goals, g.key])} />
       );
     })}
   </Choices>
@@ -54,7 +54,7 @@ export const experienceAnswer = (selected: Profile['trainingBackground'] | undef
 );
 
 export const experienceNoteAnswer = (value: string, onChange: (note: string) => void, onMic?: () => void) => (
-  <TextAnswer value={value} onChangeText={onChange} placeholder={onMic ? 'Say or type it' : 'Type it'} testID="a-exp-notes"
+  <TextAnswer spokenLabel={QUESTION.experienceNote} value={value} onChangeText={onChange} placeholder={onMic ? 'Say or type it' : 'Type it'} testID="a-exp-notes"
     onMic={onMic} multiline maxLength={TEXT_LIMITS.trainingContext} />
 );
 
@@ -67,11 +67,11 @@ export const worseningAnswer = (selected: InjuryAnswer['worsening'], onChange: (
 );
 
 export const daysAnswer = (days: Preferences['trainingDaysPerWeek'] | undefined, onChange: (days: number) => void) => (
-  <ChipSet>{DAYS.map((d) => <ChipChoice key={d} label={String(d)} selected={days === d} testID={`a-days-${d}`} onPress={() => onChange(d)} />)}</ChipSet>
+  <ChipSet label={QUESTION.days}>{DAYS.map((d) => <ChipChoice key={d} label={String(d)} selected={days === d} testID={`a-days-${d}`} onPress={() => onChange(d)} />)}</ChipSet>
 );
 
 export const minutesAnswer = (minutes: Preferences['sessionMinutes'] | undefined, onChange: (minutes: number) => void) => (
-  <ChipSet>{MINUTES.map((m) => <ChipChoice key={m} label={String(m)} selected={minutes === m} testID={`a-minutes-${m}`} onPress={() => onChange(m)} />)}</ChipSet>
+  <ChipSet label={QUESTION.minutes}>{MINUTES.map((m) => <ChipChoice key={m} label={String(m)} selected={minutes === m} testID={`a-minutes-${m}`} onPress={() => onChange(m)} />)}</ChipSet>
 );
 
 /** "Body weight only" and any equipment replace each other. */
