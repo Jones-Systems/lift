@@ -428,6 +428,11 @@ class PublicChecksTests(unittest.TestCase):
         self.assertIn("public proof", (self.parent / "evidence" / receipt["results"][0]["log"]).read_text())
         self.assertFalse((self.root / "child-output").exists())
 
+    @staticmethod
+    def write_pid_whole(path):
+        """Child code: write its PID under another name, then rename, because the reader starts as soon as the file exists."""
+        return f"p=Path({str(path)!r}); p.with_suffix('.partial').write_text(str(os.getpid())); p.with_suffix('.partial').replace(p)"
+
     def test_private_home_under_exposed_ambient_home_follows_workspace_lifecycle(self):
         exposed = self.parent / "exposed-source-parent"
         exposed.mkdir(mode=0o775)
@@ -455,7 +460,9 @@ fixture.parent.chmod(0o700)
 record = fixture / 'continuity.json'
 record.write_text('{{}}')
 record.chmod(0o600)
-Path({str(report)!r}).write_text(json.dumps({{
+report = Path({str(report)!r})
+partial = report.with_suffix('.partial')
+partial.write_text(json.dumps({{
     'home': str(home), 'workspace': str(Path.cwd()), 'pid': os.getpid(),
     'modes': [p.stat().st_mode & 0o7777 for p in (home, fixture.parent, fixture)],
     'uids': [p.stat().st_uid for p in (home, fixture.parent, fixture)],
@@ -466,6 +473,7 @@ Path({str(report)!r}).write_text(json.dumps({{
     'ancestors': [{{'path': str(p), 'mode': p.lstat().st_mode & 0o7777,
                    'symlink': p.is_symlink()}} for p in (Path.cwd(), *Path.cwd().parents)]
 }}))
+partial.replace(report)
 {('time.sleep(60)' if outcome in (signal.SIGINT, signal.SIGTERM) else f'raise SystemExit({outcome})')}
 """
                 program = f"""
@@ -592,7 +600,7 @@ raise SystemExit(status)
 
     def test_background_failure_stops_later_commands_and_terminates_other_shards(self):
         ready = self.parent / "slow-shard"
-        slow = f"import os,time; from pathlib import Path; Path({str(ready)!r}).write_text(str(os.getpid())); time.sleep(60)"
+        slow = f"import os,time; from pathlib import Path; {self.write_pid_whole(ready)}; time.sleep(60)"
         failing = (f"import time; from pathlib import Path; deadline=time.monotonic()+10\n"
                    f"while not Path({str(ready)!r}).exists() and time.monotonic()<deadline: time.sleep(0.02)\n"
                    "print('shard failure proof'); raise SystemExit(9)")
@@ -658,7 +666,7 @@ raise SystemExit(status)
                 output = self.parent / f"signal-{sig}"
                 ready = self.parent / f"ready-{sig}"
                 body = ("import os,time; from pathlib import Path; "
-                        f"Path({str(ready)!r}).write_text(str(os.getpid())); "
+                        f"{self.write_pid_whole(ready)}; "
                         "Path('partial-child-output').write_text('owned'); time.sleep(60)")
                 program = ("import importlib.util; from pathlib import Path; from unittest.mock import patch; "
                            f"s=importlib.util.spec_from_file_location('checks', {str(ROOT / checks.HELPER)!r}); "
