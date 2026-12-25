@@ -13,7 +13,7 @@ import { useSessionAssessments } from '../movement/useSessionAssessments';
 import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
 import {
-  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt,
+  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useScreenTitle,
 } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
 import {
@@ -181,7 +181,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         <Gutter>
           <Txt role="bodyStrong">{session.planSnapshot.name}</Txt>
           <Txt role="meta" tone="secondary">{`Movement ${index + 1} of ${occurrences.length}`}</Txt>
-          <Txt role="exerciseTitle" accessibilityRole="header" style={s.title}>{exerciseName}</Txt>
+          <ExerciseTitle text={exerciseName} />
         </Gutter>
         {!advanced && !large ? <Gutter style={s.gap24}><Art /></Gutter> : null}
         <Section tight>
@@ -288,6 +288,10 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         onClose={() => { setFinishOpen(false); workout.resetFinish(); }} onFinish={() => void workout.finish()} />
     </>
   );
+}
+
+function ExerciseTitle({ text }: { text: string }) {
+  return <Txt ref={useScreenTitle()} role="exerciseTitle" accessibilityRole="header" style={s.title}>{text}</Txt>;
 }
 
 function firstOpen(session: WorkoutSession): string | null {

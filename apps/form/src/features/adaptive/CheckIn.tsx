@@ -102,7 +102,8 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
     </Stack>
   );
   return (
-    <Screen key={review ? 'review' : uncertain ? 'uncertain' : 'edit'} testID="screen-coach" nav={nav} footer={footer}>
+    <Screen key={review ? 'review' : uncertain ? 'uncertain' : 'edit'} testID="screen-coach" nav={nav} footer={footer}
+      focusTitle={!uncertain}>
       {uncertain && <Section tight><Notice kind="warning" announce
         text="Stop exercising. If you’re unsure about symptoms, get medical advice before training. For chest pain, severe trouble breathing or sudden weakness, call local emergency services now." /></Section>}
       <Gutter>
