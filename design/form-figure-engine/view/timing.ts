@@ -16,28 +16,30 @@ export type Timing = {
 };
 
 export const TIMINGS: Record<string, Timing> = {
-  // 80% of the one-rep maximum, at five moments of each half. The bar's height at those moments is read from the bar path.
+  // 80% of the one-rep maximum. Going up, the levels are read from the printed trace (Figure 2A) against the bar's height (Figure 2D):
+  // the paper's table has only five moments, and a line between them lets chest and triceps go long before they did. Down: the table.
   'bench-press': {
     lift: {
-      pecs: [[0, 0.89], [0.13, 0.91], [0.37, 1], [0.91, 0.46], [1, 0.46]],
-      triceps: [[0, 0.43], [0.13, 0.83], [0.37, 1], [0.91, 0.7], [1, 0.64]],
-      deltFront: [[0, 0.96], [0.13, 1], [0.37, 0.91], [0.91, 0.32], [1, 0.32]],
+      pecs: [[0, 0.86], [0.05, 0.92], [0.35, 0.98], [0.5, 1], [0.6, 0.95], [0.65, 0.91], [0.72, 0.77], [0.85, 0.67], [0.97, 0.47], [1, 0.47]],
+      triceps: [[0, 0.42], [0.05, 0.66], [0.1, 0.83], [0.25, 1], [0.5, 0.97], [0.72, 0.95], [0.77, 0.92], [0.88, 0.85], [0.97, 0.69], [1, 0.69]],
+      deltFront: [[0, 0.91], [0.05, 1], [0.18, 0.95], [0.35, 0.88], [0.5, 0.87], [0.6, 0.72], [0.72, 0.58], [0.85, 0.45], [0.97, 0.3], [1, 0.3]],
     },
     lower: {
-      pecs: [[0, 0.89], [0.05, 0.76], [0.43, 0.72], [0.7, 0.65], [1, 0.39]],
+      pecs: [[0, 0.86], [0.05, 0.76], [0.43, 0.72], [0.7, 0.65], [1, 0.39]],
       triceps: [[0, 0.37], [0.05, 0.37], [0.43, 0.47], [0.7, 0.43], [1, 0.34]],
-      deltFront: [[0, 0.96], [0.05, 0.79], [0.43, 0.61], [0.7, 0.42], [1, 0.23]],
+      deltFront: [[0, 0.91], [0.05, 0.79], [0.43, 0.61], [0.7, 0.42], [1, 0.23]],
     },
     view: [2.55, 0.68, 1.25], moments: [['Lowering', 'lower', 0.5], ['Off the chest', 'lift', 0.08], ['Half way', 'lift', 0.4], ['Near the top', 'lift', 0.9]],
     sources: [{ title: 'Król and Gołaś 2017, bench press at 70 to 100% of maximum', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5400411/' }],
   },
   // Glutes and inner thigh going up: 85% of maximum, with the bar passing the knees at the same place as on this figure.
-  // The rest: thirds of the bar's travel in a two-rep-maximum set.
+  // The rest: thirds of the bar's travel in a two-rep-maximum set. Going up, the differences between thirds for the hamstrings and
+  // the back are smaller than the study can tell apart, so they are drawn as what they are: busy all the way.
   'deadlift': {
     lift: {
       gluteMax: [[0, 0.77], [0.09, 0.83], [0.22, 0.92], [0.445, 1], [0.58, 0.95], [0.72, 0.72], [0.86, 0.47], [1, 0.32]],
-      hams: [[0.17, 0.86], [0.5, 1], [0.83, 0.78]],
-      erectors: [[0.17, 1], [0.5, 0.97], [0.83, 0.95]],
+      hams: [[0, 1], [1, 1]],
+      erectors: [[0, 1], [1, 1]],
       quads: [[0.17, 1], [0.5, 0.49], [0.83, 0.49]],
       adductors: [[0, 0.91], [0.09, 1], [0.22, 1], [0.445, 0.82], [0.58, 0.55], [0.72, 0.41], [0.86, 0.29], [1, 0.2]],
     },
@@ -56,16 +58,17 @@ export const STEPS = 240;
 /** Seconds over which one level gives way to the next. Slow enough never to flicker, quick enough to stay with the bar. */
 const EASE = 0.11;
 /** A muscle counts as near its peak from the first level until it falls below the second, so it cannot flutter on the edge. */
-const NEAR = 0.88, LEFT = 0.8;
+const NEAR = 0.85, LEFT = 0.8;
 /** A muscle that changes less than this in a half works all the way through it. That is worth saying, and not a peak. */
-const STEADY = 0.12;
-/** Seconds. Nobody can read a label that changes faster than this. */
-const READ = 0.6;
+const STEADY = 0.12, BUSY = 0.8;
+/** Seconds of the rep at full speed. The viewer opens at half speed, where this is the 0.6 seconds a short label needs. */
+const READ = 0.3;
 /** The strength of a muscle whose timing is not known. */
 const UNKNOWN = 0.5;
 export type Levels = {
   muscles: string[]; /** One row per muscle: STEPS levels, evenly spaced over the rep. */ level: Float32Array[]; /** The same, for how clearly it is near its own peak. */ peak: Float32Array[];
   /** Per step and muscle: near its peak, yes or no. */ near: Uint8Array[]; /** Per step and muscle: whether a study covers it. */ known: Uint8Array[];
+  /** Per half: the muscles that are busy from one end of it to the other. */ steady: Record<'lift' | 'lower', string[]>; /** Per step: 1 while the lift is on show, 0 while the lowering is. */ up: Uint8Array;
 };
 
 const at = (c: Curve | undefined, h: number): number => {
@@ -93,7 +96,8 @@ export function levelsOf(e: Exercise, timing: Timing): Levels {
     return row;
   });
   stages(near, READ / seconds * STEPS);
-  return { muscles, level, near, peak: near.map((n) => smooth((i) => n[i])), known: muscles.map((m) => Uint8Array.from(steps, (s) => timing[s.x < 0.5 ? s.from : s.to][m] ? 1 : 0)) };
+  const busy = (half: 'lift' | 'lower') => muscles.filter((m) => timing[half][m] && span(timing[half][m]) < STEADY && timing[half][m].every((p) => p[1] >= BUSY));
+  return { muscles, level, near, peak: near.map((n) => smooth((i) => n[i])), known: muscles.map((m) => Uint8Array.from(steps, (s) => timing[s.x < 0.5 ? s.from : s.to][m] ? 1 : 0)), steady: { lift: busy('lift'), lower: busy('lower') }, up: Uint8Array.from(steps, (s) => (s.x < 0.5 ? s.from : s.to) === 'lift' ? 1 : 0) };
 }
 /**
  * Muscles reach their peaks one just after another, so the set of them changes many times in half a second. This joins

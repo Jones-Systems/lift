@@ -62,9 +62,10 @@ listed in that file, laid over our figure's own movement.
 - Four buttons compare ways to show it: an outline round each muscle near its
   peak, a deeper colour, a glow, and the plain colours as before.
 - A label names the muscles near their peak, and one strip per muscle sits in
-  step with the slider. Each label stays up for at least 0.6 s at normal speed.
-- A muscle that works all the way through is never called a peak. The other
-  lifts keep plain colours.
+  step with the slider. The figure opens at half speed, where each label stays
+  up for at least 0.6 s.
+- A muscle that works all the way through is named as doing so, and never
+  called a peak. The other lifts keep plain colours.
 - With reduced motion on, the figure stands still and buttons step through the
   moments worth seeing.
 

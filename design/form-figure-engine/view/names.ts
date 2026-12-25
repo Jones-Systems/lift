@@ -19,7 +19,7 @@ export function centres(figure: Figure): number[] {
 export class Names {
   private readonly svg: SVGSVGElement; private readonly at: number[]; private lines: Line[] = []; private tapped: Line | null = null; private turn = 0; private nodes = new Map<string, { path: SVGPathElement; dot: SVGCircleElement; text: SVGTextElement; y: number }>();
   /** The muscle groups to stress. Every other name steps back while there are any. */
-  lead: readonly string[] = [];
+  lead: readonly string[] = []; /** Muscles that are busy all the way through. They have no moment of their own, but their names must not look idle. */ busy: readonly string[] = [];
   constructor(host: HTMLElement, private readonly renderer: FormRenderer, private readonly figure: Figure) {
     this.svg = document.createElementNS(NS, 'svg'); this.svg.id = 'names'; this.svg.setAttribute('aria-hidden', 'true'); host.append(this.svg); this.at = centres(figure);
   }
@@ -63,7 +63,7 @@ export class Names {
           n.y += (y - n.y) * 0.25; n.text.setAttribute('font-size', String(size)); n.text.setAttribute('x', String(tx)); n.text.setAttribute('y', String(n.y)); n.text.setAttribute('text-anchor', right ? 'end' : 'start');
           const long = p.line.text.length * size * 0.54 + 7, from = right ? tx - long : tx + long, bend = right ? Math.max(p.x + 6, from - 14) : Math.min(p.x - 6, from + 14);
           n.path.setAttribute('d', `M${from} ${n.y - size * 0.32}H${bend}L${p.x} ${p.y}`); n.dot.setAttribute('cx', String(p.x)); n.dot.setAttribute('cy', String(p.y));
-          for (const e of [n.path, n.dot, n.text]) e.setAttribute('class', p.line.tone + (!this.lead.length || p.line.tone === 'tap' ? '' : this.lead.some((g) => p.line.key === p.line.tone + g) ? ' lead' : ' rest'));
+          for (const e of [n.path, n.dot, n.text]) e.setAttribute('class', p.line.tone + (!this.lead.length || p.line.tone === 'tap' ? '' : this.lead.some((g) => p.line.key === p.line.tone + g) ? ' lead' : this.busy.some((g) => p.line.key === p.line.tone + g) ? '' : ' rest'));
         });
       }
     });

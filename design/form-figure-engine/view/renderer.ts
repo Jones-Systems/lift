@@ -72,7 +72,7 @@ vec2 lid(){ vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float d=p.y-.0022+14
 /** Soft brows. Without them the face has a statue's blank stare. */
 float features(){ if(vHead<.5||vRest.z<.12) return 0.; vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float w=.0016, brow=max(abs(p.y-.0185+9.*p.x*p.x-.10*p.x)-.0020,abs(p.x-.001)-.0165); return (1.-smoothstep(-w,w,brow))*.42; }
 /** The colour of one muscle: r runs from barely working to working hardest. vLevel is how hard it works now, and how clearly it is near its own peak. */
-vec3 tone(vec3 r[3]){ float x=vLevel.x; if(uMode==0) return r[1]; if(uMode==1) return x<.5?mix(r[0],r[1],x*2.):mix(r[1],r[2],x*2.-1.); if(uMode==2) return mix(r[0],r[1],smoothstep(0.,.8,x)); return mix(mix(r[0],r[1],.12+.38*x),r[1],vLevel.y); }
+vec3 tone(vec3 r[3]){ float x=vLevel.x; if(uMode==0) return r[1]; if(uMode==1) return x<.5?mix(r[0],r[1],x*2.):mix(r[1],r[2],x*2.-1.); if(uMode==2) return mix(r[0],r[1],smoothstep(0.,.8,x)); return mix(r[0],r[1],.4+.6*x*x); }
 /** Working muscles in one colour, helping muscles in the other. Where both meet, the working one wins. */
 vec3 paint(vec3 base, float k, float soft){ float w=fwidth(vTint.x)+fwidth(vTint.y)+soft; base=mix(base,tone(uHelp),smoothstep(.5-w,.5+w,vTint.y)*k); return mix(base,tone(uMain),smoothstep(.5-w,.5+w,vTint.x)*k); }
 float shade(){ vec3 q=vShadow.xyz*.5+.5; float s=0.; q.z-=.0012; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0011,q.z)); return s/9.; }
@@ -82,7 +82,7 @@ float bundles(float x, float per){ float u=x/per, i=floor(u), f=fract(u), w=fwid
 void main(){
   vec3 V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(.0,.3,dot(N,uL))), cloth=shorts();
   // Detail goes where the work is: worked muscles show their fibres and firm edges, resting muscles stay quiet.
-  float work=clamp(vTint.x+.75*vTint.y,0.,1.), busy=work*work, now=uMode==0?0.:uMode==3?vLevel.y:vLevel.x; if(uMode>0) busy*=.35+.95*now;
+  float work=clamp(vTint.x+.75*vTint.y,0.,1.), busy=work*work, now=uMode==0?0.:vLevel.x; if(uMode>0) busy*=.35+.95*now;
   vec3 base=paint(uBody,.95,.04); base=mix(base,paint(uShorts,uMode==0?.46:.66+.2*now,uMode==0?.42:.2),cloth); base=mix(base,uShorts*.8,features()); if(eye()>.5){ vec2 l=lid(); base=mix(mix(mix(uBody,vec3(1.),.10),uShorts*.8,iris()*.8),uBody,l.x); base=mix(base,uShorts*.8,l.y*.55); }
   float d=clamp((dot(N,uL)+.40)/1.40,0.,1.)*mix(.62,1.,sh), f=1.-max(dot(N,V),0.), ao=mix(1.,smoothstep(.05,.9,vAo),uContrast);
   vec3 c=base*(d*vec3(.74,.72,.69)*mix(.7,1.,ao)+(.41+.13*N.y)*ao*vec3(.97,.98,1.));
@@ -93,7 +93,8 @@ void main(){
   if(uMode==2){ float hot=now*now*work; c=mix(c,mix(uHelp[2],uMain[2],step(vTint.y,vTint.x)),hot*(.34+.5*f)*(1.-cloth*.35)); }
   // A muscle near its peak is also ringed, so it can be found without telling the colours apart.
   // Only points that belong to it wholly count, or the muscle next door would get a ragged half of the ring.
-  if(uMode==3){ float w=fwidth(vEdge)+.02, own=smoothstep(.7,.95,vLevel.y/max(uTop,.05)); c=mix(c,uLine,own*vLevel.y*smoothstep(.45,.6,work)*(1.-smoothstep(.08-w,.08+w,abs(vEdge-.12)))*(1.-smoothstep(.3,.7,vInside))); }
+  if(uMode==3){ float w=fwidth(vEdge)+.02, own=smoothstep(.7,.95,vLevel.y/max(uTop,.05)); float on=own*vLevel.y*smoothstep(.45,.6,work)*(1.-smoothstep(.3,.7,vInside));
+    c=mix(c,vec3(1.),on*.75*(1.-smoothstep(.045-w,.045+w,abs(vEdge-.245)))); c=mix(c,uLine,on*(1.-smoothstep(.08-w,.08+w,abs(vEdge-.12)))); }
   col=vec4(c,1.);
 }`.replace('HEM', HEM.toFixed(4)).replace('WAIST', WAIST.toFixed(4)).replaceAll('vec3(EYE)', `vec3(${EYE.map((x) => x.toFixed(4))})`).replaceAll('vec2(EYE).xy', `vec2(${EYE.slice(0, 2).map((x) => x.toFixed(4))})`).replace('EYE_R', EYE_R.toFixed(4));
 const FS_FLAT = `#version 300 es
@@ -348,7 +349,7 @@ export class FormRenderer {
       const bg = this.program('bg', VS_BG, FS_BG); gl.useProgram(bg.p); gl.uniform3fv(bg.u('uTop'), rgb(look.bg[0])); gl.uniform3fv(bg.u('uBot'), rgb(look.bg[1])); gl.uniform1f(bg.u('uCover'), 1); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
       if (v.pitch > -0.02) this.floor(track, frame.row, vp, svp, look);
       const surf = this.program('body', VS, FS_BODY); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L); gl.uniform1i(surf.u('uSM'), 1);
-      for (const [n, c] of [['uLine', look.ink], ['uBody', look.body], ['uShorts', look.shorts]]) gl.uniform3fv(surf.u(n), rgb(c));
+      for (const [n, c] of [['uLine', look.ring], ['uBody', look.body], ['uShorts', look.shorts]]) gl.uniform3fv(surf.u(n), rgb(c));
       const flat = this.treatment === 'flat'; gl.uniform3fv(surf.u('uMain'), (flat ? [look.primary, look.primary, look.primary] : look.main).flatMap(rgb)); gl.uniform3fv(surf.u('uHelp'), (flat ? [look.secondary, look.secondary, look.secondary] : look.help).flatMap(rgb)); gl.uniform1i(surf.u('uMode'), TREATMENTS.indexOf(this.treatment)); gl.uniform2fv(surf.u('uLevel'), this.level); gl.uniform1f(surf.u('uTop'), this.level.reduce((top, x, i) => i % 2 ? Math.max(top, x) : top, 0));
       for (const [n, x] of [['uSeam', look.seam], ['uContrast', look.contrast], ['uShine', look.shine]] as const) gl.uniform1f(surf.u(n), x);
       this.draw(surf, body, vp, svp);
