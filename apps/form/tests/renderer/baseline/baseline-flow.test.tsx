@@ -267,3 +267,9 @@ test('a second standing squat is not offered after an unsteady first one', async
   expect(writes.at(-1)!.steps['squat-front']).toMatchObject({ amount: 1, stop: 'unsteady' }); expect(has('a-note-squat-front')).toBe(true); expect(has('a-note-squat-side')).toBe(false);
   await press('a-note-squat-front'); expect(has('a-again')).toBe(false); await press('a-stop-chose'); expect(has('a-again')).toBe(true); await press('a-continue'); expect(has('a-note-squat-side')).toBe(true);
 });
+
+test('deleting the notes does not undo a stop from this visit or the question before a plan', async () => {
+  const { clear, onDone, writes } = await mount({ saved: withWarning(notes, 'near_fainting_now', DAY) }); await press('a-delete-notes'); await act(async () => undefined);
+  expect(clear).toHaveBeenCalledTimes(1); expect(has('a-ended')).toBe(true); expect(screen.queryByText('Start the check')).toBeNull();
+  await press('a-continue'); expect(onDone).toHaveBeenCalledWith({ injury: { areas: ['other'], worsening: null, note: '', skipped: false }, background: null }); expect(writes).toEqual([]);
+});

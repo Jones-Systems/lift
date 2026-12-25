@@ -102,10 +102,15 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
     setBaseline(next);
     store.save(accountId, next).then(() => { if (current()) setSaveFailed(false); }, () => { if (current()) setSaveFailed(true); });
   };
+  /** Deleting the notes does not undo a stop from this visit, or the question that has to come before a plan. */
+  const [ended, setEnded] = useState(false);
+  const owed = useRef<InjuryAnswer | null>(null);
   const erase = () => {
     if (!current()) return;
     store.clear(accountId).then(() => {
       if (!current()) return;
+      if (mustStop(baseline)) setEnded(true);
+      if (input.askInjury) owed.current = injuryWithPain(injury, input);
       // Forgets the answers, but not that the training answer still has to be put back.
       setBaseline({ ...emptyBaseline(protocol), easierFrom: baseline.easierFrom });
       setSaveFailed(false); setWarning(null); setMessage(null); setPage({ name: 'start' });
@@ -172,7 +177,9 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
   const leave = () => {
     quiet();
     if (place !== 'setup') { onDone({ injury: null, background: null }); return; }
-    if (input.askInjury) { keep(withInjuryAsked(baseline)); onDone({ injury: injuryWithPain(injury, input), background: null }); return; }
+    if (input.askInjury) keep(withInjuryAsked(baseline));
+    const ask = input.askInjury ? injuryWithPain(injury, input) : owed.current;
+    if (ask) { onDone({ injury: ask, background: null }); return; }
     onDone({ injury: null, background: trainingAnswer(baseline, background, input) });
   };
 
@@ -224,7 +231,8 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
           </Gutter>
           <Section>
             {info}
-            {held ? <Notice kind="warning" captureId="a-held" text={pauseText(injury.areas)} /> : null}
+            {held ? <Notice kind="warning" captureId="a-held" text={pauseText(injury.areas)} />
+              : ended ? <Notice kind="warning" captureId="a-ended" text="You stopped because of how you felt. Leave the check for another day." /> : null}
             <Txt role="body">Four short parts: sit and stand, push-ups, and a side plank on each side. Each one has easier ways, including sitting down.</Txt>
             <Txt role="body">Stop early on every part. This isn’t a test of your limit, and you can skip anything.</Txt>
             <Txt role="body">Leave it for another day if you feel unwell, or if a clinician has asked you not to exercise.</Txt>
@@ -235,7 +243,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
           </Section>
         </>
       );
-      footer = held ? <StepFooter label="Done" onPress={leave} /> : <StepFooter label="Start the check" onPress={() => onward(baseline)} />;
+      footer = held || ended ? <StepFooter label={place === 'setup' ? 'Continue' : 'Done'} onPress={leave} /> : <StepFooter label="Start the check" onPress={() => onward(baseline)} />;
       break;
 
     case 'setup': {
