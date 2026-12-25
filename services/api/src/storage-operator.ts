@@ -1,10 +1,10 @@
 import Database from 'better-sqlite3';
-import { chmodSync, closeSync, constants, copyFileSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, closeSync, constants, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { witnessPath } from './configuration.js';
 import { bindLedger, ledgerBindingTable } from './lifecycle/account-deletion.js';
 import { openLedger, readWitness, writeWitness, type LedgerRecord } from './lifecycle/deletion-composition.js';
-import { publish, syncDirectory } from './runtime-modules/files.js';
+import { inPrivateFolder, publish, syncDirectory } from './runtime-modules/files.js';
 import { migrationDigests, runtimeMigrations } from './runtime-modules/migrations.js';
 import { backupAndVerify, integrity, migrations, openStorage, type Sqlite } from './storage.js';
 
@@ -24,7 +24,7 @@ function assertComplete(db: Sqlite): void {
   if (!actual.has('form_migrations')) throw new Error('This is not a Form database.');
   const applied = db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[];
   // Only account deletion takes an ordinary database past its own last version.
-  if (applied.some(row => row.version > (actual.has(ledgerBindingTable) ? runtimeMigrations : migrations).length)) throw new Error('Module storage requires exclusive runtime-storage custody');
+  if (applied.some(row => row.version > (actual.has(ledgerBindingTable) ? runtimeMigrations : migrations).length)) throw new Error('Module storage requires exclusive runtime-storage custody. If this is a before-9 to before-16 copy, it is from the middle of an upgrade: use the before-8 copy made with it.');
   if (!applied.length || applied.some((row, index) => row.version !== index + 1 || row.checksum !== migrationDigests[index])) throw new Error('Unknown or modified migration history');
   for (const { name, sql } of schemaAfter(applied.length)) if (actual.get(name) !== sql) throw new Error(`This database is not complete: ${name} is missing or changed.`);
   integrity(db);
@@ -32,6 +32,12 @@ function assertComplete(db: Sqlite): void {
 
 /** Null for a database that account deletion was never set up for. The note counts only when it is beside this same file. */
 export function checkStorage(databasePath: string, ledgerPath?: string): LedgerRecord | null {
+  const found = inspect(databasePath, ledgerPath);
+  if (found && !found.named) throw new Error('This database records no ledger, so nothing shows that this one belongs to it. A copy from before account deletion was turned on is checked without LEDGER.');
+  return found && Object.freeze({ ledger: found.ledger, closedAccounts: found.closedAccounts });
+}
+/** The same for a copy made here, which can be older than account deletion and has no note beside it. */
+function inspect(databasePath: string, ledgerPath?: string): LedgerRecord & Readonly<{ named: boolean }> | null {
   const db = new Database(databasePath, { readonly: true, fileMustExist: true });
   let deletion: boolean;
   try {
@@ -42,8 +48,8 @@ export function checkStorage(databasePath: string, ledgerPath?: string): LedgerR
     if (deletion) throw new Error('Account deletion is on for this database, so this needs its ledger too. Add LEDGER.');
     return null;
   }
-  const { id, ledger } = openLedger(ledgerPath, databasePath, readWitness(databasePath));
-  try { return Object.freeze({ ledger: id, closedAccounts: ledger.currentSequence() }); } finally { ledger.close(); }
+  const { id, ledger, named } = openLedger(ledgerPath, databasePath, readWitness(databasePath));
+  try { return { ledger: id, closedAccounts: ledger.currentSequence(), named }; } finally { ledger.close(); }
 }
 
 /** Where a folder made here keeps its two files. The server wants the ledger in a directory of its own. */
@@ -58,9 +64,7 @@ export function settleFile(path: string): void {
 export async function makeFolder<T>(folder: string, fill: (draft: string) => Promise<T>): Promise<T> {
   if (existsSync(folder)) throw new Error('This needs the name of a new folder. Nothing that exists is ever replaced.');
   mkdirSync(dirname(folder), { recursive: true, mode: 0o700 });
-  const draft = mkdtempSync(join(dirname(folder), '.unfinished-'));
-  try { const result = await fill(draft); syncDirectory(draft); publish(draft, folder); return result; }
-  finally { rmSync(draft, { recursive: true, force: true }); }
+  return inPrivateFolder(dirname(folder), async draft => { const result = await fill(draft); syncDirectory(draft); publish(draft, folder); return result; });
 }
 
 /** Copies a database and then its ledger, so the ledger copy is never the older of the two. Works while the server runs. */
@@ -73,23 +77,25 @@ export async function backupWithLedger(databasePath: string, folder: string, led
       try { db.pragma('busy_timeout = 5000'); await backupAndVerify(db, destination); } finally { db.close(); }
       settleFile(destination);
     }
-    const record = checkStorage(copy.database, copy.ledger)!;
+    const { ledger, closedAccounts } = inspect(copy.database, copy.ledger)!;
     syncDirectory(dirname(copy.ledger));
-    return record;
+    return Object.freeze({ ledger, closedAccounts });
   });
 }
 
 /** What the database that was used until now knows about closed accounts: its own closures and the note beside it. */
 function compareWithPrevious(previousPath: string, ledgerPath: string): void {
-  try { openLedger(ledgerPath, previousPath, readWitness(previousPath)).ledger.close(); }
+  let named: boolean;
+  try { const opened = openLedger(ledgerPath, previousPath, readWitness(previousPath)); opened.ledger.close(); ({ named } = opened); }
   catch (error) {
-    if (error instanceof Database.SqliteError) throw new Error('The previous database cannot be read, so nothing it knows could be compared with the ledger.');
+    if (error instanceof Database.SqliteError) throw new Error('The previous database cannot be read, so what it knows could not be compared with the ledger. If it is lost, say --previous-gone.');
     throw error;
   }
+  if (!named) throw new Error('The file named as the previous database records nothing about account deletion, so it is not the one the server used last. Name that one, or say --previous-gone if it is lost.');
 }
 
-/** Makes a new folder with a checked, upgraded copy of a backup, ready for the server to use with today's ledger. It changes
- *  no file that exists. Accounts closed since the backup are closed again when the server first starts with the copy. */
+/** Makes a new folder with a checked, upgraded copy of a backup, ready for the server to use with today's ledger. It
+ *  replaces no file. After a crash it lets SQLite finish the last write of the previous database and the ledger. Accounts closed since the backup are closed again when the server first starts with the copy. */
 export async function restoreToFolder(backupPath: string, folder: string, ledgerPath: string, previousPath: string | null): Promise<LedgerRecord & Readonly<{ database: string }>> {
   const files = [backupPath, ledgerPath, ...(previousPath === null ? [] : [previousPath])].map(path => { const { dev, ino } = statSync(path, { bigint: true }); return `${dev}:${ino}`; });
   if (new Set(files).size < files.length) throw new Error('The backup, the ledger and the previous database must be different files.');
@@ -100,7 +106,7 @@ export async function restoreToFolder(backupPath: string, folder: string, ledger
   return makeFolder(folder, async draft => {
     const { database } = inFolder(draft);
     copyFileSync(backupPath, database, constants.COPYFILE_EXCL); chmodSync(database, 0o600);
-    const { ledger } = checkStorage(database, ledgerPath)!;
+    const { ledger } = inspect(database, ledgerPath)!;
     // Upgraded here, so the server has nothing left to upgrade. The copies made on the way hold closed accounts' data, and the
     // backup itself is still there, so none of them is kept.
     const { db, migrationBackups } = await openStorage(database, runtimeMigrations);

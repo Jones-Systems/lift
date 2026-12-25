@@ -1,11 +1,11 @@
 import Database from 'better-sqlite3';
 import { assertAccountActive, prepareCached } from './lifecycle/guards.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { catalogSeed } from './catalog.js';
 import { DomainError } from './errors.js';
-import { publish } from './runtime-modules/files.js';
+import { inPrivateFolder, publish } from './runtime-modules/files.js';
 import { phoneMigrationSql } from './phone/migration.js';
 import { applePurchaseMigrationSql } from './purchases/migration.js';
 
@@ -159,8 +159,8 @@ function verifySerializedBackup(verifyBuf: Buffer): void {
 export async function backupAndVerify(db: Sqlite, destination: string): Promise<void> {
   if (!isAbsolute(destination) || existsSync(destination)) throw new Error('Backup needs a new absolute destination');
   mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
-  const room = mkdtempSync(join(dirname(destination), '.unfinished-')), draft = join(room, 'copy.sqlite');
-  try {
+  await inPrivateFolder(dirname(destination), async room => {
+    const draft = join(room, 'copy.sqlite');
     await db.backup(draft, { progress: () => 0x7fffffff });
     chmodSync(draft, 0o600);
     if (statSync(draft).size <= MAX_SERIALIZED_BACKUP_BYTES) verifySerializedBackup(readFileSync(draft));
@@ -171,7 +171,7 @@ export async function backupAndVerify(db: Sqlite, destination: string): Promise<
     }
     const file = openSync(draft, 'r'); try { fsyncSync(file); } finally { closeSync(file); }
     publish(draft, destination);
-  } finally { rmSync(room, { recursive: true, force: true }); }
+  });
 }
 
 export type SourceReportedLoadSelection = 'selected-migration-22';
