@@ -702,6 +702,10 @@
         "apps/form/src/features/training/keptSets.tsx": [
           "workout.kept-sets"
         ],
+        "apps/form/src/features/training/leaving.tsx": [
+          "workout.leave-sheet",
+          "workout.leave-sheet"
+        ],
         "apps/form/src/health/HealthScreen.tsx": [
           "health.screen",
           "health.disconnect-sheet"
@@ -2521,7 +2525,8 @@
         "advanced week summary",
         "shortened session",
         "resume failed",
-        "week figures unavailable or stale"
+        "week figures unavailable or stale",
+        "sets or a finish waiting to save"
       ],
       "variants": {
         "appMode": "supported",
@@ -2792,7 +2797,8 @@
         "resume failed",
         "a workout was already in progress",
         "shortened",
-        "shortened version expired"
+        "shortened version expired",
+        "sets or a finish waiting to save"
       ],
       "variants": {
         "appMode": "supported",
@@ -3112,6 +3118,60 @@
       "screen": true
     },
     {
+      "id": "workout.leave-sheet",
+      "kind": "surface",
+      "title": "Leave workout sheet",
+      "area": "workout",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/leaving.tsx",
+          "symbol": "function LeaveSheet"
+        },
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "useLeaving("
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-leave-sheet",
+          "file": "apps/form/src/features/training/leaving.tsx"
+        },
+        {
+          "testID": "a-leave-retry",
+          "file": "apps/form/src/features/training/leaving.tsx"
+        },
+        {
+          "testID": "a-leave-stay",
+          "file": "apps/form/src/features/training/leaving.tsx"
+        },
+        {
+          "testID": "a-leave-anyway",
+          "file": "apps/form/src/features/training/leaving.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Active workout > Back, when a set is not stored on this phone, a finish is not confirmed, or refused sets are kept"
+      ],
+      "states": [
+        "set not stored on this phone",
+        "trying again",
+        "finish not confirmed",
+        "sets refused and kept"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/workout.md",
+      "screen": true,
+      "notes": "When every waiting set is stored on this phone, Back leaves without asking and Today shows how many wait."
+    },
+    {
       "id": "workout.kept-sets",
       "kind": "surface",
       "title": "Sets still on this phone: notice and “Check what saved” sheet",
@@ -3158,7 +3218,8 @@
         "not confirmed yet",
         "refused and kept",
         "unreadable",
-        "discard confirmation"
+        "discard confirmation",
+        "this phone holds something but the workouts did not load"
       ],
       "variants": {
         "appMode": "n/a",

@@ -1,5 +1,6 @@
-// What this phone still has for workouts that are finished, for example because another phone finished them first. It stays in
-// sight, also after a restart. Each workout gets the queue it had while it was open (`useWorkout`), so the same rules hold:
+// What this phone still has for workouts that are not open, found again after a restart. A workout in progress goes back to the
+// training home, which keeps sending (`leaving.tsx`). What is left for finished ones, for example because another phone finished
+// them first, stays in sight here. Each workout gets the queue it had while it was open (`useWorkout`), so the same rules hold:
 // the server is asked again under the same keys, and only what it refused can be discarded or made again.
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -10,6 +11,7 @@ import { useAnnounce } from '../shared/announce';
 import { t } from '../shared/tokens';
 import { Gutter, Notice, PlainAction, PrimaryAction, Sheet, Txt } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
+import { setsAndChanges, useAskingAgain } from './leaving';
 import { loadLabel, orderedOccurrences, plural, sessionDate, type CommandState, type SetChanges } from './model';
 import { holdsForOthers, pendingSetStore, type PendingEntry, type PendingSetStore } from './pendingSets';
 import { UNREADABLE, useSourceWorkout, useWorkout, type WorkoutNotice } from './useWorkout';
@@ -26,8 +28,12 @@ type Shared = {
 type Props = Shared & {
   /** Every workout loaded so far. */
   sessions: readonly StoredWorkoutSession[];
-  /** The workout whose screen still looks after its own sets, also once it is finished. */
-  openId: string | null;
+  /** The workouts that still look after their own sets, also once they are finished. */
+  openIds: readonly string[];
+  /** This phone keeps something for a workout in progress that is not open. */
+  onFound: (session: StoredWorkoutSession) => void;
+  /** The workouts could not be loaded, so nothing tells yet which one the phone keeps something for. */
+  unread: boolean; onRefresh: () => void;
   /** What to say about a workout that another device finished while the person was on another page. */
   closed?: string | null;
   accountId: string; resources: FormResources; source: SourceTrainingResources | null;
@@ -35,18 +41,26 @@ type Props = Shared & {
 type Owned<S, R> = Shared & { initial: S; resources: R; pending: PendingSetStore };
 const isSource = (session: StoredWorkoutSession): session is SourceWorkoutSession => 'schema' in session.planSnapshot;
 
-export function KeptSets({ sessions, openId, closed, accountId, resources, source, ...shared }: Props) {
+export function KeptSets({ sessions, openIds, onFound, unread, onRefresh, closed, accountId, resources, source, ...shared }: Props) {
   const [found, setFound] = useState<readonly { session: StoredWorkoutSession; pending: PendingSetStore }[]>([]);
   const looked = useRef(new Set<string>()), alive = useRef(true), searched = useRef(false);
   const [older, setOlder] = useState<readonly StoredWorkoutSession[]>([]);
   const { height } = useWindowDimensions();
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const open = openIds.join();
+  const [holds, setHolds] = useState(false);
+  useEffect(() => {
+    if (!unread) { setHolds(false); return; }
+    holdsForOthers({ baseURL: resources.api.baseURL, accountId }, [...sessions.map(({ id }) => id), ...openIds])
+      .then((any) => { if (alive.current) setHolds(any); }, () => {});
+  }, [unread, sessions, open, accountId, resources]);
+  useAskingAgain(onRefresh, holds ? 'unread' : null);
   // The workout can be further back than what is loaded. Older pages are read once, and only while something here belongs to none of the others.
   useEffect(() => {
     if (searched.current || !source || !sessions.length) return;
     searched.current = true;
     const all = new Map(sessions.map((session) => [session.id, session])), { baseURL } = resources.api;
-    const more = () => holdsForOthers({ baseURL, accountId }, [...all.keys(), ...(openId ? [openId] : [])]);
+    const more = () => holdsForOthers({ baseURL, accountId }, [...all.keys(), ...openIds]);
     void (async () => {
       for (let before: string | null | undefined; before !== null && await more() && alive.current && shared.isCurrent();) {
         const page = await source.history(before);
@@ -55,22 +69,25 @@ export function KeptSets({ sessions, openId, closed, accountId, resources, sourc
       }
       if (alive.current) setOlder([...all.values()]);
     })().catch(() => { searched.current = false; }); // the next refresh asks again
-  }, [sessions, openId, source, accountId, resources]);
+  }, [sessions, open, source, accountId, resources]);
   useEffect(() => {
     for (const session of [...sessions, ...older]) {
-      const { id } = session;
-      if (session.status !== 'completed' || id === openId || looked.current.has(id)) continue;
-      looked.current.add(id);
+      // A workout is looked at again once it is finished: by then its own queue has let go of it.
+      const { id, status } = session, look = `${status}:${id}`;
+      if (openIds.includes(id) || looked.current.has(look)) continue;
+      looked.current.add(look);
       const pending = pendingSetStore({ baseURL: resources.api.baseURL, accountId, sessionId: id });
       pending.load().then(({ entries, finish, unreadable }) => {
-        if (alive.current && (entries.length || finish || unreadable.length)) setFound((all) => [...all, { session, pending }]);
-      }, () => { looked.current.delete(id); }); // the phone could not read it, so the next refresh asks again
+        if (!alive.current || !(entries.length || finish || unreadable.length)) return;
+        if (status === 'completed') setFound((all) => [...all, { session, pending }]); else onFound(session);
+      }, () => { looked.current.delete(look); }); // the phone could not read it, so the next refresh asks again
     }
-  }, [sessions, older, openId, accountId, resources]);
-  if (!found.length && !(closed && shared.visible)) return null;
+  }, [sessions, older, open, accountId, resources]);
+  if (!found.length && !((closed || holds) && shared.visible)) return null;
   // The notices share the screen with the page and the tabs. Large text or several workouts scroll here instead of pushing those away.
   return <ScrollView style={[s.area, { maxHeight: height / 3 }]} alwaysBounceVertical={false}>
     {closed && shared.visible ? <Gutter style={s.notice}><Notice kind="info" text={closed} announce /></Gutter> : null}
+    {holds && shared.visible ? <Gutter style={s.notice}><Notice kind="info" text={TC.keptUnread} announce action={{ label: TC.tryAgain, onPress: onRefresh }} /></Gutter> : null}
     {found.map(({ session, pending }) => {
     if (isSource(session)) return source ? <KeptFromSource key={session.id} initial={session} pending={pending} resources={source} {...shared} /> : null;
     return <KeptFromLegacy key={session.id} initial={session as WorkoutSession} pending={pending} resources={resources} {...shared} />;
@@ -79,7 +96,7 @@ export function KeptSets({ sessions, openId, closed, accountId, resources, sourc
 }
 const done = () => {};
 function KeptFromLegacy({ initial, resources, pending, ...shared }: Owned<WorkoutSession, FormResources>) {
-  return <Kept {...shared} workout={useWorkout({ initial, resources, pending, onUnauthenticated: shared.onUnauthenticated, onChanged: shared.onChanged, onCompleted: done })} />;
+  return <Kept {...shared} workout={useWorkout({ initial, resources, pending, isCurrent: shared.isCurrent, onUnauthenticated: shared.onUnauthenticated, onChanged: shared.onChanged, onCompleted: done })} />;
 }
 function KeptFromSource({ initial, resources, pending, ...shared }: Owned<SourceWorkoutSession, SourceTrainingResources>) {
   return <Kept {...shared} workout={useSourceWorkout({ initial, resources, pending, isCurrent: shared.isCurrent, onUnauthenticated: shared.onUnauthenticated,
@@ -92,8 +109,8 @@ type KeptWorkout = {
   retryCommand(key: string): void; discard(key: string | null): Promise<void>; redo(key: string, set: SavedSet): Promise<void>; dismissNotice(): void;
 };
 const what = (items: readonly Item[]) => {
-  const sets = items.filter(({ entry }) => entry.kind === 'add').length, changes = items.length - sets;
-  return [sets && plural(sets, 'set', 'sets'), changes && plural(changes, 'change', 'changes')].filter(Boolean).join(' and ');
+  const sets = items.filter(({ entry }) => entry.kind === 'add').length;
+  return setsAndChanges(sets, items.length - sets);
 };
 const BASIS = { total: '', perImplement: ' each weight', perSide: ' each side', assistance: ' assistance' };
 function valuesOf(set: Extract<PendingEntry, { kind: 'add' }>['set'] | SetChanges | SavedSet, unit: 'kg' | 'lb'): string {

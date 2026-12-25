@@ -10,6 +10,23 @@ export const TC = {
   saving: 'Saving…',
   waiting: 'Waiting to save',
   waitingToRemove: 'Waiting to remove',
+  setsWaiting: (n: number) => `${n} ${n === 1 ? 'set' : 'sets'} waiting to save`,
+  finishWaiting: 'Finish not confirmed yet',
+  leaveUnstored: (n: number) => (n === 1 ? 'This set isn’t saved yet.' : 'These sets aren’t saved yet.'),
+  /** `asked` of these sets were sent without an answer, so they may have arrived. The others were never sent. */
+  leaveUnstoredWhy: (n: number, asked: number) => {
+    const why = `This phone couldn’t store ${n === 1 ? 'it' : 'them'}.`, keeps = 'so Form keeps checking while the app stays open';
+    if (!asked) return `${why} If you leave now, ${n === 1 ? 'it’s' : 'they’re'} lost.`;
+    if (asked === n) return `${why} ${n === 1 ? 'It' : 'They'} may already have saved, ${keeps}.`;
+    return `${why} ${asked} may already have saved, ${keeps}. If you leave now, the ${n - asked === 1 ? 'other is' : 'others are'} lost.`;
+  },
+  leaveWithout: (n: number) => `Leave without ${n === 1 ? 'it' : 'them'}`,
+  leaveFinish: 'Your finish isn’t confirmed yet.',
+  leaveFinishWhy: 'It stays saved on this phone, and Form keeps checking. Your workout won’t be finished twice.',
+  leaveRefused: 'This workout is already finished.',
+  leaveRefusedWhy: (what: string, one: boolean) => `Not added to it: ${what}. ${one ? 'It stays' : 'They stay'} saved on this phone, and you can check ${one ? 'it' : 'them'} after you leave.`,
+  leaveStay: 'Stay',
+  leaveAnyway: 'Leave anyway',
   saved: 'Saved',
   unconfirmed: 'Not confirmed',
   setUnknown: (n: number, movement?: number) => `${setName(n, movement)} may not have saved. Try again. It won’t be counted twice.`,
@@ -53,6 +70,7 @@ export const TC = {
   discard: 'Discard',
   discardConfirm: 'Discard this phone’s copy? Your saved workout and totals won’t change.',
   discardCancel: 'Keep',
+  keptUnread: 'This phone kept something from a workout. Form checks it as soon as your workouts load.',
   finishedElsewhere: (name: string) => `${name} was finished on another device.`,
   removeConflict: 'This set changed on another device. Check it and try again.',
   setChanged: (n: number, movement?: number) => `${setName(n, movement)} changed on another device. Check it and try again.`,
