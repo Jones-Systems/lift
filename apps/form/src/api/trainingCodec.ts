@@ -1,4 +1,4 @@
-import { isNewerThanApp, newerThanApp, replyFields } from './replyFields';
+import { isNewerThanApp, newerThanApp, replyFields, replyItems } from './replyFields';
 import { ApiError } from './transport';
 import type {
   PlanItem, NativePrescription, SourcePrescriptionItem, SourceUnknownLoad, SourcePerformance, SourceReportedLoad,
@@ -340,6 +340,7 @@ function statsSeries(value: unknown): StatsSeries {
     units: { load: literal(units.load, ['kg']), volume: literal(units.volume, ['kg-repetitions']) }, includesActiveConfirmedSets: true };
 }
 function statsRecord(value: unknown): StatsRecord {
+  variant(value, 'kind', ['weight', 'e1rm']);
   const row = object(value, ['exerciseId', 'date', 'sessionId', 'setId', 'kind', 'weightKg', 'reps', 'e1rmKg', 'previousKg']);
   return { exerciseId: id(row.exerciseId), date: civilDate(row.date), sessionId: id(row.sessionId), setId: id(row.setId),
     kind: literal(row.kind, ['weight', 'e1rm']), weightKg: kg(row.weightKg), reps: num(row.reps, 1, 100),
@@ -347,7 +348,9 @@ function statsRecord(value: unknown): StatsRecord {
 }
 function statsRecords(value: unknown): StatsRecords {
   const row = object(value, ['items', 'hasMore', 'e1rm'], ['coverage']);
-  return { items: unique(array(row.items, statsRecord, 0, 500), item => `${item.setId}:${item.kind}`), hasMore: bool(row.hasMore), e1rm: e1rmBasis(row.e1rm),
+  const { items, newer } = replyItems('record', array(row.items, item => item, 0, 500), statsRecord, { id: 'setId', keep: ['kind'] });
+  unique([...items.map(item => `${item.setId}:${item.kind}`), ...newer.map(item => `${item.id}:${String(item.kind)}`)], item => item);
+  return { items, ...(newer.length ? { newer: newer.length } : {}), hasMore: bool(row.hasMore), e1rm: e1rmBasis(row.e1rm),
     ...(has(row, 'coverage') ? { coverage: statsCoverage(row.coverage, Number.MAX_SAFE_INTEGER) } : {}) };
 }
 const bestSet = (row: Record<string, unknown>) => ({ setId: id(row.setId), date: civilDate(row.date), reps: num(row.reps, 1, 100) });

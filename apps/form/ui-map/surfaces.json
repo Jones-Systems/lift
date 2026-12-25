@@ -3939,6 +3939,10 @@
           "file": "apps/form/src/features/progress/TrendsScreen.tsx"
         },
         {
+          "testID": "a-records-newer",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
           "testID": "a-trends-lift-*",
           "file": "apps/form/src/features/progress/TrendsScreen.tsx"
         },
@@ -3981,6 +3985,7 @@
         "empty",
         "week, month, year or all time",
         "stale",
+        "a record newer than this app",
         "advanced (one movement, chart choice)"
       ],
       "variants": {

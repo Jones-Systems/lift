@@ -7,6 +7,7 @@ import type { Account, AppMode, Plan } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
 import { ApiError, FormTransport } from '../../src/api/transport';
+import { PC } from '../../src/features/progress/copy';
 import { trendExercises, trendGroups, trendLift, trendRecords, trendsAnswer, trendSeries } from '../../src/features/progress/fixtures';
 import { bars, dayLabel, liftMetrics, liftPoints, periodLabel, recordRows } from '../../src/features/progress/model';
 import { useTrends } from '../../src/features/progress/useTrends';
@@ -35,8 +36,8 @@ function json(value: unknown) {
   return response;
 }
 
-async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', missing = false, history = [], groups }: {
-  kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb'; missing?: boolean; history?: unknown[]; groups?: unknown;
+async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', missing = false, history = [], groups, records }: {
+  kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb'; missing?: boolean; history?: unknown[]; groups?: unknown; records?: unknown;
 } = {}) {
   const state = { offline: false, today: '2026-12-25', kind, answerSet: null as (() => void) | null, reads: [] as string[] };
   const calls: URL[] = [];
@@ -53,7 +54,7 @@ async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', mis
         volumeKg: totals.volumeKg, maxWeightKg: 30 }] : [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     }
     if (path === '/v1/stats/trends') return json({ ...trendsAnswer({ kind: state.kind, bucket: target.searchParams.get('bucket') as 'week',
-      exercise: target.searchParams.get('exercise') ?? undefined }), zone: target.searchParams.get('zone'), today: state.today, ...(groups ? { groups } : {}) });
+      exercise: target.searchParams.get('exercise') ?? undefined }), zone: target.searchParams.get('zone'), today: state.today, ...(groups ? { groups } : {}), ...(records ? { records } : {}) });
     if (path.endsWith('/cue-preferences')) return json({ exerciseId: 'goblet-squat', revision: 1, requiredConstraints: [], availableCues: [], kept: [], rejected: [], order: [], replacementRequested: [] });
     const session = { id: 'session', revision: 1, planId: plan.id, planRevision: 1, status: 'active', planSnapshot: plan, sets: [], startedAt: at, completedAt: null,
       occurrences: [{ id: 'occurrence', itemId: 'item', exerciseId: 'goblet-squat', position: 0, target: plan.items[0] }] };
@@ -112,6 +113,17 @@ test.each<[string, 'full' | 'none']>([['with', 'full'], ['without', 'none']])('a
   expect(screen.getByLabelText(known === 'full' ? 'Chest, 6 sets, 4 below typical' : 'Chest, 0 sets, 10 below typical')).toBeTruthy();
   expect(screen.queryByTestId('a-group-core')).toBeNull();
   expect(screen.queryByText('No sets logged this week yet.')).toBeNull();
+});
+
+test.each<[string, 'full' | 'none']>([['with', 'full'], ['without', 'none']])('a kind of record added by a newer server, %s records this app knows, is one line and does not hide Trends', async (_name, known) => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const records = trendRecords(known);
+  await mount({ records: { ...records, items: [...records.items, { setId: 'later', kind: 'most-reps', exerciseId: 'goblet-squat', reps: 20 }] } });
+  await open();
+  expect(await screen.findByTestId('a-records-newer')).toHaveTextContent('Update the app to see this');
+  expect(screen.getByLabelText('This week: 2 workouts finished')).toBeTruthy();
+  expect(screen.queryAllByLabelText(/^Goblet squat, 30 kg × 8/)).toHaveLength(known === 'full' ? 1 : 0);
+  expect(screen.queryByText(PC.recordsEmpty)).toBeNull();
 });
 
 test('ranges show that period’s own totals; All uses the all-time block and draws no chart', async () => {

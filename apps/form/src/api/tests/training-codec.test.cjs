@@ -304,6 +304,16 @@ test('what the app sends and the reply that confirms a write stay exact', () => 
     assert.throws(() => decode(newerReply(make())), unknown);
   }
 });
+test('a record of a kind this app has never heard of leaves the other records and all of Trends readable', t => {
+  t.mock.method(console, 'warn', () => {});
+  const later = { setId: 'set_later', kind: 'most-reps', exerciseId: 'squat', reps: 20 };
+  const read = (...items) => { const value = trends(); value.records.items.push(...items); return decodeTrends(value); };
+  assert.deepEqual(read(later), { ...trends(), records: { ...trends().records, newer: 1 } });
+  assert.equal(read(later, { ...later, kind: 'volume' }).records.newer, 2);
+  for (const broken of [{ ...later, setId: undefined }, { ...later, kind: 7 }, { ...later, accountId: 'other' }, { ...later, kind: 'weight' }])
+    assert.throws(() => read(broken), unknown, JSON.stringify(broken));
+  assert.throws(() => read(later, later), unknown);
+});
 test('a muscle group this app has no name for is left out of trends, and its sets are not denied', () => {
   const core = { group: 'core', confirmedSets: 3, status: 'below', intensity: 0.1 };
   const newer = change => { const value = trends(); value.groups.items.push({ ...core, ...change }); return decodeTrends(value).groups; };
