@@ -51,9 +51,10 @@ const settle = () => act(async () => { for (let i = 0; i < 12; i++) await new Pr
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); await settle(); };
 const tryAgain = async () => { await fireEvent.press(screen.getByRole('button', { name: 'Try again' })); await settle(); };
 
-/** Ada opens the app on the last step of setup. The next answers to a route come from `next`, in order. */
-async function openSetup() {
+/** Ada opens the app on the last step of setup, or with setup finished. The next answers to a route come from `next`, in order. */
+async function openSetup({ finished = false } = {}) {
   let account = newAccount('ada'), stored: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'ada' });
+  if (finished) account.onboarding = { ...account.onboarding, status: 'completed', completedAt: at };
   const next: Record<string, (() => Promise<Response>)[]> = {};
   const server = { plans: [] as Plan[], next, settings: null as SettingsSlotContext | null,
     lose: (route: string) => { (next[route] ??= []).push(async () => { throw new TypeError('Network request failed'); }); } };
@@ -80,6 +81,7 @@ async function openSetup() {
         case 'GET /v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [], purchases: { status: 'unconfigured' } });
         case 'GET /v1/plans': return json({ items: server.plans });
         case 'GET /v1/exercises': return json({ items: [] });
+        case 'GET /v1/workout-sessions/active': return json({ session: null });
         case 'GET /v1/history': return json({ items: [], nextBefore: null });
         case 'GET /v1/stats': return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [],
           units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
@@ -207,4 +209,35 @@ test.each(['answered', 'failed'] as const)('the new plan is gone after signing o
   await act(async () => { release(); }); await settle();
   expect(today()).toHaveTextContent('Hello, ben.', { exact: false });
   expect(screen.queryByText('Starter session', { includeHiddenElements: true })).toBeNull();
+});
+
+test.each([
+  { what: 'the plans', lost: ['plans'] }, { what: 'the plans and the open workout', lost: ['plans', 'workout-sessions/active'] },
+])('Today and Workout do not say there is no plan when $what could not be read', async ({ lost }) => {
+  const server = await openSetup({ finished: true });
+  server.plans = [starter];
+  for (const route of lost) server.lose(`GET /v1/${route}`);
+  await server.open();
+  expect(screen.queryByText('Create a plan')).toBeNull();
+  expect(today()).toHaveTextContent('Check your connection', { exact: false });
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Workout' })); await settle();
+  expect(screen.queryByText('No plans yet.')).toBeNull();
+  expect(screen.queryByText('Create a plan')).toBeNull();
+  await tryAgain();
+  expect(screen.getByTestId('a-start-plan-starter')).toHaveTextContent('Starter session', { exact: false });
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Today' })); await settle();
+  expect(screen.getByTestId('a-today-primary')).toHaveTextContent('Start');
+});
+
+test('plans still being read are not shown as none, and an account without any is still offered one', async () => {
+  const server = await openSetup({ finished: true });
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  server.next['GET /v1/plans'] = [async () => { await held; return json({ items: [] }); }];
+  await server.open();
+  expect(screen.queryByText('Create a plan')).toBeNull();
+  await act(async () => { release(); }); await settle();
+  expect(screen.getByTestId('a-today-primary')).toHaveTextContent('Create a plan');
 });

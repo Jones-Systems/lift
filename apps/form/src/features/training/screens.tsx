@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useReducer, useRef } from 'react';
 import { AccessibilityInfo, AppState, Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, History, Plan, Preferences, Stats, Trends, WorkoutSession } from '../../api/domain';
+import type { PlansUnread } from '../contract';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
 import { FormCheckEntry } from '../movement/FormCheckEntry';
 import { MovementCapabilitiesSection } from '../movement/MovementCapabilitiesSection';
@@ -29,6 +30,11 @@ type LoadUnit = Preferences['loadUnit'];
 function ErrorNotice({ remote, onRetry, pageTitle }: { remote: Remote<unknown>; onRetry: () => void; pageTitle?: boolean }) {
   if (remote.status !== 'error') return null;
   return <Notice kind="error" text={trainingErrorCopy(remote.error, false)} announce pageTitle={pageTitle} action={{ label: TC.tryAgain, onPress: onRetry }} />;
+}
+
+/** In place of the offer to create a plan, while nobody knows yet whether there is one. */
+function UnreadPlans({ error, retry }: PlansUnread) {
+  return error === null ? <LoadingSkeleton /> : <Notice kind="error" text={error} announce action={{ label: TC.tryAgain, onPress: retry }} />;
 }
 
 /** The movements a shortened workout will start, and the way back to the whole plan. */
@@ -72,9 +78,9 @@ function ResumeAction({ session, label, captureId, failed, onResume }: { session
 /** This week, or the last weeks, from the server; the answer may still be for the range chosen in Trends. */
 const weeksOf = (trends: Remote<Trends> | undefined) => trends?.status === 'ready' && trends.value.series.bucket === 'week' ? trends.value.series.items : null;
 
-export function TodayScreen({ name, appMode, activePlan, active, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
+export function TodayScreen({ name, appMode, activePlan, plansUnread, active, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
   entries, exercises, short, onShorten, onRestore }: {
-  name: string; appMode: AppMode; activePlan: Plan | null; active: WorkoutSession | null; resumeFailed?: ResumeFailure | null;
+  name: string; appMode: AppMode; activePlan: Plan | null; plansUnread?: PlansUnread; active: WorkoutSession | null; resumeFailed?: ResumeFailure | null;
   /** The server's figures, as Trends shows them. */
   trends: Remote<Trends>; onRetryTrends: () => void;
   onSettings: () => void; onStart: () => void; onResume: (session: WorkoutSession) => void; onCreatePlan: () => void;
@@ -117,7 +123,7 @@ export function TodayScreen({ name, appMode, activePlan, active, resumeFailed = 
             {short ? <ShortMovements short={short} exercises={exercises} onRestore={onRestore} captureId="a-today-restore" />
               : onShorten ? <PlainAction label={TC.shortOffer} captureId="a-today-short" chevron={null} placement="centered" onPress={onShorten} /> : null}
           </>
-        ) : (
+        ) : plansUnread ? <UnreadPlans {...plansUnread} /> : (
           <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={onCreatePlan} />
         )}
       </Section>
@@ -143,9 +149,9 @@ export function TodayScreen({ name, appMode, activePlan, active, resumeFailed = 
 
 /* ---------------- Workout start (tab root) ---------------- */
 
-export function WorkoutStartScreen({ appMode, plans, exercises, active, resumeFailed = null, found = null, selectedId, start, onSelect, onStart, onRetryStart, onResume,
+export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, active, resumeFailed = null, found = null, selectedId, start, onSelect, onStart, onRetryStart, onResume,
   onOpenPlans, onRetryLoad, short, shortExpired, onRestore }: {
-  appMode: AppMode; plans: Plan[]; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
+  appMode: AppMode; plans: Plan[]; plansUnread?: PlansUnread; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
   resumeFailed?: ResumeFailure | null;
   /** The workout the server answered a start with instead of creating one. */
   found?: string | null;
@@ -179,7 +185,10 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, resumeFa
           </>
         ) : null}
       </Section>
-      {plans.length === 0 ? (
+      {plans.length === 0 && plansUnread ? (
+        // Until the workout in progress is known, the notice or placeholder above stands for both.
+        active.status === 'ready' ? <Section><UnreadPlans {...plansUnread} /></Section> : null
+      ) : plans.length === 0 ? (
         <Section>
           <Txt role="sectionTitle" accessibilityRole="header">{TC.plansEmpty}</Txt>
           <PrimaryAction label="Create a plan" icon="plus" captureId="a-create-plan" onPress={onOpenPlans} />

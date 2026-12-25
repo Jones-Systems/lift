@@ -186,6 +186,9 @@ export type BodyPrivacySummary =
       /** True only when this build offers Body Scan, whose results a person can save and delete. */
       bodyScan?: boolean };
 
+/** The plans are still being read, or could not be: then `error` says why. */
+export type PlansUnread = { error: string | null; retry(): void };
+
 export type HomeSlotContext = {
   presentation?: PresentationPolicy;
   sessionGeneration: string;
@@ -198,6 +201,8 @@ export type HomeSlotContext = {
   resources: FormResources;
   plans: Plan[];
   activePlan: Plan | null;
+  /** Present until the account's plans have been read. Until then an empty list does not mean there are none. */
+  plansUnread?: PlansUnread;
   readonly storedPlans: readonly StoredPlan[];
   renderSourceTraining?: SourceTrainingRenderer;
   /** Register the persistent Home owner for selection only; disposal must unregister this exact owner. */
