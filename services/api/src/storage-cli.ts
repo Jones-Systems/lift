@@ -3,7 +3,7 @@ import { operateClosedStorage, type ClosedStorageInput } from './runtime-modules
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { initializeAuthority, prepareAdmission, type InitializeAuthorityInput, type PrepareAdmissionInput } from './runtime-modules/admission.js';
-import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
+import { assertRuntimeUser, parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
 import { operatorReason, reportCrashes, writeLine } from './safe-output.js';
 import type { LedgerRecord } from './lifecycle/deletion-composition.js';
 import { backupWithLedger, checkStorage, restoreToFolder } from './storage-operator.js';
@@ -15,7 +15,8 @@ if (action === 'authority-init' || action === 'prepare-admission' || action === 
   if (!source || destination || extra.length) throw new Error('One strict JSON input is required');
   const input = strictJson(source) as InitializeAuthorityInput | PrepareAdmissionInput | ClosedStorageInput;
   if (!input || typeof input !== 'object') throw new Error('Object input required');
-  parseRuntimeModules(input.configuration, true);
+  const configuration = parseRuntimeModules(input.configuration, true);
+  if (configuration) assertRuntimeUser(configuration);
   if (action === 'authority-init') initializeAuthority(input as InitializeAuthorityInput);
   else if(action==='prepare-admission') prepareAdmission(input as PrepareAdmissionInput);
   else await operateClosedStorage(input as ClosedStorageInput);

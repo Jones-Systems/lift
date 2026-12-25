@@ -264,15 +264,24 @@ export class Domain {
         : { name: current.name, minutes: current.minutes, items: current.items }), archived: true }), now());
     return this.plan(accountId, id);
   }
-  startSession(accountId: string, planId: string, expected: number) {
+  /** Snapshot the plan, or only `itemIds` in that order, into a new active session. */
+  startSession(accountId: string, planId: string, expected: number, itemIds?: readonly string[] | undefined) {
     assertAccountActive(this.db, accountId);
     const plan = this.plan(accountId, planId); revision(plan.revision, expected);
+    if (itemIds !== undefined && 'schema' in plan) throw new DomainError(422, 'unsupported_for_source_plan');
     if ('schema' in plan) this.requireSourcePrescription();
     if (plan.archived) throw new DomainError(409, 'plan_archived');
+    let snapshot: SavedPlan = plan;
+    if (itemIds !== undefined && !('schema' in plan)) {
+      const byId = new Map(plan.items.map(item => [item.id, item]));
+      if (itemIds.length < 1 || itemIds.length > plan.items.length || new Set(itemIds).size !== itemIds.length || itemIds.some(id => !byId.has(id)))
+        throw new DomainError(422, 'invalid_session_items');
+      snapshot = { ...plan, items: itemIds.map(id => byId.get(id)!) };
+    }
     const id = randomUUID();
     this.db.prepare('INSERT INTO workout_sessions VALUES (?,?,?,?,1,?,\'active\',?,NULL)')
-      .run(accountId, id, planId, plan.revision, JSON.stringify(plan), now());
-    plan.items.forEach((item, position) => this.db.prepare('INSERT INTO session_occurrences VALUES (?,?,?,?,?,?,?)')
+      .run(accountId, id, planId, plan.revision, JSON.stringify(snapshot), now());
+    snapshot.items.forEach((item, position) => this.db.prepare('INSERT INTO session_occurrences VALUES (?,?,?,?,?,?,?)')
       .run(accountId, id, randomUUID(), item.id, exerciseIdFor(item), position, JSON.stringify(item)));
     return this.session(accountId, id);
   }

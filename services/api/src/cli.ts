@@ -91,11 +91,11 @@ async function openDeletion(configuration: NonNullable<ReturnType<typeof readSta
   try { return openAccountDeletion(configuration, dbPath); } catch (error) { throw new StartupError(operatorReason(error)); }
 }
 
-async function compose() {
+async function compose(configuration = readStartupConfiguration()) {
   const { RuntimeOwner } = await import('./runtime-modules/admission.js');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion } = readStartupConfiguration();
+    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion } = configuration;
 
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
   const deletion = accountDeletion ? await openDeletion(accountDeletion, dbPath) : undefined;
@@ -201,12 +201,16 @@ if (args.length === 0) {
   }
 } else if (args.length === 2 && args[0] === '--finish-account-deletion') {
   try {
-    const { server } = await compose();
+    const configuration = readStartupConfiguration();
+    if (!configuration.accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
+    if (!existsSync(configuration.dbPath)) throw new Error('There is no database at FORM_DATABASE_PATH.');
+    const { server } = await compose(configuration);
     try {
       // The sign-in library checks the database in the background. Closing it earlier would print a false alarm.
       await (await server.auth.$context).checkSchema?.();
-      if (!server.accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
-      process.stdout.write(JSON.stringify({ finish: 'account-deletion', ...server.accountDeletion.settleElsewhere(args[1]!) }) + '\n');
+      const result = server.accountDeletion!.settleElsewhere(args[1]!);
+      process.stdout.write(JSON.stringify({ finish: 'account-deletion', ...result }) + '\n');
+      if (!result.finished) process.exitCode = 1;
     } finally { await server.close(); }
   } catch (error) {
     process.stderr.write(`Account deletion was not finished: ${error instanceof SettingError || error instanceof StartupError ? error.message : operatorReason(error)}\n`);

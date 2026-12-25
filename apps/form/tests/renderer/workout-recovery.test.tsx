@@ -66,6 +66,7 @@ function server() {
   const fetcher = async (url: unknown, init?: RequestInit) => {
     const route = `${init?.method} ${new URL(String(url)).pathname}`;
     if (route === 'GET /v1/history') return json({ items: [session], nextBefore: null });
+    if (route === 'GET /v1/workout-sessions/active') return json({ session: session.status === 'active' ? session : null });
     if (route === 'GET /v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [],
       units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     if (route === 'GET /v1/workout-sessions/session') return json(session);

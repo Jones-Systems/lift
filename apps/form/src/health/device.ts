@@ -41,6 +41,7 @@ export const identityOf = (record: HealthDeviceRecord): HealthKitIdentity | null
 export interface HealthDeviceStore {
   /** Null only when nothing is saved. A record that can't be read rejects with `health_record_unreadable`, since files may be here for it. */
   load(): Promise<HealthDeviceRecord | null>;
+  /** Null removes the record, and rejects unless it is really gone. */
   save(record: HealthDeviceRecord | null): Promise<void>;
   /** Removes the record, unless it has since become another connection's. */
   forget(connectionId: string): Promise<void>;
@@ -67,7 +68,11 @@ export function inOrder(accountId: string, store: Pick<HealthDeviceStore, 'load'
     load: () => next(() => store.load()),
     save: record => next(() => store.save(record && withStop(record))),
     forget: connectionId => next(async () => {
-      const held = await store.load().catch(() => null);
+      const held = await store.load().catch(error => {
+        // Damaged for good names no connection. One that can't be read just now may be another's.
+        if ((error as { code?: unknown } | null)?.code !== 'health_record_unreadable') throw error;
+        return null;
+      });
       if (!held || held.connectionId === connectionId) await store.save(null);
     }),
   };
@@ -91,7 +96,11 @@ export function healthDeviceStore(accountId: string): HealthDeviceStore {
     async save(record) {
       if (web) { if (record) webRecords.set(key, JSON.stringify(record)); else webRecords.delete(key); }
       else if (record) await SecureStore.setItemAsync(key, JSON.stringify(record), options);
-      else await SecureStore.deleteItemAsync(key, options);
+      else {
+        await SecureStore.deleteItemAsync(key, options);
+        // The phone doesn't say when a delete fails.
+        if (await SecureStore.getItemAsync(key, options) !== null) throw new Error('health_record_not_removed');
+      }
     },
   });
 }

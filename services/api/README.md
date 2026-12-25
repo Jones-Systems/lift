@@ -196,7 +196,7 @@ On the phone that confirmed the deletion, the app removes unsent workout sets, r
 
 A restored backup can bring back a connection to a health service other than Apple Health, or an AI request or bug report whose outcome is unknown, for an account that is already closed. This server cannot end those. The account stays closed, the rest of its data is removed, the row that shows what is still open is kept, and the log says `account_deletion_waiting:` followed by `wearables`, `usage_limits` or `bugIntake`. Every start looks again.
 
-End the access or remove the data at that service first. Then stop the server and run `node dist/src/cli.js --finish-account-deletion REQUEST_ID` with the request ID from the log. It removes those rows, finishes the deletion and prints what it settled. It is your statement that the outside part is done; nothing here can check it.
+End the access or remove the data at that service first. Then stop the server and run `node dist/src/cli.js --finish-account-deletion REQUEST_ID` with the request ID from the log. It removes those rows, finishes the deletion and prints what it settled. If something else still waits, it prints `"finished":false` and exits with 1. It is your statement that the outside part is done; nothing here can check it.
 
 ### Backing up
 
@@ -205,16 +205,20 @@ node dist/src/storage-cli.js check /path/to/Form /path/to/ledger
 node dist/src/storage-cli.js backup /path/to/Form /new/folder /path/to/ledger
 ```
 
-Both work while the server runs. `check` also makes sure that the ledger belongs to the database and knows every closure that the database and the note know. `backup` makes a new folder with `database.sqlite` and `ledger/closed-accounts.sqlite`. It copies the database first and the ledger second, checks the two copies together, and only then gives the folder its name, so there is never half a backup. It prints the ledger ID and the number of closed accounts. Keep a copy of the folder away from this computer.
+Both work while the server runs. `check` also makes sure that the ledger belongs to the database and knows every closure that the database and the note know. `backup` makes a new folder with `database.sqlite` and `ledger/closed-accounts.sqlite`. It copies the database first and the ledger second, checks the two copies together, and only then gives the folder its name, so there is never half a backup. It prints the ledger ID and the number of closed accounts. Keep a copy of the folder away from this computer. Make backups on the computer's own disk and copy them from there: a file system without hard links, such as exFAT, cannot take them directly.
+
+A copy from before account deletion was turned on records no ledger, so check it without one. Of the copies the server made while turning it on, `before-8` is the one to keep; `before-9` to `before-16` hold the same data in the middle of the upgrade, and these commands refuse them.
+
+Stopping a backup or restore with Ctrl-C or `SIGTERM` removes what it had made. After a power cut or `kill -9`, a folder whose name starts with `.unfinished-` can stay beside the new backup, in the new folder's parent, or in the `backups` folder beside the database. It can hold everyone's data. Delete it when no backup or restore is running and the server is not starting.
 
 ### Restoring a backup
 
 ```sh
-node dist/src/storage-cli.js restore /path/to/backup /new/folder /path/to/ledger --previous /path/to/Form
+node dist/src/storage-cli.js restore /path/to/backup/database.sqlite /new/folder /path/to/ledger --previous /path/to/Form
 ```
 
 1. Stop the server. Use today's ledger, not the copy made with the backup.
-2. Run the command. It makes a new folder with a checked and upgraded copy, and changes no file that exists. `--previous` names the database used until now: the command refuses if that database or the note beside it knows a closure that the ledger does not list, because the ledger is then too old. If that database no longer exists or cannot be read, say `--previous-gone` instead. The command then says what it could not check.
+2. Run the command. It takes the `database.sqlite` inside a backup, not the backup's folder, and makes a new folder with a checked and upgraded copy. It never replaces a file. After a crash, reading the previous database and the ledger first finishes their last interrupted write, as the next start would. `--previous` names the database used until now: the command refuses if that database or the note beside it knows a closure that the ledger does not list, because the ledger is then too old. It also refuses a file that records nothing about account deletion, because that cannot be the one used last. If that database no longer exists or cannot be read, say `--previous-gone` instead. The command then says what it could not check.
 3. Set `FORM_DATABASE_PATH` to the `database` path it prints, leave the ledger path as it is, and start the server. Accounts closed since that backup are closed again and their data is deleted again, even if the backup was made before the person asked. Accounts the backup never had are skipped.
 4. Keep the previous database until you are sure. It holds personal data, so remove it and old backups when you no longer need them. Never run a server on both.
 

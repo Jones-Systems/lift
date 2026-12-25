@@ -2,6 +2,7 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { buildAccountExport } from '../src/lifecycle/export.js';
 import { createServer } from '../src/server.js';
 
 const items = [{ id: 'squat', exerciseId: 'goblet-squat', setTarget: 3, repMin: 8, repMax: 10, targetKg: 12 }];
@@ -79,4 +80,14 @@ test('a workout in progress is found behind more than a page of newer finished o
   assert.deepEqual((await one.start(plan, 'again')).body, { started: false, session: open });
   assert.deepEqual((await two.active()).body, { session: null });
   assert.equal((await two.start(await two.plan('own'), 'own')).body.started, true);
+});
+
+test('the account export keeps the answer each of these starts was given', async t => {
+  const f = await fixture(t), one = await f.person('one'), plan = await one.plan('first');
+  const created = await one.start(plan, 'created'), found = await one.start(plan, 'found');
+  const owner = f.backend.db.prepare('SELECT id AS accountId,auth_user_id AS authUserId FROM form_accounts').get() as { accountId: string; authUserId: string };
+  const exported = JSON.parse(buildAccountExport(f.backend.db, { ...owner, sessionId: 'synthetic', epoch: 0 }, () => {}).json) as
+    { records: { category: string; value: { operation?: string; result?: { started: boolean } } }[] };
+  const answers = exported.records.filter(row => row.category === 'operationHistory' && row.value.operation === 'session.create').map(row => row.value.result!);
+  assert.deepEqual(answers.sort((a, b) => Number(b.started) - Number(a.started)), [created.body, found.body]);
 });

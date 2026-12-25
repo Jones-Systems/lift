@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { CommunityLimiter, actionLimits } from '../../src/runtime-modules/limiter.js';
 import { communityNamespace, requiresTextPort } from '../../src/runtime-modules/dispatch.js';
+import { createCommunityExtensionRoutes, createCommunityRoutes } from '../../src/community/index.js';
+import { populateCommunity } from './community-fixture.js';
 import { assertActive, withActiveWrite, adultEligibility } from '../../src/lifecycle/guards.js';
 import { deployment, provision, start, users, request, boardInput, origin, password } from './fixture.js';
 
@@ -36,6 +38,26 @@ test('B4 namespace selection is terminal and separate from invitation middleware
  assert.equal(metadata.runtimeModules.enrollment,false);assert.equal(metadata.runtimeModules.limiter,'warming_up');assert.equal(metadata.runtimeModules.publication,false);assert.equal(metadata.runtimeModules.legacyAvailable,false);
  for(const [path,verb,expected] of [['/me/blocks','GET','extension'],['/groups/x/posts','POST','extension'],['/groups/x','GET','parent'],['/board/unknown','POST','board'],['/me/matching','DELETE',null]] as const)assert.equal(communityNamespace(path,verb),expected);
  assert.equal(requiresTextPort('/groups/x/me/sharing','PATCH'),false);
+});
+test('every request the group routes answer reaches them',()=>{
+ const unused={context:()=>{throw new Error('unused');},serviceFor:()=>{throw new Error('unused');}};
+ for(const [namespace,routes] of [['parent',createCommunityRoutes(unused)],['extension',createCommunityExtensionRoutes(unused)]] as const)
+  for(const {method,path} of routes.routes)if(method!=='ALL')assert.equal(communityNamespace(path.replace(/:\w+/g,'x'),method),namespace,`${method} ${path}`);
+});
+test('a member can finish a vote, see and use a friend place, and point a report at a member',async t=>{
+ const d=await deployment(t);await provision(d);const {server}=await start(d,{textSynthetic:true}),[a,b]=await users(server),db=server.db;
+ const {group,motion}=await populateCommunity(server,a,b),path=`/v1/community/groups/${group.id}`;
+ const other=(db.prepare('SELECT member_id FROM community_members WHERE group_id=? AND account_id=?').pluck().get(group.id,b.actor.accountId)) as string;
+ assert.equal((await request(server,path+'/safety-references',a,'POST',{kind:'member',resourceId:other},'reference')).status,201);
+ const finish=()=>request(server,`${path}/motions/${motion}/finalize`,a,'POST',{},'finish');
+ assert.equal((await finish()).status,409);
+ db.prepare("UPDATE community_motions SET created_at='2026-10-01T00:00:00.000Z',expires_at='2026-10-04T00:00:00.000Z' WHERE id=?").run(motion);
+ const finished=await finish();assert.equal(finished.status,200);assert.equal((await finished.json() as {state:string}).state,'expired');
+ db.prepare("UPDATE community_motions SET kind='friend',state='passed' WHERE id=?").run(motion);
+ const places=await request(server,path+'/me/friend-reservations',a);assert.equal(places.status,200);
+ const [place]=await places.json() as {id:string}[];assert.ok(place);
+ assert.equal((await request(server,`${path}/reservations/${place.id}/invitations`,a,'POST',{},'friend')).status,201);
+ assert.equal((await request(server,`${path}/me/friend-reservations/${place.id}/invitation`,a)).status,200);
 });
 test('bounded real limiter persists consumed failed attempts across rollback/session churn and permits privacy paths during cooldown',async t=>{
  const d=await deployment(t);await provision(d);const {server}=await start(d),[a]=await users(server);let mono=0;

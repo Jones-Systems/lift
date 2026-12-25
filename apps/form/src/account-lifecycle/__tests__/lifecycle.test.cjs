@@ -17,7 +17,7 @@ function load(file, imports = {}) {
   return mod.exports;
 }
 const contract = load('contracts.ts');
-const { createAccountLifecycleController } = load('controller.ts', { './contracts': contract });
+const { createAccountLifecycleController } = load('controller.ts', { './contracts': contract, './wholeExport': load('wholeExport.ts', { './contracts': contract }) });
 const { createLifecycleApi } = load('api.ts', { './contracts': contract });
 const recovery = () => ({ accountId: 'account-a', baseURL: 'https://synthetic.invalid',
   requestId: '11111111-1111-4111-8111-111111111111', commandKey: 'command-one', statusSecret: 's'.repeat(43) });
@@ -138,6 +138,40 @@ test('export is delivered only after scope, manifest and category counts validat
     const value = exported(); mutate(value); const g = fixture({ api: { export: async () => value } });
     await g.c.initialize(); await g.c.exportAccount('secret'); assert.equal(g.c.snapshot().phase, 'unknown'); assert.ok(!g.calls.includes('deliver'));
   }
+});
+test('a long export is delivered whole or not at all, and starts again if records change on the way', async () => {
+  const measure = id => ({ category: 'wearables', value: { kind: 'measure', data: { id } } });
+  const next = (after, version = 'v1') => ({ category: 'wearables', after, version });
+  const part = (ids, remaining, following, extra = {}) => ({ records: [...ids.map(measure), { category: 'wearables', value: { kind: 'manifest', status: remaining ? 'pending' : 'complete',
+    exported: ids.length, unqualified: 0, ...(remaining ? { remaining, next: following } : {}), ...extra } }],
+    manifest: { ...exported().manifest, categories: [{ category: 'wearables', status: remaining ? 'pending' : 'complete', count: ids.length + 1 }], omissions: remaining ? [{ category: 'wearables', reason: 'adapter_reported_pending' }] : [] } });
+  const first = (...args) => { const value = part(...args); value.records.unshift(exported().records[0]); value.manifest.categories.unshift(exported().manifest.categories[0]); return value; };
+  const begin = (version, ids = ['m1', 'm2']) => first(ids, 3, next(2, version), { externalStatus: 'complete' });
+  const changed = Object.assign(new Error('changed'), { code: 'account_export_changed' });
+  const run = async (...answers) => {
+    const asked = []; let delivered = null, grants = 0;
+    const f = fixture({ api: { grant: async purpose => ({ grant: String(++grants).repeat(43), purpose, method: 'password', expiresAt: '2099-01-01T00:00:00Z' }),
+      export: async (grant, from) => { asked.push([grant[0], from?.after]); const answer = answers.shift(); if (answer instanceof Error) throw answer; return answer; } },
+      context: { deliverExport: async value => { delivered = value; return 'delivered'; } } });
+    await f.c.initialize(); await f.c.exportAccount('secret');
+    return { asked, delivered, phase: f.c.snapshot().phase, ids: delivered?.records.filter(record => record.value.kind === 'measure').map(record => record.value.data.id) };
+  };
+  const whole = await run(begin('v1'), part(['m3', 'm4'], 1, next(4)), part(['m5'], 0));
+  assert.deepEqual([whole.asked, whole.ids], [[['1', undefined], ['1', 2], ['1', 4]], ['m1', 'm2', 'm3', 'm4', 'm5']]);
+  assert.deepEqual(whole.delivered.manifest.categories, [{ category: 'identity', status: 'complete', count: 1 }, { category: 'wearables', status: 'complete', count: 6 }]);
+  assert.deepEqual([whole.delivered.manifest.omissions, whole.delivered.manifest.complete], [[], false]);
+  assert.deepEqual(whole.delivered.records.at(-1).value, { kind: 'manifest', status: 'complete', exported: 5, unqualified: 0, externalStatus: 'complete' });
+
+  const again = await run(begin('v1'), part(['m3', 'm4'], 1, next(4)), changed, begin('v2', ['n1', 'n2']), part(['n3', 'n4', 'n5'], 0));
+  assert.deepEqual([again.asked.map(([grant]) => grant), again.ids], [['1', '1', '1', '2', '2'], ['n1', 'n2', 'n3', 'n4', 'n5']]);
+  assert.deepEqual((await run(begin('v1'), changed, begin('v2'), changed, begin('v3'), changed)).delivered, null);
+
+  // A record this server may not export stays named as missing.
+  const held = await run(begin('v1'), part(['m3', 'm4'], 0, undefined, { unqualified: 1 }));
+  assert.deepEqual(held.delivered.manifest.categories[1], { category: 'wearables', status: 'unavailable', count: 5, reason: 'adapter_reported_unavailable' });
+  assert.equal(held.delivered.manifest.omissions.length, 1);
+  for (const [name, answer] of Object.entries({ short: part(['m3'], 0), stuck: part([], 3, next(2)), miscounted: part(['m3', 'm4'], 1, undefined), offline: Object.assign(new Error('offline'), { code: 'offline' }) }))
+    assert.equal((await run(begin('v1'), answer)).delivered, null, name);
 });
 test('purpose and expiry of action grants are checked before export', async () => {
   for (const change of [{ purpose: 'account_delete' }, { expiresAt: '2000-01-01' }]) {
