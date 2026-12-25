@@ -138,15 +138,17 @@ test('the deadlift is pushed by the legs, then finished by the hips', () => {
   for (const p of poses) assert.ok(Math.abs(p.props.bar[2] - p.midfoot[2]) < 0.075, 'the bar stays over the foot');
 });
 
-test('a hanging bar stays against the legs', () => {
+test('a hanging bar stays against the legs, and the arms hang from the shoulders', () => {
   for (const id of ['deadlift', 'romanian-deadlift']) {
-    const clip = createClip(body, files[id]), { start, out } = files[id].tempo;
-    const poses = Array.from({ length: 41 }, (_, i) => clip.pose((start + out * i / 40 * 0.9999) / clip.seconds));
+    const clip = createClip(body, files[id]), { first, start, out } = files[id].tempo;
+    const poses = Array.from({ length: 41 }, (_, i) => clip.pose((start + out * i / 40 * 0.9999) / clip.seconds)), top = first === 'lift' ? poses[40] : poses[0];
     for (const { bones, props: { bar } } of poses) {
       // Where the bar passes the knee there is only the kneecap between it and the bones.
       if (Math.abs(bar[1] - bones.tibL.p[1]) > 0.03) continue;
       assert.ok(bar[2] - bones.tibL.p[2] < 0.11, `${id}: the bar passes ${((bar[2] - bones.tibL.p[2]) * 100).toFixed(0)} cm in front of the knee joint`);
     }
+    const [arm, wrist] = [top.bones.humL.p, top.bones.handL.p], slope = Math.atan2(wrist[2] - arm[2], arm[1] - wrist[1]) * 180 / Math.PI;
+    assert.ok(slope < 14, `${id}: the arms reach ${slope.toFixed(0)} degrees forward at the top`);
   }
 });
 

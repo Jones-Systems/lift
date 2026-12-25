@@ -40,7 +40,8 @@ them without tuning.
   for a bar on the back and for dumbbells at the sides.
 - **A bar is held in one of two places.** One pushed to `lockout` rests low on the palm with the wrist bent back 35 degrees,
   which puts it over the forearm bones. Any other bar hangs from the base of the fingers with a straight wrist. `pose.wrist`
-  replaces either angle.
+  replaces either angle. Both deadlifts use 15 degrees, where the bar hangs in line with the forearm, as in tracked lifters.
+- **A hanging bar stays against the legs**, up to 16 cm behind the shoulders of a lifter who leans over it.
 - **A hanging body hangs straight below its hands**, by its centre of mass.
 - **The point of the elbow is a corner.** The helper bone `elbH` moves outward as the elbow bends.
 
