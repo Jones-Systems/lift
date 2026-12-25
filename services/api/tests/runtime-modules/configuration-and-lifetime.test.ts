@@ -142,6 +142,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     rejects('FORM_TRUSTED_PROXY', JSON.stringify(proxy), /exact IP addresses/);
   for (const authorityDirectory of [fileURLToPath(new URL('./authority', cli)), root])
     rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, authorityDirectory }), /outside the server’s folder and apart from the database/, {}, [authorityDirectory]);
+  rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, ownerUid: 1001 }), /ownerUid has to be 1000, and that user has to run the server/);
   const limits = usageSettings(), withModules = { FORM_RUNTIME_MODULES: JSON.stringify(modules) };
   rejects('FORM_USAGE_LIMITS', JSON.stringify(limits), /also needs FORM_ACCOUNT_DELETION or FORM_RUNTIME_MODULES/);
   // Both settings read well together. What is left to do is setting up the ledger, which the server refuses to start without.

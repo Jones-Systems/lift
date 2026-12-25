@@ -80,7 +80,7 @@ function stagedRequests(lifecycle: AccountLifecycle, check: () => void, checkRec
     },
     initiate(context, key, input) { check(); return lifecycle.initiate(context, key, input); },
     confirm(context, requestId, input) { check(); return lifecycle.confirm(context, requestId, input); },
-    consumeExportGrant(context, grant) { check(); lifecycle.consumeExportGrant(context, grant); },
+    consumeExportGrant(context, grant, continuing) { check(); lifecycle.consumeExportGrant(context, grant, continuing); },
     // Receipt recovery must remain available after session revocation. The
     // lifecycle projects unproved historical completions as pending.
     status(requestId, secret) { checkReceipt(); return lifecycle.status(requestId, secret); },

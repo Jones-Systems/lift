@@ -1,1 +1,2 @@
+apps/form/tests/renderer/journey.test.tsx
 apps/form/tests/renderer/onboarding-save.test.tsx

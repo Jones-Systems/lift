@@ -84,20 +84,24 @@ function ledgerIdentity(path: string, readonly: boolean): string {
 }
 
 /** Opens the ledger only if it belongs to this database and is not older than the database or the note say it is. */
-export function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null, readonly = false): Readonly<{ id: string; ledger: ExistingSuppressionLedger }> {
-  const known = recorded(dbPath, readonly), id = ledgerIdentity(ledgerPath, readonly);
-  if ((known.ledger !== null && known.ledger !== id) || (witness && witness.ledger !== id)) throw new Error('The account deletion ledger does not match this database.');
+export function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null, readonly = false): Readonly<{ id: string; ledger: ExistingSuppressionLedger;
+  /** False when neither the database nor the note names a ledger, so nothing shows that this one belongs to it. */ named: boolean }> {
+  const id = ledgerIdentity(ledgerPath, readonly), mismatch = 'The account deletion ledger does not match this database.';
+  if (witness && witness.ledger !== id) throw new Error(mismatch);
   const ledger = new ExistingSuppressionLedger(ledgerPath, id, 0, readonly);
   try {
     ledger.validateSchema();
     if (witness && ledger.currentSequence() < witness.closedAccounts)
       throw new Error(`The account deletion ledger is an old copy: it lists ${ledger.currentSequence()} closed accounts and ${witness.closedAccounts} are known.`);
+    // After the note, which can still be read when the database is damaged.
+    const known = recorded(dbPath, readonly);
+    if (known.ledger !== null && known.ledger !== id) throw new Error(mismatch);
     for (const closure of known.closures) {
       // By sign-in ID, because this database can hold another account ID for the same person than the ledger lists.
       const entry = ledger.lookupUser(closure.authUserId);
-      if (entry?.epoch !== closure.epoch || entry.sequence !== closure.sequence) throw new Error('The account deletion ledger does not match this database.');
+      if (entry?.epoch !== closure.epoch || entry.sequence !== closure.sequence) throw new Error(mismatch);
     }
-    return { id, ledger };
+    return { id, ledger, named: known.ledger !== null || witness !== null };
   } catch (error) { ledger.close(); throw error; }
 }
 

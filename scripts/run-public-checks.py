@@ -26,7 +26,7 @@ RATCHET_TEST = "scripts/static-ratchet.test.py"
 RATCHET_BASELINE = "scripts/static-ratchet-baseline.json"
 SOURCE_HOOK = "scripts/integration/source-hook.mjs"
 SOURCE_RESOLVER = "scripts/integration/source-resolution.mjs"
-GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report")
+GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "app-journey", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report")
 BASELINE_HEALTH = (
     "tests/wearables/app.test.mjs", "tests/wearables/ingestion.test.mjs",
     "tests/wearables/providers.test.mjs", "tests/wearables/suggestions.test.mjs",
@@ -84,6 +84,7 @@ API_TESTS = {
         "tests/purchases/status.test.ts",
         "tests/runtime-modules/authority-currentness.test.ts",
         "tests/runtime-modules/capability-and-denial.test.ts",
+        "tests/runtime-modules/closed-account-summary.test.ts",
         "tests/runtime-modules/closed-read-admission.test.ts",
         "tests/runtime-modules/closed-read-storage.test.ts",
         "tests/runtime-modules/composition-http.test.ts",
@@ -121,6 +122,7 @@ LIFECYCLE_RUNTIME_SECONDS = {
     "tests/runtime-modules/restore-admission.test.ts": 5, "tests/runtime-modules/restore-drill.test.ts": 5,
     "tests/integration/request-factories.test.ts": 4, "tests/lifecycle-reauthentication.test.ts": 4,
     "tests/runtime-modules/export-http.test.ts": 4, "tests/runtime-modules/relocated-admission.test.ts": 4,
+    "tests/runtime-modules/closed-account-summary.test.ts": 4,
     "tests/lifecycle-reauthentication-source.test.ts": 3, "tests/runtime-modules/closed-read-storage.test.ts": 3,
     "tests/purchases/status-codec.test.ts": 2, "tests/runtime-modules/authority-currentness.test.ts": 2,
     "tests/runtime-modules/migrations-and-restart.test.ts": 2,
@@ -207,7 +209,7 @@ def selection(root, requested):
     if chosen - set(GROUP_IDS):
         raise ValueError("Unknown public check group")
     # Interop, native E2E smoke tests and board workers load fresh emitted API JavaScript.
-    if chosen & {"form196", "form208", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report"}:
+    if chosen & {"form196", "form208", "native-e2e-backend", "native-e2e-app", "app-journey", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report"}:
         chosen.add("api-compile")
     groups = [group for group in GROUP_IDS if group in chosen]
     health = sorted(str(path.relative_to(root / API)) for directory in
@@ -256,6 +258,10 @@ def selection(root, requested):
             add(group, APP, [sys.executable, "-B", test], [test, "scripts/ci-ios-simulator.py"])
             test = "scripts/ios_e2e.test.py"
             add(group, APP, [sys.executable, "-B", test], [test, "scripts/ios_e2e.py"])
+        elif group == "app-journey":
+            journey = "tests/renderer/journey.test.tsx"
+            add(group, APP, ["npm", "run", "test:renderer", "--", "--runTestsByPath", journey],
+                [journey, "jest.config.cjs", "tests/renderer/setup.ts", "tests/renderer/resolver.cjs"])
         else:
             if group == "lifecycle-runtime":
                 # Whole-file shards run beside the serial groups once api-compile has emitted dist/.
@@ -305,7 +311,7 @@ def copy_inputs(root, destination, install):
                 (destination / directory / "node_modules").symlink_to(dependencies, target_is_directory=True)
 
 
-API_DIST_APP_GROUPS = frozenset({"form208", "native-e2e-app", "lifecycle-wire-v2"})
+API_DIST_APP_GROUPS = frozenset({"form208", "native-e2e-app", "app-journey", "lifecycle-wire-v2"})
 
 
 def command_dependencies(commands):
@@ -344,8 +350,9 @@ def command_dependencies(commands):
             elif cwd == APP:
                 if app_install is not None:
                     required.add(app_install)
-                # App CJS interop suites load fresh emitted services/api/dist/ modules; Jest renderer does not.
-                if group in API_DIST_APP_GROUPS and command.get("runner") != "jest" and api_compile is not None:
+                # App CJS interop suites load fresh emitted services/api/dist/ modules, and the journey starts that server.
+                # The onboarding renderer test needs neither.
+                if group in API_DIST_APP_GROUPS and (group == "app-journey" or command.get("runner") != "jest") and api_compile is not None:
                     required.add(api_compile)
         else:
             # Synthetic fixture groups keep serial foreground order while allowing background overlap.
@@ -368,7 +375,7 @@ def command_priority(index, command):
         return (3, index)
     if group == "lifecycle-runtime":
         return (4, index)
-    if group == "native-e2e-app" and command.get("runner") == "jest":
+    if group == "app-journey" or group == "native-e2e-app" and command.get("runner") == "jest":
         return (5, index)
     if group in ("plan-revision", "grounding-synthetic", "native-e2e-app", "native-e2e-backend"):
         return (6, index)
@@ -411,10 +418,18 @@ def owned_workspace(root, install, stable_name=None):
         yield workspace
 
 
+class Cancelled(Exception):
+    """A stop signal arrived. Not an OSError: Popen drops any OSError raised while it checks a child, and the run would go on."""
+
+    def __init__(self, signum):
+        super().__init__("Public checks cancelled")
+        self.signum = signum
+
+
 @contextmanager
 def cancellation_handlers():
     def interrupted(signum, _frame):
-        raise InterruptedError(signum, "Public checks cancelled")
+        raise Cancelled(signum)
 
     previous = {sig: signal.signal(sig, interrupted) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
@@ -566,16 +581,16 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                         time.sleep(0.02)
                 receipt["status"] = "passed"
                 return 0
-            except InterruptedError:
+            except Cancelled:
                 pool.stop("interrupted")
                 raise
             finally:
                 # Stop any remaining workers before the owned workspace is removed.
                 pool.stop("terminated")
-    except InterruptedError as error:
+    except Cancelled as error:
         receipt["status"] = "cancelled"
         receipt["error"] = str(error)
-        return 128 + error.errno
+        return 128 + error.signum
     except Exception as error:
         receipt["status"] = "failed"
         receipt["error"] = str(error)
