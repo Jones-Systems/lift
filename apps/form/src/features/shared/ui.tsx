@@ -12,6 +12,7 @@ import { typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/
 import { useFitText } from './fitText';
 import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
+import { ScreenTitleFocus, useScreenTitle } from './screenFocus';
 import { L, t } from './tokens';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
@@ -19,6 +20,7 @@ export { FoundationProvider, ShellStack } from './foundation';
 export { PaperFigure, PoseFigure, figureMovementFor, type FigureMovement, type FigureState } from './illustration';
 export { FieldError, InlineStatus, StatusBadge, BusyIndicator, useInlineTask } from './inline';
 export { TabTransition } from './motionTransitions';
+export { HiddenScreens, useScreenTitle } from './screenFocus';
 export { useToast, type ToastApi, type ToastOptions } from './toast';
 
 export function selectionHaptic() {
@@ -27,8 +29,18 @@ export function selectionHaptic() {
 
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
+type ScreenProps = { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string };
+
+/**
+ * One page. VoiceOver goes to its title once for each new `testID`; pass `page` where one testID covers several
+ * pages, and `focusTitle={false}` where an urgent spoken message must not be interrupted.
+ */
+export function Screen({ page, focusTitle, ...props }: ScreenProps & { page?: string; focusTitle?: boolean }) {
+  return <ScreenTitleFocus page={`${props.testID ?? ''}|${page ?? ''}`} enabled={focusTitle}><ScreenFrame {...props} /></ScreenTitleFocus>;
+}
+
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
-export function Screen({ nav, children, footer, testID }: { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string }) {
+function ScreenFrame({ nav, children, footer, testID }: ScreenProps) {
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView testID={testID} style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -70,7 +82,7 @@ export function Gutter({ children, style }: { children: ReactNode; style?: Style
 }
 
 export function Title({ text, display, testID }: { text: string; display?: boolean; testID?: string }) {
-  return <Txt role={display ? 'display' : 'pageTitle'} accessibilityRole="header" testID={testID ?? 'a-question'} style={s.title}>{text}</Txt>;
+  return <Txt ref={useScreenTitle()} role={display ? 'display' : 'pageTitle'} accessibilityRole="header" testID={testID ?? 'a-question'} style={s.title}>{text}</Txt>;
 }
 
 export function Subtitle({ text }: { text: string }) {

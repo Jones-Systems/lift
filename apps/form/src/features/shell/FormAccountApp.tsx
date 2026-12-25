@@ -31,7 +31,7 @@ import { asApiError, guardedSave } from '../shared/commands';
 import { COPY, errorCopy, movementWord, setWord } from '../shared/copy';
 import { L, t } from '../shared/tokens';
 import {
-  AccountRow, Art, Gutter, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
+  AccountRow, Art, Gutter, HiddenScreens, MetaLine, Nav, Notice, PrimaryAction, Screen, Section, Spinner, Subtitle, Title, Txt, Wordmark,
 } from '../shared/ui';
 
 type Route =
@@ -1016,7 +1016,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     <View style={s.fill}>
       <View key={`home:${sessionKey}`} style={[s.fill, covered && s.hidden]}
         accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
-        {home}
+        <HiddenScreens hidden={covered}>{home}</HiddenScreens>
       </View>
       {covered ? <View key={`feature:${sessionKey}:${route.name}`} style={s.layer}>{screen}</View> : null}
     </View>
