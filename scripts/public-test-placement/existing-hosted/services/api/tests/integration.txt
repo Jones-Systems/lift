@@ -1,1 +1,2 @@
 services/api/tests/integration/request-factories.test.ts
+services/api/tests/integration/standard-coaching-usage.test.ts
