@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { MC } from '../../../src/features/movement/copy';
 import { FormCheckEntry } from '../../../src/features/movement/FormCheckEntry';
 import { FormCheck } from '../../../src/features/movement/MovementCaptureFlow';
-import { MovementReviewView } from '../../../src/features/movement/MovementReviewView';
+import { driftText, MovementReviewView } from '../../../src/features/movement/MovementReviewView';
 import type { FormCheckTarget } from '../../../src/features/movement/ports';
 import { reviewFromInput, sampleInput } from '../../../src/features/movement/review';
 import { useSessionAssessments } from '../../../src/features/movement/useSessionAssessments';
@@ -77,6 +77,16 @@ test('the live page scrolls, so Start, Stop and Cancel below the camera can be r
   await openLive();
   const scroll = screen.getByTestId('movement-scroll');
   expect(scroll.props.scrollEnabled).not.toBe(false);
+});
+
+test('a rep is read with every number shown for it', async () => {
+  const review = reviewFromInput(sampleInput('squat', 450, null), { captureMode: 'post_clip', exerciseLabel: 'Back squat' });
+  await render(<MovementReviewView review={review} store={null} />);
+  const shown = (id: string) => String(screen.getByTestId(id).props.children);
+  const readout = String(screen.getByTestId('movement-readout').props.accessibilityLabel);
+  expect(readout).toContain(shown('movement-readout-drift')); expect(readout).toContain(shown('movement-readout-speed'));
+  const row = String(screen.getByTestId('movement-row-1').props.accessibilityLabel);
+  for (const part of [driftText(review.reps[0]!, true), 'down', 'up', shown('movement-row-1-speed')]) expect(row).toContain(part);
 });
 
 test('with several movements on one screen, each form check button names its movement', async () => {

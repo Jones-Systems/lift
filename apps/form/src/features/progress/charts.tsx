@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
-import { tabular } from '../../variants/a/theme';
+import { tabular, useTextScale } from '../../variants/a/theme';
 import { L, t } from '../shared/tokens';
 import { Txt } from '../shared/ui';
 import type { Bar, LiftPoint } from './model';
@@ -12,10 +12,20 @@ const plotHeight = L.chart.maxBarHeight;
 
 export function PeriodBars({ bars, summary, testID }: { bars: readonly Bar[]; summary: string; testID?: string }) {
   const top = Math.max(1, ...bars.map(bar => bar.value ?? 0));
+  const { large } = useTextScale();
   return (
     <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={`${summary} ${bars.map(bar => `${bar.label}: ${bar.value === null ? 'not available' : bar.text}`).join(', ')}.`}
-      style={s.bars}>
-      {bars.map((bar, index) => (
+      style={large ? s.rows : s.bars}>
+      {bars.map((bar, index) => large ? (
+        // Side by side, the columns are too narrow for large words, so each bar lies under its own.
+        <View key={bar.key} style={s.lying}>
+          <View style={s.words}>
+            <Txt role="caption" tone="secondary">{bar.label}</Txt>
+            <Txt role="meta" style={tabular}>{bar.text}</Txt>
+          </View>
+          {bar.value ? <View style={[s.fill, index === bars.length - 1 && s.barCurrent, { width: `${100 * bar.value / top}%` }]} /> : null}
+        </View>
+      ) : (
         <View key={bar.key} style={s.column}>
           <Txt role="meta" style={tabular} numberOfLines={1}>{bar.text}</Txt>
           <View style={s.plot}>
@@ -94,6 +104,9 @@ export function RangeBar({ value, min, max, scale }: { value: number; min: numbe
 
 const s = StyleSheet.create({
   bars: { flexDirection: 'row', alignItems: 'flex-end' },
+  rows: { gap: t.space.s12 },
+  lying: { gap: t.space.s4 },
+  words: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: t.space.s12 },
   column: { flex: 1, minWidth: 0, alignItems: 'center', gap: t.space.s4 },
   plot: {
     height: plotHeight, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'flex-end',
