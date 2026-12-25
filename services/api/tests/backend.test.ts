@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { serve } from '@hono/node-server';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { request as httpRequest, Server as HttpServer } from 'node:http';
 import Database from 'better-sqlite3';
@@ -36,9 +36,9 @@ async function fixture(run: (f: {
   tokens: readonly [string, string] | undefined;
   restart: (registration?: ServerConfig['registration']) => Promise<void>;
   request: (path: string, token?: string, method?: string, input?: unknown, key?: string, extra?: Record<string, string>) => Promise<{ status: number; headers: Headers; body: any }>;
-}) => Promise<void>, overrides: Pick<ServerConfig, 'grok' | 'phone' | 'applePurchases' | 'trustedOrigins'> = {}, seedUsers = false): Promise<void> {
-  mkdirSync(scratchParent, { recursive: true });
-  const root = mkdtempSync(join(scratchParent, 'http-'));
+}) => Promise<void>, overrides: Pick<ServerConfig, 'grok' | 'phone' | 'applePurchases' | 'trustedOrigins'> = {}, seedUsers = false, parent = scratchParent): Promise<void> {
+  mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(join(parent, 'http-'));
   chmodSync(root, 0o700);
   let backend: Awaited<ReturnType<typeof createServer>> | undefined;
   let listener: ReturnType<typeof serve> | undefined;
@@ -677,8 +677,12 @@ test('HTTP fixture: setup rejection and combined callback/cleanup failures retai
     { name: 'cleanup failure alone', mode: 'close-fail' as const, callbackFails: false },
     { name: 'callback + cleanup failure', mode: 'close-fail' as const, callbackFails: true },
   ];
+  // Other test processes add and remove folders in .scratch meanwhile, so these fixtures get a folder of their own to account for.
+  mkdirSync(scratchParent, { recursive: true });
+  const parent = mkdtempSync(join(scratchParent, 'http-ownership-'));
+  const dispose = () => rmSync(parent, { recursive: true, force: true });
+  cleanup.add(dispose); t.after(() => { dispose(); cleanup.delete(dispose); });
   for (const c of cases) {
-    const before = new Set(existsSync(scratchParent) ? readdirSync(scratchParent) : []);
     let root = '', closed = false;
     const originalClose = HttpServer.prototype.close;
     try {
@@ -690,28 +694,28 @@ test('HTTP fixture: setup rejection and combined callback/cleanup failures retai
           queueMicrotask(() => this.emit('error', err));
           return this;
         });
-        await assert.rejects(fixture(async () => { assert.fail('must not run'); }), e => e === err);
+        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, {}, false, parent), e => e === err);
         if (c.mode === 'listen-error') assert.equal(closed, true);
       } else if (c.mode === 'backend-reject') {
         t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, cb?: (e?: Error) => void) {
           return originalClose.call(this, e => { closed = true; cb?.(e); });
         });
-        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, { trustedOrigins: ['invalid-origin'] }), /exact HTTPS browser origin/);
+        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, { trustedOrigins: ['invalid-origin'] }, false, parent), /exact HTTPS browser origin/);
         assert.equal(closed, true);
       } else {
         const cbErr = new Error('deliberate callback failure'), closeErr = new Error('deliberate close failure');
         t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, cb?: (e?: Error) => void) {
           return originalClose.call(this, () => cb?.(closeErr));
         });
-        await assert.rejects(fixture(async f => { root = f.root; if (c.callbackFails) throw cbErr; }), e => {
+        await assert.rejects(fixture(async f => { root = f.root; if (c.callbackFails) throw cbErr; }, {}, false, parent), e => {
           assert.ok(e instanceof AggregateError);
           if (c.callbackFails) { assert.equal(e.cause, cbErr); assert.equal(e.errors[0], cbErr); assert.deepEqual(e.errors[1].errors, [closeErr]); }
           else assert.deepEqual(e.errors, [closeErr]);
           return true;
         });
-        assert.equal(existsSync(root), false);
+        assert.equal(dirname(root), parent); assert.equal(existsSync(root), false);
       }
-      assert.deepEqual(new Set(readdirSync(scratchParent)), before, c.name);
+      assert.deepEqual(readdirSync(parent), [], c.name);
     } finally { t.mock.restoreAll(); }
   }
 });
