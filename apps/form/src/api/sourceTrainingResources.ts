@@ -174,14 +174,15 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
         return result;
       });
     },
-    addSet: async (session: SessionIdentity, draft: SourceSetDraft, commandKey: string) => {
-      const owner = identity(session), captured = captureSourceSetDraft(draft);
-      const body = Object.freeze({ ...captured, expectedRevision: owner.revision });
+    /** With `next` the server numbers the set and the key is also its ID. An older server answers that with 422 and saves nothing. */
+    addSet: async (session: SessionIdentity, draft: SourceSetDraft, commandKey: string, next = false) => {
+      const owner = identity(session), captured = captureSourceSetDraft(draft), { setNumber, ...values } = captured;
+      const body = Object.freeze(next ? { ...values, next, id: id(commandKey) } : { ...captured, expectedRevision: owner.revision });
       const result = await send(`/v1/workout-sessions/${owner.id}/sets`, 'POST', body, key(commandKey), decodeSetReceipt);
       const set = sourceSet(result.set);
-      if (set.occurrenceId !== captured.occurrenceId || set.setNumber !== captured.setNumber || set.revision !== 1
+      if (set.occurrenceId !== captured.occurrenceId || set.revision !== 1
         || set.status !== captured.status || !samePerformance(set.performance, captured.performance)
-        || result.sessionRevision <= owner.revision) return badReceipt();
+        || (next ? set.id !== commandKey : set.setNumber !== setNumber || result.sessionRevision <= owner.revision)) return badReceipt();
       assertCurrent(true);
       return { set, sessionRevision: result.sessionRevision };
     },

@@ -590,7 +590,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       const actor = c.get('accountContext');
       staged.consumeExportGrant(actor, input.grant, !!input.next);
       const result = buildAccountExport(db, actor, context => assertActive(db, context), lifecycle.adapters,
-        input.next ? ACCOUNT_EXPORT_PART_BYTES : ACCOUNT_EXPORT_MAX_BYTES, input.next);
+        ACCOUNT_EXPORT_MAX_BYTES, input.next, ACCOUNT_EXPORT_PART_BYTES);
       c.header('Content-Type', 'application/json; charset=utf-8');
       c.header('Content-Disposition', 'attachment; filename="form-account-export.json"');
       assertActive(db, actor);

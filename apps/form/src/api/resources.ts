@@ -82,9 +82,10 @@ export class FormResources {
   startWorkout = (plan: Plan, key: string) => this.request<WorkoutSession>('/v1/workout-sessions', 'POST',
     { planId: plan.id, expectedPlanRevision: plan.revision }, key);
   workout = (id: string) => this.request<WorkoutSession>(`/v1/workout-sessions/${resource(id)}`);
-  addSet = (session: WorkoutSession, set: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' }, key: string) =>
+  /** With `next` the server numbers the set and the key is also its ID. An older server answers that with 422 and saves nothing. */
+  addSet = (session: WorkoutSession, { setNumber, ...set }: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' }, key: string, next = false) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(session.id)}/sets`, 'POST',
-      { ...set, expectedRevision: session.revision }, key);
+      next ? { ...set, next, id: key } : { ...set, setNumber, expectedRevision: session.revision }, key);
   editSet = (sessionId: string, current: PerformedSet, changes: { reps: number; weightKg: number; status: 'draft' | 'confirmed' }, key: string) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(sessionId)}/sets/${resource(current.id)}`, 'PATCH',
       { ...changes, expectedRevision: current.revision }, key);

@@ -90,6 +90,15 @@ test('actual source add sends practice without numeric fillers and draft zero as
   }
 });
 
+test('the next set names itself by its key and leaves the number and revision to the server', async () => {
+  const answer = (overrides = {}) => ({ set: saved(draft(8), { id: 'key-1', setNumber: 4, ...overrides }), sessionRevision: 9 });
+  let f = await fixture(() => answer());
+  assert.deepEqual(await f.source.addSet(session(), draft(8), 'key-1', true), answer());
+  const { setNumber, ...values } = draft(8); assert.deepEqual(JSON.parse(f.calls[0].body), { ...values, next: true, id: 'key-1' });
+  f = await fixture(() => answer({ id: 'another-set' }));
+  await assert.rejects(f.source.addSet(session(), draft(8), 'key-1', true), invalidWrite);
+});
+
 test('captured nested source intent retains exact wire body and key after a lost acknowledgement', async () => {
   let sends = 0; const f = await fixture(() => { if (++sends === 1) throw new Error('lost response'); return { set: saved(draft(8)), sessionRevision: 5 }; });
   const original = draft(8), captured = captureSourceSetDraft(original);

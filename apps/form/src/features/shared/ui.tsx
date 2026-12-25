@@ -647,8 +647,9 @@ const s = StyleSheet.create({
     paddingVertical: t.space.s8, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
   },
   arowLast: { borderBottomWidth: 0 },
-  rowText: { flex: 1, minWidth: 0, gap: t.space.s2 },
-  rowValue: { textAlign: 'right' },
+  // A long value wraps instead of pushing the label and the arrow out of the row.
+  rowText: { flex: 1, minWidth: 2 * L.frame.minimumTarget, gap: t.space.s2 },
+  rowValue: { textAlign: 'right', flexShrink: 1 },
   source: {
     marginTop: L.outcome.sourceGap, paddingTop: t.space.s16, borderTopWidth: t.stroke.divider,
     borderTopColor: t.color.line, gap: t.space.s4,
