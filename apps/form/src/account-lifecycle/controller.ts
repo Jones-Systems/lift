@@ -1,7 +1,6 @@
 import { availableSettings, DeviceCleanupError, deletionReceipt, grantReceipt, LifecycleError, recoveryReceipt,
-  type DeletionReceipt, type DevicePart, type ExportReceipt, type RecoveryReceipt } from './contracts';
+  type DeletionReceipt, type DevicePart, type RecoveryReceipt } from './contracts';
 import type { LifecycleApi } from './api';
-import { wholeExport } from './wholeExport';
 
 export type ReceiptStore = {
   load(): Promise<unknown | null>;
@@ -18,17 +17,16 @@ export type LifecycleContext = {
   receipts?: ReceiptStore; createReceipt?: () => Promise<RecoveryReceipt>;
   /** Notes what to clear from this device while the account can still be read. Nothing is confirmed if it fails. */
   prepareConfirmation?: () => Promise<void>;
-  deliverExport?: (receipt: ExportReceipt, isCurrent: () => boolean) => Promise<'delivered' | 'cancelled'>;
 };
 export type LifecycleState = Readonly<{
   phase: 'idle' | 'loading' | 'ready' | 'unavailable' | 'pending' | 'unknown' | 'error' | 'disabled' | 'disposed';
-  available: boolean; exportAvailable: boolean; deletionAvailable: boolean;
+  available: boolean; deletionAvailable: boolean;
   receipt: DeletionReceipt | null;
   /** False from the moment a confirmation is sent until the server answers, so an older state is not shown as true. */
   receiptCurrent: boolean; canCheckStatus: boolean; canConfirmDeletion: boolean;
   /** Signed out, and the server cannot say what became of the request. The person can still clear this phone. */
   canClearDevice: boolean;
-  exportStatus: 'none' | 'delivered' | 'cancelled'; message: string;
+  message: string;
 }>;
 const parts: Record<DevicePart, string> = { sets: 'workout sets that never sent', times: 'reminder times',
   reminders: 'scheduled reminders, which you can also stop in the phone’s Settings',
@@ -44,8 +42,8 @@ function leftHere(error: unknown, next: string): string {
 }
 export function createAccountLifecycleController(context: LifecycleContext) {
   let disposed = false, busy = false, initialized = false, recovery: RecoveryReceipt | null = null, held = false;
-  let state: LifecycleState = { phase: 'idle', available: false, exportAvailable: false, deletionAvailable: false,
-    receipt: null, receiptCurrent: true, canCheckStatus: false, canConfirmDeletion: false, canClearDevice: false, exportStatus: 'none', message: '' };
+  let state: LifecycleState = { phase: 'idle', available: false, deletionAvailable: false,
+    receipt: null, receiptCurrent: true, canCheckStatus: false, canConfirmDeletion: false, canClearDevice: false, message: '' };
   const listeners = new Set<() => void>();
   const current = () => !disposed && context.isCurrent();
   const publish = (patch: Partial<LifecycleState>) => {
@@ -94,7 +92,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
     const canConfirmDeletion = eligible && context.actionsQualified === true && !!context.onAccessDisabled;
     held = false;
     publish({ receipt, receiptCurrent: true, phase: receipt.disabled ? 'disabled' : 'ready', canCheckStatus: true, canConfirmDeletion, canClearDevice: false,
-      deletionAvailable: false, exportAvailable: false,
+      deletionAvailable: false,
       message: receipt.disabled ? receipt.complete ? 'Your account is deleted.'
         : 'Your account is closed. We’re still deleting your data, and you don’t need to do anything.'
         : canConfirmDeletion ? 'Nothing is deleted yet. Save the request ID below so you can check progress on this device later.'
@@ -122,7 +120,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
   }
   return {
     snapshot: (): LifecycleState => current() ? state : { ...state, phase: 'disposed', receipt: null, available: false,
-      exportAvailable: false, deletionAvailable: false, canCheckStatus: false, canConfirmDeletion: false, canClearDevice: false, exportStatus: 'none', message: '' },
+      deletionAvailable: false, canCheckStatus: false, canConfirmDeletion: false, canClearDevice: false, message: '' },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     initialize: () => run(async () => {
       if (initialized) return;
@@ -156,26 +154,11 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       const available = availableSettings(settings, context.accountId) && context.actionsQualified === true;
       const deletionAvailable = available && !!context.receipts && !!context.createReceipt && !!context.onAccessDisabled;
       initialized = true;
-      publish({ available, phase: available ? 'ready' : 'unavailable', exportAvailable: available && !recovery && !!context.deliverExport,
-        deletionAvailable, message: deletionAvailable && recovery ? 'Your earlier request wasn’t sent. Choose Continue to send it.'
+      publish({ available, phase: available ? 'ready' : 'unavailable', deletionAvailable,
+        message: deletionAvailable && recovery ? 'Your earlier request wasn’t sent. Choose Continue to send it.'
           : deletionAvailable ? 'Read what happens before you continue.'
           : 'This account can’t be deleted here right now.' });
     }),
-    exportAccount: (password: string) => {
-      let sent = false;
-      return run(async () => {
-        if (!state.exportAvailable || held || recovery || !password || password.length > 128) return;
-        publish({ phase: 'pending', message: 'Preparing account export…', exportStatus: 'none' });
-        sent = true;
-        const result = await wholeExport(context.api, password, context.accountId, current);
-        if (!result || !current()) return;
-        const delivered = await context.deliverExport!(result, current);
-        if (!current()) return;
-        if (delivered !== 'delivered' && delivered !== 'cancelled') throw new LifecycleError('export_delivery_unknown', true);
-        publish({ phase: 'ready', exportStatus: delivered, message: delivered === 'delivered'
-          ? 'Partial export delivered. Check its manifest for omissions and retained data.' : 'Export delivery cancelled. No saved file is confirmed.' });
-      }, () => sent);
-    },
     requestDeletion: () => {
       let sent = false;
       return run(async () => {
@@ -188,7 +171,7 @@ export function createAccountLifecycleController(context: LifecycleContext) {
         if (!current()) return;
         // Persist and read back before the first server effect; never regenerate an uncertain request.
         recovery = candidate; held = true;
-        publish({ deletionAvailable: false, exportAvailable: false });
+        publish({ deletionAvailable: false });
         if (!existing) await store.save(candidate);
         if (!current()) return;
         const readback = recoveryReceipt(await store.load(), context.accountId, context.api.baseURL);

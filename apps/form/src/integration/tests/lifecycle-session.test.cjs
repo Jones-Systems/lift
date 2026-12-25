@@ -74,14 +74,35 @@ async function fixture(t, overrides = {}, respond = () => json(settings)) {
 
 test('host actions remain hard false, export absent, and custody stays lazy', async t => {
   const s = await fixture(t);
-  assert.equal(s.host.context.actionsQualified, false); assert.equal(s.host.context.deliverExport, undefined);
+  assert.equal(s.host.context.actionsQualified, false); assert.equal(s.host.accountExport, null);
   assert.equal(s.host.context.createReceipt, undefined); assert.deepEqual(s.calls, []); assert.deepEqual(s.custodyCalls, []);
   const controller = createAccountLifecycleController(s.host.context); t.after(() => controller.dispose());
   await controller.initialize();
   assert.equal(controller.snapshot().available, false);
-  await controller.requestDeletion(); await controller.confirmDeletion('synthetic-password', 'DELETE'); await controller.exportAccount('synthetic-password');
+  await controller.requestDeletion(); await controller.confirmDeletion('synthetic-password', 'DELETE');
   assert.equal(s.calls.length, 1); assert.ok(s.calls[0].url.endsWith('/v1/me/settings'));
   assert.deepEqual(s.effects, []); assert.deepEqual(s.custodyCalls, [['account-a', origin]]);
+});
+
+test('an export asks with its own password check, reaches the device once, and never crosses accounts', async t => {
+  const exported = { records: [{ category: 'identity', value: { accountId: 'account-a' } }], manifest: {
+    schemaVersion: 'form.account-export.v1', snapshotAtMs: 123, complete: false, scope: { accountId: 'account-a', epoch: 0 },
+    categories: [{ category: 'identity', status: 'complete', count: 1 }], omissions: [], residuals: [] } };
+  const grant = { grant: 'g'.repeat(43), purpose: 'account_export', method: 'password', expiresAt: '2099-01-01T00:00:00Z' };
+  for (const leave of [false, true]) {
+    const files = []; let s;
+    s = await fixture(t, { deliverExport: async value => { files.push(value); return 'delivered'; } }, route => {
+      if (route.endsWith('/account-action-grants')) return json(grant);
+      if (leave) s.switchShell();
+      return json(exported);
+    });
+    const run = s.host.accountExport.run('synthetic-password', () => true);
+    if (leave) await assert.rejects(run, { code: 'session_changed' }); else assert.equal(await run, 'delivered');
+    assert.deepEqual(files, leave ? [] : [exported]); assert.equal(s.host.accountExport.isCurrent(), !leave);
+    assert.equal(s.calls.length, 2); assert.deepEqual(JSON.parse(s.calls[0].init.body), { purpose: 'account_export', password: 'synthetic-password' });
+    // The deletion page still can't export.
+    await assert.rejects(s.host.context.api.export('g'.repeat(43)), { code: 'lifecycle_action_unavailable' });
+  }
 });
 
 test('disabled callback claims synchronously, memoizes teardown, and survives its own auth invalidation', async t => {
@@ -150,7 +171,7 @@ test('recovery requires explicit selection and has no authenticated no-receipt f
   assert.equal(controller.snapshot().phase, 'error'); assert.equal(calls, 0);
   for (const name of ['settings', 'grant', 'export', 'initiate', 'confirm']) await assert.rejects(recovery.context.api[name](), { code: 'lifecycle_action_unavailable' });
   assert.equal(recovery.context.actionsQualified, false); assert.equal(recovery.context.createReceipt, undefined);
-  assert.equal(recovery.context.deliverExport, undefined); assert.equal(recovery.context.onAccessDisabled, undefined);
+  assert.equal(recovery.context.onAccessDisabled, undefined);
 });
 
 test('recovery status uses only receipt authorization and expires permanently with its view', async t => {
@@ -251,7 +272,7 @@ test('explicit cold recovery is local until status is requested and cannot confi
   await c.checkStatus();
   assert.deepEqual(c.snapshot().receipt, waiting); assert.match(c.snapshot().message, /isn’t deleted yet. Sign in to it/);
   assert.equal(c.snapshot().canConfirmDeletion, false);
-  await c.requestDeletion(); await c.confirmDeletion('synthetic', 'DELETE'); await c.exportAccount('synthetic');
+  await c.requestDeletion(); await c.confirmDeletion('synthetic', 'DELETE');
   await assert.rejects(selected.context.receipts.save(receipt), { code: 'lifecycle_action_unavailable' });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, origin + '/v1/account-deletion/status');
@@ -326,7 +347,6 @@ test('opt-in closure persists and verifies one receipt, reauthenticates, and han
   const s = await closureFixture(t);
   assert.equal(s.host.accountClosureEnabled, true);
   assert.equal(s.controller.snapshot().deletionAvailable, true);
-  assert.equal(s.controller.snapshot().exportAvailable, false);
   await Promise.all([s.controller.requestDeletion(), s.controller.requestDeletion()]);
   assert.deepEqual(s.order, ['load', '/v1/me/settings', 'save', 'load', initiatePath]);
   assert.deepEqual(s.saved(), receipt);
