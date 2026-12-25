@@ -187,8 +187,9 @@ test('session choices, system permission, view confirmations and comparison are 
   expect(await f.cleanups[0]).toMatchObject({ status: 'released', erasureConfirmed: false });
   expect(screen.getByTestId('scan-result')).toBeTruthy();
   expect(screen.getByText('Sample views')).toBeTruthy();
-  expect(screen.getByText('0.57–0.63 High')).toBeTruthy();
-  expect(screen.getByText('0.95–1.05 High')).toBeTruthy();
+  expect(screen.getByText('0.57–0.63')).toBeTruthy();
+  expectNoBuildLabels();
+  expect(screen.getByText('0.81–0.90')).toBeTruthy();
   expect(screen.getByText('Sample results can’t be saved.')).toBeTruthy();
   expect(screen.queryByTestId('scan-save')).toBeNull();
   expect(screen.queryByText(/\b(cm|mm|inches|kg)\b|front2|side3|request-2|preview-/i)).toBeNull();
@@ -391,13 +392,21 @@ async function visionResult(f: ReturnType<typeof fixture>) {
   expect(screen.getByTestId('scan-result')).toBeTruthy();
 }
 
+/** copy.ts promises that Form never calls a proportion long, short or unusual. */
+function expectNoBuildLabels() {
+  for (const id of ['shoulderToHip', 'upperArmToForearm']) expect(screen.queryByTestId(`scan-range-${id}`)).toBeNull();
+  for (const label of [/\b(long|short|unusual)\b/i, /middle ranges/i, /\b(medium|high)\b/i]) {
+    expect(screen.queryByText(label)).toBeNull();
+  }
+}
+
 test('Save to profile keeps only derived numbers and Body shows and deletes the saved scan', async () => {
   const f = fixture();
   await visionResult(f);
   expect(f.cancelled).toHaveLength(1);
-  expect(screen.getByText('Medium confidence')).toBeTruthy();
-  expect(screen.getByText('0.55–0.68 Medium')).toBeTruthy();
-  expect(screen.getByTestId('scan-note-short_arms')).toBeTruthy();
+  expect(screen.getByText('0.55–0.68')).toBeTruthy();
+  expect(screen.getByTestId('scan-range-armSpanToHeight')).toBeTruthy();
+  expectNoBuildLabels();
   expect(f.scans.save).not.toHaveBeenCalled();
   await press('scan-save');
   expect(f.scans.save).toHaveBeenCalledTimes(1);
@@ -414,7 +423,8 @@ test('Save to profile keeps only derived numbers and Body shows and deletes the 
   await press('scan-done');
 
   expect(screen.getByTestId('body-saved-scan')).toBeTruthy();
-  expect(screen.getByText('0.55–0.68 Medium')).toBeTruthy();
+  expect(screen.getByText('0.55–0.68')).toBeTruthy();
+  expectNoBuildLabels();
   await press('body-saved-scan-delete');
   await press('body-saved-scan-keep');
   expect(f.scans.remove).not.toHaveBeenCalled();

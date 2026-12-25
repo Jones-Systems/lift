@@ -39,18 +39,7 @@ export type BodyScanSaveInput = Readonly<{
 }>;
 export type SavedBodyScan = BodyScanSaveInput & Readonly<{ id: string; createdAt: string }>;
 
-export type StructuralNoteId = 'long_legs_relative_to_torso' | 'long_torso_relative_to_legs'
-  | 'long_thigh_relative_to_shin' | 'long_shin_relative_to_thigh' | 'long_arms' | 'short_arms';
-export type StructuralExpectation = 'more_forward_torso_lean' | 'more_upright_torso' | 'more_hip_travel'
-  | 'more_knee_travel' | 'shorter_pull' | 'longer_pull';
-export type StructuralNote = Readonly<{
-  id: StructuralNoteId;
-  movement: 'squat' | 'deadlift';
-  expectation: StructuralExpectation;
-  text: string;
-}>;
-
-/** Normalized input for Phase 2 programmatic form critique. Expectations explain, never diagnose. */
+/** Normalized input for programmatic form critique. */
 export type SavedBodyProportions = Readonly<{
   schema: 'form.body-proportions/v1';
   scanId: string;
@@ -62,18 +51,7 @@ export type SavedBodyProportions = Readonly<{
   upperArmToForearm: number;
   armSpanToHeight: number;
   confidence: 'medium' | 'high';
-  structuralNotes: readonly StructuralNote[];
 }>;
-
-// Descriptive cut points. A note applies only when the whole displayed range sits beyond its cut point.
-export const STRUCTURAL_CUTS = Object.freeze({
-  shortTorsoBelow: 0.58,
-  longTorsoAbove: 0.68,
-  longThighAbove: 1.15,
-  longShinBelow: 0.95,
-  longArmsAbove: 1.05,
-  shortArmsBelow: 0.95,
-});
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
@@ -97,36 +75,6 @@ export function bodyScanSaveInput(estimate: ScanEstimate, consentedAt: Date): Bo
   });
 }
 
-export function structuralNotes(scan: Pick<BodyScanSaveInput, 'ranges' | 'femurToTibiaRatio'>): readonly StructuralNote[] {
-  const notes: StructuralNote[] = [];
-  const { torsoToLeg, armSpanToHeight } = scan.ranges;
-  if (torsoToLeg.high < STRUCTURAL_CUTS.shortTorsoBelow) notes.push({
-    id: 'long_legs_relative_to_torso', movement: 'squat', expectation: 'more_forward_torso_lean',
-    text: 'Your legs are long relative to your torso, so expect more forward torso lean in a squat. That lean is normal for you, not a fault.',
-  });
-  if (torsoToLeg.low > STRUCTURAL_CUTS.longTorsoAbove) notes.push({
-    id: 'long_torso_relative_to_legs', movement: 'squat', expectation: 'more_upright_torso',
-    text: 'Your torso is long relative to your legs, so a fairly upright squat torso is expected.',
-  });
-  if (scan.femurToTibiaRatio > STRUCTURAL_CUTS.longThighAbove) notes.push({
-    id: 'long_thigh_relative_to_shin', movement: 'squat', expectation: 'more_hip_travel',
-    text: 'Your thighs are long relative to your shins, so your hips travel further back at squat depth.',
-  });
-  if (scan.femurToTibiaRatio < STRUCTURAL_CUTS.longShinBelow) notes.push({
-    id: 'long_shin_relative_to_thigh', movement: 'squat', expectation: 'more_knee_travel',
-    text: 'Your shins are long relative to your thighs, so your knees typically travel further forward in a squat.',
-  });
-  if (armSpanToHeight.low > STRUCTURAL_CUTS.longArmsAbove) notes.push({
-    id: 'long_arms', movement: 'deadlift', expectation: 'shorter_pull',
-    text: 'Your arms are long for your height, which shortens the deadlift pull.',
-  });
-  if (armSpanToHeight.high < STRUCTURAL_CUTS.shortArmsBelow) notes.push({
-    id: 'short_arms', movement: 'deadlift', expectation: 'longer_pull',
-    text: 'Your arms are short for your height, so the bar travels further in a deadlift.',
-  });
-  return Object.freeze(notes.map(note => Object.freeze(note)));
-}
-
 export function savedBodyProportions(scan: SavedBodyScan): SavedBodyProportions {
   const { torsoToLeg, shoulderToHip, upperArmToForearm, armSpanToHeight } = scan.ranges;
   return Object.freeze({
@@ -134,6 +82,6 @@ export function savedBodyProportions(scan: SavedBodyScan): SavedBodyProportions 
     torsoToLegRange: Object.freeze({ low: torsoToLeg.low, high: torsoToLeg.high }),
     torsoToLegMidpoint: torsoToLeg.value, femurToTibiaRatio: scan.femurToTibiaRatio,
     shoulderToHip: shoulderToHip.value, upperArmToForearm: upperArmToForearm.value, armSpanToHeight: armSpanToHeight.value,
-    confidence: scan.confidence, structuralNotes: structuralNotes(scan),
+    confidence: scan.confidence,
   });
 }
