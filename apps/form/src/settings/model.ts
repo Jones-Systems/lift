@@ -142,10 +142,17 @@ export type SettingsFacts = {
     blocked: boolean;
   };
   sessionCommands: SessionCommand[];
-  accountDeletion: { available: false; description: string };
+  accountDeletion: { available: boolean; description: string };
   privacy: { description: string; devicePersistenceVerified: false };
   sessionLimits: string;
 };
+
+function deletionFacts(capability: AccountSettings['capabilities']['accountDeletion'] | undefined): SettingsFacts['accountDeletion'] {
+  if (capability?.supported === true) return { available: true, description: 'Delete your account and the data saved in it.' };
+  return { available: false, description: capability?.reason === 'passwordRequired'
+    ? 'Deleting an account here needs a password, and this account signs in another way.'
+    : capability?.reason === 'communityHeld' ? 'This account can’t be deleted here yet because it has Community data. Contact support.' : "Account deletion isn't available yet." };
+}
 
 /** Pure facts: future values never become saved defaults, and absent capabilities never become actions. */
 export function settingsFacts(ctx: SettingsScreenProps, reminderAccess: ReminderAccess = noReminderAccess): SettingsFacts {
@@ -176,7 +183,7 @@ export function settingsFacts(ctx: SettingsScreenProps, reminderAccess: Reminder
         ? 'Form saves this choice, but it can’t send reminders yet.'
         : 'Reminder details are not available yet.' },
     sessionCommands: commands,
-    accountDeletion: { available: false, description: 'Account deletion is not available yet.' },
+    accountDeletion: deletionFacts(settings?.capabilities?.accountDeletion),
     privacy: { description: 'Body privacy choices do not verify device persistence or data retention.',
       devicePersistenceVerified: false },
     sessionLimits: settings

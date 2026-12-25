@@ -407,7 +407,7 @@ function TrainingHome(ctx: TrainingProps) {
     }) : <Notice kind="info" text="Source training display is unavailable." />;
   } else if (tab === 'today') {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} active={activeSession}
-      week={trends.week} onRetryWeek={trends.refreshShown} onSettings={ctx.openSettings} entries={entries}
+      week={trends.week} history={legacyPages} onRetryWeek={trends.refreshShown} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} exercises={exercises}
       short={shortSession.short} shortOffered={shortSession.offered}

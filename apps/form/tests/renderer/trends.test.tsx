@@ -1,6 +1,6 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
-import { afterEach, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { AppState } from 'react-native';
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
 import type { Account, AppMode, Plan } from '../../src/api/domain';
@@ -35,14 +35,17 @@ function json(value: unknown) {
   return response;
 }
 
-async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg' }: { kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb' } = {}) {
+async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', missing = false, history = [] }: {
+  kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb'; missing?: boolean; history?: unknown[];
+} = {}) {
   const state = { offline: false, fail: null as string | null, kind, answerSet: null as (() => void) | null };
   const calls: URL[] = [];
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, async (url, init) => {
     const target = new URL(String(url)), path = target.pathname;
     if (path.startsWith('/v1/stats/')) calls.push(target);
     if (state.offline || (state.fail && path.endsWith(state.fail))) throw new Error('Synthetic network loss');
-    if (path === '/v1/history') return json({ items: [], nextBefore: null });
+    if (path === '/v1/history') return json({ items: history, nextBefore: null });
+    if (missing && path.startsWith('/v1/stats/')) return new Response(JSON.stringify({ error: { code: 'not_found', message: 'not_found' } }), { status: 404 });
     if (path === '/v1/stats') {
       const totals = trendSeries('week', state.kind).allTime;
       return json({ ...totals, byExercise: totals.confirmedSets ? [{ exerciseId: 'goblet-squat', confirmedSets: totals.confirmedSets, repetitions: totals.repetitions,
@@ -79,7 +82,12 @@ async function open() {
   await fireEvent.press(await screen.findByTestId('a-progress-trends'));
   await act(async () => {});
 }
-afterEach(async () => { await cleanup(); });
+// The invented figures are for the week of Monday, December 21, 2026. Only the date is fixed; timers run as usual.
+beforeEach(() => { jest.useFakeTimers({ now: new Date('2026-12-25T17:00:00.000Z'), doNotFake: ['hrtime', 'nextTick', 'performance', 'queueMicrotask',
+  'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
+  'setTimeout', 'clearTimeout'] }); });
+afterEach(async () => { await cleanup(); jest.useRealTimers(); });
+const weekOf = (start: string) => { const value = trendSeries('week'); return { ...value, items: value.items.map((item, i) => i === 5 ? { ...item, start } : item) }; };
 
 test('Progress opens Trends; only Today’s week is requested before that, and every request names the phone zone', async () => {
   const { calls } = await mount();
@@ -213,27 +221,72 @@ test('a set confirmed after leaving the workout refreshes the week on Today', as
   expect(await screen.findByText(/9 confirmed sets/)).toBeTruthy();
 });
 
-test('Show more reloads the shown records when one was removed, and joins pages only from the same list', async () => {
-  const all = trendRecords().items, page = (version: string, items: typeof all, nextBefore: string | null) => ({ ...trendRecords(), version, items, nextBefore });
-  let version = 'a', list = all;
+test('when the records changed between two pages, Show more throws every figure away and reads them all again', async () => {
+  const best = (kg: number) => ({ ...trendRecords('one').items[0]!, setId: `set-${kg}`, weightKg: kg });
+  let kept = Array.from({ length: 15 }, (_, i) => 40 + i); // 40 to 54 kg, each a record
   const statsRecords = jest.fn(async (_zone: string, before?: string) => {
-    const from = before === undefined ? 0 : list.findIndex(item => item.setId === before && item.kind === 'weight') + 1;
+    const list = [...kept].reverse(), from = before === undefined ? 0 : list.indexOf(Number(before.slice(4))) + 1;
     if (before !== undefined && !from) throw new ApiError(422, 'invalid_cursor', 'Gone');
-    return page(version, list.slice(from, from + 2), from + 2 < list.length ? list[from + 1]!.setId : null);
+    return { ...trendRecords(), version: list.join(), items: list.slice(from, from + 10).map(best), nextBefore: from + 10 < list.length ? `set-${list[from + 9]}` : null };
   });
-  const resources = { statsRecords, statsSeries: async () => trendSeries('week'), exerciseSeries: async () => trendLift('goblet-squat'), movementGroupWeek: async () => trendGroups() };
-  const { result } = await renderHook(() => useTrends({ resources, visible: true, lifts: [], isCurrent: () => true, onUnauthenticated() {} }));
+  const series = trendSeries('week'), groups = trendGroups(), lift = trendLift('goblet-squat', 'one');
+  const resources = { statsRecords,
+    statsSeries: async () => ({ ...series, items: series.items.map((item, i) => i === 5 ? { ...item, confirmedSets: kept.length } : item) }),
+    exerciseSeries: async () => ({ ...lift, items: [{ ...lift.items[0]!, heaviest: { ...lift.items[0]!.heaviest!, weightKg: kept.at(-1)! } }] }),
+    movementGroupWeek: async () => ({ ...groups, items: groups.items.map(item => ({ ...item, confirmedSets: kept.length })) }) };
+  const { result } = await renderHook(() => useTrends({ resources, visible: true, lifts: ['goblet-squat'], isCurrent: () => true, onUnauthenticated() {} }));
   await act(async () => {});
-  const shown = () => result.current.records.status === 'ready' ? [...new Set(result.current.records.value.items.map(item => item.setId))] : [];
+  const value = <T,>(remote: { status: string; value?: T }) => { expect(remote.status).toBe('ready'); return remote.value!; };
+  const shown = () => ({ top: value(result.current.records).items[0]!.weightKg, week: value(result.current.series).items.at(-1)!.confirmedSets,
+    group: value(result.current.groups).items[0]!.confirmedSets, lift: value(result.current.lift).items[0]!.heaviest!.weightKg });
+  expect(shown()).toEqual({ top: 54, week: 15, group: 15, lift: 54 });
+  kept = kept.filter(kg => kg !== 54); // removed on another device; the page boundary is still there
   await act(async () => { result.current.loadMoreRecords(); });
-  expect(shown()).toEqual(['set-3', 'set-2']);
-  version = 'b'; list = all.slice(2); // the newest was removed; the page boundary is still there
+  expect(shown()).toEqual({ top: 53, week: 14, group: 14, lift: 53 });
+  kept = kept.filter(kg => kg !== 44 && kg !== 53); // the boundary itself, and the best, were removed
   await act(async () => { result.current.loadMoreRecords(); });
-  expect(shown()).toEqual(['set-2', 'set-1']);
-  await act(async () => { result.current.retryRecords(); });
-  version = 'c'; list = all.filter(item => item.setId !== 'set-2'); // the boundary itself was removed
+  expect(shown()).toEqual({ top: 52, week: 12, group: 12, lift: 52 });
+  // Unchanged records join as one list.
   await act(async () => { result.current.loadMoreRecords(); });
-  expect(shown()).toEqual(['set-3', 'set-1']);
+  expect(value(result.current.records).items.map(item => item.weightKg)).toEqual([...kept].reverse());
+});
+
+test('a phone clock ahead of the server never shows last week as this week, and it is read again within a minute', async () => {
+  jest.useFakeTimers();
+  try {
+    let server = '2026-12-21'; // Sunday 23:59:30 for the server, Monday 00:00:30 on the phone
+    const now = () => new Date('2026-12-28T05:00:30.000Z'), reads: string[] = [];
+    const resources = { statsSeries: async () => { reads.push('series'); return weekOf(server); }, statsRecords: async () => { reads.push('records'); return trendRecords(); },
+      exerciseSeries: async () => { reads.push('lift'); return trendLift('goblet-squat'); }, movementGroupWeek: async () => { reads.push('groups'); return { ...trendGroups(), week: server }; } };
+    const { result } = await renderHook(() => useTrends({ resources, visible: true, week: true, lifts: ['goblet-squat'], isCurrent: () => true, onUnauthenticated() {},
+      zone: () => 'America/New_York', now }));
+    await act(async () => {});
+    const sections = () => [result.current.series, result.current.week, result.current.records, result.current.groups, result.current.lift];
+    expect(sections().map(x => x.status === 'error' ? x.error.code : x.status)).toEqual(Array(5).fill('other_period'));
+    reads.length = 0;
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(reads.sort()).toEqual(['groups', 'lift', 'records', 'series']); // still behind: asked once a minute, never in a loop
+    expect(result.current.week.status).toBe('error');
+    server = '2026-12-28';
+    await act(async () => { jest.advanceTimersByTime(60_000); });
+    expect(sections().map(x => x.status)).toEqual(Array(5).fill('ready'));
+    reads.length = 0;
+    await act(async () => { jest.advanceTimersByTime(180_000); });
+    expect(reads).toEqual([]);
+  } finally { jest.useRealTimers(); }
+});
+
+test('with a server that has no weekly totals, Today counts finished workouts from history and says so', async () => {
+  const sets = [1, 2].map(setNumber => ({ id: `set-${setNumber}`, revision: 1, occurrenceId: 'occurrence', setNumber, status: setNumber === 1 ? 'confirmed' : 'voided',
+    reps: 8, weightKg: 20, createdAt: at, updatedAt: at }));
+  const done = (id: string, completedAt: string) => ({ id, revision: 2, planId: plan.id, planRevision: 1, status: 'completed', planSnapshot: plan, sets,
+    startedAt: completedAt, completedAt, occurrences: [{ id: 'occurrence', itemId: 'item', exerciseId: 'goblet-squat', position: 0, target: plan.items[0] }] });
+  await mount({ missing: true, history: [done('now', '2026-12-24T12:00:00.000Z'), done('before', '2026-12-16T12:00:00.000Z')] });
+  expect(await screen.findByText(/1 workout finished/)).toBeTruthy();
+  expect(screen.getByText(/1 confirmed set$/)).toBeTruthy();
+  expect(screen.getByText('Counted on this phone from finished workouts only.')).toBeTruthy();
+  await open();
+  expect(await screen.findByText(/^Trends isn’t available from Form’s server yet/)).toBeTruthy();
 });
 
 test('Today shows the same weekly totals as Trends, not a sum over finished workouts', async () => {
@@ -250,11 +303,11 @@ test('left open past Sunday midnight, or carried to another zone, Trends drops t
   const listen = AppState.addEventListener;
   AppState.addEventListener = ((_: string, run: (state: string) => void) => { listeners.push(run); return { remove() {} }; }) as never;
   try {
-    let now = new Date('2026-12-28T04:59:00.000Z'), zone = 'America/New_York', hold = false; // Sunday 23:59
+    let now = new Date('2026-12-28T04:59:00.000Z'), zone = 'America/New_York', hold = false, week = '2026-12-21'; // Sunday 23:59
     const reads: string[] = [];
     const answer = async <T,>(name: string, value: T): Promise<T> => { reads.push(`${name} ${zone}`); return hold ? new Promise<T>(() => undefined) : value; };
-    const resources = { statsSeries: () => answer('series', trendSeries('week')), statsRecords: () => answer('records', trendRecords()),
-      exerciseSeries: () => answer('lift', trendLift('goblet-squat')), movementGroupWeek: () => answer('groups', trendGroups()) };
+    const resources = { statsSeries: () => answer('series', weekOf(week)), statsRecords: () => answer('records', trendRecords()),
+      exerciseSeries: () => answer('lift', trendLift('goblet-squat')), movementGroupWeek: () => answer('groups', { ...trendGroups(), week }) };
     const { result } = await renderHook(() => useTrends({ resources, visible: true, lifts: ['goblet-squat'], isCurrent: () => true, onUnauthenticated() {},
       zone: () => zone, now: () => now }));
     await act(async () => {});
@@ -262,7 +315,7 @@ test('left open past Sunday midnight, or carried to another zone, Trends drops t
     expect(reads).toHaveLength(4);
     await act(async () => { jest.advanceTimersByTime(60_000); });
     expect(reads).toHaveLength(4);
-    now = new Date('2026-12-28T05:00:30.000Z'); hold = true;
+    now = new Date('2026-12-28T05:00:30.000Z'); hold = true; week = '2026-12-28';
     await act(async () => { jest.advanceTimersByTime(60_000); });
     expect(reads.slice(4).sort()).toEqual(['groups', 'lift', 'records', 'series'].map(name => `${name} America/New_York`)); // once each
     expect([result.current.series, result.current.records, result.current.groups, result.current.lift].map(x => x.status)).toEqual(Array(4).fill('loading'));

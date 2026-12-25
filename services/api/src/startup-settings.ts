@@ -18,10 +18,14 @@ const expected = {
   FORM_STARTER_FIRST_PLAN: 'true or false',
   FORM_APPLE_SANDBOX_CHECKOUT: 'true or false; true also needs FORM_APPLE_PURCHASES and FORM_RUNTIME_MODULES',
   FORM_APPLE_PURCHASES: 'a JSON object with bundleId, products (each with productId, type and entitlement) and optional environment Sandbox',
+  FORM_ACCOUNT_DELETION: 'a JSON object with ledgerPath (an absolute path outside the server’s and the database’s folders) and optional acceptRequests (true or false), without FORM_RUNTIME_MODULES',
   FORM_RUNTIME_MODULES: 'the version 1 private-modules JSON object, with authorityDirectory outside the server’s folder and apart from the database and its backups',
 } as const;
 
-export class SettingError extends Error {
+/** A reason the server did not start, in Form's own fixed words. */
+export class StartupError extends Error {}
+
+export class SettingError extends StartupError {
   constructor(name: string, expectation: string) { super(`${name} must be ${expectation}`); this.name = 'SettingError'; }
 }
 

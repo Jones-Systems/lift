@@ -45,18 +45,28 @@ function ShortMovements({ short, exercises, onRestore, captureId }: {
 
 /* ---------------- Today ---------------- */
 
-export function TodayScreen({ name, appMode, activePlan, active, week, onRetryWeek, onSettings, onStart, onResume, onCreatePlan,
+function weekFromHistory(history: Remote<History>) {
+  const since = weekStart(new Date());
+  if (history.status !== 'ready' || !historyCovers(history.value, since)) return null;
+  const finished = history.value.items.filter(x => x.status === 'completed' && x.completedAt && Date.parse(x.completedAt) >= since.getTime());
+  return { completedSessions: finished.length, confirmedSets: finished.reduce((n, x) => n + sessionTotals(x).confirmedSets, 0) };
+}
+
+export function TodayScreen({ name, appMode, activePlan, active, week, history, onRetryWeek, onSettings, onStart, onResume, onCreatePlan,
   entries, exercises, short, shortOffered, onShorten, onRestore }: {
   name: string; appMode: AppMode; activePlan: Plan | null; active: WorkoutSession | null;
   /** The server's weekly totals, as Trends shows them. */
-  week: Remote<StatsSeries>; onRetryWeek: () => void;
+  week: Remote<StatsSeries>;
+  /** Counted on the phone instead when an older server has no weekly totals. */
+  history: Remote<History>; onRetryWeek: () => void;
   onSettings: () => void; onStart: () => void; onResume: (session: WorkoutSession) => void; onCreatePlan: () => void;
   entries: { label: string; onPress: () => void; testID: string }[];
   exercises: Record<string, Exercise>; short: ShortSession | null; shortOffered: boolean;
   onShorten: () => void; onRestore: () => void;
 }) {
   const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  const thisWeek = week.status === 'ready' ? week.value.items.at(-1) : undefined;
+  const older = week.status === 'error' && week.error.status === 404;
+  const thisWeek = week.status === 'ready' ? week.value.items.at(-1) : older ? weekFromHistory(history) : null;
   return (
     <Screen testID="screen-today" nav={(
       <Nav leading={<Wordmark />} trailing={(
@@ -102,6 +112,7 @@ export function TodayScreen({ name, appMode, activePlan, active, week, onRetryWe
             plural(thisWeek.confirmedSets, 'confirmed set', 'confirmed sets')]} />
           {week.status === 'ready' && week.refreshError
             ? <Notice kind="info" text={TC.statsStale} action={{ label: 'Retry', onPress: onRetryWeek }} /> : null}
+          {older ? <Txt role="meta" tone="secondary">{TC.weekFromHistory}</Txt> : null}
         </Section>
       ) : null}
       {entries.length ? (

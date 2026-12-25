@@ -601,14 +601,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
     return <AccountLifecycleScreen context={closureStatus.context} backLabel="Sign in"
       onBack={() => { if (closureStatus.context.isCurrent()) setClosureStatus(null); }} />;
   }
-  if (phase === 'signed-out' && props.accountClosure === 'source-only' && recoveryRoute?.isCurrent()) {
+  if (phase === 'signed-out' && recoveryRoute?.isCurrent()) {
     const { SignedOutRecovery } = require('../../account-lifecycle/SignedOutRecovery') as typeof import('../../account-lifecycle/SignedOutRecovery');
     return <SignedOutRecovery key={recoveryRoute.sessionKey} api={resources.api} {...recoveryRoute} />;
   }
   if (phase === 'signed-out' || !data.account || !accountSession) {
     const who = actor();
     return <AuthFlow resources={resources} capabilities={capabilities} identity={props.identity} notice={notice}
-      onOpenClosureStatus={phase === 'signed-out' && props.accountClosure === 'source-only' ? bind(who, () => {
+      onOpenClosureStatus={phase === 'signed-out' && capabilities?.runtimeModules?.accountDeletion?.complete === true ? bind(who, () => {
         if (currentResources.current !== resources || latest.current.account || recoveryKey.current !== null) return;
         const sessionKey = commandKey();
         const original = resources.api.captureAuthContext();

@@ -205,6 +205,9 @@ describe('a live set with no replay recording', () => {
     const mixed = reviewFromLiveSummary(liveOnly('squat', uncalibrated, [liveRep(0), liveRep(1, { meanPoseConfidence: 0.2 })]), { proportionAdjusted: false });
     expect(mixed).toMatchObject({ status: 'reviewed', saveInput: null, saveBlocked: MC.saveAbstained, scores: { overall: null } });
     expect(mixed.reps.map(r => r.status)).toEqual(['pass', 'withheld']);
+    // A rep marked as not measured shows no angle or time beside it.
+    expect(mixed.reps[1]).toMatchObject({ kneeAngleDeg: null, thighAngleDeg: null, torsoLeanDeg: null, eccentricS: null, concentricS: null });
+    expect(mixed.reps[0]).toMatchObject({ kneeAngleDeg: 72, thighAngleDeg: -6, eccentricS: 2.1 });
   });
 
   test('is deterministic and covers every lift with a payload the API accepts', () => {

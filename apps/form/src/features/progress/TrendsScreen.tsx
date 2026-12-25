@@ -59,7 +59,8 @@ export function TrendsScreen({ trends, appMode, exercises, lifts, loadUnit, onBa
     ? <Section tight><Notice kind="info" text={TC.statsStale} action={{ label: 'Retry', onPress: trends.refresh }} /></Section> : null;
   // Only a fresh answer that the other sections do not contradict can say there is nothing here.
   const seemsEmpty = series.status === 'ready' && isEmpty(series.value) && !series.refreshError
-    && !(records.status === 'ready' && records.value.items.length) && !(groups.status === 'ready' && groups.value.items.some(item => item.confirmedSets > 0));
+    && !(records.status === 'ready' && records.value.items.length) && !(groups.status === 'ready' && (groups.value.unmapped.length || groups.value.items.some(item => item.confirmedSets > 0)))
+    && !(lift.status === 'ready' && lift.value.items.length);
   if (seemsEmpty && series.refreshing) return frame(<Section><LoadingSkeleton /></Section>);
   if (seemsEmpty) {
     return frame(<>{stale}<Section><EmptyBlock title={TC.statsEmptyTitle} body={PC.empty} action={TC.statsEmptyAction} onAction={onStartWorkout}
