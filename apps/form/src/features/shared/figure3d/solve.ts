@@ -209,7 +209,7 @@ export function solveLegAngles(body: Body, bones: Bones, S: Side, hipFlexion: nu
 }
 
 /** Fingers wrap the bar, or lie flat for a floor contact. */
-const WRAP: Record<Hold, readonly number[]> = { grip: [64, 158, 226], press: [70, 155, 200], palm: [6, 14, 18] };
+const WRAP: Record<Hold, readonly number[]> = { grip: [64, 158, 226], press: [96, 146, 172], palm: [6, 14, 18] };
 export function curl(body: Body, bones: Bones, S: Side, hold: Hold): void {
   const open = hold === 'palm', wrap = WRAP[hold];
   const axis = rotate(body.arm[S].hand, X);
