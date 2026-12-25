@@ -25,6 +25,8 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
   of the neck, shoulders and upper trunk as an elastic body in the poses of our
   own lifts that differ most, such as a hang and a press. Each point then gets
   the four bones that follow that shape best. The face follows the skull alone.
+  Half-way down the upper arm the skin passes over to the arm bone by a smooth
+  curve. Where it stopped at a line, a lifted biceps broke into a corner.
 - When a shoulder rises, the trapezius between it and the neck swells by a
   quarter of the rise. Bones alone would leave a dip there. The shader adds one
   smooth bump on each side, from numbers in `view/surface.ts`.

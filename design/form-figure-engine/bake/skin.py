@@ -8,7 +8,8 @@ from scipy.sparse import coo_matrix,csc_matrix,diags
 from scipy.sparse.linalg import splu
 from scipy.spatial import Delaunay,cKDTree
 POSES,GRID=20,.015        # poses laid out; spacing of the points inside the flesh, in metres
-LOW,HIGH,ARM=1.07,1.535,.17 # the skin that is bound anew: from the waist to the jaw, and this far down the upper arm
+LOW,HIGH,ARM=1.07,1.535,.20 # the skin that is bound anew: from the waist to the jaw, and this far down the upper arm
+EASE=.10                  # from here down to ARM the skin passes over to the arm bone alone
 BEND,SKIN,SWELL=2.,.01,.3 # how far a turn spreads; how firm the skin is against the flesh; how much squeezed flesh bulges
 PULL,CALM,FEW,REACH=.8,5.,.1,.1 # agreement with the neighbours, times this on the ribs; cost of a fifth bone; cost of a bone out of its reach
 ramp=lambda x,w:np.clip(x/w,0,1)
@@ -107,11 +108,15 @@ def bind(v,f,W,names,J):
     k=ramp(arm(v)-ARM+.05,.05)*(share("(hum|ulna|rad|elbH|hand)")>.5)
     for S in "LR":
         for n in("shoH"+S,"scap"+S,"clav"+S,"thorax"): m=k*(v[:,0]*(1 if S=="L" else -1)>0)*W[:,at(n)];W[:,at(n)]-=m;W[:,at("hum"+S)]+=m
-    on=(v[:,1]>LOW)&(v[:,1]<HIGH)&(share("head$")<.75)&((arm(v)<ARM)|(share("(hum|ulna|rad|elbH|hand)")<.5));e=links(f);ring=on.copy();ring[e[on[e].any(1)].ravel()]=1;sub=np.flatnonzero(ring);new=np.full(len(v),-1);new[sub]=np.arange(len(sub))
+    chain=share("(hum|shoH|ulna|rad|elbH|hand)");on=(v[:,1]>LOW)&(v[:,1]<HIGH)&(share("head$")<.75)&((arm(v)<ARM)|(share("(hum|ulna|rad|elbH|hand)")<.5));e=links(f);ring=on.copy();ring[e[on[e].any(1)].ravel()]=1;sub=np.flatnonzero(ring);new=np.full(len(v),-1);new[sub]=np.arange(len(sub))
     tri=new[f[ring[f].all(1)]];p,free,n=v[sub],on[sub],len(sub);g,held,tets,size=flesh(v,f,p,free,arm,J);d,k=cKDTree(p).query(g,k=6);d=1/(d+1e-3)**2;Wg=(W[sub][k]*(d/d.sum(1,keepdims=True))[...,None]).sum(1)
     q=np.r_[p,g];loose=np.r_[free,held==""];use=[i for i in range(len(names)) if W[sub][:,i].any()];may,far=(np.stack(a,1) for a in zip(*[reach(names[i],p) for i in use]));may[~free]=W[sub][~free][:,use]>0;may[~may.any(1),use.index(at("thorax"))]=1
     for b in set(held)-{"","deep"}: Wg[held==b]=np.eye(len(names))[at(b)]
     Y=(np.einsum("pbij,nj->nbpi",R[:,use],q)+T[:,use].transpose(1,0,2)[None]).reshape(len(q),len(use),3*K).astype("f4");w=np.r_[W[sub],Wg][:,use].astype("f4")
     X=lay(q,tets,size,tri,loose,w,Y,R[:,use])[:n];s=links(tri);A=coo_matrix((np.ones(2*len(s),"f4"),(s.T.ravel(),s[:,::-1].T.ravel())),shape=(n,n)).tocsr();A=(diags(1/np.asarray(A.sum(1)).ravel())@A).tocsr().astype("f4")
     Y=Y[:n];w=fit(p,A,Y,X,free,W[sub][:,use].astype("f4"),may,far.astype("f4"));gap=np.linalg.norm(((w[:,None,:]@Y)[:,0]-X).reshape(n,K,3),axis=2)[free]*1000;print("skin points",int(free.sum()),"flesh",len(g),"mm from the laid skin, 50/90/99%",np.percentile(gap,[50,90,99]).round(1))
-    out=W.copy();out[sub[free]]=0;out[np.ix_(sub[free],use)]=w[free];return out
+    out=W.copy();out[sub[free]]=0;out[np.ix_(sub[free],use)]=w[free]
+    # Drawn tight between chest and arm, the skin would meet the stiff arm at an angle and break the biceps in two. So it passes over with no slope at either end.
+    s=ramp(arm(v)-EASE,ARM-EASE)*ramp(chain-.5,.4)*on;s=s*s*(3-2*s)
+    for S,sg in(("L",1),("R",-1)): m=s*(v[:,0]*sg>0);out*=1-m[:,None];out[:,at("hum"+S)]+=m
+    return out

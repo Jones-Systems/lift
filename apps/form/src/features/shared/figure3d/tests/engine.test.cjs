@@ -181,6 +181,42 @@ test('in a hang the shoulder line climbs from the neck without a dip', () => {
   }
 });
 
+test('a lifted arm keeps the round of its muscles, with no corner between shoulder and elbow', () => {
+  const fig = drawn(), at = name => figure.bind[figure.bones.indexOf(name)], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = a => a.map(x => x / Math.hypot(...a)), less = (a, b) => a.map((x, k) => x - b[k]);
+  // Sixteen lines run down each upper arm with a point every centimetre, each point the middle of the skin around it.
+  // Skin of the ribs that lies beside the arm is not part of it.
+  const lines = [], ROUND = 16, FROM = 0.14, DOWN = 9;
+  for (const S of ['L', 'R']) {
+    const h = at(`hum${S}`).slice(0, 3), u = unit(less(at(`ulna${S}`).slice(0, 3), h)), x = unit(cross(u, [0, 0, 1])), y = cross(u, x), own = new Set(['hum', 'shoH', 'elbH', 'ulna'].map(n => figure.bones.indexOf(n + S))), knots = Array.from({ length: ROUND * DOWN }, () => ({ skin: [], sum: 0 }));
+    for (let i = 0; i < fig.count; i += 1) {
+      const p = [...fig.base.subarray(i * 3, i * 3 + 3)], d = less(p, h), a = dot(d, u), off = less(d, u.map(n => n * a));
+      if (a < FROM - 0.015 || a > FROM + DOWN * 0.01 + 0.005 || Math.hypot(...off) > 0.08 || p[0] * h[0] < 0) continue;
+      let share = 0; for (let j = 0; j < 4; j += 1) if (own.has(fig.bones[i * 4 + j])) share += fig.weights[i * 4 + j] / 255;
+      if (share < 0.35) continue;
+      const turn = Math.atan2(dot(off, y), dot(off, x)) * 180 / Math.PI;
+      for (let r = 0; r < ROUND; r += 1) for (let n = 0; n < DOWN; n += 1) {
+        const side = Math.abs(((turn - r * 360 / ROUND) % 360 + 540) % 360 - 180), w = Math.exp(-(((a - FROM - n * 0.01) / 0.004) ** 2 + (side / 7) ** 2) / 2);
+        if (w > 0.02) { const k = knots[r * DOWN + n]; k.skin.push({ i, p, w }); k.sum += w; }
+      }
+    }
+    for (let r = 0; r < ROUND; r += 1) { const line = knots.slice(r * DOWN, (r + 1) * DOWN); if (line.every(k => k.skin.length > 2)) lines.push({ S, line }); }
+  }
+  assert.ok(lines.length > 24, `${lines.length} lines down the arms`);
+  const turns = moves => lines.map(({ line }) => {
+    const q = line.map(({ skin, sum }) => { const c = [0, 0, 0]; for (const { i, p, w } of skin) for (let j = 0; j < 4; j += 1) { const share = fig.weights[i * 4 + j] / 255 * w / sum; if (share) { const m = moves[fig.bones[i * 4 + j]]; for (let k = 0; k < 3; k += 1) c[k] += share * (m[k][0] * p[0] + m[k][1] * p[1] + m[k][2] * p[2] + m[k][3]); } } return c; });
+    return q.slice(4).map((end, n) => Math.acos(Math.min(1, dot(unit(less(q[n + 2], q[n])), unit(less(end, q[n + 2]))))) * 180 / Math.PI);
+  });
+  const rest = turns(figure.bones.map(() => [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]])), faults = [];
+  for (const id of ids) {
+    const track = compileTrack(body, parseExercise(files[id]).exercise), row = new Float32Array(track.row); let worst = { x: 0 };
+    for (let step = 0; step < 24; step += 1) { sampleTrack(track, step / 24, row); turns(boneMoves(row)).forEach((line, l) => line.forEach((x, n) => { if (x - rest[l][n] > worst.x) worst = { x: x - rest[l][n], step, S: lines[l].S, cm: FROM * 100 + n + 2 }; })); }
+    // Up to about 20 degrees within 2 cm reads as a muscle. At 30 the outline shows a corner.
+    if (worst.x > 22) faults.push(`${id}: the skin ${worst.cm.toFixed(0)} cm down the ${worst.S} arm bends ${worst.x.toFixed(0)} degrees, ${Math.round(worst.step / 24 * 100)}% into the rep`);
+  }
+  assert.deepEqual(faults, []);
+});
+
 test('the deltoid swings half-way with the arm but hardly twists with it', () => {
   for (const S of ['L', 'R']) {
     const limb = unit(sub(body.rest[`ulna${S}`], body.rest[`hum${S}`])), scap = `scap${S}`, hum = `hum${S}`;

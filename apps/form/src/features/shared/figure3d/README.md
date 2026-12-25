@@ -61,6 +61,8 @@ them without tuning.
   degrees, and a deltoid that took half of that bulged like a cap.
 - **Skin may not stretch more than three times.** A test poses the skin of the neck, shoulders, chest and upper back through
   every lift. Only the hollow of the armpit, which is folded shut at rest, may open further.
+- **An upper arm has no corner in it.** A test follows 32 lines down the arms through every lift. None may turn more than
+  22 degrees within two centimetres beyond what it does at rest.
 
 The audit checks these through the whole rep, not only at the end:
 
