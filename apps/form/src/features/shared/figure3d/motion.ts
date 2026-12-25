@@ -8,9 +8,10 @@ import { at, centreOfMass, curl, kneeDistance, measure, solveArm, solveArmAngles
 
 export type Phase = 'start' | 'lower' | 'lift' | 'end';
 export type Props = { /** Bar centre; the bar always runs left to right. */ bar: Vec | null; /** Left then right: centre and handle direction. */ bells: { at: Vec; dir: Vec }[]; bench: { height: number; from: number; to: number } | null; fixedBar: Vec | null };
-export type Pose = { bones: Bones; props: Props; angles: Record<Side, Angles>; trunk: number; com: Vec; midfoot: Vec; depth: number; phase: Phase; effort: number };
+export type Pose = { bones: Bones; props: Props; angles: Record<Side, Angles>; trunk: number; com: Vec; /** The point the body balances over. */ midfoot: Vec; depth: number; phase: Phase; effort: number };
 export type Clip = { exercise: Exercise; seconds: number; pose: (t: number) => Pose };
 
+const smooth = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /**
  * How far the load has travelled, 0 to 1, by time through one half of the rep. A heavy weight does not glide: it breaks
  * away slowly, loses speed at the sticking point where the lifter's leverage is worst, gets going again and is brought
@@ -21,7 +22,6 @@ export function travel(x: number, lifting: boolean, stick?: readonly [number, nu
   const key = `${lifting}${stick}`;
   let path = paths.get(key);
   if (!path) {
-    const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
     const speed = (t: number) => (lifting ? smooth(0, 0.3, t) * smooth(1, 0.66, t) : smooth(0, 0.3, t) * smooth(1, 0.6, t)) * (lifting && stick ? 1 - stick[1] * Math.exp(-(((t - stick[0]) / 0.13) ** 2)) : 1);
     path = new Float64Array(STEPS + 1);
     for (let i = 1; i <= STEPS; i += 1) path[i] = path[i - 1] + speed((i - 0.5) / STEPS);
@@ -169,9 +169,10 @@ export function createClip(body: Body, e: Exercise): Clip {
       if (h.mode === 'free') {
         solveArmAngles(body, bones, S, { elevation: read(h.elevation, d), plane: read(h.plane, d), rotation: read(h.rotation, d), elbow: read(h.bend, d), pronation: read(h.pronation, d) }, { retract: ch('retract', d, 4), elevate: ch('elevate', d) });
       } else {
-        // Arms hang plumb at the sides, clear of the hips.
+        // Arms hang plumb at the sides, clear of the hips. A weight in the fingers is in line with the forearm when the
+        // wrist is bent back 15 degrees.
         const g = at(body, bones, 'thorax', body.rest['hum' + S]), x = g[0] + k * 0.085;
-        straighten(straight * 0.97, (drop) => solveArm(body, bones, S, { at: [x, g[1] - drop, g[2] + 0.012], bar: [0, 0, -k], wristExtension: 0 }, shoulderAt(bones, S, d)));
+        straighten(straight * 0.97, (drop) => solveArm(body, bones, S, { at: [x, g[1] - drop, g[2] + 0.012], bar: [0, 0, -k], wristExtension: ch('wrist', d, 15) }, shoulderAt(bones, S, d)));
       }
       bells.push({ at: at(body, bones, 'hand' + S, body.arm[S].grip), dir: unit(rotate(bones['hand' + S].r, rotate(body.arm[S].hand, [1, 0, 0]))) });
     }
@@ -195,6 +196,8 @@ export function createClip(body: Body, e: Exercise): Clip {
     const other = solveFoot(body, contact, 'R', rear
       ? { toe: add(feet.R.toe, [0, rear.lift * travels, -back * legLength]), yaw: feet.R.yaw * (1 - clamp(back, 0, 1)), heelRaise: read(rear.heel, d) }
       : { toe: feet.R.toe, yaw: feet.R.yaw, heelRaise: heel });
+    // The body balances over the middle of the foot, and over the ball of the foot once both heels are clear of the floor.
+    const support = lerp(mid[2], (feet.L.toe[2] + feet.R.toe[2]) / 2, smooth(0, 15, heel));
     const build = (z: number, withHands: boolean): Solvedish => {
       const dx = hip[0] - front[0], dz = z + hip[2] - front[2];
       const y = front[1] + Math.sqrt(Math.max(0.01, reach * reach - dx * dx - dz * dz)) - hip[1];
@@ -202,16 +205,16 @@ export function createClip(body: Body, e: Exercise): Clip {
       Object.assign(bones, { footL: contact.footL, toeL: contact.toeL, footR: contact.footR, toeR: contact.toeR });
       solveLeg(body, bones, 'L', front, feet.L.toward);
       solveLeg(body, bones, 'R', other, rear ? mix(feet.R.toward, [-0.04, -0.25, 1], clamp(back, 0, 1)) : feet.R.toward);
-      return { bones, props: withHands ? hands(bones, d) : NO_PROPS };
+      return { bones, props: withHands ? hands(bones, d) : NO_PROPS, support };
     };
     const { over } = e.root as Extract<Exercise['root'], { mode: 'stand' }>;
     if (typeof over === 'number') return build(mid[2] - 0.045 + over * d, true);
-    if (over === 'load' && h.mode === 'bar' && h.from === 'back') return build(mid[2] - anchor(probe, 'back', d)[2], true);
-    // Hips move until body plus load balances over the middle of the foot. Under a bar held in the hands, a lifter also
+    if (over === 'load' && h.mode === 'bar' && h.from === 'back') return build(support - anchor(probe, 'back', d)[2], true);
+    // Hips move until body plus load balances over that point. Under a bar held in the hands, a lifter also
     // sways a little to keep the bar travelling straight up, just in front of the middle of the foot.
     const miss = (z: number) => {
-      const s = build(z, true), sway = centreOfMass(body, s.bones, share(s.props))[2] - mid[2];
-      return over === 'load' && s.props.bar ? 0.4 * sway + 0.6 * (s.props.bar[2] - mid[2] - 0.03) : sway;
+      const s = build(z, true), sway = centreOfMass(body, s.bones, share(s.props))[2] - support;
+      return over === 'load' && s.props.bar ? 0.4 * sway + 0.6 * (s.props.bar[2] - support - 0.03) : sway;
     };
     let z0 = -0.02, z1 = -0.08, f0 = miss(z0), f1 = miss(z1);
     for (let i = 0; i < 16 && Math.abs(f1) > 1e-6; i += 1) {
@@ -298,11 +301,11 @@ export function createClip(body: Body, e: Exercise): Clip {
     return {
       ...s, angles: { L: measure(body, s.bones, 'L'), R: measure(body, s.bones, 'R') },
       trunk: (Math.atan2(rise[2], rise[1]) - Math.atan2(rise0[2], rise0[1])) * 180 / Math.PI,
-      com: centreOfMass(body, s.bones, share(s.props)), midfoot: mid, depth, phase,
+      com: centreOfMass(body, s.bones, share(s.props)), midfoot: [mid[0], mid[1], s.support ?? mid[2]], depth, phase,
       // How brightly working muscles show: lifting above lowering above holding. A teaching cue, not measured EMG.
       effort: phase === 'lift' ? 0.78 + 0.22 * speed : phase === 'lower' ? 0.62 + 0.08 * speed : phase === 'end' ? 0.74 : 0.55,
     };
   };
   return { exercise: e, seconds: repSeconds(e), pose };
 }
-type Solvedish = { bones: Bones; props: Props };
+type Solvedish = { bones: Bones; props: Props; support?: number };

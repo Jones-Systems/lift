@@ -43,6 +43,8 @@ them without tuning.
   replaces either angle. Both deadlifts use 15 degrees, where the bar hangs in line with the forearm, as in tracked lifters.
 - **A hanging bar stays against the legs**, up to 16 cm behind the shoulders of a lifter who leans over it.
 - **A hanging body hangs straight below its hands**, by its centre of mass.
+- **Dumbbells at the sides hang plumb**, in line with the forearm, with the wrist bent back 15 degrees unless `pose.wrist` says otherwise.
+- **A body up on its toes balances over the balls of the feet.** With `"over": "balance"` the hips move forward as the heels rise.
 - **The point of the elbow is a corner.** The helper bone `elbH` moves outward as the elbow bends.
 
 The audit checks these through the whole rep, not only at the end:

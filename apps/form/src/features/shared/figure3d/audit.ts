@@ -93,7 +93,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   if (jolt > 12) fail('elbow-jolt', `The elbow changes speed at ${jolt.toFixed(0)} m/s2 against the trunk.`);
   if (slip > 1) fail('slip', `A planted foot moves ${slip.toFixed(0)} mm.`);
   if (floor > 5) fail('floor', `A joint passes ${floor.toFixed(0)} mm into the floor.`);
-  if (balance > 7) warn('balance', `Body plus load is ${balance.toFixed(1)} cm from the middle of the foot.`);
+  if (balance > 7) warn('balance', `Body plus load is ${balance.toFixed(1)} cm from the point the feet balance on.`);
   // Lifts pressed off a bench are also judged on where the elbow points: `tuck` is how far the upper arm stands out
   // from the trunk seen from above, `lean` how far the forearm is from upright under the bar.
   const upper = sub(end.bones.ulnaL.p, end.bones.humL.p), fore = sub(end.bones.handL.p, end.bones.ulnaL.p), side = rotate(end.bones.thorax.r, [1, 0, 0]), down = rotate(end.bones.thorax.r, [0, -1, 0]);

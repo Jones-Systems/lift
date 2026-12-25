@@ -16,7 +16,7 @@ export type Hands =
   | { mode: 'free'; elevation: Channel; plane: Channel; rotation?: Channel; bend: Channel; pronation: Channel }
   | { mode: 'sides' };
 export type Root =
-  /** On the feet. Height comes from the knee channel; `over` sets what stays above the midfoot. */
+  /** On the feet. Height comes from the knee channel; `over` sets what stays above the middle of the foot, or above the ball of the foot with the heels up. */
   | { mode: 'stand'; over: 'load' | 'balance' | number }
   /** Straight body pivoting on the toes. Pitch comes from the elbow channel. */
   | { mode: 'plank' }

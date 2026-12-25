@@ -152,6 +152,20 @@ test('a hanging bar stays against the legs, and the arms hang from the shoulders
   }
 });
 
+test('a body up on its toes balances over the balls of the feet, with the weights hanging plumb', () => {
+  const clip = createClip(body, files['calf-raise']), { start, out, end } = files['calf-raise'].tempo, top = clip.pose((start + out + end / 2) / clip.seconds);
+  assert.ok(top.angles.L.ankle < -20, 'the ankle does the lifting');
+  for (const S of ['L', 'R']) assert.ok(Math.abs(top.com[2] - top.bones['toe' + S].p[2]) < 0.02, 'the body would fall over');
+  top.props.bells.forEach((bell, i) => {
+    const elbow = top.bones[i ? 'ulnaR' : 'ulnaL'].p, wrist = top.bones[i ? 'handR' : 'handL'].p, line = v => v.map(x => x / Math.hypot(...v));
+    const arm = line(wrist.map((x, k) => x - elbow[k])), hang = line(bell.at.map((x, k) => x - wrist[k]));
+    assert.ok(Math.acos(arm[0] * hang[0] + arm[1] * hang[1] + arm[2] * hang[2]) * 180 / Math.PI < 8, 'the dumbbell hangs in line with the forearm');
+  });
+  const back = copy('calf-raise');
+  back.root.over = 0;
+  assert.ok(audit(body, back).findings.some(f => f.code === 'balance'));
+});
+
 test('a loaded bar bends, and its plates never sink into the floor', () => {
   for (const id of heavy) {
     const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;
