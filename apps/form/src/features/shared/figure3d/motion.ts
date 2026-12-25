@@ -172,7 +172,7 @@ export function createClip(body: Body, e: Exercise): Clip {
         // Arms hang plumb at the sides, clear of the hips. A weight in the fingers is in line with the forearm when the
         // wrist is bent back 15 degrees.
         const g = at(body, bones, 'thorax', body.rest['hum' + S]), x = g[0] + k * 0.085;
-        straighten(straight * 0.97, (drop) => solveArm(body, bones, S, { at: [x, g[1] - drop, g[2] + 0.012], bar: [0, 0, -k], wristExtension: ch('wrist', d, 15) }, shoulderAt(bones, S, d)));
+        straighten(straight * 0.97, (drop) => solveArm(body, bones, S, { at: [x, g[1] - drop, g[2] + 0.012], bar: [0, 0, -k], wristExtension: ch('wrist', d, 15), bend: ch('elbow', d, 5) }, shoulderAt(bones, S, d)));
       }
       bells.push({ at: at(body, bones, 'hand' + S, body.arm[S].grip), dir: unit(rotate(bones['hand' + S].r, rotate(body.arm[S].hand, [1, 0, 0]))) });
     }
@@ -190,7 +190,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     const front = solveFoot(body, contact, 'L', { toe: feet.L.toe, yaw: feet.L.yaw, heelRaise: heel });
     const rear = e.feet.rear;
     const legLength = body.leg.L.thigh + body.leg.L.shank;
-    const back = rear ? read(rear.back, d) : 0, full = rear ? Math.max(read(rear.back, 1), read(rear.back, 0)) : 0;
+    const aside = rear ? read(rear.shift, d) : 0, back = rear ? read(rear.back, d) : 0, full = rear ? Math.max(read(rear.back, 1), read(rear.back, 0)) : 0;
     // A foot that travels is lifted between its two contacts; one that never moves is never lifted.
     const travels = rear && typeof rear.back !== 'number' ? Math.sin(Math.PI * clamp(back / (full || 1), 0, 1)) : 0;
     const other = solveFoot(body, contact, 'R', rear
@@ -199,16 +199,16 @@ export function createClip(body: Body, e: Exercise): Clip {
     // The body balances over the middle of the foot, and over the ball of the foot once both heels are clear of the floor.
     const support = lerp(mid[2], (feet.L.toe[2] + feet.R.toe[2]) / 2, smooth(0, 15, heel));
     const build = (z: number, withHands: boolean): Solvedish => {
-      const dx = hip[0] - front[0], dz = z + hip[2] - front[2];
+      const dx = aside + hip[0] - front[0], dz = z + hip[2] - front[2];
       const y = front[1] + Math.sqrt(Math.max(0.01, reach * reach - dx * dx - dz * dz)) - hip[1];
-      const bones = solveTrunk(body, [0, y, z], t);
+      const bones = solveTrunk(body, [aside, y, z], t);
       Object.assign(bones, { footL: contact.footL, toeL: contact.toeL, footR: contact.footR, toeR: contact.toeR });
       solveLeg(body, bones, 'L', front, feet.L.toward);
       solveLeg(body, bones, 'R', other, rear ? mix(feet.R.toward, [-0.04, -0.25, 1], clamp(back, 0, 1)) : feet.R.toward);
       return { bones, props: withHands ? hands(bones, d) : NO_PROPS, support };
     };
     const { over } = e.root as Extract<Exercise['root'], { mode: 'stand' }>;
-    if (typeof over === 'number') return build(mid[2] - 0.045 + over * d, true);
+    if (typeof over !== 'string') return build(mid[2] - 0.045 + (typeof over === 'number' ? over * d : read(over, d)), true);
     if (over === 'load' && h.mode === 'bar' && h.from === 'back') return build(support - anchor(probe, 'back', d)[2], true);
     // Hips move until body plus load balances over that point. Under a bar held in the hands, a lifter also
     // sways a little to keep the bar travelling straight up, just in front of the middle of the foot.

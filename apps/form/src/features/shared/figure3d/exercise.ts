@@ -16,8 +16,12 @@ export type Hands =
   | { mode: 'free'; elevation: Channel; plane: Channel; rotation?: Channel; bend: Channel; pronation: Channel }
   | { mode: 'sides' };
 export type Root =
-  /** On the feet. Height comes from the knee channel; `over` sets what stays above the middle of the foot, or above the ball of the foot with the heels up. */
-  | { mode: 'stand'; over: 'load' | 'balance' | number }
+  /**
+   * On the feet. Height comes from the knee channel. `over` names what stays above the middle of the foot, or above the
+   * ball of the foot with the heels up. A channel instead moves the hips by hand, in metres
+   * forward of where they stand; a lone number is how far they have gone by the end.
+   */
+  | { mode: 'stand'; over: 'load' | 'balance' | Channel }
   /** Straight body pivoting on the toes. Pitch comes from the elbow channel. */
   | { mode: 'plank' }
   /** Hanging from a fixed bar. Height comes from the elbow channel. */
@@ -29,8 +33,8 @@ export type Exercise = {
   root: Root; hands: Hands; load: { kind: 'barbell' | 'dumbbells' | 'none'; share: number };
   /** Seconds. `first` is the direction the rep opens with; `start` and `end` are the pauses. */
   tempo: { first: 'lower' | 'lift'; start: number; out: number; end: number; back: number; /** Where a heavy lift slows on the way up, as a share of the lift's time, and by how much. */ stick?: [number, number] };
-  /** Width in hip widths, toe-out in degrees. `rear` is the right foot stepping back, in leg lengths. */
-  feet: { width: number; toeOut: number; heel?: Channel; rear?: { back: Channel; lift: number; heel: Channel } };
+  /** Width in hip widths, toe-out in degrees. `rear` is the right foot stepping back, in leg lengths; `shift` is how many metres the hips move over the front foot meanwhile. */
+  feet: { width: number; toeOut: number; heel?: Channel; rear?: { back: Channel; lift: number; heel: Channel; shift?: Channel } };
   pose: Partial<Record<PoseChannel, Channel>>;
   /** Elbow direction in the trunk frame [out, up, forward], at the start and end. */
   elbows?: [[number, number, number], [number, number, number]];
@@ -97,7 +101,7 @@ export function parseExercise(raw: unknown): Parsed {
   if (!obj(e.root)) errors.push('root is missing');
   else {
     pick(e.root.mode, ['stand', 'plank', 'hang', 'bench'], 'root.mode');
-    if (e.root.mode === 'stand' && e.root.over !== 'load' && e.root.over !== 'balance') num(e.root.over, -0.6, 0.6, 'root.over');
+    if (e.root.mode === 'stand' && e.root.over !== 'load' && e.root.over !== 'balance') channel(e.root.over, -0.6, 0.6, 'root.over');
     if (e.root.mode === 'bench') num(e.root.height, 0.2, 0.7, 'root.height');
   }
   if (!obj(e.hands)) errors.push('hands is missing');
@@ -128,7 +132,7 @@ export function parseExercise(raw: unknown): Parsed {
   else {
     num(e.feet.width, 0.2, 3.2, 'feet.width'); num(e.feet.toeOut, -15, 50, 'feet.toeOut');
     if (e.feet.heel !== undefined) channel(e.feet.heel, 0, 70, 'feet.heel');
-    if (e.feet.rear !== undefined) { if (!obj(e.feet.rear)) errors.push('feet.rear must be an object'); else { channel(e.feet.rear.back, 0, 1.3, 'feet.rear.back'); num(e.feet.rear.lift, 0, 0.3, 'feet.rear.lift'); channel(e.feet.rear.heel, 0, 75, 'feet.rear.heel'); } }
+    if (e.feet.rear !== undefined) { if (!obj(e.feet.rear)) errors.push('feet.rear must be an object'); else { channel(e.feet.rear.back, 0, 1.3, 'feet.rear.back'); num(e.feet.rear.lift, 0, 0.3, 'feet.rear.lift'); channel(e.feet.rear.heel, 0, 75, 'feet.rear.heel'); if (e.feet.rear.shift !== undefined) channel(e.feet.rear.shift, 0, 0.12, 'feet.rear.shift'); } }
   }
   if (!obj(e.pose)) errors.push('pose is missing');
   else {
