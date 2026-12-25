@@ -83,26 +83,29 @@ export async function backupWithLedger(databasePath: string, folder: string, led
   });
 }
 
-/** What the database that was used until now knows about closed accounts: its own closures and the note beside it. */
-function compareWithPrevious(previousPath: string, ledgerPath: string): void {
+/** What the database that was used until now knows about closed accounts: its own closures and the note beside it. Says
+ *  whether that was everything. A database that a server has used has a note, and an older copy has none. */
+function compareWithPrevious(previousPath: string, ledgerPath: string): boolean {
+  const note = readWitness(previousPath);
   let named: boolean;
-  try { const opened = openLedger(ledgerPath, previousPath, readWitness(previousPath)); opened.ledger.close(); ({ named } = opened); }
+  try { const opened = openLedger(ledgerPath, previousPath, note); opened.ledger.close(); ({ named } = opened); }
   catch (error) {
     if (error instanceof Database.SqliteError) throw new Error('The previous database cannot be read, so what it knows could not be compared with the ledger. If it is lost, say --previous-gone.');
     throw error;
   }
   if (!named) throw new Error('The file named as the previous database records nothing about account deletion, so it is not the one the server used last. Name that one, or say --previous-gone if it is lost.');
+  return note !== null && !note.settingUp;
 }
 
 /** Makes a new folder with a checked, upgraded copy of a backup, ready for the server to use with today's ledger. It
  *  replaces no file. After a crash it lets SQLite finish the last write of the previous database and the ledger. Accounts closed since the backup are closed again when the server first starts with the copy. */
-export async function restoreToFolder(backupPath: string, folder: string, ledgerPath: string, previousPath: string | null): Promise<LedgerRecord & Readonly<{ database: string }>> {
+export async function restoreToFolder(backupPath: string, folder: string, ledgerPath: string, previousPath: string | null): Promise<LedgerRecord & Readonly<{ database: string; /** False when the previous database could not show every closure. */ compared: boolean }>> {
   const files = [backupPath, ledgerPath, ...(previousPath === null ? [] : [previousPath])].map(path => { const { dev, ino } = statSync(path, { bigint: true }); return `${dev}:${ino}`; });
   if (new Set(files).size < files.length) throw new Error('The backup, the ledger and the previous database must be different files.');
   if (folder.startsWith(dirname(ledgerPath) + sep)) throw new Error('The new folder must be outside the ledger’s folder.');
   // An empty log is only left by whoever last read the backup.
   if (['-wal', '-journal'].some(suffix => existsSync(backupPath + suffix) && statSync(backupPath + suffix).size > 0)) throw new Error('This is a database that was in use, not a finished backup.');
-  if (previousPath !== null) compareWithPrevious(previousPath, ledgerPath);
+  const compared = previousPath !== null && compareWithPrevious(previousPath, ledgerPath);
   return makeFolder(folder, async draft => {
     const { database } = inFolder(draft);
     copyFileSync(backupPath, database, constants.COPYFILE_EXCL); chmodSync(database, 0o600);
@@ -115,6 +118,6 @@ export async function restoreToFolder(backupPath: string, folder: string, ledger
     settleFile(database);
     const record = checkStorage(database, ledgerPath)!;
     writeWitness(database, { version: 1, ...record });
-    return Object.freeze({ database: inFolder(folder).database, ...record });
+    return Object.freeze({ database: inFolder(folder).database, ...record, compared });
   });
 }

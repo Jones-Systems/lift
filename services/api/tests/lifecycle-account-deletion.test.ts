@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import fs, { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -493,6 +493,32 @@ test('a file that says nothing about account deletion is never taken for the pre
   assert.equal(checked.code, 1); assert.equal(checked.value, null); assert.match(checked.said, /records no ledger/); assert.equal((await storageCommand('check', early)).code, 0);
 });
 
+test('an older backup named as the previous database shows only what it knew itself', async t => {
+  const f = await fixture(t), one = await f.join(first), ledger = await f.identity(), early = join(f.root, 'early'), kept = join(f.root, 'kept');
+  await backupWithLedger(f.dbPath, early, f.ledgerPath); await backupWithLedger(f.dbPath, kept, f.ledgerPath);
+  assert.equal((await f.erase(one)).confirmed.value.complete, true); await f.stop();
+  const restore = (name: string, previous: string) => storageCommand('restore', inFolder(kept).database, join(f.root, name), inFolder(kept).ledger, '--previous', previous);
+  // Both old copies agree with the old ledger. The closure since then is only known where nobody looked.
+  const copy = await restore('from-copy', inFolder(early).database); assert.equal(copy.code, 0, copy.said); assert.equal(copy.value.closedAccounts, 0);
+  assert.match(copy.said, new RegExp(`^Not checked, because there is no note beside the previous database, so it can be an older copy: whether an account was closed that this ledger does not list\\..*${ledger} lists 0 closed accounts\\.`));
+  assert.match((await restore('from-used', f.dbPath)).said, /old copy: it lists 0 closed accounts and 1 are known/);
+  const checked = await storageCommand('restore', inFolder(kept).database, join(f.root, 'checked'), f.ledgerPath, '--previous', f.dbPath);
+  assert.equal(checked.code, 0); assert.equal(checked.said, '');
+});
+
+test('a backup and a restore can be made in a folder that is reached through a link', async t => {
+  const f = await fixture(t); await f.join(first); const disk = join(f.root, 'disk'), link = join(f.root, 'link'); mkdirSync(disk); symlinkSync(disk, link);
+  const saved = await storageCommand('backup', f.dbPath, join(link, 'monday'), f.ledgerPath); assert.equal(saved.code, 0, saved.said); await f.stop();
+  const restored = await storageCommand('restore', join(disk, 'monday', 'database.sqlite'), join(link, 'new', 'place'), f.ledgerPath, '--previous', f.dbPath);
+  assert.equal(restored.code, 0, restored.said); assert.equal(restored.value.database, join(disk, 'new', 'place', 'database.sqlite'), 'the server accepts only the real path');
+  f.moveTo(restored.value.database); await f.start(); await f.stop();
+  const plain = await fixture(t, { deletion: false }), single = await storageCommand('backup', plain.dbPath, join(link, 'plain.sqlite')); assert.equal(single.code, 0, single.said);
+  assert.deepEqual(readdirSync(disk).sort(), ['monday', 'new', 'plain.sqlite']);
+  // The link does not lead around the ledger's own folder.
+  symlinkSync(join(f.root, 'ledger'), join(f.root, 'aside'));
+  assert.match((await storageCommand('restore', join(disk, 'monday', 'database.sqlite'), join(f.root, 'aside', 'new'), f.ledgerPath, '--previous', f.dbPath)).said, /outside the ledger/);
+});
+
 test('the note of a damaged previous database still shows that a ledger is too old', async t => {
   const f = await fixture(t), one = await f.join(first), kept = join(f.root, 'kept'), copy = inFolder(kept); await backupWithLedger(f.dbPath, kept, f.ledgerPath);
   assert.equal((await f.erase(one)).confirmed.value.complete, true); await f.stop(); for (const suffix of ['', '-wal', '-shm']) rmSync(f.dbPath + suffix, { force: true }); writeFileSync(f.dbPath, 'damaged');
@@ -505,7 +531,7 @@ test('a backup that is stopped halfway leaves nobody\'s data behind', async t =>
   // Stands still after each copy, as a large database would.
   const slow = `data:text/javascript,${encodeURIComponent(`import{createRequire}from'node:module';const D=createRequire(${JSON.stringify(import.meta.url)})('better-sqlite3'),real=D.prototype.backup;
     D.prototype.backup=async function(...input){await real.apply(this,input);process.stdout.write('copied');await new Promise(done=>setTimeout(done,20000));};`)}`;
-  for (const [deletion, signal] of [[true, 'SIGTERM'], [false, 'SIGINT']] as const) {
+  for (const [deletion, signal] of [[true, 'SIGTERM'], [false, 'SIGINT'], [true, 'SIGHUP']] as const) {
     const f = await fixture(t, { deletion }), place = join(f.root, 'kept'); await f.join(first); mkdirSync(place);
     const child = spawn(process.execPath, ['--import', slow, fileURLToPath(new URL('../src/storage-cli.js', import.meta.url)), 'backup', f.dbPath, join(place, 'monday'), ...(deletion ? [f.ledgerPath] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
     const ended = once(child, 'exit'); await once(child.stdout, 'data');

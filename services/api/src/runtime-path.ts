@@ -2,7 +2,8 @@ import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { StartupError } from './startup-settings.js';
 
-function canonicalPath(path: string): string {
+/** The same place without links, also when the last parts of the path do not exist yet. */
+export function canonicalPath(path: string): string {
   let existing = resolve(path);
   const suffix: string[] = [];
   while (!existsSync(existing)) {
