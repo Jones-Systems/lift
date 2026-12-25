@@ -470,6 +470,15 @@ test('nothing is offered for a clash once the workout is finished', async () => 
   assert.deepEqual(w.ui().notice, { kind: 'info', text: 'This workout is already finished. Not saved, but kept on this phone: movement 1, set 1.' });
 });
 
+test('a clash is over once the other set is corrected to match', async () => {
+  const w = await play(['otherLog', 'log', 'change'], mark => mark > 1);
+  assert.equal(w.ui().commands.length, 0); assert.equal(w.ui().notice, null); assert.deepEqual(rows(w), [[1, 3]]);
+});
+
+test('a finished workout closes once, however many reads find it finished', async () => {
+  const w = await play(['otherLog', 'otherFinish', 'lag', 'check', 'log', 'arrive', 'arrive'], () => 0); assert.equal(w.ended, 1);
+});
+
 test('"Check what saved" leaves out the set its notice named, however often it is tapped', async () => {
   const w = await play(['none', 'log', 'log', 'good', 'otherLog', 'otherLog', 'again'], mark => mark > 2); // both numbers are taken
   assert.deepEqual(w.ui().commands.map(c => c.state.status), ['conflict', 'conflict']); assert.match(w.ui().notice.text, /set 1 was logged differently/);
