@@ -34,8 +34,8 @@ export type Exercise = {
   root: Root; hands: Hands; load: { kind: 'barbell' | 'dumbbells' | 'none'; share: number };
   /** Seconds. `first` is the direction the rep opens with; `start` and `end` are the pauses. */
   tempo: { first: 'lower' | 'lift'; start: number; out: number; end: number; back: number; /** Where a heavy lift slows on the way up, as a share of the lift's time, and by how much. */ stick?: [number, number] };
-  /** Width in hip widths, toe-out in degrees. `rear` is the right foot stepping back, in leg lengths; `shift` is how many metres the hips move over the front foot meanwhile. */
-  feet: { width: number; toeOut: number; heel?: Channel; rear?: { back: Channel; lift: number; heel: Channel; shift?: Channel } };
+  /** Width in hip widths, toe-out in degrees. `rear` is the right foot stepping back, in leg lengths; `shift` is how many metres the hips move over the front foot meanwhile, and `weight` the share of the way the body's weight has gone from the front foot to the rear one. */
+  feet: { width: number; toeOut: number; heel?: Channel; rear?: { back: Channel; lift: number; heel: Channel; shift?: Channel; weight?: Channel } };
   pose: Partial<Record<PoseChannel, Channel>>;
   /** Elbow direction in the trunk frame [out, up, forward], at the start and end. */
   elbows?: [[number, number, number], [number, number, number]];
@@ -133,7 +133,7 @@ export function parseExercise(raw: unknown): Parsed {
   else {
     num(e.feet.width, 0.2, 3.2, 'feet.width'); num(e.feet.toeOut, -15, 50, 'feet.toeOut');
     if (e.feet.heel !== undefined) channel(e.feet.heel, 0, 70, 'feet.heel');
-    if (e.feet.rear !== undefined) { if (!obj(e.feet.rear)) errors.push('feet.rear must be an object'); else { channel(e.feet.rear.back, 0, 1.3, 'feet.rear.back'); num(e.feet.rear.lift, 0, 0.3, 'feet.rear.lift'); channel(e.feet.rear.heel, 0, 75, 'feet.rear.heel'); if (e.feet.rear.shift !== undefined) channel(e.feet.rear.shift, 0, 0.12, 'feet.rear.shift'); } }
+    if (e.feet.rear !== undefined) { if (!obj(e.feet.rear)) errors.push('feet.rear must be an object'); else { channel(e.feet.rear.back, 0, 1.3, 'feet.rear.back'); num(e.feet.rear.lift, 0, 0.3, 'feet.rear.lift'); channel(e.feet.rear.heel, 0, 75, 'feet.rear.heel'); if (e.feet.rear.shift !== undefined) channel(e.feet.rear.shift, 0, 0.12, 'feet.rear.shift'); if (e.feet.rear.weight !== undefined) channel(e.feet.rear.weight, 0, 0.6, 'feet.rear.weight'); } }
   }
   if (!obj(e.pose)) errors.push('pose is missing');
   else {
