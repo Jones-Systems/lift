@@ -334,10 +334,10 @@ export function createLifecycleSession(options: {
     receipts: custody?.receipts,
     ...(accountClosureEnabled && custody ? {
       createReceipt: async () => qualified ? custody.createReceipt() : denied(),
-      async prepareConfirmation(leaveHealth = false) {
+      async prepareConfirmation() {
         if (!current()) throw changed();
         // The stored names use the address exactly as the workout screen does.
-        await (options.prepareDeviceData ?? prepareDevice)(accountId, api.baseURL, await listWorkouts(path => api.request(path)), leaveHealth);
+        await (options.prepareDeviceData ?? prepareDevice)(accountId, api.baseURL, await listWorkouts(path => api.request(path)));
         if (!current()) throw changed();
       },
       refreshDeletionAccess: async () => {
