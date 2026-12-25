@@ -10,19 +10,22 @@
   "hands": {
     "mode": "free",
     "elevation": [
-      8,
+      12,
       88
     ],
     "plane": [
-      24,
-      24
+      10,
+      22
     ],
-    "bend": 14,
+    "bend": 36,
     "rotation": [
-      0,
-      -6
+      -10,
+      0
     ],
-    "pronation": 88
+    "pronation": [
+      85,
+      100
+    ]
   },
   "load": {
     "kind": "dumbbells",
@@ -40,10 +43,10 @@
     "toeOut": 8
   },
   "pose": {
-    "knee": 5,
-    "pelvis": 1,
+    "knee": 10,
+    "pelvis": 3,
     "lumbar": -1,
-    "neck": 0,
+    "neck": 4,
     "retract": 4
   },
   "muscles": {
@@ -77,8 +80,8 @@
     },
     "elbow": {
       "range": [
-        5,
-        25
+        20,
+        45
       ],
       "basis": "estimate"
     }

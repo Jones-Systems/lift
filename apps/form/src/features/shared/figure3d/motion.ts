@@ -105,6 +105,14 @@ function straighten(guess: number, spare: (drop: number) => number): number {
   return x;
 }
 
+/**
+ * How far a lying body sinks into a bench, in metres: the buttocks flatten more than the upper back. With one figure for
+ * both, the shoulders lie 7 cm lower than the hips; in tracked athletes it is 5 cm at most. The depths are Form's estimate.
+ */
+const SINK = { buttocks: 0.025, back: 0.008 };
+/** On a bench the bar stops this many metres toward the feet from the shoulders. All four tracked athletes stop there or further. */
+const BENCH_LOCKOUT = 0.04;
+
 export function createClip(body: Body, e: Exercise): Clip {
   const feet = plant(body, e);
   const mid = mix(feet.L.mid, feet.R.mid, 0.5);
@@ -116,7 +124,7 @@ export function createClip(body: Body, e: Exercise): Clip {
   const barDir: Vec = 'underhand' in h && h.underhand ? [-1, 0, 0] : [1, 0, 0];
   const elbows = e.elbows ?? [[0.5, 0, -1], [0.5, 0, -1]];
   const ch = (name: keyof Exercise['pose'], d: number, fallback = 0) => read(e.pose[name], d, fallback);
-  const trunkAt = (d: number): Trunk => ({ pelvisTilt: ch('pelvis', d), lumbar: ch('lumbar', d), neck: ch('neck', d) });
+  const trunkAt = (d: number): Trunk => ({ pelvisTilt: ch('pelvis', d), lumbar: ch('lumbar', d), neck: ch('neck', d), chin: ch('chin', d) });
   const shoulderAt = (bones: Bones, S: Side, d: number) => {
     const k = S === 'L' ? 1 : -1, v = mix(elbows[0], elbows[1], d);
     return { retract: ch('retract', d, 4), elevate: ch('elevate', d), pole: rotate(bones.thorax.r, [k * v[0], v[1], v[2]]) };
@@ -142,7 +150,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     // muscles hold a hanging bar in against the legs, up to `PULLED_IN` behind the shoulders of a lifter who leans over it.
     const place = (drop: number): Vec => {
       const y = g[1] + up * drop;
-      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2]) : larger(larger(legFront(bones, y) + BAR_RADIUS, g[2] - PULLED_IN), mid[2] - 0.03)];
+      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT) : larger(larger(legFront(bones, y) + BAR_RADIUS, g[2] - PULLED_IN), mid[2] - 0.03)];
     };
     const drop = straighten(reach[up] ?? straight * 0.97, (x) => grab(bones, place(x), d));
     reach[up] = drop;
@@ -233,10 +241,12 @@ export function createClip(body: Body, e: Exercise): Clip {
       const t = trunkAt(d);
       const bones = solveTrunk(body, [0, ankle[1] + Math.cos(p) * length, ankle[2] + Math.sin(p) * length], { ...t, pelvisTilt: pitch + t.pelvisTilt });
       for (const S of SIDES) solveLeg(body, bones, S, solveFoot(body, bones, S, { toe: feet[S].toe, yaw: feet[S].yaw, heelRaise: raise }), [0, -1, 0.2]);
-      const z = palm ?? at(body, bones, 'thorax', body.rest.humL)[2] - 0.02;
+      // At arm's length the wrist is within 3 cm of straight below the shoulder, which puts the middle of the palm ahead of it.
+      const z = palm ?? at(body, bones, 'thorax', body.rest.humL)[2] + 0.045;
+      // The heel of the hand is thicker than the fingers, so on a flat palm the wrist stands higher than the knuckles.
       for (const S of SIDES) {
         const k = S === 'L' ? 1 : -1;
-        solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, hold, flat: unit([-k * 0.08, 0, -1]), loaded: true, trail: read(trail, d) }, shoulderAt(bones, S, d));
+        solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, hold, flat: unit([-k * 0.08, 0.14, -1]), loaded: true, trail: read(trail, d) }, shoulderAt(bones, S, d));
       }
       return { bones, palm: z };
     };
@@ -269,12 +279,11 @@ export function createClip(body: Body, e: Exercise): Clip {
   const bench = (height: number) => (d: number): Solvedish => {
     // Buttocks and upper back rest on the pad; the lumbar channel sets the arch between them.
     const t = trunkAt(d), low = body.rest.femL[1] + 0.012, high = body.rest.neckA[1] - 0.108, seat: Vec = [0, low, body.back(low)], shoulders: Vec = [0, high, body.back(high)];
-    const lie = (tilt: number, y: number) => solveTrunk(body, [0, y, -0.22], { ...t, pelvisTilt: tilt });
-    const tilt = solve1((x) => { const b = lie(x, 0); return at(body, b, 'pelvis', seat)[1] - at(body, b, 'thorax', shoulders)[1]; }, -115, -65);
-    // Soft tissue settles a little into the pad.
-    const bones = lie(tilt, height - at(body, lie(tilt, 0), 'pelvis', seat)[1] - 0.008);
+    const lie = (tilt: number, y: number) => solveTrunk(body, [0, y, -0.26], { ...t, pelvisTilt: tilt });
+    const tilt = solve1((x) => { const b = lie(x, 0); return at(body, b, 'pelvis', seat)[1] + SINK.buttocks - at(body, b, 'thorax', shoulders)[1] - SINK.back; }, -115, -65);
+    const bones = lie(tilt, height - at(body, lie(tilt, 0), 'pelvis', seat)[1] - SINK.buttocks);
     for (const S of SIDES) solveLeg(body, bones, S, solveFoot(body, bones, S, { toe: feet[S].toe, yaw: feet[S].yaw, heelRaise: read(e.feet.heel, d) }), add(feet[S].toward, [0, 1.2, 0]));
-    return { bones, props: { ...hands(bones, d), bench: { height, from: -1.0, to: -0.14 } } };
+    return { bones, props: { ...hands(bones, d), bench: { height, from: -1.14, to: -0.18 } } };
   };
 
   const at0 = e.root.mode === 'stand' ? stand : e.root.mode === 'plank' ? plank() : e.root.mode === 'hang' ? hanging() : bench(e.root.height);

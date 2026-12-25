@@ -1,10 +1,10 @@
 // Physical checks on a solved exercise. parseExercise catches bad files; this catches files that parse but
 // describe a movement the body cannot do: hands off the bar, a limb through the floor, a joint that snaps.
-import { SIDES, type Body, type Side } from './body';
+import { BAR_RADIUS, SIDES, type Body, type Hold, type Side } from './body';
 import type { Exercise } from './exercise';
-import { dot, inv, len, rotate, sub, unit, type Vec } from './math';
+import { add, clamp, dot, inv, len, mix, rotate, scale, sub, unit, type Vec } from './math';
 import { createClip, holdOf, type Clip } from './motion';
-import { at } from './solve';
+import { at, type Bones } from './solve';
 import { compileTrack, sampleTrack, STRIDE } from './track';
 
 /**
@@ -16,6 +16,36 @@ const TURN_OUT = [101, 121] as const, TURN_IN = 80;
 /** Full turn of the forearm from palm up: 85.0 and 76.9 degrees (Soucie and others 2011, men of 20 to 44), and ten to spare. */
 const FOREARM_TURN = 172;
 
+/**
+ * How far a wrist bends sideways while its hand lies square on what it holds, toward the thumb. A pressed bar slants across
+ * the palm, so there the wrist starts from this. Pressing athletes average 4 to 21 degrees through the rep.
+ */
+export const SIDEWAYS: Record<Hold, number> = { grip: 0, press: 8, palm: 0 };
+
+/**
+ * Skin of the head and neck seen from the side, at rest: metres up, metres forward, and how far the point goes with the
+ * head and with the upper neck. The lower neck carries what is left. Read off the figure; a test compares the two.
+ */
+export const HEAD_OUTLINE: readonly (readonly [number, number, number, number])[] = [
+  [1.42, 0.074, 0, 0.2], [1.455, 0.1, 0.3, 0.4], [1.47, 0.138, 0.45, 0.35], [1.515, 0.155, 0.65, 0.25], [1.545, 0.165, 0.7, 0.2], [1.575, 0.145, 0.8, 0.15], [1.62, 0.14, 0.95, 0.05], [1.65, 0.125, 1, 0],
+  [1.675, 0.099, 1, 0], [1.686, 0.066, 1, 0], [1.685, 0.008, 1, 0], [1.66, -0.034, 1, 0], [1.625, -0.053, 1, 0], [1.6, -0.057, 0.95, 0.05], [1.525, -0.03, 0.55, 0.4], [1.49, -0.025, 0.15, 0.65], [1.425, -0.047, 0, 0.1],
+];
+const headLine = (body: Body, bones: Bones): Vec[] => HEAD_OUTLINE.map(([y, z, head, upper]) => mix(at(body, bones, 'neckA', [0, y, z]), add(scale(at(body, bones, 'head', [0, y, z]), head / (head + upper || 1)), scale(at(body, bones, 'neckB', [0, y, z]), upper / (head + upper || 1))), head + upper));
+/** Metres between a bar and the skin of the head and neck. Negative when the bar is inside them. */
+export function headGap(body: Body, bones: Bones, bar: Vec): number {
+  const line = headLine(body, bones);
+  let near = Infinity, inside = false;
+  line.forEach((a, i) => {
+    const b = line[(i + 1) % line.length], d = sub(b, a);
+    near = Math.min(near, len(sub(bar, add(a, scale(d, clamp(dot(sub(bar, a), d) / dot(d, d), 0, 1))))));
+    if (a[1] > bar[1] !== b[1] > bar[1] && bar[2] < a[2] + (bar[1] - a[1]) / (b[1] - a[1]) * (b[2] - a[2])) inside = !inside;
+  });
+  return (inside ? -near : near) - BAR_RADIUS;
+}
+
+/** On the floor a forearm leans back from the wrist by this many degrees, where one under a bar stands upright. */
+const FLOOR_ANGLE = 12;
+
 export type Finding = { level: 'fail' | 'warn'; code: string; detail: string };
 export type Audit = { findings: Finding[]; measured: Record<string, number>; targets: { name: string; value: number; range: [number, number]; basis: string; ok: boolean }[]; stats: { gripMm: number; slipMm: number; jointMm: number; floorMm: number; blendMm: number; balanceCm: number; peakTurn: number; fileBytes: number; trackKb: number } };
 
@@ -24,7 +54,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   const fail = (code: string, detail: string) => { if (!findings.some((f) => f.code === code)) findings.push({ level: 'fail', code, detail }); };
   const warn = (code: string, detail: string) => { if (!findings.some((f) => f.code === code)) findings.push({ level: 'warn', code, detail }); };
   const N = 120, hold = holdOf(e);
-  let crossed = 0, splay = 0, cocked = 0, off = 0, swung = 0, jolt = 0, flat = Infinity, folded = 0;
+  let crossed = 0, splay = 0, cocked = 0, off = 0, swung = 0, jolt = 0, flat = Infinity, folded = 0, clear = Infinity, rested = 0;
   // A weight on the hands, as against a bar that lies on the back.
   const loaded = e.hands.mode === 'floor' || e.hands.mode === 'fixedBar' || (e.hands.mode === 'bar' && e.hands.from !== 'back');
   const elbows: Record<Side, Vec[]> = { L: [], R: [] };
@@ -36,6 +66,9 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   for (let i = 0; i < N; i += 1) {
     const p = clip.pose(i / N);
     if (p.depth >= end.depth) end = p;
+    const rod = p.props.bar ?? p.props.fixedBar;
+    if (rod) clear = Math.min(clear, headGap(body, p.bones, rod));
+    if (p.props.bench) { const over = (Math.min(...headLine(body, p.bones).map((q) => q[1])) - p.props.bench.height) * 1000; if (Math.abs(over) > Math.abs(rested)) rested = over; }
     for (const S of SIDES) {
       const k = S === 'L' ? 1 : -1;
       joint = Math.max(joint, gap(at(body, p.bones, 'tib' + S, body.leg[S].ankle), p.bones['foot' + S].p), gap(at(body, p.bones, 'fem' + S, body.leg[S].knee), p.bones['tib' + S].p), gap(at(body, p.bones, 'hum' + S, body.arm[S].elbow), p.bones['ulna' + S].p), gap(at(body, p.bones, 'rad' + S, body.arm[S].wrist), p.bones['hand' + S].p));
@@ -45,14 +78,14 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
       const u = rotate(inv(p.bones.thorax.r), unit(sub(p.bones['ulna' + S].p, p.bones['hum' + S].p))), f = sub(p.bones['hand' + S].p, p.bones['ulna' + S].p);
       if (held && p.angles[S].elbow > 30) { crossed = Math.max(crossed, -Math.asin(u[0] * k) * 180 / Math.PI); splay = Math.max(splay, Math.atan2(Math.abs(f[0]), Math.hypot(f[1], f[2])) * 180 / Math.PI); }
       // Fore and aft is the one direction a held bar or a hanging body cannot push back in, so a bent forearm stays upright there.
-      if (loaded && p.angles[S].elbow > 50) off = Math.max(off, Math.atan2(Math.abs(f[2]), Math.abs(f[1])) * 180 / Math.PI);
+      if (loaded && p.angles[S].elbow > 50) off = Math.max(off, Math.abs(Math.atan2(f[2], Math.abs(f[1])) * 180 / Math.PI - (hold === 'palm' ? FLOOR_ANGLE : 0)));
       if (hold === 'press') { flat = Math.min(flat, p.angles[S].wrist); folded = Math.max(folded, p.angles[S].wrist); }
       const turned = p.angles[S].rotation, room = TURN_OUT[0] + (TURN_OUT[1] - TURN_OUT[0]) * Math.min(1, p.angles[S].shoulder / 90);
       if (turned > room) fail('rotation', `The upper arm is turned out ${turned.toFixed(0)} degrees; at that height a shoulder stops near ${room.toFixed(0)}.`);
       if (turned < -TURN_IN) fail('rotation', `The upper arm is turned in ${(-turned).toFixed(0)} degrees; a shoulder stops near ${TURN_IN}.`);
       if (p.angles[S].pronation > FOREARM_TURN || p.angles[S].pronation < -10) fail('twist', `The forearm is twisted to ${p.angles[S].pronation.toFixed(0)} degrees from palm up, past where it stops.`);
       elbows[S].push(rotate(inv(p.bones.thorax.r), sub(p.bones['ulna' + S].p, p.bones.thorax.p)));
-      if (held) cocked = Math.max(cocked, p.angles[S].deviation);
+      if (held) cocked = Math.max(cocked, Math.abs(p.angles[S].deviation - SIDEWAYS[hold]));
       if (p.angles[S].elbow > 150) fail('elbow', `The elbow is folded to ${p.angles[S].elbow.toFixed(0)} degrees, past where it stops.`);
       if (held) grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S][hold]), [k * hands, held[1], held[2]]));
       if (e.hands.mode === 'floor') grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S].palm), at(body, first.bones, 'hand' + S, body.arm[S].palm)));
@@ -87,10 +120,12 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   if (joint > 3) fail('joint', `A limb is ${joint.toFixed(0)} mm short of its contact. The stance or depth is out of reach.`);
   if (blend > 3) fail('jump', `Playback jumps by up to ${blend.toFixed(0)} mm between samples, so two nearby moments solve to different poses.`);
   if (crossed > 4) fail('elbow-in', `The upper arm crosses in front of the ribs by ${crossed.toFixed(0)} degrees. Move the grip or the elbows out.`);
-  if (cocked > 10) fail('wrist-side', `The wrist bends ${cocked.toFixed(0)} degrees sideways under the load. Move the grip so the forearm lines up with the hand.`);
+  if (cocked > 10) fail('wrist-side', `The wrist bends ${cocked.toFixed(0)} degrees sideways of its place on the bar. Move the grip so the forearm lines up with the hand.`);
   if (splay > 25) fail('forearm', `The forearm leans ${splay.toFixed(0)} degrees sideways under the load. Bring the elbows under the bar.`);
   if (off > 10) fail('load-line', `The forearm tips ${off.toFixed(0)} degrees forward or back of the load. The elbow belongs straight above or below the hand.`);
   if (hold === 'press' && (flat < 20 || folded > 50)) fail('press-wrist', `The wrist bends back ${(flat < 20 ? flat : folded).toFixed(0)} degrees under a pressed bar; 20 to 50 puts the bar over the forearm.`);
+  if (clear < 0) fail('head', `The bar passes ${(-clear * 1000).toFixed(0)} mm into the head or neck. Bring the head back or the bar out.`);
+  if (Math.abs(rested) > 12) fail('head-rest', `The back of the head is ${Math.abs(rested).toFixed(0)} mm ${rested > 0 ? 'above' : 'into'} the bench. It belongs on the pad.`);
   if (swung > 4) fail('hang', `The body hangs ${swung.toFixed(0)} cm away from under the bar.`);
   if (jolt > 12) fail('elbow-jolt', `The elbow changes speed at ${jolt.toFixed(0)} m/s2 against the trunk.`);
   if (slip > 1) fail('slip', `A planted foot moves ${slip.toFixed(0)} mm.`);

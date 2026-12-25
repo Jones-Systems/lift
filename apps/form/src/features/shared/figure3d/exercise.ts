@@ -46,7 +46,7 @@ export type Exercise = {
 };
 /** Allowed range of each joint channel, in degrees. Wide adult limits, not clinical norms. */
 export const POSE_LIMITS = {
-  knee: [0, 150], elbow: [0, 150], pelvis: [-100, 100], lumbar: [-35, 60], neck: [-60, 60], retract: [-25, 30],
+  knee: [0, 150], elbow: [0, 150], pelvis: [-100, 100], lumbar: [-35, 60], neck: [-60, 60], chin: [-15, 25], retract: [-25, 30],
   elevate: [-10, 30], wrist: [-20, 75], hip: [-25, 135], abduction: [-20, 60], ankle: [-50, 35],
 } as const;
 export type PoseChannel = keyof typeof POSE_LIMITS;

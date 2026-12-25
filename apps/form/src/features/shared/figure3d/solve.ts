@@ -7,7 +7,7 @@ import { RAD, add, angle, clamp, cross, dot, frame, inv, len, mix, mul, reject, 
 const X: Vec = [1, 0, 0], Y: Vec = [0, 1, 0], Z: Vec = [0, 0, 1];
 export type Bone = { r: Quat; p: Vec };
 export type Bones = Record<string, Bone>;
-export type Trunk = { pelvisTilt: number; lumbar: number; neck: number; roll?: number };
+export type Trunk = { pelvisTilt: number; lumbar: number; neck: number; /** Head drawn straight back with the face level: the lower neck turns back and the head turns forward as far. */ chin?: number; roll?: number };
 export type FootContact = { toe: Vec; yaw: number; heelRaise: number };
 export type HandContact = { at: Vec; /** Direction of the held bar, body-left for an overhand grip. */ bar: Vec; wristExtension: number; /** Elbow angle at which this arm counts as fully let out, 5 degrees unless set. */ bend?: number; /** Bar in the fingers unless set. */ hold?: Hold; /** For a flat hand on the floor: the direction from knuckles to wrist. */ flat?: Vec; /** Set when the arm carries weight straight up or down through the hold. */ loaded?: boolean; /** Metres the bent elbow stays behind that weight. */ trail?: number };
 export type Shoulder = { retract: number; elevate?: number; pole: Vec };
@@ -15,6 +15,7 @@ export type Shoulder = { retract: number; elevate?: number; pole: Vec };
 /** Share of lumbar flexion taken at each level, L5/S1 up to T12/L1. The lower levels carry most of it. */
 const LUMBAR: readonly [string, number][] = [['L5', 0.2], ['L4', 0.23], ['L3', 0.2], ['L2', 0.16], ['L1', 0.12], ['thorax', 0.09]];
 const NECK: readonly [string, number][] = [['neckA', 0.3], ['neckB', 0.3], ['head', 0.4]];
+const CHIN = [-0.5, -0.5, 1];
 
 export const at = (body: Body, bones: Bones, name: string, restPoint: Vec): Vec =>
   add(bones[name].p, rotate(bones[name].r, sub(restPoint, body.rest[name])));
@@ -22,12 +23,12 @@ export const at = (body: Body, bones: Bones, name: string, restPoint: Vec): Vec 
 export function solveTrunk(body: Body, pelvis: Vec, t: Trunk): Bones {
   const bones: Bones = { pelvis: { r: mul(turn(Z, t.roll ?? 0), turn(X, t.pelvisTilt)), p: pelvis } };
   let parent = 'pelvis';
-  for (const [chain, total] of [[LUMBAR, t.lumbar], [NECK, t.neck]] as const) {
-    for (const [name, share] of chain) {
-      bones[name] = { r: mul(bones[parent].r, turn(X, total * share)), p: at(body, bones, parent, body.rest[name]) };
-      parent = name;
-    }
-  }
+  const bend = (name: string, degrees: number) => {
+    bones[name] = { r: mul(bones[parent].r, turn(X, degrees)), p: at(body, bones, parent, body.rest[name]) };
+    parent = name;
+  };
+  for (const [name, share] of LUMBAR) bend(name, t.lumbar * share);
+  NECK.forEach(([name, share], i) => bend(name, t.neck * share + (t.chin ?? 0) * CHIN[i]));
   return bones;
 }
 
@@ -54,6 +55,12 @@ function middle(from: Vec, to: Vec, a: number, b: number, pole: Vec): { mid: Vec
 
 /** How strictly the load line is kept, in metres: smaller holds the elbow closer to it against the file's direction. */
 const OFF_LINE = 0.03;
+
+/**
+ * How far behind the wrist the elbow stays when the hands press on the floor, in metres: about 12 degrees of lean. The floor
+ * grips a hand where a bar would roll away. Tracked athletes lean 6 to 27 degrees half way down.
+ */
+const FLOOR_LEAN = 0.055;
 
 /**
  * Swings a loaded elbow around the line from shoulder to hold until the forearm stands in the upright plane through the
@@ -106,6 +113,11 @@ function solveGirdle(body: Body, bones: Bones, S: Side, elevation: number, s: Sh
 
 /** Share of a forearm's sideways lean that the hand takes up by letting the bar cross the palm at a slant. */
 const DIAGONAL = 0.6;
+/**
+ * A pressed bar runs from the web of the thumb to the heel of the palm on the little finger's side, so the knuckles point
+ * inward by this many degrees. Six of the seven pressing athletes in design/form-figure-engine/match hold it so.
+ */
+const SLANT = 10;
 
 /** Elbow angle, in degrees, of an arm the engine calls straight. Fully locked would leave the solve no room to correct. */
 const STRAIGHT = 5;
@@ -131,14 +143,14 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
     bones['hum' + S] = { r: bones['scap' + S].r, p: gh };
     // The bar may lie a little diagonally across the palm, as in any real grip, so the hand turns part of the way to
     // the forearm and the wrist is spared most of the sideways bend. Then it bends back by the wrist extension.
-    const lean = clamp(DIAGONAL * Math.asin(clamp(dot(toward, across), -1, 1)) / RAD, -14, 14) * RAD;
+    const lean = (clamp(DIAGONAL * Math.asin(clamp(dot(toward, across), -1, 1)) / RAD, -14, 14) - (hand.hold === 'press' ? k * SLANT : 0)) * RAD;
     const y = hand.flat ?? add(scale(rotate(turn(across, hand.wristExtension), reject(toward, across)), Math.cos(lean)), scale(across, Math.sin(lean)));
     const handR = mul(frame(y, across), inv(arm.hand));
     const wrist = sub(hand.at, rotate(handR, sub(hold, arm.wrist)));
     // Pronation carries the wrist around the ulna, so the forearm line is measured after it.
     const wrist0 = add(arm.radHead, rotate(turn(arm.pronAxis, pron), sub(arm.wrist, arm.radHead)));
     const fore = len(sub(arm.elbow, wrist0));
-    const free = middle(gh, wrist, arm.upper, fore, shoulder.pole), e = hand.loaded ? underLoad(gh, free, hand.flat ? wrist : hand.at, hand.trail ?? 0) : free;
+    const free = middle(gh, wrist, arm.upper, fore, shoulder.pole), e = hand.loaded ? underLoad(gh, free, hand.flat ? add(wrist, scale(hand.flat, FLOOR_LEAN)) : hand.at, hand.trail ?? 0) : free;
     spare = Math.sqrt(arm.upper ** 2 + fore ** 2 + 2 * arm.upper * fore * Math.cos(Math.max(STRAIGHT, hand.bend ?? 0) * RAD)) - len(sub(wrist, gh));
     const axis = cross(e.dir, e.pole);
     elbow = e.mid;
@@ -208,7 +220,9 @@ export function solveLegAngles(body: Body, bones: Bones, S: Side, hipFlexion: nu
 }
 
 /** Fingers wrap the bar, or lie flat for a floor contact. */
-const WRAP: Record<Hold, readonly number[]> = { grip: [64, 158, 226], press: [96, 146, 172], palm: [6, 14, 18] };
+const WRAP: Record<Hold, readonly number[]> = { grip: [64, 158, 226], press: [96, 146, 172], palm: [0, 5, 9] };
+/** The three bones of the thumb: how far each bends round the bar, and how far it turns across the palm. */
+const THUMB: Record<Hold, readonly [number, number][]> = { grip: [[-29, 33], [60, 22], [65, 0]], press: [[-29, 45], [60, 22], [65, 0]], palm: [[0, -24], [0, -6], [0, 0]] };
 export function curl(body: Body, bones: Bones, S: Side, hold: Hold): void {
   const open = hold === 'palm', wrap = WRAP[hold];
   const axis = rotate(body.arm[S].hand, X);
@@ -227,7 +241,8 @@ export function curl(body: Body, bones: Bones, S: Side, hold: Hold): void {
   const k = S === 'L' ? 1 : -1;
   let parent = 'hand' + S;
   // The thumb goes round the bar the other way and rests over the index and middle fingers.
-  for (const [name, flex, opp] of (open ? [['thA', 0, -24], ['thB', 0, -6], ['thC', 0, 0]] : [['thA', -29, 33], ['thB', 60, 22], ['thC', 65, 0]]) as [string, number, number][]) {
+  for (const [i, [flex, opp]] of THUMB[hold].entries()) {
+    const name = ['thA', 'thB', 'thC'][i];
     bones[name + S] = { r: mul(bones[parent].r, mul(turn(palmY, -k * opp), mul(turn(palmZ, -k * flex), turn(axis, -flex * 0.5)))), p: at(body, bones, parent, body.rest[name + S]) };
     parent = name + S;
   }
@@ -278,7 +293,7 @@ export function centreOfMass(body: Body, bones: Bones, load: readonly { at: Vec;
   return scale(sum, 1 / total);
 }
 
-export type Angles = { hip: number; knee: number; ankle: number; hipAbduction: number; shoulder: number; shoulderPlane: number; elbow: number; wrist: number; /** Sideways bend of the wrist, toward the thumb or the little finger. */ deviation: number; pronation: number; scapula: number; /** Turn of the upper arm about its own length, against the trunk; positive turns the forearm outward. */ rotation: number };
+export type Angles = { hip: number; knee: number; ankle: number; hipAbduction: number; shoulder: number; shoulderPlane: number; elbow: number; wrist: number; /** Sideways bend of the wrist: toward the thumb is positive. */ deviation: number; pronation: number; scapula: number; /** Turn of the upper arm about its own length, against the trunk; positive turns the forearm outward. */ rotation: number };
 
 /** Anatomical angles for one side, standing upright = 0, flexion and dorsiflexion positive. */
 export function measure(body: Body, bones: Bones, S: Side): Angles {
@@ -303,7 +318,7 @@ export function measure(body: Body, bones: Bones, S: Side): Angles {
     hipAbduction: Math.asin(clamp(thigh[0] * k, -1, 1)) / RAD,
     shoulder: angle(humerus, [0, -1, 0]), shoulderPlane: Math.atan2(humerus[2], humerus[0] * k) / RAD,
     elbow: angle(sub(bones['ulna' + S].p, bones['hum' + S].p), sub(bones['hand' + S].p, bones['ulna' + S].p)),
-    wrist: angle(f, h), deviation: Math.abs(Math.asin(clamp(dot(f, rotate(bones['hand' + S].r, rotate(body.arm[S].hand, X))), -1, 1))) / RAD, pronation: twist(mul(inv(bones['ulna' + S].r), bones['rad' + S].r), body.arm[S].pronAxis) * k,
+    wrist: angle(f, h), deviation: Math.asin(clamp(dot(f, rotate(bones['hand' + S].r, rotate(body.arm[S].hand, X))), -1, 1)) * k / RAD, pronation: twist(mul(inv(bones['ulna' + S].r), bones['rad' + S].r), body.arm[S].pronAxis) * k,
     scapula: twist(scap, Z) * k, rotation: Math.atan2(-hung[2] * k, hung[0]) / RAD,
   };
 }

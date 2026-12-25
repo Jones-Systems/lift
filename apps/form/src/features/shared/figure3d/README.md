@@ -35,16 +35,21 @@ A file fixes the hands and the bar. These rules in `solve.ts` and `motion.ts` pl
 them without tuning.
 
 - **The forearm stands in the upright plane through the bar.** A bar can be squeezed from side to side but not held forward or
-  back, so a lifter's elbow stays straight above or below the hand. This holds for a bar in the hands, a fixed bar and hands on
-  the floor. `elbows` only says which side the elbow goes to, and where it points while the arm is straight. It decides alone
-  for a bar on the back and for dumbbells at the sides.
+  back, so a lifter's elbow stays straight above or below the hand. This holds for a bar in the hands and a fixed bar. The
+  floor grips a hand, so there the elbow stays about 12 degrees behind the wrist, as in the filmed push-ups. `elbows` only
+  says which side the elbow goes to, and where it points while the arm is straight. It decides alone for a bar on the back
+  and for dumbbells at the sides.
 - **In a pull the elbow may trail the bar.** The biceps can hold the weight there, and tracked lifters keep the elbow a few
   centimetres behind the bar in rows and pull-ups. `hands.trail` sets how far, in metres. Without it, a bar that ends at the
   belly forces the elbows out sideways. The audit still limits how far the forearm tips.
 - **A bar is held in one of two places.** One pushed to `lockout` rests low on the palm with the wrist bent back 35 degrees,
-  which puts it over the forearm bones. Any other bar hangs from the base of the fingers with a straight wrist. `pose.wrist`
-  replaces either angle, and bends a free hand that holds a dumbbell. Both deadlifts use 15 degrees, where the bar hangs in line with the forearm, as in tracked lifters.
+  which puts it over the forearm bones. It slants across the palm, from the web of the thumb to the heel, so the knuckles
+  point about ten degrees inward, as pressing athletes hold it. Any other bar hangs from the base of the fingers with a
+  straight wrist. `pose.wrist` replaces either angle, and bends a free hand that holds a dumbbell. Both deadlifts use 15
+  degrees, where the bar hangs in line with the forearm, as in tracked lifters.
 - **A hanging bar stays against the legs**, up to 16 cm behind the shoulders of a lifter who leans over it.
+- **A hand on the floor lies flat.** The heel of the hand is thicker than the fingers, so the wrist stands higher than the
+  knuckles. With straight arms the wrists are within 3 cm of straight below the shoulders.
 - **A hanging body hangs straight below its hands**, by its centre of mass.
 - **Dumbbells at the sides hang plumb**, in line with the forearm. The wrist is bent back 15 degrees and the elbow 5 unless
   `pose.wrist` and `pose.elbow` say otherwise.
@@ -56,15 +61,23 @@ The audit checks these through the whole rep, not only at the end:
 
 | Code | Fails when |
 | --- | --- |
-| `load-line` | A forearm bent more than 50 degrees tips over 10 degrees forward or back of the load |
+| `load-line` | A forearm bent more than 50 degrees tips over 10 degrees forward or back of the load, or of its 12 degree lean on the floor |
 | `press-wrist` | The wrist bends back less than 20 or more than 50 degrees under a pressed bar |
 | `hang` | The centre of mass is over 4 cm from under the bar |
 | `one-leg` | The centre of mass is over 6 cm to the side of the front foot while the rear foot is in the air (a warning) |
 | `rotation` | The upper arm is turned out or in past 1.5 standard deviations above the passive mean of [Vairo and others, 2012](https://doi.org/10.1186/1758-2555-4-33) |
 | `twist` | The forearm is turned past its full range, from [Soucie and others, 2011](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html), plus ten degrees |
 | `elbow-jolt` | The elbow changes speed by more than 12 m/s² against the trunk |
+| `wrist-side` | The wrist bends over 10 degrees sideways of its place on the bar: straight, or 8 degrees toward the thumb under a pressed bar |
+| `head` | A bar touches the skin of the head or neck, seen from the side |
+| `head-rest` | On a bench, the back of the head is more than 12 mm off the pad or into it |
 
 The limits for `load-line`, `press-wrist`, `hang`, `one-leg` and `elbow-jolt` are Form's own estimates.
+
+## Head and neck
+
+`neck` tilts the whole neck and the face with it. `chin` draws the head straight back with the face level, by up to 25
+degrees, which is how a lifter lets a bar pass the face.
 
 ## Add an exercise
 

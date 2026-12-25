@@ -5,18 +5,19 @@
   "group": "Press",
   "root": {
     "mode": "bench",
-    "height": 0.43
+    "height": 0.42
   },
   "hands": {
     "mode": "bar",
-    "grip": 1.8,
+    "grip": 1.85,
     "from": "lockout",
     "to": {
       "chest": [
-        0.05,
-        0
+        0.06,
+        -0.008
       ]
-    }
+    },
+    "bow": 0.05
   },
   "load": {
     "kind": "barbell",
@@ -25,7 +26,7 @@
   "tempo": {
     "first": "lower",
     "start": 0.5,
-    "out": 2.0,
+    "out": 2,
     "end": 0.25,
     "back": 1.8,
     "stick": [
@@ -34,13 +35,14 @@
     ]
   },
   "feet": {
-    "width": 2.5,
-    "toeOut": 18
+    "width": 2.4,
+    "toeOut": 20
   },
   "pose": {
-    "lumbar": -10,
-    "neck": 6,
-    "retract": 16
+    "lumbar": -14,
+    "neck": 0,
+    "chin": 24,
+    "retract": 14
   },
   "elbows": [
     [
