@@ -124,7 +124,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
     try {
       await store.deleteMovementAssessment(savedId, key);
       deleteKey.settle();
-      setSave({ status: 'idle' });
+      setSave({ status: 'idle' }); // a review deleted straight after saving is no longer saved
       setRemove('deleted');
       onDeleted?.(savedId);
     } catch {

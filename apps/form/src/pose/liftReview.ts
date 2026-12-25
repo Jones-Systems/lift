@@ -324,9 +324,11 @@ function measureRep(ctx: Ctx, rep: Rep): RepMeasures & { bottomShinDeg: number |
   const { chain: c, exercise } = ctx;
   const family = SPECS[exercise].family;
   const frames = inSpan(ctx.frames, rep.startT, rep.endT);
-  const legs = frames.filter(f => allSeen(f, legJoints(c)));
-  const lower = frames.filter(f => allSeen(f, [c.hip, c.knee, c.ankle]));
-  const arms = frames.filter(f => allSeen(f, armJoints(c)));
+  // Joints seen in too few frames of a rep measure nothing: the frames that are left may miss its deepest point.
+  const showing = (joints: Joint[]) => (coverage(frames, joints) < REP_FRAME_COVERAGE_GATE ? [] : frames.filter(f => allSeen(f, joints)));
+  const legs = showing(legJoints(c));
+  const lower = showing([c.hip, c.knee, c.ankle]);
+  const arms = showing(armJoints(c));
   const out: RepMeasures & { bottomShinDeg: number | null; bottomThighFromVerticalDeg: number | null } = {
     minKneeAngleDeg: null, bottomThighAngleDeg: null, bottomTorsoLeanDeg: null, hipsRiseFirstDeg: null,
     heelRiseShareOfShin: null, hingeKneeBendDeg: null, hingeHipBendDeg: null, hingeKneeToHipRatio: null,

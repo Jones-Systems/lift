@@ -5,7 +5,7 @@
 // reviewed from the native tracker's own per-rep measurements and saves the same way (no video file is involved).
 import {
   analyzeLiftSet, computeMovementCapability, critiqueLiftSet, POSE_COPY, unseenChecks, withheldSentence, type BodyProportionsInput, type CheckId,
-  type ExerciseKind, type LiftSetAnalysis, type LiftSetInput, type PlateCalibration, type PoseFrame, type RepAnalysis,
+  type ExerciseKind, type LiftSetAnalysis, type LiftSetInput, type PlateCalibration, type PoseFrame,
 } from '../../pose';
 import { cueFor, degText, issueSentence, passSentence, repsText, summaryText, withConfidence, type FindingFacts } from '../../pose/copy';
 import { coefficientOfVariation, standardDeviation } from '../../pose/geometry';
@@ -188,16 +188,14 @@ export function reviewFromInput(input: LiftSetInput, options: AnalysisOptions): 
   const capability = computeMovementCapability(analysis);
   const calibrated = analysis.calibration.calibrated && !!input.calibration?.calibrated;
   const plateDiameterMm = calibrated && input.calibration?.calibrated ? input.calibration.plateDiameterMm : null;
-  const depthCheck = DEPTH_CHECK[exerciseFamily(analysis.exercise)];
-  // Without a clear view of the bottom, the lowest angle seen is only a point on the way there.
-  const bottomOf = (rep: RepAnalysis) => (rep.checks.some(c => c.id === depthCheck && c.status !== 'withheld') ? rep.measures : null);
-  const reps: ReviewRep[] = analysis.reps.map((rep, i) => ({
+  const statusOf = (i: number): ReviewStatus => critique.rows[i]?.status ?? 'withheld';
+  const reps: ReviewRep[] = analysis.reps.map((rep, i) => statusOf(i) === 'withheld' ? unmeasuredRep(rep.index + 1) : ({
     rep: rep.index + 1,
-    status: critique.rows[i]?.status ?? 'withheld',
-    kneeAngleDeg: bottomOf(rep)?.minKneeAngleDeg ?? null,
-    thighAngleDeg: bottomOf(rep)?.bottomThighAngleDeg ?? null,
-    elbowAngleDeg: bottomOf(rep)?.minElbowAngleDeg ?? null,
-    torsoLeanDeg: bottomOf(rep)?.bottomTorsoLeanDeg ?? null,
+    status: statusOf(i),
+    kneeAngleDeg: rep.measures.minKneeAngleDeg,
+    thighAngleDeg: rep.measures.bottomThighAngleDeg,
+    elbowAngleDeg: rep.measures.minElbowAngleDeg,
+    torsoLeanDeg: rep.measures.bottomTorsoLeanDeg,
     eccentricS: rep.eccentricS, pauseS: rep.pauseS, concentricS: rep.concentricS,
     driftPct: rep.bar ? rep.bar.plumbDriftShareOfTravel * 100 : null,
     driftCm: calibrated && rep.bar ? rep.bar.plumbDriftCm : null,
@@ -384,6 +382,10 @@ function gradeLiveRep(rep: LiveRep, exercise: ExerciseKind): LiveGrades {
   };
 }
 
+/** A rep with nothing measured: counted, with no numbers beside "Not measured". */
+const unmeasuredRep = (rep: number): ReviewRep => ({ rep, status: 'withheld', kneeAngleDeg: null, thighAngleDeg: null, elbowAngleDeg: null,
+  torsoLeanDeg: null, eccentricS: null, pauseS: null, concentricS: null, driftPct: null, driftCm: null, velocityMps: null });
+
 /** Average points of one check across reps; null when any rep wasn't graded (the same rule the full engine uses). */
 function livePoints(grades: readonly LiveGrades[], check: LiveCheck): number | null {
   const each = grades.map(g => g[check]);
@@ -483,7 +485,7 @@ export function reviewFromLiveSummary(summary: MovementSetSummary, options: {
 
   const grades = liveReps.map(rep => gradeLiveRep(rep, exercise));
   if (grades.every(g => g.zone === null)) return abstain(withheldSentence('joints_not_seen'));
-  const reps: ReviewRep[] = liveReps.map((rep, i) => ({
+  const reps: ReviewRep[] = liveReps.map((rep, i) => grades[i]!.zone === null ? unmeasuredRep(i + 1) : ({
     rep: i + 1, status: worstOf(Object.values(grades[i]!)) ?? 'withheld',
     kneeAngleDeg: rep.minKneeDeg, thighAngleDeg: rep.minThighDeg, elbowAngleDeg: rep.minElbowDeg, torsoLeanDeg: rep.maxTorsoLeanDeg,
     eccentricS: rep.eccentricSec, pauseS: null, concentricS: rep.concentricSec, driftPct: null,

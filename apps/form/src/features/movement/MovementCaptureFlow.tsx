@@ -178,13 +178,16 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<M
   const clip = useRef<string | null>(null);
   const analyzing = useRef<string | null>(null);
   const session = useRef<LiveMovementSession | null>(null);
+  const starting = useRef(false);
   const liveAnchorRef = useRef<Anchor | null>(null);
 
   const plateMm = plate === 'none' ? null : plate === 'custom' ? customMm : PLATE_MM[plate];
   const label = target.exerciseLabel && exercise === target.exerciseKind ? target.exerciseLabel : exercise ? exerciseKindLabel(exercise) : MC.title;
   const proportions = body.proportions;
-  const link = { workoutSessionId: target.workoutSessionId, exerciseOccurrenceId: target.exerciseOccurrenceId, setId: target.setId,
-    setRevision: target.setRevision };
+  // Checking another lift than the one being logged keeps the workout but not the set, which belongs to the logged lift.
+  const otherLift = target.exerciseKind !== null && exercise !== target.exerciseKind;
+  const link = otherLift ? { workoutSessionId: target.workoutSessionId } : { workoutSessionId: target.workoutSessionId,
+    exerciseOccurrenceId: target.exerciseOccurrenceId, setId: target.setId, setRevision: target.setRevision };
 
   const dispose = useCallback((id: string) => {
     try { vision.disposeClip(id); } catch (error) { if (__DEV__) console.warn('Form Check could not dispose a clip', error); }
@@ -323,7 +326,9 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<M
   };
 
   const startLive = async () => {
-    if (!exercise || session.current) return;
+    // The camera takes a moment to start; a second tap meanwhile would be refused and read as a failure.
+    if (!exercise || session.current || starting.current) return;
+    starting.current = true;
     const gen = generation.current;
     setNotice(null); setLiveReps([]); setLiveFrame(null);
     try {
@@ -338,7 +343,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<M
     } catch (error) {
       if (__DEV__) console.warn('Form Check live start failed', error);
       if (gen === generation.current) setNotice({ kind: 'error', text: MC.liveFailed });
-    }
+    } finally { starting.current = false; }
   };
 
   const stopLive = async () => {

@@ -64,6 +64,19 @@ describe('a set whose bottom the camera could not follow', () => {
     expect(reviewFromRecord(record('seen', seen.saveInput!)).notSeen).toEqual([]);
   });
 
+  test('a rep with nothing measured shows no times beside "Not measured", and stays out of the saved averages', () => {
+    // The plates hide the hands for the whole deadlift set, and the shoulder for part of the second rep.
+    const set = sampleInput('deadlift', null, null), clean = reviewFromInput({ ...set, bar: null }, { captureMode: 'post_clip' });
+    const frames = set.frames.map(f => ({ ...f, joints: Object.fromEntries(Object.entries(f.joints).map(([joint, at]) =>
+      [joint, /Wrist/.test(joint) || (/Shoulder/.test(joint) && f.t > 4.59 && f.t < 6.38) ? { ...at!, confidence: 0.1 } : at])) })) as typeof set.frames;
+    const review = reviewFromInput({ ...set, bar: null, frames }, { captureMode: 'post_clip' });
+    expect(review.reps.map(r => r.status === 'withheld')).toEqual([false, true, false, false, false]);
+    expect(review.reps[1]).toEqual({ rep: 2, status: 'withheld', kneeAngleDeg: null, thighAngleDeg: null, elbowAngleDeg: null, torsoLeanDeg: null,
+      eccentricS: null, pauseS: null, concentricS: null, driftPct: null, driftCm: null, velocityMps: null });
+    const others = clean.reps.filter(r => r.rep !== 2).map(r => r.eccentricS!);
+    expect(review.saveInput!.summary.avgEccentricSec).toBeCloseTo(others.reduce((a, b) => a + b) / others.length, 1);
+  });
+
   test('the screen lists it where the findings go', async () => {
     await render(<MovementReviewView review={reviewFromInput(hidden, { captureMode: 'post_clip' })} store={null} />);
     expect(screen.queryByText(MC.noIssues)).toBeNull();
@@ -240,6 +253,9 @@ describe('a live set with no replay recording', () => {
     expect(mixed.reps.map(r => r.status)).toEqual(['pass', 'withheld']);
     expect(mixed.summary).not.toContain('Nothing to work on');
     expect(mixed.notSeen).toContain(`${MC.targetDepth}: ${withheldSentence('joints_not_seen')}`);
+    // A rep marked as not measured shows no angle or time beside it.
+    expect(mixed.reps[1]).toMatchObject({ kneeAngleDeg: null, thighAngleDeg: null, torsoLeanDeg: null, eccentricS: null, concentricS: null });
+    expect(mixed.reps[0]).toMatchObject({ kneeAngleDeg: 72, thighAngleDeg: -6, eccentricS: 2.1 });
   });
 
   test('is deterministic and covers every lift with a payload the API accepts', () => {

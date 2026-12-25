@@ -5,6 +5,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from
 import type { BodyScanStore } from '../api/bodyScans';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import type { AppMode } from '../api/domain';
+import { shortDate } from '../features/shared/copy';
 import { L, t } from '../features/shared/tokens';
 import {
   AccountRow, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Gutter, Nav, Notice, PlainAction, RowGroup, Screen, Section,
@@ -56,7 +57,8 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', phot
   const [state, dispatch] = useReducer(bodyReducer, undefined, () => createBodySession(accountId, entry));
   const store = useMemo(() => scans !== undefined ? scans
     : photoSession?.accountId === accountId ? bodyScanStoreFor(photoSession) : null, [scans, photoSession, accountId]);
-  const { screen: photoScreen, allowed: guided, start: startPhotos, finish: finishPhotos, message: photoMessage, savedScan } =
+  const { screen: photoScreen, allowed: guided, start: startPhotos, finish: finishPhotos, inactive: photosInactive,
+    message: photoMessage, savedScan } =
     useGuidedPhoto(photoSession, { accountId, generation: state.generation }, store);
   const [covered, setCovered] = useState(false);
   const [clearedNotice, setClearedNotice] = useState(false);
@@ -78,7 +80,8 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', phot
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
       // Hide values whenever Form isn't in front; clear them once it reaches the background.
-      if (next !== 'active') finishPhotos('background');
+      if (next === 'background') finishPhotos('background');
+      else if (next !== 'active') photosInactive();
       setCovered(next !== 'active');
       if (next === 'background') {
         const held = latest.current.measurements.length > 0 || latest.current.processing !== null;
@@ -87,7 +90,7 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', phot
       }
     });
     return () => subscription.remove();
-  }, [finishPhotos]);
+  }, [finishPhotos, photosInactive]);
 
   const back = () => {
     if (photoScreen) { finishPhotos('cancel'); return; }
@@ -104,10 +107,10 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', phot
 
   // Between an account change and its reset, render nothing from the previous account's session.
   if (state.accountId !== accountId) return <View style={s.cover} />;
-  if (covered) {
-    return <View testID="body-covered" style={s.cover}><Txt role="body" tone="secondary">{C.covered}</Txt></View>;
-  }
-  if (photoScreen) return photoScreen;
+  const cover = covered ? <View testID="body-covered" style={s.cover}><Txt role="body" tone="secondary">{C.covered}</Txt></View> : null;
+  // The cover goes over an open visit rather than replacing it, so its place is kept while iOS asks about the camera.
+  if (photoScreen) return <View style={s.visit}>{photoScreen}{cover ? <View style={StyleSheet.absoluteFill}>{cover}</View> : null}</View>;
+  if (cover) return cover;
 
   const advanced = appMode === 'advanced';
   const previous = previousRoute(state);
@@ -468,7 +471,7 @@ function SavedScan({ controls }: { controls: SavedScanControls }) {
     <>
       <ProportionRows ranges={saved.scan.ranges} confidence={saved.scan.confidence} />
       <Section tight>
-        <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${saved.scan.createdAt.slice(0, 10)} · ${confidenceLabel(saved.scan.confidence)} confidence. Derived numbers only; no photos are kept.`}</Txt>
+        <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${shortDate(saved.scan.createdAt)} · ${confidenceLabel(saved.scan.confidence)} confidence. Derived numbers only; no photos are kept.`}</Txt>
       </Section>
       <StructuralNotes notes={proportions.structuralNotes} />
       <Section tight>
@@ -489,6 +492,7 @@ function SavedScan({ controls }: { controls: SavedScanControls }) {
 }
 
 const s = StyleSheet.create({
+  visit: { flex: 1 },
   cover: {
     flex: 1, backgroundColor: t.color.canvas, alignItems: 'center', justifyContent: 'center', paddingHorizontal: L.frame.gutter,
   },

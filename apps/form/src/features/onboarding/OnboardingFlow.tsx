@@ -139,7 +139,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           async function retryOriginal() {
             const next = await result.retry();
             if (!isCurrent()) return;
-            if (next.status === 'saved') handle(next, onSaved, retryLabel);
+            // Any definite answer ends the uncertainty. The retry carries the original revision, so it can't replace a newer answer.
+            if (next.status !== 'unknown') handle(next, onSaved, retryLabel);
             else retainUnknown('The result could not be confirmed. Retry this same action without changing it.', retryOriginal);
           });
         return false;

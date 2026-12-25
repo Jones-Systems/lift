@@ -82,11 +82,25 @@ export function trendOf(rows: readonly RollupRow[], def: Def): MetricTrend {
     recentDelta: round(recentDelta), direction, assessment };
 }
 
+/**
+ * Whether an assessment measured what a fault is about. A part of a score is null when the camera missed it, and then
+ * the fault's absence says nothing. Faults about body position need the joints both the depth and range scores use.
+ */
+function measured(row: RollupRow, code: string): boolean {
+  const { depthConsistency, tempoControl, barPathEfficiency, romScore } = row.capability;
+  switch (code) {
+    case 'velocity_loss': return row.summary.velocityLossPct !== null;
+    case 'bar_over_midfoot': case 'bar_path': return barPathEfficiency !== null;
+    case 'eccentric_tempo': case 'tempo_consistency': return tempoControl !== null;
+    default: return depthConsistency !== null && romScore !== null;
+  }
+}
+
 const severityRank = { low: 0, medium: 1, high: 2 } as const;
 function faultsOf(rows: readonly RollupRow[]): CohortCapability['faults'] {
   const latest = rows[rows.length - 1]!;
   const before = rows.slice(0, -1);
-  // A fault is resolved once it is absent from the newest two assessments (the newest one for a short history).
+  // A fault is resolved once the newest two assessments (the newest one for a short history) looked for it and did not find it.
   const recentSpan = Math.min(2, rows.length - 1);
   const earlier = rows.slice(0, rows.length - recentSpan), recent = rows.slice(rows.length - recentSpan);
   const seen = new Map<string, FaultSummary>();
@@ -102,7 +116,7 @@ function faultsOf(rows: readonly RollupRow[]): CohortCapability['faults'] {
   for (const fault of seen.values()) {
     const inLatest = latest.critique.issues.some(issue => issue.code === fault.code);
     if (inLatest) (has(before, fault.code) ? recurring : fresh).push(fault);
-    else if (rows.length > 1 && has(earlier, fault.code) && !has(recent, fault.code)) resolved.push(fault);
+    else if (rows.length > 1 && has(earlier, fault.code) && !has(recent, fault.code) && recent.every(row => measured(row, fault.code))) resolved.push(fault);
   }
   recurring.sort(byCode); fresh.sort(byCode); resolved.sort(byCode);
   return { counts: { recurring: recurring.length, resolved: resolved.length, new: fresh.length }, recurring, resolved, new: fresh };
