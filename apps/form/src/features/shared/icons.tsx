@@ -127,18 +127,20 @@ export type IconProps = {
    */
   accessibilityLabel?: string;
   testID?: string;
+  /** Fills a closed outline to show a selected state, such as a star. */
+  filled?: boolean;
 };
 
 /** Lucide outline icon at the shared 2 pt stroke. */
-export function Icon({ name, size = 'standard', color = t.color.ink, accessibilityLabel, testID }: IconProps) {
+export function Icon({ name, size = 'standard', color = t.color.ink, accessibilityLabel, testID, filled = false }: IconProps) {
   const points = typeof size === 'number' ? size : iconSize[size];
   const a11y = accessibilityLabel
     ? { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel }
     : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
-  if (isOpenMat(name) && !accessibilityLabel && !testID) return <OpenMatIcon name={name} size={points} color={color} />;
+  if (isOpenMat(name) && !accessibilityLabel && !testID && !filled) return <OpenMatIcon name={name} size={points} color={color} />;
   const nodes = isOpenMat(name) ? (openMatIcons[name].elements as unknown as readonly LucideNode[]) : nodesFor(name);
   return (
-    <Svg testID={testID} width={points} height={points} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={t.stroke.icon}
+    <Svg testID={testID} width={points} height={points} viewBox="0 0 24 24" fill={filled ? color : 'none'} stroke={color} strokeWidth={t.stroke.icon}
       strokeLinecap="round" strokeLinejoin="round" {...a11y}>
       {(nodes ?? []).map((node, i) => renderNode(node, i, color))}
     </Svg>

@@ -97,8 +97,9 @@ test('v1 readers retain valid fixtures and reject complete v2 envelopes; v2 neve
   delete oldDelete.completion; delete oldDelete.backup; delete oldDelete.verifiedActionMethod;
   const oldGrant = grant().payload;
   const oldExport = exported().payload; oldExport.manifest.schemaVersion = 'form.account-export.v1';
-  const settings = { accountId: 'fixture-account', stagedAccountLifecycle: { status: 'configured_unverified', initiation: true, passwordActionReauthentication: true,
-    phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: false, exportMaxBytes: 16777216, billingCancellation: 'not_performed' } };
+  const settings = { accountId: 'fixture-account', capabilities: { accountDeletion: { supported: true } },
+    stagedAccountLifecycle: { status: 'configured_unverified', initiation: true, passwordActionReauthentication: true,
+    phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: true, exportMaxBytes: 16777216, billingCancellation: 'not_performed' } };
   assert.equal(v1.availableSettings(settings, 'fixture-account'), true);
   assert.deepEqual(v1.deletionReceipt(oldDelete, R), oldDelete);
   assert.equal(v1.grantReceipt(oldGrant, 'account_delete', 0), oldGrant.grant);

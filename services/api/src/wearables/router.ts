@@ -13,14 +13,15 @@ export function createHealthRouter(service:WearablesService,checkpoint?:(binding
       let result:unknown;
       if(method==='GET'&&path==='/v1/health/capabilities') result=service.capabilities();
       else if(method==='GET'&&path==='/v1/health/summary') result=service.summary(ctx,text(request.query.get('from')),text(request.query.get('to')));
-      else if(method==='GET'&&path==='/v1/health/connections') result={items:service.connections(ctx)};
+      else if(method==='GET'&&path==='/v1/health/connections') result={items:service.connections(ctx),now:service.now()};
       else if(method==='GET'&&path==='/v1/health/connections/healthkit/checkpoint'&&checkpoint) {
         const q=(name:string)=>text(request.query.get(name)),connectionId=q('connectionId'),digits=q('generation');
         const generation=integer(/^\d+$/.test(digits)?Number(digits):null);
-        service.authorizeImport(ctx,'healthkit',connectionId,generation);
+        service.authorizeImport(ctx,'healthkit',connectionId,generation,q('to'));
         result=checkpoint({ctx,connectionId,generation,type:q('type') as HealthKitType,from:q('from'),to:q('to')}).read();
       }
       else if(method==='POST'&&path==='/v1/health/connections/healthkit') result=service.connectHealthKit(ctx,key(),body);
+      else if(method==='POST'&&path==='/v1/health/connections/healthkit/consent') result=service.renewHealthKitConsent(ctx,key(),body);
       else if(method==='POST'&&path==='/v1/health/imports') result=service.ingest(ctx,key(),body,{provider:'healthkit'});
       else if(method==='POST'&&path==='/v1/health/connections/healthkit/disconnect') result=service.disconnect(ctx,key(),body,'healthkit');
       else if(method==='GET'&&path==='/v1/health/suggestions') result={items:service.suggestions(ctx)};

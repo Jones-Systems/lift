@@ -1,5 +1,7 @@
+import { importedHealthDeletion } from '../wearables/persistence/deletion.js';
+
 export type LifecycleCoverageCohort = 'runtime16' | 'source17' | 'source18' | 'source20' | 'source21' | 'source23' | 'source24' | 'source25' | 'source26' | 'source27' |
-  'optional-family' | 'optional-wearables' | 'optional-wearable-auth' | 'optional-purchase-reconciliation';
+  'optional-account-deletion' | 'optional-body-scans' | 'optional-movement-assessments' | 'optional-family' | 'optional-wearables' | 'optional-wearable-auth' | 'optional-purchase-reconciliation';
 export type LifecycleTableCoverage = Readonly<{
   table: string;
   cohort: LifecycleCoverageCohort;
@@ -19,9 +21,12 @@ const core = { cohort: 'runtime16', owner: 'account lifecycle', attribution: 'ac
   disposition: 'account-purge', mechanism: 'AccountLifecycle.purgeLocal uses a fixed child-first list and account_id equality inside the guarded executor, then reads back.',
   residual: 'Independent suppression, retained identity, backups and external providers remain separate.',
   evidence: 'lifecycle/service.ts#purgeLocal; storage.ts#migrations; lifecycle/purge-executor.ts' } as const;
+const derived = { attribution: 'account_id FK on every row', limits: 'Derived numbers only; tables appear on first save, not through a numbered migration.',
+  disposition: 'account-purge', mechanism: 'createDerivedResultAdapter.purge deletes both tables by account_id and reads back; routes recheck the account when saving.',
+  residual: 'The staged account export has no projection for these rows and reports them unavailable.' } as const;
 const community = { cohort: 'runtime16', owner: 'Community B2/B4/B5',
   limits: 'Shared groups, multiple subjects and retained audit data cannot be treated as one account partition.',
-  disposition: 'unresolved', mechanism: 'Module suppression/redaction and optional module purge exist; default adapters hold retention/order qualification and composed purge remains pending.',
+  disposition: 'unresolved', mechanism: 'Module suppression/redaction and optional module purge exist; default adapters hold retention/order qualification and composed purge remains pending. In-app account deletion neither closes nor changes an account that has any of these rows.',
   residual: 'Community owner must qualify retention, cross-module ordering and audit redaction; no whole-account purge completion.',
   evidence: 'community/lifecycle.ts; community/extension-lifecycle.ts; community/board/lifecycle.ts; community/composed-lifecycle.ts' } as const;
 const activity = { cohort: 'runtime16', owner: 'Activity', attribution: 'account_id, including composite parent/history FKs',
@@ -42,6 +47,16 @@ const body = { owner: 'Body manual measurements/retention', attribution: 'accoun
 
 // Qualification inventory only: no SQL, adapter registration, startup gate or deletion authority is derived from these rows.
 export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.freeze([
+  ...rows(['account_deletion_ledger'], { cohort: 'optional-account-deletion', owner: 'Account lifecycle', attribution: 'One row naming the ledger file; no account',
+    limits: 'Created when account deletion is first turned on.', disposition: 'operational', mechanism: 'AccountDeletionExecutor writes it once and refuses another ledger.',
+    residual: 'Holds a random ledger ID only.', evidence: 'lifecycle/account-deletion.ts; lifecycle/deletion-composition.ts' }),
+  ...rows(['account_deletion_rebuilt'], { cohort: 'optional-account-deletion', owner: 'Account lifecycle', attribution: 'One row with a time; no account',
+    limits: 'Created once the database file has been rebuilt without the rows removed before account deletion was on.', disposition: 'operational',
+    mechanism: 'AccountDeletionExecutor writes it after the rebuild and its log are finished.', residual: 'Holds the time only.', evidence: 'lifecycle/account-deletion.ts' }),
+  ...rows(['body_scan_results', 'body_scan_receipts'], { ...derived, cohort: 'optional-body-scans', owner: 'Body Scan',
+    evidence: 'body/scans.ts; lifecycle/derived-results.ts; lifecycle-account-deletion.test.ts' }),
+  ...rows(['movement_assessments', 'movement_assessment_receipts'], { ...derived, cohort: 'optional-movement-assessments', owner: 'Form check',
+    evidence: 'movement-assessments/assessments.ts; lifecycle/derived-results.ts; lifecycle-account-deletion.test.ts' }),
   ...rows(['account_action_challenge_budgets', 'account_action_challenges', 'account_action_proof_consumptions'], {
     cohort: 'source26', owner: 'Dedicated source action reauthentication', attribution: 'Immutable account/auth user, session/epoch, purpose, subject/provenance and generation; retained proof joins exact grant/request.',
     limits: 'Restricted security metadata: no code, MAC, key, token, subject digest or private linkage is an export field.',
@@ -66,8 +81,8 @@ export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.
   ...rows(['user', 'form_accounts', 'account_lifecycle'], { cohort: 'runtime16', owner: 'Auth/account lifecycle',
     attribution: 'user.id <-> unique form_accounts.auth_user_id; account_lifecycle.account_id',
     limits: 'Mapping and lifecycle account key reject reassignment; disabled-user updates and lifecycle deletion are blocked.',
-    disposition: 'retained', mechanism: 'Disable advances epoch and stores suppression sequence; purge retains identity for executor recheck and restore admission.',
-    residual: 'Identity removal/anonymization is not qualified; retained proof must survive final readback.',
+    disposition: 'retained', mechanism: 'Disable advances epoch and stores suppression sequence; purge retains identity for executor recheck and restore admission. With account deletion configured, AccountDeletionExecutor then replaces the user row with an anonymous one under the same ID.',
+    residual: 'Without account deletion configured, identity stays. With it, only the anonymous row, mapping and closed state remain.',
     evidence: 'storage.ts#migrations; lifecycle/migration.ts; lifecycle/purge-executor.ts; runtime-modules/admission.ts' }),
   ...rows(['session'], { cohort: 'runtime16', owner: 'Auth/account lifecycle', attribution: 'userId through immutable Form/auth mapping',
     limits: 'Session subject is validated with the account mapping and epoch; disabled subjects cannot insert/update sessions.',
@@ -81,15 +96,15 @@ export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.
     evidence: 'lifecycle/migration.ts; lifecycle/service.ts#confirm; lifecycle.test.ts#confirmation; storage.ts#configure' }),
   ...rows(['account'], { cohort: 'runtime16', owner: 'Auth/provider lifecycle', attribution: 'userId through immutable Form/auth mapping',
     limits: 'Provider credentials and restricted revocation material must never enter account exports.', disposition: 'retained',
-    mechanism: "purgeLocal deletes only exact-user providerId='credential' rows; non-credential provider material stays restricted.",
+    mechanism: "purgeLocal deletes only exact-user providerId='credential' rows; non-credential provider material stays restricted. AccountDeletionExecutor holds a request while any such row remains.",
     residual: 'Remote revocation acknowledgment/custody/retention remains unqualified; expiry is not erasure.', evidence: 'storage.ts#migrations; lifecycle/service.ts#purgeLocal' }),
   ...rows(['verification'], { cohort: 'runtime16', owner: 'Better Auth', attribution: 'identifier has no durable account/auth-user FK',
     limits: 'Change-email identifiers may involve two subjects; substring/email matching cannot prove ownership.', disposition: 'operational',
-    mechanism: 'Account purge leaves verification rows untouched; whole-restore credential clearing is a separate admission operation.',
+    mechanism: 'Account purge leaves verification rows untouched. AccountDeletionExecutor removes the exact email code rows of the deleted address and the change-email rows no other address explains, and expired rows at startup and every five minutes; whole-restore credential clearing is a separate admission operation.',
     residual: 'Proof validity expiry is not witnessed physical erasure; account-scoped cleanup and bounded retention remain unresolved.', evidence: 'storage.ts#migrations; auth.ts; runtime-modules/admission.ts' }),
   ...rows(['rateLimit'], { cohort: 'runtime16', owner: 'Better Auth/account action limiter', attribution: 'Shared IP/path keys or exact form-action:sessionId keys; no account FK',
     limits: 'Shared buckets protect multiple/unauthenticated subjects; never scan guessed prefixes to delete them.', disposition: 'operational',
-    mechanism: 'Per-account disable/purge does not delete limiter rows; action keys originate from exact active sessions.',
+    mechanism: 'Per-account disable/purge does not delete limiter rows; action keys originate from exact active sessions. AccountDeletionExecutor removes the exact account key and form-action keys whose session is gone.',
     residual: 'Opportunistic cleanup/validity windows give no idle erasure deadline; session-key residuals remain explicit.', evidence: 'storage.ts#migrations; auth.ts; lifecycle/service.ts#issueGrant' }),
   ...rows(['documents', 'document_revisions', 'plans', 'plan_revisions', 'plan_item_ids', 'workout_sessions',
     'session_occurrences', 'performed_sets', 'set_revisions', 'command_receipts', 'entitlement_grants', 'transcription_attempts'], core),
@@ -191,8 +206,8 @@ export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.
   ...rows(['wearable_connections', 'wearable_measures', 'wearable_cursors', 'wearable_receipts', 'wearable_suggestions', 'wearable_provider_intents'], {
     cohort: 'optional-wearables', owner: 'Wearable persistence', attribution: 'account_id with composite connection/generation FKs',
     limits: 'Measure provenance stays unqualified_import/aiEligible:false; provider intents, cursors and receipt results are restricted.', disposition: 'account-purge',
-    mechanism: 'Adapter requires root transaction, canonical readiness/suppression and external lifecycle completion before fixed wearablePurgeOrder and readback.',
-    residual: 'Unnumbered/optional; absent external lifecycle holds purge. Local absence never proves remote deletion or export qualification.', evidence: 'wearables/persistence/schema.ts; wearables/persistence/lifecycle.ts' }),
+    mechanism: 'Adapter requires root transaction, canonical readiness/suppression and external lifecycle completion before fixed wearablePurgeOrder and readback. Account deletion uses importedHealthDeletion instead, which refuses accounts with a provider other than Apple Health.',
+    residual: 'Unnumbered/optional; absent external lifecycle holds purge. Local absence never proves remote deletion or export qualification.', evidence: 'wearables/persistence/schema.ts; wearables/persistence/lifecycle.ts; wearables/persistence/deletion.ts' }),
   ...rows(['wearable_provider_auth_state'], { cohort: 'optional-wearable-auth', owner: 'Wearable direct-provider auth store',
     attribution: 'account_id FK plus JSON scope.accountId/key/revision constraints', limits: 'Restricted auth-state bytes; exact record revision is required for deletion.',
     disposition: 'account-purge', mechanism: 'Auth lifecycle requires current transaction, readiness and suppression, deletes exact store keys/revisions and verifies absence.',
@@ -232,3 +247,7 @@ export const lifecycleSeparateAuthorities = Object.freeze([
     mechanism: 'Storage backup integrity/admission and external lifecycle are separate mechanisms; core purge does not erase them.',
     residual: 'No qualified expiry/destruction/provider witness; whole export/deletion stays incomplete.', evidence: 'storage.ts#backupAndVerify; lifecycle/export.ts; lifecycle/service.ts' }),
 ]);
+
+/** Modules whose stored records must stay inside the module. Account deletion asks them to delete by account ID and gets
+ *  back only counts and yes or no, so nothing in lifecycle or the server reads a record or names one of their tables. */
+export const moduleDeletions = Object.freeze([importedHealthDeletion]);

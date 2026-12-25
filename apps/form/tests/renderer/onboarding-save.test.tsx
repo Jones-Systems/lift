@@ -54,7 +54,7 @@ async function mountOnboarding(step: Onboarding['step'], expected: string, answe
     async reject(status: number, code: string) {
       await act(async () => { requests.at(-1)!.resolve(json({ error: { code, message: 'Synthetic rejection' } }, status)); });
     },
-    advanceServerRevision() { account.onboarding.revision = 9; },
+    advanceServerRevision() { account.onboarding = { ...account.onboarding, revision: 9 }; },
     expire() { current = false; },
     async acknowledge(index = 0) {
       const { body, resolve } = requests[index];
@@ -170,6 +170,42 @@ test('repeated Continue while the injury save is pending sends one request and n
   await f.acknowledge();
   expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
   expect(f.onDone).not.toHaveBeenCalled();
+});
+
+test('an answer whose reply was lost can be confirmed after it turns out to have been saved', async () => {
+  const f = await mountInjury();
+  await submitKnee();
+  // The server saved the answer; only its reply was lost.
+  f.advanceServerRevision();
+  await f.reject(503, 'unavailable');
+  expect(screen.getByTestId('screen-onboarding-injury')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Try again'));
+  expect(f.requests[1].body).toEqual(f.requests[0].body);
+  await f.reject(409, 'stale_revision');
+  expect(screen.queryByText('Try again')).toBeNull();
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[2].body).toEqual({ ...f.requests[0].body, expectedRevision: 9 });
+  await f.acknowledge(2);
+  expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
+});
+
+test('trying again resends the first answer at its own revision, and a newer answer is saved only by Continue', async () => {
+  const f = await mountInjury();
+  await submitKnee();
+  await f.reject(503, 'unavailable');
+  // A newer answer on this phone, and a newer save from somewhere else.
+  await fireEvent.press(screen.getByTestId('a-area-shoulder'));
+  f.advanceServerRevision();
+  await fireEvent.press(screen.getByText('Try again'));
+  // The old answer still names the old revision, so the server refuses it instead of replacing the newer save.
+  expect(f.requests[1].body).toEqual(f.requests[0].body);
+  expect(f.requests[1].body.expectedRevision).toBe(4);
+  await f.reject(409, 'stale_revision');
+  expect(f.requests).toHaveLength(2);
+  expect(screen.getByTestId('a-area-shoulder').props.accessibilityState).toMatchObject({ checked: true });
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[2].body.expectedRevision).toBe(9);
+  expect(JSON.parse(f.requests[2].body.answers!.injuryHistory!).areas).toEqual(expect.arrayContaining(['knee', 'shoulder']));
 });
 
 test('stale injury save reloads the server revision and retains local edits for explicit reapply', async () => {

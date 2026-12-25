@@ -28,19 +28,44 @@ public final class FormHealthModule: Module, @unchecked Sendable {
       self.requestRead(types, promise: promise)
     }.runOnQueue(.main)
 
-    AsyncFunction("bindQueryContext") { (context: [String: Any], checkpoint: [String: Any], mode: String) -> [String: Any] in
-      guard !self.destroyed, !self.backgrounded else { throw healthFailure("health_context_unavailable") }
-      return try self.queryEngine.bind(context: context, checkpoint: checkpoint, mode: mode)
+    AsyncFunction("bindQueryContext") { (context: [String: Any], checkpoint: [String: Any], mode: String, promise: Promise) in
+      guard !self.destroyed, !self.backgrounded else { promise.reject(healthFailure("health_context_unavailable")); return }
+      self.queryEngine.bind(context: context, checkpoint: checkpoint, mode: mode, promise: promise)
     }.runOnQueue(.main)
 
-    AsyncFunction("reconcileQueryCheckpoint") { (contextId: String, checkpoint: [String: Any]) -> [String: Any] in
-      guard !self.destroyed, !self.backgrounded else { throw healthFailure("health_context_unavailable") }
-      return try self.queryEngine.reconcile(contextId: contextId, checkpoint: checkpoint)
+    AsyncFunction("reconcileQueryCheckpoint") { (contextId: String, checkpoint: [String: Any], promise: Promise) in
+      guard !self.destroyed, !self.backgrounded else { promise.reject(healthFailure("health_context_unavailable")); return }
+      self.queryEngine.reconcile(contextId: contextId, checkpoint: checkpoint, promise: promise)
     }.runOnQueue(.main)
 
-    AsyncFunction("forgetQueryContext") { (context: [String: Any], journalId: String, serial: Int64, receipt: String) in
-      guard !self.destroyed else { throw healthFailure("health_module_destroyed") }
-      try self.queryEngine.forget(context: context, journalId: journalId, expectedSerial: serial, receipt: receipt)
+    AsyncFunction("discardQueryPage") { (contextId: String, checkpoint: [String: Any], promise: Promise) in
+      guard !self.destroyed, !self.backgrounded else { promise.reject(healthFailure("health_context_unavailable")); return }
+      self.queryEngine.discardPage(contextId: contextId, checkpoint: checkpoint, promise: promise)
+    }.runOnQueue(.main)
+
+    AsyncFunction("forgetQueryContext") { (context: [String: Any], journalId: String, serial: Int64, receipt: String, promise: Promise) in
+      guard !self.destroyed else { promise.reject(healthFailure("health_module_destroyed")); return }
+      self.queryEngine.forget(context: context, journalId: journalId, expectedSerial: serial, receipt: receipt, promise: promise)
+    }.runOnQueue(.main)
+
+    AsyncFunction("eraseQueryPosition") { (identity: [String: Any], receipt: String, promise: Promise) in
+      guard !self.destroyed else { promise.reject(healthFailure("health_module_destroyed")); return }
+      self.queryEngine.erase(identity: identity, receipt: receipt, promise: promise)
+    }.runOnQueue(.main)
+
+    AsyncFunction("eraseAccountPositions") { (accountId: String, receipt: String, promise: Promise) in
+      guard !self.destroyed else { promise.reject(healthFailure("health_module_destroyed")); return }
+      self.queryEngine.eraseAccount(accountId, receipt: receipt, promise: promise)
+    }.runOnQueue(.main)
+
+    AsyncFunction("withholdAccountPages") { (accountId: String, promise: Promise) in
+      guard !self.destroyed else { promise.reject(healthFailure("health_module_destroyed")); return }
+      self.queryEngine.withholdPages(accountId, promise: promise)
+    }.runOnQueue(.main)
+
+    AsyncFunction("waitingQuery") { (identity: [String: Any], promise: Promise) in
+      guard !self.destroyed, !self.backgrounded else { promise.reject(healthFailure("health_context_unavailable")); return }
+      self.queryEngine.waiting(identity: identity, promise: promise)
     }.runOnQueue(.main)
 
     AsyncFunction("query") { (input: [String: Any], promise: Promise) in

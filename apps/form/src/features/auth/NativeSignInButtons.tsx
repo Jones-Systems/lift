@@ -3,6 +3,7 @@ import * as Apple from 'expo-apple-authentication';
 import type { ComponentType } from 'react';
 import type { ViewProps } from 'react-native';
 import { googleSignInAvailable } from '../../native/googleSignIn';
+import { useAnnounce } from '../shared/announce';
 import { t } from '../shared/tokens';
 import { Stack, Txt } from '../shared/ui';
 
@@ -17,6 +18,7 @@ export async function loadNativeSignInButtons(): Promise<SignInButtons | null> {
   return function NativeSignInButtons({ active, onPress }: Props) {
     const disabled = active !== null;
     const waiting = active === 'apple' ? 'Waiting for Apple…' : active === 'google' ? 'Waiting for Google…' : undefined;
+    useAnnounce(waiting);
     return (
       <Stack gap="s12">
         <Apple.AppleAuthenticationButton testID="a-signin-apple"

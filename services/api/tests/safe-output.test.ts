@@ -125,4 +125,6 @@ test('a crash, a failed start and a storage command print no private error messa
   assert.match(start.at ?? '', /^src\/[\w./-]+\.js:\d+$/);
   assert.equal(run('storage-cli', ['authority-init', '{"configuration":"\\qPLANTED"}']).error, 'SyntaxError');
   assert.match(run('storage-cli', ['neither', broken]).error, /^Usage: storage-cli\.js/);
+  assert.match(run('storage-cli', ['authority-init', JSON.stringify({ configuration: { version: 1, mode: 'private-modules', authorityDirectory: join(root, 'authority'),
+    authorityId: '7d2d1f0e-6b0c-4f5e-9a55-0d6d2f8f3c11', ownerUid: 1001, publicLifecycle: 'disabled', communityLimiter: 'bounded-single-process-v1' } })]).error, /ownerUid has to be 1000/);
 });

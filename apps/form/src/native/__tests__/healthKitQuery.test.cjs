@@ -492,12 +492,20 @@ test('local-day windows follow the zone through DST, half-hour offsets and inval
   for (const [zone, from, to, day] of [
     ['America/New_York', '2026-03-08T05:00:00.000Z', '2026-03-09T04:00:00.000Z', '2026-03-08'],
     ['Asia/Kolkata', '2026-09-30T18:30:00.000Z', '2026-10-01T18:30:00.000Z', '2026-10-01'],
+    // The clocks go forward at midnight here, so this day starts at 01:00.
+    ['America/Santiago', '2026-09-06T04:00:00.000Z', '2026-09-07T03:00:00.000Z', '2026-09-06'],
   ]) {
     const ctx = dayContext(zone, from, to), result = dayOutput(ctx, day);
     const f = fixture({ context: ctx, output: result }); await f.bind();
     assert.deepEqual(await f.adapter.query(f.input()), result);
     await f.adapter.dispose();
   }
+  // One calendar day after 01:00 is 01:00, not the start of the next day.
+  const skipped = dayContext('America/Santiago', '2026-09-06T04:00:00.000Z', '2026-09-08T03:00:00.000Z');
+  const late = dayOutput(skipped, '2026-09-06'); late.records[0].end = '2026-09-07T04:00:00.000Z';
+  const refused = fixture({ context: skipped, output: late }); await refused.bind();
+  await assert.rejects(refused.adapter.query(refused.input()), { code: 'health_native_contract' });
+  await refused.adapter.dispose();
   // A fixed 24-hour end on the 25-hour fall-back day is mid-evening locally, not a whole day.
   const fallBack = dayContext('America/New_York', '2026-11-01T04:00:00.000Z', '2026-11-02T05:00:00.000Z');
   const short = dayOutput(fallBack, '2026-11-01'); short.records[0].end = '2026-11-02T04:00:00.000Z';
@@ -519,6 +527,21 @@ test('local-day windows follow the zone through DST, half-hour offsets and inval
   }
   const month = dayContext('UTC', '2026-10-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
   const full = fixture({ context: month }); await full.bind(); await full.adapter.dispose();
+});
+
+test('a page that keeps the position is accepted only when it is empty, and only after a first read', async () => {
+  const empty = { records: [], tombstones: [], anchor: nextCursor, more: false, logicalBucketsComplete: true };
+  let f = fixture({ cursor: nextCursor, output: empty }); await f.bind('resume');
+  assert.deepEqual(await f.adapter.query(f.input()), empty);
+  // Something can turn up later under the same position.
+  f.result({ ...output(), anchor: 'hk1:' + journalId + ':44444444-4444-4444-8444-444444444444' });
+  assert.equal((await f.adapter.query(f.input())).records.length, 1);
+  await f.adapter.dispose();
+  for (const [cursor, result] of [[nextCursor, output()], [nextCursor, { ...empty, more: true }], [null, { ...empty, anchor: null }]]) {
+    f = fixture({ cursor, output: result }); await f.bind('resume');
+    await assert.rejects(f.adapter.query(f.input()), { code: 'health_native_contract' });
+    await f.adapter.dispose();
+  }
 });
 
 test('rebinding another account fences an in-flight page and its late result cannot enter the new binding', async () => {

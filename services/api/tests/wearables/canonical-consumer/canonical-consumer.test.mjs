@@ -65,7 +65,7 @@ function fixture(t) {
     assertImportAllowed: deps.assertImportAllowed,
   });
   for (const ctx of [actor, other]) service.connectHealthKit(ctx, 'connect', {
-    connectionId: 'hk', types: ['steps'], consentVersion: 'synthetic', retentionConsent: true,
+    connectionId: 'hk', types: ['steps'], consentVersion: 'apple-health-connect-v3', retentionConsent: true,
   });
   const adapter = options => writer.guardLifecycleAdapter(createWearableLifecycleAdapter({ ...deps, ...options }));
   return { db, actor, other, writer, service, persistence, adapter, deps };

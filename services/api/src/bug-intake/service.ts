@@ -76,8 +76,15 @@ export function createBugIntakeService(deps: BugIntakeDependencies, requestConte
       return read(() => {
         const limit = options.limit ?? 20;
         if (!Number.isSafeInteger(limit) || limit < 1 || limit > bugIntakeLimits.listPage) throw new DomainError(400, 'invalid_bug_report_page');
-        const after = options.after === undefined ? '' : parseId(options.after);
-        return (db.prepare('SELECT * FROM bug_intake_reports WHERE account_id=? AND id>? ORDER BY id LIMIT ?').all(context.accountId, after, limit) as Row[]).map(report);
+        // Newest first; reports from the same moment keep the order they arrived in. `after` is the last report already seen.
+        const newest = 'ORDER BY created_at DESC,rowid DESC LIMIT ?';
+        if (options.after === undefined)
+          return (db.prepare(`SELECT * FROM bug_intake_reports WHERE account_id=? ${newest}`).all(context.accountId, limit) as Row[]).map(report);
+        const seen = db.prepare('SELECT created_at,rowid AS place FROM bug_intake_reports WHERE account_id=? AND id=?')
+          .get(context.accountId, parseId(options.after)) as { created_at: string; place: number } | undefined;
+        if (!seen) throw new DomainError(400, 'invalid_bug_report_page');
+        return (db.prepare(`SELECT * FROM bug_intake_reports WHERE account_id=? AND (created_at,rowid)<(?,?) ${newest}`)
+          .all(context.accountId, seen.created_at, seen.place, limit) as Row[]).map(report);
       });
     },
     prepare(id: string): PreparedHandoff {

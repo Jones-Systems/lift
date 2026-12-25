@@ -121,7 +121,7 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
   if (state.status === 'loading') {
     body = <View style={s.row}><Spinner /><Txt role="meta" tone="secondary">{MC.capabilitiesLoading}</Txt></View>;
   } else if (state.status === 'error') {
-    body = <Notice kind="error" text={MC.capabilitiesFailed} captureId="movement-capabilities-error" action={{ label: MC.tryAgain, onPress: load }} />;
+    body = <Notice kind="error" text={MC.capabilitiesFailed} announce captureId="movement-capabilities-error" action={{ label: MC.tryAgain, onPress: load }} />;
   } else if (!state.value.capabilities.exercises.length) {
     body = (
       <EmptyBlock title={MC.emptyTitle} body={MC.emptyBody} action={MC.emptyAction} onAction={() => setChecking(true)} art={false}
@@ -150,7 +150,7 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
       {body}
       <SavedAssessmentModal record={open} ports={ports} onClose={() => setOpen(null)} onDeleted={deleted} />
       <MovementCaptureFlow visible={checking} target={{ exerciseKind: null }} ports={ports}
-        onClose={() => { setChecking(false); load(); }} onSaved={() => load()} />
+        onClose={() => { setChecking(false); load(); }} onSaved={() => load()} onDeleted={deleted} />
     </View>
   );
 }

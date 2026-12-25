@@ -311,11 +311,12 @@ export function leanAdaptedNote(): string {
 }
 
 /** Summary line for a reviewed set. */
-export function summaryText(exercise: ExerciseKind, reps: number, issues: number, wentWell: number): string {
+export function summaryText(exercise: ExerciseKind, reps: number, issues: number, wentWell: number, unseen = 0): string {
   const lift = POSE_COPY.review.lifts[exercise];
   const found = `${lift}: ${reps} ${reps === 1 ? 'rep' : 'reps'} reviewed.`;
-  const todo = issues ? ` ${issues} ${issues === 1 ? 'thing' : 'things'} to work on` : ' Nothing to work on';
-  return `${found}${todo}, ${wentWell} went well.`;
+  // With a check the camera couldn't follow, "nothing to work on" would be a guess.
+  const todo = issues ? ` ${issues} ${issues === 1 ? 'thing' : 'things'} to work on,` : unseen ? '' : ' Nothing to work on,';
+  return `${found}${todo} ${wentWell} went well.`;
 }
 
 /** Terms no pose, scan or review string may contain (case-insensitive substring). */

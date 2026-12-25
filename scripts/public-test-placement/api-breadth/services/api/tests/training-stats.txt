@@ -1,0 +1,8 @@
+services/api/tests/training-stats/changes.test.ts
+services/api/tests/training-stats/e1rm.test.ts
+services/api/tests/training-stats/exercise-series.test.ts
+services/api/tests/training-stats/groups.test.ts
+services/api/tests/training-stats/oracle.test.ts
+services/api/tests/training-stats/records.test.ts
+services/api/tests/training-stats/series.test.ts
+services/api/tests/training-stats/trends.test.ts

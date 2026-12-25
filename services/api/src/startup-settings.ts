@@ -5,11 +5,13 @@ const expected = {
   FORM_DATABASE_PATH: 'an absolute path to the database file, outside the server’s own folder and its Git checkout',
   BETTER_AUTH_SECRET: 'a private random value of at least 32 characters',
   FORM_BASE_URL: 'the server’s http:// or https:// address, without a path, sign-in details, query or fragment',
+  FORM_HOST: 'an address of this computer, such as 127.0.0.1',
   FORM_PORT: 'a whole number from 1 to 65535',
   FORM_RELEASE_ID: 'up to 64 letters, digits, dots, underscores, plus signs or hyphens, starting with a letter or digit',
   FORM_REGISTRATION: '{"mode":"closed"} or {"mode":"allowlist","emails":[…]} with 1 to 100 email addresses',
   FORM_PROMOS: 'a JSON list of up to 100 promos, each with code, entitlement, days, maxRedemptions and expiresAt',
   FORM_SOCIAL_PROVIDERS: 'a JSON object with optional google and apple entries, each with clientId and clientSecret',
+  FORM_GROK_STT_ENABLED: 'true to turn it on',
   FORM_GROK_STT_KEY: 'the provider key, because FORM_GROK_STT_ENABLED is true',
   FORM_BROWSER_ORIGINS: 'a JSON list of up to 20 different https:// origins, without paths or wildcards',
   FORM_TRUSTED_PROXY: 'a JSON object with addresses (1 to 8 exact IP addresses) and optional header (x-forwarded-for or x-real-ip)',
@@ -18,11 +20,23 @@ const expected = {
   FORM_STARTER_FIRST_PLAN: 'true or false',
   FORM_APPLE_SANDBOX_CHECKOUT: 'true or false; true also needs FORM_APPLE_PURCHASES and FORM_RUNTIME_MODULES',
   FORM_APPLE_PURCHASES: 'a JSON object with bundleId, products (each with productId, type and entitlement) and optional environment Sandbox',
+  FORM_USAGE_LIMITS: 'a JSON object with policy and grants as described in usage-limits.md; it also needs FORM_ACCOUNT_DELETION or FORM_RUNTIME_MODULES',
+  FORM_ACCOUNT_DELETION: 'a JSON object with ledgerPath (an absolute path outside the server’s and the database’s folders) and optional acceptRequests (true or false), without FORM_RUNTIME_MODULES',
   FORM_RUNTIME_MODULES: 'the version 1 private-modules JSON object, with authorityDirectory outside the server’s folder and apart from the database and its backups',
 } as const;
+export type SettingName = keyof typeof expected;
 
-export class SettingError extends Error {
-  constructor(name: string, expectation: string) { super(`${name} must be ${expectation}`); this.name = 'SettingError'; }
+/** Names that look like settings but are none, such as misspelled ones. A name that could hold something else is not repeated. */
+export function unknownSettings(env: NodeJS.ProcessEnv): string[] {
+  return Object.keys(env).filter(name => /^FORM_/i.test(name) && !Object.hasOwn(expected, name))
+    .map(name => /^\w{1,64}$/.test(name) ? name : 'A name that starts with FORM_');
+}
+
+/** A reason the server did not start, in Form's own fixed words. */
+export class StartupError extends Error {}
+
+export class SettingError extends StartupError {
+  constructor(name: SettingName, expectation: string = expected[name]) { super(`${name} must be ${expectation}`); this.name = 'SettingError'; }
 }
 
 /** Names the wrong field, but not an unknown one: a misplaced secret can be a key. */
@@ -34,7 +48,7 @@ function location(error: unknown): string {
   return path ? ` (check ${path})` : '';
 }
 
-export function setting<T>(name: keyof typeof expected, read: () => T): T {
+export function setting<T>(name: SettingName, read: () => T): T {
   try { return read(); } catch (error) {
     if (error instanceof SettingError) throw error;
     throw new SettingError(name, expected[name] + location(error));

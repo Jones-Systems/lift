@@ -141,3 +141,17 @@ test('days and time can be picked before turning on and edited later', async () 
   expect(screen.getByText('Tue and Sat at 6:00 PM')).toBeTruthy();
   expect(f.saves).toEqual([{ remindersEnabled: true }]);
 });
+
+test('taking away the last reminder day is spoken, because it blocks the button', async () => {
+  await mount(createMemoryReminders({ permission: 'undetermined', answer: 'granted' }));
+  const say = jest.mocked(AccessibilityInfo.announceForAccessibility);
+  say.mockClear();
+  await act(async () => { fireEvent(reminderSwitch(), 'valueChange', true); });
+  expect(say).not.toHaveBeenCalledWith('Pick at least one day.');
+  for (let day = 1; day <= 7; day++) {
+    const chip = screen.getByTestId(`a-reminders-day-${day}`);
+    if (chip.props.accessibilityState.checked) await act(async () => { fireEvent.press(chip); });
+  }
+  expect(screen.getByText('Pick at least one day.')).toBeTruthy();
+  expect(say).toHaveBeenCalledWith('Pick at least one day.');
+});

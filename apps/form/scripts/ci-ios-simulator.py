@@ -1308,13 +1308,24 @@ def write_simulator_disabled_jobs(device, jobs=SLIM_SIMULATOR_DISABLED_JOBS, *,
 
 
 def verify_simulator_disabled_jobs(device, *, jobs=SLIM_SIMULATOR_DISABLED_JOBS,
-                                   cwd, env, output, manifest, timeout=30):
-    """Prove launchd_sim applied our disabled jobs via `launchctl print-disabled system`."""
-    result = subprocess.run(
-        ['xcrun', 'simctl', 'spawn', device, 'launchctl', 'print-disabled', 'system'],
-        cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False,
-    )
+                                   cwd, env, output, manifest, timeouts=(30, 60, 60)):
+    """Prove launchd_sim applied our disabled jobs via `launchctl print-disabled system`.
+
+    A freshly booted simulator on a small runner can leave this read-only query hanging, so only a timeout is
+    tried again. Any answer, including a failed or empty one, is final.
+    """
+    command = ['xcrun', 'simctl', 'spawn', device, 'launchctl', 'print-disabled', 'system']
     log_path = Path(output) / 'simulator-disabled-jobs.log'
+    for attempt, timeout in enumerate(timeouts, start=1):
+        manifest['simulator_disabled_jobs_attempts'] = attempt
+        try:
+            result = subprocess.run(
+                command, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+            break
+        except subprocess.TimeoutExpired:
+            if attempt == len(timeouts):
+                raise
+            print(f'Retrying launchctl print-disabled after no answer in {timeout} seconds', flush=True)
     try:
         with log_path.open('a', encoding='utf-8') as stream:
             stream.write(f'$ xcrun simctl spawn {device} launchctl print-disabled system\n')

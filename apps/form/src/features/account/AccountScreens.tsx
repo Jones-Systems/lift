@@ -1,5 +1,5 @@
 // account + access (form-onboarding v1). Values come from the server; edits go through revision-guarded saves.
-// Account deletion is unavailable (root direction): one static row, no action, no request path, no success state.
+// Account deletion is one static row here: it says whether deletion is available. Settings holds the action.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api/client';
@@ -87,7 +87,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
             <AccountRow label="Apple" value={methodValue('apple', settings, capabilities)} />
             <AccountRow label="Google" value={methodValue('google', settings, capabilities)} />
             <AccountRow label="Phone" value={methodValue('phone', settings, capabilities)} />
-            <AccountRow label="Account deletion" value="Unavailable" testID="a-delete-status" last />
+            <AccountRow label="Account deletion" value={settings.capabilities?.accountDeletion?.supported === true ? 'In Settings' : 'Unavailable'} testID="a-delete-status" last />
           </RowGroup>
         ) : (
           <RowGroup heading="Sign-in methods">
@@ -275,7 +275,7 @@ export function BodySheet({ visible, profile, preferences, onClose, saveProfile,
             action={report.notice.action ? { label: report.notice.action, captureId: 'a-edit-body-retry', onPress: () => void save() } : null} />
         </View>
       ) : null}
-      <Segmented testID="a-edit-body-units" selected={isMetric ? 'metric' : 'imperial'}
+      <Segmented testID="a-edit-body-units" label="Units" selected={isMetric ? 'metric' : 'imperial'}
         items={[{ value: 'metric', label: 'cm, kg' }, { value: 'imperial', label: 'ft, lb' }]}
         onSelect={(v) => unitEdits.change({ units: v === 'metric' ? { heightUnit: 'cm', loadUnit: 'kg' } : { heightUnit: 'ft-in', loadUnit: 'lb' } })} />
       <Fields>
@@ -349,21 +349,33 @@ export function AccessScreen({ resources, entitlements, backLabel, onBack, onCha
     if (!valid) return;
     setBanner(null);
     const key = redeem.keyFor({ op: 'redeem', code: normalized });
-    try {
-      await resources.redeem(normalized, key);
+    try { await resources.redeem(normalized, key); }
+    catch (error) {
+      if (error instanceof ApiError && error.effectUnknown) {
+        setBanner({ kind: 'error', text: error.message, retry: () => void submit() }); // same key and code
+        return;
+      }
       redeem.settle();
+      if (error instanceof ApiError && error.status === 401) return onUnauthenticated();
+      setBanner({ kind: 'error', text: errorCopy(error) });
+      // An earlier use may have given access this screen doesn't show yet.
+      if (!(error instanceof ApiError && error.code === 'promo_already_redeemed')) return;
+    }
+    redeem.settle();
+    await readAccess();
+  });
+
+  /** The code is spent by now, so trying again must only read the access it gave. */
+  const readAccess = async (): Promise<void> => {
+    try {
       onChanged(await resources.entitlements());
       setCode('');
     } catch (error) {
-      if (error instanceof ApiError && error.effectUnknown) {
-        setBanner({ kind: 'error', text: error.message, retry: () => void submit() }); // same key and code
-      } else {
-        redeem.settle();
-        if (error instanceof ApiError && error.status === 401) onUnauthenticated();
-        else setBanner({ kind: 'error', text: errorCopy(error) });
-      }
+      if (error instanceof ApiError && error.status === 401) onUnauthenticated();
+      else setBanner({ kind: 'error', text: 'This code is on your account, but we couldn’t load your access. Try again.',
+        retry: () => void single(async () => { setBanner(null); await readAccess(); }) });
     }
-  });
+  };
 
   return (
     <Screen testID="screen-access" nav={<Nav back={backLabel} onBack={onBack} />}>

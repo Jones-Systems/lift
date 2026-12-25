@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { MovementAssessmentRecord, MovementAssessmentStore } from '../../api/movementAssessments';
+import { useAnnounce } from '../shared/announce';
 import { useCommandKey } from '../shared/commands';
 import { Icon } from '../shared/icons';
 import { L, light, t } from '../shared/tokens';
@@ -14,7 +15,7 @@ import { MC } from './copy';
 import type { MovementReview, ReviewRep, ReviewStatus } from './review';
 
 type SaveState = { status: 'idle' | 'saving' | 'saved' | 'unknown' | 'failed'; record?: MovementAssessmentRecord };
-type DeleteState = 'idle' | 'confirm' | 'deleting' | 'failed';
+type DeleteState = 'idle' | 'confirm' | 'deleting' | 'deleted' | 'failed';
 
 const STATUS_STYLE: Record<ReviewStatus, { bg: string; fg: 'success' | 'warning' | 'error' | 'secondary' }> = {
   pass: { bg: t.color.successSurface, fg: 'success' },
@@ -101,11 +102,14 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
   const calibrated = review.calibration.calibrated;
   const savedId = save.record?.id ?? review.savedId;
   useEffect(() => { setSelectedRep(review.reps[0]?.rep ?? null); setSave({ status: 'idle' }); setRemove('idle'); }, [review]);
+  // The question replaces the button that was pressed, and the waits only change a button's label.
+  useAnnounce(remove === 'confirm' ? MC.deleteConfirm : remove === 'deleting' ? MC.deleting : save.status === 'saving' ? MC.saving : null);
 
   const doSave = async () => {
     if (!store || !review.saveInput || save.status === 'saving' || save.status === 'saved') return;
     const key = saveKey.keyFor(review.saveInput);
     setSave({ status: 'saving' });
+    setRemove('idle');
     try {
       const record = await store.saveMovementAssessment(review.saveInput, key);
       saveKey.settle();
@@ -123,7 +127,8 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
     try {
       await store.deleteMovementAssessment(savedId, key);
       deleteKey.settle();
-      setRemove('idle');
+      setSave({ status: 'idle' }); // a review deleted straight after saving is no longer saved
+      setRemove('deleted');
       onDeleted?.(savedId);
     } catch {
       setRemove('failed');
@@ -220,7 +225,8 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
                 <Txt role="body" tone="action">{issue.cue}</Txt>
                 {issue.note ? <Txt role="meta" tone="secondary">{issue.note}</Txt> : null}
               </View>
-            )) : <Txt role="meta" tone="secondary">{MC.noIssues}</Txt>}
+            )) : review.notSeen.length ? null : <Txt role="meta" tone="secondary">{MC.noIssues}</Txt>}
+            {review.notSeen.map(text => <Txt key={text} role="meta" tone="secondary">{text}</Txt>)}
           </Panel>
 
           <View style={s.block}>
@@ -256,6 +262,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
             <PlainAction label={MC.delete} captureId="movement-delete" tone="ink" chevron={null} onPress={() => setRemove('confirm')} />
           )
         ) : null}
+        {remove === 'deleted' ? <Notice kind="success" text={MC.deleted} captureId="movement-deleted" announce /> : null}
         {remove === 'failed' ? <Notice kind="error" text={MC.deleteFailed} captureId="movement-delete-failed" announce /> : null}
       </View>
     </View>
