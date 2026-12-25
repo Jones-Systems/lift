@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 const root = path.resolve(__dirname, '../..'), cache = new Map();
 function load(relative) {
   const file = path.resolve(root, relative);
@@ -168,14 +169,22 @@ test('saved assessments decode, freeze and keep optional linkage optional', () =
   assert.ok(exerciseLabel && workoutSessionId && exerciseOccurrenceId && setId && setRevision !== undefined && bodyScanId && barPathSummary);
 });
 
-test('malformed or widened server results are rejected rather than displayed', () => {
+test('a newer server’s extra fields are ignored and never kept', async () => {
+  assert.deepEqual(decodeMovementAssessment(newerReply(saved())), decodeMovementAssessment(saved()));
+  assert.deepEqual(decodeMovementCapabilities(newerReply(capabilities())), decodeMovementCapabilities(capabilities()));
+  const f = fixture(async (path, method) => newerReply(method === 'DELETE' ? { deleted: true, id: saved().id } : { items: [saved()] }));
+  assert.deepEqual(await f.store.listMovementAssessments(), [decodeMovementAssessment(saved())]);
+  await f.store.deleteMovementAssessment(saved().id, 'intent');
+});
+
+test('malformed server results are rejected rather than displayed', () => {
   const dry = (changes = {}) => saved({
     captureProtocol: uncalibrated,
     summary: { ...input().summary, maxHorizontalDriftCm: null, meanConcentricVelocityMs: null },
     reps: [rep(1, { horizontalDriftCm: null, meanVelocityMs: null }), rep(2, { horizontalDriftCm: null, meanVelocityMs: null })], ...changes });
   assert.doesNotThrow(() => decodeMovementAssessment(dry()));
   for (const value of [
-    { ...saved(), video: 'x' }, saved({ schemaVersion: 2 }), saved({ exerciseKind: 'curl' }), saved({ captureMode: 'upload' }),
+    saved({ critique: undefined }), saved({ schemaVersion: 2 }), saved({ exerciseKind: 'curl' }), saved({ captureMode: 'upload' }),
     saved({ id: '../other' }), saved({ createdAt: 'yesterday' }),
     saved({ captureProtocol: { ...calibrated, plateDiameterMm: null } }),
     saved({ captureProtocol: { ...uncalibrated, plateDiameterMm: 450 } }),

@@ -10,6 +10,8 @@ import { readChangeHold, readReceipt, readReply, type ChangeCommand, type Change
 import { localStop, mergeHolds, type SafetyHold, type Warning } from '../../src/features/adaptive/safety';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
+const { newerReply } = require('../../src/integration/tests/fixtures/newer-server.cjs') as { newerReply<T>(value: T): T };
+
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
   randomUUID: () => require('node:crypto').randomUUID(),
@@ -339,6 +341,22 @@ test('a hold on recheck replaces the entire proposal', async () => {
   expect(screen.queryByText('Choose recommendation')).toBeNull();
 });
 
+test('fields a newer server adds do not stop a proposal, a choice or a safety hold', async () => {
+  // The training codec reads the plan items, so they stay as this app knows them.
+  const newer = (option: AdaptiveOption) => ({ ...newerReply(option), plan: { ...newerReply(option.plan), items: option.plan.items } });
+  const { props } = fixture((request, call) => {
+    const known = offer(request), added = { ...newerReply(known), recommended: newer(known.recommended), alternatives: known.alternatives.map(newer) };
+    return call === 1 ? added : { status: 'selected', applied: false, proposalId, planId: plan.id, expectedRevision: plan.revision,
+      option: { ...newer(known.alternatives[0]!), addedLater: 2 }, addedLater: 1 };
+  });
+  await render(<AdaptiveCoach {...props} />);
+  await confirm();
+  await press('Choose alternative 1');
+  expect(await screen.findByText('You chose Compact session. Your saved plan is unchanged.')).toBeTruthy();
+  expect(readChangeHold(newerReply(emergency))).toMatchObject(emergency);
+  expect(readChangeHold(newerReply(pause))).toMatchObject(pause);
+});
+
 test('rejects unsupported proposal metadata in the UI', async () => {
   const { props, calls } = fixture(request => ({ ...offer(request), applied: true }));
   await render(<AdaptiveCoach {...props} />);
@@ -659,14 +677,14 @@ test('lost Apply and malformed Undo retry the exact commands, even after a later
   expect(refresh).not.toHaveBeenCalled();
 });
 
-test('a receipt binds the exact operation, plan, revision pair and Apply identity with no extra fields', () => {
+test('a receipt binds the exact operation, plan, revision pair and Apply identity', () => {
   const id = '11111111-1111-4111-8111-111111111111';
   const key = '22222222-2222-4222-8222-222222222222';
   const command: ChangeCommand = ['/v1/adaptive/undo', 'POST', { changeId: id, planId: plan.id, expectedRevision: 5 }, key];
   const exact = { status: 'undone', changeId: id, planId: plan.id, fromRevision: 5, toRevision: 6 };
-  expect(readReceipt(exact, command)).toEqual(exact);
+  expect(readReceipt(newerReply(exact), command)).toEqual(exact);
   for (const patch of [{ status: 'applied' }, { planId: 'another' }, { changeId: key }, { fromRevision: 4 },
-    { toRevision: 7 }, { toRevision: '6' }, { proof: 'unexpected' }]) {
+    { toRevision: 7 }, { toRevision: '6' }, { planId: undefined }]) {
     expect(() => readReceipt({ ...exact, ...patch }, command)).toThrow('Invalid coach response');
   }
 });
@@ -855,7 +873,7 @@ test('a symptoms clarification during Apply pauses changes without retry or conf
 
 test('only a validated symptoms clarification can pause a command and stronger interrupts take precedence in either order', () => {
   expect(readChangeHold({ ...pause, field: 'minutes' })).toBeNull();
-  for (const patch of [{ applied: true }, { message: ' ' }, { question: null }, { evidenceIds: [4] }, { extra: true }]) {
+  for (const patch of [{ applied: true }, { message: ' ' }, { question: null }, { evidenceIds: [4] }, { applied: undefined }]) {
     expect(() => readChangeHold({ ...pause, ...patch })).toThrow('Invalid coach response');
   }
   expect(() => readChangeHold({ ...emergency, route: 'unknown' })).toThrow('Invalid coach response');

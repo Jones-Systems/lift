@@ -19,8 +19,9 @@ export interface BodyScanStore {
 const invalid = () => new ApiError(502, 'invalid_response', 'The saved Body Scan could not be read.');
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
-function closed(value: unknown, keys: readonly string[]): Record<string, unknown> {
-  if (!record(value) || Object.keys(value).length !== keys.length || keys.some(key => !Object.hasOwn(value, key))) throw invalid();
+/** Every reply is rebuilt from the fields this app knows. A newer server may send others, and they are ignored. */
+function fields(value: unknown, required: readonly string[]): Record<string, unknown> {
+  if (!record(value) || required.some(key => !Object.hasOwn(value, key))) throw invalid();
   return value;
 }
 const ratio = (value: unknown): number => {
@@ -36,19 +37,19 @@ const instant = (value: unknown): string => {
   return value;
 };
 function range(value: unknown): SavedRange {
-  const row = closed(value, ['value', 'low', 'high']);
+  const row = fields(value, ['value', 'low', 'high']);
   const result = { value: ratio(row.value), low: ratio(row.low), high: ratio(row.high) };
   if (!(result.low <= result.value && result.value <= result.high)) throw invalid();
   return Object.freeze(result);
 }
 
 export function decodeSavedBodyScan(value: unknown): SavedBodyScan {
-  const row = closed(value, ['id', 'createdAt', 'schema', 'method', 'confidence', 'minimumConfidence', 'disagreement',
+  const row = fields(value, ['id', 'createdAt', 'schema', 'method', 'confidence', 'minimumConfidence', 'disagreement',
     'ranges', 'femurToTibiaRatio', 'capture', 'consentedAt']);
   if (typeof row.id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.id) || row.schema !== BODY_SCAN_SCHEMA
     || row.method !== BODY_SCAN_METHOD || (row.confidence !== 'medium' && row.confidence !== 'high')) throw invalid();
-  const ranges = closed(row.ranges, SCAN_RATIO_IDS);
-  const capture = closed(row.capture, ['motion', 'maxTiltDeg', 'shortEdgePx', 'lensType', 'zoomFactor', 'visionRevision']);
+  const ranges = fields(row.ranges, SCAN_RATIO_IDS);
+  const capture = fields(row.capture, ['motion', 'maxTiltDeg', 'shortEdgePx', 'lensType', 'zoomFactor', 'visionRevision']);
   if ((capture.motion === 'measured' ? typeof capture.maxTiltDeg !== 'number' || !(capture.maxTiltDeg >= 0 && capture.maxTiltDeg <= 3)
     : capture.motion !== 'unavailable' || capture.maxTiltDeg !== null)
     || !Number.isSafeInteger(capture.shortEdgePx) || (capture.shortEdgePx as number) < 720
@@ -88,11 +89,11 @@ export function createBodyScanStore(request: BodyScanRequest, isCurrent: () => b
   };
   const store: BodyScanStore = {
     async latest() {
-      const row = closed(await call('/v1/body/scans/latest'), ['scan']);
+      const row = fields(await call('/v1/body/scans/latest'), ['scan']);
       return row.scan === null ? null : decodeSavedBodyScan(row.scan);
     },
     async list() {
-      const row = closed(await call('/v1/body/scans'), ['items']);
+      const row = fields(await call('/v1/body/scans'), ['items']);
       if (!Array.isArray(row.items) || row.items.length > 100) throw invalid();
       return Object.freeze(row.items.map(decodeSavedBodyScan));
     },
@@ -100,7 +101,7 @@ export function createBodyScanStore(request: BodyScanRequest, isCurrent: () => b
       return decodeSavedBodyScan(await call('/v1/body/scans', 'POST', input, key));
     },
     async remove(id, key) {
-      const row = closed(await call(`/v1/body/scans/${scanId(id)}`, 'DELETE', undefined, key), ['deleted', 'id']);
+      const row = fields(await call(`/v1/body/scans/${scanId(id)}`, 'DELETE', undefined, key), ['deleted', 'id']);
       if (row.deleted !== true || row.id !== id) throw invalid();
     },
     async latestProportions() {

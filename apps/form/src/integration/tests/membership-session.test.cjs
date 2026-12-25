@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('./fixtures/transpile-cache.cjs');
+const { newerReply } = require('./fixtures/newer-server.cjs');
 const root = path.resolve(__dirname, '../..');
 const modules = new Map();
 const device = new Map();
@@ -169,16 +170,31 @@ test('an exact undelivered expiry is terminal without a call to native finish', 
   } finally { f.dispose(); }
 });
 
+test('fields added by a newer server change neither a delivery, a refusal nor an undelivered expiry', async () => {
+  for (const [verify, acknowledge, result] of [
+    [decision, null, { status: 'finished', transactionId: proof.transactionId, serverDeliveryId: decision.serverDeliveryId }],
+    [{ status: 'rejected', code: 'apple_revoked' }, null, { status: 'rejected', code: 'apple_revoked' }],
+    [expired, decision, expired], [expired, { status: 'rejected', code: 'apple_expired_undelivered' }, expired]]) {
+    const f = fixture({}, async path => ({ ...(path.endsWith('/verify') ? verify : acknowledge), addedLater: 1 }));
+    try {
+      assert.deepEqual(await f.ports.captureSession().deliver(delivery, proof), result);
+      assert.equal(f.calls.some(call => call[0] === 'ack'), verify === decision || acknowledge === decision);
+    } finally { f.dispose(); }
+  }
+});
+
 test('malformed, unrelated and uncertain responses cannot authorize expired proof completion', async () => {
   for (const reply of [null, expired, { ...decision, accountId: 'other' }, { ...decision, transactionId: '123' },
-    { ...decision, productId: 'unrelated' }, { ...decision, serverDeliveryId: ' ' }, { ...decision, active: true }]) {
+    { ...decision, productId: 'unrelated' }, { ...decision, serverDeliveryId: ' ' },
+    { ...decision, status: 'rejected', code: 'apple_expired_undelivered' }]) {
     const f = fixture({}, async path => path.endsWith('/verify') ? expired : reply);
     try {
       assert.equal((await f.ports.captureSession().deliver(delivery, proof)).status, 'unknown');
       assert.deepEqual(f.calls.map(call => call[1]), ['/v1/purchases/apple/verify', '/v1/purchases/apple/acknowledge']);
     } finally { f.dispose(); }
   }
-  for (const reply of [{ ...expired, code: 'apple_revoked' }, { ...expired, status: 'unknown' }, { ...expired, extra: true }]) {
+  for (const reply of [{ ...expired, code: 'apple_revoked' }, { ...expired, status: 'unknown' },
+    { ...expired, serverDeliveryId: decision.serverDeliveryId }]) {
     const f = fixture({}, async () => reply);
     try {
       await f.ports.captureSession().deliver(delivery, proof);
@@ -523,11 +539,42 @@ test('cancellation returns to the offer, pending approval delivered during purch
   assert.equal(f.controller.getState().reason, 'apple_revoked');
 });
 
-test('reservation identity, status and exact shape are required before native dispatch', async t => {
+test('fields added by a newer server stop neither a purchase, its cancellation nor a restore', async t => {
+  const f = storeFixture(t);
+  f.state.eligibility = newerReply(eligible);
+  f.state.purchases = newerReply(capability);
+  for (const step of ['reserve', 'dispatch', 'cancel']) { const reply = f.state[step]; f.state[step] = body => newerReply(reply(body)); }
+  f.state.restore = newerReply(f.state.restore);
+  f.state.result = { status: 'cancelled', productId: product.id };
+  await f.controller.load();
+  assert.equal(f.controller.getState().canPurchase, true);
+  await f.controller.purchase(product.id);
+  assert.deepEqual(f.calls.slice(-4).map(call => call[0]), ['reserve', 'dispatch', 'buy', 'cancel']);
+  assert.equal(f.controller.getState().reason, 'cancelled');
+  assert.equal(f.controller.getState().canPurchase, true);
+  const { requestId } = f.events('reserve')[0][2];
+  for (const step of ['reserve', 'dispatch', 'cancel']) assert.deepEqual(f.events(step), [[step, 'POST', { productId: product.id, requestId }]]);
+  await f.controller.restore();
+  assert.equal(f.controller.getState().status, 'restore-none');
+});
+
+test('an interrupted purchase is released when a newer server adds fields to the recovery reply', async t => {
+  await interruptDispatch(t);
+  const next = storeFixture(t);
+  const recover = next.state.recover;
+  next.state.eligibility = newerReply({ ...eligible, allowed: false });
+  next.state.recover = body => { next.state.eligibility = newerReply(eligible); return newerReply(recover(body)); };
+  await next.controller.checkAgain();
+  assert.equal(next.events('recover').length, 1);
+  assert.equal(next.controller.getState().canPurchase, true);
+  assert.equal(device.size, 0);
+});
+
+test('reservation identity, status and every field are required before native dispatch', async t => {
   const f = storeFixture(t);
   const reserve = f.state.reserve;
   for (const patch of [{ accountId: 'other' }, { requestId: randomUUID() }, { productId: 'other' },
-    { status: 'cancelled' }, { extra: true }, null]) {
+    { status: 'cancelled' }, { status: undefined }, null]) {
     f.state.reserve = body => {
       if (patch === null) throw new Error('response lost');
       return { ...reserve(body), ...patch };
@@ -548,7 +595,7 @@ test('missing, refused or mismatched dispatch never buys and cancels only the co
   const f = storeFixture(t);
   const dispatch = f.state.dispatch;
   for (const patch of [{ accountId: 'other' }, { requestId: randomUUID() }, { productId: 'other' },
-    { status: 'reserved' }, { extra: true }, null, new Error('lost reply'), new ApiError(409, 'apple_attempt_conflict', 'Expired')]) {
+    { status: 'reserved' }, { status: undefined }, null, new Error('lost reply'), new ApiError(409, 'apple_attempt_conflict', 'Expired')]) {
     f.state.dispatch = body => {
       if (patch instanceof Error) throw patch;
       return patch === null ? null : { ...dispatch(body), ...patch };
@@ -669,7 +716,7 @@ test('a lost dispatch or stale recovery response preserves only the exact unused
   next.state.eligibility = { ...eligible, allowed: false };
   const recover = next.state.recover;
   const replies = [{ accountId: 'other' }, { productId: 'foreign' }, { requestId: randomUUID() },
-    { status: 'reserved' }, { extra: true }, null];
+    { status: 'reserved' }, { status: undefined }, null];
   for (const patch of replies) {
     next.state.recover = body => {
       if (!patch) throw new Error('lost recovery');
@@ -890,7 +937,7 @@ test('access readback must agree with validated grants before publication or res
 test('server restore uncertainty still reads access and never claims an empty, completed restore', async t => {
   const f = storeFixture(t);
   await f.controller.load();
-  for (const response of [{ status: 'incomplete' }, { status: 'unavailable' }, { status: 'reconciled', extra: 1 }, null]) {
+  for (const response of [{ status: 'incomplete' }, { status: 'unavailable' }, { reconciled: true }, null]) {
     f.state.restore = response;
     await f.controller.restore();
     assert.deepEqual(f.calls.slice(-2), [['restore', 'POST', {}], ['read']]);

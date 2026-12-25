@@ -12,11 +12,10 @@ export type FirstPlanProvenance = {
 export type FirstPlanReceipt = { plan: Plan; provenance: FirstPlanProvenance };
 export type StoredFirstPlanReceipt = { plan: StoredPlan; provenance: FirstPlanProvenance };
 const invalid = (): never => { throw Error('invalid_first_plan_value'); };
+/** A reply needs every field this app knows. A newer server may send others, and they are ignored. */
 function object(value: unknown, keys: readonly string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
-    ![Object.prototype, null].includes(Object.getPrototypeOf(value))) return invalid();
-  const own = Reflect.ownKeys(value);
-  if (own.length !== keys.length || own.some(key => typeof key !== 'string' || !keys.includes(key))) return invalid();
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value)) || keys.some(key => !Object.hasOwn(value, key))) return invalid();
   return value as Record<string, unknown>;
 }
 function number(value: unknown, min: number, max: number, integer = true): number {
@@ -41,6 +40,8 @@ function instant(value: unknown): string {
 }
 function confirmation(value: unknown): FirstPlanConfirmation {
   const row = object(value, ['profileRevision', 'preferencesRevision']);
+  // This is sent to the server, so it holds nothing else.
+  if (Reflect.ownKeys(row).length !== 2) return invalid();
   return Object.freeze({ profileRevision: revision(row.profileRevision), preferencesRevision: revision(row.preferencesRevision) });
 }
 export function captureFirstPlanConfirmation(value: unknown): FirstPlanConfirmation {

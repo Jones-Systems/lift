@@ -99,6 +99,14 @@ test('read failure and subsequent read-only retry preserve confirmed save and or
   assert.equal(reads(f).length, 2); assert.equal(creates(f).length, 1);
 });
 
+test('fields a newer server adds beside the plans do not stop the saved plan from opening', async () => {
+  for (const source of [false, true]) {
+    const f = await fixture(source), plan = (source ? sourceReceipt : receipt)().plan;
+    f.read = () => ({ items: [plan], addedLater: 1 });
+    assert.deepEqual(await f.destination.openSavedPlan(), { status: 'opened' }); assert.deepEqual(f.cache, [plan]);
+  }
+});
+
 test('missing changed archived and duplicate plans never adopt navigate or fall through to create mode', async () => {
   const cases = [
     ['plan_missing', () => ({ items: [] })],
@@ -118,7 +126,7 @@ test('missing changed archived and duplicate plans never adopt navigate or fall 
 
 test('invalid list or plan data is rejected without getters or normalization masking a changed plan', async () => {
   let getters = 0;
-  const cases = [null, {}, { items: [] , extra: true }, { items: [null] }, { items: Array(1) },
+  const cases = [null, {}, { items: [null] }, { items: Array(1) },
     { items: [{ ...receipt().plan, revision: NaN }] }, { items: [{ ...receipt().plan, name: ' Saved plan ' }] },
     { items: [{ ...receipt().plan, items: [] }] }, { items: [{ ...receipt().plan, foreign: true }] }];
   const getter = {}; Object.defineProperty(getter, 'items', { enumerable: true, get() { getters++; return [receipt().plan]; } }); cases.push(getter);
@@ -308,7 +316,6 @@ test('source whole-plan readback checks every field optional presence order and 
     ['invalid_readback', changed(p => { p.items[1].native.notes = undefined; })],
     ['invalid_readback', changed(p => { p.duration.minMinutes = 40; })],
     ['invalid_readback', () => ({ items: [sourceReceipt().plan, sourceReceipt().plan] })],
-    ['invalid_readback', () => ({ items: [sourceReceipt().plan], unknown: true })],
   ];
   for (const [reason, read] of cases) {
     const f = await fixture(true); f.read = read;

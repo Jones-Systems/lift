@@ -140,9 +140,10 @@ function record(input: unknown): Record<string, unknown> {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) return reject();
   return input as Record<string, unknown>;
 }
+// Every field this app knows is required. A newer server may send others, and they are left out.
 function closed<T extends Record<string, Parser<unknown>>>(input: unknown, fields: T): { [K in keyof T]: ReturnType<T[K]> } {
   const value = record(input), names = Object.keys(fields);
-  if (Object.keys(value).length !== names.length || names.some(key => !Object.hasOwn(value, key))) reject();
+  if (names.some(key => !Object.hasOwn(value, key))) reject();
   const result: Record<string, unknown> = {};
   for (const name of names) {
     const parser = fields[name]; if (!parser) return reject(); result[name] = parser(value[name]);

@@ -134,9 +134,9 @@ export interface MovementAssessmentStore {
 
 const invalid = () => new ApiError(502, 'invalid_response', 'The saved movement assessment could not be read.');
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
-function closed(value: unknown, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
-  if (!record(value) || keys.some(key => !Object.hasOwn(value, key))
-    || Object.keys(value).some(key => !keys.includes(key) && !optional.includes(key))) throw invalid();
+/** Every reply is rebuilt from the fields this app knows. A newer server may send others, and they are ignored. */
+function fields(value: unknown, required: readonly string[]): Record<string, unknown> {
+  if (!record(value) || required.some(key => !Object.hasOwn(value, key))) throw invalid();
   return value;
 }
 const number = (value: unknown, min: number, max: number): number => {
@@ -170,7 +170,7 @@ const array = (value: unknown, max: number): unknown[] => {
 };
 
 function decodeProtocol(value: unknown): MovementCaptureProtocol {
-  const row = closed(value, ['cameraView', 'fps', 'trackerMode', 'plateCalibrated', 'plateDiameterMm', 'protocolFingerprint'], ['aspectRatio']);
+  const row = fields(value, ['cameraView', 'fps', 'trackerMode', 'plateCalibrated', 'plateDiameterMm', 'protocolFingerprint']);
   if (typeof row.plateCalibrated !== 'boolean') throw invalid();
   const diameter = maybe(row.plateDiameterMm, 50, 700);
   if (row.plateCalibrated !== (diameter !== null)) throw invalid();
@@ -181,7 +181,7 @@ function decodeProtocol(value: unknown): MovementCaptureProtocol {
     ...(row.aspectRatio === undefined ? {} : { aspectRatio: number(row.aspectRatio, ...MOVEMENT_LIMITS.aspectRatio) }) });
 }
 function decodeSummary(value: unknown): MovementSummary {
-  const row = closed(value, ['repCount', 'validFrameRatio', 'avgBottomKneeAngleDeg', 'avgBottomThighAngleDeg', 'avgTorsoLeanDeg',
+  const row = fields(value, ['repCount', 'validFrameRatio', 'avgBottomKneeAngleDeg', 'avgBottomThighAngleDeg', 'avgTorsoLeanDeg',
     'avgEccentricSec', 'avgConcentricSec', 'maxHorizontalDriftPct', 'maxHorizontalDriftCm', 'meanConcentricVelocityMs', 'velocityLossPct']);
   return Object.freeze({ repCount: integer(row.repCount, 1, MOVEMENT_LIMITS.reps), validFrameRatio: number(row.validFrameRatio, 0, 1),
     avgBottomKneeAngleDeg: maybe(row.avgBottomKneeAngleDeg, 0, 180), avgBottomThighAngleDeg: maybe(row.avgBottomThighAngleDeg, -180, 180),
@@ -191,7 +191,7 @@ function decodeSummary(value: unknown): MovementSummary {
     velocityLossPct: maybe(row.velocityLossPct, -100, 100) });
 }
 function decodeRep(value: unknown): MovementRep {
-  const row = closed(value, ['repIndex', 'bottomKneeAngleDeg', 'bottomThighAngleDeg', 'torsoLeanDeg', 'eccentricSec', 'pauseSec',
+  const row = fields(value, ['repIndex', 'bottomKneeAngleDeg', 'bottomThighAngleDeg', 'torsoLeanDeg', 'eccentricSec', 'pauseSec',
     'concentricSec', 'horizontalDriftPct', 'horizontalDriftCm', 'meanVelocityMs', 'status']);
   return Object.freeze({ repIndex: integer(row.repIndex, 1, MOVEMENT_LIMITS.reps), bottomKneeAngleDeg: maybe(row.bottomKneeAngleDeg, 0, 180),
     bottomThighAngleDeg: maybe(row.bottomThighAngleDeg, -180, 180), torsoLeanDeg: maybe(row.torsoLeanDeg, -180, 180),
@@ -200,7 +200,7 @@ function decodeRep(value: unknown): MovementRep {
     meanVelocityMs: maybe(row.meanVelocityMs, 0, 5), status: oneOf(row.status, ['pass', 'warn', 'issue'] as const) });
 }
 function decodeIssue(value: unknown): MovementIssue {
-  const row = closed(value, ['code', 'severity', 'title', 'cue'], ['reps']);
+  const row = fields(value, ['code', 'severity', 'title', 'cue']);
   if (typeof row.code !== 'string' || !/^[a-z][a-z0-9_]{1,63}$/.test(row.code)) throw invalid();
   const reps = row.reps === undefined ? undefined : array(row.reps, MOVEMENT_LIMITS.reps).map(rep => integer(rep, 1, MOVEMENT_LIMITS.reps));
   return Object.freeze({ code: row.code, severity: oneOf(row.severity, ['low', 'medium', 'high'] as const), title: text(row.title, 80),
@@ -209,8 +209,8 @@ function decodeIssue(value: unknown): MovementIssue {
 const score = (value: unknown) => number(value, 0, 100);
 
 export function decodeMovementAssessment(value: unknown): MovementAssessmentRecord {
-  const row = closed(value, ['id', 'accountId', 'createdAt', 'schemaVersion', 'exerciseKind', 'captureMode', 'captureProtocol', 'summary',
-    'reps', 'critique', 'capability'], ['exerciseLabel', 'workoutSessionId', 'exerciseOccurrenceId', 'setId', 'setRevision', 'bodyScanId', 'barPathSummary']);
+  const row = fields(value, ['id', 'accountId', 'createdAt', 'schemaVersion', 'exerciseKind', 'captureMode', 'captureProtocol', 'summary',
+    'reps', 'critique', 'capability']);
   if (row.schemaVersion !== MOVEMENT_ASSESSMENT_SCHEMA_VERSION || typeof row.id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.id)
     || typeof row.accountId !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.accountId)) throw invalid();
   const protocol = decodeProtocol(row.captureProtocol), summary = decodeSummary(row.summary);
@@ -220,11 +220,11 @@ export function decodeMovementAssessment(value: unknown): MovementAssessmentReco
     || reps.some(rep => rep.horizontalDriftCm !== null || rep.meanVelocityMs !== null))) throw invalid();
   if (reps.length > summary.repCount || new Set(reps.map(rep => rep.repIndex)).size !== reps.length
     || reps.some(rep => rep.repIndex > summary.repCount)) throw invalid();
-  const critique = closed(row.critique, ['strengths', 'issues', 'proportionAdjusted']);
+  const critique = fields(row.critique, ['strengths', 'issues', 'proportionAdjusted']);
   if (typeof critique.proportionAdjusted !== 'boolean') throw invalid();
-  const capability = closed(row.capability, ['depthConsistency', 'tempoControl', 'barPathEfficiency', 'romScore', 'overallScore']);
+  const capability = fields(row.capability, ['depthConsistency', 'tempoControl', 'barPathEfficiency', 'romScore', 'overallScore']);
   const barPath = row.barPathSummary === undefined ? undefined : array(row.barPathSummary, MOVEMENT_LIMITS.barPathPoints).map(point => {
-    const item = closed(point, ['x', 'y', 'phase', 'repIndex']);
+    const item = fields(point, ['x', 'y', 'phase', 'repIndex']);
     const repIndex = integer(item.repIndex, 1, summary.repCount);
     return Object.freeze({ x: number(item.x, 0, 1), y: number(item.y, 0, 1), phase: oneOf(item.phase, ['eccentric', 'concentric'] as const), repIndex });
   });
@@ -250,7 +250,7 @@ export function decodeMovementAssessment(value: unknown): MovementAssessmentReco
 }
 
 function decodeTrend(value: unknown): MovementMetricTrend {
-  const row = closed(value, ['status', 'sampleCount', 'latest', 'baseline', 'deltaFromBaseline', 'recentDelta', 'direction', 'assessment']);
+  const row = fields(value, ['status', 'sampleCount', 'latest', 'baseline', 'deltaFromBaseline', 'recentDelta', 'direction', 'assessment']);
   const status = oneOf(row.status, ['no_data', 'insufficient_history', 'trend'] as const);
   const delta = (item: unknown) => maybe(item, -1e6, 1e6);
   return Object.freeze({ status, sampleCount: integer(row.sampleCount, 0, 1000), latest: delta(row.latest), baseline: delta(row.baseline),
@@ -259,23 +259,23 @@ function decodeTrend(value: unknown): MovementMetricTrend {
     assessment: row.assessment === null ? null : oneOf(row.assessment, ['improving', 'declining', 'steady', 'unrated'] as const) });
 }
 function decodeUncalibrated(value: unknown): MovementVelocityTrend {
-  const row = closed(value, ['status', 'sampleCount']);
+  const row = fields(value, ['status', 'sampleCount']);
   if (row.sampleCount !== 0) throw invalid();
   return Object.freeze({ status: 'uncalibrated' as const, sampleCount: 0 as const });
 }
 function decodeFault(value: unknown): MovementFault {
-  const row = closed(value, ['code', 'title', 'severity', 'occurrences', 'lastSeenAt']);
+  const row = fields(value, ['code', 'title', 'severity', 'occurrences', 'lastSeenAt']);
   return Object.freeze({ code: text(row.code, 64), title: text(row.title, 80), severity: oneOf(row.severity, ['low', 'medium', 'high'] as const),
     occurrences: integer(row.occurrences, 1, 1000), lastSeenAt: instant(row.lastSeenAt) });
 }
 function decodeCohort(value: unknown): MovementCohort {
-  const row = closed(value, ['protocolFingerprint', 'isCurrent', 'cameraView', 'trackerMode', 'plateCalibrated', 'plateDiameterMm', 'fps',
+  const row = fields(value, ['protocolFingerprint', 'isCurrent', 'cameraView', 'trackerMode', 'plateCalibrated', 'plateDiameterMm', 'fps',
     'assessmentCount', 'captureModes', 'firstAt', 'lastAt', 'latestAssessmentId', 'metrics', 'velocity', 'faults']);
   if (typeof row.isCurrent !== 'boolean' || typeof row.plateCalibrated !== 'boolean' || typeof row.protocolFingerprint !== 'string') throw invalid();
-  const modes = closed(row.captureModes, ['post_clip', 'live']);
-  const metrics = closed(row.metrics, MOVEMENT_TREND_METRICS);
-  const faults = closed(row.faults, ['counts', 'recurring', 'resolved', 'new']);
-  const counts = closed(faults.counts, ['recurring', 'resolved', 'new']);
+  const modes = fields(row.captureModes, ['post_clip', 'live']);
+  const metrics = fields(row.metrics, MOVEMENT_TREND_METRICS);
+  const faults = fields(row.faults, ['counts', 'recurring', 'resolved', 'new']);
+  const counts = fields(faults.counts, ['recurring', 'resolved', 'new']);
   const list = (items: unknown) => Object.freeze(array(items, 100).map(decodeFault)) as MovementFault[];
   const result = { recurring: list(faults.recurring), resolved: list(faults.resolved), new: list(faults.new) };
   for (const kind of ['recurring', 'resolved', 'new'] as const) if (integer(counts[kind], 0, 100) !== result[kind].length) throw invalid();
@@ -297,13 +297,13 @@ function decodeCohort(value: unknown): MovementCohort {
 }
 
 export function decodeMovementCapabilities(value: unknown): MovementCapabilities {
-  const row = closed(value, ['schema', 'generatedAt', 'window', 'exercises']);
+  const row = fields(value, ['schema', 'generatedAt', 'window', 'exercises']);
   if (row.schema !== MOVEMENT_CAPABILITIES_SCHEMA) throw invalid();
-  const window = closed(row.window, ['assessmentCount', 'limit', 'truncated']);
+  const window = fields(row.window, ['assessmentCount', 'limit', 'truncated']);
   if (typeof window.truncated !== 'boolean') throw invalid();
   const exercises = array(row.exercises, MOVEMENT_EXERCISE_KINDS.length).map(item => {
-    const exercise = closed(item, ['exerciseKind', 'assessmentCount', 'latestAt', 'comparability', 'cohorts']);
-    const comparability = closed(exercise.comparability, ['status', 'currentProtocolFingerprint', 'comparableAssessmentCount', 'excludedAssessmentCount']);
+    const exercise = fields(item, ['exerciseKind', 'assessmentCount', 'latestAt', 'comparability', 'cohorts']);
+    const comparability = fields(exercise.comparability, ['status', 'currentProtocolFingerprint', 'comparableAssessmentCount', 'excludedAssessmentCount']);
     const cohorts = array(exercise.cohorts, 100).map(decodeCohort);
     const status = oneOf(comparability.status, ['single_protocol', 'protocol_changed'] as const);
     // The server never mixes protocols in a comparison; a response that does is refused rather than displayed.
@@ -380,7 +380,7 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
     },
     async listMovementAssessments(filters) {
       const path = `/v1/movement-assessments${listQuery(filters)}`;
-      const row = closed(await call(path), ['items']);
+      const row = fields(await call(path), ['items']);
       return Object.freeze(array(row.items, MOVEMENT_LIMITS.listMax).map(decodeMovementAssessment));
     },
     async getMovementAssessment(id) {
@@ -389,7 +389,7 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
       return result;
     },
     async deleteMovementAssessment(id, key) {
-      const row = closed(await call(`/v1/movement-assessments/${assessmentId(id)}`, 'DELETE', undefined, key), ['deleted', 'id']);
+      const row = fields(await call(`/v1/movement-assessments/${assessmentId(id)}`, 'DELETE', undefined, key), ['deleted', 'id']);
       if (row.deleted !== true || row.id !== id) throw invalid();
     },
     async getMovementCapabilities(filters) {

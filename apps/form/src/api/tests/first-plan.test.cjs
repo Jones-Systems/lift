@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 function load(file, imports = {}) {
   const module = { exports: {} };
   const filename = path.join(__dirname, '../' + file + '.ts');
@@ -52,21 +53,29 @@ test('invalid confirmation rejects before transport rather than creating a diffe
     assert.equal(f.calls.length, 0);
   }
 });
+test('a newer server’s extra fields are ignored in the created plan and its provenance, and never kept', async () => {
+  const f = fixture(), pending = f.resources.createFirstPlan(confirmation(), 'key'); f.next.resolve(newerReply(receipt()));
+  assert.deepEqual(await pending, receipt());
+  // The stored plan itself is read by the training codec, so only what surrounds it changes here.
+  const stored = fixture(), saved = stored.resources.createStoredFirstPlan(confirmation(), 'key');
+  stored.next.resolve({ ...newerReply({ ...sourceReceipt(), plan: null }), plan: sourceReceipt().plan });
+  assert.deepEqual(await saved, sourceReceipt());
+});
 test('malformed success across complete plan and provenance becomes unknown with no follow-up request', async () => {
   const mutations = [
-    value => { delete value.plan; }, value => { value.rawTrace = {}; }, value => { value.plan.id = '../other'; },
+    value => { delete value.plan; }, value => { value.plan.id = '../other'; },
     value => { value.plan.name = ' '; }, value => { value.plan.minutes = 181; }, value => { value.plan.revision = 0.5; },
     value => { value.plan.archived = 'false'; }, value => { value.plan.createdAt = '2026-02-30T00:00:00Z'; },
     value => { value.plan.updatedAt = '2026-10-11T12:00:00+01:00'; }, value => { value.plan.items = []; },
     value => { value.plan.items.push({ ...value.plan.items[0] }); }, value => { value.plan.items[0].repMax = 2; },
     value => { value.plan.items[0].targetKg = Infinity; }, value => { value.plan.items[0].setTarget = 21; },
-    value => { value.plan.items[0].exerciseId = ''; }, value => { value.plan.items[0].rawContext = 'private'; },
+    value => { value.plan.items[0].exerciseId = ''; },
     value => { value.provenance.schema = 'form.first-plan-provenance/v2'; }, value => { value.provenance.contextKey = 'raw prose'; },
     value => { value.provenance.selectedCandidateId = 'x'.repeat(81); }, value => { value.provenance.sources[0].revision = ''; },
     value => { value.provenance.sources = Array(257).fill(value.provenance.sources[0]); },
     value => { value.provenance.candidates[0].status = 'approved'; }, value => { value.provenance.candidates[0].gapCodes = ['raw prose']; },
     value => { value.provenance.candidates[0].gapCodes = Array(65).fill('gap'); },
-    value => { value.provenance.healthContext = 'private'; },
+    value => { delete value.provenance.candidates; },
     value => { value.provenance.candidates = Array.from({ length: 64 }, (_, i) => ({ id: 'c' + i, status: 'unknown', gapCodes: Array(64).fill('x'.repeat(128)) })); },
   ];
   for (const mutate of mutations) {
@@ -158,7 +167,7 @@ test('malformed stored acknowledgements are unknown including native association
     value => { value.plan.duration.maxMinutes = 19; }, value => { value.plan.items[0].load = { kind: 'external', kg: 0 }; },
     value => { value.plan.items[0].registeredDomain.registration.digest = 'invalid'; },
     value => { value.plan.items.push(value.plan.items[0]); }, value => { value.plan.items[0].native.notes = []; },
-    value => { value.provenance.preferencesRevision++; }, value => { value.provenance.extra = 'untrusted'; },
+    value => { value.provenance.preferencesRevision++; }, value => { delete value.provenance.contextKey; },
     value => { value.provenance.candidates = Array.from({ length: 64 }, (_, i) => ({ id: 'c' + i, status: 'unknown', gapCodes: Array(64).fill('x'.repeat(128)) })); }];
   for (const change of cases) {
     const f = fixture(), value = sourceReceipt(); change(value);

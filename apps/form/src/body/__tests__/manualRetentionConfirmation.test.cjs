@@ -4,6 +4,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 const modules = new Map();
 function load(file) {
   if (modules.has(file)) return modules.get(file);
@@ -19,7 +20,7 @@ function load(file) {
   modules.set(file, mod.exports); return mod.exports;
 }
 const c = load('manualRetentionContract.ts');
-const { validateManualRetentionCommandConfirmation: validate } = load('manualRetentionConfirmation.ts');
+const { validateManualRetentionCommandConfirmation: validate, readManualRetentionCommandResult, readManualRetentionCurrentResult } = load('manualRetentionConfirmation.ts');
 const id = '12345678-1234-4234-8234-123456789012';
 const payload = { decisionId: id, processing: 'manual_entry', purpose: 'personal_measurement_progress', choice: 'retain',
   statementId: c.MANUAL_RETENTION_STATEMENT.id, statementVersion: 1, statementSha256: c.MANUAL_RETENTION_STATEMENT_SHA256 };
@@ -43,8 +44,20 @@ test('revoke-before-grant tombstone and blocked grant are valid distinct receipt
   }
   assert.equal(validate(grant, { ...result, current: tombstone }), false);
 });
-test('mismatched identities, schemas, extras, accessors and malformed bindings cannot confirm', () => {
-  for (const invalid of [null, {}, { ...result, extra: true }, { ...result, schema: c.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA },
+test('fields added by a newer server are ignored in the reply and left out of what is kept', () => {
+  assert.equal(validate(grant, newerReply(result)), true);
+  assert.deepEqual(readManualRetentionCommandResult(newerReply(result)), result);
+  assert.deepEqual(readManualRetentionCurrentResult(newerReply({ schema: c.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA, current })),
+    { schema: c.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA, current });
+  // What the app sends still holds nothing else.
+  assert.equal(c.captureManualRetentionGrantPayload({ ...payload, addedLater: 1 }), null);
+  assert.equal(c.captureManualRetentionRevokePayload({ addedLater: 1 }), null);
+  const authority = { protocol: c.MANUAL_RETENTION_PROTOCOL, decisionId: id, revision: 1, statementSha256: c.MANUAL_RETENTION_STATEMENT_SHA256 };
+  assert.deepEqual(c.captureManualRetentionAttemptAuthority(authority), authority);
+  assert.equal(c.captureManualRetentionAttemptAuthority({ ...authority, addedLater: 1 }), null);
+});
+test('mismatched identities, schemas, missing fields, accessors and malformed bindings cannot confirm', () => {
+  for (const invalid of [null, {}, { ...result, current: undefined }, { ...result, schema: c.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA },
     { ...result, receipt: { ...result.receipt, decisionId: '22345678-1234-4234-8234-123456789012' } },
     { ...result, current: { ...current, statement: { ...current.statement, sha256: '0'.repeat(64) } } },
     { ...result, current: { ...current, state: 'revoked', revision: 1 } }]) assert.equal(validate(grant, invalid), false);

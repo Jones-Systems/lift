@@ -94,7 +94,8 @@ test('Google uses anonymous challenge and proof requests, with no linking fields
   const api = new FormTransport(googleOrigin, store, async (url, init) => {
     calls.push({ url, init });
     if (url.endsWith('/sign-in/email')) return json({}, 200, { 'set-auth-token': 'original-session' });
-    if (url.endsWith('/challenge')) return json({ nonce: googleNonce });
+    // A newer server may add fields to the challenge. They are ignored.
+    if (url.endsWith('/challenge')) return json({ nonce: googleNonce, addedLater: 1 });
     return json({ token: 'raw-token' });
   });
   await api.signIn('first@example.invalid', 'synthetic-password');
@@ -118,13 +119,11 @@ test('Google uses anonymous challenge and proof requests, with no linking fields
 test('Google rejects malformed challenges, missing nonces, insecure origins and stale routes before sending proof', async () => {
   let calls = 0;
   const wrong = [null, {}, { nonce: 'short' }, { nonce: 'A'.repeat(42) + 'B' },
-    { nonce: googleNonce + '=' }, { nonce: googleNonce, token: 'unexpected' }];
+    { nonce: googleNonce + '=' }, { token: 'unexpected' }];
   const api = new FormTransport(googleOrigin, storage(), async () => json(wrong[calls++]));
   for (const invalid of wrong) {
     await assert.rejects(api.googleChallenge(), { code: 'invalid_google_challenge' });
-    if (invalid?.nonce !== googleNonce) {
-      await assert.rejects(api.signInIdentity('google', { token: 'proof', nonce: invalid?.nonce }), { code: 'invalid_identity_proof' });
-    }
+    await assert.rejects(api.signInIdentity('google', { token: 'proof', nonce: invalid?.nonce }), { code: 'invalid_identity_proof' });
   }
   await assert.rejects(api.googleChallenge({ isCurrent: () => false }), { code: 'session_changed' });
   const insecure = new FormTransport(base, storage(), async () => { calls++; return json({}); });

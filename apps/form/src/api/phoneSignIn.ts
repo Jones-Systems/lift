@@ -75,8 +75,7 @@ export function createPhoneSignInAttempt(api: FormTransport, options: PhoneAttem
   const exactChallenge = (value: unknown, phone: string, previous?: PhoneChallenge): PhoneChallenge => {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) throw invalid(true);
     const row = value as Record<string, unknown>;
-    if (Object.keys(row).sort().join(',') !== 'challengeId,expiresAt,phoneNumber,resendAfter,status'
-      || typeof row.challengeId !== 'string' || !uuidPattern.test(row.challengeId)
+    if (typeof row.challengeId !== 'string' || !uuidPattern.test(row.challengeId)
       || row.phoneNumber !== phone || row.status !== 'pending'
       || typeof row.expiresAt !== 'string' || typeof row.resendAfter !== 'string') throw invalid(true);
     const expires = Date.parse(row.expiresAt), resend = Date.parse(row.resendAfter), clock = timestamp();
@@ -115,11 +114,10 @@ export function createPhoneSignInAttempt(api: FormTransport, options: PhoneAttem
       validateResult: kind !== 'verify' ? undefined : (value: unknown) => {
         if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
         const row = value as Record<string, unknown>;
-        if (Object.keys(row).sort().join(',') !== 'status,token,user' || row.status !== true || typeof row.token !== 'string' || !row.token.length
+        if (row.status !== true || typeof row.token !== 'string' || !row.token.length
           || !row.user || typeof row.user !== 'object' || Array.isArray(row.user)) return false;
         const user = row.user as Record<string, unknown>;
-        return Object.keys(user).every(key => ['id', 'name', 'email', 'emailVerified', 'image', 'createdAt', 'updatedAt', 'phoneNumber', 'phoneNumberVerified'].includes(key))
-          && typeof user.id === 'string' && uuidPattern.test(user.id)
+        return typeof user.id === 'string' && uuidPattern.test(user.id)
           && user.phoneNumber === phoneNumber && user.phoneNumberVerified === true
           && typeof user.email === 'string' && /^[a-f0-9]{64}@phone\.form\.invalid$/.test(user.email);
       },

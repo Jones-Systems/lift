@@ -12,6 +12,7 @@ function data(value: unknown): Record<string, unknown> | null {
   }
   return copy;
 }
+// Commands hold only these fields. A reply may hold others from a newer server, so its fields are checked one by one.
 const exact = (row: Record<string, unknown>, required: readonly string[], optional: readonly string[] = []) =>
   required.every(key => Object.hasOwn(row, key)) && Object.keys(row).every(key => required.includes(key) || optional.includes(key));
 const uuid = (value: unknown) => typeof value === 'string'
@@ -29,7 +30,7 @@ export function validateManualCommandConfirmation(intent: ManualCommandIntent, r
     const input = data(intent), command = input && data(input.command), payload = command && data(command.payload), row = data(response);
     if (!input || !exact(input, ['operation', 'command']) || !command || !payload || !row || !validKey(command.key)) return false;
     if (input.operation === 'delete_assessment') return exact(command, ['id', 'key', 'payload']) && uuid(command.id)
-      && exact(payload, []) && exact(row, ['deleted']) && row.deleted === true;
+      && exact(payload, []) && row.deleted === true;
     if (input.operation !== 'save_manual_measurement' || !exact(command, ['key', 'payload'])
       || !exact(payload, ['kind', 'value', 'unit', 'measuredOn'], ['note'])
       || typeof payload.kind !== 'string' || !kinds.includes(payload.kind)
@@ -39,7 +40,7 @@ export function validateManualCommandConfirmation(intent: ManualCommandIntent, r
     const weight = payload.kind === 'weight';
     if (!(weight ? payload.unit === 'kg' || payload.unit === 'lb' : payload.unit === 'cm' || payload.unit === 'in')) return false;
     const canonical = payload.value * (payload.unit === 'in' ? 2.54 : payload.unit === 'lb' ? 0.45359237 : 1);
-    return exact(row, ['id', 'kind', 'value', 'unit', 'originalUnit', 'measuredOn', 'note', 'provenance']) && uuid(row.id)
+    return uuid(row.id)
       && row.kind === payload.kind && row.value === canonical && row.unit === (weight ? 'kg' : 'cm')
       && row.originalUnit === payload.unit && row.measuredOn === payload.measuredOn
       && row.note === (typeof payload.note === 'string' ? payload.note.trim() : null) && row.provenance === 'manual_reported';

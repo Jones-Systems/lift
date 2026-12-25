@@ -1,6 +1,28 @@
 import type { CommandIntent } from '../integration/commandCustody';
-import { captureManualRetentionCommandResult, captureManualRetentionGrantPayload,
-  captureManualRetentionRevokePayload, isManualRetentionDecisionId } from './manualRetentionContract';
+import { captureManualRetentionCapability, captureManualRetentionCommandResult, captureManualRetentionCurrentResult,
+  captureManualRetentionGrantPayload, captureManualRetentionRevokePayload, isManualRetentionDecisionId } from './manualRetentionContract';
+
+// The contract is the server's own file and takes exactly its fields. Replies are read here instead: fields added by a
+// newer server are left out first, then the contract checks the rest.
+type Shape = Readonly<{ [key: string]: Shape | null }>;
+const statement: Shape = { id: null, version: null, sha256: null };
+const current: Shape = { decisionId: null, state: null, revision: null, statement };
+const receipt: Shape = { operation: null, decisionId: null, outcome: null, decisionRevision: null };
+function known(value: unknown, shape: Shape): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const copy = Object.create(Object.getPrototypeOf(value));
+  for (const [key, inner] of Object.entries(shape)) {
+    const field = Object.getOwnPropertyDescriptor(value, key);
+    if (field) Object.defineProperty(copy, key, inner && 'value' in field ? { ...field, value: known(field.value, inner) } : field);
+  }
+  return copy;
+}
+export const readManualRetentionCommandResult = (reply: unknown) =>
+  captureManualRetentionCommandResult(known(reply, { schema: null, receipt, current }));
+export const readManualRetentionCurrentResult = (reply: unknown) =>
+  captureManualRetentionCurrentResult(known(reply, { schema: null, current }));
+export const readManualRetentionCapability = (reply: unknown) =>
+  captureManualRetentionCapability(known(reply, { schema: null, protocol: null, status: null, statement, grant: null, revoke: null, current: null }));
 
 function data(value: unknown, keys: readonly string[]): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -30,7 +52,7 @@ export function validateManualRetentionCommandConfirmation(intent: CommandIntent
     if (!payload) return false;
     const decisionId = grant ? (payload as { decisionId: string }).decisionId : command.decisionId;
     if (!isManualRetentionDecisionId(decisionId)) return false;
-    const result = captureManualRetentionCommandResult(response);
+    const result = readManualRetentionCommandResult(response);
     return result !== null && result.receipt.operation === (grant ? 'grant' : 'revoke')
       && result.receipt.decisionId === decisionId;
   } catch { return false; }

@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 const root = path.resolve(__dirname, '../..'), cache = new Map();
 function load(relative) {
   const file = path.resolve(root, relative);
@@ -76,9 +77,18 @@ test('responses from another sign-in are refused, and writes after a switch repo
   assert.equal(f.calls.length, 1);
 });
 
-test('malformed or widened server results are rejected rather than displayed', () => {
+test('a newer server’s extra fields are ignored and never kept', async () => {
+  assert.deepEqual(decodeSavedBodyScan(newerReply(saved())), saved());
+  const f = fixture(async (path, method) => newerReply(method === 'DELETE' ? { deleted: true, id: saved().id }
+    : path.endsWith('/latest') ? { scan: saved() } : { items: [saved()] }));
+  assert.deepEqual(await f.store.latest(), saved()); assert.deepEqual(await f.store.list(), [saved()]);
+  await f.store.remove(saved().id, 'intent');
+});
+
+test('malformed server results are rejected rather than displayed', () => {
+  const incomplete = saved(); delete incomplete.consentedAt;
   for (const value of [
-    { ...saved(), photo: 'x' }, { ...saved(), ranges: { ...input().ranges, torsoToLeg: range(0.7, 0.55, 0.68) } },
+    incomplete, { ...saved(), ranges: { ...input().ranges, torsoToLeg: range(0.7, 0.55, 0.68) } },
     saved({ disagreement: 0.031 }), saved({ confidence: 'low' }), saved({ schema: 'other' }),
     saved({ capture: { ...input().capture, zoomFactor: 2 } }), saved({ capture: { ...input().capture, motion: 'unavailable' } }),
     saved({ id: '../other' }), saved({ createdAt: 'yesterday' }), saved({ femurToTibiaRatio: -1 }),

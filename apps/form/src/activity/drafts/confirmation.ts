@@ -4,8 +4,25 @@ import { resourceId, revision, sanitizeActivityWrite, sanitizeExerciseRef, sanit
 
 function unconfirmed(): never { throw new Error('activity_receipt_unconfirmed'); }
 
-// Capture only JSON data, without invoking a fake port's accessors or retaining its mutable objects.
-function capture(value: unknown, ancestors = new Set<object>()): unknown {
+// The fields this app knows in a saved activity. A newer server may send others, and they are left out.
+type Known = true | readonly [Known] | { readonly [field: string]: Known };
+const ref: Known = { source: true, id: true, revision: true };
+const load: Known = { state: true, value: true, unit: true, basis: true, confirmed: true, reason: true };
+const metrics = { durationSeconds: true, distance: { value: true, unit: true }, pace: { secondsPerUnit: true, unit: true }, speed: { value: true, unit: true } } as const;
+const entry: Known = {
+  id: true, revision: true, status: true, createdAt: true, updatedAt: true, kind: true, performedConfirmed: true, source: true, draftId: true,
+  date: { localDate: true, timeZone: true, calendar: true, source: true, capturedAt: true, referenceLocalDate: true, confirmed: true },
+  acknowledgedIssues: [{ fieldPath: true, code: true }],
+  items: [{
+    id: true, exercise: ref, load, reportedSetCount: true, splitCoverage: true, ...metrics,
+    sets: [{ id: true, repetitions: true, durationSeconds: true, load }], splits: [{ id: true, sequence: true, ...metrics }],
+    snapshot: { ref, name: true, description: true, movement: true, measurementType: true, kind: true, loadApplicability: true, loadLabel: true,
+      guidance: true, cueStatus: true, safetyAssessment: true },
+  }],
+};
+
+// Capture only known JSON data, without invoking a fake port's accessors or retaining its mutable objects.
+function capture(value: unknown, known: Known, ancestors = new Set<object>()): unknown {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (!value || typeof value !== 'object' || ancestors.has(value)) return unconfirmed();
@@ -16,14 +33,15 @@ function capture(value: unknown, ancestors = new Set<object>()): unknown {
       return Array.from({ length: value.length }, (_, index) => {
         const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
         if (!descriptor?.enumerable || !('value' in descriptor)) return unconfirmed();
-        return capture(descriptor.value, ancestors);
+        return capture(descriptor.value, Array.isArray(known) ? known[0] : true, ancestors);
       });
     }
     if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return unconfirmed();
-    return Object.fromEntries(Reflect.ownKeys(value).map(key => {
+    const fields = known === true || Array.isArray(known) ? {} : known as { readonly [field: string]: Known };
+    return Object.fromEntries(Reflect.ownKeys(value).flatMap(key => {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (typeof key !== 'string' || !descriptor?.enumerable || !('value' in descriptor)) return unconfirmed();
-      return [key, capture(descriptor.value, ancestors)];
+      return Object.hasOwn(fields, key) ? [[key, capture(descriptor.value, fields[key]!, ancestors)]] : [];
     }));
   } finally { ancestors.delete(value); }
 }
@@ -48,7 +66,7 @@ function snapshot(value: unknown, exercise: ActivityWrite['items'][number]['exer
 
 // ActivityService returns submitted fields plus metadata/snapshots, and replays the original receipt, not the latest row.
 export function confirmActivityReceipt(value: unknown, payload: ActivityWrite, target: { id: string; expectedRevision: number } | null, previous?: ActivityEntry): ActivityEntry {
-  const object = strictObject(capture(value), ['id', 'revision', 'status', 'createdAt', 'updatedAt', 'date', 'kind', 'items', 'performedConfirmed', 'source', 'draftId', 'acknowledgedIssues'],
+  const object = strictObject(capture(value, entry), ['id', 'revision', 'status', 'createdAt', 'updatedAt', 'date', 'kind', 'items', 'performedConfirmed', 'source', 'draftId', 'acknowledgedIssues'],
     ['id', 'revision', 'status', 'createdAt', 'updatedAt', 'date', 'kind', 'items', 'performedConfirmed', 'source', 'draftId', 'acknowledgedIssues']);
   const { id: rawId, revision: rawRevision, status, createdAt, updatedAt, items: rawItems, ...fields } = object;
   const id = resourceId(rawId), resultRevision = revision(rawRevision);

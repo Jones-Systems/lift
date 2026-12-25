@@ -98,7 +98,8 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
   };
   return Object.freeze({
     plans: () => read('/v1/plans', value => {
-      const row = record(value, ['items']);
+      // Fields a newer server adds beside the plans are ignored.
+      const row = record(value);
       if (!Array.isArray(row.items)) return badInput();
       const entries = Object.getOwnPropertyDescriptors(row.items);
       if (Reflect.ownKeys(entries).length !== row.items.length + 1) return badInput();

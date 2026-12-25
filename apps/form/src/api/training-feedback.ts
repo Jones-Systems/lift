@@ -4,27 +4,29 @@ import type { FeedbackContextWitness, FeedbackCurrentView, FeedbackMutationResul
 import type { TrainingFeedbackEventRequest } from '../../../../services/api/src/training-feedback/request-schema';
 export type { FeedbackWitnessRequest, TrainingFeedbackEventRequest };
 
-type Check = (value: unknown) => void;
+/** Returns the value with only the fields this app knows. A request may hold no others (`exact`); in a reply they are left out. */
+type Check = (value: unknown, exact?: boolean) => unknown;
 type Row = Record<string, unknown>;
 function need(value: unknown): asserts value { if (!value) throw new Error('Invalid training feedback shape'); }
-const text = (max = Infinity): Check => value => need(typeof value === 'string' && value.trim().length > 0 && value.length <= max);
+const is = (valid: (value: unknown) => boolean): Check => value => { need(valid(value)); return value; };
+const text = (max = Infinity): Check => is(value => typeof value === 'string' && value.trim().length > 0 && value.length <= max);
 const id = text(160);
-const bool: Check = value => need(typeof value === 'boolean');
-const number: Check = value => need(typeof value === 'number' && Number.isFinite(value));
-const revision = (min = 0): Check => value => need(typeof value === 'number' && Number.isSafeInteger(value) && value >= min);
-const one = (...values: unknown[]): Check => value => need(values.includes(value));
-const nullable = (check: Check): Check => value => { if (value !== null) check(value); };
-const array = (check: Check, min = 0, max = Infinity): Check => value => {
-  need(Array.isArray(value) && value.length >= min && value.length <= max); value.forEach(check);
+const bool = is(value => typeof value === 'boolean');
+const number = is(value => typeof value === 'number' && Number.isFinite(value));
+const revision = (min = 0): Check => is(value => typeof value === 'number' && Number.isSafeInteger(value) && value >= min);
+const one = (...values: unknown[]): Check => is(value => values.includes(value));
+const nullable = (check: Check): Check => (value, exact) => value === null ? null : check(value, exact);
+const array = (check: Check, min = 0, max = Infinity): Check => (value, exact) => {
+  need(Array.isArray(value) && value.length >= min && value.length <= max);
+  return Object.freeze(value.map(item => check(item, exact)));
 };
-function object(value: unknown, fields: Record<string, Check>): Row {
+function object(value: unknown, fields: Record<string, Check>, exact?: boolean): Row {
   need(value !== null && typeof value === 'object' && !Array.isArray(value));
   const row = value as Row, keys = Object.keys(fields);
-  need(Object.keys(row).length === keys.length && keys.every(key => Object.hasOwn(row, key)));
-  for (const key of keys) fields[key]!(row[key]);
-  return row;
+  need(keys.every(key => Object.hasOwn(row, key)) && (!exact || Object.keys(row).length === keys.length));
+  return Object.freeze(Object.fromEntries(keys.map(key => [key, fields[key]!(row[key], exact)])));
 }
-const shape = (fields: Record<string, Check>): Check => value => { object(value, fields); };
+const shape = (fields: Record<string, Check>): Check => (value, exact) => object(value, fields, exact);
 function detached(value: unknown, ancestors = new Set<object>()): unknown {
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return value;
   if (typeof value === 'number') { number(value); return value; }
@@ -45,7 +47,7 @@ function detached(value: unknown, ancestors = new Set<object>()): unknown {
   ancestors.delete(value);
   return Object.freeze(result);
 }
-function boundedJson(value: unknown): void {
+function boundedJson(value: unknown): unknown {
   const pending = [{ value, depth: 0 }]; let nodes = 0;
   while (pending.length) {
     const item = pending.pop()!;
@@ -58,39 +60,41 @@ function boundedJson(value: unknown): void {
       pending.push(...entries.map(([, value]) => ({ value, depth: item.depth + 1 })));
     }
   }
+  return value;
 }
 // detached() has already validated every JSON value; only declared payload/value fields are open JSON.
-const json: Check = () => {};
-const scope: Check = value => {
+const json: Check = value => value;
+const scope: Check = (value, exact) => {
   const kind = (value as Row)?.kind;
-  object(value, { kind: one(kind), contextId: id, ...(kind === 'session' ? { sessionId: id, planId: nullable(id) } : kind === 'plan' ? { planId: id } : {}) });
-  one('session', 'plan', 'context')(kind);
+  return object(value, { kind: one('session', 'plan', 'context'), contextId: id,
+    ...(kind === 'session' ? { sessionId: id, planId: nullable(id) } : kind === 'plan' ? { planId: id } : {}) }, exact);
 };
 const selection = nullable(shape({ sessionId: id, occurrenceId: id }));
 const reference = shape({ sourceId: text(), revision: text(), locator: text(), qualification: text() });
 const source = (accountId: string): Check => shape({ accountId: one(accountId), kind: one('session', 'activity'), id, revision: revision(1), itemId: id });
 const occurrence = shape({ id, itemId: id, exerciseId: id });
 function witness(accountId: string, bounded = false): Check {
-  return shape({ contextId: id, profileRevision: revision(), preferencesRevision: revision(), sessionSource: nullable(value => {
+  return shape({ contextId: id, profileRevision: revision(), preferencesRevision: revision(), sessionSource: nullable((value, exact) => {
     const row = object(value, { source: source(accountId), sessionStatus: one('active', 'completed'),
       planSnapshot: shape({ planId: id, planRevision: revision(1) }), occurrence,
-      sets: array(shape({ id, revision: revision(1), status: one('draft', 'confirmed', 'voided') }), 0, bounded ? 256 : Infinity) });
+      sets: array(shape({ id, revision: revision(1), status: one('draft', 'confirmed', 'voided') }), 0, bounded ? 256 : Infinity) }, exact);
     need((row.source as Row).kind === 'session');
     const sets = row.sets as Row[]; need(new Set(sets.map(set => set.id)).size === sets.length);
+    return row;
   }), targetPlan: nullable(shape({ id, revision: revision(1), archived: bool })) });
 }
 function content(bounded = false): Check {
   const string = text(bounded ? 4096 : Infinity);
   const ref = bounded ? shape({ sourceId: string, revision: string, locator: string, qualification: string }) : reference;
-  return shape({ scope, sourceRefs: array(ref, 1, bounded ? 64 : Infinity), qualifications: array(string, 1, bounded ? 32 : Infinity), payload: value => {
+  return shape({ scope, sourceRefs: array(ref, 1, bounded ? 64 : Infinity), qualifications: array(string, 1, bounded ? 32 : Infinity), payload: (value, exact) => {
     const kind = (value as Row)?.kind;
-    if (kind === 'edit') object(value, { kind: one('edit'), field: string, before: bounded ? boundedJson : json, after: bounded ? boundedJson : json });
-    else object(value, { kind: one('feedback'), signals: array(signal => {
+    if (kind === 'edit') return object(value, { kind: one('edit'), field: string, before: bounded ? boundedJson : json, after: bounded ? boundedJson : json }, exact);
+    return object(value, { kind: one('feedback'), signals: array((signal, exact) => {
       const state = (signal as Row)?.state;
-      object(signal, { dimension: one('rir', 'effort', 'discomfort', 'weakness', 'function', 'performance', 'sensation', 'soreness'),
-        ...(state === 'reported' ? { state: one('reported'), value: (value: unknown) => { need(value !== null); if (bounded) boundedJson(value); }, unit: nullable(string), scale: nullable(string) }
-          : { state: one('missing'), reason: one('not-asked', 'not-reported', 'unknown', 'declined') }) });
-    }, 1, bounded ? 32 : Infinity) });
+      return object(signal, { dimension: one('rir', 'effort', 'discomfort', 'weakness', 'function', 'performance', 'sensation', 'soreness'),
+        ...(state === 'reported' ? { state: one('reported'), value: (value: unknown) => { need(value !== null); return bounded ? boundedJson(value) : value; }, unit: nullable(string), scale: nullable(string) }
+          : { state: one('missing'), reason: one('not-asked', 'not-reported', 'unknown', 'declined') }) }, exact);
+    }, 1, bounded ? 32 : Infinity) }, exact);
   } });
 }
 const status = one('active', 'withdrawn', 'deleted', 'undone');
@@ -101,12 +105,13 @@ const selections = shape({ baseline: sourceSelection, current: sourceSelection }
 const declaration = shape({ id, contextId: id, selections });
 const exercise: Check = value => {
   const kind = (value as Row)?.source;
-  object(value, { source: one('global', 'personal'), id, ...(kind === 'personal' ? { revision: revision(1) } : {}) });
+  return object(value, { source: one('global', 'personal'), id, ...(kind === 'personal' ? { revision: revision(1) } : {}) });
 };
 const identity = { id: nullable(id), revision: nullable(revision(1)), status: one('confirmed', 'withdrawn', 'missing'), current: bool };
 const inputWitness = (accountId: string): Check => shape({ identity: shape({ ...identity, state: one('missing', 'withdrawn', 'stale', 'unqualified', 'qualified') }), scope: value => {
   const row = object(value, { source: source(accountId), exercise: nullable(exercise), session: nullable(shape({ planId: id, planRevision: revision(1), occurrence: nullable(occurrence) })) });
   need(((row.source as Row).kind === 'activity') === (row.session === null));
+  return row;
 } });
 const summary = shape({ confirmedSets: revision(), repetitions: revision(), volumeKgRepetitions: nullable(number),
   loads: array(shape({ setId: id, repetitions: revision(), kg: nullable(number) })) });
@@ -115,28 +120,27 @@ const reasons = one('source_missing', 'work_unconfirmed', 'no_confirmed_sets', '
   'variant_mismatch', 'equipment_mismatch', 'laterality_mismatch', 'load_basis_mismatch', 'load_meaning_mismatch', 'same_observation', 'identity_provenance_mismatch');
 const comparisonResult: Check = value => {
   const common = { policy: one('confirmed-work-comparison-v1'), evidenceToken: text() };
-  if ((value as Row)?.status === 'comparable') object(value, { ...common, status: one('comparable'), baseline: summary, current: summary,
+  if ((value as Row)?.status === 'comparable') return object(value, { ...common, status: one('comparable'), baseline: summary, current: summary,
     delta: shape({ confirmedSets: number, repetitions: number, volumeKgRepetitions: nullable(number) }),
     units: shape({ load: one('kg'), volume: one('kg-repetitions') }), interpretation: one('observed_work_only') });
-  else {
-    const row = object(value, { ...common, status: one('unknown', 'incomparable'), reasons: array(reasons, 1) });
-    if ((row.reasons as string[]).includes('identity_provenance_mismatch')) need(row.status === 'incomparable' && (row.reasons as string[]).length === 1);
-  }
+  const row = object(value, { ...common, status: one('unknown', 'incomparable'), reasons: array(reasons, 1) });
+  if ((row.reasons as string[]).includes('identity_provenance_mismatch')) need(row.status === 'incomparable' && (row.reasons as string[]).length === 1);
+  return row;
 };
 const producer = (accountId: string): Check => value => {
-  if ((value as Row)?.status === 'unavailable') object(value, { status: one('unavailable'), reason: one('reader_unavailable', 'source_missing', 'item_missing'), side: one('baseline', 'current') });
-  else object(value, { status: one('observed'), witness: shape({ accountId: one(accountId), contextId: id,
+  if ((value as Row)?.status === 'unavailable') return object(value, { status: one('unavailable'), reason: one('reader_unavailable', 'source_missing', 'item_missing'), side: one('baseline', 'current') });
+  return object(value, { status: one('observed'), witness: shape({ accountId: one(accountId), contextId: id,
     witnessVersion: one('progress-comparison-witness-v2'), inputs: shape({ baseline: inputWitness(accountId), current: inputWitness(accountId) }),
     scope: shape({ baseline: source(accountId), current: source(accountId) }), bindings: array(shape(identity)),
     sourceRefs: array(reference), result: comparisonResult, evidenceToken: text(), interpretation: one('observed_work_only') }) });
 };
 const association: Check = value => {
-  if ((value as Row)?.status === 'associated') object(value, { status: one('associated'), evidenceToken: text(), sourceRefs: array(reference) });
-  else object(value, { status: one('unavailable'), reason: one('association_unproved') });
+  if ((value as Row)?.status === 'associated') return object(value, { status: one('associated'), evidenceToken: text(), sourceRefs: array(reference) });
+  return object(value, { status: one('unavailable'), reason: one('association_unproved') });
 };
 const dependency: Check = value => {
-  if ((value as Row)?.kind === 'comparisonIdentity') object(value, { kind: one('comparisonIdentity'), sourceKind: one('session', 'activity'), sourceId: id, itemId: id });
-  else object(value, { kind: one('context', 'session', 'activity', 'plan'), id });
+  if ((value as Row)?.kind === 'comparisonIdentity') return object(value, { kind: one('comparisonIdentity'), sourceKind: one('session', 'activity'), sourceId: id, itemId: id });
+  return object(value, { kind: one('context', 'session', 'activity', 'plan'), id });
 };
 const derived = (accountId: string): Check => shape({ id, version: text(), kind: one('history', 'summary', 'recommendation'), scope,
   status: one('ready', 'blocked'), value: json, blockedBy: array(text()),
@@ -153,20 +157,20 @@ const receipt = shape({ eventId: id, recordId: id, cause: one('record', 'correct
 const mutation = (accountId: string): Check => shape({ receipt, replayed: bool, current: view(accountId) });
 const analysis = shape({ basis: one('current_profile_and_goals'), contextId: id, profileRevision: revision(), preferencesRevision: revision() });
 function decode<T>(value: unknown, check: Check): AnalysisResult<T> {
-  try { const owned = detached(value); object(owned, { analysis, result: check }); return owned as AnalysisResult<T>; }
+  try { return object(detached(value), { analysis, result: check }) as AnalysisResult<T>; }
   catch { throw new ApiError(502, 'training_feedback_invalid_response', 'The training feedback response could not be verified.'); }
 }
 function request<T>(value: unknown, check: Check): T {
   try {
-    const owned = detached(value); check(owned);
+    const owned = detached(value); check(owned, true);
     need(new TextEncoder().encode(JSON.stringify(owned)).length <= 64 * 1024);
     return owned as T;
   } catch { throw new ApiError(422, 'training_feedback_invalid_request', 'Check the training feedback fields.'); }
 }
-const eventRequest = (accountId: string): Check => shape({ expectedLedgerRevision: revision(), selection, expectedWitness: nullable(witness(accountId, true)), event: value => {
+const eventRequest = (accountId: string): Check => shape({ expectedLedgerRevision: revision(), selection, expectedWitness: nullable(witness(accountId, true)), event: (value, exact) => {
   const kind = (value as Row)?.kind;
-  object(value, { eventId: id, recordId: id, expectedRevision: revision(), kind: one('record', 'correct', 'confirm', 'withdraw', 'undo'),
-    ...(kind === 'record' || kind === 'correct' ? { content: content(true) } : kind === 'undo' ? { targetEventId: id } : {}) });
+  return object(value, { eventId: id, recordId: id, expectedRevision: revision(), kind: one('record', 'correct', 'confirm', 'withdraw', 'undo'),
+    ...(kind === 'record' || kind === 'correct' ? { content: content(true) } : kind === 'undo' ? { targetEventId: id } : {}) }, exact);
 } });
 export type TrainingFeedbackDependencies = Readonly<{
   api: Pick<FormTransport, 'request' | 'captureAuthContext'>;
