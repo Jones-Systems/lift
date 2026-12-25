@@ -93,13 +93,15 @@ No sliders and no tape measure (owner's decision). The body scan gives the lengt
 |---|---|---|
 | Height | The profile | 1.5 to 3 cm |
 | Hip to ankle | [Body Scan](../../apps/form/src/body/scan/) `lengths` | The scan's own error, about 1.2% |
-| Arm span | Body Scan `lengths` | The scan's own error, about 2.5 to 3% |
+| Arm span | Not used yet. Body Scan reads it, but on 15 real people it said little more than their height did | — |
 | How far the ankle bends | Not from a still scan. See below | About 5° |
 
 - **A reading is never taken at its word.** It moves the average for that height as far as its own error allows, and it moves the
   parts that go with it: a longer reach also makes longer legs a little more likely. When the scan gets better, the figure follows by itself.
-- **The scan's own average counts.** A camera and a tape put the hip in different places. The scan should pass what it usually
-  reads at that height (`usual`), so that only the difference counts.
+- **Compare like with like.** Body Scan's lengths are already corrected to true lengths, joint to joint as here, so they are set against the
+  average of the person's own group and need no `usual`. Its own average is one line through men and women together, 2.5 cm off for
+  a man of 160 cm. `usual` is for a method that reads with an offset, such as a tape. Use `cm` and `errorCm`, not the scan's
+  `usedLength()`, which is already moved toward the average.
 - **The scan cannot tell thigh from shin.** It reads the whole leg. A leg read 3 cm longer than usual, with an error of 1.1 cm, gives a thigh 1.1 cm
   longer, give or take 0.9.
 - **Ankles: a phone against the shin.** Push the knee forward over a flat foot until the heel is about to lift, and hold the phone to the shin. Two
@@ -286,7 +288,7 @@ The renderer swaps body, skin and track together, so no frame can mix two bodies
 ## Parallelization And Task Plan
 
 1. **Male body, all 12 lifts, guidance.** Done here.
-2. **Read the scan.** Take `lengths` from Body Scan with its error and its `usual`. Needs that work merged.
+2. **Read the scan.** Take the height and `hipToAnkle` from Body Scan's `lengths`, with its error; it can be missing. That work is in `build/lift`.
 3. **The ankle check in the app.** Needs the owner's choice below.
 4. **One squat rule.** Run the new lean beside the two old ones first, then remove both.
 5. **Compare with real lifters,** at least 30% of them kept out of all tuning.
