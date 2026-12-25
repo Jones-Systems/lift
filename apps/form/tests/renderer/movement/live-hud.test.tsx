@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { MC } from '../../../src/features/movement/copy';
 import { FormCheck } from '../../../src/features/movement/MovementCaptureFlow';
 import {
-  REPLAY_CLIP, SAVED_PROPORTIONS, bodyScans, calibrationFor, clipResult, emptySummary, fakeCamera, fakeNative, fakeStore, liveRep, ports,
+  REPLAY_CLIP, SAVED_PROPORTIONS, bodyScans, calibrationFor, clipResult, deferred, emptySummary, fakeCamera, fakeNative, fakeStore, liveRep, ports,
 } from './harness';
 
 jest.mock('expo-crypto', () => ({
@@ -83,6 +83,24 @@ test('live HUD: the camera view anchors on tap, telemetry updates the banner, an
   expect(saved.captureProtocol.plateCalibrated).toBe(false);
   expect(JSON.stringify(saved)).not.toMatch(/video|clip|uri|file:|landmark|joint|poseFrames/i);
   expect(screen.getByText(MC.saved)).toBeTruthy();
+});
+
+test('tapping Start twice while the camera starts opens one live session and never says tracking stopped', async () => {
+  const { fake } = await openLive(false);
+  // The camera takes a moment to start, and the native module refuses a second session while one is running.
+  const starting = deferred<{ sessionId: string }>();
+  let sessions = 0;
+  jest.spyOn(fake.native, 'startLiveSession').mockImplementation(async () => {
+    sessions += 1;
+    if (sessions > 1) throw Object.assign(new Error('A live session is already running.'), { code: 'busy' });
+    return starting.promise;
+  });
+  await press('movement-live-start');
+  await press('movement-live-start');
+  await act(async () => { starting.resolve({ sessionId: 'live-1' }); });
+  expect(screen.getByTestId('movement-live-stop')).toBeTruthy();
+  expect(screen.queryByText(MC.liveFailed)).toBeNull();
+  expect(sessions).toBe(1);
 });
 
 async function stopWith(summary: unknown, record = false) {
