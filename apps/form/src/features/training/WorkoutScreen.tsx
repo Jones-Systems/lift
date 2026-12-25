@@ -65,7 +65,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const finishState = complete?.state.status;
   const finishUnresolved = finishState === 'pending' || finishState === 'unknown';
   const writable = active && !finishUnresolved;
-  useWorkoutSpeech(session, exercises, occurrence?.id);
+  useWorkoutSpeech(session, commands, exercises, occurrence?.id);
   useAnnounce(finishState === 'pending' ? TC.finishPending : null);
 
   if (!occurrence) {
@@ -301,7 +301,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
       <EditSetSheet set={editing} unit={loadUnit} voidAvailable={voidAvailable && active} onClose={() => setEditing(null)}
         onSave={workout.editSet} onRemove={workout.voidSet} />
 
-      <FinishSheet visible={finishOpen} session={session} commands={commands} complete={complete}
+      <FinishSheet visible={finishOpen} session={session} commands={commands} complete={complete} notice={notice} onRetry={workout.retryCommand}
         onClose={() => { setFinishOpen(false); workout.resetFinish(); }} onFinish={() => void workout.finish()} />
     </>
   );
@@ -388,9 +388,11 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
 
 const WAITING = 'Waiting for your sets to save first.';
 
-function FinishSheet({ visible, session, commands, complete, onClose, onFinish }: {
-  visible: boolean; session: WorkoutSession; commands: readonly SetCommand[];
-  complete: Workout['complete']; onClose: () => void; onFinish: () => void;
+function FinishSheet({ visible, session, commands, complete, notice, onRetry, onClose, onFinish }: {
+  visible: boolean; session: WorkoutSession; commands: readonly SetCommand[]; complete: Workout['complete'];
+  /** What became of the sets this sheet waits for: the screen says it too, but behind the sheet. */
+  notice: Workout['notice']; onRetry: (key: string) => void;
+  onClose: () => void; onFinish: () => void;
 }) {
   const done = session.sets.filter((x) => x.status === 'confirmed').length;
   const settling = commands.length > 0;
@@ -406,6 +408,10 @@ function FinishSheet({ visible, session, commands, complete, onClose, onFinish }
         </>
       )}>
       <Txt role="body">{TC.finishBody(done, plannedSets(session))}</Txt>
+      {notice && !state ? (
+        <Notice kind={notice.kind} text={notice.text} captureId="a-finish-notice"
+          action={notice.retryKey ? { label: TC.tryAgain, onPress: () => onRetry(notice.retryKey!) } : null} />
+      ) : null}
       {settling ? (
         <View style={s.row}><Spinner /><Txt role="meta" tone="secondary" style={s.flex}>{WAITING}</Txt></View>
       ) : null}
