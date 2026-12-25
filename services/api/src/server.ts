@@ -659,9 +659,15 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     });
     app.post('/v1/workout-sessions', async c => {
       const input = await body(c, s.sessionCreate);
-      return receipt(c, 'session.create', input, () => { domain.plan(account(c), input.planId); },
-        () => ({ status: 201, body: changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision), session => [{ kind: 'session', id: session.id }]) }));
+      return receipt(c, 'session.create', input, () => { domain.plan(account(c), input.planId); }, () => {
+        // Checked in the same write as the start, so two phones, or a request that arrives late, cannot both create one.
+        const active = input.ifNoneActive ? domain.activeSession(account(c)) : null;
+        if (active) return { status: 200, body: { started: false, session: active } };
+        const session = changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision), value => [{ kind: 'session', id: value.id }]);
+        return { status: 201, body: input.ifNoneActive ? { started: true, session } : session };
+      });
     });
+    app.get('/v1/workout-sessions/active', c => c.json({ session: domain.activeSession(account(c)) }));
     app.get('/v1/workout-sessions/:sessionId', c => c.json(domain.session(account(c), id(c, 'sessionId'))));
     app.post('/v1/workout-sessions/:sessionId/sets', async c => {
       const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate, s.nextSetCreate, s.nextSourceSetCreate]));
