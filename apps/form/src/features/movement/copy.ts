@@ -43,6 +43,7 @@ export const MC = {
   anchorMissing: 'No plate marked yet. Form follows your hands or shoulders instead.',
   analyze: 'Analyse set',
   analyzing: 'Analysing on this device…',
+  reviewReady: 'Your review is ready.',
   cancel: 'Cancel',
   liveStart: 'Start',
   liveStop: 'Stop',
