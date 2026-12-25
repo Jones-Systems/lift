@@ -131,7 +131,7 @@ def start_server(target):
     for _ in range(60):
         if (health(origin) or {}).get('release') == commit:
             print(f'Test server is ready on {origin}\nCreate an account with test1@synthetic.invalid to '
-                  f'test10@synthetic.invalid and any password, such as {PASSWORD}')
+                  f'test10@synthetic.invalid and a password of 12 characters or more, such as {PASSWORD}')
             return
         if process.poll() is not None:
             break
@@ -174,6 +174,12 @@ def native_build(target, *, sdk, destination, env, settings):
     return app, built
 
 
+def discard_build(target):
+    """Free about 3 GB; every build starts from a fresh copy, so nothing here is reused."""
+    for name in ('source', 'DerivedData'):
+        shutil.rmtree(HOME / target / name)
+
+
 def build_sim(udid):
     _, origin = address('sim')
     # Xcode's ad hoc signing adds the entitlements the simulator Keychain needs to keep a sign-in.
@@ -181,7 +187,7 @@ def build_sim(udid):
                             env={'EXPO_PUBLIC_FORM_API_URL': origin, 'EXPO_PUBLIC_FORM_NEW_PLAN': '1'},
                             settings=['CODE_SIGN_IDENTITY=-'])
     run(['xcrun', 'simctl', 'install', udid, built])
-    shutil.rmtree(HOME / 'sim/source')
+    discard_build('sim')
     print(f'Installed on {udid}. The test server must be running: {origin}')
 
 
@@ -245,7 +251,7 @@ def build_phone(bundle):
     package = work / 'Form-Test.zip'
     package.unlink(missing_ok=True)
     run(['ditto', '-c', '-k', '--keepParent', ready, package])
-    shutil.rmtree(work / 'source')
+    discard_build('phone')
     print(f'Ready: {package}\nIt opens only on {len(profile["ProvisionedDevices"])} registered device(s) until '
           f'{profile["ExpirationDate"]:%Y-%m-%d}, and needs the phone test server: {origin}\n'
           'On a Mac the iPhone is plugged into: unzip it, then\n'

@@ -280,8 +280,9 @@ python3 apps/form/scripts/try-form.py sim UDID
 ```
 
 Open Form, choose **Continue with email**, then create an account with `test1@synthetic.invalid`
-to `test10@synthetic.invalid` and any password. Other addresses are refused. After the computer
-restarts, run `server` again; accounts are kept. The app has its JavaScript inside, so Metro is
+to `test10@synthetic.invalid` and a password of 12 characters or more. Other addresses are refused.
+On the injury question, choose **Continue** with nothing ticked to get a starter plan: **Skip** means
+not answered, and Form then makes none. After the computer restarts, run `server` again; accounts are kept. The app has its JavaScript inside, so Metro is
 not needed. Starter plans are on; sign-in with Apple, Google or a phone number is not set up.
 
 **On an iPhone, without TestFlight.**
