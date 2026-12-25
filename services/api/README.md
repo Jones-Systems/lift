@@ -84,6 +84,8 @@ The parent owns `/path/to/Form`, the state directory, restricted environment-fil
 
 Domain JSON resources are returned directly. Lists use `{items}`. Failures use `{error:{code,message,details?}}`. Missing/cross-account private resources return the same `404 not_found`. Strict schemas reject ownership, privilege, verification, payment and unknown fields. JSON requests are at most 64 KiB. Numeric canonical units are centimetres and kilograms; display-unit preferences never reinterpret stored kilograms.
 
+Never add a field to a reply that confirms a purchase, an account deletion, a consent, a saved measurement, plan, workout or set, or an applied coaching change. An older app doesn’t know the field, and it could contradict the rest, so the app refuses such a reply. Give the request a new version that only newer apps send. The tests of these replies compare every field.
+
 | Routes | Request/response contract |
 | --- | --- |
 | `GET /v1/capabilities` | Public readiness report; source configuration alone never reports a provider as verified |
