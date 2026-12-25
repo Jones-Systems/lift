@@ -1,7 +1,7 @@
 // Turns an exercise into solved poses. Contacts are constraints, so a planted foot or a hand on the bar cannot
 // slide. The three choices in a file (how the body is supported, what the hands do, joint channels) combine
 // freely; there is no code here that belongs to one exercise.
-import { BAR_RADIUS, SIDES, type Body, type Side } from './body';
+import { BAR_RADIUS, SIDES, type Body, type Hold, type Side } from './body';
 import { read, type Anchor, type Exercise } from './exercise';
 import { add, clamp, len, mix, rotate, sub, turn, unit, type Vec } from './math';
 import { at, centreOfMass, curl, kneeDistance, measure, solveArm, solveArmAngles, solveFoot, solveHelpers, solveLeg, solveLegAngles, solveTrunk, type Angles, type Bones, type HandContact, type Trunk } from './solve';
@@ -48,6 +48,9 @@ export function phaseAt(e: Exercise, t: number): { phase: Phase; x: number; dept
   s -= end;
   return { phase: second, x: clamp(s / back, 0, 1), depth: 1 - travel(s / back, second === 'lift', stick) };
 }
+
+/** A bar that is pushed to arm's length rests on the heel of the hand. Any other bar hangs in the fingers. */
+export const holdOf = ({ hands: h }: Exercise): Hold => h.mode === 'floor' ? 'palm' : h.mode === 'bar' && (h.from === 'lockout' || h.to === 'lockout') ? 'press' : 'grip';
 
 type Feet = Record<Side, { toe: Vec; yaw: number; ankle: Vec; toward: Vec; mid: Vec }>;
 function plant(body: Body, e: Exercise): Feet {
@@ -102,7 +105,7 @@ function straighten(guess: number, spare: (drop: number) => number): number {
 export function createClip(body: Body, e: Exercise): Clip {
   const feet = plant(body, e);
   const mid = mix(feet.L.mid, feet.R.mid, 0.5);
-  const h = e.hands;
+  const h = e.hands, hold = holdOf(e);
   const half = ('grip' in h ? h.grip : 1) * body.biacromial / 2;
   const straight = body.arm.L.upper + len(sub(body.arm.L.elbow, body.arm.L.grip)) - 0.003;
   // Last straight-arm drops, reused only as a first guess within one pose.
@@ -118,7 +121,7 @@ export function createClip(body: Body, e: Exercise): Clip {
   const grab = (bones: Bones, bar: Vec, d: number): number => {
     let spare = Infinity;
     for (const S of SIDES) {
-      const c: HandContact = { at: [(S === 'L' ? 1 : -1) * half, bar[1], bar[2]], bar: barDir, wristExtension: ch('wrist', d) };
+      const c: HandContact = { at: [(S === 'L' ? 1 : -1) * half, bar[1], bar[2]], bar: barDir, wristExtension: ch('wrist', d, hold === 'press' ? 35 : 0), hold, loaded: !('from' in h && h.from === 'back') };
       spare = Math.min(spare, solveArm(body, bones, S, c, shoulderAt(bones, S, d)));
     }
     return spare;
@@ -226,7 +229,7 @@ export function createClip(body: Body, e: Exercise): Clip {
       const z = palm ?? at(body, bones, 'thorax', body.rest.humL)[2] - 0.02;
       for (const S of SIDES) {
         const k = S === 'L' ? 1 : -1;
-        solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, flat: unit([-k * 0.08, 0, -1]) }, shoulderAt(bones, S, d));
+        solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, hold, flat: unit([-k * 0.08, 0, -1]), loaded: true }, shoulderAt(bones, S, d));
       }
       return { bones, palm: z };
     };
@@ -238,11 +241,17 @@ export function createClip(body: Body, e: Exercise): Clip {
   // Hanging: hands fixed on the bar, body raised until the elbows reach their channel.
   const hanging = () => {
     const bar: Vec = [0, body.rest.humL[1] + straight + 0.16, 0.12];
+    // Nothing but the hands holds the body up, so it hangs with its weight straight below the bar.
+    let z = bar[2] - 0.1;
     const build = (y: number, d: number): Bones => {
-      const bones = solveTrunk(body, [0, y, bar[2] - 0.1 - 0.05 * d], trunkAt(d));
-      for (const S of SIDES) solveLegAngles(body, bones, S, ch('hip', d), ch('abduction', d), ch('knee', d), ch('ankle', d, -20));
-      grab(bones, bar, d);
-      return bones;
+      for (let i = 0; ; i += 1) {
+        const bones = solveTrunk(body, [0, y, z], trunkAt(d));
+        for (const S of SIDES) solveLegAngles(body, bones, S, ch('hip', d), ch('abduction', d), ch('knee', d), ch('ankle', d, -20));
+        grab(bones, bar, d);
+        const off = centreOfMass(body, bones)[2] - bar[2];
+        if (i > 5 || Math.abs(off) < 1e-5) return bones;
+        z -= off;
+      }
     };
     return (d: number): Solvedish => {
       const y = solve1((v) => measure(body, build(v, d), 'L').elbow - ch('elbow', d), body.rest.pelvis[1] - 0.05, body.rest.pelvis[1] + bar[1] - body.rest.humL[1] - 0.05);
@@ -278,7 +287,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     const { phase, x, depth } = phaseAt(e, t);
     reach[1] = reach[-1] = undefined;
     const s = at0(clamp(read(along, depth), 0, 1));
-    for (const S of SIDES) curl(body, s.bones, S, h.mode === 'floor');
+    for (const S of SIDES) curl(body, s.bones, S, hold);
     solveHelpers(body, s.bones);
     const rise = rotate(s.bones.thorax.r, rise0);
     const speed = Math.sin(Math.PI * x);

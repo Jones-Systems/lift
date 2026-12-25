@@ -9,11 +9,11 @@
   },
   "hands": {
     "mode": "bar",
-    "grip": 1.66,
+    "grip": 1.8,
     "from": "lockout",
     "to": {
       "chest": [
-        0.06,
+        0.05,
         0
       ]
     }
@@ -40,11 +40,7 @@
   "pose": {
     "lumbar": -10,
     "neck": 6,
-    "retract": 16,
-    "wrist": [
-      8,
-      14
-    ]
+    "retract": 16
   },
   "elbows": [
     [

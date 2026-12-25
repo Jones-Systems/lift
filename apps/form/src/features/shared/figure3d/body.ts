@@ -11,9 +11,11 @@ export type AnatomyHeader = {
   /** Skin outline of the trunk at rest: [height, front depth, back depth]. */
   outline: readonly number[][];
 };
+/** How a hand meets what it holds: a bar in the fingers, a bar on the heel of the palm, or a flat hand. */
+export type Hold = 'grip' | 'press' | 'palm';
 export const FINGERS = ['i', 'm', 'r', 'l'] as const;
 
-export type Arm = { gh: Vec; elbow: Vec; radHead: Vec; wrist: Vec; elbowAxis: Vec; pronAxis: Vec; hand: Quat; grip: Vec; palm: Vec; /** How each finger lies at rest: for its first bone and then the rest, how far it strays sideways and how far it is already bent, in degrees. */ fingers: Record<string, [number, number][]>; upper: number; humerus: Quat };
+export type Arm = { gh: Vec; elbow: Vec; radHead: Vec; wrist: Vec; elbowAxis: Vec; pronAxis: Vec; hand: Quat; /** Where a bar rests in each hold: hanging from the fingers, or pressed on the heel of the hand. */ grip: Vec; press: Vec; palm: Vec; /** How each finger lies at rest: for its first bone and then the rest, how far it strays sideways and how far it is already bent, in degrees. */ fingers: Record<string, [number, number][]>; upper: number; humerus: Quat };
 export type Leg = { hip: Vec; knee: Vec; ankle: Vec; toe: Vec; kneeAxis: Vec; thigh: number; shank: number; femur: Quat; tibia: Quat; yaw: number; heel: Vec; mid: Vec };
 export type Body = { names: string[]; parent: number[]; rest: Record<string, Vec>; arm: Record<Side, Arm>; leg: Record<Side, Leg>; mark: Record<string, Vec>; biacromial: number; hipWidth: number; /** Depth of the trunk surface at a rest height. */ front: (y: number) => number; back: (y: number) => number };
 
@@ -59,6 +61,8 @@ export function createBody(header: AnatomyHeader): Body {
       hand: frame(y, x),
       // Bar centre when gripped: at the base of the fingers, one bar radius plus soft tissue off the bones.
       grip: add(knuckle, add(scale(z, BAR_RADIUS + 0.013), scale(y, -0.006))),
+      // A pressed bar sits low in the palm. With the wrist bent back it is then straight above the forearm bones.
+      press: add(wrist, add(scale(z, BAR_RADIUS + 0.022), scale(y, -0.05))),
       palm: add(mix(knuckle, wrist, 0.45), scale(z, 0.026)),
       upper: len(sub(rest['hum' + S], rest['ulna' + S])),
       humerus: frame(sub(rest['hum' + S], rest['ulna' + S]), mark['elbAx' + S]),

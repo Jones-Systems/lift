@@ -17,7 +17,7 @@ exercises/*.json -> parseExercise -> compileTrack -> MotionPlayer -> any number 
 | `motion.ts`, `solve.ts` | Turning a file into poses. Feet, hands and bar are fixed contacts; joint angles follow from them |
 | `track.ts` | The solved rep, about 30 poses a second, blended between |
 | `player.ts` | The only clock: play, pause, seek, speed, change of exercise, suspend |
-| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, elbows out of line with a held bar, sudden turns, target angles |
+| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, arms that a lifter would not hold a weight with, sudden turns, target angles |
 
 ## Rules that keep it stable
 
@@ -28,6 +28,34 @@ exercises/*.json -> parseExercise -> compileTrack -> MotionPlayer -> any number 
 - Call `suspend` when the screen is hidden.
 - A bad exercise file is refused and the current one keeps playing.
 - The engine has no imports outside this folder. A test enforces that.
+
+## How an arm carries a weight
+
+A file fixes the hands and the bar. These rules in `solve.ts` and `motion.ts` place the rest of the arm, so a new lift gets
+them without tuning.
+
+- **The forearm stands in the upright plane through the bar.** A bar can be squeezed from side to side but not held forward or
+  back, so a lifter's elbow stays straight above or below the hand. This holds for a bar in the hands, a fixed bar and hands on
+  the floor. `elbows` only says which side the elbow goes to, and where it points while the arm is straight. It decides alone
+  for a bar on the back and for dumbbells at the sides.
+- **A bar is held in one of two places.** One pushed to `lockout` rests low on the palm with the wrist bent back 35 degrees,
+  which puts it over the forearm bones. Any other bar hangs from the base of the fingers with a straight wrist. `pose.wrist`
+  replaces either angle.
+- **A hanging body hangs straight below its hands**, by its centre of mass.
+- **The point of the elbow is a corner.** The helper bone `elbH` moves outward as the elbow bends.
+
+The audit checks these through the whole rep, not only at the end:
+
+| Code | Fails when |
+| --- | --- |
+| `load-line` | A forearm bent more than 50 degrees tips over 10 degrees forward or back of the load |
+| `press-wrist` | The wrist bends back less than 20 or more than 50 degrees under a pressed bar |
+| `hang` | The centre of mass is over 4 cm from under the bar |
+| `rotation` | The upper arm is turned out or in past 1.5 standard deviations above the passive mean of [Vairo and others, 2012](https://doi.org/10.1186/1758-2555-4-33) |
+| `twist` | The forearm is turned past its full range, from [Soucie and others, 2011](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html), plus ten degrees |
+| `elbow-jolt` | The elbow changes speed by more than 12 m/s² against the trunk |
+
+The limits for `load-line`, `press-wrist`, `hang` and `elbow-jolt` are Form's own estimates.
 
 ## Add an exercise
 

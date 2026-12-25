@@ -25,8 +25,10 @@ const part = name => load(join(root, `${name}.ts`));
 const { audit } = part('audit');
 const { createBody } = part('body');
 const { parseExercise } = part('exercise');
-const { createClip } = part('motion');
+const { mix, rotate } = part('math');
+const { createClip, holdOf } = part('motion');
 const { MotionPlayer } = part('player');
+const { measure, solveArm } = part('solve');
 const { compileTrack, sampleTrack, STRIDE } = part('track');
 const files = part('exercises/index').EXERCISE_FILES;
 
@@ -189,11 +191,42 @@ test('the audit catches movements a body cannot do', () => {
   Object.assign(rack.pose, { retract: 14, elevate: 0, wrist: 22 });
   assert.ok(audit(body, rack).findings.some(f => f.code === 'forearm'));
   const press = copy('overhead-press');
-  press.hands.grip = 1.3; press.hands.from = { chest: [0.262, 0.015] }; press.elbows[0] = [0, -1, 0.8]; press.pose.wrist = [26, 10];
+  press.hands.grip = 1.3; press.hands.from = { chest: [0.2, 0.02] }; press.elbows[0] = [-1, -1, 0.5];
   assert.ok(audit(body, press).findings.some(f => f.code === 'elbow-in'));
   // Hands so close that the forearms lean in and the wrists have to make up for it.
   const narrow = copy('pull-up'); narrow.hands.grip = 0.9;
   assert.ok(audit(body, narrow).findings.some(f => f.code === 'wrist-side'));
+});
+
+test('the audit catches arms no lifter would have', () => {
+  const codes = (file, clip) => audit(body, file, clip).findings.map(f => f.code);
+  const flatWrist = copy('bench-press'); flatWrist.pose.wrist = [8, 14];
+  assert.ok(codes(flatWrist).includes('press-wrist'));
+  const rack = copy('back-squat'); rack.pose.wrist = 5;
+  assert.ok(codes(rack).includes('rotation'), 'hands behind the shoulders on straight wrists');
+  const wrung = copy('biceps-curl'); wrung.hands.pronation = [174, 2];
+  assert.ok(codes(wrung).includes('twist'));
+  const flick = copy('lateral-raise'); flick.tempo.out = 0.35;
+  assert.ok(codes(flick).includes('elbow-jolt'));
+  // The engine no longer lets a file ask for the next two, so the old way of placing the elbow, half way between the
+  // file's two directions, is put back by hand. So is a body that hangs from nothing.
+  const row = copy('bent-over-row'); row.hands.grip = 1.65; row.hands.to.chest = [-0.02, 0.004];
+  for (const file of [files['bench-press'], row]) {
+    const clip = createClip(body, file), half = file.hands.grip * body.biacromial / 2;
+    const pose = t => {
+      const p = clip.pose(t), held = p.props.bar ?? p.props.fixedBar;
+      for (const S of ['L', 'R']) {
+        const k = S === 'L' ? 1 : -1, [x, y, z] = mix(file.elbows[0], file.elbows[1], p.depth);
+        solveArm(body, p.bones, S, { at: [k * half, held[1], held[2]], bar: [1, 0, 0], wristExtension: p.angles[S].wrist, hold: holdOf(file) }, { retract: 10, pole: rotate(p.bones.thorax.r, [k * x, y, z]) });
+        p.angles[S] = measure(body, p.bones, S);
+      }
+      return p;
+    };
+    assert.ok(!codes(file).includes('load-line') && codes(file, { ...clip, pose }).includes('load-line'), file.id);
+  }
+  const hung = createClip(body, files['pull-up']);
+  const adrift = t => { const p = hung.pose(t); return { ...p, com: [p.com[0], p.com[1], p.com[2] - 0.1] }; };
+  assert.ok(codes(files['pull-up'], { ...hung, pose: adrift }).includes('hang'));
 });
 
 test('bad files are refused with a reason, and never throw', () => {

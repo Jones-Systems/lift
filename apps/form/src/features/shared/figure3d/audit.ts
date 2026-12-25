@@ -1,22 +1,33 @@
 // Physical checks on a solved exercise. parseExercise catches bad files; this catches files that parse but
 // describe a movement the body cannot do: hands off the bar, a limb through the floor, a joint that snaps.
-import { SIDES, type Body } from './body';
+import { SIDES, type Body, type Side } from './body';
 import type { Exercise } from './exercise';
 import { dot, inv, len, rotate, sub, unit, type Vec } from './math';
-import { createClip } from './motion';
+import { createClip, holdOf, type Clip } from './motion';
 import { at } from './solve';
 import { compileTrack, sampleTrack, STRIDE } from './track';
+
+/**
+ * How far an upper arm turns outward, in degrees: at the side, then raised to a right angle or beyond; and inward. Each is
+ * the passive mean plus 1.5 standard deviations, 82.3 (12.3), 104.6 (10.8) and 58.9 (14.0), of a fit young group: Vairo
+ * and others 2012, doi 10.1186/1758-2555-4-33.
+ */
+const TURN_OUT = [101, 121] as const, TURN_IN = 80;
+/** Full turn of the forearm from palm up: 85.0 and 76.9 degrees (Soucie and others 2011, men of 20 to 44), and ten to spare. */
+const FOREARM_TURN = 172;
 
 export type Finding = { level: 'fail' | 'warn'; code: string; detail: string };
 export type Audit = { findings: Finding[]; measured: Record<string, number>; targets: { name: string; value: number; range: [number, number]; basis: string; ok: boolean }[]; stats: { gripMm: number; slipMm: number; jointMm: number; floorMm: number; blendMm: number; balanceCm: number; peakTurn: number; fileBytes: number; trackKb: number } };
 
-export function audit(body: Body, e: Exercise): Audit {
-  const clip = createClip(body, e);
+export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e)): Audit {
   const findings: Finding[] = [];
   const fail = (code: string, detail: string) => { if (!findings.some((f) => f.code === code)) findings.push({ level: 'fail', code, detail }); };
   const warn = (code: string, detail: string) => { if (!findings.some((f) => f.code === code)) findings.push({ level: 'warn', code, detail }); };
-  const N = 120;
-  let crossed = 0, splay = 0, cocked = 0;
+  const N = 120, hold = holdOf(e);
+  let crossed = 0, splay = 0, cocked = 0, off = 0, swung = 0, jolt = 0, flat = Infinity, folded = 0;
+  // A weight on the hands, as against a bar that lies on the back.
+  const loaded = e.hands.mode === 'floor' || e.hands.mode === 'fixedBar' || (e.hands.mode === 'bar' && e.hands.from !== 'back');
+  const elbows: Record<Side, Vec[]> = { L: [], R: [] };
   let grip = 0, slip = 0, joint = 0, floor = 0, balance = 0, turn = 0, blend = 0;
   const first = clip.pose(0);
   let last = clip.pose((N - 1) / N), end = first;
@@ -33,13 +44,22 @@ export function audit(body: Body, e: Exercise): Audit {
       // the ribs, or the forearm splays far from the line of the load.
       const u = rotate(inv(p.bones.thorax.r), unit(sub(p.bones['ulna' + S].p, p.bones['hum' + S].p))), f = sub(p.bones['hand' + S].p, p.bones['ulna' + S].p);
       if (held && p.angles[S].elbow > 30) { crossed = Math.max(crossed, -Math.asin(u[0] * k) * 180 / Math.PI); splay = Math.max(splay, Math.atan2(Math.abs(f[0]), Math.hypot(f[1], f[2])) * 180 / Math.PI); }
+      // Fore and aft is the one direction a held bar or a hanging body cannot push back in, so a bent forearm stays upright there.
+      if (loaded && p.angles[S].elbow > 50) off = Math.max(off, Math.atan2(Math.abs(f[2]), Math.abs(f[1])) * 180 / Math.PI);
+      if (hold === 'press') { flat = Math.min(flat, p.angles[S].wrist); folded = Math.max(folded, p.angles[S].wrist); }
+      const turned = p.angles[S].rotation, room = TURN_OUT[0] + (TURN_OUT[1] - TURN_OUT[0]) * Math.min(1, p.angles[S].shoulder / 90);
+      if (turned > room) fail('rotation', `The upper arm is turned out ${turned.toFixed(0)} degrees; at that height a shoulder stops near ${room.toFixed(0)}.`);
+      if (turned < -TURN_IN) fail('rotation', `The upper arm is turned in ${(-turned).toFixed(0)} degrees; a shoulder stops near ${TURN_IN}.`);
+      if (p.angles[S].pronation > FOREARM_TURN || p.angles[S].pronation < -10) fail('twist', `The forearm is twisted to ${p.angles[S].pronation.toFixed(0)} degrees from palm up, past where it stops.`);
+      elbows[S].push(rotate(inv(p.bones.thorax.r), sub(p.bones['ulna' + S].p, p.bones.thorax.p)));
       if (held) cocked = Math.max(cocked, p.angles[S].deviation);
       if (p.angles[S].elbow > 150) fail('elbow', `The elbow is folded to ${p.angles[S].elbow.toFixed(0)} degrees, past where it stops.`);
-      if (held) grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S].grip), [k * hands, held[1], held[2]]));
+      if (held) grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S][hold]), [k * hands, held[1], held[2]]));
       if (e.hands.mode === 'floor') grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S].palm), at(body, first.bones, 'hand' + S, body.arm[S].palm)));
       if (e.root.mode !== 'hang' && !(S === 'R' && e.feet.rear)) slip = Math.max(slip, gap(p.bones['toe' + S].p, first.bones['toe' + S].p));
       for (const [name, clear] of [['tib', 0.045], ['ulna', 0.03], ['hand', 0.015]] as const) floor = Math.max(floor, (clear - p.bones[name + S].p[1]) * 1000);
     }
+    if (e.root.mode === 'hang' && p.props.fixedBar) swung = Math.max(swung, Math.abs(p.com[2] - p.props.fixedBar[2]) * 100);
     if (e.root.mode === 'stand' && !e.feet.rear) balance = Math.max(balance, Math.abs(p.com[2] - p.midfoot[2]) * 100);
     const dt = clip.seconds / N;
     for (const name of body.names) {
@@ -49,6 +69,10 @@ export function audit(body: Body, e: Exercise): Audit {
     }
     last = p;
   }
+  for (const S of SIDES) elbows[S].forEach((b, i, all) => {
+    const a = all[(i + N - 1) % N], c = all[(i + 1) % N], dt = clip.seconds / N;
+    jolt = Math.max(jolt, len([0, 1, 2].map((k) => a[k] + c[k] - 2 * b[k]) as Vec) / dt / dt);
+  });
   const track = compileTrack(body, e, clip);
   const row = new Float32Array(track.row);
   for (let i = 0; i < 40; i += 1) {
@@ -63,6 +87,10 @@ export function audit(body: Body, e: Exercise): Audit {
   if (crossed > 4) fail('elbow-in', `The upper arm crosses in front of the ribs by ${crossed.toFixed(0)} degrees. Move the grip or the elbows out.`);
   if (cocked > 10) fail('wrist-side', `The wrist bends ${cocked.toFixed(0)} degrees sideways under the load. Move the grip so the forearm lines up with the hand.`);
   if (splay > 25) fail('forearm', `The forearm leans ${splay.toFixed(0)} degrees sideways under the load. Bring the elbows under the bar.`);
+  if (off > 10) fail('load-line', `The forearm tips ${off.toFixed(0)} degrees forward or back of the load. The elbow belongs straight above or below the hand.`);
+  if (hold === 'press' && (flat < 20 || folded > 50)) fail('press-wrist', `The wrist bends back ${(flat < 20 ? flat : folded).toFixed(0)} degrees under a pressed bar; 20 to 50 puts the bar over the forearm.`);
+  if (swung > 4) fail('hang', `The body hangs ${swung.toFixed(0)} cm away from under the bar.`);
+  if (jolt > 12) fail('elbow-jolt', `The elbow changes speed at ${jolt.toFixed(0)} m/s2 against the trunk.`);
   if (slip > 1) fail('slip', `A planted foot moves ${slip.toFixed(0)} mm.`);
   if (floor > 5) fail('floor', `A joint passes ${floor.toFixed(0)} mm into the floor.`);
   if (balance > 7) warn('balance', `Body plus load is ${balance.toFixed(1)} cm from the middle of the foot.`);

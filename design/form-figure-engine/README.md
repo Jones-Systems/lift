@@ -28,8 +28,8 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
 - Changing exercise fades the figure and its equipment out and the next one in,
   already in position. Poses of two exercises are never mixed.
 - Elbows and knees bend at the joint centres of the skeleton, across a few
-  centimetres of skin. The point of the elbow moves with the forearm and the
-  kneecap turns half as far as the shin.
+  centimetres of skin. The point of the elbow stands out as a corner when it
+  bends, and the kneecap turns half as far as the shin.
 - A barbell moves like a loaded one. Each lift has a speed profile with a slow
   start and a sticking point, the joints follow the bar's own path, the bar
   bends, and in a deadlift the plates rest on the floor until it takes their

@@ -9,11 +9,11 @@
   },
   "hands": {
     "mode": "bar",
-    "grip": 1.65,
+    "grip": 1.55,
     "from": "hang",
     "to": {
       "chest": [
-        -0.02,
+        -0.1,
         0.004
       ]
     }
