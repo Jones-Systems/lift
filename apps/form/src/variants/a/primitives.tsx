@@ -1,9 +1,10 @@
 // Open Mat primitives: text roles, CMP-A02 PageHeader, CMP-A04 PrimaryAction,
 // CMP-A05 PlainAction, CMP-A12 Notice, CMP-A15 PromptChoice and the metadata line.
 // Every visual value comes from the generated tokens (./tokens.ts via ./theme).
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useScreenTitle } from '../../features/shared/screenFocus';
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
 import { useCapture } from './capture';
@@ -11,13 +12,13 @@ import { L, maxMultiplier, t, typeStyles, useEssentialOutline, useTextScale, typ
 
 /* ---------------- text ---------------- */
 
-export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: ColorRole; captureId?: string };
+export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: ColorRole; captureId?: string; ref?: Ref<Text> };
 
 /** One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type. */
-export function Txt({ role = 'body', tone = 'ink', captureId, style, ...rest }: TxtProps) {
-  const ref = useCapture(captureId);
+export function Txt({ role = 'body', tone = 'ink', captureId, style, ref: given, ...rest }: TxtProps) {
+  const captured = useCapture(captureId);
   return (
-    <Text ref={ref} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
+    <Text ref={given ?? captured} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
       style={[typeStyles[role], tones[tone], style]} />
   );
 }
@@ -185,13 +186,18 @@ const NOTICE: Record<NoticeKind, { icon: IconName; bg: string; fg: string }> = {
 
 export type NoticeAction = { label: string; captureId?: string; onPress?: () => void; icon?: IconName };
 
-/** Icon + words carry the meaning; an action-bearing notice never auto-dismisses. Announced once. */
-export function Notice({ kind, text, action, captureId = 'a-notice', announce = false, style }: {
+/**
+ * Icon + words carry the meaning; an action-bearing notice never auto-dismisses. Announced once.
+ * On a page with no title, `pageTitle` sends VoiceOver to this notice instead.
+ */
+export function Notice({ kind, text, action, captureId = 'a-notice', announce = false, pageTitle = false, style }: {
+  pageTitle?: boolean;
   kind: NoticeKind; text: string; action?: NoticeAction | null; captureId?: string | null; announce?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const spec = NOTICE[kind];
   const id = captureId ?? undefined;
   const ref = useCapture(id);
+  const title = useScreenTitle();
   useEffect(() => {
     if (announce) AccessibilityInfo.announceForAccessibility(text);
   }, [announce, text]);
@@ -199,7 +205,7 @@ export function Notice({ kind, text, action, captureId = 'a-notice', announce = 
     <View ref={ref} testID={id} accessibilityLiveRegion="polite" style={[s.notice, { backgroundColor: spec.bg }, style]}>
       <View style={s.noticeIcon}><Icon name={spec.icon} size={L.icon.notice} color={spec.fg} /></View>
       <View style={s.noticeBody}>
-        <Txt role="body" style={{ color: spec.fg }}>{text}</Txt>
+        <Txt ref={pageTitle ? title : undefined} role="body" style={{ color: spec.fg }}>{text}</Txt>
         {action ? (
           <PlainAction label={action.label} captureId={action.captureId} onPress={action.onPress} lead={action.icon ?? 'undo-2'}
             chevron={null} tone="ink" style={s.noticeAction} />

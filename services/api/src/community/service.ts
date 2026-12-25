@@ -579,6 +579,7 @@ export class CommunityService {
       if (!this.deps.activity && !this.deps.activityFor) return { summaryStatus: 'unavailable', members: [] };
       const members: CommunitySummary['members'] = [];
       const proofs: { context: CommunityActivityAuthorization; release: () => void; request: CommunityActivityReadInput }[] = [];
+      const formatters = new Map<string, Intl.DateTimeFormat>();
       try {
       for (const subject of this.rows<Member>("SELECT * FROM community_members WHERE group_id=? AND state='active' ORDER BY member_id LIMIT 50", groupId)) {
         if (!this.pairVisible(actor, groupId, subject.account_id) || !this.eligible(subject.account_id, actor)) continue;
@@ -608,8 +609,11 @@ export class CommunityService {
             start > Date.parse(this.now()) || end - start > 48 * 3600000) return { summaryStatus: 'unavailable', members: [] };
           dates.add(day.localDate);
           try {
+            const formatter = formatters.get(day.timeZone) ??
+              new Intl.DateTimeFormat('en-US', { timeZone: day.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+            formatters.set(day.timeZone, formatter);
             const local = (at: number) => {
-              const parts = new Intl.DateTimeFormat('en-US', { timeZone: day.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(at));
+              const parts = formatter.formatToParts(new Date(at));
               const part = (kind: string) => parts.find(p => p.type === kind)?.value;
               return `${part('year')}-${part('month')}-${part('day')}`;
             };
