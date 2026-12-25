@@ -30,6 +30,8 @@ export type AccountSettings = {
         confirmPath: '/v1/me/deletion-requests/{requestId}/confirm'; statusPath: '/v1/account-deletion/status';
         reauthentication: 'password'; billingCancellation: 'notIncluded' };
   };
+  /** `export` is true only on a server that lets people export their account. */
+  stagedAccountLifecycle?: { export?: boolean };
   policies: {
     sessions: {
       providerLogout: 'notClaimed';

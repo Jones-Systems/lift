@@ -1,5 +1,6 @@
 services/api/tests/runtime-modules/authority-currentness.test.ts
 services/api/tests/runtime-modules/capability-and-denial.test.ts
+services/api/tests/runtime-modules/closed-account-summary.test.ts
 services/api/tests/runtime-modules/closed-read-admission.test.ts
 services/api/tests/runtime-modules/closed-read-storage.test.ts
 services/api/tests/runtime-modules/composition-http.test.ts

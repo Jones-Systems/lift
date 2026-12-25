@@ -56,14 +56,15 @@ export function createWearableLifecycleAdapter(deps: WearablePersistenceDependen
         append({kind:'manifest',status:'unavailable',reason:'trusted_export_qualification_required',omissions,omissionReasons});
         return {category:'wearables',status:'unavailable',reason:'trusted_export_qualification_required',count:0};
       }
-      // Years of measures can be more than one export carries. It takes what fits and says how many are missing.
+      // Years of measures can be more than one export carries. It takes what fits, counts the rest and says where to go on.
       const room=Math.max(0,(snapshot.remainingBytes?.()??exportRoom)-exportReserve);
-      const {exported,unqualified,remaining}=exportMeasures(deps,ctx,room,data=>append({kind:'measure',data}));
-      const result=external?externalCall(()=>external.export(ctx,{snapshotAtMs:snapshot.snapshotAtMs,
+      const {exported,unqualified,remaining,next}=exportMeasures(deps,ctx,room,data=>append({kind:'measure',data}),snapshot.next);
+      // The first part already asked for what is kept elsewhere.
+      const result:LifecycleResult=snapshot.next?{status:'complete'}:external?externalCall(()=>external.export(ctx,{snapshotAtMs:snapshot.snapshotAtMs,
         append:(category,value)=>{lifecycle.assertActive(ctx);snapshot.append(category,value);lifecycle.assertActive(ctx);}})):unavailable();
       lifecycle.assertActive(ctx);
       const status=unqualified?'unavailable':result.status==='complete'&&remaining?'pending':result.status;
-      append({kind:'manifest',status,exported,unqualified,...(remaining?{remaining}:{}),omissions,omissionReasons,externalStatus:result.status,aiEligible:false});
+      append({kind:'manifest',status,exported,unqualified,...(next?{remaining,next}:{}),omissions,omissionReasons,...(snapshot.next?{}:{externalStatus:result.status}),aiEligible:false});
       return {category:'wearables',status,count:exported,reason:unqualified?'unqualified_records_omitted':result.reason??(remaining?'measures_did_not_fit':'qualified_local_export_only')};
     },
     suppress(accountId,epoch) {

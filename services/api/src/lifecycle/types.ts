@@ -16,12 +16,15 @@ export type SourceActionDelivery = Readonly<{ start: (request: SourceActionDeliv
 export type SourceActionKeys = Readonly<{ currentKeyId: () => string; lookup: (keyId: string) => Uint8Array | null }>;
 export type LifecycleResult = Readonly<{ status: 'complete' | 'pending' | 'unavailable' | 'unknown' | 'retained'; reason?: string; count?: number }>;
 export type ScopedInventory = LifecycleResult & Readonly<{ category: string }>;
+/** Where one section of an export goes on, and which exact set of records it was reading. */
+export type ExportNext = Readonly<{ category: string; after: number; version: string }>;
 export type ExportSnapshot = Readonly<{ snapshotAtMs: number; append: (category: string, value: unknown) => void;
-  /** How much more the whole export can hold. */ remainingBytes?: () => number }>;
+  /** How much more the whole export can hold. */ remainingBytes?: () => number;
+  /** Set when an earlier export was cut short. The section goes on from here, or refuses if its records changed. */ next?: ExportNext }>;
 export type SafeExportSection = LifecycleResult & Readonly<{ category: string }>;
 export type LifecycleAdapter = Readonly<{
   category: string;
-  /** This section can be cut short to fit, so the ones that have to fit whole are written first. */
+  /** This section can be cut short to fit and read on from there, so the ones that have to fit whole are written first. */
   exportLast?: true;
   inventory: (context: AccountContext) => ScopedInventory;
   export: (context: AccountContext, snapshot: ExportSnapshot) => SafeExportSection;

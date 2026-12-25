@@ -1,6 +1,6 @@
 // One account/session owner retains starts, workout queues and feedback across tabs and shell routes.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, AppState, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Exercise, History, Stats, WorkoutSession, SourcePlan, SourceWorkoutSession,
   StoredPlan, StoredWorkoutSession, StoredHistory, StoredStats } from '../../api/domain';
@@ -16,10 +16,12 @@ import { useCommandKey } from '../shared/commands';
 import { HiddenScreens, Notice } from '../shared/ui';
 import { t } from '../shared/tokens';
 import {
-  activeFrom, commandStateFrom, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ServerError,
+  activeFrom, commandStateFrom, plural, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
 import { pendingSetStore } from './pendingSets';
+import { TC } from './copy';
+import { useShortSession } from './shortSession';
 import { useWorkout, useSourceWorkout } from './useWorkout';
 import { monotonicRestTiming, type RestTiming } from './source-rest';
 import { WorkoutScreen } from './WorkoutScreen';
@@ -38,11 +40,13 @@ const foregroundRestTiming: RestTiming = {
 type Tab = 'today' | 'workout' | 'coach' | 'progress';
 type SessionBack = 'History' | 'Progress' | 'Trends';
 type ProgressRoute = { name: 'stats' } | { name: 'history' } | { name: 'trends' } | { name: 'session'; id: string; back: SessionBack };
-export type TrainingStartCommand = PendingCommand<{ planId: string; expectedPlanRevision: number }> & { plan: StoredPlan };
+/** `another` is a start the person asked for with a workout already in front of them. */
+export type TrainingStartCommand = PendingCommand<{ planId: string; expectedPlanRevision: number; itemIds?: readonly string[] }> & { plan: StoredPlan; another: boolean };
 export type SourceTrainingSlotContext = {
   kind: 'navigation'; tab: Tab; route: Exclude<ProgressRoute, { name: 'trends' }>;
   plans: readonly StoredPlan[]; selectedPlan: SourcePlan | null; start: TrainingStartCommand | null;
   availability: 'loading' | 'ready' | 'unavailable';
+  active: Remote<StoredWorkoutSession | null>; resumeFailed: ResumeFailure | null;
   history: Remote<StoredHistory>; stats: Remote<StoredStats>; detail: Remote<StoredWorkoutSession>;
   more: { state: 'idle' | 'loading'; error: ServerError | null };
   feedback: TrainingFeedbackControls;
@@ -124,6 +128,11 @@ function TrainingHome(ctx: TrainingProps) {
   const resumeFlight = useRef(false);
   const [history, setHistory] = useState<Remote<StoredHistory>>({ status: 'loading' });
   const [more, setMore] = useState<{ state: 'idle' | 'loading'; error: ServerError | null }>({ state: 'idle', error: null });
+  /** The server's own answer; undefined when it cannot say, and then the first page of history is all there is. */
+  const [current, setCurrent] = useState<Remote<StoredWorkoutSession | null | undefined>>({ status: 'loading' });
+  const currentVersion = useRef(0);
+  const [resumeFailed, setResumeFailed] = useState<ResumeFailure | null>(null);
+  const [found, setFound] = useState<string | null>(null);
   const moreFlight = useRef(false), historyVersion = useRef(0);
   const [stats, setStats] = useState<Remote<StoredStats>>({ status: 'loading' });
   const [detail, setDetail] = useState<Remote<StoredWorkoutSession>>({ status: 'loading' });
@@ -136,6 +145,9 @@ function TrainingHome(ctx: TrainingProps) {
   const startCommand = useRef<TrainingStartCommand | null>(null);
   const startFlight = useRef(false);
   const startKey = useCommandKey();
+  const shortSession = useShortSession(ctx.activePlan);
+  const [shortExpired, setShortExpired] = useState(false);
+  const lastShort = useRef(shortSession.short);
   const acquisition = useRef<Promise<SourceTrainingResources> | null>(null);
   const port = useRef<SourceTrainingResources | null>(null);
   const [availability, setAvailability] = useState<'loading' | 'ready' | 'unavailable'>('loading');
@@ -160,8 +172,22 @@ function TrainingHome(ctx: TrainingProps) {
     if (e.status === 401) unauthenticated();
     return e;
   }, [unauthenticated]);
+  const loadActive = useCallback(async () => {
+    const version = ++currentVersion.current;
+    setCurrent((x) => refreshing(x));
+    try {
+      const source = await getSource(); if (!source || !isCurrent()) return;
+      const value = await source.activeWorkout();
+      if (isCurrent() && version === currentVersion.current) setCurrent(ready(value));
+    } catch (error) {
+      if (!isCurrent()) return;
+      const e = failed(error);
+      if (version === currentVersion.current) setCurrent((x) => refreshFailed(x, e));
+    }
+  }, [getSource, isCurrent, failed]);
   const loadHistory = useCallback(async () => {
     if (!isCurrent()) return;
+    void loadActive();
     const version = ++historyVersion.current;
     setHistory((h) => refreshing(h)); setMore({ state: 'idle', error: null });
     try {
@@ -174,7 +200,7 @@ function TrainingHome(ctx: TrainingProps) {
       if (!port.current) setAvailability('unavailable');
       if (version === historyVersion.current) setHistory((h) => refreshFailed(h, e));
     }
-  }, [getSource, isCurrent, failed]);
+  }, [getSource, isCurrent, failed, loadActive]);
   const loadMore = useCallback(async () => {
     if (!isCurrent() || history.status !== 'ready' || history.value.nextBefore === null || moreFlight.current) return;
     const before = history.value.nextBefore, version = historyVersion.current;
@@ -219,43 +245,59 @@ function TrainingHome(ctx: TrainingProps) {
     }
   };
   const resume = async (session: StoredWorkoutSession | WorkoutSession) => {
-    if (!isCurrent() || startCommand.current || activeOwner.current || resumeFlight.current) return;
-    resumeFlight.current = true;
+    if (!isCurrent() || startFlight.current || resumeFlight.current) return;
+    if (activeOwner.current) { setTab('workout'); return; }
+    resumeFlight.current = true; setResumeFailed(null);
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
       const fresh = await source.workout(session.id);
-      if (isCurrent()) displaySession(fresh);
-    } catch (error) { if (isCurrent()) failed(error); }
+      if (!isCurrent()) return;
+      // An unanswered start needs no more retries: arriving late, it gets the workout in progress.
+      startCommand.current = null; startKey.settle(); setStart(null); setFound(null);
+      displaySession(fresh);
+      if (fresh.status !== 'active') refreshAll();
+    } catch (error) { if (isCurrent()) setResumeFailed({ id: session.id, error: failed(error) }); }
     finally { resumeFlight.current = false; }
   };
   const sendStart = async (sent: TrainingStartCommand, retry: boolean) => {
     if (!isCurrent() || startFlight.current) return;
     startFlight.current = true; startCommand.current = sent;
-    setStart({ ...sent, state: { status: 'pending' } });
+    setStart({ ...sent, state: { status: 'pending' } }); setFound(null); setShortExpired(false);
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
-      const session = await source.startWorkout(sent.plan, sent.key);
+      const { started, session } = sent.another ? { started: true, session: await source.startWorkout(sent.plan, sent.key, sent.payload.itemIds) }
+        : await source.startIfNoneActive(sent.plan, sent.key, sent.payload.itemIds);
       if (!isCurrent()) return;
-      startCommand.current = null; startKey.settle(); setStart(null); displaySession(session); void loadHistory();
+      startCommand.current = null; startFlight.current = false; startKey.settle(); setStart(null);
+      if (!started) setFound(session.id);
+      else if (sent.payload.itemIds) shortSession.clear();
+      if (!started || retry) setCurrent(ready(session));
+      // A repeated start is answered with the workout as it was then, so read it as it is now.
+      if (started) { if (retry) void resume(session); else displaySession(session); }
+      void loadHistory();
     } catch (error) {
       if (!isCurrent()) return;
       const e = failed(error);
       // A rejection on retry cannot disprove the earlier unknown effect.
-      const next: TrainingStartCommand = Object.freeze({ ...sent, state: retry && e.status !== 401
+      // Except that a plan that was changed or archived, or a server without shorter workouts, refuses the original too, however late it arrives.
+      const outdated = e.code === 'plan_archived' || e.code === 'stale_revision', refused = outdated || e.code === 'invalid_request';
+      const next: TrainingStartCommand = Object.freeze({ ...sent, state: retry && e.status !== 401 && !refused
         ? { status: 'unknown' as const, error: { ...e, effectUnknown: true } } : commandStateFrom(e) });
       if (next.state.status === 'unknown' && e.status !== 401) startCommand.current = next;
       else { startCommand.current = null; startKey.settle(); }
       setStart(next);
-      if (!retry && (e.code === 'plan_archived' || e.code === 'stale_revision')) void latest.current.reload();
+      if (outdated) void latest.current.reload();
     } finally { startFlight.current = false; }
   };
-  const startPlan = (plan: StoredPlan) => {
+  const startPlan = (plan: StoredPlan, itemIds?: readonly string[]) => {
     if (!isCurrent() || startFlight.current || startCommand.current || activeOwner.current || resumeFlight.current) return;
     let captured: StoredPlan;
     try { captured = freezePlan(plan); } catch { return; }
     if (captured.archived) return;
-    const payload = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision });
-    void sendStart({ plan: captured, payload, key: startKey.keyFor(payload), state: { status: 'pending' } }, false);
+    if (itemIds && !shortSession.stillToday()) { setShortExpired(true); return; }
+    const payload = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision, ...(itemIds ? { itemIds: Object.freeze([...itemIds]) } : {}) });
+    const another = active.status === 'ready' && active.value !== null;
+    void sendStart({ plan: captured, payload, another, key: startKey.keyFor({ ...payload, another }), state: { status: 'pending' } }, false);
   };
   const retryStart = () => {
     const sent = startCommand.current;
@@ -279,7 +321,7 @@ function TrainingHome(ctx: TrainingProps) {
   const selectTab = (id: ScreenId) => {
     if (!isCurrent()) return;
     if (id === 'plan') { ctx.openPlans(); return; }
-    setTab(id); if (id === 'progress' || id === 'today') refreshAll();
+    setTab(id); setResumeFailed(null); if (id === 'progress' || id === 'today') refreshAll();
   };
   const openDetail = (id: string, back: SessionBack) => {
     if (!isCurrent()) return;
@@ -297,9 +339,23 @@ function TrainingHome(ctx: TrainingProps) {
   };
   const popProgress = () => { if (isCurrent()) { detailVersion.current++; setProgress((r) => r.length > 1 ? r.slice(0, -1) : r); } };
   const legacyPages = legacyHistory(history), numericStats = legacyStats(stats), legacySession = legacyDetail(detail);
-  const activeSession = legacyPages.status === 'ready' ? activeFrom(legacyPages.value) : null;
-  const activeRemote: Remote<WorkoutSession | null> = legacyPages.status === 'ready' ? ready(activeSession)
-    : legacyPages.status === 'error' ? { status: 'error', error: legacyPages.error } : { status: 'loading' };
+  const active: Remote<StoredWorkoutSession | null> = current.status !== 'ready' ? current
+    : current.value !== undefined ? { ...current, value: current.value }
+    : history.status === 'ready' ? { ...history, value: activeFrom(history.value) } : history;
+  const activeRemote: Remote<WorkoutSession | null> = active.status !== 'ready' ? active
+    : active.value && isSourceSession(active.value) ? { status: 'error', error: sourceUnavailable() } : { ...active, value: active.value };
+  const activeSession = activeRemote.status === 'ready' ? activeRemote.value : null;
+  // Try again repeats an unanswered start exactly, so until it is answered the screens keep showing what it asked for.
+  const waiting = start && (start.state.status === 'pending' || start.state.status === 'unknown') && start.payload.planId === ctx.activePlan?.id ? start.payload : null;
+  const short = !waiting ? shortSession.short : waiting.itemIds ? lastShort.current : null;
+  if (!waiting) lastShort.current = shortSession.short;
+  const changeShort = (change: () => void, said: string) => () => {
+    if (!isCurrent() || waiting) return;
+    change(); setShortExpired(false); AccessibilityInfo.announceForAccessibility(said);
+  };
+  const offer = ctx.activePlan && shortSession.offer;
+  const shortProps = { short,
+    onRestore: waiting ? null : changeShort(shortSession.clear, `Full workout, ${plural(ctx.activePlan?.items.length ?? 0, 'movement', 'movements')}`) };
   const entries = [
     ...(ctx.openContextConfirmation ? [{ label: 'New plan from your details', onPress: ctx.openContextConfirmation, testID: 'a-entry-context-review' }] : []),
     ...(ctx.openActivity ? [{ label: 'Activity', onPress: ctx.openActivity, testID: 'a-entry-activity' }] : []),
@@ -313,6 +369,7 @@ function TrainingHome(ctx: TrainingProps) {
   const openTrends = () => { if (isCurrent()) { setTab('progress'); setProgress(r => [...r, { name: 'trends' }]); } };
   const needsSource = ctx.storedPlans.some(isSourcePlan) || !!selectedSource
     || (history.status === 'ready' && history.value.items.some(isSourceSession))
+    || (active.status === 'ready' && !!active.value && isSourceSession(active.value))
     || (stats.status === 'ready' && 'coverage' in stats.value)
     || (detail.status === 'ready' && isSourceSession(detail.value));
   // Keep the session owner after first entry, even when the Coach workflow is temporarily hidden.
@@ -322,11 +379,10 @@ function TrainingHome(ctx: TrainingProps) {
   let coach, screen;
   if (coachOpened.current) {
     const { AdaptiveCoach } = require('../adaptive/AdaptiveCoach') as typeof import('../adaptive/AdaptiveCoach');
-    // Never infer inactivity from a legacy projection of a mixed history.
-    const workoutState = openSession || activeOwner.current || (history.status === 'ready' && history.value.items.some(x => x.status === 'active'))
-      ? 'active' : start?.state.status === 'unknown' || history.status === 'error' || availability === 'unavailable'
-        || (history.status === 'ready' && history.refreshError) ? 'unavailable'
-      : history.status === 'loading' || history.refreshing || availability === 'loading' || start?.state.status === 'pending'
+    const workoutState = openSession || activeOwner.current || (active.status === 'ready' && active.value)
+      ? 'active' : start?.state.status === 'unknown' || active.status === 'error' || availability === 'unavailable'
+        || (active.status === 'ready' && active.refreshError) ? 'unavailable'
+      : active.status === 'loading' || active.refreshing || availability === 'loading' || start?.state.status === 'pending'
         ? 'checking' : 'idle';
     coach = <AdaptiveCoach visible={coachVisible} changesEnabled={ctx.adaptiveChanges === true}
       onPlanChanged={() => { if (isCurrent()) void latest.current.reload(); }}
@@ -345,7 +401,7 @@ function TrainingHome(ctx: TrainingProps) {
       onOpenSession={id => openDetail(id, 'Trends')} onStartWorkout={() => setTab('workout')} />;
   } else if (needsSource) {
     screen = ctx.renderSourceTraining ? ctx.renderSourceTraining({ kind: 'navigation', tab, route: route.name === 'trends' ? { name: 'stats' } : route,
-      plans: ctx.storedPlans, selectedPlan: selectedSource, start, availability, history, stats, detail, more,
+      plans: ctx.storedPlans, selectedPlan: selectedSource, start, availability, active, resumeFailed, history, stats, detail, more,
       feedback: guardTrainingFeedback(feedback, canPresent),
       selectPlan: selectSource,
       startSelected: () => { if (canPresent() && selectedSourceRef.current) startPlan(selectedSourceRef.current); },
@@ -358,19 +414,21 @@ function TrainingHome(ctx: TrainingProps) {
       loadMore: () => { if (canPresent()) void loadMore(); }, openPlans: () => { if (canPresent()) ctx.openPlans(); },
     }) : <Notice kind="info" text="Source training display is unavailable." />;
   } else if (tab === 'today') {
-    screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} active={activeSession}
+    screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} active={activeSession} resumeFailed={resumeFailed}
       trends={trends.trends} onRetryTrends={trends.refresh} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
-      onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} />;
+      onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} exercises={exercises} {...shortProps}
+      onShorten={!offer || waiting ? null : changeShort(shortSession.choose, `${TC.shortMinutes(offer.minutes)}, ${TC.shortCount(offer.items.length, ctx.activePlan!.items.length)}`)} />;
   } else if (tab === 'workout') {
-    screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} exercises={exercises} active={activeRemote}
+    screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} exercises={exercises} active={activeRemote} resumeFailed={resumeFailed} found={found}
       selectedId={selectedPlan} start={start} onSelect={id => { if (isCurrent()) setSelectedPlan(id); }}
-      onStart={startPlan} onRetryStart={retryStart} onResume={(x) => void resume(x)} onOpenPlans={ctx.openPlans} onRetryLoad={() => void loadHistory()} />;
+      onStart={startPlan} onRetryStart={retryStart} onResume={(x) => void resume(x)} onOpenPlans={ctx.openPlans} onRetryLoad={() => void loadHistory()}
+      {...shortProps} shortExpired={shortExpired} />;
   } else if (route.name === 'history') {
     screen = <HistoryScreen appMode={appMode} pages={legacyPages} more={more} loadUnit={loadUnit} onBack={popProgress}
       onOpen={(id) => openDetail(id, 'History')} onLoadMore={() => void loadMore()} onRefresh={() => void loadHistory()} onStartWorkout={() => setTab('workout')} />;
   } else if (route.name === 'session') {
-    screen = <SessionDetailScreen appMode={appMode} session={legacySession} exercises={exercises} loadUnit={loadUnit} backLabel={route.back}
+    screen = <SessionDetailScreen appMode={appMode} session={legacySession} exercises={exercises} loadUnit={loadUnit} backLabel={route.back} resumeFailed={resumeFailed}
       onBack={popProgress} onResume={(x) => void resume(x)} onRetry={() => { popProgress(); openDetail(route.id, route.back); }} movement={movement} />;
   } else {
     screen = <StatsScreen appMode={appMode} stats={numericStats} trends={trends.trends} history={legacyPages} active={activeSession} exercises={exercises} loadUnit={loadUnit}

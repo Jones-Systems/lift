@@ -38,6 +38,8 @@ export type CommunityParentHooks = Readonly<{
   bindFriendInvitation?: (actor: AccountContext, groupId: string, reservationId: string, invitationId: string) => void;
   beforeReservedJoin?: (actor: AccountContext, groupId: string, invitationId: string) => void;
   consumeReservedJoin?: (actor: AccountContext, groupId: string, invitationId: string) => void;
+  /** A new role gives the membership a new generation, and only what matches the current one is shown. */
+  afterRoleChanges: (groupId: string, accountId: string, from: number, to: number) => void;
   afterMemberEnds: (groupId: string, accountId: string) => void;
   afterGroupCloses: (groupId: string) => void;
 }>;
@@ -50,6 +52,8 @@ export type CommunityDependencies = {
   extension?: CommunityParentHooks;
   activity?: ActivityCommunityReader;
   activityFor?: CommunityActivityReaderFactory;
+  /** Checks once before and once after a read of many accounts that the record of closed accounts is current. */
+  aroundRead?: <T>(read: () => T) => T;
 };
 export type GroupView = { id: string; name: string; revision: number; role: 'owner' | 'admin' | 'member'; memberId: string };
 export type MemberView = { memberId: string; alias: string; role: 'owner' | 'admin' | 'member'; revision: number };
