@@ -31,6 +31,8 @@ function fixture(t: TestContext, mismatch = false) {
   return { db, domain, actor, host };
 }
 
+const statuses = (db: ReturnType<typeof fixture>['db']) => db.prepare('SELECT status FROM command_receipts').pluck().all();
+
 test('starter uses confirmed answers, persists a catalog-backed plan and replays the receipt into a workout', async t => {
   const { domain, actor, host } = fixture(t);
   await assert.rejects(createFirstPlanHost(domain).create(actor, confirmation, 'first'), { code: 'first_plan_unavailable' });
@@ -51,7 +53,7 @@ test('starter uses confirmed answers, persists a catalog-backed plan and replays
   assert.ok(provenance.sources.some(source => source.id === 'form-starter-limits' && source.revision === '2'));
   assert.doesNotMatch(JSON.stringify(provenance), /injury|stronger|trainingBackground|synthetic/i);
   domain.patchDocument<Preferences>(actor.accountId, 'preferences', { expectedRevision: 1, equipment: ['bodyweight'] });
-  await assert.rejects(host.create(actor, confirmation, 'new'), { code: 'first_plan_confirmation_stale' });
+  await assert.rejects(host.create(actor, confirmation, 'stale'), { code: 'first_plan_confirmation_stale' });
   assert.deepEqual(await host.create(actor, confirmation, 'first'), { plan, provenance });
   assert.deepEqual(domain.plans(actor.accountId), [plan]);
   const session = domain.startSession(actor.accountId, plan.id, plan.revision);
@@ -73,25 +75,26 @@ test('a skipped, ambiguous or out-of-scope answer never authorizes a generic pla
     { injuryHistory, trainingContext: 'private note' },
   ]) {
     revision = domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: revision, ...patch }).revision;
-    await assert.rejects(host.create(actor, { ...confirmation, profileRevision: revision }, 'blocked'), {
+    await assert.rejects(host.create(actor, { ...confirmation, profileRevision: revision }, `blocked-${revision}`), {
       code: 'first_plan_blocked', details: { status: 'blocked', gapCodes: ['starter_context_requires_review'] },
     });
   }
   assert.deepEqual(domain.plans(actor.accountId), []);
-  assert.equal(db.prepare('SELECT 1 FROM command_receipts').get(), undefined);
+  assert.deepEqual(statuses(db), Array(6).fill(422));
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM command_receipts').all()), /knee|unsure|private/);
 });
 
-test('starter requires current adult eligibility and never saves a plan or a receipt when blocked', async t => {
+test('starter requires current adult eligibility and saves only the refusal when blocked', async t => {
   const { db, domain, actor, host } = fixture(t);
   let profileRevision = confirmation.profileRevision;
   for (const age of [17, null]) {
     profileRevision = domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: profileRevision, age }).revision;
-    await assert.rejects(host.create(actor, { ...confirmation, profileRevision }, 'first'), {
+    await assert.rejects(host.create(actor, { ...confirmation, profileRevision }, `blocked-${profileRevision}`), {
       code: 'first_plan_blocked', details: { status: 'blocked', gapCodes: ['starter_adult_eligibility_unavailable'] },
     });
   }
   assert.deepEqual(domain.plans(actor.accountId), []);
-  assert.equal(db.prepare('SELECT 1 FROM command_receipts').get(), undefined);
+  assert.deepEqual(statuses(db), [422, 422]);
 });
 
 test('the seed alone cannot authorize a starter and the account-bound preparation pins prescription and context', async t => {
@@ -140,7 +143,7 @@ test('starter distinguishes unsupported equipment and insufficient time from unk
   ].entries()) {
     const { revision } = domain.patchDocument<Preferences>(actor.accountId, 'preferences',
       { expectedRevision: index + 1, equipment, sessionMinutes });
-    await assert.rejects(host.create(actor, { ...confirmation, preferencesRevision: revision }, 'excluded'), {
+    await assert.rejects(host.create(actor, { ...confirmation, preferencesRevision: revision }, `excluded-${revision}`), {
       code: 'first_plan_infeasible', details: { status: 'infeasible', gapCodes: [gap] },
     });
   }
@@ -152,7 +155,7 @@ test('starter distinguishes unsupported equipment and insufficient time from unk
   assert.deepEqual(changed.domain.plans(changed.actor.accountId), []);
 });
 
-test('a catalog retirement between preparation and commit invalidates the candidate and leaves no receipt', async t => {
+test('a catalog retirement between preparation and commit invalidates the candidate and saves no plan', async t => {
   const { db, domain, actor } = fixture(t);
   const prepare = createStarterPreparation(domain);
   const host = createFirstPlanHost(domain, async (current, context) => {
@@ -161,7 +164,8 @@ test('a catalog retirement between preparation and commit invalidates the candid
     return prepared;
   });
   await assert.rejects(host.create(actor, confirmation, 'retired'), { code: 'first_plan_sources_changed' });
+  assert.deepEqual(statuses(db), []);
   await assert.rejects(host.create(actor, confirmation, 'retired'), { code: 'first_plan_blocked' });
-  assert.equal(db.prepare('SELECT 1 FROM command_receipts').get(), undefined);
+  assert.deepEqual(statuses(db), [422]);
   assert.deepEqual(domain.plans(actor.accountId), []);
 });

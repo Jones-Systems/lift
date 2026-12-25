@@ -55,6 +55,12 @@ async function mountOnboarding(step: Onboarding['step'], expected: string, answe
       await act(async () => { requests.at(-1)!.resolve(json({ error: { code, message: 'Synthetic rejection' } }, status)); });
     },
     advanceServerRevision() { account.onboarding = { ...account.onboarding, revision: 9 }; },
+    /** The server saves the last answer and only its reply is lost. `later` is what another device changed since. */
+    async loseReply(later: Partial<Onboarding> = {}) {
+      const { step, answers, preferences } = requests.at(-1)!.body, saved = account.onboarding;
+      account.onboarding = { ...saved, revision: 5, step, answers: { ...saved.answers, ...answers }, preferences: { ...saved.preferences, ...preferences }, ...later };
+      await act(async () => { requests.at(-1)!.resolve(json({ error: { code: 'unavailable', message: 'Synthetic loss' } }, 503)); });
+    },
     expire() { current = false; },
     async acknowledge(index = 0) {
       const { body, resolve } = requests[index];
@@ -172,6 +178,34 @@ test('repeated Continue while the injury save is pending sends one request and n
   expect(f.onDone).not.toHaveBeenCalled();
 });
 
+test('an answer that was saved although its reply was lost moves on, without blaming another device', async () => {
+  const f = await mountInjury();
+  await submitKnee();
+  await f.loseReply();
+  await fireEvent.press(screen.getByText('Try again'));
+  await f.reject(409, 'stale_revision');
+  expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
+  expect(screen.queryByText(/another device/)).toBeNull();
+  // The next answer builds on the version that was saved.
+  await fireEvent.press(screen.getByTestId('a-check-no'));
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[2].body.expectedRevision).toBe(5);
+});
+
+test.each<[string, Partial<Onboarding>]>([
+  ['holds another answer', { answers: { injuryHistory: '' } }],
+  ['has changed again', { revision: 6 }],
+  ['is at another step', { step: 'review' }],
+])('after a lost reply the person checks their answer when the server %s', async (_, later) => {
+  const f = await mountInjury();
+  await submitKnee();
+  await f.loseReply(later);
+  await fireEvent.press(screen.getByText('Try again'));
+  await f.reject(409, 'stale_revision');
+  expect(screen.getByTestId('screen-onboarding-injury')).toBeTruthy();
+  expect(screen.getByText(/another device/)).toBeTruthy();
+});
+
 test('an answer whose reply was lost can be confirmed after it turns out to have been saved', async () => {
   const f = await mountInjury();
   await submitKnee();
@@ -221,4 +255,34 @@ test('stale injury save reloads the server revision and retains local edits for 
   expect(f.requests[1].body).toEqual({ ...f.requests[0].body, expectedRevision: 9 });
   await f.acknowledge(1);
   expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
+});
+
+const usable = (name: string) => screen.queryByRole('button', { name, disabled: false }) !== null;
+
+test.each<[Onboarding['step'], string, Onboarding['answers']]>([
+  ['name', 'name', {}], ['measurements', 'age', { age: 44 }], ['goals', 'goals', { goals: ['stronger'] }],
+  ['background', 'experience', { trainingBackground: 'new' }], ['injuries', 'injury', {}], ['preferences', 'coach', {}],
+])('while the save of %s has no answer, only Try again looks usable', async (step, page, answers) => {
+  const f = await mountOnboarding(step, page, answers);
+  expect(usable('Continue')).toBe(true);
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await f.loseReply({ revision: 6 });
+  expect(['Continue', 'Skip', 'I’d rather not say'].filter(usable)).toEqual([]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  await f.acknowledge(1);
+  expect(screen.queryByTestId(`screen-onboarding-${page}`)).toBeNull();
+});
+
+test('Back and Skip go while a save has no answer, and Back returns on the next page', async () => {
+  const f = await mountOnboarding('measurements', 'age', { age: 44 });
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await f.acknowledge();
+  for (const id of ['a-back', 'a-skip']) expect(screen.getByTestId(id)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await f.loseReply({ revision: 6 });
+  for (const id of ['a-back', 'a-skip']) expect(screen.queryByTestId(id)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  await f.acknowledge(2);
+  expect(screen.getByTestId('screen-onboarding-outcome-pain')).toBeTruthy();
+  expect(screen.getByTestId('a-back')).toBeTruthy();
 });

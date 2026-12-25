@@ -34,7 +34,7 @@ const { ApiError } = load('../../api/transport.ts', unexpected);
 const model = load('model.ts', name => name === '../../api/client' ? { ApiError }
   : name === '../cues/CuesScreen' ? { normalizeCues: unexpected } : unexpected(name));
 const copy = load('copy.ts', unexpected);
-const { decodePlan } = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : unexpected(name));
+const { decodePlan } = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : name === './replyFields' ? load('../../api/replyFields.ts', unexpected) : unexpected(name));
 const helpers = {};
 for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'legacyHistory', 'legacyStats', 'legacyDetail', 'freezePlan']) {
   helpers[name] = actualFunction('TrainingSlot.tsx', name, { ...helpers, decodePlan });
@@ -79,7 +79,7 @@ function fixture(startWorkout, accountId = 'account-1') {
     : name === '../../api/client' ? { ApiError, commandKey: () => `${accountId}-command-${++key}` } : unexpected(name));
   const feedback = load('useTrainingFeedback.ts', name => name === 'react' ? react
     : name === '../../api/transport' ? { ApiError }
-    : name === '../../api/training-feedback' ? load('../../api/training-feedback.ts', name => name === './transport' ? { ApiError } : unexpected(name))
+    : name === '../../api/training-feedback' ? load('../../api/training-feedback.ts', name => name === './transport' ? { ApiError } : name === './replyFields' ? load('../../api/replyFields.ts', unexpected) : unexpected(name))
     : unexpected(name));
   const resources = {
     history: async () => { calls.history++; return { items: [session('existing-session')], nextBefore: null }; },

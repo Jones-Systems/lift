@@ -15,7 +15,7 @@ import { COPY, errorCopy, movementWord } from '../shared/copy';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import {
-  Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
+  AccountRow, Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
   Screen, Section, Segmented, Sheet, SourceNote, StepFooter, StepMeta, StepperField, Subtitle, TextAnswer, Title,
   ToggleRow, Txt,
 } from '../shared/ui';
@@ -27,8 +27,9 @@ import {
 import {
   QUESTION, ageAnswer, daysAnswer, equipmentAnswer, experienceAnswer, experienceNoteAnswer, goalsAnswer, minutesAnswer, nameAnswer,
 } from './questions';
-import { firstPlanGap, NO_PLAN } from './firstPlanRecovery';
+import { firstPlanGap, NO_PLAN, provesNothingSaved, refusedRequest } from './firstPlanRecovery';
 import { VoiceSheet } from './VoiceSheet';
+import { contextReviewRows } from '../training/context-review/rows';
 
 type Answers = Partial<Omit<Profile, 'revision'>>;
 type Prefs = Partial<Omit<Preferences, 'revision'>>;
@@ -36,6 +37,7 @@ type Patch = Pick<Onboarding, 'step'> & Partial<Pick<Onboarding, 'answers' | 'pr
 type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
 /** DGR-013: the first stepper tap on an empty answer starts here. An untouched answer shows a dash and is never saved. */
 const START = { heightCm: 170, weightKg: 70 } as const;
+const SCHEDULE = ['trainingDaysPerWeek', 'sessionMinutes', 'equipment'] as const;
 
 const BACK_LABEL: Partial<Record<OnboardingScreen, string>> = {
   age: 'Name', body: 'Age', 'outcome-pain': 'Height', goals: 'Back', 'outcome-plans': 'Goals', experience: 'Back',
@@ -86,9 +88,13 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     planSettled.current = true;
     setPlan(result);
   };
+  // The saved details, once they are no longer the answers given here. The person checks them before a plan is built.
+  const [latest, setLatest] = useState<Account | null>(null);
   const complete = useCommandKey();
   const createPlan = useCommandKey();
   const unresolved = useRef<(() => void) | null>(null);
+  // The first plan is unresolved, but the server keeps refusing it, so setup may end without an answer.
+  const mayLeave = useRef(false);
   const commandInFlight = useRef(false);
   const localDraft = useRef({ answers, prefs, injury, experienceNote });
   localDraft.current = { answers, prefs, injury, experienceNote };
@@ -96,7 +102,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   const blocked = () => !isCurrent() || !!unresolved.current || commandInFlight.current;
   const leave = (action: () => void) => {
-    if (blocked()) return;
+    if (!isCurrent() || commandInFlight.current || !!unresolved.current && !mayLeave.current) return;
     expired.current = true;
     action();
   };
@@ -123,7 +129,18 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     setBanner({ kind: 'error', text, retry });
   };
 
-  const reloadOnboarding = async () => (await resources.account()).onboarding;
+  const reloaded = useRef<Account | null>(null);
+  const reloadOnboarding = async () => (reloaded.current = await resources.account()).onboarding;
+  /** When a reply is lost, the retry is refused as stale. If the very next version holds this patch, it was saved after all. */
+  const savePatch = (base: Onboarding, patch: Patch) => guardedSave(() => resources.onboarding(base, patch), reloadOnboarding,
+    latest => latest.revision === base.revision + 1 && latest.step === patch.step &&
+      suppliedMatches(patch.answers ?? {}, latest.answers) && suppliedMatches(patch.preferences ?? {}, latest.preferences));
+  /** Setup finished on another device takes no more answers, so the person checks what is saved instead. */
+  const showStale = (next: Onboarding) => {
+    setCurrent(next);
+    if (firstPlanCommand && next.status === 'completed') checkLatest(reloaded.current);
+    else setBanner({ kind: 'info', text: COPY.stale });
+  };
 
   /** Revision-guarded draft save; stale reloads and keeps local edits for the user to confirm again. */
   const handle = <T,>(result: SaveResult<T>, onSaved: (value: T) => void, retryLabel = 'Try again') => {
@@ -132,8 +149,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       case 'saved': unresolved.current = null; setBanner(null); onSaved(result.value); return true;
       case 'stale':
         unresolved.current = null;
-        if (isOnboarding(result.latest)) setCurrent(result.latest);
-        setBanner({ kind: 'info', text: COPY.stale });
+        if (isOnboarding(result.latest)) showStale(result.latest);
+        else setBanner({ kind: 'info', text: COPY.stale });
         return false;
       case 'unknown':
         retainUnknown('The result could not be confirmed. Retry this same action without changing it.',
@@ -164,7 +181,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     }
     const base = current;
     const edits = localDraft.current;
-    const result = await guardedSave(() => resources.onboarding(base, patch), reloadOnboarding);
+    const result = await savePatch(base, patch);
     handle(result, (value) => {
       setCurrent(value);
       const latest = localDraft.current;
@@ -189,9 +206,9 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   const finish = () => run(async () => {
     let draft = current;
-    if (draft.step !== 'review' || !sameAnswers(draft, prefs)) {
-      const patch: Patch = { step: 'review', preferences: pick(prefs, ['trainingDaysPerWeek', 'sessionMinutes', 'equipment']) };
-      const saved = await guardedSave(() => resources.onboarding(draft, patch), reloadOnboarding);
+    if (draft.status !== 'completed' && (draft.step !== 'review' || !sameSchedule(draft.preferences, prefs))) {
+      const patch: Patch = { step: 'review', preferences: pick(prefs, SCHEDULE) };
+      const saved = await savePatch(draft, patch);
       if (!handle(saved, (value) => { draft = value; setCurrent(value); })) return;
     }
     await completeAndPlan(draft);
@@ -210,7 +227,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         setCurrent(draft);
       } catch (error) {
         if (!isCurrent()) return;
-        if (wasUnknown || error instanceof ApiError && (error.effectUnknown || error.originalEffectUnknown)) {
+        if (!(error instanceof ApiError && provesNothingSaved(error)) &&
+          (wasUnknown || error instanceof ApiError && (error.effectUnknown || error.originalEffectUnknown))) {
           retainUnknown('The result could not be confirmed. Retry this same action without changing it.', () => completeAndPlan(draft, true));
           return;
         }
@@ -224,9 +242,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         }
         if (error instanceof ApiError && error.code === 'stale_revision') {
           const latest = await reloadOnboarding().catch(() => draft);
-          if (!isCurrent()) return;
-          setCurrent(latest);
-          setBanner({ kind: 'info', text: COPY.stale });
+          if (isCurrent()) showStale(latest);
           return;
         }
         setBanner({ kind: 'error', text: errorCopy(error) });
@@ -244,6 +260,18 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     if (isCurrent()) setStack(['ready']);
   };
 
+  const checkLatest = (fresh: Account | null) => {
+    if (fresh?.accountId === account.accountId && fresh.onboarding.status === 'completed') {
+      setLatest(fresh);
+      setAnswers((a) => ({ ...a, name: fresh.profile.name || a.name }));
+      setInjury(parseInjury(fresh.profile.injuryHistory));
+    }
+    setStack(['plan']);
+    setBanner({ kind: 'info', text: COPY.stale });
+  };
+
+  // Schedules sent from here after setup was finished. When a reply is lost, the account may hold any of them.
+  const sentSchedules = useRef<Prefs[]>([]);
   const makePersistedFirstPlan = async (draft: Onboarding) => {
     if (!firstPlanCommand || planSettled.current || !isCurrent()) return;
     let fresh: Account;
@@ -251,10 +279,14 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     try {
       fresh = await resources.account();
       if (!isCurrent()) return;
-      if (!matchesConfirmedAccount(fresh, account.accountId, draft)) {
-        setStack(['plan']);
-        setBanner({ kind: 'info', text: COPY.stale });
-        return;
+      if (latest ? !sameDetails(fresh, latest) : ![draft.preferences, ...sentSchedules.current].some(schedule =>
+        matchesConfirmedAccount(fresh, account.accountId, draft, schedule))) { checkLatest(fresh); return; }
+      const schedule = pick(localDraft.current.prefs, SCHEDULE);
+      // Answers changed since setup was finished go to the account, which the plan is built from.
+      if (!latest && !sameSchedule(fresh.preferences, schedule)) {
+        sentSchedules.current.push(schedule);
+        fresh = { ...fresh, preferences: await resources.preferences(fresh.preferences, schedule) };
+        if (!isCurrent()) return;
       }
       confirmation = captureFirstPlanConfirmation({ profileRevision: fresh.profile.revision,
         preferencesRevision: fresh.preferences.revision });
@@ -276,7 +308,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       onAccount(fresh);
       if (isCurrent()) setStack(['ready']);
     };
-    let unknown = false;
+    let unknown = false, refusals = 0;
     const send = async () => {
       if (!isCurrent() || planSettled.current) return;
       let receipt: FirstPlanReceipt;
@@ -284,18 +316,32 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         receipt = decodeFirstPlanReceipt(await command(confirmation, key), confirmation);
       } catch (error) {
         if (!isCurrent()) return;
-        const gap = !unknown && error instanceof ApiError && firstPlanGap(error);
+        const gap = error instanceof ApiError && (!unknown || provesNothingSaved(error)) && firstPlanGap(error);
         if (gap) {
           settle(null, { kind: 'info', text: NO_PLAN[gap] });
           return;
         }
-        unknown = unknown || !(error instanceof ApiError) || error.effectUnknown || error.originalEffectUnknown;
+        unknown = !(error instanceof ApiError) ||
+          !provesNothingSaved(error) && (unknown || error.effectUnknown || error.originalEffectUnknown);
         if (unknown) {
-          retainUnknown('The result could not be confirmed. Retry this same action without changing it.', send);
+          refusals = error instanceof ApiError && refusedRequest(error) ? refusals + 1 : 0;
+          if (refusals > 1 && !mayLeave.current) {
+            mayLeave.current = true;
+            onAccount(fresh);
+            setStack(['ready']);
+          }
+          retainUnknown(mayLeave.current ? 'We couldn’t confirm your plan was saved. Check your plans before you make another.'
+            : 'The result could not be confirmed. Retry this same action without changing it.', send);
           return;
         }
+        unresolved.current = null;
         createPlan.settle();
         if (error instanceof ApiError && error.status === 401) { onUnauthenticated(); return; }
+        if (error instanceof ApiError && error.code === 'first_plan_confirmation_stale') {
+          const changed = await resources.account().catch(() => null);
+          if (isCurrent()) checkLatest(changed);
+          return;
+        }
         setBanner({ kind: 'error', text: errorCopy(error) });
         return;
       }
@@ -353,9 +399,12 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const heightUnit = prefs.heightUnit ?? 'cm';
   const loadUnit = prefs.loadUnit ?? 'kg';
   const backLabel = BACK_LABEL[screen];
-  const nav = (trailing?: ReactNode) => (backLabel && stack.length > 1
-    ? <Nav back={backLabel} onBack={back} trailing={trailing} />
-    : <Nav trailing={trailing} />);
+  // Until a save has its answer only "Try again" works, so nothing else on the page looks as if it would.
+  const waiting = !!unresolved.current;
+  // Finished setup takes no more answers, so there is no going back to the earlier steps.
+  const nav = (trailing?: ReactNode) => (backLabel && stack.length > 1 && (busy || current.status !== 'completed')
+    ? <Nav back={waiting ? undefined : backLabel} onBack={back} trailing={waiting ? undefined : trailing} />
+    : <Nav trailing={waiting ? undefined : trailing} />);
   const notice = banner ? (
     <Notice kind={banner.kind} text={banner.text} captureId="a-onboarding-notice" announce
       action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} />
@@ -396,7 +445,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           </Section>
         </>
       );
-      footer = <StepFooter label="Continue" disabled={!name || (answers.name?.length ?? 0) > TEXT_LIMITS.name} loading={busy} onPress={() => void save({ step: 'name', answers: { name } }, 'age')} />;
+      footer = <StepFooter label="Continue" disabled={waiting || !name || (answers.name?.length ?? 0) > TEXT_LIMITS.name} loading={busy} onPress={() => void save({ step: 'name', answers: { name } }, 'age')} />;
       break;
 
     case 'age': {
@@ -412,7 +461,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" loading={busy} disabled={age === null} secondary="I’d rather not say"
+        <StepFooter label="Continue" loading={busy} disabled={waiting || age === null} secondary={waiting ? undefined : 'I’d rather not say'}
           onPress={() => void save({ step: 'measurements', answers: { age } }, 'body')}
           onSecondary={() => saveEdited({ answers: { ...answers, age: null } }, { step: 'measurements', answers: { age: null } }, 'body')} />
       );
@@ -447,7 +496,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" loading={busy} onPress={() => void save({
+        <StepFooter label="Continue" loading={busy} disabled={waiting} onPress={() => void save({
           step: 'measurements',
           answers: { ...(cm === null ? {} : { heightCm: round1(cm) }), ...(kg === null ? {} : { weightKg: round1(kg) }) },
           preferences: { heightUnit, loadUnit },
@@ -488,7 +537,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           </Section>
         </>
       );
-      footer = <StepFooter label="Continue" disabled={goals.length === 0} loading={busy} onPress={() => void save({ step: 'goals', answers: { goals } }, 'outcome-plans')} />;
+      footer = <StepFooter label="Continue" disabled={waiting || goals.length === 0} loading={busy} onPress={() => void save({ step: 'goals', answers: { goals } }, 'outcome-plans')} />;
       break;
     }
 
@@ -529,7 +578,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={!answers.trainingBackground || experienceNote.length > TEXT_LIMITS.trainingContext} loading={busy}
+        <StepFooter label="Continue" disabled={waiting || !answers.trainingBackground || experienceNote.length > TEXT_LIMITS.trainingContext} loading={busy}
           onPress={() => void save({ step: 'background', answers: {
             trainingBackground: answers.trainingBackground ?? null, trainingContext: experienceNote,
           } }, 'injury')} />
@@ -563,7 +612,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={injuryTooLong} loading={busy} onPress={() => {
+        <StepFooter label="Continue" disabled={waiting || injuryTooLong} loading={busy} onPress={() => {
           const answer = { ...injury, skipped: false };
           saveEdited({ injury: answer }, { step: 'injuries', answers: { injuryHistory: serializeInjury(answer) } },
             hasInjuryDetail(answer) ? 'injury-check' : 'coach');
@@ -591,7 +640,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={injury.worsening === null || injuryTooLong} loading={busy}
+        <StepFooter label="Continue" disabled={waiting || injury.worsening === null || injuryTooLong} loading={busy}
           onPress={() => void save({ step: 'injuries', answers: { injuryHistory: serializeInjury(injury) } }, injury.worsening === 'no' ? 'coach' : 'injury-pause')} />
       );
       break;
@@ -643,7 +692,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={!style} loading={busy} onPress={() => void save({
+        <StepFooter label="Continue" disabled={waiting || !style} loading={busy} onPress={() => void save({
           step: 'preferences',
           preferences: { ...pick(prefs, ['coachVoice', 'communication']), ...(notifications ? { remindersEnabled: !!prefs.remindersEnabled } : {}) },
         }, 'plan')} />
@@ -652,6 +701,22 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     }
 
     case 'plan': {
+      if (latest) {
+        const rows = contextReviewRows(latest);
+        body = (
+          <>
+            {nav()}
+            <Gutter><Title text="Check your training details" /><Subtitle text="Form builds your plan from these." /></Gutter>
+            {notice ? <Section tight>{notice}</Section> : null}
+            <Section tight>
+              {rows.map((row, i) => <AccountRow key={row.id} label={row.label} detail={row.text} testID={`a-latest-${row.id}`} last={i === rows.length - 1} />)}
+            </Section>
+          </>
+        );
+        footer = <StepFooter label="Build my plan" testID="a-build" loading={busy} disabled={waiting}
+          onPress={() => void run(() => makePersistedFirstPlan(current))} />;
+        break;
+      }
       const days = prefs.trainingDaysPerWeek;
       const minutes = prefs.sessionMinutes;
       const equipment = prefs.equipment ?? [];
@@ -679,7 +744,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       );
       footer = (
         <StepFooter label="Build my plan" testID="a-build" loading={busy}
-          disabled={!!unresolved.current || !DAYS.includes(days as never) || !MINUTES.includes(minutes as never)} onPress={() => void finish()} />
+          disabled={waiting || !DAYS.includes(days as never) || !MINUTES.includes(minutes as never)} onPress={() => void finish()} />
       );
       break;
     }
@@ -688,7 +753,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       const manual = plan === null ? onCreatePlan : undefined;
       body = <Ready name={name} plan={plan} areas={injury.areas} notice={notice} showPlanPath={plan === null && !manual} />;
       footer = <StepFooter label="Go to Today" testID="a-go-today" onPress={() => leave(() => onDone(plan ?? null))}
-        disabled={busy || !!unresolved.current}
+        disabled={busy || !!unresolved.current && !mayLeave.current}
         secondary={manual ? 'Create my own plan' : undefined}
         onSecondary={manual ? () => leave(manual) : undefined} />;
     }
@@ -830,20 +895,24 @@ function UrgentCareSheet({ visible, onClose }: { visible: boolean; onClose: () =
 
 /* ---------------- helpers ---------------- */
 
-function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboarding): boolean {
-  const equal = (left: unknown, right: unknown): boolean => {
-    if (Object.is(left, right)) return true;
-    if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
-    const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
-    return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
-  };
-  const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
-    value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
+const equal = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
+};
+const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
+  value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
+
+function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboarding, schedule: Prefs): boolean {
   return fresh.accountId === accountId && fresh.onboarding.status === 'completed' &&
     fresh.onboarding.revision === draft.revision && equal(fresh.onboarding.answers, draft.answers) &&
     equal(fresh.onboarding.preferences, draft.preferences) && suppliedMatches(draft.answers, fresh.profile) &&
-    suppliedMatches(draft.preferences, fresh.preferences);
+    suppliedMatches({ ...draft.preferences, ...schedule }, fresh.preferences);
 }
+
+const sameDetails = (a: Account, b: Account) => a.accountId === b.accountId &&
+  a.profile.revision === b.profile.revision && a.preferences.revision === b.preferences.revision;
 
 function isOnboarding(value: unknown): value is Onboarding {
   return !!value && typeof value === 'object' && 'step' in value && 'status' in value;
@@ -855,10 +924,9 @@ function pick<T extends object, K extends keyof T>(source: T, keys: readonly K[]
   return out;
 }
 
-function sameAnswers(draft: Onboarding, prefs: Prefs): boolean {
-  const p = draft.preferences;
-  return p.trainingDaysPerWeek === prefs.trainingDaysPerWeek && p.sessionMinutes === prefs.sessionMinutes
-    && JSON.stringify(p.equipment ?? []) === JSON.stringify(prefs.equipment ?? []);
+function sameSchedule(a: Prefs, b: Prefs): boolean {
+  return a.trainingDaysPerWeek === b.trainingDaysPerWeek && a.sessionMinutes === b.sessionMinutes
+    && JSON.stringify(a.equipment ?? []) === JSON.stringify(b.equipment ?? []);
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));

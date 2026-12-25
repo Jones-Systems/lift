@@ -185,6 +185,30 @@ test('a long export is delivered whole or not at all, and starts again if record
   for (const [name, answer] of Object.entries({ short: part(['m3'], 0), stuck: part([], 3, next(2)), miscounted: part(['m3', 'm4'], 1, undefined), offline: Object.assign(new Error('offline'), { code: 'offline' }) }))
     assert.equal((await run(begin('v1'), answer)).delivered, null, name);
 });
+test('every training section that did not fit is read to its end, and the file no longer calls it unfinished', async () => {
+  const about = (category, ids, remaining, after, more = true) => [...ids.map(id => ({ category, value: { id } })),
+    ...(more ? [{ category, value: { kind: 'manifest', exported: ids.length, unqualified: 0, ...(remaining ? { remaining, next: { category, after, version: 'v' } } : {}) } }] : [])];
+  const reply = (records, leftOut) => ({ records, manifest: { ...exported().manifest,
+    categories: [...new Set(records.map(record => record.category))].map(category => ({ category, count: records.filter(record => record.category === category).length,
+      ...(records.some(record => record.category === category && record.value.next) ? { status: 'pending', reason: 'continues_in_a_later_part' } : { status: 'complete' }) })),
+    omissions: [{ category: 'unprojectedFields', reason: 'safe_field_projection', count: leftOut },
+      ...records.filter(record => record.value.next).map(({ category }) => ({ category, reason: 'continues_in_a_later_part' }))] } });
+  const first = () => reply([exported().records[0], ...about('workoutSessions', ['w1'], 0, 0, false), ...about('performedSets', ['s1', 's2'], 3, 2), ...about('operationHistory', [], 2, 0)], 1);
+  const parts = { 'performedSets 2': about('performedSets', ['s3', 's4'], 1, 4), 'performedSets 4': about('performedSets', ['s5'], 0), 'operationHistory 0': about('operationHistory', ['o1', 'o2'], 0) };
+  const run = async (answers = parts) => {
+    let delivered = null; const asked = [];
+    const f = exporter({ api: { export: async (_grant, next) => { if (!next) return first(); const key = `${next.category} ${next.after}`; asked.push(key); return reply(answers[key], 1); } },
+      deliver: async value => { delivered = value; return 'delivered'; } });
+    await f.run().catch(() => {});
+    return { delivered, asked };
+  };
+  const { delivered, asked } = await run();
+  assert.deepEqual(asked, Object.keys(parts));
+  assert.deepEqual(delivered.records.map(record => record.value.id), [undefined, 'w1', 's1', 's2', 's3', 's4', 's5', 'o1', 'o2']);
+  assert.deepEqual(delivered.manifest.categories, [['identity', 1], ['workoutSessions', 1], ['performedSets', 5], ['operationHistory', 2]].map(([category, count]) => ({ category, status: 'complete', count })));
+  assert.deepEqual(delivered.manifest.omissions, [{ category: 'unprojectedFields', reason: 'safe_field_projection', count: 4 }]);
+  assert.equal((await run({ ...parts, 'operationHistory 0': about('operationHistory', ['o1'], 0) })).delivered, null);
+});
 test('purpose and expiry of action grants are checked before export', async () => {
   for (const change of [{ purpose: 'account_delete' }, { expiresAt: '2000-01-01' }]) {
     const f = exporter({ api: { grant: async () => ({ grant: 'g'.repeat(43), purpose: 'account_export', method: 'password', expiresAt: '2099-01-01', ...change }) } });
