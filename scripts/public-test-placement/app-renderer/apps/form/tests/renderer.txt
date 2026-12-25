@@ -1,4 +1,5 @@
 apps/form/tests/renderer/access-charges.test.tsx
+apps/form/tests/renderer/account-announcements.test.tsx
 apps/form/tests/renderer/account-closure.test.tsx
 apps/form/tests/renderer/account-security.test.tsx
 apps/form/tests/renderer/activity-presentation.test.tsx
