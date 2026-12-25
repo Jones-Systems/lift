@@ -138,6 +138,15 @@ test('the deadlift is pushed by the legs, then finished by the hips', () => {
   for (const p of poses) assert.ok(Math.abs(p.props.bar[2] - p.midfoot[2]) < 0.075, 'the bar stays over the foot');
 });
 
+test('a row pulls the elbows back along the ribs, not out to the sides', () => {
+  const clip = createClip(body, files['bent-over-row']), { start, out } = files['bent-over-row'].tempo;
+  for (let i = 0; i <= 20; i += 1) {
+    const p = clip.pose((start + out * i / 20 * 0.9999) / clip.seconds), u = [0, 1, 2].map(k => p.bones.ulnaL.p[k] - p.bones.humL.p[k]), side = Math.asin(u[0] / Math.hypot(...u)) * 180 / Math.PI;
+    // The tracked lifters stay between 2 and 37 degrees from start to finish. It used to reach 47.
+    assert.ok(side > 0 && side < 38, `the upper arm points ${side.toFixed(0)} degrees out at step ${i}`);
+  }
+});
+
 test('a loaded bar bends, and its plates never sink into the floor', () => {
   for (const id of heavy) {
     const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;
