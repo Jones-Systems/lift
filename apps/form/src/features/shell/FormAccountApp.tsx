@@ -726,7 +726,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const renderSourcePlanDetail = props.renderSourcePlanDetail;
   const homeCtx: HomeSlotContext = {
     account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
-    sessionGeneration: sessionKey, isCurrentSession: currentView,
+    sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,
     storedPlans: data.plans, renderSourceTraining: props.renderSourceTraining, registerSourceTraining,
     // DGR-001 (v2 superseded): the Today avatar and the former Account entry open Settings directly.
     openAccount: () => push({ name: 'settings' }),

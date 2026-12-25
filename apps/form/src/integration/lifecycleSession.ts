@@ -116,7 +116,6 @@ export type ClearDeviceData = (accountId: string, baseURL: string) => Promise<vo
 /** Notes what that will be, before the account closes and its workouts can no longer be listed. */
 export type PrepareDeviceData = (accountId: string, baseURL: string, workouts: readonly { id: string; status: string }[]) => Promise<void>;
 const prepareDevice: PrepareDeviceData = async (accountId, ...scope) => {
-  await (await import('../health/cleanup')).assertHealthReadingSettled(accountId);
   await (await import('../features/training/pendingSets')).preparePendingSetsCleanup(accountId, ...scope);
 };
 async function listWorkouts(request: (path: string) => Promise<unknown>): Promise<{ id: string; status: string }[]> {

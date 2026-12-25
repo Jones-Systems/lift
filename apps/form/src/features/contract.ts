@@ -189,6 +189,9 @@ export type BodyPrivacySummary =
 export type HomeSlotContext = {
   presentation?: PresentationPolicy;
   sessionGeneration: string;
+  voiceScope?: SharedVoiceScope;
+  /** Present only in a build with a spoken-coaching transport. Shows `fallback` until the server has coaching limits on. */
+  renderSpokenCoaching?: (fallback: ReactNode) => ReactNode;
   isCurrentSession(): boolean;
   account: Account;
   appMode: AppMode;

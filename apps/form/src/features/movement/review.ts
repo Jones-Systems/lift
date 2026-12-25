@@ -250,6 +250,7 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
     ...(issue.reps.length ? { reps: issue.reps.filter(r => r >= 1 && r <= repCount) } : {}),
   }));
   const velocities = shown.map(r => r.velocityMps);
+  const shape = review.replay?.aspectRatio ?? null, [narrowest, widest] = MOVEMENT_LIMITS.aspectRatio;
   const input: MovementAssessmentInput = {
     schemaVersion: 1,
     exerciseKind: review.exercise,
@@ -263,6 +264,7 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
     captureProtocol: {
       cameraView: 'side', fps: clamp(facts.fps, 1, 240), trackerMode: review.trackerMode,
       plateCalibrated: calibrated, plateDiameterMm: calibrated ? review.calibration.plateDiameterMm : null, protocolFingerprint: fingerprint,
+      ...(shape !== null && shape >= narrowest && shape <= widest ? { aspectRatio: round(shape, 4) } : {}),
     },
     summary: {
       repCount,
@@ -336,7 +338,7 @@ export function reviewFromRecord(record: MovementAssessmentRecord): MovementRevi
     notes: calibrated ? [] : [POSE_COPY.review.speedWithheld],
     scores: { overall: record.capability.overallScore, depth: record.capability.depthConsistency, tempo: record.capability.tempoControl,
       barPath: record.capability.barPathEfficiency, rom: record.capability.romScore },
-    replay: paths.length ? { aspectRatio: 9 / 16, family, side: 'left', paths, frames: [], reps: [] } : null,
+    replay: paths.length ? { aspectRatio: record.captureProtocol.aspectRatio ?? 9 / 16, family, side: 'left', paths, frames: [], reps: [] } : null,
     saveInput: null, saveBlocked: null, savedId: record.id, createdAt: record.createdAt,
   };
 }

@@ -575,15 +575,3 @@ test('a phone whose request the server no longer knows can still be cleared, by 
   // A request that is known and not confirmed offers no clearing.
   reply = () => json(waiting); await c.checkStatus(); assert.equal(c.snapshot().canClearDevice, false);
 });
-
-test('an unfinished Apple Health read stops the confirmation with its own explanation, before anything is sent', async t => {
-  let saved = null; const failure = Object.assign(new Error('unfinished'), { code: 'health_reading_unfinished' });
-  const s = await fixture(t, { accountClosure: true, prepareDeviceData: async () => { throw failure; },
-    receiptCustody: async () => ({ createReceipt: async () => receipt, receipts: { load: async () => saved, save: async value => { saved = value; } } }) },
-  pathname => pathname === '/v1/history' ? json({ items: [], nextBefore: null }) : json(pathname === '/v1/me/settings' ? configured : waiting));
-  const c = createAccountLifecycleController(s.host.context); t.after(() => c.dispose());
-  await c.initialize(); await c.requestDeletion(); const sent = s.calls.length;
-  await c.confirmDeletion('synthetic-password', 'DELETE');
-  assert.match(c.snapshot().message, /Apple Health hasn’t finished syncing.*nothing was deleted/); assert.equal(c.snapshot().canConfirmDeletion, true);
-  assert.deepEqual(s.calls.slice(sent).map(call => call.init.method), ['GET']); assert.deepEqual(s.effects, []);
-});

@@ -147,12 +147,15 @@ export class FormTransport {
   get usesHttps(): boolean { return new URL(this.baseURL).protocol === 'https:'; }
 
   /** Carries encoded wire bytes unchanged; identity, cancellation and bounds cover the entire body read. */
-  async exchangeStandardWire(request: string, signal: AbortSignal, limits: RawExchangeLimits): Promise<string> {
-    return this.boundedAuthenticatedText('/v1/coaching/standard/turn', request, signal, limits);
+  async exchangeStandardWire(request: string, signal: AbortSignal, limits: RawExchangeLimits,
+    options?: Readonly<{ idempotencyKey: string }>): Promise<string> {
+    if (options !== undefined && !(typeof options.idempotencyKey === 'string' && /^[A-Za-z0-9_.:-]{8,128}$/.test(options.idempotencyKey)))
+      throw new ApiError(400, 'invalid_idempotency_key', 'A valid turn key is required.');
+    return this.boundedAuthenticatedText('/v1/coaching/standard/turn', request, signal, limits, options?.idempotencyKey);
   }
 
   private async boundedAuthenticatedText(path: string, body: string | undefined, signal: AbortSignal,
-    limits: RawExchangeLimits): Promise<string> {
+    limits: RawExchangeLimits, idempotencyKey?: string): Promise<string> {
     if (!Number.isSafeInteger(limits.maxEnvelopeBytes) || limits.maxEnvelopeBytes <= 0 || limits.maxEnvelopeBytes > 100_000_000 ||
       !Number.isSafeInteger(limits.deadlineMs) || limits.deadlineMs <= 0 || limits.deadlineMs > 2_147_483_647)
       throw new ApiError(400, 'invalid_transport_limits', 'Explicit transport limits are required.');
@@ -188,7 +191,8 @@ export class FormTransport {
       current(); dispatched = true;
       const response = await wait(this.fetcher(this.baseURL.replace(/\/$/, '') + path, {
         method: body === undefined ? 'GET' : 'POST', headers: { Accept: 'application/json',
-          Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+          Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey }) },
         ...(body === undefined ? {} : { body }), signal: controller.signal, redirect: 'error', credentials: 'omit',
       }).then(response => {
         if (controller.signal.aborted) void response.body?.cancel().catch(() => {});
@@ -541,7 +545,8 @@ export class FormTransport {
   }
 
   async signOut(): Promise<void> {
-    const auth = this.beginAuth(), generation = this.sessionGeneration;
+    // Until the server confirms, this account is still signed in and its screens keep working; a confirmed clear ends them.
+    const auth = this.authGeneration, generation = this.sessionGeneration;
     // Keep the original token if remote revocation is uncertain; never wipe a later account.
     const result = await this.request<{ success?: unknown }>('/api/auth/sign-out', 'POST', {});
     if (result.success !== true) throw new ApiError(502, 'revocation_unconfirmed', 'Sign-out could not be confirmed. Retry this same action.', true);
@@ -555,7 +560,7 @@ export class FormTransport {
   async revokeAllSessions(): Promise<void> {
     if (this.revokingAll) throw new ApiError(409, 'revocation_in_progress', 'Wait for session revocation to finish.');
     this.revokingAll = true;
-    const auth = this.beginAuth(), generation = this.sessionGeneration;
+    const auth = this.authGeneration, generation = this.sessionGeneration;
     try {
       await this.revokeSessions('/api/auth/revoke-sessions');
       await this.clearSession(generation, auth);

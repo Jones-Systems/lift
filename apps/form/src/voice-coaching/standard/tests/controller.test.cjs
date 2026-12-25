@@ -412,7 +412,7 @@ test('successful review is a frozen known-field copy kept outside snapshots and 
   for (const text of Object.values(expected).concat(['private prepared context', 'private metadata'])) {
     assert.equal(JSON.stringify(f.states).includes(text), false);
   }
-  await f.consumer.stop('user_stop'); assert.equal(f.consumer.review(), null);
+  await f.consumer.stop('account_changed'); assert.equal(f.consumer.review(), null);
 });
 
 test('transcript-only review survives a later stage failure without inventing a reply or retry', async () => {
@@ -428,8 +428,28 @@ test('transcript-only review survives a later stage failure without inventing a 
   await f.consumer.stop('user_stop');
 });
 
+test('a delivered answer plays, and leaving clears it for observers at once while the audio is still being released', async () => {
+  const delivered = () => ({ ...reviewedSuccess(), accounting: 'delivered' });
+  const plain = fixture({ turn: delivered }); await plain.consumer.start(); await plain.consumer.finishAndSend();
+  assert.equal(plain.consumer.snapshot().phase, 'completed'); assert.equal(count(plain, 'play'), 1); await plain.consumer.dispose();
+  for (const leave of ['account_changed', 'logout', 'navigation', 'manual']) {
+    const release = deferred(), playing = deferred();
+    const f = fixture({ turn: delivered, stop: () => release.promise, play: () => { playing.resolve(); return new Promise(() => {}); } });
+    let shown = null; f.consumer.subscribe(() => { shown = f.consumer.review(); });
+    await f.consumer.start(); void f.consumer.finishAndSend(); await playing.promise;
+    const stopping = f.consumer.stop('interruption');
+    assert.deepEqual(shown, reviewedSuccess().review, 'the reply stays while the person does');
+    const before = f.states.length;
+    if (leave === 'manual') void f.consumer.useManual(); else void f.consumer.stop(leave);
+    assert.equal(shown, null, leave); assert.equal(f.states.length, before + 1, leave);
+    assert.deepEqual([f.states.at(-1).reviewAvailable, f.states.at(-1).cleanup], [false, 'pending'], leave);
+    release.resolve({ status: 'released', failedSteps: [] }); await stopping;
+    assert.equal(shown, null, leave);
+  }
+});
+
 test('synthesis rejection or unknown effect preserves known text and exact accounting on the live one-turn handle', async () => {
-  for (const [kind, accounting] of [['rejected', 'settled'], ['unknown', 'unknown'], ['unknown', 'unresolved']]) {
+  for (const [kind, accounting] of [['rejected', 'settled'], ['rejected', 'delivered'], ['unknown', 'unknown'], ['unknown', 'unresolved']]) {
     const result = { ...reviewedSuccess(), outcome: { kind, reason: 'private synthesis reason' }, accounting };
     const f = fixture({ turn: () => result }); await f.consumer.start(); await f.consumer.finishAndSend();
     assert.deepEqual(f.consumer.review(), result.review);
@@ -439,7 +459,43 @@ test('synthesis rejection or unknown effect preserves known text and exact accou
     assert.equal(count(f, 'play'), 0); assert.equal(count(f, 'stop'), 0); assert.equal(count(f, 'turn'), 1);
     await assert.rejects(f.consumer.start(), /busy/); await assert.rejects(f.consumer.finishAndSend(), /not_ready/);
     assert.equal(JSON.stringify(f.states).includes('private synthesis reason'), false);
-    await f.consumer.stop('user_stop'); assert.equal(f.consumer.review(), null);
+    // Only a charged reply outlives its audio.
+    await f.consumer.stop('user_stop'); assert.deepEqual(f.consumer.review(), ['settled', 'delivered'].includes(accounting) ? result.review : null);
+  }
+});
+
+test('a playback failure keeps a charged written reply readable until the person moves on', async () => {
+  const f = fixture({ turn: reviewedSuccess, play: () => { throw new Error('private playback'); } });
+  await f.consumer.start(); await f.consumer.finishAndSend();
+  assert.equal(f.consumer.review().reply, 'synthetic coaching reply');
+  const { phase, failure, outcome, accounting, reviewAvailable } = f.consumer.snapshot();
+  assert.deepEqual({ phase, failure, outcome, accounting, reviewAvailable }, { phase: 'failed', failure: 'playback_failed',
+    outcome: 'succeeded', accounting: 'settled', reviewAvailable: true });
+  assert.equal(count(f, 'stop'), 0); assert.equal(JSON.stringify(f.states).includes('private'), false);
+  await f.consumer.stop('user_stop'); assert.ok(f.consumer.review()); assert.equal(count(f, 'stop'), 1);
+  await f.consumer.start(); assert.equal(f.consumer.review(), null);
+  await f.consumer.stop('user_stop');
+  const stale = fixture({ turn: reviewedSuccess, play: () => { stale.stale(); throw new Error('late playback'); } });
+  await stale.consumer.start(); await stale.consumer.finishAndSend();
+  assert.equal(stale.consumer.review(), null); assert.equal(count(stale, 'stop'), 1);
+});
+
+test('ending the audio keeps a charged reply and says it could not be played; leaving the account clears both', async () => {
+  for (const reason of ['interruption', 'background', 'failed']) for (const leave of ['account_changed', 'logout', 'navigation', 'manual', 'stale', 'dispose']) {
+    let entered; const playing = new Promise(resolve => { entered = resolve; });
+    const f = fixture({ turn: reviewedSuccess, play: () => { entered(); return new Promise(() => {}); } });
+    await f.consumer.start(); void f.consumer.finishAndSend(); await playing;
+    await f.consumer.stop(reason);
+    const { phase, failure, outcome, accounting, reviewAvailable } = f.consumer.snapshot();
+    assert.deepEqual({ phase, failure, outcome, accounting, reviewAvailable }, { phase: 'failed', failure: 'playback_failed',
+      outcome: 'succeeded', accounting: 'settled', reviewAvailable: true }, reason);
+    assert.deepEqual(f.consumer.review(), reviewedSuccess().review);
+    // The background event often follows an interruption, and must not take the reply or its explanation away.
+    await f.consumer.stop('background');
+    assert.equal(f.consumer.snapshot().phase, 'failed'); assert.ok(f.consumer.review());
+    if (leave === 'manual') await f.consumer.useManual(); else if (leave === 'stale') f.stale();
+    else if (leave === 'dispose') await f.consumer.dispose(); else await f.consumer.stop(leave);
+    assert.equal(f.consumer.review(), null, leave); assert.equal(f.consumer.snapshot().reviewAvailable, false, leave);
   }
 });
 
@@ -494,9 +550,9 @@ test('real shared invalidation before deferred review arrives prevents all revie
   assert.equal(count(f, 'play'), 0); assert.equal(count(f, 'stop'), 1);
 });
 
-test('review and snapshot reads synchronously clear text after actual shared-generation invalidation', async () => {
+test('review and snapshot reads synchronously clear uncharged text after actual shared-generation invalidation', async () => {
   for (const read of ['review', 'snapshot']) {
-    const f = sharedControllerFixture({ turn: reviewedSuccess }); await f.consumer.start(); await f.consumer.finishAndSend();
+    const f = sharedControllerFixture({ turn: unpaidReview }); await f.consumer.start(); await f.consumer.finishAndSend();
     assert.equal(f.consumer.snapshot().reviewAvailable, true);
     await f.controller.stop('interruption').local;
     assert.equal(f.scope.isCurrent(), true);
@@ -508,9 +564,11 @@ test('review and snapshot reads synchronously clear text after actual shared-gen
   }
 });
 
-test('every lifecycle stop clears review before abort listeners, observers and pending cleanup', async () => {
-  for (const reason of ['user_stop', 'navigation', 'background', 'logout', 'account_changed', 'interruption', 'aborted', 'failed']) {
-    const pending = deferred(), f = fixture({ turn: reviewedSuccess, stop: () => pending.promise });
+test('every lifecycle stop clears an uncharged review, and leaving clears a charged one, before abort listeners, observers and pending cleanup', async () => {
+  const leaving = ['navigation', 'logout', 'account_changed'];
+  for (const [reason, turn] of [...leaving.map(reason => [reason, reviewedSuccess]),
+    ...leaving.concat('user_stop', 'background', 'interruption', 'aborted', 'failed').map(reason => [reason, unpaidReview])]) {
+    const pending = deferred(), f = fixture({ turn, stop: () => pending.promise });
     await f.consumer.start(); await f.consumer.finishAndSend();
     let abortObserved = false;
     f.inputs[0].signal.addEventListener('abort', () => {
@@ -549,11 +607,11 @@ test('dispose removes review synchronously while shared cleanup remains pending'
   assert.equal(f.consumer.snapshot().phase, 'disposed'); assert.equal(count(f, 'stop'), 1);
 });
 
-test('observer stop at review availability clears custody before playback and cannot resurrect review', async () => {
+test('observer stop at review availability prevents playback and keeps only a charged reply', async () => {
   const f = fixture({ turn: reviewedSuccess }); let stopping;
   f.consumer.subscribe(state => { if (state.reviewAvailable) stopping = f.consumer.stop('background'); });
   await f.consumer.start(); await f.consumer.finishAndSend(); await stopping;
-  assert.equal(f.consumer.review(), null); assert.equal(f.consumer.snapshot().reviewAvailable, false);
+  assert.ok(f.consumer.review()); assert.equal(f.consumer.snapshot().failure, 'playback_failed');
   assert.equal(count(f, 'play'), 0); assert.equal(count(f, 'stop'), 1);
 });
 
@@ -565,6 +623,7 @@ test('throwing empty-manual callback cannot retain review or skip cleanup', asyn
   assert.equal(JSON.stringify(f.states).includes('private'), false);
 });
 
+const unpaidReview = () => ({ ...reviewedSuccess(), accounting: 'unknown' });
 // ---- Teardown reasons, late provider callbacks, account fencing and unknown liability (source-level fakes only) ----
 const TEARDOWN_REASONS = ['user_stop', 'navigation', 'background', 'logout', 'account_changed', 'interruption', 'aborted', 'failed'];
 const reasonCalls = f => f.calls.filter(Array.isArray);
