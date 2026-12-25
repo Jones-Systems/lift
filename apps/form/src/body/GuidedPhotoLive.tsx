@@ -228,8 +228,8 @@ export function GuidedPhotoLive(props: Props) {
               {reader ? null : (
                 <Section tight>
                   <ToggleRow testID="photo-voice" label="Speak each step" value={voice} onValueChange={onVoice}
-                    detail={voice ? 'You won’t see the screen from there. This plays even if your phone is on silent.'
-                      : 'You won’t see the screen from there. The phone’s light will blink at each step.'} />
+                    detail={voice ? 'Plays even if your phone is on silent, because you won’t see the screen from there.'
+                      : 'The phone’s light blinks at each step instead, because you won’t see the screen from there.'} />
                 </Section>
               )}
               {large ? footer : null}
