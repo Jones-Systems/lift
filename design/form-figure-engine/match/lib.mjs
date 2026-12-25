@@ -30,10 +30,19 @@ export { measure };
  * resting body (left side). Ears, heel and toe tip are read off the model's skin.
  */
 const REST = body.rest, knuckles = ['i1L', 'm1L', 'r1L', 'l1L'].map((n) => REST[n]);
-export const MARKS = {
+/**
+ * A tracker does not mark the exact centre of a joint. These are its steady habits in metres (across, up, forward on the
+ * resting body), measured by running it on pictures of this figure: see build/marks.py. They keep to within a centimetre
+ * from lift to lift. Without them the score would ask for wrists and a head bent 5 to 8 degrees too far.
+ */
+const HABIT = {
+  shoulder: [-0.001, 0.005, 0.013], elbow: [0.001, 0.001, -0.002], wrist: [0.002, -0.007, -0.002], knuckle: [-0.007, 0.003, 0.003], hip: [0.013, 0.013, 0.005],
+  knee: [-0.001, 0.018, 0.003], ankle: [0.006, 0.012, -0.001], heel: [0.012, 0.019, 0.016], toe: [-0.027, 0.008, -0.01], ear: [-0.009, -0.009, 0.019],
+};
+export const MARKS = Object.fromEntries(Object.entries({
   shoulder: ['hum', REST.humL], elbow: ['ulna', REST.ulnaL], wrist: ['hand', REST.handL], knuckle: ['hand', [0, 1, 2].map((k) => knuckles.reduce((s, p) => s + p[k] / 4, 0))],
   hip: ['fem', REST.femL], knee: ['tib', REST.tibL], ankle: ['foot', REST.footL], heel: ['foot', [0.158, 0.02, -0.092]], toe: ['toe', [0.247, 0.016, 0.125]], ear: ['head', [0.088, 1.565, 0.027]],
-};
+}).map(([name, [bone, p]]) => [name, [bone, p.map((x, k) => x + HABIT[name][k])]]));
 export const JOINTS = Object.keys(MARKS);
 export const SIDES = ['L', 'R'];
 
@@ -230,24 +239,40 @@ export function average(lift, athletes) {
 }
 const SURE = 0.25;
 const asMotion = (avg) => (way) => Array.from({ length: LEVELS }, (_, i) => ({ p: i / 10, limbs: Object.fromEntries(Object.entries(avg).map(([n, rows]) => [n, rows[way * LEVELS + i].map((x) => (x && x.sure > SURE ? x.d : null))])) }));
+/** The average athlete at sixty steps each way, like the figure. */
+const smoothMotion = (avg) => (way) => Array.from({ length: 61 }, (_, j) => {
+  const f = Math.min(9.999, j / 6), i = Math.floor(f), w = f - i;
+  return { p: j / 60, limbs: Object.fromEntries(Object.entries(avg).map(([n, rows]) => [n, rows[way * LEVELS + i].map((x, s) => { const y = rows[way * LEVELS + i + 1][s]; return x && y ? unit(x.d.map((v, q) => v + (y.d[q] - v) * w)) : null; })])) };
+});
 const levelsOf = (rows, way) => rows.slice(way * LEVELS, (way + 1) * LEVELS);
 
-/** Scores one exercise against its reference. Give a changed copy of the exercise file to try it out. */
-export function score(raw, ref = readReference(raw.id)) {
+/**
+ * Scores one exercise against its reference. Give a changed copy of the exercise file to try it out.
+ * `spoil(limbs, { way, p })` bends the body on purpose, to test the score. `ideal` scores the average of the tuning
+ * athletes in place of our figure.
+ */
+export function score(raw, ref = readReference(raw.id), { spoil = null, ideal = false } = {}) {
   const m = motion(raw), lift = ref.lift, tuning = ref.athletes.filter((a) => !a.holdout), held = ref.athletes.filter((a) => a.holdout);
   const ways = [m.out, m.back];
   // The way back is measured from its own start, the bottom or top of the rep.
-  const moving = (way, R) => { const p = progress(lift, ways[way], R); return ways[way].map((f, i) => ({ p: p[i], limbs: f.limbs })); };
+  const plain = ideal ? smoothMotion(average(lift, tuning)) : (way, R) => { const p = progress(lift, ways[way], R); return ways[way].map((f, i) => ({ p: p[i], limbs: f.limbs })); };
+  const moving = spoil ? (way, R) => plain(way, R).map(({ p, limbs: L }) => ({ p, limbs: spoil(L, { way, p }) })) : plain;
   const each = ref.athletes.map((a) => athlete(moving, a));
-  // The same comparison, with each athlete held against the average of the others: how much good lifters differ.
-  const others = ref.athletes.map((a) => { const rest = tuning.filter((b) => b.id !== a.id); return rest.length ? athlete(asMotion(average(lift, rest)), a) : null; });
+  // The same comparison, with each athlete held against the average of the others: how much good lifters differ. An
+  // average of only a few is itself off, by a known share, which is taken out so that the floor is not set too high.
+  const others = ref.athletes.map((a) => {
+    const rest = tuning.filter((b) => b.id !== a.id), k = Math.sqrt(rest.length / (rest.length + 1));
+    if (!rest.length) return null;
+    const o = athlete(asMotion(average(lift, rest)), a);
+    return { ...o, total: o.total * k, limbs: Object.fromEntries(Object.entries(o.limbs).map(([n, v]) => [n, v == null ? null : v * k])) };
+  });
   const pick = (list, hold) => list.filter((a) => a && a.holdout === hold);
   const gather = (list) => { const limb = Object.fromEntries(Object.keys(LIMBS).map((n) => [n, mean(list.map((a) => a.limbs[n]))])); return { total: mean(list.map((a) => a.total)), limbs: limb }; };
   const now = gather(pick(each, false)), spread = gather(others.filter(Boolean)), hold = held.length ? gather(pick(each, true)) : null;
   const excess = Object.fromEntries(Object.keys(LIMBS).map((n) => [n, now.limbs[n] == null ? null : Math.sqrt(Math.max(0, now.limbs[n] ** 2 - (spread.limbs[n] ?? 0) ** 2))]));
   const phase = Array.from({ length: 2 * BINS }, (_, k) => total(Object.fromEntries(Object.keys(LIMBS).map((n) => [n, mean(pick(each, false).map((a) => a.cells[n][k]))]))));
-  const avg = average(lift, tuning);
-  return { lift, total: now.total, spread: spread.total, excess: total(excess), within: total(excess) < 2, holdout: hold?.total ?? null, limbs: now.limbs, limbSpread: spread.limbs, limbExcess: excess, holdoutLimbs: hold?.limbs ?? null, phase,
+  const avg = average(lift, tuning), best = gather(tuning.map((a) => athlete(smoothMotion(avg), a)));
+  return { lift, total: now.total, best: best.total, spread: spread.total, excess: total(excess), within: total(excess) < 2, holdout: hold?.total ?? null, limbs: now.limbs, limbSpread: spread.limbs, limbExcess: excess, holdoutLimbs: hold?.limbs ?? null, phase,
     athletes: each.map((a, i) => ({ id: a.id, holdout: a.holdout, total: a.total, others: others[i]?.total ?? null, limbs: a.limbs })), changes: changes(m, avg, each.filter((a) => !a.holdout), ref), joints: joints(m, avg) };
 }
 

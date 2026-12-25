@@ -15,7 +15,8 @@ J = {n: i for i, n in enumerate(SIDE)}
 BONES = [('shoulder', 'elbow'), ('elbow', 'wrist'), ('wrist', 'knuckle'), ('hip', 'knee'), ('knee', 'ankle'), ('ankle', 'heel'), ('ankle', 'toe'), ('heel', 'toe')]
 # Typical adult lengths in metres for a 1.75 m person (de Leva 1996 joint centres; hand and foot to the tracked points).
 TYPICAL = np.array([0.28, 0.265, 0.085, 0.42, 0.41, 0.085, 0.19, 0.245])
-WIDTH = {'shoulder': 0.18, 'hip': 0.09, 'ear': 0.077}
+WIDTH = {'shoulder': 0.18, 'hip': 0.095, 'ear': 0.077}
+HEEL = 0.012          # the tracker's heel point sits this much higher than its toe point on a flat foot
 PHASES = np.r_[np.linspace(0, 1, 11), np.linspace(1, 0, 11)]
 OUT = slice(0, 11)
 # Share of body mass and where along the segment it acts (de Leva 1996, Table 4).
@@ -73,6 +74,9 @@ class Fit:
         self.spans = dict(zip([s[0] for s in SPANS], q[7 * self.V + len(BONES):self.head]))
         return cams, L, q[self.head:].reshape(self.K, self.n, 3)
 
+    def body(self):
+        return self.unpack(self.q)[2]
+
     def right(self, P):
         R = P[:, :len(SIDE)] * np.array([-1, 1, 1])
         if self.lunge:
@@ -119,17 +123,21 @@ class Fit:
         out.append(((P[0] - P[21]) / 0.03).ravel())
         # Only settles what the pictures leave open, such as which way a limb seen end-on points.
         out.append(((P - self.start) / 0.30).ravel())
+        # Filmed from the side, a limb could zigzag toward and away from the camera unseen and spoil the bone lengths.
+        for j in range(P.shape[1]):
+            if j not in (J['shoulder'], J['hip'], J['ear']):
+                out.append(steady(P[:, j, 0] - self.start[:, j, 0], 0.06, 0.06))
         out.extend(self.contacts(P, R))
         return np.concatenate([np.ravel(o) for o in out])
 
     def contacts(self, P, R):
         out, lift = [], self.lift
-        ground = lambda A, still: [steady(A[:, J['heel'], 1] - A[:, J['toe'], 1], 0.012, 0.008), ((A[1:, J['toe']] - A[:-1, J['toe']]) / still).ravel(), ((A[1:, J['heel']] - A[:-1, J['heel']]) / still).ravel()]
+        ground = lambda A, still: [steady(A[:, J['heel'], 1] - A[:, J['toe'], 1] - HEEL, 0.010, 0.008), ((A[1:, J['toe']] - A[:-1, J['toe']]) / still).ravel(), ((A[1:, J['heel']] - A[:-1, J['heel']]) / still).ravel()]
         still = 0.003
         if lift in ('back-squat', 'bent-over-row', 'biceps-curl', 'deadlift', 'lateral-raise', 'overhead-press', 'romanian-deadlift', 'bench-press', 'reverse-lunge'):
             out += ground(P, still)
         if lift == 'calf-raise':
-            out += [((P[1:, J['toe']] - P[:-1, J['toe']]) / still).ravel(), [0 if self.heels_low else (P[0, J['heel'], 1] - P[0, J['toe'], 1]) / 0.01]]
+            out += [((P[1:, J['toe']] - P[:-1, J['toe']]) / still).ravel(), [0 if self.heels_low else (P[0, J['heel'], 1] - P[0, J['toe'], 1] - HEEL) / 0.01]]
         if lift == 'push-up':
             out += [((P[1:, J['toe']] - P[:-1, J['toe']]) / still).ravel(), ((P[1:, J['wrist']] - P[:-1, J['wrist']]) / still).ravel(), (P[:, J['wrist'], 1] - P[:, J['toe'], 1] - 0.03) / 0.015]
         if lift in ('bench-press', 'back-squat', 'bent-over-row', 'deadlift', 'overhead-press', 'romanian-deadlift', 'pull-up'):

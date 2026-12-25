@@ -5,13 +5,13 @@ import { readFigure } from '../view/asset'; import { BUILDS, LOOKS } from '../vi
 
 type P = [number, number]; type Lines = Record<string, [P, P]>;
 type Cell = { frame: string | null; t: number; word: string; real: Lines; ours: Lines; asked: Lines; errors: [string, number][] };
-type Row = { id: string; title: string; holdout: boolean; camera: { yaw: number; pitch: number; roll: number; distance: number; focal: number; across: number; up: number }; aspect: number; mirror: boolean; cells: Cell[] };
+type Row = { id: string; shot: string; title: string; holdout: boolean; camera: { yaw: number; pitch: number; roll: number; distance: number; focal: number; across: number; up: number }; aspect: number; mirror: boolean; cells: Cell[] };
 const RAD = Math.PI / 180, TALL = 420, GAP = 6, FOOT = 40, REAL = '#17c964', OURS = '#ff7a1a';
 const image = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(src)); i.src = src; });
 
 (async () => {
   try {
-    const jobs = await (await fetch('jobs.json')).json() as { lift: string; raw: unknown; rows: Row[] }[];
+    const jobs = await (await fetch('jobs.json')).json() as { lift: string; bare: boolean; raw: unknown; rows: Row[] }[];
     const fig = readFigure(await (await fetch('figure.json')).json(), await (await fetch('figure.bin')).arrayBuffer()), body = createBody(header as any), gl = document.createElement('canvas');
     document.body.append(gl); (globalThis as any).LENS = 0.27;
     const r = new FormRenderer(gl, fig, body, LOOKS[0], BUILDS[1].shape);
@@ -42,11 +42,15 @@ const image = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const
           // The body can stand outside the clip's own picture, so ours is drawn on a sheet twice as large.
           gl.style.width = `${full * 2}px`; gl.style.height = `${H * 2}px`; (globalThis as any).LENS = 2 * Math.atan(1 / c.focal);
           r.render({ version: 1, row, t: 0, rep: 0, phase: 'start', depth: 0, track, opacity: 1 } as any, [{ x: 0, y: 0, w: full * 2, h: H * 2, yaw: c.yaw * RAD, pitch: c.pitch * RAD, zoom: 1, distance: c.distance, focus: [0, 1, 2].map((q) => right[q] * across + up[q] * high) }]);
+          if (job.bare) {
+            const one = document.createElement('canvas'), o = one.getContext('2d')!; one.width = full; one.height = H; o.translate(full / 2, H / 2); o.rotate(-c.roll * RAD); o.drawImage(gl, -full, -H, full * 2, H * 2);
+            await fetch(`/${job.lift}_${v.shot.replace('/', '-')}_${i}`, { method: 'POST', body: await new Promise<Blob>((ok) => { one.toBlob((q) => ok(q!), 'image/jpeg', 0.92); }) }); continue;
+          }
           const y1 = top + TALL + GAP; clip(y1, () => { const [mx, my] = mid(y1); cx.save(); cx.translate(mx, my); cx.rotate(-c.roll * RAD); cx.drawImage(gl, -full, -H, full * 2, H * 2); cx.restore(); lines(cell.ours, y1, OURS, 2); });
           cx.fillStyle = '#111'; cx.font = '600 14px system-ui'; cx.fillText(cell.word, x0 + 4, y1 + TALL + 16); cx.font = '13px system-ui'; cx.fillText(cell.errors.map(([m, e]) => `${m} ${Math.round(e)}°`).join('  '), x0 + 4, y1 + TALL + 33);
         }
       }
-      await fetch(`/${job.lift}`, { method: 'POST', body: await new Promise<Blob>((ok) => { out.toBlob((q) => ok(q!), 'image/jpeg', 0.88); }) });
+      if (!job.bare) await fetch(`/${job.lift}`, { method: 'POST', body: await new Promise<Blob>((ok) => { out.toBlob((q) => ok(q!), 'image/jpeg', 0.88); }) });
     }
   } catch (e) { await fetch('/error', { method: 'POST', body: String((e as Error).stack) }); }
 })();

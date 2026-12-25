@@ -1,4 +1,5 @@
 // ESBUILD=<esbuild package folder> node design/form-figure-engine/match/side.mjs <scratch folder> [lift ...] [--athlete id,id] [--file changed-exercise.json] [--out folder]
+//     [--bare] writes our figure alone, one file per moment with its true joints, for build/marks.py to track
 // Puts our figure beside real frames at six matched moments, seen by the same camera, one picture per lift. The frames
 // come from the clips in the scratch folder and the pictures stay there: neither may be committed.
 import { execFileSync, spawn } from 'node:child_process';
@@ -7,9 +8,10 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { camera, chord, EXERCISES, flat, LEVELS, LIMBS, motion, place, progress, readReference, references } from './lib.mjs';
+import { camera, chord, EXERCISES, flat, LEVELS, LIMBS, MARKS, motion, place, progress, readReference, references } from './lib.mjs';
 
 const args = process.argv.slice(2), take = (flag) => { const i = args.indexOf(flag); return i < 0 ? null : args.splice(i, 2)[1]; };
+const bareAt = args.indexOf('--bare'), bare = bareAt >= 0 && !!args.splice(bareAt, 1);
 const only = take('--athlete')?.split(','), file = take('--file'), outTo = take('--out'), scratch = resolve(args.shift() ?? ''), raw = file && JSON.parse(readFileSync(file, 'utf8'));
 const lifts = raw ? [raw.id] : args.length ? args : references(), out = resolve(outTo ?? join(scratch, 'side')), frames = join(out, 'frames');
 const root = fileURLToPath(new URL('../../../', import.meta.url)), clips = JSON.parse(readFileSync(new URL('build/clips.json', import.meta.url), 'utf8'));
@@ -29,7 +31,7 @@ const jobs = lifts.map((lift) => {
     const cells = MOMENTS.map((k) => {
       const way = k < LEVELS ? 0 : 1, level = way ? (k - LEVELS) / 10 : k / 10, i = p[way].reduce((b, x, j) => (Math.abs(x - level) < Math.abs(p[way][b] - level) ? j : b), 0), f = ways[way][i];
       const time = v.picture.times[k], name = `${v.shot.replace('/', '-')}-${k}.jpg`;
-      if (time != null && !existsSync(join(frames, name))) execFileSync('ffmpeg', ['-v', 'error', '-threads', '2', '-ss', String(Math.max(0, time - 0.004)), '-i', join(scratch, 'clips', source), '-frames:v', '1', '-q:v', '2', '-y', join(frames, name)]);
+      if (!bare && time != null && !existsSync(join(frames, name))) execFileSync('ffmpeg', ['-v', 'error', '-threads', '2', '-ss', String(Math.max(0, time - 0.004)), '-i', join(scratch, 'clips', source), '-frames:v', '1', '-q:v', '2', '-y', join(frames, name)]);
       const real = {}, ours = {}, asked = {}, errors = [];
       for (const [n, [from, to, middle]] of Object.entries(LIMBS)) for (let s = 0; s < 2; s += 1) {
         const J = v.picture.joints, ok = Math.min(v.picture.seen[from][k][s], v.picture.seen[to][k][s]) > 0.1, a2 = J[from][k][s], b2 = J[to][k][s], id = `${n}${s}`;
@@ -43,11 +45,11 @@ const jobs = lifts.map((lift) => {
       }
       for (const n of Object.keys(LIMBS)) { const L = v.limbs[n], e = L.at[k].map((at, s) => (L.seen[k][s] ? chord(flat(R, f.limbs[n][s]), at) : null)).filter((x) => x != null); if (e.length) errors.push([n, Math.max(...e)]); }
       const t = (way ? tempo.start + tempo.out + tempo.end + tempo.back * i / (ways[1].length - 1) : tempo.start + tempo.out * i / (ways[0].length - 1));
-      return { frame: time == null ? null : name, t, word: WORD(k), real, ours, asked, errors: errors.sort((x, y) => y[1] - x[1]).slice(0, 3) };
+      return { way, i, frame: time == null || bare ? null : name, marks: bare ? Object.fromEntries(Object.entries(f.marks).map(([n, p2]) => [n, p2.map((q) => place(v.camera, q))])) : null, t, word: WORD(k), real, ours, asked, errors: errors.sort((x, y) => y[1] - x[1]).slice(0, 3) };
     });
-    return { id: a.id, title: a.title, holdout: !!a.holdout, camera: v.camera, aspect: v.picture.aspect, mirror: v.picture.mirror, cells };
+    return { id: a.id, shot: v.shot, title: a.title, holdout: !!a.holdout, camera: v.camera, aspect: v.picture.aspect, mirror: v.picture.mirror, cells };
   });
-  return { lift, raw: raw ?? EXERCISES[lift], rows };
+  return { lift, bare, raw: raw ?? EXERCISES[lift], rows };
 });
 
 const { build } = createRequire(join(process.cwd(), 'x.js'))(process.env.ESBUILD ? resolve(process.env.ESBUILD) : 'esbuild');
@@ -56,7 +58,12 @@ const bundle = await build({ entryPoints: [fileURLToPath(new URL('side.ts', impo
   b.onLoad({ filter: /view\/renderer\.ts$/ }, ({ path }) => { const code = readFileSync(path, 'utf8'), changed = code.replaceAll('fov = FOV', 'fov = (globalThis as any).LENS'); if (code === changed) throw new Error('The viewer no longer sets its lens with "fov = FOV"'); return { contents: changed, loader: 'ts' }; });
 } }] });
 const files = { '/side.js': ['text/javascript', bundle.outputFiles[0].contents], '/': ['text/html', '<!doctype html><meta charset=utf-8><body><script src=side.js></script>'], '/jobs.json': ['application/json', JSON.stringify(jobs)] };
-let left = jobs.length, finish;
+let left = bare ? jobs.reduce((s, j) => s + j.rows.reduce((q, r) => q + r.cells.length, 0), 0) : jobs.length, finish;
+const each = () => jobs.flatMap((j) => { const m = motion(j.raw); return j.rows.flatMap((r) => r.cells.map((c) => Object.fromEntries(Object.entries([m.out, m.back][c.way][c.i].marks).map(([n, two]) => [n, two.map((q) => place(r.camera, q))])))); });
+// For build/marks.py: how each joint would move in the picture if its marker sat a little further along each axis.
+const base = bare && each(), shifted = bare && [0, 1, 2].map((k) => { const move = (by) => { for (const m of Object.values(MARKS)) m[1][k] += by; }; move(0.01); const got = each(); move(-0.01); return got; });
+const slopes = (at) => Object.fromEntries(Object.entries(base[at]).map(([n, two]) => [n, two.map((q, s) => [0, 1].map((r) => shifted.map((d) => (d[at][n][s][r] - q[r]) * 100)))]));
+if (bare) writeFileSync(join(out, 'bare.json'), JSON.stringify(jobs.flatMap((j) => j.rows.flatMap((r) => r.cells.map((c, i) => ({ file: `${j.lift}_${r.shot.replace('/', '-')}_${i}.jpg`, aspect: r.aspect, camera: r.camera, marks: c.marks, lift: j.lift })))).map((c, i) => ({ ...c, slopes: slopes(i) }))));
 const done = new Promise((r) => { finish = r; });
 const server = createServer((req, res) => {
   const path = decodeURIComponent(req.url.split('?')[0]);

@@ -25,7 +25,7 @@
    {"shot": "be-c2", "clip": "LGZgZtM9hWc", "yaw": -50, "to": 14.5, "from": 10.1}
   ]},
   {"id": "be-d", "title": "Barbell Bench Press Tutorial & Tips To Improve Your Form! #benchpress #gym #tutorial", "source": "https://www.youtube.com/watch?v=xRGTlmi_Nbc", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "holdout": true, "views": [
-   {"shot": "be-d", "clip": "xRGTlmi_Nbc", "yaw": -60, "posts": [0.4, 3.54], "from": 22, "to": 40}
+   {"shot": "be-d", "clip": "xRGTlmi_Nbc", "yaw": -60, "from": 29, "posts": [0.4, 3.54], "to": 40}
   ]}
  ],
  "bent-over-row": [
@@ -96,9 +96,6 @@
   {"id": "la-a", "title": "Shoulder Lateral Raise", "source": "https://www.youtube.com/watch?v=mkFGCWTYK4E", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "views": [
    {"shot": "la-a", "clip": "mkFGCWTYK4E", "yaw": -25, "from": 3, "to": 14}
   ]},
-  {"id": "la-b", "title": "Shoulder Exercises - Dumbbell Lateral Raise", "source": "https://www.youtube.com/watch?v=wvQltlhXB7w", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "views": [
-   {"shot": "la-b", "clip": "wvQltlhXB7w", "yaw": 0, "from": 1.5, "to": 9.8}
-  ]},
   {"id": "la-f", "title": "Dumbbell Lateral Raise for Strong Shoulders", "source": "https://www.youtube.com/watch?v=bGcrurcvkpk", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "views": [
    {"shot": "la-f1", "clip": "bGcrurcvkpk", "yaw": 35, "to": 12.6, "from": 3.5},
    {"shot": "la-f2", "clip": "bGcrurcvkpk", "yaw": 0, "from": 14, "to": 24}
@@ -154,9 +151,6 @@
   ]}
  ],
  "reverse-lunge": [
-  {"id": "lu-a", "title": "Backward or Reverse Lunge (Dumbbell)", "source": "https://www.youtube.com/watch?v=_DLAdo2Pvjs", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "views": [
-   {"shot": "lu-a", "clip": "_DLAdo2Pvjs", "yaw": 88, "to": 13, "posts": [-0.4, 2.49], "from": 2}
-  ]},
   {"id": "lu-c", "title": "Dumbbell Reverse Lunge", "source": "https://www.youtube.com/watch?v=vM1TR-J6xQs", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "holdout": true, "views": [
    {"shot": "lu-c", "clip": "vM1TR-J6xQs", "yaw": 50, "from": 3.9, "to": 6.8, "posts": [0.2, 3.66]},
    {"shot": "lu-c/2", "clip": "vM1TR-J6xQs", "yaw": -50, "from": 6.6, "to": 9.3, "mirror": true, "posts": [-0.2, 3.66]}
@@ -182,7 +176,7 @@
    {"shot": "rd-d", "clip": "2IDgXIPxB2o", "yaw": -80, "posts": [0.3, 1.88], "from": 18, "to": 33}
   ]},
   {"id": "rd-e", "title": "Barbell Romanian Deadlift", "source": "https://www.youtube.com/watch?v=jy9_Awbzwtg", "licence": "CC BY (YouTube Creative Commons Attribution licence)", "views": [
-   {"shot": "rd-e", "clip": "jy9_Awbzwtg", "yaw": 45, "from": 0, "to": 12}
+   {"shot": "rd-e", "clip": "jy9_Awbzwtg", "yaw": 45, "strip": [0.08, 0.46], "from": 0, "to": 12}
   ]}
  ]
 }

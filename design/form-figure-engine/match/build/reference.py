@@ -23,8 +23,8 @@ def load(path, view):
     keep = (t >= view['from']) & (t <= view['to'])
     t, p, q, s, u = t[keep], p[keep], q[keep], s[keep], u[keep]
     X, W = np.zeros((len(t), len(SIDE), 2, 2)), np.zeros((len(t), len(SIDE), 2))
-    size = np.median(np.linalg.norm(p[:, 5:7].mean(1) - p[:, 11:13].mean(1), axis=1))
-    size = max(size, np.percentile(np.ptp(p[:, [5, 6, 11, 12, 13, 14, 15, 16], 1], axis=1), 90) / 3.0)
+    # Pixels per half metre, from whichever limb is seen most nearly side-on: a trunk that points at the camera looks short.
+    size = max(np.percentile(np.linalg.norm(p[:, a] - p[:, b], axis=1), 85) / m * 0.5 for a, b, m in ((5, 11, .5), (6, 12, .5), (11, 13, .42), (12, 14, .42), (13, 15, .41), (14, 16, .41), (5, 7, .28), (6, 8, .28), (7, 9, .265), (8, 10, .265)))
     for j, n in enumerate(SIDE):
         for k in (0, 1):
             i = POINTS[n][k]
@@ -205,11 +205,15 @@ if __name__ == '__main__':
     r3 = lambda a: np.round(np.asarray(a, float), 3).tolist()
     for lift, groups in clips.items():
         if wanted and lift not in wanted: continue
-        res = []
-        for g in groups:
-            if g.get('skip'): continue
-            obs, ws, info = observe(scratch, lift, g)
-            fit = solve(lift, g, obs, ws, info, np.array(guess[lift], float))
+        res, groups = [], [g for g in groups if not g.get('skip')]
+        seen = [observe(scratch, lift, g) for g in groups]
+        # Solve twice. The first pass starts from our figure, the second from the other athletes, so that what a camera
+        # cannot see is filled in from real lifters and not from the figure this reference will judge.
+        first = [solve(lift, g, *s, np.array(guess[lift], float)) for g, s in zip(groups, seen)]
+        facing = [max(abs(np.cos(np.radians(v['yaw']))) for v in g['views']) for g in groups]
+        for i, (g, (obs, ws, info)) in enumerate(zip(groups, seen)):
+            others = [(first[k].body(), max(0.05, facing[k]) ** 2) for k in range(len(groups)) if k != i]
+            fit = solve(lift, g, obs, ws, info, sum(b * w for b, w in others) / sum(w for _, w in others))
             cams, L, both, V = limbs(fit)
             views = []
             for v, view in enumerate(g['views']):
