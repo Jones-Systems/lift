@@ -250,6 +250,12 @@ export function curl(body: Body, bones: Bones, S: Side, hold: Hold): void {
 
 /** From the hinge of the elbow to the skin over its point, in metres. */
 const ELBOW_POINT = 0.03;
+/**
+ * The deltoid hangs from the shoulder blade and the collarbone. It swings half as far as the arm but hardly twists with it,
+ * and it hinges where it starts, on the blade, this far from the joint of the left arm in metres. These are the values that
+ * bring the skin nearest to a solid, elastic shoulder over all lifts; design/form-figure-engine/bake/skin.py weighs it for them.
+ */
+const DELTOID_SPIN = 0.2, DELTOID_ROOT: Vec = [-0.073, 0.013, -0.01];
 
 /** Half-way helper bones that keep volume in deeply bent hips, knees, shoulders and elbows. */
 export function solveHelpers(body: Body, bones: Bones): Bones {
@@ -261,13 +267,17 @@ export function solveHelpers(body: Body, bones: Bones): Bones {
       // half-way blend can pick the wrong way round and fold the shoulder through itself.
       const rel = mul(inv(from), to), now = rotate(rel, limb), axis = cross(limb, now), bend = Math.atan2(len(axis), dot(limb, now)) / RAD;
       const about = len(axis) < 1e-6 ? X : unit(axis), swing = turn(about, bend), spin = twist(mul(inv(swing), rel), limb);
+      const r = mul(from, mul(turn(about, bend / 2), turn(limb, spin * (h === 'shoH' ? DELTOID_SPIN : 0.5))));
       let p = bones[b + S].p;
-      if (h === 'elbH') {
+      if (h === 'shoH') {
+        const root: Vec = [S === 'L' ? DELTOID_ROOT[0] : -DELTOID_ROOT[0], DELTOID_ROOT[1], DELTOID_ROOT[2]];
+        p = add(p, sub(rotate(from, root), rotate(r, root)));
+      } else if (h === 'elbH') {
         // The point of the elbow is bone: it stands out as the corner where the back of the arm meets the forearm.
         const out = unit(add(unit(sub(p, bones['hum' + S].p)), unit(sub(p, bones['hand' + S].p))));
         p = add(p, scale(out, Math.min(ELBOW_POINT * (1 / Math.cos(bend / 2 * RAD) - 1), 0.011)));
       }
-      bones[h + S] = { r: mul(from, mul(turn(about, bend / 2), turn(limb, spin / 2))), p };
+      bones[h + S] = { r, p };
     }
   }
   return bones;

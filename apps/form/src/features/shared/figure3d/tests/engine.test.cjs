@@ -25,10 +25,10 @@ const part = name => load(join(root, `${name}.ts`));
 const { audit, HEAD_OUTLINE, SIDEWAYS } = part('audit');
 const { createBody } = part('body');
 const { parseExercise } = part('exercise');
-const { mix, rotate } = part('math');
+const { inv, mix, mul, rotate, sub, turn, twist, unit } = part('math');
 const { createClip, holdOf } = part('motion');
 const { MotionPlayer } = part('player');
-const { at, measure, solveArm } = part('solve');
+const { at, measure, solveArm, solveHelpers } = part('solve');
 const { compileTrack, sampleTrack, STRIDE } = part('track');
 const files = part('exercises/index').EXERCISE_FILES;
 
@@ -90,6 +90,70 @@ test('elbows and knees bend at the joint, not along the limb', () => {
       if (along > reach) { below += 1; assert.ok(low > 0.9, `${lower[0]}${S} skin ${(along * 100).toFixed(1)} cm below the joint lags behind it`); }
     }
     assert.ok(above > 300 && below > 300, `${upper}${S}: ${above} points above and ${below} below`);
+  }
+});
+
+// A drawn muscle that is stretched to three times its length no longer looks like itself: that is where cracks, steps and
+// smears begin. The hollow of the armpit is folded shut at rest and has to open, so there only a patch of about 4 by 4 cm
+// on each side, one edge in thirty, may pass four times.
+const OPEN_STRETCH = 3, HOLLOW = { at: [0.175, 1.22, -0.01], radius: 0.11, stretch: 4, share: 0.03 };
+test('the skin of the neck, shoulders and back never tears or folds over a whole rep', () => {
+  const mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views, read = (view, Type) => new Type(mesh.buffer.slice(mesh.byteOffset + view[0], mesh.byteOffset + view[0] + view[1] * Type.BYTES_PER_ELEMENT));
+  const packed = read(v.pos, Uint16Array), faces = read(v.idx, v.idx[2] === 'u2' ? Uint16Array : Uint32Array), rest = Float64Array.from(packed, (n, i) => figure.lo[i % 3] + n / 65535 * (figure.hi[i % 3] - figure.lo[i % 3]));
+  const inside = i => Math.abs(rest[i * 3]) < 0.26 && rest[i * 3 + 1] > 1.15 && rest[i * 3 + 1] < 1.535, slot = new Map(), edges = new Map();
+  const put = i => { if (!slot.has(i)) slot.set(i, slot.size); return slot.get(i); };
+  for (let f = 0; f < faces.length; f += 3) for (let k = 0; k < 3; k += 1) {
+    const a = faces[f + k], b = faces[f + (k + 1) % 3], key = Math.min(a, b) * figure.count + Math.max(a, b);
+    if (edges.has(key) || !inside(a) || !inside(b)) continue;
+    const mid = [0, 1, 2].map(n => (rest[a * 3 + n] + rest[b * 3 + n]) / 2), h = HOLLOW.at;
+    // Edges of a millimetre or two come from the mesh, not the body. They count as 3 mm.
+    edges.set(key, { a: put(a), b: put(b), length: Math.max(0.003, Math.hypot(...[0, 1, 2].map(n => rest[a * 3 + n] - rest[b * 3 + n]))), hollow: Math.hypot(Math.abs(mid[0]) - h[0], mid[1] - h[1], mid[2] - h[2]) < HOLLOW.radius, mid });
+  }
+  const points = [...slot.keys()], list = [...edges.values()], hollow = list.filter(e => e.hollow).length, posed = new Float64Array(points.length * 3), faults = [];
+  assert.ok(list.length > 40000 && hollow > 8000, `${list.length} edges, ${hollow} of them in the armpits`);
+  for (const id of ids) {
+    const track = compileTrack(body, parseExercise(files[id]).exercise), row = new Float32Array(track.row);
+    let worst = { x: 0 }, most = 0;
+    for (let step = 0; step < 24; step += 1) {
+      sampleTrack(track, step / 24, row);
+      const moves = figure.bind.map((bind, n) => {
+        const now = [...row.subarray(n * STRIDE, n * STRIDE + 7)], r = mul(now.slice(0, 4), inv(bind.slice(3, 7)));
+        const [x, y, z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(axis => rotate(r, axis)), p = sub(now.slice(4), rotate(r, bind.slice(0, 3)));
+        return [0, 1, 2].map(k => [x[k], y[k], z[k], p[k]]);
+      });
+      points.forEach((i, n) => {
+        for (let k = 0; k < 3; k += 1) {
+          let sum = 0;
+          for (let j = 0; j < 4; j += 1) { const share = mesh[v.weight[0] + i * 4 + j], m = moves[mesh[v.bone[0] + i * 4 + j]][k]; if (share) sum += share / 255 * (m[0] * rest[i * 3] + m[1] * rest[i * 3 + 1] + m[2] * rest[i * 3 + 2] + m[3]); }
+          posed[n * 3 + k] = sum;
+        }
+      });
+      let over = 0;
+      for (const e of list) {
+        const x = Math.hypot(posed[e.a * 3] - posed[e.b * 3], posed[e.a * 3 + 1] - posed[e.b * 3 + 1], posed[e.a * 3 + 2] - posed[e.b * 3 + 2]) / e.length;
+        if (e.hollow) over += x > HOLLOW.stretch ? 1 : 0; else if (x > worst.x) worst = { x, step, mid: e.mid };
+      }
+      most = Math.max(most, over / hollow);
+    }
+    if (worst.x > OPEN_STRETCH) faults.push(`${id}: skin at ${worst.mid.map(n => (n * 100).toFixed(0))} cm is stretched ${worst.x.toFixed(1)} times, ${Math.round(worst.step / 24 * 100)}% into the rep`);
+    if (most > HOLLOW.share) faults.push(`${id}: ${(most * 100).toFixed(1)}% of the armpit is stretched over ${HOLLOW.stretch} times`);
+  }
+  assert.deepEqual(faults, []);
+});
+
+test('the deltoid swings half-way with the arm but hardly twists with it', () => {
+  for (const S of ['L', 'R']) {
+    const limb = unit(sub(body.rest[`ulna${S}`], body.rest[`hum${S}`])), scap = `scap${S}`, hum = `hum${S}`;
+    const helper = move => {
+      const bones = structuredClone(createClip(body, files['calf-raise']).pose(0).bones);
+      bones[hum] = { r: mul(bones[scap].r, move), p: bones[hum].p };
+      return mul(inv(bones[scap].r), solveHelpers(body, bones)[`shoH${S}`].r);
+    };
+    const twisted = Math.abs(twist(helper(turn(limb, 90)), limb)), forward = rotate(helper(turn([1, 0, 0], -90)), limb), whole = rotate(turn([1, 0, 0], -90), limb);
+    const between = (a, b) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180 / Math.PI;
+    // An arm under a bar on the back turns about 100 degrees on its own axis. A deltoid that took half of it bulged like a cap.
+    assert.ok(twisted > 5 && twisted < 30, `${S}: twists ${twisted.toFixed(0)} of 90 degrees`);
+    assert.ok(Math.abs(between(limb, forward) - between(limb, whole) / 2) < 1, `${S}: swings ${between(limb, forward).toFixed(0)} of ${between(limb, whole).toFixed(0)} degrees`);
   }
 });
 

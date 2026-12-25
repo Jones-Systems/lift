@@ -1,5 +1,6 @@
 """Bake the drawn figure: the artist-made body, with every surface muscle of the scan found and named on it.
-In: build/human.npz + anatomy.json (human.py), build/labelled.json/.bin + scan-anatomy.json (the labelled scan).
+In: build/human.npz + anatomy.json (human.py), build/labelled.json/.bin + scan-anatomy.json (the labelled scan),
+build/poses.json/.f32 (tools/poses.mjs).
 Out: build/figure.json + build/figure.bin.
 The sculptor's forms are kept. Only names, borders and fibre directions come from the scan: it is posed and scaled
 like the body, laid onto it, and each border then settles into the nearest crease."""
@@ -8,6 +9,7 @@ from scipy.sparse import coo_matrix,diags,identity
 from scipy.sparse.csgraph import connected_components,dijkstra,reverse_cuthill_mckee
 from scipy.sparse.linalg import spsolve,cg
 from scipy.spatial import cKDTree
+import skin
 unit=lambda a:np.asarray(a,float)/(np.linalg.norm(a,axis=-1,keepdims=True)+1e-12)
 def ss(a,b,x): t=np.clip((x-a)/(b-a),0,1);return t*t*(3-2*t)
 def graph(f,n): e=np.unique(np.sort(np.r_[f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]],1),axis=0);A=coo_matrix((np.ones(2*len(e)),(np.r_[e[:,0],e[:,1]],np.r_[e[:,1],e[:,0]])),shape=(n,n)).tocsr();return e,diags(1/np.maximum(np.asarray(A.sum(1)).ravel(),1))@A
@@ -55,24 +57,6 @@ for S,sg in(("L",1),("R",-1)):
     # Turning the palm spreads evenly down the forearm, from the elbow (ulna) to the wrist (radius).
     E,ax=Jc["ulna"+S],Jc["hand"+S]-Jc["ulna"+S];t=np.clip((((v-E)@ax)/(ax@ax)-.08)/.86,0,1);b=W[:,at("ulna"+S)]+W[:,at("rad"+S)];W[:,at("ulna"+S)]=b*(1-t);W[:,at("rad"+S)]=b*t
 W=W.clip(0);W/=W.sum(1,keepdims=True)
-# Raise the arms overhead and ease the weights wherever skin still pinches to a point, until it lies smooth.
-def turned(p,c,a): a=np.radians(a);R=np.array([[np.cos(a),-np.sin(a),0],[np.sin(a),np.cos(a),0],[0,0,1]]);return (p-c)@R.T+c
-def raised(W):
-    q=v*W[:,[i for i,n in enumerate(names) if not re.match(r"(hum|shoH|scap|clav|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)",n)]].sum(1)[:,None]
-    for S,sg in(("L",1),("R",-1)):
-        a=unit(Jc["ulna"+S]-Jc["hum"+S]);lift=165-np.degrees(np.arccos(-a[1]));c0,c1,c2=(Jc[n+S] for n in("clav","scap","hum"));P1=lambda p:turned(p,c0,sg*18);P2=lambda p:P1(turned(p,c1,sg*38));top=P2(c2[None])[0]
-        up=lambda p,k:turned(p-c2+top,top,sg*k)
-        for i,n in enumerate(names):
-            if n[-1]!=S or not re.match(r"(hum|shoH|scap|clav|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)",n) or not W[:,i].any(): continue
-            q+=W[:,[i]]*(P1(v) if n[:4]=="clav" else P2(v) if n[:4]=="scap" else up(v,(lift+56)/2) if n[:4]=="shoH" else up(v,lift))
-    return q
-def sharp(q): n=nw_(q,f);d=q[e[:,1]]-q[e[:,0]];b=np.abs(((n[e[:,1]]-n[e[:,0]])*d).sum(1)/((d**2).sum(1)+1e-12));t=np.zeros(nv);np.maximum.at(t,e.ravel("F"),np.r_[b,b]);return t
-near=np.maximum(*[1-ss(.13,.20,np.linalg.norm(v-(Jc["hum"+S]-[0,.06,0]),axis=1)) for S in "LR"])
-for r in range(14):
-    t=sharp(raised(W));m=smooth(A,np.clip((t-22)/40,0,1)*near,5)
-    if r%13==0: print("raised-arm pinch, 99.5th percentile",np.percentile(t[near>.5],[95,99.5]).round(0))
-    W=smooth(A,W,16,np.clip(m*2.5,0,1))
-W/=W.sum(1,keepdims=True);np.save("build/raised.npy",raised(W))
 # ---------- form: the sculpted body is a calm base plus the relief of its muscles, which a build can turn up or down
 keep=np.clip(np.maximum.reduce([head*1.6-.2,fine*1.5,foot*1.5]),0,1);HEM,WAIST=.672,.968
 # Cloth spans the grooves and folds under it, and the shorts have a plain front.
@@ -167,11 +151,13 @@ for i,l in enumerate(labels):
     sg=1 if l["side"]=="L" else -1;d=np.array(FAN[l["name"]])*[sg,1,1]-base[q] if l["name"] in FAN else np.tile(np.array(ALONG[l["name"]])*[sg,1,1],(len(q),1)) if l["name"] in ALONG else np.tile(np.linalg.svd(base[q]-base[q].mean(0),full_matrices=False)[2][0],(len(q),1));D3[q]=unit(d)
 D3-=(D3*wide).sum(1,keepdims=True)*wide;D3=unit(D3);turnx=np.cross(wide,D3);k=e[(lab[e[:,0]]==lab[e[:,1]])&(lab[e[:,0]]>0)];rise=((base[k[:,1]]-base[k[:,0]])*(turnx[k[:,0]]+turnx[k[:,1]])/2).sum(1);m_=len(k)
 Gd=coo_matrix((np.r_[-np.ones(m_),np.ones(m_)],(np.r_[np.arange(m_),np.arange(m_)],np.r_[k[:,0],k[:,1]])),shape=(m_,nv)).tocsr();across=spsolve((Gd.T@Gd+identity(nv)*1e-5).tocsc(),Gd.T@rise)
+# ---------- neck and shoulders follow the bones as an elastic body would, over all the lifts
+W=skin.bind(base,f,W,names,Jc)
 # ---------- eyes join the head, then everything is written
 eye=[D["eyeL"],D["eyeR"]];ef=[D["eyeLf"],D["eyeRf"]];n0,f0=nv,f;X=lambda a,fill:np.r_[a,np.full((sum(map(len,eye)),)+a.shape[1:],fill)]
 base=np.r_[base,*eye];f=np.r_[f,ef[0]+n0,ef[1]+n0+len(eye[0])];form,lab,lab2,dist,across,A0=X(form,0),X(lab,0),X(lab2,0),X(dist,.05),X(across,0),X(smooth(A,A0,3),.8);W=X(W,0.);W[n0:,at("head")]=1;nv=len(base)
 e=np.unique(np.sort(np.r_[f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]],1),axis=0);G=coo_matrix((np.ones(2*len(e)),(np.r_[e[:,0],e[:,1]],np.r_[e[:,1],e[:,0]])),shape=(nv,nv)).tocsr()
-order=np.argsort(-W,1)[:,:4];ww=np.take_along_axis(W,order,1);print("weight lost to the four-bone limit",(1-ww.sum(1)).max().round(3));ww/=ww.sum(1,keepdims=True);wi=np.floor(ww*255).astype(int);wi[:,0]+=255-wi.sum(1)
+order=np.argsort(-W,1)[:,:4];ww=np.take_along_axis(W,order,1);print("weight lost to the four-bone limit",(1-ww.sum(1)).max().round(3));ww/=ww.sum(1,keepdims=True);wi=np.floor(ww*255).astype(int);wi+=np.argsort(np.argsort(-(ww*255-wi),1),1)<(255-wi.sum(1))[:,None]
 L,H=base.min(0)-.001,base.max(0)+.001;o_=reverse_cuthill_mckee(G,symmetric_mode=True);r=np.empty(nv,int);r[o_]=np.arange(nv);f=r[f];f=f[np.argsort(f.min(1),kind="stable")];blob=b"";views={}
 def put(n,a):
     global blob
