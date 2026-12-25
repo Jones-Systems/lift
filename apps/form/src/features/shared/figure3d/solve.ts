@@ -222,22 +222,23 @@ export function solveLegAngles(body: Body, bones: Bones, S: Side, hipFlexion: nu
 /** How each bone of a finger or thumb is turned against the hand. */
 export type Grasp = Record<string, Quat>;
 /** The joints of a finger bend no further than this, in degrees: knuckle, middle joint, last joint. */
-const FINGER_LIMIT = [100, 108, 85];
+const FINGER_LIMIT = [100, 108, 88];
 /** Closed fingers press against the middle one: degrees each leans toward it at the knuckle, and half as much beyond. */
 const TOGETHER = { i: -4, m: 0, r: 4, l: 12 };
 /** Metres that the flesh gives way under a weight. */
 const GIVE = 0.0015;
 /**
  * The first bone of the thumb is placed: the way it points and the way its pad faces, for a left hand with x toward the
- * thumb, y toward the wrist and z out of the palm, round a bar straight across the palm. The other two close, by no more
- * than `limit` degrees each, until they rest on the fingers or on the bar.
+ * thumb, y toward the wrist and z out of the palm, round a bar straight across the palm. The other two curl together, by
+ * no more than `limit` degrees each, until the thumb rests on the fingers or on the bar. Closed one after the other, they
+ * would jump from one resting place to another as the bar turns in the hand.
  */
-const THUMB: Record<'grip' | 'press', { aim: Vec; pad: Vec; limit: number[] }> = {
-  grip: { aim: [0.57, -0.57, 0.59], pad: [-0.85, -0.45, 0.22], limit: [50, 80] },
-  press: { aim: [0.76, -0.26, 0.6], pad: [-0.65, -0.64, 0.37], limit: [60, 80] },
+const THUMB: Record<'grip' | 'press', { aim: Vec; pad: Vec; limit: [number, number] }> = {
+  grip: { aim: [0.69, -0.5, 0.52], pad: [-0.79, -0.45, 0.43], limit: [64, 43] },
+  press: { aim: [0.74, -0.36, 0.57], pad: [-0.74, -0.49, 0.47], limit: [70, 44] },
 };
-/** The thumb crosses the bar and not the hand, so it turns with a slanted bar: degrees for each degree of slant. */
-const FOLLOW = 1.9;
+/** The thumb goes round the bar and not the hand, so it turns with a slanted one: degrees for each degree of slant. */
+const FOLLOW = 1.1;
 /** Flesh between the first bone of the thumb and the bar, in metres, at shares of the way along that bone. */
 const BALL = [[0.6, 0.022], [0.8, 0.018], [1, 0.0135]];
 /** The way the pad of the thumb faces in the scanned hand. */
@@ -253,7 +254,7 @@ function until(gap: (degrees: number) => number, most: number): number {
 }
 
 /**
- * Closes one finger, or the thumb, from its root: all of it turns at the first joint until some of its flesh touches,
+ * Closes one finger from its root: all of it turns at the first joint until some of its flesh touches,
  * then what is left turns at the next. `turned` gives a bone's rotation for the bend added up to there, `room` how far a
  * point is from the nearest thing it could touch. Returns the joints, the tip last, and the rotations.
  */
@@ -303,11 +304,21 @@ export function closeHand(body: Body, S: Side, hold: 'grip' | 'press', slant: nu
   // Its first bone lies as close to the palm as the bar lets it.
   const aside = until((lift) => Math.max(...BALL.map(([t, flesh]) => flesh - toBar(add(root, scale(rotate(mul(turn(raise, lift), close), first), t))))), 40);
   const base = mul(turn(raise, aside), close), hinge = unit(cross(first, own(THUMB_REST)));
-  const { turns } = closeDigit(add(root, rotate(base, first)), others, THUMB_PAD, limit, (_, bend) => mul(base, turn(hinge, bend)), (p) => Math.min(toBar(p), ...under.map(([a, b, back]) => {
+  const room = (p: Vec): number => Math.min(toBar(p), ...under.map(([a, b, back]) => {
     const d = sub(b, a);
     return len(sub(p, add(a, scale(d, clamp(dot(sub(p, a), d) / dot(d, d), 0, 1))))) - back + 2 * GIVE;
-  })));
-  names.forEach((n, i) => { out[n] = i ? turns[i - 1] : base; });
+  }));
+  const curled = (percent: number): Quat[] => [limit[0], limit[0] + limit[1]].map((bend) => mul(base, turn(hinge, percent / 100 * bend)));
+  const closed = curled(until((more) => {
+    let p = add(root, rotate(base, first)), least = Infinity;
+    curled(more).forEach((bone, j) => {
+      const v = rotate(bone, others[j]);
+      THUMB_PAD[j].forEach((pad, n) => { least = Math.min(least, room(add(p, scale(v, (n + 1) / 4))) - pad); });
+      p = add(p, v);
+    });
+    return least;
+  }, 100));
+  names.forEach((n, i) => { out[n] = i ? closed[i - 1] : base; });
   return out;
 }
 

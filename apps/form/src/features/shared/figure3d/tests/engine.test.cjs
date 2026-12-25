@@ -402,6 +402,9 @@ test('every hand is a fist round what it holds: palm and fingers on the bar, the
         check(palm > 4 && palm < 10, `the nearest fingertip is ${palm.toFixed(1)} mm from the palm`);
         check(thumb < 4, `the thumb is ${thumb.toFixed(1)} mm from the fingers`);
         check(index < 2.5, `the thumb is ${index.toFixed(1)} mm from the index finger`);
+        // It lies across that finger, so its tip comes near the middle one.
+        const beyond = apart(['thC'], ['m2', 'm3']);
+        check(beyond < 12, `the thumb ends ${beyond.toFixed(1)} mm short of the middle finger`);
         for (const [f, g] of ['im', 'mr', 'rl']) { const gap = apart([f + 2], [g + 1, g + 2, g + 3]); check(gap < 3, `${f} and ${g} are ${gap.toFixed(1)} mm apart`); }
         if (i % 3) return;
         // Seen along the bar, some light is left in the corner between bar, palm and first finger. From other sides there is next to none.
@@ -414,6 +417,21 @@ test('every hand is a fist round what it holds: palm and fingers on the bar, the
     }
   }
   assert.ok(wrong.length === 0, `${wrong.length} faults\n${wrong.slice(0, 40).join('\n')}`);
+});
+
+test('a thumb lies still on the bar through a rep', () => {
+  // The bar turns in the palm by up to 20 degrees as the elbows open. The thumb turns with it and its joints hardly move.
+  const turned = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) * 180 / Math.PI;
+  const own = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx - ax * bw - ay * bz + az * by, aw * by - ay * bw - az * bx + ax * bz, aw * bz - az * bw - ax * by + ay * bx, aw * bw + ax * bx + ay * by + az * bz];
+  for (const id of ids.filter(i => holdOf(files[i]) !== 'palm')) {
+    const clip = createClip(body, files[id]), poses = Array.from({ length: 24 }, (_, i) => clip.pose(i / 24).bones);
+    for (const S of ['L', 'R']) for (const [from, bone, most] of [['hand', 'thA', 25], ['thA', 'thB', 22], ['thB', 'thC', 16]]) {
+      const turns = poses.map(bones => own(bones[from + S].r, bones[bone + S].r));
+      const range = Math.max(...turns.flatMap((a, i) => turns.slice(i).map(b => turned(a, b)))), step = Math.max(...turns.map((a, i) => turned(a, turns[(i + 1) % 24])));
+      assert.ok(range < most, `${id}: ${bone + S} turns ${range.toFixed(0)} degrees over a rep`);
+      assert.ok(step < 13, `${id}: ${bone + S} jumps ${step.toFixed(0)} degrees in 1/24 of a rep`);
+    }
+  }
 });
 
 test('a hand opens for a thicker handle and still touches it', () => {

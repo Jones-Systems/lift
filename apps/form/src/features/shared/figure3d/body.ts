@@ -72,9 +72,9 @@ export function createBody(header: AnatomyHeader): Body {
       hand: frame(y, x),
       // The centre of a held bar, from the wrist toward the knuckles and out of the palm. A hanging bar lies in the crease where
       // the fingers meet the palm, a little to the wrist's side of the knuckles, or the fingers cannot reach round it.
-      grip: add(wrist, add(scale(z, BAR_RADIUS + 0.0143), scale(y, -0.078))),
+      grip: add(wrist, add(scale(z, BAR_RADIUS + 0.0138), scale(y, -0.0777))),
       // A pressed bar lies lower on the palm. With the wrist bent back it is then above the forearm bones.
-      press: add(wrist, add(scale(z, BAR_RADIUS + 0.0174), scale(y, -0.068))),
+      press: add(wrist, add(scale(z, BAR_RADIUS + 0.0165), scale(y, -0.0707))),
       palm: add(mix(knuckle, wrist, 0.45), scale(z, 0.03)),
       upper: len(sub(rest['hum' + S], rest['ulna' + S])),
       humerus: frame(sub(rest['hum' + S], rest['ulna' + S]), mark['elbAx' + S]),
