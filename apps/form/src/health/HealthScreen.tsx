@@ -104,7 +104,7 @@ function Body({ view, connection, onDisconnect }: { view: HealthView; connection
     case 'disconnecting': return <BusyIndicator label="Disconnecting" />;
     case 'disconnect_unconfirmed': return <Stack gap="s16">
       <Notice kind="warning" captureId="health-disconnect-unconfirmed" announce
-        text="We couldn’t confirm that Apple Health is disconnected. This iPhone has stopped sending data, but Form may still hold what it read." />
+        text="We couldn’t confirm that Apple Health is disconnected. Form may still hold what it read. This iPhone has stopped sending data. Try again before you close Form." />
       <PrimaryAction label="Try again" captureId="health-disconnect-retry" onPress={() => { void connection.disconnect(); }} />
     </Stack>;
     case 'ready': case 'connecting': {
