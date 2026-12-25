@@ -5,13 +5,14 @@ import { Linking, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { ApiError } from '../../api/client';
-import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, SETUP_FIRST_PLAN_KEY, type FirstPlanReceipt } from '../../api/firstPlan';
-import type { Account, Exercise, Onboarding, Plan, Preferences, Profile } from '../../api/domain';
+import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanReceipt } from '../../api/firstPlan';
+import type { Account, Exercise, Onboarding, Preferences, Profile, StoredPlan } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { easeOut, useAccessibilityPrefs } from '../../variants/a/theme';
 import type { FirstPlanCommand, PlanDraft, SaveResult, SpeechPort } from '../contract';
 import { guardedSave, useBusy, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, movementWord } from '../shared/copy';
+import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import {
   AccountRow, Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
@@ -26,7 +27,7 @@ import {
 import {
   QUESTION, ageAnswer, daysAnswer, equipmentAnswer, experienceAnswer, experienceNoteAnswer, goalsAnswer, minutesAnswer, nameAnswer,
 } from './questions';
-import { firstPlanGap, NO_PLAN, provesNothingSaved } from './firstPlanRecovery';
+import { firstPlanGap, NO_PLAN, provesNothingSaved, refusedRequest } from './firstPlanRecovery';
 import { VoiceSheet } from './VoiceSheet';
 import { contextReviewRows } from '../training/context-review/rows';
 
@@ -36,6 +37,7 @@ type Patch = Pick<Onboarding, 'step'> & Partial<Pick<Onboarding, 'answers' | 'pr
 type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
 /** DGR-013: the first stepper tap on an empty answer starts here. An untouched answer shows a dash and is never saved. */
 const START = { heightCm: 170, weightKg: 70 } as const;
+const SCHEDULE = ['trainingDaysPerWeek', 'sessionMinutes', 'equipment'] as const;
 
 const BACK_LABEL: Partial<Record<OnboardingScreen, string>> = {
   age: 'Name', body: 'Age', 'outcome-pain': 'Height', goals: 'Back', 'outcome-plans': 'Goals', experience: 'Back',
@@ -53,7 +55,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   onOpenSystemSettings?: () => void;
   onAccount: (account: Account) => void;
   onUnauthenticated: () => void;
-  onDone: (plan: Plan | null) => void;
+  onDone: (plan: StoredPlan | null) => void;
   onCreatePlan?: () => void;
 }) {
   const mounted = useRef(true);
@@ -84,8 +86,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const [sources, setSources] = useState<'pain' | 'plans' | null>(null);
   const [urgent, setUrgent] = useState(false);
   // Only an explicit null permits manual creation. An unconfirmed write remains undefined.
-  const [plan, setPlan] = useState<Plan | null>();
-  const settlePlan = (result: Plan | null | undefined) => {
+  const [plan, setPlan] = useState<StoredPlan | null>();
+  const settlePlan = (result: StoredPlan | null | undefined) => {
     planSettled.current = true;
     setPlan(result);
   };
@@ -94,6 +96,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const complete = useCommandKey();
   const createPlan = useCommandKey();
   const unresolved = useRef<(() => void) | null>(null);
+  // The first plan is unresolved, but the server keeps refusing it or setup was finished earlier, so setup may end without an answer.
+  const mayLeave = useRef(resumed);
   const commandInFlight = useRef(false);
   const localDraft = useRef({ answers, prefs, injury, experienceNote });
   localDraft.current = { answers, prefs, injury, experienceNote };
@@ -101,15 +105,9 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   const blocked = () => !isCurrent() || !!unresolved.current || commandInFlight.current;
   const leave = (action: () => void) => {
-    if (blocked()) return;
+    if (!isCurrent() || commandInFlight.current || !!unresolved.current && !mayLeave.current) return;
     expired.current = true;
     action();
-  };
-  /** Puts off a resumed plan. Its request may still be open: it can't make a second plan, and the next launch asks again. */
-  const later = () => {
-    if (!isCurrent() || commandInFlight.current) return;
-    expired.current = true;
-    onDone(null);
   };
   const advance = (next: OnboardingScreen) => { setBanner(null); setStack((s) => [...s, next]); };
   const go = (next: OnboardingScreen) => { if (!blocked() && !planSettled.current) advance(next); };
@@ -134,7 +132,18 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     setBanner({ kind: 'error', text, retry });
   };
 
-  const reloadOnboarding = async () => (await resources.account()).onboarding;
+  const reloaded = useRef<Account | null>(null);
+  const reloadOnboarding = async () => (reloaded.current = await resources.account()).onboarding;
+  /** When a reply is lost, the retry is refused as stale. If the very next version holds this patch, it was saved after all. */
+  const savePatch = (base: Onboarding, patch: Patch) => guardedSave(() => resources.onboarding(base, patch), reloadOnboarding,
+    latest => latest.revision === base.revision + 1 && latest.step === patch.step &&
+      suppliedMatches(patch.answers ?? {}, latest.answers) && suppliedMatches(patch.preferences ?? {}, latest.preferences));
+  /** Setup finished on another device takes no more answers, so the person checks what is saved instead. */
+  const showStale = (next: Onboarding) => {
+    setCurrent(next);
+    if (firstPlanCommand && next.status === 'completed') checkLatest(reloaded.current);
+    else setBanner({ kind: 'info', text: COPY.stale });
+  };
 
   /** Revision-guarded draft save; stale reloads and keeps local edits for the user to confirm again. */
   const handle = <T,>(result: SaveResult<T>, onSaved: (value: T) => void, retryLabel = 'Try again') => {
@@ -143,8 +152,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       case 'saved': unresolved.current = null; setBanner(null); onSaved(result.value); return true;
       case 'stale':
         unresolved.current = null;
-        if (isOnboarding(result.latest)) setCurrent(result.latest);
-        setBanner({ kind: 'info', text: COPY.stale });
+        if (isOnboarding(result.latest)) showStale(result.latest);
+        else setBanner({ kind: 'info', text: COPY.stale });
         return false;
       case 'unknown':
         retainUnknown('The result could not be confirmed. Retry this same action without changing it.',
@@ -175,7 +184,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     }
     const base = current;
     const edits = localDraft.current;
-    const result = await guardedSave(() => resources.onboarding(base, patch), reloadOnboarding);
+    const result = await savePatch(base, patch);
     handle(result, (value) => {
       setCurrent(value);
       const latest = localDraft.current;
@@ -200,9 +209,9 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   const finish = () => run(async () => {
     let draft = current;
-    if (draft.step !== 'review' || !sameAnswers(draft, prefs)) {
-      const patch: Patch = { step: 'review', preferences: pick(prefs, ['trainingDaysPerWeek', 'sessionMinutes', 'equipment']) };
-      const saved = await guardedSave(() => resources.onboarding(draft, patch), reloadOnboarding);
+    if (draft.status !== 'completed' && (draft.step !== 'review' || !sameSchedule(draft.preferences, prefs))) {
+      const patch: Patch = { step: 'review', preferences: pick(prefs, SCHEDULE) };
+      const saved = await savePatch(draft, patch);
       if (!handle(saved, (value) => { draft = value; setCurrent(value); })) return;
     }
     await completeAndPlan(draft);
@@ -236,9 +245,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         }
         if (error instanceof ApiError && error.code === 'stale_revision') {
           const latest = await reloadOnboarding().catch(() => draft);
-          if (!isCurrent()) return;
-          setCurrent(latest);
-          setBanner({ kind: 'info', text: COPY.stale });
+          if (isCurrent()) showStale(latest);
           return;
         }
         setBanner({ kind: 'error', text: errorCopy(error) });
@@ -266,16 +273,30 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     setBanner({ kind: 'info', text: COPY.stale });
   };
 
+  // Schedules sent from here after setup was finished. When a reply is lost, the account may hold any of them.
+  const sentSchedules = useRef<Prefs[]>([]);
   const makePersistedFirstPlan = async (draft: Onboarding) => {
     if (!firstPlanCommand || planSettled.current || !isCurrent()) return;
     let fresh: Account;
     let confirmation: ReturnType<typeof captureFirstPlanConfirmation>;
+    let made: boolean;
     try {
       fresh = await resources.account();
       if (!isCurrent()) return;
-      if (latest ? !sameDetails(fresh, latest) : !matchesConfirmedAccount(fresh, account.accountId, draft)) { checkLatest(fresh); return; }
+      if (latest ? !sameDetails(fresh, latest) : ![draft.preferences, ...sentSchedules.current].some(schedule =>
+        matchesConfirmedAccount(fresh, account.accountId, draft, schedule))) { checkLatest(fresh); return; }
+      const schedule = pick(localDraft.current.prefs, SCHEDULE);
+      // Answers changed since setup was finished go to the account, which the plan is built from.
+      if (!latest && !sameSchedule(fresh.preferences, schedule)) {
+        sentSchedules.current.push(schedule);
+        fresh = { ...fresh, preferences: await resources.preferences(fresh.preferences, schedule) };
+        if (!isCurrent()) return;
+      }
       confirmation = captureFirstPlanConfirmation({ profileRevision: fresh.profile.revision,
         preferencesRevision: fresh.preferences.revision });
+      // Another phone may have made a plan from other details. If those are older than these, the plan is in this list.
+      // If they are newer, the server refuses this request.
+      made = (await resources.plans()).items.length > 0;
     } catch (error) {
       if (!isCurrent()) return;
       if (error instanceof ApiError && error.status === 401) { onUnauthenticated(); return; }
@@ -283,8 +304,10 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         retry: () => void run(() => makePersistedFirstPlan(draft)) });
       return;
     }
+    // The same details have the same key, also on another phone or after a restart, so the server makes one plan from them.
+    const key = `setup-first-plan-${confirmation.profileRevision}-${confirmation.preferencesRevision}`;
     const command = firstPlanCommand;
-    const settle = (saved: Plan | null | undefined, notice: Banner) => {
+    const settle = (saved: StoredPlan | null | undefined, notice: Banner) => {
       if (!isCurrent() || planSettled.current) return;
       unresolved.current = null;
       settlePlan(saved);
@@ -292,18 +315,15 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       onAccount(fresh);
       if (isCurrent()) setStack(['ready']);
     };
-    let unknown = false;
+    if (made) { settle(undefined, null); return; } // Today loads it.
+    let unknown = false, refusals = 0;
     const send = async () => {
       if (!isCurrent() || planSettled.current) return;
       let receipt: FirstPlanReceipt;
       try {
-        receipt = decodeFirstPlanReceipt(await command(confirmation, SETUP_FIRST_PLAN_KEY), confirmation);
+        receipt = decodeFirstPlanReceipt(await command(confirmation, key), confirmation);
       } catch (error) {
         if (!isCurrent()) return;
-        if (error instanceof ApiError && error.code === 'idempotency_mismatch') {
-          settle(undefined, null); // Another phone already saved the plan, from other details. Today loads it.
-          return;
-        }
         const gap = error instanceof ApiError && (!unknown || provesNothingSaved(error)) && firstPlanGap(error);
         if (gap) {
           settle(null, { kind: 'info', text: NO_PLAN[gap] });
@@ -312,7 +332,14 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         unknown = !(error instanceof ApiError) ||
           !provesNothingSaved(error) && (unknown || error.effectUnknown || error.originalEffectUnknown);
         if (unknown) {
-          retainUnknown('The result could not be confirmed. Retry this same action without changing it.', send);
+          refusals = error instanceof ApiError && refusedRequest(error) ? refusals + 1 : 0;
+          if (refusals > 1 && !mayLeave.current) {
+            mayLeave.current = true;
+            onAccount(fresh);
+            setStack(['ready']);
+          }
+          retainUnknown(mayLeave.current ? 'We couldn’t confirm your plan was saved. Check your plans before you make another.'
+            : 'The result could not be confirmed. Retry this same action without changing it.', send);
           return;
         }
         unresolved.current = null;
@@ -381,7 +408,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const heightUnit = prefs.heightUnit ?? 'cm';
   const loadUnit = prefs.loadUnit ?? 'kg';
   const backLabel = BACK_LABEL[screen];
-  const nav = (trailing?: ReactNode) => (backLabel && stack.length > 1
+  // Finished setup takes no more answers, so there is no going back to the earlier steps.
+  const nav = (trailing?: ReactNode) => (backLabel && stack.length > 1 && (busy || current.status !== 'completed')
     ? <Nav back={backLabel} onBack={back} trailing={trailing} />
     : <Nav trailing={trailing} />);
   const notice = banner ? (
@@ -694,7 +722,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         );
         footer = <StepFooter label="Build my plan" testID="a-build" loading={busy} disabled={!!unresolved.current}
           onPress={() => void run(() => makePersistedFirstPlan(current))}
-          secondary={resumed && !busy ? 'Go to Today' : undefined} onSecondary={later} />;
+          secondary={resumed && !busy ? 'Go to Today' : undefined} onSecondary={() => leave(() => onDone(null))} />;
         break;
       }
       const days = prefs.trainingDaysPerWeek;
@@ -733,7 +761,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       const manual = plan === null ? onCreatePlan : undefined;
       body = <Ready name={name} plan={plan} areas={injury.areas} notice={notice} showPlanPath={plan === null && !manual} />;
       footer = <StepFooter label="Go to Today" testID="a-go-today" onPress={() => leave(() => onDone(plan ?? null))}
-        disabled={busy || !!unresolved.current}
+        disabled={busy || !!unresolved.current && !mayLeave.current}
         secondary={manual ? 'Create my own plan' : undefined}
         onSecondary={manual ? () => leave(manual) : undefined} />;
     }
@@ -741,7 +769,10 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   return (
     <>
-      <Screen testID={`screen-onboarding-${screen}`} nav={null} footer={footer}>{body}</Screen>
+      {/* Buttons sit in the same place on every page, so a double-tap could answer or skip the next one unseen. */}
+      <Settled page={stack} style={s.flex}>
+        <Screen testID={`screen-onboarding-${screen}`} nav={null} footer={footer}>{body}</Screen>
+      </Settled>
       {overlays}
     </>
   );
@@ -754,8 +785,11 @@ const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 const RING = 64; // design dash length for the circle-check ring (onboarding.css confirm-check)
 const TICK = 9;
 
+const planMinutes = (plan: StoredPlan) => 'minutes' in plan ? plan.minutes
+  : [...new Set([plan.duration.minMinutes, plan.duration.maxMinutes])].join('–');
+
 function Ready({ name, plan, areas, notice, showPlanPath }: {
-  name: string; plan: Plan | null | undefined; areas: readonly InjuryArea[]; notice: ReactNode; showPlanPath: boolean;
+  name: string; plan: StoredPlan | null | undefined; areas: readonly InjuryArea[]; notice: ReactNode; showPlanPath: boolean;
 }) {
   const { reduceMotion } = useAccessibilityPrefs();
   const rise = useSharedValue(0);
@@ -794,7 +828,7 @@ function Ready({ name, plan, areas, notice, showPlanPath }: {
         {plan ? (
           <Reanimated.View testID="a-ready-plan" style={[s.gap32, s.session, summary]}>
             <Txt role="sectionTitle">{plan.name}</Txt>
-            <MetaLine items={[`${plan.minutes} minutes`, movementWord(plan.items.length)]} />
+            <MetaLine items={[`${planMinutes(plan)} minutes`, movementWord(plan.items.length)]} />
           </Reanimated.View>
         ) : null}
         <Reanimated.View testID="a-ready-saved" style={[s.helper, s.gap16, reduceMotion ? summary : null]}>
@@ -869,19 +903,20 @@ function UrgentCareSheet({ visible, onClose }: { visible: boolean; onClose: () =
 
 /* ---------------- helpers ---------------- */
 
-function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboarding): boolean {
-  const equal = (left: unknown, right: unknown): boolean => {
-    if (Object.is(left, right)) return true;
-    if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
-    const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
-    return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
-  };
-  const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
-    value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
+const equal = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
+};
+const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
+  value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
+
+function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboarding, schedule: Prefs): boolean {
   return fresh.accountId === accountId && fresh.onboarding.status === 'completed' &&
     fresh.onboarding.revision === draft.revision && equal(fresh.onboarding.answers, draft.answers) &&
     equal(fresh.onboarding.preferences, draft.preferences) && suppliedMatches(draft.answers, fresh.profile) &&
-    suppliedMatches(draft.preferences, fresh.preferences);
+    suppliedMatches({ ...draft.preferences, ...schedule }, fresh.preferences);
 }
 
 const sameDetails = (a: Account, b: Account) => a.accountId === b.accountId &&
@@ -897,10 +932,9 @@ function pick<T extends object, K extends keyof T>(source: T, keys: readonly K[]
   return out;
 }
 
-function sameAnswers(draft: Onboarding, prefs: Prefs): boolean {
-  const p = draft.preferences;
-  return p.trainingDaysPerWeek === prefs.trainingDaysPerWeek && p.sessionMinutes === prefs.sessionMinutes
-    && JSON.stringify(p.equipment ?? []) === JSON.stringify(prefs.equipment ?? []);
+function sameSchedule(a: Prefs, b: Prefs): boolean {
+  return a.trainingDaysPerWeek === b.trainingDaysPerWeek && a.sessionMinutes === b.sessionMinutes
+    && JSON.stringify(a.equipment ?? []) === JSON.stringify(b.equipment ?? []);
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));

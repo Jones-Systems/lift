@@ -152,11 +152,13 @@ export class FormTransport {
     options?: Readonly<{ idempotencyKey: string }>): Promise<string> {
     if (options !== undefined && !(typeof options.idempotencyKey === 'string' && /^[A-Za-z0-9_.:-]{8,128}$/.test(options.idempotencyKey)))
       throw new ApiError(400, 'invalid_idempotency_key', 'A valid turn key is required.');
-    return this.boundedAuthenticatedText('/v1/coaching/standard/turn', request, signal, limits, options?.idempotencyKey);
+    return this.boundedAuthenticatedText('/v1/coaching/standard/turn', request, signal, limits, options?.idempotencyKey,
+      // Without this the server answers as it does for earlier apps, which cannot read `delivered`.
+      'application/json;accounting=delivered');
   }
 
   private async boundedAuthenticatedText(path: string, body: string | undefined, signal: AbortSignal,
-    limits: RawExchangeLimits, idempotencyKey?: string): Promise<string> {
+    limits: RawExchangeLimits, idempotencyKey?: string, accept = 'application/json'): Promise<string> {
     if (!Number.isSafeInteger(limits.maxEnvelopeBytes) || limits.maxEnvelopeBytes <= 0 || limits.maxEnvelopeBytes > 100_000_000 ||
       !Number.isSafeInteger(limits.deadlineMs) || limits.deadlineMs <= 0 || limits.deadlineMs > 2_147_483_647)
       throw new ApiError(400, 'invalid_transport_limits', 'Explicit transport limits are required.');
@@ -191,7 +193,7 @@ export class FormTransport {
     try {
       current(); dispatched = true;
       const response = await wait(this.fetcher(this.baseURL.replace(/\/$/, '') + path, {
-        method: body === undefined ? 'GET' : 'POST', headers: { Accept: 'application/json',
+        method: body === undefined ? 'GET' : 'POST', headers: { Accept: accept,
           Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey }) },
         ...(body === undefined ? {} : { body }), signal: controller.signal, redirect: 'error', credentials: 'omit',
@@ -375,7 +377,8 @@ export class FormTransport {
     try {
       const { data, response } = await this.perform('/api/auth/google/challenge', 'POST', {}, undefined, false, true);
       if (!current()) throw this.changed(true);
-      if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).length !== 1
+      // The rule in replyFields.ts, written out because this file loads no other: new fields are fine, a finished sign-in's are not.
+      if (!data || typeof data !== 'object' || Array.isArray(data) || ['token', 'user', 'session'].some(name => Object.hasOwn(data, name))
         || !isGoogleNonce(data.nonce) || response.headers.has('set-auth-token'))
         throw new ApiError(502, 'invalid_google_challenge', 'Google sign-in could not be started.', true);
       return { nonce: data.nonce };
@@ -438,7 +441,6 @@ export class FormTransport {
       if (!current()) throw this.changed(true);
       const row = result.data;
       if (!row || typeof row !== 'object' || Array.isArray(row)
-        || Object.keys(row).sort().join(',') !== 'challengeId,expiresAt,phoneNumber,resendAfter,status'
         || typeof row.challengeId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.challengeId)
         || (body.challengeId !== undefined && row.challengeId !== body.challengeId)
         || row.phoneNumber !== body.phoneNumber || row.status !== 'pending'

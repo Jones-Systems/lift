@@ -3,7 +3,7 @@
 // engine expects. Clips are ephemeral local copies: every exit path (finish, cancel, close, unmount) disposes them.
 // Where the hardware can't run the analysis, the built-in sample set shows a full review that can never be saved.
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Image, Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line } from 'react-native-svg';
 import type { MovementAssessmentRecord } from '../../api/movementAssessments';
@@ -13,6 +13,7 @@ import {
   type LiveMovementSession, type LiveRepEvent, type LiveSessionFinished, type MovementCapabilities, type PlateAnchorInput,
 } from '../../native/movementVision';
 import type { ExerciseKind } from '../../pose';
+import { useAnnounce } from '../shared/announce';
 import { Icon } from '../shared/icons';
 import { L, light, t } from '../shared/tokens';
 import {
@@ -75,7 +76,7 @@ function Header({ title, onClose }: { title: string; onClose: () => void }) {
 function ProgressBar({ value, testID }: { value: number; testID?: string }) {
   const pct = Math.round(Math.min(1, Math.max(0, value)) * 100);
   return (
-    <View testID={testID} accessible accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }} style={s.rail}>
+    <View testID={testID} accessible accessibilityRole="progressbar" accessibilityLabel={MC.analyzing} accessibilityValue={{ min: 0, max: 100, now: pct }} style={s.rail}>
       <View style={[s.fill, { width: `${pct}%` }]} />
     </View>
   );
@@ -366,6 +367,12 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<M
     setStep({ name: 'setup' });
   };
 
+  // Said aloud because these arrive while the person is filming or waiting, not looking at the screen.
+  useAnnounce(step.name === 'analyzing' ? MC.analyzing
+    : step.name === 'live' && liveReps.length ? MC.rep(liveReps.length)
+      : step.name !== 'review' ? null : step.review.status === 'abstained' ? step.review.summary : MC.reviewReady);
+  const plateMarked = () => AccessibilityInfo.announceForAccessibility(MC.anchorSet);
+
   const CameraView = ports.cameraView as ComponentType<LiveMovementCameraViewProps> | null;
   const liveAvailable = caps.available && caps.liveTracking && !!CameraView;
   const clipAvailable = caps.available && caps.clipAnalysis && caps.videoPicker;
@@ -392,7 +399,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<M
         <Txt role="bodyStrong">{MC.anchorTitle}</Txt>
         <Txt role="body" tone="secondary">{MC.anchorHelp}</Txt>
         {step.preview ? (
-          <AnchorPreview preview={step.preview} anchor={step.anchor} onAnchor={anchor => setStep({ ...step, anchor })} />
+          <AnchorPreview preview={step.preview} anchor={step.anchor} onAnchor={anchor => { setStep({ ...step, anchor }); plateMarked(); }} />
         ) : null}
         <Txt role="meta" tone="secondary" testID="movement-anchor-status">{step.anchor ? MC.anchorSet : MC.anchorMissing}</Txt>
         <PlateChoiceField plate={plate} customMm={customMm} onPlate={setPlate} onCustom={setCustomMm} />
@@ -409,7 +416,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<M
             plateDiameterMm={plateMm ?? undefined} plateDiameterConfirmed={plateMm !== null}
             onPlateAnchored={event => {
               const anchor = { x: event.nativeEvent.x, y: event.nativeEvent.y };
-              liveAnchorRef.current = anchor; setLiveAnchor(anchor);
+              liveAnchorRef.current = anchor; setLiveAnchor(anchor); plateMarked();
             }} />
         </View>
         <LiveHud frame={liveFrame} lastRep={liveReps.at(-1) ?? null} repCount={liveReps.length} />
@@ -429,7 +436,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<M
   } else {
     content = (
       <View style={s.block} testID="movement-setup">
-        <Segmented items={MODE_ITEMS} selected={mode} onSelect={setMode} testID="movement-mode" />
+        <Segmented label="How to film" items={MODE_ITEMS} selected={mode} onSelect={setMode} testID="movement-mode" />
         <Txt role="body" tone="secondary">{MC.modeHelp[mode]}</Txt>
         <View style={s.block}>
           <Txt role="bodyStrong">{MC.exercise}</Txt>
@@ -479,8 +486,8 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<M
     <View style={[s.root, { paddingTop: t.space.s16 }]} testID="movement-flow">
       <Header title={step.name === 'review' ? step.review.exerciseLabel : label === MC.title ? MC.title : `${MC.title} · ${label}`}
         onClose={onClose} />
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + t.space.s32 }]} keyboardShouldPersistTaps="handled"
-        scrollEnabled={step.name !== 'live'}>
+      <ScrollView testID="movement-scroll" contentContainerStyle={[s.page, { paddingBottom: insets.bottom + t.space.s32 }]}
+        keyboardShouldPersistTaps="handled">
         {notice ? <Notice kind={notice.kind} text={notice.text} captureId="movement-notice" announce style={s.notice} /> : null}
         {content}
         <Footnote text={MC.privacy} />
@@ -495,7 +502,7 @@ function PlateChoiceField({ plate, customMm, onPlate, onCustom }: {
   return (
     <View style={s.block}>
       <Txt role="bodyStrong">{MC.plate}</Txt>
-      <Segmented items={PLATE_ITEMS} selected={plate} onSelect={onPlate} testID="movement-plate" />
+      <Segmented label={MC.plate} items={PLATE_ITEMS} selected={plate} onSelect={onPlate} testID="movement-plate" wrap />
       {plate === 'custom' ? (
         <StepperField label={MC.customPlate} value={String(customMm)} testID="movement-plate-custom"
           onStep={d => onCustom(Math.min(PLATE_DIAMETER_MM.max, Math.max(PLATE_DIAMETER_MM.min, customMm + d * PLATE_STEP_MM)))} />

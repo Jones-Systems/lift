@@ -1,6 +1,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { AccessibilityInfo } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import App from '../../App';
 import type { Account, Plan } from '../../src/api/domain';
@@ -241,6 +242,25 @@ test('a save lost offline and then finally refused does not trap the person', as
   expect(backend.posts.at(-1)!.key).not.toBe(backend.posts[0]!.key);
 });
 
+test('a save that an older server keeps refusing lets the person go back, and keeps its key', async () => {
+  const backend = server();
+  await openReview(backend);
+  backend.offline = true;
+  await press('a-context-confirm');
+  backend.offline = false;
+  backend.post = () => refused(501, 'first_plan_unavailable');
+  await press('a-context-retry');
+  expect(screen.queryByTestId('a-back')).toBeNull();
+  await press('a-context-retry');
+  await press('a-back');
+  expect(screen.getByTestId('screen-today')).toBeTruthy();
+  await press('a-entry-context-review');
+  expect(screen.queryByTestId('a-context-confirm')).toBeNull();
+  await press('a-context-retry');
+  expect(backend.posts).toHaveLength(4);
+  for (const post of backend.posts) expect(post).toEqual(backend.posts[0]);
+});
+
 test('a save whose key keeps belonging to another request lets the person go back, and never sends it again', async () => {
   const backend = server();
   await openReview(backend);
@@ -272,4 +292,14 @@ test('a saved plan that cannot be opened offline keeps its retry', async () => {
   backend.offline = false;
   await press('a-context-open');
   expect(screen.getByText('Dumbbell row')).toBeTruthy();
+});
+
+test('VoiceOver hears that the plan is saved', async () => {
+  const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+  say.mockClear();
+  await openReview(server());
+  expect(say).not.toHaveBeenCalledWith('Your plan is saved');
+  await press('a-context-confirm');
+  expect(say.mock.calls.filter(([text]) => text === 'Your plan is saved')).toHaveLength(1);
+  say.mockRestore();
 });

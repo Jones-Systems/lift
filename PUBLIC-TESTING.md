@@ -42,9 +42,10 @@ portable runner contract also needs Node 24, without installed npm dependencies.
 | `simulator-portable` | `python3 -B scripts/ci-ios-simulator.test.py`; `python3 -B scripts/ios_e2e.test.py` in `apps/form` | Portable build-driver and E2E helper lifecycle, evidence and diagnostic checks, without native compilation |
 | `native-e2e-backend` | API `tests/e2e/native-backend.test.ts` after compilation | Real local no-Origin authentication, allowlist, onboarding, deterministic legacy first plan, persisted workout/profile state, session revocation and owned-backend cleanup |
 | `native-e2e-app` | APP integration `account-switch-session`, `settings-mode-http`, `manual-progress-session`, `runtime-lifecycle-composition`; renderer `tests/renderer/onboarding-save.test.tsx` | App authentication, settings/manual-session lifecycle and injury save/navigation concurrency regressions affected by native journeys |
+| `app-journey` | Renderer `tests/renderer/journey.test.tsx` after `api-compile` | One person's first day through the app's own screens over a real local server process, from sign-up to Progress, with lost replies, a killed server and the app closing on the way; synthetic account, no device |
 
 To run a group, use `--group GROUP_ID` (repeatable). Board, Standard interop and
-both native E2E groups, `lifecycle-runtime`, `lifecycle-wire-v2`, `plan-revision`, `grounding-synthetic` and `cohort-report` automatically include `api-compile` first: workers and app tests load
+both native E2E groups, `app-journey`, `lifecycle-runtime`, `lifecycle-wire-v2`, `plan-revision`, `grounding-synthetic` and `cohort-report` automatically include `api-compile` first: workers and app tests load
 fresh emitted JavaScript. Tests execute serially; intentional worker races
 remain intact. The only exception is `lifecycle-runtime`: it starts right after `api-compile` as
 duration-balanced whole-file shards beside the serial groups. Each shard runs its files with

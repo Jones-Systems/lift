@@ -1,10 +1,13 @@
 import Database from 'better-sqlite3';
 import { assertAccountActive, prepareCached } from './lifecycle/guards.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 import { catalogSeed } from './catalog.js';
-import { DomainError } from './errors.js';
+import { DomainError, errorBody } from './errors.js';
+import { assertDatabasePath } from './runtime-path.js';
+import { StartupError } from './startup-settings.js';
+import { inPrivateFolder, publish } from './runtime-modules/files.js';
 import { phoneMigrationSql } from './phone/migration.js';
 import { applePurchaseMigrationSql } from './purchases/migration.js';
 
@@ -125,7 +128,7 @@ function configure(db: Sqlite): void {
 }
 export function integrity(db: Sqlite): void {
   if (db.pragma('integrity_check', { simple: true }) !== 'ok' || (db.pragma('foreign_key_check') as unknown[]).length !== 0)
-    throw new Error('Database integrity verification failed');
+    throw new StartupError('Database integrity verification failed');
 }
 
 const MAX_SERIALIZED_BACKUP_BYTES = 64 * 1024 * 1024;
@@ -154,23 +157,23 @@ function verifySerializedBackup(verifyBuf: Buffer): void {
   finally { restored.close(); }
 }
 
+/** The copy gets its name only once it is complete and verified, and never replaces anything. */
 export async function backupAndVerify(db: Sqlite, destination: string): Promise<void> {
   if (!isAbsolute(destination) || existsSync(destination)) throw new Error('Backup needs a new absolute destination');
   mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
-  await db.backup(destination, { progress: () => 0x7fffffff });
-  chmodSync(destination, 0o600);
-  if (statSync(destination).size <= MAX_SERIALIZED_BACKUP_BYTES) {
-    verifySerializedBackup(readFileSync(destination));
-    return;
-  }
-  const restoreRoot = mkdtempSync(join(dirname(destination), '.restore-'));
-  try {
-    const restoredPath = join(restoreRoot, 'isolated.sqlite');
-    copyFileSync(destination, restoredPath);
-    const restored = new Database(restoredPath, { readonly: true });
-    try { restored.pragma('foreign_keys = ON'); integrity(restored); }
-    finally { restored.close(); }
-  } finally { rmSync(restoreRoot, { recursive: true, force: true }); }
+  await inPrivateFolder(dirname(destination), async room => {
+    const draft = join(room, 'copy.sqlite');
+    await db.backup(draft, { progress: () => 0x7fffffff });
+    chmodSync(draft, 0o600);
+    if (statSync(draft).size <= MAX_SERIALIZED_BACKUP_BYTES) verifySerializedBackup(readFileSync(draft));
+    else {
+      const restored = new Database(draft, { readonly: true });
+      try { restored.pragma('foreign_keys = ON'); integrity(restored); }
+      finally { restored.close(); }
+    }
+    const file = openSync(draft, 'r'); try { fsyncSync(file); } finally { closeSync(file); }
+    publish(draft, destination);
+  });
 }
 
 export type SourceReportedLoadSelection = 'selected-migration-22';
@@ -180,6 +183,16 @@ export type SourceProviderRevocationSelection = 'selected-provider-revocation-25
 export type SourceActionReauthenticationSelection = 'selected-action-reauthentication-26';
 export type { SourceSubscriptionStatusSelection } from './purchases/status-source-migrations.js';
 import type { SourceSubscriptionStatusSelection } from './purchases/status-source-migrations.js';
+/** What was applied to this database, which must be exactly what this server knows. */
+function appliedMigrations(db: Sqlite, selected: readonly Migration[]): { version: number; checksum: string }[] {
+  const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='form_migrations'").get();
+  const applied = existing ? db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[] : [];
+  for (const record of applied) {
+    const source = selected.find(x => x.version === record.version);
+    if (!source || record.checksum !== migrationHash(source)) throw new StartupError('Unknown or modified migration history');
+  }
+  return applied;
+}
 export async function migrate(db: Sqlite, dbPath: string, selected: readonly Migration[] = migrations,
   sourceReportedLoad?: SourceReportedLoadSelection, sourceManualRetention?: SourceManualRetentionSelection,
   sourceLifecycleEvidence?: SourceLifecycleEvidenceSelection, sourceProviderRevocation?: SourceProviderRevocationSelection,
@@ -228,12 +241,7 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
   if (sourceReportedLoad) sourceValidation!.assertSourceReportedLoadSelection(historicalSelection);
   else if (!sourceManualRetention && selected.some((entry, index) => entry.version !== index + 1))
     throw new Error('Migration sequence must be contiguous');
-  const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='form_migrations'").get();
-  const applied = existing ? db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[] : [];
-  for (const record of applied) {
-    const source = selected.find(x => x.version === record.version);
-    if (!source || record.checksum !== migrationHash(source)) throw new Error('Unknown or modified migration history');
-  }
+  const applied = appliedMigrations(db, selected);
   if (sourceSubscriptionStatus) statusValidation.assertSourceSubscriptionStatusHistory(applied);
   else if (sourceActionReauthentication) actionValidation.assertSourceActionReauthenticationHistory(applied);
   else if (providerValidation) providerValidation.assertSourceProviderRevocationHistory(applied);
@@ -300,11 +308,17 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
   return backups;
 }
 
+/** The checks on an existing database that need no change to it, for the operator before a start. */
+export function checkDatabase(dbPath: string, selected: readonly Migration[]): void {
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try { appliedMigrations(db, selected); integrity(db); } finally { db.close(); }
+}
+
 export async function openStorage(dbPath: string, selected: readonly Migration[] = migrations,
   sourceReportedLoad?: SourceReportedLoadSelection, sourceManualRetention?: SourceManualRetentionSelection,
   sourceLifecycleEvidence?: SourceLifecycleEvidenceSelection, sourceProviderRevocation?: SourceProviderRevocationSelection,
   sourceActionReauthentication?: SourceActionReauthenticationSelection,
-  sourceSubscriptionStatus?: SourceSubscriptionStatusSelection): Promise<{ db: Sqlite; migrationBackups: string[] }> {
+  sourceSubscriptionStatus?: SourceSubscriptionStatusSelection, overwriteDeleted = false): Promise<{ db: Sqlite; migrationBackups: string[] }> {
   const statusValidation = await import('./purchases/status-source-migrations.js');
   if (sourceSubscriptionStatus) {
     if (sourceSubscriptionStatus !== 'selected-subscription-status-27' || !sourceActionReauthentication) throw new Error('Invalid source migration selection');
@@ -328,10 +342,8 @@ export async function openStorage(dbPath: string, selected: readonly Migration[]
     const validation = await import('./lifecycle/source-migrations.js');
     validation.assertSourceLifecycleEvidenceSelection(sourceProviderRevocation ? selected.slice(0, 24) : selected);
   }
-  if (!isAbsolute(dbPath) || dbPath === ':memory:') throw new Error('A durable absolute database path is required');
+  assertDatabasePath(dbPath);
   mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
-  if (existsSync(dbPath) && (!statSync(dbPath).isFile() || realpathSync(dbPath) !== resolve(dbPath)))
-    throw new Error('Database must be a regular non-symlink file');
   if (existsSync(dbPath)) {
     const probe = new Database(dbPath, { readonly: true, fileMustExist: true });
     try { if (sourceSubscriptionStatus) statusValidation.assertSubscriptionStatusPreflight(probe, true);
@@ -340,6 +352,8 @@ export async function openStorage(dbPath: string, selected: readonly Migration[]
   const db = new Database(dbPath);
   try {
     chmodSync(dbPath, 0o600); configure(db);
+    // Before migrations too, because a restored database can hold the rows of a closed account.
+    if (overwriteDeleted) db.pragma('secure_delete = ON');
     const migrationBackups = await migrate(db, dbPath, selected, sourceReportedLoad, sourceManualRetention, sourceLifecycleEvidence, sourceProviderRevocation, sourceActionReauthentication, sourceSubscriptionStatus);
     const seeded = (prepareCached(db, catalogSeedCheckSql).get(...catalogSeedIds) as { n: number }).n;
     if (seeded < catalogSeedRows.length) {
@@ -358,21 +372,28 @@ export function canonical(value: unknown): string {
   if (value !== null && typeof value === 'object') return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
   return JSON.stringify(value);
 }
-export type CommandResult = { status: 200 | 201; body: unknown };
+/** What a request did under its key. A saved refusal has the status and body of its error reply. */
+export type CommandResult = { status: 200 | 201 | DomainError['status']; body: unknown };
+/** Does a request once per key. An error whose code is in `refusals` is saved too, as the final answer for its key. */
 export function command(db: Sqlite, accountId: string, operation: string, key: string | undefined, intent: unknown,
-  authorize: () => void, effect: () => CommandResult): CommandResult {
+  authorize: () => void, effect: () => CommandResult, refusals?: ReadonlySet<string>): CommandResult {
   if (!key || !/^[A-Za-z0-9_.:-]{1,128}$/.test(key)) throw new DomainError(400, 'idempotency_key_required');
   return db.transaction(() => {
     assertAccountActive(db, accountId);
     authorize();
     const fingerprint = hash(canonical(intent));
     const receipt = prepareCached(db, 'SELECT intent_hash,status,result FROM command_receipts WHERE account_id=? AND operation=? AND key=?')
-      .get(accountId, operation, key) as { intent_hash: string; status: 200 | 201; result: string } | undefined;
+      .get(accountId, operation, key) as { intent_hash: string; status: CommandResult['status']; result: string } | undefined;
     if (receipt) {
       if (receipt.intent_hash !== fingerprint) throw new DomainError(409, 'idempotency_mismatch');
       return { status: receipt.status, body: JSON.parse(receipt.result) as unknown };
     }
-    const result = effect();
+    let result: CommandResult;
+    try { result = refusals ? db.transaction(effect)() : effect(); } // Its own transaction, so a refusal leaves none of the effect behind.
+    catch (error) {
+      if (!(error instanceof DomainError && refusals?.has(error.code))) throw error;
+      result = { status: error.status, body: errorBody(error, true) };
+    }
     prepareCached(db, 'INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)')
       .run(accountId, operation, key, fingerprint, result.status, JSON.stringify(result.body), new Date().toISOString());
     return result;

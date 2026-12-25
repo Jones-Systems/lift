@@ -20,8 +20,6 @@ export type FirstPlanPreparationPort = (
 ) => Promise<PreparedFirstPlan | PreparedSourceFirstPlan>;
 
 export const firstPlanOperation = 'plan.first';
-/** Remembers that the account's first plan was refused for good. It has its own receipt because the request itself saved nothing. */
-export const firstPlanRefusedOperation = 'plan.first.refused';
 export const firstPlanProvenanceLimit = 64 * 1024;
 const identifier = z.string().min(1).max(128).regex(/^[A-Za-z0-9_.:-]+$/);
 export const firstPlanProvenanceSchema = z.object({

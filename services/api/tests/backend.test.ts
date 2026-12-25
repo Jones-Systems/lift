@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { serve } from '@hono/node-server';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { request as httpRequest, Server as HttpServer } from 'node:http';
 import Database from 'better-sqlite3';
@@ -36,9 +36,9 @@ async function fixture(run: (f: {
   tokens: readonly [string, string] | undefined;
   restart: (registration?: ServerConfig['registration']) => Promise<void>;
   request: (path: string, token?: string, method?: string, input?: unknown, key?: string, extra?: Record<string, string>) => Promise<{ status: number; headers: Headers; body: any }>;
-}) => Promise<void>, overrides: Pick<ServerConfig, 'grok' | 'phone' | 'applePurchases' | 'trustedOrigins'> = {}, seedUsers = false): Promise<void> {
-  mkdirSync(scratchParent, { recursive: true });
-  const root = mkdtempSync(join(scratchParent, 'http-'));
+}) => Promise<void>, overrides: Pick<ServerConfig, 'grok' | 'phone' | 'applePurchases' | 'trustedOrigins'> = {}, seedUsers = false, parent = scratchParent): Promise<void> {
+  mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(join(parent, 'http-'));
   chmodSync(root, 0o700);
   let backend: Awaited<ReturnType<typeof createServer>> | undefined;
   let listener: ReturnType<typeof serve> | undefined;
@@ -419,6 +419,51 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
   });
 });
 
+test('add as the next set: the server numbers it, and its own ID makes it one set whatever happens to the request', async () => {
+  await fixture(async f => {
+    const token = f.tokens![0], id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const plan = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
+    const session = (await f.request('/v1/workout-sessions', token, 'POST', { planId: plan.id, expectedPlanRevision: 1 }, 'session')).body;
+    const path = `/v1/workout-sessions/${session.id}`, [squat, other] = session.occurrences.map((x: { id: string }) => x.id) as [string, string];
+    const next = (n: number, occurrenceId = squat) => ({ next: true, id: id(n), occurrenceId, reps: 8, weightKg: 10, status: 'confirmed' });
+    const add = (body: unknown, key: string) => f.request(`${path}/sets`, token, 'POST', body, key);
+    const numbered = (setNumber: number, expectedRevision: number) => ({ expectedRevision, occurrenceId: squat, setNumber, reps: 5, weightKg: 10, status: 'confirmed' });
+    const sets = async () => (await f.request(path, token)).body.sets.map((x: { id: string; setNumber: number }) => [x.id, x.setNumber]);
+
+    // An earlier app and a new one take turns. The new one never needs to know what the other did.
+    const old = await add(numbered(1, 1), 'old-1'); assert.equal(old.status, 201);
+    const one = await add(next(1), 'next-1'); assert.equal(one.status, 201);
+    assert.deepEqual([one.body.set.id, one.body.set.setNumber, one.body.set.revision, one.body.sessionRevision], [id(1), 2, 1, 3]);
+    assert.equal((await add(numbered(2, 3), 'old-2')).body.error.code, 'set_number_exists');
+    assert.equal((await add(next(2, other), 'next-2')).body.set.setNumber, 1, 'each movement counts for itself');
+    assert.equal((await f.request(`${path}/sets/${id(1)}/void`, token, 'POST', { expectedRevision: 1 }, 'void')).status, 200);
+    assert.equal((await add(next(3), 'next-3')).body.set.setNumber, 3, 'a removed set keeps its number');
+
+    // The same request again, also at the same time, is the same set. The same ID in another request is refused.
+    const twice = await Promise.all([add(next(4), 'next-4'), add(next(4), 'next-4')]);
+    assert.deepEqual(twice.map(x => x.status), [201, 201]); assert.deepEqual(twice[0]!.body, twice[1]!.body); assert.equal(twice[0]!.body.set.setNumber, 4);
+    assert.equal((await add({ ...next(4), reps: 9 }, 'next-4')).body.error.code, 'idempotency_mismatch');
+    assert.equal((await add(next(4), 'other-key')).body.error.code, 'set_id_exists');
+    for (const body of [{ ...next(5), setNumber: 5 }, { ...next(5), expectedRevision: 1 }, { ...next(5), id: 'set-5' }, { ...next(5), next: false }, { ...next(5), reps: 0 }])
+      assert.equal((await add(body, 'bad')).status, 422);
+    assert.deepEqual((await sets()).sort(), [[old.body.set.id, 1], [id(1), 2], [id(2), 1], [id(3), 3], [id(4), 4]].sort());
+
+    // The limit is the server's to keep.
+    const revision = (await f.request(path, token)).body.revision;
+    assert.equal((await add(numbered(99, revision), 'old-99')).status, 201);
+    assert.equal((await add(next(6), 'next-6')).body.set.setNumber, 100);
+    const full = await add(next(7), 'next-7'); assert.equal(full.status, 409); assert.equal(full.body.error.code, 'set_limit_reached');
+
+    // A finished workout takes no new set, but still answers for one it already has.
+    const now = (await f.request(path, token)).body.revision;
+    assert.equal((await f.request(`${path}/complete`, token, 'POST', { expectedRevision: now }, 'done')).status, 200);
+    assert.equal((await add(next(8, other), 'next-8')).body.error.code, 'session_completed');
+    assert.deepEqual((await add(next(1), 'next-1')).body, one.body);
+    assert.equal((await sets()).length, 7);
+    assert.equal((await f.request(`${path}/sets`, f.tokens![1], 'POST', next(1), 'next-1')).status, 404);
+  }, {}, true);
+});
+
 test('compound history cursor retains sessions sharing exactly the same timestamp', async () => {
   await fixture(async f => {
     const token = f.tokens![0];
@@ -632,8 +677,12 @@ test('HTTP fixture: setup rejection and combined callback/cleanup failures retai
     { name: 'cleanup failure alone', mode: 'close-fail' as const, callbackFails: false },
     { name: 'callback + cleanup failure', mode: 'close-fail' as const, callbackFails: true },
   ];
+  // Other test processes add and remove folders in .scratch meanwhile, so these fixtures get a folder of their own to account for.
+  mkdirSync(scratchParent, { recursive: true });
+  const parent = mkdtempSync(join(scratchParent, 'http-ownership-'));
+  const dispose = () => rmSync(parent, { recursive: true, force: true });
+  cleanup.add(dispose); t.after(() => { dispose(); cleanup.delete(dispose); });
   for (const c of cases) {
-    const before = new Set(existsSync(scratchParent) ? readdirSync(scratchParent) : []);
     let root = '', closed = false;
     const originalClose = HttpServer.prototype.close;
     try {
@@ -645,28 +694,28 @@ test('HTTP fixture: setup rejection and combined callback/cleanup failures retai
           queueMicrotask(() => this.emit('error', err));
           return this;
         });
-        await assert.rejects(fixture(async () => { assert.fail('must not run'); }), e => e === err);
+        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, {}, false, parent), e => e === err);
         if (c.mode === 'listen-error') assert.equal(closed, true);
       } else if (c.mode === 'backend-reject') {
         t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, cb?: (e?: Error) => void) {
           return originalClose.call(this, e => { closed = true; cb?.(e); });
         });
-        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, { trustedOrigins: ['invalid-origin'] }), /exact HTTPS browser origin/);
+        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, { trustedOrigins: ['invalid-origin'] }, false, parent), /exact HTTPS browser origin/);
         assert.equal(closed, true);
       } else {
         const cbErr = new Error('deliberate callback failure'), closeErr = new Error('deliberate close failure');
         t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, cb?: (e?: Error) => void) {
           return originalClose.call(this, () => cb?.(closeErr));
         });
-        await assert.rejects(fixture(async f => { root = f.root; if (c.callbackFails) throw cbErr; }), e => {
+        await assert.rejects(fixture(async f => { root = f.root; if (c.callbackFails) throw cbErr; }, {}, false, parent), e => {
           assert.ok(e instanceof AggregateError);
           if (c.callbackFails) { assert.equal(e.cause, cbErr); assert.equal(e.errors[0], cbErr); assert.deepEqual(e.errors[1].errors, [closeErr]); }
           else assert.deepEqual(e.errors, [closeErr]);
           return true;
         });
-        assert.equal(existsSync(root), false);
+        assert.equal(dirname(root), parent); assert.equal(existsSync(root), false);
       }
-      assert.deepEqual(new Set(readdirSync(scratchParent)), before, c.name);
+      assert.deepEqual(readdirSync(parent), [], c.name);
     } finally { t.mock.restoreAll(); }
   }
 });

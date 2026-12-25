@@ -428,6 +428,7 @@ function persistedPlanFixture(options = {}) {
   const receipt = { plan, provenance: { schema: 'form.first-plan-provenance/v1', contextKey: 'context:one', selectedCandidateId: 'candidate',
     profileRevision: 4, preferencesRevision: 5, sources: [], candidates: [{ id: 'candidate', status: 'eligible', gapCodes: [] }] } };
   const api = { captureAuthContext: () => ({ isCurrent: () => current }), async request(path, method = 'GET', body, key) {
+    if (path === '/v1/plans') return { items: [] }; // Setup looks for a plan from another phone first.
     calls.push({ path, method, body, key });
     if (path === '/v1/me/onboarding/complete') return completed;
     if (path === '/v1/me') { accountReads++; return options.read ? options.read(fresh, accountReads) : fresh; }
@@ -490,8 +491,7 @@ const notFinal = [[401, 'unauthenticated'], [401, 'account_session_invalid'], [4
 const final = (h, status, code) => new h.ApiError(status, code, 'Rejected', false, false, true);
 
 test('async unknown survives every refusal that is not final and retries only the original request', async () => {
-  // Setup always uses one key, so a mismatch does end the wait: the key has already saved a plan from other details.
-  for (const [status, code] of notFinal.filter(([, code]) => code !== 'idempotency_mismatch')) {
+  for (const [status, code] of notFinal) {
     const nextStatus = `${status} ${code}`, f = persistedPlanFixture({ send: (receipt, attempt, h) => {
       if (attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
       if (attempt === 2) throw new h.ApiError(status, code, 'Rejected');
@@ -508,7 +508,7 @@ test('async unknown survives every refusal that is not final and retries only th
 });
 
 test('async unknown ends on a final plan refusal, without sending the original request again', async () => {
-  for (const [status, code] of [[422, 'first_plan_blocked'], [422, 'first_plan_infeasible'], [501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable']]) {
+  for (const [status, code] of [[422, 'first_plan_blocked'], [422, 'first_plan_infeasible'], [503, 'first_plan_preparation_unavailable']]) {
     const f = persistedPlanFixture({ send: (_receipt, attempt, h) => {
       throw attempt === 1 ? new h.ApiError(0, 'network_error', 'Unknown', true) : final(h, status, code);
     } });
@@ -533,7 +533,7 @@ test('details changed during a lost reply are shown for checking, then one new p
     assert.equal(f.h.id('a-latest-goals').props.detail, 'Stay independent as I age'); assert.deepEqual(f.delivered, []);
     f.h.id('a-build').props.onPress(); await settle(); f.h.render();
     assert.equal(f.posts().length, sent + 1); assert.deepEqual(f.posts()[sent].body, { profileRevision: 5, preferencesRevision: 5 });
-    assert.equal(f.posts()[sent].key, f.posts()[0].key); assert.ok(f.h.id('screen-onboarding-ready')); assert.equal(f.delivered[0].profile.name, 'Renamed');
+    assert.notEqual(f.posts()[sent].key, f.posts()[0].key); assert.ok(f.h.id('screen-onboarding-ready')); assert.equal(f.delivered[0].profile.name, 'Renamed');
   }
 });
 
