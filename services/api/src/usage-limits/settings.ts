@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AccountContext } from '../lifecycle/types.js';
+import { promoDefinition } from '../schemas.js';
 import type { Sqlite } from '../storage.js';
 import { createUsageLimitsConfiguration, identifierPattern, MAX_CAPABILITIES, usageOperationKinds, type UsagePolicyConfig } from './policy.js';
 import type { UsageLedgerOptions } from './types.js';
@@ -23,7 +24,22 @@ export type UsageLimitsSettings = z.infer<typeof usageLimitsSettings>;
 export function parseUsageLimitsSettings(input: unknown): UsageLimitsSettings {
   const settings = usageLimitsSettings.parse(input);
   configurationFor(settings, () => []);
+  assertReachesSomeone(settings);
   return settings;
+}
+
+/** A misspelled name would refuse coaching to everyone, and nothing would say why. The refused name itself is not repeated. */
+function assertReachesSomeone({ policy, grants }: UsageLimitsSettings): void {
+  const refuse = (...path: (string | number)[]): never => { throw new z.ZodError([{ code: 'custom', path: ['grants', ...path], message: 'usage_grants_unusable', input: undefined }]); };
+  const used = Object.values(policy.operations).map(operation => operation!.capability), unused = (names: readonly string[]) => names.findIndex(name => !used.includes(name));
+  if (unused(grants.everyone) >= 0) refuse('everyone', unused(grants.everyone));
+  for (const [entitlement, granted] of Object.entries(grants.entitlements)) {
+    if (!promoDefinition.shape.entitlement.safeParse(entitlement).success) refuse('entitlements');
+    if (unused(granted) >= 0) refuse('entitlements', entitlement, unused(granted));
+  }
+  const held = [...grants.everyone, ...Object.values(grants.entitlements).flat()];
+  const unreachable = grants.operations.findIndex(operation => !held.includes(policy.operations[operation]!.capability));
+  if (unreachable >= 0) refuse('operations', unreachable);
 }
 
 function configurationFor(settings: UsageLimitsSettings, activeEntitlements: (actor: AccountContext) => readonly string[]) {
