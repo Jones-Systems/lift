@@ -258,6 +258,8 @@ def selection(root, requested):
             add(group, APP, [sys.executable, "-B", test], [test, "scripts/ci-ios-simulator.py"])
             test = "scripts/ios_e2e.test.py"
             add(group, APP, [sys.executable, "-B", test], [test, "scripts/ios_e2e.py"])
+            test = "scripts/try-form.test.py"
+            add(group, APP, [sys.executable, "-B", test], [test, "scripts/try-form.py"])
         elif group == "app-journey":
             journey = "tests/renderer/journey.test.tsx"
             add(group, APP, ["npm", "run", "test:renderer", "--", "--runTestsByPath", journey],
