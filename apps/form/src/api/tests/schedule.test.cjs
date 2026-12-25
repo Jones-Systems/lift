@@ -160,7 +160,7 @@ const mutations = [
   ['DELETE', resources => resources.undoScheduleChange(originalSchedule, savedSkip.id, 'undo-key'), { revision: 3, removed: savedSkip }],
 ];
 
-test('schedule mutation receipts stay fenced during and after sign-out and account replacement', async () => {
+test('schedule mutation receipts stay fenced after sign-out and during and after account replacement', async () => {
   for (const transition of ['sign-out', 'account replacement']) {
     for (const timing of ['during', 'after']) {
       for (const [method, mutate, receipt] of mutations) {
@@ -193,7 +193,9 @@ test('schedule mutation receipts stay fenced during and after sign-out and accou
         }
         mutationResponse.resolve(new Response(JSON.stringify(receipt)));
         try {
-          await assert.rejects(pending, { name: 'ApiError', code: 'session_changed', effectUnknown: false, originalEffectUnknown: true }, `${timing} ${transition} ${method}`);
+          // Until sign-out is confirmed the same account is still signed in, so its own receipt is good.
+          if (signingOut && timing === 'during') assert.deepEqual(await pending, receipt);
+          else await assert.rejects(pending, { name: 'ApiError', code: 'session_changed', effectUnknown: false, originalEffectUnknown: true }, `${timing} ${transition} ${method}`);
         } finally {
           if (timing === 'during') {
             finishAuth();

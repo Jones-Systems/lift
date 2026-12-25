@@ -1025,6 +1025,14 @@ test('safety controller stale revision requires explicit reload and preserves th
   assert.equal(c.getSnapshot().notices.status, 'ready');
 });
 
+test('safety controller says a report is full instead of calling the outcome unknown', async () => {
+  const f = await fixture(() => json({ error: { code: 'community_report_full', message: 'Private text' } }, 409)), c = f.bridge.createSafetyController();
+  await assert.rejects(c.report({ category: 'privacy', text: 'Private text', safetyReference: I }, 'report'),
+    { status: 409, code: 'community_report_full', effectUnknown: false });
+  assert.equal(c.getSnapshot().command.error.code, 'community_report_full');
+  assert.equal(JSON.stringify(c.getSnapshot()).includes('Private'), false);
+});
+
 test('safety controller unauthorized reads clear every child projection and reject further dispatch', async () => {
   const f = await fixture(), c = f.bridge.createSafetyController();
   await c.loadNotices(); await c.report({ category: 'other', text: 'Private report' }, 'report');

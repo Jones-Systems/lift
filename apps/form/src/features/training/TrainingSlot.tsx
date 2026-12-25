@@ -344,7 +344,9 @@ function TrainingHome(ctx: TrainingProps) {
       exercises={ctx.exercises} api={resources.api} sessionGeneration={ctx.sessionGeneration}
       isCurrentSession={isCurrent} onUnauthenticated={unauthenticated} />;
   }
-  if (tab === 'coach') screen = coachVisible ? null : <CoachUnavailable />;
+  const coachFallback = coachVisible ? null : <CoachUnavailable />;
+  const spokenCoaching = tab === 'coach' ? ctx.renderSpokenCoaching?.(coachFallback) : undefined;
+  if (tab === 'coach') screen = coachVisible ? null : spokenCoaching ?? coachFallback;
   else if (tab === 'workout' && openSession) screen = null;
   else if (tab === 'progress' && route.name === 'trends') {
     // The statistics endpoints cover source workouts too, so this screen needs no separate source renderer.
@@ -409,6 +411,7 @@ function TrainingHome(ctx: TrainingProps) {
             onLeave={leave} onCompleted={completedLegacy} movement={movement} /> : null}
     </View> : null}
     {coach}
+    {coachVisible ? spokenCoaching : null}
     {workoutShown || coachVisible ? null : <View style={s.fill}>{screen}</View>}
     <TabBar current={tab} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
   </View>;

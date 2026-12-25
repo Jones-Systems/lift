@@ -99,6 +99,13 @@ class PublicBoundaryTests(unittest.TestCase):
         self.write("notes.txt", "\n".join(["Public fixture", *tokens]))
         self.assert_findings(self.scan(), *(f"secret-pattern notes.txt:{n}" for n in range(2, len(tokens) + 2)))
 
+    def test_a_secret_inside_a_binary_file_is_reported(self):
+        # One NUL byte makes a file binary: a database, an archive or a log with a torn write.
+        secret = ("-----BEGIN " + "PRIVATE KEY-----").encode()
+        self.write("local.sqlite", b"SQLite format 3\0\n\xff\xfe" + secret + b"\0")
+        self.write("font.ttf", bytes(range(256)) * 4)
+        self.assert_findings(self.scan(), "secret-pattern local.sqlite:2")
+
     def test_local_terms_match_literally_case_insensitively_without_echoing_values(self):
         terms = self.parent / "terms.txt"
         terms.write_text("\n  # ignored comment\n  Local+Name  \n", encoding="utf-8")
