@@ -1,6 +1,6 @@
 import { ApiError, formApi, type FormApi } from './client';
 import type { AccountSettings } from './settings';
-import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, decodeStoredFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt, type StoredFirstPlanReceipt } from './firstPlan';
+import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt } from './firstPlan';
 import type {
   Account, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
   Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, Preferences, Profile, Schedule,
@@ -73,14 +73,6 @@ export class FormResources {
     if (!auth.isCurrent() || !(this.sessionCurrent?.() ?? true)) throw new ApiError(409, 'session_changed',
       'The account session changed. Check the original account before repeating a change.', false, true);
     return decodeFirstPlanReceipt(result, captured);
-  };
-  createStoredFirstPlan = async (confirmation: FirstPlanConfirmation, key: string): Promise<StoredFirstPlanReceipt> => {
-    const auth = this.api.captureAuthContext();
-    const captured = captureFirstPlanConfirmation(confirmation);
-    const result = await this.request<unknown>('/v1/plans/first', 'POST', captured, key);
-    if (!auth.isCurrent() || !(this.sessionCurrent?.() ?? true)) throw new ApiError(409, 'session_changed',
-      'The account session changed. Check the original account before repeating a change.', false, true);
-    return decodeStoredFirstPlanReceipt(result, captured);
   };
   createPlan = (fields: PlanFields, key: string) => this.request<Plan>('/v1/plans', 'POST', fields, key);
   editPlan = (current: Plan, changes: Partial<PlanFields>) =>
