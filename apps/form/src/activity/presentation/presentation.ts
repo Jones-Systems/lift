@@ -11,7 +11,9 @@ export type ActivityView = { readonly context: ActivityRuntimeContext; readonly 
 export type ActivityRoute = 'list' | 'calendar' | 'editor' | 'review' | 'speech' | 'detail' | 'void';
 export type ActivitySnapshot = {
   available: boolean; consumer: ActivityEntryState | null; route: ActivityRoute; viewEpoch: number; editVersion: number;
-  selectedDate: string; rows: ActivityEntry[]; listStatus: 'idle' | 'loading' | 'ready' | 'unavailable';
+  selectedDate: string;
+  /** The selected day was today when it was opened, so it was not picked as a past day. */
+  openedAsToday: boolean; rows: ActivityEntry[]; listStatus: 'idle' | 'loading' | 'ready' | 'unavailable';
   nextCursor: string | null; more: boolean; listError: string | null;
   detail: ActivityRead<ActivityEntry>; receipt: ActivityEntry | null; busy: boolean; notice: string | null;
   integrityUnavailable: boolean; custodyUnavailable: boolean;
@@ -47,6 +49,7 @@ export class ActivityPresentation {
   private editVersion = 0;
   private route: ActivityRoute = 'list';
   private selectedDate = '';
+  private openedAsToday = false;
   private rows: ActivityEntry[] = [];
   private listStatus: ActivitySnapshot['listStatus'] = 'idle';
   private nextCursor: string | null = null;
@@ -198,7 +201,7 @@ export class ActivityPresentation {
   private publish(): void {
     const available = this.current() && this.state?.available !== false;
     this.snapshot = { available, consumer: available ? clone(this.state) : null, route: this.route,
-      viewEpoch: this.viewEpoch, editVersion: this.editVersion, selectedDate: this.selectedDate,
+      viewEpoch: this.viewEpoch, editVersion: this.editVersion, selectedDate: this.selectedDate, openedAsToday: this.openedAsToday,
       rows: available ? clone(this.rows) : [], listStatus: this.listStatus, nextCursor: this.nextCursor, more: this.more,
       listError: this.listError, detail: available ? clone(this.detail) : { status: 'idle' }, receipt: available ? clone(this.receipt) : null,
       busy: this.busy, notice: this.notice, integrityUnavailable: this.integrityUnavailable, custodyUnavailable: this.custodyUnavailable };
@@ -324,12 +327,16 @@ export class ActivityPresentation {
       }),
     };
   }
+  private today(): string | null {
+    const { calendar } = this.state;
+    return calendar.status === 'ready' && calendar.value ? localDateAt(new Date().toISOString(), calendar.value.timeZone) : null;
+  }
   private async loadDay(stamp: ActionStamp, date: string, more: boolean): Promise<void> {
     if (!parseCivilDate(date) || this.more || this.listStatus === 'loading') return;
     const cursor = more ? this.nextCursor : null;
     if (more && (!cursor || date !== this.selectedDate)) return;
     const request = ++this.listRequest;
-    if (!more) { this.selectedDate = date; this.rows = []; this.nextCursor = null; this.listStatus = 'loading'; }
+    if (!more) { this.selectedDate = date; this.openedAsToday = date === this.today(); this.rows = []; this.nextCursor = null; this.listStatus = 'loading'; }
     this.more = more; this.listError = null; this.publish();
     const adherence = !more ? this.consumer.loadAdherence(date, date) : Promise.resolve();
     await this.consumer.loadEntries({ from: date, to: date, limit: 20, ...(cursor ? { cursor } : {}) });

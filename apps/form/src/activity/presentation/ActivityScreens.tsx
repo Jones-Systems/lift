@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { AccountRow, Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Subtitle, TextAnswer, Title, Txt } from '../../features/shared/ui';
 import { useAnnounce } from '../../features/shared/announce';
 import { t } from '../../features/shared/tokens';
@@ -110,15 +110,29 @@ export function ActivityValues({ value }: { value: ActivityDraft | ActivityEntry
   </>;
 }
 const NOTHING_LOGGED = 'Nothing logged for this day.';
+const DAY_CHECK_MS = 60_000;
+/** Today in the saved time zone, read again every minute and when the app comes back to the front. */
+function useToday(timeZone: string | null): string | null {
+  const read = () => timeZone ? localDateAt(new Date().toISOString(), timeZone) : null;
+  const [, setSeen] = useState(read);
+  useEffect(() => {
+    const check = () => setSeen(read());
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') check(); });
+    const timer = setInterval(check, DAY_CHECK_MS);
+    return () => { listener.remove(); clearInterval(timer); };
+  }, [timeZone]);
+  return read();
+}
 export function ActivityList({ snapshot, actions }: { snapshot: ActivitySnapshot; actions: ActivityActions }) {
   const [choosing, setChoosing] = useState(false);
   const [date, setDate] = useState(snapshot.selectedDate);
   const state = snapshot.consumer!;
   const calendar = state.calendar.status === 'ready' ? state.calendar.value : null;
-  const today = calendar ? localDateAt(new Date().toISOString(), calendar.timeZone) : null;
+  const today = useToday(calendar?.timeZone ?? null);
   const selected = snapshot.selectedDate;
-  // Open on today. Nothing is read until the day boundary is known from the saved time zone.
-  const openToday = today && !selected ? today : null;
+  // Open on today, and on the new day once that one is over; a past day someone picked stays. Nothing is read until the
+  // day boundary is known from the saved time zone.
+  const openToday = today && (!selected || (snapshot.openedAsToday && selected !== today)) ? today : null;
   useEffect(() => { if (openToday) void actions.loadDay(openToday); }, [openToday]);
   // Cancelling a draft or leaving speech clears what was read, so read it again on the way back.
   const unread = state.calendar.status === 'idle';
