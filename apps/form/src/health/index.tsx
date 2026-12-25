@@ -28,6 +28,7 @@ function connectionFor(ctx: SessionContext): HealthConnection {
       return available ? 'available' : reason === 'platform_unsupported' || reason === 'unavailable_device' || reason === 'restricted' ? 'phone' : 'build';
     },
     erase: async (identity, receipt) => queryNative(binding).eraseQueryPosition(identity, receipt),
+    withhold: async () => queryNative(binding).withholdAccountPages(ctx.account.accountId),
     waiting: async identity => queryNative(binding).waitingQuery(identity),
     newKey: commandKey, now: () => new Date(), timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
   });

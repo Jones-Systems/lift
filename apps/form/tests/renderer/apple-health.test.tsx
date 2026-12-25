@@ -2,11 +2,12 @@ import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
 import { ApiError } from '../../src/api/transport';
 import type { SettingsSlotContext } from '../../src/features/contract';
 import { createHealthConnection, HEALTH_CONSENT_VERSION, HEALTH_TYPES, type HealthAvailability } from '../../src/health/connection';
 import { clearHealthReading } from '../../src/health/cleanup';
-import type { HealthDeviceRecord } from '../../src/health/device';
+import { healthDeviceStore, type HealthDeviceRecord } from '../../src/health/device';
 import { HealthScreen } from '../../src/health/HealthScreen';
 import { addDays, dayStart, firstWindow, localDay, nextWindow } from '../../src/health/windows';
 import { FormHealthQuerySource } from '../../src/native/healthKit.query';
@@ -86,7 +87,7 @@ function setup(options: { records?: PhoneRecord[]; availability?: HealthAvailabi
       source: new FormHealthQuerySource({ module: phone.module as unknown as FormHealthQueryNative }, { currentState: 'active', addEventListener: () => ({ remove() {} }) }),
       store: { load: async () => structuredClone(device.saved), save: async value => { device.saved = structuredClone(value); } },
       availability: async () => options.availability ?? 'available',
-      erase: phone.module.eraseQueryPosition, waiting: phone.module.waitingQuery,
+      erase: phone.module.eraseQueryPosition, waiting: phone.module.waitingQuery, withhold: () => phone.module.withholdAccountPages('synthetic-health'),
       newKey: () => `key-${++nextKey}`, now: () => clock.now, timeZone: () => clock.zone,
     });
     disposals.push(() => connection.dispose());
@@ -660,7 +661,7 @@ test('the build switch is off by default, and Settings shows Apple Health only w
 
 test('deleting the account clears the phone, even with a workout read but not sent, and can be repeated after a failure', async () => {
   const h = setup(), store = { load: async () => structuredClone(h.device.saved), save: async (value: HealthDeviceRecord | null) => { h.device.saved = structuredClone(value); } };
-  const clear = () => clearHealthReading('synthetic-health', store, h.phone.module.eraseQueryPosition);
+  const clear = () => clearHealthReading('synthetic-health', store, h.phone.module);
   await clear();
   await withWaitingWorkout(h); expect(h.phone.waitingValues()).toBeGreaterThan(0);
   h.phone.state.failErase = true;
@@ -678,7 +679,7 @@ test('after months of windows, deleting the account clears every one', async () 
   const store = { load: async () => structuredClone(h.device.saved), save: async (value: HealthDeviceRecord | null) => { h.device.saved = structuredClone(value); } };
   for (const day of ['2026-02-20', '2026-03-20', '2026-05-20']) await openForm(h, day);
   expect(h.phone.state.journals.size).toBe(1);
-  await clearHealthReading('synthetic-health', store, h.phone.module.eraseQueryPosition);
+  await clearHealthReading('synthetic-health', store, h.phone.module);
   expect(h.phone.state.journals.size).toBe(0); expect(h.device.saved).toBeNull();
 });
 
@@ -702,4 +703,84 @@ test('VoiceOver hears connecting, syncing, the result and disconnecting', async 
     await offline.show(); await waitFor(() => screen.getByTestId('health-load-failed'));
     expect(said).toEqual(['We couldn’t check your Apple Health connection.']);
   } finally { say.mockRestore(); }
+});
+
+const memoryStore = (device: { saved: HealthDeviceRecord | null }) => ({ load: async () => structuredClone(device.saved),
+  save: async (value: HealthDeviceRecord | null) => { device.saved = structuredClone(value); } });
+/** Leaves another account's journal on the phone, as if that person had used Form here before. */
+async function otherAccount(h: ReturnType<typeof setup>, accountId = 'someone-else') {
+  const context = { accountId, sessionGeneration: 'before', connectionId: `of-${accountId}`, generation: 1, deviceGeneration: 'd', type: 'steps',
+    ...firstWindow(new Date('2026-02-01T17:00:00Z'), ZONE), timeZone: ZONE, normalizationVersion: 1 };
+  await h.phone.module.bindQueryContext(context, { cursor: null }, 'create_connection');
+  await h.phone.module.query({ anchor: null });
+  await h.phone.module.cancelAll();
+  return [...h.phone.state.journals.values()].at(-1)!;
+}
+
+test('deleting an account never touches another account’s files, even from an older version or with a damaged marker', async () => {
+  for (const marker of ['account', 'legacy', 'damaged'] as const) {
+    const h = setup(); await connected(h);
+    const other = await otherAccount(h); other.marker = marker;
+    await clearHealthReading('synthetic-health', memoryStore(h.device), h.phone.module);
+    expect([...h.phone.state.journals.values()]).toEqual([other]); expect(h.device.saved).toBeNull();
+    // What an older version left out is filled in once it is known.
+    expect(other.marker).toBe(marker === 'legacy' ? 'account' : marker);
+  }
+});
+
+test('files nobody can be proved to own are kept and reported, and the account’s own still go', async () => {
+  const h = setup(); await connected(h);
+  const other = await otherAccount(h); other.marker = 'legacy'; other.damaged = true;
+  await expect(clearHealthReading('synthetic-health', memoryStore(h.device), h.phone.module)).rejects.toThrow('health_journal_owner_unknown');
+  expect([...h.phone.state.journals.values()]).toEqual([other]); expect(h.device.saved).not.toBeNull();
+});
+
+test('a missing or unreadable record can’t hide this account’s files from deletion', async () => {
+  for (const unreadable of [false, true]) {
+    const h = setup(); await withWaitingWorkout(h); await cleanup();
+    [...h.phone.state.journals.values()][0].marker = 'legacy'; h.device.saved = null;
+    const store = { ...memoryStore(h.device), ...(unreadable ? { load: async () => { throw Object.assign(new Error('x'), { code: 'health_record_unreadable' }); } } : {}) };
+    await clearHealthReading('synthetic-health', store, h.phone.module);
+    expect(h.phone.state.journals.size).toBe(0);
+  }
+});
+
+test('without a phone reader, deletion fails while a record says files may be here', async () => {
+  const h = setup(), store = memoryStore(h.device);
+  await clearHealthReading('synthetic-health', store, null);
+  await connected(h);
+  await expect(clearHealthReading('synthetic-health', store, null)).rejects.toThrow('health_native_unavailable');
+  const unreadable = { ...store, load: async () => { throw Object.assign(new Error('x'), { code: 'health_record_unreadable' }); } };
+  await expect(clearHealthReading('synthetic-health', unreadable, null)).rejects.toThrow('health_native_unavailable');
+});
+
+test('the saved record is null only when nothing is saved', async () => {
+  const saved = new Map<string, string>();
+  const spies = [jest.spyOn(SecureStore, 'getItemAsync').mockImplementation(async key => saved.get(key) ?? null),
+    jest.spyOn(SecureStore, 'setItemAsync').mockImplementation(async (key, value) => { saved.set(key, value); }),
+    jest.spyOn(SecureStore, 'deleteItemAsync').mockImplementation(async key => { saved.delete(key); })];
+  try {
+    const store = healthDeviceStore('synthetic-health');
+    expect(await store.load()).toBeNull();
+    const value = { version: 1 as const, accountId: 'synthetic-health', connectionId: 'c', connectKey: 'k', generation: 1, reader: null, disconnectKey: null };
+    await store.save(value); expect(await store.load()).toEqual(value);
+    await store.save({ ...value, version: 9 } as unknown as HealthDeviceRecord);
+    await expect(store.load()).rejects.toThrow('health_record_unreadable');
+  } finally { for (const spy of spies) spy.mockRestore(); }
+});
+
+test('signing out leaves no unsent health values on the phone, and coming back reads them again once', async () => {
+  // The page may or may not have reached the server before the person left.
+  for (const fault of ['offline', 'lost'] as const) {
+    const h = setup(); await connected(h);
+    h.phone.state.records.push(steps('2026-02-03')); h.clock.now = new Date('2026-02-03T17:00:00Z');
+    const connection = h.open(); await connection.load();
+    h.server.state.fault = call => call.path.endsWith('/imports') ? fault : null;
+    await connection.sync(); expect(h.phone.waitingValues()).toBe(1);
+    connection.dispose(); await waitFor(() => expect(h.phone.waitingValues()).toBe(0));
+    h.server.state.fault = () => null;
+    const back = h.open(); await back.load(); await back.sync();
+    expect(back.getSnapshot()).toMatchObject({ phase: 'connected', problem: null });
+    expect(heldDays(h)).toEqual([...daysFrom('2026-01-18', 15), '2026-02-03']);
+  }
 });

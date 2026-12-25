@@ -36,6 +36,7 @@ export type HealthDeviceRecord = {
 export const identityOf = (record: HealthDeviceRecord): HealthKitIdentity | null => record.reader && record.generation !== null
   ? { accountId: record.accountId, connectionId: record.connectionId, generation: record.generation, deviceGeneration: record.reader.deviceGeneration } : null;
 export interface HealthDeviceStore {
+  /** Null only when nothing is saved. A record that can't be read rejects with `health_record_unreadable`, since files may be here for it. */
   load(): Promise<HealthDeviceRecord | null>;
   save(record: HealthDeviceRecord | null): Promise<void>;
 }
@@ -50,10 +51,10 @@ export function healthDeviceStore(accountId: string): HealthDeviceStore {
     async load() {
       const text = web ? webRecords.get(key) ?? null : await SecureStore.getItemAsync(key, options);
       if (text === null) return null;
-      try {
-        const value = JSON.parse(text) as HealthDeviceRecord;
-        return value.version === 1 && value.accountId === accountId && typeof value.connectionId === 'string' ? value : null;
-      } catch { return null; }
+      let value: HealthDeviceRecord | null = null;
+      try { value = JSON.parse(text) as HealthDeviceRecord | null; } catch { /* Rejected below. */ }
+      if (value?.version === 1 && value.accountId === accountId && typeof value.connectionId === 'string') return value;
+      throw Object.assign(new Error('health_record_unreadable'), { code: 'health_record_unreadable' });
     },
     async save(record) {
       if (web) { if (record) webRecords.set(key, JSON.stringify(record)); else webRecords.delete(key); }

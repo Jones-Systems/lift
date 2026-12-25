@@ -60,6 +60,8 @@ export type HealthConnectionPorts = {
   availability(): Promise<HealthAvailability>;
   /** Removes everything this connection left on the phone, whatever state it is in. */
   erase(identity: HealthKitIdentity, receipt: string): Promise<void>;
+  /** Removes health values that are saved on this phone but not sent. */
+  withhold(): Promise<void>;
   waiting(identity: HealthKitIdentity): Promise<HealthKitWaiting | null>;
   newKey(): string; now(): Date; timeZone(): string;
 };
@@ -427,7 +429,8 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
       disposed = true; run += 1; listeners.clear();
       for (const { importer } of importers.values()) void importer.dispose();
       importers = new Map();
-      void source.dispose().catch(() => {});
+      // Whoever uses this phone next must not find what was read but not sent.
+      void source.dispose().catch(() => {}).then(() => ports.withhold()).catch(() => {});
     },
   };
 }
