@@ -1,3 +1,4 @@
+import { replyFields } from './replyFields';
 import { ApiError } from './transport';
 import type { StoredPlan } from './domain';
 import { readPlan } from './trainingCodec';
@@ -11,12 +12,7 @@ export type FirstPlanProvenance = {
 };
 export type FirstPlanReceipt = { plan: StoredPlan; provenance: FirstPlanProvenance };
 const invalid = (): never => { throw Error('invalid_first_plan_value'); };
-/** Callers read only the named fields, so one that a newer server adds is left out. */
-function object(value: unknown, keys: readonly string[]): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-    ![Object.prototype, null].includes(Object.getPrototypeOf(value)) || keys.some(key => !Object.hasOwn(value, key))) return invalid();
-  return value as Record<string, unknown>;
-}
+const object = (value: unknown, keys: readonly string[]) => replyFields(value, keys) ?? invalid();
 const revision = (value: unknown): number => Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : invalid();
 function identifier(value: unknown, provenance = false): string {
   if (typeof value !== 'string' || !value.length || value.length > (provenance ? 128 : 80) ||

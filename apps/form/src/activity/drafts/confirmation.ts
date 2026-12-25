@@ -1,11 +1,34 @@
-import type { ActivityEntry, ActivityWrite, ExerciseSnapshot } from '../contracts';
+import { replyFields } from '../../api/replyFields';
+import type { ActivityEntry, ActivityWrite, ExerciseRef, ExerciseSnapshot, Load } from '../contracts';
 import { instantMilliseconds } from './dates';
 import { resourceId, revision, sanitizeActivityWrite, sanitizeExerciseRef, sanitizePersonalExercise, strictObject } from './validation';
 
 function unconfirmed(): never { throw new Error('activity_receipt_unconfirmed'); }
 
-// Capture only JSON data, without invoking a fake port's accessors or retaining its mutable objects.
-function capture(value: unknown, ancestors = new Set<object>()): unknown {
+type FieldOf<T> = T extends unknown ? keyof T : never;
+type ValueOf<T, K> = T extends unknown ? K extends keyof T ? T[K] : never : never;
+/** Names every field of T, in all its variants. One that is missing, or that T doesn't have, fails to compile. */
+type Known<T> = [T] extends [readonly (infer Item)[]] ? readonly [Known<Item>]
+  : [T] extends [object] ? { readonly [K in FieldOf<T>]-?: Known<NonNullable<ValueOf<T, K>>> } : true;
+type AnyKnown = true | readonly [AnyKnown] | { readonly [field: string]: AnyKnown };
+
+const ref: Known<ExerciseRef> = { source: true, id: true, revision: true };
+const load: Known<Load> = { state: true, value: true, unit: true, basis: true, confirmed: true, reason: true };
+const metrics = { durationSeconds: true, distance: { value: true, unit: true }, pace: { secondsPerUnit: true, unit: true }, speed: { value: true, unit: true } } as const;
+const entry: Known<ActivityEntry> = {
+  id: true, revision: true, status: true, createdAt: true, updatedAt: true, kind: true, performedConfirmed: true, source: true, draftId: true,
+  date: { localDate: true, timeZone: true, calendar: true, source: true, capturedAt: true, referenceLocalDate: true, confirmed: true },
+  acknowledgedIssues: [{ fieldPath: true, code: true }],
+  items: [{
+    id: true, exercise: ref, load, reportedSetCount: true, splitCoverage: true, ...metrics,
+    sets: [{ id: true, repetitions: true, durationSeconds: true, load }], splits: [{ id: true, sequence: true, ...metrics }],
+    snapshot: { ref, name: true, description: true, movement: true, measurementType: true, kind: true, loadApplicability: true, loadLabel: true,
+      guidance: true, cueStatus: true, safetyAssessment: true },
+  }],
+};
+
+// Capture only known JSON data, without invoking a fake port's accessors or retaining its mutable objects.
+function capture(value: unknown, known: AnyKnown, ancestors = new Set<object>()): unknown {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (!value || typeof value !== 'object' || ancestors.has(value)) return unconfirmed();
@@ -16,15 +39,14 @@ function capture(value: unknown, ancestors = new Set<object>()): unknown {
       return Array.from({ length: value.length }, (_, index) => {
         const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
         if (!descriptor?.enumerable || !('value' in descriptor)) return unconfirmed();
-        return capture(descriptor.value, ancestors);
+        return capture(descriptor.value, Array.isArray(known) ? known[0] : true, ancestors);
       });
     }
-    if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return unconfirmed();
-    return Object.fromEntries(Reflect.ownKeys(value).map(key => {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (typeof key !== 'string' || !descriptor?.enumerable || !('value' in descriptor)) return unconfirmed();
-      return [key, capture(descriptor.value, ancestors)];
-    }));
+    const fields = known === true || Array.isArray(known) ? {} : known as { readonly [field: string]: AnyKnown };
+    // Only a request holds an expected revision.
+    const row = replyFields(value, [], { optional: Object.keys(fields), others: ['expectedRevision'] });
+    if (!row) return unconfirmed();
+    return Object.fromEntries(Object.entries(row).map(([key, field]) => [key, capture(field, fields[key]!, ancestors)]));
   } finally { ancestors.delete(value); }
 }
 
@@ -48,7 +70,7 @@ function snapshot(value: unknown, exercise: ActivityWrite['items'][number]['exer
 
 // ActivityService returns submitted fields plus metadata/snapshots, and replays the original receipt, not the latest row.
 export function confirmActivityReceipt(value: unknown, payload: ActivityWrite, target: { id: string; expectedRevision: number } | null, previous?: ActivityEntry): ActivityEntry {
-  const object = strictObject(capture(value), ['id', 'revision', 'status', 'createdAt', 'updatedAt', 'date', 'kind', 'items', 'performedConfirmed', 'source', 'draftId', 'acknowledgedIssues'],
+  const object = strictObject(capture(value, entry), ['id', 'revision', 'status', 'createdAt', 'updatedAt', 'date', 'kind', 'items', 'performedConfirmed', 'source', 'draftId', 'acknowledgedIssues'],
     ['id', 'revision', 'status', 'createdAt', 'updatedAt', 'date', 'kind', 'items', 'performedConfirmed', 'source', 'draftId', 'acknowledgedIssues']);
   const { id: rawId, revision: rawRevision, status, createdAt, updatedAt, items: rawItems, ...fields } = object;
   const id = resourceId(rawId), resultRevision = revision(rawRevision);
