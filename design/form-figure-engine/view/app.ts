@@ -1,13 +1,15 @@
 import anatomy from '../../../apps/form/assets/figure/anatomy.json';
 import { createBody, type AnatomyHeader } from '../../../apps/form/src/features/shared/figure3d/body'; import { parseExercise, type Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise'; import { MotionPlayer } from '../../../apps/form/src/features/shared/figure3d/player';
-import { readFigure, type Figure, type FigureHeader } from './asset'; import { BUILDS, LOOKS, type Look } from './looks'; import { FormRenderer, rgb, type View } from './renderer';
-import { Names } from './names';
+import { readFigure, type Figure, type FigureHeader } from './asset'; import { BUILDS, LOOKS, type Look } from './looks'; import { FormRenderer, rgb, type Treatment, type View } from './renderer';
+import { Names } from './names'; import { levelsOf, momentOf, readAt, STEPS, TIMINGS, type Levels } from './timing';
 import { EXERCISE_FILES } from '../../../apps/form/src/features/shared/figure3d/exercises';
 const EXERCISES = EXERCISE_FILES as Record<string, Exercise>;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const MUSCLE: Record<string, string> = { abs: 'Abs', adductors: 'Inner thigh', biceps: 'Biceps', calves: 'Calves', cuff: 'Rotator cuff', deltFront: 'Front delt', deltRear: 'Rear delt', deltSide: 'Side delt', erectors: 'Spinal erectors', forearm: 'Forearm', gluteMax: 'Glutes', gluteMed: 'Side glutes', hams: 'Hamstrings', hipflex: 'Hip flexors', lats: 'Lats', neck: 'Neck', obliques: 'Obliques', pecs: 'Chest', quads: 'Quads', rhomboids: 'Rhomboids', serratus: 'Serratus', shin: 'Shin', trapLower: 'Lower traps', trapMid: 'Middle traps', trapUpper: 'Upper traps', triceps: 'Triceps' };
-const ORDER = ['back-squat', 'deadlift', 'romanian-deadlift', 'reverse-lunge', 'bench-press', 'push-up', 'overhead-press', 'pull-up', 'bent-over-row', 'biceps-curl', 'lateral-raise', 'calf-raise'];
+const ORDER = ['bench-press', 'deadlift', 'back-squat', 'romanian-deadlift', 'reverse-lunge', 'push-up', 'overhead-press', 'pull-up', 'bent-over-row', 'biceps-curl', 'lateral-raise', 'calf-raise'];
 const PHASE: Record<string, string> = { start: 'Start', lower: 'Lower', lift: 'Lift', end: 'Hold' };
+/** Ways of showing how hard each muscle works. `flat` is the figure as it was. */
+const SHOWS: [Treatment, string][] = [['outline', 'Outline'], ['deepen', 'Deeper'], ['glow', 'Glow'], ['flat', 'As now']];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 type Packed = { header: FigureHeader; data: string };
@@ -27,16 +29,18 @@ async function load(): Promise<Figure> {
   const figure = await load(), body = createBody(anatomy as unknown as AnatomyHeader), canvas = $<HTMLCanvasElement>('figure');
   const player = new MotionPlayer(body, { cache: 12, onError: (id, errors) => { $('note').textContent = `${id} could not load: ${errors[0]}`; } });
   type Mode = 'turn' | 'pair' | 'builds';
-  let look: Look = LOOKS[0], build = BUILDS[1], mode: Mode = 'turn', current = 'back-squat', dirty = true;
+  let look: Look = LOOKS[0], build = BUILDS[1], mode: Mode = 'turn', current = 'bench-press', dirty = true;
   const renderer = new FormRenderer(canvas, figure, body, look, build.shape);
   const names = new Names($('stage'), renderer, figure); let named = true;
   const HOME = { pair: [[0, 0.06], [Math.PI / 2, 0.06]], turn: [[0.62, 0.1]], builds: [[0.4, 0.06]] }, cams = { pair: HOME.pair.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1, spin: 0 })), turn: HOME.turn.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1, spin: 0 })), builds: HOME.builds.map((c) => ({ yaw: c[0], pitch: c[1], zoom: 1.45, spin: 0 })) };
+  let goal: { yaw: number; pitch: number } | null = null, show: Treatment = 'outline', levels: Levels | null = null, timed: unknown = null, slots: [number, number][] = [];
   const maxScale = Math.min(2, devicePixelRatio || 1); renderer.scale = maxScale;
   const views = (): View[] => { const W = canvas.clientWidth, H = canvas.clientHeight, list = mode === 'builds' ? BUILDS.map((b) => ({ ...cams.builds[0], shape: b.shape })) : cams[mode].map((c) => ({ ...c, shape: undefined })), w = W / list.length; const vs: View[] = list.map((v, i) => ({ x: i * w, y: 0, w, h: H, yaw: v.yaw, pitch: v.pitch, zoom: v.zoom, shape: v.shape })), distance = Math.max(...vs.map((v) => renderer.fit(v))); return vs.map((v) => ({ ...v, distance })); };
 
   const chips = $('exercises'), looks = $('looks');
   chips.innerHTML = ORDER.map((id) => `<button data-id="${id}">${EXERCISES[id].name}</button>`).join('');
   looks.innerHTML = LOOKS.map((l) => `<button data-id="${l.id}"><i style="background:linear-gradient(135deg,${l.primary} 50%,${l.secondary} 50%)"></i>${l.name}</button>`).join('');
+  $('shows').innerHTML = SHOWS.map(([id, name]) => `<button data-id="${id}">${name}</button>`).join('');
   $('builds').innerHTML = BUILDS.map((b) => `<button data-id="${b.id}">${b.name}</button>`).join('');
   const mark = (box: HTMLElement, id: string) => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
 
@@ -52,8 +56,22 @@ async function load(): Promise<Figure> {
     $('size').textContent = `${(JSON.stringify(e).length / 1024).toFixed(1)} KB`;
     if (calm) { player.pause(); player.seek((T.start + T.out) / t.seconds * 0.999); }
     const next = ORDER[(ORDER.indexOf(id) + 1) % ORDER.length]; setTimeout(() => player.preload(EXERCISES[next]), 400);
+    const [yaw, pitch, zoom] = TIMINGS[id]?.view ?? [0.62, 0.1, 1]; HOME.turn[0] = [yaw, pitch, zoom]; Object.assign(cams.turn[0], { yaw, pitch, zoom, spin: 0 }); goal = null; strips(e);
     playLabel();
   };
+  // One strip per muscle, in step with the slider above it. Height says how busy the muscle is, so colour is never needed to read it.
+  const strips = (e: Exercise) => {
+    const timing = TIMINGS[e.id], box = $('strips'); box.hidden = !timing; $('moments').hidden = !timing || !calm; $('later').hidden = !!timing; $('shows').hidden = !timing; $('basis').hidden = !timing; if (!timing) return;
+    const l = levelsOf(e, timing), X = (i: number) => (i / STEPS * 1000).toFixed(1), Y = (v: number) => (23 - v * 21).toFixed(1);
+    box.innerHTML = l.muscles.map((m, k) => {
+      const line = [...l.level[k], l.level[k][0]].map((v, i) => `${X(i)} ${Y(v)}`), led: string[] = [];
+      for (let i = 0; i < STEPS; i += 1) if (l.near[k][i]) { let j = i; while (j < STEPS && l.near[k][j]) j += 1; led.push(`<path d="M${X(i)} 23L${line.slice(i, j + 1).join('L')}L${X(j)} 23Z"/>`); i = j; }
+      return `<div class="${e.muscles.primary.includes(m) ? 'main' : 'help'}" data-m="${m}"><span>${MUSCLE[m]}</span><svg viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true"><path class="all" d="M0 23L${line.join('L')}L1000 23Z"/>${led.join('')}</svg></div>`;
+    }).join('');
+    // For people who have asked for less motion: the moments worth seeing, one tap apart.
+    $('moments').innerHTML = calm ? timing.moments.map(([name, half, h]) => `<button data-at="${momentOf(e, half, h)}">${name}</button>`).join('') : '';
+  };
+  const setShow = (id: Treatment) => { show = id; mark($('shows'), id); dirty = true; };
   const setLook = (id: string) => {
     look = LOOKS.find((l) => l.id === id) ?? LOOKS[0]; renderer.look = look; mark(looks, look.id); dirty = true;
     const r = document.documentElement.style; r.setProperty('--bg', look.bg[1]); r.setProperty('--top', look.bg[0]); r.setProperty('--ink', look.ink); r.setProperty('--dim', look.dim); r.setProperty('--hot', look.primary); r.setProperty('--warm', look.secondary); r.colorScheme = look.dark ? 'dark' : 'light';
@@ -65,6 +83,8 @@ async function load(): Promise<Figure> {
   $('named').onclick = () => { named = !named; $('named').setAttribute('aria-pressed', String(named)); dirty = true; };
   const playLabel = () => { $('play').textContent = player.playing ? 'Pause' : 'Play'; };
   chips.onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) setExercise(b.dataset.id!); };
+  $('shows').onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) setShow(b.dataset.id as Treatment); };
+  $('moments').onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) { player.pause(); player.seek(+b.dataset.at!); playLabel(); dirty = true; } };
   looks.onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) { setLook(b.dataset.id!); history.replaceState(null, '', '#' + b.dataset.id); } };
   $('modes').onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) setMode(b.dataset.id as Mode); };
   $('builds').onclick = (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) { setBuild(b.dataset.id!); if (mode === 'builds') setMode('turn'); } };
@@ -75,9 +95,9 @@ async function load(): Promise<Figure> {
   scrub.oninput = () => { if (!held) { held = player.playing; } player.pause(); player.seek(+scrub.value / 1000 * 0.9999); dirty = true; }; scrub.onchange = () => { if (held) player.play(); held = false; playLabel(); };
 
   // Drag to turn, two fingers or the wheel to come closer, double tap to go back to the standard angle.
-  let goal: { yaw: number; pitch: number } | null = null; const touch = new Map<number, [number, number]>(); let moved = 0, pane = 0, lastTap = 0, pinch = 0;
+  const touch = new Map<number, [number, number]>(); let moved = 0, pane = 0, lastTap = 0, pinch = 0;
   const which = (x: number) => Math.min(cams[mode].length - 1, Math.max(0, Math.floor((x - canvas.getBoundingClientRect().left) / canvas.clientWidth * cams[mode].length)));
-  canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); if (!touch.size) pane = which(e.clientX); touch.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; moved = touch.size > 1 ? 99 : 0; goal = null; cams[mode][pane].spin = 0; const now = performance.now(); if (touch.size === 1 && now - lastTap < 300) { const h = HOME[mode][pane]; Object.assign(cams[mode][pane], { yaw: h[0], pitch: h[1], zoom: mode === 'builds' ? 1.45 : 1 }); dirty = true; } lastTap = now; };
+  canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); if (!touch.size) pane = which(e.clientX); touch.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; moved = touch.size > 1 ? 99 : 0; goal = null; cams[mode][pane].spin = 0; const now = performance.now(); if (touch.size === 1 && now - lastTap < 300) { const h = HOME[mode][pane]; Object.assign(cams[mode][pane], { yaw: h[0], pitch: h[1], zoom: h[2] ?? (mode === 'builds' ? 1.45 : 1) }); dirty = true; } lastTap = now; };
   canvas.onpointermove = (e) => {
     const p = touch.get(e.pointerId); if (!p) return; const c = cams[mode][pane], dx = e.clientX - p[0], dy = e.clientY - p[1]; touch.set(e.pointerId, [e.clientX, e.clientY]);
     moved += Math.abs(dx) + Math.abs(dy); if (moved > 6) lastTap = 0;
@@ -107,11 +127,18 @@ async function load(): Promise<Figure> {
     // Names belong to the exercise on screen, so they change and fade with it.
     if (f.track && f.track !== pointing) { pointing = f.track; const m = f.track.exercise.muscles; names.set({ main: m.primary, help: m.secondary }, (g) => MUSCLE[g] ?? g); }
     $('names').style.opacity = String(f.opacity);
+    // Each muscle takes its strength from the moment of the rep, never from the frame before, so scrubbing and playing agree.
+    if (f.track && f.track !== timed) { timed = f.track; const e = f.track.exercise, timing = TIMINGS[e.id]; levels = timing ? levelsOf(e, timing) : null; slots = levels ? figure.labels.flatMap((l, i) => { const k = levels!.muscles.findIndex((m) => m === l.group || m === l.over); return k < 0 ? [] : [[i, k] as [number, number]]; }) : []; }
+    renderer.treatment = levels ? show : 'flat'; const step = Math.floor(f.t * STEPS) % STEPS, on = levels && show !== 'flat' ? levels.muscles.filter((_, k) => levels!.near[k][step]) : [];
+    if (levels) for (const [i, k] of slots) { renderer.level[i * 2] = readAt(levels.level[k], f.t); renderer.level[i * 2 + 1] = readAt(levels.peak[k], f.t); }
+    const tag = $('now'); names.lead = on;
+    tag.hidden = !levels || show === 'flat'; const helps = f.track?.exercise.muscles.secondary ?? [], say = on.length ? `<b>Peak now</b>${on.map((m) => `<span class="${helps.includes(m) ? 'help' : 'main'}">${MUSCLE[m]}</span>`).join('')}` : 'All working, none at its peak'; if (tag.dataset.say !== say) { tag.dataset.say = say; tag.innerHTML = say; } tag.style.opacity = String(f.opacity);
+    for (const row of $('strips').querySelectorAll<HTMLElement>('[data-m]')) row.toggleAttribute('data-on', on.includes(row.dataset.m!)); $('strips').style.setProperty('--at', String(f.t));
     renderer.render(f, vs); names.draw(vs, named);
     if (!held) scrub.value = String(Math.round(f.t * 1000)); scrub.style.setProperty('--at', `${f.t * 100}%`); $('phase').textContent = PHASE[f.phase]; stats.frames += 1; stats.worst = Math.max(stats.worst, dt);
   };
-  setExercise(current); setLook(location.hash.slice(1) || (window as unknown as { LOOK?: string }).LOOK || ''); setBuild('athletic'); setMode('turn'); mark($('speeds'), '1'); addEventListener('hashchange', () => setLook(location.hash.slice(1)));
+  setExercise(current); setLook(location.hash.slice(1) || (window as unknown as { LOOK?: string }).LOOK || ''); setBuild('athletic'); setMode('turn'); setShow(show); mark($('speeds'), '1'); addEventListener('hashchange', () => setLook(location.hash.slice(1)));
   // Make the other builds one at a time while nothing else is happening, so changing build is instant.
   const later = BUILDS.slice(), warm = () => { const b = later.shift(); if (b) { renderer.prepare(b.shape); setTimeout(warm, 120); } }; setTimeout(warm, 900);
-  $('wait').remove(); (window as any).form = { player, renderer, names, views, setExercise, setLook, setBuild, setMode, stats, exercises: EXERCISES }; requestAnimationFrame(tick); document.title = document.title;
+  $('wait').remove(); (window as any).form = { player, renderer, names, views, setShow, setExercise, setLook, setBuild, setMode, stats, exercises: EXERCISES }; requestAnimationFrame(tick); document.title = document.title;
 })().catch((e) => { $('wait').textContent = e instanceof Error ? e.message : 'The figure could not load'; });

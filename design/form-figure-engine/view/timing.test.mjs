@@ -1,0 +1,89 @@
+// node --test design/form-figure-engine/view/timing.test.mjs : do the muscle timings say what the studies found, and only that?
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { test } from 'node:test';
+import { EXERCISES } from '../match/lib.mjs';
+
+// The viewer is written for a bundler too, so its imports have no file endings either.
+registerHooks({ resolve: (name, context, next) => next(/^\.\.?\//.test(name) && context.parentURL?.endsWith('/view/timing.ts') ? `${name}.ts` : name, context) });
+const { levelsOf, momentOf, readAt, STEPS, TIMINGS } = await import('./timing.ts');
+
+const LIFTS = Object.keys(TIMINGS), seconds = ({ tempo: t }) => t.start + t.out + t.end + t.back;
+const all = Object.fromEntries(LIFTS.map((id) => [id, levelsOf(EXERCISES[id], TIMINGS[id])]));
+/** How active a muscle is when the load passes a height, and whether it is shown as near its peak. */
+const at = (id, muscle, half, height) => { const l = all[id], k = l.muscles.indexOf(muscle), t = momentOf(EXERCISES[id], half, height); return { level: readAt(l.level[k], t), near: !!l.near[k][Math.round(t * STEPS) % STEPS] }; };
+/** Average level in the low, middle and high third of the load's travel. */
+const thirds = (id, muscle, half) => [0, 1, 2].map((n) => { let s = 0; for (let i = 0; i < 10; i += 1) s += at(id, muscle, half, (n + (i + 0.5) / 10) / 3).level; return s / 10; });
+
+test('every curve belongs to a main or helping muscle, stays between 0 and 1, and has a source', () => {
+  for (const id of LIFTS) {
+    const { muscles } = EXERCISES[id], shown = [...muscles.primary, ...muscles.secondary], t = TIMINGS[id];
+    assert.deepEqual(Object.keys(t.lift).sort(), [...shown].sort(), id);
+    for (const half of ['lift', 'lower']) for (const [m, curve] of Object.entries(t[half])) {
+      assert.ok(shown.includes(m), `${id} ${m}`);
+      curve.forEach(([h, v], i) => assert.ok(h >= 0 && h <= 1 && v > 0 && v <= 1 && (!i || h > curve[i - 1][0]), `${id} ${half} ${m} at ${h}`));
+    }
+    assert.ok(t.sources.length && t.sources.every((s) => s.url.startsWith('https://')), id);
+  }
+});
+
+test('each muscle reaches its own full level once, and none of them ever looks switched off', () => {
+  for (const id of LIFTS) all[id].muscles.forEach((m, k) => {
+    const top = Math.max(...Object.values([TIMINGS[id].lift[m], TIMINGS[id].lower[m] ?? []]).flat().map((p) => p[1]));
+    assert.equal(top, 1, `${id} ${m}`); assert.ok(Math.min(...all[id].level[k]) > 0.15, `${id} ${m}`);
+  });
+});
+
+test('nothing flickers: strengths move smoothly, also where the rep starts again, and a highlight stays long enough to see', () => {
+  for (const id of LIFTS) {
+    const l = all[id], T = seconds(EXERCISES[id]), frame = 1 / 60 / T;
+    l.muscles.forEach((m, k) => {
+      for (let i = 0; i < 600; i += 1) {
+        assert.ok(Math.abs(readAt(l.level[k], i / 600 + frame) - readAt(l.level[k], i / 600)) < 0.03, `${id} ${m} level at ${i / 600}`);
+        assert.ok(Math.abs(readAt(l.peak[k], i / 600 + frame) - readAt(l.peak[k], i / 600)) < 0.08, `${id} ${m} outline at ${i / 600}`);
+      }
+      const starts = l.near[k].reduce((n, x, i) => n + (x && !l.near[k][(i + STEPS - 1) % STEPS] ? 1 : 0), 0), on = l.near[k].reduce((n, x) => n + x, 0) / STEPS * T;
+      assert.ok(starts <= 1, `${id} ${m} lights up ${starts} times`); if (starts) assert.ok(on >= 0.6, `${id} ${m} for ${on.toFixed(2)} s`);
+    });
+    for (let i = 0; i < STEPS; i += 1) assert.ok(l.near.reduce((n, r) => n + r[i], 0) <= 3, `${id} shows too many at once`);
+    // The label names every highlighted muscle, so it must stand still long enough to read.
+    const set = (i) => l.near.map((r) => r[(i + STEPS) % STEPS]).join(''), turns = Array.from({ length: STEPS }, (_, i) => i).filter((i) => set(i) !== set(i - 1));
+    turns.forEach((i, n) => { const next = turns[(n + 1) % turns.length], stay = ((next - i + STEPS) % STEPS || STEPS) / STEPS * T; assert.ok(stay >= 0.58, `${id} label stays ${stay.toFixed(2)} s`); });
+  }
+});
+
+test('bench press: chest and front shoulder off the chest, triceps through the middle, and no triceps peak at the top', () => {
+  assert.ok(at('bench-press', 'pecs', 'lift', 0.05).near && at('bench-press', 'deltFront', 'lift', 0.05).near);
+  const low = at('bench-press', 'triceps', 'lift', 0.03); assert.ok(!low.near && low.level > 0.4, 'triceps already work at the bottom');
+  assert.ok(at('bench-press', 'triceps', 'lift', 0.4).near);
+  for (const m of all['bench-press'].muscles) assert.ok(!at('bench-press', m, 'lift', 0.97).near, m);
+  assert.ok(at('bench-press', 'triceps', 'lift', 0.9).level > at('bench-press', 'pecs', 'lift', 0.9).level, 'triceps stay closer to their peak than the chest does');
+});
+
+test('deadlift: quads off the floor, glutes as the bar passes the knees, no glute peak at the top, and a back that works all the way', () => {
+  assert.ok(at('deadlift', 'quads', 'lift', 0.08).near && !at('deadlift', 'quads', 'lift', 0.5).near);
+  assert.ok(at('deadlift', 'gluteMax', 'lift', 0.445).near && at('deadlift', 'gluteMax', 'lift', 0.97).level < 0.45);
+  assert.ok(at('deadlift', 'quads', 'lift', 0.9).level > 0.4, 'quads do not switch off above the knees');
+  const l = all.deadlift, back = l.muscles.indexOf('erectors'); assert.ok(l.near[back].every((x) => !x) && Math.min(...l.level[back]) > 0.6);
+});
+
+test('lowering is its own pattern, not the lift played backwards', () => {
+  for (const id of LIFTS) for (const m of Object.keys(TIMINGS[id].lower)) assert.ok(at(id, m, 'lift', 0.5).level - at(id, m, 'lower', 0.5).level > 0.1, `${id} ${m}`);
+});
+
+// These studies were not used to make the curves. Only the direction of change is compared: they used other loads and other people.
+test('other bench press studies agree on the shape', () => {
+  // Solstad and others 2020, last rep of a six-rep maximum, thirds of the bar's travel: https://pmc.ncbi.nlm.nih.gov/articles/PMC7675616/
+  const chest = thirds('bench-press', 'pecs', 'lift'), arms = thirds('bench-press', 'triceps', 'lift'), front = thirds('bench-press', 'deltFront', 'lift');
+  assert.ok(chest[1] > chest[2] && arms[1] > arms[0] && arms[1] > arms[2] && front[0] > front[2]);
+  for (const m of ['pecs', 'deltFront']) { const [low, mid, high] = thirds('bench-press', m, 'lower'); assert.ok(low > mid && mid > high, `${m} builds up as the bar comes down`); }
+  // Larsen and others 2021, one-rep maximum: triceps higher in the sticking region than just off the chest. https://doi.org/10.3389/fspor.2020.637066
+  assert.ok(at('bench-press', 'triceps', 'lift', 0.3).level > at('bench-press', 'triceps', 'lift', 0.05).level);
+});
+test('other deadlift studies agree on the shape', () => {
+  // Escamilla and others 2002, twelve-rep maximum, thirds by knee angle: https://doi.org/10.1097/00005768-200204000-00019
+  const front = thirds('deadlift', 'quads', 'lift'), rear = thirds('deadlift', 'hams', 'lift');
+  assert.ok(front[0] > front[1] && front[0] > front[2] && rear[1] > rear[0]);
+  // Bezerra and others 2013, 70% of maximum: outer quad is highest near the floor both ways. https://www.asep.org/asep/asep/JEPonlineJUNE2013_Miranda.pdf
+  const down = thirds('deadlift', 'quads', 'lower'); assert.ok(down[0] > down[1] && down[0] > down[2]);
+});

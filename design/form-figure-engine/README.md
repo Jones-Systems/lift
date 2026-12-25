@@ -15,6 +15,8 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
   every angle is lit and the shadow always agrees with the light.
 - Main muscles use one colour and helping muscles another. Lines point to them
   by name, and tapping any muscle names it (`view/names.ts`).
+- A trial for the bench press and deadlift shows when each muscle works hardest:
+  see [Muscle timing](#muscle-timing-a-trial).
 - The rhomboids lie under the middle trapezius, so the trapezius takes their
   colour. No colour is shown near the groin.
 - The body is an artist's sculpt built on scan data, so its face, hands and
@@ -47,6 +49,28 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
   shoulder blade, triceps and a few others are let through from a few
   millimetres deeper, where the scan buries them.
 - Earlier looks are in this branch's history.
+
+## Muscle timing (a trial)
+
+`view/timing.ts` says how active each main and helping muscle is as the load
+rises and falls, for the bench press and deadlift only. The exercise files and
+the engine are unchanged. A number compares a muscle with **its own** most
+active moment in the rep. It is not force, and it does not rank one muscle above
+another. The numbers are group averages of electrical activity from the studies
+listed in that file, laid over our figure's own movement.
+
+- Four buttons compare ways to show it: an outline round each muscle near its
+  peak, a deeper colour, a glow, and the plain colours as before.
+- A label names the muscles near their peak, and one strip per muscle sits in
+  step with the slider. Each label stays up for at least 0.6 s at normal speed.
+- A muscle that works all the way through is never called a peak. The other
+  lifts keep plain colours.
+- With reduced motion on, the figure stands still and buttons step through the
+  moments worth seeing.
+
+`node --test design/form-figure-engine/view/timing.test.mjs` checks the curves,
+that nothing flickers, and that the shapes agree with studies that were not used
+to make them.
 
 ## Compare with real athletes
 
