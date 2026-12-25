@@ -18,6 +18,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/auth/AuthFlow.tsx](../src/features/auth/AuthFlow.tsx)
 - States: offline (capabilities not loaded); providers pending; providers available; entry notice; provider pending; provider error
 - Test ids: `screen-sign-in` `a-signin-title` `a-signin-notice` `a-signin-error` `a-signin-pending` `a-signin-email` `a-signin-apple` `a-signin-google` `a-signin-phone` `a-signin-email-link` `a-closure-status`
+- Note: “Check an account deletion request” (`a-closure-status`) shows only when the server offers account deletion.
 
 ## Continue with Apple and Google
 
@@ -33,7 +34,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Sign-in screen > Continue with email
 - Reachable: Shipped
 - Source: [features/auth/AuthFlow.tsx](../src/features/auth/AuthFlow.tsx)
-- States: sign-in; create (allowlist registration only); invalid credentials; busy
+- States: sign-in; create (allowlist registration only); invalid credentials; busy; account already exists
 - Test ids: `screen-email` `a-email-title` `a-name-field` `a-email-field` `a-email-field-input` `a-password-field` `a-password-field-input` `a-password-hint` `a-email-error` `a-email-submit` `a-email-mode` `a-back` `a-forgot-password` `a-email-notice`
 - Note: The "create account" link appears only when the server allows allowlisted registration.
 

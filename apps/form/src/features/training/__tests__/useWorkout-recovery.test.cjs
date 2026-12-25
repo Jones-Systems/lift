@@ -116,10 +116,10 @@ test('an edit that waited behind another set does not replace what another devic
   assert.equal(ui().notice.text, copy.TC.removeConflict); assert.equal(ui().commands.length, 0);
 });
 
-test('two changes to one set made in a row still both apply', async () => {
-  const { state, ui } = workout();
-  ui().editSet(first, { reps: 9, weightKg: 20, status: 'confirmed' }); ui().editSet(first, { reps: 10, weightKg: 20, status: 'confirmed' });
-  await settle();
+test('a second change to a set waits for the answer to the first, and what was entered stays with the person', async () => {
+  const { state, ui } = workout(), change = reps => ui().editSet(ui().session.sets[0], { reps, weightKg: 20, status: 'confirmed' });
+  assert.equal(change(9), true); assert.equal(change(10), false); assert.equal(ui().voidSet(first), false); await settle();
+  assert.equal(state.sets[0].reps, 9); assert.equal(change(10), true); await settle();
   assert.equal(state.sets[0].reps, 10); assert.equal(ui().commands.length, 0);
 });
 

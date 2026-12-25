@@ -16,7 +16,7 @@ import { useCommandKey } from '../shared/commands';
 import { HiddenScreens, Notice } from '../shared/ui';
 import { t } from '../shared/tokens';
 import {
-  activeFrom, commandStateFrom, plural, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
+  activeFrom, commandStateFrom, mergeSession, plural, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
 import { pendingSetStore } from './pendingSets';
@@ -25,6 +25,7 @@ import { useShortSession } from './shortSession';
 import { useWorkout, useSourceWorkout } from './useWorkout';
 import { monotonicRestTiming, type RestTiming } from './source-rest';
 import { WorkoutScreen } from './WorkoutScreen';
+import { KeptSets } from './keptSets';
 import { guardTrainingFeedback, useTrainingFeedback, type TrainingFeedbackControls } from './useTrainingFeedback';
 
 // Foreground reconciliation shares the controller's generation fence and cleanup.
@@ -136,7 +137,17 @@ function TrainingHome(ctx: TrainingProps) {
   const moreFlight = useRef(false), historyVersion = useRef(0);
   const [stats, setStats] = useState<Remote<StoredStats>>({ status: 'loading' });
   const [detail, setDetail] = useState<Remote<StoredWorkoutSession>>({ status: 'loading' });
-  const detailVersion = useRef(0);
+  const statsVersion = useRef(0), detailVersion = useRef(0);
+  const newest = useRef(new Map<string, StoredWorkoutSession>());
+  /** Every workout the app reads or changes comes here, so no page falls behind the newest version seen, or goes back from it. */
+  const learn = useCallback((...sessions: (StoredWorkoutSession | WorkoutSession)[]) => {
+    for (const x of sessions as StoredWorkoutSession[]) { const held = newest.current.get(x.id); newest.current.set(x.id, held ? mergeSession(held, x) : x); }
+    const latest = (x: StoredWorkoutSession) => newest.current.get(x.id) ?? x;
+    setHistory((h) => (h.status === 'ready' ? { ...h, value: { ...h.value, items: h.value.items.map(latest) } } : h));
+    setDetail((d) => (d.status === 'ready' ? { ...d, value: latest(d.value) } : d));
+    // Once it is finished, the server has to say what is open now.
+    setCurrent((c) => (c.status === 'ready' && c.value ? { ...c, value: latest(c.value).status === 'active' ? latest(c.value) : undefined } : c));
+  }, []);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
   const [selectedSource, setSelectedSource] = useState<SourcePlan | null>(null);
   const selectedSourceRef = useRef<SourcePlan | null>(null);
@@ -178,13 +189,13 @@ function TrainingHome(ctx: TrainingProps) {
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
       const value = await source.activeWorkout();
-      if (isCurrent() && version === currentVersion.current) setCurrent(ready(value));
+      if (isCurrent() && version === currentVersion.current) { setCurrent(ready(value)); if (value) learn(value); }
     } catch (error) {
       if (!isCurrent()) return;
       const e = failed(error);
       if (version === currentVersion.current) setCurrent((x) => refreshFailed(x, e));
     }
-  }, [getSource, isCurrent, failed]);
+  }, [getSource, isCurrent, failed, learn]);
   const loadHistory = useCallback(async () => {
     if (!isCurrent()) return;
     void loadActive();
@@ -193,14 +204,14 @@ function TrainingHome(ctx: TrainingProps) {
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
       const page = await source.history();
-      if (isCurrent() && version === historyVersion.current) setHistory(ready(page));
+      if (isCurrent() && version === historyVersion.current) { setHistory(ready(page)); learn(...page.items); }
     } catch (error) {
       if (!isCurrent()) return;
       const e = failed(error);
       if (!port.current) setAvailability('unavailable');
       if (version === historyVersion.current) setHistory((h) => refreshFailed(h, e));
     }
-  }, [getSource, isCurrent, failed, loadActive]);
+  }, [getSource, isCurrent, failed, learn, loadActive]);
   const loadMore = useCallback(async () => {
     if (!isCurrent() || history.status !== 'ready' || history.value.nextBefore === null || moreFlight.current) return;
     const before = history.value.nextBefore, version = historyVersion.current;
@@ -211,37 +222,45 @@ function TrainingHome(ctx: TrainingProps) {
       if (!isCurrent() || version !== historyVersion.current) return;
       setHistory((h) => (h.status === 'ready' && h.value.nextBefore === before
         ? ready({ items: [...h.value.items, ...page.items.filter((x) => !h.value.items.some((y) => y.id === x.id))], nextBefore: page.nextBefore }) : h));
+      learn(...page.items);
       setMore({ state: 'idle', error: null });
     } catch (error) {
       if (isCurrent() && version === historyVersion.current) setMore({ state: 'idle', error: failed(error) });
     } finally { moreFlight.current = false; }
-  }, [getSource, isCurrent, history, failed]);
+  }, [getSource, isCurrent, history, failed, learn]);
   const loadStats = useCallback(async () => {
     if (!isCurrent()) return;
+    const version = ++statsVersion.current;
     setStats((x) => refreshing(x));
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
       const value = await source.stats();
-      if (isCurrent()) setStats(ready(value));
+      if (isCurrent() && version === statsVersion.current) setStats(ready(value));
     } catch (error) {
       if (!isCurrent()) return;
+      const e = failed(error);
       if (!port.current) setAvailability('unavailable');
-      setStats((x) => refreshFailed(x, failed(error)));
+      if (version === statsVersion.current) setStats((x) => refreshFailed(x, e));
     }
   }, [getSource, isCurrent, failed]);
   const refreshAll = useCallback(() => { void loadHistory(); void loadStats(); }, [loadHistory, loadStats]);
   // A set can be confirmed, edited or removed on the server after the person has left the workout for a screen of totals.
   const refreshTrends = useRef(() => {});
-  const setsChanged = useCallback(() => { refreshAll(); refreshTrends.current(); }, [refreshAll]);
+  const setsChanged = useCallback((session: StoredWorkoutSession | WorkoutSession) => { learn(session); refreshAll(); refreshTrends.current(); }, [learn, refreshAll]);
   useEffect(() => { refreshAll(); }, [refreshAll]);
 
+  /** Shown from what is already known, so a read that fails or arrives late cannot hide or replace it. */
+  const showFinished = (session: StoredWorkoutSession | WorkoutSession) => {
+    detailVersion.current++; learn(session); setDetail(ready(newest.current.get(session.id)!));
+    setProgress([{ name: 'stats' }, { name: 'session', id: session.id, back: 'Progress' }]); setTab('progress');
+  };
   const displaySession = (session: StoredWorkoutSession) => {
     if (!isCurrent()) return;
     if (session.status === 'active') {
       if (activeOwner.current && activeOwner.current.id !== session.id) return;
       activeOwner.current = session; setOpenSession(session); setTab('workout');
     } else {
-      setDetail(ready(session)); setProgress([{ name: 'stats' }, { name: 'session', id: session.id, back: 'Progress' }]); setTab('progress');
+      showFinished(session);
     }
   };
   const resume = async (session: StoredWorkoutSession | WorkoutSession) => {
@@ -331,7 +350,7 @@ function TrainingHome(ctx: TrainingProps) {
       try {
         const source = await getSource(); if (!source || !isCurrent()) return;
         const value = await source.workout(id);
-        if (isCurrent() && version === detailVersion.current) setDetail(ready(value));
+        if (isCurrent() && version === detailVersion.current) { setDetail(ready(value)); learn(value); }
       } catch (error) {
         if (isCurrent() && version === detailVersion.current) setDetail({ status: 'error', error: failed(error) });
       }
@@ -436,16 +455,11 @@ function TrainingHome(ctx: TrainingProps) {
       onOpenSession={(id) => openDetail(id, 'Progress')} onStartWorkout={() => setTab('workout')} movement={movement} />;
   }
   const workoutShown = tab === 'workout' && !!openSession;
+  const known = useMemo(() => [...(history.status === 'ready' ? history.value.items : []), ...(detail.status === 'ready' ? [detail.value] : [])], [history, detail]);
   const leave = () => { if (isCurrent()) { activeOwner.current = null; setOpenSession(null); void loadHistory(); } };
-  const completedSource = (done: SourceWorkoutSession) => {
+  const completed = (done: StoredWorkoutSession | WorkoutSession) => {
     if (!isCurrent()) return;
-    activeOwner.current = null; setOpenSession(null); setDetail(ready(done));
-    setProgress([{ name: 'stats' }, { name: 'session', id: done.id, back: 'Progress' }]); setTab('progress'); refreshAll();
-  };
-  const completedLegacy = (done: WorkoutSession) => {
-    if (!isCurrent()) return;
-    activeOwner.current = null; setOpenSession(null);
-    openDetail(done.id, 'Progress'); refreshAll();
+    activeOwner.current = null; setOpenSession(null); showFinished(done); refreshAll();
   };
   // Queue identity excludes tab, route and renderer: hidden or absent presentation cannot discard command keys.
   return <View style={s.fill}>
@@ -454,14 +468,17 @@ function TrainingHome(ctx: TrainingProps) {
       {isSourceSession(openSession) && port.current
         ? <ActiveSourceWorkout key={`${ctx.sessionGeneration}:${openSession.id}`} ctx={ctx} resources={port.current}
             feedback={feedback}
-            initial={openSession} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged} onLeave={leave} onCompleted={completedSource} />
+            initial={openSession} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged} onLeave={leave} onCompleted={completed} />
         : !isSourceSession(openSession) ? <ActiveWorkout key={openSession.id} ctx={ctx} initial={openSession} exercises={exercises} loadUnit={loadUnit}
             stats={numericStats.status === 'ready' ? numericStats.value : null} onUnauthenticated={unauthenticated} onChanged={setsChanged}
-            onLeave={leave} onCompleted={completedLegacy} movement={movement} /> : null}
+            onLeave={leave} onCompleted={completed} movement={movement} /> : null}
     </HiddenScreens></View> : null}
     {coach}
     {coachVisible ? spokenCoaching : null}
     {workoutShown || coachVisible ? null : <View style={s.fill}>{screen}</View>}
+    <KeptSets sessions={known} openId={openSession?.id ?? null} visible={!workoutShown && !coachVisible} accountId={account.accountId} resources={resources}
+      source={port.current} exercises={exercises} loadUnit={loadUnit} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged}
+      onSession={learn} />
     <TabBar current={tab} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
   </View>;
 }
@@ -469,7 +486,7 @@ function TrainingHome(ctx: TrainingProps) {
 function ActiveSourceWorkout({ ctx, resources, initial, feedback, isCurrent, onUnauthenticated, onChanged, onLeave, onCompleted }: {
   ctx: HomeSlotContext; resources: SourceTrainingResources; initial: SourceWorkoutSession; isCurrent: () => boolean;
   feedback: TrainingFeedbackControls;
-  onUnauthenticated: () => void; onChanged: () => void; onLeave: () => void; onCompleted: (session: SourceWorkoutSession) => void;
+  onUnauthenticated: () => void; onChanged: (session: SourceWorkoutSession) => void; onLeave: () => void; onCompleted: (session: SourceWorkoutSession) => void;
 }) {
   const [pending] = useState(() => pendingSetStore({ baseURL: ctx.resources.api.baseURL, accountId: ctx.account.accountId, sessionId: initial.id }));
   const workout = useSourceWorkout({ resources, initial, isCurrent, onUnauthenticated, onCompleted, onChanged, pending, restTiming: foregroundRestTiming });
@@ -508,7 +525,7 @@ function ActiveSourceWorkout({ ctx, resources, initial, feedback, isCurrent, onU
 
 function ActiveWorkout({ ctx, initial, exercises, loadUnit, stats, onUnauthenticated, onChanged, onLeave, onCompleted, movement }: {
   ctx: HomeSlotContext; initial: WorkoutSession; exercises: Record<string, Exercise>; loadUnit: 'kg' | 'lb'; stats: Stats | null;
-  onUnauthenticated: () => void; onChanged: () => void; onLeave: () => void; onCompleted: (session: WorkoutSession) => void;
+  onUnauthenticated: () => void; onChanged: (session: WorkoutSession) => void; onLeave: () => void; onCompleted: (session: WorkoutSession) => void;
   movement: MovementPorts;
 }) {
   const [pending] = useState(() => pendingSetStore({ baseURL: ctx.resources.api.baseURL, accountId: ctx.account.accountId, sessionId: initial.id }));

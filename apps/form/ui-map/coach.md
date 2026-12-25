@@ -2,7 +2,7 @@
 
 # Adaptive coach (behind a switch)
 
-The adaptive coach replaces the Coach placeholder only in a build with the switch on. All of its screens use the id `screen-coach`, so tell them apart by their text.
+The adaptive coach replaces the Coach placeholder only in a build with the switch on. All of its screens use the id `screen-coach`, so tell them apart by their text. A spoken-coaching panel for this tab is built, but the app supplies no transport for it.
 
 All screens: [screens.md](screens.md). About this map: [README](README.md).
 
@@ -48,6 +48,16 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1`
 - Source: [features/adaptive/AdaptiveCoach.tsx](../src/features/adaptive/AdaptiveCoach.tsx)
 - Test ids: `screen-coach`
+
+## Coach: spoken coaching panel
+
+- Map id: `coach.spoken`
+- How you get there: Nothing: App.tsx supplies no spoken-coaching transport
+- Reachable: Nobody can reach it
+- Source: [features/adaptive/StandardCoach.tsx](../src/features/adaptive/StandardCoach.tsx), [FormRuntime.tsx](../src/FormRuntime.tsx)
+- States: idle; listening; waiting; answering; notice
+- Test ids: `screen-coach` `a-coach-spoken`
+- Note: With a transport it would still stay hidden until the device can record and `/v1/usage` says coaching limits are on.
 
 ## Coach: review plan changes
 

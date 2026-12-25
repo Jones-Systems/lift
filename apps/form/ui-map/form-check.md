@@ -20,7 +20,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Progress, below the stats
 - Reachable: Shipped
 - Source: [features/movement/MovementCapabilitiesSection.tsx](../src/features/movement/MovementCapabilitiesSection.tsx)
-- Test ids: `movement-capabilities` `movement-capabilities-start` `movement-capabilities-empty` `movement-capabilities-error` `movement-recent-*`
+- States: default; stale after a failed refresh
+- Test ids: `movement-capabilities` `movement-capabilities-start` `movement-capabilities-empty` `movement-capabilities-error` `movement-recent-*` `movement-capabilities-stale`
 - Note: Not shown while Progress itself is loading or has failed.
 
 ## Check form: setup
@@ -65,8 +66,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: After analyzing, a live set or the sample set
 - Reachable: Shipped
 - Source: [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx)
-- States: result; could not judge; saving; saved; save failed
-- Test ids: `movement-review` `movement-review-title` `movement-badge-mode` `movement-badge-calibration` `movement-badge-bodyscan` `movement-badge-sample` `movement-review-summary` `movement-abstained` `movement-replay` `movement-readout` `movement-readout-drift` `movement-readout-speed` `movement-table` `movement-row-*` `movement-critique` `movement-issue-*` `movement-saved` `movement-save-blocked` `movement-save` `movement-save-unknown` `movement-save-failed` `movement-retake`
+- States: result; could not judge; saving; saved; save failed; deleted
+- Test ids: `movement-review` `movement-review-title` `movement-badge-mode` `movement-badge-calibration` `movement-badge-bodyscan` `movement-badge-sample` `movement-review-summary` `movement-abstained` `movement-replay` `movement-readout` `movement-readout-drift` `movement-readout-speed` `movement-table` `movement-row-*` `movement-critique` `movement-issue-*` `movement-saved` `movement-save-blocked` `movement-save` `movement-save-unknown` `movement-save-failed` `movement-retake` `movement-deleted`
 
 ## Saved form check
 
@@ -79,7 +80,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Delete saved check confirmation
 
 - Map id: `movement.delete-confirm`
-- How you get there: Saved form check > Delete
+- How you get there: Saved form check > Delete; Check form: review > Delete, once saved
 - Reachable: Shipped
 - Source: [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx)
 - Test ids: `movement-delete` `movement-delete-confirm` `movement-delete-confirm-action` `movement-delete-failed`

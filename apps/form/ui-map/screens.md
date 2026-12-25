@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in the shipped setup, 35 need a switch, 9 are in the web design gallery and 0 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 124 in all. 73 are in the shipped setup, 38 need a switch, 11 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -12,7 +12,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in 
 | --- | --- | --- | --- |
 | Loading and restoring phase | Automatic while the app restores the session or loads the account | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
 | Fatal error phase | Automatic when restoring or loading the account fails | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
-| Cues: movement list | Settings > Cues; Account > Cues | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
+| Cues: movement list | Settings > Cues | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
 
 ## [Sign-in and account creation](auth.md)
 
@@ -62,6 +62,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in 
 | Coach: today's options | Automatic once the check-in is answered | [features/adaptive/AdaptiveCoach.tsx](../src/features/adaptive/AdaptiveCoach.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` |
 | Coach: safety stop | Automatic when an answer or a tapped warning calls for stopping | [features/adaptive/AdaptiveCoach.tsx](../src/features/adaptive/AdaptiveCoach.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` |
 | Coach: session check-in unavailable | Tab Coach with a workout in progress or no usable plan | [features/adaptive/AdaptiveCoach.tsx](../src/features/adaptive/AdaptiveCoach.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` |
+| Coach: spoken coaching panel | Nothing: App.tsx supplies no spoken-coaching transport | [features/adaptive/StandardCoach.tsx](../src/features/adaptive/StandardCoach.tsx) | Nobody can reach it |
 | Coach: review plan changes | Today's options > choose an option | [features/adaptive/PlanChange.tsx](../src/features/adaptive/PlanChange.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` and `EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES=1` |
 | Coach: plan change result and undo | Review plan changes > Apply changes | [features/adaptive/PlanChange.tsx](../src/features/adaptive/PlanChange.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` and `EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES=1` |
 
@@ -75,14 +76,16 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in 
 | Edit set sheet | Active workout > a logged set | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Remove set confirmation | Edit set sheet > remove | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Finish sheet | Active workout > Finish; Finish workout after the last movement | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
+| Sets still on this phone: notice and “Check what saved” sheet | A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved | [features/training/keptSets.tsx](../src/features/training/keptSets.tsx) | Shipped |
 
 ## [Plans and plan edit](plans.md)
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
-| Plans list | Tab Plan; Today > Create a plan; Settings > Plans; Account > Plans | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
+| Plans list | Tab Plan; Today > Create a plan; Settings > Plans | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
 | Plan edit and create | Plans > Create a plan, Edit plan or a plan row | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
 | Movement picker sheet | Plan edit > Add a movement; Opens by itself on a new plan | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
+| Unsaved plan changes sheet | Plan edit > Back with unsaved changes | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
 | Movement sheet | Movement picker > a movement; Plan edit > a movement row | [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx) | Shipped |
 | Check your training details | Today > New plan from your details | [features/training/context-review/ContextReviewScreen.tsx](../src/features/training/context-review/ContextReviewScreen.tsx) | Switch: `EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true` |
 | Your plan is saved | Check your training details > Make my plan | [features/training/context-review/ContextReviewScreen.tsx](../src/features/training/context-review/ContextReviewScreen.tsx) | Switch: `EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true` |
@@ -91,7 +94,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in 
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
-| Cue editor | Cues list > a movement; Advanced workout > Cue settings | [features/cues/CuesScreen.tsx](../src/features/cues/CuesScreen.tsx) | Shipped |
+| Cue editor | Cues list > a movement; Advanced workout > Cue settings; Active workout > Choose your cue | [features/cues/CuesScreen.tsx](../src/features/cues/CuesScreen.tsx) | Shipped |
 | Unsaved cue changes sheet | Cues editor > Back with unsaved changes | [features/cues/CuesScreen.tsx](../src/features/cues/CuesScreen.tsx) | Shipped |
 
 ## [Progress, history and session detail](progress.md)
@@ -99,8 +102,9 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
 | Progress (stats) | Tab Progress | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| Trends and records | Progress > Trends and records | [features/progress/TrendsScreen.tsx](../src/features/progress/TrendsScreen.tsx) | Shipped |
 | History | Progress > See all workouts | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
-| Session detail (read-only) | History > a workout; Progress > a recent workout; After finishing a workout | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| Session detail (read-only) | History > a workout; Progress > a recent workout; After finishing a workout; Trends > a record | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
 
 ## [Form Check (movement review)](form-check.md)
 
@@ -112,13 +116,13 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in 
 | Check form: live camera | Setup > live check | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
 | Check form: review | After analyzing, a live set or the sample set | [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx) | Shipped |
 | Saved form check | A saved-check badge on a workout or session movement; Progress > Movement capabilities > a recent check | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
-| Delete saved check confirmation | Saved form check > Delete | [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx) | Shipped |
+| Delete saved check confirmation | Saved form check > Delete; Check form: review > Delete, once saved | [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx) | Shipped |
 
 ## [Body assessment and Body Scan](body.md)
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
-| Body assessment: overview | Today > Body assessment; Settings > Body assessment; Account > Body assessment | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
+| Body assessment: overview | Today > Body assessment; Settings > Body assessment | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
 | Body assessment: what it is for | Overview > Continue | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
 | Body assessment: photo setup checklist | Purpose > Continue | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
 | Body assessment: enter a measurement | Photo setup > enter measurements | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
@@ -142,17 +146,20 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in 
 | Session confirmation sheet | Settings > Sign out, Sign out of other devices or Sign out everywhere | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
 | Workout reminders sheet | Settings > Workout reminders (turning them on); Settings > Days and time | [settings/ReminderSheet.tsx](../src/settings/ReminderSheet.tsx) | Shipped |
 | Privacy & data page | Settings > Privacy & data | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
-| Account | Settings > Body details, Injuries or Coach style | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
-| Form access | Settings > Form access; Account > Form access; With the membership switch on: Settings > Redeem a code | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Account | Nothing: the Settings rows that used to open it now open their own sheets | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Nobody can reach it |
+| Form access | Settings > Form access; With the membership switch on: Settings > Redeem a code | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Delete account and deletion status | Settings > Delete account; Settings > Privacy & data > Delete account; Signed-out deletion status, once a request is opened | [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx) | Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch |
+| Signed-out deletion status | Sign-in screen > Check an account deletion request | [account-lifecycle/SignedOutRecovery.tsx](../src/account-lifecycle/SignedOutRecovery.tsx) | Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch |
+| Export your data | Settings > Privacy & data > Export your data | [account-lifecycle/AccountExportScreen.tsx](../src/account-lifecycle/AccountExportScreen.tsx) | Switch: a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on, and it cannot be on together with account deletion |
 | Name sheet | Settings > Name | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Age sheet | Settings > Age | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Experience sheet | Settings > Experience | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Goals sheet | Settings > Goals | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
-| Schedule sheet | Settings > Schedule | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
+| Schedule sheet | Settings > How often and how long | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Equipment sheet | Settings > Equipment | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
-| Coach style sheet | Account > Coach style | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
-| Body details sheet | Account > Body details | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
-| Injuries sheet | Account > Injuries | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Coach style sheet | Settings > Coach style | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Body details sheet | Settings > Body details | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Injuries sheet | Settings > Work around | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
 | Email and password | Settings > Sign-in & security > Email and password | [features/credentials/account-security/AccountSecurityScreen.tsx](../src/features/credentials/account-security/AccountSecurityScreen.tsx) | Shipped |
 | Change password | Email and password > Change password | [features/credentials/change-password/ChangePasswordScreen.tsx](../src/features/credentials/change-password/ChangePasswordScreen.tsx) | Shipped |
 | Password changed | Change password, after it succeeds | [features/credentials/change-password/ChangePasswordScreen.tsx](../src/features/credentials/change-password/ChangePasswordScreen.tsx) | Shipped |
@@ -162,7 +169,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in 
 | Email changed | Enter the code, after it succeeds | [features/credentials/change-email/ChangeEmailScreen.tsx](../src/features/credentials/change-email/ChangeEmailScreen.tsx) | Switch: server offers email change |
 | Email change unconfirmed | Enter the code, when the answer is lost | [features/credentials/change-email/ChangeEmailScreen.tsx](../src/features/credentials/change-email/ChangeEmailScreen.tsx) | Switch: server offers email change |
 
-## [Activity, community, feature board and account closure](activity-community-board.md)
+## [Activity, community, feature board and other code](activity-community-board.md)
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
@@ -173,14 +180,19 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in 
 | Activity details | Activity > a logged entry; After saving or removing | [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx) | Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on |
 | Remove this activity? | Activity details > Remove | [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx) | Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on |
 | Log by voice | Activity > Log by voice | [activity/presentation/ActivityScreens.tsx](../src/activity/presentation/ActivityScreens.tsx) | Switch: `EXPO_PUBLIC_FORM_ACTIVITY=1`, and a server with activity on |
-| Account closure screen | Settings > Review account deletion; Signed-out recovery, once a request is opened | [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx) | Switch: development build with `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only` |
-| Signed-out closure recovery | Sign-in screen > Check an account closure request | [account-lifecycle/SignedOutRecovery.tsx](../src/account-lifecycle/SignedOutRecovery.tsx) | Switch: development build with `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only` |
 
 ## [Membership](membership.md)
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
 | Membership screen | Settings > Form access; Form access > See membership options | [membership/MembershipView.tsx](../src/membership/MembershipView.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only) |
+
+## [Apple Health](wearables-health.md)
+
+| Screen | How you get there | Drawn by | Reachable |
+| --- | --- | --- | --- |
+| Apple Health | Settings > Apple Health | [health/HealthScreen.tsx](../src/health/HealthScreen.tsx) | Switch: `EXPO_PUBLIC_FORM_APPLE_HEALTH=1`; connecting also needs the HealthKit module in the build and `/v1/health/*` on the server, which a release build and the packaged server leave out |
+| Disconnect Apple Health sheet | Apple Health > Disconnect | [health/HealthScreen.tsx](../src/health/HealthScreen.tsx) | Switch: `EXPO_PUBLIC_FORM_APPLE_HEALTH=1`; connecting also needs the HealthKit module in the build and `/v1/health/*` on the server, which a release build and the packaged server leave out |
 
 ## [Gallery, design previews and variants A, B and C](gallery.md)
 
@@ -190,6 +202,8 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 115 in all. 71 are in 
 | Gallery page index | Web `?gallery=1&page=<unknown id>` | [gallery/registry.tsx](../src/gallery/registry.tsx) | Web design gallery only |
 | Foundation gallery page | Web `?gallery=1&page=foundation` | [features/shared/FoundationGallery.tsx](../src/features/shared/FoundationGallery.tsx) | Web design gallery only |
 | Paper figure gallery page | Web `?gallery=1&page=figure` | [features/shared/figure/FigureGallery.tsx](../src/features/shared/figure/FigureGallery.tsx) | Web design gallery only |
+| Starred cues gallery page | Web `?gallery=1&page=cues` | [features/cues/CuesGallery.tsx](../src/features/cues/CuesGallery.tsx) | Web design gallery only |
+| Trends gallery page | Web `?gallery=1&page=trends` | [features/progress/TrendsGallery.tsx](../src/features/progress/TrendsGallery.tsx) | Web design gallery only |
 | Variant A screens and states | Web `?gallery=1&direction=a&screen=<id>&state=<id>` | [variants/a/index.tsx](../src/variants/a/index.tsx) | Web design gallery only |
 | Variant A workout resting state (rest timer UI) | Web `?gallery=1&direction=a&screen=workout&state=resting` | [variants/a/screens.tsx](../src/variants/a/screens.tsx) | Web design gallery only |
 | Variant A showcase (design system) | Web `?gallery=1&direction=a&showcase=1` | [variants/a/showcase.tsx](../src/variants/a/showcase.tsx) | Web design gallery only |

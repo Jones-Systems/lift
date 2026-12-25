@@ -2,7 +2,7 @@
 
 # Plans and plan edit
 
-The plan list, plan editing and the two movement sheets.
+The plan list, plan editing, its two movement sheets and the question asked when leaving unsaved changes.
 
 All screens: [screens.md](screens.md). About this map: [README](README.md).
 
@@ -13,11 +13,12 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Plans list
 
 - Map id: `plans.list`
-- How you get there: Tab Plan; Today > Create a plan; Settings > Plans; Account > Plans
+- How you get there: Tab Plan; Today > Create a plan; Settings > Plans
 - Reachable: Shipped
 - Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: empty; list; load error
 - Test ids: `screen-plans` `a-plans-title` `a-plan-active` `a-plan-edit` `a-plan-*` `a-plan-create` `a-back`
+- Note: The card at the top is labelled “Last changed”.
 
 ## Plan edit and create
 
@@ -25,7 +26,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Plans > Create a plan, Edit plan or a plan row
 - Reachable: Shipped
 - Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
-- States: new plan; existing plan; done disabled; banner (stale, unknown, failed); advanced detail
+- States: new plan; existing plan; done disabled; banner (stale, unknown, failed); advanced detail; leaving with unsaved changes; merged with another phone’s changes
 - Test ids: `screen-plan-edit` `a-plan-done` `a-plan-title` `a-plan-move-*` `a-plan-add`
 
 ## Movement picker sheet
@@ -36,6 +37,14 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx)
 - States: open; closed
 - Test ids: `a-pick-sheet` `a-pick-close`
+
+## Unsaved plan changes sheet
+
+- Map id: `plans.leave-sheet`
+- How you get there: Plan edit > Back with unsaved changes
+- Reachable: Shipped
+- Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx)
+- Test ids: `a-plan-leave` `a-plan-leave-close` `a-plan-leave-save` `a-plan-leave-discard` `a-plan-leave-keep`
 
 ## Movement sheet
 

@@ -21,9 +21,9 @@ What a person can see in the Form app (`apps/form`): every screen, sheet and in-
 - [Body assessment and Body Scan](body.md)
 - [Settings, account and form access](settings-account.md)
 - [Voice answers and voice coaching](voice-coaching.md)
-- [Activity, community, feature board and account closure](activity-community-board.md)
+- [Activity, community, feature board and other code](activity-community-board.md)
 - [Membership](membership.md)
-- [Wearables and health import](wearables-health.md)
+- [Apple Health](wearables-health.md)
 - [Gallery, design previews and variants](gallery.md)
 - [Shared components](shared-components.md)
 
@@ -37,11 +37,11 @@ What a person can see in the Form app (`apps/form`): every screen, sheet and in-
 | `EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES=1` (with the one above) | Reviewing and applying plan changes |
 | `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone) | Body Scan |
 | `EXPO_PUBLIC_FORM_MEMBERSHIP=<sandbox configuration>` (iPhone) | The membership screen |
-| `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only` (development builds) | Account closure and its signed-out recovery |
+| `EXPO_PUBLIC_FORM_APPLE_HEALTH=1` (with a build and server that include Apple Health) | The Apple Health screen and its sync |
 | `EXPO_PUBLIC_FORM_ACTIVITY=1` (with a server that has activity on) | Logging activity done outside a Form session |
 | `EXPO_PUBLIC_FORM_NEW_PLAN=1` (with a server that has starter plans on) | New plan from your details, on Today |
 
-Phone, Apple and Google sign-in, password reset and changing email depend on what the server says it offers, not on a build switch.
+Phone, Apple and Google sign-in, password reset, changing email, account deletion and account export depend on what the server says it offers, not on a build switch.
 
 The policy links and the agreement sentence need `FORM_SITE_URL`, which BUILD.md asks of a release; a build without it shows neither.
 
@@ -52,7 +52,7 @@ The policy links and the agreement sentence need `FORM_SITE_URL`, which BUILD.md
 | URL query | Opens |
 | --- | --- |
 | `?gallery=1` | Gallery hub |
-| `?gallery=1&page=foundation` or `page=figure` | A component page |
+| `?gallery=1&page=foundation`, `figure`, `cues` or `trends` | A component or screen page |
 | `?gallery=1&direction=a\|b\|c&screen=today\|plan\|workout\|coach\|progress` | A design variant screen |
 
 Without `?gallery=1`, web shows the real signed-out screens.

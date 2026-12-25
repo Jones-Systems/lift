@@ -2,7 +2,7 @@
 
 # Progress, history and session detail
 
-Totals and recent workouts, full history and one session read-only. The stats screen also carries the Form Check section ([Form Check](form-check.md)).
+Totals and recent workouts, Trends, full history and one session read-only. The stats screen also carries the Form Check section ([Form Check](form-check.md)).
 
 All screens: [screens.md](screens.md). About this map: [README](README.md).
 
@@ -13,7 +13,18 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Shipped
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx)
 - States: loading; error; empty; populated; stale; advanced
-- Test ids: `screen-stats` `a-progress-heading` `a-progress-empty` `a-progress-primary` `a-progress-stat` `a-history-all`
+- Test ids: `screen-stats` `a-progress-heading` `a-progress-empty` `a-progress-primary` `a-progress-stat` `a-history-all` `a-progress-trends`
+- Note: Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures.
+
+## Trends and records
+
+- Map id: `progress.trends`
+- How you get there: Progress > Trends and records
+- Reachable: Shipped
+- Source: [features/progress/TrendsScreen.tsx](../src/features/progress/TrendsScreen.tsx), [features/progress/useTrends.ts](../src/features/progress/useTrends.ts), [features/progress/charts.tsx](../src/features/progress/charts.tsx)
+- States: loading; error; empty; week, month, year or all time; stale; advanced (one movement, chart choice)
+- Test ids: `screen-trends` `a-trends-title` `a-trends-range` `a-trends-totals` `a-trends-volume` `a-trends-metric` `a-trends-chart` `a-trends-streak` `a-record-*` `a-records-more` `a-trends-lift-*` `a-trends-lift-metric` `a-trends-lift-chart` `a-trends-lifts-all` `a-group-*` `a-trends-empty` `a-trends-empty-action` `a-trends-lift-value`
+- Note: Everything comes from `/v1/stats/trends`, so a server without it shows an error.
 
 ## History
 
@@ -27,8 +38,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Session detail (read-only)
 
 - Map id: `progress.session-detail`
-- How you get there: History > a workout; Progress > a recent workout; After finishing a workout
+- How you get there: History > a workout; Progress > a recent workout; After finishing a workout; Trends > a record
 - Reachable: Shipped
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx)
-- States: loading; error; completed; not finished
+- States: loading; error; completed; not finished; resume failed
 - Test ids: `screen-session` `a-session-title` `a-session-resume` `a-target-table` `a-back` `a-session-form-check-*`

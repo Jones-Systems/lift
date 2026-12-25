@@ -21,7 +21,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## See membership options on Form access
 
 - Map id: `membership.see-options`
-- How you get there: Form access (Settings > Redeem a code, or Account > Form access)
+- How you get there: Form access (Settings > Redeem a code)
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only)
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - Test ids: `a-see-memberships`
