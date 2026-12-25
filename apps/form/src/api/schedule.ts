@@ -1,3 +1,4 @@
+import { replyFields } from './replyFields';
 import { ApiError } from './transport';
 import type {
   Schedule, ScheduleChange, ScheduleChangeReceipt, ScheduleConflictChoice, ScheduleDay, ScheduleTemplateEntry,
@@ -15,12 +16,18 @@ export function isScheduleConflict(error: unknown): error is ApiError {
 const invalid = (): never => {
   throw new ApiError(502, 'invalid_response', 'The server result could not be confirmed. Refresh before changing this action.');
 };
-const record = (value: unknown, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> => {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) return invalid();
-  const row = value as Record<string, unknown>;
-  for (const key of Object.keys(row)) if (!keys.includes(key) && !optional.includes(key)) return invalid();
-  for (const key of keys) if (!Object.hasOwn(row, key)) return invalid();
-  return row;
+/** Every field of a schedule this app knows. One in the wrong place refuses the reply. */
+const NAMES = ['revision', 'derived', 'zone', 'today', 'template', 'changes', 'days', 'change', 'removed', 'weekday', 'planId', 'time', 'kind', 'at',
+  'id', 'createdAt', 'fromDate', 'toDate', 'onConflict', 'date', 'planName', 'status', 'movedFrom', 'changeId'];
+const record = (value: unknown, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> =>
+  replyFields(value, keys, { optional, others: NAMES }) ?? invalid();
+/** A reply that confirms a change is refused when it holds anything this app has never heard of. */
+const receipt = (value: unknown): unknown => {
+  if (value && typeof value === 'object') for (const [name, item] of Object.entries(value)) {
+    if (!Array.isArray(value) && !NAMES.includes(name)) return invalid();
+    receipt(item);
+  }
+  return value;
 };
 const text = (value: unknown, pattern?: RegExp): string =>
   typeof value === 'string' && value.length > 0 && value.length <= 200 && (!pattern || pattern.test(value)) ? value : invalid();
@@ -71,15 +78,15 @@ export function decodeSchedule(value: unknown): Schedule {
     template: list(row.template, entry, 7), changes: list(row.changes, decodeScheduleChange, 200), days: list(row.days, day, 200) };
 }
 export function decodeScheduleTemplateReceipt(value: unknown): ScheduleTemplateReceipt {
-  const row = record(value, ['revision', 'zone', 'template']);
+  const row = record(receipt(value), ['revision', 'zone', 'template']);
   return { revision: count(row.revision, 1, Number.MAX_SAFE_INTEGER), zone: text(row.zone), template: list(row.template, entry, 7) };
 }
 export function decodeScheduleChangeReceipt(value: unknown): ScheduleChangeReceipt {
-  const row = record(value, ['revision', 'change']);
+  const row = record(receipt(value), ['revision', 'change']);
   return { revision: count(row.revision, 1, Number.MAX_SAFE_INTEGER), change: decodeScheduleChange(row.change) };
 }
 export function decodeScheduleUndoReceipt(value: unknown): ScheduleUndoReceipt {
-  const row = record(value, ['revision', 'removed']);
+  const row = record(receipt(value), ['revision', 'removed']);
   return { revision: count(row.revision, 1, Number.MAX_SAFE_INTEGER), removed: decodeScheduleChange(row.removed) };
 }
 /** Query string for an inclusive civil-date window of at most 62 days. */
