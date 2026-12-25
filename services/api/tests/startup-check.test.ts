@@ -176,5 +176,9 @@ test('a misspelled setting is pointed out and never stops the server', async t =
   // Every name the command line reads is known, and a name that could hold something else is not repeated.
   const read = [...new Set(readFileSync(cli, 'utf8').match(/FORM_[A-Z_]+/g))]; assert.ok(read.length > 15);
   assert.deepEqual(unknownSettings(Object.fromEntries(read.map(name => [name, '']))), []);
+  // The README's table has one row for each of them.
+  const readme = readFileSync(fileURLToPath(new URL('../../README.md', import.meta.url)), 'utf8');
+  const rows = [...readme.matchAll(/^\| `(FORM_[A-Z_]+)` \|/gm)].map(match => match[1]!);
+  assert.deepEqual(rows.sort(), read.sort());
   assert.deepEqual(unknownSettings({ 'form_port': '1', 'FORM_{"apiKey":"planted"}': '', PATH: '' }), ['form_port', 'A name that starts with FORM_']);
 });

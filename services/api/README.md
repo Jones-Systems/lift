@@ -42,6 +42,9 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_USAGE_LIMITS` | Optional strict `{policy,grants}` for coaching usage limits; see [usage limits](usage-limits.md). Needs `FORM_ACCOUNT_DELETION` or `FORM_RUNTIME_MODULES`. Absent means nothing is counted or limited and `GET /v1/usage` does not exist |
 | `FORM_GROK_STT_ENABLED` | Default disabled; only literal `true` enables the supplied Grok adapter. Enabling is a separately authorized provider-usage effect |
 | `FORM_ACCOUNT_DELETION` | Absent by default, which leaves account deletion off. Strict JSON `{"ledgerPath":"/absolute/path/ledger.sqlite","acceptRequests":true}` lets people with a password delete their account in the app; see [Account deletion](#account-deletion) |
+| `FORM_STARTER_FIRST_PLAN` | `true` or `false` (default). `true` lets the app ask for a starter plan made from a person's details. While it is off, every attempt ends with a message that starter plans are unavailable |
+| `FORM_RUNTIME_MODULES` | Optional strict `{"version":1,"mode":"private-modules","authorityDirectory":"/absolute/path/authority","authorityId":"<UUID>","ownerUid":1000,"publicLifecycle":"disabled","communityLimiter":"bounded-single-process-v1"}`, with an optional `"activity":"on"` or `"off"`. Absent means the runtime modules are off. `authorityDirectory` is outside the server's folder and apart from the database and its backups. `ownerUid` has to be 1000, and that user has to run the server and own the database and that folder. After a kill or a restore, see [Unlocking a server with runtime modules](#unlocking-a-server-with-runtime-modules) |
+| `FORM_APPLE_SANDBOX_CHECKOUT` | `true` or `false` (default). `true` turns on Apple Sandbox checkout and also needs `FORM_APPLE_PURCHASES` and `FORM_RUNTIME_MODULES` |
 | `FORM_GROK_STT_KEY` | Explicitly supplied xAI key, only needed when Grok is enabled; never sent to the app |
 
 When a setting is wrong, `node dist/src/cli.js --check-config` and startup name the first one and what it accepts, never its value.
@@ -154,6 +157,76 @@ Going back to a server from before saved refusals (`final: true`, December 2026)
 SELECT DISTINCT account_id FROM command_receipts WHERE operation='plan.first' AND status>=400;
 ```
 
+### Unlocking a server with runtime modules
+
+With `FORM_RUNTIME_MODULES`, the server records in `authorityDirectory` which database it uses and how it closed. After a hard kill or a power cut it stays locked on purpose, and it refuses a database file that was put in place of the one it knows. `prepare-admission` tells it that you have checked this and that it may start.
+
+1. Make sure the old server is stopped and cannot come back by itself. The command cannot check that: `oldWriterStopped` below is your statement.
+2. Copy the database, its `-wal` and `-shm` files and `authorityDirectory` to a safe place. Leave the originals where they are.
+3. Only to go back to a backup: put it at the path in `FORM_DATABASE_PATH`, owned by the server's user, with `chmod 600` and no `-wal`, `-shm` or `-journal` file beside it. Do this after a normal stop; after a kill, unlock the current database first. Keep today's `authorityDirectory`, because it lists the closed accounts. The server refuses to start with a backup that does not have one of those accounts at all.
+4. Run this in `services/api` as the server's user, with the server's own `FORM_DATABASE_PATH` and `FORM_RUNTIME_MODULES` exported. `MODE` is `recovery` after a kill and `restore` for a backup. Write your own `REASON` and `PROVENANCE`.
+
+```sh
+export MODE=recovery REASON='The server was killed' PROVENANCE='The same database as before'
+input=$(node --input-type=module <<'EOF'
+import { createHash, randomUUID } from 'node:crypto';
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import Database from 'better-sqlite3';
+
+const { FORM_DATABASE_PATH: mainPath, MODE: mode, REASON: reason, PROVENANCE: provenance } = process.env;
+const configuration = JSON.parse(process.env.FORM_RUNTIME_MODULES), folder = configuration.authorityDirectory;
+const json = path => JSON.parse(readFileSync(path, 'utf8'));
+const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+const identity = path => {
+  const { dev, ino, uid } = lstatSync(path, { bigint: true });
+  return { device: String(dev), inode: String(ino), uid: Number(uid) };
+};
+const previous = json(join(folder, 'admission.json')), signature = join(folder, 'owner.lock', 'owner.json');
+const wal = `${mainPath}-wal`, shm = `${mainPath}-shm`;
+
+// What the database will be once its log is written into it, worked out on a private copy.
+let expectedCandidateDigest = digest(mainPath);
+if (existsSync(wal)) {
+  const room = mkdtempSync(join(dirname(mainPath), '.unfinished-')), copy = join(room, 'copy.sqlite');
+  try {
+    copyFileSync(mainPath, copy);
+    copyFileSync(wal, `${copy}-wal`);
+    const db = new Database(copy);
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    db.close();
+    expectedCandidateDigest = digest(copy);
+  } finally { rmSync(room, { recursive: true, force: true }); }
+}
+console.log(JSON.stringify({
+  configuration, mainPath, mode, operationId: randomUUID(), reason, provenance, oldWriterStopped: true,
+  expectedRevision: previous.revision, expectedGeneration: previous.databaseGeneration,
+  expectedPredecessorDigest: previous.closedDigest, expectedCandidateDigest,
+  ...(existsSync(signature) && lstatSync(signature).size ? { priorLock: json(signature) } : {}),
+  ...(existsSync(wal) ? { recoverySource: {
+    mainDigest: digest(mainPath), main: identity(mainPath), walDigest: digest(wal), wal: identity(wal),
+    ...(existsSync(shm) ? { shm: identity(shm) } : {}),
+  } } : {}),
+}));
+EOF
+) && node dist/src/storage-cli.js prepare-admission "$input"
+```
+
+It prints `{"action":"prepare-admission","prepared":true,"listener":false}`. Then start the server as usual. That start signs everyone out and ends sign-in codes and confirmations that were under way.
+
+| Input | What it is |
+| --- | --- |
+| `configuration`, `mainPath` | What `FORM_RUNTIME_MODULES` and `FORM_DATABASE_PATH` hold |
+| `mode` | `recovery` for the same database after a kill, `restore` for a backup in its place |
+| `operationId` | A new UUID |
+| `expectedRevision`, `expectedGeneration`, `expectedPredecessorDigest` | `revision`, `databaseGeneration` and `closedDigest` from `admission.json`, so an outdated input is refused |
+| `expectedCandidateDigest` | SHA-256 of the database, once its `-wal` file is written into it |
+| `reason`, `provenance` | Why, and where the database comes from: up to 256 characters each, without names or email addresses |
+| `oldWriterStopped` | Only `true`: you made sure that the old server is stopped |
+| `priorLock` | What `owner.lock/owner.json` holds; leave it out if that file is missing or empty |
+| `recoverySource` | Only if there is a `-wal` file: SHA-256 and identity (device, inode and user) of the database and of that file, and the identity of the `-shm` file if there is one. Only for `recovery` |
+
+If the command refuses, the server stays locked. Look at the reason, then run the whole block again, because it reads everything anew. `Unknown lock content retained` names a file in the lock that the server did not make. Nothing in the lock is removed until you have looked at that file and moved it away.
 
 ## First-user cohort report
 
