@@ -301,7 +301,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
       <EditSetSheet set={editing} unit={loadUnit} voidAvailable={voidAvailable && active} onClose={() => setEditing(null)}
         onSave={workout.editSet} onRemove={workout.voidSet} />
 
-      <FinishSheet visible={finishOpen} session={session} commands={commands} complete={complete} notice={notice} onRetry={workout.retryCommand}
+      {/* Finished elsewhere meanwhile: there is nothing left to finish, and the screen says what was not saved. */}
+      <FinishSheet visible={finishOpen && active} session={session} commands={commands} complete={complete} notice={notice} onRetry={workout.retryCommand}
         onClose={() => { setFinishOpen(false); workout.resetFinish(); }} onFinish={() => void workout.finish()} />
     </>
   );

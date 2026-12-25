@@ -123,11 +123,11 @@ function world(pick = n => n % 2) {
 
   // free: works; full: writes fail and leave what was there; locked: reads fail too; soon: full after one more write;
   // busy: writes wait until the device gets to them.
-  const values = new Map(), disk = { state: 'free', waiting: [] };
+  const values = new Map(), disk = { state: 'free', waiting: [], behind: false };
   const written = change => new Promise((done, fail) => {
     const now = () => {
-      if (disk.state === 'full' || disk.state === 'locked') { fail(new Error('Synthetic storage failure')); return; }
-      change(); done();
+      if (disk.state === 'full' || disk.state === 'locked') { disk.behind = true; fail(new Error('Synthetic storage failure')); return; }
+      change(); disk.behind = false; done();
       if (disk.state === 'soon') disk.state = 'full';
     };
     if (disk.state === 'busy') disk.waiting.push(now); else now();
@@ -141,12 +141,12 @@ function world(pick = n => n % 2) {
     item: () => [...values.keys()].find(key => key.startsWith('form.workout.pending-sets.v1.')),
     record: () => { try { return JSON.parse(values.get(w.item())); } catch { return null; } },
     stored: () => (w.record()?.commands ?? []).map(entry => entry.key), storedFinish: () => !!w.record()?.finish };
-  /** The app opens a workout by reading it. A finished one opens as a read-only page, without the queue. */
+  /** The app opens a workout by reading it. A finished one only gets its queue back if the phone still has something for it. */
   const open = async () => {
     w.close(); w.view = null;
     if (net.signal !== 'good') return;
     const initial = read(), slots = [], cleanups = [], run = ++runs; let cursor = 0, key = 0, alive = true, due = false;
-    if (initial.status !== 'active') return;
+    if (w.finished = initial.status !== 'active') if (disk.state === 'locked' || !w.item()) return;
     const render = () => {
       due = false; if (!alive) return;
       cursor = 0;
@@ -177,13 +177,14 @@ function world(pick = n => n % 2) {
   const shown = () => w.view?.session.sets.filter(set => set.status !== 'voided').at(-1);
   const theirs = () => server.sets.filter(set => set.status !== 'voided').at(-1);
   const other = () => `other-${++others}`;
+  const keptItem = (fits = () => true) => w.view?.entries.find(item => item.state.status === 'conflict' && fits(item));
   const nextNumber = () => 1 + Math.max(0, ...server.sets.map(set => set.setNumber));
   /** Every tap uses the screen as it was last drawn, which can be older than the queue. */
   const tap = (list, act, seen = {}) => { if (w.view && act(w.view)) list.push({ key: w.lastKey, told: w.told.length, ...seen }); };
   /** What only the app held is gone with it, so the person must have been told. */
   const leave = async () => {
     do { flush(); await settle(); } while (disk.waiting.length);
-    for (const set of w.sets) if (w.view && !set.gone && !isSaved(w, set) && !w.stored().includes(set.key)) {
+    for (const set of w.sets) if (w.view && !set.gone && !set.given && !isSaved(w, set) && !w.stored().includes(set.key)) {
       assert.match(w.view.notice?.text ?? 'nothing', /Keep the app open|this phone couldn’t store/, `closing the app loses ${set.key} unannounced`);
       set.gone = true;
     }
@@ -202,6 +203,20 @@ function world(pick = n => n % 2) {
       if (key) view.retryCommand(key); else if (view.complete?.state.status === 'unknown') w.acts.finish();
     },
     check() { void w.view?.reconcile(); },
+    /** The person gives up what the server refused. */
+    discard() {
+      const { entry } = keptItem() ?? {}; if (!entry) return;
+      for (const item of [...w.sets, ...w.changes]) if (item.key === entry.key) item.given = true;
+      void w.view.discard(entry.key);
+    },
+    /** Or makes the change again, on the version the screen shows. */
+    redo() {
+      const { entry } = keptItem(item => item.entry.kind !== 'add') ?? {}, set = entry && w.view.session.sets.find(({ id }) => id === entry.base.id), { lastKey } = w;
+      if (!set) return;
+      void w.view.redo(entry.key, set); if (w.lastKey === lastKey) return;
+      w.changes.find(({ key }) => key === entry.key).given = true;
+      w.changes.push({ key: w.lastKey, told: w.told.length, over: set.stamp, ...(entry.kind === 'void' ? { removes: set.id } : {}) });
+    },
     finish() {
       const { lastKey } = w, asked = w.sets.length, seen = versions(w.view?.session.sets ?? []);
       void w.view?.finish(); if (w.lastKey !== lastKey) w.finishes.set(w.lastKey, { asked, seen });
@@ -249,12 +264,12 @@ function assertServer(w) {
   assert.equal(new Set(mine).size, mine.length, 'a set was counted twice');
   for (const key of mine) {
     const set = w.sets.find(item => item.key === key); assert.ok(set, `${key} is not a set the person logged`);
-    assert.ok(!set.refused, `${key} was saved after the person was told it was not`);
+    assert.ok(!set.refused && !set.given, `${key} was saved after the person was told it was not`);
   }
   for (const change of w.server.changes.filter(item => item.by === 'phone')) {
     const made = w.changes.find(item => item.key === change.key);
     assert.equal(change.over, made?.over, `${change.key} replaced a version the person had not seen`);
-    assert.ok(!made.gone, `${change.key} was made after the person was told it was not`);
+    assert.ok(!made.gone && !made.given, `${change.key} was made after the person was told it was not`);
     assert.ok(!change.afterOwnFinish, 'a workout this phone had finished was changed as if it were still open');
   }
 }
@@ -263,13 +278,16 @@ function assertPhone(w) {
   const text = w.view?.notice?.text ?? '', told = item => [...w.told.slice(item.told), text], stored = w.stored(), waiting = w.view?.commands.map(entry => entry.key) ?? [];
   const kept = [...(/kept on this phone: (.*?)\./.exec(text)?.[1] ?? '').matchAll(/(the change to )?movement 1, set/g)];
   assert.ok(kept.length <= stored.filter(key => !waiting.includes(key)).length, 'something is said to be on the phone, but is not');
+  // After a failed write the phone can still hold what is settled already. It is asked about again at the next start.
+  if (w.view && !w.disk.behind && !w.disk.waiting.length && !/can’t read what it kept/.test(text)) for (const key of stored) if (![...w.sets, ...w.changes].find(item => item.key === key)?.given)
+    assert.ok(w.view.entries.some(item => item.entry.key === key) || isSaved(w, { key }) || w.server.changes.some(item => item.key === key), `${key} is on the phone, but not shown`);
   for (const set of w.sets) {
-    if (set.gone || set.refused || isSaved(w, set) || stored.includes(set.key) || waiting.includes(set.key)) continue;
+    if (set.gone || set.given || set.refused || isSaved(w, set) || stored.includes(set.key) || waiting.includes(set.key)) continue;
     if (told(set).some(line => LIMIT.test(line))) { set.refused = true; continue; }
     assert.match(text, /this phone couldn’t store: /, `${set.key} was lost`);
   }
   for (const change of w.changes) {
-    if (change.gone || w.server.changes.some(item => item.key === change.key) || stored.includes(change.key) || waiting.includes(change.key)) continue;
+    if (change.gone || change.given || w.server.changes.some(item => item.key === change.key) || stored.includes(change.key) || waiting.includes(change.key)) continue;
     const already = change.removes && w.server.sets.find(set => set.id === change.removes).status === 'voided';
     assert.ok(already || told(change).some(line => REFUSED.test(line)), `${change.key} went away unannounced`);
     change.gone = true;
@@ -288,11 +306,11 @@ async function assertFinishes(w) {
   }
   assert.equal(w.server.status, 'completed');
   if (w.view?.notice?.retryKey) { await w.act('again'); assertPhone(w); }
-  const missing = w.sets.filter(set => !set.gone && !set.refused && !isSaved(w, set)), left = w.stored();
+  const missing = w.sets.filter(set => !set.gone && !set.given && !set.refused && !isSaved(w, set)), left = w.stored();
   for (const set of missing) assert.ok(left.includes(set.key), `${set.key} is neither saved nor on the phone`);
-  if (!w.view) return; // finished elsewhere before the app was opened again
+  if (!w.view) return void assert.equal(missing.length, 0); // finished elsewhere, and nothing is left on the phone
   if (missing.length) assert.match(w.view.notice.text, /already finished.*kept on this phone/);
-  if (!/Not saved/.test(text(w))) assert.equal(w.ended, 1);
+  if (!w.finished && !/Not saved/.test(text(w))) assert.equal(w.ended, 1);
 }
 
 async function play(names, pick, prepare) {
@@ -481,6 +499,32 @@ test('sets a finished workout no longer takes stay on the phone, and the person 
   for (const name of ['good', 'otherFinish', 'check']) await full.act(name);
   assert.match(text(full), /Not saved, and this phone couldn’t store: movement 1, set 2\.$/);
   await full.act('free'); await full.act('again'); assert.match(text(full), /Not saved, but kept on this phone: movement 1, set 2\.$/); assertPhone(full);
+});
+
+const states = w => w.view.entries.map(item => item.state.status);
+test('what a finished workout refused goes only when the person gives it up, and only once the phone has let go of it', async () => {
+  const w = await play(['log', 'none', 'log', 'log']); await w.view.discard(w.sets[1].key); await settle();
+  assert.equal(w.stored().length, 2, 'it may still arrive'); assert.equal(w.view.entries.length, 2);
+  for (const name of ['otherFinish', 'good', 'restart']) await w.act(name); assert.deepEqual(states(w), ['conflict', 'conflict']);
+  await w.act('full'); await w.act('discard'); assert.deepEqual(states(w), ['conflict', 'conflict']); assert.match(text(w), /couldn’t store that/);
+  for (const left of [1, 0]) { await w.act('free'); await w.act('discard'); await w.act('restart'); assert.equal(w.stored().length, left); }
+  assert.equal(w.item(), undefined); assert.deepEqual(numbers(w), [1]);
+  // The same for what cannot be read.
+  const damaged = await play(['log', 'none', 'log', 'otherFinish']); damaged.values.set(damaged.item(), '{'); damaged.sets.pop();
+  for (const name of ['good', 'restart', 'full']) await damaged.act(name);
+  await damaged.view.discard(null); await settle(); assert.equal(damaged.view.unreadable, 1); assert.match(text(damaged), /couldn’t store that/);
+  await damaged.act('free'); await damaged.view.discard(null); await settle(); assert.equal(damaged.view.unreadable, 0); assert.equal(damaged.item(), undefined);
+});
+
+test('a change a finished workout refused is made again on the version the person sees, and on no other', async () => {
+  for (const [mine, theirs] of [['change', 'otherChange'], ['remove', 'otherChange']]) {
+    const w = await play(['log', 'none', mine, theirs, 'otherFinish', 'good', 'restart']), [first] = w.view.entries;
+    assert.deepEqual(states(w), ['conflict']); assert.deepEqual(versions(w.view.session.sets), versions(w.server.sets));
+    await w.act('full'); await w.act('redo'); assert.deepEqual(w.view.entries.map(item => item.entry), [first.entry]); await w.act('free');
+    await w.act(theirs); await w.act('redo'); assert.deepEqual(states(w), ['conflict'], 'changed again, and not seen yet'); assert.equal(w.server.changes.filter(item => item.by === 'phone').length, 0);
+    assert.notEqual(w.view.entries[0].entry.key, first.entry.key);
+    await w.act('redo'); assert.deepEqual(w.view.entries, []); assert.equal(w.item(), undefined); assert.equal(w.server.changes.at(-1).by, 'phone');
+  }
 });
 
 test('a set stays one set when the server is updated or put back in between', async () => {

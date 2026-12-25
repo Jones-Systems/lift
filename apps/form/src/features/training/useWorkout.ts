@@ -12,6 +12,8 @@
 //   asked again. One change to a set at a time, so nothing ever depends on an answer that is still missing.
 // - A stored entry is sent only if it is complete and fits the workout. Otherwise it is set aside and mentioned.
 // - Sessions are merged set by set (`mergeSession`), so a late read cannot take anything back.
+// - What a finished workout does not take stays on the phone until the person discards it or, for a change, makes it again on
+//   the version they see now. Until the server has answered, neither is offered, because the request may still arrive.
 import { useEffect, useReducer, useRef } from 'react';
 import { ApiError, commandKey } from '../../api/client';
 import type { PerformedSet, WorkoutSession, SavedSet, SourcePerformedSet, SourceWorkoutSession, StoredWorkoutSession } from '../../api/domain';
@@ -43,7 +45,7 @@ const LOST: ServerError = { status: 0, code: 'network_unavailable', message: '',
 const isRejected = (e: ServerError) => [400, 404, 410, 413, 422].includes(e.status) && e.code !== 'request_failed';
 const NOT_STORED = 'This phone couldn’t store that, so nothing changed.';
 const KEEP_OPEN = 'This phone can’t store what isn’t saved yet. Keep the app open until it is.';
-const UNREADABLE = 'This phone can’t read something it kept for this workout. Check your sets before you finish.';
+export const UNREADABLE = 'This phone can’t read something it kept for this workout.';
 const LOCKED = 'This phone can’t read what it kept for this workout yet. Try again before you change a set or finish.';
 const LIMIT = 'A movement can have 100 sets at most.';
 const NEEDS_A_REP = 'A confirmed set needs at least 1 rep.';
@@ -124,6 +126,8 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
     editSet: (set: SourcePerformedSet, changes: SourceSetChanges) => current() && workout.editSet(set, changes),
     voidSet: (set: SourcePerformedSet) => current() && workout.voidSet(set),
     retryCommand: (key: string) => { if (current()) workout.retryCommand(key); },
+    discard: async (key: string | null) => { if (current()) await workout.discard(key); },
+    redo: async (key: string, set: SourcePerformedSet) => { if (current()) await workout.redo(key, set); },
     reconcile: async () => { if (current()) await workout.reconcile(); },
     resetFinish: () => { if (current()) workout.resetFinish(); },
     dismissNotice: () => { if (current()) workout.dismissNotice(); },
@@ -247,10 +251,12 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     unanswered.current.add(entry.key);
     mark(entry, { status: 'unknown', error: { ...error, effectUnknown: true } });
   };
+  const unreadableNotice = (): WorkoutNotice =>
+    ({ kind: 'info', text: session.current.status === 'active' ? `${UNREADABLE} Check your sets before you finish.` : UNREADABLE });
   /** Never sent again, but kept as it is and mentioned. */
   const setAside = (entry: Entry) => {
     change({ entries: journal.current.entries.filter((e) => e !== entry), unreadable: [...journal.current.unreadable, entry] });
-    say({ kind: 'info', text: UNREADABLE });
+    say(unreadableNotice());
   };
   /** The workout has that set, and at the version the person saw it is exactly what they saw. */
   const fits = ({ base }: Exclude<Entry, { kind: 'add' }>) => {
@@ -388,6 +394,37 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     void work();
   };
 
+  /** The phone could not store that, so it still has the earlier record. */
+  const takeBack = (earlier: Partial<PendingRecord<Entry>>) => {
+    journal.current = { ...journal.current, ...earlier };
+    say({ kind: 'error', text: NOT_STORED });
+  };
+  /** Puts others in the place of a kept entry, or none. */
+  const replace = async (entry: Entry | undefined, next: Entry[]) => {
+    if (!isCurrent() || !entry || stateOf(entry).status !== 'conflict') return;
+    message.current = null;
+    change({ entries: journal.current.entries.flatMap((e) => (e === entry ? next : [e])) });
+    await written();
+    if (!isCurrent()) return;
+    if (full.current) takeBack({ entries: [...journal.current.entries, entry] });
+    void work();
+  };
+  const entryOf = (key: string) => journal.current.entries.find((e) => e.key === key);
+  /** Forgets this phone's copy of what the server refused, or, without a key, of what cannot be read. */
+  const discard = async (key: string | null) => {
+    if (key !== null) { await replace(entryOf(key), []); return; }
+    const { unreadable } = journal.current;
+    message.current = null;
+    change({ unreadable: [] }); await written();
+    if (isCurrent() && full.current) takeBack({ unreadable });
+  };
+  /** Makes a kept change again, on the version of the set that the person now saw. */
+  const redo = async (key: string, set: T) => {
+    const entry = entryOf(key);
+    if (!entry || entry.kind === 'add' || entry.base.id !== set.id || set.status === 'voided') return;
+    await replace(entry, [Object.freeze({ ...entry, key: commandKey(), base: freezeSavedSet(set) })]);
+  };
+
   /** Reads the workout and asks again about everything without an answer. */
   const reconcile = async () => {
     if (!isCurrent() || checking.current || loaded.current === 'loading' || complete.current?.state.status === 'pending') return;
@@ -463,7 +500,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       journal.current = { entries: [...entries, ...logged], finish: sent, unreadable };
       if (sent) complete.current = { key: sent.key, payload: { expectedRevision: sent.expectedRevision },
         state: { status: 'unknown', error: LOST } };
-      if (unreadable.length) message.current = { kind: 'info', text: UNREADABLE };
+      if (unreadable.length) message.current = unreadableNotice();
       full.current = false;
       if (logged.length) change({});
       absorb(session.current);
@@ -495,21 +532,27 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     const retryKey = open?.key ?? lost[0]?.key ?? (loaded.current === 'failed' ? 'stored' : undefined);
     return { kind: open ? 'warning' : message.current?.kind ?? 'info', text: all, ...(retryKey ? { retryKey } : {}) };
   };
+  const open = journal.current.entries.filter((e) => stateOf(e).status !== 'conflict');
   /** The first in line is being saved, even while the phone still stores it. The others wait, which is `idle`. */
-  const show = (entry: Entry, index: number): SetCommand<D, C> => ({ key: entry.key,
-    state: index || stateOf(entry).status !== 'idle' ? stateOf(entry) : { status: 'pending' },
+  const standing = (entry: Entry): CommandState => (entry === open[0] && stateOf(entry).status === 'idle' ? { status: 'pending' } : stateOf(entry));
+  const show = (entry: Entry): SetCommand<D, C> => ({ key: entry.key, state: standing(entry),
     payload: Object.freeze(entry.kind === 'add' ? { kind: entry.kind, set: Object.freeze({ ...entry.set, setNumber: numberOf(entry) }) as unknown as D }
       : entry.kind === 'edit' ? { kind: entry.kind, setId: entry.base.id, changes: entry.changes } : { kind: entry.kind, setId: entry.base.id }) });
 
   drawn.current = message.current;
   return {
     session: session.current,
-    /** Everything the server may still take. What it refused for good, and this phone keeps, is only in the notice. */
-    commands: journal.current.entries.filter((e) => stateOf(e).status !== 'conflict').map(show),
+    /** Everything the server may still take. */
+    commands: open.map(show),
+    /** All of it, with what a finished workout refused and this phone keeps: that is in the state `conflict`. */
+    entries: journal.current.entries.map((entry) => ({ entry, number: numberOf(entry), state: standing(entry) })),
+    unreadable: journal.current.unreadable.length,
+    /** Only what happened last. `notice` also covers what is still open. */
+    said: message.current,
     complete: complete.current,
     notice: notice(),
     refresh: reading.current,
-    logSet, editSet, voidSet, retryCommand, reconcile, finish, resetFinish,
+    logSet, editSet, voidSet, retryCommand, discard, redo, reconcile, finish, resetFinish,
     dismissNotice: () => say(null),
   };
 }
