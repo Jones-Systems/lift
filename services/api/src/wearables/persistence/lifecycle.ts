@@ -1,6 +1,6 @@
 import type { LifecycleAdapter, LifecycleResult } from '../../lifecycle/types.js';
-import type { StoredMeasure } from '../types.js';
-import { fail, measure } from '../validation.js';
+import { fail } from '../validation.js';
+import { readMeasurePage } from './export-page.js';
 import { wearablePurgeOrder, wearableTables } from './schema.js';
 import type { WearablePersistenceDependencies } from './types.js';
 
@@ -51,27 +51,14 @@ export function createWearableLifecycleAdapter(deps: WearablePersistenceDependen
         append({kind:'manifest',status:'unavailable',reason:'trusted_export_qualification_required',omissions,omissionReasons});
         return {category:'wearables',status:'unavailable',reason:'trusted_export_qualification_required',count:0};
       }
-      const sizes=db.prepare('SELECT count(*) AS n,coalesce(sum(length(CAST(data AS BLOB))),0) AS bytes,max(length(CAST(data AS BLOB))) AS largest FROM wearable_measures WHERE account_id=?')
-        .get(ctx.accountId) as {n:number;bytes:number;largest:number|null};
-      if(sizes.n>10000||sizes.bytes>16*1024*1024||(sizes.largest??0)>1024*1024)fail('health_export_packaging_required',413);
-      let exported=0,unqualified=0;
-      const records=db.prepare('SELECT data FROM wearable_measures WHERE account_id=? ORDER BY connection_id,generation,record_id').iterate(ctx.accountId) as Iterable<{data:string}>;
-      for(const row of records){
-        const stored=JSON.parse(row.data) as StoredMeasure;
-        if(stored.deleted)continue;
-        const {connectionId,generation,provider,importedAt,digest,aiEligible,provenance,deleted,...payload}=stored;
-        if(aiEligible!==false||provenance!=='unqualified_import')fail('health_storage_provenance_invalid',503);
-        const normalized:StoredMeasure={...measure(payload),connectionId,generation,provider,importedAt,digest,aiEligible:false,provenance,deleted:false};
-        lifecycle.assertActive(ctx);const qualified=deps.qualifyExport(ctx,structuredClone(normalized));lifecycle.assertActive(ctx);
-        if(qualified!==true){unqualified++;continue;}
-        append({kind:'measure',data:normalized});exported++;
-      }
+      // A long connection holds more than one export can carry, so this takes the first page and says how to read on.
+      const {exported,unqualified,next,remaining}=readMeasurePage(deps,ctx,null,data=>append({kind:'measure',data}));
       const result=external?externalCall(()=>external.export(ctx,{snapshotAtMs:snapshot.snapshotAtMs,
         append:(category,value)=>{lifecycle.assertActive(ctx);snapshot.append(category,value);lifecycle.assertActive(ctx);}})):unavailable();
       lifecycle.assertActive(ctx);
-      const status=unqualified?'unavailable':result.status;
-      append({kind:'manifest',status,exported,unqualified,omissions,omissionReasons,externalStatus:result.status,aiEligible:false});
-      return {category:'wearables',status,count:exported,reason:unqualified?'unqualified_records_omitted':result.reason??'qualified_local_export_only'};
+      const status=unqualified?'unavailable':result.status==='complete'&&next!==null?'pending':result.status;
+      append({kind:'manifest',status,exported,unqualified,...(next===null?{}:{remaining,continueAfter:next}),omissions,omissionReasons,externalStatus:result.status,aiEligible:false});
+      return {category:'wearables',status,count:exported,reason:unqualified?'unqualified_records_omitted':result.reason??(next===null?'qualified_local_export_only':'more_measure_pages_remain')};
     },
     suppress(accountId,epoch) {
       if(!db.inTransaction)return {status:'unavailable',reason:'root_lifecycle_transaction_required'};
