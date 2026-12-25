@@ -1120,15 +1120,16 @@ test('the ledger is set up on purpose, belongs to one database, and is never rep
 test('the startup setting is strict, stays apart from the database and refuses runtime modules', async t => {
   const root = mkdtempSync(join(tmpdir(), 'form-account-deletion-setting-')); t.after(() => rmSync(root, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url)), ledgerPath = join(root, 'ledger', 'closed.sqlite');
-  const check = (value?: unknown, extra: Record<string, string> = {}) => new Promise<boolean | null>(resolve => {
+  const unready = 'only the set-up is missing';
+  const check = (value?: unknown, extra: Record<string, string> = {}) => new Promise<boolean | string | null>(resolve => {
     execFile(process.execPath, [cli, '--check-config'], { encoding: 'utf8', timeout: 15_000, env: {
       FORM_DATABASE_PATH: join(root, 'data', 'main.sqlite'), BETTER_AUTH_SECRET: secret, FORM_BASE_URL: base,
       ...(value === undefined ? {} : { FORM_ACCOUNT_DELETION: JSON.stringify(value) }), ...extra } },
-    (error, stdout) => resolve(error ? null : JSON.parse(stdout).accountDeletionConfigured as boolean));
+    (error, stdout, stderr) => resolve(!error ? JSON.parse(stdout).accountDeletionConfigured as boolean : /not set up for this database/.test(stderr) ? unready : null));
   });
   assert.equal(await check(), false);
-  assert.equal(await check({ ledgerPath }, { FORM_STARTER_FIRST_PLAN: 'true' }), true);
-  assert.equal(await check({ ledgerPath, acceptRequests: false }), true);
+  assert.equal(await check({ ledgerPath }, { FORM_STARTER_FIRST_PLAN: 'true' }), unready);
+  assert.equal(await check({ ledgerPath, acceptRequests: false }), unready);
   for (const value of [true, {}, { ledgerPath: 'closed.sqlite' }, { ledgerPath, extra: 1 }, { ledgerPath: join(root, 'data', 'closed.sqlite') },
     { ledgerPath: join(root, 'data', 'backups', 'closed.sqlite') }, { ledgerPath: fileURLToPath(new URL('./closed.sqlite', import.meta.url)) }])
     assert.equal(await check(value), null, JSON.stringify(value));
