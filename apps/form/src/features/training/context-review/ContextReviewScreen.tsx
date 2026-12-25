@@ -6,6 +6,7 @@ import type { SavedFirstPlanOpenResult } from '../../../integration/savedFirstPl
 import { LoadingSkeleton, SessionSummary } from '../../../variants/a/components';
 import type { ContextConfirmationSlotContext } from '../../contract';
 import { firstPlanGap, NO_PLAN } from '../../onboarding/firstPlanRecovery';
+import { useAnnounce } from '../../shared/announce';
 import { errorCopy, movementWord } from '../../shared/copy';
 import { t } from '../../shared/tokens';
 import {
@@ -55,6 +56,7 @@ export function ContextReviewScreen({ ctx }: { ctx: ContextConfirmationSlotConte
   const { status } = snapshot;
   const receipt = status === 'saved' ? result?.receipt : undefined;
   const destination = useMemo(() => receipt && result ? ctx.savedFirstPlanDestination(result) : null, [receipt]);
+  useAnnounce(receipt && ctx.isCurrentSession() ? destination ? C.saved : C.openUnsupported : null);
   if (!ctx.isCurrentSession()) return null;
 
   const saving = status === 'pending', refused = !saving && !!result?.refused;
