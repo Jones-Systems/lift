@@ -121,7 +121,7 @@ test('aggregate cleanup failure is retained for recovery after old auth and view
   const controller = createAccountLifecycleController(recovery.context); t.after(() => controller.dispose());
   await controller.initialize(); await controller.checkStatus();
   assert.equal(controller.snapshot().phase, 'disabled');
-  assert.match(controller.snapshot().message, /Some data may still be on this device/);
+  assert.match(controller.snapshot().message, /Some data may still be on this phone/);
   assert.equal(recovery.cleanupSnapshot().status, 'incomplete');
 });
 
@@ -549,8 +549,8 @@ test('before confirming, the app lists every workout, and confirms nothing if it
 test('a phone whose request the server no longer knows can still be cleared, by choice, and again after a failure', async t => {
   const parts = ['features/training/pendingSets.ts', 'reminders/choices.ts', 'reminders/native.ts', 'health/cleanup.ts'].map(name => path.join(root, name));
   t.after(() => parts.forEach(file => modules.delete(file)));
-  const cleared = []; let failing = 'reminders';
-  const part = name => async accountId => { if (failing === name) throw new Error('synthetic phone failure'); cleared.push([name, accountId]); };
+  const cleared = []; let failing = 'reminders', listed = true;
+  const part = name => async accountId => { if (failing === name) throw new Error('synthetic phone failure'); cleared.push([name, accountId]); return name === 'sets' ? listed : undefined; };
   [{ clearPendingSets: part('sets') }, { createReminderChoices: () => ({ clear: part('times') }) },
     { createNativeReminders: () => ({ cancelAll: part('reminders') }) }, { clearHealthReading: part('health') }]
     .forEach((exports, index) => modules.set(parts[index], { exports }));
@@ -565,13 +565,20 @@ test('a phone whose request the server no longer knows can still be cleared, by 
   await c.checkStatus();
   assert.equal(c.snapshot().canClearDevice, true); assert.match(c.snapshot().message, /can’t confirm this request any more/); assert.deepEqual(cleared, []);
   await c.clearDevice();
-  assert.match(c.snapshot().message, /Some data may still be on this phone. Try again/); assert.equal(c.snapshot().canClearDevice, true);
+  assert.match(c.snapshot().message, /^Some data may still be on this phone: scheduled reminders, .*Settings\. Try again\.$/); assert.equal(c.snapshot().canClearDevice, true);
   assert.deepEqual(cleared.map(([name]) => name).sort(), ['health', 'sets', 'times'], 'one failure does not stop the others');
   failing = null; cleared.length = 0; await c.clearDevice();
   assert.deepEqual(cleared.sort(), [['health', 'account-a'], ['reminders', undefined], ['sets', 'account-a'], ['times', 'account-a']]);
   assert.match(c.snapshot().message, /no longer holds data/); assert.equal(c.snapshot().canClearDevice, false);
   // Every one of the four can be the one that fails.
   for (failing of ['sets', 'times', 'health']) { await c.checkStatus(); await c.clearDevice(); assert.match(c.snapshot().message, /Try again/, failing); }
+  // Another phone replaced and confirmed the request, so this one never listed its sets and cannot say that all are gone.
+  failing = null; listed = false; await c.checkStatus(); await c.clearDevice();
+  assert.equal(c.snapshot().message, 'Form cleared what it knows about on this phone. It has no full list of workout sets that never sent, so some may still be stored here.');
+  assert.equal(c.snapshot().canClearDevice, false); assert.equal(c.snapshot().phase, 'ready');
+  reply = () => json(disabled); await c.checkStatus();
+  assert.match(c.snapshot().message, /^Your account is closed\..*It has no full list of workout sets/); assert.doesNotMatch(c.snapshot().message, /open it again/);
+  failing = 'health'; await c.checkStatus(); assert.match(c.snapshot().message, /place in Apple Health, which can include readings it never sent\. Close the app, open it again.*no full list/);
+  reply = () => new Response('{}', { status: 401 });
   // A request that is known and not confirmed offers no clearing.
-  reply = () => json(waiting); await c.checkStatus(); assert.equal(c.snapshot().canClearDevice, false);
 });

@@ -48,6 +48,16 @@ describe('a choice bar', () => {
     expect(styleOf('bar').height).toBeUndefined();
     expect(styleOf('bar-b')).toMatchObject({ minHeight: L.segmented.height - 2 * L.segmented.padding, flexShrink: 1 });
   });
+  test('that fills the row shares it equally, and at large text wraps by the width of its words', async () => {
+    const fill = () => <Segmented items={plates} selected="a" onSelect={() => {}} testID="bar" fill />;
+    await textSize(1); await render(fill());
+    expect(styleOf('bar')).toMatchObject({ alignSelf: 'stretch' });
+    expect(styleOf('bar-b')).toMatchObject({ flex: 1, minWidth: 0 });
+    await textSize(2); await screen.rerender(fill());
+    expect(styleOf('bar')).toMatchObject({ alignSelf: 'stretch', flexWrap: 'wrap' });
+    expect(styleOf('bar-b')).toMatchObject({ flexGrow: 1, flexShrink: 1, minWidth: L.segmented.segmentMinWidth });
+    expect(styleOf('bar-b').flex).toBeUndefined(); // an equal share would never wrap
+  });
 });
 
 test('a long value moves under its label at large text, and stays beside it otherwise', async () => {

@@ -98,7 +98,7 @@ function fixture(startWorkout, accountId = 'account-1') {
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
     CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen',
     StatsScreen: 'StatsScreen', Notice: 'Notice', ActiveSourceWorkout: 'ActiveSourceWorkout', ActiveWorkout: 'ActiveWorkout', s: { fill: {}, hidden: {} },
-    movementPortsFor: () => null });
+    movementPortsFor: () => null, TrendsScreen: 'TrendsScreen', useTrends: () => ({ trends: { status: 'loading' }, refresh() {}, refreshShown: { current() {} } }) });
   const read = () => { cursor = 0; return TrainingHome(ctx); };
   const start = () => find(read(), node => node.type === WorkoutStartScreen);
   return { calls, plans, ctx, read, start, writes: () => writes,
