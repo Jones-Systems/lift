@@ -60,6 +60,7 @@ function loader(react, key, appState) {
       if (specifier === './pendingSets') return { pendingSetStore: () => null };
       if (specifier === '../movement/ports') return { movementPortsFor: () => null };
       if (specifier === '../cues/CuesScreen') return { normalizeCues: unexpected };
+      if (specifier === './keptSets') return { KeptSets: 'KeptSets' };
       if (!specifier.startsWith('.')) return unexpected(specifier);
       const target = path.resolve(path.dirname(filename), specifier);
       const file = fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';

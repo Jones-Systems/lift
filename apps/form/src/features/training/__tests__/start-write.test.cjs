@@ -94,7 +94,7 @@ function fixture(startWorkout, accountId = 'account-1') {
   const TrainingHome = actualFunction('TrainingSlot.tsx', 'TrainingHome', { ...react, ...model, ...helpers, decodePlan, useCommandKey: commands.useCommandKey,
     ...feedback,
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
-    CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen',
+    CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen', KeptSets: 'KeptSets',
     StatsScreen: 'StatsScreen', Notice: 'Notice', ActiveSourceWorkout: 'ActiveSourceWorkout', ActiveWorkout: 'ActiveWorkout', s: { fill: {}, hidden: {} },
     movementPortsFor: () => null });
   const read = () => { cursor = 0; return TrainingHome(ctx); };

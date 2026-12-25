@@ -62,7 +62,7 @@ const NEEDS_A_REP = 'A confirmed set needs at least 1 rep.';
 /** The API's limit for one movement. */
 const MAX_SETS = 100;
 const NO_MORE_SETS = `A movement can have ${MAX_SETS} sets at most.`;
-const NOT_STORED = 'This phone couldn’t store that, so nothing changed.';
+export const NOT_STORED = 'This phone couldn’t store that, so nothing changed.';
 const NOT_KEPT = 'This phone can’t store what isn’t saved yet. Keep the app open until it is.';
 const UNREADABLE = 'This phone can’t read any unsent sets it kept for this workout. Check your sets before you finish.';
 /** The server never takes this set. Queued offline, it would hold up every set logged after it. */
@@ -70,10 +70,31 @@ const confirmsNoReps = (set: SetDraft | SetChanges): boolean => set.status === '
   && ('schema' in set ? set.performance.kind === 'repetitions' && set.performance.reps === 0 : set.reps === 0);
 
 /** A 409 whose reason did not arrive says nothing about an earlier request with the same key. */
-const serverError = (error: unknown): ServerError => {
+export const serverError = (error: unknown): ServerError => {
   const e = toServerError(error);
   return e.status === 409 && e.code === 'request_failed' ? { ...e, effectUnknown: true } : e;
 };
+
+/** The set a command is about, as the workout has it. */
+export const savedSet = <T extends SavedSet>(from: { sets: readonly T[] }, p: AddPayload<SetDraft> | EditPayload<SetChanges> | VoidPayload): T | null =>
+  from.sets.find((s) => (p.kind === 'add' ? s.occurrenceId === p.set.occurrenceId && s.setNumber === p.set.setNumber : s.id === p.setId)) ?? null;
+
+/** Was this command's effect already applied on the server, judging by a freshly read session? */
+export function isApplied(fresh: { revision: number; sets: readonly SavedSet[] }, command: StoredSetCommand): boolean | null {
+  const p = command.payload, found = savedSet(fresh, p);
+  if (p.kind === 'add') {
+    if (!found) return false;
+    return setValuesMatch(found, p.set) && Number.isSafeInteger(found.revision) && found.revision >= 1
+      && (command.sentRevision === null || fresh.revision > command.sentRevision);
+  }
+  if (!found) return null;
+  if (command.sentSet && (found.occurrenceId !== command.sentSet.occurrenceId || found.setNumber !== command.sentSet.setNumber)) return false;
+  if (p.kind === 'void') return found.status === 'voided' && !!command.sentSet
+    && found.revision > command.sentSet.revision
+    && setValuesMatch({ ...found, status: command.sentSet.status }, command.sentSet);
+  return setValuesMatch(found, p.changes)
+    && (!command.sentSet || found.revision > command.sentSet.revision);
+}
 
 /** The queue can report twice before the person can act. What was already said stays, unless it was a question about a retry. */
 const withEarlier = (earlier: WorkoutNotice, next: NonNullable<WorkoutNotice>): WorkoutNotice => (
@@ -244,8 +265,6 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     `movement ${orderedOccurrences(session.current as WorkoutSession).findIndex((o) => o.id === set.occurrenceId) + 1}, set ${set.setNumber}`;
   const nextNumber = (occurrenceId: string, list = commands.current) => nextSetNumber(session.current as WorkoutSession, occurrenceId,
     list.flatMap((c) => (c.payload.kind === 'add' ? [c.payload.set] : [])));
-  const savedSet = (from: S, p: SetCommand<T, D, C>['payload']): T | null => from.sets.find((s) => (p.kind === 'add'
-    ? s.occurrenceId === p.set.occurrenceId && s.setNumber === p.set.setNumber : s.id === p.setId)) ?? null;
 
   const unknownNotice = (command: SetCommand<T, D, C>): NonNullable<WorkoutNotice> => {
     const p = command.payload, n = p.kind === 'add' ? p.set.setNumber : savedSet(session.current, p)?.setNumber ?? 0;
@@ -326,25 +345,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     commit(); cb.current.onChanged();
   };
 
-  /** Was this command's effect already applied on the server, judging by a freshly read session? */
-  const appliedIn = (fresh: S, command: SetCommand<T, D, C>): boolean | null => {
-    if (fresh.id !== owner.current.sessionId) return null;
-    const p = command.payload;
-    if (p.kind === 'add') {
-      const found = savedSet(fresh, p);
-      if (!found) return false;
-      return setValuesMatch(found, p.set) && Number.isSafeInteger(found.revision) && found.revision >= 1
-        && (command.sentRevision === null || fresh.revision > command.sentRevision);
-    }
-    const found = savedSet(fresh, p);
-    if (!found) return null;
-    if (command.sentSet && (found.occurrenceId !== command.sentSet.occurrenceId || found.setNumber !== command.sentSet.setNumber)) return false;
-    if (p.kind === 'void') return found.status === 'voided' && !!command.sentSet
-      && found.revision > command.sentSet.revision
-      && setValuesMatch({ ...found, status: command.sentSet.status }, command.sentSet);
-    return setValuesMatch(found, p.changes)
-      && (!command.sentSet || found.revision > command.sentSet.revision);
-  };
+  const appliedIn = (fresh: S, command: SetCommand<T, D, C>) => (fresh.id === owner.current.sessionId ? isApplied(fresh, command) : null);
 
   const send = async (command: SetCommand<T, D, C>) => {
     const current = session.current;

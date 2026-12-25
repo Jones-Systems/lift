@@ -21,6 +21,7 @@ import { pendingSetStore } from './pendingSets';
 import { useWorkout, useSourceWorkout } from './useWorkout';
 import { monotonicRestTiming, type RestTiming } from './source-rest';
 import { WorkoutScreen } from './WorkoutScreen';
+import { KeptSets } from './keptSets';
 import { guardTrainingFeedback, useTrainingFeedback, type TrainingFeedbackControls } from './useTrainingFeedback';
 
 // Foreground reconciliation shares the controller's generation fence and cleanup.
@@ -371,6 +372,7 @@ function TrainingHome(ctx: TrainingProps) {
       onOpenSession={(id) => openDetail(id, 'Progress')} onStartWorkout={() => setTab('workout')} movement={movement} />;
   }
   const workoutShown = tab === 'workout' && !!openSession;
+  const loaded = useMemo(() => [...(history.status === 'ready' ? history.value.items : []), ...(detail.status === 'ready' ? [detail.value] : [])], [history, detail]);
   const leave = () => { if (isCurrent()) { activeOwner.current = null; setOpenSession(null); void loadHistory(); } };
   const completedSource = (done: SourceWorkoutSession) => {
     if (!isCurrent()) return;
@@ -396,6 +398,9 @@ function TrainingHome(ctx: TrainingProps) {
     </View> : null}
     {coach}
     {workoutShown || coachVisible ? null : <View style={s.fill}>{screen}</View>}
+    <KeptSets sessions={loaded} openId={openSession?.id ?? null} visible={!workoutShown && !coachVisible} accountId={account.accountId}
+      resources={resources} getSource={getSource} exercises={exercises} loadUnit={loadUnit} isCurrent={isCurrent} onUnauthenticated={unauthenticated}
+      onChanged={fresh => { if (isCurrent()) { refreshAll(); setDetail(x => x.status === 'ready' && x.value.id === fresh.id ? ready(fresh) : x); } }} />
     <TabBar current={tab} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
   </View>;
 }
