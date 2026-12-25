@@ -8,7 +8,7 @@ const X: Vec = [1, 0, 0], Y: Vec = [0, 1, 0], Z: Vec = [0, 0, 1];
 export type Bone = { r: Quat; p: Vec };
 export type Bones = Record<string, Bone>;
 export type Trunk = { pelvisTilt: number; lumbar: number; neck: number; /** Head drawn straight back with the face level: the lower neck turns back and the head turns forward as far. */ chin?: number; roll?: number };
-export type FootContact = { toe: Vec; yaw: number; heelRaise: number };
+export type FootContact = { toe: Vec; yaw: number; heelRaise: number; /** Degrees the toes hang down while the foot is in the air. */ hang?: number };
 export type HandContact = { at: Vec; /** Direction of the held bar, body-left for an overhand grip. */ bar: Vec; wristExtension: number; /** Elbow angle at which this arm counts as fully let out, 5 degrees unless set. */ bend?: number; /** Bar in the fingers unless set. */ hold?: Hold; /** For a flat hand on the floor: the direction from knuckles to wrist. */ flat?: Vec; /** Set when the arm carries weight straight up or down through the hold. */ loaded?: boolean; /** Metres the bent elbow stays behind that weight. */ trail?: number };
 export type Shoulder = { retract: number; elevate?: number; pole: Vec };
 
@@ -32,13 +32,13 @@ export function solveTrunk(body: Body, pelvis: Vec, t: Trunk): Bones {
   return bones;
 }
 
-/** Foot from its toe-joint contact: heel raise pivots on the ball of the foot and the toes stay flat. */
+/** Foot from its toe-joint contact: heel raise pivots on the ball of the foot and the toes stay flat on the floor. */
 export function solveFoot(body: Body, bones: Bones, S: Side, c: FootContact): Vec {
   const leg = body.leg[S];
   const flat = turn(Y, c.yaw - leg.yaw);
   const side = rotate(turn(Y, c.yaw), X);
   const r = mul(turn(side, c.heelRaise), flat);
-  bones['toe' + S] = { r: flat, p: c.toe };
+  bones['toe' + S] = { r: mul(turn(side, c.hang ?? 0), flat), p: c.toe };
   const ankle = add(c.toe, rotate(r, sub(leg.ankle, leg.toe)));
   bones['foot' + S] = { r, p: ankle };
   return ankle;
