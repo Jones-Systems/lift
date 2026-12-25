@@ -56,7 +56,7 @@ async function openSetup({ finished = false } = {}) {
   let account = newAccount('ada'), stored: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'ada' });
   if (finished) account.onboarding = { ...account.onboarding, status: 'completed', completedAt: at };
   const next: Record<string, (() => Promise<Response>)[]> = {};
-  const server = { plans: [] as Plan[], next, settings: null as SettingsSlotContext | null,
+  const server = { plans: [] as object[], next, settings: null as SettingsSlotContext | null,
     lose: (route: string) => { (next[route] ??= []).push(async () => { throw new TypeError('Network request failed'); }); } };
   const api = new FormTransport(origin, { async load() { return stored; }, async save(value) { stored = value; }, async clear() { stored = null; } },
     async (url, init) => {
@@ -168,6 +168,32 @@ test('leaving a plan edit whose reply was lost shows the plan the server saved',
   await press('a-back');
   await press('a-plan-leave-discard');
   expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Renamed session', { exact: false });
+});
+
+test('a plan newer than the app is one line in Plans, and the other plans load as usual', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const newer = { ...starter, id: 'later', name: 'Made by a newer app', schema: 'form.source-prescription-plan/v2' };
+  const server = await openSetup({ finished: true });
+  server.plans = [newer, starter];
+  await server.open();
+  expect(today()).toHaveTextContent('Starter session', { exact: false });
+  await openPlans(server);
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Starter session', { exact: false });
+  expect(screen.getByTestId('a-plans-newer')).toHaveTextContent('Update the app to see this');
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  expect(screen.queryByText('Made by a newer app', { includeHiddenElements: true })).toBeNull();
+});
+
+test('an account whose only plans are newer than the app is asked to update, not to make a first plan', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const newer = { ...starter, schema: 'form.source-prescription-plan/v2' };
+  const server = await openSetup({ finished: true });
+  server.plans = [newer, { ...newer, id: 'later' }];
+  await server.open();
+  expect(today()).toHaveTextContent('Update the app to see newer items', { exact: false });
+  expect(today()).not.toHaveTextContent('Create a plan', { exact: false });
+  await openPlans(server);
+  expect(screen.getByTestId('a-plans-newer')).toHaveTextContent('Update the app to see newer items');
 });
 
 test.each(['empty', 'failed'] as const)('a plan list requested before setup finished cannot replace the new plan when it comes back %s', async late => {

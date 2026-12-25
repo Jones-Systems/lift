@@ -1,4 +1,4 @@
-import { replyFields } from './replyFields';
+import { replyFields, replyItems, sentField } from './replyFields';
 import { ApiError } from './transport';
 import { decodeSourcePerformance, decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats, readPlan, readWorkoutSession } from './trainingCodec';
 import type { SourcePerformance, SourceSetCreate, SourceSetPatch, SourcePerformedSet, StoredPlan, StoredWorkoutSession } from './domain';
@@ -151,20 +151,23 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
         });
       } catch (error) { if (error instanceof ApiError && error.status === 404) return undefined; throw error; }
     },
-    /** Name the account to accept a page that names it too. */
-    plans: (accountId?: string) => read('/v1/plans', value => {
+    /** Name the account to accept a page that names it too. `newer` holds the IDs of the plans in use that only a newer app can show. */
+    plans: (accountId?: string) => read('/v1/plans', (value): { items: StoredPlan[]; newer?: string[] } => {
       const row = replyFields(value, ['items'], { asked: accountId === undefined ? {} : { accountId } });
       if (!row || !Array.isArray(row.items)) return badInput();
       const entries = Object.getOwnPropertyDescriptors(row.items);
       if (Reflect.ownKeys(entries).length !== row.items.length + 1) return badInput();
-      const items: StoredPlan[] = [];
+      const sent: unknown[] = [];
       for (let i = 0; i < row.items.length; i++) {
         const entry = entries[String(i)];
         if (!entry || !Object.hasOwn(entry, 'value') || !entry.enumerable) return badInput();
-        items.push(readPlan(entry.value));
+        sent.push(entry.value);
       }
-      if (new Set(items.map(item => item.id)).size !== items.length) return badInput();
-      return { items };
+      const { items, newer } = replyItems('plan', sent, readPlan, { asked: { accountId } });
+      if (new Set([...items.map(item => item.id), ...newer]).size !== sent.length) return badInput();
+      const archived = new Set(sent.filter(plan => sentField(plan, 'archived') === true).map(plan => sentField(plan, 'id')));
+      const shown = newer.filter(planId => !archived.has(planId));
+      return { items, ...(shown.length ? { newer: shown } : {}) };
     }),
     workout: (sessionId: string) => {
       const requested = id(sessionId);

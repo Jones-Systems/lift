@@ -176,7 +176,7 @@ test('actual Settings cancel preserves A; confirmed sign-out clears caches and r
     byId(tree, 'a-sign-out').props.onPress(); tree = view.render();
     byId(tree, 'a-signout-confirm').props.onPress(); await settle(); f.render();
     assert.equal(f.calls.filter(c => c.path === '/api/auth/sign-out').length, 1); assert.equal(f.clears.length, 1);
-    assert.deepEqual(f.data(), { account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansRead: false });
+    assert.deepEqual(f.data(), { account: null, entitlements: null, settings: null, plans: [], newerPlans: 0, exercises: [], plansError: null, plansRead: false });
     assert.deepEqual(f.routes(), [{ name: 'home' }]); assert.equal(oldHome.isCurrentSession(), false);
     view.dispose(); view = null;
     await f.signIn('B'); assert.equal(f.data().account.accountId, 'B'); assert.equal(f.home().account.accountId, 'B');

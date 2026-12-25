@@ -3237,6 +3237,10 @@
           "file": "apps/form/src/features/plans/PlansScreens.tsx"
         },
         {
+          "testID": "a-plans-newer",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
           "testID": "a-plan-create",
           "file": "apps/form/src/features/plans/PlansScreens.tsx"
         },
@@ -3271,6 +3275,7 @@
       "states": [
         "empty",
         "list",
+        "a plan newer than this app",
         "load error"
       ],
       "variants": {

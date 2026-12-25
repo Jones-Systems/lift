@@ -8,7 +8,7 @@ import type { FormResources } from '../../api/resources';
 import type { SaveResult } from '../contract';
 import { useAnnounce } from '../shared/announce';
 import { guardedSave, suppliedMatches, useCommandKey } from '../shared/commands';
-import { COPY, errorCopy, loadText, movementWord, repsText, setWord } from '../shared/copy';
+import { COPY, errorCopy, loadText, movementWord, newerItemsCopy, repsText, setWord } from '../shared/copy';
 import { KG_PER_LB } from '../onboarding/model';
 import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
@@ -20,8 +20,9 @@ import {
 type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
 type PlanCommand = { kind: 'create' | 'edit'; retry: () => Promise<SaveResult<Plan>>; wasUnknown: boolean };
 
-export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, onCreate, error, onRetry }: {
-  plans: Plan[]; activePlanId: string | null; backLabel: string; onBack: () => void;
+export function PlansScreen({ plans, newer = 0, activePlanId, backLabel, onBack, onOpen, onCreate, error, onRetry }: {
+  /** `newer`: how many more plans only a newer app can show. */
+  plans: Plan[]; newer?: number; activePlanId: string | null; backLabel: string; onBack: () => void;
   onOpen: (planId: string) => void; onCreate: () => void; error: string | null; onRetry: () => void;
 }) {
   const active = plans.find((p) => p.id === activePlanId) ?? null;
@@ -42,12 +43,13 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
             <View style={s.panelAction}><PlainAction label="Edit plan" captureId="a-plan-edit" onPress={() => onOpen(active.id)} /></View>
           </Panel>
         ) : null}
-        {others.length ? (
+        {others.length || newer ? (
           <View style={s.rows}>
             {others.map((p, i) => (
               <AccountRow key={p.id} label={p.name} detail={`${p.minutes} minutes, ${movementWord(p.items.length)}`}
-                testID={`a-plan-${i + 2}`} last={i === others.length - 1} onPress={() => onOpen(p.id)} />
+                testID={`a-plan-${i + 2}`} last={!newer && i === others.length - 1} onPress={() => onOpen(p.id)} />
             ))}
+            {newer ? <AccountRow label={newerItemsCopy(newer)} testID="a-plans-newer" last /> : null}
           </View>
         ) : null}
       </Section>
@@ -140,6 +142,7 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
     assertCurrent();
     const matches = plans.items.filter(p => p.id === planId);
     const latest = matches.length === 1 ? matches[0] : undefined;
+    if (planId && plans.newer?.includes(planId)) throw new ApiError(409, 'newer_item', COPY.newerItem);
     if (!latest || latest.archived || 'schema' in latest) throw new ApiError(404, 'not_found', 'This plan is no longer available.');
     return latest;
   };

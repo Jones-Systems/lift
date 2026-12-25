@@ -1,4 +1,4 @@
-import { replyFields } from './replyFields';
+import { isNewerThanApp, newerThanApp, replyFields } from './replyFields';
 import { ApiError } from './transport';
 import type {
   PlanItem, NativePrescription, SourcePrescriptionItem, SourceUnknownLoad, SourcePerformance, SourceReportedLoad,
@@ -84,7 +84,13 @@ function instant(value: unknown): string {
 }
 function bool(value: unknown): boolean { return typeof value === 'boolean' ? value : invalid(); }
 function literal<T extends string>(value: unknown, values: readonly T[]): T {
-  return typeof value === 'string' && values.includes(value as T) ? value as T : invalid();
+  if (typeof value !== 'string' || !value) return invalid();
+  if (!values.includes(value as T)) throw newerThanApp(new Error('newer_training_value'));
+  return value as T;
+}
+/** The word that says which variant `value` is. Read before its fields, because a newer variant can have others. */
+function variant<T extends string>(value: unknown, name: string, values: readonly T[]): void {
+  if (value && typeof value === 'object' && has(value as Record<string, unknown>, name)) literal((value as Record<string, unknown>)[name], values);
 }
 function array<T>(value: unknown, parse: (item: unknown) => T, min = 0, max = Number.MAX_SAFE_INTEGER): T[] {
   if (!Array.isArray(value) || value.length < min || value.length > max) return invalid();
@@ -98,6 +104,7 @@ function unique<T>(items: T[], key: (item: T) => string): T[] {
 const SOURCE_ITEM = ['native', 'registeredDomain', 'load'], LEGACY_ITEM = ['exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg'];
 const AMOUNTS = ['value', 'unit', 'kg', 'weightKg', 'targetKg'];
 function load(value: unknown, object: Read): SourceUnknownLoad {
+  variant(value, 'kind', ['unspecified']);
   const row = object(value, ['kind', 'basis'], [], [...AMOUNTS, 'state', 'confirmed', 'reason']);
   return { kind: literal(row.kind, ['unspecified']), basis: literal(row.basis, ['unknown']) };
 }
@@ -142,6 +149,7 @@ function legacyItem(value: unknown, object: Read): PlanItem {
   return result.repMin <= result.repMax ? result : invalid();
 }
 function plan(value: unknown, object: Read): StoredPlan {
+  variant(value, 'schema', ['form.source-prescription-plan/v1']);
   const base = ['id', 'revision', 'archived', 'createdAt', 'updatedAt', 'name', 'items'];
   const probe = object(value, base, ['schema', 'origin', 'duration', 'minutes']);
   const source = has(probe, 'schema');
@@ -151,6 +159,7 @@ function plan(value: unknown, object: Read): StoredPlan {
   const metadata = { id: id(row.id), revision: num(row.revision), archived: bool(row.archived),
     createdAt: instant(row.createdAt), updatedAt: instant(row.updatedAt), name };
   if (!source) return { ...metadata, minutes: num(row.minutes, 5, 180), items: unique(array(row.items, item => legacyItem(item, object), 1, 50), item => item.id) };
+  variant(row.origin, 'kind', ['form-adaptation']); variant(row.duration, 'kind', ['estimated-range']);
   const origin = object(row.origin, ['kind', 'id', 'revision']), duration = object(row.duration, ['kind', 'minMinutes', 'maxMinutes']);
   const range = { kind: literal(duration.kind, ['estimated-range']), minMinutes: num(duration.minMinutes, 5, 180), maxMinutes: num(duration.maxMinutes, 5, 180) };
   if (range.minMinutes > range.maxMinutes) return invalid();
@@ -378,7 +387,10 @@ function movementGroupWeek(value: unknown): MovementGroupWeek {
 }
 function decode<T>(value: unknown, parse: (value: unknown) => T): T {
   try { return parse(data(value)); }
-  catch { throw new ApiError(0, 'training_response_invalid', 'The training response could not be verified. Keep the original command before retrying.', true); }
+  catch (cause) {
+    const error = new ApiError(0, 'training_response_invalid', 'The training response could not be verified. Keep the original command before retrying.', true);
+    throw isNewerThanApp(cause) ? newerThanApp(error) : error;
+  }
 }
 export const decodeSourcePerformance = (value: unknown): SourcePerformance => decode(value, value => performance(value, exact));
 export const decodePlan = (value: unknown): StoredPlan => decode(value, value => plan(value, exact));

@@ -388,3 +388,13 @@ test('source destinations latch account generation resource replacement and host
   assert.deepEqual(await refused.openSavedPlan(), { status: 'stale' });
   assert.equal(f.legacyAdoptions, 0); assert.equal(creates(f).length, 1);
 });
+
+test('another plan newer than the app does not stop the saved plan from opening, and a saved plan that is itself newer is never opened', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const newer = id => ({ ...sourceReceipt().plan, id, schema: 'form.source-prescription-plan/v2' });
+  const other = await fixture(true); other.read = () => ({ items: [newer('other_plan'), sourceReceipt().plan] });
+  assert.deepEqual(await other.destination.openSavedPlan(), { status: 'opened' });
+  const own = await fixture(true); own.read = () => ({ items: [newer(sourceReceipt().plan.id)] });
+  assert.deepEqual(await own.destination.openSavedPlan(), { status: 'unavailable', reason: 'invalid_readback' });
+  assert.deepEqual(own.opened, []);
+});

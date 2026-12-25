@@ -35,3 +35,32 @@ export function replyFields(value: unknown, needed: readonly string[], { optiona
   if (needed.some(name => !sent.has(name))) return null;
   return Object.fromEntries([...needed, ...optional].filter(name => sent.has(name)).map(name => [name, sent.get(name)]));
 }
+
+/** The value a reply sent under `name`, unchecked. Never runs a getter. */
+export const sentField = (value: unknown, name: string): unknown =>
+  value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, name)?.value : undefined;
+const newer = new WeakSet<object>();
+/** Marks an error as caused by a word or version this app has never heard of. It refuses a reply like any other error;
+ *  only `replyItems` treats it differently. */
+export const newerThanApp = <E extends object>(error: E): E => { newer.add(error); return error; };
+export const isNewerThanApp = (error: unknown): boolean => typeof error === 'object' && error !== null && newer.has(error);
+
+/** Reads a list one item at a time. An item newer than this app is left out, logged and counted by its ID in `newer`.
+ *  Nothing else in it is trusted: it still needs an ID, must be about what was `asked` for where it says so, and must say so
+ *  for every name in `needed`. Any other fault refuses the whole list. */
+export function replyItems<T>(list: string, items: readonly unknown[], read: (item: unknown) => T,
+  { asked = {}, needed = [] }: { asked?: Readonly<Record<string, unknown>>; needed?: readonly string[] } = {}): { items: T[]; newer: string[] } {
+  const known: T[] = [], unread: string[] = [];
+  for (const item of items) {
+    try { known.push(read(item)); } catch (error) {
+      if (!isNewerThanApp(error)) throw error;
+      const id = sentField(item, 'id');
+      if (typeof id !== 'string' || !/^[A-Za-z0-9._:-]{1,100}$/.test(id) || needed.some(name => sentField(item, name) === undefined)
+        || Object.keys(item as object).some(name => (Object.hasOwn(asked, name) || /(?:account|user)(?:Id|Key)$/i.test(name))
+          && sentField(item, name) !== asked[name])) throw error;
+      console.warn(`Left out one item newer than this app: ${list} ${id}`);
+      unread.push(id);
+    }
+  }
+  return { items: known, newer: unread };
+}

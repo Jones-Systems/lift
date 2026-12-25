@@ -28,7 +28,7 @@ import { CuesScreen } from '../cues/CuesScreen';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
 import { PlanEditScreen, PlansScreen } from '../plans/PlansScreens';
 import { asApiError, guardedSave, suppliedMatches } from '../shared/commands';
-import { COPY, errorCopy } from '../shared/copy';
+import { COPY, errorCopy, newerItemsCopy } from '../shared/copy';
 import { t } from '../shared/tokens';
 import {
   AccountRow, Gutter, HiddenScreens, Nav, Notice, Screen, Section, Spinner, Subtitle, Title, Wordmark,
@@ -58,12 +58,14 @@ type Data = {
   entitlements: Entitlements | null;
   settings: AccountSettings | null;
   plans: StoredPlan[];
+  /** Plans the last read left out because only a newer app can show them. */
+  newerPlans: number;
   exercises: Exercise[];
   plansError: string | null;
   /** The account's whole list has been read at least once. */
   plansRead: boolean;
 };
-const EMPTY: Data = { account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansRead: false };
+const EMPTY: Data = { account: null, entitlements: null, settings: null, plans: [], newerPlans: 0, exercises: [], plansError: null, plansRead: false };
 
 /** The session an async operation started in. accountId is null before the account is known. */
 type Actor = { epoch: number; accountId: string | null };
@@ -403,7 +405,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       const exercises = await scoped.exercises();
       if (!current() || read <= planReads.current.shown) return;
       planReads.current.shown = read;
-      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), exercises: exercises.items, plansError: null, plansRead: true } : d);
+      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), newerPlans: plans.newer?.length ?? 0, exercises: exercises.items, plansError: null, plansRead: true } : d);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.status === 401) { signedOut(COPY.signedOut); return; }
@@ -747,7 +749,9 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const homeCtx: HomeSlotContext = {
     account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
     sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,
-    ...(data.plansRead ? {} : { plansUnread: { error: data.plansError, retry: () => { if (currentView()) void loadPlans(who); } } }),
+    // An account whose every plan is newer than this app has plans, so Today asks for the update and not for a first plan.
+    ...(data.plansRead && (availablePlans.length || !data.newerPlans) ? {} : { plansUnread: { retry: () => { if (currentView()) void loadPlans(who); },
+      error: data.plansError ?? (data.plansRead ? newerItemsCopy(data.newerPlans) : null) } }),
     storedPlans: data.plans, renderSourceTraining: props.renderSourceTraining, registerSourceTraining,
     // DGR-001 (v2 superseded): the Today avatar and the former Account entry open Settings directly.
     openAccount: () => push({ name: 'settings' }),
@@ -936,7 +940,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'plans':
       screen = (
-        <PlansScreen plans={legacyPlans} activePlanId={activePlan?.id ?? null} backLabel={route.back} onBack={pop}
+        <PlansScreen plans={legacyPlans} newer={data.newerPlans} activePlanId={activePlan?.id ?? null} backLabel={route.back} onBack={pop}
           onOpen={openLegacyPlan} onCreate={() => push({ name: 'plan-edit', planId: null })}
           error={data.plansError} onRetry={() => { if (currentView()) void loadPlans(who); }} />
       );

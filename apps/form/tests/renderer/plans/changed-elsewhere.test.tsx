@@ -18,7 +18,7 @@ const heavier = () => act(async () => { await fireEvent(screen.getByTestId('a-mo
 const shown = (name: RegExp) => screen.queryByRole('button', { name }) !== null;
 
 /** The other phone's items are saved while this phone is editing. */
-async function open(theirs: PlanItem[]) {
+async function open(theirs: PlanItem[], newer = false) {
   let saved: Plan = plan;
   const onSaved = jest.fn<(value: Plan) => void>();
   const resources = { api: { captureAuthContext: () => ({ isCurrent: () => true }) },
@@ -26,7 +26,7 @@ async function open(theirs: PlanItem[]) {
       if (base.revision !== saved.revision) throw new ApiError(409, 'stale_revision', 'Changed');
       return saved = { ...saved, ...change, revision: saved.revision + 1 };
     },
-    sourceTraining: async () => ({ plans: async () => ({ items: [saved] }) }) } as unknown as FormResources;
+    sourceTraining: async () => ({ plans: async () => newer ? { items: [], newer: [plan.id] } : { items: [saved] } }) } as unknown as FormResources;
   await render(<PlanEditScreen resources={resources} plan={plan} exercises={exercises} appMode="advanced" loadUnit="kg" defaultMinutes={30}
     onBack={() => {}} onSaved={onSaved} onUnauthenticated={() => {}} />);
   saved = { ...plan, revision: 2, items: theirs };
@@ -66,4 +66,14 @@ test('a movement removed on the other phone and not touched here is gone', async
   expect(shown(/Goblet squat/)).toBe(false);
   await press('a-plan-done');
   expect(saved().items).toEqual([item('raise', { targetKg: 20.5 })]);
+});
+
+test('a plan the other phone saved in a newer format asks for an update, and nothing is saved over it', async () => {
+  const { saved, onSaved } = await open([item('raise')], true);
+  await press('a-plan-move-2'); await heavier(); await press('a-move-save');
+  await press('a-plan-done');
+  expect(screen.getByText('Update the app to see this')).toBeTruthy();
+  expect(shown(/Calf raise.*20\.5 kg/)).toBe(true);
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(saved().items).toEqual([item('raise')]);
 });

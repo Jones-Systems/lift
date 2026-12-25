@@ -16,8 +16,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Plan; Today > Create a plan; Settings > Plans
 - Reachable: Shipped
 - Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
-- States: empty; list; load error
-- Test ids: `screen-plans` `a-plans-title` `a-plan-active` `a-plan-edit` `a-plan-*` `a-plan-create` `a-back`
+- States: empty; list; a plan newer than this app; load error
+- Test ids: `screen-plans` `a-plans-title` `a-plan-active` `a-plan-edit` `a-plan-*` `a-plans-newer` `a-plan-create` `a-back`
 - Note: The card at the top is labelled “Last changed”.
 
 ## Plan edit and create

@@ -91,7 +91,7 @@ export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinati
       if (!current()) return stale();
       let verified: StoredPlan;
       try {
-        const page = replyFields(copy(raw), ['items'], { asked: { accountId: binding.accountId } });
+        const page = replyFields(copy(raw), ['items'], { optional: ['newer'], asked: { accountId: binding.accountId } });
         if (!page || !Array.isArray(page.items)) return unavailable('invalid_readback');
         const entries = page.items.map(plan => {
           const validated = decodeFirstPlanReceipt({ plan, provenance: receipt.provenance }, { profileRevision: receipt.provenance.profileRevision, preferencesRevision: receipt.provenance.preferencesRevision }).plan;
@@ -101,7 +101,8 @@ export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinati
         });
         if (new Set(entries.map(plan => plan.id)).size !== entries.length) return unavailable('invalid_readback');
         const match = entries.find(plan => plan.id === receipt.plan.id);
-        if (!match) return unavailable('plan_missing');
+        // A saved plan only a newer app can read is there, but nothing here can confirm it.
+        if (!match) return unavailable(Array.isArray(page.newer) && page.newer.includes(receipt.plan.id) ? 'invalid_readback' : 'plan_missing');
         if (match.archived) return unavailable('plan_archived');
         if (!equal(match, receipt.plan)) return unavailable('plan_changed');
         verified = match;

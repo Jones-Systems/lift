@@ -221,3 +221,25 @@ test('empty, duplicate, unknown or source-plan itemIds reject before dispatch', 
     await assert.rejects(f.source.startWorkout(value, 'key', ids), error => error.code === 'invalid_source_training_command' && !error.effectUnknown);
   assert.equal(f.calls.length, 0);
 });
+
+test('one plan newer than the app leaves the other plans readable, and a reply that confirms a write stays strict', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const changed = change => { const value = { ...plan(), id: 'plan_new' }; change(value); return value; };
+  const read = async (...items) => (await fixture(() => ({ items }))).source.plans();
+  const newer = [
+    v => { v.schema = 'form.source-prescription-plan/v2'; delete v.duration; v.blocks = []; }, v => { v.origin = { kind: 'coach', coachId: 'c' }; },
+    v => { v.duration = { kind: 'exact', minutes: 20 }; }, v => { v.items[0].load = { kind: 'known', value: 20, unit: 'kg' }; },
+  ].map(changed);
+  for (const value of newer) assert.deepEqual(await read(plan(), value, legacyPlan()), { items: [plan(), legacyPlan()], newer: ['plan_new'] }, JSON.stringify(value));
+  assert.deepEqual(await read(newer[0]), { items: [], newer: ['plan_new'] });
+  // An archived plan is not shown, whichever app made it.
+  assert.deepEqual(await read(plan(), { ...newer[0], archived: true }), { items: [plan()] });
+  for (const change of [{ id: undefined }, { id: 'plan_1' }, { accountId: 'other' }])
+    await assert.rejects(read(plan(), { ...newer[0], ...change }), { code: 'training_response_invalid' }, JSON.stringify(change));
+  for (const change of [v => { v.schema = 2; }, v => { v.revision = -1; }, v => { delete v.duration; }, v => { v.items[0].native.sets = 0; }])
+    await assert.rejects(read(plan(), changed(change)), { code: 'training_response_invalid' }, String(change));
+  for (const value of newer) {
+    const f = await fixture(() => session({ planSnapshot: value, planId: value.id }));
+    await assert.rejects(f.source.startWorkout(plan(), 'start-key'), invalidWrite);
+  }
+});
