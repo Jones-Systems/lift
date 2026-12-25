@@ -17,7 +17,7 @@ function load(relative, imports) {
   return module.exports;
 }
 const { ApiError } = load('../../api/transport.ts', {});
-const caller = load('../../api/training-feedback.ts', { './transport': { ApiError } });
+const caller = load('../../api/training-feedback.ts', { './transport': { ApiError }, './replyFields': load('../../api/replyFields.ts', {}) });
 const react = {};
 const { createTrainingFeedbackController, guardTrainingFeedback, useTrainingFeedback } = load('useTrainingFeedback.ts', {
   react, '../../api/transport': { ApiError }, '../../api/training-feedback': caller,

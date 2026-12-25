@@ -59,16 +59,15 @@ export function createMembershipSession(ctx: FeatureSlotContext, options: Member
         return { status: 'rejected', code: 'invalid_delivery_request' };
       const result = await api.request<unknown>('/v1/purchases/apple/' + action, 'POST', request, request.idempotencyKey);
       if (!result || typeof result !== 'object' || Array.isArray(result)) return { status: 'unknown', code: 'server_ack_mismatch' };
-      // Fields this app does not know are ignored, but an answer that both refuses and names a delivery is not trusted.
-      const decision = result as Record<string, unknown>, refused = !Object.hasOwn(decision, 'serverDeliveryId');
+      const decision = result as Record<string, unknown>;
       // A verified expiry without delivery closes the matching purchase only.
       // No receipt exists, so this must never pass through native finish.
-      if (action === 'acknowledge' && refused && decision.status === 'rejected'
+      if (action === 'acknowledge' && Object.keys(decision).length === 2 && decision.status === 'rejected'
         && decision.code === 'apple_expired_undelivered') return { status: 'rejected', code: 'apple_expired' };
-      if (action === 'verify' && refused &&
+      if (action === 'verify' && Object.keys(decision).length === 2 &&
         (decision.status === 'unknown' || decision.status === 'rejected') && typeof decision.code === 'string' && decision.code)
         return { status: decision.status, code: decision.code };
-      if (decision.status !== 'delivered' || decision.accountId !== account.accountId ||
+      if (Object.keys(decision).length !== 5 || decision.status !== 'delivered' || decision.accountId !== account.accountId ||
         decision.transactionId !== request.transactionId || decision.productId !== request.productId ||
         typeof decision.serverDeliveryId !== 'string' || !decision.serverDeliveryId.trim() || decision.serverDeliveryId.length > 512)
         return { status: 'unknown', code: 'server_ack_mismatch' };

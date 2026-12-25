@@ -35,6 +35,7 @@ new Function('require', 'module', 'exports', code)(name => {
         }, codec, codec.exports);
         return codec.exports;
       }
+      if (dependency === './replyFields') return {}; // No reply is read here.
       assert.equal(dependency, './transport'); return { ApiError };
     }, decoded, decoded.exports);
     return decoded.exports;

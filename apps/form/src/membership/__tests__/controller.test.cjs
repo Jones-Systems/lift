@@ -113,15 +113,6 @@ test('website access requires matching active grants and server summary in both 
   assert.equal(f.calls.filter(call => call[0] === 'purchase').length, 0);
 });
 
-test('a grant with fields added by a newer server still gives access', async () => {
-  const apple = { ...webGrant, id: 'apple.grant', source: 'apple', environment: 'Sandbox', sourceId: '123' };
-  const promo = { ...webGrant, id: 'promo.grant', source: 'promo', environment: 'zero_charge' };
-  for (const grant of [webGrant, apple, promo]) {
-    const f = fixture(); f.session.readEntitlements = async () => ({ ...entitlement(['form_plus']), grants: [{ ...grant, addedLater: 1 }] });
-    await f.controller.load(); assert.equal(f.controller.getState().status, 'active', grant.source);
-  }
-});
-
 test('only an active Stripe test grant with an exact web ID and a positive access period can be published', async () => {
   const f = fixture();
   for (const patch of [{ id: 'a'.repeat(63) }, { id: 'a'.repeat(65) }, { id: 'A'.repeat(64) }, { id: 'g'.repeat(64) },

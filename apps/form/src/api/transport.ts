@@ -376,7 +376,9 @@ export class FormTransport {
     try {
       const { data, response } = await this.perform('/api/auth/google/challenge', 'POST', {}, undefined, false, true);
       if (!current()) throw this.changed(true);
-      if (!data || typeof data !== 'object' || Array.isArray(data) || !isGoogleNonce(data.nonce) || response.headers.has('set-auth-token'))
+      // The rule in replyFields.ts, written out because this file loads no other: new fields are fine, a finished sign-in's are not.
+      if (!data || typeof data !== 'object' || Array.isArray(data) || ['token', 'user', 'session'].some(name => Object.hasOwn(data, name))
+        || !isGoogleNonce(data.nonce) || response.headers.has('set-auth-token'))
         throw new ApiError(502, 'invalid_google_challenge', 'Google sign-in could not be started.', true);
       return { nonce: data.nonce };
     } catch (error) {

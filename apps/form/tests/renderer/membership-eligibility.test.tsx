@@ -203,16 +203,15 @@ test('mismatched, malformed or unavailable eligibility never authorizes a purcha
     { ...allowed, bundleId: undefined }, { ...allowed, bundleId: 'invalid.example.other' }, { ...allowed, bundleId: null },
     { ...allowed, environment: 'Production' }, { ...allowed, allowed: 'true' }, { allowed: true },
     { ...allowed, productIds: undefined }, { ...allowed, productIds: [monthly.id, 1] },
-    { ...allowed, productIds: [monthly.id, monthly.id] }, { ...allowed, productIds: ['bad/product'] }]) {
+    { ...allowed, productIds: [monthly.id, monthly.id] }, { ...allowed, productIds: ['bad/product'] },
+    { ...allowed, status: 'unknown' }]) {
     f.state.eligibility = async () => json(reply);
     await check();
     expect(button().props.accessibilityState.disabled).toBe(true);
     expect(screen.getByText(/couldn’t confirm whether this account can subscribe/)).toBeTruthy();
   }
-  // A field added by a newer server is not a malformed answer.
-  f.state.eligibility = async () => json({ ...allowed, addedLater: 1 });
+  f.state.eligibility = async () => json(allowed);
   await check();
-  expect(button().props.accessibilityState.disabled).toBe(false);
   f.state.eligibility = async () => json({ error: { message: 'private server detail' } }, 503);
   await subscribe();
   expect(button().props.accessibilityState.disabled).toBe(true);

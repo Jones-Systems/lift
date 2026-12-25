@@ -16,9 +16,8 @@ const productIdPattern = /^[A-Za-z0-9_.-]{1,200}$/;
 const attemptStatus = { reserve: 'reserved', dispatch: 'dispatched', cancel: 'cancelled', recover: 'cancelled' } as const;
 const reservationLifetimeMs = 120_000;
 
-// Only server replies are read here. A newer server may add fields, so other keys are ignored.
-function hasFields(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value) &&
+function exact(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === keys.length &&
     keys.every(key => Object.prototype.hasOwnProperty.call(value, key));
 }
 
@@ -74,7 +73,7 @@ export function createNativeMembership(ctx: FeatureSlotContext, options: {
   const reservationCommand = async (action: keyof typeof attemptStatus, body: Attempt, recoveryKey?: string) => {
     if (!current()) throw new Error('session_changed');
     const value = await api.request<unknown>('/v1/purchases/apple/' + action, 'POST', body, recoveryKey);
-    if (!current() || !hasFields(value, ['accountId', 'productId', 'requestId', 'status']) ||
+    if (!current() || !exact(value, ['accountId', 'productId', 'requestId', 'status']) ||
       value.accountId !== session.account.accountId || value.productId !== body.productId ||
       value.requestId !== body.requestId || value.status !== attemptStatus[action]) {
       throw new Error('reservation_unknown');
@@ -84,7 +83,7 @@ export function createNativeMembership(ctx: FeatureSlotContext, options: {
   const eligibility = async () => {
     if (!current()) return null;
     const value = await api.request<unknown>('/v1/purchases/apple/eligibility', 'GET');
-    if (!current() || !hasFields(value, ['accountId', 'allowed', 'environment', 'bundleId', 'productIds']) ||
+    if (!current() || !exact(value, ['accountId', 'allowed', 'environment', 'bundleId', 'productIds']) ||
       value.accountId !== session.account.accountId || value.environment !== configuration.environment ||
       !isStoreKitBundleId(value.bundleId) || value.bundleId !== observer.verifiedBundleId() ||
       typeof value.allowed !== 'boolean' || !Array.isArray(value.productIds) || value.productIds.length > 100 ||
@@ -166,7 +165,7 @@ export function createNativeMembership(ctx: FeatureSlotContext, options: {
     async restore() {
       if (!session.isCurrent()) throw new Error('session_changed');
       const result = await api.request<unknown>('/v1/purchases/apple/restore', 'POST', {});
-      if (!session.isCurrent() || !hasFields(result, ['status']) ||
+      if (!session.isCurrent() || !exact(result, ['status']) ||
         (result.status !== 'reconciled' && result.status !== 'incomplete' && result.status !== 'unavailable'))
         throw new Error('restore_effect_unknown');
       return result.status;

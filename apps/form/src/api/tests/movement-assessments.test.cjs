@@ -65,7 +65,7 @@ const capabilities = (changes = {}) => ({
 });
 function fixture(respond) {
   const calls = [], state = { current: true };
-  const store = createMovementAssessmentStore(async (...args) => { calls.push(args); return respond(...args); }, () => state.current);
+  const store = createMovementAssessmentStore(async (...args) => { calls.push(args); return respond(...args); }, () => state.current, saved().accountId);
   return { calls, state, store };
 }
 
@@ -175,6 +175,22 @@ test('a newer server’s extra fields are ignored and never kept', async () => {
   const f = fixture(async (path, method) => newerReply(method === 'DELETE' ? { deleted: true, id: saved().id } : { items: [saved()] }));
   assert.deepEqual(await f.store.listMovementAssessments(), [decodeMovementAssessment(saved())]);
   await f.store.deleteMovementAssessment(saved().id, 'intent');
+});
+
+test('a reply about another account, workout, set or movement is refused', async () => {
+  const refused = (reply, run) => assert.rejects(run(fixture(async () => reply).store), { code: 'invalid_response' }, JSON.stringify(reply).slice(0, 200));
+  const other = saved({ accountId: 'a1b2c3d4-0000-4000-8000-000000000009' });
+  for (const [reply, run] of [[other, s => s.saveMovementAssessment(input(), 'intent')], [other, s => s.getMovementAssessment(id)],
+    [{ items: [saved(), other] }, s => s.listMovementAssessments()], [{ items: [], accountId: other.accountId }, s => s.listMovementAssessments()],
+    [capabilities({ accountId: other.accountId }), s => s.getMovementCapabilities()],
+    [{ deleted: true, id, accountId: other.accountId }, s => s.deleteMovementAssessment(id, 'intent')]]) await refused(reply, run);
+  for (const change of [{ workoutSessionId: 'session-2' }, { exerciseOccurrenceId: 'occurrence-2' }, { setId: 'set-2' }, { setRevision: 9 },
+    { bodyScanId: 'scan-2' }, { exerciseKind: 'deadlift' }, { captureMode: 'live' }, { workoutSessionId: undefined }])
+    await refused(saved(change), s => s.saveMovementAssessment(input(), 'intent'));
+  const filters = { exerciseKind: 'squat', workoutSessionId: 'session-1' };
+  for (const change of [{ workoutSessionId: 'session-2' }, { workoutSessionId: undefined }, { exerciseKind: 'deadlift' }])
+    await refused({ items: [saved(), saved({ id: 'second', ...change })] }, s => s.listMovementAssessments(filters));
+  await refused(capabilities(), s => s.getMovementCapabilities({ exerciseKind: 'deadlift' }));
 });
 
 test('malformed server results are rejected rather than displayed', () => {

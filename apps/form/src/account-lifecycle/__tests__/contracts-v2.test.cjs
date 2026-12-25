@@ -153,9 +153,7 @@ test('both validators enforce declaration closure, all field types, exact dates 
     visit(vector, []);
     for (const at of paths) {
       const extra = structuredClone(vector); let target = extra; for (const key of at) target = target[key]; target.extra = null;
-      // The server never sends a field it doesn't know. The app ignores one that a newer server added.
-      rejected(server, JSON.stringify(extra), expect(vector.kind), 'invalid_lifecycle_v2');
-      assert.deepEqual(client.decodeLifecycleV2(JSON.stringify(extra), expect(vector.kind)), vector);
+      for (const codec of [server, client]) rejected(codec, JSON.stringify(extra), expect(vector.kind), 'invalid_lifecycle_v2');
       for (const field of Object.keys(target).filter(k => k !== 'extra')) {
         const missing = structuredClone(vector); let target = missing; for (const key of at) target = target[key]; delete target[field];
         for (const codec of [server, client]) rejected(codec, JSON.stringify(missing), expect(vector.kind));

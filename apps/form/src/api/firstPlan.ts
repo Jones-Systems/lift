@@ -1,3 +1,4 @@
+import { replyFields } from './replyFields';
 import { ApiError } from './transport';
 import type { Plan, PlanItem, StoredPlan } from './domain';
 import { decodePlan } from './trainingCodec';
@@ -12,12 +13,9 @@ export type FirstPlanProvenance = {
 export type FirstPlanReceipt = { plan: Plan; provenance: FirstPlanProvenance };
 export type StoredFirstPlanReceipt = { plan: StoredPlan; provenance: FirstPlanProvenance };
 const invalid = (): never => { throw Error('invalid_first_plan_value'); };
-/** A reply needs every field this app knows. A newer server may send others, and they are ignored. */
-function object(value: unknown, keys: readonly string[]): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value) ||
-    ![Object.prototype, null].includes(Object.getPrototypeOf(value)) || keys.some(key => !Object.hasOwn(value, key))) return invalid();
-  return value as Record<string, unknown>;
-}
+const object = (value: unknown, keys: readonly string[], others?: readonly string[]) => replyFields(value, keys, { others }) ?? invalid();
+// A plan made from a source prescription has these as well. It is a different plan, never one of the plans read here.
+const sourcePlan = ['schema', 'origin', 'duration'], sourceItem = ['native', 'registeredDomain', 'load'];
 function number(value: unknown, min: number, max: number, integer = true): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || (integer && !Number.isSafeInteger(value)) || value < min || value > max) return invalid();
   return value;
@@ -41,7 +39,7 @@ function instant(value: unknown): string {
 function confirmation(value: unknown): FirstPlanConfirmation {
   const row = object(value, ['profileRevision', 'preferencesRevision']);
   // This is sent to the server, so it holds nothing else.
-  if (Reflect.ownKeys(row).length !== 2) return invalid();
+  if (Reflect.ownKeys(value as object).length !== 2) return invalid();
   return Object.freeze({ profileRevision: revision(row.profileRevision), preferencesRevision: revision(row.preferencesRevision) });
 }
 export function captureFirstPlanConfirmation(value: unknown): FirstPlanConfirmation {
@@ -49,14 +47,14 @@ export function captureFirstPlanConfirmation(value: unknown): FirstPlanConfirmat
   catch { throw new ApiError(422, 'invalid_request', 'Confirm the current profile and preferences before creating a plan.'); }
 }
 function planItem(value: unknown): PlanItem {
-  const row = object(value, ['id', 'exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg']);
+  const row = object(value, ['id', 'exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg'], sourceItem);
   const item = { id: identifier(row.id), exerciseId: identifier(row.exerciseId), setTarget: number(row.setTarget, 1, 20),
     repMin: number(row.repMin, 1, 100), repMax: number(row.repMax, 1, 100), targetKg: number(row.targetKg, 0, 500, false) };
   if (item.repMax < item.repMin) return invalid();
   return item;
 }
 function plan(value: unknown): Plan {
-  const row = object(value, ['id', 'name', 'minutes', 'items', 'revision', 'archived', 'createdAt', 'updatedAt']);
+  const row = object(value, ['id', 'name', 'minutes', 'items', 'revision', 'archived', 'createdAt', 'updatedAt'], sourcePlan);
   if (typeof row.name !== 'string' || !row.name.trim().length || row.name.trim().length > 100 || typeof row.archived !== 'boolean') return invalid();
   const items = array(row.items, 1, 50, planItem);
   if (new Set(items.map(item => item.id)).size !== items.length) return invalid();

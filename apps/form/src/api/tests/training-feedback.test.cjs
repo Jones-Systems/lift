@@ -15,7 +15,7 @@ function load(name, imports = {}) {
   return module.exports;
 }
 const transport = load('transport'), { ApiError, FormTransport } = transport;
-const { createTrainingFeedbackCaller } = load('training-feedback', { './transport': transport });
+const { createTrainingFeedbackCaller } = load('training-feedback', { './transport': transport, './replyFields': load('replyFields') });
 const clone = value => JSON.parse(JSON.stringify(value));
 const scope = { kind: 'session', contextId: 'context', sessionId: 'session', planId: 'plan' };
 const selection = { sessionId: 'session', occurrenceId: 'occurrence' };
@@ -147,6 +147,12 @@ test('response codecs reject missing or wrong fields throughout lineage and fore
     v => { v.result.derivations[0].comparisonLineage[0].producer.witness.result = { policy: 'confirmed-work-comparison-v1', evidenceToken: 't', status: 'unknown', reasons: ['identity_provenance_mismatch'] }; },
     v => { v.result.derivations[0].comparisonLineage[0].association.status = 'assumed'; },
     v => { v.result.derivations[0].comparisonDependencies[0].kind = 'unknown'; },
+    // A name this app knows from another variant, or that names someone or something else.
+    v => { v.accountId = 'replacement'; }, v => { v.result.records[0].accountId = 'replacement'; },
+    v => { v.result.derivations[0].comparisonLineage[0].producer.reason = 'source_missing'; },
+    v => { v.result.derivations[0].comparisonLineage[0].producer.witness.result.reasons = ['identity_unknown']; },
+    v => { v.result.derivations[0].comparisonLineage[0].association.reason = 'association_unproved'; },
+    v => { v.result.derivations[0].scope = { kind: 'context', contextId: 'context', planId: 'plan' }; },
   ];
   for (const change of changes) { const f = fixture(), value = envelope(view()); change(value); f.responses.push({ body: value }); await assert.rejects(f.caller.read(), invalid); }
 });

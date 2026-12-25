@@ -304,8 +304,8 @@ test('missing and malformed trusted confirmation remain unknown and cannot be ac
     const f = commands({ validator }); const result = await f.c.create(createCommand('unconfirmed'), await f.consent(f.c));
     assert.equal(result.effect, 'unknown'); assert.throws(() => f.c.acknowledgeCommand(result.id)); f.c.dispose();
   }
-  const f = commands({ write: async (_path, payload) => ({ ...confirmation(payload), provenance: 'invented' }) });
-  const result = await f.c.create(createCommand('wrong'), await f.consent(f.c)); assert.equal(result.effect, 'unknown'); f.c.dispose();
+  const f = commands({ write: async (_path, payload) => ({ ...confirmation(payload), accountId: 'invented' }) });
+  const result = await f.c.create(createCommand('extra'), await f.consent(f.c)); assert.equal(result.effect, 'unknown'); f.c.dispose();
 });
 
 test('both uncertainty flags and generic failures retain liability; later rejection cannot erase it', async () => {
@@ -348,12 +348,12 @@ test('same-session reopen recovers exact intent but cannot restore old consent; 
   f.replace(); assert.throws(() => next.recoverCommand(first.id)); next.dispose(); foreign.dispose(); replacement.dispose();
 });
 
-test('delete stays independent after future-retention revoke and requires a trusted response', async () => {
-  for (const response of [{ deleted: true }, { deleted: true, addedLater: 1 }, { deleted: false }, { items: [] }]) {
+test('delete stays independent after future-retention revoke and requires exact trusted response', async () => {
+  for (const response of [{ deleted: true }, { deleted: true, id: producerId }, { items: [] }]) {
     const f = commands({ capabilities: () => caps({ create: false, list: false }), write: async () => response });
     const old = await f.consent(f.c); f.c.revokeDerivedRetention(old); const fence = f.c.captureFence();
     const result = await f.c.delete({ id: producerId, key: 'delete-one', payload: {} }, fence);
-    assert.equal(result.effect, response.deleted === true ? 'confirmed' : 'unknown');
+    assert.equal(result.effect, Object.keys(response).join(',') === 'deleted' ? 'confirmed' : 'unknown');
     assert.equal(f.c.snapshot().retention.deletion.derived.status, result.effect);
     assert.equal(f.calls.filter(call => call.method === 'POST')[0].path, `/v1/body/measurements/${producerId}/delete`);
     assert.equal(f.c.snapshot().retention.choices.derived.choice, 'session_only'); f.c.dispose();

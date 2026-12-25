@@ -18,7 +18,7 @@ function compile(file, dependencies = {}) {
 }
 const { ApiError } = compile('api/transport.ts');
 const { FormResources } = compile('api/resources.ts', { './client': { ApiError, formApi: null },
-  './firstPlan': compile('api/firstPlan.ts', { './transport': { ApiError },
+  './firstPlan': compile('api/firstPlan.ts', { './transport': { ApiError }, './replyFields': compile('api/replyFields.ts'),
     './trainingCodec': compile('api/trainingCodec.ts', { './transport': { ApiError } }) }),
 });
 let createHealthPlanPreview;

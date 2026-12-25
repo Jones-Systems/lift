@@ -21,11 +21,10 @@ export type ChangeReceipt = {
 function requireValid(condition: unknown): asserts condition {
   if (!condition) throw new Error('Invalid coach response');
 }
-/** A reply needs every field this app knows. A newer server may send others, and they are ignored. */
-function row(value: unknown, keys: string[] = []): asserts value is Record<string, unknown> {
-  requireValid(value && typeof value === 'object' && !Array.isArray(value) && keys.every(key => Object.hasOwn(value, key)));
+function row(value: unknown, keys?: string[]): asserts value is Record<string, unknown> {
+  requireValid(value && typeof value === 'object' && !Array.isArray(value));
+  if (keys) requireValid(Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key)));
 }
-const pick = (value: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.map(key => [key, value[key]]));
 const text = (value: unknown): value is string => typeof value === 'string' && !!value.trim();
 const strings = (value: unknown, min = 0): value is string[] =>
   Array.isArray(value) && value.length >= min && value.every(text);
@@ -50,20 +49,17 @@ export function readReceipt(value: unknown, command: ChangeCommand): ChangeRecei
   return { status, planId, changeId, fromRevision: expectedRevision, toRevision: expectedRevision + 1 };
 }
 
-/** Keeps only the fields this app knows, so a choice can be compared with what the person saw. */
-function option(value: unknown, plan: Plan, evidence: string[]): AdaptiveOption {
-  const fields = ['id', 'plan', 'effort', 'comparison', 'evidenceIds', 'reasons'];
-  row(value, fields);
+function option(value: unknown, plan: Plan, evidence: string[]): asserts value is AdaptiveOption {
+  row(value, ['id', 'plan', 'effort', 'comparison', 'evidenceIds', 'reasons']);
   requireValid(validId(value.id) && (value.effort === 'lighter' || value.effort === 'steady' || value.effort === 'progress'));
   const ids = value.evidenceIds;
   requireValid(strings(ids, 1) && evidence.every(id => ids.includes(id)) && strings(value.reasons, 1));
   row(value.plan, ['name', 'minutes', 'items']);
   // Reuse the training codec for the three proposed fields. No saved plan is returned or written.
-  const { name, minutes, items } = value.plan;
-  const proposed = { name, minutes, items: decodePlan({ ...plan, ...{ name, minutes, items } }).items };
-  const comparison = value.comparison, compared = ['minutes', 'minutesDelta', 'preservedPurposes', 'lostPurposes', 'addedPurposes',
-    'missingPreferredPurposes', 'removedItemIds', 'changedItemIds', 'addedItemIds', 'preferences'];
-  row(comparison, compared);
+  decodePlan({ ...plan, ...value.plan });
+  const comparison = value.comparison;
+  row(comparison, ['minutes', 'minutesDelta', 'preservedPurposes', 'lostPurposes', 'addedPurposes',
+    'missingPreferredPurposes', 'removedItemIds', 'changedItemIds', 'addedItemIds', 'preferences']);
   requireValid(typeof value.plan.minutes === 'number' && comparison.minutes === value.plan.minutes &&
     comparison.minutesDelta === value.plan.minutes - plan.minutes);
   for (const key of ['preservedPurposes', 'lostPurposes', 'addedPurposes', 'missingPreferredPurposes',
@@ -74,8 +70,6 @@ function option(value: unknown, plan: Plan, evidence: string[]): AdaptiveOption 
     requireValid(text(preference.id) && (preference.kind === 'favorite' || preference.kind === 'progression') &&
       typeof preference.satisfied === 'boolean');
   }
-  return { ...pick(value, fields), plan: proposed, comparison: { ...pick(comparison, compared),
-    preferences: comparison.preferences.map(preference => pick(preference, ['id', 'kind', 'satisfied'])) } } as unknown as AdaptiveOption;
 }
 
 function excluded(value: unknown): Set<string> {
@@ -89,20 +83,20 @@ function excluded(value: unknown): Set<string> {
   return ids;
 }
 
-/** The reply holds everything the person saw, unchanged. */
-function sameOption(seen: unknown, reply: unknown): boolean {
-  if (seen === reply) return true;
-  if (!seen || !reply || typeof seen !== 'object' || typeof reply !== 'object' || Array.isArray(seen) !== Array.isArray(reply)
-    || Array.isArray(seen) && seen.length !== (reply as unknown[]).length) return false;
-  return Object.keys(seen).every(key => Object.hasOwn(reply, key) &&
-    sameOption((seen as Record<string, unknown>)[key], (reply as Record<string, unknown>)[key]));
+function sameOption(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right))
+    return false;
+  const fields = Object.keys(left);
+  return fields.length === Object.keys(right).length && fields.every(key => Object.hasOwn(right, key) &&
+    sameOption((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]));
 }
 
 function validateHold(value: Record<string, unknown>) {
   const base = ['status', 'applied', 'evidenceIds', 'message'];
   requireValid(value.applied === false && text(value.message) && strings(value.evidenceIds));
   if (value.status === 'interrupt') {
-    row(value, [...base, 'route', 'references']);
+    row(value, [...base, 'route', 'references', ...(value.question === undefined ? [] : ['question'])]);
     requireValid(isInterruptRoute(value.route) && strings(value.references) &&
       (value.question === undefined || (value.route === 'clinical_review' && text(value.question))));
   } else if (value.status === 'clarify') {
@@ -141,7 +135,6 @@ export function readReply(value: unknown, plan: Plan, request: AdaptiveRequest,
       const selected = [offer.recommended, ...offer.alternatives].find(item => item.id === decision.optionId);
       requireValid(status === 'selected' && value.planId === plan.id && value.expectedRevision === plan.revision &&
         selected && sameOption(selected, value.option));
-      return { ...value, option: selected } as Reply;
     }
   } else {
     row(value, ['status', 'applied', 'proposalId', 'planId', 'expectedRevision', 'requiresConfirmation',
@@ -155,13 +148,11 @@ export function readReply(value: unknown, plan: Plan, request: AdaptiveRequest,
       evidence.includes(`profile:${account.profile.revision}`) && evidence.includes(`preferences:${account.preferences.revision}`) &&
       Array.from(facts.values()).every(fact => evidence.includes(fact.id)) && safeCheckIn(request));
     const seen = excluded(value.excluded);
-    const [recommended, ...alternatives] = [value.recommended, ...value.alternatives].map(item => {
-      const known = option(item, plan, evidence);
-      requireValid(!seen.has(known.id));
-      seen.add(known.id);
-      return known;
-    });
-    return { ...value, recommended, alternatives } as Reply;
+    for (const item of [value.recommended, ...value.alternatives]) {
+      option(item, plan, evidence);
+      requireValid(!seen.has(item.id));
+      seen.add(item.id);
+    }
   }
   return value as Reply;
 }

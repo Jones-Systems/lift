@@ -1,6 +1,7 @@
 // Account-scoped derived Movement Assessments and longitudinal Movement Capabilities. Only numbers, short coaching
 // text and a downsampled normalized bar path cross this boundary. Video, photos, frames and pose landmarks never do:
 // the request is refused on the device before dispatch, and every response is checked against the same contract.
+import { replyFields } from './replyFields';
 import { ApiError } from './transport';
 
 export const MOVEMENT_ASSESSMENT_SCHEMA_VERSION = 1 as const;
@@ -134,10 +135,10 @@ export interface MovementAssessmentStore {
 
 const invalid = () => new ApiError(502, 'invalid_response', 'The saved movement assessment could not be read.');
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
-/** Every reply is rebuilt from the fields this app knows. A newer server may send others, and they are ignored. */
-function fields(value: unknown, required: readonly string[]): Record<string, unknown> {
-  if (!record(value) || required.some(key => !Object.hasOwn(value, key))) throw invalid();
-  return value;
+function fields(value: unknown, required: readonly string[], rule?: Parameters<typeof replyFields>[2]): Record<string, unknown> {
+  const row = replyFields(value, required, rule);
+  if (!row) throw invalid();
+  return row;
 }
 const number = (value: unknown, min: number, max: number): number => {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw invalid();
@@ -170,7 +171,8 @@ const array = (value: unknown, max: number): unknown[] => {
 };
 
 function decodeProtocol(value: unknown): MovementCaptureProtocol {
-  const row = fields(value, ['cameraView', 'fps', 'trackerMode', 'plateCalibrated', 'plateDiameterMm', 'protocolFingerprint']);
+  const row = fields(value, ['cameraView', 'fps', 'trackerMode', 'plateCalibrated', 'plateDiameterMm', 'protocolFingerprint'],
+    { optional: ['aspectRatio'] });
   if (typeof row.plateCalibrated !== 'boolean') throw invalid();
   const diameter = maybe(row.plateDiameterMm, 50, 700);
   if (row.plateCalibrated !== (diameter !== null)) throw invalid();
@@ -200,7 +202,7 @@ function decodeRep(value: unknown): MovementRep {
     meanVelocityMs: maybe(row.meanVelocityMs, 0, 5), status: oneOf(row.status, ['pass', 'warn', 'issue'] as const) });
 }
 function decodeIssue(value: unknown): MovementIssue {
-  const row = fields(value, ['code', 'severity', 'title', 'cue']);
+  const row = fields(value, ['code', 'severity', 'title', 'cue'], { optional: ['reps'] });
   if (typeof row.code !== 'string' || !/^[a-z][a-z0-9_]{1,63}$/.test(row.code)) throw invalid();
   const reps = row.reps === undefined ? undefined : array(row.reps, MOVEMENT_LIMITS.reps).map(rep => integer(rep, 1, MOVEMENT_LIMITS.reps));
   return Object.freeze({ code: row.code, severity: oneOf(row.severity, ['low', 'medium', 'high'] as const), title: text(row.title, 80),
@@ -208,9 +210,12 @@ function decodeIssue(value: unknown): MovementIssue {
 }
 const score = (value: unknown) => number(value, 0, 100);
 
-export function decodeMovementAssessment(value: unknown): MovementAssessmentRecord {
+/** What an assessment is about. A saved one names the same things as the one sent. */
+const subject = ['exerciseKind', 'captureMode', 'workoutSessionId', 'exerciseOccurrenceId', 'setId', 'setRevision', 'bodyScanId'] as const;
+
+export function decodeMovementAssessment(value: unknown, asked?: Readonly<{ accountId: string }>): MovementAssessmentRecord {
   const row = fields(value, ['id', 'accountId', 'createdAt', 'schemaVersion', 'exerciseKind', 'captureMode', 'captureProtocol', 'summary',
-    'reps', 'critique', 'capability']);
+    'reps', 'critique', 'capability'], { asked, optional: ['exerciseLabel', 'barPathSummary', ...subject] });
   if (row.schemaVersion !== MOVEMENT_ASSESSMENT_SCHEMA_VERSION || typeof row.id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.id)
     || typeof row.accountId !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.accountId)) throw invalid();
   const protocol = decodeProtocol(row.captureProtocol), summary = decodeSummary(row.summary);
@@ -249,8 +254,9 @@ export function decodeMovementAssessment(value: unknown): MovementAssessmentReco
   });
 }
 
+const trendFields = ['status', 'sampleCount', 'latest', 'baseline', 'deltaFromBaseline', 'recentDelta', 'direction', 'assessment'];
 function decodeTrend(value: unknown): MovementMetricTrend {
-  const row = fields(value, ['status', 'sampleCount', 'latest', 'baseline', 'deltaFromBaseline', 'recentDelta', 'direction', 'assessment']);
+  const row = fields(value, trendFields);
   const status = oneOf(row.status, ['no_data', 'insufficient_history', 'trend'] as const);
   const delta = (item: unknown) => maybe(item, -1e6, 1e6);
   return Object.freeze({ status, sampleCount: integer(row.sampleCount, 0, 1000), latest: delta(row.latest), baseline: delta(row.baseline),
@@ -259,7 +265,7 @@ function decodeTrend(value: unknown): MovementMetricTrend {
     assessment: row.assessment === null ? null : oneOf(row.assessment, ['improving', 'declining', 'steady', 'unrated'] as const) });
 }
 function decodeUncalibrated(value: unknown): MovementVelocityTrend {
-  const row = fields(value, ['status', 'sampleCount']);
+  const row = fields(value, ['status', 'sampleCount'], { others: trendFields });
   if (row.sampleCount !== 0) throw invalid();
   return Object.freeze({ status: 'uncalibrated' as const, sampleCount: 0 as const });
 }
@@ -296,8 +302,8 @@ function decodeCohort(value: unknown): MovementCohort {
   });
 }
 
-export function decodeMovementCapabilities(value: unknown): MovementCapabilities {
-  const row = fields(value, ['schema', 'generatedAt', 'window', 'exercises']);
+export function decodeMovementCapabilities(value: unknown, asked?: Readonly<{ accountId: string }>): MovementCapabilities {
+  const row = fields(value, ['schema', 'generatedAt', 'window', 'exercises'], { asked });
   if (row.schema !== MOVEMENT_CAPABILITIES_SCHEMA) throw invalid();
   const window = fields(row.window, ['assessmentCount', 'limit', 'truncated']);
   if (typeof window.truncated !== 'boolean') throw invalid();
@@ -355,9 +361,10 @@ function listQuery(filters: MovementListFilters = {}): string {
 
 /**
  * Every response is checked against the original account session before it is returned, so a late result from
- * a previous sign-in can never surface in the current one.
+ * a previous sign-in can never surface in the current one. It also has to be about this account and what was asked for.
  */
-export function createMovementAssessmentStore(request: MovementAssessmentRequest, isCurrent: () => boolean): MovementAssessmentStore {
+export function createMovementAssessmentStore(request: MovementAssessmentRequest, isCurrent: () => boolean, accountId: string): MovementAssessmentStore {
+  const asked = Object.freeze({ accountId });
   const changed = (write: boolean) => new ApiError(409, 'session_changed',
     'The account session changed. Check the original account before repeating a change.', false, write);
   const call = async (path: string, method = 'GET', body?: unknown, key?: string): Promise<unknown> => {
@@ -369,7 +376,11 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
   return Object.freeze({
     async saveMovementAssessment(input, key) {
       assertDerivedOnly(input);
-      const save = async (body: MovementAssessmentInput) => decodeMovementAssessment(await call('/v1/movement-assessments', 'POST', body, key));
+      const save = async (body: MovementAssessmentInput) => {
+        const saved = decodeMovementAssessment(await call('/v1/movement-assessments', 'POST', body, key), asked);
+        if (subject.some(name => saved[name] !== body[name])) throw invalid();
+        return saved;
+      };
       try { return await save(input); } catch (error) {
         const { aspectRatio, ...captureProtocol } = input.captureProtocol;
         // A server that does not know the clip's shape yet refuses it before keeping anything, so the same command can go without it.
@@ -380,23 +391,29 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
     },
     async listMovementAssessments(filters) {
       const path = `/v1/movement-assessments${listQuery(filters)}`;
-      const row = fields(await call(path), ['items']);
-      return Object.freeze(array(row.items, MOVEMENT_LIMITS.listMax).map(decodeMovementAssessment));
+      const row = fields(await call(path), ['items'], { asked });
+      const items = array(row.items, MOVEMENT_LIMITS.listMax).map(item => decodeMovementAssessment(item, asked));
+      if ((['workoutSessionId', 'exerciseKind'] as const).some(name => filters?.[name] !== undefined
+        && items.some(item => item[name] !== filters[name]))) throw invalid();
+      return Object.freeze(items);
     },
     async getMovementAssessment(id) {
-      const result = decodeMovementAssessment(await call(`/v1/movement-assessments/${assessmentId(id)}`));
+      const result = decodeMovementAssessment(await call(`/v1/movement-assessments/${assessmentId(id)}`), asked);
       if (result.id !== id) throw invalid();
       return result;
     },
     async deleteMovementAssessment(id, key) {
-      const row = fields(await call(`/v1/movement-assessments/${assessmentId(id)}`, 'DELETE', undefined, key), ['deleted', 'id']);
-      if (row.deleted !== true || row.id !== id) throw invalid();
+      const row = fields(await call(`/v1/movement-assessments/${assessmentId(id)}`, 'DELETE', undefined, key), ['deleted', 'id'],
+        { asked: { ...asked, id, assessmentId: id } });
+      if (row.deleted !== true) throw invalid();
     },
     async getMovementCapabilities(filters) {
       if (filters?.exerciseKind !== undefined && !(MOVEMENT_EXERCISE_KINDS as readonly string[]).includes(filters.exerciseKind)) {
         throw new ApiError(422, 'movement_assessment_invalid_input', 'Choose a valid exercise.');
       }
-      return decodeMovementCapabilities(await call(`/v1/movement-assessments/capabilities${query({ exerciseKind: filters?.exerciseKind })}`));
+      const result = decodeMovementCapabilities(await call(`/v1/movement-assessments/capabilities${query({ exerciseKind: filters?.exerciseKind })}`), asked);
+      if (filters?.exerciseKind !== undefined && result.exercises.some(exercise => exercise.exerciseKind !== filters.exerciseKind)) throw invalid();
+      return result;
     },
   } satisfies MovementAssessmentStore);
 }

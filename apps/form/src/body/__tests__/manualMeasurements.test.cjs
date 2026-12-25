@@ -4,7 +4,6 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
-const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 
 // Compile exact source in memory; injected requests use synthetic data and never start native or network work.
 function load(file, resolve) {
@@ -187,14 +186,9 @@ test('clear and dispose invalidate pending results and permanently prevent new d
   }
 });
 
-test('a capability with fields added by a newer server still counts', async () => {
-  const added = { ...retentionCapability(), addedLater: 1, statement: { ...contract.MANUAL_RETENTION_STATEMENT_BINDING, addedLater: 1 } };
-  const f = fixture(undefined, { ...capabilityResponse(), manualRetention: added, addedLater: 1 });
-  assert.deepEqual(await f.client.capabilities(), { create: true, list: true, delete: true });
-});
-test('N1 capability needs every field and is additive; unavailable control never disables list/delete', async () => {
+test('N1 capability is exact and additive; unavailable control never disables list/delete', async () => {
   for (const manualRetention of [undefined, null, {}, { ...retentionCapability(), grant: true },
-    { ...retentionCapability(), revoke: 'unavailable' }, { ...retentionCapability(), current: undefined },
+    { ...retentionCapability(), revoke: 'unavailable' }, { ...retentionCapability(), extra: true },
     { ...retentionCapability(), statement: { ...contract.MANUAL_RETENTION_STATEMENT_BINDING, sha256: '0'.repeat(64) } }]) {
     const f = fixture(undefined, { ...capabilityResponse(), manualRetention });
     assert.deepEqual(await f.client.capabilities(), { create: false, list: true, delete: true });
@@ -237,21 +231,6 @@ test('grant/revoke/current use strict routes, bodies and distinct receipt/curren
   assert.equal(writes[1].path, `/v1/body/manual-retention/${decisionId}/revoke`); assert.deepEqual(writes[1].payload, {});
   const invalid = fixture(async () => ({ schema: contract.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA, current }));
   await assert.rejects(invalid.client.grantRetention({ key: 'grant', payload }), { code: 'body_retention_unconfirmed', effectUnknown: true });
-});
-
-test('replies with fields added by a newer server still confirm a deletion, a decision and its status', async () => {
-  const decisionId = context.manualRetention.decisionId;
-  const payload = { decisionId, processing: 'manual_entry', purpose: 'personal_measurement_progress', choice: 'retain',
-    statementId: contract.MANUAL_RETENTION_STATEMENT.id, statementVersion: 1, statementSha256: contract.MANUAL_RETENTION_STATEMENT_SHA256 };
-  const current = { decisionId, state: 'granted', revision: 1, statement: contract.MANUAL_RETENTION_STATEMENT_BINDING };
-  const result = { schema: contract.MANUAL_RETENTION_COMMAND_RESULT_SCHEMA, receipt: { operation: 'grant', decisionId, outcome: 'granted', decisionRevision: 1 }, current };
-  const status = { schema: contract.MANUAL_RETENTION_CURRENT_RESULT_SCHEMA, current };
-  const f = fixture(async (path, method) => newerReply(path.endsWith('/delete') ? { deleted: true } : method === 'GET' ? status : result), newerReply(capabilityResponse()));
-  assert.deepEqual(await f.client.delete(deleteCommand), { deleted: true });
-  assert.deepEqual(await f.client.grantRetention({ key: 'grant', payload }), result);
-  assert.deepEqual(await f.client.currentRetention(decisionId), status);
-  const refused = fixture(async () => newerReply({ deleted: false }));
-  assert.notEqual((await refused.client.delete(deleteCommand)).deleted, true);
 });
 
 test('receipt-only create establishes N1 protocol without requiring current create/control readiness', async () => {

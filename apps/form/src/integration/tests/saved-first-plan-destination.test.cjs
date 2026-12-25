@@ -104,6 +104,10 @@ test('fields a newer server adds beside the plans do not stop the saved plan fro
     const f = await fixture(source), plan = (source ? sourceReceipt : receipt)().plan;
     f.read = () => ({ items: [plan], addedLater: 1 });
     assert.deepEqual(await f.destination.openSavedPlan(), { status: 'opened' }); assert.deepEqual(f.cache, [plan]);
+    const mine = await fixture(source); mine.read = () => ({ items: [plan], accountId: 'original' });
+    assert.deepEqual(await mine.destination.openSavedPlan(), { status: 'opened' });
+    const other = await fixture(source); other.read = () => ({ items: [plan], accountId: 'replacement' });
+    assert.deepEqual(await other.destination.openSavedPlan(), { status: 'unavailable', reason: 'invalid_readback' }); assert.deepEqual(other.cache, []);
   }
 });
 

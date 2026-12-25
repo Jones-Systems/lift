@@ -21,11 +21,10 @@ function validGrant(grant: EntitlementGrant, purchases: Entitlements['purchases'
     !grantDate(grant.grantedAt, grant.source === 'stripe') ||
     (grant.expiresAt !== null && !grantDate(grant.expiresAt, grant.source === 'stripe'))) return false;
   if (grant.source === 'apple') {
-    return grant.environment === 'Sandbox' && 'sourceId' in grant &&
+    return Object.keys(grant).length === 8 && grant.environment === 'Sandbox' && 'sourceId' in grant &&
       typeof grant.sourceId === 'string' && /^\d{1,64}$/.test(grant.sourceId);
   }
-  // Only an Apple grant has a source ID. Fields this app does not know are ignored.
-  if ('sourceId' in grant) return false;
+  if (Object.keys(grant).length !== 7) return false;
   if (grant.source === 'stripe') {
     // The web ledger emits only active grants with a SHA-256 ID and a complete UTC access period.
     return purchases?.status === 'configured_unverified' && grant.environment === 'test' && grant.active &&

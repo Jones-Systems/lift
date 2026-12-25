@@ -15,7 +15,7 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('transport'), { ApiError, FormTransport } = transport;
-const decoder = load('firstPlan', { './transport': transport, './trainingCodec': load('trainingCodec', { './transport': transport }) });
+const decoder = load('firstPlan', { './transport': transport, './replyFields': load('replyFields'), './trainingCodec': load('trainingCodec', { './transport': transport }) });
 const { FormResources } = load('resources', { './client': { ApiError, formApi: null }, './firstPlan': decoder });
 const confirmation = () => ({ profileRevision: 4, preferencesRevision: 7 });
 function receipt() {
@@ -70,6 +70,10 @@ test('malformed success across complete plan and provenance becomes unknown with
     value => { value.plan.items.push({ ...value.plan.items[0] }); }, value => { value.plan.items[0].repMax = 2; },
     value => { value.plan.items[0].targetKg = Infinity; }, value => { value.plan.items[0].setTarget = 21; },
     value => { value.plan.items[0].exerciseId = ''; },
+    // Fields of a plan made from a source prescription, and a plan or receipt that names an account.
+    value => { value.plan.schema = 'form.source-prescription-plan/v1'; }, value => { value.plan.duration = {}; },
+    value => { value.plan.items[0].load = { kind: 'unspecified', basis: 'unknown' }; }, value => { value.plan.items[0].native = {}; },
+    value => { value.plan.accountId = 'foreign'; }, value => { value.accountId = 'foreign'; },
     value => { value.provenance.schema = 'form.first-plan-provenance/v2'; }, value => { value.provenance.contextKey = 'raw prose'; },
     value => { value.provenance.selectedCandidateId = 'x'.repeat(81); }, value => { value.provenance.sources[0].revision = ''; },
     value => { value.provenance.sources = Array(257).fill(value.provenance.sources[0]); },

@@ -16,7 +16,7 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('transport'), { FormTransport } = transport;
-const { createGroundedAnswerCaller, decodeGroundedAnswer } = load('groundedAnswer', { './transport': transport });
+const { createGroundedAnswerCaller, decodeGroundedAnswer } = load('groundedAnswer', { './transport': transport, './replyFields': load('replyFields') });
 const root = path.resolve(__dirname, '../../../../..');
 const digest = '8fcb4cd3ac9a1edf1140fb591b731e74172095a7b534d758fb5f8d30d027de10';
 function declaration() {
@@ -203,7 +203,8 @@ function syntheticAnswer() {
 test('fields a newer server adds are ignored in an answer, while missing or changed ones are still refused', async () => {
   const f = pendingFixture(), pending = f.caller.ask('synthetic', context());
   f.next.resolve(newerReply(syntheticAnswer()));
-  assert.equal((await pending).status, 'ready'); assert.equal(f.caller.selectCitation('ANA-S13').text, 'Synthetic summary.');
+  const ready = await pending; assert.equal(ready.status, 'ready'); assert.deepEqual(ready.answer, syntheticAnswer());
+  assert.deepEqual(f.caller.selectCitation('ANA-S13'), syntheticAnswer().statements[0]);
   assert.deepEqual(decodeGroundedAnswer(syntheticAnswer(), 'synthetic', context()), syntheticAnswer());
   for (const change of [
     value => { delete value.contextUse; }, value => { value.evidence.source.repository = 'other'; }, value => { value.evidence.filters.topic = 'ANA-C2'; },
@@ -211,6 +212,7 @@ test('fields a newer server adds are ignored in an answer, while missing or chan
     value => { value.statements[0].citation.record.applicability = 'Applicable'; }, value => { delete value.statements[0].citation.record.rights_status; },
     value => { value.statements[0].originalPassageVerified = true; }, value => { value.conflicts.pop(); }, value => { value.conflicts[0].disposition = 'resolved'; },
     value => { value.conflicts.push(value.conflicts[0]); }, value => { value.options[0].adoption = 'applied'; }, value => { value.choice.automaticAdoption = true; },
+    value => { value.evidence.reason = 'no_matching_observations'; }, value => { value.statements[0].citation.record.accountId = 'other'; },
     value => { value.context.facts[0].text = 'changed'; }, value => { value.context.facts.push({ id: 'other', text: 'invented', origin: 'user_provided' }); },
   ]) {
     const value = newerReply(syntheticAnswer()); change(value);

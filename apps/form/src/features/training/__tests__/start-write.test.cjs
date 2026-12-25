@@ -78,7 +78,7 @@ function fixture(startWorkout, accountId = 'account-1') {
     : name === '../../api/client' ? { ApiError, commandKey: () => `${accountId}-command-${++key}` } : unexpected(name));
   const feedback = load('useTrainingFeedback.ts', name => name === 'react' ? react
     : name === '../../api/transport' ? { ApiError }
-    : name === '../../api/training-feedback' ? load('../../api/training-feedback.ts', name => name === './transport' ? { ApiError } : unexpected(name))
+    : name === '../../api/training-feedback' ? load('../../api/training-feedback.ts', name => name === './transport' ? { ApiError } : name === './replyFields' ? load('../../api/replyFields.ts', unexpected) : unexpected(name))
     : unexpected(name));
   const resources = {
     history: async () => { calls.history++; return { items: [session('existing-session')], nextBefore: null }; },

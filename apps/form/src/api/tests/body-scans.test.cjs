@@ -33,7 +33,7 @@ const input = () => ({
 const saved = (changes = {}) => ({ ...input(), id: '0b6f8a2e-1c1d-4c55-9f00-000000000001', createdAt: '2026-12-15T10:00:01.000Z', ...changes });
 function fixture(respond) {
   const calls = [], state = { current: true };
-  const store = createBodyScanStore(async (...args) => { calls.push(args); return respond(...args); }, () => state.current);
+  const store = createBodyScanStore(async (...args) => { calls.push(args); return respond(...args); }, () => state.current, 'account-1');
   return { calls, state, store };
 }
 
@@ -83,6 +83,15 @@ test('a newer server’s extra fields are ignored and never kept', async () => {
     : path.endsWith('/latest') ? { scan: saved() } : { items: [saved()] }));
   assert.deepEqual(await f.store.latest(), saved()); assert.deepEqual(await f.store.list(), [saved()]);
   await f.store.remove(saved().id, 'intent');
+});
+
+test('a reply about another account or scan is refused', async () => {
+  const foreign = saved({ accountId: 'account-2' });
+  for (const [reply, run] of [[{ scan: foreign }, s => s.latest()], [{ items: [saved(), foreign] }, s => s.list()], [{ items: [], accountId: 'account-2' }, s => s.list()],
+    [foreign, s => s.save(input(), 'intent')], [{ deleted: true, id: 'other' }, s => s.remove(saved().id, 'intent')],
+    [{ deleted: true, id: saved().id, accountId: 'account-2' }, s => s.remove(saved().id, 'intent')]])
+    await assert.rejects(run(fixture(async () => reply).store), { code: 'invalid_response' });
+  assert.deepEqual(await fixture(async () => ({ scan: saved({ accountId: 'account-1' }), accountId: 'account-1' })).store.latest(), saved());
 });
 
 test('malformed server results are rejected rather than displayed', () => {

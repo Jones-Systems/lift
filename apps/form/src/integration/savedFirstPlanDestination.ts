@@ -1,4 +1,5 @@
 import { decodeStoredFirstPlanReceipt, type StoredFirstPlanReceipt } from '../api/firstPlan';
+import { replyFields } from '../api/replyFields';
 import type { Plan, SourcePlan, StoredPlan } from '../api/domain';
 import { ApiError } from '../api/transport';
 import type { FormResources } from '../api/resources';
@@ -81,7 +82,7 @@ export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinati
         if (sourceTraining) {
           const training = await sourceTraining();
           if (!current()) return stale();
-          raw = await training.plans();
+          raw = await training.plans(binding.accountId);
         } else raw = await plans();
       } catch (error) {
         return current() ? unavailable(error instanceof ApiError && error.code === 'training_response_invalid'
@@ -90,9 +91,8 @@ export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinati
       if (!current()) return stale();
       let verified: StoredPlan;
       try {
-        const page = copy(raw) as { items?: unknown };
-        // Fields a newer server adds beside the plans are ignored.
-        if (!page || !Object.hasOwn(page, 'items') || !Array.isArray(page.items)) return unavailable('invalid_readback');
+        const page = replyFields(copy(raw), ['items'], { asked: { accountId: binding.accountId } });
+        if (!page || !Array.isArray(page.items)) return unavailable('invalid_readback');
         const entries = page.items.map(plan => {
           const validated = decodeStoredFirstPlanReceipt({ plan, provenance: receipt.provenance }, { profileRevision: receipt.provenance.profileRevision, preferencesRevision: receipt.provenance.preferencesRevision }).plan;
           // The reader leaves out fields this app does not know. What it kept must be exactly what the server sent.

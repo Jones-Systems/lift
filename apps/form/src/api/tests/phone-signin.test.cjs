@@ -106,7 +106,7 @@ test('a newer server’s extra fields do not stop phone sign-in', async () => {
 });
 
 test('hostile malformed foreign expired and nonpending challenge results cannot authorize verification', async () => {
-  for (const result of [null, {}, { ...view(), resendAfter: undefined }, { ...view(), phoneNumber: '+442025550123' }, { ...view(), challengeId: 'foreign' },
+  for (const result of [null, {}, { ...view(), verified: true }, { ...view(), token: 'raw' }, { ...view(), resendAfter: undefined }, { ...view(), phoneNumber: '+442025550123' }, { ...view(), challengeId: 'foreign' },
     ...['sending', 'checking', 'consumed', 'failed', 'unknown', 'approved'].map(status => ({ ...view(), status })),
     { ...view(), expiresAt: 'not-a-date' }, { ...view(), expiresAt: new Date(clock).toISOString() },
     { ...view(), expiresAt: new Date(clock + 600001).toISOString() }, { ...view(), resendAfter: 'Infinity' }]) {
@@ -161,7 +161,7 @@ test('missing signed header and consumed proof cannot be reused or converted fro
 });
 
 test('negative foreign malformed verification result with issued header cleans that token before any adoption', async () => {
-  for (const result of [{ ...verified(), status: false }, { ...verified(), token: '' }, { ...verified(), user: { ...verified().user, phoneNumber: '+442025550123' } }, { status: true }]) {
+  for (const result of [{ ...verified(), status: false }, { ...verified(), token: '' }, { ...verified(), challengeId: id }, { ...verified(), phoneNumber: '+442025550123' }, { ...verified(), user: { ...verified().user, phoneNumber: '+442025550123' } }, { status: true }]) {
     const f = fixture(async url => url.endsWith('/challenge') ? json(view()) : url.endsWith('/sign-out') ? json({ success: true }) : json(result, 200, { 'set-auth-token': 'signed-invalid' }));
     const challenge = await f.attempt.challenge(phone, callerKey);
     await assert.rejects(f.attempt.verify(challenge, '1234', callerKey), { code: 'invalid_response', originalEffectUnknown: true });

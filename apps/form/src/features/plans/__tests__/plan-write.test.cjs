@@ -19,7 +19,8 @@ const unexpected = name => { throw new Error(`Unexpected runtime import: ${name}
 const { ApiError } = load('../../api/transport.ts', unexpected);
 const codec = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : unexpected(name));
 const { createSourceTrainingResources } = load('../../api/sourceTrainingResources.ts', name =>
-  name === './transport' ? { ApiError } : name === './trainingCodec' ? codec : unexpected(name));
+  name === './transport' ? { ApiError } : name === './trainingCodec' ? codec
+    : name === './replyFields' ? load('../../api/replyFields.ts', unexpected) : unexpected(name));
 const copy = load('../shared/copy.ts', name => name === '../../api/client' ? { ApiError } : unexpected(name));
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {

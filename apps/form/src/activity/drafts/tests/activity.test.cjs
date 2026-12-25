@@ -10,7 +10,7 @@ const cache = new Map();
 // Production modules compile in memory. No filesystem scratch, network or native runtime is created.
 function load(file) {
   const filename = path.resolve(activityRoot, file);
-  assert.ok(filename.startsWith(activityRoot + path.sep));
+  assert.ok(filename.startsWith(activityRoot + path.sep) || filename === path.resolve(activityRoot, '../api/replyFields.ts'));
   if (cache.has(filename)) return cache.get(filename).exports;
   const module = { exports: {} }; cache.set(filename, module);
   const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
@@ -1421,6 +1421,10 @@ test('create and edit malformed or unrelated purported success retain the exact 
     ['missing snapshot', value => { delete value.items[0].snapshot; }],
     ['invalid timestamp', value => { value.updatedAt = 'not-an-instant'; }],
     ['missing field', value => { delete value.date; }],
+    ['request-only revision', value => { value.expectedRevision = 7; }],
+    ['unattested account field', value => { value.accountId = 'other-account'; }],
+    ['another load state', value => { value.items[0].load.value = 20; }],
+    ['another account in an item', value => { value.items[0].accountId = 'other-account'; }],
   ];
   for (const edit of [false, true]) for (const [name, corrupt] of [
     ...mutations,
