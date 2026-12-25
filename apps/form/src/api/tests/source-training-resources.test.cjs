@@ -169,12 +169,15 @@ test('read corruption is unavailable readback and completion verifies original i
 });
 
 test('a newer server’s extra fields are left out of what is read, while the replies that confirm training writes stay exact', async () => {
-  const f = await fixture(call => newerReply(call.url.endsWith('/plans') ? { items: [plan()] }
+  const f = await fixture(call => newerReply(call.url.endsWith('/plans') ? { items: [plan()] } : call.url.endsWith('/active') ? { session: session() }
     : call.url.includes('/history') ? { items: [session()], nextBefore: null } : call.url.endsWith('/stats') ? stats() : session()));
   const { items: [read] } = await f.source.plans(); assert.deepEqual(read, plan());
   assert.deepEqual(await f.source.workout('session_1'), session()); assert.deepEqual(await f.source.stats(), stats());
+  assert.deepEqual(await f.source.activeWorkout(), session());
   assert.deepEqual(await f.source.history(), { items: [session()], nextBefore: null });
   await assert.rejects(f.source.startWorkout(read, 'start-key'), invalidWrite); await assert.rejects(f.source.completeWorkout(session(), 'finish-key'), invalidWrite);
+  const start = await fixture(() => newerReply({ started: true, session: session() }));
+  await assert.rejects(start.source.startIfNoneActive(plan(), 'start-key'), invalidWrite);
   const set = await fixture(() => newerReply({ set: saved(), sessionRevision: 5 }));
   await assert.rejects(set.source.addSet(session(), draft(), 'set-key'), invalidWrite);
 });

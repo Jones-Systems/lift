@@ -83,7 +83,9 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     try { value = await request(path, method, body, commandKey); }
     catch (error) { assertCurrent(true); throw error; }
     assertCurrent(true);
-    const result = decode(value);
+    let result: T;
+    try { result = decode(value); }
+    catch { return badReceipt(); } // The server may have saved it.
     assertCurrent(true);
     return result;
   };
@@ -141,9 +143,10 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     activeWorkout: async (): Promise<StoredWorkoutSession | null | undefined> => {
       try {
         return await read('/v1/workout-sessions/active', value => {
-          const { session } = record(value, ['session']);
-          if (session === null) return null;
-          const result = decodeWorkoutSession(session);
+          const row = replyFields(value, ['session']);
+          if (!row) return badReceipt();
+          if (row.session === null) return null;
+          const result = readWorkoutSession(row.session);
           return result.status === 'active' ? result : badReceipt();
         });
       } catch (error) { if (error instanceof ApiError && error.status === 404) return undefined; throw error; }
