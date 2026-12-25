@@ -166,6 +166,47 @@ test('a curl starts with nearly straight arms at the sides and turns the palms u
   assert.ok(still < 0.09, `the elbow wanders ${(still * 100).toFixed(0)} cm`);
 });
 
+test('a hanging bar stays against the legs, and the arms hang from the shoulders', () => {
+  for (const id of ['deadlift', 'romanian-deadlift']) {
+    const clip = createClip(body, files[id]), { first, start, out } = files[id].tempo;
+    const poses = Array.from({ length: 41 }, (_, i) => clip.pose((start + out * i / 40 * 0.9999) / clip.seconds)), top = first === 'lift' ? poses[40] : poses[0];
+    for (const { bones, props: { bar } } of poses) {
+      // Where the bar passes the knee there is only the kneecap between it and the bones.
+      if (Math.abs(bar[1] - bones.tibL.p[1]) > 0.03) continue;
+      assert.ok(bar[2] - bones.tibL.p[2] < 0.11, `${id}: the bar passes ${((bar[2] - bones.tibL.p[2]) * 100).toFixed(0)} cm in front of the knee joint`);
+    }
+    const [arm, wrist] = [top.bones.humL.p, top.bones.handL.p], slope = Math.atan2(wrist[2] - arm[2], arm[1] - wrist[1]) * 180 / Math.PI;
+    assert.ok(slope < 14, `${id}: the arms reach ${slope.toFixed(0)} degrees forward at the top`);
+  }
+});
+
+test('a body up on its toes balances over the balls of the feet, with the weights hanging plumb', () => {
+  const clip = createClip(body, files['calf-raise']), { start, out, end } = files['calf-raise'].tempo, top = clip.pose((start + out + end / 2) / clip.seconds);
+  assert.ok(top.angles.L.ankle < -20, 'the ankle does the lifting');
+  for (const S of ['L', 'R']) assert.ok(Math.abs(top.com[2] - top.bones['toe' + S].p[2]) < 0.02, 'the body would fall over');
+  top.props.bells.forEach((bell, i) => {
+    const elbow = top.bones[i ? 'ulnaR' : 'ulnaL'].p, wrist = top.bones[i ? 'handR' : 'handL'].p, line = v => v.map(x => x / Math.hypot(...v));
+    const arm = line(wrist.map((x, k) => x - elbow[k])), hang = line(bell.at.map((x, k) => x - wrist[k]));
+    assert.ok(Math.acos(arm[0] * hang[0] + arm[1] * hang[1] + arm[2] * hang[2]) * 180 / Math.PI < 8, 'the dumbbell hangs in line with the forearm');
+  });
+  const back = copy('calf-raise');
+  back.root.over = 0;
+  assert.ok(audit(body, back).findings.some(f => f.code === 'balance'));
+});
+
+test('a lunge stands on the front foot while the other steps, then plants it for good', () => {
+  const file = files['reverse-lunge'], clip = createClip(body, file), { start, out } = file.tempo, floor = clip.pose(0).bones.toeR.p[1];
+  const poses = Array.from({ length: 61 }, (_, i) => clip.pose((start + out * i / 60 * 0.9999) / clip.seconds)), low = poses[60];
+  const landed = poses.findIndex((p, i) => i > 5 && p.bones.toeR.p[1] - floor < 0.002 && p.bones.toeR.p[2] < -0.3);
+  assert.ok(landed > 0 && landed < 50, 'the rear foot lands before the bottom');
+  for (const p of poses.slice(landed)) assert.ok(Math.abs(p.bones.toeR.p[2] - low.bones.toeR.p[2]) < 0.01, 'the rear foot slides along the floor');
+  const back = Math.atan2(low.bones.femR.p[2] - low.bones.tibR.p[2], low.bones.femR.p[1] - low.bones.tibR.p[1]) * 180 / Math.PI;
+  assert.ok(back > 25, `the rear thigh leans back only ${back.toFixed(0)} degrees`);
+  const between = copy('reverse-lunge');
+  delete between.feet.rear.shift;
+  assert.ok(audit(body, between).findings.some(f => f.code === 'one-leg'));
+});
+
 test('a loaded bar bends, and its plates never sink into the floor', () => {
   for (const id of heavy) {
     const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;

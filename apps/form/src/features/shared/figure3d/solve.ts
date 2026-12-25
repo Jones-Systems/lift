@@ -9,7 +9,7 @@ export type Bone = { r: Quat; p: Vec };
 export type Bones = Record<string, Bone>;
 export type Trunk = { pelvisTilt: number; lumbar: number; neck: number; roll?: number };
 export type FootContact = { toe: Vec; yaw: number; heelRaise: number };
-export type HandContact = { at: Vec; /** Direction of the held bar, body-left for an overhand grip. */ bar: Vec; wristExtension: number; /** Bar in the fingers unless set. */ hold?: Hold; /** For a flat hand on the floor: the direction from knuckles to wrist. */ flat?: Vec; /** Set when the arm carries weight straight up or down through the hold. */ loaded?: boolean; /** Metres the bent elbow stays behind that weight. */ trail?: number };
+export type HandContact = { at: Vec; /** Direction of the held bar, body-left for an overhand grip. */ bar: Vec; wristExtension: number; /** Elbow angle at which this arm counts as fully let out, 5 degrees unless set. */ bend?: number; /** Bar in the fingers unless set. */ hold?: Hold; /** For a flat hand on the floor: the direction from knuckles to wrist. */ flat?: Vec; /** Set when the arm carries weight straight up or down through the hold. */ loaded?: boolean; /** Metres the bent elbow stays behind that weight. */ trail?: number };
 export type Shoulder = { retract: number; elevate?: number; pole: Vec };
 
 /** Share of lumbar flexion taken at each level, L5/S1 up to T12/L1. The lower levels carry most of it. */
@@ -107,12 +107,13 @@ function solveGirdle(body: Body, bones: Bones, S: Side, elevation: number, s: Sh
 /** Share of a forearm's sideways lean that the hand takes up by letting the bar cross the palm at a slant. */
 const DIAGONAL = 0.6;
 
-/** Elbow angle of an arm the engine calls straight. Fully locked would leave the solve no room to correct. */
-const STRAIGHT = 5 * RAD;
+/** Elbow angle, in degrees, of an arm the engine calls straight. Fully locked would leave the solve no room to correct. */
+const STRAIGHT = 5;
 
 /**
- * Returns the metres of reach left before the arm is straight; negative when the hold is too far away. Callers
- * that want a straight arm move the hold by this much, which converges even from out of reach.
+ * Returns the metres of reach left before the arm is straight, or as straight as its `bend` lets it be; negative when
+ * the hold is too far away. Callers that want a straight arm move the hold by this much, which converges even from out
+ * of reach.
  */
 export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, shoulder: Shoulder): number {
   const arm = body.arm[S];
@@ -138,7 +139,7 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
     const wrist0 = add(arm.radHead, rotate(turn(arm.pronAxis, pron), sub(arm.wrist, arm.radHead)));
     const fore = len(sub(arm.elbow, wrist0));
     const free = middle(gh, wrist, arm.upper, fore, shoulder.pole), e = hand.loaded ? underLoad(gh, free, hand.flat ? wrist : hand.at, hand.trail ?? 0) : free;
-    spare = Math.sqrt(arm.upper ** 2 + fore ** 2 + 2 * arm.upper * fore * Math.cos(STRAIGHT)) - len(sub(wrist, gh));
+    spare = Math.sqrt(arm.upper ** 2 + fore ** 2 + 2 * arm.upper * fore * Math.cos(Math.max(STRAIGHT, hand.bend ?? 0) * RAD)) - len(sub(wrist, gh));
     const axis = cross(e.dir, e.pole);
     elbow = e.mid;
     bones['hum' + S] = { r: mul(frame(sub(gh, elbow), axis), inv(arm.humerus)), p: gh };

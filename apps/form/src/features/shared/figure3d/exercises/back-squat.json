@@ -9,7 +9,7 @@
   },
   "hands": {
     "mode": "bar",
-    "grip": 1.6,
+    "grip": 1.8,
     "from": "back",
     "to": "back"
   },
@@ -22,15 +22,15 @@
     "start": 0.6,
     "out": 2.2,
     "end": 0.15,
-    "back": 2.0,
+    "back": 2,
     "stick": [
       0.45,
       0.5
     ]
   },
   "feet": {
-    "width": 1.55,
-    "toeOut": 20
+    "width": 1.75,
+    "toeOut": 18
   },
   "pose": {
     "knee": [
@@ -38,31 +38,31 @@
       120
     ],
     "pelvis": [
-      8,
+      10,
       26
     ],
     "lumbar": [
       1,
-      20
+      19
     ],
     "neck": [
-      -6,
-      -30
+      -8,
+      -40
     ],
-    "retract": 24,
-    "wrist": 22,
+    "retract": 18,
+    "wrist": 24,
     "elevate": -8
   },
   "elbows": [
     [
-      0,
+      0.2,
       -1,
-      -0.25
+      -0.5
     ],
     [
-      0,
+      0.2,
       -1,
-      -0.25
+      0
     ]
   ],
   "muscles": {
