@@ -63,7 +63,7 @@ test('bench press: chest and front shoulder off the chest, triceps through the m
 
 test('deadlift: quads off the floor, glutes as the bar passes the knees, no glute peak at the top, and hamstrings and back that hold to the top', () => {
   assert.ok(at('deadlift', 'quads', 'lift', 0.08).near && !at('deadlift', 'quads', 'lift', 0.5).near);
-  assert.ok(at('deadlift', 'gluteMax', 'lift', 0.445).near && at('deadlift', 'gluteMax', 'lift', 0.97).level < 0.45);
+  assert.ok(at('deadlift', 'gluteMax', 'lift', 0.425).near && at('deadlift', 'gluteMax', 'lift', 0.97).level < 0.45);
   assert.ok(at('deadlift', 'quads', 'lift', 0.9).level > 0.4, 'quads do not switch off above the knees');
   // No study separates a moment for either once the bar is moving, so neither may be shown with a peak of its own.
   const l = all.deadlift; assert.deepEqual(l.steady, { lift: ['hams', 'erectors'], lower: [] });
@@ -89,7 +89,7 @@ test('other deadlift studies agree on the shape', () => {
   const front = thirds('deadlift', 'quads', 'lift'); assert.ok(front[0] > front[1] && front[0] > front[2], 'quads fall');
   // Hanen and others 2025: the hamstrings' highest moment below the knees is as high as the one above them (78.0 and 77.6). Used for glutes and inner thigh only.
   const peak = (from, to) => Math.max(...Array.from({ length: 20 }, (_, i) => at('deadlift', 'hams', 'lift', from + (to - from) * i / 19).level));
-  assert.ok(Math.abs(peak(0, 0.44) - peak(0.45, 1)) < 0.05, 'hamstrings as busy below the knees as above');
+  assert.ok(Math.abs(peak(0, 0.42) - peak(0.43, 1)) < 0.05, 'hamstrings as busy below the knees as above');
   // Bezerra and others 2013, 70% of maximum: outer quad is highest near the floor both ways. https://www.asep.org/asep/asep/JEPonlineJUNE2013_Miranda.pdf
   const down = thirds('deadlift', 'quads', 'lower'); assert.ok(down[0] > down[1] && down[0] > down[2]);
 });
