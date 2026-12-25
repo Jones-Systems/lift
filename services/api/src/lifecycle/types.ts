@@ -16,10 +16,13 @@ export type SourceActionDelivery = Readonly<{ start: (request: SourceActionDeliv
 export type SourceActionKeys = Readonly<{ currentKeyId: () => string; lookup: (keyId: string) => Uint8Array | null }>;
 export type LifecycleResult = Readonly<{ status: 'complete' | 'pending' | 'unavailable' | 'unknown' | 'retained'; reason?: string; count?: number }>;
 export type ScopedInventory = LifecycleResult & Readonly<{ category: string }>;
-export type ExportSnapshot = Readonly<{ snapshotAtMs: number; append: (category: string, value: unknown) => void }>;
+export type ExportSnapshot = Readonly<{ snapshotAtMs: number; append: (category: string, value: unknown) => void;
+  /** How much more the whole export can hold. */ remainingBytes?: () => number }>;
 export type SafeExportSection = LifecycleResult & Readonly<{ category: string }>;
 export type LifecycleAdapter = Readonly<{
   category: string;
+  /** What does not fit in the account export can be read afterwards, so everything that has to fit goes first. */
+  exportContinues?: true;
   inventory: (context: AccountContext) => ScopedInventory;
   export: (context: AccountContext, snapshot: ExportSnapshot) => SafeExportSection;
   suppress: (accountId: string, epoch: number) => LifecycleResult;

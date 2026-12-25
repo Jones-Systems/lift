@@ -52,6 +52,10 @@ export interface FormHealthQueryNative extends FormHealthNative {
   forgetQueryContext(context: HealthKitQueryContext, journalId: string, serial: number, receiptId: string): Promise<void>;
   /** Removes everything a disconnected connection left on this phone, whatever state it is in. Safe to repeat. */
   eraseQueryPosition(identity: HealthKitIdentity, receiptId: string): Promise<void>;
+  /** The same for every connection of one account, found by what the files themselves say. */
+  eraseAccountPositions(accountId: string, receiptId: string): Promise<void>;
+  /** Drops a saved page the server does not have, so the next query reads those entries from Apple Health again. */
+  discardQueryPage(contextId: string, checkpoint: HealthKitCheckpoint): Promise<HealthKitJournalReceipt>;
   /** The read whose page is saved here but not yet confirmed by the server. Every other read waits for it. */
   waitingQuery(identity: HealthKitIdentity): Promise<HealthKitWaiting | null>;
 }

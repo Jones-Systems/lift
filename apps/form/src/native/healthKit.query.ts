@@ -240,7 +240,14 @@ export class FormHealthQuerySource extends FormHealthAdapter {
     } finally { if (this.queryToken === token) this.queryToken = null; }
   }
 
-  async reconcileCheckpoint(): Promise<HealthKitJournalReceipt> {
+  reconcileCheckpoint(): Promise<HealthKitJournalReceipt> {
+    return this.settle((id, cp) => this.nativeQuery().reconcileQueryCheckpoint(id, cp));
+  }
+  /** Only for a page the server definitely refused or never got. Its own position decides, so a page it saved is never dropped. */
+  discardPage(): Promise<HealthKitJournalReceipt> {
+    return this.settle((id, cp) => this.nativeQuery().discardQueryPage(id, cp));
+  }
+  private async settle(native: (contextId: string, cp: HealthKitCheckpoint) => Promise<unknown>): Promise<HealthKitJournalReceipt> {
     const source = this.source;
     if (!source || this.queryToken || this.purgeAttempt) fail('health_context_unbound');
     const generation = this.epoch, token = Symbol();
@@ -250,7 +257,7 @@ export class FormHealthQuerySource extends FormHealthAdapter {
         this.checkOwner(source.owner, generation);
         const cp = checkpoint(await source.owner.checkpoint.read(), source.context);
         this.checkOwner(source.owner, generation);
-        const result = receipt(await this.nativeQuery().reconcileQueryCheckpoint(source.receipt.contextId, cp),
+        const result = receipt(await native(source.receipt.contextId, cp),
           source.context, cp, source.receipt);
         this.checkOwner(source.owner, generation);
         const after = checkpoint(await source.owner.checkpoint.read(), source.context);

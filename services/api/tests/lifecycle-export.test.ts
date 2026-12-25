@@ -24,6 +24,7 @@ import { manualMeasurementMigrationSql } from '../src/body/manual-measurement-mi
 import { manualRetentionMigrationSql } from '../src/body/manual-retention-migration.js';
 import { suppressionLedger } from './integration/account-modules/fixture.js';
 import { scheduleFixture } from './schedule/fixture.js';
+import { createMeasureExport, createWearableLifecycleAdapter, wearablePersistenceSql } from '../src/wearables/persistence/index.js';
 
 const context: AccountContext = { accountId: 'form-a', authUserId: 'auth-a', sessionId: 'auth-session-a', epoch: 0 };
 const date = '2026-10-09T00:00:00.000Z';
@@ -703,3 +704,29 @@ test('a schedule written by the service exports losslessly and stays in the acco
   // Whole-account purge deletes every account row in these tables; the schedule owns no other storage.
   assert.deepEqual(f.db.prepare("SELECT DISTINCT kind FROM documents WHERE account_id=? AND kind NOT IN ('profile','preferences','onboarding')").all(f.one.accountId), [{ kind: 'schedule' }]);
 });
+
+test('health records take only the room the rest of the account leaves, look the same on every page and arrive once', () => fixture(db => {
+  db.exec(wearablePersistenceSql);
+  db.prepare('INSERT INTO wearable_connections VALUES(?,?,1,?)').run('form-a', 'hk', '{}');
+  const add = db.prepare('INSERT INTO wearable_measures VALUES(?,?,1,?,?,?)');
+  const record = (id: string) => ({ id, metric: 'steps', value: 100, unit: 'count', start: '2026-10-09T00:00:00Z', end: '2026-10-10T00:00:00Z', day: '2026-10-09', zone: 'UTC', aggregation: 'sum',
+    source: { bundleId: 'synthetic', name: 'Synthetic "é"', device: null, algorithm: null, originalId: null }, revision: { token: 'private-token', order: 1 }, quality: 'complete',
+    connectionId: 'hk', generation: 1, provider: 'healthkit', importedAt: date, digest: 'd', aiEligible: false, provenance: 'unqualified_import', deleted: false });
+  db.transaction(() => { for (let index = 0; index < 3000; index++) add.run('form-a', 'hk', `record-${String(index).padStart(5, '0')}`, '2026-10-09', JSON.stringify(record(`record-${String(index).padStart(5, '0')}`))); })();
+  const lifecycle = { assertActive() {} }, qualified = { status: 'complete' as const };
+  const health = createWearableLifecycleAdapter({ db, lifecycle, qualifyExport: () => true, externalLifecycle: { export: () => ({ ...qualified, category: 'external' }) } } as never);
+  const next = createMeasureExport({ db, lifecycle, qualifyExport: () => true } as never);
+  // Listed after health, yet it has to fit whole, so it is written first.
+  for (const [megabytes, whole] of [[14.7, false], [15.76, false], [1, true]] as const) {
+    const bulky = { category: 'bulky', export: (_: AccountContext, snapshot: { append(category: string, value: unknown): void }) => {
+      snapshot.append('bulky', 'x'.repeat(megabytes * 1024 * 1024)); return { ...qualified, category: 'bulky' }; } } as unknown as LifecycleAdapter;
+    const output = unpack(buildAccountExport(db, context, () => {}, [health, bulky]).json), mine = output.records.filter(item => item.category === 'wearables');
+    const first = mine.filter(item => item.value.kind === 'measure').map(item => item.value.data as { id: string }), manifest = mine.at(-1)!.value;
+    assert.equal(manifest.status, whole ? 'complete' : 'pending'); assert.equal(first.length === 3000, whole); assert.equal(first.length === 0, megabytes === 15.76);
+    const rest: { id: string }[] = [];
+    for (let after = manifest.continueAfter as string | null ?? null; after;) { const page = next(context, after); rest.push(...page.items); after = page.continueAfter; }
+    const all = [...first, ...rest]; assert.equal(new Set(all.map(item => item.id)).size, 3000); assert.equal(all.length, 3000);
+    const shape = (item: { id: string }) => JSON.stringify({ ...item, id: '' });
+    assert.equal(new Set(all.map(shape)).size, 1, 'one data shape on every page'); assert.ok(!shape(all[0]!).includes('private-token'));
+  }
+}));

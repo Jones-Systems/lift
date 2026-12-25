@@ -8,6 +8,10 @@ enum HealthQueryLimits {
   static let bucketSamples = 10_000
   static let fileBytes = 16 * 1024 * 1024
   static let pages = 100
+  // The server refuses a request over 64 KiB. This leaves room for what is added around the entries.
+  static let pageBytes = 48 * 1024
+  // How long to trust Apple's list of changes. It forgets deletions after a while, without saying so.
+  static let wholeRead: TimeInterval = 7 * 24 * 60 * 60
   // The newest window of each of the 7 types, and the one before it for late changes.
   static let windowsPerType = 2
   static let streams = 7 * windowsPerType
@@ -163,7 +167,7 @@ struct HealthPage: Codable {
   let logicalBucketsComplete: Bool
 }
 
-struct HealthBucket: Codable {
+struct HealthBucket: Codable, Equatable {
   let key: String
   let type: String
   let day: String
@@ -176,7 +180,7 @@ struct HealthBucket: Codable {
   let workoutId: String?
 }
 
-struct HealthMember: Codable {
+struct HealthMember: Codable, Equatable {
   let buckets: [String]
   let metrics: [String]
 }
@@ -211,6 +215,8 @@ struct HealthStreamJournal: Codable {
   var members: [String: HealthMember]
   var buckets: [String: HealthBucket]
   var prepared: HealthPreparedBatch?
+  // When this window was last read from its beginning, not only for changes.
+  var wholeAt: Date?
 }
 
 struct HealthJournal: Codable {
@@ -228,6 +234,8 @@ private struct HealthJournalIdentity: Codable {
   let namespace: String
   let journalId: String
   var retiredReceipt: String?
+  // A digest, so an account's files can be found without anything else saved on the phone.
+  let account: String?
 }
 
 // Each namespace has a permanent identity marker. A missing journal never silently
@@ -264,8 +272,16 @@ final class HealthQueryJournalStore {
   }
 
   // Files are written beside the real one and then renamed over it, so a leftover is a write that never happened.
+  // Only a definite "no such file" counts as gone. Anything else, such as a folder that can't be read, is an error.
   private func discard(_ path: URL) throws {
-    if manager.fileExists(atPath: path.path) { try manager.removeItem(at: path) }
+    guard Darwin.unlink(path.path) == 0 || errno == ENOENT else { throw healthFailure("health_journal_effect_unknown") }
+  }
+
+  private func exists(_ path: URL) throws -> Bool {
+    var info = stat()
+    if Darwin.lstat(path.path, &info) == 0 { return true }
+    guard errno == ENOENT else { throw healthFailure("health_journal_effect_unknown") }
+    return false
   }
 
   private func synchronizeDirectory() throws {
@@ -353,7 +369,7 @@ final class HealthQueryJournalStore {
     return journal
   }
 
-  func create(_ namespace: String) throws -> HealthJournal {
+  func create(_ namespace: String, accountId: String) throws -> HealthJournal {
     try prepareDirectory()
     guard let entries = manager.enumerator(at: root, includingPropertiesForKeys: nil,
       options: [.skipsSubdirectoryDescendants]) else { throw healthFailure("health_journal_invalid") }
@@ -375,7 +391,8 @@ final class HealthQueryJournalStore {
     let id = UUID().uuidString.lowercased()
     let journal = HealthJournal(version: 1, namespace: namespace, journalId: id, revision: 0, serial: 0, streams: [:], ledger: [:])
     try write(journal, to: url(namespace, ".json"))
-    try write(HealthJournalIdentity(version: 1, namespace: namespace, journalId: id, retiredReceipt: nil), to: url(namespace, ".identity"))
+    try write(HealthJournalIdentity(version: 1, namespace: namespace, journalId: id, retiredReceipt: nil, account: healthDigest([accountId])),
+      to: url(namespace, ".identity"))
     return try load(namespace)
   }
 
@@ -392,16 +409,33 @@ final class HealthQueryJournalStore {
   /// Removes everything a disconnected connection left here, whatever state its files are in. Safe to repeat.
   /// Only the marker stays. It holds no health values, and it stops this connection from ever being created again.
   func erase(_ namespace: String, receipt: String) throws {
-    guard manager.fileExists(atPath: root.path) else { return }
+    guard try exists(root) else { return }
     for suffix in [".json", ".json.next", ".identity.next"] { try discard(url(namespace, suffix)) }
     try synchronizeDirectory()
     for suffix in [".json", ".json.next", ".identity.next"] {
-      guard !manager.fileExists(atPath: url(namespace, suffix).path) else { throw healthFailure("health_journal_effect_unknown") }
+      guard try !exists(url(namespace, suffix)) else { throw healthFailure("health_journal_effect_unknown") }
     }
     let marker = url(namespace, ".identity")
     guard var identity = try? read(marker, as: HealthJournalIdentity.self), identity.retiredReceipt == nil else { return }
     identity.retiredReceipt = receipt
     try write(identity, to: marker)
+  }
+
+  /// The same for every connection of one account, going by the files alone. Files that don't say whose they are go too:
+  /// leaving health values behind is worse than another account here having to connect again.
+  func eraseAccount(_ accountId: String, receipt: String) throws {
+    guard try exists(root) else { return }
+    let account = healthDigest([accountId])
+    // Every file is named after its connection, a 64-character digest, and then its kind.
+    let namespaces = Set(try manager.contentsOfDirectory(atPath: root.path).filter { $0.count > 64 }.map { String($0.prefix(64)) })
+    for namespace in namespaces.sorted() {
+      let marker = url(namespace, ".identity")
+      if try exists(marker) {
+        let data = try Data(contentsOf: marker)
+        if let owner = (try? JSONDecoder().decode(HealthJournalIdentity.self, from: data))?.account, owner != account { continue }
+      }
+      try erase(namespace, receipt: receipt)
+    }
   }
 
   func forget(namespace: String, journalId: String, expectedSerial: Int64, receipt: String) throws {
@@ -420,11 +454,9 @@ final class HealthQueryJournalStore {
     }
     // The confirmed receipt retires this entire connection/device generation, never a sibling namespace.
     for suffix in [".json", ".json.next"] {
-      let target = url(namespace, suffix)
-      if manager.fileExists(atPath: target.path) { try manager.removeItem(at: target) }
+      try discard(url(namespace, suffix))
     }
     try synchronizeDirectory()
-    guard !manager.fileExists(atPath: url(namespace, ".json").path),
-      !manager.fileExists(atPath: url(namespace, ".json.next").path) else { throw healthFailure("health_journal_effect_unknown") }
+    guard try !exists(url(namespace, ".json")), try !exists(url(namespace, ".json.next")) else { throw healthFailure("health_journal_effect_unknown") }
   }
 }

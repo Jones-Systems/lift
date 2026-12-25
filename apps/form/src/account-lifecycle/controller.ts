@@ -1,6 +1,7 @@
 import { availableSettings, deletionReceipt, exportReceipt, grantReceipt, LifecycleError, recoveryReceipt,
   type DeletionReceipt, type ExportReceipt, type RecoveryReceipt } from './contracts';
 import type { LifecycleApi } from './api';
+import { withAllHealthRecords } from './healthExport';
 
 export type ReceiptStore = {
   load(): Promise<unknown | null>;
@@ -156,7 +157,9 @@ export function createAccountLifecycleController(context: LifecycleContext) {
         sent = true;
         const grant = grantReceipt(await context.api.grant('account_export', password), 'account_export', Date.now());
         if (!current()) return;
-        const result = exportReceipt(await context.api.export(grant), context.accountId);
+        const first = exportReceipt(await context.api.export(grant), context.accountId);
+        if (!current()) return;
+        const result = exportReceipt(await withAllHealthRecords(first, after => context.api.healthExport(after), current), context.accountId);
         if (!current()) return;
         const delivered = await context.deliverExport!(result, current);
         if (!current()) return;

@@ -6,7 +6,7 @@ export type HealthRequest = { method:string; path:string; query:URLSearchParams;
 // Root resolves authentication and bounds JSON size before dispatch; this is not a mounted server.
 // The checkpoint port is read-only: it lets a phone resume from the position this server has committed.
 export function createHealthRouter(service:WearablesService,checkpoint?:(binding:HealthKitCheckpointBinding)=>HealthKitCheckpoint,
-  exportPage?:(ctx:AccountContext,after:string)=>unknown) {
+  exportPage?:(ctx:AccountContext,after:string|null)=>unknown) {
   return (ctx:AccountContext,request:HealthRequest):{status:number;body:unknown}=>{
     try {
       const {method,path,body}=request;
@@ -14,7 +14,8 @@ export function createHealthRouter(service:WearablesService,checkpoint?:(binding
       let result:unknown;
       if(method==='GET'&&path==='/v1/health/capabilities') result=service.capabilities();
       // Carries on from the position an account export's manifest gives when it could not hold every measure.
-      else if(method==='GET'&&path==='/v1/health/export'&&exportPage) result=exportPage(ctx,text(request.query.get('after'),4096));
+      // After health_export_changed, leaving the position out starts again from the first one.
+      else if(method==='GET'&&path==='/v1/health/export'&&exportPage) result=exportPage(ctx,request.query.get('after')===null?null:text(request.query.get('after'),4096));
       else if(method==='GET'&&path==='/v1/health/summary') result=service.summary(ctx,text(request.query.get('from')),text(request.query.get('to')));
       else if(method==='GET'&&path==='/v1/health/connections') result={items:service.connections(ctx),now:service.now()};
       else if(method==='GET'&&path==='/v1/health/connections/healthkit/checkpoint'&&checkpoint) {

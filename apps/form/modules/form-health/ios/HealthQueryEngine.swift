@@ -14,6 +14,17 @@ private struct HealthPageUnit {
   let record: HealthRecord?
   let tombstones: [HealthTombstone]
   var size: Int { (record?.values.count ?? 0) + tombstones.count }
+  // Each value is sent as an entry of its own that repeats the record's fields, so this counts them that way.
+  func bytes() throws -> Int {
+    let encoder = JSONEncoder()
+    var total = 0
+    for tombstone in tombstones { total += try encoder.encode(tombstone).count + 50 }
+    if let record {
+      let one = try encoder.encode(record).count + 200
+      total += one * record.values.count
+    }
+    return total
+  }
 }
 
 private final class HealthQueryRun {
@@ -23,6 +34,7 @@ private final class HealthQueryRun {
   let promise: Promise
   let input: HealthQueryInput
   let baseline: HealthJournal
+  let held: HealthStreamJournal
   var members: [String: HealthMember]
   var buckets: [String: HealthBucket]
   var ledger: [String: HealthBucketLedger]
@@ -38,6 +50,8 @@ private final class HealthQueryRun {
   var expectedByBucket: [String: Set<String>] = [:]
   // Set when the whole window is being read again, to what was known before that.
   var known: Set<String>?
+  // Set when that was because the change list did not match. It is done once.
+  var again = false
   // Every sample behind what this window has already published. Each must still be a known member.
   private(set) lazy var published: Set<String> = {
     var result = Set<String>()
@@ -50,7 +64,7 @@ private final class HealthQueryRun {
 
   init(epoch: UInt64, context: HealthQueryContext, promise: Promise, input: HealthQueryInput,
        baseline: HealthJournal, stream: HealthStreamJournal) throws {
-    self.epoch = epoch; self.context = context; self.promise = promise; self.input = input; self.baseline = baseline
+    self.epoch = epoch; self.context = context; self.promise = promise; self.input = input; self.baseline = baseline; held = stream
     members = stream.members; buckets = stream.buckets; ledger = baseline.ledger; revision = baseline.revision
     if let data = stream.anchor {
       guard data.count <= 64 * 1024, let decoded = try NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data) else {
@@ -58,6 +72,24 @@ private final class HealthQueryRun {
       }
       anchor = decoded
     }
+    // Apple forgets old deletions without saying so. Every so often, compare with everything that is there instead.
+    if !published.isEmpty, stream.wholeAt.map({ abs($0.timeIntervalSinceNow) > HealthQueryLimits.wholeRead }) ?? true { readWhole() }
+  }
+}
+
+extension HealthQueryRun {
+  // Starts from the beginning of the window. It lists every sample this phone can see, so any other known one is gone.
+  func readWhole() {
+    known = (known ?? []).union(published).union(members.keys)
+    members = [:]
+    expectedByBucket = [:]
+    dirty = Set(buckets.keys)
+    units = []
+    ledger = baseline.ledger
+    revision = baseline.revision
+    anchor = nil
+    scanned = 0
+    rounds = 0
   }
 }
 
@@ -74,7 +106,8 @@ final class HealthQueryEngine: @unchecked Sendable {
   private var run: HealthQueryRun?
   private var epoch: UInt64 = 0
   private var opening = false
-  private let files = DispatchQueue(label: "form.health.files", qos: .userInitiated)
+  // Shared by every engine in the app, so a save by one that is closing can't land after another's erase.
+  private static let files = DispatchQueue(label: "form.health.files", qos: .userInitiated)
 
   init(healthStore: @escaping () -> HKHealthStore) { self.healthStore = healthStore }
 
@@ -83,7 +116,7 @@ final class HealthQueryEngine: @unchecked Sendable {
   // A cancelled operation may still finish its file work. That is no different from the app closing just after a save:
   // the next bind reads whatever is there, and an erased connection cannot be written again.
   private func onFiles<T>(_ work: @escaping () throws -> T, then: @escaping (Result<T, Error>) -> Void) {
-    files.async {
+    Self.files.async {
       let result = Result { try work() }
       DispatchQueue.main.async { then(result) }
     }
@@ -125,7 +158,7 @@ final class HealthQueryEngine: @unchecked Sendable {
     var journal: HealthJournal
     if mode == "create_connection" {
       guard checkpoint.cursor == nil else { throw healthFailure("health_checkpoint_mismatch") }
-      journal = try store.create(context.namespace)
+      journal = try store.create(context.namespace, accountId: context.accountId)
     } else {
       guard mode == "resume" || mode == "create_stream" else { throw healthFailure("health_invalid_context") }
       journal = try store.load(context.namespace)
@@ -163,7 +196,12 @@ final class HealthQueryEngine: @unchecked Sendable {
     }
   }
 
-  func reconcile(contextId: String, checkpoint raw: [String: Any], promise: Promise) {
+  /// Drops a saved page the server does not have, so its entries are read from Apple Health again. A page it does have is kept.
+  func discardPage(contextId: String, checkpoint raw: [String: Any], promise: Promise) {
+    reconcile(contextId: contextId, checkpoint: raw, dropping: true, promise: promise)
+  }
+
+  func reconcile(contextId: String, checkpoint raw: [String: Any], dropping: Bool = false, promise: Promise) {
     let started = epoch
     do {
       guard !isQueryInFlight, let binding, binding.context.contextId == contextId else { throw healthFailure("health_context_unbound") }
@@ -173,7 +211,8 @@ final class HealthQueryEngine: @unchecked Sendable {
         let store = try HealthQueryJournalStore()
         let current = try store.load(context.namespace)
         guard current.journalId == journalId else { throw healthFailure("health_context_mismatch") }
-        return try Self.reconcile(current, context: context, checkpoint: checkpoint, store: store)
+        let settled = try Self.reconcile(current, context: context, checkpoint: checkpoint, store: store)
+        return try dropping ? Self.drop(settled, context: context, store: store) : settled
       }) { [weak self] result in
         guard let self, self.epoch == started else { promise.reject(healthFailure("health_cancelled")); return }
         switch result {
@@ -207,6 +246,28 @@ final class HealthQueryEngine: @unchecked Sendable {
     return try store.save(next, expectedSerial: journal.serial)
   }
 
+  // The position in Apple Health goes back to before the dropped batch, and the next read is a whole one.
+  // What its confirmed pages published stays known, so nothing is published twice or left behind.
+  private static func drop(_ journal: HealthJournal, context: HealthQueryContext, store: HealthQueryJournalStore) throws -> HealthJournal {
+    var next = journal
+    guard var stream = next.streams[context.contextId], let prepared = stream.prepared else { return journal }
+    for page in prepared.pages.prefix(prepared.acknowledgedThrough + 1) {
+      for id in page.output.records.map(\.id) + page.output.tombstones.map(\.id) {
+        // "hk1:<bucket>:<incarnation>", and for a tombstone ":<metric>".
+        let parts = id.split(separator: ":")
+        guard parts.count >= 3 else { throw healthFailure("health_journal_invalid") }
+        let bucket = String(parts[1])
+        next.ledger[bucket] = prepared.ledger[bucket]
+      }
+    }
+    stream.members.merge(prepared.members) { _, new in new }
+    stream.buckets.merge(prepared.buckets) { _, new in new }
+    stream.prepared = nil
+    stream.wholeAt = nil
+    next.streams[context.contextId] = stream
+    return try store.save(next, expectedSerial: journal.serial)
+  }
+
   func forget(context raw: [String: Any], journalId: String, expectedSerial: Int64, receipt: String, promise: Promise) {
     do {
       let context = try Self.decodeContext(raw)
@@ -226,6 +287,15 @@ final class HealthQueryEngine: @unchecked Sendable {
       cancel("health_context_forgotten")
       onFiles({ try HealthQueryJournalStore().erase(identity.namespace, receipt: receipt) }) { Self.settle(promise, $0) }
     } catch { promise.reject(error) }
+  }
+
+  /// The account is gone, or nothing on the phone can say which connection's files are here.
+  func eraseAccount(_ accountId: String, receipt: String, promise: Promise) {
+    guard !accountId.isEmpty, accountId.utf8.count <= 200, !receipt.isEmpty, receipt.utf8.count <= 200 else {
+      promise.reject(healthFailure("health_purge_mismatch")); return
+    }
+    cancel("health_context_forgotten")
+    onFiles({ try HealthQueryJournalStore().eraseAccount(accountId, receipt: receipt) }) { Self.settle(promise, $0) }
   }
 
   /// The read whose page is saved here but not yet confirmed by the server. Every other read waits for it.
@@ -376,7 +446,13 @@ final class HealthQueryEngine: @unchecked Sendable {
           else {
             if let known = operation.known {
               // An empty answer may mean access was switched off, so it never counts as everything being deleted.
-              guard !operation.members.isEmpty || operation.published.isEmpty else { throw healthFailure("health_missing_survivors") }
+              if operation.members.isEmpty, !operation.published.isEmpty {
+                guard !operation.again, let cursor = operation.input.anchor else { throw healthFailure("health_missing_survivors") }
+                var stream = operation.held
+                stream.wholeAt = Date()
+                try self.unchanged(operation, cursor: cursor, stream: stream)
+                return
+              }
               operation.deleted.formUnion(known.subtracting(operation.members.keys))
             }
             for (id, member) in operation.members {
@@ -393,19 +469,11 @@ final class HealthQueryEngine: @unchecked Sendable {
 
   // The change list no longer matches what is there. The person may have allowed this type later, so older samples
   // appeared without being listed, or a deletion record expired, which Apple says they do. Read the whole window once
-  // more from the beginning: it lists every sample this phone can see, so any other known one is gone.
+  // more from the beginning.
   private func readAgain(_ operation: HealthQueryRun) throws {
-    guard operation.known == nil else { throw healthFailure("health_store_changed") }
-    operation.known = operation.published.union(operation.members.keys)
-    operation.members = [:]
-    operation.expectedByBucket = [:]
-    operation.dirty = Set(operation.buckets.keys)
-    operation.units = []
-    operation.ledger = operation.baseline.ledger
-    operation.revision = operation.baseline.revision
-    operation.anchor = nil
-    operation.scanned = 0
-    operation.rounds = 0
+    guard !operation.again else { throw healthFailure("health_store_changed") }
+    operation.again = true
+    operation.readWhole()
     try scan(operation)
   }
 
@@ -510,26 +578,59 @@ final class HealthQueryEngine: @unchecked Sendable {
     healthStore().execute(query)
   }
 
-  private func persist(_ operation: HealthQueryRun) throws {
-    guard current(operation), let anchor = operation.anchor else { throw healthFailure("health_cancelled") }
-    if operation.units.isEmpty, let cursor = operation.input.anchor {
-      // Nothing changed, so the position stays where it is and nothing needs sending. The first read of a window
-      // is always sent, even when empty, because the next window can only follow one the server has confirmed.
-      let result = try healthObject(HealthPage(records: [], tombstones: [], anchor: cursor, more: false, logicalBucketsComplete: true))
+  // Nothing to send, so the server's position stays where it is. The one in Apple Health can still have moved, and is
+  // saved so that the same changes are not gone through again every time.
+  private func unchanged(_ operation: HealthQueryRun, cursor: String, stream: HealthStreamJournal) throws {
+    let page = HealthPage(records: [], tombstones: [], anchor: cursor, more: false, logicalBucketsComplete: true)
+    let result = try healthObject(page), held = operation.held
+    if stream.anchor == held.anchor, stream.wholeAt == held.wholeAt, stream.members == held.members, stream.buckets == held.buckets {
       operation.deadline?.cancel()
       run = nil
       operation.promise.resolve(result)
       return
     }
+    var journal = operation.baseline
+    journal.streams[operation.context.contextId] = stream
+    save(journal, for: operation, result: result)
+  }
+
+  private func save(_ journal: HealthJournal, for operation: HealthQueryRun, result: [String: Any]) {
+    onFiles({ _ = try HealthQueryJournalStore().save(journal, expectedSerial: journal.serial) }) { [weak self] saved in
+      // If it was cancelled meanwhile, its promise is already settled and the saved page is offered again next time.
+      guard let self, self.current(operation) else { return }
+      if case .failure(let error) = saved { self.finish(operation, error: error); return }
+      operation.deadline?.cancel()
+      self.run = nil
+      operation.promise.resolve(result)
+    }
+  }
+
+  private func persist(_ operation: HealthQueryRun) throws {
+    guard current(operation), let anchor = operation.anchor else { throw healthFailure("health_cancelled") }
+    let anchorData = try NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true)
+    guard anchorData.count <= 64 * 1024 else { throw healthFailure("health_anchor_invalid") }
+    var stream = operation.held
+    // A read that started without a position, or was made to, went through the whole window.
+    if operation.known != nil || stream.anchor == nil { stream.wholeAt = Date() }
+    if operation.units.isEmpty, let cursor = operation.input.anchor {
+      // The first read of a window is always sent, even when empty, because the next window can only follow one the
+      // server has confirmed.
+      stream.anchor = anchorData
+      stream.members = operation.members
+      stream.buckets = operation.buckets
+      try unchanged(operation, cursor: cursor, stream: stream)
+      return
+    }
     var groups: [[HealthPageUnit]] = []
     var group: [HealthPageUnit] = []
-    var records = 0, size = 0
+    var records = 0, size = 0, bytes = 0
     for unit in operation.units {
-      let recordCount = unit.record == nil ? 0 : 1
-      if !group.isEmpty && (records + recordCount > operation.input.limit || size + unit.size > 500) {
-        groups.append(group); group = []; records = 0; size = 0
+      let recordCount = unit.record == nil ? 0 : 1, unitBytes = try unit.bytes()
+      if !group.isEmpty && (records + recordCount > operation.input.limit || size + unit.size > 500
+        || bytes + unitBytes > HealthQueryLimits.pageBytes) {
+        groups.append(group); group = []; records = 0; size = 0; bytes = 0
       }
-      group.append(unit); records += recordCount; size += unit.size
+      group.append(unit); records += recordCount; size += unit.size; bytes += unitBytes
     }
     if !group.isEmpty || groups.isEmpty { groups.append(group) }
     guard groups.count <= HealthQueryLimits.pages else { throw healthFailure("health_page_capacity") }
@@ -542,23 +643,12 @@ final class HealthQueryEngine: @unchecked Sendable {
       pages.append(HealthPreparedPage(inputCursor: cursor, output: page))
       cursor = next
     }
-    let anchorData = try NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true)
-    guard anchorData.count <= 64 * 1024 else { throw healthFailure("health_anchor_invalid") }
     var journal = operation.baseline
     journal.revision = operation.revision
-    guard var stream = journal.streams[operation.context.contextId] else { throw healthFailure("health_context_mismatch") }
     stream.prepared = HealthPreparedBatch(limit: operation.input.limit, issuedThrough: 0, acknowledgedThrough: -1,
       pages: pages, anchor: anchorData, members: operation.members, buckets: operation.buckets, ledger: operation.ledger)
     journal.streams[operation.context.contextId] = stream
-    let result = try healthObject(pages[0].output), next = journal
-    onFiles({ _ = try HealthQueryJournalStore().save(next, expectedSerial: next.serial) }) { [weak self] saved in
-      // If it was cancelled meanwhile, its promise is already settled and the saved page is offered again next time.
-      guard let self, self.current(operation) else { return }
-      if case .failure(let error) = saved { self.finish(operation, error: error); return }
-      operation.deadline?.cancel()
-      self.run = nil
-      operation.promise.resolve(result)
-    }
+    save(journal, for: operation, result: try healthObject(pages[0].output))
   }
 
   private static func decodeIdentity(_ input: [String: Any]) throws -> HealthQueryIdentity {

@@ -242,7 +242,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const lifecycleFactories = requestFactories ?? (config.lifecycle &&
       (tableInstalled('community_group_policy') || tableInstalled('community_board_features'))
       ? createSourceRequestFactories({ ...factoryInput, configuration: { mode: 'source-only' } }) : undefined);
-    const suppliedAdapters = config.lifecycle?.createAdapters?.(db, bindings) ?? config.lifecycle?.adapters ?? [];
+    const configuredAdapters = config.lifecycle?.createAdapters?.(db, bindings) ?? config.lifecycle?.adapters ?? [];
+    // Account deletion owns these categories. A supplied adapter for one of them lends it the export only.
+    const deletedModules = config.accountDeletion ? moduleDeletions.filter(module => module.installed(db)) : [];
+    const suppliedAdapters = configuredAdapters.filter(adapter => !deletedModules.some(module => module.category === adapter.category));
     if (lifecycleFactories && suppliedAdapters.some(adapter => lifecycleFactories.adapters.some(owned => owned.category === adapter.category)))
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const bodyMeasurements = config.sourceManualRetention
@@ -256,7 +259,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const derivedAdapters = config.lifecycle ? (['bodyScans', 'movementAssessments'] as const)
       .filter(category => !!config.accountDeletion || derivedResultTables[category].some(tableInstalled))
       .map(category => createDerivedResultAdapter(db, category)) : [];
-    if (config.accountDeletion) derivedAdapters.push(...moduleDeletions.filter(module => module.installed(db)).map(module => module.createAdapter(db)));
+    derivedAdapters.push(...deletedModules.map(module => module.createAdapter(db, configuredAdapters.find(adapter => adapter.category === module.category))));
     const training = config.sourceTraining ? { domain, writer,
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,

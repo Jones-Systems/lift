@@ -204,7 +204,7 @@ export function createLifecycleRecovery(options: {
     receipts: custody?.receipts,
     // The app may have closed before it could clear this after the confirmation.
     ...(clearDeviceData ? { onAccessDisabled: () => clearDeviceData(selection.accountId, selection.baseURL) } : {}),
-    api: Object.freeze({ ...api, settings: denied, grant: denied, export: denied, initiate: denied, confirm: denied,
+    api: Object.freeze({ ...api, settings: denied, grant: denied, export: denied, healthExport: denied, initiate: denied, confirm: denied,
       async status(receipt: RecoveryReceipt) {
         if (!current()) throw changed();
         if (receipt.accountId !== selection.accountId || receipt.baseURL !== selection.baseURL || receipt.dispatch) throw changed();
@@ -301,7 +301,7 @@ export function createLifecycleSession(options: {
     return value;
   };
   const guardedApi: LifecycleContext['api'] = {
-    baseURL, settings, export: denied,
+    baseURL, settings, export: denied, healthExport: denied,
     async initiate(receipt) {
       const saved = qualified && custody?.consumeInitiation(receipt);
       if (!saved) return denied();

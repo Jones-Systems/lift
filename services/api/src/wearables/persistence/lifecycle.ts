@@ -4,6 +4,9 @@ import { readMeasurePage } from './export-page.js';
 import { wearablePurgeOrder, wearableTables } from './schema.js';
 import type { WearablePersistenceDependencies } from './types.js';
 
+/** Left for the export's own manifest and whatever the external part adds. */
+const exportReserve=256*1024;
+
 export function createWearableLifecycleAdapter(deps: WearablePersistenceDependencies): LifecycleAdapter {
   const {db,lifecycle,control,externalLifecycle:external}=deps;
   const unavailable=():LifecycleResult=>({status:'unavailable',reason:'wearable_external_lifecycle_required'});
@@ -21,7 +24,7 @@ export function createWearableLifecycleAdapter(deps: WearablePersistenceDependen
     return {status:'complete',reason:'canonical_ledger_and_external_fences_confirmed'};
   }
   return {
-    category:'wearables',
+    category:'wearables',exportContinues:true,
     inventory(ctx) {
       lifecycle.assertActive(ctx);const localCount=count(ctx.accountId);
       const result=external?externalCall(()=>external.inventory(ctx)):unavailable();
@@ -52,7 +55,8 @@ export function createWearableLifecycleAdapter(deps: WearablePersistenceDependen
         return {category:'wearables',status:'unavailable',reason:'trusted_export_qualification_required',count:0};
       }
       // A long connection holds more than one export can carry, so this takes the first page and says how to read on.
-      const {exported,unqualified,next,remaining}=readMeasurePage(deps,ctx,null,data=>append({kind:'measure',data}));
+      const {exported,unqualified,next,remaining}=readMeasurePage(deps,ctx,null,data=>append({kind:'measure',data}),
+        Math.max(0,(snapshot.remainingBytes?.()??Infinity)-exportReserve));
       const result=external?externalCall(()=>external.export(ctx,{snapshotAtMs:snapshot.snapshotAtMs,
         append:(category,value)=>{lifecycle.assertActive(ctx);snapshot.append(category,value);lifecycle.assertActive(ctx);}})):unavailable();
       lifecycle.assertActive(ctx);

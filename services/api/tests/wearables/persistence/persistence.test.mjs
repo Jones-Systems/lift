@@ -171,7 +171,7 @@ test('export rejects an unusable snapshot before qualification and names the omi
     'connection_consent_metadata','suggestion_records','measure_tombstones']);
   assert.deepEqual([...new Set(sink.output.map(item=>item.value.kind))].sort(),['manifest','measure']);
 });
-const readOn=(h,ctx,after)=>createHealthRouter(h.service,undefined,createMeasureExport(h.deps))(ctx,{method:'GET',path:'/v1/health/export',query:new URLSearchParams({after})});
+const readOn=(h,ctx,after)=>createHealthRouter(h.service,undefined,createMeasureExport(h.deps))(ctx,{method:'GET',path:'/v1/health/export',query:new URLSearchParams(after===null?{}:{after})});
 const bulk=(h,count,extra=null)=>h.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
   INSERT INTO wearable_measures SELECT 'a','hk',1,'bulk-'||i,'2026-10-09',json_set(data,'$.id','bulk-'||i,'$.source.originalId',?) FROM n,wearable_measures WHERE account_id='a' AND record_id='day'`).run(count,extra);
 test('years of measures leave the account export whole and arrive once each across its pages',t=>{
@@ -193,11 +193,24 @@ test('years of measures leave the account export whole and arrive once each acro
 test('a later export page belongs to its own account and needs a valid position, session and qualification',t=>{
   const h=exporting(t),sink=collect();bulk(h,5001);h.adapter.export(a,sink.snapshot);
   const after=sink.output.find(item=>item.value.kind==='manifest').value.continueAfter;
-  assert.deepEqual(readOn(h,b,after),{status:200,body:{items:[],unqualified:0,remaining:0,continueAfter:null}});
+  assert.deepEqual(readOn(h,b,after),{status:409,body:{code:'health_export_changed'}});
   for(const bad of ['','not a position',Buffer.from('["hk",1]').toString('base64url'),Buffer.from('["hk",-1,"day"]').toString('base64url')])assert.equal(readOn(h,a,bad).status,422,bad);
   assert.equal(readOn(h,{...a,epoch:9},after).status>=401,true);
   h.deps.qualifyExport=()=>false;const held=readOn(h,a,after).body;assert.equal(held.items.length,0);assert.ok(held.unqualified>0);
   h.deps.qualifyExport=undefined;assert.deepEqual(readOn(h,a,after),{status:503,body:{code:'health_export_unqualified'}});
+});
+test('data that changes between pages stops the export, which can then start again and be whole',t=>{
+  const changes={added:h=>h.db.prepare("INSERT INTO wearable_measures SELECT 'a','hk',1,'aaa',day,json_set(data,'$.id','aaa') FROM wearable_measures WHERE account_id='a' AND record_id='day'").run(),
+    changed:h=>h.db.prepare("UPDATE wearable_measures SET data=json_set(data,'$.value',5) WHERE account_id='a' AND record_id='bulk-1'").run(),
+    removed:h=>h.db.prepare("UPDATE wearable_measures SET data=json_set(data,'$.deleted',json('true')) WHERE account_id='a' AND record_id='day'").run()};
+  for(const [name,change] of Object.entries(changes)){
+    const h=exporting(t);h.service.ingest(b,'command',page());bulk(h,5001);
+    const {continueAfter}=readOn(h,a,null).body;h.db.prepare("UPDATE wearable_measures SET data=json_set(data,'$.value',9) WHERE account_id='b'").run();
+    assert.equal(readOn(h,a,continueAfter).status,200,'another account does not matter');
+    change(h);assert.deepEqual(readOn(h,a,continueAfter),{status:409,body:{code:'health_export_changed'}},name);
+    const ids=[];let after=null;do{const {status,body}=readOn(h,a,after);assert.equal(status,200);ids.push(...body.items.map(item=>item.id));after=body.continueAfter;}while(after);
+    assert.equal(ids.length,name==='added'?5003:name==='removed'?5001:5002,name);assert.equal(new Set(ids).size,ids.length);
+  }
 });
 test('export refuses oversized or malformed stored measures without appending or qualifying anything',t=>{
   const original=h=>JSON.parse(h.db.prepare('SELECT data FROM wearable_measures WHERE account_id=?').get('a').data);

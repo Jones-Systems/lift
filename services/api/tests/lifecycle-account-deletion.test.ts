@@ -18,6 +18,7 @@ import { createBodyScans } from '../src/body/scans.js';
 import { createMovementAssessments } from '../src/movement-assessments/assessments.js';
 import { tombstoneEmail } from '../src/lifecycle/account-deletion.js';
 import { lifecyclePolicy } from '../src/lifecycle/service.js';
+import type { LifecycleAdapter } from '../src/lifecycle/types.js';
 import type { Sqlite } from '../src/storage.js';
 import { wearablePersistenceSql, wearableTables } from '../src/wearables/persistence/schema.js';
 import { providerAuthStateSql } from '../src/wearables/direct-provider-transport/auth-store-schema.js';
@@ -66,6 +67,7 @@ async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?
   const dbPath = join(root, 'data', 'main.sqlite'), ledgerPath = join(root, 'ledger', 'closed-accounts.sqlite');
   mkdirSync(join(root, 'data'), { mode: 0o700 });
   const events: Event[] = [];
+  let supplied: readonly LifecycleAdapter[] | undefined;
   let backend: FormServer | undefined, closeLedger: (() => void) | undefined, setUp = false;
   const stop = async () => { if (backend?.db.open) await backend.close(); backend = undefined; closeLedger?.(); closeLedger = undefined; };
   t.after(async () => { await stop(); rmSync(root, { recursive: true, force: true }); });
@@ -75,7 +77,8 @@ async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?
     const composed = deletion ? openAccountDeletion({ ledgerPath, ...deletion }, dbPath) : undefined;
     closeLedger = composed?.close;
     backend = await createServer({ dbPath, baseURL: base, secret, registration: { mode: 'allowlist', emails: [first.email, second.email] }, starterFirstPlan: true,
-      ...composed?.server, ...(composed && !options.ownReport ? { accountDeletion: { ...composed.server.accountDeletion, report: event => events.push(event) } } : {}), ...options.server });
+      ...composed?.server, ...(composed && !options.ownReport ? { accountDeletion: { ...composed.server.accountDeletion, report: event => events.push(event) } } : {}), ...options.server,
+      ...(composed && supplied ? { lifecycle: { ...composed.server.lifecycle!, adapters: supplied } } : {}) });
     return backend;
   };
   await start();
@@ -125,7 +128,7 @@ async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?
     const confirmed = await request(`/v1/me/deletion-requests/${requestId}/confirm`, person.token, 'POST', { ...intent, grant });
     return { requestId, confirmed, status: async () => ok(request('/v1/account-deletion/status', undefined, 'POST', { requestId }, undefined, `DeletionReceipt ${statusSecret}`)) };
   };
-  return { root, dbPath, ledgerPath, events, start, stop, backup, restore, request, ok, join: join_, fill, erase, send, get db() { return backend!.db; }, get server() { return backend!; },
+  return { supply: (adapters: readonly LifecycleAdapter[]) => { supplied = adapters; }, root, dbPath, ledgerPath, events, start, stop, backup, restore, request, ok, join: join_, fill, erase, send, get db() { return backend!.db; }, get server() { return backend!; },
     identity: async () => { const ledger = new Database(ledgerPath, { readonly: true }); try { return ledger.prepare('SELECT identity FROM suppression_authority').pluck().get() as string; } finally { ledger.close(); } } };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -559,6 +562,19 @@ test('Apple Health imports are removed with the account, and nobody else loses t
   const { confirmed } = await f.erase(one);
   assert.equal(confirmed.value.complete, true); assert.equal(confirmed.value.steps.find((step: { category: string }) => step.category === 'wearables').status, 'complete');
   assertErased(f, one); assert.deepEqual(mentions(f.db, two.accountId), before); assert.deepEqual(f.events, []);
+});
+
+test('an export supplied for Apple Health data shares one adapter with its deletion', async t => {
+  const exported: string[] = [], refuse = () => { throw new Error('must_not_run'); };
+  const f = await fixture(t);
+  const one = await f.join(first); f.db.exec(wearablePersistenceSql); connect(f.db, one, 'healthkit');
+  f.supply([{ category: 'wearables', exportContinues: true, inventory: refuse, suppress: refuse, purge: refuse, verifySuppressed: refuse,
+    export: context => { exported.push(context.accountId); return { category: 'wearables', status: 'complete' }; } }]);
+  await f.start();
+  const owned = f.server.lifecycle!.adapters.filter(adapter => adapter.category === 'wearables');
+  assert.equal(owned.length, 1); assert.equal(owned[0]!.exportContinues, true);
+  owned[0]!.export({ ...one, sessionId: 'unused', epoch: 0 }, { snapshotAtMs: 1, append: refuse }); assert.deepEqual(exported, [one.accountId]);
+  assert.equal((await f.erase(one)).confirmed.value.complete, true); assertErased(f, one);
 });
 
 test('an account that this server could not finish deleting is told so before anything closes', async t => {

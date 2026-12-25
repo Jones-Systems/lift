@@ -17,7 +17,7 @@ function load(file, imports = {}) {
   return mod.exports;
 }
 const contract = load('contracts.ts');
-const { createAccountLifecycleController } = load('controller.ts', { './contracts': contract });
+const { createAccountLifecycleController } = load('controller.ts', { './contracts': contract, './healthExport': load('healthExport.ts', { './contracts': contract }) });
 const { createLifecycleApi } = load('api.ts', { './contracts': contract });
 const recovery = () => ({ accountId: 'account-a', baseURL: 'https://synthetic.invalid',
   requestId: '11111111-1111-4111-8111-111111111111', commandKey: 'command-one', statusSecret: 's'.repeat(43) });
@@ -137,6 +137,33 @@ test('export is delivered only after scope, manifest and category counts validat
     r => { r.manifest.categories[0].count = 2; }, r => { r.records[0].value.accountId = 'account-b'; }]) {
     const value = exported(); mutate(value); const g = fixture({ api: { export: async () => value } });
     await g.c.initialize(); await g.c.exportAccount('secret'); assert.equal(g.c.snapshot().phase, 'unknown'); assert.ok(!g.calls.includes('deliver'));
+  }
+});
+test('an export carries on until it holds every health record, and starts them again if they change on the way', async () => {
+  const measure = id => ({ category: 'wearables', value: { kind: 'measure', data: { id } } });
+  const partial = () => { const value = exported();
+    value.records.push({ category: 'wearables', value: { kind: 'connection', data: { id: 'c' } } }, measure('m1'),
+      { category: 'wearables', value: { kind: 'manifest', status: 'unavailable', externalStatus: 'complete', exported: 1, unqualified: 0, remaining: 2, continueAfter: 'p1' } });
+    value.manifest.categories.push({ category: 'wearables', status: 'unavailable', count: 3, reason: 'adapter_reported_unavailable' });
+    value.manifest.omissions.push({ category: 'wearables', reason: 'adapter_reported_unavailable' }); return value; };
+  const page = (ids, continueAfter) => ({ items: ids.map(id => ({ id })), unqualified: 0, continueAfter });
+  const changed = () => { throw Object.assign(new Error('changed'), { code: 'health_export_changed' }); };
+  const run = async (...answers) => {
+    const asked = []; let delivered = null;
+    const f = fixture({ api: { export: async () => partial(), healthExport: async after => { asked.push(after); const answer = answers.length > 1 ? answers.shift() : answers[0]; return typeof answer === 'function' ? answer() : answer; } },
+      context: { deliverExport: async value => { delivered = value; return 'delivered'; } } });
+    await f.c.initialize(); await f.c.exportAccount('secret');
+    return { asked, phase: f.c.snapshot().phase, delivered, ids: delivered?.records.filter(r => r.value.kind === 'measure').map(r => r.value.data.id) };
+  };
+  const whole = await run(page(['m2'], 'p2'), page(['m3'], null));
+  assert.deepEqual([whole.asked, whole.ids], [['p1', 'p2'], ['m1', 'm2', 'm3']]);
+  assert.deepEqual(whole.delivered.manifest.categories.at(-1), { category: 'wearables', status: 'complete', count: 5 });
+  assert.deepEqual(whole.delivered.manifest.omissions, []);
+  const again = await run(page(['m2'], 'p2'), changed, page(['n1'], 'q1'), page(['n2'], null));
+  assert.deepEqual([again.asked, again.ids], [['p1', 'p2', null, 'q1'], ['n1', 'n2']]);
+  // Never a partial export passed off as whole.
+  for (const [answer, phase] of [[changed, 'error'], [page([], 'p1'), 'unknown'], [{ items: [] }, 'unknown']]) {
+    const refused = await run(answer); assert.deepEqual([refused.delivered, refused.phase], [null, phase]);
   }
 });
 test('purpose and expiry of action grants are checked before export', async () => {

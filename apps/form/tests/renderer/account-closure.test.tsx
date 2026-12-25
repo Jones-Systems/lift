@@ -49,6 +49,7 @@ function fixture() {
       confirm: async () => { effects.push('confirm'); return disabled; },
       status: async () => { effects.push('status'); return disabled; },
       export: async () => { throw new Error('Unexpected export'); },
+      healthExport: async () => { throw new Error('Unexpected export'); },
     },
   };
   return { context, onBack, effects };

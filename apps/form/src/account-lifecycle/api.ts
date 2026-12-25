@@ -6,6 +6,8 @@ export type LifecycleApi = {
   settings(): Promise<unknown>;
   grant(purpose: 'account_export' | 'account_delete', password: string): Promise<unknown>;
   export(grant: string): Promise<unknown>;
+  /** The Apple Health records that did not fit in the export. Null starts from the first one. */
+  healthExport(after: string | null): Promise<unknown>;
   initiate(receipt: RecoveryReceipt): Promise<unknown>;
   confirm(requestId: string, grant: string): Promise<unknown>;
   status(receipt: RecoveryReceipt): Promise<unknown>;
@@ -17,6 +19,7 @@ export function createLifecycleApi(transport: Pick<FormTransport, 'baseURL' | 'r
     settings: () => transport.request('/v1/me/settings'),
     grant: (purpose, password) => transport.request('/v1/me/account-action-grants', 'POST', { purpose, password }),
     export: grant => transport.request('/v1/me/account-export', 'POST', { grant }),
+    healthExport: after => transport.request('/v1/health/export' + (after === null ? '' : `?after=${encodeURIComponent(after)}`)),
     initiate: receipt => transport.request('/v1/me/deletion-requests', 'POST', {
       requestId: receipt.requestId, policyVersion: POLICY, confirmation: 'delete_whole_account', statusSecret: receipt.statusSecret,
     }, receipt.commandKey),

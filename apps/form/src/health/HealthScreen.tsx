@@ -25,7 +25,7 @@ const PROBLEMS: Record<HealthProblem, string> = {
   agree_unconfirmed: 'We couldn’t confirm that. If it was saved, Form syncs the next time you open it. Try again to be sure.',
 };
 
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+const day = (iso: string, timeZone?: string) => new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone });
 function when(iso: string): string {
   const date = new Date(iso), time = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   return date.toDateString() === new Date().toDateString() ? `Today, ${time}` : `${day(iso)}, ${time}`;
@@ -54,12 +54,12 @@ function Connected({ view, connection, onDisconnect }: { view: Extract<HealthVie
       : nothing && !view.syncing && !view.problem ? <Notice kind="info" captureId="health-nothing" text="Nothing found. Either there’s no data yet, or access is off." /> : null}
     <View>
       <AccountRow label="Last synced" testID="health-last-sync" value={view.lastSyncAt ? when(view.lastSyncAt) : 'Not yet'} last={!view.readsUntil} />
-      {view.readsUntil ? <AccountRow label={view.ended ? 'Ended' : 'Reads until'} value={day(view.readsUntil)} last /> : null}
+      {view.readsUntil ? <AccountRow label={view.ended ? 'Ended' : 'Reads until'} value={day(view.readsUntil, view.zone ?? undefined)} last /> : null}
     </View>
     {elsewhere || view.ended || view.problem === 'reconnect' ? null : <PrimaryAction label={view.syncing ? 'Syncing' : view.problem === 'sync' ? 'Try again' : 'Sync now'}
       captureId="health-sync" loading={view.syncing} disabled={view.syncing} onPress={() => { void connection.sync(); }} />}
-    {elsewhere ? null : view.readsUntil ? <Stack gap="s16">
-      <Txt testID="health-agree">{`${view.ended ? 'Form has stopped reading' : 'Form stops reading after that day'}, as you agreed. It can go on instead, reading ${view.ended ? 'everything since then, and ' : ''}new entries whenever you open Form, until you disconnect. Each entry comes with the name of the app and the model of the device that recorded it. You keep everything already synced.`}</Txt>
+    {elsewhere ? null : view.readsUntil || view.ended ? <Stack gap="s16">
+      <Txt testID="health-agree">{`${!view.readsUntil ? 'Form isn’t reading, because this version doesn’t know the agreement saved with this connection.' : `${view.ended ? 'Form has stopped reading' : 'Form stops reading after that day'}, as you agreed.`} It can go on instead, reading ${view.ended ? 'everything since then, and ' : ''}new entries whenever you open Form, until you disconnect. Each entry comes with the name of the app and the model of the device that recorded it. You keep everything already synced.`}</Txt>
       {view.ended ? <PrimaryAction label={view.syncing ? 'Syncing' : 'Keep syncing'} captureId="health-keep-reading" loading={view.syncing} disabled={view.syncing}
         onPress={() => { void connection.keepReading(); }} />
         : <PlainAction label="Keep syncing after that" chevron={null} captureId="health-keep-reading" disabled={view.syncing} onPress={() => { void connection.keepReading(); }} />}

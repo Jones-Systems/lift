@@ -1,11 +1,12 @@
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
 import { ApiError } from '../../src/api/transport';
 import type { SettingsSlotContext } from '../../src/features/contract';
 import { createHealthConnection, HEALTH_CONSENT_VERSION, HEALTH_TYPES, type HealthAvailability } from '../../src/health/connection';
 import { clearHealthReading } from '../../src/health/cleanup';
-import type { HealthDeviceRecord } from '../../src/health/device';
+import { healthDeviceStore, type HealthDeviceRecord } from '../../src/health/device';
 import { HealthScreen } from '../../src/health/HealthScreen';
 import { addDays, dayStart, firstWindow, localDay, nextWindow } from '../../src/health/windows';
 import { FormHealthQuerySource } from '../../src/native/healthKit.query';
@@ -47,6 +48,8 @@ function fakeServer(clock: { server: () => Date }) {
     const row = find(body.connectionId, body.generation);
     if (url.pathname.endsWith('/consent')) { row.consentVersion = body.consentVersion; return { ...row }; }
     if (url.pathname === '/v1/health/imports') {
+      if (JSON.stringify(body).length > 64 * 1024) throw new ApiError(413, 'body_too_large', 'large');
+      if (body.batch.some((item: any) => item.source.name.length > 256)) throw new ApiError(400, 'health_invalid_input', 'name');
       if ((state.cursors.get(body.stream) ?? null) !== body.fromCursor) throw new ApiError(409, 'health_cursor_conflict', 'cursor');
       for (const item of body.batch) { state.stored += 1; state.measures.set(item.id, item); }
       for (const item of body.tombstones) state.measures.delete(item.id);
@@ -77,14 +80,17 @@ const disposals: (() => void)[] = [];
 function setup(options: { records?: PhoneRecord[]; availability?: HealthAvailability; zone?: string } = {}) {
   const clock = { now: new Date(), ahead: 0, zone: options.zone ?? ZONE, server: () => new Date(clock.now.getTime() - clock.ahead) };
   const phone = createFakeHealthPhone({ records: options.records ?? SYNTHETIC_HEALTH }), server = fakeServer(clock);
-  const device = { saved: null as HealthDeviceRecord | null };
+  const device = { saved: null as HealthDeviceRecord | null, unreadable: false, failSave: false };
   function open() {
     const connection = createHealthConnection({
       accountId: 'synthetic-health', sessionGeneration: 'visit', isCurrentSession: () => true, api: { request: server.request },
       source: new FormHealthQuerySource({ module: phone.module as unknown as FormHealthQueryNative }, { currentState: 'active', addEventListener: () => ({ remove() {} }) }),
-      store: { load: async () => structuredClone(device.saved), save: async value => { device.saved = structuredClone(value); } },
+      store: {
+        load: async () => { if (device.unreadable) throw Object.assign(new Error('health_record_unreadable'), { code: 'health_record_unreadable' }); return structuredClone(device.saved); },
+        save: async value => { if (device.failSave) throw new Error('synthetic_disk_full'); device.saved = structuredClone(value); device.unreadable = false; },
+      },
       availability: async () => options.availability ?? 'available',
-      erase: phone.module.eraseQueryPosition, waiting: phone.module.waitingQuery,
+      erase: phone.module.eraseQueryPosition, eraseAccount: receipt => phone.module.eraseAccountPositions('synthetic-health', receipt), waiting: phone.module.waitingQuery,
       newKey: () => `key-${++nextKey}`, now: () => clock.now, timeZone: () => clock.zone,
     });
     disposals.push(() => connection.dispose());
@@ -495,7 +501,7 @@ test('syncs that get nowhere wait longer each time; tapping never waits', async 
   h.server.state.fault = call => call.path.endsWith('/checkpoint') ? 'offline' : null;
   await openForm(h, '2026-02-03'); await h.open().keepUp();
   const later = async (minutes: number) => { h.clock.now = new Date(h.clock.now.getTime() + minutes * 60000); const calls = h.server.state.calls.length; await h.open().keepUp(); return h.server.state.calls.length > calls; };
-  expect([await later(10), await later(6), await later(30), await later(31), await later(300), await later(61)]).toEqual([false, true, false, true, false, true]);
+  expect([await later(0.5), await later(1), await later(10), await later(6), await later(30), await later(31), await later(300), await later(61)]).toEqual([false, true, false, true, false, true, false, true]);
   const connection = h.open(), calls = h.server.state.calls.length; await connection.load(); await connection.sync();
   expect(h.server.state.calls.length).toBeGreaterThan(calls + 2);
 });
@@ -539,10 +545,20 @@ test('after moving to another time zone, history stays, days join up and the scr
   expect(screen.queryByTestId('health-zone')).toBeNull();
 });
 
-test('a server without a clock in its answer still gets every day once', async () => {
-  const h = setup(); h.server.state.clock = false; await connected(h);
-  for (const day of daysFrom('2026-02-02', 40)) { h.phone.state.records.push(steps(day)); await openForm(h, day); }
-  expect(heldDays(h)).toEqual(daysFrom('2026-01-18', 55));
+test('without the server’s clock nothing is read, so a phone 42 days ahead cannot skip days', async () => {
+  const h = setup(); h.server.state.clock = false; h.clock.ahead = 42 * 86400000;
+  const connection = h.open(); await connection.load(); await connection.connect();
+  expect(connection.getSnapshot()).toMatchObject({ phase: 'server_off' });
+  expect([h.phone.state.queries, h.server.writes().length]).toEqual([0, 0]);
+  h.server.state.clock = true; h.clock.ahead = 0; await connected(h);
+  h.server.state.clock = false;
+  const before = [h.phone.state.queries, h.server.writes().length], windows = structuredClone(h.device.saved!.windows);
+  h.phone.state.records.push(steps('2026-02-03')); h.clock.ahead = 42 * 86400000;
+  expect((await openForm(h, '2026-03-17')).getSnapshot()).toMatchObject({ phase: 'connected', problem: 'sync' });
+  expect([h.phone.state.queries, h.server.writes().length]).toEqual(before); expect(h.device.saved!.windows).toEqual(windows);
+  h.server.state.clock = true;
+  const back = h.open(); await back.load(); await back.sync();
+  expect(back.getSnapshot()).toMatchObject({ problem: null }); expect(heldDays(h)).toContain('2026-02-03');
 });
 
 test('opening the screen during an automatic sync joins it instead of stopping it', async () => {
@@ -610,7 +626,7 @@ test('the build switch is off by default, and Settings shows Apple Health only w
 
 test('deleting the account clears the phone, even with a workout read but not sent, and can be repeated after a failure', async () => {
   const h = setup(), store = { load: async () => structuredClone(h.device.saved), save: async (value: HealthDeviceRecord | null) => { h.device.saved = structuredClone(value); } };
-  const clear = () => clearHealthReading('synthetic-health', store, h.phone.module.eraseQueryPosition);
+  const clear = () => clearHealthReading('synthetic-health', store, async account => { await h.phone.module.eraseAccountPositions(account, 'account_deleted'); return true; });
   await clear();
   await withWaitingWorkout(h); expect(h.phone.waitingValues()).toBeGreaterThan(0);
   h.phone.state.failErase = true;
@@ -628,6 +644,133 @@ test('after months of windows, deleting the account clears every one', async () 
   const store = { load: async () => structuredClone(h.device.saved), save: async (value: HealthDeviceRecord | null) => { h.device.saved = structuredClone(value); } };
   for (const day of ['2026-02-20', '2026-03-20', '2026-05-20']) await openForm(h, day);
   expect(h.phone.state.journals.size).toBe(1);
-  await clearHealthReading('synthetic-health', store, h.phone.module.eraseQueryPosition);
+  await clearHealthReading('synthetic-health', store, async account => { await h.phone.module.eraseAccountPositions(account, 'account_deleted'); return true; });
   expect(h.phone.state.journals.size).toBe(0); expect(h.device.saved).toBeNull();
+});
+
+test('a saved record that can’t be read clears this account’s files instead of passing for none', async () => {
+  const h = setup(); await withWaitingWorkout(h);
+  h.device.unreadable = true; h.phone.state.failErase = true;
+  const view = (await openForm(h, '2026-02-04')).getSnapshot();
+  expect(view).toMatchObject({ phase: 'connected', here: false, leftover: true }); expect(h.phone.waitingValues()).toBeGreaterThan(0);
+  h.phone.state.failErase = false;
+  const connection = h.open(); await connection.keepUp();
+  expect(connection.getSnapshot()).toMatchObject({ phase: 'connected', here: false, leftover: false });
+  expect([h.phone.state.journals.size, h.device.saved, h.device.unreadable]).toEqual([0, null, false]);
+});
+
+test('deleting the account without a phone reader fails while a record says files may be here', async () => {
+  const h = setup(), none = async () => false;
+  const store = { load: async () => { if (h.device.unreadable) throw new Error('health_record_unreadable'); return h.device.saved; }, save: async (value: HealthDeviceRecord | null) => { h.device.saved = value; } };
+  await clearHealthReading('synthetic-health', store, none);
+  await connected(h);
+  await expect(clearHealthReading('synthetic-health', store, none)).rejects.toThrow('health_native_unavailable');
+  h.device.unreadable = true;
+  await expect(clearHealthReading('synthetic-health', store, none)).rejects.toThrow('health_record_unreadable');
+});
+
+test('the saved record is null only when nothing is saved', async () => {
+  const saved = new Map<string, string>();
+  const spies = [jest.spyOn(SecureStore, 'getItemAsync').mockImplementation(async key => saved.get(key) ?? null),
+    jest.spyOn(SecureStore, 'setItemAsync').mockImplementation(async (key, value) => { saved.set(key, value); }),
+    jest.spyOn(SecureStore, 'deleteItemAsync').mockImplementation(async key => { saved.delete(key); })];
+  const store = healthDeviceStore('synthetic-health');
+  expect(await store.load()).toBeNull();
+  const value = { version: 1 as const, accountId: 'synthetic-health', connectionId: 'c', connectKey: 'k', generation: 1, reader: null, disconnectKey: null };
+  await store.save(value); expect(await store.load()).toEqual(value);
+  await store.save({ ...value, version: 9 } as unknown as HealthDeviceRecord);
+  await expect(store.load()).rejects.toThrow('health_record_unreadable');
+  await store.save(null); expect(await store.load()).toBeNull();
+  for (const spy of spies) spy.mockRestore();
+});
+
+test('a disconnect this phone could not save still clears it, and nothing is sent again until it is confirmed', async () => {
+  const h = setup(); await connected(h);
+  const connection = h.open(); await connection.load();
+  h.device.failSave = true; h.server.state.fault = call => call.method === 'DELETE' || call.path.endsWith('/disconnect') ? 'offline' : null;
+  await connection.disconnect();
+  expect(connection.getSnapshot().phase).toBe('disconnect_unconfirmed'); expect(h.phone.state.journals.size).toBe(0);
+  const uploads = () => h.server.writes().filter(call => call.path.endsWith('/imports')).length, sent = uploads(), queries = h.phone.state.queries;
+  h.phone.state.records.push(steps('2026-02-03'));
+  const next = await openForm(h, '2026-02-20'); await next.sync();
+  expect(next.getSnapshot().phase).toBe('disconnect_unconfirmed'); expect([uploads(), h.phone.state.queries]).toEqual([sent, queries]);
+  h.device.failSave = false; h.server.state.fault = () => null;
+  await next.disconnect();
+  expect(next.getSnapshot()).toMatchObject({ phase: 'ready', leftover: false }); expect([h.server.state.connections[0].connected, h.device.saved]).toEqual([false, null]);
+});
+
+test('an agreement this version doesn’t know stops reading until the person agrees again', async () => {
+  const h = setup(); await connected(h);
+  h.server.state.connections[0].consentVersion = 'apple-health-connect-v9';
+  const queries = h.phone.state.queries, connection = await openForm(h, '2026-02-20'); await connection.sync();
+  expect(connection.getSnapshot()).toMatchObject({ phase: 'connected', ended: true, readsUntil: null }); expect(h.phone.state.queries).toBe(queries);
+  await render(<HealthScreen connection={connection} onBack={() => {}} />);
+  await waitFor(() => screen.getByText(/doesn’t know the agreement/)); await cleanup();
+  await connection.keepReading();
+  expect(connection.getSnapshot()).toMatchObject({ ended: false, problem: null }); expect(h.phone.state.queries).toBeGreaterThan(queries);
+});
+
+/** Connects on 1 February 2026 with whatever records the phone was given, however that goes. */
+async function join(h: ReturnType<typeof setup>) {
+  h.clock.now = new Date(Date.parse(dayStart('2026-02-01', ZONE)) + 9 * 3600000);
+  const connection = h.open(); await connection.load(); await connection.connect(); return connection.getSnapshot();
+}
+const workouts = (count: number): PhoneRecord[] => Array.from({ length: count }, (_, index) => ['workout_duration', 'workout_energy', 'workout_distance'].map((metric, at) => (
+  { type: 'workouts', metric, unit: ['s', 'kcal', 'm'][at], aggregation: 'workout', value: index + 1, originalId: `00000000-0000-4000-a000-${String(index + 100).padStart(12, '0')}` }))).flat();
+test('many workouts go up in requests the server accepts', async () => {
+  const h = setup({ records: workouts(100) }); h.phone.state.sourceName = 'S'.repeat(300);
+  expect(await join(h)).toMatchObject({ problem: null, failed: [] });
+  expect(h.server.state.measures.size).toBe(300); expect(h.server.state.stored).toBe(300);
+});
+
+test('a saved page the server will never take is dropped, read again and sent once', async () => {
+  const h = setup({ records: workouts(100) }); h.phone.state.pageBytes = 1e9;
+  expect(await join(h)).toMatchObject({ problem: null, failed: ['workouts'] });
+  expect(h.server.state.measures.size).toBe(0); expect(h.device.saved!.failed).toEqual(['workouts']);
+  // The page an earlier version saved is still there when the fixed one opens.
+  h.phone.state.failQuery = 'workouts'; await openForm(h, '2026-02-03'); expect(h.phone.waitingValues()).toBe(1);
+  h.phone.state.failQuery = null; h.phone.state.pageBytes = 48 * 1024;
+  expect((await openForm(h, '2026-02-04')).getSnapshot()).toMatchObject({ problem: null, failed: [] });
+  expect([h.server.state.measures.size, h.server.state.stored]).toEqual([300, 300]);
+});
+
+test('a saved page with days Form no longer accepts does not hold everything up', async () => {
+  const h = setup(); h.phone.state.failQuery = 'steps'; await join(h);
+  const stream = [...[...h.phone.state.journals.values()][0].streams.values()].find(item => item.prepared)!;
+  stream.prepared![0].output.records[0].end = new Date(Date.parse(stream.prepared![0].output.records[0].end) + 3600000).toISOString();
+  h.phone.state.failQuery = null;
+  expect((await openForm(h, '2026-02-04')).getSnapshot()).toMatchObject({ problem: null, failed: [] });
+  expect([...h.server.state.measures.values()].filter(item => item.metric === 'steps')).toHaveLength(1);
+});
+
+test('a retry the server refuses does not block the rest of the visit', async () => {
+  const h = setup(); await connected(h); h.phone.state.records.push(steps('2026-02-03')); h.clock.now = new Date('2026-02-03T17:00:00Z');
+  const connection = h.open(); await connection.load();
+  h.server.state.fault = call => call.path.endsWith('/imports') ? 'offline' : null; await connection.sync();
+  expect(connection.getSnapshot()).toMatchObject({ problem: 'sync' });
+  h.server.state.fault = call => call.path.endsWith('/imports') ? 'refused' : null; await connection.sync();
+  h.server.state.fault = () => null; await connection.sync();
+  expect(connection.getSnapshot()).toMatchObject({ problem: null, failed: [] }); expect(heldDays(h)).toContain('2026-02-03');
+});
+
+test('types that could not be read are still named after Form is closed and opened', async () => {
+  const h = setup(); await connected(h);
+  h.phone.state.failScan = 'sleep'; await openForm(h, '2026-02-04');
+  const again = h.open(); await again.load();
+  expect(again.getSnapshot()).toMatchObject({ phase: 'connected', problem: null, failed: ['sleep'] });
+  h.phone.state.failScan = null; await again.sync();
+  expect(again.getSnapshot()).toMatchObject({ failed: [] }); expect(h.device.saved!.failed).toEqual([]);
+});
+
+test('opening Form with the server unreachable waits longer each time too', async () => {
+  const h = setup(); await connected(h); h.clock.now = new Date('2026-02-04T17:00:00Z'); h.server.state.fault = () => 'offline';
+  const tried = async (minutes: number) => { h.clock.now = new Date(h.clock.now.getTime() + minutes * 60000); const calls = h.server.state.calls.length; await h.open().keepUp(); return h.server.state.calls.length > calls; };
+  expect([await tried(0), await tried(0.5), await tried(1), await tried(10), await tried(6)]).toEqual([true, false, true, false, true]);
+});
+
+test('the last day of an older agreement is shown in the time zone it was counted in', async () => {
+  const h = setup(); await olderConnection(h); h.clock.zone = 'Asia/Tokyo';
+  const connection = h.open(); await connection.load();
+  await render(<HealthScreen connection={connection} onBack={() => {}} />);
+  await waitFor(() => screen.getByText('February 17'));
 });

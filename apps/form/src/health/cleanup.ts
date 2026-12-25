@@ -1,18 +1,22 @@
 // What account deletion clears from this phone for Apple Health: the phone reader's own files, which can hold values
 // that were read but not sent. Apple Health itself and its permissions are never changed.
 import { bindHealthKitNative } from '../native/healthKit';
-import type { FormHealthQueryNative, HealthKitIdentity } from '../native/healthKit.types';
-import { healthDeviceStore, identityOf, type HealthDeviceStore } from './device';
+import type { FormHealthQueryNative } from '../native/healthKit.types';
+import { healthDeviceStore, type HealthDeviceStore } from './device';
 
-async function eraseReading(identity: HealthKitIdentity, key: string): Promise<void> {
+/** False when this build has no phone reader to ask. */
+async function eraseReading(accountId: string): Promise<boolean> {
   const { module } = bindHealthKitNative();
-  if (!module) throw new Error('health_native_unavailable');
-  await (module as FormHealthQueryNative).eraseQueryPosition(identity, key);
+  if (!module) return false;
+  await (module as FormHealthQueryNative).eraseAccountPositions(accountId, 'account_deleted');
+  return true;
 }
 
-/** Works after an interrupted read too, and can be repeated: the record stays until the phone reader's files are gone. */
+/**
+ * Goes by account, so a saved record that is missing or unreadable cannot hide files that are still here. It can be
+ * repeated: the record stays until they are gone. Without a phone reader, a record means files may be here, so it rejects.
+ */
 export async function clearHealthReading(accountId: string, store: HealthDeviceStore = healthDeviceStore(accountId), erase = eraseReading): Promise<void> {
-  const record = await store.load(), identity = record && identityOf(record);
-  if (identity) await erase(identity, record!.disconnectKey ?? record!.connectKey);
+  if (!await erase(accountId) && await store.load() !== null) throw new Error('health_native_unavailable');
   await store.save(null);
 }
