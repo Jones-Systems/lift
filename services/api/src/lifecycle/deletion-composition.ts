@@ -27,7 +27,7 @@ export function readWitness(dbPath: string): Witness | null {
   try { return witnessSchema.parse(JSON.parse(readFileSync(witnessPath(dbPath), 'utf8'))); }
   catch { throw new Error('The account deletion note beside the database cannot be read.'); }
 }
-function writeWitness(dbPath: string, witness: Witness): void {
+export function writeWitness(dbPath: string, witness: Witness): void {
   const path = witnessPath(dbPath), draft = `${path}.${randomUUID()}`;
   try {
     writeFileSync(draft, JSON.stringify(witness), { mode: 0o600, flag: 'wx' });

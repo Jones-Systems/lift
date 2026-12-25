@@ -204,11 +204,21 @@ Both work while the server runs. `check` also makes sure that the ledger belongs
 
 ### Restoring a backup
 
-- **An older database on the same computer:** put only the database back. Keep the current ledger and the note, then start the server. Accounts closed since that backup are closed again and their data is deleted again, even if the backup was made before the person asked. Accounts the backup never had are skipped. The person's saved request no longer opens one that had to be rebuilt this way, so their phone says the server can't confirm it and offers to clear the phone.
+```sh
+node dist/src/storage-cli.js restore /path/to/backup /new/folder /path/to/ledger --previous /path/to/Form
+```
+
+1. Stop the server. Use today's ledger, not the copy made with the backup.
+2. Run the command. It makes a new folder with a checked and upgraded copy, and changes no file that exists. `--previous` names the database used until now: the command refuses if that database or the note beside it knows a closure that the ledger does not list, because the ledger is then too old. If that database no longer exists or cannot be read, say `--previous-gone` instead. The command then says what it could not check.
+3. Set `FORM_DATABASE_PATH` to the `database` path it prints, leave the ledger path as it is, and start the server. Accounts closed since that backup are closed again and their data is deleted again, even if the backup was made before the person asked. Accounts the backup never had are skipped.
+4. Keep the previous database until you are sure. It holds personal data, so remove it and old backups when you no longer need them. Never run a server on both.
+
+Upgrading an old backup makes no extra copies: the copy is upgraded inside the new folder, and the backup itself is still there. A person's saved request no longer opens one that had to be rebuilt this way, so their phone says the server can't confirm it and offers to clear the phone.
+
 - **Whose account it is:** the ledger lists each closed person by account ID and by sign-in ID. A backup from before someone first used the app gives them a new account ID, so either ID is enough to keep them closed. The same address can sign up again; that is a new person with new IDs.
 - **If the IDs contradict each other**, for example because the database gives a closed account to somebody else's sign-in, nobody can tell which person asked. Everyone concerned is refused, nothing of theirs is changed or erased, and the log says `account_deletion_id_conflict` with the request ID. Everyone else carries on. Put back a backup whose IDs agree with the ledger; waiting does not solve it.
-- **A new computer:** copy the database and the newest ledger, run the setup command once, then start with the setting. Without the setting and the note, a database from before deletion was turned on starts normally and nothing shows that accounts were closed.
-- **A lost ledger:** restore its newest copy. The server refuses a copy that is missing closures the note or the database knows about. If that is all you have, the only way back is a database backup no newer than that ledger copy: put both in place, remove the note and run the setup command. Accounts closed after that moment come back open, so delete them again by hand from your own records.
+- **A new computer:** copy a backup and the newest ledger, and restore as above. If the database used until now is gone, compare the number that is printed with the newest one you kept. Without the setting and the note, a database from before deletion was turned on starts normally and nothing shows that accounts were closed.
+- **A lost ledger:** restore its newest copy. The server refuses a copy that is missing closures the note or the database knows about. If that is all you have, the only way back is a database backup no newer than that ledger copy: put the ledger copy in place and restore that backup with `--previous-gone`. Accounts closed after that moment come back open, so delete them again by hand from your own records.
 - **Database, ledger and note all put back to the same earlier moment:** nothing on the computer can show that anything is missing. Do not restore the three together unless you mean to lose later deletions.
 
 The staged account export stays closed while this setting is on.

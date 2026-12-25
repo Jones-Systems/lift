@@ -4,9 +4,9 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { initializeAuthority, prepareAdmission, type InitializeAuthorityInput, type PrepareAdmissionInput } from './runtime-modules/admission.js';
 import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
-import { operatorReason, reportCrashes } from './safe-output.js';
+import { operatorReason, reportCrashes, writeLine } from './safe-output.js';
 import type { LedgerRecord } from './lifecycle/deletion-composition.js';
-import { backupWithLedger, checkStorage } from './storage-operator.js';
+import { backupWithLedger, checkStorage, restoreToFolder } from './storage-operator.js';
 import { backupAndVerify } from './storage.js';
 
 reportCrashes('Storage command failed', operatorReason);
@@ -24,10 +24,18 @@ if (action === 'authority-init' || action === 'prepare-admission' || action === 
 const existing = (path: string | undefined) => !!path && isAbsolute(path) && existsSync(path) && statSync(path).isFile() && realpathSync(path) === resolve(path);
 const [ledger, ...more] = action === 'check' ? [destination, ...extra] : extra;
 if (!existing(source)) throw new Error('An existing absolute regular non-symlink database is required');
-if (more.length || (ledger !== undefined && !isAbsolute(ledger)) || !(action === 'check' || (action === 'backup' && destination && isAbsolute(destination))))
-  throw new Error('Usage: storage-cli.js check DATABASE [LEDGER] | backup DATABASE NEW_BACKUP | backup DATABASE NEW_FOLDER LEDGER');
+// A restore says what became of the database used until now, because only that may know of a closure the ledger lacks.
+const [how, previous] = more, gone = how === '--previous-gone' && more.length === 1;
+const complete = action === 'check' ? !more.length : !!destination && isAbsolute(destination) &&
+  (action === 'backup' ? !more.length : action === 'restore' && !!ledger && (gone || (how === '--previous' && !!previous && more.length === 2)));
+if (!complete || (ledger !== undefined && !isAbsolute(ledger)))
+  throw new Error('Usage: storage-cli.js check DATABASE [LEDGER] | backup DATABASE NEW_BACKUP | backup DATABASE NEW_FOLDER LEDGER | restore BACKUP NEW_FOLDER LEDGER (--previous DATABASE | --previous-gone)');
 let record: LedgerRecord | null;
-if (action === 'backup' && ledger) record = await backupWithLedger(source!, destination!, ledger);
+if (action === 'restore') {
+  if (!gone && !existing(previous)) throw new Error('The previous database must be an existing absolute regular non-symlink file. If it no longer exists, say --previous-gone.');
+  record = await restoreToFolder(source!, destination!, ledger!, gone ? null : previous!);
+  if (gone) writeLine(`Not checked, because the previous database is gone: whether an account was closed that this ledger does not list. Such an account would be open again. The ledger ${record.ledger} lists ${record.closedAccounts} closed ${record.closedAccounts === 1 ? 'account' : 'accounts'}. Compare that with the newest number you kept before you start the server.`);
+} else if (action === 'backup' && ledger) record = await backupWithLedger(source!, destination!, ledger);
 else {
   record = checkStorage(source!, ledger);
   if (action === 'backup') {

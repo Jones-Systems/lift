@@ -1,14 +1,14 @@
 import Database from 'better-sqlite3';
-import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { chmodSync, closeSync, constants, copyFileSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, rmSync, statSync } from 'node:fs';
+import { dirname, join, sep } from 'node:path';
 import { witnessPath } from './configuration.js';
-import { ledgerBindingTable } from './lifecycle/account-deletion.js';
-import { openLedger, readWitness, type LedgerRecord } from './lifecycle/deletion-composition.js';
+import { bindLedger, ledgerBindingTable } from './lifecycle/account-deletion.js';
+import { openLedger, readWitness, writeWitness, type LedgerRecord } from './lifecycle/deletion-composition.js';
 import { publish, syncDirectory } from './runtime-modules/files.js';
 import { migrationDigests, runtimeMigrations } from './runtime-modules/migrations.js';
-import { backupAndVerify, integrity, migrations, type Sqlite } from './storage.js';
+import { backupAndVerify, integrity, migrations, openStorage, type Sqlite } from './storage.js';
 
-// The operator's check and backup. A database counts as good only if the server would start with it and find everything it
+// The operator's check, backup and restore. A database counts as good only if the server would start with it and find everything it
 // needs: the exact migration history, every table, index and trigger those migrations make, and, once account deletion has
 // been on, a ledger that belongs to it and knows every closure it knows.
 type Entry = { name: string; sql: string };
@@ -76,5 +76,39 @@ export async function backupWithLedger(databasePath: string, folder: string, led
     const record = checkStorage(copy.database, copy.ledger)!;
     syncDirectory(dirname(copy.ledger));
     return record;
+  });
+}
+
+/** What the database that was used until now knows about closed accounts: its own closures and the note beside it. */
+function compareWithPrevious(previousPath: string, ledgerPath: string): void {
+  try { openLedger(ledgerPath, previousPath, readWitness(previousPath)).ledger.close(); }
+  catch (error) {
+    if (error instanceof Database.SqliteError) throw new Error('The previous database cannot be read, so nothing it knows could be compared with the ledger.');
+    throw error;
+  }
+}
+
+/** Makes a new folder with a checked, upgraded copy of a backup, ready for the server to use with today's ledger. It changes
+ *  no file that exists. Accounts closed since the backup are closed again when the server first starts with the copy. */
+export async function restoreToFolder(backupPath: string, folder: string, ledgerPath: string, previousPath: string | null): Promise<LedgerRecord & Readonly<{ database: string }>> {
+  const files = [backupPath, ledgerPath, ...(previousPath === null ? [] : [previousPath])].map(path => { const { dev, ino } = statSync(path, { bigint: true }); return `${dev}:${ino}`; });
+  if (new Set(files).size < files.length) throw new Error('The backup, the ledger and the previous database must be different files.');
+  if (folder.startsWith(dirname(ledgerPath) + sep)) throw new Error('The new folder must be outside the ledger’s folder.');
+  // An empty log is only left by whoever last read the backup.
+  if (['-wal', '-journal'].some(suffix => existsSync(backupPath + suffix) && statSync(backupPath + suffix).size > 0)) throw new Error('This is a database that was in use, not a finished backup.');
+  if (previousPath !== null) compareWithPrevious(previousPath, ledgerPath);
+  return makeFolder(folder, async draft => {
+    const { database } = inFolder(draft);
+    copyFileSync(backupPath, database, constants.COPYFILE_EXCL); chmodSync(database, 0o600);
+    const { ledger } = checkStorage(database, ledgerPath)!;
+    // Upgraded here, so the server has nothing left to upgrade. The copies made on the way hold closed accounts' data, and the
+    // backup itself is still there, so none of them is kept.
+    const { db, migrationBackups } = await openStorage(database, runtimeMigrations);
+    try { bindLedger(db, ledger); } finally { db.close(); }
+    for (const copy of new Set(migrationBackups.map(path => dirname(path)))) rmSync(copy, { recursive: true });
+    settleFile(database);
+    const record = checkStorage(database, ledgerPath)!;
+    writeWitness(database, { version: 1, ...record });
+    return Object.freeze({ database: inFolder(folder).database, ...record });
   });
 }
