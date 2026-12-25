@@ -178,7 +178,7 @@ test('source set validation never accepts mixed payloads, target-derived measure
   assert.equal(f.domain.stats(f.one.accountId).confirmedSets, 0);
 });
 
-test('source preparation stale actor/context/sources and invalidation failure roll back plan, identities and receipt together', async t => {
+test('source preparation stale actor/context/sources and invalidation failure roll back plan and identities together', async t => {
   for (const failure of ['actor', 'epoch', 'context', 'source', 'mixed', 'hook', 'post-hook', 'missing-writer'] as const) {
     const f = fixture(t); let checks = 0;
     const host = createFirstPlanHost(f.domain, async () => {
@@ -195,7 +195,8 @@ test('source preparation stale actor/context/sources and invalidation failure ro
     } });
     await assert.rejects(host.create(f.one, confirmation, 'rollback'), code({ actor: 'account_session_invalid', epoch: 'account_epoch_changed', context: 'first_plan_confirmation_stale',
       source: 'first_plan_sources_changed', mixed: 'first_plan_blocked', hook: 'synthetic_invalidation_failed', 'post-hook': 'first_plan_confirmation_stale', 'missing-writer': 'source_first_plan_writer_required' }[failure]));
-    for (const table of ['plans', 'plan_revisions', 'plan_item_ids', 'command_receipts']) assert.equal(f.count(table), 0, `${failure}:${table}`);
+    for (const table of ['plans', 'plan_revisions', 'plan_item_ids']) assert.equal(f.count(table), 0, `${failure}:${table}`);
+    assert.equal(f.count('command_receipts'), ['context', 'mixed', 'post-hook'].includes(failure) ? 1 : 0, `${failure}: only a final refusal is saved`);
     if (failure === 'post-hook') assert.equal(f.domain.document<Profile>(f.one.accountId, 'profile').revision, 0);
   }
 });

@@ -102,7 +102,8 @@ function contextFor(f: Fixture): PlanningContext {
       sessionMinutes: preferences.sessionMinutes, trainingDaysPerWeek: preferences.trainingDaysPerWeek } };
 }
 function noWrites(f: Fixture): void {
-  for (const table of ['plans', 'plan_revisions', 'plan_item_ids', 'command_receipts'] as const) assert.equal(f.count(table), 0);
+  for (const table of ['plans', 'plan_revisions', 'plan_item_ids'] as const) assert.equal(f.count(table), 0);
+  assert.equal(f.db.prepare('SELECT count(*) FROM command_receipts WHERE status<400').pluck().get(), 0, 'only a refusal may be saved');
 }
 function captureWith(f: Fixture, transform: (value: OperationalFirstPlanPacket) => OperationalFirstPlanPacket): void {
   f.source.capture = async (_actor, context) => { f.state.captures++; f.state.packet = transform(packet(context)); return f.state.packet; };
