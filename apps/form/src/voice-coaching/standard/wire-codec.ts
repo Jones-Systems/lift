@@ -8,7 +8,8 @@ export type StandardWireAudio = Readonly<{ audio: Uint8Array; mediaType: 'audio/
 export type StandardWireResult = Readonly<{
   outcome: Readonly<{ kind: 'succeeded'; value: StandardWireAudio }>
     | Readonly<{ kind: 'not_dispatched' | 'rejected' | 'unknown'; reason: string }>;
-  accounting: 'not_reserved' | 'replay' | 'released' | 'settled' | 'not_consumed' | 'unknown' | 'unresolved';
+  /** `delivered`: the answer was sent and is being charged, but the charge was not confirmed when it left. */
+  accounting: 'not_reserved' | 'replay' | 'released' | 'settled' | 'not_consumed' | 'unknown' | 'unresolved' | 'delivered';
   review?: Readonly<{ transcript: string; reply?: string }>;
 }>;
 export class StandardWireError extends Error {
@@ -20,7 +21,7 @@ export class StandardWireError extends Error {
 }
 const bad = (code: StandardWireError['code']): never => { throw new StandardWireError(code); };
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-const accounting = ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved'];
+const accounting = ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved', 'delivered'];
 const owns = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
 function shape(value: unknown, required: string[], optional: string[] = []): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return bad('shape');

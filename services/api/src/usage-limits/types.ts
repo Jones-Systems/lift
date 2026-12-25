@@ -71,6 +71,8 @@ export type TrustedUsageControls = Readonly<{
   settle: (handle: UsageReservationHandle, settlement: UsageSettlement) => UsageSnapshot;
   release: (handle: UsageReservationHandle) => UsageSnapshot;
   markUnknown: (handle: UsageReservationHandle) => UsageSnapshot;
+  /** Throws unless the person may still use the operation and the reservation, already `unknown`, still holds its unit. */
+  assertDeliverable: (handle: UsageReservationHandle) => void;
   reconcile: (handle: UsageReservationHandle, evidence: UsageReconciliation) => UsageSnapshot;
 }>;
 
@@ -79,6 +81,11 @@ export type UsagePolicy = Readonly<{
   id: string;
   periodPolicyId: string;
   periodResolver: (atMs: number) => UsagePeriod;
+  /**
+   * When present, the ledger uses this instead of `periodResolver`, so each account resets in its own time zone.
+   * `previous` is the account's latest stored period that has already ended.
+   */
+  accountPeriodResolver?: (atMs: number, timeZone: string | undefined, previous: UsagePeriod | null) => UsagePeriod;
   periodAllocation: 'reservation_period';
   liveRounding: 'exact_milliseconds';
   liveMessageCounting: 'included' | 'excluded';
@@ -90,11 +97,17 @@ export type UsageRights = Readonly<{
   capabilities: readonly string[];
   configuredOperations: readonly string[];
 }>;
+/** Operations whose turns cannot outlive `abandonedAfterMs`, and the evidence recorded when one is closed uncharged. */
+export type UsageRecovery = Readonly<Record<string, Readonly<{ abandonedAfterMs: number; evidenceId: string }>>>;
 export type UsageLedgerOptions = Readonly<{
   db: Sqlite;
   lifecycle: LifecycleBindings;
   policy?: UsagePolicy;
   resolveRights?: (actor: AccountContext) => UsageRights;
+  /** The account's saved time zone, read only when the policy has an `accountPeriodResolver`. */
+  timeZoneFor?: (accountId: string) => string | undefined;
+  /** Needed with limits on or off: without it, an interrupted turn holds its unit and blocks account deletion. */
+  recovery?: UsageRecovery;
   lifecycleControl?: Readonly<{
     assertSuppression: (accountId: string, epoch: number) => void;
     assertPurge: (requestId: string, accountId: string) => void;
@@ -105,4 +118,9 @@ export type UsageLedger = Readonly<{
   usage: UsageLimitsPort;
   trusted: TrustedUsageControls;
   lifecycle: LifecycleAdapter;
+  /**
+   * Closes abandoned turns of every account without a charge and returns how many. Pass `true` only when every other
+   * server that used this database is proven stopped; otherwise only turns past their deadline are closed.
+   */
+  recoverInterrupted: (othersStopped: boolean) => number;
 }>;

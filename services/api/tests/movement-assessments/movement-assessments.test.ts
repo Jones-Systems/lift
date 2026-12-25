@@ -174,6 +174,29 @@ test('save, read, list, filter and delete round-trip with idempotent keys', () =
   assert.equal((f.backend.db.prepare('SELECT count(*) AS n FROM movement_assessments').get() as { n: number }).n, 2);
 }));
 
+test('the shape of the clip is optional, comes back as saved and never splits a comparison', () => fixture(async f => {
+  const token = await f.signup(emails[0]!);
+  const older = await save(f, token, assessment({ exerciseKind: 'bench_press' }));
+  assert.equal(older.status, 201);
+  assert.equal(Object.hasOwn(older.body.captureProtocol, 'aspectRatio'), false);
+  const landscape = assessment({ exerciseKind: 'bench_press', captureProtocol: calibrated({ aspectRatio: 1.7778 }) });
+  const saved = await save(f, token, landscape, 'landscape');
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.captureProtocol.aspectRatio, 1.7778);
+  assert.deepEqual((await save(f, token, landscape, 'landscape')).body, saved.body);
+  assert.deepEqual((await f.request(`${path}/${saved.body.id}`, { token })).body, saved.body);
+  assert.deepEqual((await f.request(path, { token })).body.items, [saved.body, older.body]);
+  const [bench] = (await f.request(`${path}/capabilities`, { token })).body.exercises;
+  assert.equal(bench.comparability.status, 'single_protocol');
+  assert.equal(bench.cohorts[0].assessmentCount, 2);
+  assert.equal(Object.hasOwn(bench.cohorts[0], 'aspectRatio'), false);
+  for (const aspectRatio of [0, -1, 0.05, 20, '1.7778', null]) {
+    const refused = await save(f, token, assessment({ captureProtocol: calibrated({ aspectRatio }) }));
+    assert.equal(refused.status, 422, String(aspectRatio));
+    assert.equal(refused.body.error.code, 'movement_assessment_invalid_input');
+  }
+}));
+
 test('accounts are isolated for read, list, capabilities and delete', () => fixture(async f => {
   const one = await f.signup(emails[0]!), two = await f.signup(emails[1]!);
   const saved = await save(f, one, assessment(), 'movement-shared-key');
@@ -345,6 +368,25 @@ test('capabilities roll comparable sessions into trends, faults and calibrated v
   assert.equal((await f.request(`${path}/capabilities?exerciseKind=squat`, { token })).body.exercises.length, 1);
   assert.equal((await f.request(`${path}/capabilities?x=1`, { token })).status, 422);
 }));
+
+test('a fault the newest checks could not measure is never reported as resolved', () => {
+  const row = (index: number, issues: string[], capability: Record<string, number | null> = {}, velocityLossPct: number | null = 6): RollupRow => {
+    const body = assessment({}, 72, issues) as unknown as Omit<RollupRow, 'id' | 'createdAt'>;
+    return { ...body, id: `row-${index}`, createdAt: `2026-12-0${index}T09:00:00.000Z`,
+      summary: { ...body.summary, velocityLossPct }, capability: { ...body.capability, ...capability } };
+  };
+  const faults = (rows: RollupRow[]) => buildMovementCapabilities(rows, new Date('2026-12-15T12:00:00Z'), 500, false).exercises[0]!.cohorts[0]!.faults;
+  const old = ['depth', 'eccentric_tempo', 'bar_over_midfoot', 'velocity_loss'];
+  const codes = (list: { code: string }[]) => list.map(fault => fault.code);
+  // Two newer checks measured everything and found none of them: all four are resolved.
+  assert.deepEqual(codes(faults([row(1, old), row(2, []), row(3, [])]).resolved), [...old].sort());
+  // Two newer checks where the legs and the bar were hidden: nothing was measured, so nothing is resolved.
+  const hidden = { depthConsistency: null, romScore: null, barPathEfficiency: null };
+  assert.deepEqual(codes(faults([row(1, old), row(2, [], hidden, null), row(3, [], hidden, null)]).resolved), ['eccentric_tempo']);
+  // One unmeasured check among the newest two is enough to hold the claim back.
+  assert.deepEqual(codes(faults([row(1, old), row(2, []), row(3, [], { romScore: null })]).resolved), ['bar_over_midfoot', 'eccentric_tempo', 'velocity_loss']);
+  assert.deepEqual(faults([row(1, old), row(2, [], hidden, null), row(3, [], hidden, null)]).counts, { recurring: 0, resolved: 1, new: 0 });
+});
 
 test('a protocol change is reported as a separate cohort, never compared with the old one', () => fixture(async f => {
   const token = await f.signup(emails[0]!);
