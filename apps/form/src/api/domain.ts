@@ -109,6 +109,8 @@ export type Capabilities = {
   transcription: { grok: { status: string }; appleOnDevice: { status: string } };
   purchases: { apple: { status: string }; chargesEnabled: false };
   promos: { status: string; chargesEnabled: false };
+  /** `complete` means this server can finish deletions, even while it is not accepting new ones. */
+  runtimeModules?: { accountDeletion?: { supported: boolean; complete: boolean } };
 };
 
 export type LegacyPlan = Plan;

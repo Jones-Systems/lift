@@ -172,7 +172,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
         </Stack>
         {pending ? null : <View style={{ marginTop: t.space.s8 }}><PlainAction label="Use email instead" captureId="a-signin-email-link" onPress={onEmail} chevron={null} /></View>}
         <PolicyConsent />
-        {onOpenClosureStatus ? <PlainAction label="Check an account closure request" captureId="a-closure-status"
+        {onOpenClosureStatus ? <PlainAction label="Check an account deletion request" captureId="a-closure-status"
           onPress={() => { if (!inFlight.current) onOpenClosureStatus(); }} chevron={null} /> : null}
         {!capabilitiesLoaded ? <BuildInfo key={apiBaseUrl} apiBaseUrl={apiBaseUrl} /> : null}
       </Gutter>
