@@ -7,7 +7,7 @@ import type { AppMode, Exercise, Plan, PlanItem } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SaveResult } from '../contract';
 import { useAnnounce } from '../shared/announce';
-import { guardedSave, useCommandKey } from '../shared/commands';
+import { guardedSave, suppliedMatches, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, loadText, movementWord, repsText, setWord } from '../shared/copy';
 import { KG_PER_LB } from '../onboarding/model';
 import { Icon } from '../shared/icons';
@@ -76,9 +76,6 @@ function mergeItems(before: PlanItem[], mine: PlanItem[], latest: PlanItem[]): P
     ...mine.filter((i) => !saved.has(i.id) && JSON.stringify(i) !== JSON.stringify(old.get(i.id))),
   ];
 }
-
-const sameItems = (saved: PlanItem[], sent: PlanItem[]) => saved.length === sent.length
-  && sent.every((item, i) => (Object.keys(item) as (keyof PlanItem)[]).every((key) => saved[i][key] === item[key]));
 
 export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, defaultMinutes, onBack, onSaved, onUnauthenticated }: {
   resources: FormResources;
@@ -206,7 +203,7 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
       const body = { ...(itemsChanged ? { items: capturedItems } : {}), ...(title !== savedName ? { name: title } : {}) };
       // When only the reply was lost, the next try is refused as stale although the plan already holds this change.
       command = { kind: 'edit', wasUnknown: false, retry: () => guardedSave(() => resources.editPlan(base, body), reload,
-        latest => (title === savedName || latest.name === title) && (!itemsChanged || sameItems(latest.items, capturedItems))) };
+        latest => suppliedMatches(body, latest)) };
     } else {
       const fields = { name: title, minutes: defaultMinutes, items: capturedItems };
       const key = create.keyFor({ op: 'create-plan', fields });

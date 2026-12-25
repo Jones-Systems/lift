@@ -4,6 +4,7 @@ import { communityNamespace, requiresTextPort } from './runtime-modules/dispatch
 import { setTimeout as delay } from 'node:timers/promises';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { getMigrations } from 'better-auth/db/migration';
@@ -149,7 +150,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   if (config.reviewedAdaptive && (config.sourceAdaptive || config.runtimeOwner)) {
     throw new Error('Adaptive review requires a single context owner');
   }
-  if (config.starterFirstPlan === true && (config.sourceFirstPlan || config.runtimeOwner)) {
+  if (config.starterFirstPlan === true && config.sourceFirstPlan) {
     throw new Error('A starter plan requires a single planning owner');
   }
   const runtime = config.runtimeOwner;
@@ -545,7 +546,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       const result = bindings.withActiveWrite(c.get('accountContext'), () => command(db, account(c), operation, c.req.header('idempotency-key'), intent, authorize, effect, refusals));
       return c.json(result.body as Record<string, unknown>, result.status);
     };
-    app.get('/v1/me', c => c.json({ accountId: account(c), appAccountToken: account(c), profile: domain.document(account(c), 'profile'), preferences: domain.document(account(c), 'preferences'), onboarding: domain.onboarding(account(c)) }));
+    app.get('/v1/me', c => c.json({ accountId: account(c), appAccountToken: account(c), profile: domain.document(account(c), 'profile'), preferences: domain.document(account(c), 'preferences'), onboarding: domain.onboarding(account(c)),
+      ...(firstPlan.pending(account(c)) ? { firstPlanPending: true } : {}) }));
     app.get('/v1/me/settings', c => {
       const offer = deletionOffer(account(c), c.get('authUserId')), initiation = publicExport || offer === 'offered';
       return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
@@ -698,6 +700,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return receipt(c, `session.complete:${sessionId}`, input, () => { domain.session(account(c), sessionId); },
         () => ({ status: 200, body: changed(c, () => domain.completeSession(account(c), sessionId, input.expectedRevision), () => [{ kind: 'session', id: sessionId }]) }));
     });
+    // Every workout in a page repeats its whole plan, and apps already installed refuse a page without that. Compressed, a page is
+    // about a seventh of the size, which counts because Today and Progress read it each time they are opened.
+    app.use('/v1/history', compress({ encoding: 'gzip' }));
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);

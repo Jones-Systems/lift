@@ -40,32 +40,38 @@ async function place(t: TestContext) {
 const contents = (root: string): Record<string, string> => Object.fromEntries((readdirSync(root, { recursive: true }) as string[]).sort()
   .filter(name => !/-(wal|shm)$/.test(name) && statSync(join(root, name)).isFile()).map(name => [name, readFileSync(join(root, name)).toString('base64')]));
 
+/** Puts one fault in place, asks the check and then the server, and takes the fault away. */
+const refusals = (f: Awaited<ReturnType<typeof place>>) => async (what: string, reason: RegExp, fault: () => (() => void) | void, extra: Extra = {}) => {
+  const undo = fault();
+  try {
+    const before = contents(f.root), check = await f.run(extra, '--check-config');
+    assert.equal(check.code, 1, `${what}: the check said ${check.stdout}`); assert.equal(check.stdout, '');
+    assert.deepEqual(contents(f.root), before, `${what}: the check changed a file`);
+    const said = check.stderr.replace('Form startup config preflight failed: ', ''); assert.match(said, reason, what);
+    const start = await f.run(extra);
+    assert.equal(start.code, 1, what); assert.equal(start.stdout, '', `${what}: the server said it was ready`);
+    // The ledger's own line comes before listening.
+    assert.equal(start.stderr.replace(/^Account deletion ledger .*\n/, '').replace(/^Form (did not start|listener failed): /, ''), said, what);
+    assert.doesNotMatch(said, new RegExp(`${secret}|${f.root}|synthetic|PLANTED`), 'no key, path or address');
+  } finally { undo?.(); }
+};
+/** Moves a file or folder out of the way until it is taken back. */
+const away = (path: string) => { renameSync(path, `${path}.away`); return () => { rmSync(path, { recursive: true, force: true }); renameSync(`${path}.away`, path); }; };
+const mode = (path: string, value: number) => { const old = statSync(path).mode & 0o777; chmodSync(path, value); return () => chmodSync(path, old); };
+/** Changes a copy of a stopped server's database, and puts the original back afterwards. */
+const altered = (path: string, sql: string) => { const undo = away(path); cpSync(`${path}.away`, path); const db = new Database(path); try { db.pragma('foreign_keys = OFF'); db.exec(sql); } finally { db.close(); } return undo; };
+
 test('the check refuses whatever the server refuses, for the same reason, and changes nothing', { timeout: 180_000 }, async t => {
   const f = await place(t), stranger = await place(t);
-  /** Puts one fault in place, asks the check and then the server, and takes the fault away. */
-  const refused = async (what: string, reason: RegExp, fault: () => (() => void) | void, extra: Extra = {}) => {
-    const undo = fault();
-    try {
-      const before = contents(f.root), check = await f.run(extra, '--check-config');
-      assert.equal(check.code, 1, `${what}: the check said ${check.stdout}`); assert.equal(check.stdout, '');
-      assert.deepEqual(contents(f.root), before, `${what}: the check changed a file`);
-      const said = check.stderr.replace('Form startup config preflight failed: ', ''); assert.match(said, reason, what);
-      const start = await f.run(extra);
-      assert.equal(start.code, 1, what); assert.equal(start.stdout, '', `${what}: the server said it was ready`);
-      // The ledger's own line comes before listening.
-      assert.equal(start.stderr.replace(/^Account deletion ledger .*\n/, '').replace(/^Form (did not start|listener failed): /, ''), said, what);
-      assert.doesNotMatch(said, new RegExp(`${secret}|${f.root}|synthetic`), 'no key, path or address');
-    } finally { undo?.(); }
-  };
+  const refused = refusals(f);
   await refused('not set up', /is not set up for this database.*--set-up-account-deletion/, () => {});
   assert.deepEqual(readdirSync(f.root), []);
+  await refused('no place for the first copies', /folder backups beside FORM_DATABASE_PATH cannot be used/, () => { mkdirSync(dirname(f.dbPath)); writeFileSync(join(dirname(f.dbPath), 'backups'), ''); return () => rmSync(dirname(f.dbPath), { recursive: true }); }, { FORM_ACCOUNT_DELETION: undefined });
   for (const each of [f, stranger]) assert.equal((await each.run({}, '--set-up-account-deletion', '--first-time')).code, 0);
   const good = await f.run({}, '--check-config'); assert.equal(good.code, 0, good.stderr); assert.equal(good.stderr, '');
   assert.equal(existsSync(f.dbPath), false, 'the check leaves making the database to the server');
   await (await f.serve()).stop();
 
-  const away = (path: string) => { renameSync(path, `${path}.away`); return () => { rmSync(path, { recursive: true, force: true }); renameSync(`${path}.away`, path); }; };
-  const mode = (path: string, value: number) => { const old = statSync(path).mode & 0o777; chmodSync(path, value); return () => chmodSync(path, old); };
   await refused('missing ledger', /ledger is missing\. Restore it/, () => away(f.ledgerPath));
   await refused('ledger from another server', /does not match this database/, () => { const undo = away(f.ledgerPath); cpSync(stranger.ledgerPath, f.ledgerPath); return undo; });
   await refused('open ledger folder', /folder of the account deletion ledger.*chmod 700/, () => mode(dirname(f.ledgerPath), 0o755));
@@ -81,6 +87,8 @@ test('the check refuses whatever the server refuses, for the same reason, and ch
   if (process.getuid?.() !== 0) {
     await refused('locked folder', /folder of FORM_DATABASE_PATH cannot be used/, () => mode(dirname(f.dbPath), 0o500));
     await refused('locked database', /must belong to the user/, () => mode(f.dbPath, 0o400));
+    await refused('locked ledger', /must be able to change the account deletion ledger/, () => mode(f.ledgerPath, 0o400));
+    await refused('locked ledger folder', /must be able to change the account deletion ledger/, () => mode(dirname(f.ledgerPath), 0o500));
   }
   await refused('a file where the folder should be', /folder of FORM_DATABASE_PATH cannot be used/, () => {}, { FORM_DATABASE_PATH: join(f.root, 'data', 'main.sqlite', 'more', 'main.sqlite'), FORM_ACCOUNT_DELETION: undefined });
   await refused('database from another version', /Unknown or modified migration history/, () => {
@@ -97,6 +105,31 @@ test('the check refuses whatever the server refuses, for the same reason, and ch
   assert.equal(joined.status, 200); await crashed.kill();
   const unfinished = () => [readFileSync(f.dbPath).toString('base64'), readFileSync(`${f.dbPath}-wal`).toString('base64')], left = unfinished(); assert.ok(left[1]);
   const after = await f.run({}, '--check-config'); assert.equal(after.code, 0, after.stderr); assert.deepEqual(unfinished(), left);
+});
+
+test('the check also refuses what only the database can show, and the server names the cause', { timeout: 180_000 }, async t => {
+  const f = await place(t), refused = refusals(f), promo = { code: 'PLANTED-CODE', entitlement: 'form_plus', days: 30, maxRedemptions: 5, expiresAt: '2099-01-01T00:00:00.000Z' };
+  const off = { FORM_ACCOUNT_DELETION: undefined }, promos = (...list: object[]) => ({ ...off, FORM_PROMOS: JSON.stringify(list) });
+  await refused('one code with two meanings', /^FORM_PROMOS gives promo 2 other terms/, () => {}, promos(promo, { ...promo, days: 31 }));
+  rmSync(dirname(f.dbPath), { recursive: true, force: true });
+  await (await f.serve(promos(promo))).stop();
+  await refused('a promo with other terms', /^FORM_PROMOS gives promo 1 other terms/, () => {}, promos({ ...promo, days: 60 }));
+  for (const list of [[promo, promo], []]) assert.equal((await f.run(promos(...list), '--check-config')).code, 0);
+  await refused('a missing history', /not a Form database/, () => altered(f.dbPath, 'DROP TABLE form_migrations'), off);
+  await refused('a missing table', /not complete: verification is missing/, () => altered(f.dbPath, 'DROP TABLE verification'), off);
+  await refused('a missing trigger', /not complete: immutable_plan_history is missing/, () => altered(f.dbPath, 'DROP TRIGGER immutable_plan_history'), off);
+  await refused('a missing column', /not complete: plans has no updated_at/, () => altered(f.dbPath, 'ALTER TABLE plans DROP COLUMN updated_at'), off);
+
+  // Turning account deletion on upgrades this database, and each upgrade first keeps a copy.
+  assert.equal((await f.run({}, '--set-up-account-deletion', '--first-time')).code, 0);
+  const backups = join(dirname(f.dbPath), 'backups');
+  await refused('a file where the copies should go', /folder backups beside FORM_DATABASE_PATH cannot be used/, () => { const undo = away(backups); writeFileSync(backups, ''); return undo; });
+  if (process.getuid?.() !== 0) await refused('a locked folder for the copies', /folder backups beside FORM_DATABASE_PATH cannot be used/, () => mode(backups, 0o500));
+  const names = readdirSync(dirname(f.dbPath)).sort(); assert.equal((await f.run({}, '--check-config')).code, 0);
+  assert.deepEqual(readdirSync(dirname(f.dbPath)).sort(), names, 'no log is left beside a database that was closed');
+  await (await f.serve()).stop();
+  // With nothing left to upgrade, the folder is not needed.
+  const undo = mode(backups, 0o500); try { assert.equal((await f.run({}, '--check-config')).code, 0); await (await f.serve()).stop(); } finally { undo(); }
 });
 
 test('a ledger folder that others can open is refused before set-up makes anything', async t => {

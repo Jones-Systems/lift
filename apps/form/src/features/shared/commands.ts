@@ -23,6 +23,16 @@ export async function guardedSave<T>(run: () => Promise<T>, reload: () => Promis
   }
 }
 
+export const equal = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
+};
+/** Whether `saved` holds every supplied field. */
+export const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
+  value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
+
 export function asApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
   return new ApiError(0, 'client_error', error instanceof Error ? error.message : 'Form could not save this change.');

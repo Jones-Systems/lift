@@ -23,15 +23,15 @@ const plan: Plan = {
 };
 export const savedSet = (setNumber: number, over: Partial<PerformedSet> = {}): PerformedSet =>
   ({ id: `set-${setNumber}`, occurrenceId: 'occ', setNumber, reps: 8, weightKg: 10, status: 'confirmed', createdAt: at, updatedAt: at, revision: 1, ...over });
-const workout = (id: string, name: string, over: Partial<WorkoutSession> = {}): WorkoutSession => ({ id, revision: 3, planId: plan.id, planRevision: plan.revision,
+export const workout = (id: string, name: string, over: Partial<WorkoutSession> = {}): WorkoutSession => ({ id, revision: 3, planId: plan.id, planRevision: plan.revision,
   status: 'active', planSnapshot: { ...plan, name }, occurrences: [{ id: 'occ', itemId: 'item', exerciseId: 'row', position: 0, target: plan.items[0]! }],
   sets: [savedSet(1)], startedAt: at, completedAt: null, ...over });
 
 type Reply = { status: number; body: unknown };
-/** An open workout, "Morning session", and an earlier finished one, "Evening session", with two sets. */
-export function server() {
+/** An open workout, "Morning session", an earlier finished one, "Evening session", with two sets, and any `older` ones. */
+export function server(older: readonly WorkoutSession[] = []) {
   const sessions = new Map([workout('open', 'Morning session'),
-    workout('done', 'Evening session', { status: 'completed', completedAt: at, sets: [savedSet(1), savedSet(2)] })].map(value => [value.id, value]));
+    workout('done', 'Evening session', { status: 'completed', completedAt: at, sets: [savedSet(1), savedSet(2)] }), ...older].map(value => [value.id, value]));
   const receipts = new Map<string, Reply>(), held = new Map<string, Promise<void>>();
   const refuse = (code: string): Reply => ({ status: 409, body: { error: { code, message: 'Changed' } } });
   const state = {
@@ -47,10 +47,10 @@ export function server() {
     /** The next answer to this route is made at once and arrives when the returned function is called. */
     hold(route: string) { let release = () => {}; held.set(route, new Promise(resolve => { release = resolve; })); return () => release(); },
   };
-  const read = (path: string): Reply => {
+  const read = (path: string, before = 0): Reply => {
     const all = [...sessions.values()], sets = all.flatMap(value => value.sets).filter(set => set.status === 'confirmed');
     const sum = { repetitions: sets.reduce((total, set) => total + set.reps, 0), volumeKg: sets.reduce((total, set) => total + set.reps * set.weightKg, 0) };
-    if (path === '/v1/history') return { status: 200, body: { items: all, nextBefore: null } };
+    if (path === '/v1/history') return { status: 200, body: { items: all.slice(before, before + 20), nextBefore: all.length > before + 20 ? String(before + 20) : null } };
     if (path === '/v1/stats') return { status: 200, body: { completedSessions: all.filter(value => value.status === 'completed').length, confirmedSets: sets.length,
       ...sum, byExercise: sets.length ? [{ exerciseId: 'row', confirmedSets: sets.length, ...sum, maxWeightKg: Math.max(...sets.map(set => set.weightKg)) }] : [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true } };
     if (path === '/v1/workout-sessions/active') return { status: 200, body: { session: all.find(value => value.status === 'active') ?? null } };
@@ -71,12 +71,12 @@ export function server() {
     return { status: 200, body: { set, sessionRevision: revision } };
   };
   const fetcher = async (url: unknown, init?: RequestInit) => {
-    const path = new URL(String(url)).pathname, route = `${init?.method} ${path}`, wait = held.get(route);
+    const { pathname: path, searchParams } = new URL(String(url)), route = `${init?.method} ${path}`, wait = held.get(route);
     if (state.failing(route)) throw new Error('Synthetic lost request');
     held.delete(route);
     const key = new Headers(init?.headers).get('Idempotency-Key');
     if (key !== null) state.writes++;
-    const reply = key === null ? read(path) : receipts.get(key) ?? write(path, key, JSON.parse(String(init?.body)) as Record<string, unknown>);
+    const reply = key === null ? read(path, Number(searchParams.get('before'))) : receipts.get(key) ?? write(path, key, JSON.parse(String(init?.body)) as Record<string, unknown>);
     if (key !== null && reply.status === 200) receipts.set(key, reply);
     if (key !== null && state.losing) throw new Error('Synthetic lost reply');
     const text = JSON.stringify(reply.body); // as it is now, however late it arrives

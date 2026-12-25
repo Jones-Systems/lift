@@ -80,9 +80,9 @@ export function publish(draft: string, destination: string): void {
   if (lstatSync(draft).isDirectory()) renameSync(draft, destination); else { linkSync(draft, destination); unlinkSync(draft); }
   syncDirectory(dirname(destination));
 }
-const unfinished = new Set<string>(), stopSignals = ['SIGINT', 'SIGTERM'] as const;
+const unfinished = new Set<string>(), stopSignals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 function removeUnfinished(signal: NodeJS.Signals): void {
-  // The server stops in its own way and lets a running copy finish. An operator's command just ends.
+  // The server stops in its own way and lets a running copy finish. An operator's command just ends, also when its terminal closes.
   if (process.listenerCount(signal) > 1) return;
   for (const room of unfinished) rmSync(room, { recursive: true, force: true });
   process.off(signal, removeUnfinished); process.kill(process.pid, signal);

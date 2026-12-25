@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { realpathSync, statSync } from 'node:fs';
+import { accessSync, constants, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import type { DisableRecord, SuppressionLedger } from './types.js';
 
@@ -72,6 +72,11 @@ const validatedLedgerSchemas = new WeakMap<ExistingSuppressionLedger, ValidatedS
 export function assertLedgerFolder(folder: string): void {
   if ((statSync(folder).mode & 0o077) !== 0)
     throw new Error('Other users can open the folder of the account deletion ledger. Keep the ledger in a folder of its own and run chmod 700 on that folder.');
+}
+/** Every deletion is written here first, so a server that can only read it could delete nobody. */
+export function assertLedgerChangeable(path: string): void {
+  try { accessSync(path, constants.R_OK | constants.W_OK); accessSync(dirname(path), constants.W_OK | constants.X_OK); }
+  catch { throw new Error('The user that runs the server must be able to change the account deletion ledger and make files in its folder.'); }
 }
 export function assertLedgerCustody(path: string): void {
   if (!isAbsolute(path) || realpathSync(path) !== resolve(path) || !statSync(path).isFile())

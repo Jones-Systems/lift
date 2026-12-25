@@ -73,6 +73,7 @@ async function mount(reply: (attempt: number) => Response | Promise<Response>,
     async load() { return null; }, async save() { throw new Error('Unexpected session save'); }, async clear() {},
   }, async (url, init) => {
     const path = `${init?.method} ${new URL(String(url)).pathname}`;
+    if (path === 'GET /v1/plans') return json({ items: [] }); // Setup looks for a plan from another phone first.
     calls.push({ path, key: new Headers(init?.headers).get('Idempotency-Key'),
       body: init?.body ? JSON.parse(String(init.body)) : null });
     switch (path) {
@@ -331,6 +332,7 @@ async function setup(replies: Record<string, Reply[]> = {}, step: Account['onboa
   const land = (path: string, { expectedRevision, ...changes }: { expectedRevision?: number } & Partial<Account['onboarding']>) => {
     const { onboarding, profile, preferences } = account;
     if (path === 'GET /v1/me') return json(account);
+    if (path === 'GET /v1/plans') return json({ items: built.map(() => starter.plan) });
     if (path === 'POST /v1/plans/first') {
       const asked = { profileRevision: profile.revision, preferencesRevision: preferences.revision };
       if (JSON.stringify(changes) !== JSON.stringify(asked)) return failure(409, 'first_plan_confirmation_stale', true);

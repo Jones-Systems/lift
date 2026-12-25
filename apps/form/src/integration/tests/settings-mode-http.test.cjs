@@ -453,21 +453,21 @@ test('Settings HTTP real stale CAS reconciles latest mode and actual refresh pro
   const host = f.mount(f.one); await host.ready(f.one); await host.openSettings();
   const before = f.one.value.preferences.revision, b = f.persisted(f.two), key = host.key();
   const second = f.newClient('one-second-transport', f.one.storage); assert.equal(await f.operation(second.api.restore()), true);
-  const latest = await f.operation(second.resources.preferences(f.one.value.preferences, { appMode: 'advanced' }));
+  const latest = await f.operation(second.resources.preferences(f.one.value.preferences, { sessionMinutes: 50 }));
   assert.equal(latest.revision, before + 1); modes(f, host, 'basic', before);
   const callIndex = f.calls.length; host.model().onSelectAppMode('advanced');
   const attempt = host.attempts.at(-1); assert.equal((await attempt.flight).status, 'stale'); await settled(host, 'conflict');
   const stale = f.writes(f.one)[0]; assert.equal(stale.status, 409); assert.equal(stale.response.error.code, 'stale_revision');
   assert.deepEqual(stale.body, { appMode: 'advanced', expectedRevision: before }); assert.equal(stale.key, null);
-  assert.deepEqual(attempt.result.latest, latest); assert.equal(host.key(), key); modes(f, host, 'advanced', before + 1);
+  assert.deepEqual(attempt.result.latest, latest); assert.equal(host.key(), key); modes(f, host, 'basic', before + 1);
   assert.equal(host.model().snapshot.appModeControl.requested, null); assert.equal(host.model().snapshot.intent, null);
   assert.ok(f.calls.slice(callIndex).some(call => call.label === f.one.label && call.path === '/v1/me' && call.method === 'GET' && call.status === 200));
-  const refreshed = await f.operation(second.resources.preferences(latest, { appMode: 'basic' }));
+  const refreshed = await f.operation(second.resources.preferences(latest, { appMode: 'advanced' }));
   const db = f.persisted(f.one), history = f.history(f.one), writes = f.calls.filter(call => call.path === preferencesPath && call.method === 'PATCH').length;
-  modes(f, host, 'advanced', before + 1); const refreshIndex = f.calls.length;
+  modes(f, host, 'basic', before + 1); const refreshIndex = f.calls.length;
   host.model().onRefresh(); await host.reloads.at(-1); host.render(); host.render();
   await host.until(() => host.model().snapshot.settings.status === 'ready' && !host.model().snapshot.settings.refreshing, 'Settings refresh did not finish');
-  host.render(); modes(f, host, 'basic', refreshed.revision);
+  host.render(); modes(f, host, 'advanced', refreshed.revision);
   assert.ok(f.calls.slice(refreshIndex).some(call => call.path === '/v1/me' && call.method === 'GET' && call.status === 200));
   assert.equal(f.calls.filter(call => call.path === preferencesPath && call.method === 'PATCH').length, writes);
   assert.deepEqual(f.persisted(f.one), db); assert.deepEqual(f.history(f.one), history); assert.deepEqual(f.persisted(f.two), b);
@@ -503,7 +503,7 @@ test('Settings HTTP late committed A mode delivery expires original auth/session
   assert.equal(restoredA.preferences.revision, before + 1); modes(f, host, 'basic', f.two.value.preferences.revision);
 }));
 
-test('Settings HTTP commit then delivery loss retains exact explicit retry and reconciles CAS without a second preference effect', { timeout: 30000 }, t => fixture(t, async f => {
+test('Settings HTTP commit then delivery loss retains exact explicit retry, which finds the change saved without a second preference effect', { timeout: 30000 }, t => fixture(t, async f => {
   const host = f.mount(f.one); await host.ready(f.one); await host.openSettings();
   const before = f.one.value.preferences.revision, b = f.persisted(f.two), key = host.key();
   f.heldPatch(f.one, true); host.model().onSelectAppMode('advanced');
@@ -518,7 +518,7 @@ test('Settings HTTP commit then delivery loss retains exact explicit retry and r
   // Ordinary mode selection and refresh cannot turn an unknown write into an automatic new intent.
   host.model().onSelectAppMode('basic'); host.model().onRefresh(); await tick(); host.render(); await tick();
   assert.equal(f.writes(f.one).length, 1); modes(f, host, 'basic', before);
-  const retryIndex = f.calls.length; host.model().onRetryAppMode(); await settled(host, 'conflict');
+  const retryIndex = f.calls.length; host.model().onRetryAppMode(); await settled(host, 'idle');
   const [first, retry] = f.writes(f.one); assert.equal(f.writes(f.one).length, 2);
   assert.equal(retry.bodyText, first.bodyText); assert.deepEqual(retry.body, first.body);
   assert.equal(retry.body.expectedRevision, before); assert.equal(retry.authorization, first.authorization);

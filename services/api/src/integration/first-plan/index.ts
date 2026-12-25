@@ -6,7 +6,7 @@ import { assertActive, withActiveWrite } from '../../lifecycle/guards.js';
 import type { AccountContext } from '../../lifecycle/types.js';
 import { selectFirstPlan, selectSourceFirstPlan, type PlanningContext, type SelectionTrace, type SourceSelectionTrace, type SourceReference } from '../../planning/first-plan/index.js';
 import { firstPlanConfirmation, type Preferences, type Profile } from '../../schemas.js';
-import { canonical, command } from '../../storage.js';
+import { canonical, command, hash } from '../../storage.js';
 import { blockedReason } from './blocked-reason.js';
 import { firstPlanOperation, firstPlanProvenanceLimit, firstPlanProvenanceSchema, firstPlanReceiptSchema,
   type FirstPlanConfirmation, type FirstPlanPreparationPort, type FirstPlanProvenance, type FirstPlanReceipt, type PreparedFirstPlan, type PreparedSourceFirstPlan } from './contracts.js';
@@ -155,6 +155,15 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
       try { prepared = await prepare!(actor, captured); }
       catch { return attempt('failed'); } // A plan saved meanwhile is returned instead.
       return attempt({ value: prepared, captured });
+    },
+    /** Setup is finished, but the account has no plan, and no final refusal of one for its details as they are now. */
+    pending(accountId: string): boolean {
+      if (!prepare || domain.onboarding(accountId).status !== 'completed') return false;
+      const details: FirstPlanConfirmation = { profileRevision: domain.document<Profile>(accountId, 'profile').revision,
+        preferencesRevision: domain.document<Preferences>(accountId, 'preferences').revision };
+      return !db.prepare(`SELECT 1 FROM plans WHERE account_id=? UNION ALL
+        SELECT 1 FROM command_receipts WHERE account_id=? AND operation=? AND intent_hash=? LIMIT 1`)
+        .get(accountId, accountId, firstPlanOperation, hash(canonical(details)));
     },
   });
 }
