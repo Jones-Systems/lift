@@ -479,6 +479,12 @@ test('a finished workout closes once, however many reads find it finished', asyn
   const w = await play(['otherLog', 'otherFinish', 'lag', 'check', 'log', 'arrive', 'arrive'], () => 0); assert.equal(w.ended, 1);
 });
 
+test('"Check what saved" on a finished workout also says what is saved by now', async () => {
+  const w = await play(['otherLog', 'locked', 'otherFinish', 'log'], mark => mark > 1); assert.match(w.ui().notice.text, /couldn’t store: movement 1, set 1\.$/);
+  await w.act('otherChange'); await w.act('check'); // corrected to the very set this phone logged
+  assert.equal(w.ui().notice, null); assert.equal(w.ended, 1);
+});
+
 test('"Check what saved" leaves out the set its notice named, however often it is tapped', async () => {
   const w = await play(['none', 'log', 'log', 'good', 'otherLog', 'otherLog', 'again'], mark => mark > 2); // both numbers are taken
   assert.deepEqual(w.ui().commands.map(c => c.state.status), ['conflict', 'conflict']); assert.match(w.ui().notice.text, /set 1 was logged differently/);

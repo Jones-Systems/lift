@@ -780,3 +780,15 @@ test('deleting an account clears its unsent sets from every workout, also ones n
   assert.equal(items.values.size, 1); assert.deepEqual(await workout('workout-1', 'account-2').load(), [command]);
   await clearPendingSets('account-1', scope.baseURL, items);
 });
+
+test('a set-aside record and an unanswered finish share the item of their workout, so deleting the account clears them too', async () => {
+  const items = device(), list = [{ id: 'workout-1', status: 'completed' }], finish = { key: 'finish-1', expectedRevision: 4 };
+  await pendingSetStore(scope, items).save([], finish);
+  const [[name, text]] = items.values, broken = text.slice(1); items.values.set(name, broken);
+  const store = pendingSetStore(scope, items);
+  assert.deepEqual(await store.load(), []); assert.deepEqual(store.found(), { finish: null, unreadable: true });
+  await store.save([], finish); await pendingSetStore(scope, items).load();
+  assert.deepEqual([...items.values.keys()], [name]); assert.equal(JSON.parse(items.values.get(name)).unreadable, broken);
+  await preparePendingSetsCleanup('account-1', scope.baseURL, list, items); await clearPendingSets('account-1', scope.baseURL, items);
+  assert.equal(items.values.size, 0);
+});

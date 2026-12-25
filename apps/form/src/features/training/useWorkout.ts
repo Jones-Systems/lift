@@ -511,10 +511,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
    */
   const reconcile = async (leftOut: string | null) => {
     if (!isCurrent() || restoring.current || choosing.current || flight.current || completionFlight.current || reloading.current.state === 'refreshing') return;
-    const wasCompleted = session.current.status === 'completed';
     const fresh = await reload();
     if (!fresh) return;
-    if (fresh.status === 'completed') { if (!wasCompleted) await over(); return; }
+    if (fresh.status === 'completed') { await over(); return; }
     const asked = commands.current.some((c) => c.key === leftOut && c.state.status === 'conflict');
     if (asked) await choose(leftOut as string, without(leftOut as string));
     await dropApplied(fresh);
