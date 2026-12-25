@@ -40,6 +40,7 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_CREDENTIAL_MAIL` | Optional strict `{provider?:"postmark"\|"resend",apiKey,from}`; `provider` defaults to `postmark` and `from` is a bare address the provider has verified. Absent means no password-reset or email-change mail, and the app hides **Forgot password?**. Each code is sent once with a 10-second limit; a failure logs only the provider and status |
 | `FORM_APPLE_PURCHASES` | Optional strict `{bundleId,products,environment?:"Sandbox"}` configuration; see [purchase contract](purchases.md). Absent means no purchase grants |
 | `FORM_GROK_STT_ENABLED` | Default disabled; only literal `true` enables the supplied Grok adapter. Enabling is a separately authorized provider-usage effect |
+| `FORM_ACCOUNT_DELETION` | Absent by default, which leaves account deletion off. Strict JSON `{"ledgerPath":"/absolute/path/ledger.sqlite","acceptRequests":true}` lets people with a password delete their account in the app; see [Account deletion](#account-deletion) |
 | `FORM_GROK_STT_KEY` | Explicitly supplied xAI key, only needed when Grok is enabled; never sent to the app |
 
 When a setting is wrong, `node dist/src/cli.js --check-config` and startup name the first one and what it accepts, never its value.
@@ -86,7 +87,7 @@ Domain JSON resources are returned directly. Lists use `{items}`. Failures use `
 | --- | --- |
 | `GET /v1/capabilities` | Public readiness report; source configuration alone never reports a provider as verified |
 | `GET /v1/me` | `{accountId,appAccountToken,profile,preferences,onboarding}` |
-| `GET /v1/me/settings` | Sanitized own identity/methods and supported Form-session actions; deletion unavailable, reminders preference-only, body privacy awaiting separate contract |
+| `GET /v1/me/settings` | Sanitized own identity/methods and supported Form-session actions; deletion unavailable unless [configured](#account-deletion), reminders preference-only, body privacy awaiting separate contract |
 | `GET/PATCH /v1/me/profile` | `{revision,name,age,heightCm,weightKg,trainingBackground,injuryHistory,goals}`; PATCH sparse fields plus `expectedRevision` |
 | `GET/PATCH /v1/me/preferences` | `{revision,appMode:"basic"|"advanced",loadUnit,heightUnit,coachVoice,communication,trainingDaysPerWeek,sessionMinutes,equipment,remindersEnabled}`; PATCH sparse fields plus `expectedRevision` |
 | `GET/PATCH /v1/me/onboarding` | `{revision,step,answers,preferences,status,completedAt}`; PATCH `{expectedRevision,step,answers?,preferences?}` merges drafts |
@@ -161,9 +162,42 @@ Accounts the server has disabled for deletion are left out of every column and c
 
 A week is printed only if it has at least 5 accounts. Smaller weeks are still in `Total`. If their accounts add up to fewer than 5, the smallest printed week is also folded into `Total`, so they cannot be worked out by subtraction. With fewer than 5 accounts in all, only `Total` is printed. The report does not filter out your own or test accounts.
 
+## Account deletion
+
+`FORM_ACCOUNT_DELETION` turns on in-app account deletion for the ordinary CLI, with runtime modules off. Read this before setting it:
+
+- **It needs one setup step.** Stop the server, set the variable, run `node dist/src/cli.js --set-up-account-deletion`, then start the server. Without that step the server refuses to start. Setup makes the ledger only if nothing shows that one was ever used; otherwise it connects the one you have or refuses.
+- **It is a one-way database change.** The next start applies the numbered migrations up to 16, and an earlier server refuses that database afterwards. Take a backup first.
+- **The ledger is a second file to keep.** `ledgerPath` must be an absolute path outside the API source and in a different directory from the database. It records which accounts were closed, so a restored database backup cannot reopen them. A small note beside the database, `<database>.deletion-ledger.json`, names the ledger and counts its closed accounts. The server refuses to start if the ledger is missing, belongs to another database, or is older than the note or the database. Copy the ledger after deletions, to somewhere other than this computer: losing it stops the server.
+- **To pause, set `acceptRequests` to `false`.** New requests stop and requests already made still finish. Do not remove the setting once it has been used: the server refuses to start without it while the note is there, even on a database from before deletion was turned on, because that could reopen closed accounts.
+- `FORM_RUNTIME_MODULES` and this setting cannot be used together.
+
+Only an account whose sole sign-in method is a password, and which has no Community data, is offered deletion. An account is also not offered it while it holds something this server could not remove, such as a connection to a health service other than Apple Health, or an AI request or bug report whose outcome is unknown. It stays open and unchanged, and is checked again at the moment of confirmation. The person can leave a request unconfirmed; it changes nothing, and starting again replaces it and asks for the password again. After the person confirms their password, the server closes the account, signs it out everywhere, and removes its name, email, sign-in details, reset and email-change codes, plans, workouts, activity, Body Scan and form-check results, imported Apple Health data, usage, bug reports and local purchase access. A deletion is reported as finished only after the note counts the closed account and SQLite's log file, which can still hold deleted rows, has been emptied. Until then the person sees that it is still going on. If the server stops part-way, it carries on at the next start, and it looks again every five minutes. One stuck request does not hold up the others. The operator log gives the request ID and a reason code, never a name or email: `account_deletion_waiting:<categories>` means those parts still hold data, `account_deletion_note_not_saved` means the note could not be written, so nothing was removed yet, `account_deletion_log_not_cleared` means something else is still reading the database, so its log could not be emptied, and `account_deletion_unclassified_table` means a table has no deletion rule yet. Each is tried again. Codes sent to an address the account used earlier are removed once they expire. If the server or computer stopped while the ledger or the note was being written, the next start finishes or undoes that write before trusting either file.
+
+These things stay:
+
+- the random account ID, a record that the account was closed, the deletion request and its steps, and the ledger entry. None of them holds a name or email;
+- Apple purchase records, still linked to that account ID, so this is not anonymous data. Deleting an account does not cancel a subscription;
+- database backups made earlier, including the ones made by `migrate`, until the operator removes them. Nothing here clears them;
+- counts of recent sign-in attempts by network address, which carry no account;
+- the email address in the registration allowlist, if the operator put it there.
+
+On the phone that confirmed the deletion, the app removes unsent workout sets, reminder times, scheduled reminders and its place in Apple Health. The data in Apple Health itself is not touched. Before it confirms, it lists the account's workouts to know which stored sets to clear, and confirms nothing if it cannot, or if an Apple Health sync is unfinished: the person finishes the sync or disconnects first. If the app is closed too early or part of the cleanup fails, checking the deletion status there tries again. If the server can no longer confirm the saved request, for example after an older database was put back, the same screen offers to clear the phone anyway. Another phone keeps any sets it never sent and its place in Apple Health.
+
+**Community.** An account with any Community data is not offered deletion, and it stays open and unchanged. Closing a group owner's account would end the group for everyone in it, and there is no approved rule for that yet. This is checked again at the moment of confirmation. If a restored backup brings Community data back for an account that was already closed, the account stays closed, nothing is deleted, and the log says `account_deletion_waiting:community`.
+
+### Restoring a backup
+
+- **An older database on the same computer:** put only the database back. Keep the current ledger and the note, then start the server. Accounts closed since that backup are closed again and their data is deleted again, even if the backup was made before the person asked. Accounts the backup never had are skipped. The person's saved request no longer opens one that had to be rebuilt this way, so their phone says the server can't confirm it and offers to clear the phone.
+- **A new computer:** copy the database and the newest ledger, run the setup command once, then start with the setting. Without the setting and the note, a database from before deletion was turned on starts normally and nothing shows that accounts were closed.
+- **A lost ledger:** restore its newest copy. The server refuses a copy that is missing closures the note or the database knows about. If that is all you have, the only way back is a database backup no newer than that ledger copy: put both in place, remove the note and run the setup command. Accounts closed after that moment come back open, so delete them again by hand from your own records.
+- **Database, ledger and note all put back to the same earlier moment:** nothing on the computer can show that anything is missing. Do not restore the three together unless you mean to lose later deletions.
+
+The staged account export stays closed while this setting is on.
+
 ## Account-scoped module source integration
 
-The server factory supports actual ordered1..13 migrations when explicit canonical lifecycle/suppression authority and module bindings are supplied. The ordinary CLI still selects1..7; it does not provision a suppression ledger or silently activate the newer modules. `moduleMigrations.additions` requires actual Community extension12 and board13 together with `sourceRequestFactories.communityModules: "b2-b4-b5"`. Missing bindings fail closed. One Community lifecycle adapter composes parent groups, accountability extension and feature board; one Activity adapter covers owner-input activity. Purge qualification remains false, and the atomic reserved-friend token bridge is unavailable.
+The server factory supports actual ordered1..13 migrations when explicit canonical lifecycle/suppression authority and module bindings are supplied. The ordinary CLI selects1..7 unless [account deletion](#account-deletion) is configured, which selects1..16 and uses the suppression ledger its setup command made; neither path silently activates the newer modules. `moduleMigrations.additions` requires actual Community extension12 and board13 together with `sourceRequestFactories.communityModules: "b2-b4-b5"`. Missing bindings fail closed. One Community lifecycle adapter composes parent groups, accountability extension and feature board; one Activity adapter covers owner-input activity. Purge qualification remains false, and the atomic reserved-friend token bridge is unavailable.
 
 `sourceRequestFactories.activityCommands: "owner-input"` enables the authenticated Activity request lease, released in finally. Real legacy dataset eligibility is unqualified; no legacy reader is injected. Form-controlled no-save body data has no owner-input dispatch/transfer seam. Arbitrary external clients and intentional manual reentry cannot carry verifiable semantic lineage.
 

@@ -26,9 +26,9 @@ const receipt = (disabled = false) => ({ requestId: recovery().requestId, phase:
   initiated: true, disabled, localPurged: false, complete: false, requestedAt: '2026-10-11T12:00:00Z', backupExpiryAt: null,
   billingCancellation: 'not_performed', reauthentication: 'password_only_qualified_source',
   steps: categories.map(category => ({ category, status: 'pending', retain_until_ms: null })) });
-const settings = () => ({ accountId: 'account-a', stagedAccountLifecycle: { status: 'configured_unverified', initiation: true,
+const settings = () => ({ accountId: 'account-a', capabilities: { accountDeletion: { supported: true } }, stagedAccountLifecycle: { status: 'configured_unverified', initiation: true,
   passwordActionReauthentication: true, phoneActionReauthentication: false, oauthActionReauthentication: false,
-  wholeAccountDeletionComplete: false, exportMaxBytes: contract.EXPORT_MAX_BYTES, billingCancellation: 'not_performed' } });
+  wholeAccountDeletionComplete: true, exportMaxBytes: contract.EXPORT_MAX_BYTES, billingCancellation: 'not_performed' } });
 const exported = () => ({ records: [{ category: 'identity', value: { accountId: 'account-a' } }], manifest: {
   schemaVersion: 'form.account-export.v1', snapshotAtMs: 123, complete: false, scope: { accountId: 'account-a', epoch: 0 },
   categories: [{ category: 'identity', status: 'complete', count: 1 }], omissions: [], residuals: [] } });
@@ -121,6 +121,15 @@ test('malformed receipts cannot claim erasure, wrong request, backup expiry or b
     { billingCancellation: 'complete' }, { disabled: true }, { localPurged: true }, { steps: [] }])
     assert.throws(() => contract.deletionReceipt({ ...receipt(), ...change }, recovery().requestId));
 });
+test('a completed receipt needs every category settled and a finished local purge', () => {
+  const done = change => ({ ...receipt(true), phase: 'complete', complete: true, localPurged: true,
+    steps: categories.map((category, index) => ({ category, status: ['complete', 'retained', 'not_applicable'][index % 3], retain_until_ms: null })), ...change });
+  assert.equal(contract.deletionReceipt(done(), recovery().requestId).complete, true);
+  const steps = status => done().steps.map((step, index) => index ? step : { ...step, status });
+  for (const change of [{ complete: false }, { localPurged: false }, { disabled: false }, { phase: 'pending_external' },
+    ...['pending', 'unknown', 'failed', 'running', 'unavailable'].map(status => ({ steps: steps(status) }))])
+    assert.throws(() => contract.deletionReceipt(done(change), recovery().requestId), JSON.stringify(change));
+});
 test('export is delivered only after scope, manifest and category counts validate', async () => {
   const f = fixture(); await f.c.initialize(); await f.c.exportAccount('secret');
   assert.equal(f.c.snapshot().exportStatus, 'delivered'); assert.deepEqual(f.calls, ['grant', 'export', 'deliver']);
@@ -165,5 +174,22 @@ test('confirmed disable invokes host cleanup; cleanup failure never claims erasu
   let cleanup = 0; const f = fixture({ context: { onAccessDisabled: async () => { cleanup++; throw Error('cleanup'); } } });
   await f.c.initialize(); await f.c.requestDeletion(); await f.c.confirmDeletion('secret', 'DELETE');
   assert.equal(cleanup, 1); assert.equal(f.c.snapshot().phase, 'disabled');
-  assert.match(f.c.snapshot().message, /cleanup could not be confirmed/);
+  assert.match(f.c.snapshot().message, /account is closed.*Some data may still be on this device/);
+});
+
+test('once a confirmation is sent, the earlier "not confirmed" state is no longer shown as true', async () => {
+  let reply = async () => { throw Error('connection lost'); };
+  const f = fixture({ api: { confirm: async () => { throw Error('connection lost'); }, status: () => reply() } });
+  await f.c.initialize(); await f.c.requestDeletion(); assert.equal(f.c.snapshot().receiptCurrent, true);
+  await f.c.confirmDeletion('secret', 'DELETE');
+  assert.equal(f.c.snapshot().phase, 'unknown'); assert.equal(f.c.snapshot().receiptCurrent, false);
+  // A status check that also fails proves nothing either.
+  await f.c.checkStatus(); assert.equal(f.c.snapshot().receiptCurrent, false);
+  reply = async () => receipt(true); await f.c.checkStatus();
+  assert.equal(f.c.snapshot().receiptCurrent, true); assert.equal(f.c.snapshot().receipt.disabled, true);
+});
+test('a wrong password leaves the unconfirmed state true, because nothing was sent to confirm', async () => {
+  const f = fixture({ api: { grant: async () => { throw Object.assign(Error('no'), { code: 'action_reauthentication_failed' }); } } });
+  await f.c.initialize(); await f.c.requestDeletion(); await f.c.confirmDeletion('secret', 'DELETE');
+  assert.equal(f.c.snapshot().receiptCurrent, true); assert.equal(f.c.snapshot().canConfirmDeletion, true);
 });

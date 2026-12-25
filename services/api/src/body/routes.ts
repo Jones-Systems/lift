@@ -66,8 +66,9 @@ export function createBodyScanRoutes(deps: { context(c: Context): AccountContext
   const noQuery = (c: Context) => { if (new URL(c.req.url).search) throw new DomainError(422, 'body_scan_invalid_input'); };
   routes.get('/', c => { const { actor, service } = binding(c); noQuery(c); return c.json(service.list(actor)); });
   routes.get('/latest', c => { const { actor, service } = binding(c); noQuery(c); return c.json(service.latest(actor)); });
-  routes.post('/', async c => { const { actor, service } = binding(c);
-    return c.json(service.save(actor, await json(c), c.req.header('idempotency-key')), 201); });
+  // Read the upload first: the account must still be active at the moment of the save, not when the upload began.
+  routes.post('/', async c => { const input = await json(c); const { actor, service } = binding(c);
+    return c.json(service.save(actor, input, c.req.header('idempotency-key')), 201); });
   routes.delete('/:id', c => { const { actor, service } = binding(c); noQuery(c);
     return c.json(service.delete(actor, c.req.param('id'), c.req.header('idempotency-key'))); });
   return routes;

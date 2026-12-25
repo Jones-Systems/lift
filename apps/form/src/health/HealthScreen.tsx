@@ -5,7 +5,8 @@ import {
 } from '../features/shared/ui';
 import { LoadingSkeleton } from '../variants/a/components';
 import type { HealthType } from '../native/healthKit.types';
-import { DAYS_AHEAD, DAYS_BACK, HEALTH_TYPES, type HealthConnection, type HealthProblem, type HealthView } from './connection';
+import { HEALTH_TYPES, type HealthConnection, type HealthProblem, type HealthView } from './connection';
+import { DAYS_BACK } from './windows';
 
 const LABELS: Record<HealthType, string> = {
   workouts: 'Workouts', steps: 'Steps', activeEnergy: 'Active energy', restingHeartRate: 'Resting heart rate',
@@ -18,6 +19,7 @@ const PROBLEMS: Record<Exclude<HealthProblem, 'cleanup'>, string> = {
   connect: 'Form couldn’t connect Apple Health. Nothing was saved.',
   connect_unconfirmed: 'We couldn’t confirm the connection. Try again. It won’t connect twice.',
   sync: 'The last sync didn’t finish. Try again. Nothing is added twice.',
+  agree: 'We couldn’t save that. Try again.',
 };
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
@@ -27,20 +29,25 @@ function when(iso: string): string {
 }
 
 function Connected({ view, connection, onDisconnect }: { view: Extract<HealthView, { phase: 'connected' }>; connection: HealthConnection; onDisconnect: () => void }) {
-  const { found } = view, elsewhere = view.readsUntil === null;
+  const { found } = view, elsewhere = !view.here;
   const nothing = found !== null && HEALTH_TYPES.every(type => !found[type]);
   const missing = found !== null && HEALTH_TYPES.some(type => !found[type]);
   return <Stack gap="s16">
-    {view.problem ? <Notice kind="error" text={PROBLEMS.sync} captureId="health-sync-problem" announce /> : null}
+    {view.problem ? <Notice kind="error" text={PROBLEMS[view.problem]} captureId="health-sync-problem" announce /> : null}
     {elsewhere ? <StatusLine testID="health-elsewhere" text="Apple Health is connected from another iPhone. To use this one, disconnect first, then connect here." />
-      : view.ended ? <Notice kind="info" captureId="health-ended" text="This connection has reached its last day. To keep reading, disconnect, then connect again." />
-        : nothing && !view.syncing && !view.problem ? <Notice kind="info" captureId="health-nothing" text="Nothing found. Either there’s no data yet, or access is off." /> : null}
+      : nothing && !view.syncing && !view.problem ? <Notice kind="info" captureId="health-nothing" text="Nothing found. Either there’s no data yet, or access is off." /> : null}
     <View>
-      <AccountRow label="Last synced" testID="health-last-sync" value={view.lastSyncAt ? when(view.lastSyncAt) : 'Not yet'} last={elsewhere} />
+      <AccountRow label="Last synced" testID="health-last-sync" value={view.lastSyncAt ? when(view.lastSyncAt) : 'Not yet'} last={!view.readsUntil} />
       {view.readsUntil ? <AccountRow label={view.ended ? 'Ended' : 'Reads until'} value={day(view.readsUntil)} last /> : null}
     </View>
-    {elsewhere || view.ended ? null : <PrimaryAction label={view.syncing ? 'Syncing' : view.problem ? 'Try again' : 'Sync now'}
+    {elsewhere || view.ended ? null : <PrimaryAction label={view.syncing ? 'Syncing' : view.problem === 'sync' ? 'Try again' : 'Sync now'}
       captureId="health-sync" loading={view.syncing} disabled={view.syncing} onPress={() => { void connection.sync(); }} />}
+    {elsewhere ? null : view.readsUntil ? <Stack gap="s16">
+      <Txt testID="health-agree">{`${view.ended ? 'Form has stopped reading' : 'Form stops reading after that day'}, as you agreed. It can go on instead, reading new entries whenever you open Form until you disconnect. You keep everything already synced.`}</Txt>
+      {view.ended ? <PrimaryAction label={view.syncing ? 'Syncing' : 'Keep syncing'} captureId="health-keep-reading" loading={view.syncing} disabled={view.syncing}
+        onPress={() => { void connection.keepReading(); }} />
+        : <PlainAction label="Keep syncing after that" chevron={null} captureId="health-keep-reading" disabled={view.syncing} onPress={() => { void connection.keepReading(); }} />}
+    </Stack> : <Footnote testID="health-automatic" text="Form also syncs when you open it." />}
     <View>
       <Txt role="meta" tone="secondary" accessibilityRole="header">What Form reads</Txt>
       {HEALTH_TYPES.map((type, index) => <AccountRow key={type} label={LABELS[type]} testID={`health-type-${type}`}
@@ -72,7 +79,7 @@ function Body({ view, connection, onDisconnect }: { view: HealthView; connection
           text="Apple Health is disconnected. Form deleted what it had read." /> : null}
         {problem === 'cleanup' ? <Footnote text="Form’s private sync notes are still on this iPhone. They hold no health values." /> : problem
           ? <Notice kind={problem === 'connect_unconfirmed' ? 'warning' : 'error'} captureId="health-connect-problem" announce text={PROBLEMS[problem]} /> : null}
-        <Txt>{`Form can read your ${READ_LIST} from the last ${DAYS_BACK} days, and new entries when you sync over the next ${DAYS_AHEAD - 1} days. After that, you connect again.`}</Txt>
+        <Txt>{`Form can read your ${READ_LIST} from the last ${DAYS_BACK} days, and new entries whenever you open Form, until you disconnect.`}</Txt>
         <Txt tone="secondary">You choose what to share on Apple’s next screen. Form only reads. It never changes Apple Health.</Txt>
         <PrimaryAction label={view.phase === 'connecting' ? 'Connecting' : problem && problem !== 'cleanup' ? 'Try again' : 'Connect Apple Health'}
           captureId="health-connect" loading={view.phase === 'connecting'} disabled={view.phase === 'connecting'} onPress={() => { void connection.connect(); }} />

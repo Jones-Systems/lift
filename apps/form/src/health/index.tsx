@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import { commandKey } from '../api/client';
 import type { FeatureSlotContext } from '../features/contract';
 import { bindHealthKitNative, getHealthKitCapabilities } from '../native/healthKit';
@@ -8,7 +9,11 @@ import { createHealthConnection, type HealthAvailability, type HealthConnection 
 import { healthDeviceStore } from './device';
 import { HealthScreen } from './HealthScreen';
 
-function connectionFor(ctx: FeatureSlotContext): HealthConnection {
+type SessionContext = Pick<FeatureSlotContext, 'account' | 'sessionGeneration' | 'isCurrentSession' | 'resources'>;
+// The phone reader does one thing at a time, so the screen joins the session's connection instead of competing with it.
+let shared: { session: string; connection: HealthConnection } | null = null;
+
+function connectionFor(ctx: SessionContext): HealthConnection {
   const binding = bindHealthKitNative();
   return createHealthConnection({
     accountId: ctx.account.accountId, sessionGeneration: ctx.sessionGeneration, isCurrentSession: ctx.isCurrentSession,
@@ -28,11 +33,24 @@ function connectionFor(ctx: FeatureSlotContext): HealthConnection {
 function HealthSlot({ ctx }: { ctx: FeatureSlotContext }) {
   const [connection, setConnection] = useState<HealthConnection | null>(null);
   useEffect(() => {
+    if (shared?.session === ctx.sessionGeneration) { setConnection(shared.connection); return; }
     const next = connectionFor(ctx);
     setConnection(next);
     return () => next.dispose();
   }, [ctx.sessionGeneration]);
   return connection ? <HealthScreen connection={connection} onBack={ctx.close} /> : null;
+}
+
+/** Keeps a connection made on this phone up to date while the person uses Form. Draws nothing and never asks for access. */
+export function HealthAutoSync({ ctx }: { ctx: SessionContext }) {
+  useEffect(() => {
+    const connection = connectionFor(ctx), mine = { session: ctx.sessionGeneration, connection };
+    shared = mine;
+    void connection.keepUp();
+    const app = AppState.addEventListener('change', state => { if (state === 'active') void connection.keepUp(); });
+    return () => { app.remove(); if (shared === mine) shared = null; connection.dispose(); };
+  }, [ctx.sessionGeneration]);
+  return null;
 }
 
 /** Mount through FormAccountApp's Apple Health seam, which also adds the Settings row. */

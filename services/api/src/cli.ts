@@ -1,16 +1,17 @@
 import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
 import { assertSeparate } from './runtime-modules/files.js';
+import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
-import { browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration } from './configuration.js';
+import { accountDeletionConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration, witnessPath } from './configuration.js';
 import { createCredentialMail, credentialMailConfiguration } from './credentials/https-mail.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
-import { reportCrashes } from './safe-output.js';
-import { SettingError, setting } from './startup-settings.js';
+import { operatorReason, reportCrashes } from './safe-output.js';
+import { SettingError, StartupError, setting } from './startup-settings.js';
 
 function jsonConfiguration(name: string, fallback: unknown): unknown {
   const value = process.env[name];
@@ -62,7 +63,24 @@ function readStartupConfiguration() {
       throw new Error('Authority must be outside deployment source');
     assertSeparate(modules.authorityDirectory, dbPath);
   });
-  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules };
+  const deletionInput = jsonConfiguration('FORM_ACCOUNT_DELETION', undefined);
+  // Without the setting, a restored database could reopen deleted accounts.
+  if (deletionInput === undefined && existsSync(witnessPath(dbPath)))
+    throw new SettingError('FORM_ACCOUNT_DELETION', 'set, because account deletion was set up for this database');
+  const accountDeletion = deletionInput === undefined ? undefined : setting('FORM_ACCOUNT_DELETION', () => {
+    const value = accountDeletionConfiguration.parse(deletionInput);
+    if (modules) throw new Error('Account deletion is not available with runtime modules');
+    assertExternalRuntimeDatabase(value.ledgerPath, sourceRoot);
+    assertSeparate(dirname(value.ledgerPath), dbPath);
+    return value;
+  });
+  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion };
+}
+
+async function openDeletion(configuration: NonNullable<ReturnType<typeof readStartupConfiguration>['accountDeletion']>, dbPath: string) {
+  const { openAccountDeletion } = await import('./lifecycle/deletion-composition.js');
+  // The operator has to know which file to restore or which command to run.
+  try { return openAccountDeletion(configuration, dbPath); } catch (error) { throw new StartupError(operatorReason(error)); }
 }
 
 async function start(): Promise<void> {
@@ -71,19 +89,20 @@ async function start(): Promise<void> {
   const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders,
-    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules } = readStartupConfiguration();
+    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion } = readStartupConfiguration();
 
   const owner = modules ? new RuntimeOwner(modules, dbPath) : undefined;
+  const deletion = accountDeletion ? await openDeletion(accountDeletion, dbPath) : undefined;
   let server: Awaited<ReturnType<typeof createServer>>;
   try {
-    server = await createServer({ dbPath, secret, baseURL, ...(release ? { release } : {}), ...(owner ? { runtimeOwner: owner } : {}),
+    server = await createServer({ dbPath, secret, baseURL, ...(release ? { release } : {}), ...(owner ? { runtimeOwner: owner } : {}), ...deletion?.server,
       starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
       }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}),
       ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}) });
   } catch (error) {
-    owner?.close(false);
+    owner?.close(false); deletion?.close();
     throw error;
   }
   const listener = await startListener(server, () => serve({ hostname, port, fetch: (request, env) => {
@@ -106,7 +125,7 @@ reportCrashes('Form stopped');
 const args = process.argv.slice(2);
 if (args.length === 0) {
   try { await start(); } catch (error) {
-    if (!(error instanceof SettingError)) throw error;
+    if (!(error instanceof StartupError)) throw error;
     process.stderr.write(`Form did not start: ${error.message}\n`);
     process.exitCode = 1;
   }
@@ -128,12 +147,23 @@ if (args.length === 0) {
       phoneConfigured: config.phone !== undefined,
       credentialMailConfigured: config.credentialMail !== undefined,
       applePurchasesConfigured: config.applePurchases !== undefined,
+      accountDeletionConfigured: config.accountDeletion !== undefined,
     }) + '\n');
   } catch (error) {
     process.stderr.write(`Form startup config preflight failed${error instanceof SettingError ? `: ${error.message}` : ''}\n`);
     process.exitCode = 1;
   }
+} else if (args.length === 1 && args[0] === '--set-up-account-deletion') {
+  try {
+    const { accountDeletion, dbPath } = readStartupConfiguration();
+    if (!accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
+    const { setUpAccountDeletion } = await import('./lifecycle/deletion-composition.js');
+    process.stdout.write(JSON.stringify({ setUp: 'account-deletion', ...setUpAccountDeletion(accountDeletion, dbPath) }) + '\n');
+  } catch (error) {
+    process.stderr.write(`Account deletion was not set up: ${error instanceof SettingError ? error.message : operatorReason(error)}\n`);
+    process.exitCode = 1;
+  }
 } else {
-  process.stderr.write('Usage: cli.js [--check-config]\n');
+  process.stderr.write('Usage: cli.js [--check-config | --set-up-account-deletion]\n');
   process.exitCode = 1;
 }
