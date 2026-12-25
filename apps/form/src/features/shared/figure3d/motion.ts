@@ -4,7 +4,7 @@
 import { BAR_RADIUS, SIDES, type Body, type Hold, type Side } from './body';
 import { read, type Anchor, type Exercise } from './exercise';
 import { add, clamp, len, mix, rotate, sub, turn, unit, type Vec } from './math';
-import { at, centreOfMass, curl, kneeDistance, measure, solveArm, solveArmAngles, solveFoot, solveHelpers, solveLeg, solveLegAngles, solveTrunk, type Angles, type Bones, type HandContact, type Trunk } from './solve';
+import { at, centreOfMass, createGrasp, kneeDistance, measure, solveArm, solveArmAngles, solveFoot, solveHelpers, solveLeg, solveLegAngles, solveTrunk, type Angles, type Bones, type HandContact, type Trunk } from './solve';
 
 export type Phase = 'start' | 'lower' | 'lift' | 'end';
 export type Props = { /** Bar centre; the bar always runs left to right. */ bar: Vec | null; /** Left then right: centre and handle direction. */ bells: { at: Vec; dir: Vec }[]; bench: { height: number; from: number; to: number } | null; fixedBar: Vec | null };
@@ -122,6 +122,7 @@ export function createClip(body: Body, e: Exercise): Clip {
   // Last straight-arm drops, reused only as a first guess within one pose.
   const reach: Record<number, number | undefined> = {};
   const barDir: Vec = 'underhand' in h && h.underhand ? [-1, 0, 0] : [1, 0, 0];
+  const grasp = createGrasp(body, hold);
   const elbows = e.elbows ?? [[0.5, 0, -1], [0.5, 0, -1]];
   const ch = (name: keyof Exercise['pose'], d: number, fallback = 0) => read(e.pose[name], d, fallback);
   const trunkAt = (d: number): Trunk => ({ pelvisTilt: ch('pelvis', d), lumbar: ch('lumbar', d), neck: ch('neck', d), chin: ch('chin', d) });
@@ -303,7 +304,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     const { phase, x, depth } = phaseAt(e, t);
     reach[1] = reach[-1] = undefined;
     const s = at0(clamp(read(along, depth), 0, 1));
-    for (const S of SIDES) curl(body, s.bones, S, hold);
+    SIDES.forEach((S, i) => grasp(s.bones, S, s.props.bells[i]?.dir ?? barDir));
     solveHelpers(body, s.bones);
     const rise = rotate(s.bones.thorax.r, rise0);
     const speed = Math.sin(Math.PI * x);
