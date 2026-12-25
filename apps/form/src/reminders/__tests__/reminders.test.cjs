@@ -259,6 +259,7 @@ test('native adapter degrades to unsupported on web, a missing module or a throw
   assert.equal(loaded, false);
   const failing = native.createNativeReminders({ platform: 'ios', load: () => { throw new Error('native module missing'); } });
   assert.equal(await failing.permission(), 'unsupported');
+  await assert.rejects(failing.cancelAll(), /native module missing/, 'a phone that was not asked has not cancelled anything');
   const throwing = native.createNativeReminders({ platform: 'ios', load: () => ({ ...fakeNotifications(() => null).module,
     getPermissionsAsync: async () => { throw new Error('bridge error'); } }) });
   assert.equal(await throwing.permission(), 'unsupported');
@@ -276,8 +277,25 @@ test('an installed app without the notifications component never loads the packa
     await s.observe({ phase: 'ready', account: account('a') }); // reminders saved on from a newer app
     await s.observe({ phase: 'signed-out', account: null });
     assert.deepEqual(s.state(), { applied: 'none', accountId: null, permission: 'unsupported', error: null });
+    await s.cancelAll(); // deleting the account asks for proof
+    assert.match(s.state().error, /could not be cancelled/); await s.observe({ phase: 'signed-out', account: null }); assert.equal(s.state().error, null);
     assert.equal(loads, 0);
   }
+});
+
+test('signing out keeps trying while the phone can neither cancel nor say what it permits', async () => {
+  let broken = false;
+  const failing = value => async () => { if (broken) throw new Error('bridge error'); return value; };
+  const module = { ...fakeNotifications(() => null).module, getPermissionsAsync: failing({ status: 'granted', ios: { status: 2 } }) };
+  let scheduled = 0;
+  module.scheduleNotificationAsync = async () => { scheduled++; };
+  module.cancelAllScheduledNotificationsAsync = async () => { await failing()(); scheduled = 0; };
+  const s = sync.createReminderSync(loadNative().createNativeReminders({ load: () => module }));
+  await s.observe({ phase: 'ready', account: account('a') }); assert.ok(scheduled > 0);
+  broken = true; await s.observe({ phase: 'signed-out', account: null });
+  assert.equal(s.state().error, 'bridge error'); assert.ok(scheduled > 0, 'the reminders are still there, so this is not done');
+  broken = false; await s.refresh();
+  assert.equal(scheduled, 0); assert.equal(s.state().error, null);
 });
 
 test('a time zone or clock change keeps the picked local time and is re-applied on return to the app', async t => {

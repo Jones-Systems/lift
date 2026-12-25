@@ -11,3 +11,4 @@ services/api/tests/source-prescription-migration.test.ts
 services/api/tests/source-prescription.test.ts
 services/api/tests/source-reported-load-migration.test.ts
 services/api/tests/source-reported-load.test.ts
+services/api/tests/start-if-none-active.test.ts

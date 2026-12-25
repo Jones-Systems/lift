@@ -1,5 +1,5 @@
-import { availableSettings, deletionReceipt, grantReceipt, LifecycleError, recoveryReceipt,
-  type DeletionReceipt, type ExportReceipt, type RecoveryReceipt } from './contracts';
+import { availableSettings, DeviceCleanupError, deletionReceipt, grantReceipt, LifecycleError, recoveryReceipt,
+  type DeletionReceipt, type DevicePart, type ExportReceipt, type RecoveryReceipt } from './contracts';
 import type { LifecycleApi } from './api';
 import { wholeExport } from './wholeExport';
 
@@ -30,6 +30,18 @@ export type LifecycleState = Readonly<{
   canClearDevice: boolean;
   exportStatus: 'none' | 'delivered' | 'cancelled'; message: string;
 }>;
+const parts: Record<DevicePart, string> = { sets: 'workout sets that never sent', times: 'reminder times',
+  reminders: 'scheduled reminders, which you can also stop in the phone’s Settings',
+  health: 'Form’s place in Apple Health, which can include readings it never sent', unlistedSets: '' };
+/** Trying again helps with everything except a list that this phone never had. */
+const canRepeat = (error: unknown) => !(error instanceof DeviceCleanupError) || error.left.some(part => part !== 'unlistedSets');
+/** Says what may still be on this phone, as far as it knows. */
+function leftHere(error: unknown, next: string): string {
+  const left = error instanceof DeviceCleanupError ? error.left : [];
+  const named = left.map(part => parts[part]).filter(Boolean);
+  return [...(canRepeat(error) ? [`Some data may still be on this phone${named.length ? `: ${named.join('; ')}` : ''}. ${next}`] : []),
+    ...(left.includes('unlistedSets') ? ['Form cleared what it knows about on this phone. It has no full list of workout sets that never sent, so some may still be stored here.'] : [])].join(' ');
+}
 export function createAccountLifecycleController(context: LifecycleContext) {
   let disposed = false, busy = false, initialized = false, recovery: RecoveryReceipt | null = null, held = false;
   let state: LifecycleState = { phase: 'idle', available: false, exportAvailable: false, deletionAvailable: false,
@@ -90,8 +102,8 @@ export function createAccountLifecycleController(context: LifecycleContext) {
         : 'This account isn’t deleted yet, and it can’t be confirmed right now.' });
     if (receipt.disabled && context.isCurrent() && context.onAccessDisabled) {
       try { await context.onAccessDisabled(receipt); }
-      catch { publish({ message: (receipt.complete ? 'Your account is deleted.' : 'Your account is closed. We’re still deleting your data.')
-        + ' Some data may still be on this device. Close the app, open it again and check the deletion status to clear it.' }); }
+      catch (error) { publish({ message: (receipt.complete ? 'Your account is deleted. ' : 'Your account is closed. We’re still deleting your data. ')
+        + leftHere(error, 'Close the app, open it again and check the deletion status to clear it.') }); }
     }
   }
   /** The server no longer knows this request, and this session still works, so the account was never closed. */
@@ -231,7 +243,11 @@ export function createAccountLifecycleController(context: LifecycleContext) {
       if (!state.canClearDevice || !context.onAccessDisabled) return;
       publish({ phase: 'pending', message: 'Clearing this phone…' });
       try { await context.onAccessDisabled(); }
-      catch { publish({ phase: 'error', message: 'Some data may still be on this phone. Try again.' }); return; }
+      catch (error) {
+        const again = canRepeat(error);
+        publish({ phase: again ? 'error' : 'ready', canClearDevice: again, message: leftHere(error, 'Try again.') });
+        return;
+      }
       publish({ phase: 'ready', canClearDevice: false, message: 'This phone no longer holds data for this account.' });
     }),
     dispose() { disposed = true; recovery = null; state = { ...state, receipt: null }; listeners.clear(); },

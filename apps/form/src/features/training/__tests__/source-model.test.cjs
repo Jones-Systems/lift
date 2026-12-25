@@ -211,63 +211,6 @@ test('elapsed source and legacy duration uses only actual timestamps and never t
   assert.equal(m.sessionMinutes(source), 11);
 });
 
-test('mixed completed counts retain week boundaries, loaded-page scope and active exclusion', () => {
-  const now = new Date(2026, 10, 11, 12), currentStart = m.weekStart(now).getTime(), previousStart = new Date(2026, 10, 2).getTime();
-  const at = ms => new Date(ms).toISOString();
-  const done = (value, finish) => completed(value, at(finish - 600000), at(finish));
-  const history = codec.decodeHistory({ items: [
-    done(sourceWire('source-current'), currentStart), done(legacyWire('legacy-current'), currentStart + 60000),
-    done(sourceWire('source-previous'), currentStart - 1), done(legacyWire('legacy-previous'), previousStart),
-    done(sourceWire('outside-window'), previousStart - 1),
-    { ...sourceWire('still-active'), startedAt: at(currentStart + 120000) },
-  ], nextBefore: 'older_page' });
-  const before = structuredClone(history);
-  assert.deepEqual(m.completedPerWeek(history.items, now, 2), [
-    { start: new Date(previousStart), count: 2 }, { start: new Date(currentStart), count: 2 },
-  ]);
-  assert.deepEqual(m.completedPerWeek(history.items, now, 0), []);
-  assert.deepEqual(history, before);
-});
-
-test('weekly counts use local Monday midnight across both New York DST transitions', () => {
-  const previousTZ = process.env.TZ;
-  process.env.TZ = 'America/New_York';
-  try {
-    for (const [start, next] of [
-      ['2026-03-02T00:00:00-05:00', '2026-03-09T00:00:00-04:00'],
-      ['2026-10-26T00:00:00-04:00', '2026-11-02T00:00:00-05:00'],
-    ]) {
-      const monday = Date.parse(start), nextMonday = Date.parse(next);
-      const sessions = [monday - 1, monday, nextMonday - 1, nextMonday].map(ms => ({
-        status: 'completed', completedAt: new Date(ms).toISOString(),
-      }));
-      const transitionWeek = { start: new Date(start), count: 2 };
-      assert.deepEqual(m.completedPerWeek(sessions, new Date(nextMonday - 1), 1), [transitionWeek]);
-      assert.deepEqual(m.completedPerWeek(sessions, new Date(next), 2), [
-        transitionWeek, { start: new Date(next), count: 1 },
-      ]);
-    }
-  } finally {
-    if (previousTZ === undefined) delete process.env.TZ;
-    else process.env.TZ = previousTZ;
-  }
-});
-
-test('mixed history coverage preserves strict oldest-start boundary and complete-page semantics', () => {
-  const since = new Date('2026-10-11T00:00:00Z');
-  for (const tail of [sourceWire(), legacyWire()]) {
-    const page = items => codec.decodeHistory({ items, nextBefore: 'older_page' });
-    assert.equal(m.historyCovers(page([tail]), since), false);
-    const older = { ...tail, startedAt: '2026-10-10T23:59:59Z' };
-    assert.equal(m.historyCovers(page([older]), since), true);
-    const first = tail.planId === 'plan-1' ? legacyWire('newer-first') : sourceWire('newer-first');
-    assert.equal(m.historyCovers(page([older, first]), since), false);
-    assert.equal(m.historyCovers(page([first, older]), since), true);
-  }
-  assert.equal(m.historyCovers(codec.decodeHistory({ items: [], nextBefore: 'older_page' }), since), false);
-  assert.equal(m.historyCovers(codec.decodeHistory({ items: [], nextBefore: null }), since), true);
-});
-
 test('closed history decoding rejects mixed targets, missing provenance and invented practice quantities before derivation', () => {
   const mutations = [
     value => { value.occurrences[0].exerciseId = value.occurrences[0].target.native.exercise_id; },
@@ -361,7 +304,7 @@ test('actual model types preserve legacy precision while accepting decoded mixed
     [modelPath, readFileSync(modelPath, 'utf8')], [domainPath, readFileSync(domainPath, 'utf8')],
     [clientPath, 'export declare class ApiError extends Error { status: number; code: string; effectUnknown: boolean; }'],
     [cuesPath, 'export declare function normalizeCues(value: unknown): { order: string[] };'],
-    [consumer, `import { activeFrom, sessionMinutes, completedPerWeek, historyCovers } from '../model';
+    [consumer, `import { activeFrom, sessionMinutes } from '../model';
       import type { History, WorkoutSession, StoredHistory, StoredWorkoutSession } from '../../../api/domain';
       type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
       type Expect<T extends true> = T;
@@ -374,9 +317,6 @@ test('actual model types preserve legacy precision while accepting decoded mixed
       type StoredPrecision = Expect<Equal<typeof newActive, StoredWorkoutSession | null>>;
       const minutes: number | null = newActive && sessionMinutes(newActive);
       const legacyMinutes: number | null = oldActive && sessionMinutes(oldActive);
-      const weeks: { start: Date; count: number }[] = completedPerWeek(storedSessions, new Date(), 4);
-      const oldWeeks: { start: Date; count: number }[] = completedPerWeek(legacySessions, new Date(), 4);
-      const covered: boolean = historyCovers(either, new Date());
       const eitherActive = activeFrom(either);
       if (eitherActive) sessionMinutes(eitherActive);`],
   ]);

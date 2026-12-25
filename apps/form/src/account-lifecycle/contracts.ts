@@ -22,6 +22,11 @@ export type ExportNext = Readonly<{ category: string; after: number; version: st
 export class LifecycleError extends Error {
   constructor(readonly code: string, readonly effectUnknown = false) { super(code); }
 }
+/** What clearing this phone can leave behind. unlistedSets: everything known is gone, but no full list ever existed here. */
+export type DevicePart = 'sets' | 'unlistedSets' | 'times' | 'reminders' | 'health';
+export class DeviceCleanupError extends LifecycleError {
+  constructor(readonly left: readonly DevicePart[]) { super('device_cleanup_incomplete'); }
+}
 export function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new LifecycleError('invalid_receipt', true);
   return value as Record<string, unknown>;

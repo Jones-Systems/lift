@@ -208,7 +208,7 @@ test('confirmed disable invokes host cleanup; cleanup failure never claims erasu
   let cleanup = 0; const f = fixture({ context: { onAccessDisabled: async () => { cleanup++; throw Error('cleanup'); } } });
   await f.c.initialize(); await f.c.requestDeletion(); await f.c.confirmDeletion('secret', 'DELETE');
   assert.equal(cleanup, 1); assert.equal(f.c.snapshot().phase, 'disabled');
-  assert.match(f.c.snapshot().message, /account is closed.*Some data may still be on this device/);
+  assert.match(f.c.snapshot().message, /account is closed.*Some data may still be on this phone/);
 });
 
 test('once a confirmation is sent, the earlier "not confirmed" state is no longer shown as true', async () => {
