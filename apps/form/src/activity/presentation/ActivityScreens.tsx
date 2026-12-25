@@ -5,7 +5,7 @@ import { useAnnounce } from '../../features/shared/announce';
 import { t } from '../../features/shared/tokens';
 import type { ActivityEntry, ActivityItemInput } from '../contracts';
 import type { ActivityDraft, DraftItem, DraftLoad } from '../drafts/model';
-import { ACTIVITY_COPY, distanceText, durationText, formatCivilDate, loadText, paceText, relativeDayLabel, speedText, streakPresentation, zoneName } from '../screens/model';
+import { ACTIVITY_COPY, distanceText, durationText, formatCivilDate, loadText, paceText, relativeDayLabel, speedText, streakPresentation, thisYear, zoneName } from '../screens/model';
 import { addCivilDays, localDateAt, parseCivilDate, validTimeZone } from '../drafts/dates';
 import { failureText, pendingChannels, type ActivityActions, type ActivitySnapshot } from './presentation';
 
@@ -97,7 +97,7 @@ function ActivityRows({ heading, children }: { heading?: string; children: React
 export function ActivityValues({ value }: { value: ActivityDraft | ActivityEntry }) {
   return <>
     <ActivityRows>
-      <AccountRow label="Day" value={value.date ? formatCivilDate(value.date.localDate, { long: true }) : 'Not chosen'} />
+      <AccountRow label="Day" value={value.date ? formatCivilDate(value.date.localDate, { long: true, currentYear: thisYear() }) : 'Not chosen'} />
       <AccountRow label="Type" value={kindText(value.kind)} last />
     </ActivityRows>
     {value.items.map(item => <View key={item.id} style={{ gap: t.space.s4 }}>
@@ -139,7 +139,7 @@ export function ActivityList({ snapshot, actions }: { snapshot: ActivitySnapshot
   // Cancelling a draft or leaving speech clears what was read, so read it again on the way back.
   const unread = state.calendar.status === 'idle';
   useEffect(() => { if (unread) void actions.initialize(); }, [unread]);
-  const dayLabel = selected && today ? relativeDayLabel(selected, today) : selected ? formatCivilDate(selected) : null;
+  const dayLabel = selected && today ? relativeDayLabel(selected, today) : selected ? formatCivilDate(selected, { currentYear: thisYear() }) : null;
   const count = snapshot.rows.length;
   useAnnounce(calendar && dayLabel && snapshot.listStatus === 'ready'
     ? `${dayLabel}. ${count ? `${count} ${count === 1 ? 'activity' : 'activities'} shown.` : NOTHING_LOGGED}` : null);
@@ -218,7 +218,7 @@ export function ActivityDetail({ snapshot, actions }: { snapshot: ActivitySnapsh
   const entry = snapshot.detail.status === 'ready' ? snapshot.detail.value : snapshot.receipt;
   return <>
     {snapshot.receipt ? <Notice announce kind="success" text={snapshot.receipt.status === 'voided' ? 'Removed.'
-      : `Saved to ${formatCivilDate(snapshot.receipt.date.localDate)}.`} /> : null}
+      : `Saved to ${formatCivilDate(snapshot.receipt.date.localDate, { currentYear: thisYear() })}.`} /> : null}
     {snapshot.detail.status === 'unavailable' && !snapshot.notice ? <Notice announce={!snapshot.receipt} kind="warning" text={ACTIVITY_COPY.network} /> : null}
     {entry ? <>
       <ActivityValues value={entry} />

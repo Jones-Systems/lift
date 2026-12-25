@@ -6,7 +6,7 @@ import type { Preferences } from '../../api/domain';
 import type { ActivityItemInput, Distance, Load, Pace, Speed } from '../contracts';
 import type { DraftItem, DraftLoad, DraftResult } from '../drafts/model';
 import { parseCivilDate } from '../drafts/dates';
-import { ACTIVITY_COPY, formatCivilDate } from '../screens/model';
+import { ACTIVITY_COPY, formatCivilDate, thisYear } from '../screens/model';
 import { addItem, addSet, addSplit, changeDate, changeItem, changeLoad, changeSet, changeSplit, editDraft,
   optionalNumber, removeItem, removeSet, removeSplit, typedNumber } from './draftEditing';
 import { ActivityAction, exerciseName } from './ActivityScreens';
@@ -178,9 +178,9 @@ export function ActivityEditor({ snapshot, actions, advanced, loadUnit }: { snap
         setDate(value); setEditingDate(true);
         void actions.edit(current => parseCivilDate(value) ? changeDate(current, value) : editDraft(current, next => ({ ...next, candidate: { ...next.candidate,
           date: next.candidate.date ? { ...next.candidate.date, localDate: value, source: 'selected' } : null } }), ['date']));
-      }} /> : <View><Txt role="bodyStrong">{formatCivilDate(date, { long: true })}</Txt>
+      }} /> : <View><Txt role="bodyStrong">{formatCivilDate(date, { long: true, currentYear: thisYear() })}</Txt>
       <ActivityAction secondary label="Change day" onPress={() => setEditingDate(true)} /></View>}
-    {result.candidate.date?.spokenDates.length ? <Txt role="body">{`You mentioned ${result.candidate.date.spokenDates.map(day => formatCivilDate(day)).join(' and ')}.`}</Txt> : null}
+    {result.candidate.date?.spokenDates.length ? <Txt role="body">{`You mentioned ${result.candidate.date.spokenDates.map(day => formatCivilDate(day, { currentYear: thisYear() })).join(' and ')}.`}</Txt> : null}
     {result.candidate.items.map((item, index) => <ItemEditor key={item.id} item={item} index={index} only={result.candidate.items.length === 1}
       snapshot={snapshot} actions={actions} advanced={advanced} loadUnit={loadUnit} />)}
     <ActivityAction secondary label="Add another exercise" onPress={() => { void actions.edit((current, key) => addItem(current, key)); }} id="activity-add-item" />
