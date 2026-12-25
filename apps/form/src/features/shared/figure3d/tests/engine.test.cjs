@@ -22,7 +22,7 @@ function load(file) {
   return mod.exports;
 }
 const part = name => load(join(root, `${name}.ts`));
-const { audit, HEAD_OUTLINE } = part('audit');
+const { audit, HEAD_OUTLINE, SIDEWAYS } = part('audit');
 const { createBody } = part('body');
 const { parseExercise } = part('exercise');
 const { mix, rotate } = part('math');
@@ -188,7 +188,7 @@ test('a loaded wrist stays in line with the forearm, and the thumb closes round 
     for (let i = 0; i < 60; i += 1) {
       const p = clip.pose(i / 60), bar = p.props.bar ?? p.props.fixedBar;
       for (const S of ['L', 'R']) {
-        assert.ok(p.angles[S].deviation < 10, `${id}: the wrist is bent ${p.angles[S].deviation.toFixed(0)} degrees sideways`);
+        assert.ok(Math.abs(p.angles[S].deviation - SIDEWAYS[holdOf(files[id])]) < 10, `${id}: the wrist is bent ${p.angles[S].deviation.toFixed(0)} degrees sideways`);
         // The thumb's last joint is beside the bar, on the index finger's side of the hand.
         const t = p.bones['thC' + S].p, near = Math.hypot(t[1] - bar[1], t[2] - bar[2]), x = Math.abs(t[0]);
         assert.ok(near > 0.02 && near < 0.045, `${id}: the thumb is ${(near * 1000).toFixed(0)} mm from the bar`);

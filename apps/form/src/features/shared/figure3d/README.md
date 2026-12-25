@@ -39,7 +39,8 @@ them without tuning.
   the floor. `elbows` only says which side the elbow goes to, and where it points while the arm is straight. It decides alone
   for a bar on the back and for dumbbells at the sides.
 - **A bar is held in one of two places.** One pushed to `lockout` rests low on the palm with the wrist bent back 35 degrees,
-  which puts it over the forearm bones. Any other bar hangs from the base of the fingers with a straight wrist. `pose.wrist`
+  which puts it over the forearm bones. It slants across the palm, from the web of the thumb to the heel, so the knuckles
+  point about ten degrees inward, as pressing athletes hold it. Any other bar hangs from the base of the fingers with a straight wrist. `pose.wrist`
   replaces either angle.
 - **A hanging body hangs straight below its hands**, by its centre of mass.
 - **The point of the elbow is a corner.** The helper bone `elbH` moves outward as the elbow bends.
@@ -54,6 +55,7 @@ The audit checks these through the whole rep, not only at the end:
 | `rotation` | The upper arm is turned out or in past 1.5 standard deviations above the passive mean of [Vairo and others, 2012](https://doi.org/10.1186/1758-2555-4-33) |
 | `twist` | The forearm is turned past its full range, from [Soucie and others, 2011](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html), plus ten degrees |
 | `elbow-jolt` | The elbow changes speed by more than 12 m/s² against the trunk |
+| `wrist-side` | The wrist bends over 10 degrees sideways of its place on the bar: straight, or 8 degrees toward the thumb under a pressed bar |
 | `head` | A bar touches the skin of the head or neck, seen from the side |
 
 The limits for `load-line`, `press-wrist`, `hang` and `elbow-jolt` are Form's own estimates.

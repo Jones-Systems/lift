@@ -1,6 +1,6 @@
 // Physical checks on a solved exercise. parseExercise catches bad files; this catches files that parse but
 // describe a movement the body cannot do: hands off the bar, a limb through the floor, a joint that snaps.
-import { BAR_RADIUS, SIDES, type Body, type Side } from './body';
+import { BAR_RADIUS, SIDES, type Body, type Hold, type Side } from './body';
 import type { Exercise } from './exercise';
 import { add, clamp, dot, inv, len, mix, rotate, scale, sub, unit, type Vec } from './math';
 import { createClip, holdOf, type Clip } from './motion';
@@ -15,6 +15,12 @@ import { compileTrack, sampleTrack, STRIDE } from './track';
 const TURN_OUT = [101, 121] as const, TURN_IN = 80;
 /** Full turn of the forearm from palm up: 85.0 and 76.9 degrees (Soucie and others 2011, men of 20 to 44), and ten to spare. */
 const FOREARM_TURN = 172;
+
+/**
+ * How far a wrist bends sideways while its hand lies square on what it holds, toward the thumb. A pressed bar slants across
+ * the palm, so there the wrist starts from this. Pressing athletes average 4 to 21 degrees through the rep.
+ */
+export const SIDEWAYS: Record<Hold, number> = { grip: 0, press: 8, palm: 0 };
 
 /**
  * Skin of the head and neck seen from the side, at rest: metres up, metres forward, and how far the point goes with the
@@ -74,7 +80,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
       if (turned < -TURN_IN) fail('rotation', `The upper arm is turned in ${(-turned).toFixed(0)} degrees; a shoulder stops near ${TURN_IN}.`);
       if (p.angles[S].pronation > FOREARM_TURN || p.angles[S].pronation < -10) fail('twist', `The forearm is twisted to ${p.angles[S].pronation.toFixed(0)} degrees from palm up, past where it stops.`);
       elbows[S].push(rotate(inv(p.bones.thorax.r), sub(p.bones['ulna' + S].p, p.bones.thorax.p)));
-      if (held) cocked = Math.max(cocked, p.angles[S].deviation);
+      if (held) cocked = Math.max(cocked, Math.abs(p.angles[S].deviation - SIDEWAYS[hold]));
       if (p.angles[S].elbow > 150) fail('elbow', `The elbow is folded to ${p.angles[S].elbow.toFixed(0)} degrees, past where it stops.`);
       if (held) grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S][hold]), [k * hands, held[1], held[2]]));
       if (e.hands.mode === 'floor') grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S].palm), at(body, first.bones, 'hand' + S, body.arm[S].palm)));
@@ -107,7 +113,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   if (joint > 3) fail('joint', `A limb is ${joint.toFixed(0)} mm short of its contact. The stance or depth is out of reach.`);
   if (blend > 3) fail('jump', `Playback jumps by up to ${blend.toFixed(0)} mm between samples, so two nearby moments solve to different poses.`);
   if (crossed > 4) fail('elbow-in', `The upper arm crosses in front of the ribs by ${crossed.toFixed(0)} degrees. Move the grip or the elbows out.`);
-  if (cocked > 10) fail('wrist-side', `The wrist bends ${cocked.toFixed(0)} degrees sideways under the load. Move the grip so the forearm lines up with the hand.`);
+  if (cocked > 10) fail('wrist-side', `The wrist bends ${cocked.toFixed(0)} degrees sideways of its place on the bar. Move the grip so the forearm lines up with the hand.`);
   if (splay > 25) fail('forearm', `The forearm leans ${splay.toFixed(0)} degrees sideways under the load. Bring the elbows under the bar.`);
   if (off > 10) fail('load-line', `The forearm tips ${off.toFixed(0)} degrees forward or back of the load. The elbow belongs straight above or below the hand.`);
   if (hold === 'press' && (flat < 20 || folded > 50)) fail('press-wrist', `The wrist bends back ${(flat < 20 ? flat : folded).toFixed(0)} degrees under a pressed bar; 20 to 50 puts the bar over the forearm.`);
