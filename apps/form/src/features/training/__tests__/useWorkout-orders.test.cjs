@@ -358,7 +358,7 @@ test('a change stays open until the server answers it, whatever the set looks li
   for (const name of ['change', 'remove']) { await w.act(name); assert.equal(w.changes.length, 1, 'no second change can depend on an open one'); }
   await w.act('lag'); await w.act('again'); assert.equal(w.view.commands.length, 1);
   await w.act('good'); await w.act('arriveLast'); await w.act('check'); assert.deepEqual(w.view.commands, []);
-  assert.ok(w.told.includes(copy.TC.removeConflict)); await w.act('remove'); assert.equal(w.server.sets[0].status, 'voided');
+  assert.ok(w.told.includes(copy.TC.setChanged(1))); await w.act('remove'); assert.equal(w.server.sets[0].status, 'voided');
   await w.act('arrive'); assert.equal(w.server.changes.filter(item => item.by === 'phone').length, 1, 'the first request, at last, changes nothing');
 });
 
@@ -373,11 +373,12 @@ test('a change is refused once the set has changed, and the person sees what is 
   for (const change of ['change', 'remove']) for (const middle of [[], ['restart']]) {
     const w = await play(['log', 'none', change, 'good', 'otherChange', ...middle, 'again']);
     assert.ok(w.server.changes.every(item => item.by === 'other')); assert.deepEqual(w.view.session.sets, w.server.sets);
-    assert.equal(text(w), copy.TC.removeConflict); assert.deepEqual(w.stored(), []);
+    assert.equal(text(w), copy.TC.setChanged(1)); assert.deepEqual(w.stored(), []);
     await w.act(change); assert.equal(w.server.changes.at(-1).by, 'phone', 'made again on that version, it applies');
   }
   const gone = await play(['log', 'none', 'remove', 'good', 'otherRemove', 'again']);
   assert.equal(gone.view.notice, null, 'a set that is already removed needs no second removal');
+  assert.deepEqual(gone.known.sets, gone.server.sets, 'the rest of the app hears of it');
 });
 
 test('a change or a finish the phone cannot store is not sent, and the person is told', async () => {
