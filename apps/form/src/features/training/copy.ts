@@ -53,6 +53,7 @@ export const TC = {
   discard: 'Discard',
   discardConfirm: 'Discard this phone’s copy? Your saved workout and totals won’t change.',
   discardCancel: 'Keep',
+  finishedElsewhere: (name: string) => `${name} was finished on another device.`,
   removeConflict: 'This set changed on another device. Check it and try again.',
   setChanged: (n: number, movement?: number) => `${setName(n, movement)} changed on another device. Check it and try again.`,
   setRemoved: (n: number, movement?: number) => `${setName(n, movement)} was removed and can’t be edited.`,

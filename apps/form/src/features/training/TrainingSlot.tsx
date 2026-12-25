@@ -137,6 +137,8 @@ function TrainingHome(ctx: TrainingProps) {
   const currentVersion = useRef(0);
   const [resumeFailed, setResumeFailed] = useState<ResumeFailure | null>(null);
   const [found, setFound] = useState<string | null>(null);
+  /** Said once, on the page the person is on when the phone finds out. */
+  const [closed, setClosed] = useState<string | null>(null);
   const moreFlight = useRef(false), historyVersion = useRef(0);
   const [stats, setStats] = useState<Remote<StoredStats>>({ status: 'loading' });
   const [detail, setDetail] = useState<Remote<StoredWorkoutSession>>({ status: 'loading' });
@@ -270,7 +272,7 @@ function TrainingHome(ctx: TrainingProps) {
     if (!isCurrent()) return;
     if (session.status === 'active') {
       if (activeOwner.current && activeOwner.current.id !== session.id && unresolved.current) return;
-      activeOwner.current = session; setOpenSession(session); setTab('workout');
+      activeOwner.current = session; setOpenSession(session); setClosed(null); setTab('workout');
     } else {
       showFinished(session);
     }
@@ -353,6 +355,7 @@ function TrainingHome(ctx: TrainingProps) {
   const selectTab = (id: ScreenId) => {
     if (!isCurrent()) return;
     if (id === 'plan') { ctx.openPlans(); return; }
+    if (tab !== 'coach' || !ctx.adaptiveCoach) setClosed(null); // the check-in shows no notices, so it was not seen there
     setTab(id); setResumeFailed(null); if (id === 'progress' || id === 'today') refreshAll();
   };
   const openDetail = (id: string, back: SessionBack) => {
@@ -484,10 +487,11 @@ function TrainingHome(ctx: TrainingProps) {
   const pages = [...(!kept && left.current ? [{ ...left.current, hidden: true }] : []), ...(pagesShown ? [{ name: kept ?? 'page', element: screen, hidden: false }] : [])];
   const known = useMemo(() => [...(history.status === 'ready' ? history.value.items : []), ...(detail.status === 'ready' ? [detail.value] : [])], [history, detail]);
   const leave = () => { if (isCurrent()) { activeOwner.current = null; setOpenSession(null); void loadHistory(); } };
-  const completed = (done: StoredWorkoutSession | WorkoutSession) => {
+  const finishedElsewhere = (done: StoredWorkoutSession | WorkoutSession) => { if (isCurrent()) setClosed(TC.finishedElsewhere(done.planSnapshot.name)); };
+  const completed = (done: StoredWorkoutSession | WorkoutSession, elsewhere: boolean) => {
     if (!isCurrent()) return;
     activeOwner.current = null; setOpenSession(null);
-    if (inWorkout.current) showFinished(done); else learn(done); // finished on another phone: the person stays on their page
+    if (inWorkout.current) showFinished(done); else { learn(done); if (elsewhere) finishedElsewhere(done); } // the person stays on their page
     refreshAll();
   };
   // Queue identity excludes tab, route and renderer: hidden or absent presentation cannot discard command keys.
@@ -502,30 +506,44 @@ function TrainingHome(ctx: TrainingProps) {
         ? <ActiveSourceWorkout key={`${ctx.sessionGeneration}:${openSession.id}`} ctx={ctx} resources={port.current}
             feedback={feedback}
             initial={openSession} known={newest.current.get(openSession.id) as SourceWorkoutSession | undefined} unresolved={unresolved}
-            isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged} onLeave={leave} onCompleted={completed} />
+            isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged} onLeave={leave} onCompleted={completed} shown={workoutShown} onElsewhere={finishedElsewhere} />
         : !isSourceSession(openSession) ? <ActiveWorkout key={openSession.id} ctx={ctx} initial={openSession} exercises={exercises} loadUnit={loadUnit}
             known={newest.current.get(openSession.id) as WorkoutSession | undefined} unresolved={unresolved}
             stats={numericStats.status === 'ready' ? numericStats.value : null} onUnauthenticated={unauthenticated} onChanged={setsChanged}
-            onLeave={leave} onCompleted={completed} movement={movement} /> : null}
+            onLeave={leave} onCompleted={completed} shown={workoutShown} onElsewhere={finishedElsewhere} movement={movement} /> : null}
     </HiddenScreens></View> : null}
     {coach}
     {coachVisible ? spokenCoaching : null}
     </View>
     <KeptSets sessions={known} openId={openSession?.id ?? null} visible={!workoutShown && !coachVisible} accountId={account.accountId} resources={resources}
       source={port.current} exercises={exercises} loadUnit={loadUnit} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged}
-      onSession={learn} />
+      onSession={learn} closed={closed} />
     <TabBar current={tab} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
   </View>;
 }
 
-function ActiveSourceWorkout({ ctx, resources, initial, known, unresolved, feedback, isCurrent, onUnauthenticated, onChanged, onLeave, onCompleted }: {
+/**
+ * A finished workout that still has changes stays open for the person to read. Once they are on another page it closes, and
+ * `KeptSets` looks after what the phone stored. What is only in memory would be lost, so then it stays and is only mentioned.
+ */
+function useFinishedAway<S>({ session, left, elsewhere }: { session: S; left: 'stored' | 'memory' | null; elsewhere: boolean }, shown: boolean,
+  onCompleted: (session: S, elsewhere: boolean) => void, onElsewhere: (session: S) => void) {
+  useEffect(() => {
+    if (shown || !left) return;
+    if (left === 'stored') onCompleted(session, elsewhere); else if (elsewhere) onElsewhere(session);
+  }, [shown, left]);
+}
+
+function ActiveSourceWorkout({ ctx, resources, initial, known, unresolved, feedback, isCurrent, onUnauthenticated, onChanged, onLeave, onCompleted, shown, onElsewhere }: {
   ctx: HomeSlotContext; resources: SourceTrainingResources; initial: SourceWorkoutSession; known: SourceWorkoutSession | undefined; isCurrent: () => boolean;
   unresolved: RefObject<boolean>;
   feedback: TrainingFeedbackControls;
-  onUnauthenticated: () => void; onChanged: (session: SourceWorkoutSession) => void; onLeave: () => void; onCompleted: (session: SourceWorkoutSession) => void;
+  onUnauthenticated: () => void; onChanged: (session: SourceWorkoutSession) => void; onLeave: () => void; onCompleted: (session: SourceWorkoutSession, elsewhere: boolean) => void;
+  shown: boolean; onElsewhere: (session: SourceWorkoutSession) => void;
 }) {
   const [pending] = useState(() => pendingSetStore({ baseURL: ctx.resources.api.baseURL, accountId: ctx.account.accountId, sessionId: initial.id }));
   const workout = useSourceWorkout({ resources, initial, known, isCurrent, onUnauthenticated, onCompleted, onChanged, pending, restTiming: foregroundRestTiming });
+  useFinishedAway(workout, shown, onCompleted, onElsewhere);
   const owner = useRef({ resources, sessionId: initial.id, expired: false });
   if (owner.current.resources !== resources || owner.current.sessionId !== initial.id) owner.current.expired = true;
   const presentation = useRef({ renderer: ctx.renderSourceTraining, epoch: 0 });
@@ -558,14 +576,16 @@ function ActiveSourceWorkout({ ctx, resources, initial, known, unresolved, feedb
   }) : <Notice kind="info" text="Source training display is unavailable." />;
 }
 
-function ActiveWorkout({ ctx, initial, known, unresolved, exercises, loadUnit, stats, onUnauthenticated, onChanged, onLeave, onCompleted, movement }: {
+function ActiveWorkout({ ctx, initial, known, unresolved, exercises, loadUnit, stats, onUnauthenticated, onChanged, onLeave, onCompleted, shown, onElsewhere, movement }: {
   ctx: HomeSlotContext; initial: WorkoutSession; known: WorkoutSession | undefined; unresolved: RefObject<boolean>;
   exercises: Record<string, Exercise>; loadUnit: 'kg' | 'lb'; stats: Stats | null;
-  onUnauthenticated: () => void; onChanged: (session: WorkoutSession) => void; onLeave: () => void; onCompleted: (session: WorkoutSession) => void;
+  onUnauthenticated: () => void; onChanged: (session: WorkoutSession) => void; onLeave: () => void; onCompleted: (session: WorkoutSession, elsewhere: boolean) => void;
+  shown: boolean; onElsewhere: (session: WorkoutSession) => void;
   movement: MovementPorts;
 }) {
   const [pending] = useState(() => pendingSetStore({ baseURL: ctx.resources.api.baseURL, accountId: ctx.account.accountId, sessionId: initial.id }));
   const workout = useWorkout({ resources: ctx.resources, initial, known, onUnauthenticated, onCompleted, onChanged, pending });
+  useFinishedAway(workout, shown, onCompleted, onElsewhere);
   // Leaving cannot discard a queued command or an unresolved completion key.
   const held = unresolved.current = workout.commands.length > 0 || workout.complete?.state.status === 'unknown' || workout.complete?.state.status === 'pending';
   return <WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}

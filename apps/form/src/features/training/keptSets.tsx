@@ -27,12 +27,14 @@ type Props = Shared & {
   sessions: readonly StoredWorkoutSession[];
   /** The workout whose screen still looks after its own sets, also once it is finished. */
   openId: string | null;
+  /** What to say about a workout that another device finished while the person was on another page. */
+  closed?: string | null;
   accountId: string; resources: FormResources; source: SourceTrainingResources | null;
 };
 type Owned<S, R> = Shared & { initial: S; resources: R; pending: PendingSetStore };
 const isSource = (session: StoredWorkoutSession): session is SourceWorkoutSession => 'schema' in session.planSnapshot;
 
-export function KeptSets({ sessions, openId, accountId, resources, source, ...shared }: Props) {
+export function KeptSets({ sessions, openId, closed, accountId, resources, source, ...shared }: Props) {
   const [found, setFound] = useState<readonly { session: StoredWorkoutSession; pending: PendingSetStore }[]>([]);
   const looked = useRef(new Set<string>()), alive = useRef(true);
   const { height } = useWindowDimensions();
@@ -48,12 +50,15 @@ export function KeptSets({ sessions, openId, accountId, resources, source, ...sh
       }, () => { looked.current.delete(id); }); // the phone could not read it, so the next refresh asks again
     }
   }, [sessions, openId, accountId, resources]);
-  if (!found.length) return null;
+  if (!found.length && !(closed && shared.visible)) return null;
   // The notices share the screen with the page and the tabs. Large text or several workouts scroll here instead of pushing those away.
-  return <ScrollView style={[s.area, { maxHeight: height / 3 }]} alwaysBounceVertical={false}>{found.map(({ session, pending }) => {
+  return <ScrollView style={[s.area, { maxHeight: height / 3 }]} alwaysBounceVertical={false}>
+    {closed && shared.visible ? <Gutter style={s.notice}><Notice kind="info" text={closed} announce /></Gutter> : null}
+    {found.map(({ session, pending }) => {
     if (isSource(session)) return source ? <KeptFromSource key={session.id} initial={session} pending={pending} resources={source} {...shared} /> : null;
     return <KeptFromLegacy key={session.id} initial={session as WorkoutSession} pending={pending} resources={resources} {...shared} />;
-  })}</ScrollView>;
+  })}
+  </ScrollView>;
 }
 const done = () => {};
 function KeptFromLegacy({ initial, resources, pending, ...shared }: Owned<WorkoutSession, FormResources>) {
