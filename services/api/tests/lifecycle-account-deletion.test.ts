@@ -157,6 +157,7 @@ test('with the setting on, an account deletes itself completely and leaves every
   assert.deepEqual((await f.ok(f.request('/v1/capabilities'))).runtimeModules.accountDeletion, { supported: true, purge: true, complete: true });
   assert.equal((await f.ok(f.request('/v1/body/capabilities', one.token))).accountDeletion.status, 'available');
   // The setting opens deletion only, not the unfinished account export.
+  assert.equal(settings.stagedAccountLifecycle.export, false);
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_export', password })).status, 501);
   assert.equal((await f.request('/v1/me/account-export', one.token, 'POST', { grant: 'g'.repeat(43) })).status, 501);
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_delete', password: 'wrong-password-1' })).status, 403);

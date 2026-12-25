@@ -1,6 +1,7 @@
 import { createLifecycleApi } from '../account-lifecycle/api';
-import { availableSettings, DeviceCleanupError, LifecycleError, type DevicePart, recoveryReceipt, UUID, type DeletionReceipt, type RecoveryReceipt } from '../account-lifecycle/contracts';
+import { availableSettings, DeviceCleanupError, LifecycleError, type DevicePart, recoveryReceipt, UUID, type DeletionReceipt, type ExportReceipt, type RecoveryReceipt } from '../account-lifecycle/contracts';
 import type { LifecycleContext, ReceiptStore } from '../account-lifecycle/controller';
+import { createAccountExport } from '../account-lifecycle/wholeExport';
 import type { FormTransport } from '../api/transport';
 import type { LocalTeardownResult } from '../voice-coaching/contracts';
 import type { SharedVoiceScope } from './sharedVoice';
@@ -233,6 +234,8 @@ export function createLifecycleSession(options: {
   clearDeviceData?: ClearDeviceData;
   /** The owner of the reminder schedule, so its own unfinished writes cannot put a reminder back. */
   cancelReminders?: CancelReminders;
+  /** Hands a finished export to the person. Without it, this device can't export. */
+  deliverExport?: (receipt: ExportReceipt) => Promise<'delivered' | 'cancelled'>;
   fetcher?: typeof fetch;
 }) {
   const { api, receiptCustody, captureResources, stopAudio, fetcher } = options;
@@ -349,6 +352,7 @@ export function createLifecycleSession(options: {
     } : {}) });
   return {
     context, accountClosureEnabled,
+    accountExport: options.deliverExport ? createAccountExport({ api: apiClient, accountId, isCurrent: current, deliver: options.deliverExport }) : null,
     cleanupSnapshot: (): LifecycleCleanup => cleanup,
     recovery(selection: LifecycleRecoverySelection | null) {
       if (!selection || selection.accountId !== accountId || endpoint(selection.baseURL) !== baseURL || selection.sessionKey === sessionKey) return null;
