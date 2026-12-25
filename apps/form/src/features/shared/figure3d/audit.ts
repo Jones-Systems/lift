@@ -88,11 +88,34 @@ export function loadGap(body: Body, bones: Bones, props: Props): Gap {
   return near;
 }
 
+/**
+ * How sharply a part of the body may change speed for how far and how fast it goes. An even swing scores 2, whatever its
+ * size. The hips and heads of 16 tracked athletes in nine lifts score 2 to 9, with the jitter of the marks left in, so a
+ * figure past 10 jolts as no lifter does. design/form-figure-engine/match/build/jolt.py measures them.
+ */
+const JOLT = 10;
+/** Metres. A part that hardly travels cannot jolt to the eye, and its share of the measure would be noise. */
+const STILL = 0.05;
+/**
+ * The sharpest change of speed along a closed path of points `dt` seconds apart: peak acceleration times the distance
+ * between the ends of the path, over the square of the top speed. `at` is the step where it happens.
+ */
+export function joltOf(path: readonly Vec[], dt: number): { sharp: number; peak: number; at: number } {
+  const n = path.length, reach = len([0, 1, 2].map((k) => Math.max(...path.map((p) => p[k])) - Math.min(...path.map((p) => p[k]))) as Vec);
+  const speeds = path.map((p, i) => len(sub(path[(i + 1) % n], p)) / dt).sort((a, b) => a - b), top = speeds[Math.floor(0.98 * (n - 1))];
+  let peak = 0, at = 0;
+  path.forEach((b, i) => {
+    const a = path[(i + n - 1) % n], c = path[(i + 1) % n], change = len([0, 1, 2].map((k) => a[k] + c[k] - 2 * b[k]) as Vec) / dt / dt;
+    if (change > peak) { peak = change; at = i; }
+  });
+  return { sharp: reach < STILL ? 0 : peak * reach / (top * top), peak, at };
+}
+
 /** On the floor a forearm leans back from the wrist by this many degrees, where one under a bar stands upright. */
 const FLOOR_ANGLE = 12;
 
 export type Finding = { level: 'fail' | 'warn'; code: string; detail: string };
-export type Audit = { findings: Finding[]; measured: Record<string, number>; targets: { name: string; value: number; range: [number, number]; basis: string; ok: boolean }[]; stats: { gripMm: number; slipMm: number; jointMm: number; floorMm: number; blendMm: number; /** Closest a held weight comes to the skin of the thighs and trunk; negative inside. */ skinMm: number; balanceCm: number; peakTurn: number; fileBytes: number; trackKb: number } };
+export type Audit = { findings: Finding[]; measured: Record<string, number>; targets: { name: string; value: number; range: [number, number]; basis: string; ok: boolean }[]; stats: { gripMm: number; slipMm: number; jointMm: number; floorMm: number; blendMm: number; /** Closest a held weight comes to the skin of the thighs and trunk; negative inside. */ skinMm: number; balanceCm: number; /** Sharpest change of speed of the hips, head or bar; an even swing is 2. */ jolt: number; peakTurn: number; fileBytes: number; trackKb: number } };
 
 export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e)): Audit {
   const findings: Finding[] = [];
@@ -163,6 +186,15 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
     const p = clip.pose(t);
     body.names.forEach((n, b) => { const q = b * STRIDE + 4; blend = Math.max(blend, gap([row[q], row[q + 1], row[q + 2]], p.bones[n].p)); });
   }
+  // Read from the rows that are played, about 30 a second, so what is judged is what is seen.
+  const step = track.seconds / track.samples, paths: [string, number][] = [['hips', body.names.indexOf('pelvis') * STRIDE + 4], ['head', body.names.indexOf('head') * STRIDE + 4]];
+  if (track.hasBar) paths.push(['bar', body.names.length * STRIDE]);
+  let rough = 0;
+  for (const [name, o] of paths) {
+    const { sharp, peak, at: i } = joltOf(Array.from({ length: track.samples }, (_, s): Vec => { const q = s * track.row + o; return [track.data[q], track.data[q + 1], track.data[q + 2]]; }), step);
+    rough = Math.max(rough, sharp);
+    if (sharp > JOLT) fail('body-jolt', `The ${name} ${name === 'hips' ? 'jolt' : 'jolts'} ${(i * step).toFixed(2)} s into the rep: ${peak.toFixed(1)} m/s2, ${sharp.toFixed(0)} on a scale where an even swing is 2 and tracked athletes stay under ${JOLT}.`);
+  }
   if (grip > 3) fail('grip', `Hands miss their contact by up to ${grip.toFixed(0)} mm. The bar path or grip is out of reach.`);
   if (joint > 3) fail('joint', `A limb is ${joint.toFixed(0)} mm short of its contact. The stance or depth is out of reach.`);
   if (blend > 3) fail('jump', `Playback jumps by up to ${blend.toFixed(0)} mm between samples, so two nearby moments solve to different poses.`);
@@ -188,5 +220,5 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   const measured: Record<string, number> = { ...end.angles.L, trunk: end.trunk, tuck: Math.atan2(dot(upper, side), dot(upper, down)) * 180 / Math.PI, lean: Math.acos(Math.min(1, fore[1] / len(fore))) * 180 / Math.PI };
   const targets = Object.entries(e.targets).map(([name, t]) => { const value = measured[name]; return { name, value, range: t.range, basis: t.basis, ok: value >= t.range[0] && value <= t.range[1] }; });
   for (const t of targets) { if (t.value === undefined) fail('target', `${t.name} is not an angle the engine measures`); else if (!t.ok) fail('range:' + t.name, `${t.name} ends at ${t.value.toFixed(0)} degrees; the source range is ${t.range[0]} to ${t.range[1]}`); }
-  return { findings, measured, targets, stats: { gripMm: grip, slipMm: slip, jointMm: joint, floorMm: Math.max(0, floor), blendMm: blend, skinMm: Math.min(skin.thigh, skin.trunk) * 1000, balanceCm: balance, peakTurn: turn, fileBytes: JSON.stringify(e).length, trackKb: track.data.byteLength / 1024 } };
+  return { findings, measured, targets, stats: { gripMm: grip, slipMm: slip, jointMm: joint, floorMm: Math.max(0, floor), blendMm: blend, skinMm: Math.min(skin.thigh, skin.trunk) * 1000, balanceCm: balance, jolt: rough, peakTurn: turn, fileBytes: JSON.stringify(e).length, trackKb: track.data.byteLength / 1024 } };
 }

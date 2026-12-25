@@ -17,7 +17,7 @@ exercises/*.json -> parseExercise -> compileTrack -> MotionPlayer -> any number 
 | `motion.ts`, `solve.ts` | Turning a file into poses. Feet, hands and bar are fixed contacts; joint angles follow from them |
 | `track.ts` | The solved rep, about 30 poses a second, blended between |
 | `player.ts` | The only clock: play, pause, seek, speed, change of exercise, suspend |
-| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, weights that go into the body, arms that a lifter would not hold a weight with, sudden turns, target angles |
+| `audit.ts` | Slipping feet or hands, stretched joints, floor contact, balance, weights that go into the body, arms that a lifter would not hold a weight with, jolts of the body, sudden turns, target angles |
 
 ## Rules that keep it stable
 
@@ -91,6 +91,7 @@ The audit checks these through the whole rep, not only at the end:
 | `rotation` | The upper arm is turned out or in past 1.5 standard deviations above the passive mean of [Vairo and others, 2012](https://doi.org/10.1186/1758-2555-4-33) |
 | `twist` | The forearm is turned past its full range, from [Soucie and others, 2011](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html), plus ten degrees |
 | `elbow-jolt` | The elbow changes speed by more than 12 m/s² against the trunk |
+| `body-jolt` | The hips, head or bar change speed too sharply for how far and fast they go: over 10 on a scale where an even swing is 2. Tracked athletes score 2 to 9 |
 | `wrist-side` | The wrist bends over 10 degrees sideways of its place on the bar: straight, or 8 degrees toward the thumb under a pressed bar |
 | `head` | A bar touches the skin of the head or neck, seen from the side |
 | `skin` | A bar or dumbbell goes more than 5 mm into a thigh, or 10 mm into the front of the trunk. A bar on the back is not checked |
