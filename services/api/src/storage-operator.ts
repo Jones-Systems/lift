@@ -6,27 +6,19 @@ import { bindLedger, ledgerBindingTable } from './lifecycle/account-deletion.js'
 import { openLedger, readWitness, writeWitness, type LedgerRecord } from './lifecycle/deletion-composition.js';
 import { inPrivateFolder, publish, syncDirectory } from './runtime-modules/files.js';
 import { migrationDigests, runtimeMigrations } from './runtime-modules/migrations.js';
-import { backupAndVerify, integrity, migrations, openStorage, type Sqlite } from './storage.js';
+import { backupAndVerify, integrity, migrations, openStorage, openToRead, schemaAfter, schemaOf, type Sqlite } from './storage.js';
 
 // The operator's check, backup and restore. A database counts as good only if the server would start with it and find everything it
 // needs: the exact migration history, every table, index and trigger those migrations make, and, once account deletion has
 // been on, a ledger that belongs to it and knows every closure it knows.
-type Entry = { name: string; sql: string };
-const schema = (db: Sqlite) => (db.prepare('SELECT name,sql FROM sqlite_master WHERE sql IS NOT NULL').all() as Entry[])
-  .map(entry => ({ name: entry.name, sql: entry.sql.replace(/\s+/g, ' ') }));
-/** What a new database holds after the first migrations. */
-function schemaAfter(count: number): readonly Entry[] {
-  const db = new Database(':memory:');
-  try { for (const { sql } of runtimeMigrations.slice(0, count)) db.exec(sql); return schema(db); } finally { db.close(); }
-}
 function assertComplete(db: Sqlite): void {
-  const actual = new Map(schema(db).map(entry => [entry.name, entry.sql]));
+  const actual = new Map(schemaOf(db).map(entry => [entry.name, entry.sql]));
   if (!actual.has('form_migrations')) throw new Error('This is not a Form database.');
   const applied = db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[];
   // Only account deletion takes an ordinary database past its own last version.
   if (applied.some(row => row.version > (actual.has(ledgerBindingTable) ? runtimeMigrations : migrations).length)) throw new Error('Module storage requires exclusive runtime-storage custody. If this is a before-9 to before-16 copy, it is from the middle of an upgrade: use the before-8 copy made with it.');
   if (!applied.length || applied.some((row, index) => row.version !== index + 1 || row.checksum !== migrationDigests[index])) throw new Error('Unknown or modified migration history');
-  for (const { name, sql } of schemaAfter(applied.length)) if (actual.get(name) !== sql) throw new Error(`This database is not complete: ${name} is missing or changed.`);
+  for (const { name, sql } of schemaAfter(runtimeMigrations.slice(0, applied.length))) if (actual.get(name) !== sql) throw new Error(`This database is not complete: ${name} is missing or changed.`);
   integrity(db);
 }
 
@@ -38,7 +30,7 @@ export function checkStorage(databasePath: string, ledgerPath?: string): LedgerR
 }
 /** The same for a copy made here, which can be older than account deletion and has no note beside it. */
 function inspect(databasePath: string, ledgerPath?: string): LedgerRecord & Readonly<{ named: boolean }> | null {
-  const db = new Database(databasePath, { readonly: true, fileMustExist: true });
+  const db = openToRead(databasePath);
   let deletion: boolean;
   try {
     db.pragma('foreign_keys = ON'); db.pragma('busy_timeout = 5000'); assertComplete(db);
@@ -73,7 +65,7 @@ export async function backupWithLedger(databasePath: string, folder: string, led
   return makeFolder(folder, async draft => {
     const copy = inFolder(draft); mkdirSync(dirname(copy.ledger), { mode: 0o700 });
     for (const [source, destination] of [[databasePath, copy.database], [ledgerPath, copy.ledger]] as const) {
-      const db = new Database(source, { readonly: true, fileMustExist: true });
+      const db = openToRead(source);
       try { db.pragma('busy_timeout = 5000'); await backupAndVerify(db, destination); } finally { db.close(); }
       settleFile(destination);
     }

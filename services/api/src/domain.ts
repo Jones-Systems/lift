@@ -8,6 +8,7 @@ import { planFields, planItem, sourcePrescriptionPlanFields, sourcePrescriptionI
 import type { z } from 'zod';
 import { assertSourceReportedLoadHistory, type SourceMigrationReceipt } from './integration/account-modules/migrations.js';
 import { sourcePrescriptionMigration } from './source-prescription-migration.js';
+import { StartupError } from './startup-settings.js';
 import { canonical, hash, type Sqlite } from './storage.js';
 
 type DocumentRow = { revision: number; data: string };
@@ -21,6 +22,18 @@ type Patch<T> = { [K in keyof T]?: T[K] | undefined };
 export const defaultPreferences: Preferences = { mascot: 'scholarly', animationStyle: 'short', appMode: 'basic', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [], remindersEnabled: false };
 const now = () => new Date().toISOString();
 const parsed = <T>(data: string): T => JSON.parse(data) as T;
+
+/** The promos this database does not have yet, by code. The terms of one it has are fixed, because people may have used it. */
+export function newPromos(db: Sqlite | null, definitions: readonly PromoDefinition[]): ReadonlyMap<string, string> {
+  const find = db?.prepare('SELECT definition FROM promos WHERE code_hash=?').pluck(), added = new Map<string, string>();
+  for (const [index, { code, ...terms }] of definitions.entries()) {
+    const codeHash = hash(code.toUpperCase()), wanted = canonical(terms), known = find?.get(codeHash) as string | undefined;
+    if ((known ?? added.get(codeHash) ?? wanted) !== wanted)
+      throw new StartupError(`FORM_PROMOS gives promo ${index + 1} other terms than its code already has. Put the earlier terms back, or use a new code.`);
+    if (known === undefined) added.set(codeHash, wanted);
+  }
+  return added;
+}
 
 function stored<T>(schema: z.ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data);
@@ -521,14 +534,9 @@ export class Domain {
     }).immediate();
     return this.cues(accountId, exerciseId);
   }
-  configurePromos(definitions: PromoDefinition[]): void {
+  configurePromos(definitions: readonly PromoDefinition[]): void {
     this.db.transaction(() => {
-      for (const definition of definitions) {
-        const { code, ...terms } = definition, codeHash = hash(code.toUpperCase());
-        const current = this.db.prepare('SELECT definition FROM promos WHERE code_hash=?').get(codeHash) as { definition: string } | undefined;
-        if (current && current.definition !== canonical(terms)) throw new Error('A configured promo conflicts with durable terms');
-        if (!current) this.db.prepare('INSERT INTO promos VALUES (?,?,0)').run(codeHash, canonical(terms));
-      }
+      for (const [codeHash, terms] of newPromos(this.db, definitions)) this.db.prepare('INSERT INTO promos VALUES (?,?,0)').run(codeHash, terms);
     }).immediate();
   }
   redeem(accountId: string, code: string) {

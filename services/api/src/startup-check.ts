@@ -2,7 +2,8 @@ import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { errorName } from './safe-output.js';
-import { assertDatabasePath } from './runtime-path.js';
+import { assertBackupFolder, assertDatabasePath } from './runtime-path.js';
+import type { PromoDefinition } from './schemas.js';
 import { SettingError, StartupError } from './startup-settings.js';
 
 /** Why the server cannot listen, in Form's own words. The address itself is not repeated, because it is a supplied value. */
@@ -23,14 +24,19 @@ async function assertAddress(hostname: string, port: number): Promise<void> {
 }
 
 /** Everything a start needs beyond settings that read well. Each step is the server's own check and changes nothing. */
-export async function checkStartup({ dbPath, hostname, port, accountDeletion, modules }: Readonly<{ dbPath: string; hostname: string; port: number;
+export async function checkStartup({ dbPath, hostname, port, accountDeletion, modules, promos }: Readonly<{ dbPath: string; hostname: string; port: number; promos: readonly PromoDefinition[];
   accountDeletion: Readonly<{ ledgerPath: string; acceptRequests: boolean }> | undefined; modules: object | undefined }>): Promise<void> {
   assertDatabasePath(dbPath);
   if (accountDeletion) (await import('./lifecycle/deletion-composition.js')).openAccountDeletion(accountDeletion, dbPath, true).close();
   // Runtime modules keep their own record of the database, which only their owner may open.
+  const { newPromos } = await import('./domain.js');
   if (!modules && existsSync(dbPath)) {
     const { checkDatabase, migrations } = await import('./storage.js');
-    checkDatabase(dbPath, accountDeletion ? (await import('./runtime-modules/migrations.js')).runtimeMigrations : migrations);
+    // An empty file is a database too, and holds no promos yet.
+    checkDatabase(dbPath, accountDeletion ? (await import('./runtime-modules/migrations.js')).runtimeMigrations : migrations,
+      db => newPromos(db.prepare("SELECT 1 FROM sqlite_master WHERE name='promos'").get() ? db : null, promos));
+  } else {
+    newPromos(null, promos); if (!modules) assertBackupFolder(dbPath);
   }
   await assertAddress(hostname, port);
 }

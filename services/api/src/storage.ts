@@ -5,7 +5,7 @@ import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readF
 import { dirname, isAbsolute, join } from 'node:path';
 import { catalogSeed } from './catalog.js';
 import { DomainError } from './errors.js';
-import { assertDatabasePath } from './runtime-path.js';
+import { assertBackupFolder, assertDatabasePath } from './runtime-path.js';
 import { StartupError } from './startup-settings.js';
 import { inPrivateFolder, publish } from './runtime-modules/files.js';
 import { phoneMigrationSql } from './phone/migration.js';
@@ -183,16 +183,46 @@ export type SourceProviderRevocationSelection = 'selected-provider-revocation-25
 export type SourceActionReauthenticationSelection = 'selected-action-reauthentication-26';
 export type { SourceSubscriptionStatusSelection } from './purchases/status-source-migrations.js';
 import type { SourceSubscriptionStatusSelection } from './purchases/status-source-migrations.js';
-/** What was applied to this database, which must be exactly what this server knows. */
+type SchemaPart = Readonly<{ name: string; sql: string; columns: readonly string[] }>;
+/** Every table, index and trigger in a database, with a table's columns. */
+export function schemaOf(db: Sqlite): readonly SchemaPart[] {
+  const columns = db.prepare('SELECT name FROM pragma_table_info(?)').pluck();
+  return (db.prepare('SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL').all() as { type: string; name: string; sql: string }[])
+    .map(({ type, name, sql }) => ({ name, sql: sql.replace(/\s+/g, ' '), columns: type === 'table' ? columns.all(name) as string[] : [] }));
+}
+/** What a new database holds after these migrations. */
+export function schemaAfter(applied: readonly Migration[]): readonly SchemaPart[] {
+  const key = applied.map(migration => migrationHash(migration)).join(), known = schemasAfter.get(key);
+  if (known) return known;
+  const db = new Database(':memory:');
+  try {
+    for (const { sql } of applied) db.exec(sql);
+    const schema = schemaOf(db); schemasAfter.set(key, schema); return schema;
+  } finally { db.close(); }
+}
+const schemasAfter = new Map<string, readonly SchemaPart[]>();
+/** The server would start without some of these and then fail while somebody uses it. */
+function assertNothingMissing(db: Sqlite, applied: readonly Migration[]): void {
+  if (!applied.length) return;
+  const actual = new Map(schemaOf(db).map(part => [part.name, part.columns]));
+  for (const { name, columns } of schemaAfter(applied)) {
+    const present = actual.get(name), column = present && columns.find(each => !present.includes(each));
+    if (!present || column) throw new StartupError(`This database is not complete: ${name} ${present ? `has no ${column}` : 'is missing'}. Restore a backup.`);
+  }
+}
+/** What was applied to this database, which must be exactly what this server knows. Nothing it made may be missing. */
 function appliedMigrations(db: Sqlite, selected: readonly Migration[]): { version: number; checksum: string }[] {
   const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='form_migrations'").get();
+  if (!existing && holdsTables(db)) throw new StartupError('This is not a Form database.');
   const applied = existing ? db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[] : [];
   for (const record of applied) {
     const source = selected.find(x => x.version === record.version);
     if (!source || record.checksum !== migrationHash(source)) throw new StartupError('Unknown or modified migration history');
   }
+  assertNothingMissing(db, selected.filter(x => applied.some(y => y.version === x.version)));
   return applied;
 }
+const holdsTables = (db: Sqlite) => !!prepareCached(db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get();
 export async function migrate(db: Sqlite, dbPath: string, selected: readonly Migration[] = migrations,
   sourceReportedLoad?: SourceReportedLoadSelection, sourceManualRetention?: SourceManualRetentionSelection,
   sourceLifecycleEvidence?: SourceLifecycleEvidenceSelection, sourceProviderRevocation?: SourceProviderRevocationSelection,
@@ -259,7 +289,8 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
       throw new Error('Unnumbered manual-retention tables cannot be adopted');
   }
   const backups: string[] = [];
-  let hasTables = !!prepareCached(db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get();
+  let hasTables = holdsTables(db);
+  if (pending.length) assertBackupFolder(dbPath);
   for (const migration of pending) {
     if (migration.version === 27) statusValidation.assertSubscriptionStatusPreflight(db, true);
     if (migration.version === 26) actionValidation.assertActionReauthenticationPreflight(db, true);
@@ -308,10 +339,22 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
   return backups;
 }
 
+/** Opens a database only to look at it. A read-only connection leaves an empty log beside a closed database, which it may not
+ *  remove. So a closed one is opened normally, never written to, and SQLite takes its log away again. */
+export function openToRead(path: string): Sqlite {
+  const closed = !['-wal', '-journal'].some(suffix => existsSync(path + suffix));
+  const db = new Database(path, { fileMustExist: true, readonly: !closed });
+  if (closed) db.pragma('query_only = ON');
+  return db;
+}
+
 /** The checks on an existing database that need no change to it, for the operator before a start. */
-export function checkDatabase(dbPath: string, selected: readonly Migration[]): void {
-  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
-  try { appliedMigrations(db, selected); integrity(db); } finally { db.close(); }
+export function checkDatabase(dbPath: string, selected: readonly Migration[], also: (db: Sqlite) => void): void {
+  const db = openToRead(dbPath);
+  try {
+    if (appliedMigrations(db, selected).length < selected.length) assertBackupFolder(dbPath);
+    integrity(db); also(db);
+  } finally { db.close(); }
 }
 
 export async function openStorage(dbPath: string, selected: readonly Migration[] = migrations,

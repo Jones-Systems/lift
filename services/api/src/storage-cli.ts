@@ -1,4 +1,3 @@
-import Database from 'better-sqlite3';
 import { operateClosedStorage, type ClosedStorageInput } from './runtime-modules/storage-operations.js';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
@@ -7,7 +6,7 @@ import { assertRuntimeUser, parseRuntimeModules, strictJson } from './runtime-mo
 import { operatorReason, reportCrashes, writeLine } from './safe-output.js';
 import type { LedgerRecord } from './lifecycle/deletion-composition.js';
 import { backupWithLedger, checkStorage, restoreToFolder } from './storage-operator.js';
-import { backupAndVerify } from './storage.js';
+import { backupAndVerify, openToRead } from './storage.js';
 
 reportCrashes('Storage command failed', operatorReason);
 const [action, source, destination, ...extra] = process.argv.slice(2);
@@ -40,7 +39,7 @@ if (action === 'restore') {
 else {
   record = checkStorage(source!, ledger);
   if (action === 'backup') {
-    const db = new Database(source!, { readonly: true, fileMustExist: true });
+    const db = openToRead(source!);
     try { db.pragma('busy_timeout = 5000'); await backupAndVerify(db, destination!); } finally { db.close(); }
   }
 }
