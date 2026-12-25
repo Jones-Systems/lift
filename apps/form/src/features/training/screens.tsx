@@ -77,10 +77,10 @@ export function TodayScreen({ name, appMode, activePlan, active, resumeFailed = 
     <Screen testID="screen-today" nav={(
       <Nav leading={<Wordmark />} trailing={(
         <View style={s.navTrail}>
-          <Txt role="meta" tone="secondary">{today}</Txt>
+          <Txt role="meta" tone="secondary" style={s.navDate}>{today}</Txt>
           {/* DGR-001 (v2): the avatar opens Settings directly. */}
           <Pressable testID="a-account-entry" accessibilityRole="button" accessibilityLabel={`Settings, ${name}`} onPress={onSettings} style={s.avatar}>
-            <Txt role="bodyStrong">{(name.trim()[0] ?? '·').toUpperCase()}</Txt>
+            <Txt role="bodyStrong" maxFontSizeMultiplier={L.account.avatar / t.type.bodyStrong.lineHeight}>{(name.trim()[0] ?? '·').toUpperCase()}</Txt>
           </Pressable>
         </View>
       )} />
@@ -431,7 +431,9 @@ export function CoachUnavailable() {
 
 const s = StyleSheet.create({
   gap32: { marginTop: t.space.s32 },
-  navTrail: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 },
+  // Large text wraps the date; it never pushes the account button off the screen.
+  navTrail: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12, flexShrink: 1 },
+  navDate: { flexShrink: 1 },
   avatar: {
     width: L.account.avatar, height: L.account.avatar, borderRadius: t.radius.capsule, backgroundColor: t.color.selection,
     alignItems: 'center', justifyContent: 'center',
