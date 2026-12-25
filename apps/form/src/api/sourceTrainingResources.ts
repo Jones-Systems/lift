@@ -1,6 +1,6 @@
 import { replyFields } from './replyFields';
 import { ApiError } from './transport';
-import { decodeSourcePerformance, decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats } from './trainingCodec';
+import { decodeSourcePerformance, decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats, readPlan, readWorkoutSession } from './trainingCodec';
 import type { SourcePerformance, SourceSetCreate, SourceSetPatch, SourcePerformedSet, StoredPlan, StoredWorkoutSession } from './domain';
 
 type WithoutExpectedRevision<T> = T extends unknown ? Omit<T, 'expectedRevision'> : never;
@@ -83,7 +83,9 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     try { value = await request(path, method, body, commandKey); }
     catch (error) { assertCurrent(true); throw error; }
     assertCurrent(true);
-    const result = decode(value);
+    let result: T;
+    try { result = decode(value); }
+    catch { return badReceipt(); } // The server may have saved it.
     assertCurrent(true);
     return result;
   };
@@ -141,9 +143,10 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     activeWorkout: async (): Promise<StoredWorkoutSession | null | undefined> => {
       try {
         return await read('/v1/workout-sessions/active', value => {
-          const { session } = record(value, ['session']);
-          if (session === null) return null;
-          const result = decodeWorkoutSession(session);
+          const row = replyFields(value, ['session']);
+          if (!row) return badReceipt();
+          if (row.session === null) return null;
+          const result = readWorkoutSession(row.session);
           return result.status === 'active' ? result : badReceipt();
         });
       } catch (error) { if (error instanceof ApiError && error.status === 404) return undefined; throw error; }
@@ -158,7 +161,7 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
       for (let i = 0; i < row.items.length; i++) {
         const entry = entries[String(i)];
         if (!entry || !Object.hasOwn(entry, 'value') || !entry.enumerable) return badInput();
-        items.push(decodePlan(entry.value));
+        items.push(readPlan(entry.value));
       }
       if (new Set(items.map(item => item.id)).size !== items.length) return badInput();
       return { items };
@@ -166,7 +169,7 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     workout: (sessionId: string) => {
       const requested = id(sessionId);
       return read(`/v1/workout-sessions/${requested}`, value => {
-        const result = decodeWorkoutSession(value);
+        const result = readWorkoutSession(value);
         if (result.id !== requested) return badReceipt();
         return result;
       });

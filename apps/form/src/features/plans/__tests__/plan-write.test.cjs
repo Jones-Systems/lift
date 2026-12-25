@@ -260,7 +260,7 @@ test('closed mixed readback reconciles only the exact legacy plan without losing
 test('source replacement archived duplicate missing and malformed readbacks cannot settle an unknown legacy edit', async () => {
   const pages = [
     { items: [sourcePlan('plan-1')] }, { items: [plan({ archived: true })] }, { items: [plan(), plan()] },
-    { items: [sourcePlan()] }, { items: [{ ...plan(), unexpected: true }] },
+    { items: [sourcePlan()] }, { items: [{ ...plan(), planId: 'other' }] },
   ];
   for (const page of pages) {
     let attempts = 0;
