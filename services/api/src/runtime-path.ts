@@ -1,5 +1,5 @@
 import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { StartupError } from './startup-settings.js';
 
 function canonicalPath(path: string): string {
@@ -35,10 +35,10 @@ export function assertExternalRuntimeDatabase(dbPath: string, apiPackageRoot: st
   }
 }
 
+const usable = (path: string, mode: number) => { try { accessSync(path, mode); return true; } catch { return false; } };
 /** What the server needs of its database path before it makes or opens anything. The operator's check uses it too. */
 export function assertDatabasePath(dbPath: string): void {
   if (!isAbsolute(dbPath) || dbPath === ':memory:') throw new StartupError('A durable absolute database path is required');
-  const usable = (path: string, mode: number) => { try { accessSync(path, mode); return true; } catch { return false; } };
   if (existsSync(dbPath)) {
     const file = statSync(dbPath), user = process.getuid?.();
     if (!file.isFile() || realpathSync(dbPath) !== resolve(dbPath)) throw new StartupError('Database must be a regular non-symlink file');
@@ -51,4 +51,11 @@ export function assertDatabasePath(dbPath: string): void {
   while (!existsSync(folder) && dirname(folder) !== folder) folder = dirname(folder);
   if (!statSync(folder).isDirectory() || !usable(folder, constants.W_OK | constants.X_OK))
     throw new StartupError('The folder of FORM_DATABASE_PATH cannot be used. The user that runs the server must be able to make files in it.');
+}
+
+/** Every upgrade first keeps a copy here, also while a new database is made. */
+export function assertBackupFolder(dbPath: string): void {
+  const folder = join(dirname(dbPath), 'backups');
+  if (existsSync(folder) && (!statSync(folder).isDirectory() || !usable(folder, constants.W_OK | constants.X_OK)))
+    throw new StartupError('The folder backups beside FORM_DATABASE_PATH cannot be used. The server keeps a copy there before it upgrades the database, so its user must be able to make files in it.');
 }
