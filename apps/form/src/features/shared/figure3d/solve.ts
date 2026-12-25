@@ -1,7 +1,7 @@
 // Inverse kinematics from contacts. An exercise says where the feet, hands or bar are and how the trunk is
 // held; limbs are solved so contacts are exact. Joint angles are therefore an output, which is what lets
 // validate.ts compare them with published values instead of trusting authored numbers.
-import { FINGERS, SEGMENT_MASS, SIDES, type Body, type Hold, type Side } from './body';
+import { BACK, BAR_RADIUS, FINGERS, LITTLE, PAD, SEGMENT_MASS, SIDES, THUMB_PAD, type Body, type Hold, type Side } from './body';
 import { RAD, add, angle, clamp, cross, dot, frame, inv, len, mix, mul, reject, rotate, scale, slerp, sub, turn, twist, unit, type Quat, type Vec } from './math';
 
 const X: Vec = [1, 0, 0], Y: Vec = [0, 1, 0], Z: Vec = [0, 0, 1];
@@ -219,33 +219,134 @@ export function solveLegAngles(body: Body, bones: Bones, S: Side, hipFlexion: nu
   bones['toe' + S] = { r: foot, p: at(body, { ['foot' + S]: { r: foot, p: ankleAt } }, 'foot' + S, leg.toe) };
 }
 
-/** Fingers wrap the bar, or lie flat for a floor contact. */
-const WRAP: Record<Hold, readonly number[]> = { grip: [64, 158, 226], press: [96, 146, 172], palm: [0, 5, 9] };
-/** The three bones of the thumb: how far each bends round the bar, and how far it turns across the palm. */
-const THUMB: Record<Hold, readonly [number, number][]> = { grip: [[-29, 33], [60, 22], [65, 0]], press: [[-29, 45], [60, 22], [65, 0]], palm: [[0, -24], [0, -6], [0, 0]] };
-export function curl(body: Body, bones: Bones, S: Side, hold: Hold): void {
-  const open = hold === 'palm', wrap = WRAP[hold];
-  const axis = rotate(body.arm[S].hand, X);
-  const front = rotate(body.arm[S].hand, Z);
+/** How each bone of a finger or thumb is turned against the hand. */
+export type Grasp = Record<string, Quat>;
+/** The joints of a finger bend no further than this, in degrees: knuckle, middle joint, last joint. */
+const FINGER_LIMIT = [100, 108, 88];
+/** Closed fingers press against the middle one: degrees each leans toward it at the knuckle, and half as much beyond. */
+const TOGETHER = { i: -4, m: 0, r: 4, l: 12 };
+/** Metres that the flesh gives way under a weight. */
+const GIVE = 0.0015;
+/**
+ * The first bone of the thumb is placed: the way it points and the way its pad faces, for a left hand with x toward the
+ * thumb, y toward the wrist and z out of the palm, round a bar straight across the palm. The other two curl together, by
+ * no more than `limit` degrees each, until the thumb rests on the fingers or on the bar. Closed one after the other, they
+ * would jump from one resting place to another as the bar turns in the hand.
+ */
+const THUMB: Record<'grip' | 'press', { aim: Vec; pad: Vec; limit: [number, number] }> = {
+  grip: { aim: [0.69, -0.5, 0.52], pad: [-0.79, -0.45, 0.43], limit: [64, 43] },
+  press: { aim: [0.74, -0.36, 0.57], pad: [-0.74, -0.49, 0.47], limit: [70, 44] },
+};
+/** The thumb goes round the bar and not the hand, so it turns with a slanted one: degrees for each degree of slant. */
+const FOLLOW = 1.1;
+/** Flesh between the first bone of the thumb and the bar, in metres, at shares of the way along that bone. */
+const BALL = [[0.6, 0.022], [0.8, 0.018], [1, 0.0135]];
+/** The way the pad of the thumb faces in the scanned hand. */
+const THUMB_REST: Vec = [-0.84, -0.45, 0.25];
+
+/** Turns a joint from open toward `most` degrees and stops where the flesh first meets something. */
+function until(gap: (degrees: number) => number, most: number): number {
+  let lo = 0, hi = 0;
+  while (hi < most && gap(hi) > 0) { lo = hi; hi = Math.min(most, hi + 3); }
+  if (gap(hi) > 0) return most;
+  for (let i = 0; i < 12; i += 1) { const m = (lo + hi) / 2; if (gap(m) > 0) lo = m; else hi = m; }
+  return lo;
+}
+
+/**
+ * Closes one finger from its root: all of it turns at the first joint until some of its flesh touches,
+ * then what is left turns at the next. `turned` gives a bone's rotation for the bend added up to there, `room` how far a
+ * point is from the nearest thing it could touch. Returns the joints, the tip last, and the rotations.
+ */
+function closeDigit(root: Vec, bones: readonly Vec[], pads: readonly (readonly number[])[], limits: readonly number[], turned: (bone: number, bend: number) => Quat, room: (p: Vec) => number): { joints: Vec[]; turns: Quat[] } {
+  const joints = [root], turns: Quat[] = [];
+  let bend = 0;
+  bones.forEach((bone, i) => {
+    bend += until((more) => {
+      let p = joints[i], least = Infinity;
+      for (let j = i; j < bones.length; j += 1) {
+        const v = rotate(turned(j, bend + more), bones[j]);
+        pads[j].forEach((pad, n) => { least = Math.min(least, room(add(p, scale(v, (n + 1) / 4))) - pad); });
+        p = add(p, v);
+      }
+      return least;
+    }, limits[i]);
+    turns.push(turned(i, bend)); joints.push(add(joints[i], rotate(turns[i], bone)));
+  });
+  return { joints, turns };
+}
+
+/** From the last joint of a finger or the thumb to where its pad ends, in metres. */
+const TIP = 0.02;
+/** A bar rests on the flesh at both sides of a hollow this wide, in metres, so a thicker one stands out by more than its radius. */
+const HOLLOW = 0.024;
+/** Where the centre of a bar lies in a closed hand of the resting body. */
+export function seatOf(body: Body, S: Side, hold: 'grip' | 'press', radius = BAR_RADIUS): Vec {
+  const out = (r: number): number => Math.sqrt(r * r - HOLLOW * HOLLOW / 4);
+  return add(body.arm[S][hold], rotate(body.arm[S].hand, [0, 0, out(radius) - out(BAR_RADIUS)]));
+}
+/** Closes a hand round a bar that crosses it at `slant` degrees. Fingers of different length bend differently, and a thicker bar opens them all. */
+export function closeHand(body: Body, S: Side, hold: 'grip' | 'press', slant: number, radius = BAR_RADIUS): Grasp {
+  const arm = body.arm[S], k = S === 'L' ? 1 : -1, q = arm.hand, axis = rotate(q, X), front = rotate(q, Z), out: Grasp = {}, under: [Vec, Vec, number][] = [];
+  const along = rotate(q, [Math.cos(slant * RAD), Math.sin(slant * RAD), 0]), centre = seatOf(body, S, hold, radius);
+  const toBar = (p: Vec): number => len(cross(sub(p, centre), along)) - radius + GIVE;
+  const bonesOf = (names: string[]): Vec[] => { const v = names.slice(1).map((n, i) => sub(body.rest[n], body.rest[names[i]])); return [...v, scale(unit(v[v.length - 1]), TIP)]; };
   for (const f of FINGERS) {
-    // Closed fingers lie side by side and wrap the bar; the hand was sculpted relaxed, with its fingers apart. Each bone
-    // is set from the hand and not from the bone before it, so the whole finger curls in one plane.
-    let parent = 'hand' + S;
-    body.arm[S].fingers[f].forEach(([aside, bent], i) => {
-      const name = f + (i + 1) + S, bend = turn(axis, bent - wrap[i]);
-      bones[name] = { r: mul(bones['hand' + S].r, open ? bend : mul(bend, turn(front, -aside))), p: at(body, bones, parent, body.rest[name]) };
-      parent = name;
+    // The hand was sculpted relaxed, with its fingers apart and a little bent, so that is taken off first.
+    const names = [1, 2, 3].map((n) => f + n + S), rest = arm.fingers[f], pads = f === 'l' ? PAD.map((row) => row.map((r) => r * LITTLE)) : PAD;
+    const { joints, turns } = closeDigit(body.rest[names[0]], bonesOf(names), pads, FINGER_LIMIT, (i, bend) => mul(turn(axis, rest[i][1] - bend), turn(front, k * TOGETHER[f] / (i ? 2 : 1) - rest[i][0])), toBar);
+    names.forEach((n, i) => { out[n] = turns[i]; if (f === 'i' || f === 'm') under.push([joints[i], joints[i + 1], BACK[i]]); });
+  }
+  // The thumb goes round the bar the other way and closes over the index and middle fingers. Flesh gives on both sides.
+  const own = (v: Vec): Vec => rotate(q, [v[0] * k, v[1], v[2]]), across = (v: Vec): Vec => rotate(turn(front, FOLLOW * slant), own(v));
+  const { aim, pad, limit } = THUMB[hold], names = ['thA' + S, 'thB' + S, 'thC' + S], [first, ...others] = bonesOf(names), root = body.rest[names[0]];
+  const close = mul(frame(across(aim), across(pad)), inv(frame(first, own(THUMB_REST)))), raise = unit(cross(across(aim), front));
+  // Its first bone lies as close to the palm as the bar lets it.
+  const aside = until((lift) => Math.max(...BALL.map(([t, flesh]) => flesh - toBar(add(root, scale(rotate(mul(turn(raise, lift), close), first), t))))), 40);
+  const base = mul(turn(raise, aside), close), hinge = unit(cross(first, own(THUMB_REST)));
+  const room = (p: Vec): number => Math.min(toBar(p), ...under.map(([a, b, back]) => {
+    const d = sub(b, a);
+    return len(sub(p, add(a, scale(d, clamp(dot(sub(p, a), d) / dot(d, d), 0, 1))))) - back + 2 * GIVE;
+  }));
+  const curled = (percent: number): Quat[] => [limit[0], limit[0] + limit[1]].map((bend) => mul(base, turn(hinge, percent / 100 * bend)));
+  const closed = curled(until((more) => {
+    let p = add(root, rotate(base, first)), least = Infinity;
+    curled(more).forEach((bone, j) => {
+      const v = rotate(bone, others[j]);
+      THUMB_PAD[j].forEach((pad, n) => { least = Math.min(least, room(add(p, scale(v, (n + 1) / 4))) - pad); });
+      p = add(p, v);
     });
-  }
-  const palmZ = rotate(body.arm[S].hand, Z), palmY = rotate(body.arm[S].hand, Y);
-  const k = S === 'L' ? 1 : -1;
-  let parent = 'hand' + S;
-  // The thumb goes round the bar the other way and rests over the index and middle fingers.
-  for (const [i, [flex, opp]] of THUMB[hold].entries()) {
-    const name = ['thA', 'thB', 'thC'][i];
-    bones[name + S] = { r: mul(bones[parent].r, mul(turn(palmY, -k * opp), mul(turn(palmZ, -k * flex), turn(axis, -flex * 0.5)))), p: at(body, bones, parent, body.rest[name + S]) };
-    parent = name + S;
-  }
+    return least;
+  }, 100));
+  names.forEach((n, i) => { out[n] = i ? closed[i - 1] : base; });
+  return out;
+}
+
+/** A hand laid flat: fingers a little bent, thumb out to the side. */
+const FLAT = [0, 5, 9], FLAT_THUMB = [-24, -6, 0];
+function flatHand(body: Body, S: Side): Grasp {
+  const q = body.arm[S].hand, k = S === 'L' ? 1 : -1, out: Grasp = {};
+  for (const f of FINGERS) body.arm[S].fingers[f].forEach(([, bent], i) => { out[f + (i + 1) + S] = turn(rotate(q, X), bent - FLAT[i]); });
+  let r = turn(X, 0);
+  ['thA', 'thB', 'thC'].forEach((n, i) => { r = mul(r, turn(rotate(q, Y), -k * FLAT_THUMB[i])); out[n + S] = r; });
+  return out;
+}
+
+const DIGITS = [...FINGERS.map((f) => [1, 2, 3].map((n) => f + n)), ['thA', 'thB', 'thC']];
+/** The slants a hold is solved at, in degrees. The bar turns a little in the palm as the elbows open, and the fingers follow. */
+const SLANTS = { from: -24, step: 6, count: 9 };
+/** Solves a hold once. What it returns only blends, and sets the fingers of a hand whose bar points along `bar`. */
+export function createGrasp(body: Body, hold: Hold, radius = BAR_RADIUS): (bones: Bones, S: Side, bar: Vec) => void {
+  const made = {} as Record<Side, Grasp[]>;
+  for (const S of SIDES) made[S] = hold === 'palm' ? [flatHand(body, S)] : Array.from({ length: SLANTS.count }, (_, i) => closeHand(body, S, hold, SLANTS.from + SLANTS.step * i, radius));
+  return (bones, S, bar) => {
+    const hand = bones['hand' + S].r, d = rotate(inv(mul(hand, body.arm[S].hand)), bar), all = made[S];
+    const f = clamp((Math.atan(d[1] / (d[0] || 1e-9)) / RAD - SLANTS.from) / SLANTS.step, 0, all.length - 1), i = Math.max(0, Math.min(Math.floor(f), all.length - 2)), next = all[i + 1] ?? all[i];
+    for (const digit of DIGITS) {
+      let parent = 'hand' + S;
+      for (const n of digit) { const name = n + S; bones[name] = { r: mul(hand, slerp(all[i][name], next[name], f - i)), p: at(body, bones, parent, body.rest[name]) }; parent = name; }
+    }
+  };
 }
 
 /** From the hinge of the elbow to the skin over its point, in metres. */

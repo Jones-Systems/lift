@@ -23,12 +23,12 @@ function load(file) {
 }
 const part = name => load(join(root, `${name}.ts`));
 const { audit, HEAD_OUTLINE, SIDEWAYS, THIGH, TRUNK_WIDTH } = part('audit');
-const { createBody } = part('body');
+const { BAR_RADIUS, createBody } = part('body');
 const { parseExercise, read } = part('exercise');
 const { inv, mix, mul, rotate, sub, turn, twist, unit } = part('math');
 const { createClip, holdOf, LEG_OUTLINE } = part('motion');
 const { MotionPlayer } = part('player');
-const { at, measure, solveArm, solveHelpers } = part('solve');
+const { at, closeHand, measure, seatOf, solveArm, solveHelpers } = part('solve');
 const { compileTrack, sampleTrack, STRIDE } = part('track');
 const files = part('exercises/index').EXERCISE_FILES;
 
@@ -464,18 +464,145 @@ test('the head can be drawn straight back with the face level', () => {
   assert.ok(Math.abs(ahead(plain)[1] - ahead(back)[1]) < 1e-6, 'the face does not tilt');
 });
 
-test('a hand on the floor lies flat, below the shoulder', () => {
-  const clip = createClip(body, files['push-up']), [top, low] = [0, 0.5].map(clip.pose), mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views;
-  const pos = new Uint16Array(mesh.buffer.slice(mesh.byteOffset + v.pos[0], mesh.byteOffset + v.pos[0] + v.pos[1] * 2)), hand = /^(hand|[imrl][123]|th[ABC])L$/, height = [];
+// The skin of one hand: which bone each point follows most, where it goes when the figure takes a pose, and its triangles.
+const HAND = { L: /^(hand|[imrl][123]|th[ABC])L$/, R: /^(hand|[imrl][123]|th[ABC])R$/ };
+const ARM = { L: /^(ulna|rad|elbH|hand|[imrl][123]|th[ABC])L$/, R: /^(ulna|rad|elbH|hand|[imrl][123]|th[ABC])R$/ };
+function handSkin(S, bones = HAND) {
+  const mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views, points = [], at = new Map();
+  const shorts = ([from, count]) => new Uint16Array(mesh.buffer.slice(mesh.byteOffset + from, mesh.byteOffset + from + count * 2)), pos = shorts(v.pos), idx = shorts(v.idx);
   for (let i = 0; i < figure.count; i += 1) {
     const held = [0, 1, 2, 3].map(k => ({ n: mesh[v.bone[0] + i * 4 + k], w: mesh[v.weight[0] + i * 4 + k] / 255 })).filter(x => x.w > 0);
-    if (!held.every(x => hand.test(figure.bones[x.n]))) continue;
+    if (!held.every(x => bones[S].test(figure.bones[x.n]))) continue;
     const p = [0, 1, 2].map(k => figure.lo[k] + pos[i * 3 + k] / 65535 * (figure.hi[k] - figure.lo[k]));
-    height.push(1000 * held.reduce((sum, { n, w }) => {
-      const [x, y, z, a, b, c, d] = figure.bind[n], to = low.bones[figure.bones[n]];
-      return sum + w * (to.p[1] + rotate(to.r, rotate([-a, -b, -c, d], [p[0] - x, p[1] - y, p[2] - z]))[1]);
-    }, 0));
+    const parts = held.map(({ n, w }) => {
+      const [x, y, z, a, b, c, d] = figure.bind[n];
+      return { bone: figure.bones[n], w, own: rotate([-a, -b, -c, d], [p[0] - x, p[1] - y, p[2] - z]) };
+    });
+    at.set(i, points.length);
+    points.push({ bone: parts.reduce((a, b) => (b.w > a.w ? b : a)).bone.slice(0, -1), parts });
   }
+  points.faces = [];
+  for (let i = 0; i < idx.length; i += 3) if (at.has(idx[i]) && at.has(idx[i + 1]) && at.has(idx[i + 2])) points.faces.push([at.get(idx[i]), at.get(idx[i + 1]), at.get(idx[i + 2])]);
+  return points;
+}
+const placed = (point, bones) => point.parts.reduce((sum, { bone, w, own }) => {
+  const to = bones[bone], q = rotate(to.r, own);
+  return [0, 1, 2].map(k => sum[k] + w * (to.p[k] + q[k]));
+}, [0, 0, 0]);
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], without = (v, u) => v.map((x, k) => x - dot(v, u) * u[k]);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+// How a closed hand meets a bar. Millimetres: per bone the nearest skin (below zero is inside the bar), the skin of the
+// thumb to the index finger, its tip to the index or middle finger, and the fingertips to the palm. Degrees: how far round
+// the bar each fingertip gets, where 0 is straight across from the palm and 90 is the side of the wrist.
+function hold(skin, bones, bar, S = 'L') {
+  const near = {}, at = {}, reach = {}, points = skin.map(point => placed(point, bones)), radius = bar.radius ?? BAR_RADIUS;
+  const own = v => rotate(bones['hand' + S].r, rotate(body.arm[S].hand, v)), out = unit(without(own([0, 0, 1]), bar.dir)), up = unit(without(without(own([0, 1, 0]), bar.dir), out));
+  skin.forEach(({ bone }, i) => {
+    const p = points[i], r = without(p.map((x, k) => x - bar.at[k]), bar.dir), gap = (Math.hypot(...r) - radius) * 1000;
+    near[bone] = Math.min(near[bone] ?? Infinity, gap);
+    if (bone[1] === '3') reach[bone[0]] = Math.max(reach[bone[0]] ?? -180, Math.atan2(dot(r, up), dot(r, out)) * 180 / Math.PI);
+    (at[bone] ??= []).push(p);
+  });
+  const apart = (a, b) => 1000 * Math.sqrt(Math.min(...a.flatMap(n => at[n]).map(p => { let least = Infinity; for (const n of b) for (const q of at[n]) least = Math.min(least, (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2); return least; })));
+  return { near, reach, own, apart, index: apart(['thB', 'thC'], ['i1', 'i2', 'i3']), thumb: apart(['thC'], ['i2', 'i3', 'm2', 'm3']), palm: apart(['i3', 'm3', 'r3', 'l3'], ['hand', 'thA']) };
+}
+
+// The outline of a hand and its bar from one side: the largest patch of background shut in between them, in square millimetres.
+function daylight(points, faces, bar, eye) {
+  const right = unit(cross(Math.abs(eye[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], eye)), top = cross(eye, right), flat = p => [dot(p, right) * 1000, dot(p, top) * 1000];
+  const side = unit(cross(bar.dir, Math.abs(bar.dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), over = cross(bar.dir, side), dots = points.map(flat), shapes = faces.map(f => f.map(i => dots[i]));
+  // The piece of the bar that lies in this hand, 10 cm to each side.
+  const middle = dot(points[0].map((x, k) => x - bar.at[k]), bar.dir);
+  const ring = end => Array.from({ length: 16 }, (_, i) => flat(bar.at.map((x, k) => x + (middle + end) * bar.dir[k] + BAR_RADIUS * (Math.cos(i * Math.PI / 8) * side[k] + Math.sin(i * Math.PI / 8) * over[k])))), [a, b] = [ring(-0.1), ring(0.1)];
+  for (let i = 0; i < 16; i += 1) { const j = (i + 1) % 16; shapes.push([a[i], a[j], b[i]], [b[i], b[j], a[j]], [a[0], a[i], a[j]], [b[0], b[i], b[j]]); }
+  const all = shapes.flat(), [x0, y0] = [0, 1].map(k => Math.floor(Math.min(...all.map(p => p[k]))) - 2), [w, h] = [Math.ceil(Math.max(...all.map(p => p[0]))) + 3 - x0, Math.ceil(Math.max(...all.map(p => p[1]))) + 3 - y0], grid = new Uint8Array(w * h);
+  for (const [p, q, r] of shapes) {
+    const area = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    if (Math.abs(area) < 1e-9) continue;
+    for (let y = Math.ceil(Math.min(p[1], q[1], r[1])); y <= Math.max(p[1], q[1], r[1]); y += 1) for (let x = Math.ceil(Math.min(p[0], q[0], r[0])); x <= Math.max(p[0], q[0], r[0]); x += 1) {
+      const u = ((q[0] - x) * (r[1] - y) - (q[1] - y) * (r[0] - x)) / area, v = ((r[0] - x) * (p[1] - y) - (r[1] - y) * (p[0] - x)) / area;
+      if (u >= 0 && v >= 0 && u + v <= 1) grid[(y - y0) * w + x - x0] = 1;
+    }
+  }
+  const flood = from => { let n = 0; const next = [from]; grid[from] = 1; while (next.length) { const k = next.pop(), x = k % w; n += 1; for (const [to, ok] of [[k - 1, x > 0], [k + 1, x < w - 1], [k - w, k >= w], [k + w, k < w * (h - 1)]]) if (ok && !grid[to]) { grid[to] = 1; next.push(to); } } return n; };
+  flood(0);
+  let most = 0;
+  grid.forEach((v, k) => { if (!v) most = Math.max(most, flood(k)); });
+  return most;
+}
+// Where a hand is looked at from, for a left hand with x toward the thumb, y toward the wrist and z out of the palm. The
+// outline from behind is the same as from in front, so these are twelve sides. The first is along the bar.
+const VIEWS = { 'the thumb': null, 'the thumb and palm': [1, 0, 1], 'the thumb and back': [1, 0, -1], 'the thumb and fingertips': [1, -1, 0], 'the thumb and wrist': [1, 1, 0], 'the fingertips': [0, 1, 0] };
+
+test('every hand is a fist round what it holds: palm and fingers on the bar, the thumb on the fingers, no daylight between', () => {
+  const skin = { L: handSkin('L'), R: handSkin('R') }, arm = { L: handSkin('L', ARM), R: handSkin('R', ARM) }, wrong = [];
+  for (const id of ids.filter(i => holdOf(files[i]) !== 'palm')) {
+    const clip = createClip(body, files[id]);
+    for (let i = 0; i < 6; i += 1) {
+      const p = clip.pose(i / 6);
+      ['L', 'R'].forEach((S, side) => {
+        const bar = p.props.bells[side] ?? { at: p.props.bar ?? p.props.fixedBar, dir: [1, 0, 0] }, { near, reach, own, index, thumb, palm, apart } = hold(skin[S], p.bones, bar, S);
+        const check = (ok, what) => { if (!ok) wrong.push(`${id} ${S} at ${(i / 6).toFixed(2)}: ${what}`); };
+        for (const f of ['i', 'm', 'r', 'l']) for (const n of [1, 2, 3]) check(near[f + n] < 3.5 && near[f + n] > -3, `${f + n} is ${near[f + n].toFixed(1)} mm off the bar`);
+        for (const [bone, d] of Object.entries(near)) check(d > -4, `${bone} is ${(-d).toFixed(1)} mm inside the bar`);
+        check(near.hand < 2, `the palm is ${near.hand.toFixed(1)} mm off the bar`);
+        // Three fingers go round the far side of the bar and turn back to the palm. The little one is too short to go past it.
+        for (const [f, least] of [['i', 35], ['m', 42], ['r', 42], ['l', -5]]) check(reach[f] > least && reach[f] < 90, `the ${f} finger ends ${reach[f].toFixed(0)} degrees round the bar`);
+        // Their tips nearly reach the palm, and none goes into it.
+        check(palm > 4 && palm < 10, `the nearest fingertip is ${palm.toFixed(1)} mm from the palm`);
+        check(thumb < 4, `the thumb is ${thumb.toFixed(1)} mm from the fingers`);
+        check(index < 2.5, `the thumb is ${index.toFixed(1)} mm from the index finger`);
+        // It lies across that finger, so its tip comes near the middle one.
+        const beyond = apart(['thC'], ['m2', 'm3']);
+        check(beyond < 12, `the thumb ends ${beyond.toFixed(1)} mm short of the middle finger`);
+        for (const [f, g] of ['im', 'mr', 'rl']) { const gap = apart([f + 2], [g + 1, g + 2, g + 3]); check(gap < 3, `${f} and ${g} are ${gap.toFixed(1)} mm apart`); }
+        if (i % 3) return;
+        // Seen along the bar, some light is left in the corner between bar, palm and first finger. From other sides there is next to none.
+        const points = arm[S].map(point => placed(point, p.bones));
+        for (const [from, v] of Object.entries(VIEWS)) {
+          const light = daylight(points, arm[S].faces, bar, v ? unit(own([S === 'L' ? v[0] : -v[0], v[1], v[2]])) : bar.dir);
+          check(light < (v ? 35 : 100), `${light} mm2 of daylight between hand and bar from ${from}`);
+        }
+      });
+    }
+  }
+  assert.ok(wrong.length === 0, `${wrong.length} faults\n${wrong.slice(0, 40).join('\n')}`);
+});
+
+test('a thumb lies still on the bar through a rep', () => {
+  // The bar turns in the palm by up to 20 degrees as the elbows open. The thumb turns with it and its joints hardly move.
+  const turned = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) * 180 / Math.PI;
+  const own = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx - ax * bw - ay * bz + az * by, aw * by - ay * bw - az * bx + ax * bz, aw * bz - az * bw - ax * by + ay * bx, aw * bw + ax * bx + ay * by + az * bz];
+  for (const id of ids.filter(i => holdOf(files[i]) !== 'palm')) {
+    const clip = createClip(body, files[id]), poses = Array.from({ length: 24 }, (_, i) => clip.pose(i / 24).bones);
+    for (const S of ['L', 'R']) for (const [from, bone, most] of [['hand', 'thA', 25], ['thA', 'thB', 22], ['thB', 'thC', 16]]) {
+      const turns = poses.map(bones => own(bones[from + S].r, bones[bone + S].r));
+      const range = Math.max(...turns.flatMap((a, i) => turns.slice(i).map(b => turned(a, b)))), step = Math.max(...turns.map((a, i) => turned(a, turns[(i + 1) % 24])));
+      assert.ok(range < most, `${id}: ${bone + S} turns ${range.toFixed(0)} degrees over a rep`);
+      assert.ok(step < 13, `${id}: ${bone + S} jumps ${step.toFixed(0)} degrees in 1/24 of a rep`);
+    }
+  }
+});
+
+test('a hand opens for a thicker handle and still touches it', () => {
+  const skin = handSkin('L'), arm = body.arm.L, dir = rotate(arm.hand, [1, 0, 0]), bend = {};
+  for (const radius of [BAR_RADIUS, 0.019, 0.025]) {
+    const turns = closeHand(body, 'L', 'grip', 0, radius), bones = { handL: { r: [0, 0, 0, 1], p: body.rest.handL } };
+    for (const digit of [...['i', 'm', 'r', 'l'].map(f => [1, 2, 3].map(n => f + n)), ['thA', 'thB', 'thC']]) digit.reduce((from, n) => { bones[n + 'L'] = { r: turns[n + 'L'], p: at(body, bones, from, body.rest[n + 'L']) }; return n + 'L'; }, 'handL');
+    const { near } = hold(skin, bones, { at: seatOf(body, 'L', 'grip', radius), dir, radius });
+    assert.ok(near.hand > -4 && near.hand < 3, `the palm is ${near.hand.toFixed(1)} mm off a ${radius * 2000} mm handle`);
+    for (const f of ['i', 'm', 'r', 'l']) assert.ok(Math.min(near[f + 1], near[f + 2], near[f + 3]) > -4 && Math.max(near[f + 2], near[f + 3]) < 4, `${f} on a ${radius * 2000} mm handle: ${[1, 2, 3].map(n => near[f + n].toFixed(1))}`);
+    // Added up joint by joint, because a closed finger turns through more than half a circle.
+    const turned = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3])));
+    bend[radius] = turned([0, 0, 0, 1], turns.m1L) + turned(turns.m1L, turns.m2L) + turned(turns.m2L, turns.m3L);
+  }
+  assert.ok(bend[BAR_RADIUS] > bend[0.019] && bend[0.019] > bend[0.025], `the fingers do not open: ${Object.values(bend)}`);
+});
+
+test('a hand on the floor lies flat, below the shoulder', () => {
+  const clip = createClip(body, files['push-up']), [top, low] = [0, 0.5].map(clip.pose), height = handSkin('L').map(point => placed(point, low.bones)[1] * 1000);
   const least = Math.min(...height);
   assert.ok(height.length > 100 && least > -8 && least < 2, `the lowest skin of the hand is ${least.toFixed(0)} mm above the floor`);
   for (const S of ['L', 'R']) assert.ok(Math.abs(top.bones['hand' + S].p[2] - top.bones['hum' + S].p[2]) < 0.035, 'the wrist is not below the shoulder');
@@ -532,8 +659,8 @@ test('the audit catches arms no lifter would have', () => {
   assert.ok(codes(flick).includes('elbow-jolt'));
   // The engine no longer lets a file ask for the next two, so the old way of placing the elbow, half way between the
   // file's two directions, is put back by hand. So is a body that hangs from nothing.
-  const row = copy('bent-over-row'); row.hands.grip = 1.65; row.hands.trail = 0.06; row.hands.to.chest = [-0.02, 0.004];
-  const bench = copy('bench-press'); bench.hands.bow = 0; bench.hands.to.chest = [0.05, 0];
+  const row = copy('bent-over-row'); row.hands.grip = 1.65; row.hands.trail = 0.05; row.hands.to.chest = [-0.02, 0.004];
+  const bench = copy('bench-press'); bench.hands.bow = 0; bench.hands.to.chest = [0.09, 0];
   for (const file of [bench, row]) {
     const clip = createClip(body, file), half = file.hands.grip * body.biacromial / 2;
     const pose = t => {

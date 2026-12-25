@@ -10,7 +10,7 @@
   "hands": {
     "mode": "bar",
     "grip": 1.6,
-    "trail": 0.07,
+    "trail": 0.06,
     "from": "hang",
     "to": {
       "chest": [
@@ -43,7 +43,7 @@
       -10,
       26
     ],
-    "wrist": 24
+    "wrist": 26
   },
   "elbows": [
     [
