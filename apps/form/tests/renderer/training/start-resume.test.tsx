@@ -1,6 +1,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
+import { AccessibilityInfo } from 'react-native';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import type { Account, Exercise, Plan, WorkoutSession } from '../../../src/api/domain';
 import { FormResources } from '../../../src/api/resources';
@@ -8,6 +9,7 @@ import { createSourceTrainingResources } from '../../../src/api/sourceTrainingRe
 import { FormTransport } from '../../../src/api/transport';
 import { FoundationProvider } from '../../../src/features/shared/foundation';
 import { TC } from '../../../src/features/training/copy';
+import { estimatedMinutes, shorten } from '../../../src/features/training/shortSession';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => require('node:crypto').randomUUID() }));
@@ -16,7 +18,10 @@ afterEach(async () => { await cleanup(); });
 const at = '2026-01-02T12:00:00.000Z';
 const plan: Plan = { id: 'plan', revision: 4, name: 'Morning session', minutes: 35, archived: false, createdAt: at, updatedAt: at,
   items: [{ id: 'item', exerciseId: 'squat', setTarget: 3, repMin: 6, repMax: 8, targetKg: 10 }] };
-const exercises: Exercise[] = [{ id: 'squat', name: 'Goblet squat', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }];
+const NAMES = { squat: 'Goblet squat', row: 'Dumbbell row', calf: 'Calf raise' };
+/** 35 minutes; its first two movements fit in 20. */
+const long: Plan = { ...plan, items: Object.keys(NAMES).map(id => ({ ...plan.items[0]!, id: `item-${id}`, exerciseId: id })) };
+const exercises: Exercise[] = Object.entries(NAMES).map(([id, name]) => ({ id, name, loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }));
 const account: Account = {
   accountId: 'account', appAccountToken: 'synthetic-token',
   onboarding: { revision: 1, status: 'completed', completedAt: at, step: 'review', answers: {}, preferences: {} },
@@ -24,13 +29,13 @@ const account: Account = {
   preferences: { revision: 1, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
     coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 30, equipment: ['dumbbells'], remindersEnabled: false },
 };
-type StartBody = { planId: string; expectedPlanRevision: number; ifNoneActive?: true };
+type StartBody = { planId: string; expectedPlanRevision: number; ifNoneActive?: true; itemIds?: string[] };
 type Start = { key: string; body: StartBody };
 
-/** The start rule of the API: receipts first, then the workout in progress. `old` is an API without the rule. */
-function backend({ old = false } = {}) {
+/** The start rule of the API: receipts first, then the workout in progress. `old` is an API without the rule or shorter workouts. */
+function backend({ old = false, plan: its = plan } = {}) {
   const workouts: WorkoutSession[] = [], receipts = new Map<string, { intent: string; status: number; value: unknown }>();
-  const state = { old, offline: false, revision: plan.revision, starts: [] as Start[], workouts, page: 20,
+  const state = { old, noShort: false, plan: its, offline: false, revision: plan.revision, starts: [] as Start[], workouts, page: 20,
     /** What happens to the next start: `lost` arrives but its reply does not; `held` has not arrived yet. */
     next: null as 'lost' | 'held' | null };
   const json = (value: unknown, status = 200) => {
@@ -41,18 +46,19 @@ function backend({ old = false } = {}) {
   const newest = () => [...workouts].reverse(), active = () => newest().find(workout => workout.status === 'active') ?? null;
   const add = (over: Partial<WorkoutSession> = {}) => {
     const id = `session-${workouts.length + 1}`;
-    workouts.push({ id, revision: 1, planId: plan.id, planRevision: plan.revision, status: 'active', planSnapshot: plan, sets: [], startedAt: at, completedAt: null,
-      occurrences: [{ id: `occ-${id}`, itemId: 'item', exerciseId: 'squat', position: 0, target: plan.items[0]! }], ...over });
+    workouts.push({ id, revision: 1, planId: plan.id, planRevision: plan.revision, status: 'active', planSnapshot: its, sets: [], startedAt: at, completedAt: null, occurrences: [], ...over });
+    const last = workouts.at(-1)!;
+    last.occurrences = last.planSnapshot.items.map((target, position) => ({ id: `occ-${position}`, itemId: target.id, exerciseId: target.exerciseId, position, target }));
     return workouts.at(-1)!;
   };
   const arrive = ({ key, body }: Start) => {
-    const { ifNoneActive } = body;
-    if (state.old && ifNoneActive) return refuse(422, 'invalid_request');
+    const { ifNoneActive, itemIds } = body;
+    if ((state.old && ifNoneActive) || ((state.old || state.noShort) && itemIds)) return refuse(422, 'invalid_request');
     const intent = JSON.stringify(body), receipt = receipts.get(key);
     if (receipt) return receipt.intent === intent ? json(receipt.value, receipt.status) : refuse(409, 'idempotency_mismatch');
     const existing = ifNoneActive ? active() : null;
     if (!existing && body.expectedPlanRevision !== state.revision) return refuse(409, 'stale_revision');
-    const session = structuredClone(existing ?? add()), status = existing ? 200 : 201;
+    const session = structuredClone(existing ?? add(itemIds ? { planSnapshot: { ...its, items: itemIds.map(id => its.items.find(item => item.id === id)!) } } : {})), status = existing ? 200 : 201;
     const value = ifNoneActive ? { started: !existing, session } : session;
     receipts.set(key, { intent, status, value });
     return json(value, status);
@@ -91,7 +97,7 @@ async function open(server: ReturnType<typeof backend>) {
   const element = (now: Plan) => <TrainingSlot account={account} resources={resources} appMode="basic" sessionGeneration="first" isCurrentSession={() => true}
     plans={[now]} storedPlans={[now]} activePlan={now} exercises={exercises} entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}}
     openCues={() => {}} openSettings={() => {}} savedFirstPlanDestination={() => null} reload={reload} />;
-  const view = await render(element(plan), { wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider> });
+  const view = await render(element(server.plan), { wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider> });
   await settle();
   return { reload, show: async (now: Plan) => { await view.rerender(element(now)); await settle(); } };
 }
@@ -209,3 +215,83 @@ test('an API that gained the rule after the first try still answers the same sta
   expect(again).toEqual({ started: true, session: server.workouts[0] });
   expect(server.workouts).toHaveLength(1);
 });
+
+const shown = (text: string | RegExp) => !!screen.queryByText(text);
+test('the short version is the first movements that fit, and only exists when it is really shorter', () => {
+  expect(estimatedMinutes(long.items)).toBe(21);
+  expect(shorten(long)).toEqual({ items: long.items.slice(0, 2), minutes: 14 });
+  expect(shorten({ ...long, minutes: 20 })).toBeNull();
+  expect(shorten({ ...long, items: long.items.slice(0, 2) })).toBeNull();
+  expect(shorten({ ...long, items: long.items.map(item => ({ ...item, setTarget: 6 })) })).toBeNull();
+});
+
+test('a shortened start sends exactly the movements shown; Restore brings the whole plan back', async () => {
+  const server = backend({ plan: long }), said = jest.spyOn(AccessibilityInfo, 'announceForAccessibility'); await open(server);
+  await press('a-today-short');
+  expect(said).toHaveBeenLastCalledWith('About 14 minutes, 2 of 3 movements');
+  expect(shown('Goblet squat · 3 sets') && shown('Dumbbell row · 3 sets')).toBe(true);
+  expect(shown(/Calf raise/)).toBe(false);
+  await tab('Coach'); await tab('Today');
+  await press('a-today-restore');
+  expect(said).toHaveBeenLastCalledWith('Full workout, 3 movements');
+  await press('a-today-short'); await press('a-today-primary'); await press('a-start');
+  expect(server.starts.map(start => start.body)).toEqual([{ planId: 'plan', expectedPlanRevision: 4, ifNoneActive: true, itemIds: ['item-squat', 'item-row'] }]);
+  expect(shown('Movement 1 of 2')).toBe(true);
+  Object.assign(server.workouts[0]!, { status: 'completed', completedAt: at });
+  await press('a-back'); await tab('Today');
+  expect(screen.getByTestId('a-today-short')).toBeTruthy(); // that choice was used
+});
+
+test('when another phone already started the full plan, Resume opens all of it and the short choice stays', async () => {
+  const server = backend({ plan: long }); await open(server);
+  await press('a-today-short'); await press('a-today-primary'); server.next = 'held'; await press('a-start');
+  server.add();
+  await choose(TC.tryAgain);
+  expect(shown(TC.alreadyStarted)).toBe(true);
+  await press('a-resume');
+  expect(shown('Movement 1 of 3')).toBe(true);
+  Object.assign(server.workouts[0]!, { status: 'completed', completedAt: at });
+  await press('a-back'); await tab('Today');
+  expect(screen.getByTestId('a-today-restore')).toBeTruthy();
+});
+
+test('until a shortened start is answered the screens keep showing it, and Try again repeats it', async () => {
+  const server = backend({ plan: long }); await open(server);
+  await press('a-today-short'); await press('a-today-primary'); server.next = 'held'; await press('a-start');
+  expect(screen.queryByTestId('a-start-restore')).toBeNull();
+  await tab('Today');
+  expect(shown('Dumbbell row · 3 sets')).toBe(true);
+  expect(screen.queryByTestId('a-today-restore')).toBeNull();
+  await tab('Workout'); await choose(TC.tryAgain);
+  expect(server.starts[1]).toEqual(server.starts[0]);
+  expect(server.workouts).toHaveLength(1);
+  expect(shown('Movement 1 of 2')).toBe(true);
+});
+
+test('left open past midnight, Start does not use yesterday’s shortened choice', async () => {
+  const server = backend({ plan: long }); await open(server);
+  await press('a-today-short'); await press('a-today-primary');
+  const RealDate = Date, tomorrow = Date.now() + 24 * 60 * 60 * 1000;
+  globalThis.Date = class extends RealDate { constructor(...args: unknown[]) { super(...(args.length ? args : [tomorrow]) as [number]); } } as DateConstructor;
+  try {
+    await press('a-start');
+    expect(server.starts).toHaveLength(0);
+    expect(shown(TC.shortExpired)).toBe(true);
+    await press('a-start');
+    expect(server.starts.map(start => start.body)).toEqual([{ planId: 'plan', expectedPlanRevision: 4, ifNoneActive: true }]);
+  } finally { globalThis.Date = RealDate; }
+});
+
+for (const [name, old, retried] of [['without either rule', true, false], ['without shorter workouts', false, false], ['without shorter workouts, on Try again', false, true]] as const) {
+  test(`an API ${name} refuses a shortened start with a reason, and the full workout starts`, async () => {
+    const server = backend({ plan: long, old }); server.noShort = true; await open(server);
+    await press('a-today-short'); await press('a-today-primary');
+    if (retried) server.next = 'held';
+    await press('a-start');
+    if (retried) await choose(TC.tryAgain);
+    expect(shown(TC.shortRefused)).toBe(true);
+    expect(server.workouts).toHaveLength(0);
+    await press('a-start-restore'); await press('a-start');
+    expect(shown('Movement 1 of 3')).toBe(true);
+  });
+}
