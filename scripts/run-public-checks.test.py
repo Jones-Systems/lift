@@ -723,6 +723,27 @@ raise SystemExit(status)
             status = checks.execute(self.root, output, contract)
         return status, json.loads((output / "receipt.json").read_text())
 
+    def test_a_stop_signal_during_a_child_status_check_is_not_lost(self):
+        original = subprocess.Popen._handle_exitstatus
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=sig):
+                later, arrived = self.parent / f"after-signal-{sig}", []
+                def signalled(child, *arguments):
+                    if not arrived:
+                        arrived.append(sig)
+                        signal.raise_signal(sig)
+                    return original(child, *arguments)
+                # Popen calls this while it checks a child, where it drops any OSError.
+                with patch.object(subprocess.Popen, "_handle_exitstatus", signalled):
+                    status, receipt = self.run_fixture(f"signal-during-check-{sig}", self.fixture_contract(
+                        (None, [sys.executable, "-c", "pass"], {}),
+                        (None, [sys.executable, "-c", f"from pathlib import Path; Path({str(later)!r}).touch()"], {})))
+                self.assertEqual(arrived, [sig])
+                self.assertEqual((status, receipt["status"]), (128 + sig, "cancelled"))
+                self.assertFalse(later.exists())
+                self.assertEqual(len(receipt["not_run"]), 1)
+                self.assertTrue(receipt["scratch_removed"])
+
     def test_every_selected_test_module_runs_under_a_count_guarded_runner(self):
         default = checks.selection(ROOT, [])
         conventional = (".test.cjs", ".test.mjs", ".test.ts", ".test.tsx", ".test.py")
