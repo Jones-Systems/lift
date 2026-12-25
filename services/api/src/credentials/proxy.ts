@@ -129,6 +129,7 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
         ? await inTurn((anonymous ? resetEmail! : before!.user.email).toLowerCase(), handle, deps.turnWaitMs) : await handle();
       if (before) assertPrincipalActive(deps.db, before.user.id);
       result = response;
+      if (before && path === '/email-otp/change-email' && response.status === 200) credentialMailFor(deps.db).emailChanged?.(before.user.email);
     } finally {
       // Cancellation can arrive after the session hooks, while Better Auth signs the response.
       issuedSessionId = takeGoogleSessionId(forwarded);

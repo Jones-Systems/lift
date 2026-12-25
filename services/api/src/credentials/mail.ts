@@ -7,7 +7,9 @@ import { isPhoneEmail } from '../phone/index.js';
 
 export type CredentialMailStatus = 'unconfigured' | 'configured_unverified' | 'verified';
 export type CredentialMailInput = Readonly<{ email: string; otp: string; type: 'forget-password' | 'change-email' }>;
-export type CredentialMailPort = Readonly<{ status(): CredentialMailStatus; dispatch(input: CredentialMailInput): void }>;
+export type CredentialMailPort = Readonly<{ status(): CredentialMailStatus; dispatch(input: CredentialMailInput): void;
+  /** Tells the address an account just stopped using, so an unexpected change is noticed. */
+  emailChanged?(previousEmail: string): void }>;
 export const unconfiguredCredentialMail: CredentialMailPort = Object.freeze({ status: () => 'unconfigured', dispatch: () => {} });
 export const codeAttempts = 3, codeLifetimeSeconds = 600, codeMaximumAgeSeconds = 1800;
 /** Encrypts each code with its first issue time, so resends cannot extend it forever. A code that is too old, or was
@@ -60,6 +62,10 @@ export function bindCredentialMail(db: Sqlite, port: CredentialMailPort = unconf
     budget.count++; sends.set(email, budget);
     // Provider failures must never reveal eligibility or the code in the HTTP response.
     try { void Promise.resolve(port.dispatch({ ...input, email })).catch(() => {}); } catch { /* Delivery remains unconfirmed. */ }
+  }, emailChanged(previousEmail) {
+    // Outside the code budget above: anyone can use that up from the sign-in screen, and a change needs a password and a code.
+    if (port.status() === 'unconfigured') return;
+    try { void Promise.resolve(port.emailChanged?.(previousEmail.toLowerCase())).catch(() => {}); } catch { /* Delivery remains unconfirmed. */ }
   } };
   ports.set(db, bound); return bound;
 }

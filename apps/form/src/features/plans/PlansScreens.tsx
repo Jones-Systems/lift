@@ -13,7 +13,7 @@ import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
 import {
   AccountRow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction, PrimaryAction, Screen, Section, Sheet,
-  StepperField, Subtitle, Title, Txt,
+  StepperField, Subtitle, TextAnswer, Title, Txt,
 } from '../shared/ui';
 
 type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
@@ -74,6 +74,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
 }) {
   const [current, setCurrent] = useState<Plan | null>(plan);
   const [items, setItems] = useState<PlanItem[]>(plan?.items ?? []);
+  /** null until it is typed in, so a name changed on another device is kept. */
+  const [typedName, setTypedName] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ item: PlanItem; isNew: boolean } | null>(null);
   const [picking, setPicking] = useState(plan === null);
   const [leaving, setLeaving] = useState(false);
@@ -92,14 +94,17 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   }, []);
   const names = useMemo(() => new Map(exercises.map((e) => [e.id, e.name])), [exercises]);
   const original = useMemo(() => new Map((current?.items ?? []).map((i) => [i.id, i])), [current]);
-  const dirty = !current || JSON.stringify(current.items) !== JSON.stringify(items);
-  const title = current?.name ?? 'New plan';
+  const savedName = current?.name ?? 'New plan';
+  const title = typedName?.trim() || savedName;
+  const itemsChanged = !current || JSON.stringify(current.items) !== JSON.stringify(items);
+  const dirty = itemsChanged || title !== savedName;
   const blocked = busy || pending.current !== null;
   const canEdit = () => alive.current && !sending.current && pending.current === null;
-  const leave = () => { if (canEdit()) onBack(); };
+  const leave = () => { if (alive.current) onBack(); };
   // A new plan with no movements has nothing to lose.
   const unsaved = current ? dirty : items.length > 0;
-  const back = () => { if (unsaved && canEdit()) setLeaving(true); else leave(); };
+  // A save that is running or unconfirmed may still go through, so leaving asks first and never waits for the network.
+  const back = () => { if (unsaved || !canEdit()) setLeaving(true); else leave(); };
 
   const reload = async (): Promise<Plan> => {
     const originalResources = resources, planId = current?.id;
@@ -174,7 +179,7 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
     let command: PlanCommand;
     if (current) {
       const base = { ...current, items: current.items.map((item) => ({ ...item })) };
-      const body = { items: capturedItems };
+      const body = { ...(itemsChanged ? { items: capturedItems } : {}), ...(title !== savedName ? { name: title } : {}) };
       command = { kind: 'edit', wasUnknown: false, retry: () => guardedSave(() => resources.editPlan(base, body), reload) };
     } else {
       const fields = { name: title, minutes: defaultMinutes, items: capturedItems };
@@ -203,6 +208,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
         </Gutter>
         <Section>
           {banner ? <Notice kind={banner.kind} text={banner.text} announce action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} /> : null}
+          <TextAnswer label="Plan name" value={typedName ?? current?.name ?? ''} placeholder={savedName} testID="a-plan-name" maxLength={100}
+            onChangeText={(name) => { if (canEdit()) setTypedName(name); }} />
           <View accessibilityRole="list">
             {items.map((item, i) => (
               <Pressable key={item.id} testID={`a-plan-move-${i + 1}`} accessibilityRole="button" disabled={blocked}
@@ -244,13 +251,13 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
         testID="a-plan-leave" closeTestID="a-plan-leave-close"
         actions={<>
           <PrimaryAction label="Save" captureId="a-plan-leave-save" disabled={items.length === 0}
-            onPress={() => { setLeaving(false); done(); }} />
+            onPress={() => { setLeaving(false); if (pending.current) void perform(pending.current); else done(); }} />
           <PlainAction label="Discard" captureId="a-plan-leave-discard" tone="ink" chevron={null} placement="centered" onPress={leave} />
           <PlainAction label="Keep editing" captureId="a-plan-leave-keep" chevron={null} placement="centered" onPress={() => setLeaving(false)} />
         </>}>
-        <Txt role="body" tone="secondary">{current
-          ? `You changed ${title} and haven’t saved it.`
-          : 'You haven’t saved this plan yet.'}</Txt>
+        <Txt role="body" tone="secondary">{blocked
+          ? 'We couldn’t confirm your last save yet. If you discard now, it may still have gone through.'
+          : current ? `You changed ${savedName} and haven’t saved it.` : 'You haven’t saved this plan yet.'}</Txt>
       </Sheet>
     </>
   );

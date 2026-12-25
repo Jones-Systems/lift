@@ -6,6 +6,9 @@ export const runtimeModulesConfiguration = z.object({
   authorityDirectory: z.string().min(1).max(4096).refine(p => isAbsolute(p) && resolve(p) === p),
   authorityId: z.uuid(), ownerUid: z.number().int().nonnegative().safe(),
   publicLifecycle: z.literal('disabled'), communityLimiter: z.literal('bounded-single-process-v1'),
+  // Off keeps everything already logged, and its export and deletion. Removing the whole setting is refused instead: this
+  // directory holds the record of closed accounts, and without it a restored database could reopen one.
+  activity: z.enum(['on', 'off']).optional(),
 }).strict();
 export type RuntimeModulesConfiguration = z.infer<typeof runtimeModulesConfiguration>;
 

@@ -40,7 +40,7 @@ test('populated maintained-auth two-account actual7 upgrades through16 with exac
  assert.equal((server.db.prepare('SELECT count(*) n FROM session').get() as {n:number}).n,0);
  await login(server,emails[0]);await login(server,emails[1]);integrity(server.db);await server.close();
  const restarted=await start(d);assert.deepEqual(restarted.server.migrationBackups,[]);await restarted.server.close();
- await assert.rejects(()=>openStorage(d.path,migrations),/Unknown or modified migration history/);
+ await assert.rejects(()=>openStorage(d.path,migrations),{name:'SettingError',message:'FORM_RUNTIME_MODULES must be set, because this database has used Activity. To keep Activity off, add "activity":"off" to it'});
 });
 for(const failingVersion of [12,16])test(`real per-migration runner retains earlier commits and backup receipts on step${failingVersion} failure; admission stays held`,async t=>{
  const d=await deployment(t);await provision(d);

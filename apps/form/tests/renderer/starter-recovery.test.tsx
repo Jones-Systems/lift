@@ -34,7 +34,7 @@ function json(body: unknown, status = 200) {
   response.json = async () => JSON.parse(await response.text());
   return response;
 }
-const failure = (status: number, code: string) => json({ error: { code, message: 'Synthetic server detail' } }, status);
+const failure = (status: number, code: string, message = 'Synthetic server detail') => json({ error: { code, message } }, status);
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 const manual = 'Create my own plan';
 
@@ -119,7 +119,7 @@ test.each([
   { status: 422, code: 'first_plan_infeasible', reason: /fit your preferences/ },
   { status: 503, code: 'first_plan_preparation_unavailable', reason: /unavailable right now/ },
 ])('$code preserves onboarding and offers a single manual handoff without a plan', async ({ status, code, reason }) => {
-  const f = await mount(() => failure(status, code), { skip: code === 'first_plan_blocked' });
+  const f = await mount(() => failure(status, code, status === 422 ? 'No qualified plan was saved.' : undefined), { skip: code === 'first_plan_blocked' });
   expect(await screen.findByText(reason)).toBeTruthy();
   expect(screen.getByText(/No plan was created/)).toBeTruthy();
   expect(screen.getByText('Your answers are saved.')).toBeTruthy();
@@ -137,6 +137,22 @@ test.each([
   expect(f.onUnauthenticated).not.toHaveBeenCalled();
   expect(f.generator).not.toHaveBeenCalled();
   expect(f.calls.map(call => call.path)).toEqual(['POST /v1/me/onboarding/complete', 'GET /v1/me', 'POST /v1/plans/first']);
+});
+
+test('the answer that stopped a plan is named, with the same ways forward', async () => {
+  const told = 'Starter plans don’t cover your goal of moving with less pain yet.';
+  await mount(() => failure(422, 'first_plan_blocked', told));
+  expect(await screen.findByText(`${told} No plan was created.`)).toBeTruthy();
+  expect(screen.getByRole('button', { name: manual })).toBeTruthy();
+});
+
+test('a plan shorter than the session asked for says so', async () => {
+  await mount(() => json(starter, 201));
+  expect(await screen.findByText(/^You asked for 35 minutes\. This plan is shorter/)).toBeTruthy();
+  await cleanup();
+  await mount(() => json({ ...starter, plan: { ...starter.plan, minutes: 35 } }, 201));
+  await screen.findByText(starter.plan.name);
+  expect(screen.queryByText(/You asked for/)).toBeNull();
 });
 
 test('a shell without the editor hook still offers Today and explains how to find Plans', async () => {

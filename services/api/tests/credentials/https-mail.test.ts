@@ -44,6 +44,16 @@ async function mailServer(t: TestContext, initial: { status: number; body?: stri
 
 const reset = { email: member, otp: '12345678', type: 'forget-password' } as const;
 
+test('the old address is told about an email change, without a code or the new address', async t => {
+  const f = await mailServer(t);
+  await f.mail().emailChanged(member);
+  assert.equal(f.deliveries.length, 1);
+  const { To, Subject, TextBody } = f.deliveries[0]!.body;
+  assert.equal(To, member); assert.equal(Subject, 'Your Form email was changed');
+  assert.match(String(TextBody), /this address no longer signs in to Form/); assert.match(String(TextBody), /If you didn’t/);
+  assert.doesNotMatch(String(TextBody), /\d|@/);
+});
+
 test('each provider receives one authenticated plain-text message at its own HTTPS address', async t => {
   const f = await mailServer(t);
   await f.mail().dispatch(reset);

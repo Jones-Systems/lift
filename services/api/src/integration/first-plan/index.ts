@@ -7,6 +7,7 @@ import type { AccountContext } from '../../lifecycle/types.js';
 import { selectFirstPlan, selectSourceFirstPlan, type PlanningContext, type SelectionTrace, type SourceSelectionTrace, type SourceReference } from '../../planning/first-plan/index.js';
 import { firstPlanConfirmation, type Preferences, type Profile } from '../../schemas.js';
 import { canonical, command } from '../../storage.js';
+import { blockedReason } from './blocked-reason.js';
 import { firstPlanOperation, firstPlanProvenanceLimit, firstPlanProvenanceSchema, firstPlanReceiptSchema,
   type FirstPlanConfirmation, type FirstPlanPreparationPort, type FirstPlanProvenance, type FirstPlanReceipt, type PreparedFirstPlan, type PreparedSourceFirstPlan } from './contracts.js';
 export type { FirstPlanConfirmation, FirstPlanPreparationPort, FirstPlanProvenance, FirstPlanReceipt, PreparedFirstPlan, PreparedSourceFirstPlan } from './contracts.js';
@@ -105,7 +106,8 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
             currentSources();
             if (selection.status !== 'ready') throw new DomainError(422,
               selection.status === 'infeasible' ? 'first_plan_infeasible' : 'first_plan_blocked',
-              'No qualified plan was saved.', { status: selection.status, gapCodes: gapCodes(selection.gaps.map(gap => gap.code)) });
+              blockedReason(selection.gaps.map(gap => gap.code), current,
+                source.candidates.every(candidate => candidate.source.id === 'form-generic-starter')), { status: selection.status, gapCodes: gapCodes(selection.gaps.map(gap => gap.code)) });
             const provenance = boundedProvenance(selection.trace, confirmation);
             const plan = 'schema' in selection.plan ? domain.createSourcePlan(actor.accountId, selection.plan) : domain.createPlan(actor.accountId, selection.plan);
             currentSources();

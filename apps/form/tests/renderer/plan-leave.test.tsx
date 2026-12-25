@@ -99,3 +99,56 @@ test('a new plan asks only once it holds a movement', async () => {
   await press('a-plan-leave-save');
   expect(f.createPlan).toHaveBeenCalledTimes(1);
 });
+
+const lost = () => new ApiError(0, 'network_unavailable', 'Synthetic lost reply', true);
+
+test('Back still works while a save cannot be confirmed: keep, save again or discard', async () => {
+  const edits: unknown[] = [];
+  const f = await mount(plan, { editPlan: async (base, body) => {
+    edits.push(body);
+    throw lost();
+  } });
+  await removeSecond();
+  await press('a-plan-done');
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  await press('a-back');
+  expect(screen.getByText(/may still have gone through/)).toBeTruthy();
+  await press('a-plan-leave-keep');
+  expect(f.onBack).not.toHaveBeenCalled();
+  await press('a-back');
+  await press('a-plan-leave-save');
+  expect(edits).toEqual([{ items: [plan.items[0]] }, { items: [plan.items[0]] }]);
+  await press('a-back');
+  await press('a-plan-leave-discard');
+  expect(f.onBack).toHaveBeenCalledTimes(1);
+  expect(f.onSaved).not.toHaveBeenCalled();
+});
+
+test('Back works while a save is still on its way', async () => {
+  const f = await mount(plan, { editPlan: () => new Promise<Plan>(() => {}) });
+  await removeSecond();
+  await press('a-plan-done');
+  await press('a-back');
+  await press('a-plan-leave-discard');
+  expect(f.onBack).toHaveBeenCalledTimes(1);
+});
+
+test('a new plan can be named', async () => {
+  const f = await mount(null);
+  await fireEvent.press(screen.getByText('Goblet squat'));
+  await press('a-move-save');
+  await fireEvent.changeText(screen.getByLabelText('Plan name'), ' Leg day ');
+  expect(screen.getByTestId('a-plan-title')).toHaveTextContent('Leg day');
+  await press('a-plan-done');
+  expect(f.createPlan.mock.calls[0]![0]).toMatchObject({ name: 'Leg day', items: [{ exerciseId: 'goblet-squat' }] });
+});
+
+test('renaming a plan sends only the name, and an empty name keeps the saved one', async () => {
+  const f = await mount();
+  await fireEvent.changeText(screen.getByLabelText('Plan name'), '  ');
+  await press('a-back');
+  expect(f.onBack).toHaveBeenCalledTimes(1);
+  await fireEvent.changeText(screen.getByLabelText('Plan name'), 'Leg day');
+  await press('a-plan-done');
+  expect(f.editPlan.mock.calls.map(call => call[1])).toEqual([{ name: 'Leg day' }]);
+});

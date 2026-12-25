@@ -196,3 +196,23 @@ test('the recorder keeps the furthest step, skipped steps and whole seconds only
   resumed.stepViewed('try'); now += 1000; resumed.stepLeft('try', 'next');
   assert.deepEqual(resumed.snapshot(), { furthest: 'goals', skipped: [], seconds: { welcome: 2, try: 5, name: 4, goals: 1 } });
 });
+
+test('a browser asks before the page closes only while a workout change is unsent', async () => {
+  const listeners = new Map();
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    addEventListener: (name, listener) => listeners.set(name, listener), removeEventListener: name => listeners.delete(name) } });
+  try {
+    const web = loader({ 'react-native': { Platform: { OS: 'web' } }, 'expo-secure-store': SecureStore })('draft.ts').deviceSecureItems;
+    await web.setItem('form.onboarding.other', 'kept in memory');
+    assert.equal(listeners.size, 0);
+    await web.setItem('form.workout.pending-sets.v1.synthetic', '{}');
+    let asked = false;
+    listeners.get('beforeunload')({ preventDefault() { asked = true; } });
+    assert.ok(asked);
+    await web.deleteItem('form.workout.pending-sets.v1.synthetic');
+    assert.equal(listeners.size, 0);
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'window', before); else delete globalThis.window;
+  }
+});

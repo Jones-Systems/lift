@@ -232,7 +232,13 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
   const applied = existing ? db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[] : [];
   for (const record of applied) {
     const source = selected.find(x => x.version === record.version);
-    if (!source || record.checksum !== migrationHash(source)) throw new Error('Unknown or modified migration history');
+    if (source && record.checksum === migrationHash(source)) continue;
+    const { runtimeMigrations } = await import('./runtime-modules/migrations.js');
+    if (!source && runtimeMigrations.some(known => known.version === record.version && migrationHash(known) === record.checksum)) {
+      const { SettingError } = await import('./startup-settings.js');
+      throw new SettingError('FORM_RUNTIME_MODULES', 'set, because this database has used Activity. To keep Activity off, add "activity":"off" to it');
+    }
+    throw new Error('Unknown or modified migration history');
   }
   if (sourceSubscriptionStatus) statusValidation.assertSourceSubscriptionStatusHistory(applied);
   else if (sourceActionReauthentication) actionValidation.assertSourceActionReauthenticationHistory(applied);
