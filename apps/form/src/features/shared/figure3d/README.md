@@ -54,6 +54,7 @@ The audit checks these through the whole rep, not only at the end:
 | `rotation` | The upper arm is turned out or in past 1.5 standard deviations above the passive mean of [Vairo and others, 2012](https://doi.org/10.1186/1758-2555-4-33) |
 | `twist` | The forearm is turned past its full range, from [Soucie and others, 2011](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html), plus ten degrees |
 | `elbow-jolt` | The elbow changes speed by more than 12 m/s² against the trunk |
+| `head` | A bar touches the skin of the head or neck, seen from the side |
 
 The limits for `load-line`, `press-wrist`, `hang` and `elbow-jolt` are Form's own estimates.
 

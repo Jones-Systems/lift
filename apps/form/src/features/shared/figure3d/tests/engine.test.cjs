@@ -22,7 +22,7 @@ function load(file) {
   return mod.exports;
 }
 const part = name => load(join(root, `${name}.ts`));
-const { audit } = part('audit');
+const { audit, HEAD_OUTLINE } = part('audit');
 const { createBody } = part('body');
 const { parseExercise } = part('exercise');
 const { mix, rotate } = part('math');
@@ -91,6 +91,27 @@ test('elbows and knees bend at the joint, not along the limb', () => {
     }
     assert.ok(above > 300 && below > 300, `${upper}${S}: ${above} points above and ${below} below`);
   }
+});
+
+test('the outline that keeps a bar out of the head is the skin of the figure', () => {
+  const mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views, carried = ['neckA', 'neckB', 'head'].map(n => figure.bones.indexOf(n)), skin = [];
+  const pos = new Uint16Array(mesh.buffer.slice(mesh.byteOffset + v.pos[0], mesh.byteOffset + v.pos[0] + v.pos[1] * 2));
+  for (let i = 0; i < figure.count; i += 1) {
+    let share = 0;
+    for (let k = 0; k < 4; k += 1) if (carried.includes(mesh[v.bone[0] + i * 4 + k])) share += mesh[v.weight[0] + i * 4 + k] / 255;
+    if (share >= 0.5) skin.push([1, 2].map(k => figure.lo[k] + pos[i * 3 + k] / 65535 * (figure.hi[k] - figure.lo[k])));
+  }
+  for (const [y, z] of HEAD_OUTLINE) assert.ok(Math.min(...skin.map(p => Math.hypot(p[0] - y, p[1] - z))) < 0.006, `no skin near ${y}, ${z}`);
+  const far = skin.filter(([y, z]) => {
+    let inside = false, near = Infinity;
+    HEAD_OUTLINE.forEach(([ay, az], i) => {
+      const [by, bz] = HEAD_OUTLINE[(i + 1) % HEAD_OUTLINE.length], t = Math.max(0, Math.min(1, ((y - ay) * (by - ay) + (z - az) * (bz - az)) / ((by - ay) ** 2 + (bz - az) ** 2)));
+      near = Math.min(near, Math.hypot(y - ay - t * (by - ay), z - az - t * (bz - az)));
+      if (ay > y !== by > y && z < az + (y - ay) / (by - ay) * (bz - az)) inside = !inside;
+    });
+    return !inside && near > 0.006 && y > 1.425;
+  });
+  assert.equal(far.length, 0, `${far.length} points of skin stand outside it`);
 });
 
 for (const id of ids) test(`${id} is physically possible and matches its targets`, () => {
@@ -202,6 +223,9 @@ test('the audit catches movements a body cannot do', () => {
   assert.ok(audit(body, press).findings.some(f => f.code === 'elbow-in'));
   // Hands so close that the forearms lean in and the wrists have to make up for it.
   const narrow = copy('pull-up'); narrow.hands.grip = 0.9;
+  // A press past a head that stays where it is.
+  const chin = copy('overhead-press'); chin.pose.neck = 0; chin.pose.chin = 0;
+  assert.ok(audit(body, chin).findings.some(f => f.code === 'head'));
   assert.ok(audit(body, narrow).findings.some(f => f.code === 'wrist-side'));
 });
 

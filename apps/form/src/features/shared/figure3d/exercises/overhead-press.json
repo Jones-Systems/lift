@@ -5,17 +5,17 @@
   "group": "Press",
   "root": {
     "mode": "stand",
-    "over": 0
+    "over": "balance"
   },
   "hands": {
     "mode": "bar",
-    "grip": 1.75,
-    "bow": 0.03,
-    "late": 0.22,
+    "grip": 1.7,
+    "bow": 0.02,
+    "late": 0.3,
     "from": {
       "chest": [
         0.33,
-        0.045
+        0.04
       ]
     },
     "to": "lockout"
@@ -37,62 +37,40 @@
   },
   "feet": {
     "width": 1.15,
-    "toeOut": 8
+    "toeOut": 12
   },
   "pose": {
-    "knee": [
-      3,
+    "knee": 3,
+    "pelvis": [
+      0,
       2
     ],
-    "pelvis": [
-      [
-        0,
-        0
-      ],
-      [
-        0.45,
-        -1.5
-      ],
-      [
-        1,
-        0
-      ]
-    ],
     "lumbar": [
-      [
-        0,
-        -3
-      ],
-      [
-        0.45,
-        -6
-      ],
-      [
-        1,
-        -3
-      ]
+      -10,
+      -2
     ],
     "neck": [
+      -5,
+      0
+    ],
+    "chin": [
       [
         0,
-        -2
+        20
       ],
       [
-        0.4,
-        -10
+        0.5,
+        25
       ],
       [
         1,
-        2
+        10
       ]
     ],
-    "retract": [
-      4,
-      6
-    ],
+    "retract": 2,
     "elevate": [
       2,
-      6
+      10
     ]
   },
   "elbows": [
@@ -128,8 +106,8 @@
     ]
   },
   "cues": [
-    "Bar travels straight up, close to the face",
-    "Finish with the bar over the middle of the foot",
+    "Draw the head back to let the bar pass, then move it under",
+    "Finish with the bar over the shoulders and the middle of the foot",
     "Ribs stay down, legs stay still"
   ],
   "targets": {
