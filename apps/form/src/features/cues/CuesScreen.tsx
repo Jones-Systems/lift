@@ -111,7 +111,7 @@ export function CuesScreen({ resources, exerciseId, exerciseName, backLabel, app
       {banner ? (
         <Section tight><Notice kind={banner.kind} text={banner.text} announce action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} /></Section>
       ) : null}
-      {!current || !fields ? <Section><Spinner /></Section> : (
+      {!current || !fields ? <Section><Spinner label="Loading cues" /></Section> : (
         <>
           <Section style={s.first}>
             <View style={s.label}>

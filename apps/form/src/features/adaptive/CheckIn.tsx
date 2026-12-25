@@ -40,10 +40,10 @@ export function Summary({ draft, names, heading }: { draft: Draft; names: Names;
   );
 }
 
-function Options<K extends string>({ labels, value, choose, ids }: {
-  labels: Record<K, string>; value?: K; choose: (id: K) => void; ids?: K[];
+function Options<K extends string>({ label, labels, value, choose, ids }: {
+  label: string; labels: Record<K, string>; value?: K; choose: (id: K) => void; ids?: K[];
 }) {
-  return <Choices>{(ids ?? Object.keys(labels) as K[]).map(id =>
+  return <Choices label={label}>{(ids ?? Object.keys(labels) as K[]).map(id =>
     <ChoiceRow key={id} title={labels[id]} selected={value === id} onPress={() => choose(id)} />)}</Choices>;
 }
 
@@ -122,7 +122,7 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
         <>
           <Section>
             <Txt role="bodyStrong" accessibilityRole="header">Symptoms and recent injuries</Txt>
-            <Options labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
+            <Options label="Symptoms and recent injuries" labels={symptoms} ids={allSymptoms ? undefined : common} value={draft.symptoms}
               choose={value => {
                 if (isWarning(value)) {
                   onWarning(value);
@@ -142,23 +142,23 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
           </Section>
           <Section tight>
             <Txt role="bodyStrong" accessibilityRole="header">Today’s effort</Txt>
-            <Options labels={efforts} value={draft.effort} choose={effort => update({ effort })} />
+            <Options label="Today’s effort" labels={efforts} value={draft.effort} choose={effort => update({ effort })} />
           </Section>
           <Section tight>
             <Txt role="bodyStrong" accessibilityRole="header">How did your last session feel?</Txt>
-            <Options labels={lastEfforts} value={draft.lastEffort} choose={lastEffort => update({ lastEffort })} />
+            <Options label="How did your last session feel?" labels={lastEfforts} value={draft.lastEffort} choose={lastEffort => update({ lastEffort })} />
           </Section>
           {details ? (
             <>
               {!!savedGoals.length && <Section tight>
                 <Txt role="bodyStrong" accessibilityRole="header">Which goal matters today?</Txt>
-                <Choices>{savedGoals.map(id => <ChoiceRow key={id} title={goalLabel(id)}
+                <Choices label="Which goal matters today?">{savedGoals.map(id => <ChoiceRow key={id} title={goalLabel(id)}
                   selected={draft.goal === id} onPress={() => update({ goal: id })} />)}</Choices>
               </Section>}
               <Section tight>
                 <Txt role="bodyStrong" accessibilityRole="header">Available equipment</Txt>
                 <Txt tone="secondary">Choose everything you have today. Leave all boxes unchecked to use your saved preferences.</Txt>
-                <Choices multi>
+                <Choices multi label="Available equipment">
                   {savedEquipment.map(id => <ChoiceRow multi key={id} title={equipmentLabel(id)}
                     selected={!!draft.equipment?.includes(id)} onPress={() => chooseEquipment(id)} />)}
                   <ChoiceRow multi title="No equipment" selected={draft.equipment?.length === 0} onPress={() => chooseEquipment()} />
@@ -168,7 +168,7 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
               </Section>
               <Section tight>
                 <Txt role="bodyStrong" accessibilityRole="header">Movements to leave out</Txt>
-                <Choices multi>{movements.map(id => <ChoiceRow multi key={id} title={nameOf(names, id)}
+                <Choices multi label="Movements to leave out">{movements.map(id => <ChoiceRow multi key={id} title={nameOf(names, id)}
                   selected={!!draft.avoidExercises?.includes(id)} onPress={() => update({ avoidExercises: toggle(draft.avoidExercises, id) })} />)}</Choices>
               </Section>
             </>

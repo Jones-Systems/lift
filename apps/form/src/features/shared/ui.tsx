@@ -1,5 +1,5 @@
 // form-onboarding v1 components OB-01…OB-12 on Open Mat primitives. Values come from tokens only.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, useWindowDimensions, View,
   type KeyboardTypeOptions, type StyleProp, type TextInputProps, type ViewStyle,
@@ -129,6 +129,8 @@ export function OutlineAction({ label, onPress, disabled, loading, testID, icon 
 
 export type TextAnswerProps = {
   label?: string;
+  /** What VoiceOver says instead of `label`, where the same label appears more than once on a page. */
+  spokenLabel?: string;
   value: string;
   onChangeText: (text: string) => void;
   placeholder?: string;
@@ -164,7 +166,7 @@ export function TextAnswer(props: TextAnswerProps) {
           onChangeText={onChangeText}
           placeholder={placeholder}
           placeholderTextColor={t.color.secondary}
-          accessibilityLabel={label ?? placeholder}
+          accessibilityLabel={props.spokenLabel ?? label ?? placeholder}
           accessibilityHint={errorMessage || undefined}
           secureTextEntry={props.secure}
           keyboardType={props.keyboardType}
@@ -220,16 +222,21 @@ export function ChoiceRow({ title, detail, selected, onPress, multi, testID, dis
   );
 }
 
-export function Choices({ children, multi }: { children: ReactNode; multi?: boolean }) {
-  return <View accessibilityRole={multi ? undefined : 'radiogroup'} style={s.choices}>{children}</View>;
+export function Choices({ children, multi, label }: { children: ReactNode; multi?: boolean; label?: string }) {
+  return <View accessibilityLabel={label} accessibilityRole={multi ? undefined : 'radiogroup'} style={s.choices}>{children}</View>;
 }
 
 /* ---------------- OB-04 ChipChoice ---------------- */
 
+/** iPhone never reads a name set on a group, so each short choice says its group's name after its own. */
+const ChipGroup = createContext<string | undefined>(undefined);
+const inGroup = (label: string, group: string | undefined) => (group ? `${label}, ${group}` : undefined);
+
 export function ChipChoice({ label, selected, onPress, testID }: { label: string; selected: boolean; onPress: () => void; testID?: string }) {
   const outline = useEssentialOutline();
+  const group = useContext(ChipGroup);
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={inGroup(label, group)} accessibilityState={{ checked: selected }}
       onPress={() => { selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.chip, outline, selected && s.chipSelected, pressed && s.pressed]}>
       {selected ? <Icon name="check" size={L.icon.inline} color={t.color.ink} /> : null}
@@ -238,13 +245,15 @@ export function ChipChoice({ label, selected, onPress, testID }: { label: string
   );
 }
 
-export function ChipSet({ children }: { children: ReactNode }) {
-  return <View style={s.chipSet}>{children}</View>;
+export function ChipSet({ children, label }: { children: ReactNode; label?: string }) {
+  return <ChipGroup.Provider value={label}><View accessibilityLabel={label} style={s.chipSet}>{children}</View></ChipGroup.Provider>;
 }
 
 /* ---------------- unit toggle ---------------- */
 
-export function Segmented<T extends string>({ items, selected, onSelect, testID }: {
+export function Segmented<T extends string>({ items, selected, onSelect, testID, label, disabled }: {
+  /** The question the bar answers. */
+  label?: string; disabled?: boolean;
   items: readonly { value: T; label: string }[]; selected: T; onSelect: (value: T) => void; testID?: string;
 }) {
   return (
@@ -252,7 +261,7 @@ export function Segmented<T extends string>({ items, selected, onSelect, testID 
       {items.map((item) => {
         const on = item.value === selected;
         return (
-          <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined}
+          <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined} accessibilityLabel={inGroup(item.label, label)} disabled={disabled}
             accessibilityRole="radio" accessibilityState={{ checked: on }}
             onPress={() => { selectionHaptic(); onSelect(item.value); }} style={[s.segment, on && s.segmentSelected]}>
             <Txt role="bodyStrong">{item.label}</Txt>
@@ -468,8 +477,11 @@ export function Footnote({ text, testID }: { text: string; testID?: string }) {
   return <Txt role="meta" tone="secondary" testID={testID} style={s.footnote}>{text}</Txt>;
 }
 
-export function Spinner() {
-  return <Icon name="loader-circle" size={L.icon.standard} color={t.color.secondary} />;
+/** Beside text that explains the wait, leave out `label`; on its own, the spinner has to say what it waits for. */
+export function Spinner({ label }: { label?: string }) {
+  const icon = <Icon name="loader-circle" size={L.icon.standard} color={t.color.secondary} />;
+  if (!label) return icon;
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}>{icon}</View>;
 }
 
 const s = StyleSheet.create({

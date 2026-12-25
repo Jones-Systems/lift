@@ -221,7 +221,7 @@ export function StatsScreen({ appMode, stats, history, active, exercises, loadUn
       <Section>
         <Txt role="sectionTitle" accessibilityRole="header">Recent workouts</Txt>
         <ErrorNotice remote={history} onRetry={onRefresh} />
-        {history.status === 'loading' ? <Spinner /> : null}
+        {history.status === 'loading' ? <Spinner label="Loading recent workouts" /> : null}
         {history.status === 'ready' ? history.value.items.slice(0, 3).map((x, i, list) => (
           <SessionRow key={x.id} session={x} meta={historyMeta(x, appMode, loadUnit)} onPress={() => onOpenSession(x.id)} last={i === list.length - 1} />
         )) : null}
@@ -265,7 +265,7 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, 
         )) : null}
         {pages.status === 'ready' && pages.value.items.length ? (
           pages.value.nextBefore === null ? <Txt role="meta" tone="secondary" testID="a-history-end">{TC.historyEnd}</Txt>
-            : more.state === 'loading' ? <Spinner />
+            : more.state === 'loading' ? <Spinner label="Loading more workouts" />
               : more.error ? <Notice kind="error" text={TC.getUnavailable} action={{ label: TC.tryAgain, onPress: onLoadMore }} />
                 : <PlainAction label="Show more" captureId="a-history-more" chevron="chevron-down" onPress={onLoadMore} />
         ) : null}

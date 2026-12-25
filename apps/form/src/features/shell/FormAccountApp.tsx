@@ -586,7 +586,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   /* ---------------- render by phase ---------------- */
 
   if (phase === 'restoring' || phase === 'loading') {
-    return <Screen testID="screen-loading"><Section><Spinner /></Section></Screen>;
+    return <Screen testID="screen-loading"><Section><Spinner label="Loading" /></Section></Screen>;
   }
   if (phase === 'error') {
     return (
