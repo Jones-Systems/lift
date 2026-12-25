@@ -25,7 +25,8 @@ export const deletionRequest = z.object({ requestId: z.uuid(), policyVersion: z.
   confirmation: z.literal('delete_whole_account'), statusSecret: secretSchema }).strict();
 export const deletionConfirmation = z.object({ grant: secretSchema, policyVersion: z.literal(lifecyclePolicy), confirmation: z.literal('delete_whole_account') }).strict();
 export const deletionStatusRequest = z.object({ requestId: z.uuid() }).strict();
-export const exportRequest = z.object({ grant: secretSchema }).strict();
+export const exportRequest = z.object({ grant: secretSchema, next: z.object({ category: z.string().min(1).max(80), after: z.number().int().nonnegative(),
+  version: z.string().regex(/^[0-9a-f]{64}$/) }).strict().optional() }).strict();
 type RequestRow = { id: string; account_id: string; command_key: string; intent_hash: string; phase: string;
  requested_at_ms: number; disabled_at_ms: number | null; local_purged_at_ms: number | null; status_token_hash: string; status_token_expires_at_ms: number };
 export const deletionCategories = Object.freeze(['form_training_history', 'phone_challenges', 'purchase_proofs', 'auth_identity', 'backups', 'providers', 'activity', 'community']);
@@ -59,10 +60,10 @@ export class AccountLifecycle {
     bindLocalPurgeExecutor(this, db);
   }
   assertActive(context: AccountContext): void { assertActive(this.db, context); }
-  private grant(context: AccountContext, token: string, purpose: 'account_delete' | 'account_export'): void {
+  private grant(context: AccountContext, token: string, purpose: 'account_delete' | 'account_export', used = false): void {
     const row = prepareCached(this.db, 'SELECT epoch,purpose,method,expires_at_ms,consumed_at_ms FROM account_action_grants WHERE token_hash=? AND account_id=? AND session_id=?')
       .get(hash(token), context.accountId, context.sessionId) as { epoch: number; purpose: string; method: string; expires_at_ms: number; consumed_at_ms: number | null } | undefined;
-    if (!row || row.method !== 'password' || row.epoch !== context.epoch || row.purpose !== purpose || row.expires_at_ms <= this.clock() || row.consumed_at_ms !== null)
+    if (!row || row.method !== 'password' || row.epoch !== context.epoch || row.purpose !== purpose || row.expires_at_ms <= this.clock() || (row.consumed_at_ms !== null) !== used)
       throw new DomainError(403, 'action_grant_invalid');
   }
   async issueGrant(context: AccountContext, input: z.infer<typeof actionGrantRequest>, verifyPassword: () => Promise<boolean>) {
@@ -203,8 +204,10 @@ export class AccountLifecycle {
     }).immediate();
     return conflicts;
   }
-  consumeExportGrant(context: AccountContext, token: string): void {
+  /** One grant is good for one export. `continuing` reads the rest of that export, in the same session and before the grant expires. */
+  consumeExportGrant(context: AccountContext, token: string, continuing = false): void {
     withActiveWrite(this.db, context, () => {
+      if (continuing) { this.grant(context, token, 'account_export', true); return; }
       this.grant(context, token, 'account_export');
       prepareCached(this.db, 'UPDATE account_action_grants SET consumed_at_ms=? WHERE token_hash=? AND consumed_at_ms IS NULL').run(this.clock(), hash(token));
     });
