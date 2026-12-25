@@ -49,7 +49,7 @@ test('disconnect purges, fences late page and rejects purged receipt replay whil
  assert.equal(result.purged,true);assert.throws(()=>h.service.disconnect(ctxA,'d',{connectionId:'hk',generation:1}),/health_receipt_purged/);
  assert.equal(h.store.measures(ctxA,'2026-10-09','2026-10-10',100).length,0);
  assert.throws(()=>h.service.ingest(ctxA,'a',batch()),/health_connection_changed/);
- const next=h.service.connectHealthKit(ctxA,'new',{connectionId:'hk',types:['steps'],retentionConsent:true,consentVersion:'new'});assert.equal(next.generation,3);
+ const next=h.service.connectHealthKit(ctxA,'new',{connectionId:'hk',types:['steps'],retentionConsent:true,consentVersion:'apple-health-connect-v3'});assert.equal(next.generation,3);
 });
 test('only trusted alias deduplicates; overlap/conflicts and HRV constructs remain distinct',()=>{
  const h=harness();h.service.ingest(ctxA,'a',batch({batch:[record(),record({id:'copy',source:{bundleId:'different',name:'Different',device:null,algorithm:null,originalId:null}}),

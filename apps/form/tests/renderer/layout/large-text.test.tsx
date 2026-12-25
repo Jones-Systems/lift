@@ -1,0 +1,79 @@
+// Large text: the bottom buttons never cover the end of a page, and choice bars and rows grow with their words.
+// At normal text size every measurement stays what it was.
+import React from 'react';
+import { afterEach, describe, expect, test } from '@jest/globals';
+import { Dimensions, StyleSheet } from 'react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { AccountRow, PrimaryAction, Screen, Segmented, Title } from '../../../src/features/shared/ui';
+import { L, t } from '../../../src/features/shared/tokens';
+
+const window = Dimensions.get('window'), device = Dimensions.get('screen');
+const textSize = (fontScale: number) => act(async () => { Dimensions.set({ window: { ...window, fontScale }, screen: { ...device, fontScale } }); });
+afterEach(async () => { await cleanup(); Dimensions.set({ window, screen: device }); });
+const styleOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style);
+
+const ONE_BUTTON = L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom;
+const page = (footer: boolean) => <Screen testID="page" footer={footer ? <PrimaryAction label="Go" onPress={() => {}} /> : undefined}><Title text="Page" /></Screen>;
+const footerIs = (height: number) => fireEvent(screen.getByTestId('page-footer'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+
+test('the page always scrolls clear of its bottom buttons, however tall they are', async () => {
+  await render(page(true));
+  expect(styleOf('page-end').height).toBe(ONE_BUTTON);
+  await footerIs(ONE_BUTTON - 1);
+  expect(styleOf('page-end').height).toBe(ONE_BUTTON);
+  await footerIs(320);
+  expect(styleOf('page-end').height).toBe(320);
+  await footerIs(180);
+  expect(styleOf('page-end').height).toBe(180);
+  // The space goes when the buttons do.
+  await screen.rerender(page(false));
+  expect(styleOf('page-end').height).toBe(ONE_BUTTON);
+});
+
+const plates = [{ value: 'a', label: '45 cm' }, { value: 'b', label: 'Small' }, { value: 'c', label: 'Other size' }, { value: 'd', label: 'Path only' }] as const;
+describe('a choice bar', () => {
+  const bar = () => render(<Segmented items={plates} selected="a" onSelect={() => {}} testID="bar" />);
+  test('keeps its size at normal text size', async () => {
+    await textSize(1); await bar();
+    const { minHeight, height, ...rest } = styleOf('bar');
+    expect(height ?? minHeight).toBe(L.segmented.height);
+    expect(rest).toEqual({ borderRadius: t.radius.capsule, backgroundColor: t.color.selection, padding: L.segmented.padding,
+      flexDirection: 'row', alignSelf: 'flex-start' });
+    expect(styleOf('bar-b')).toEqual({ minWidth: L.segmented.segmentMinWidth, borderRadius: t.radius.capsule, alignItems: 'center',
+      justifyContent: 'center', paddingHorizontal: t.space.s16 });
+  });
+  test.each([1.35, 2, 3.1])('grows and wraps at text size %s', async scale => {
+    await textSize(scale); await bar();
+    expect(styleOf('bar')).toMatchObject({ minHeight: L.segmented.height, flexWrap: 'wrap', flexShrink: 1 });
+    expect(styleOf('bar').height).toBeUndefined();
+    expect(styleOf('bar-b')).toMatchObject({ minHeight: L.segmented.height - 2 * L.segmented.padding, flexShrink: 1 });
+  });
+  test('that fills the row shares it equally, and at large text wraps by the width of its words', async () => {
+    const fill = () => <Segmented items={plates} selected="a" onSelect={() => {}} testID="bar" fill />;
+    await textSize(1); await render(fill());
+    expect(styleOf('bar')).toMatchObject({ alignSelf: 'stretch' });
+    expect(styleOf('bar-b')).toMatchObject({ flex: 1, minWidth: 0 });
+    await textSize(2); await screen.rerender(fill());
+    expect(styleOf('bar')).toMatchObject({ alignSelf: 'stretch', flexWrap: 'wrap' });
+    expect(styleOf('bar-b')).toMatchObject({ flexGrow: 1, flexShrink: 1, minWidth: L.segmented.segmentMinWidth });
+    expect(styleOf('bar-b').flex).toBeUndefined(); // an equal share would never wrap
+  });
+});
+
+test('a long value moves under its label at large text, and stays beside it otherwise', async () => {
+  const row = () => <AccountRow label="Email and password" value="someone.with.a.long.name@example.invalid" testID="row" />;
+  const inside = () => screen.getByTestId('row').children.length;
+  await textSize(1); await render(row());
+  expect(inside()).toBe(2);
+  await textSize(3.1);
+  expect(inside()).toBe(1);
+  expect(screen.getByText('someone.with.a.long.name@example.invalid')).toBeTruthy();
+});
+
+test('a settings row reads its label, detail and value in the same order at every text size', async () => {
+  for (const size of [1, 3.1]) {
+    await textSize(size); await render(<AccountRow label="Standing height" detail="Measured by you" value="170.0 cm" onPress={() => {}} />);
+    expect(screen.getAllByText(/./).map((node) => node.props.children)).toEqual(['Standing height', 'Measured by you', '170.0 cm']);
+    await cleanup();
+  }
+});

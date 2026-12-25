@@ -18,7 +18,9 @@ const mapping:Record<string,{metric:Metric;unit:HealthAggregate['unit'];factor:n
 const allowed:Record<string,string[]>={steps:['steps'],activeEnergy:['active_energy'],restingHeartRate:['resting_hr'],
   hrvSdnn:['hrv_sdnn'],sleep:['sleep_asleep','sleep_in_bed'],bodyMass:['body_mass'],workouts:['workout_duration','workout_energy','workout_distance']};
 // Apple names a watch or iPhone after its owner. Form doesn't need that name, so it never leaves the phone.
-const sourceName=(bundleId:string,name:string)=>/^com\.apple\.health(\.|$)/i.test(bundleId)?'Apple Health':name;
+const sourceName=(bundleId:string,name:string)=>/^com\.apple\.health(\.|$)/i.test(bundleId)?'Apple Health'
+  // The server keeps names up to 256 characters and refuses the whole page otherwise.
+  :name.length>256?Array.from(name).slice(0,128).join(''):name;
 export function normalizeNative(record:NativeHealthRecord):HealthAggregate[] {
   const keys=['id','kind','type','day','zone','start','end','sourceBundleId','sourceName','deviceModel','algorithm','originalId','revision','quality','values'];
   if(record && Object.keys(record).some(k=>!keys.includes(k)))throw new Error('health_native_contract');

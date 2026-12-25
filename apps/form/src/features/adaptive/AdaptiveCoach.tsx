@@ -90,7 +90,7 @@ function CoachSession(props: AdaptiveCoachProps) {
     return (
       <Screen key={`${route}:${reports.size}`} testID="screen-coach" nav={nav}>
         <Section tight={stop.status === 'local'}>
-          <Notice kind="error" announce text={stop.message} />
+          <Notice kind="error" announce pageTitle text={stop.message} />
           {stop.status === 'local'
             ? <Txt role="bodyStrong">Don’t wait for Form. You don’t need to finish this check-in.</Txt>
             : stop.question && <Txt>{stop.question}</Txt>}
@@ -188,7 +188,7 @@ function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onU
   if (state.step === 'pending') {
     return (
       <Screen key="pending" testID="screen-coach" nav={nav}>
-        <Section tight><Notice kind="info" text={state.deciding ? 'Checking your choice…' : 'Checking today’s options…'} /></Section>
+        <Section tight><Notice kind="info" announce pageTitle text={state.deciding ? 'Checking your choice…' : 'Checking today’s options…'} /></Section>
         <WarningChoices onWarning={report} />
       </Screen>
     );
