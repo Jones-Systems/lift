@@ -269,7 +269,7 @@ lengths?: {
   method: 'height_scaled_pose_v1';
   heightCm: number;                       // the typed height used for scale
   armSpan?: Length; insideLeg?: Length; hipToAnkle?: Length;
-  rounds: number; framesPerView: number;
+  rounds: number; shotsPerView: number;   // the server refuses any name containing "frame" as a possible photo
   depth: 'none' | 'lidar';
   correction: { version: string; testedOn: 'public_data' | 'people_with_iphones' };
 };
