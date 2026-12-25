@@ -869,9 +869,10 @@ test('a set-up that failed while saving is repeated in full, and the ledger comm
   assert.throws(() => openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath), /interrupted/);
   disk.broken = false; disk.synced.length = 0; setUpAccountDeletion({ ledgerPath }, dbPath, undefined);
   assert.deepEqual(disk.synced.map(path => path.slice(root.length)), ['/data', '/ledger', '/ledger', '/data']);
-  const composed = openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath); t.after(composed.close);
+  openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath).close();
+  const ledger = new ExistingSuppressionLedger(ledgerPath, JSON.parse(readFileSync(witnessPath(dbPath), 'utf8')).ledger, 0); t.after(() => ledger.close());
   // 3 is EXTRA: the end of each transaction is saved too. With FULL, a power cut can undo a closure the database already has.
-  assert.equal((composed.server.lifecycle!.ledger as unknown as { db: Sqlite }).db.pragma('synchronous', { simple: true }), 3);
+  assert.equal((ledger as unknown as { db: Sqlite }).db.pragma('synchronous', { simple: true }), 3);
 });
 
 /** Leaves the file as a crash in the middle of a write does: changed pages, and a journal that has to undo them. */
@@ -898,7 +899,7 @@ test('a server that stopped while writing the ledger or the database starts agai
     for (let index = 2; index < 3000; index++) add.run(index, `account-${index}`, `user-${index}`, `request-${index}`); });
   assert.deepEqual(setUpAccountDeletion(f, f.dbPath, undefined), { created: false, ledger: await f.identity(), closedAccounts: 1 });
   // A ledger that others could write to is refused before anything is opened for writing.
-  chmodSync(f.ledgerPath, 0o666); await assert.rejects(f.start(), /restricted existing file/); chmodSync(f.ledgerPath, 0o600);
+  chmodSync(f.ledgerPath, 0o666); await assert.rejects(f.start(), /can open the account deletion ledger\. Run chmod 600/); chmodSync(f.ledgerPath, 0o600);
   interruptWrite(f.dbPath, db => { const add = db.prepare('INSERT INTO rateLimit VALUES(?,?,1,1)'); for (let index = 0; index < 5000; index++) add.run(`id-${index}`, `key-${index}`); });
   await f.start(); assertErased(f, one); assert.equal((await f.erase(two)).confirmed.value.complete, true);
 });

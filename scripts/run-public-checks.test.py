@@ -139,7 +139,8 @@ class PublicChecksTests(unittest.TestCase):
             self.assertEqual(shard["test_sources"][-3:], ["services/api/tests/runtime-modules/restore-drill-fixture.ts",
                                                           "services/api/tests/lifecycle-reauthentication-fixture.ts",
                                                           "services/api/tests/purchases/status-source-fixture.ts"])
-        self.assertIn("dist/tests/purchases/status-source.test.js", shards[0]["argv"][4:])
+        slowest = max(checks.LIFECYCLE_RUNTIME_SECONDS, key=checks.LIFECYCLE_RUNTIME_SECONDS.get)
+        self.assertIn("dist/" + slowest.removesuffix(".ts") + ".js", shards[0]["argv"][4:])
         loads = [sum(checks.LIFECYCLE_RUNTIME_SECONDS.get(file[len("dist/"):].removesuffix(".js") + ".ts", 1)
                      for file in shard["argv"][4:]) for shard in shards]
         self.assertLessEqual(max(loads) - min(loads), 2)
