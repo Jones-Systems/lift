@@ -49,7 +49,7 @@ export function FormCheckEntry({ ports, target, assessments, sets, testID = 'for
         <Notice kind="info" text={MC.sessionAssessmentsFailed} captureId={`${testID}-error`} action={{ label: MC.tryAgain, onPress: assessments.reload }} />
       ) : null}
       <MovementCaptureFlow visible={checking} target={target} ports={ports} onClose={() => setChecking(false)}
-        onSaved={record => assessments.added(record)} />
+        onSaved={record => assessments.added(record)} onDeleted={id => assessments.removed(id)} />
       <SavedAssessmentModal record={open} ports={ports} onClose={() => setOpen(null)} onDeleted={id => assessments.removed(id)} />
     </View>
   );

@@ -84,6 +84,56 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   expect(screen.queryByTestId('a-form-check-badge-a-1')).toBeNull();
 });
 
+/** A finished review of a new check, opened from the Workout screen, ready to save. */
+async function reviewNewCheck(lift: 'squat' | 'deadlift' = 'squat') {
+  const { store } = fakeStore();
+  const fake = fakeNative();
+  await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
+    stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
+  await act(async () => {});
+  await press('a-form-check-start');
+  if (lift !== 'squat') await press(`movement-exercise-${lift}`);
+  await press('movement-choose-video');
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, lift, true)); });
+  return store;
+}
+
+test('Workout: deleting a check straight after saving it stops saying Saved, drops its badge and can be saved again', async () => {
+  const store = await reviewNewCheck();
+  await press('movement-save');
+  expect(screen.getByTestId('movement-saved')).toBeTruthy();
+  await press('movement-delete');
+  await press('movement-delete-confirm-action');
+  expect(store.deleteMovementAssessment).toHaveBeenCalledWith('saved-1', expect.any(String));
+  expect(screen.queryByTestId('movement-saved')).toBeNull();
+  expect(screen.queryByTestId('movement-delete')).toBeNull();
+
+  // The review is still open, so it can be saved again as a new check with a new command key.
+  await press('movement-save');
+  expect(store.saveMovementAssessment).toHaveBeenCalledTimes(2);
+  const [first, second] = store.saveMovementAssessment.mock.calls;
+  expect(second![1]).not.toBe(first![1]);
+  await press('movement-delete');
+  await press('movement-delete-confirm-action');
+  await press('movement-close');
+  expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
+  expect(screen.queryByTestId('a-form-check-badge-saved-2')).toBeNull();
+});
+
+test('Workout: checking a different lift from the one being logged is never saved against that lift\'s set', async () => {
+  const store = await reviewNewCheck('deadlift');
+  await press('movement-save');
+  const saved = store.saveMovementAssessment.mock.calls[0]![0];
+  expect(saved).toMatchObject({ exerciseKind: 'deadlift', workoutSessionId: 'session-1' });
+  expect(saved.setId).toBeUndefined();
+  expect(saved.setRevision).toBeUndefined();
+  expect(saved.exerciseOccurrenceId).toBeUndefined();
+  await press('movement-close');
+  // The squat shows no badge scored on a deadlift.
+  expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
+});
+
 test('Workout without Form Check seams shows no entry and makes no request', async () => {
   await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
     stats={null} onLeave={() => {}} onOpenCues={() => {}} />);
