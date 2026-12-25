@@ -9,6 +9,18 @@ import type { Account } from '../../src/api/domain';
 import type { AccountSecuritySlotContext, SaveResult, SettingsSlotContext } from '../../src/features/contract';
 import { SettingsScreen } from '../../src/settings/SettingsScreen';
 import { BuildInfo, buildStamp } from '../../src/features/shared/BuildInfo';
+import { createMemoryReminders, type MemoryReminders } from '../../src/reminders/memory';
+
+// An installed app that predates the notifications component: the registry has no such module and the package throws.
+const mockNotifications = { installed: true, probes: 0, loads: 0 };
+jest.mock('expo', () => {
+  const actual = jest.requireActual<typeof import('expo')>('expo');
+  return Object.create(actual, { requireOptionalNativeModule: { enumerable: true, value: (name: string) => {
+    if (mockNotifications?.installed !== false || !name.startsWith('ExpoNotification')) return actual.requireOptionalNativeModule(name);
+    mockNotifications.probes++; return null;
+  } } });
+});
+jest.mock('expo-notifications', () => { mockNotifications.loads++; throw new Error('Cannot find native module'); });
 
 const origin = 'https://form.renderer.invalid';
 const pendingCleanup: (() => Promise<void>)[] = [];
@@ -51,7 +63,8 @@ function account(id: string): Account {
       equipment: ['dumbbell'], remindersEnabled: false } };
 }
 
-async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: number; signOutUnknown?: boolean } = {}) {
+async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: number; signOutUnknown?: boolean; revokeAll?: boolean;
+  reminders?: MemoryReminders; nativeReminders?: boolean; remindersEnabled?: boolean } = {}) {
   const calls: { path: string; authorization: string | null }[] = [];
   const storageEvents: { kind: string; value: string | null }[] = [];
   const appSubscriptions = new Set<() => void>();
@@ -68,6 +81,7 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: 
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   let stored: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-original' });
   let current = account('original');
+  if (options.remindersEnabled) current.preferences.remindersEnabled = true;
   let blocked: ReturnType<typeof deferred<Response>> | null = null;
   let blockedSignOut: ReturnType<typeof deferred<Response>> | null = null;
   let settings!: SettingsSlotContext;
@@ -90,7 +104,14 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: 
         if (blockedSignOut) return blockedSignOut.promise;
         if (options.signOutUnknown && signOutCalls++ === 0) return json({ error: { code: 'unavailable' } }, 503);
         return json({ success: true });
-      case '/api/auth/revoke-sessions': return json({ status: true });
+      case '/api/auth/revoke-sessions':
+        if (options.signOutUnknown && signOutCalls++ === 0) return json({ error: { code: 'unavailable' } }, 503);
+        return json({ status: true });
+      case '/v1/me/preferences': {
+        const { expectedRevision, ...changes } = JSON.parse(String(init?.body));
+        current = { ...current, preferences: { ...current.preferences, ...changes, revision: expectedRevision + 1 } };
+        return json(current.preferences);
+      }
       case '/api/auth/change-password':
         return passwordDenials-- > 0 ? json({ code: 'INVALID_PASSWORD', message: 'Synthetic invalid password' }, 400)
           : json({}, 200, { 'set-auth-token': 'synthetic-password-replacement' });
@@ -104,7 +125,8 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: 
       case '/v1/me': return json(current);
       case '/v1/me/settings': return json({ accountId: current.accountId, identity: {
         displayName: current.profile.name, email: `${current.accountId}@example.invalid`, signInMethods: ['emailPassword'],
-        displayNameSource: 'formProfile', phoneNumber: null, emailVerified: true }, capabilities: {}, policies: {} });
+        displayNameSource: 'formProfile', phoneNumber: null, emailVerified: true },
+        capabilities: options.revokeAll ? { revokeAllSessions: { supported: true } } : {}, policies: {} });
       case '/v1/entitlements': return json({ accountId: current.accountId, grants: [], active: [] });
       case '/v1/plans': case '/v1/exercises': return json({ items: [] });
       case '/v1/stats':
@@ -121,7 +143,7 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: 
     authSubscriptions.add(remove); return { remove };
   });
   const resources = new FormResources(api);
-  const result = await render(<FormRuntime resources={resources}
+  const result = await render(<FormRuntime resources={resources} reminders={options.nativeReminders ? undefined : options.reminders ?? null}
     renderAccountSecurity={ctx => { security = ctx; return <View testID="screen-security-slot" />; }}
     renderSettings={ctx => { settings = ctx; return <SettingsScreen {...ctx} />; }} />);
   await screen.findByTestId('screen-today');
@@ -156,6 +178,13 @@ async function mountRuntime(options: { sameAccount?: boolean; passwordDenials?: 
         return value;
       } };
     },
+    holdSignOut() {
+      const response = blockedSignOut = deferred<Response>();
+      return { async fail() {
+        blockedSignOut = null;
+        await act(async () => { response.resolve(json({ error: { code: 'unavailable' } }, 503)); });
+      } };
+    },
     async unmount() { await result.unmount(); },
   };
 }
@@ -164,6 +193,12 @@ afterEach(async () => {
   await cleanup();
   await act(async () => { await Promise.all(pendingCleanup.splice(0).map(finish => finish())); });
 });
+
+const deletionCapabilities = (complete: boolean) => ({ authentication: {
+  emailPassword: { status: 'configured', registration: 'closed', passwordRecovery: 'unconfigured' },
+  apple: { status: 'unconfigured' }, google: { status: 'unconfigured' }, phone: { status: 'unconfigured' },
+  session: { transport: 'bearer', expiresInSeconds: 3600 } },
+runtimeModules: { accountDeletion: { supported: false, complete } } });
 
 test('a ledger-disabled account can reach signed-out closure status after a restart', async () => {
   let saved: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'synthetic-disabled' });
@@ -175,11 +210,11 @@ test('a ledger-disabled account can reach signed-out closure status after a rest
     const path = new URL(String(url)).pathname;
     calls.push([path, new Headers(init?.headers).get('authorization')]);
     if (path === '/v1/me') return json({ error: { code: 'account_disabled', message: 'Unavailable' } }, 403);
-    if (path === '/v1/capabilities') return denied();
+    if (path === '/v1/capabilities') return json(deletionCapabilities(true));
     throw new Error('Unexpected request');
   });
-  await render(<FormRuntime resources={new FormResources(api)} accountClosure="source-only" renderSettings={() => null} />);
-  await fireEvent.press(await screen.findByText('Check an account closure request'));
+  await render(<FormRuntime resources={new FormResources(api)} renderSettings={() => null} />);
+  await fireEvent.press(await screen.findByText('Check an account deletion request'));
   expect(await screen.findByTestId('screen-signed-out-recovery')).toBeTruthy();
   expect(saved).toBeNull();
   expect(calls).toEqual([['/v1/me', 'Bearer synthetic-disabled'], ['/v1/capabilities', null]]);
@@ -226,28 +261,28 @@ test('a disabled response for a replaced login cannot clear the newer session', 
   expect(saved).toBe(next);
 });
 
-test('only explicit source-only closure exposes a cold-start status lookup without signing in', async () => {
+test('only a server that can finish deletions exposes a cold-start status lookup without signing in', async () => {
   const calls: string[] = [];
   const storage: SessionStorage = {
     async load() { return null; },
     async save() { throw new Error('Receipt lookup cannot sign in'); },
     async clear() {},
   };
-  const api = new FormTransport(origin, storage, async url => {
+  const resources = (complete: boolean) => new FormResources(new FormTransport(origin, storage, async url => {
     const path = new URL(String(url)).pathname;
     calls.push(path);
     if (path !== '/v1/capabilities') throw new Error('Unexpected lookup');
-    return denied();
-  });
-  const resources = new FormResources(api);
-  const runtime = await render(<FormRuntime resources={resources} renderSettings={() => null} />);
-  expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
-  expect(screen.queryByText('Check an account closure request')).toBeNull();
-  await runtime.rerender(<FormRuntime resources={resources} accountClosure="source-only" renderSettings={() => null} />);
-  await fireEvent.press(await screen.findByText('Check an account closure request'));
+    return json(deletionCapabilities(complete));
+  }));
+  const without = await render(<FormRuntime resources={resources(false)} renderSettings={() => null} />);
+  expect(await screen.findByText('Continue with email')).toBeTruthy();
+  expect(screen.queryByText('Check an account deletion request')).toBeNull();
+  await without.unmount();
+  await render(<FormRuntime resources={resources(true)} renderSettings={() => null} />);
+  await fireEvent.press(await screen.findByText('Check an account deletion request'));
   expect(await screen.findByTestId('screen-signed-out-recovery')).toBeTruthy();
   expect(screen.getByLabelText('Request ID').props.value).toBe('');
-  expect(calls).toEqual(['/v1/capabilities']);
+  expect(calls).toEqual(['/v1/capabilities', '/v1/capabilities']);
 });
 
 test.each(['allowlist', 'closed'] as const)('empty-session startup applies deferred %s registration capabilities', async registration => {
@@ -272,7 +307,7 @@ test.each(['allowlist', 'closed'] as const)('empty-session startup applies defer
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   await render(<FormRuntime resources={new FormResources(api)} renderSettings={() => null} />);
   expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
-  expect(screen.queryByText('Check an account closure request')).toBeNull();
+  expect(screen.queryByText('Check an account deletion request')).toBeNull();
   await fireEvent.press(screen.getByTestId('a-signin-email'));
   expect(screen.queryByTestId('a-email-mode')).toBeNull();
 
@@ -467,6 +502,40 @@ test('unknown owned sign-out retains custody and its retry until confirmed revoc
   await f.unmount(); expectSubscriptionsRemoved(f);
 });
 
+test.each<[string, string, boolean]>([['Sign out', 'a-sign-out', false], ['Sign out everywhere', 'a-revoke-all', true]])(
+  'after %s fails to reach the server, Cancel leaves the app working normally', async (_label, row, revokeAll) => {
+    const f = await mountRuntime({ signOutUnknown: true, revokeAll });
+    await fireEvent.press(screen.getByTestId(row));
+    await fireEvent.press(screen.getByTestId('a-signout-confirm'));
+    expect(screen.getByText(/still (be )?signed in/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('a-signout-cancel'));
+
+    await act(async () => { await fireEvent.press(screen.getByText('lb')); });
+    expect(f.calls.at(-1)).toEqual({ path: '/v1/me/preferences', authorization: 'Bearer synthetic-original' });
+    expect(f.settings().account.preferences.loadUnit).toBe('lb');
+    await fireEvent.press(screen.getByTestId('a-back'));
+    expect(screen.getByTestId('screen-today')).toBeTruthy();
+
+    // Signing out still works once the server can be reached.
+    await fireEvent.press(screen.getByTestId('a-account-entry'));
+    await fireEvent.press(screen.getByTestId(row));
+    await act(async () => { await fireEvent.press(screen.getByTestId('a-signout-confirm')); });
+    expect(f.stored()).toBeNull();
+    expect(screen.getByTestId('screen-sign-in')).toBeTruthy();
+    await f.unmount(); expectSubscriptionsRemoved(f);
+  });
+
+test('a sign-out cancelled while it was still waiting does not lock Settings when it then fails', async () => {
+  const f = await mountRuntime(), held = f.holdSignOut();
+  await fireEvent.press(screen.getByTestId('a-sign-out'));
+  await fireEvent.press(screen.getByTestId('a-signout-confirm'));
+  await fireEvent.press(screen.getByTestId('a-signout-cancel'));
+  await held.fail();
+  await act(async () => { await fireEvent.press(screen.getByText('lb')); });
+  expect(f.settings().account.preferences.loadUnit).toBe('lb');
+  await f.unmount(); expectSubscriptionsRemoved(f);
+});
+
 test('unknown old sign-out retry cannot dispatch after a replacement sign-in', async () => {
   const f = await mountRuntime({ signOutUnknown: true });
   let result!: SaveResult<null>;
@@ -506,5 +575,32 @@ test('foreign auth during pending owned sign-out expires presentation immediatel
   expect(f.stored()).toBe(stored); expect(f.storageEvents).toEqual(events);
   expect(screen.getByText('replacement · replacement@example.invalid')).toBeTruthy();
   await assertRetainedBlocked(f, retained);
+  await f.unmount(); expectSubscriptionsRemoved(f);
+});
+
+test('local reminders follow the saved preference and are cancelled when the account signs out', async () => {
+  const device = createMemoryReminders({ permission: 'granted' });
+  const f = await mountRuntime({ reminders: device, remindersEnabled: true });
+  expect(device.scheduled).toHaveLength(1);
+  expect([...device.scheduled[0].weekdays]).toEqual([1, 3, 5]);
+  expect(device.calls.includes('requestPermission')).toBe(false);
+  expect(screen.getByLabelText('Workout reminders').props.value).toBe(true);
+  await act(async () => { expect(await f.settings().signOut()).toEqual({ status: 'saved', value: null }); });
+  expect(screen.getByTestId('screen-sign-in')).toBeTruthy();
+  expect(device.scheduled).toEqual([]);
+  expect(device.calls.at(-1)).toBe('cancelAll');
+  await f.unmount(); expectSubscriptionsRemoved(f);
+});
+
+test('an app update on a phone without the notifications component keeps working with reminders unavailable', async () => {
+  Object.assign(mockNotifications, { installed: false, probes: 0, loads: 0 });
+  const f = await mountRuntime({ nativeReminders: true, remindersEnabled: true });
+  expect(mockNotifications.probes).toBeGreaterThan(0);
+  expect(screen.queryByLabelText('Workout reminders')).toBeNull();
+  expect(screen.getByText('Not available')).toBeTruthy();
+  expect(screen.getByText(/aren't available in this version of Form/)).toBeTruthy();
+  await act(async () => { expect(await f.settings().signOut()).toEqual({ status: 'saved', value: null }); });
+  expect(screen.getByTestId('screen-sign-in')).toBeTruthy();
+  expect(mockNotifications.loads).toBe(0); // loading the package without its component is what would crash
   await f.unmount(); expectSubscriptionsRemoved(f);
 });

@@ -74,3 +74,33 @@ function isCommand(value: unknown): value is StoredSetCommand {
   if (p.kind === 'add') return plain(p.set) && typeof p.set.occurrenceId === 'string' && revision(p.set.setNumber);
   return typeof p.setId === 'string' && (p.kind === 'void' || (p.kind === 'edit' && plain(p.changes)));
 }
+
+// Account deletion. The Keychain cannot be searched, so the names come from the account's own workouts, read while it is
+// still open. They are noted on the device before the deletion is confirmed, so clearing also works after an app kill.
+async function cleanupKey(baseURL: string, accountId: string): Promise<string> {
+  return (await itemKey(JSON.stringify([baseURL.replace(/\/$/, ''), accountId]))).replace('pending-sets.', 'pending-sets-cleanup.');
+}
+/** Notes every item that could hold an unsent set of this account. It removes nothing, and rejects unless the note is saved. */
+export async function preparePendingSetsCleanup(accountId: string, baseURL: string, workouts: readonly { id: string; status: string }[],
+  items: SecureItemPort = deviceSecureItems): Promise<void> {
+  const names: string[] = [];
+  for (const { id, status } of workouts) {
+    const name = await itemKey(JSON.stringify([baseURL, accountId, id]));
+    // An open workout can still store a set that fails to send meanwhile.
+    if (status === 'active' || await items.getItem(name) !== null) names.push(name);
+  }
+  const key = await cleanupKey(baseURL, accountId), text = JSON.stringify(names);
+  await items.setItem(key, text);
+  if (await items.getItem(key) !== text) throw new Error('pending_sets_unavailable');
+}
+/** Removes the noted items, once the account is closed. */
+export async function clearPendingSets(accountId: string, baseURL: string, items: SecureItemPort = deviceSecureItems): Promise<void> {
+  await Promise.all(operations.values());
+  const key = await cleanupKey(baseURL, accountId), text = await items.getItem(key);
+  if (text === null) return;
+  for (const name of JSON.parse(text) as string[]) {
+    await items.deleteItem(name);
+    if (await items.getItem(name) !== null) throw new Error('pending_sets_unavailable');
+  }
+  await items.deleteItem(key);
+}

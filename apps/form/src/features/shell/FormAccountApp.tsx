@@ -42,7 +42,7 @@ type Route =
   | { name: 'source-plan-detail'; context: SourcePlanDetailSlotContext; render: NonNullable<FormAccountAppProps['renderSourcePlanDetail']> }
   | { name: 'cues-index'; back: string }
   | { name: 'cues'; exerciseId: string; back: string }
-  | { name: 'access' }
+  | { name: 'access'; back: string }
   | { name: 'settings' }
   | { name: 'account-security'; admission: ReturnType<typeof captureAccountSecuritySession>; context: AccountSecuritySlotContext;
       render: NonNullable<FormAccountAppProps['renderAccountSecurity']> }
@@ -277,7 +277,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       const transition = authTransition.current;
       // Our revocation intent must retain its uncertain-result retry; only its initial synchronous notification is exempt.
       if (transition?.starting) return;
-      signedOut(COPY.signedOut);
+      signedOut(security?.passwordUnconfirmed() ? COPY.passwordUnconfirmed : COPY.signedOut);
       if (transition) transition.invalidated = { epoch: epochRef.current, auth: resources.api.captureAuthContext() };
     });
     return () => subscription.remove();
@@ -494,6 +494,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
 
   /* ---------------- account writes (revision-guarded) ---------------- */
 
+  /** Also updates the ref, so a save sent before the next render starts from this revision. */
+  const commitAnswers = useCallback((who: Actor, part: Partial<Pick<Account, 'profile' | 'preferences'>>) => {
+    const apply = (d: Data): Data => ({ ...d, account: d.account && { ...d.account, ...part } });
+    if (isCurrent(who)) latest.current = apply(latest.current);
+    commitFor(who, apply);
+  }, [isCurrent, commitFor]);
+
   const savePreferences = useCallback(async (changes: Partial<Omit<Preferences, 'revision'>>): Promise<SaveResult<Preferences>> => {
     const who = actor();
     if (!accountSession?.isCurrentSession()) return { status: 'failed', error: sessionChanged() };
@@ -507,10 +514,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
       return (await accountSession.resources.account()).preferences;
     });
     return settle(who, result, (r) => {
-      if (r.status === 'saved') commitFor(who, (d) => ({ ...d, account: d.account && { ...d.account, preferences: r.value } }));
-      if (r.status === 'stale') commitFor(who, (d) => ({ ...d, account: d.account && { ...d.account, preferences: r.latest } }));
+      if (r.status === 'saved') commitAnswers(who, { preferences: r.value });
+      if (r.status === 'stale') commitAnswers(who, { preferences: r.latest });
     }, accountSession.isCurrentSession);
-  }, [accountSession, actor, settle, commitFor]);
+  }, [accountSession, actor, settle, commitAnswers]);
 
   const saveProfile = useCallback(async (changes: Partial<Omit<Profile, 'revision'>>): Promise<SaveResult<Profile>> => {
     const who = actor();
@@ -525,10 +532,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
       return (await accountSession.resources.account()).profile;
     });
     return settle(who, result, (r) => {
-      if (r.status === 'saved') commitFor(who, (d) => ({ ...d, account: d.account && { ...d.account, profile: r.value } }));
-      if (r.status === 'stale') commitFor(who, (d) => ({ ...d, account: d.account && { ...d.account, profile: r.latest } }));
+      if (r.status === 'saved') commitAnswers(who, { profile: r.value });
+      if (r.status === 'stale') commitAnswers(who, { profile: r.latest });
     }, accountSession.isCurrentSession);
-  }, [accountSession, actor, settle, commitFor]);
+  }, [accountSession, actor, settle, commitAnswers]);
 
   /** The transport keeps the Keychain session when revocation is uncertain; only a confirmed sign-out clears state. */
   const signOut = useCallback(async (): Promise<SaveResult<null>> => {
@@ -593,14 +600,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
     return <AccountLifecycleScreen context={closureStatus.context} backLabel="Sign in"
       onBack={() => { if (closureStatus.context.isCurrent()) setClosureStatus(null); }} />;
   }
-  if (phase === 'signed-out' && props.accountClosure === 'source-only' && recoveryRoute?.isCurrent()) {
+  if (phase === 'signed-out' && recoveryRoute?.isCurrent()) {
     const { SignedOutRecovery } = require('../../account-lifecycle/SignedOutRecovery') as typeof import('../../account-lifecycle/SignedOutRecovery');
     return <SignedOutRecovery key={recoveryRoute.sessionKey} api={resources.api} {...recoveryRoute} />;
   }
   if (phase === 'signed-out' || !data.account || !accountSession) {
     const who = actor();
     return <AuthFlow resources={resources} capabilities={capabilities} identity={props.identity} notice={notice}
-      onOpenClosureStatus={phase === 'signed-out' && props.accountClosure === 'source-only' ? bind(who, () => {
+      onOpenClosureStatus={phase === 'signed-out' && capabilities?.runtimeModules?.accountDeletion?.complete === true ? bind(who, () => {
         if (currentResources.current !== resources || latest.current.account || recoveryKey.current !== null) return;
         const sessionKey = commandKey();
         const original = resources.api.captureAuthContext();
@@ -657,8 +664,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const contextNavigationBlocked = () => {
     const retained = contextConfirmation.current;
     if (retained?.session !== accountSession) return false;
-    const state = retained.confirmation.snapshot();
-    return state.status === 'pending' || state.effect === 'pending' || state.effect === 'unknown';
+    return !retained.confirmation.mayLeave();
   };
   const push = (route: Route) => {
     if (!currentView() || contextNavigationBlocked()) return;
@@ -719,7 +725,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const renderSourcePlanDetail = props.renderSourcePlanDetail;
   const homeCtx: HomeSlotContext = {
     account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
-    sessionGeneration: sessionKey, isCurrentSession: currentView,
+    sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,
     storedPlans: data.plans, renderSourceTraining: props.renderSourceTraining, registerSourceTraining,
     // DGR-001 (v2 superseded): the Today avatar and the former Account entry open Settings directly.
     openAccount: () => push({ name: 'settings' }),
@@ -782,7 +788,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     account, appMode, resources: scopedResources, settings: data.settings, capabilities, entitlements: data.entitlements,
     savePreferences: scopedSavePreferences, saveProfile: scopedSaveProfile, signOut: scopedSignOut,
     ...(scopedSessionAction ? { sessionAction: scopedSessionAction } : {}),
-    openAccess: () => push({ name: 'access' }),
+    openAccess: () => push({ name: 'access', back: 'Settings' }),
     openPlans: () => push({ name: 'plans', back: 'Settings' }),
     openAccount: () => push({ name: 'account' }),
     ...(openEdit ? { openEdit } : {}),
@@ -829,10 +835,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
     securityAdmission.current = admission;
     const current = admission.isCurrentSession;
     let handedOff = false;
-    const returnToSettings = async () => {
-      if (handedOff || !current()) return;
+    const leave = async (refresh: boolean): Promise<boolean> => {
+      if (handedOff || !current()) return false;
+      if (!refresh && currentView()) { pop(); return true; }
       const acquired = await admission.reacquire();
-      if (handedOff || !acquired || !acquired.isCurrent() || !physicalCurrent()) return;
+      if (handedOff || !acquired || !acquired.isCurrent() || !physicalCurrent()) return false;
       handedOff = true;
       expireVoiceScope('account_changed');
       admission.dispose(); securityAdmission.current = null;
@@ -842,6 +849,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       latest.current = { ...EMPTY, account: acquired.account, entitlements: acquired.entitlements, settings: acquired.settings };
       setData(latest.current); transitionRoutes([{ name: 'home' }, { name: 'settings' }]); setPhase('ready');
       void loadPlans({ epoch, accountId: account.accountId });
+      return true;
     };
     const guardedNavigation = (action: () => void) => () => {
       if (!current() || !currentView()) return;
@@ -866,7 +874,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       ...(settingsCtx.openMembership ? { openMembership: guardedNavigation(settingsCtx.openMembership) } : {}),
       ...(settingsCtx.openHealth ? { openHealth: guardedNavigation(settingsCtx.openHealth) } : {}),
       openAccountSecurity: undefined,
-      close() { void returnToSettings(); }, reload: returnToSettings,
+      readSettings: async () => (current() ? (await admission.reacquire())?.settings ?? null : null),
+      leave, close() { void leave(false); }, reload: async () => { await leave(true); },
       onSignedOut() { if (current()) signedOut(COPY.signedOut); },
     });
     destination = { name: 'account-security', admission, context, render: securityRenderer };
@@ -893,7 +902,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
         <AccountScreen account={account} settings={data.settings} capabilities={capabilities} entitlements={data.entitlements}
           planCount={availablePlans.length} hasBodySeam={!!props.renderBody} onBack={pop}
           onRow={(row: AccountRowId) => push(row === 'plans' ? { name: 'plans', back: 'Account' }
-            : row === 'cues' ? { name: 'cues-index', back: 'Account' } : row === 'access' ? { name: 'access' }
+            : row === 'cues' ? { name: 'cues-index', back: 'Account' } : row === 'access' ? { name: 'access', back: 'Account' }
               : row === 'settings' ? { name: 'settings' } : { name: 'body' })}
           savePreferences={scopedSavePreferences} saveProfile={scopedSaveProfile} signOut={scopedSignOut} />
       );
@@ -945,7 +954,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'access':
       screen = (
-        <AccessScreen resources={scopedResources} entitlements={data.entitlements} onBack={pop} onUnauthenticated={unauthenticated}
+        <AccessScreen resources={scopedResources} entitlements={data.entitlements} backLabel={route.back} onBack={pop} onUnauthenticated={unauthenticated}
           onMemberships={props.onMemberships ? () => { if (currentView()) props.onMemberships?.(); } : undefined}
           onChanged={(entitlements) => { if (currentView() && entitlements.accountId === who.accountId) commitFor(who, (d) => ({ ...d, entitlements })); }} />
       );
@@ -959,10 +968,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
         ? props.renderContextConfirmation(Object.freeze({
           sessionGeneration: sessionKey, isCurrentSession: currentView, confirmation: retained.confirmation,
           savedFirstPlanDestination: homeCtx.savedFirstPlanDestination,
+          openSettings: homeCtx.openSettings,
           close() {
             if (!currentView() || contextNavigationBlocked()) return;
+            const sent = retained.confirmation.snapshot().effect !== 'none';
             retained.confirmation.cancel();
             pop();
+            // Today must offer a saved plan even when it was never opened from here.
+            if (sent) void scopedReload();
           },
         })) : null;
       break;

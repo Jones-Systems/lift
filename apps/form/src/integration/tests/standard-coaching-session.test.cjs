@@ -103,13 +103,13 @@ function fixture({ missingTurn = false, consumerFactory = createStandardVoiceCon
     } },
     'integration/presentationPolicy.ts': { resolvePresentationPolicy: () => ({}) },
     'integration/systemMotion.ts': { observeSystemMotion: () => noop }, 'settings/appMode.ts': { appModeFrom: () => 'basic' },
-    'features/index.ts': { FormAccountApp: 'Shell' },
+    'features/index.ts': { FormAccountApp: 'Shell' }, './features/adaptive/StandardCoach': { StandardCoach: 'StandardCoach' },
     'voice-coaching/standard/controller.ts': { createStandardVoiceConsumer(options) {
       f.constructions++; const consumer = consumerFactory(options); f.produced.push(consumer); return consumer;
     } },
   };
   const runtime = loader(mocks)('FormRuntime.tsx').FormRuntime;
-  const props = { resources, renderSettings: () => null,
+  const props = { resources, renderSettings: () => null, renderHome: ctx => { f.home = ctx; return 'home'; },
     ...(activityBoundary ? { renderActivity: ctx => { activity = ctx; return 'activity'; } } : {}),
     ...(missingTurn ? {} : { standardTurn: turn }) };
   let shell = runtimeHooks.render(runtime, props);
@@ -132,7 +132,12 @@ function fixture({ missingTurn = false, consumerFactory = createStandardVoiceCon
   };
   // Preserve the Runtime hook surface before routing the private boundary's React calls.
   const runtimeReact = { ...runtimeHooks.react };
-  Object.assign(f, { props, api, resources, voice, turn, context, ctx: () => ctx, activity: () => activity, renderActivity,
+  Object.assign(f, { renderHome: () => shell.props.renderHome(ctx), mountSpoken(node) {
+      const own = hooks();
+      // Each boundary uses the same React surface with its own hook storage.
+      Object.assign(mocks.react, own.react);
+      return { render: () => own.render(node.type, node.props), dispose: () => own.dispose() };
+    }, props, api, resources, voice, turn, context, ctx: () => ctx, activity: () => activity, renderActivity,
     replaceContext(next) { ctx = next; renderActivity(); renderActivity(); },
     renderRuntime() { Object.assign(mocks.react, runtimeReact); shell = runtimeHooks.render(runtime, props); },
     auth() { authGeneration++; for (const observer of [...authListeners]) observer(); },
@@ -203,7 +208,7 @@ test('captured ports and scope resist retargeting; manual callback receives no r
   } finally { await f.dispose(); }
 });
 
-test('auth and background clear review and abort synchronously before private shared-host cleanup', async () => {
+test('auth and background abort synchronously, and only auth clears a charged reply, before private shared-host cleanup', async () => {
   for (const event of ['background', 'auth']) {
     const f = fixture();
     try {
@@ -213,7 +218,7 @@ test('auth and background clear review and abort synchronously before private sh
       let observed = 0;
       f.hostObserver = reason => {
         observed++; assert.equal(reason, event === 'auth' ? 'account_changed' : 'background');
-        assert.equal(f.handles[0].signal.aborted, true); assert.equal(session.props.consumer.review(), null);
+        assert.equal(f.handles[0].signal.aborted, true); assert.equal(session.props.consumer.review() === null, event === 'auth');
       };
       f[event](); assert.equal(observed, 1); assert.equal(f.handles[0].signal.aborted, true);
       f.hostObserver = null;
@@ -317,7 +322,7 @@ test('voice interruption Runtime selects exact session signal scope triple and a
     ]) {
       f.interrupted({ ...event, ...patch }); assert.equal(handle.signal.aborted, false); assert.ok(session.props.consumer.review());
     }
-    f.interrupted(event); assert.equal(handle.signal.aborted, true); assert.equal(session.props.consumer.review(), null);
+    f.interrupted(event); assert.equal(handle.signal.aborted, true); assert.ok(session.props.consumer.review(), 'the charged reply stays readable');
     await tick(); assert.equal(handle.stopCalls, 1);
     await session.props.consumer.start(); const replacement = f.handles[1];
     f.interrupted(event); assert.equal(replacement.signal.aborted, false); assert.equal(replacement.stopCalls, 0);
@@ -389,5 +394,24 @@ test('voice exit Runtime scoped host follows synchronous abort of a pending Stan
     f.voiceExit({ scope: f.ctx().voiceScope, reason: 'logout' }); assert.equal(f.turns[0].signal.aborted, true);
     await tick(); assert.deepEqual(observed, [true]); assert.equal(f.scopedStops.length, 1);
     late.resolve(result()); await sending; assert.equal(session.props.consumer.review(), null);
+  } finally { late.resolve(result()); await sending; await f.dispose(); }
+});
+
+test('the Coach tab gets spoken coaching only with a transport, and leaving it stops the turn and frees the microphone', async () => {
+  const hidden = fixture({ missingTurn: true });
+  try { hidden.renderHome(); assert.equal(hidden.home.renderSpokenCoaching, undefined); } finally { await hidden.dispose(); }
+  const f = fixture({ activityBoundary: false }), late = deferred(); let sending;
+  try {
+    f.renderHome();
+    const spoken = f.mountSpoken(f.home.renderSpokenCoaching('fallback'));
+    spoken.render(); const node = spoken.render();
+    assert.equal(await node.props.canRecord(), false); f.voice.standardReady = async () => true; assert.equal(await node.props.canRecord(), true);
+    assert.equal(node.type, 'StandardCoach'); assert.equal(node.props.fallback, 'fallback'); assert.equal(f.constructions, 0);
+    const { consumer } = node.props.create(noop).props;
+    f.turnWork = () => late.promise;
+    await consumer.start(); sending = consumer.finishAndSend(); await tick(); assert.equal(f.turns.length, 1);
+    spoken.dispose(); assert.equal(f.turns[0].signal.aborted, true); await tick();
+    assert.equal(f.handles[0].stopCalls, 1); assert.equal(node.props.create(noop), null);
+    late.resolve(result()); await sending; assert.equal(consumer.review(), null);
   } finally { late.resolve(result()); await sending; await f.dispose(); }
 });

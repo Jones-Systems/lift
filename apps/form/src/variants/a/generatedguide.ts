@@ -1,4 +1,4 @@
-// Generated from the immutable a/v2 ready package by generate-source.py. Do not edit.
+// Generated from the immutable a/v2 ready package. The generator is not kept in this repository.
 export const guide = {
   "package": {
     "id": "form2-open-mat",

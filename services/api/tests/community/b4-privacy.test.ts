@@ -77,6 +77,27 @@ test('safety reference command preserves visible post lineage and never reports 
  assert.equal((f.db.prepare('SELECT count(*) n FROM community_safety_references').get() as { n: number }).n, 1);
 });
 
+test('a repeat report adds its text to the open case, says when the case is full, and never touches a closed one', t => {
+ const f = b4Fixture(); t.after(() => f.db.close());
+ const safetyReference = f.extension.createSafetyReference(f.b, f.group.id, { kind: 'member', resourceId: f.group.memberId }, 'reference').id;
+ const send = (text: string, key: string) => f.extension.report(f.b, { category: 'harassment', text, safetyReference }, key);
+ const stored = (id: string) => f.db.prepare('SELECT text,revision,state,created_at FROM community_reports WHERE id=?').get(id) as { text: string; revision: number; state: string; created_at: string };
+ const first = send('First message', 'one'), started = f.clock.value;
+ f.clock.value = new Date(Date.parse(started) + 3600000).toISOString();
+ const second = send('It happened again', 'two'), again = `First message\n[${f.clock.value}] It happened again`;
+ assert.deepEqual([second.id, second.revision, second.state], [first.id, 2, 'pending']);
+ assert.deepEqual(stored(first.id), { text: again, revision: 2, state: 'pending', created_at: started });
+ // Neither a retry of the same command nor the same words sent again adds a second copy.
+ for (const [text, key] of [['It happened again', 'two'], ['It happened again', 'three'], ['First message', 'four']] as const) assert.equal(send(text, key).id, first.id);
+ assert.equal(stored(first.id).text, again);
+ send('x'.repeat(1000), 'five'); const full = stored(first.id);
+ assert.throws(() => send('y'.repeat(1000), 'six'), { status: 409, code: 'community_report_full' });
+ assert.deepEqual(stored(first.id), full); assert.ok(full.text.startsWith(again));
+ f.db.prepare("UPDATE community_reports SET state='closed',revision=revision+1 WHERE id=?").run(first.id);
+ const later = send('y'.repeat(1000), 'six');
+ assert.notEqual(later.id, first.id); assert.equal(stored(later.id).text, 'y'.repeat(1000)); assert.equal(stored(first.id).text, full.text);
+});
+
 test('safety reference replay rechecks block leave missing expired and actor group or target generation changes', t => {
  for (const change of ['block', 'leave', 'close', 'target-left', 'missing', 'expired', 'actor-generation', 'group-generation', 'target-generation']) {
   const f = b4Fixture(); t.after(() => f.db.close());

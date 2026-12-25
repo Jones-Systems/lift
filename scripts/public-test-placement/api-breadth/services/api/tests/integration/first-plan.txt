@@ -1,0 +1,5 @@
+services/api/tests/integration/first-plan/confirmed-capture.test.ts
+services/api/tests/integration/first-plan/host.test.ts
+services/api/tests/integration/first-plan/r1-intake-content.test.ts
+services/api/tests/integration/first-plan/server.test.ts
+services/api/tests/integration/first-plan/weekly.test.ts

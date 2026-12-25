@@ -1,4 +1,4 @@
-import type { AccountContext, Connection, ImportChannel, ImportResult, Measure, ReceiptScope, RootPorts, StoredMeasure } from './types.js';
+import type { AccountContext, Connection, ImportChannel, ImportResult, Measure, Provider, ReceiptScope, RootPorts, StoredMeasure } from './types.js';
 import { day, digest, fail, integer, metric, object, page, stable, text } from './validation.js';
 import { suggestionCommand } from './suggestions.js';
 
@@ -37,6 +37,22 @@ export function createWearablesService(root: RootPorts) {
           const c:Connection={id,provider:'healthkit',generation:(old?.generation??0)+1,connected:true,types,consentVersion,retentionConsent:true,lastImportAt:null};
           root.store.putConnection(ctx,c); return c;
         },{connectionId:id,generation:(root.store.connection(ctx,id)?.generation??0)+1});
+      });
+    },
+    // Records a newer agreement on a live connection. Its data, position and types stay exactly as they were.
+    renewHealthKitConsent(ctx:AccountContext,key:string,input:unknown) {
+      active(ctx); root.assertImportAllowed(ctx,'healthkit');
+      const v=object(input,['connectionId','generation','consentVersion','retentionConsent']);
+      if(v.retentionConsent!==true) fail('health_consent_required',403);
+      const id=text(v.connectionId),generation=integer(v.generation),consentVersion=text(v.consentVersion);
+      return root.withActiveWrite(ctx,()=>{ active(ctx); root.assertImportAllowed(ctx,'healthkit');
+        return receipt(ctx,key,{op:'consent',id,generation,consentVersion},()=>{
+          const c=connection(ctx,id,generation);
+          if(c.provider!=='healthkit') fail('health_route_mismatch',403);
+          if(!c.connected||!c.retentionConsent) fail('health_consent_required',403);
+          const next:Connection={...c,consentVersion};
+          root.store.putConnection(ctx,next); return next;
+        },{connectionId:id,generation});
       });
     },
     ingest(ctx:AccountContext,key:string,input:unknown,channel:ImportChannel={provider:'healthkit'}):ImportResult {
@@ -90,6 +106,8 @@ export function createWearablesService(root: RootPorts) {
       if(c.provider!==provider)fail('health_route_mismatch',403);
       if(!c.connected||!c.retentionConsent)fail('health_consent_required',403);
     },
+    // The phone's own clock can be wrong, so it chooses which days to read by this one.
+    now():string { return root.now(); },
     connections(ctx:AccountContext) { active(ctx); return root.store.connections(ctx); },
     summary(ctx:AccountContext,from:string,to:string) {
       active(ctx); day(from);day(to);if(from>to) fail('health_invalid_window');
@@ -112,9 +130,11 @@ export function createWearablesService(root: RootPorts) {
       }),aiEligible:false as const};
     },
     coachInputs(ctx:AccountContext):never[] { active(ctx); return []; },
-    disconnect(ctx:AccountContext,key:string,input:unknown) {
+    disconnect(ctx:AccountContext,key:string,input:unknown,expectedProvider?:Provider) {
       active(ctx);const v=object(input,['connectionId','generation']);const id=text(v.connectionId),gen=integer(v.generation);
       return root.withActiveWrite(ctx,()=>{active(ctx);
+        // Check provider on replay too. A successful disconnect already advanced the generation.
+        if(expectedProvider!==undefined && connection(ctx,id).provider!==expectedProvider) fail('health_route_mismatch',403);
         return receipt(ctx,key,{op:'disconnect',id,gen},()=>{
           const c=connection(ctx,id,gen);
           root.store.putConnection(ctx,{...c,generation:c.generation+1,connected:false,retentionConsent:false});

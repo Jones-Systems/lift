@@ -14,6 +14,7 @@ import { BodyFlow, bodyPrivacySummary } from './body';
 import type { PhotoSession } from './body/qualifiedCapture';
 import { bindFormNativeModule } from './native/runtime';
 import type { FormSpeechNative } from './native/speech.types';
+import { openAppSettings } from './native/openSettings';
 import { createSharedVoice, type SharedVoiceScope, type SharedVoiceStandardConfiguration, type SharedVoiceStandardInvalidation } from './integration/sharedVoice';
 import { nativeReceiptCustody } from './account-lifecycle/native';
 import { createLifecycleSession, type LifecycleShellBinding } from './integration/lifecycleSession';
@@ -29,9 +30,13 @@ import type { LocalTeardownResult, TeardownReason } from './voice-coaching/contr
 import { resolvePresentationPolicy } from './integration/presentationPolicy';
 import { observeSystemMotion } from './integration/systemMotion';
 import { appModeFrom } from './settings/appMode';
+import { createReminderChoices } from './reminders/choices';
+import { createNativeReminders } from './reminders/native';
+import { createReminderSync } from './reminders/sync';
+import type { RemindersPort } from './reminders/port';
 import {
   FormAccountApp, type FormAccountAppProps, type FormAccountSnapshot,
-  type SaveResult, type SessionAction, type FeatureSlotContext, type SpeechPort,
+  type HomeSlotContext, type SaveResult, type SessionAction, type FeatureSlotContext, type SettingsReminders, type SpeechPort,
 } from './features';
 
 type RuntimeProps = Omit<FormAccountAppProps,
@@ -41,6 +46,8 @@ type RuntimeProps = Omit<FormAccountAppProps,
   standardNative?: SharedVoiceStandardConfiguration;
   standardTurn?: StandardClientTurnPort;
   standardTransport?: StandardCoachingTransportConfiguration;
+  /** Local workout reminders. Omitted: the native expo-notifications adapter. null: reminders stay read-only. */
+  reminders?: RemindersPort | null;
   validateConfirmation?: CommandConfirmationValidator;
   renderBody?: (ctx: FeatureSlotContext) => ReactNode;
   renderActivity?: (ctx: ActivityRuntimeContext) => ReactNode;
@@ -54,7 +61,7 @@ export type ActivityRuntimeContext = FeatureSlotContext & {
 export type FeatureBoardRuntimeContext = FeatureSlotContext & { board: FeatureBoardResources };
 export type CommunityRuntimeContext = FeatureSlotContext & { community: CommunityResources };
 
-export function FormRuntime({ resources = formResources, accountClosure, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, ...slots }: RuntimeProps) {
+export function FormRuntime({ resources = formResources, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, reminders, ...slots }: RuntimeProps) {
   const bodyRenderer = useRef(renderBody);
   const bodyPresentationEnd = useRef<(() => void) | null>(null);
   if (bodyRenderer.current !== renderBody) {
@@ -123,21 +130,53 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
     retained.add(entry);
     return () => { retained.delete(entry); if (!retained.size && accountDisposals.get(key) === retained) accountDisposals.delete(key); };
   }, [accountDisposals]);
+  // One reminders owner per runtime: it schedules from saved preferences and cancels on sign-out or account change.
+  const [reminderPort] = useState(() => reminders === undefined ? createNativeReminders() : reminders);
+  const [reminderChoices] = useState(() => createReminderChoices());
+  const [reminderSync] = useState(() => reminderPort ? createReminderSync(reminderPort, reminderChoices) : null);
   const lifecycleSession = useCallback((shell: LifecycleShellBinding) => createLifecycleSession({
-    api: resources.api, shell, receiptCustody: nativeReceiptCustody, accountClosure: accountClosure === 'source-only',
+    api: resources.api, shell, receiptCustody: nativeReceiptCustody, accountClosure: true,
     captureResources() {
       return commandOwners.captureCleanup({ accountId: shell.accountId,
         sessionGeneration: shell.sessionKey, resources }, [...(accountDisposals.get(shell.sessionKey) ?? [])].map(entry => entry.dispose));
     },
     stopAudio: () => stopScopedVoice(shell.voiceScope, 'account_changed'),
-  }), [resources, accountDisposals, commandOwners, stopScopedVoice, accountClosure]);
+    async cancelReminders() {
+      await reminderSync?.cancelAll();
+      const error = reminderSync?.state().error;
+      if (error) throw new Error(error);
+    },
+  }), [resources, accountDisposals, commandOwners, stopScopedVoice, reminderSync]);
   const [appMode, setAppMode] = useState<AppMode>('basic');
   const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
   useEffect(() => observeSystemMotion(AccessibilityInfo, setReduceMotion), []);
+  const settingsReminders = useMemo<SettingsReminders | undefined>(() => reminderPort && reminderSync ? {
+    permission: () => reminderPort.permission(),
+    async requestPermission() {
+      const permission = await reminderPort.requestPermission();
+      void reminderSync.refresh();
+      return permission;
+    },
+    openSettings: () => reminderPort.openSettings(),
+    loadChoice: accountId => reminderChoices.load(accountId),
+    async saveChoice(accountId, choice) {
+      await reminderChoices.save(accountId, choice);
+      await reminderSync.refresh();
+      const { error } = reminderSync.state();
+      if (error !== null) throw new Error(error);
+    },
+  } : undefined, [reminderPort, reminderSync, reminderChoices]);
+  useEffect(() => {
+    if (!reminderSync) return;
+    // Permission, the time zone or the clock can change while Form is in the background.
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') void reminderSync.refresh(); });
+    return () => { subscription.remove(); };
+  }, [reminderSync]);
   const receiveSnapshot = useCallback((snapshot: FormAccountSnapshot) => {
     setAppMode(appModeFrom(snapshot.account));
+    void reminderSync?.observe(snapshot);
     onSnapshot?.(snapshot);
-  }, [onSnapshot]);
+  }, [onSnapshot, reminderSync]);
 
   const runtimeIdentity = useMemo(() => identity ?? (resources === formResources ? {
     apple: signInWithApple,
@@ -161,6 +200,7 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
 
   return <FormAccountApp
     {...slots}
+    onOpenSystemSettings={slots.onOpenSystemSettings ?? openAppSettings}
     resources={resources}
     onBeforeVoiceExit={input => {
       void stopScopedVoice(input.scope, input.reason).catch(() => {});
@@ -168,13 +208,14 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
     }}
     scopedSpeech={scopedSpeech}
     lifecycleSession={lifecycleSession}
-    accountClosure={accountClosure}
     commandOwnerForSession={commandOwnerForSession}
     appMode={appMode}
     identity={runtimeIdentity}
     onSnapshot={receiveSnapshot}
     renderHome={slots.renderHome ? (ctx) => slots.renderHome!({
       ...ctx, presentation: resolvePresentationPolicy(ctx.account.preferences, reduceMotion),
+      ...(configuredStandardTurn ? { renderSpokenCoaching: fallback => <SpokenCoachingBoundary key={ctx.sessionGeneration}
+        ctx={ctx} fallback={fallback} retainDisposal={retainDisposal} standardHost={voice} standardTurn={configuredStandardTurn} /> } : {}),
     }) : undefined}
     renderCommunity={renderCommunity ? (ctx) => <CommunityBoundary
       key={ctx.sessionGeneration}
@@ -198,8 +239,9 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
       standardTurn={configuredStandardTurn}
       retainDisposal={retainDisposal}
     /> : undefined}
-    renderSettings={(ctx) => renderSettings({ ...ctx, bodyPrivacy: bodyPrivacySummary(),
-      presentation: resolvePresentationPolicy(ctx.account.preferences, reduceMotion) })}
+    renderSettings={(ctx) => renderSettings({ ...ctx, bodyPrivacy: bodyPrivacySummary(undefined, { bodyScan: guidedPhotos === true }),
+      presentation: resolvePresentationPolicy(ctx.account.preferences, reduceMotion),
+      ...(settingsReminders ? { reminders: settingsReminders } : {}) })}
     renderBody={(ctx) => renderBody ? <ManualProgressBoundary
       key={ctx.sessionGeneration} ctx={ctx} render={renderBody} retainDisposal={retainDisposal}
       rendererCurrent={() => bodyRenderer.current === renderBody} retainPresentation={retainBodyPresentation}
@@ -372,6 +414,36 @@ function FeatureBoardBoundary({ ctx, render, retainDisposal }: {
   }, [ctx.sessionGeneration, ctx.resources, retainDisposal]);
   return binding && binding.resources === ctx.resources && binding.generation === ctx.sessionGeneration && ctx.isCurrentSession()
     ? <>{render({ ...ctx, board: binding.board })}</> : null;
+}
+
+/** Owns one visit to the Coach tab: leaving it, signing out or switching account stops the audio and cancels the request. */
+function SpokenCoachingBoundary({ ctx, fallback, retainDisposal, standardHost, standardTurn }: {
+  ctx: Pick<HomeSlotContext, 'account' | 'resources' | 'sessionGeneration' | 'voiceScope' | 'isCurrentSession'>;
+  fallback: ReactNode;
+  retainDisposal: RetainAccountDisposal;
+  standardHost: StandardVoiceHost;
+  standardTurn: StandardClientTurnPort;
+}) {
+  const { resources, sessionGeneration, voiceScope, isCurrentSession } = ctx, { accountId } = ctx.account;
+  const [coaching, setCoaching] = useState<ReturnType<typeof createStandardCoachingProducer> | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    const next = createStandardCoachingProducer({ resources, accountId, sessionGeneration, scope: voiceScope,
+      isCurrentSession: () => mounted && isCurrentSession(), host: standardHost, turn: standardTurn, newSessionId: commandKey });
+    setCoaching(next);
+    const dispose = async () => {
+      mounted = false;
+      const receipt = await next.dispose();
+      if (receipt.status !== 'released' || receipt.failedSteps.length > 0) throw receipt;
+    };
+    const release = retainDisposal(sessionGeneration, dispose, next.stop,
+      next.scope ? { scope: next.scope, stopInvalidated: next.stopInvalidated } : undefined);
+    return () => { release(); setCoaching(null); void dispose().catch(() => {}); };
+  }, [resources, accountId, sessionGeneration, voiceScope, isCurrentSession, retainDisposal, standardHost, standardTurn]);
+  if (!coaching) return <>{fallback}</>;
+  const { StandardCoach } = require('./features/adaptive/StandardCoach') as typeof import('./features/adaptive/StandardCoach');
+  return <StandardCoach canRecord={async () => await standardHost.standardReady?.() === true}
+    readUsage={() => resources.api.request('/v1/usage')} create={coaching.create} fallback={fallback} />;
 }
 
 function ActivityBoundary({ ctx, render, speech, retainDisposal, standardHost, standardTurn }: {

@@ -1,4 +1,4 @@
-// Generated from the sealed b/v1 package by generate-source.py. Do not edit.
+// Generated from the sealed b/v1 package. The generator is not kept in this repository.
 export const fixtures = {
   "system": "FORM2-B-SYSTEM",
   "version": "1.0.0-draft",

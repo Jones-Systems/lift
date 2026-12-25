@@ -1,0 +1,11 @@
+services/api/tests/community/b4-governance.test.ts
+services/api/tests/community/b4-matching.test.ts
+services/api/tests/community/b4-posts.test.ts
+services/api/tests/community/b4-privacy.test.ts
+services/api/tests/community/community.test.ts
+services/api/tests/community/completion.test.ts
+services/api/tests/community/composed-lifecycle.test.ts
+services/api/tests/community/integration.test.ts
+services/api/tests/community/persistence.test.ts
+services/api/tests/community/request-scope.test.ts
+services/api/tests/community/today-activity.test.ts

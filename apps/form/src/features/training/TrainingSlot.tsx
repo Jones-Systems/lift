@@ -305,6 +305,7 @@ function TrainingHome(ctx: TrainingProps) {
   // Until history has loaded, keep the plan the app already offers.
   const activePlan = legacyPages.status === 'ready' ? nextWorkout(ctx.plans, legacyPages.value.items) : ctx.activePlan;
   const entries = [
+    ...(ctx.openContextConfirmation ? [{ label: 'New plan from your details', onPress: ctx.openContextConfirmation, testID: 'a-entry-context-review' }] : []),
     ...(ctx.openActivity ? [{ label: 'Activity', onPress: ctx.openActivity, testID: 'a-entry-activity' }] : []),
     ...(ctx.openCommunity ? [{ label: 'Community', onPress: ctx.openCommunity, testID: 'a-entry-community' }] : []),
     ...(ctx.openBody ? [{ label: 'Body assessment', onPress: ctx.openBody, testID: 'a-entry-body' }] : []),
@@ -334,7 +335,9 @@ function TrainingHome(ctx: TrainingProps) {
       exercises={ctx.exercises} api={resources.api} sessionGeneration={ctx.sessionGeneration}
       isCurrentSession={isCurrent} onUnauthenticated={unauthenticated} />;
   }
-  if (tab === 'coach') screen = coachVisible ? null : <CoachUnavailable />;
+  const coachFallback = coachVisible ? null : <CoachUnavailable />;
+  const spokenCoaching = tab === 'coach' ? ctx.renderSpokenCoaching?.(coachFallback) : undefined;
+  if (tab === 'coach') screen = coachVisible ? null : spokenCoaching ?? coachFallback;
   else if (tab === 'workout' && openSession) screen = null;
   else if (needsSource) {
     screen = ctx.renderSourceTraining ? ctx.renderSourceTraining({ kind: 'navigation', tab, route,
@@ -395,6 +398,7 @@ function TrainingHome(ctx: TrainingProps) {
             onLeave={leave} onCompleted={completedLegacy} movement={movement} /> : null}
     </View> : null}
     {coach}
+    {coachVisible ? spokenCoaching : null}
     {workoutShown || coachVisible ? null : <View style={s.fill}>{screen}</View>}
     <TabBar current={tab} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
   </View>;

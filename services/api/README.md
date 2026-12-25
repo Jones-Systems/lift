@@ -13,9 +13,11 @@ npm test
 node scripts/audit.mjs
 ```
 
+`npm run build` also needs private research files. Without them, use `npm run build:server`, described in the repository's BUILD.md.
+
 Installation runs `npm install --no-fund --no-audit` with a unique cache and `TMPDIR` below `.scratch`, removed on success, failure and handled cancellation. `node_modules` and `dist` are intentional task outputs, reused across checkpoints. Tests allocate unique `.scratch/http-*` and `.scratch/migration-*` roots, close database/listener handles and remove their exact root in `finally` and on SIGINT/SIGTERM. Unconditional host/process termination cannot run cleanup. Production audit evidence is retained in `evidence/npm-audit-production.json`; the script never applies updates. No `/tmp` scratch is required.
 
-`createServer(config)` is exported by `src/server.ts` / `dist/src/server.js`. It returns `app`, `auth`, `domain`, `db`, `handleRequest(request, directPeerAddress)`, `migrationBackups` and `close()`. `handleRequest` replaces untrusted forwarded-IP headers with the direct peer address. Use it for an actual HTTP listener; `app.fetch` is the framework seam. The CLI handles SIGINT/SIGTERM and closes the listener before the database.
+`createServer(config)` is exported by `src/server.ts` / `dist/src/server.js`. It returns `app`, `auth`, `domain`, `db`, `handleRequest(request, directPeerAddress)`, `migrationBackups` and `close()`. `handleRequest` removes forwarded-IP headers and counts request limits by the direct peer address, or by the visitor address from a configured `trustedProxy`. Use it for an actual HTTP listener; `app.fetch` is the framework seam. The CLI handles SIGINT/SIGTERM and closes the listener before the database.
 
 ## Runtime configuration
 
@@ -28,14 +30,25 @@ The CLI requires these environment values; it neither searches for credentials n
 | `BETTER_AUTH_SECRET` | Explicitly supplied high-entropy secret of at least 32 characters; keep stable across restarts |
 | `FORM_HOST` | Explicit listener address; parent’s private route is `127.0.0.1`; default `127.0.0.1` |
 | `FORM_PORT` | Integer TCP port; default `8766` |
+| `FORM_RELEASE_ID` | Optional name of the running release, such as a commit ID: up to 64 letters, digits, dots, underscores, plus signs or hyphens. `/health` returns it as `release`, or `unknown` when unset |
 | `FORM_REGISTRATION` | Strict JSON `{"mode":"closed"}` (default), or `{"mode":"allowlist","emails":["approved@example.invalid"]}` |
 | `FORM_PROMOS` | Strict JSON array of `{code,entitlement:"form_plus",days,maxRedemptions,expiresAt}`; default empty |
 | `FORM_SOCIAL_PROVIDERS` | Strict JSON with optional `google:{clientId,clientSecret,disableSignUp?}` and `apple:{clientId,clientSecret,appBundleIdentifier?,disableSignUp?}`; default `{}` |
 | `FORM_BROWSER_ORIGINS` | Strict JSON array of up to20 unique exact canonical HTTPS browser origins; default `[]`; no credentials/path/query/fragment/wildcard. HTTPS browser/API transport and actual cookie behavior must be qualified before web credentials are enabled |
+| `FORM_TRUSTED_PROXY` | Optional strict `{addresses,header?}` for a reverse proxy in front of the server, e.g. `{"addresses":["127.0.0.1"]}`. `addresses` is 1 to 8 exact IPs the proxy connects from; `header` is `x-forwarded-for` (default) or `x-real-ip`. Absent means limits use the direct peer address, so everyone behind one proxy shares them. When set, a request from a listed address is counted by the last address in that header, and that visitor address is also stored on the session row (`session.ipAddress`) when they sign in; anything else, or a missing or malformed value, uses the direct peer. The proxy must append to or overwrite the header itself; if it passes a visitor’s own header through unchanged, visitors can choose their address. Behind several proxies only the last hop is read. Any process that can connect from a listed address is trusted |
 | `FORM_PHONE` | Optional strict server-only managed Verify configuration; see [phone contract](phone.md). Absent means no SMS/check effects |
+| `FORM_CREDENTIAL_MAIL` | Optional strict `{provider?:"postmark"\|"resend",apiKey,from}`; `provider` defaults to `postmark` and `from` is a bare address the provider has verified. Absent means no password-reset or email-change mail, and the app hides **Forgot password?**. Each code is sent once with a 10-second limit; a failure logs only the provider and status |
 | `FORM_APPLE_PURCHASES` | Optional strict `{bundleId,products,environment?:"Sandbox"}` configuration; see [purchase contract](purchases.md). Absent means no purchase grants |
+| `FORM_USAGE_LIMITS` | Optional strict `{policy,grants}` for coaching usage limits; see [usage limits](usage-limits.md). Needs `FORM_RUNTIME_MODULES`. Absent means nothing is counted or limited and `GET /v1/usage` does not exist |
 | `FORM_GROK_STT_ENABLED` | Default disabled; only literal `true` enables the supplied Grok adapter. Enabling is a separately authorized provider-usage effect |
+| `FORM_ACCOUNT_DELETION` | Absent by default, which leaves account deletion off. Strict JSON `{"ledgerPath":"/absolute/path/ledger.sqlite","acceptRequests":true}` lets people with a password delete their account in the app; see [Account deletion](#account-deletion) |
 | `FORM_GROK_STT_KEY` | Explicitly supplied xAI key, only needed when Grok is enabled; never sent to the app |
+
+When a setting is wrong, `node dist/src/cli.js --check-config` and startup name the first one and what it accepts, never its value.
+
+An unexpected error writes one line to standard error: `Form unexpected error` and JSON with `time`, a random `reference`, `method`, the `route` pattern and the `error` code or class. It never holds the message, address, body or anything about the person. An `internal_error` answer carries the same `reference`. Each kind of failure logs at most 5 times a minute and the server at most 60; `skippedBefore` on the next line counts what was left out, and an answer whose line was left out has no `reference`.
+
+Better Auth prints raw errors to the console, so its calls run inside `errorLog.quietly`, which turns them into the same line. Wrap any new Better Auth call the same way, and write Form's own lines with `writeLine`. If the server can't start or stops on an unhandled error, it prints one `Form stopped` line with the time, the error code or class and, when known, `at`: where in `dist` Form's code failed.
 
 No promo is invented or enabled by default. Promo terms are immutable once configured, code comparison is case-insensitive, and capacity and grant insertion commit together. A matching replay returns the original grant; a new key cannot redeem the same promo twice for one account. Removing a promo from configuration does not revoke previously retained terms or grants; operational revocation needs an explicit future contract. No payment is charged.
 
@@ -75,7 +88,7 @@ Domain JSON resources are returned directly. Lists use `{items}`. Failures use `
 | --- | --- |
 | `GET /v1/capabilities` | Public readiness report; source configuration alone never reports a provider as verified |
 | `GET /v1/me` | `{accountId,appAccountToken,profile,preferences,onboarding}` |
-| `GET /v1/me/settings` | Sanitized own identity/methods and supported Form-session actions; deletion unavailable, reminders preference-only, body privacy awaiting separate contract |
+| `GET /v1/me/settings` | Sanitized own identity/methods and supported Form-session actions; deletion unavailable unless [configured](#account-deletion), reminders preference-only, body privacy awaiting separate contract |
 | `GET/PATCH /v1/me/profile` | `{revision,name,age,heightCm,weightKg,trainingBackground,injuryHistory,goals}`; PATCH sparse fields plus `expectedRevision` |
 | `GET/PATCH /v1/me/preferences` | `{revision,appMode:"basic"|"advanced",loadUnit,heightUnit,coachVoice,communication,trainingDaysPerWeek,sessionMinutes,equipment,remindersEnabled}`; PATCH sparse fields plus `expectedRevision` |
 | `GET/PATCH /v1/me/onboarding` | `{revision,step,answers,preferences,status,completedAt}`; PATCH `{expectedRevision,step,answers?,preferences?}` merges drafts |
@@ -100,7 +113,7 @@ Catalog names come only from Open Mat `apps/form/src/variants/a/generatedfixture
 
 ## External seams and remaining qualification
 
-Google and Apple are wired to Better Auth through bounded configuration, including its provider-token lifecycle. Configuration reports `configured_unverified`; actual native OAuth/client audience, Apple bundle/nonce checks, callback provisioning and on-device flows require separate activation tests. Automatic email account linking is disabled. Private allowlist provisioning remains applicable. The managed [phone login module](phone.md) is composed into the actual auth handler, including durable bound challenges and the strict approved-subject creation guard. Its default is `unconfigured`; strict explicit provider configuration reports only `configured_unverified`. There is no fake OTP endpoint, real SMS qualification or automatic identity linking. Email recovery delivery is also unconfigured.
+Google and Apple are wired to Better Auth through bounded configuration, including its provider-token lifecycle. Configuration reports `configured_unverified`; actual native OAuth/client audience, Apple bundle/nonce checks, callback provisioning and on-device flows require separate activation tests. Automatic email account linking is disabled. Private allowlist provisioning remains applicable. The managed [phone login module](phone.md) is composed into the actual auth handler, including durable bound challenges and the strict approved-subject creation guard. Its default is `unconfigured`; strict explicit provider configuration reports only `configured_unverified`. There is no fake OTP endpoint, real SMS qualification or automatic identity linking. Email recovery is also unconfigured by default; `FORM_CREDENTIAL_MAIL` reports only `configured_unverified`, and real delivery needs its own qualification. A reset answers every wrong, expired, exhausted or ineligible attempt with the same `INVALID_OTP`, so it never shows which emails have a password. Asking again while a code is live resends that same code for another 10 minutes, up to 30 minutes after it was first issued, and keeps its used attempts, so limited, refused or late mail cannot cancel a code already received. Requests for one person run in turn, so simultaneous ones send the same code. One that waits more than 10 seconds is refused with 503 `credential_request_busy` and never runs. Changing `BETTER_AUTH_SECRET` ends live codes; asking again issues a new one.
 
 `POST /v1/transcriptions` accepts an authenticated `audio/wav` body and an idempotency key. The dormant adapter validates RIFF/WAVE, mono signed 16-bit PCM at a permitted sample rate, 2 MiB maximum and 60 seconds maximum, then claims a durable attempt before upload. It sends one multipart request to `https://api.x.ai/v1/stt` with `model=grok-voice-transcribe-2.0`, `language=en`, `file`, bounded response and a 30-second deadline. It stores text/outcome, never audio or provider keys. Success returns `{id,status:"succeeded",text,errorCode:null}`. `GET /v1/transcriptions/:attemptId` is private. Ambiguous send/response produces `409 transcription_outcome_unknown` with `attemptId`; restart or replay cannot upload the same attempt again. Tests use an injected synthetic fetch only. Key, usage authorization, budget and a real bounded transcription are absent; activation is unproved.
 
@@ -124,9 +137,68 @@ node dist/src/storage-cli.js backup /path/to/Form /path/to/Form
 `backup` refuses an existing destination and verifies an isolated restore. Do not copy just a live WAL-mode database file as a backup. There is no live restore/reset endpoint or destructive migration helper. On startup/migration failure keep the service stopped, preserve the database and backups, and reconcile state. Recovery requires a parent-selected backup, stopped API, new isolated destination, integrity/foreign-key checks and synthetic auth/profile/history readback with outbound provider work disabled. Switching a service to a restored database or reverting source is a separately bound operational effect; the builder does not replace/delete live state or assume old source can read a newer schema. Keep the auth secret and source revision binding stable for meaningful session recovery.
 
 
+## First-user cohort report
+
+After compiling, one command shows how far each sign-up week got. Give it the absolute path of the server's database:
+
+```sh
+node dist/src/cohort-report-cli.js /path/to/form.sqlite
+```
+
+It only reads: the connection is read-only and the output is week dates and counts, with no name, email, account ID, injury or weight. It can run beside the server. Run it as the server's own user: when the server is stopped, SQLite creates empty `-wal` and `-shm` files beside the database, and it fails if it cannot.
+
+All times are the server's UTC timestamps. A time limit is elapsed time (7 days = 168 hours), so nobody's local time zone changes it.
+
+| Column | Definition |
+| --- | --- |
+| Sign-up week | The Monday that starts, at 00:00 UTC, the week the sign-in account was created. |
+| Accounts | Sign-in accounts, including people who never opened the app after signing up. |
+| Onboarded | Onboarding is completed. |
+| Plan | At least one plan exists, starter or hand-made, archived or not. |
+| Workout | At least one workout was finished. A started, unfinished workout does not count. A finished workout counts even if no set was saved, as in the app's own total. |
+| 2nd in 7 days | Of the accounts with a finished workout: `yes` finished a second within 7 days of the first (the same day counts); `no` did not and the 7 days are over; `open` has not yet and still can. |
+| Active week 2 | Of all accounts: `yes` finished a workout 7 days or more, and less than 14 days, after sign-up; `no` did not and day 14 has passed; `open` has not yet and still can. |
+
+Accounts the server has disabled for deletion are left out of every column and counted on their own line. A deletion that was requested but not confirmed is not disabled. An account whose rows have been removed altogether cannot be counted. The report does not read the separate suppression ledger, so after restoring an older database, start the server first so it re-applies deletions.
+
+A week is printed only if it has at least 5 accounts. Smaller weeks are still in `Total`. If their accounts add up to fewer than 5, the smallest printed week is also folded into `Total`, so they cannot be worked out by subtraction. With fewer than 5 accounts in all, only `Total` is printed. The report does not filter out your own or test accounts.
+
+## Account deletion
+
+`FORM_ACCOUNT_DELETION` turns on in-app account deletion for the ordinary CLI, with runtime modules off. Read this before setting it:
+
+- **It needs one setup step.** Stop the server, set the variable, run `node dist/src/cli.js --set-up-account-deletion`, then start the server. Without that step the server refuses to start. Setup makes the ledger only if nothing shows that one was ever used; otherwise it connects the one you have or refuses.
+- **It is a one-way database change.** The next start applies the numbered migrations up to 16, and an earlier server refuses that database afterwards. Take a backup first.
+- **The ledger is a second file to keep.** `ledgerPath` must be an absolute path outside the API source and in a different directory from the database. It records which accounts were closed, so a restored database backup cannot reopen them. A small note beside the database, `<database>.deletion-ledger.json`, names the ledger and counts its closed accounts. The server refuses to start if the ledger is missing, belongs to another database, or is older than the note or the database. Copy the ledger after deletions, to somewhere other than this computer: losing it stops the server.
+- **To pause, set `acceptRequests` to `false`.** New requests stop and requests already made still finish. Do not remove the setting once it has been used: the server refuses to start without it while the note is there, even on a database from before deletion was turned on, because that could reopen closed accounts.
+- `FORM_RUNTIME_MODULES` and this setting cannot be used together.
+
+Only an account whose sole sign-in method is a password, and which has no Community data, is offered deletion. An account is also not offered it while it holds something this server could not remove, such as a connection to a health service other than Apple Health, or an AI request or bug report whose outcome is unknown. It stays open and unchanged, and is checked again at the moment of confirmation. The person can leave a request unconfirmed; it changes nothing, and starting again replaces it and asks for the password again. After the person confirms their password, the server closes the account, signs it out everywhere, and removes its name, email, sign-in details, reset and email-change codes, plans, workouts, activity, Body Scan and form-check results, imported Apple Health data, usage, bug reports and local purchase access. A deletion is reported as finished only after the note counts the closed account and SQLite's log file, which can still hold deleted rows, has been emptied. Until then the person sees that it is still going on. If the server stops part-way, it carries on at the next start, and it looks again every five minutes. One stuck request does not hold up the others. The operator log gives the request ID and a reason code, never a name or email: `account_deletion_waiting:<categories>` means those parts still hold data, `account_deletion_note_not_saved` means the note could not be written, so nothing was removed yet, `account_deletion_log_not_cleared` means something else is still reading the database, so its log could not be emptied, and `account_deletion_unclassified_table` means a table has no deletion rule yet. Each is tried again. Codes sent to an address the account used earlier are removed once they expire. If the server or computer stopped while the ledger or the note was being written, the next start finishes or undoes that write before trusting either file.
+
+These things stay:
+
+- the random account ID, a record that the account was closed, the deletion request and its steps, and the ledger entry. None of them holds a name or email;
+- Apple purchase records, still linked to that account ID, so this is not anonymous data. Deleting an account does not cancel a subscription;
+- database backups made earlier, including the ones made by `migrate`, until the operator removes them. Nothing here clears them;
+- counts of recent sign-in attempts by network address, which carry no account;
+- the email address in the registration allowlist, if the operator put it there.
+
+On the phone that confirmed the deletion, the app removes unsent workout sets, reminder times, scheduled reminders and its place in Apple Health. The data in Apple Health itself is not touched. Before it confirms, it lists the account's workouts to know which stored sets to clear, and confirms nothing if it cannot. If the app is closed too early or part of the cleanup fails, checking the deletion status there tries again. If the server can no longer confirm the saved request, for example after an older database was put back, the same screen offers to clear the phone anyway. Another phone keeps any sets it never sent and its place in Apple Health.
+
+**Community.** An account with any Community data is not offered deletion, and it stays open and unchanged. Closing a group owner's account would end the group for everyone in it, and there is no approved rule for that yet. This is checked again at the moment of confirmation. If a restored backup brings Community data back for an account that was already closed, the account stays closed, nothing is deleted, and the log says `account_deletion_waiting:community`.
+
+### Restoring a backup
+
+- **An older database on the same computer:** put only the database back. Keep the current ledger and the note, then start the server. Accounts closed since that backup are closed again and their data is deleted again, even if the backup was made before the person asked. Accounts the backup never had are skipped. The person's saved request no longer opens one that had to be rebuilt this way, so their phone says the server can't confirm it and offers to clear the phone.
+- **A new computer:** copy the database and the newest ledger, run the setup command once, then start with the setting. Without the setting and the note, a database from before deletion was turned on starts normally and nothing shows that accounts were closed.
+- **A lost ledger:** restore its newest copy. The server refuses a copy that is missing closures the note or the database knows about. If that is all you have, the only way back is a database backup no newer than that ledger copy: put both in place, remove the note and run the setup command. Accounts closed after that moment come back open, so delete them again by hand from your own records.
+- **Database, ledger and note all put back to the same earlier moment:** nothing on the computer can show that anything is missing. Do not restore the three together unless you mean to lose later deletions.
+
+The staged account export stays closed while this setting is on.
+
 ## Account-scoped module source integration
 
-The server factory supports actual ordered1..13 migrations when explicit canonical lifecycle/suppression authority and module bindings are supplied. The ordinary CLI still selects1..7; it does not provision a suppression ledger or silently activate the newer modules. `moduleMigrations.additions` requires actual Community extension12 and board13 together with `sourceRequestFactories.communityModules: "b2-b4-b5"`. Missing bindings fail closed. One Community lifecycle adapter composes parent groups, accountability extension and feature board; one Activity adapter covers owner-input activity. Purge qualification remains false, and the atomic reserved-friend token bridge is unavailable.
+The server factory supports actual ordered1..13 migrations when explicit canonical lifecycle/suppression authority and module bindings are supplied. The ordinary CLI selects1..7 unless [account deletion](#account-deletion) is configured, which selects1..16 and uses the suppression ledger its setup command made; neither path silently activates the newer modules. `moduleMigrations.additions` requires actual Community extension12 and board13 together with `sourceRequestFactories.communityModules: "b2-b4-b5"`. Missing bindings fail closed. One Community lifecycle adapter composes parent groups, accountability extension and feature board; one Activity adapter covers owner-input activity. Purge qualification remains false, and the atomic reserved-friend token bridge is unavailable.
 
 `sourceRequestFactories.activityCommands: "owner-input"` enables the authenticated Activity request lease, released in finally. Real legacy dataset eligibility is unqualified; no legacy reader is injected. Form-controlled no-save body data has no owner-input dispatch/transfer seam. Arbitrary external clients and intentional manual reentry cannot carry verifiable semantic lineage.
 

@@ -1,10 +1,15 @@
 import { useFonts } from 'expo-font';
 
-const fonts = {
+/** Every family the shipped design (direction A) names. The app's first render waits for these. */
+export const appFonts = {
   Bricolage700: require('../assets/fonts/Bricolage700.ttf'),
   AtkinsonNext400: require('../assets/fonts/AtkinsonNext400.ttf'),
   AtkinsonNext600: require('../assets/fonts/AtkinsonNext600.ttf'),
   AtkinsonNext700: require('../assets/fonts/AtkinsonNext700.ttf'),
+};
+
+/** Families named only by gallery directions B and C, loaded when the gallery opens. */
+export const galleryFonts = {
   BarlowSemiCondensed600: require('../assets/fonts/BarlowSemiCondensed600.ttf'),
   BarlowSemiCondensed700: require('../assets/fonts/BarlowSemiCondensed700.ttf'),
   Atkinson400: require('../assets/fonts/Atkinson400.ttf'),
@@ -21,8 +26,11 @@ const fonts = {
   IBMPlexMono_600SemiBold: require('../assets/fonts/IBMPlexMono_600SemiBold.ttf'),
 };
 
-export function useFormFonts(): boolean {
+function useLoadedFonts(fonts: Parameters<typeof useFonts>[0]): boolean {
   const [loaded, error] = useFonts(fonts);
   if (error) throw error;
   return loaded;
 }
+
+export const useFormFonts = (): boolean => useLoadedFonts(appFonts);
+export const useGalleryFonts = (): boolean => useLoadedFonts(galleryFonts);

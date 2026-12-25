@@ -100,6 +100,17 @@ describe('derived-only, calibration-honest payloads', () => {
 });
 
 describe('other review sources', () => {
+  test('a saved clip is redrawn in the shape it was filmed in, and one saved before shapes were kept stays upright', () => {
+    for (const [exercise, shape] of [['bench_press', 16 / 9], ['squat', 9 / 16]] as const) {
+      const fresh = reviewFromInput(toLiftSetInput(clipResult(CLIP, exercise, true) as never, null), { captureMode: 'post_clip' });
+      expect(fresh.replay!.aspectRatio).toBeCloseTo(shape, 3);
+      expect(reviewFromRecord(record('shape-1', fresh.saveInput!)).replay!.aspectRatio).toBeCloseTo(shape, 3);
+      const { aspectRatio, ...captureProtocol } = fresh.saveInput!.captureProtocol;
+      expect(aspectRatio).toBeCloseTo(shape, 3);
+      expect(reviewFromRecord(record('shape-2', { ...fresh.saveInput!, captureProtocol })).replay!.aspectRatio).toBe(9 / 16);
+    }
+  });
+
   test('a saved record reads back with its derived bar path and no skeleton', () => {
     const input = toLiftSetInput(clipResult(CLIP, 'squat', true) as never, null);
     const saved = record('a3', reviewFromInput(input, { captureMode: 'live' }).saveInput!);
@@ -205,6 +216,9 @@ describe('a live set with no replay recording', () => {
     const mixed = reviewFromLiveSummary(liveOnly('squat', uncalibrated, [liveRep(0), liveRep(1, { meanPoseConfidence: 0.2 })]), { proportionAdjusted: false });
     expect(mixed).toMatchObject({ status: 'reviewed', saveInput: null, saveBlocked: MC.saveAbstained, scores: { overall: null } });
     expect(mixed.reps.map(r => r.status)).toEqual(['pass', 'withheld']);
+    // A rep marked as not measured shows no angle or time beside it.
+    expect(mixed.reps[1]).toMatchObject({ kneeAngleDeg: null, thighAngleDeg: null, torsoLeanDeg: null, eccentricS: null, concentricS: null });
+    expect(mixed.reps[0]).toMatchObject({ kneeAngleDeg: 72, thighAngleDeg: -6, eccentricS: 2.1 });
   });
 
   test('is deterministic and covers every lift with a payload the API accepts', () => {
