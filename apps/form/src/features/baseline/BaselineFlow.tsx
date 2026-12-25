@@ -6,7 +6,7 @@ import type { Profile } from '../../api/domain';
 import { MovementCaptureFlow } from '../movement/MovementCaptureFlow';
 import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import type { MovementReview } from '../movement/review';
-import { AREAS, areasPhrase, type InjuryAnswer } from '../onboarding/model';
+import { AREAS, areasPhrase, needsPause, pauseText, type InjuryAnswer } from '../onboarding/model';
 import { Settled } from '../shared/Settled';
 import { t } from '../shared/tokens';
 import {
@@ -14,7 +14,7 @@ import {
   Screen, Section, Segmented, Spinner, StepFooter, StepperField, Subtitle, Title, ToggleRow, Txt,
 } from '../shared/ui';
 import {
-  EFFORTS, NOTES, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, amountText, answerLine, clampAmount, emptyBaseline, emptyResult, hasResults,
+  EFFORTS, NOTES, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, amountFor, amountText, answerLine, emptyBaseline, emptyResult, extrasOffered, hasResults,
   injuryWithPain, mustStop, nextStep, planInput, resultLine, resultOf, trainingAnswer, warningMessage, withEasierStart, withInjuryAsked, withStep, withWarning,
   type Baseline, type StepResult,
 } from './model';
@@ -69,7 +69,6 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
   const [warning, setWarning] = useState<(typeof WARNING_CHOICES)[number]['key'] | null>(null);
   const [asking, setAsking] = useState(false);
   const [filming, setFilming] = useState(false);
-  const seen = useRef<{ count: number | null } | null>(null);
   const alive = useRef(true);
   const current = () => alive.current && isCurrent();
   const timer = useHoldTimer(page.name === 'do' ? stepOf(protocol, page.step).stopsAt : null, now);
@@ -135,7 +134,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
     if (doing && timer.timer.phase === 'idle' && timer.timer.note) { show({ name: 'setup', step: doing }); return; }
     if (timer.timer.phase !== 'done' || !doing) return;
     const { seconds, ended } = timer.timer;
-    after(doing, { amount: seconds, source: 'timer', interrupted: ended === 'interrupted',
+    after(doing, { amount: seconds || null, source: seconds ? 'timer' : null, interrupted: ended === 'interrupted',
       stop: ended === 'limit' ? 'limit' : ended === 'interrupted' ? 'interrupted' : null });
     if (ended === 'limit') say([LINES.enough]);
   }, [timer.timer, doing]);
@@ -153,23 +152,22 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
     const answer = await camera!.vision.requestCameraPermission().catch(() => 'failed');
     if (!current()) return;
     setAsking(false);
-    if (answer === 'granted') { reader?.stop(); seen.current = null; setFilming(true); }
+    if (answer === 'granted') { reader?.stop(); setFilming(true); }
     else setMessage('The camera isn’t allowed, so count this set yourself. Everything else works the same.');
   };
-  const reviewed = (review: MovementReview) => {
+  /** Takes only the count, and closes before Form Check can show its scores. A sample set is not this person's. */
+  const reviewed = (id: StepId, review: MovementReview) => {
     if (review.sample) return;
-    const clear = review.status === 'reviewed' && review.reps.length > 0 && review.reps.every((rep) => rep.status !== 'withheld');
-    seen.current = { count: clear ? review.reps.length : null };
-  };
-  const closeCamera = (id: StepId) => {
     setFilming(false);
-    if (!current() || !seen.current) return;
-    const { count: counted } = seen.current;
-    if (counted === null) setMessage('The camera couldn’t see that set clearly enough to count it. Count it yourself instead.');
-    else after(id, { amount: clampAmount(stepOf(protocol, id), counted), source: 'camera' });
+    if (!current()) return;
+    if (review.status === 'reviewed' && review.reps.length > 0 && review.reps.every((rep) => rep.status !== 'withheld'))
+      after(id, { amount: amountFor(stepOf(protocol, id), review.reps.length), source: 'camera' });
+    else setMessage('The camera couldn’t see that set clearly enough to count it. Count it yourself instead.');
   };
 
   const input = planInput(baseline, background, injury);
+  /** The person was told to get an injury checked first, so this never asks them to exercise. */
+  const held = needsPause(injury);
   const leave = () => {
     quiet();
     if (place !== 'setup') { onDone({ injury: null, background: null }); return; }
@@ -221,10 +219,11 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
           {back(backLabel, onBack, place === 'setup' ? skip('Skip', leave) : undefined)}
           <Gutter>
             <Title text="Want to do a short starting check?" />
-            <Subtitle text="About five minutes at home. You don’t need a camera or any equipment." />
+            <Subtitle text="At home and at your own pace. You don’t need a camera." />
           </Gutter>
           <Section>
             {info}
+            {held ? <Notice kind="warning" captureId="a-held" text={pauseText(injury.areas)} /> : null}
             <Txt role="body">Four short parts: sit and stand, push-ups, and a side plank on each side. Each one has easier ways, including sitting down.</Txt>
             <Txt role="body">Stop early on every part. This isn’t a test of your limit, and you can skip anything.</Txt>
             <Txt role="body">Leave it for another day if you feel unwell, or if a clinician has asked you not to exercise.</Txt>
@@ -235,7 +234,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
           </Section>
         </>
       );
-      footer = <StepFooter label="Start the check" onPress={() => onward(baseline)} secondary={place === 'setup' ? 'Skip for now' : undefined} onSecondary={leave} />;
+      footer = held ? <StepFooter label="Done" onPress={leave} /> : <StepFooter label="Start the check" onPress={() => onward(baseline)} />;
       break;
 
     case 'setup': {
@@ -294,7 +293,8 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
             <Gutter><Eyebrow text={step.title} /><Title text={ready ? 'Get into position' : 'Hold'} /></Gutter>
             <Section>
               <Txt role="stat" testID="a-seconds" accessibilityRole="timer" accessibilityLabel={`${timer.seconds} seconds`}>{String(timer.seconds)}</Txt>
-              <Txt role="body">{ready ? 'The timer starts when this reaches zero.' : step.cue}</Txt>
+              <Txt role="body">{ready ? 'seconds until the timer starts' : 'seconds'}</Txt>
+              {ready ? null : <Txt role="body">{step.cue}</Txt>}
             </Section>
           </>
         );
@@ -311,7 +311,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
             <Section>
               <Txt role="stat" testID="a-count" accessibilityLabel={amountText('reps', count)} accessibilityLiveRegion="polite">{String(count)}</Txt>
               {full ? <Notice kind="info" text={LINES.enough.text} captureId="a-reps-enough" announce /> : <Txt role="body">{step.cue}</Txt>}
-              <OutlineAction label="Add one" testID="a-add-one" disabled={full} onPress={() => setCount((n) => clampAmount(step, n + 1))} />
+              <OutlineAction label="Add one" testID="a-add-one" disabled={full} onPress={() => setCount((n) => amountFor(step, n + 1) ?? 0)} />
               {count > 0 ? <PlainAction label="Take one off" captureId="a-take-one" chevron={null} onPress={() => setCount((n) => Math.max(0, n - 1))} /> : null}
               <Txt role="meta" tone="secondary">Or do them first and enter the number after.</Txt>
             </Section>
@@ -334,12 +334,13 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
           <Gutter><Eyebrow text={step.title} /><Title text="How did that go?" /><Subtitle text="Answer what you can. Leave the rest." /></Gutter>
           <Section>
             {info}
-            {result.interrupted ? <Notice kind="info" text={`You left the app after ${amountText('hold', result.amount ?? 0)}, so this time may be short.`}
+            {result.interrupted ? <Notice kind="info" text={result.amount === null
+              ? 'You left the app before there was a time to save.' : `You left the app after ${amountText('hold', result.amount)}, so this time may be short.`}
               captureId="a-interrupted" announce action={{ label: 'Start again', onPress: () => setup(step.id) }} /> : null}
             {result.source === 'camera' ? <Notice kind="info" text={`The camera counted ${result.amount}. Change it if that’s not right.`} captureId="a-camera-count" announce /> : null}
             <Fields>
               <StepperField full label={step.kind === 'hold' ? 'Seconds held' : 'How many'} testID="a-amount" value={result.amount === null ? '—' : String(result.amount)}
-                onStep={(d) => put({ amount: clampAmount(step, (result.amount ?? 0) + d), source: 'typed' })} />
+                onStep={(d) => { const amount = amountFor(step, (result.amount ?? 0) + d); put({ amount, source: amount === null ? null : 'typed' }); }} />
             </Fields>
             <View style={s.group}>
               <Txt role="bodyStrong">What did you feel?</Txt>
@@ -380,7 +381,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
                   onPress={() => put({ stop: result.stop === option.key ? null : option.key })} />)}
               </ChipSet>
             </View>
-            {page.edit && !mustStop(baseline) ? <PlainAction label="Do this part again" captureId="a-again" onPress={() => setup(step.id)} /> : null}
+            {page.edit && !held && !mustStop(baseline) && (!step.extra || extrasOffered(baseline, protocol)) ? <PlainAction label="Do this part again" captureId="a-again" onPress={() => setup(step.id)} /> : null}
             {notWell}
           </Section>
         </>
@@ -429,24 +430,27 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
 
     default: {
       const stopText = warningMessage(baseline.warnings);
-      const stopped = mustStop(baseline);
+      const stopped = held || mustStop(baseline);
       const places = areasPhrase(input.painToAdd);
       body = (
         <>
           {back(backLabel, () => { quiet(); onBack(); })}
           <Gutter><Title text="Your starting notes" /><Subtitle text="What you did and how it felt. Tap a part to change it." /></Gutter>
-          <Section>
-            {info}
-            {stopText ? <Notice kind="warning" captureId="a-stopped" text={stopText} /> : stopped
-              ? <Notice kind="warning" captureId="a-pain-stop" text="You had new or worse pain, so the check stops here. Get it checked before you train it." /> : null}
-          </Section>
-          {[core, extras].map((steps, group) => (steps.length ? (
+          {notice || message || saveFailed || stopped ? (
+            <Section tight>
+              {info}
+              {stopText ? <Notice kind="warning" captureId="a-stopped" text={stopText} /> : held ? <Notice kind="warning" captureId="a-held" text={pauseText(injury.areas)} />
+                : stopped ? <Notice kind="warning" captureId="a-pain-stop" text="You had new or worse pain, so the check stops here. Get it checked before you train it." /> : null}
+            </Section>
+          ) : null}
+          {[core, extras.filter((step) => baseline.steps[step.id] || (!held && extrasOffered(baseline, protocol)))].map((steps, group) => (steps.length ? (
             <RowGroup key={group} heading={group ? 'Extras, only if you want them' : undefined}>
               {steps.map((step, i) => {
                 const result = resultOf(baseline, step.id);
                 return <AccountRow key={step.id} label={step.title} value={resultLine(step, baseline.steps[step.id])} detail={result ? answerLine(step, result) : null}
                   testID={`a-note-${step.id}`} last={i === steps.length - 1}
-                  onPress={result ? () => show({ name: 'after', step: step.id, result, edit: true }) : stopped ? undefined : () => setup(step.id)} />;
+                  onPress={result ? () => show({ name: 'after', step: step.id, result, edit: true })
+                    : stopped || (step.extra && !extrasOffered(baseline, protocol)) ? undefined : () => setup(step.id)} />;
               })}
             </RowGroup>
           ) : null))}
@@ -478,7 +482,7 @@ export function BaselineFlow({ accountId, isCurrent, injury, background, place, 
       </Settled>
       {camera && filming && page.name === 'setup' ? (
         <MovementCaptureFlow visible target={{ exerciseKind: 'squat', exerciseLabel: 'Squats, side-on' }} ports={camera}
-          onReviewed={reviewed} onClose={() => closeCamera(page.step)} />
+          onReviewed={(review) => reviewed(page.step, review)} onClose={() => setFilming(false)} />
       ) : null}
     </>
   );

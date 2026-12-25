@@ -1,0 +1,241 @@
+import React from 'react';
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { AppState } from 'react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { BaselineFlow } from '../../../src/features/baseline/BaselineFlow';
+import { emptyBaseline, emptyResult, withStep, withWarning, type Baseline } from '../../../src/features/baseline/model';
+import type { BaselineStore } from '../../../src/features/baseline/store';
+import type { GuideVoice, Spoken } from '../../../src/features/baseline/voice';
+import type { MovementPorts } from '../../../src/features/movement/ports';
+import type { MovementReview } from '../../../src/features/movement/review';
+import { EMPTY_INJURY } from '../../../src/features/onboarding/model';
+
+type CameraScreen = { ports: MovementPorts; onReviewed: (review: MovementReview) => void; onClose: () => void };
+let mockCamera: CameraScreen | null = null;
+jest.mock('../../../src/features/movement/MovementCaptureFlow', () => ({
+  MovementCaptureFlow: (props: CameraScreen) => { mockCamera = props; return null; },
+}));
+
+const DAY = new Date('2026-01-05T09:00:00.000Z');
+let clock = 0;
+const appListeners = new Set<(state: string) => void>();
+beforeEach(() => {
+  jest.useFakeTimers(); clock = 0; mockCamera = null; appListeners.clear();
+  jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, listener: (state: string) => void) => {
+    appListeners.add(listener); return { remove: () => { appListeners.delete(listener); } };
+  }) as never);
+});
+afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); });
+
+const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); };
+const pass = async (seconds: number) => {
+  for (let i = 0; i < Math.round(seconds * 5); i++) { clock += 200; await act(async () => { jest.advanceTimersByTime(200); }); }
+};
+const leaveApp = async () => { await act(async () => { for (const listener of [...appListeners]) listener('background'); }); };
+const has = (id: string) => screen.queryByTestId(id) !== null;
+const amount = () => screen.getByTestId('a-amount').props.accessibilityLabel;
+
+function fakeVoice() {
+  const said: string[] = []; let stops = 0; let end: ((outcome: Spoken) => void) | null = null;
+  const voice: GuideVoice = { id: 'fake', speak: (line) => { said.push(line.id); return new Promise((resolve) => { end = resolve; }); }, stop: () => { stops++; } };
+  return { voice, said, stops: () => stops, end: async () => { await act(async () => { end?.('spoken'); }); } };
+}
+
+async function mount({ saved = null as Baseline | null, voice = null as GuideVoice | null, camera = null as MovementPorts | null,
+  place = 'setup' as 'setup' | 'settings', injury = EMPTY_INJURY, background = 'regular' as const, current = (() => true) as () => boolean, save = async () => undefined as void } = {}) {
+  const writes: Baseline[] = [], onDone = jest.fn(), onBack = jest.fn(), clear = jest.fn(async () => undefined);
+  const store: BaselineStore = { load: async () => saved, save: async (id, next) => { expect(id).toBe('account-a'); await save(); writes.push(next); }, clear };
+  const view = await render(<BaselineFlow accountId="account-a" isCurrent={current} injury={injury} background={background} place={place} backLabel="Coach"
+    onBack={onBack} onDone={onDone} store={store} findVoice={async () => voice} camera={camera} now={() => clock} />);
+  await act(async () => undefined);
+  return { writes, onDone, onBack, clear, view };
+}
+/** Skips parts until this one is open. */
+const openPart = async (title: string) => {
+  await press('a-continue');
+  while (!screen.queryByText(title)) await press('a-skip');
+};
+const notes = (['push-up', 'side-hold-left', 'side-hold-right'] as const).reduce((all, id) => withStep(all, id, 'skipped', DAY),
+  withStep(emptyBaseline(undefined, DAY), 'sit-stand', { ...emptyResult('to-chair'), amount: 6, source: 'counted', pain: 'none' }, DAY));
+
+test('the whole check can be skipped, or left part by part, with nothing made up', async () => {
+  const first = await mount(); await press('a-skip');
+  expect(first.onDone).toHaveBeenCalledWith({ injury: null, background: null }); expect(first.writes).toEqual([]);
+  await cleanup();
+  const { writes, onDone } = await mount(); await press('a-continue');
+  for (let i = 0; i < 4; i++) await press('a-skip');
+  expect(has('screen-baseline-review')).toBe(true);
+  expect(writes.at(-1)!.steps).toEqual({ 'sit-stand': 'skipped', 'push-up': 'skipped', 'side-hold-left': 'skipped', 'side-hold-right': 'skipped' });
+  expect(screen.getByText('Nothing here changes your first plan.')).toBeTruthy();
+  await press('a-continue'); expect(onDone).toHaveBeenCalledWith({ injury: null, background: null });
+});
+
+test('repetitions work without a camera or a voice: count, correct, answer, and come back to edit or do it again', async () => {
+  const { writes } = await mount();
+  expect(screen.getByText(/There’s no voice for it on this device yet/)).toBeTruthy();
+  await press('a-continue');
+  expect(screen.getByText('Sit in a sturdy chair with your feet flat. Stand up. Sit back down slowly.')).toBeTruthy();
+  await press('a-way-seated'); expect(screen.getByText(/Straighten one knee and lower it/)).toBeTruthy();
+  await press('a-begin');
+  for (let i = 0; i < 8; i++) await press('a-add-one');
+  expect(has('a-reps-enough')).toBe(true); expect(screen.getByTestId('a-add-one').props.accessibilityState).toMatchObject({ disabled: true });
+  await press('a-take-one'); await press('a-stop');
+  expect(amount()).toBe('How many, 7');
+  await fireEvent.press(within(screen.getByTestId('a-amount')).getByRole('button', { name: /Decrease/ }));
+  await press('a-felt-shaky'); await press('a-effort-hard'); await press('a-pain-none'); await press('a-stop-tired');
+  await press('a-continue');
+  expect(writes.at(-1)!.steps['sit-stand']).toEqual({ way: 'seated', amount: 6, source: 'typed', interrupted: false, sensation: ['shaky'], effort: 'hard', pain: 'none', painAreas: [], stop: 'tired' });
+  expect(screen.getByText('Push-ups')).toBeTruthy();
+  for (let i = 0; i < 3; i++) await press('a-skip');
+  expect(screen.getByText('6 times')).toBeTruthy(); expect(screen.getByText('Staying seated\nFelt: shaky\nEffort: hard\nPain: none\nStopped: got tired')).toBeTruthy();
+  // Editing one answer leaves the others alone.
+  await press('a-note-sit-stand'); await press('a-effort-easy'); await press('a-continue');
+  expect(writes.at(-1)!.steps['sit-stand']).toMatchObject({ amount: 6, effort: 'easy', sensation: ['shaky'], stop: 'tired' });
+  // Doing it again keeps the old notes until the new ones are saved.
+  const before = writes.length; await press('a-note-sit-stand'); await press('a-again');
+  expect(has('screen-baseline-setup')).toBe(true); expect(writes).toHaveLength(before);
+  // Someone who stayed seated is not offered the standing squats.
+  await press('a-back'); expect(has('a-note-sit-stand')).toBe(true); expect(has('a-note-squat-front')).toBe(false); expect(has('a-note-squat-side')).toBe(false);
+});
+
+test('a side plank is timed, and Stop ends the timer and the voice without a score or another go', async () => {
+  const f = fakeVoice(); const { writes } = await mount({ voice: f.voice });
+  await openPart('Side plank, left side'); expect(screen.getByText(/^Lie on your left side/)).toBeTruthy();
+  await press('a-way-wall'); expect(f.said.at(-1)).toBe('side-hold-left.setup.wall'); expect(screen.getByText(/^Stand with your left side to a wall/)).toBeTruthy(); expect(screen.queryByText(/Lie on/)).toBeNull();
+  await press('a-voice-repeat'); expect(f.said.at(-1)).toBe('side-hold-left.setup.wall'); await press('a-begin');
+  expect(f.said.at(-1)).toBe('timer.ready'); expect(screen.getByText('Get into position')).toBeTruthy();
+  await pass(10); expect(screen.getByText('Hold')).toBeTruthy(); expect(f.said.at(-1)).toBe('timer.start');
+  await pass(12); const spoken = f.said.length, stops = f.stops();
+  await press('a-stop');
+  expect(f.stops()).toBeGreaterThan(stops); expect(amount()).toBe('Seconds held, 12');
+  await pass(40); expect(amount()).toBe('Seconds held, 12'); expect(f.said).toHaveLength(spoken);
+  expect(has('a-again')).toBe(false); expect(screen.queryByText(/again/i)).toBeNull(); expect(screen.queryByText(/score|good|great|normal|average/i)).toBeNull();
+  await press('a-continue');
+  expect(writes.at(-1)!.steps['side-hold-left']).toMatchObject({ way: 'wall', amount: 12, source: 'timer', interrupted: false, stop: null });
+  expect(screen.getByText('Side plank, right side')).toBeTruthy();
+});
+
+test('the hold stops by itself at the limit, and stopping during the countdown saves nothing', async () => {
+  const { writes } = await mount(); await openPart('Side plank, left side'); const before = writes.length;
+  await press('a-begin'); await pass(3); await press('a-stop');
+  expect(has('screen-baseline-setup')).toBe(true); expect(has('a-countdown-stopped')).toBe(false); expect(writes).toHaveLength(before);
+  // A hold given up at once was tried, but nothing was measured. It is not a zero.
+  await press('a-begin'); await pass(10.4); await press('a-stop'); expect(amount()).toBe('Seconds held, —');
+  await fireEvent.press(within(screen.getByTestId('a-amount')).getByRole('button', { name: /Decrease/ })); expect(amount()).toBe('Seconds held, —');
+  await press('a-stop-unsteady'); await press('a-continue');
+  expect(writes.at(-1)!.steps['side-hold-left']).toMatchObject({ amount: null, source: null, stop: 'unsteady' }); expect(writes.at(-1)!.steps['side-hold-right']).toBeUndefined();
+  await press('a-begin'); await pass(45);
+  expect(amount()).toBe('Seconds held, 30'); expect(screen.getByTestId('a-stop-limit').props['aria-checked'] ?? screen.getByTestId('a-stop-limit').props.accessibilityState?.checked).toBe(true);
+});
+
+test('leaving the app stops a countdown or marks a hold as cut short, and pauses the voice', async () => {
+  const f = fakeVoice(); const { writes } = await mount({ voice: f.voice }); await openPart('Side plank, left side');
+  await leaveApp(); expect(has('a-voice-resume')).toBe(true);
+  const said = f.said.length; await pass(5); expect(f.said).toHaveLength(said);
+  await press('a-voice-resume'); expect(f.said).toHaveLength(said + 1);
+  await press('a-begin'); await pass(4); await leaveApp();
+  expect(has('a-countdown-stopped')).toBe(true); expect(has('screen-baseline-setup')).toBe(true);
+  await press('a-begin'); await pass(10); await pass(7); await leaveApp();
+  expect(screen.getByTestId('a-interrupted')).toBeTruthy(); expect(screen.getByText(/You left the app after 7 seconds/)).toBeTruthy();
+  await press('a-continue'); expect(writes.at(-1)!.steps['side-hold-left']).toMatchObject({ amount: 7, interrupted: true, stop: 'interrupted' });
+});
+
+test('the voice can be repeated, paused and turned off, and the words stay on screen when it breaks', async () => {
+  const f = fakeVoice(); await mount({ voice: f.voice }); await press('a-continue');
+  expect(f.said).toEqual(['sit-stand.setup.to-chair']); await f.end(); expect(f.said.at(-1)).toBe('reps.cue');
+  await press('a-voice-pause'); await press('a-voice-resume'); expect(f.said.at(-1)).toBe('reps.cue');
+  await press('a-voice-repeat'); expect(f.said.at(-1)).toBe('sit-stand.setup.to-chair');
+  await act(async () => { jest.advanceTimersByTime(20_000); });
+  expect(screen.getByText('The voice stopped. The steps are all here to read.')).toBeTruthy(); expect(screen.getByText(/Sit in a sturdy chair/)).toBeTruthy();
+  await cleanup();
+  const quiet = fakeVoice(); await mount({ voice: quiet.voice });
+  await fireEvent(within(screen.getByTestId('a-voice')).getByRole('switch'), 'valueChange', false);
+  await press('a-continue'); expect(quiet.said).toEqual([]); await press('a-voice-repeat'); expect(quiet.said).toHaveLength(1);
+});
+
+test('feeling unwell ends the check with the app’s own safety message, for good, and asks about it before a plan', async () => {
+  const f = fakeVoice(); const { writes, onDone } = await mount({ voice: f.voice }); await openPart('Side plank, left side'); await press('a-begin'); await pass(12);
+  await press('a-footer-secondary');
+  expect(screen.getByText(/call your local emergency number now/)).toBeTruthy();
+  const spoken = f.said.length; await pass(30); expect(f.said).toHaveLength(spoken); expect(has('screen-baseline-unwell')).toBe(true);
+  await press('a-warning-chest_pain_or_pressure'); await press('a-continue');
+  expect(screen.getByText(/Stop exercising\. Call local emergency services now/)).toBeTruthy();
+  expect(writes.at(-1)!.warnings).toEqual(['chest_pain_or_pressure']); expect(writes.at(-1)!.steps['side-hold-left']).toBeUndefined();
+  await press('a-continue'); expect(has('a-stopped')).toBe(true);
+  await press('a-note-side-hold-left'); expect(has('screen-baseline-review')).toBe(true);
+  await press('a-continue'); expect(onDone).toHaveBeenCalledWith({ injury: { areas: ['other'], worsening: null, note: '', skipped: false }, background: null });
+  expect(writes.at(-1)!.injuryAsked).toBe(true);
+});
+
+test('new pain ends the check, and its place goes to the injury question', async () => {
+  const { writes, onDone } = await mount(); await press('a-continue'); await press('a-begin'); await press('a-add-one'); await press('a-stop');
+  expect(has('a-pain-at-knee')).toBe(false); await press('a-pain-new'); await press('a-pain-at-knee'); expect(has('a-pain-stop')).toBe(true);
+  await press('a-continue'); expect(has('screen-baseline-review')).toBe(true); expect(has('a-pain-stop')).toBe(true);
+  expect(writes.at(-1)!.steps['push-up']).toBeUndefined(); expect(screen.getByText(/You had pain in your knee\. Before your plan/)).toBeTruthy();
+  await press('a-continue'); expect(onDone).toHaveBeenCalledWith({ injury: { areas: ['knee'], worsening: null, note: '', skipped: false }, background: null });
+});
+
+test('an easier first plan is offered only after a hard part, and only used when switched on', async () => {
+  const hard = withStep(notes, 'push-up', { ...emptyResult('wall'), amount: 4, source: 'typed', effort: 'too_hard' }, DAY);
+  const { onDone, writes } = await mount({ saved: hard }); expect(has('a-easier')).toBe(true);
+  await press('a-continue'); expect(onDone).toHaveBeenLastCalledWith({ injury: null, background: null });
+  await fireEvent(within(screen.getByTestId('a-easier')).getByRole('switch'), 'valueChange', true);
+  await press('a-continue'); expect(onDone).toHaveBeenLastCalledWith({ injury: null, background: 'returning' }); expect(writes.at(-1)).toMatchObject({ easier: true, easierFrom: 'regular' });
+  await cleanup(); const settings = await mount({ saved: hard, place: 'settings' }); expect(has('a-easier')).toBe(false);
+  await press('a-continue'); expect(settings.onDone).toHaveBeenCalledWith({ injury: null, background: null });
+});
+
+const cameraPorts = (permission: 'granted' | 'denied', liveTracking = true): MovementPorts => ({
+  vision: { getCapabilities: () => ({ available: true, liveTracking, exerciseKinds: ['squat'], cameraPermission: 'undetermined' }), requestCameraPermission: async () => permission } as never,
+  cameraView: () => null, assessments: { saveMovementAssessment: async () => { throw new Error('nothing may be saved'); } } as never, bodyScans: {} as never,
+});
+const seen = (reps: readonly string[], change: Partial<MovementReview> = {}) => ({ source: 'live_summary', sample: false, status: 'reviewed', reps: reps.map((status, i) => ({ rep: i + 1, status })), ...change }) as unknown as MovementReview;
+const film = async (review: MovementReview | null) => { await act(async () => { if (review) mockCamera!.onReviewed(review); else mockCamera!.onClose(); }); };
+
+test('the camera is asked for only on side-on squats, and refusing it leaves counting by hand', async () => {
+  await mount({ saved: notes, camera: cameraPorts('denied') }); await press('a-note-squat-front'); expect(has('a-camera')).toBe(false);
+  await press('a-back'); await press('a-note-squat-side'); expect(mockCamera).toBeNull();
+  await press('a-camera'); expect(screen.getByText(/doesn’t save or send it/)).toBeTruthy(); expect(mockCamera).toBeNull();
+  await press('a-camera-allow'); await act(async () => undefined);
+  expect(screen.getByText(/The camera isn’t allowed, so count this set yourself/)).toBeTruthy(); expect(mockCamera).toBeNull();
+  await press('a-begin'); await press('a-add-one'); await press('a-stop'); expect(amount()).toBe('How many, 1');
+  await cleanup(); await mount({ saved: notes, camera: cameraPorts('granted', false) }); await press('a-note-squat-side'); expect(has('a-camera')).toBe(false);
+});
+
+test('a camera count is checked by the person, and an unclear or sample one is never used', async () => {
+  const { writes } = await mount({ saved: notes, camera: cameraPorts('granted') }); await press('a-note-squat-side');
+  const open = async () => { mockCamera = null; await press('a-camera'); await press('a-camera-allow'); await act(async () => undefined); expect(mockCamera!.ports).toMatchObject({ assessments: null, bodyScans: null }); };
+  await open(); await film(null); expect(has('screen-baseline-setup')).toBe(true);
+  await open(); await film(seen(['pass'], { sample: true })); expect(has('screen-baseline-setup')).toBe(true); expect(screen.queryByText(/The camera/)).toBeNull(); await film(null);
+  for (const unclear of [seen([]), seen(['pass', 'withheld']), seen(['pass'], { status: 'abstained' })]) {
+    await open(); await film(unclear); expect(screen.getByText(/couldn’t see that set clearly enough/)).toBeTruthy();
+  }
+  await open(); await film(seen(['pass', 'warn', 'pass']));
+  expect(screen.getByText('The camera counted 3. Change it if that’s not right.')).toBeTruthy(); expect(writes).toEqual([]);
+  await press('a-continue'); expect(writes.at(-1)!.steps['squat-side']).toMatchObject({ amount: 3, source: 'camera', sensation: null, effort: null, pain: null });
+});
+
+test('another account or session never receives these notes, and a failed save can be tried again', async () => {
+  let current = true; const switched = await mount({ current: () => current }); await press('a-continue'); current = false; await press('a-skip');
+  expect(switched.writes).toEqual([]); await cleanup();
+  let broken = true; const { writes } = await mount({ save: async () => { if (broken) throw new Error('synthetic'); } });
+  await press('a-continue'); await press('a-skip'); await act(async () => undefined);
+  expect(screen.getByText('These notes aren’t saved on this phone yet.')).toBeTruthy(); broken = false;
+  await fireEvent.press(screen.getByText('Try again')); await act(async () => undefined);
+  expect(has('a-baseline-unsaved')).toBe(false); expect(writes.at(-1)!.steps).toEqual({ 'sit-stand': 'skipped' });
+});
+
+test('saved notes open for review, keep a warning sign, and can be deleted', async () => {
+  const { clear } = await mount({ saved: withWarning(notes, 'worsening', DAY), place: 'settings' });
+  expect(has('screen-baseline-review')).toBe(true); expect(has('a-stopped')).toBe(true); await press('a-note-sit-stand'); expect(has('a-again')).toBe(false);
+  await press('a-back'); await press('a-delete-notes'); await act(async () => undefined);
+  expect(clear).toHaveBeenCalledWith('account-a'); expect(has('screen-baseline-start')).toBe(true);
+});
+
+test('someone told to get an injury checked first can read their notes but is not asked to exercise', async () => {
+  const injury = { areas: ['knee' as const], worsening: 'yes' as const, note: '', skipped: false };
+  const { onDone } = await mount({ place: 'settings', injury }); expect(screen.getByText(/should be checked by a clinician.*your knee/)).toBeTruthy();
+  expect(screen.queryByText('Start the check')).toBeNull(); await press('a-continue'); expect(onDone).toHaveBeenCalledTimes(1);
+  await cleanup(); await mount({ place: 'settings', injury, saved: notes }); expect(has('a-held')).toBe(true);
+  await press('a-note-push-up'); expect(has('screen-baseline-review')).toBe(true); await press('a-note-sit-stand'); expect(has('a-again')).toBe(false);
+});

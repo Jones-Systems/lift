@@ -1,7 +1,7 @@
 import { describe, expect, jest, test } from '@jest/globals';
-import { emptyBaseline, emptyResult, injuryWithPain, mustStop, nextStep, planInput, readBaseline, trainingAnswer, withEasierStart, withInjuryAsked, withStep,
+import { emptyBaseline, emptyResult, extrasOffered, injuryWithPain, mustStop, nextStep, planInput, readBaseline, trainingAnswer, withEasierStart, withInjuryAsked, withStep,
   withWarning, EFFORTS, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, warningMessage, type Baseline, type StepResult } from '../../../src/features/baseline/model';
-import { DRAFT_LIMITS, STARTING_CHECK, firstWay, setupLines, startingCheck, stepOf } from '../../../src/features/baseline/protocol';
+import { DRAFT_LIMITS, STARTING_CHECK, firstWay, setupLines, startingCheck, stepOf, type Way } from '../../../src/features/baseline/protocol';
 import { BASELINE_MAX_BYTES, baselineKey, createBaselineStore, writeText } from '../../../src/features/baseline/store';
 import { GAP_MS, IDLE, interruptTimer, shownSeconds, startTimer, stopTimer, tickTimer, type HoldTimer } from '../../../src/features/baseline/timer';
 import { GuideReader, LINE_LIMIT_MS, browserVoice, type GuideVoice, type Spoken } from '../../../src/features/baseline/voice';
@@ -37,6 +37,34 @@ describe('what the check asks for', () => {
     expect(JSON.stringify(own)).not.toMatch(/\b(30|8)\b/);
   });
 
+  test('what is said and shown always matches the way the person chose', () => {
+    const wrong: Partial<Record<Way, RegExp>> = {
+      wall: /\blie\b|counter|bench|chair|\bfloor\b|table|on your (left|right) side with|lift your hips/i, seated: /\blie\b|\bstand\b|counter|\bfloor\b|feet back|walk your/i,
+      counter: /\blie\b|\bwall\b|bench|chair|\bfloor\b/i, bench: /\blie\b|\bwall\b|counter|chair|\bfloor\b/i, floor: /\bwall\b|counter|bench|chair/i,
+      'to-chair': /\blie\b|counter|\bwall\b|\bfloor\b|hands/i, 'with-hands': /\blie\b|counter|\bwall\b|\bfloor\b/i, knees: /\bwall\b|chair|stack your feet/i, feet: /\bwall\b|chair|knees/i, free: /\bwall\b|chair|counter|hold on/i };
+    for (const step of STARTING_CHECK.steps) {
+      const spoken = new Set<string>();
+      for (const { way, setup } of step.ways) {
+        const lines = setupLines(step, way);
+        expect(lines[0]).toEqual({ id: `${step.id}.setup.${way}`, text: setup }); expect(spoken.has(setup)).toBe(false); spoken.add(setup);
+        for (const { text } of lines) expect(text).not.toMatch(wrong[way]!);
+      }
+      const other = step.id.endsWith('left') ? /\bright\b/ : /\bleft\b/;
+      if (step.kind === 'hold') expect(step.ways.map((option) => option.setup).join(' ')).not.toMatch(other);
+    }
+  });
+
+  test('the standing squat views are not offered after staying seated, skipping, stopping, pain or feeling unsteady', () => {
+    const finish = (stood: StepResult | 'skipped' | null) => STARTING_CHECK.steps.filter((step) => !step.extra && step.id !== 'sit-stand')
+      .reduce((all, step) => withStep(all, step.id, 'skipped'), stood ? withStep(emptyBaseline(), 'sit-stand', stood) : emptyBaseline());
+    const stood = { ...emptyResult('to-chair'), amount: 5, source: 'counted' as const };
+    expect(extrasOffered(finish(stood), STARTING_CHECK)).toBe(true);
+    for (const no of ['skipped', null, { ...stood, way: 'seated' }, { ...stood, amount: null, source: null }, { ...stood, stop: 'unsteady' }, { ...stood, stop: 'pain' }, { ...stood, pain: 'familiar' }] as const)
+      expect(extrasOffered(finish(no as StepResult), STARTING_CHECK)).toBe(false);
+    expect(extrasOffered(withStep(emptyBaseline(), 'sit-stand', stood), STARTING_CHECK)).toBe(false);
+    expect(extrasOffered(withWarning(finish(stood), 'worsening'), STARTING_CHECK)).toBe(false);
+  });
+
   test('skipping every part ends the check, and extras are never next', () => {
     let baseline = emptyBaseline();
     for (const step of STARTING_CHECK.steps.filter((item) => !item.extra)) { expect(nextStep(baseline, STARTING_CHECK)?.id).toBe(step.id); baseline = withStep(baseline, step.id, 'skipped'); }
@@ -48,7 +76,7 @@ describe('what may change the first plan', () => {
   test('sensation, times, counts and the way it was done never change the plan or any other answer', () => {
     const plain = did({ amount: 5, source: 'counted', effort: 'manageable', pain: 'none' });
     const before = planInput(plain, 'regular', EMPTY_INJURY);
-    for (const { key } of SENSATIONS) for (const amount of [null, 0, 1, 100]) for (const way of ['wall', 'floor', 'seated'] as const) {
+    for (const { key } of SENSATIONS) for (const amount of [null, 1, 100]) for (const way of ['wall', 'floor', 'seated'] as const) {
       const felt = did({ amount, way, source: 'counted', effort: 'manageable', pain: 'none', sensation: [key] });
       expect(planInput(felt, 'regular', EMPTY_INJURY)).toEqual(before);
       expect(felt.steps['push-up']).toMatchObject({ amount, effort: 'manageable', pain: 'none', stop: null });
@@ -194,8 +222,8 @@ describe('notes on this phone', () => {
     const { items, port } = memory(), store = createBaselineStore(port), key = await baselineKey('account-a');
     for (const text of ['', '{', 'null', '[]', '{"version":2}', '{"version":1,"updatedAt":"soon"}']) { items.set(key, text); expect(await store.load('account-a')).toBeNull(); }
     items.set(key, JSON.stringify({ version: 1, updatedAt: DAY.toISOString(), warnings: ['none', 'made_up', 'worsening'], easier: true, steps: {
-      'push-up': { way: 'wall', amount: -4, source: 'timer', effort: 'heroic', pain: 'maybe', painAreas: [99, 'knee'], sensation: 'x', stop: 7 }, 'sit-stand': { way: 'floor' }, other: 'skipped' } }));
-    expect(await store.load('account-a')).toEqual({ ...emptyBaseline(undefined, DAY), warnings: ['worsening'], steps: { 'push-up': emptyResult('wall') } });
+      'side-hold-left': { way: 'wall', amount: 0, source: 'timer' }, 'push-up': { way: 'wall', amount: -4, source: 'timer', effort: 'heroic', pain: 'maybe', painAreas: [99, 'knee'], sensation: 'x', stop: 7 }, 'sit-stand': { way: 'floor' }, other: 'skipped' } }));
+    expect(await store.load('account-a')).toEqual({ ...emptyBaseline(undefined, DAY), warnings: ['worsening'], steps: { 'push-up': emptyResult('wall'), 'side-hold-left': emptyResult('wall') } });
     expect(readBaseline(undefined)).toBeNull();
   });
   test('clearing fails out loud while the notes are still there', async () => {

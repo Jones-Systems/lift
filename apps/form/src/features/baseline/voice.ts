@@ -98,10 +98,20 @@ export function browserVoice(synth: Synth, Utterance: typeof SpeechSynthesisUtte
   };
 }
 
+/** Browsers may load their voices only after the first question about them. */
+const voicesLoaded = (synth: SpeechSynthesis) => new Promise<void>((resolve) => {
+  if (synth.getVoices().length) { resolve(); return; }
+  const done = () => { clearTimeout(late); synth.removeEventListener?.('voiceschanged', done); resolve(); };
+  const late = setTimeout(done, 1_000);
+  synth.addEventListener?.('voiceschanged', done);
+});
+
 /** The voice for this device right now, or null when it has none and the words on screen carry the guide. */
 export async function deviceVoice(): Promise<GuideVoice | null> {
   if (await AccessibilityInfo.isScreenReaderEnabled().catch(() => false)) return screenReaderVoice;
-  if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function')
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function') {
+    await voicesLoaded(window.speechSynthesis);
     return browserVoice(window.speechSynthesis, SpeechSynthesisUtterance);
+  }
   return null;
 }

@@ -75,7 +75,8 @@ export const withEasierStart = (baseline: Baseline, easier: boolean, now = new D
 export const withWarning = (baseline: Baseline, warning: Warning, now = new Date()): Baseline =>
   touch(baseline, { warnings: baseline.warnings.includes(warning) ? baseline.warnings : [...baseline.warnings, warning], injuryAsked: false }, now);
 
-export const clampAmount = (step: Step, value: number): number => Math.min(step.most, Math.max(0, Math.round(value)));
+/** A number the person did, or null. Zero is a try that did not happen, never a measurement. */
+export const amountFor = (step: Step, value: number): number | null => Math.min(step.most, Math.max(0, Math.round(value))) || null;
 
 export const resultOf = (baseline: Baseline, id: StepId): StepResult | null => {
   const saved = baseline.steps[id];
@@ -87,6 +88,11 @@ export const nextStep = (baseline: Baseline, protocol: Protocol): Step | null =>
 /** New or worse pain and warning signs end the check. An answer can be corrected; a warning sign cannot. */
 export const mustStop = (baseline: Baseline): boolean => baseline.warnings.length > 0 ||
   Object.values(baseline.steps).some((step) => !!step && step !== 'skipped' && step.pain === 'new');
+/** The squat views are done standing. They are offered only after the whole check, to someone who stood up in it without pain or feeling unsteady. */
+export function extrasOffered(baseline: Baseline, protocol: Protocol): boolean {
+  const stood = resultOf(baseline, 'sit-stand');
+  return !mustStop(baseline) && !nextStep(baseline, protocol) && !!stood && stood.way !== 'seated' && stood.amount !== null && stood.stop !== 'unsteady' && !isPainful(stood);
+}
 export const hasResults = (baseline: Baseline | null): baseline is Baseline =>
   !!baseline && (baseline.warnings.length > 0 || Object.values(baseline.steps).some((step) => step !== 'skipped'));
 
@@ -109,13 +115,13 @@ export function resultLine(step: Step, saved: StepResult | 'skipped' | undefined
   if (saved === 'skipped') return 'Skipped';
   return saved.amount === null ? 'No number saved' : `${amountText(step.kind, saved.amount)}${saved.interrupted ? ', interrupted' : ''}`;
 }
-/** Each answer under its own name. An unanswered one is left out, never filled in. */
+/** Each answer on its own line, under its own name. An unanswered one is left out, never filled in. */
 export function answerLine(step: Step, saved: StepResult): string {
   const way = step.ways.find((option) => option.way === saved.way)?.title;
-  const pain = saved.pain && `${labelOf(PAINS, saved.pain)}${saved.pain !== 'none' && saved.painAreas.length ? ` (${areasPhrase(saved.painAreas)})` : ''}`;
+  const pain = saved.pain && (saved.pain === 'none' ? 'none' : `${labelOf(PAINS, saved.pain)}${saved.painAreas.length ? ` (${areasPhrase(saved.painAreas)})` : ''}`);
   return [way, saved.sensation?.length && `Felt: ${saved.sensation.map((key) => labelOf(SENSATIONS, key).toLowerCase()).join(', ')}`,
     saved.effort && `Effort: ${labelOf(EFFORTS, saved.effort).toLowerCase()}`, pain && `Pain: ${pain.toLowerCase()}`,
-    saved.stop && `Stopped: ${labelOf(STOPS, saved.stop).toLowerCase()}`].filter(Boolean).join(' · ');
+    saved.stop && `Stopped: ${labelOf(STOPS, saved.stop).toLowerCase()}`].filter(Boolean).join('\n');
 }
 export const NOTES = [
   'These are notes from one day, not a score.',
@@ -178,7 +184,7 @@ function readResult(step: Step, value: unknown): StepResult | 'skipped' | null {
   if (!plain(value)) return null;
   const way = step.ways.find((option) => option.way === value.way)?.way;
   if (!way) return null;
-  const amount = Number.isSafeInteger(value.amount) && (value.amount as number) >= 0 && (value.amount as number) <= step.most
+  const amount = Number.isSafeInteger(value.amount) && (value.amount as number) > 0 && (value.amount as number) <= step.most
     ? value.amount as number : null;
   const sensation = manyOf(SENSATIONS, value.sensation);
   return {
