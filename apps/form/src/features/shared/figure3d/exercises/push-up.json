@@ -28,7 +28,7 @@
   "pose": {
     "elbow": [
       4,
-      112
+      122
     ],
     "pelvis": -3,
     "lumbar": 0,
@@ -79,7 +79,7 @@
     "elbow": {
       "range": [
         95,
-        120
+        125
       ],
       "basis": "estimate",
       "source": 0
