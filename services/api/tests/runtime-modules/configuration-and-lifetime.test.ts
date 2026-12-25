@@ -51,6 +51,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     check: 'startup-config-preflight', valid: true, registration: 'closed', runtimeModulesConfigured: false,
     promosConfigured: false, browserOriginsConfigured: false, trustedProxyConfigured: false, starterPlanEnabled: false, googleConfigured: false, appleSignInConfigured: false,
     grokTranscriptionConfigured: false, phoneConfigured: false, credentialMailConfigured: false, applePurchasesConfigured: false, usageLimitsConfigured: false,
+    accountDeletionConfigured: false,
   };
   function assertSuccess(result: ReturnType<typeof check>, expected: typeof defaults) {
     assert.equal(result.status, 0, result.stderr);
@@ -149,8 +150,9 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     [grants({ entitlements: { form_plus: ['cap.ok', 'has a space'] } }), /check grants\.entitlements\.form_plus\[1\]/],
     [grants({ everyone: Array.from({ length: 32 }, (_, i) => `cap.${i}`), entitlements: { form_plus: ['cap.more'] } }), /check grants/],
   ] as const) rejects('FORM_USAGE_LIMITS', JSON.stringify(invalid), hint, withModules);
+  rejects('FORM_ACCOUNT_DELETION', JSON.stringify({ ledgerPath: 'hidden-word.sqlite' }), /check ledgerPath/, {}, ['hidden-word']);
   assert.equal(alsoAtStartup.size, 0);
-  assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config]\n' });
+  assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config | --set-up-account-deletion]\n' });
 });
 
 test('omission keeps ordinary7; strict explicit selects actual contiguous16',()=>{

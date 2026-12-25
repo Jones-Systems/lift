@@ -68,6 +68,12 @@ type ValidatedSchemaState = {
 };
 const validatedLedgerSchemas = new WeakMap<ExistingSuppressionLedger, ValidatedSchemaState>();
 
+const ledgerCustody = 'Suppression authority must be an explicit restricted existing file';
+export function assertLedgerCustody(path: string): void {
+  if (!isAbsolute(path) || realpathSync(path) !== resolve(path) || !statSync(path).isFile() || (statSync(path).mode & 0o077) !== 0 ||
+    (statSync(dirname(path)).mode & 0o077) !== 0) throw new Error(ledgerCustody);
+}
+
 // Custody/provisioning is root-owned. This opens only an explicitly bound existing authority; it never creates one.
 export class ExistingSuppressionLedger implements SuppressionLedger {
   private readonly db: Database.Database;
@@ -87,15 +93,15 @@ export class ExistingSuppressionLedger implements SuppressionLedger {
   private readonly stmtVersions: Database.Statement;
   constructor(private readonly path: string, private readonly identity: string, minimumSequence: number) {
     const resolvedPath = resolve(path), parentDir = dirname(path);
-    if (!isAbsolute(path) || !identity || !Number.isSafeInteger(minimumSequence) || minimumSequence < 0 ||
-      realpathSync(path) !== resolvedPath || !statSync(path).isFile() || (statSync(path).mode & 0o077) !== 0 || (statSync(parentDir).mode & 0o077) !== 0)
-      throw new Error('Suppression authority must be an explicit restricted existing file');
+    if (!identity || !Number.isSafeInteger(minimumSequence) || minimumSequence < 0) throw new Error(ledgerCustody);
+    assertLedgerCustody(path);
     const initial = statSync(path);
     this.inode = initial.ino; this.device = initial.dev;
     this.resolvedPath = resolvedPath; this.parentDir = parentDir;
     this.db = new Database(path, { fileMustExist: true }); this.floor = minimumSequence;
     try {
-      this.db.pragma('journal_mode = DELETE'); this.db.pragma('synchronous = FULL'); this.db.pragma('busy_timeout = 5000');
+      this.db.pragma('journal_mode = DELETE'); // EXTRA also saves the end of each transaction to disk, so a power cut cannot undo a closure the database already has.
+      this.db.pragma('synchronous = EXTRA'); this.db.pragma('busy_timeout = 5000');
       this.stmtAuthority = this.db.prepare('SELECT identity,sequence FROM suppression_authority');
       this.stmtMax = this.db.prepare('SELECT COALESCE(MAX(sequence),0) AS sequence,COUNT(*) AS count FROM suppression_records');
       this.stmtLookup = this.db.prepare('SELECT * FROM suppression_records WHERE account_id=?');
