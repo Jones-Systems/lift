@@ -150,7 +150,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Compare these two photos
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/ScanResult.tsx](../src/body/ScanResult.tsx)
-- Test ids: `scan-result` `scan-save` `scan-saved` `scan-save-failed` `scan-done` `scan-retake` `scan-range-*`
+- Test ids: `scan-result` `scan-save` `scan-saved` `scan-save-failed` `scan-done` `scan-retake` `scan-range-*` `scan-length-*`
 
 ## Body Scan: could not measure
 

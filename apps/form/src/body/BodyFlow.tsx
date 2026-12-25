@@ -19,7 +19,7 @@ import {
 } from './copy';
 import { useGuidedPhoto, type SavedScanControls } from './GuidedPhotoSession';
 import { bodyScanStoreFor } from './scanStore';
-import { ProportionRows } from './ScanResult';
+import { ScanRows } from './ScanResult';
 import type { PhotoSession } from './qualifiedCapture';
 import {
   CHECKLIST, CONSTRUCT_IDS, CONSTRUCTS, RATIOS, bodyReducer, computeRatios, createBodySession, formatLength, formatRatio, previousRoute,
@@ -467,9 +467,10 @@ function SavedScan({ controls }: { controls: SavedScanControls }) {
   };
   return (
     <>
-      <ProportionRows ranges={saved.scan.ranges} />
+      <ScanRows ranges={saved.scan.ranges} lengths={saved.scan.lengths} />
       <Section tight>
-        <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${shortDate(saved.scan.createdAt)} · Camera ratios, not tape measurements. No photos are kept.`}</Txt>
+        <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${shortDate(saved.scan.createdAt)} · ${saved.scan.lengths
+          ? 'Estimated from your photos and your height, not tape measurements.' : 'Camera ratios, not tape measurements.'} No photos are kept.`}</Txt>
       </Section>
       <Section tight>
         {failed ? <Notice kind="error" announce captureId="body-saved-scan-delete-failed" text="Form couldn’t confirm the delete. Try again." /> : null}
