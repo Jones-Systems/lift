@@ -19,6 +19,16 @@ export type ActivitySnapshot = {
 type ActionStamp = { view: ActivityView; epoch: number; editVersion: number; draftEpoch: number; route: ActivityRoute };
 type ReadTicket = { stamp: ActionStamp; id: string; minimumRevision: number };
 type Issued = { epoch: number; command: PendingActivityCommand };
+type SpeechInput = Parameters<ActivityEntryConsumer['beginSpeech']>[0];
+const VOICE_NEEDS_ACCESS = 'Voice needs microphone and speech recognition access. Turn both on for Form in Settings, or type your activity.';
+const VOICE_UNAVAILABLE = 'Voice isn’t available here. You can type your activity instead.';
+/** What to say when this iPhone would not start listening, by the reason its speech module gives. */
+const VOICE_REFUSED: Readonly<Record<string, string>> = {
+  permission_required: VOICE_NEEDS_ACCESS, permission_denied: VOICE_NEEDS_ACCESS, permission_unknown: VOICE_NEEDS_ACCESS,
+  locale_unsupported: VOICE_UNAVAILABLE, on_device_unsupported: VOICE_UNAVAILABLE, recognizer_unavailable: VOICE_UNAVAILABLE,
+  configuration_missing: VOICE_UNAVAILABLE, platform_unsupported: VOICE_UNAVAILABLE, expo_go: VOICE_UNAVAILABLE,
+  native_module_missing: VOICE_UNAVAILABLE, native_probe_failed: VOICE_UNAVAILABLE,
+};
 const unresolved = (phase: string) => phase === 'saving' || phase === 'unknown';
 export function pendingChannels(state: ActivityEntryState): string[] {
   return [
@@ -30,7 +40,7 @@ export function failureText(code?: string, status = 0): string {
   switch (code) {
     case 'activity_persistability_unavailable': return 'Activity logging isn’t available right now. Nothing was saved.';
     case 'invalid_entry_response': return ACTIVITY_COPY.listError;
-    case 'speech_unavailable': return 'Voice isn’t available here. You can type your activity instead.';
+    case 'speech_unavailable': return VOICE_UNAVAILABLE;
     default: return errorNotice(code ? { code, status } : null).text;
   }
 }
@@ -358,25 +368,45 @@ export class ActivityPresentation {
     const input = { capturedAt: new Date().toISOString(), timeZone: this.state.calendar.value.timeZone, selectedDate: this.selectedDate || null };
     if (speech) {
       this.busy = true; this.publish();
-      try {
-        const starting = this.consumer.beginSpeech(input, 'en-US');
-        const draft = this.state.draft;
-        // The controller admits this new capture synchronously, before its configured port finishes starting.
-        // Bind its route now; reattachment retains it without replaying the initiating view's continuation.
-        if (this.admit(stamp) && draft.epoch === stamp.draftEpoch + 1
-          && ['capture', 'transcriptReview'].includes(draft.phase) && draft.context?.capturedAt === input.capturedAt
-          && draft.context.timeZone === input.timeZone && draft.context.selectedDate === input.selectedDate) {
-          if (!this.selectedDate) this.selectedDate = draft.context.referenceLocalDate;
-          this.navigate('speech');
-        }
-        await starting;
-      } finally { this.busy = false; this.publish(); }
+      try { await this.startSpeech(stamp, input).catch(error => this.askThenStartSpeech(stamp.view, input, error)); }
+      finally { this.busy = false; this.publish(); }
     } else {
       this.consumer.beginManual(input);
       if (this.admit(stamp)) this.navigate('editor');
     }
     if (!speech && !this.selectedDate && this.state.draft.context) this.selectedDate = this.state.draft.context.referenceLocalDate;
     this.publish();
+  }
+  private async startSpeech(stamp: ActionStamp, input: SpeechInput): Promise<void> {
+    const starting = this.consumer.beginSpeech(input, 'en-US');
+    const draft = this.state.draft;
+    // The controller admits this new capture synchronously, before its configured port finishes starting.
+    // Bind its route now; reattachment retains it without replaying the initiating view's continuation.
+    if (this.admit(stamp) && draft.epoch === stamp.draftEpoch + 1
+      && ['capture', 'transcriptReview'].includes(draft.phase) && draft.context?.capturedAt === input.capturedAt
+      && draft.context.timeZone === input.timeZone && draft.context.selectedDate === input.selectedDate) {
+      if (!this.selectedDate) this.selectedDate = draft.context.referenceLocalDate;
+      this.navigate('speech');
+    }
+    await starting;
+  }
+  /** Someone who has never used voice has never been asked for access, so "Log by voice" asks and then starts once more. */
+  private async askThenStartSpeech(view: ActivityView, input: SpeechInput, refusal: unknown): Promise<void> {
+    const waiting = () => this.view === view && this.current() && this.route === 'speech' && this.state.draft.phase === 'cancelled';
+    const explain = (error: unknown) => {
+      const text = VOICE_REFUSED[(error as { code?: string })?.code ?? ''];
+      if (!text || !waiting()) throw error;
+      this.notice = text; this.publish();
+    };
+    if ((refusal as { code?: string })?.code !== 'permission_required' || !waiting()) return explain(refusal);
+    this.notice = null; this.publish();
+    try {
+      await this.binding.activity.controller.askForSpeech();
+      // The refused start cleared what was read, and what is said is matched against the exercise list.
+      if (waiting()) await this.consumer.loadCalendar();
+      if (waiting()) await this.consumer.loadCatalog();
+      if (waiting()) await this.startSpeech(this.stamp(view), input);
+    } catch (error) { explain(error); }
   }
   private async save(stamp: ActionStamp): Promise<void> {
     const review = this.review, result = this.state.draft.result;
