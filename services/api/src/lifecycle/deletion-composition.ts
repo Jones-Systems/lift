@@ -7,6 +7,7 @@ import type { ServerConfig } from '../server.js';
 import { moduleMigrations } from '../runtime-modules/migrations.js';
 import { syncDirectory } from '../runtime-modules/files.js';
 import { witnessPath } from '../configuration.js';
+import { writeLine } from '../safe-output.js';
 import { ledgerBindingTable } from './account-deletion.js';
 import { assertLedgerCustody, ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
 
@@ -16,7 +17,7 @@ export type LedgerRecord = Readonly<{ ledger: string; closedAccounts: number }>;
 export type LedgerSetUp = 'first-time' | LedgerRecord | undefined;
 type Closure = { authUserId: string; epoch: number; sequence: number };
 const setUpFirst = 'Account deletion is not set up for this database. Read "Account deletion" in the API README, then run --set-up-account-deletion.';
-const sayWhich = 'Nothing here shows whether accounts were ever deleted. If deletion was never turned on for these accounts, add --first-time. Otherwise put the newest ledger in place and add --ledger ID --closed-accounts NUMBER, from your own record.';
+const sayWhich = 'Nothing here shows whether accounts were ever deleted. If deletion was never turned on for these accounts, add --first-time. Otherwise put the newest ledger in place and add --ledger ID --closed-accounts NUMBER, from the last line the server printed about it.';
 const ledgerMissing = 'The account deletion ledger is missing. Restore it; a new one would reopen closed accounts.';
 
 // Three files have to agree: the database names its ledger, the ledger lists closed accounts, and this note beside the
@@ -145,12 +146,18 @@ export function openAccountDeletion(configuration: Configuration, dbPath: string
   }
   if (!witness) throw new Error(setUpFirst);
   const { id, ledger } = openLedger(configuration.ledgerPath, dbPath, witness);
+  let said = -1;
   const witnessLedger = () => {
     const closedAccounts = ledger.currentSequence(), noted = readWitness(dbPath);
     if (noted && noted.ledger !== id) throw new Error('The account deletion ledger does not match this database.');
     // The note can be there because an earlier attempt failed after writing it. It counts only once its name is on disk.
-    if (noted && noted.closedAccounts >= closedAccounts) return syncDirectory(dirname(dbPath));
-    writeWitness(dbPath, { version: 1, ledger: id, closedAccounts });
+    if (noted && noted.closedAccounts >= closedAccounts) syncDirectory(dirname(dbPath));
+    else writeWitness(dbPath, { version: 1, ledger: id, closedAccounts });
+    // The operator's own record, kept away from the three files. Said at every start too, because the server may have stopped
+    // between saving the note and saying so.
+    if (said === closedAccounts) return;
+    said = closedAccounts;
+    writeLine(`Account deletion ledger ${id} lists ${closedAccounts} closed ${closedAccounts === 1 ? 'account' : 'accounts'}. Keep this line and a new copy of the ledger somewhere else.`);
   };
   return Object.freeze({ close: () => ledger.close(), server: { lifecycle: { ledger }, moduleMigrations,
     accountDeletion: { acceptRequests: configuration.acceptRequests, ledgerId: id, witnessLedger } } });
