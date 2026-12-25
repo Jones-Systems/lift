@@ -166,6 +166,19 @@ test('a body up on its toes balances over the balls of the feet, with the weight
   assert.ok(audit(body, back).findings.some(f => f.code === 'balance'));
 });
 
+test('a lunge stands on the front foot while the other steps, then plants it for good', () => {
+  const file = files['reverse-lunge'], clip = createClip(body, file), { start, out } = file.tempo, floor = clip.pose(0).bones.toeR.p[1];
+  const poses = Array.from({ length: 61 }, (_, i) => clip.pose((start + out * i / 60 * 0.9999) / clip.seconds)), low = poses[60];
+  const landed = poses.findIndex((p, i) => i > 5 && p.bones.toeR.p[1] - floor < 0.002 && p.bones.toeR.p[2] < -0.3);
+  assert.ok(landed > 0 && landed < 50, 'the rear foot lands before the bottom');
+  for (const p of poses.slice(landed)) assert.ok(Math.abs(p.bones.toeR.p[2] - low.bones.toeR.p[2]) < 0.01, 'the rear foot slides along the floor');
+  const back = Math.atan2(low.bones.femR.p[2] - low.bones.tibR.p[2], low.bones.femR.p[1] - low.bones.tibR.p[1]) * 180 / Math.PI;
+  assert.ok(back > 25, `the rear thigh leans back only ${back.toFixed(0)} degrees`);
+  const between = copy('reverse-lunge');
+  delete between.feet.rear.shift;
+  assert.ok(audit(body, between).findings.some(f => f.code === 'one-leg'));
+});
+
 test('a loaded bar bends, and its plates never sink into the floor', () => {
   for (const id of heavy) {
     const track = compileTrack(body, files[id]), at = body.names.length * STRIDE;

@@ -28,7 +28,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   // A weight on the hands, as against a bar that lies on the back.
   const loaded = e.hands.mode === 'floor' || e.hands.mode === 'fixedBar' || (e.hands.mode === 'bar' && e.hands.from !== 'back');
   const elbows: Record<Side, Vec[]> = { L: [], R: [] };
-  let grip = 0, slip = 0, joint = 0, floor = 0, balance = 0, turn = 0, blend = 0;
+  let grip = 0, slip = 0, joint = 0, floor = 0, balance = 0, aside = 0, turn = 0, blend = 0;
   const first = clip.pose(0);
   let last = clip.pose((N - 1) / N), end = first;
   const gap = (a: Vec, b: Vec) => len(sub(a, b)) * 1000;
@@ -61,6 +61,8 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
     }
     if (e.root.mode === 'hang' && p.props.fixedBar) swung = Math.max(swung, Math.abs(p.com[2] - p.props.fixedBar[2]) * 100);
     if (e.root.mode === 'stand' && !e.feet.rear) balance = Math.max(balance, Math.abs(p.com[2] - p.midfoot[2]) * 100);
+    // With one foot in the air the body has to stand over the other.
+    if (e.feet.rear && p.bones.toeR.p[1] - first.bones.toeR.p[1] > 0.02) aside = Math.max(aside, Math.abs(p.com[0] - p.bones.toeL.p[0]) * 100);
     const dt = clip.seconds / N;
     for (const name of body.names) {
       const a = last.bones[name].r, b = p.bones[name].r;
@@ -94,6 +96,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   if (slip > 1) fail('slip', `A planted foot moves ${slip.toFixed(0)} mm.`);
   if (floor > 5) fail('floor', `A joint passes ${floor.toFixed(0)} mm into the floor.`);
   if (balance > 7) warn('balance', `Body plus load is ${balance.toFixed(1)} cm from the point the feet balance on.`);
+  if (aside > 6) warn('one-leg', `Body plus load is ${aside.toFixed(1)} cm to the side of the front foot while the other is in the air.`);
   // Lifts pressed off a bench are also judged on where the elbow points: `tuck` is how far the upper arm stands out
   // from the trunk seen from above, `lean` how far the forearm is from upright under the bar.
   const upper = sub(end.bones.ulnaL.p, end.bones.humL.p), fore = sub(end.bones.handL.p, end.bones.ulnaL.p), side = rotate(end.bones.thorax.r, [1, 0, 0]), down = rotate(end.bones.thorax.r, [0, -1, 0]);
