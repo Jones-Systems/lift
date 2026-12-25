@@ -38,6 +38,8 @@ export type CommunityParentHooks = Readonly<{
   bindFriendInvitation?: (actor: AccountContext, groupId: string, reservationId: string, invitationId: string) => void;
   beforeReservedJoin?: (actor: AccountContext, groupId: string, invitationId: string) => void;
   consumeReservedJoin?: (actor: AccountContext, groupId: string, invitationId: string) => void;
+  /** A new role gives the membership a new generation, and only what matches the current one is shown. */
+  afterRoleChanges: (groupId: string, accountId: string, from: number, to: number) => void;
   afterMemberEnds: (groupId: string, accountId: string) => void;
   afterGroupCloses: (groupId: string) => void;
 }>;
