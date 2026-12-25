@@ -164,7 +164,7 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
 }
 
 /** Free arm from joint angles: raises, curls and swings, where no contact fixes the hand. */
-export type ArmAngles = { elevation: number; /** 0 out to the side, 90 straight ahead. */ plane: number; /** Spin about the upper arm; positive turns the forearm outward. */ rotation: number; elbow: number; /** 0 palm forward, 90 palm facing in, 170 palm back. */ pronation: number };
+export type ArmAngles = { elevation: number; /** 0 out to the side, 90 straight ahead. */ plane: number; /** Spin about the upper arm; positive turns the forearm outward. */ rotation: number; elbow: number; /** 0 palm forward, 90 palm facing in, 170 palm back. */ pronation: number; /** How far the hand bends back; 0 continues the forearm. */ wrist?: number };
 export function solveArmAngles(body: Body, bones: Bones, S: Side, a: ArmAngles, shoulder: Omit<Shoulder, 'pole'>): void {
   const arm = body.arm[S];
   const k = S === 'L' ? 1 : -1;
@@ -183,10 +183,8 @@ export function solveArmAngles(body: Body, bones: Bones, S: Side, a: ArmAngles, 
   bones['hum' + S] = { r: hum, p: gh };
   bones['ulna' + S] = { r: ulna, p: elbow };
   bones['rad' + S] = { r: rad, p: at(body, bones, 'ulna' + S, arm.radHead) };
-  // Neutral wrist: the hand continues the line of the forearm.
-  const wrist = at(body, bones, 'rad' + S, arm.wrist);
-  const line = unit(sub(elbow, wrist));
-  bones['hand' + S] = { r: mul(frame(line, rotate(rad, rotate(arm.hand, X))), inv(arm.hand)), p: wrist };
+  const wrist = at(body, bones, 'rad' + S, arm.wrist), line = unit(sub(elbow, wrist)), across = reject(rotate(rad, rotate(arm.hand, X)), line);
+  bones['hand' + S] = { r: mul(frame(rotate(turn(across, a.wrist ?? 0), line), across), inv(arm.hand)), p: wrist };
 }
 
 /** Free leg from joint angles, for hanging and lying work. */

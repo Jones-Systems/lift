@@ -163,7 +163,7 @@ export function createClip(body: Body, e: Exercise): Clip {
     for (const S of SIDES) {
       const k = S === 'L' ? 1 : -1;
       if (h.mode === 'free') {
-        solveArmAngles(body, bones, S, { elevation: read(h.elevation, d), plane: read(h.plane, d), rotation: read(h.rotation, d), elbow: read(h.bend, d), pronation: read(h.pronation, d) }, { retract: ch('retract', d, 4), elevate: ch('elevate', d) });
+        solveArmAngles(body, bones, S, { elevation: read(h.elevation, d), plane: read(h.plane, d), rotation: read(h.rotation, d), elbow: read(h.bend, d), pronation: read(h.pronation, d), wrist: ch('wrist', d) }, { retract: ch('retract', d, 4), elevate: ch('elevate', d) });
       } else {
         // Arms hang plumb at the sides, clear of the hips.
         const g = at(body, bones, 'thorax', body.rest['hum' + S]), x = g[0] + k * 0.085;

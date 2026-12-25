@@ -43,7 +43,7 @@ them without tuning.
   belly forces the elbows out sideways. The audit still limits how far the forearm tips.
 - **A bar is held in one of two places.** One pushed to `lockout` rests low on the palm with the wrist bent back 35 degrees,
   which puts it over the forearm bones. Any other bar hangs from the base of the fingers with a straight wrist. `pose.wrist`
-  replaces either angle.
+  replaces either angle, and bends a free hand that holds a dumbbell.
 - **A hanging body hangs straight below its hands**, by its centre of mass.
 - **The point of the elbow is a corner.** The helper bone `elbH` moves outward as the elbow bends.
 

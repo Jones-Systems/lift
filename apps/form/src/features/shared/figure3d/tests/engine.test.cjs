@@ -253,6 +253,18 @@ test('a trailing elbow stays behind the bar by the distance the file asks for', 
   assert.ok(Math.abs(none) < 0.012 && Math.abs(some - none - 0.05) < 0.012, `${none} ${some}`);
 });
 
+test('a free hand bends back at the wrist by what the file asks for', () => {
+  const file = copy('biceps-curl'), pose = wrist => { file.pose.wrist = wrist; return createClip(body, file).pose(0.3); };
+  const [straight, bent] = [pose(0), pose(20)];
+  for (const S of ['L', 'R']) {
+    assert.ok(straight.angles[S].wrist < 3 && Math.abs(bent.angles[S].wrist - 20) < 3, `${straight.angles[S].wrist} ${bent.angles[S].wrist}`);
+    // Bent back means away from the palm, so the knuckles leave the side the fingers close toward.
+    const along = p => [0, 1, 2].map(k => p.bones['m1' + S].p[k] - p.bones['hand' + S].p[k]), palm = [0, 1, 2].map(k => straight.bones['m2' + S].p[k] - straight.bones['m1' + S].p[k]);
+    const toPalm = p => along(p).reduce((n, x, k) => n + x * palm[k], 0);
+    assert.ok(toPalm(bent) < toPalm(straight), 'the hand bends back, not in');
+  }
+});
+
 test('bad files are refused with a reason, and never throw', () => {
   const bad = [
     ['version', e => { e.version = 1; }],
