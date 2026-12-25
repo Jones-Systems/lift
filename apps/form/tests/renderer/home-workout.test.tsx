@@ -1,9 +1,9 @@
-// The training home around an open workout: refreshes that overtake each other, a resume without signal,
+// The training home around an open workout: refreshes that overtake each other, sets that need the person's answer,
 // and sets kept on this phone after their workout was finished on another one.
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { Account, PerformedSet, Plan, WorkoutSession } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
@@ -130,4 +130,21 @@ test('an older answer that arrives late cannot replace newer training numbers', 
   await tab('Progress'); expect(screen.getByLabelText('2 workouts finished')).toBeTruthy();
   late(backend.stats(1)); await settle();
   expect(screen.getByLabelText('2 workouts finished')).toBeTruthy();
+});
+
+/** Another phone logs set 2 with 5 reps; this one then logs its own set 2 with 8. */
+async function clash(backend: Backend, appMode: 'basic' | 'advanced') {
+  await openApp(backend, appMode); await press('Resume workout');
+  backend.other({ sets: [...backend.session.sets, savedSet(2, 5)] });
+  await press(TC.confirm);
+}
+
+test('Advanced lists both sets of one number as separate rows', async () => {
+  const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await clash(server(), 'advanced');
+    const table = within(screen.getByTestId('a-target-table'));
+    expect(table.getByLabelText(/^Set 2\..*Done 5 × 10 kg$/)).toBeTruthy(); expect(table.getByLabelText(/^Set 2\..*Done 8 × 10 kg/)).toBeTruthy();
+    expect(errors.mock.calls.filter(([text]) => /same key/.test(String(text)))).toEqual([]);
+  } finally { errors.mockRestore(); }
 });

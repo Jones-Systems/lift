@@ -118,17 +118,18 @@ export function TargetTable({ target, rows, unit, onPress, onRetry }: {
           </>
         );
         const style = [s.tRow, row.current && s.tCurrent, large && s.tRowLarge];
+        const key = row.set?.id ?? `unsaved-${row.n}`; // a saved and an unsaved set can have the same number
         if (row.status === 'unknown' && onRetry) {
           return (
-            <View key={row.n} style={style} accessible accessibilityLabel={label}>
+            <View key={key} style={style} accessible accessibilityLabel={label}>
               {content}
               <PlainAction label={TC.tryAgain} chevron={null} placement="trailing" onPress={() => onRetry(row)} />
             </View>
           );
         }
-        if (!onPress || !row.set || row.status === 'voided') return <View key={row.n} style={style} accessible accessibilityLabel={label}>{content}</View>;
+        if (!onPress || !row.set || row.status === 'voided') return <View key={key} style={style} accessible accessibilityLabel={label}>{content}</View>;
         return (
-          <Pressable key={row.n} accessibilityRole="button" accessibilityLabel={label} onPress={() => onPress(row)}
+          <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} onPress={() => onPress(row)}
             style={({ pressed }) => [...style, pressed && s.pressed]}>
             {content}
           </Pressable>
