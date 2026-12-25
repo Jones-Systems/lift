@@ -4,9 +4,11 @@ import { sourcePrescriptionPlanFields, sourcePrescriptionItem, savedSourcePlan, 
 import { DomainError } from '../errors.js';
 import { firstPlanOperation, firstPlanReceiptSchema } from '../integration/first-plan/contracts.js';
 import type { Sqlite } from '../storage.js';
-import type { AccountContext, ExportSnapshot, LifecycleAdapter, SafeExportSection } from './types.js';
+import type { AccountContext, ExportNext, ExportSnapshot, LifecycleAdapter, SafeExportSection } from './types.js';
 
 export const ACCOUNT_EXPORT_MAX_BYTES = 16 * 1024 * 1024;
+/** Later parts are smaller, so that each one arrives within a phone's request time. */
+export const ACCOUNT_EXPORT_PART_BYTES = 4 * 1024 * 1024;
 export type AccountExport = Readonly<{ json: string; bytes: number; snapshotAtMs: number; complete: false }>;
 type Row = Record<string, unknown>;
 type Category = { category: string; status: SafeExportSection['status']; count: number; omittedCount?: number; reason?: string };
@@ -135,9 +137,10 @@ class JsonBudget {
   }
 }
 
-/** Synchronous only. Caller releases returned bytes immediately, with no await between this check and send. */
+/** With `next` it writes only the rest of that one section, in the same shape.
+ *  Synchronous only. Caller releases returned bytes immediately, with no await between this check and send. */
 export function buildAccountExport(db: Sqlite, context: AccountContext, assertActive: (context: AccountContext) => void,
-  adapters: readonly LifecycleAdapter[] = [], maxBytes = ACCOUNT_EXPORT_MAX_BYTES): AccountExport {
+  adapters: readonly LifecycleAdapter[] = [], maxBytes = ACCOUNT_EXPORT_MAX_BYTES, next?: ExportNext): AccountExport {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > ACCOUNT_EXPORT_MAX_BYTES)
     throw new DomainError(422, 'invalid_account_export_limit');
   if (db.inTransaction) throw new DomainError(503, 'account_export_requires_outermost_snapshot');
@@ -160,7 +163,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       if (!entry) throw new DomainError(503, 'account_export_invalid_category');
       entry.count++;
     };
-    for (const source of projections) {
+    for (const source of next ? [] : projections) {
       if (source.optionalTable && !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(source.optionalTable)) {
         absentSchema.push(source.category); continue;
       }
@@ -257,7 +260,9 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       }
     }
     const snapshot: ExportSnapshot = { snapshotAtMs, append: (category, value) => append(category, value) };
-    for (const adapter of [...adapters.filter(each => !each.exportLast), ...adapters.filter(each => each.exportLast)]) {
+    const cutShort = adapters.filter(each => each.exportLast && (!next || each.category === next.category));
+    if (next && !cutShort.length) throw new DomainError(422, 'account_export_invalid_category');
+    for (const adapter of [...next ? [] : adapters.filter(each => !each.exportLast), ...cutShort]) {
       if (!/^[A-Za-z][A-Za-z0-9_.:-]{0,79}$/.test(adapter.category) || categories.has(adapter.category))
         throw new DomainError(503, 'account_export_invalid_category');
       const entry: Category = { category: adapter.category, status: 'pending', count: 0, reason: 'adapter_not_finished' };
@@ -266,7 +271,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       const scoped: ExportSnapshot = { snapshotAtMs: snapshot.snapshotAtMs, append: (category, value) => {
         if (!open || category !== adapter.category) throw new DomainError(503, 'account_export_invalid_category');
         snapshot.append(category, value);
-      }, remainingBytes: () => maxBytes - output.bytes };
+      }, remainingBytes: () => maxBytes - output.bytes, ...(next ? { next } : {}) };
       let section: SafeExportSection;
       try { section = adapter.export(context, scoped); } finally { open = false; }
       if (section.category !== adapter.category || !['complete', 'pending', 'unavailable', 'unknown', 'retained'].includes(section.status))
@@ -275,7 +280,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       if (section.status === 'complete') delete entry.reason;
       else entry.reason = `adapter_reported_${section.status}`;
     }
-    for (const category of requiredAdapters) if (!categories.has(category))
+    for (const category of next ? [] : requiredAdapters) if (!categories.has(category))
       categories.set(category, { category, status: 'unavailable', count: 0, reason: 'qualified_adapter_not_supplied' });
     for (const category of absentSchema) if (!categories.has(category))
       categories.set(category, { category, status: 'unavailable', count: 0, reason: 'lifecycle_schema_not_present' });

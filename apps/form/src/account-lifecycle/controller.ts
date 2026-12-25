@@ -1,6 +1,7 @@
-import { availableSettings, deletionReceipt, exportReceipt, grantReceipt, LifecycleError, recoveryReceipt,
+import { availableSettings, deletionReceipt, grantReceipt, LifecycleError, recoveryReceipt,
   type DeletionReceipt, type ExportReceipt, type RecoveryReceipt } from './contracts';
 import type { LifecycleApi } from './api';
+import { wholeExport } from './wholeExport';
 
 export type ReceiptStore = {
   load(): Promise<unknown | null>;
@@ -154,10 +155,8 @@ export function createAccountLifecycleController(context: LifecycleContext) {
         if (!state.exportAvailable || held || recovery || !password || password.length > 128) return;
         publish({ phase: 'pending', message: 'Preparing account export…', exportStatus: 'none' });
         sent = true;
-        const grant = grantReceipt(await context.api.grant('account_export', password), 'account_export', Date.now());
-        if (!current()) return;
-        const result = exportReceipt(await context.api.export(grant), context.accountId);
-        if (!current()) return;
+        const result = await wholeExport(context.api, password, context.accountId, current);
+        if (!result || !current()) return;
         const delivered = await context.deliverExport!(result, current);
         if (!current()) return;
         if (delivered !== 'delivered' && delivered !== 'cancelled') throw new LifecycleError('export_delivery_unknown', true);
