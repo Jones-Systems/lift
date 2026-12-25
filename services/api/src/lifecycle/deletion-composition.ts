@@ -13,26 +13,30 @@ import { assertLedgerCustody, ExistingSuppressionLedger, suppressionLedgerSchema
 type Configuration = Readonly<{ ledgerPath: string; acceptRequests: boolean }>;
 /** A ledger's ID and how many closed accounts it lists. */
 export type LedgerRecord = Readonly<{ ledger: string; closedAccounts: number }>;
+export type LedgerSetUp = 'first-time' | LedgerRecord | undefined;
 type Closure = { authUserId: string; epoch: number; sequence: number };
-const setUpFirst = 'Account deletion is not set up for this database. Run the server command with --set-up-account-deletion.';
+const setUpFirst = 'Account deletion is not set up for this database. Read "Account deletion" in the API README, then run --set-up-account-deletion.';
+const sayWhich = 'Nothing here shows whether accounts were ever deleted. If deletion was never turned on for these accounts, add --first-time. Otherwise put the newest ledger in place and add --ledger ID --closed-accounts NUMBER, from your own record.';
 const ledgerMissing = 'The account deletion ledger is missing. Restore it; a new one would reopen closed accounts.';
 
 // Three files have to agree: the database names its ledger, the ledger lists closed accounts, and this note beside the
 // database says which ledger is in use and how long it has been. A restored database or ledger replaces neither of the
 // other two, so an old copy of either is noticed.
-const witnessSchema = z.object({ version: z.literal(1), ledger: z.uuid(), closedAccounts: z.number().int().nonnegative() }).strict();
+const witnessSchema = z.object({ version: z.literal(1), ledger: z.uuid(), closedAccounts: z.number().int().nonnegative(),
+  /** Only while the first set-up is not finished: the ledger that this one database is about to get. */
+  settingUp: z.literal(true).optional() }).strict();
 type Witness = z.infer<typeof witnessSchema>;
 export function readWitness(dbPath: string): Witness | null {
   if (!existsSync(witnessPath(dbPath))) return null;
   try { return witnessSchema.parse(JSON.parse(readFileSync(witnessPath(dbPath), 'utf8'))); }
   catch { throw new Error('The account deletion note beside the database cannot be read.'); }
 }
-export function writeWitness(dbPath: string, witness: Witness): void {
+export function writeWitness(dbPath: string, witness: Witness, place: (draft: string, path: string) => void = renameSync): void {
   const path = witnessPath(dbPath), draft = `${path}.${randomUUID()}`;
   try {
     writeFileSync(draft, JSON.stringify(witness), { mode: 0o600, flag: 'wx' });
     const file = openSync(draft, 'r'); try { fsyncSync(file); } finally { closeSync(file); }
-    renameSync(draft, path);
+    place(draft, path);
   } finally { rmSync(draft, { force: true }); }
   syncDirectory(dirname(path));
 }
@@ -51,7 +55,7 @@ function recorded(dbPath: string): Readonly<{ ledger: string | null; closures: r
 }
 
 // Built under a temporary name and linked into place, so an interrupted setup never leaves a half-made ledger.
-function createLedger(path: string): void {
+function createLedger(path: string, id: string): void {
   const directory = dirname(path), draft = join(directory, `.ledger-${randomUUID()}`);
   if (!existsSync(directory)) mkdirSync(directory, { mode: 0o700 });
   try {
@@ -59,7 +63,7 @@ function createLedger(path: string): void {
     try {
       chmodSync(draft, 0o600);
       db.pragma('journal_mode = DELETE'); db.pragma('synchronous = EXTRA');
-      db.transaction(() => { db.exec(suppressionLedgerSchema); db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(randomUUID()); }).immediate();
+      db.transaction(() => { db.exec(suppressionLedgerSchema); db.prepare('INSERT INTO suppression_authority VALUES(?,0)').run(id); }).immediate();
     } finally { db.close(); }
     linkSync(draft, path);
   } finally { rmSync(draft, { force: true }); }
@@ -96,22 +100,37 @@ export function openLedger(ledgerPath: string, dbPath: string, witness: Witness 
   } catch (error) { ledger.close(); throw error; }
 }
 
-/** The operator's explicit first step. It makes a ledger only when nothing suggests one was ever used, and otherwise
- *  connects an existing ledger, for example after moving the database and its ledger to another computer. */
-export function setUpAccountDeletion(configuration: Pick<Configuration, 'ledgerPath'>, dbPath: string): Readonly<{ created: boolean; closedAccounts: number }> {
-  const witness = readWitness(dbPath), known = recorded(dbPath), created = !existsSync(configuration.ledgerPath);
-  if (created) {
-    if (witness || known.ledger !== null || known.closures.length) throw new Error(ledgerMissing);
-    createLedger(configuration.ledgerPath);
-  }
+/** The operator's explicit first step. The operator says which of two things it is, because a database from before deletion
+ *  was turned on looks the same in both.
+ *
+ *  The first time makes an empty ledger for this one database. Its ID is written beside the database before the ledger
+ *  exists, so an interrupted set-up goes on with that ledger only, and no other database can take an empty one that it finds.
+ *  Otherwise it connects the ledger that is there, and only if that lists everything the operator's own record says. */
+export function setUpAccountDeletion(configuration: Pick<Configuration, 'ledgerPath'>, dbPath: string, setUp: LedgerSetUp): Readonly<{ created: boolean } & LedgerRecord> {
+  const noted = readWitness(dbPath), known = recorded(dbPath), created = !existsSync(configuration.ledgerPath);
+  const used = known.ledger !== null || known.closures.length > 0, recovery = typeof setUp === 'object' ? setUp : null;
+  // A first set-up that never finished proves nothing about a ledger the operator names instead.
+  let witness = noted?.settingUp && recovery ? null : noted;
+  if (created && (recovery || used || (witness && !witness.settingUp))) throw new Error(ledgerMissing);
+  if (!witness && !recovery) {
+    if (setUp !== 'first-time') throw new Error(sayWhich);
+    if (used || !created) throw new Error('This ledger or database has been used before, so this is not the first time. Use --ledger and --closed-accounts, or give another database a ledger path of its own.');
+    mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
+    witness = { version: 1, ledger: randomUUID(), closedAccounts: 0, settingUp: true };
+    writeWitness(dbPath, witness, linkSync);
+  } else if (witness?.settingUp) syncDirectory(dirname(dbPath));
+  if (created) createLedger(configuration.ledgerPath, witness!.ledger);
   const { id, ledger } = openLedger(configuration.ledgerPath, dbPath, witness);
   try {
     const closedAccounts = ledger.currentSequence();
+    if (witness?.settingUp && closedAccounts > 0) throw new Error('This ledger has been used by another database.');
+    if (recovery && recovery.ledger !== id) throw new Error('This is not the account deletion ledger in your record.');
+    if (recovery && closedAccounts < recovery.closedAccounts) throw new Error(`The account deletion ledger is an old copy: it lists ${closedAccounts} closed accounts and your record says ${recovery.closedAccounts}.`);
     // An earlier set-up may have stopped before the new ledger's name was safely on disk.
     syncDirectory(dirname(configuration.ledgerPath));
     mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
     writeWitness(dbPath, { version: 1, ledger: id, closedAccounts });
-    return Object.freeze({ created, closedAccounts });
+    return Object.freeze({ created, ledger: id, closedAccounts });
   } finally { ledger.close(); }
 }
 
@@ -119,6 +138,7 @@ export function setUpAccountDeletion(configuration: Pick<Configuration, 'ledgerP
 export function openAccountDeletion(configuration: Configuration, dbPath: string): Readonly<{
   server: Pick<ServerConfig, 'lifecycle' | 'moduleMigrations'> & Required<Pick<ServerConfig, 'accountDeletion'>>; close: () => void }> {
   const witness = readWitness(dbPath);
+  if (witness?.settingUp) throw new Error('Setting up account deletion was interrupted. Run --set-up-account-deletion again.');
   if (!existsSync(configuration.ledgerPath)) {
     const known = recorded(dbPath);
     throw new Error(witness || known.ledger !== null || known.closures.length ? ledgerMissing : setUpFirst);

@@ -36,6 +36,9 @@ const retainedTables = new Set(['form_accounts', 'account_lifecycle', 'account_d
 const purchaseRecords = 'apple_purchase_';
 const community = 'community_';
 export const ledgerBindingTable = 'account_deletion_ledger';
+const rebuiltTable = 'account_deletion_rebuilt';
+export const ledgerBindingSql = `CREATE TABLE IF NOT EXISTS ${ledgerBindingTable}(id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT NOT NULL)`;
+export const rebuiltSql = `CREATE TABLE ${rebuiltTable}(id INTEGER PRIMARY KEY CHECK(id=1), at_ms INTEGER NOT NULL)`;
 const classified = new Set(lifecycleTableCoverage.map(row => row.table));
 // What the local purge clears by itself, and what it clears through each module's adapter.
 const alwaysCleared = [...localCoreTables, 'apple_purchase_grants', 'phone_challenges', 'account', 'session', 'account_action_grants'];
@@ -62,7 +65,7 @@ export function tombstoneEmail(authUserId: string): string {
 /** Writes the ledger's ID into the database, which can then never be used with another ledger. */
 export function bindLedger(db: Sqlite, ledgerId: string): void {
   db.transaction(() => {
-    db.exec(`CREATE TABLE IF NOT EXISTS ${ledgerBindingTable}(id INTEGER PRIMARY KEY CHECK(id=1), ledger TEXT NOT NULL)`);
+    db.exec(ledgerBindingSql);
     db.prepare(`INSERT INTO ${ledgerBindingTable} VALUES(1,?) ON CONFLICT(id) DO NOTHING`).run(ledgerId);
     if (db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() !== ledgerId) throw new Error('This database uses another account deletion ledger.');
   }).immediate();
@@ -132,11 +135,16 @@ export class AccountDeletionExecutor {
   private readonly reported = new Set<string>();
   // Starts true, so a restart also repeats a cleanup that the last process could not finish.
   private logUncleared = true;
+  /** The rebuilt file is only complete once the log is emptied into it. Until that is recorded, every start rebuilds again. */
+  private rebuilding: boolean;
   constructor(private readonly db: Sqlite, private readonly lifecycle: AccountLifecycle, private readonly configuration: AccountDeletionConfiguration,
     private readonly report: AccountDeletionReport = () => {}, private readonly clock: () => number = Date.now) {
-    // Overwrite freed pages so removed rows do not linger as readable bytes in the database file.
-    db.pragma('secure_delete = ON');
+    // Rows removed from now on are overwritten, because the database was opened that way.
+    if (db.pragma('secure_delete', { simple: true }) !== 1) throw new Error('Account deletion needs a database that overwrites removed rows.');
     bindLedger(db, configuration.ledgerId);
+    // Rows removed before that can still be readable in the file, so it is rebuilt once. A restored backup from that time is too.
+    this.rebuilding = !tables(db).includes(rebuiltTable);
+    if (this.rebuilding) db.exec('VACUUM');
   }
 
   /** Removes everything except what is kept, and returns the categories that still wait. */
@@ -165,6 +173,10 @@ export class AccountDeletionExecutor {
     const [state] = this.db.pragma('wal_checkpoint(TRUNCATE)') as { busy: number }[];
     if (state?.busy !== 0) throw new DomainError(503, 'account_deletion_log_not_cleared');
     this.logUncleared = false;
+    if (!this.rebuilding) return;
+    this.db.transaction(() => { this.db.exec(rebuiltSql);
+      this.db.prepare(`INSERT INTO ${rebuiltTable} VALUES(1,?)`).run(this.clock()); }).immediate();
+    this.rebuilding = false;
   }
   /** Requests whose rows are gone are finished only once the log is empty too. Otherwise the next resume tries again. */
   private settle(requestIds: readonly string[]): void {
