@@ -540,6 +540,10 @@ export class CommunityExtensionService {
    this.write("UPDATE community_motions SET state='passed',revision=revision+1 WHERE id=?", motion.id); return { noticeId };
   });
  }
+ afterRoleChanges(groupId: string, accountId: string, from: number, to: number): void { this.serialization();
+  this.write('UPDATE community_posts SET membership_generation=? WHERE group_id=? AND author_account_id=? AND membership_generation=?', to, groupId, accountId, from);
+  this.write('UPDATE community_reactions SET membership_generation=? WHERE account_id=? AND membership_generation=? AND post_id IN(SELECT id FROM community_posts WHERE group_id=?)', to, accountId, from, groupId);
+ }
  afterMemberEnds(groupId: string, accountId: string): void { this.serialization(); this.endMember(groupId, accountId, false); }
  private endMember(groupId: string, accountId: string, remove: boolean): void {
   const now = this.now();

@@ -477,6 +477,7 @@ export class CommunityService {
         this.write('UPDATE community_members SET role=?,revision=revision+1,generation=generation+1 WHERE group_id=? AND account_id=?', body.role, groupId, target.account_id);
         this.revokeIssuer(groupId, target.account_id); this.clearShare(groupId, target.account_id, this.now());
         this.write('UPDATE community_share_settings SET membership_generation=? WHERE group_id=? AND account_id=?', target.generation + 1, groupId, target.account_id);
+        this.hooks().afterRoleChanges(groupId, target.account_id, target.generation, target.generation + 1);
         this.record(actor, op, key, body, groupId, memberId, target.generation + 1);
       }
       return this.memberView(this.target(groupId, memberId));
