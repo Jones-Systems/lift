@@ -71,7 +71,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   if (!occurrence) {
     return (
       <Screen testID="screen-workout" nav={<Nav back="Workout" onBack={onLeave} />}>
-        <Section><Notice kind="info" text="This workout has no movements." /></Section>
+        <Section><Notice kind="info" pageTitle text="This workout has no movements." /></Section>
       </Screen>
     );
   }

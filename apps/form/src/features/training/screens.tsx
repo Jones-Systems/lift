@@ -26,9 +26,9 @@ import { ExerciseStatRow, rowStatus, SessionRow, TargetTable, WeekBars } from '.
 
 type LoadUnit = Preferences['loadUnit'];
 
-function ErrorNotice({ remote, onRetry }: { remote: Remote<unknown>; onRetry: () => void }) {
+function ErrorNotice({ remote, onRetry, pageTitle }: { remote: Remote<unknown>; onRetry: () => void; pageTitle?: boolean }) {
   if (remote.status !== 'error') return null;
-  return <Notice kind="error" text={trainingErrorCopy(remote.error, false)} announce action={{ label: TC.tryAgain, onPress: onRetry }} />;
+  return <Notice kind="error" text={trainingErrorCopy(remote.error, false)} announce pageTitle={pageTitle} action={{ label: TC.tryAgain, onPress: onRetry }} />;
 }
 
 /** The movements a shortened workout will start, and the way back to the whole plan. */
@@ -221,7 +221,7 @@ export function StatsScreen({ appMode, stats, trends, history, active, exercises
   const advanced = appMode === 'advanced';
   const nav = <Nav leading={<Txt role="bodyStrong">Progress</Txt>} />;
   if (stats.status === 'loading') return <Screen testID="screen-stats" nav={nav}><Section><LoadingSkeleton /></Section></Screen>;
-  if (stats.status === 'error') return <Screen testID="screen-stats" nav={nav}><Section><ErrorNotice remote={stats} onRetry={onRefresh} /></Section></Screen>;
+  if (stats.status === 'error') return <Screen testID="screen-stats" page="error" nav={nav}><Section><ErrorNotice pageTitle remote={stats} onRetry={onRefresh} /></Section></Screen>;
   const value = stats.value;
   const empty = value.completedSessions === 0 && value.confirmedSets === 0;
   const weeks = advanced ? weeksOf(trends)?.slice(-4).map(item => ({ start: new Date(`${item.start}T12:00:00`), count: item.completedSessions })) : null;
@@ -351,8 +351,8 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
     movement && session.status === 'ready' ? session.value.id : null);
   if (session.status !== 'ready') {
     return (
-      <Screen testID="screen-session" nav={nav}>
-        <Section>{session.status === 'loading' ? <LoadingSkeleton /> : <ErrorNotice remote={session} onRetry={onRetry} />}</Section>
+      <Screen testID="screen-session" page={session.status === 'error' ? 'error' : undefined} nav={nav}>
+        <Section>{session.status === 'loading' ? <LoadingSkeleton /> : <ErrorNotice pageTitle remote={session} onRetry={onRetry} />}</Section>
       </Screen>
     );
   }

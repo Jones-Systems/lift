@@ -90,6 +90,11 @@ export function Title({ text, display, testID }: { text: string; display?: boole
   return <Txt ref={useScreenTitle()} role={display ? 'display' : 'pageTitle'} accessibilityRole="header" testID={testID ?? 'a-question'} style={s.title}>{text}</Txt>;
 }
 
+/** The one line of a page that only waits. VoiceOver goes to it, because there is no title. */
+export function WaitText({ text }: { text: string }) {
+  return <Txt ref={useScreenTitle()} role="body">{text}</Txt>;
+}
+
 export function Subtitle({ text }: { text: string }) {
   return <Txt role="body" tone="secondary" style={s.subtitle}>{text}</Txt>;
 }

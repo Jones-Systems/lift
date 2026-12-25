@@ -129,6 +129,15 @@ test('four source occurrences retain six reported repetition sets and two practi
   assert.throws(() => buildAccountExport(f.db, f.one, actor => assertActive(f.db, actor), [], 100), code('account_export_packaging_required'));
 });
 
+test('the export keeps a source workout inside the answer to a start that asked for no second workout', t => {
+  const f = fixture(t), plan = f.within(() => f.domain.createSourcePlan(f.one.accountId, sourcePlan()));
+  const answer = f.within(() => command(f.db, f.one.accountId, 'session.create', 'start', { planId: plan.id }, () => {},
+    () => ({ status: 201, body: { started: true, session: f.domain.startSession(f.one.accountId, plan.id, 1) } })));
+  const exported = JSON.parse(buildAccountExport(f.db, f.one, actor => assertActive(f.db, actor)).json) as
+    { records: { category: string; value: Record<string, unknown> }[] };
+  assert.deepEqual(exported.records.find(row => row.category === 'operationHistory' && row.value.operation === 'session.create')!.value.result, answer.body);
+});
+
 test('explicit source capability plus exact installed migration are required while legacy INSERT and numeric metrics work on both schemas', t => {
   for (const upgraded of [false, true]) {
     const f = fixture(t, upgraded), disabled = new Domain(f.db);
