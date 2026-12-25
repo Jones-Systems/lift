@@ -242,7 +242,7 @@ test('malformed write receipts stay effect-unknown and expose no retry or replac
   rejectsMutations(() => ({ set: session().sets[0], sessionRevision: 11 }), decodeSetReceipt, [v => { v.sessionRevision = -1; },
     v => { delete v.set; }, v => { v.set.performance.reps = null; }, v => { v.retry = true; }]);
   assert.deepEqual(Object.keys(codec).sort(), ['decodeHistory', 'decodePerformedSet', 'decodePlan', 'decodeSetReceipt', 'decodeSourcePerformance',
-    'decodeStats', 'decodeTrends', 'decodeWorkoutSession'].sort());
+    'decodeStats', 'decodeTrends', 'decodeWorkoutSession', 'readPlan'].sort());
   for (const decode of Object.values(codec)) for (const value of [null, [], undefined, 1, 'response']) assert.throws(() => decode(value), unknown);
 });
 

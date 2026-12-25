@@ -54,14 +54,6 @@ test('invalid confirmation rejects before transport rather than creating a diffe
     assert.equal(f.calls.length, 0);
   }
 });
-test('a newer server’s extra fields are ignored in the created plan and its provenance, and never kept', async () => {
-  const f = fixture(), pending = f.resources.createFirstPlan(confirmation(), 'key'); f.next.resolve(newerReply(receipt()));
-  assert.deepEqual(await pending, receipt());
-  // The stored plan itself is read by the training codec, so only what surrounds it changes here.
-  const stored = fixture(), saved = stored.resources.createStoredFirstPlan(confirmation(), 'key');
-  stored.next.resolve({ ...newerReply({ ...sourceReceipt(), plan: null }), plan: sourceReceipt().plan });
-  assert.deepEqual(await saved, sourceReceipt());
-});
 test('malformed success across complete plan and provenance becomes unknown with no follow-up request', async () => {
   const mutations = [
     value => { delete value.plan; }, value => { value.plan.id = '../other'; },
@@ -71,10 +63,7 @@ test('malformed success across complete plan and provenance becomes unknown with
     value => { value.plan.items.push({ ...value.plan.items[0] }); }, value => { value.plan.items[0].repMax = 2; },
     value => { value.plan.items[0].targetKg = Infinity; }, value => { value.plan.items[0].setTarget = 21; },
     value => { value.plan.items[0].exerciseId = ''; },
-    // Fields of a plan made from a source prescription, and a plan or receipt that names an account.
-    value => { value.plan.schema = 'form.source-prescription-plan/v1'; }, value => { value.plan.duration = {}; },
-    value => { value.plan.items[0].load = { kind: 'unspecified', basis: 'unknown' }; }, value => { value.plan.items[0].native = {}; },
-    value => { value.plan.accountId = 'foreign'; }, value => { value.accountId = 'foreign'; },
+    value => { value.accountId = 'foreign'; },
     value => { value.provenance.schema = 'form.first-plan-provenance/v2'; }, value => { value.provenance.contextKey = 'raw prose'; },
     value => { value.provenance.selectedCandidateId = 'x'.repeat(81); }, value => { value.provenance.sources[0].revision = ''; },
     value => { value.provenance.sources = Array(257).fill(value.provenance.sources[0]); },
@@ -128,7 +117,6 @@ test('real transport auth replacement cannot disclose a delayed first-plan ackno
   await assert.rejects(pending, error => error instanceof ApiError && error.code === 'session_changed' && error.originalEffectUnknown);
 });
 
-
 function sourceReceipt() {
   const result = receipt();
   const item = (id, nativeId, repetitions) => ({ id,
@@ -145,29 +133,39 @@ function sourceReceipt() {
   return result;
 }
 
-test('stored receipt decoder preserves full source fields and legacy compatibility with detached data', () => {
-  for (const value of [receipt(), sourceReceipt()]) {
-    const decoded = decoder.decodeStoredFirstPlanReceipt(value, confirmation());
-    assert.deepEqual(decoded, value); assert.notEqual(decoded.plan, value.plan);
-    if ('schema' in decoded.plan) {
-      assert.equal('minutes' in decoded.plan, false); assert.equal('rep_range' in decoded.plan.items[1].native, false);
-      value.plan.items[0].native.notes.push('caller mutation');
-      assert.deepEqual(decoded.plan.items[0].native.notes, ['Retained source note', '']);
-      assert.throws(() => decoder.decodeFirstPlanReceipt(sourceReceipt(), confirmation()), unknown);
-    } else assert.deepEqual(decoded, decoder.decodeFirstPlanReceipt(value, confirmation()));
+test('setup reads a saved plan in either of the server\'s formats, keeping every field it knows', async () => {
+  for (const make of [receipt, sourceReceipt]) {
+    const value = make(), f = fixture(), pending = f.resources.createFirstPlan(confirmation(), 'original-key');
+    f.next.resolve(value);
+    const read = await pending;
+    assert.deepEqual(read, make()); assert.notEqual(read.plan, value.plan); assert.notEqual(read.plan.items[0], value.plan.items[0]);
+    // The same key gives back the same saved plan.
+    assert.deepEqual(await f.resources.createFirstPlan(confirmation(), 'original-key'), make());
   }
 });
 
-test('stored first-plan command captures original confirmation and same endpoint without a create fallback', async () => {
-  const f = fixture(), input = confirmation(), pending = f.resources.createStoredFirstPlan(input, 'source-original');
-  input.profileRevision = 90; input.preferencesRevision = 91; f.next.resolve(sourceReceipt());
-  assert.deepEqual(await pending, sourceReceipt());
-  assert.equal(f.calls.length, 1); assert.equal(f.calls[0].path, '/v1/plans/first');
-  assert.equal(f.calls[0].method, 'POST'); assert.equal(f.calls[0].key, 'source-original'); assert.deepEqual(f.calls[0].body, confirmation());
+test('names a newer server adds are left out at every level instead of refusing the saved plan', async () => {
+  for (const make of [receipt, sourceReceipt]) {
+    const f = fixture(), pending = f.resources.createFirstPlan(confirmation(), 'newer-server');
+    f.next.resolve(newerReply(make()));
+    assert.deepEqual(await pending, make());
+  }
 });
 
-test('malformed stored acknowledgements are unknown including native association optional fields and provenance', async () => {
-  const cases = [value => { value.plan.minutes = 30; }, value => { value.plan.items[0].native.exercise_id = 'foreign'; },
+test('a plan that mixes the two formats stays unknown', async () => {
+  const cases = [[receipt, value => { value.plan.duration = sourceReceipt().plan.duration; }], [receipt, value => { value.plan.origin = sourceReceipt().plan.origin; }],
+    [receipt, value => { value.plan.schema = 'form.source-prescription-plan/v1'; }], [receipt, value => { value.plan.items[0].load = { kind: 'unspecified', basis: 'unknown' }; }],
+    [sourceReceipt, value => { value.plan.minutes = 30; }], [sourceReceipt, value => { value.plan.schema = 'form.source-prescription-plan/v2'; }],
+    [sourceReceipt, value => { value.plan.items[0].targetKg = 20; }]];
+  for (const [make, change] of cases) {
+    const f = fixture(), value = make(); change(value);
+    const pending = f.resources.createFirstPlan(confirmation(), 'mixed'); f.next.resolve(value);
+    await assert.rejects(pending, unknown);
+  }
+});
+
+test('malformed source plans are unknown, including native association, optional fields and provenance', async () => {
+  const cases = [value => { value.plan.items[0].native.exercise_id = 'foreign'; },
     value => { value.plan.items[1].native.rep_range = undefined; }, value => { value.plan.items[0].native.rep_range = [10, 6]; },
     value => { value.plan.duration.maxMinutes = 19; }, value => { value.plan.items[0].load = { kind: 'external', kg: 0 }; },
     value => { value.plan.items[0].registeredDomain.registration.digest = 'invalid'; },
@@ -176,17 +174,7 @@ test('malformed stored acknowledgements are unknown including native association
     value => { value.provenance.candidates = Array.from({ length: 64 }, (_, i) => ({ id: 'c' + i, status: 'unknown', gapCodes: Array(64).fill('x'.repeat(128)) })); }];
   for (const change of cases) {
     const f = fixture(), value = sourceReceipt(); change(value);
-    const pending = f.resources.createStoredFirstPlan(confirmation(), 'same-key'); f.next.resolve(value);
+    const pending = f.resources.createFirstPlan(confirmation(), 'same-key'); f.next.resolve(value);
     await assert.rejects(pending, unknown); assert.equal(f.calls.length, 1);
-  }
-});
-
-test('stored first-plan delayed success and error stay with the original bound session', async () => {
-  for (const invalidate of ['switchAccount', 'unmount']) for (const success of [true, false]) {
-    const f = fixture(), pending = f.resources.createStoredFirstPlan(confirmation(), 'original-source-key'); f[invalidate]();
-    if (success) f.next.resolve(sourceReceipt()); else f.next.reject(new ApiError(401, 'unauthenticated', 'Original session'));
-    await assert.rejects(pending, error => error.code === 'session_changed' && error.originalEffectUnknown);
-    await assert.rejects(f.resources.createStoredFirstPlan(confirmation(), 'original-source-key'), error => error.code === 'session_changed');
-    assert.equal(f.calls.length, 1);
   }
 });
