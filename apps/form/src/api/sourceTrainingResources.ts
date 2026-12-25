@@ -98,35 +98,41 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
   };
   const started = (session: StoredWorkoutSession, plan: StoredPlan) => session.status !== 'active' || session.planId !== plan.id
     || session.planRevision !== plan.revision || JSON.stringify(session.planSnapshot) !== JSON.stringify(plan) ? badReceipt() : session;
-  const capturePlan = (plan: StoredPlan): StoredPlan => {
+  /** The request, and the plan its workout must hold: all of it, or only `itemIds` in that order. */
+  const captureStart = (plan: StoredPlan, itemIds?: readonly string[]) => {
     let captured: StoredPlan;
     try { captured = decodePlan(plan); }
     catch { return badInput(); }
-    return captured.archived ? badInput() : captured;
+    if (captured.archived) return badInput();
+    const body = { planId: captured.id, expectedPlanRevision: captured.revision };
+    if (itemIds === undefined) return { body, expected: captured };
+    if (!Array.isArray(itemIds) || 'schema' in captured) return badInput();
+    const selected = Array.from(itemIds, id), items = selected.flatMap(itemId => captured.items.filter(item => item.id === itemId));
+    if (!selected.length || new Set(selected).size !== selected.length || items.length !== selected.length) return badInput();
+    return { body: { ...body, itemIds: selected }, expected: { ...captured, items } as StoredPlan };
   };
   /** Starts a workout even when another is in progress. */
-  const startWorkout = async (plan: StoredPlan, commandKey: string) => {
-    const captured = capturePlan(plan), body = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision });
-    const session = started(await send('/v1/workout-sessions', 'POST', body, key(commandKey), decodeWorkoutSession), captured);
+  const startWorkout = async (plan: StoredPlan, commandKey: string, itemIds?: readonly string[]) => {
+    const { body, expected } = captureStart(plan, itemIds);
+    const session = started(await send('/v1/workout-sessions', 'POST', Object.freeze(body), key(commandKey), decodeWorkoutSession), expected);
     assertCurrent(true);
     return session;
   };
   return Object.freeze({
     startWorkout,
     /** Starts a workout only when none is in progress; otherwise the server answers with the one that is. */
-    startIfNoneActive: async (plan: StoredPlan, commandKey: string): Promise<{ started: boolean; session: StoredWorkoutSession }> => {
-      const captured = capturePlan(plan);
-      const body = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision, ifNoneActive: true });
+    startIfNoneActive: async (plan: StoredPlan, commandKey: string, itemIds?: readonly string[]): Promise<{ started: boolean; session: StoredWorkoutSession }> => {
+      const { body, expected } = captureStart(plan, itemIds);
       try {
-        return await send('/v1/workout-sessions', 'POST', body, key(commandKey), value => {
+        return await send('/v1/workout-sessions', 'POST', Object.freeze({ ...body, ifNoneActive: true }), key(commandKey), value => {
           const row = record(value, ['started', 'session']), session = decodeWorkoutSession(row.session);
           if (typeof row.started !== 'boolean' || session.status !== 'active') return badReceipt();
-          return { started: row.started, session: row.started ? started(session, captured) : session };
+          return { started: row.started, session: row.started ? started(session, expected) : session };
         });
       } catch (error) {
         // A server without this rule refuses the field before it looks at the key, or already used the key without the field.
         if (error instanceof ApiError && (error.code === 'invalid_request' || error.code === 'idempotency_mismatch'))
-          return { started: true, session: await startWorkout(captured, commandKey) };
+          return { started: true, session: await startWorkout(plan, commandKey, itemIds) };
         throw error;
       }
     },

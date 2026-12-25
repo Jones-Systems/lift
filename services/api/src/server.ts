@@ -670,7 +670,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         // Checked in the same write as the start, so two phones, or a request that arrives late, cannot both create one.
         const active = input.ifNoneActive ? domain.activeSession(account(c)) : null;
         if (active) return { status: 200, body: { started: false, session: active } };
-        const session = changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision), value => [{ kind: 'session', id: value.id }]);
+        const session = changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision, input.itemIds), value => [{ kind: 'session', id: value.id }]);
         return { status: 201, body: input.ifNoneActive ? { started: true, session } : session };
       });
     });
