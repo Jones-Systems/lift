@@ -36,12 +36,12 @@ export type FormCheckTarget = {
  * Production ports bound to a signed-in resource owner and the caller's mounted lifetime. Native probing happens
  * here, never at import. Both stores share one captured auth intent: late answers from another sign-in are refused.
  */
-export function movementPortsFor(resources: FormResources | null, isCurrent: () => boolean = () => true): MovementPorts {
+export function movementPortsFor(resources: FormResources | null, accountId: string, isCurrent: () => boolean = () => true): MovementPorts {
   const session = resources?.boundTo(isCurrent)?.sessionRequest() ?? null;
   return {
     vision: movementVision(),
     cameraView: getLiveMovementCameraView(),
-    assessments: session ? createMovementAssessmentStore(session.request, session.isCurrent) : null,
-    bodyScans: session ? createBodyScanStore(session.request, session.isCurrent) : null,
+    assessments: session ? createMovementAssessmentStore(session.request, session.isCurrent, accountId) : null,
+    bodyScans: session ? createBodyScanStore(session.request, session.isCurrent, accountId) : null,
   };
 }

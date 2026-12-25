@@ -2,7 +2,7 @@
 // sight, also after a restart. Each workout gets the queue it had while it was open (`useWorkout`), so the same rules hold:
 // the server is asked again under the same keys, and only what it refused can be discarded or made again.
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { Exercise, SavedSet, SourceWorkoutSession, StoredWorkoutSession, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
@@ -35,6 +35,7 @@ const isSource = (session: StoredWorkoutSession): session is SourceWorkoutSessio
 export function KeptSets({ sessions, openId, accountId, resources, source, ...shared }: Props) {
   const [found, setFound] = useState<readonly { session: StoredWorkoutSession; pending: PendingSetStore }[]>([]);
   const looked = useRef(new Set<string>()), alive = useRef(true);
+  const { height } = useWindowDimensions();
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     for (const session of sessions) {
@@ -47,10 +48,12 @@ export function KeptSets({ sessions, openId, accountId, resources, source, ...sh
       }, () => { looked.current.delete(id); }); // the phone could not read it, so the next refresh asks again
     }
   }, [sessions, openId, accountId, resources]);
-  return <>{found.map(({ session, pending }) => {
+  if (!found.length) return null;
+  // The notices share the screen with the page and the tabs. Large text or several workouts scroll here instead of pushing those away.
+  return <ScrollView style={[s.area, { maxHeight: height / 3 }]} alwaysBounceVertical={false}>{found.map(({ session, pending }) => {
     if (isSource(session)) return source ? <KeptFromSource key={session.id} initial={session} pending={pending} resources={source} {...shared} /> : null;
     return <KeptFromLegacy key={session.id} initial={session as WorkoutSession} pending={pending} resources={resources} {...shared} />;
-  })}</>;
+  })}</ScrollView>;
 }
 const done = () => {};
 function KeptFromLegacy({ initial, resources, pending, ...shared }: Owned<WorkoutSession, FormResources>) {
@@ -142,4 +145,4 @@ function Kept({ workout, visible, exercises, loadUnit, onSession }: Shared & { w
   );
 }
 
-const s = StyleSheet.create({ notice: { paddingVertical: t.space.s12 } });
+const s = StyleSheet.create({ area: { flexGrow: 0 }, notice: { paddingVertical: t.space.s12 } });

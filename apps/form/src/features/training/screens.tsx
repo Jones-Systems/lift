@@ -1,6 +1,6 @@
 // Today, workout-start, stats (Progress tab root), history and read-only session detail
 // (settings-training v2 DESIGN #training, flow.md, contracts.md#mode-matrix). Server data only; no sample numbers.
-import { useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, History, Plan, Preferences, Stats, Trends, WorkoutSession } from '../../api/domain';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
@@ -316,6 +316,13 @@ function useAnnounceMore(count: number, loading: boolean) {
   }, [count, loading]);
 }
 
+/** Stays as drawn until its own workout changes, so a long history does not draw every row again for each page added to it. */
+const HistoryRow = memo(function HistoryRow({ session, appMode, loadUnit, last, onOpen }: {
+  session: WorkoutSession; appMode: AppMode; loadUnit: LoadUnit; last: boolean; onOpen: (id: string) => void;
+}) {
+  return <SessionRow session={session} meta={historyMeta(session, appMode, loadUnit)} onPress={() => onOpen(session.id)} last={last} />;
+});
+
 export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, onLoadMore, onRefresh, onStartWorkout }: {
   appMode: AppMode; pages: Remote<History>; more: { state: 'idle' | 'loading'; error: ServerError | null };
   loadUnit: LoadUnit; onBack: () => void; onOpen: (id: string) => void; onLoadMore: () => void; onRefresh: () => void; onStartWorkout: () => void;
@@ -323,6 +330,9 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, 
   const nav = <Nav back="Progress" onBack={onBack} />;
   useAnnounce(more.error ? TC.getUnavailable : null);
   useAnnounceMore(pages.status === 'ready' ? pages.value.items.length : 0, more.state === 'loading');
+  const open = useRef(onOpen);
+  open.current = onOpen;
+  const openRow = useCallback((id: string) => open.current(id), []);
   return (
     <Screen testID="screen-history" nav={nav}>
       <Gutter><Title text="History" testID="a-history-title" /></Gutter>
@@ -333,7 +343,7 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, 
           <EmptyBlock title={TC.statsEmptyTitle} body={TC.statsEmptyBody} action={TC.statsEmptyAction} onAction={onStartWorkout} />
         ) : null}
         {pages.status === 'ready' ? pages.value.items.map((x, i, list) => (
-          <SessionRow key={x.id} session={x} meta={historyMeta(x, appMode, loadUnit)} onPress={() => onOpen(x.id)} last={i === list.length - 1} />
+          <HistoryRow key={x.id} session={x} appMode={appMode} loadUnit={loadUnit} last={i === list.length - 1} onOpen={openRow} />
         )) : null}
         {pages.status === 'ready' && pages.value.items.length ? (
           pages.value.nextBefore === null ? <Txt role="meta" tone="secondary" testID="a-history-end">{TC.historyEnd}</Txt>

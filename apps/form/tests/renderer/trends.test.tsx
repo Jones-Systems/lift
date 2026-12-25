@@ -7,7 +7,7 @@ import type { Account, AppMode, Plan } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
 import { ApiError, FormTransport } from '../../src/api/transport';
-import { trendExercises, trendLift, trendRecords, trendsAnswer, trendSeries } from '../../src/features/progress/fixtures';
+import { trendExercises, trendGroups, trendLift, trendRecords, trendsAnswer, trendSeries } from '../../src/features/progress/fixtures';
 import { bars, dayLabel, liftMetrics, liftPoints, periodLabel, recordRows } from '../../src/features/progress/model';
 import { useTrends } from '../../src/features/progress/useTrends';
 import { FoundationProvider } from '../../src/features/shared/foundation';
@@ -35,14 +35,15 @@ function json(value: unknown) {
   return response;
 }
 
-async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', missing = false, history = [] }: {
-  kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb'; missing?: boolean; history?: unknown[];
+async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', missing = false, history = [], groups }: {
+  kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb'; missing?: boolean; history?: unknown[]; groups?: unknown;
 } = {}) {
-  const state = { offline: false, today: '2026-12-25', kind, answerSet: null as (() => void) | null };
+  const state = { offline: false, today: '2026-12-25', kind, answerSet: null as (() => void) | null, reads: [] as string[] };
   const calls: URL[] = [];
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, async (url, init) => {
     const target = new URL(String(url)), path = target.pathname;
     if (path.startsWith('/v1/stats/')) calls.push(target);
+    if (!init?.method || init.method === 'GET') state.reads.push(path);
     if (state.offline) throw new Error('Synthetic network loss');
     if (path === '/v1/history') return json({ items: history, nextBefore: null });
     if (missing && path.startsWith('/v1/stats/')) return new Response(JSON.stringify({ error: { code: 'not_found', message: 'not_found' } }), { status: 404 });
@@ -52,7 +53,7 @@ async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', mis
         volumeKg: totals.volumeKg, maxWeightKg: 30 }] : [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     }
     if (path === '/v1/stats/trends') return json({ ...trendsAnswer({ kind: state.kind, bucket: target.searchParams.get('bucket') as 'week',
-      exercise: target.searchParams.get('exercise') ?? undefined }), zone: target.searchParams.get('zone'), today: state.today });
+      exercise: target.searchParams.get('exercise') ?? undefined }), zone: target.searchParams.get('zone'), today: state.today, ...(groups ? { groups } : {}) });
     if (path.endsWith('/cue-preferences')) return json({ exerciseId: 'goblet-squat', revision: 1, requiredConstraints: [], availableCues: [], kept: [], rejected: [], order: [], replacementRequested: [] });
     const session = { id: 'session', revision: 1, planId: plan.id, planRevision: 1, status: 'active', planSnapshot: plan, sets: [], startedAt: at, completedAt: null,
       occurrences: [{ id: 'occurrence', itemId: 'item', exerciseId: 'goblet-squat', position: 0, target: plan.items[0] }] };
@@ -101,6 +102,16 @@ test('Progress opens Trends with one request that names the phone zone', async (
   expect(screen.getByLabelText('Chest, 6 sets, 4 below typical')).toBeTruthy();
   await fireEvent.press(screen.getByTestId('a-back'));
   expect(screen.getByTestId('screen-stats')).toBeTruthy();
+});
+
+test.each<[string, 'full' | 'none']>([['with', 'full'], ['without', 'none']])('a muscle group added by a newer server, %s sets in the groups this app knows, does not hide Trends or deny the sets', async (_name, known) => {
+  const week = trendGroups(known);
+  await mount({ groups: { ...week, addedLater: 1, items: [...week.items, { group: 'core', confirmedSets: 4, status: 'below', intensity: 0.2 }] } });
+  await open();
+  expect(await screen.findByLabelText('This week: 2 workouts finished')).toBeTruthy();
+  expect(screen.getByLabelText(known === 'full' ? 'Chest, 6 sets, 4 below typical' : 'Chest, 0 sets, 10 below typical')).toBeTruthy();
+  expect(screen.queryByTestId('a-group-core')).toBeNull();
+  expect(screen.queryByText('No sets logged this week yet.')).toBeNull();
 });
 
 test('ranges show that period’s own totals; All uses the all-time block and draws no chart', async () => {
@@ -194,6 +205,25 @@ test('a set confirmed after leaving the workout refreshes the week on Today', as
   state.kind = 'one';
   await act(async () => { state.answerSet!(); });
   expect(await screen.findByText(/9 confirmed sets/)).toBeTruthy();
+});
+
+test('a saved set does not download the history again behind the open workout; leaving the workout does', async () => {
+  const { state } = await mount();
+  await tab('Workout');
+  await fireEvent.press(await screen.findByTestId('a-start'));
+  await fireEvent.press(await screen.findByTestId('a-workout-primary'));
+  await waitFor(() => expect(state.answerSet).not.toBeNull());
+  state.reads = [];
+  await act(async () => { state.answerSet!(); });
+  await waitFor(() => expect(state.reads).toContain('/v1/stats'));
+  await act(async () => {});
+  expect(state.reads).toEqual(['/v1/stats']);
+  for (const name of ['Today', 'Progress']) {
+    state.reads = [];
+    await tab(name); await act(async () => {});
+    expect(state.reads.filter(path => path === '/v1/history')).toHaveLength(1);
+    await tab('Workout');
+  }
 });
 
 test('Show more replaces every figure with one newer answer, so a set removed meanwhile is gone everywhere', async () => {

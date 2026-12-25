@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { Domain } from '../../../src/domain.js';
 import { DomainError } from '../../../src/errors.js';
 import { assertActive, bindSuppressionAuthority, withActiveWrite } from '../../../src/lifecycle/guards.js';
@@ -41,13 +45,13 @@ function fixture(t: TestContext) {
   return { db, one: actor('one'), two: actor('two'), domain, count };
 }
 
-test('missing preparation is unavailable and confirmation/body mistakes have no persistent effect', async t => {
+test('missing preparation is unavailable and confirmation/body mistakes save no plan', async t => {
   const f = fixture(t);
   await assert.rejects(createFirstPlanHost(f.domain).create(f.one, input, 'missing'), code('first_plan_unavailable'));
   const host = createFirstPlanHost(f.domain, async () => prepared());
   await assert.rejects(host.create(f.one, { ...input, profileRevision: 1 }, 'stale'), code('first_plan_confirmation_stale'));
   await assert.rejects(host.create(f.one, input, undefined), code('idempotency_key_required'));
-  assert.equal(f.count('plans'), 0); assert.equal(f.count('command_receipts'), 0);
+  assert.equal(f.count('plans'), 0); assert.equal(f.count('command_receipts'), 1); // The stale confirmation's final answer.
 });
 
 test('preparation receives frozen server context outside transactions and saves only bounded provenance', async t => {
@@ -93,6 +97,107 @@ test('concurrent identical commands commit one receipt/plan and receipts are acc
   assert.equal(f.count('plans'), 2); assert.equal(f.count('command_receipts'), 2);
 });
 
+// The app stops waiting for a lost reply only on a final refusal, and then starts again under a new key.
+const refusal = (expected: string, final: boolean) => (error: unknown) => code(expected)(error) && (error as DomainError).final === final;
+const unqualified = (status: 'unknown' | 'excluded') => {
+  const supplied = prepared();
+  supplied.ports.qualifyCatalog = evaluation => ({ contextKey: evaluation.contextKey, candidateKey: evaluation.candidateKey, status, reasons: [{ code: 'catalog_not_qualified' }] });
+  return supplied;
+};
+const failing = () => { throw Error('Synthetic preparation failure'); };
+/** The fixture's database as a file, which more than one server process can have open. */
+function processes(t: TestContext) {
+  const f = fixture(t), root = mkdtempSync(join(tmpdir(), 'first-plan-host-')), path = join(root, 'synthetic.sqlite'), open: Database.Database[] = [];
+  writeFileSync(path, f.db.serialize());
+  t.after(() => { open.forEach(db => db.close()); rmSync(root, { recursive: true, force: true }); });
+  return { ...f, start() {
+    const db = new Database(path); open.push(db); bindSuppressionAuthority(db, suppressionLedger().ledger);
+    return new Domain(db);
+  } };
+}
+const plans = (domain: Domain) => (domain.db.prepare('SELECT count(*) n FROM plans').get() as { n: number }).n;
+
+test('a final refusal holds for its key in every process, after a restart and for the attempt that lost its reply', async t => {
+  for (const [expected, refuse] of [['first_plan_preparation_unavailable', failing],
+    ['first_plan_blocked', () => unqualified('unknown')], ['first_plan_infeasible', () => unqualified('excluded')]] as const) {
+    const f = processes(t), one = f.start(), two = f.start(); let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const lost = createFirstPlanHost(one, async () => { await gate; return prepared(); }).create(f.one, input, 'lost');
+    await assert.rejects(createFirstPlanHost(two, async () => refuse()).create(f.one, input, 'lost'), refusal(expected, true));
+    release(); await assert.rejects(lost, refusal(expected, true));
+    const restarted = f.start(), working = createFirstPlanHost(restarted, async () => prepared());
+    await assert.rejects(working.create(f.one, input, 'lost'), refusal(expected, true));
+    await assert.rejects(createFirstPlanHost(restarted).create(f.one, input, 'lost'), refusal(expected, true));
+    assert.equal(plans(restarted), 0);
+    // Only this account's key is closed.
+    await working.create(f.one, input, 'again'); await working.create(f.two, input, 'lost'); assert.equal(plans(restarted), 2);
+  }
+});
+
+test('details confirmed ahead of the server stay refused under their key once the server catches up', async t => {
+  const f = fixture(t), host = createFirstPlanHost(f.domain, async () => prepared()), ahead = { ...input, profileRevision: 1 };
+  await assert.rejects(host.create(f.one, ahead, 'ahead'), refusal('first_plan_confirmation_stale', true));
+  f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 0, trainingContext: 'changed' });
+  await assert.rejects(host.create(f.one, ahead, 'ahead'), refusal('first_plan_confirmation_stale', true));
+  assert.equal(f.count('plans'), 0);
+  await host.create(f.one, ahead, 'again'); assert.equal(f.count('plans'), 1);
+});
+
+test('a plan saved first is what a refused repeat returns', async t => {
+  for (const refuse of [failing, () => unqualified('unknown'), () => unqualified('excluded')]) {
+    const f = processes(t), one = f.start(), two = f.start(); let saved: unknown;
+    const repeat = createFirstPlanHost(two, async () => {
+      saved = await createFirstPlanHost(one, async () => prepared()).create(f.one, input, 'same');
+      return refuse();
+    }).create(f.one, input, 'same');
+    assert.deepEqual(await repeat, saved); assert.equal(plans(one), 1);
+  }
+});
+
+test('a refusal that is not saved is not final, and leaves its key open', async t => {
+  const f = fixture(t);
+  for (const key of ['same', 'same', 'other']) await assert.rejects(createFirstPlanHost(f.domain).create(f.one, input, key), refusal('first_plan_unavailable', false));
+  await assert.rejects(createFirstPlanHost(f.domain, async () => prepared(() => { throw Error('Synthetic source change'); })).create(f.one, input, 'same'), refusal('first_plan_sources_changed', false));
+  await assert.rejects(createFirstPlanHost(f.domain, async () => ({ ...prepared(), candidates: null as never })).create(f.one, input, 'same'), refusal('first_plan_preparation_invalid', false));
+  assert.equal(f.count('command_receipts'), 0);
+  const host = createFirstPlanHost(f.domain, async () => prepared());
+  await host.create(f.one, input, 'same'); assert.equal(f.count('plans'), 1);
+  await assert.rejects(host.create(f.one, { ...input, profileRevision: 1 }, 'same'), refusal('idempotency_mismatch', false));
+  await assert.rejects(host.create(f.one, input, 'not a key'), refusal('idempotency_key_required', false));
+  f.db.prepare('DELETE FROM session WHERE id=?').run(f.one.sessionId);
+  await assert.rejects(host.create(f.one, input, 'same'), refusal('account_session_invalid', false));
+});
+
+test('a refusal after the plan was written saves the refusal and none of the plan', async t => {
+  const f = fixture(t); let checks = 0;
+  const host = createFirstPlanHost(f.domain, async () => prepared(() => {
+    if (++checks === 3) f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 0, trainingContext: 'changed' });
+  }));
+  await assert.rejects(host.create(f.one, input, 'late'), refusal('first_plan_confirmation_stale', true));
+  for (const table of ['plans', 'plan_revisions', 'plan_item_ids'] as const) assert.equal(f.count(table), 0);
+  assert.equal(f.count('command_receipts'), 1);
+});
+
+// While this is true, the app opens on the first-plan step again and asks for the plan.
+test('after setup, the first plan stays open until there is a plan or a final refusal for the details as they are now', async t => {
+  const finished = () => { const f = fixture(t); f.domain.completeOnboarding(f.one.accountId, 0); return f; };
+  const details = { profileRevision: 1, preferencesRevision: 1 }, changed = { ...details, profileRevision: 2 };
+  for (const refuse of [failing, () => unqualified('unknown'), () => unqualified('excluded')]) {
+    const f = finished(), refusing = createFirstPlanHost(f.domain, async () => refuse()), host = createFirstPlanHost(f.domain, async () => prepared());
+    assert.equal(host.pending(f.one.accountId), true); assert.equal(host.pending(f.two.accountId), false);
+    await assert.rejects(refusing.create(f.one, details, 'details-1')); assert.equal(host.pending(f.one.accountId), false);
+    f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 1, trainingContext: 'corrected' });
+    assert.equal(host.pending(f.one.accountId), true);
+    await host.create(f.one, changed, 'details-2'); assert.equal(host.pending(f.one.accountId), false);
+    f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 2, trainingContext: 'changed later' });
+    assert.equal(host.pending(f.one.accountId), false); assert.equal(f.count('plans'), 1);
+  }
+  const f = finished(), host = createFirstPlanHost(f.domain, async () => prepared());
+  await assert.rejects(createFirstPlanHost(f.domain, async () => prepared(() => { throw Error('Synthetic source change'); })).create(f.one, details, 'sources'));
+  await assert.rejects(host.create(f.one, input, 'stale')); await assert.rejects(createFirstPlanHost(f.domain).create(f.one, details, 'off'));
+  assert.equal(host.pending(f.one.accountId), true); assert.equal(createFirstPlanHost(f.domain).pending(f.one.accountId), false);
+});
+
 test('context/session/epoch changes during preparation prevent save, including error settlement', async t => {
   for (const change of ['context', 'session', 'epoch', 'error'] as const) {
     const f = fixture(t); let release!: () => void;
@@ -104,7 +209,7 @@ test('context/session/epoch changes during preparation prevent save, including e
     else f.db.prepare('DELETE FROM session WHERE id=?').run(f.one.sessionId);
     release();
     await assert.rejects(pending, code(change === 'context' ? 'first_plan_confirmation_stale' : change === 'epoch' ? 'account_epoch_changed' : 'account_session_invalid'));
-    assert.equal(f.count('plans'), 0); assert.equal(f.count('command_receipts'), 0);
+    assert.equal(f.count('plans'), 0); assert.equal(f.count('command_receipts'), change === 'context' ? 1 : 0);
   }
 });
 
@@ -124,7 +229,8 @@ test('unknown/unqualified and infeasible candidates stay distinct known no-effec
       status, reasons: [{ code: 'catalog_not_qualified', detail: 'PRIVATE-DETAIL' }] });
     await assert.rejects(createFirstPlanHost(f.domain, async () => supplied).create(f.one, input, 'blocked'),
       error => code(status === 'unknown' ? 'first_plan_blocked' : 'first_plan_infeasible')(error) && !JSON.stringify(error).includes('PRIVATE'));
-    assert.equal(f.count('plans'), 0); assert.equal(f.count('command_receipts'), 0);
+    assert.equal(f.count('plans'), 0); assert.equal(f.count('command_receipts'), 1);
+    assert.equal(JSON.stringify(f.db.prepare('SELECT * FROM command_receipts').all()).includes('PRIVATE'), false);
   }
 });
 
@@ -156,4 +262,13 @@ test('account export includes training context, original plan receipts and exact
   assert.equal(output.json.includes('PRIVATE-TEST-EVIDENCE'), false);
   f.db.prepare('UPDATE command_receipts SET result=? WHERE operation=?').run(JSON.stringify({ ...generated, rawEvidence: 'PRIVATE' }), firstPlanOperation);
   assert.throws(() => buildAccountExport(f.db, f.one, actor => assertActive(f.db, actor)), code('account_export_invalid_data'));
+});
+
+test('account export includes a saved refusal', async t => {
+  const f = fixture(t);
+  await assert.rejects(createFirstPlanHost(f.domain, async () => unqualified('unknown')).create(f.one, input, 'refused'), code('first_plan_blocked'));
+  const output = JSON.parse(buildAccountExport(f.db, f.one, actor => assertActive(f.db, actor)).json) as { records: { category: string; value: Record<string, unknown> }[] };
+  const { operation, status, result } = output.records.find(row => row.category === 'operationHistory')!.value;
+  assert.deepEqual({ operation, status, result }, { operation: firstPlanOperation, status: 422, result: { error: { code: 'first_plan_blocked',
+    message: 'No qualified plan was saved.', details: { status: 'blocked', gapCodes: ['catalog_not_qualified'] }, final: true } } });
 });

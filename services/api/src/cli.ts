@@ -12,7 +12,7 @@ import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { parseUsageLimitsSettings } from './usage-limits/settings.js';
 import { assertDatabasePath, assertExternalRuntimeDatabase } from './runtime-path.js';
-import { operatorReason, reportCrashes, writeLine } from './safe-output.js';
+import { operatorReason, reportCrashes, startupReason, writeLine } from './safe-output.js';
 import { checkStartup, listenerReason } from './startup-check.js';
 import type { LedgerSetUp } from './lifecycle/deletion-composition.js';
 import { SettingError, StartupError, setting, unknownSettings, type SettingName } from './startup-settings.js';
@@ -168,9 +168,10 @@ const args = process.argv.slice(2);
 const setUp = args[0] === '--set-up-account-deletion' ? ledgerSetUp(args.slice(1)) : null;
 if (args.length === 0) {
   try { await start(); } catch (error) {
-    if (!(error instanceof StartupError)) throw error;
-    process.stderr.write(`Form did not start: ${error.message}\n`);
-    process.exitCode = 1;
+    const reason = startupReason(error);
+    if (!reason) throw error;
+    writeLine(`Form did not start: ${reason}`);
+    process.exit(1);
   }
 } else if (args.length === 1 && args[0] === '--check-config') {
   try {

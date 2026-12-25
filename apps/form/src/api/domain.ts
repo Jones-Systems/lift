@@ -20,7 +20,9 @@ export type Onboarding = Revision & {
   answers: Partial<Omit<Profile, 'revision'>>; preferences: Partial<Omit<Preferences, 'revision'>>;
   status: 'draft' | 'completed'; completedAt: string | null;
 };
-export type Account = { accountId: string; appAccountToken: string; profile: Profile; preferences: Preferences; onboarding: Onboarding };
+export type Account = { accountId: string; appAccountToken: string; profile: Profile; preferences: Preferences; onboarding: Onboarding;
+  /** Setup is finished, but there is no plan yet and no final refusal of one for the details as they are now. */
+  firstPlanPending?: boolean };
 export type Cue = { id: string; text: string; required: boolean };
 export type Exercise = {
   id: string; name: string; loadLabel: string; retired: boolean; provenance: Record<string, unknown>;
@@ -89,6 +91,8 @@ export type MovementGroupWeek = {
   week: string; basis: 'movement_pattern_default'; typicalRange: { min: number; max: number };
   items: { group: MovementGroup; confirmedSets: number; status: 'below' | 'within' | 'above'; intensity: number }[];
   unmapped: { exerciseId: string; confirmedSets: number }[];
+  /** A newer server also counted sets for a group this app has no name for. */
+  moreGroups?: true;
 };
 /** One answer for the whole Trends screen, read by the server at one moment. `today` is the server's date in `zone`. */
 export type Trends = {

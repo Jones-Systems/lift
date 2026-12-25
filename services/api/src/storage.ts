@@ -1,16 +1,18 @@
 import Database from 'better-sqlite3';
 import { assertAccountActive, prepareCached } from './lifecycle/guards.js';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
+import { canonical, hash } from './canonical.js';
 import { catalogSeed } from './catalog.js';
-import { DomainError } from './errors.js';
-import { assertDatabasePath } from './runtime-path.js';
+import { DomainError, errorBody } from './errors.js';
+import { assertBackupFolder, assertDatabasePath } from './runtime-path.js';
 import { StartupError } from './startup-settings.js';
 import { inPrivateFolder, publish } from './runtime-modules/files.js';
 import { phoneMigrationSql } from './phone/migration.js';
 import { applePurchaseMigrationSql } from './purchases/migration.js';
 
+export { canonical, hash };
 export type Sqlite = Database.Database;
 export type Migration = { version: number; sql: string };
 export const migrations: readonly Migration[] = [
@@ -183,16 +185,46 @@ export type SourceProviderRevocationSelection = 'selected-provider-revocation-25
 export type SourceActionReauthenticationSelection = 'selected-action-reauthentication-26';
 export type { SourceSubscriptionStatusSelection } from './purchases/status-source-migrations.js';
 import type { SourceSubscriptionStatusSelection } from './purchases/status-source-migrations.js';
-/** What was applied to this database, which must be exactly what this server knows. */
+type SchemaPart = Readonly<{ name: string; sql: string; columns: readonly string[] }>;
+/** Every table, index and trigger in a database, with a table's columns. */
+export function schemaOf(db: Sqlite): readonly SchemaPart[] {
+  const columns = db.prepare('SELECT name FROM pragma_table_info(?)').pluck();
+  return (db.prepare('SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL').all() as { type: string; name: string; sql: string }[])
+    .map(({ type, name, sql }) => ({ name, sql: sql.replace(/\s+/g, ' '), columns: type === 'table' ? columns.all(name) as string[] : [] }));
+}
+/** What a new database holds after these migrations. */
+export function schemaAfter(applied: readonly Migration[]): readonly SchemaPart[] {
+  const key = applied.map(migration => migrationHash(migration)).join(), known = schemasAfter.get(key);
+  if (known) return known;
+  const db = new Database(':memory:');
+  try {
+    for (const { sql } of applied) db.exec(sql);
+    const schema = schemaOf(db); schemasAfter.set(key, schema); return schema;
+  } finally { db.close(); }
+}
+const schemasAfter = new Map<string, readonly SchemaPart[]>();
+/** The server would start without some of these and then fail while somebody uses it. */
+function assertNothingMissing(db: Sqlite, applied: readonly Migration[]): void {
+  if (!applied.length) return;
+  const actual = new Map(schemaOf(db).map(part => [part.name, part.columns]));
+  for (const { name, columns } of schemaAfter(applied)) {
+    const present = actual.get(name), column = present && columns.find(each => !present.includes(each));
+    if (!present || column) throw new StartupError(`This database is not complete: ${name} ${present ? `has no ${column}` : 'is missing'}. Restore a backup.`);
+  }
+}
+/** What was applied to this database, which must be exactly what this server knows. Nothing it made may be missing. */
 function appliedMigrations(db: Sqlite, selected: readonly Migration[]): { version: number; checksum: string }[] {
   const existing = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='form_migrations'").get();
+  if (!existing && holdsTables(db)) throw new StartupError('This is not a Form database.');
   const applied = existing ? db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all() as { version: number; checksum: string }[] : [];
   for (const record of applied) {
     const source = selected.find(x => x.version === record.version);
     if (!source || record.checksum !== migrationHash(source)) throw new StartupError('Unknown or modified migration history');
   }
+  assertNothingMissing(db, selected.filter(x => applied.some(y => y.version === x.version)));
   return applied;
 }
+const holdsTables = (db: Sqlite) => !!prepareCached(db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get();
 export async function migrate(db: Sqlite, dbPath: string, selected: readonly Migration[] = migrations,
   sourceReportedLoad?: SourceReportedLoadSelection, sourceManualRetention?: SourceManualRetentionSelection,
   sourceLifecycleEvidence?: SourceLifecycleEvidenceSelection, sourceProviderRevocation?: SourceProviderRevocationSelection,
@@ -259,7 +291,8 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
       throw new Error('Unnumbered manual-retention tables cannot be adopted');
   }
   const backups: string[] = [];
-  let hasTables = !!prepareCached(db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get();
+  let hasTables = holdsTables(db);
+  if (pending.length) assertBackupFolder(dbPath);
   for (const migration of pending) {
     if (migration.version === 27) statusValidation.assertSubscriptionStatusPreflight(db, true);
     if (migration.version === 26) actionValidation.assertActionReauthenticationPreflight(db, true);
@@ -308,10 +341,22 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
   return backups;
 }
 
+/** Opens a database only to look at it. A read-only connection leaves an empty log beside a closed database, which it may not
+ *  remove. So a closed one is opened normally, never written to, and SQLite takes its log away again. */
+export function openToRead(path: string): Sqlite {
+  const closed = !['-wal', '-journal'].some(suffix => existsSync(path + suffix));
+  const db = new Database(path, { fileMustExist: true, readonly: !closed });
+  if (closed) db.pragma('query_only = ON');
+  return db;
+}
+
 /** The checks on an existing database that need no change to it, for the operator before a start. */
-export function checkDatabase(dbPath: string, selected: readonly Migration[]): void {
-  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
-  try { appliedMigrations(db, selected); integrity(db); } finally { db.close(); }
+export function checkDatabase(dbPath: string, selected: readonly Migration[], also: (db: Sqlite) => void): void {
+  const db = openToRead(dbPath);
+  try {
+    if (appliedMigrations(db, selected).length < selected.length) assertBackupFolder(dbPath);
+    integrity(db); also(db);
+  } finally { db.close(); }
 }
 
 export async function openStorage(dbPath: string, selected: readonly Migration[] = migrations,
@@ -366,27 +411,28 @@ export async function openStorage(dbPath: string, selected: readonly Migration[]
   } catch (error) { db.close(); throw error; }
 }
 
-export function hash(value: string): string { return createHash('sha256').update(value).digest('hex'); }
-export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (value !== null && typeof value === 'object') return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
-  return JSON.stringify(value);
-}
-export type CommandResult = { status: 200 | 201; body: unknown };
+/** What a request did under its key. A saved refusal has the status and body of its error reply. */
+export type CommandResult = { status: 200 | 201 | DomainError['status']; body: unknown };
+/** Does a request once per key. An error whose code is in `refusals` is saved too, as the final answer for its key. */
 export function command(db: Sqlite, accountId: string, operation: string, key: string | undefined, intent: unknown,
-  authorize: () => void, effect: () => CommandResult): CommandResult {
+  authorize: () => void, effect: () => CommandResult, refusals?: ReadonlySet<string>): CommandResult {
   if (!key || !/^[A-Za-z0-9_.:-]{1,128}$/.test(key)) throw new DomainError(400, 'idempotency_key_required');
   return db.transaction(() => {
     assertAccountActive(db, accountId);
     authorize();
     const fingerprint = hash(canonical(intent));
     const receipt = prepareCached(db, 'SELECT intent_hash,status,result FROM command_receipts WHERE account_id=? AND operation=? AND key=?')
-      .get(accountId, operation, key) as { intent_hash: string; status: 200 | 201; result: string } | undefined;
+      .get(accountId, operation, key) as { intent_hash: string; status: CommandResult['status']; result: string } | undefined;
     if (receipt) {
       if (receipt.intent_hash !== fingerprint) throw new DomainError(409, 'idempotency_mismatch');
       return { status: receipt.status, body: JSON.parse(receipt.result) as unknown };
     }
-    const result = effect();
+    let result: CommandResult;
+    try { result = refusals ? db.transaction(effect)() : effect(); } // Its own transaction, so a refusal leaves none of the effect behind.
+    catch (error) {
+      if (!(error instanceof DomainError && refusals?.has(error.code))) throw error;
+      result = { status: error.status, body: errorBody(error, true) };
+    }
     prepareCached(db, 'INSERT INTO command_receipts VALUES (?,?,?,?,?,?,?)')
       .run(accountId, operation, key, fingerprint, result.status, JSON.stringify(result.body), new Date().toISOString());
     return result;

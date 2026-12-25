@@ -137,3 +137,50 @@ test('one grant reads a long health history to its end, in the session that aske
   db.prepare('UPDATE account_action_grants SET expires_at_ms=1').run();
   assert.equal((await take(one, { grant: own, next })).status, 403);
 }));
+
+test('years of training that do not fit in one export are read to their end in parts, and only while nothing changes', () => fixture(async (request, { db }) => {
+  const token = (await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'One', email: 'one@synthetic.invalid', password })).headers.get('set-auth-token')!;
+  const account = (await request('/v1/me', token)).value.accountId as string, at = '2026-10-09T00:00:00.000Z', workouts = 600, each = 20;
+  const item = JSON.stringify({ id: 'item', exerciseId: 'goblet-squat', setTarget: 3, repMin: 6, repMax: 8, targetKg: 20 }), plan = `{"id":"plan","name":"Invented plan","items":[${item}]}`;
+  const every = (count: number, sql: string, ...values: unknown[]) => db.prepare(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<${count - 1}) ${sql} FROM n`).run(...values);
+  db.prepare('INSERT INTO plans VALUES(?,?,1,0,?,?,?)').run(account, 'plan', plan, at, at);
+  db.prepare('INSERT INTO plan_revisions VALUES(?,?,1,?,?)').run(account, 'plan', plan, at);
+  every(workouts, "INSERT INTO workout_sessions SELECT ?,'workout-'||i,'plan',1,1,?,'completed',?,?", account, plan, at, at);
+  every(workouts, "INSERT INTO session_occurrences SELECT ?,'workout-'||i,'occurrence','item','goblet-squat',0,?", account, item);
+  every(workouts * each, `INSERT INTO performed_sets(account_id,session_id,id,occurrence_id,set_number,revision,reps,weight_kg,status,created_at,updated_at)
+    SELECT ?,'workout-'||(i/${each}),'set-'||i,'occurrence',i%${each}+1,1,8,20,'confirmed',?,?`, account, at, at);
+  every(workouts * each, `INSERT INTO set_revisions SELECT ?,'workout-'||(i/${each}),'set-'||i,1,json_object('id','set-'||i,'reps',8,'weightKg',20),?`, account, at);
+  every(workouts * each, "INSERT INTO command_receipts SELECT ?,'set.create','key-'||i,'hash',201,json_object('id','set-'||i,'text',?,'secret','left out'),?", account, 'x'.repeat(1200), at);
+  const stored = { workoutSessions: workouts, sessionOccurrences: workouts, performedSets: workouts * each, setRevisions: workouts * each,
+    operationHistory: (db.prepare('SELECT count(*) AS n FROM command_receipts WHERE account_id=?').get(account) as { n: number }).n };
+
+  const grant = async () => (await request('/v1/me/account-action-grants', token, 'POST', { purpose: 'account_export', password })).value.grant as string;
+  const own = await grant(), found = new Map<string, Set<string>>(), cut: { category: string; after: number; version: string }[] = [];
+  let leftOut = 0;
+  const take = async (next?: typeof cut[0]) => {
+    const reply = await request('/v1/me/account-export', token, 'POST', { grant: own, ...(next ? { next } : {}) });
+    assert.equal(reply.status, 200, JSON.stringify(reply.value.error));
+    // A phone gives up on a reply after 15 seconds, so no part may grow with the account.
+    assert.ok(Buffer.byteLength(JSON.stringify(reply.value)) < 4.1 * 1024 * 1024);
+    const { records, manifest } = reply.value as { records: { category: string; value: any }[]; manifest: any };
+    leftOut += manifest.omissions.find((entry: any) => entry.category === 'unprojectedFields').count;
+    for (const { category, value } of records) {
+      const seen = found.get(category) ?? found.set(category, new Set()).get(category)!;
+      if (value.kind !== 'manifest') { const text = JSON.stringify(value); assert.ok(!seen.has(text), `${category} repeats`); seen.add(text); continue; }
+      if (value.next) cut.push(value.next);
+      const entry = manifest.categories.find((each: any) => each.category === category);
+      if (category !== 'wearables') assert.equal(entry.status, value.next ? 'pending' : 'complete');
+      assert.equal(!!value.next, manifest.omissions.some((each: any) => each.category === category));
+    }
+  };
+  await take(); const first = cut[0]!; assert.ok(cut.length > 1);
+  while (cut.length) await take(cut.shift());
+  assert.deepEqual(Object.fromEntries(Object.keys(stored).map(category => [category, found.get(category)!.size])), stored);
+  assert.ok(leftOut >= workouts * each);
+
+  const again = async (next: object) => { const reply = await request('/v1/me/account-export', token, 'POST', { grant: own, next }); return [reply.status, reply.value.error?.code]; };
+  assert.deepEqual(await again({ ...first, category: 'plans' }), [422, 'account_export_invalid_category']);
+  assert.deepEqual(await again({ ...first, after: stored[first.category as keyof typeof stored] }), [409, 'account_export_changed']);
+  db.prepare("UPDATE performed_sets SET reps=9,revision=2 WHERE id='set-0'").run(); db.prepare("INSERT INTO set_revisions VALUES(?,'workout-0','set-0',2,'{}',?)").run(account, at);
+  assert.deepEqual(await again(first), [409, 'account_export_changed']);
+}));

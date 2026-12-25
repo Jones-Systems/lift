@@ -3,7 +3,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Dimensions, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { SourceWorkoutSession } from '../../../src/api/domain';
 import type { FormResources } from '../../../src/api/resources';
@@ -72,6 +72,22 @@ test('sets kept from an earlier workout stay out of the way of an open one', asy
   await openApp(server()); const text = 'Not saved, but kept on this phone: 1 set from Evening session.'; expect(screen.getByText(text)).toBeTruthy();
   await press('Resume workout'); expect(screen.queryByText(text)).toBeNull();
   await press('Back to Workout'); expect(screen.getByText(text)).toBeTruthy();
+});
+
+test('the notices leave room for the page and the tabs, however large the text is and however many workouts have one', async () => {
+  const backend = server(); await leftover(backend, logTwo, async () => {});
+  await keep('done', { key, kind: 'add', set: { occurrenceId: 'occ', reps: 5, weightKg: 10, status: 'confirmed' } });
+  await openApp(backend);
+  /** What scrolls, and never gets higher than its share of the screen. */
+  const area = (node: ReturnType<typeof screen.getByTestId>) => {
+    let at: typeof node | null = node;
+    while (at && !(at.type === 'RCTScrollView' && (StyleSheet.flatten(at.props.style as object) as { maxHeight?: unknown }).maxHeight)) at = at.parent;
+    return at;
+  };
+  const [first, second] = screen.getAllByTestId('a-kept-open').map(area);
+  expect(first).toBeTruthy(); expect(second).toBe(first);
+  expect(StyleSheet.flatten(first!.props.style as object)).toMatchObject({ flexGrow: 0, maxHeight: Dimensions.get('window').height / 3 });
+  expect(within(first!).queryByRole('tab')).toBeNull(); expect(screen.getByRole('tab', { name: 'Today' })).toBeTruthy();
 });
 
 test('a phone that cannot read its storage yet is asked again', async () => {
