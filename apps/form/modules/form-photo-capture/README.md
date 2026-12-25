@@ -65,14 +65,14 @@ that job instead.
 
 ### Framing
 
-Each frame is cropped to a square around the person, with nose to ankle filling 0.58 of its height, just over the
-estimator's smallest accepted body. A crop does not change perspective, only what Vision sees around the person.
+Each frame is cropped to a square around the person, with nose to ankle filling 0.58 of its height. The estimator accepts
+0.40 to 0.85. A crop does not change perspective, only what Vision sees around the person.
 
 Measured against motion capture on COMFI, 16 people: the spread of torso ÷ leg error was 6.2–6.3% for tight 3:4 crops,
 4.9% for wide 3:4, 4.4% for the whole frame and 4.0–4.9% for squares. The ranges overlap, so this says "do not crop
 tightly", not "this square is best". The average error depends on the framing, so any correction must be fitted with this one.
 
-If `SCAN_LIMITS.minBodySpan` changes, change `PhotoFraming.bodyShare` too. A test keeps it above that limit.
+A test keeps `PhotoFraming.bodyShare` inside the estimator's limits.
 
 ### Frame size
 
@@ -115,7 +115,7 @@ saved, and the file is inside `#if targetEnvironment(simulator)`.
 | Screens | Simulator with the stick figure |
 
 On that video, with arms down as filmed, the position checks failed only for the arms and for people too small in the
-720 px picture. The weakest landmark scored 0.65–0.73, so live guidance never waits for a score of 0.80. Standing still
+720 px picture. The weakest landmark scored 0.65–0.73. Live guidance never waits for a score. Standing still
 moved the body by up to 1.9% of nose-to-ankle height in 0.8 s; the guide allows 3%, and 6% for arms.
 
 Not proved without an iPhone: camera start time, burst speed, heat and memory; whether 3 m of voice, light and text is

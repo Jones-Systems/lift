@@ -42,9 +42,8 @@ struct PhotoCrop: Equatable {
 }
 
 enum PhotoFraming {
-  /// Nose to ankle fills this much of the analyzed image: just over the estimator's smallest accepted body. Vision's
-  /// landmarks get less certain as a body fills more of the image, so the view stays as wide as the estimator allows.
-  /// Lower it with SCAN_LIMITS.minBodySpan; a test keeps it above that. See README, "Framing".
+  /// Nose to ankle fills this much of the analyzed image. Vision's landmarks get less certain as a body fills more of it.
+  /// The bench measured the lengths at this share, so changing it means measuring again. See README, "Framing".
   static let bodyShare = 0.58
   /// The estimator needs a 720 px short edge, and nobody is enlarged to pass.
   static let shortEdge = 720

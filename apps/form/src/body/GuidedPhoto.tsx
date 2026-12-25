@@ -19,6 +19,7 @@ import { useAttached } from './capture/useAttached';
 import { useScreenReader } from './capture/useScreenReader';
 import { GuidedPhotoLive } from './GuidedPhotoLive';
 import type { PhotoBinding } from './qualifiedCapture';
+import { LENGTH_AVERAGES } from './scan/bodyScan';
 
 type Props = {
   lifecycle: PhotoCaptureLifecycle;
@@ -60,6 +61,13 @@ function heightText({ cm, unit }: Height): string {
   if (cm === null) return '—';
   const inches = Math.round(cm / CM_PER_IN);
   return unit === 'cm' ? String(Math.round(cm)) : `${Math.floor(inches / 12)}′ ${inches % 12}″`;
+}
+/** Too few people outside these heights were measured to say anything about their lengths. */
+function heightNote({ cm, unit }: Height): string {
+  const [low, high] = LENGTH_AVERAGES.heightCm;
+  if (cm === null || (cm >= low && cm <= high)) return 'Form needs it to estimate your arm span and leg length. It also shows how far back you’re standing.';
+  const [from, to] = [low, high].map(limit => heightText({ cm: limit, unit, edited: false }));
+  return `Form can estimate arm span and leg length only for heights from ${from} to ${to}${unit === 'cm' ? ' cm' : ''}. You’ll still get your proportions.`;
 }
 function stepped(height: Height, by: -1 | 1): Height {
   const { cm, unit } = height;
@@ -221,7 +229,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
             <StepperField full testID="photo-height" label={height.unit === 'cm' ? 'Height, cm' : 'Height, ft in'}
               value={heightText(height)} onStep={by => setHeight(shown => stepped(shown, by))} />
           </Fields>
-          <Txt role="meta" tone="secondary" style={s.note}>Form needs it to estimate your arm span and leg length. It also shows how far back you’re standing.</Txt>
+          <Txt role="meta" tone="secondary" style={s.note}>{heightNote(height)}</Txt>
           {height.cm === null ? null : <PlainAction captureId="photo-height-clear" label="Leave my height out" chevron={null}
             onPress={() => setHeight(shown => ({ ...shown, cm: null, edited: true }))} />}
         </Section>

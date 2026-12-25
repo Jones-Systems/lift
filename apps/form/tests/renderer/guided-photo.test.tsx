@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { AppState, type AppStateStatus } from 'react-native';
 import { BodyFlow } from '../../src/body/BodyFlow';
 import type { CaptureCleanup, CaptureLease, CaptureScope, PhotoAnalysisConsent, PhotoCapturePort } from '../../src/body/capture';
-import * as estimate from '../../src/body/capture/estimate';
+import * as estimator from '../../src/body/scan/bodyScan';
 import type { SavedHeight } from '../../src/body/capture/savedHeight';
 import * as capture from '../../src/body/qualifiedCapture';
 import type { BodyScanSaveInput, SavedBodyScan } from '../../src/body/scan/proportions';
@@ -173,9 +173,9 @@ test('session choices, system permission, starting, and measuring the photos sho
   expect(await f.cleanups[0]).toMatchObject({ status: 'released', erasureConfirmed: false });
   expect(screen.getByTestId('scan-result')).toBeTruthy();
   expect(screen.getByText('Sample views')).toBeTruthy();
-  expect(screen.getByText('0.57–0.63')).toBeTruthy();
+  expect(screen.getByText('0.55–0.65')).toBeTruthy();
   expectNoBuildLabels();
-  expect(screen.getByText('0.81–0.90')).toBeTruthy();
+  expect(screen.getByText('0.82–0.90')).toBeTruthy();
   expect(screen.getByText('Sample results can’t be saved.')).toBeTruthy();
   expect(screen.queryByTestId('scan-save')).toBeNull();
   expect(screen.queryByText(/\b(cm|mm|inches|kg)\b|front3|side2|request-2|preview-/i)).toBeNull();
@@ -524,7 +524,7 @@ test('photos are never held longer than three minutes, and a retake does not ext
 
 test('a saved height fills in the optional field, can be changed or left out, and is used for this scan only', async () => {
   const f = fixture();
-  const used = jest.spyOn(estimate, 'estimateFromFrames');
+  const used = jest.spyOn(estimator, 'estimateBodyScanFromFrames');
   f.saveHeight({ heightCm: 177.8, unit: 'ft-in' });
   await f.open();
   const height = () => screen.getByTestId('photo-height-value').props.accessibilityValue.text;
@@ -544,6 +544,18 @@ test('a saved height fills in the optional field, can be changed or left out, an
   await next();
   expect(used.mock.lastCall![3]).toEqual({});
   expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+test('a height the estimator has no lengths for is said up front, in the chosen unit', async () => {
+  const f = fixture();
+  f.saveHeight({ heightCm: 134, unit: 'cm' });
+  await f.open();
+  expect(screen.getByText(/only for heights from 135 to 215 cm\. You’ll still get your proportions\./)).toBeTruthy();
+  await press('photo-height-unit-ft-in');
+  expect(screen.getByText(/only for heights from 4′ 5″ to 7′ 1″\./)).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Increase Height, ft in'));
+  expect(screen.queryByText(/only for heights/)).toBeNull();
+  expect(screen.getByText(/Form needs it to estimate your arm span and leg length/)).toBeTruthy();
 });
 
 test('a height typed before the saved one arrives is kept', async () => {
@@ -592,7 +604,7 @@ test('Save to profile keeps only derived numbers and Body shows and deletes the 
   const f = fixture();
   await visionResult(f);
   expect(f.cancelled).toHaveLength(1);
-  expect(screen.getByText('0.55–0.68')).toBeTruthy();
+  expect(screen.getByText('0.55–0.65')).toBeTruthy();
   expect(screen.getByTestId('scan-range-armSpanToHeight')).toBeTruthy();
   expectNoBuildLabels();
   expect(f.scans.save).not.toHaveBeenCalled();
@@ -600,7 +612,7 @@ test('Save to profile keeps only derived numbers and Body shows and deletes the 
   expect(f.scans.save).toHaveBeenCalledTimes(1);
   const [input, key] = f.scans.save.mock.calls[0]!;
   expect(key).toMatch(/^request-\d+$/);
-  expect(input.ranges.torsoToLeg).toEqual({ value: 0.615, low: 0.55, high: 0.68 });
+  expect(input.ranges.torsoToLeg).toEqual({ value: 0.6, low: 0.55, high: 0.65 });
   expect(input.confidence).toBe('medium');
   expect(Number.isNaN(Date.parse(input.consentedAt))).toBe(false);
   expect(Object.keys(input).sort()).toEqual(['capture', 'confidence', 'consentedAt', 'disagreement', 'femurToTibiaRatio',
@@ -611,7 +623,7 @@ test('Save to profile keeps only derived numbers and Body shows and deletes the 
   await press('scan-done');
 
   expect(screen.getByTestId('body-saved-scan')).toBeTruthy();
-  expect(screen.getByText('0.55–0.68')).toBeTruthy();
+  expect(screen.getByText('0.55–0.65')).toBeTruthy();
   expectNoBuildLabels();
   await press('body-saved-scan-delete');
   await press('body-saved-scan-keep');

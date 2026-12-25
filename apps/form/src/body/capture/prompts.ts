@@ -22,7 +22,7 @@ export const FIX: Readonly<Record<ScanReason, Prompt>> = Object.freeze({
   not_facing: { show: 'Face the phone', say: 'Face the phone, with your shoulders square.' },
   not_side_on: { show: 'Turn sideways', say: 'Turn a little more, so your side faces the phone.' },
   arms_position: { show: 'Arms straight out', say: 'Raise both arms straight out to your sides, at shoulder height.' },
-  views_disagree: { show: 'Turn sideways', say: 'Stay on the same spot, and turn exactly sideways.' },
+  views_disagree: { show: 'Stand tall', say: 'Stand tall, with your arms straight out.' },
 });
 
 export const STEP = Object.freeze({

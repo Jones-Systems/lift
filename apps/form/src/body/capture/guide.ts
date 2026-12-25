@@ -150,7 +150,7 @@ export function createScanGuide({ views, heightCm = null, maxRoundDifference = M
   let verify = false, capturedAt: number | null = null, burst: Sample[] = [];
   let away = 0;
   let burstFrames: CapturedObservation[] = [];
-  const taken: Record<CaptureView, CapturedObservation[]> = { front: [], side: [] };
+  const fronts: CapturedObservation[] = [];
   const accepted = new Set<CaptureView>(), suggested = new Set<Prompt>();
 
   const shot = () => shots[index]!;
@@ -192,12 +192,12 @@ export function createScanGuide({ views, heightCm = null, maxRoundDifference = M
   }
   function advance(at: number) {
     accepted.add(shot().view);
-    taken[shot().view].push(...burstFrames);
+    if (shot().view === 'front') fronts.push(...burstFrames);
     effects.push({ type: 'signal', kind: 'taken' });
     trouble = false;
     const before = shot();
     if (index === shots.length - 1 && !timed && maxRoundDifference !== null && before.stand < MAX_STANDS
-      && (roundsApart(taken) ?? 0) > maxRoundDifference) {
+      && (roundsApart(fronts) ?? 0) > maxRoundDifference) {
       shots = planShots(views, before.stand + 1);
     }
     if (index === shots.length - 1) { finish(at); return; }

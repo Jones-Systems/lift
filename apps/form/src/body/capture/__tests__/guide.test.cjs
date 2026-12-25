@@ -79,7 +79,7 @@ test('one start gives two rounds of both views without another touch, in under a
 test('nothing is taken before start, and a failing pose never counts down', () => {
   const guide = createScanGuide({ views: ['front', 'side'] });
   assert.deepEqual(run(guide, ({ shot }) => person(shot.view), { mode: null, until: 5000 }).log, []);
-  for (const pose of [{ arms: false }, { scale: 0.7 }, { side: 0.3 }, { arms: false, score: 0.5 }]) {
+  for (const pose of [{ arms: false }, { scale: 0.5 }, { side: 0.3 }, { arms: false, score: 0.5 }]) {
     const wrong = run(createScanGuide({ views: ['front', 'side'] }), () => person('front', pose), { until: 20_000 });
     assert.deepEqual([wrong.captures.length, wrong.spoken.some(text => /^\d$/.test(text))], [0, false], JSON.stringify(pose));
   }
@@ -120,7 +120,7 @@ test('a burst that moved is taken again before Form moves on', () => {
 });
 
 test('one instruction at a time: it must last, never cuts off the last one, and repeats slowly', () => {
-  const result = run(createScanGuide({ views: ['front'] }), ({ at }) => person('front', at % 1000 < 500 ? { arms: false } : { scale: 0.7 }), { until: 30_000 });
+  const result = run(createScanGuide({ views: ['front'] }), ({ at }) => person('front', at % 1000 < 500 ? { arms: false } : { scale: 0.5 }), { until: 30_000 });
   const lines = result.log.filter(e => e.type === 'say');
   for (let i = 1; i < lines.length; i += 1) {
     assert.ok(lines[i].at - lines[i - 1].at >= 60 * lines[i - 1].text.length, `${lines[i - 1].text} was cut off`);
@@ -137,7 +137,7 @@ test('the screen moves on to a new problem while the voice is still finishing th
   const result = run(createScanGuide({ views: ['front'] }), ({ said, at, prompt }) => {
     if (said?.text === FIX.arms_position.say) changed ??= at;
     if (prompt === FIX.too_far) shownAt ??= at;
-    return person('front', changed ? { scale: 0.7 } : { arms: false });
+    return person('front', changed ? { scale: 0.5 } : { arms: false });
   }, { until: 20_000 });
   const lines = result.log.filter(e => e.type === 'say'), arms = lines.findIndex(e => e.text === FIX.arms_position.say);
   const [first, next] = lines.slice(arms);
@@ -221,8 +221,8 @@ test('a third round is off until the accuracy bench sets a limit, and then follo
 });
 
 test('low landmark scores suggest more light once and never stop the scan', () => {
-  // Real people's weakest landmarks score about 0.43 to 0.78, whatever the estimator's limit is.
-  for (const score of [0.43, 0.6, 0.78]) {
+  // Real people's weakest landmarks score about 0.43 to 0.78. Only a score the estimator would refuse earns the advice.
+  for (const score of [SCAN_LIMITS.minScore - 0.05, 0.43, 0.6, 0.78]) {
     const result = run(createScanGuide({ views: ['front', 'side'] }), state => {
       const seen = obedient(state);
       return seen.personCount && state.phase !== 'clearing' ? person(state.shot.view, { score }) : seen;

@@ -1,4 +1,4 @@
-import type { ScanCapture, ScanJoint, ScanObservation, ScanResult } from '../scan/bodyScan';
+import type { ScanCapture, ScanIntrinsics, ScanJoint, ScanObservation, ScanResult } from '../scan/bodyScan';
 
 // Source-level enablement: the native module captures in-memory leased stills and runs Vision on device, and its
 // source calls no file-write, Photos-library, upload or logging API. Operating-system cache, vendor and backup
@@ -52,15 +52,13 @@ export type PhotoAnalysisConsent = Readonly<{
   /** Null when the scan takes only a front view. */
   sideFrameId: string | null;
 }>;
-/** Pinhole intrinsics in pixels of the analyzed image, top-left origin. */
-export type FrameIntrinsics = Readonly<{ fx: number; fy: number; cx: number; cy: number }>;
 /** The part of the upright camera frame that was analyzed, in camera pixels. The analyzed image is never larger than it. */
 export type FrameCrop = Readonly<{ x: number; y: number; width: number; height: number; sourceWidthPx: number; sourceHeightPx: number }>;
 /** One analyzed burst frame: the estimator's observation plus optional geometry it may use. */
 export type CapturedObservation = ScanObservation & Readonly<{
   /** 1 for the first time the person took this position, 2 after stepping away and back. */
   stand: number;
-  capture: ScanCapture & Readonly<{ intrinsics?: FrameIntrinsics; crop?: FrameCrop }>;
+  capture: ScanCapture & Readonly<{ intrinsics?: ScanIntrinsics; crop?: FrameCrop }>;
   /** Distance to the body surface at each landmark, in metres along the camera's axis. Only from a phone's LiDAR sensor. */
   jointDepthM?: Readonly<Partial<Record<ScanJoint, number>>>;
 }>;

@@ -5,9 +5,9 @@ const scan = require('../../__tests__/scanFixture.cjs');
 
 const { measurePhotoPair, SAMPLE_DEVICE_MODEL } = load('./analysis');
 const { parseObservation, parseReading } = load('./observation');
-const { bestFrame } = load('./estimate');
-const { viewIssue, weakestLandmark } = load('./viewCheck');
+const { viewIssue } = load('./viewCheck');
 const { BURST_FRAMES, MAX_STANDS } = load('./limits');
+const { SCAN_LIMITS } = load('../scan/bodyScan');
 const { consent } = scan;
 const vision = (value, options) => measurePhotoPair(value, consent, false, options);
 const crop = { x: 120, y: 200, width: 1200, height: 1600, sourceWidthPx: 1440, sourceHeightPx: 1920 };
@@ -54,19 +54,20 @@ test('one malformed frame anywhere in a burst makes the whole reply invalid', ()
   }
 });
 
-test('the clearest passing frame is measured, and a burst with none reports its most common problem', () => {
-  const good = scan.observation('front', { score: 0.86 }), clear = scan.observation('front', { score: 0.97 });
-  const dim = scan.observation('front', { score: 0.7 }), bent = structuredClone(good);
+test('every passing frame of both rounds is measured, and a burst with none reports its most common problem', () => {
+  const good = scan.observation('front', { score: 0.86 });
+  const dim = scan.observation('front', { score: SCAN_LIMITS.minScore - 0.1 }), bent = structuredClone(good);
   bent.joints.leftWrist.y = 0.6;
-  const parse = value => parseObservation(value, 'front');
-  assert.equal(weakestLandmark(bestFrame([dim, good, clear, bent].map(parse))), 0.97);
-  assert.equal(viewIssue(bestFrame([dim, bent, dim].map(parse))), 'low_confidence');
   const value = scan.pair(consent);
   value.front.frames = [bent, dim, bent];
   assert.deepEqual([vision(value).view, vision(value).reason], ['front', 'arms_position']);
   // One blink of a bad frame no longer costs a retake.
   value.front.frames = [bent, dim, good];
   assert.equal(vision(value).status, 'estimated');
+  // The rounds are averaged, however many frames each has.
+  const round = (stand, torso, frames) => Array.from({ length: frames }, () => ({ ...scan.observation('front', { torso }), stand }));
+  value.front.frames = [...round(1, 0.225, 9), ...round(2, 0.234, 3)];
+  assert.ok(Math.abs(vision(value).ranges.torsoToLeg.value - (0.6 + 0.624) / 2) < 1e-6);
 });
 
 test('the drawn simulator figure can only ever produce a sample', () => {
@@ -75,12 +76,29 @@ test('the drawn simulator figure can only ever produce a sample', () => {
   assert.equal(vision(scan.pair(consent)).source, 'vision');
 });
 
+test('lengths need the height, the lens and a level reading, and count the rounds the camera sent', () => {
+  const lens = { fx: 2250, fy: 2250, cx: 600, cy: 800 };
+  const send = (capture, options) => {
+    const value = scan.pair({ ...consent, sideFrameId: null });
+    value.front.frames = [1, 1, 1, 2, 2].map(stand => ({ ...scan.observation('front', { capture }), stand }));
+    return measurePhotoPair(value, { ...consent, sideFrameId: null }, false, options);
+  };
+  const { lengths } = send({ intrinsics: lens }, { heightCm: 175 });
+  assert.deepEqual([lengths.heightCm, lengths.rounds], [175, 2]);
+  assert.ok(lengths.hipToAnkle.cm > 0);
+  for (const [capture, options] of [[{ intrinsics: lens }, {}], [{}, { heightCm: 175 }], [{ intrinsics: lens }, { heightCm: 134 }],
+    [{ intrinsics: lens, motion: 'unavailable', pitchDeg: null, rollDeg: null }, { heightCm: 175 }]]) {
+    const result = send(capture, options);
+    assert.deepEqual([result.status, 'lengths' in result], ['estimated', false]);
+  }
+});
+
 test('a view passes live checks exactly when the estimator accepts it', () => {
   for (const view of ['front', 'side']) {
     assert.equal(viewIssue(parseObservation(scan.observation(view), view)), null);
     for (const [edit, reason] of [
-      [o => { o.capture.rollDeg = 4; }, 'not_level'], [o => { o.joints.nose.y = 0.4; }, 'too_far'],
-      [o => { o.joints.rightAnkle.confidence = 0.5; }, 'low_confidence'], [o => { o.capture.zoomFactor = 2; }, 'capture_geometry'],
+      [o => { o.capture.rollDeg = 4; }, 'not_level'], [o => { o.joints.nose.y = 0.9 - SCAN_LIMITS.minBodySpan + 0.01; }, 'too_far'],
+      [o => { for (const side of ['left', 'right']) o.joints[side + 'Ankle'].confidence = SCAN_LIMITS.minScore - 0.01; }, 'low_confidence'], [o => { o.capture.zoomFactor = 2; }, 'capture_geometry'],
     ]) {
       const value = scan.pair(consent); edit(value[view].frames[0]);
       const result = vision(value);

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { BodyFlow } from '../../../src/body/BodyFlow';
 import { SCAN_VIEWS, type PhotoAnalysisConsent, type PhotoCapturePort } from '../../../src/body/capture';
-import * as estimate from '../../../src/body/capture/estimate';
+import * as estimator from '../../../src/body/scan/bodyScan';
 import * as binding from '../../../src/body/qualifiedCapture';
 import type { BodyScanSaveInput, SavedBodyScan } from '../../../src/body/scan/proportions';
 import { consent, frame, next, obey, pass, press, scan, scanCamera, untilReview } from './scanCamera';
@@ -47,7 +47,7 @@ const views = (calls: readonly string[]) => calls.filter(call => /front|side/.te
 
 test('one tap takes two rounds of the front, and no screen, prompt, photo or decision mentions a side', async () => {
   expect(SCAN_VIEWS).toEqual(['front']);
-  const estimated = jest.spyOn(estimate, 'estimateFromFrames');
+  const estimated = jest.spyOn(estimator, 'estimateBodyScanFromFrames');
   const f = await open({ asked: false });
   expect(says(twoViews)).toEqual([]);
   // Everything that Save would keep is named before the camera opens.
@@ -93,7 +93,7 @@ test('a retake replaces the photo, and saving still waits for Save', async () =>
 test('the timer also takes two rounds, and an unusable photo says why, then starts again with the same height', async () => {
   const f = await open({ seen: (value, attempt, decision) => attempt > 1 ? value : { ...value, front: { view: 'front',
     frameId: decision.frontFrameId, frames: [{ stand: 1, poseCount: 2, personCount: 2, capture: scan.capture() }] } } });
-  const estimated = jest.spyOn(estimate, 'estimateFromFrames');
+  const estimated = jest.spyOn(estimator, 'estimateBodyScanFromFrames');
   f.camera.instant();
   await fireEvent.press(screen.getByLabelText('Increase Height, cm'));
   await consent();

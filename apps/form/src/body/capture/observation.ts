@@ -1,6 +1,6 @@
-import { FRONT_JOINTS, STANDING_JOINTS, type ScanCapture, type ScanPoint } from '../scan/bodyScan';
+import { FRONT_JOINTS, STANDING_JOINTS, type ScanCapture, type ScanIntrinsics, type ScanPoint } from '../scan/bodyScan';
 import { MAX_STANDS } from './limits';
-import type { CaptureReading, CaptureView, CapturedObservation, FrameCrop, FrameIntrinsics } from './types';
+import type { CaptureReading, CaptureView, CapturedObservation, FrameCrop } from './types';
 
 export const record = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -19,7 +19,7 @@ const CAPTURE_KEYS = ['widthPx', 'heightPx', 'zoomFactor', 'lensType', 'motion',
 const PERSON_KEYS = ['stand', 'personCount', 'poseCount', 'capture'] as const;
 const POSE_KEYS = [...PERSON_KEYS, 'aspectRatio', 'joints', 'confidence', 'personAligned'] as const;
 
-function intrinsicsOf(value: unknown): FrameIntrinsics | null {
+function intrinsicsOf(value: unknown): ScanIntrinsics | null {
   if (!record(value) || !exact(value, ['fx', 'fy', 'cx', 'cy'])) return null;
   const { fx, fy, cx, cy } = value;
   // The optical centre may fall outside a crop, so only its size is bounded.

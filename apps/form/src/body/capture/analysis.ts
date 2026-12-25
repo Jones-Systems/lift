@@ -1,5 +1,5 @@
+import { estimateBodyScanFromFrames } from '../scan/bodyScan';
 import { BURST_FRAMES, MAX_STANDS } from './limits';
-import { estimateFromFrames } from './estimate';
 import { exact, parseObservation, record } from './observation';
 import type { AnalysisOptions, CapturedObservation, CaptureView, PhotoAnalysisConsent, PhotoAnalysisResult } from './types';
 
@@ -30,5 +30,5 @@ export function measurePhotoPair(value: unknown, consent: PhotoAnalysisConsent, 
   const side = consent.sideFrameId !== null ? observe(value.side, 'side', consent.sideFrameId) : value.side === null ? [] : null;
   if (!front || !side) return null;
   const sample = synthetic || [...front, ...side].some(frame => frame.capture.deviceModel === SAMPLE_DEVICE_MODEL);
-  return estimateFromFrames(front, side, sample ? 'synthetic' : 'vision', options);
+  return estimateBodyScanFromFrames(front, side, sample ? 'synthetic' : 'vision', options);
 }
