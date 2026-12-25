@@ -18,6 +18,9 @@ import { createBodyScans } from '../src/body/scans.js';
 import { createMovementAssessments } from '../src/movement-assessments/assessments.js';
 import { tombstoneEmail } from '../src/lifecycle/account-deletion.js';
 import { lifecyclePolicy } from '../src/lifecycle/service.js';
+import { buildAccountExport } from '../src/lifecycle/export.js';
+import type { LifecycleBindings } from '../src/lifecycle/types.js';
+import { createWearableLifecycleAdapter } from '../src/wearables/persistence/index.js';
 import type { Sqlite } from '../src/storage.js';
 import { wearablePersistenceSql, wearableTables } from '../src/wearables/persistence/schema.js';
 import { providerAuthStateSql } from '../src/wearables/direct-provider-transport/auth-store-schema.js';
@@ -61,7 +64,7 @@ function mentions(db: Sqlite, ...needles: string[]): Record<string, unknown[]> {
   return found;
 }
 
-async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?: boolean; server?: Partial<ServerConfig> } = {}) {
+async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?: boolean; healthExport?: boolean; server?: Partial<ServerConfig> } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'form-account-deletion-')); chmodSync(root, 0o700);
   const dbPath = join(root, 'data', 'main.sqlite'), ledgerPath = join(root, 'ledger', 'closed-accounts.sqlite');
   mkdirSync(join(root, 'data'), { mode: 0o700 });
@@ -75,7 +78,8 @@ async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?
     const composed = deletion ? openAccountDeletion({ ledgerPath, ...deletion }, dbPath) : undefined;
     closeLedger = composed?.close;
     backend = await createServer({ dbPath, baseURL: base, secret, registration: { mode: 'allowlist', emails: [first.email, second.email] }, starterFirstPlan: true,
-      ...composed?.server, ...(composed && !options.ownReport ? { accountDeletion: { ...composed.server.accountDeletion, report: event => events.push(event) } } : {}), ...options.server });
+      ...composed?.server, ...(composed && !options.ownReport ? { accountDeletion: { ...composed.server.accountDeletion, report: event => events.push(event) } } : {}), ...options.server,
+      ...(composed && options.healthExport ? { lifecycle: { ...composed.server.lifecycle!, createAdapters: healthExport } } : {}) });
     return backend;
   };
   await start();
@@ -610,6 +614,9 @@ test('a ledger that cannot be written leaves the account open, and the person ca
   assertErased(f, one);
 });
 
+const measure = { id: 'record', metric: 'steps', value: 61, unit: 'count', start: '2026-12-20T00:00:00Z', end: '2026-12-21T00:00:00Z', day: '2026-12-20', zone: 'UTC', aggregation: 'sum',
+  source: { bundleId: 'synthetic', name: 'Synthetic', device: null, algorithm: null, originalId: null }, revision: { token: 'r1', order: 1 }, quality: 'complete',
+  connectionId: 'healthkit-connection', generation: 1, provider: 'healthkit', importedAt: '2026-12-21T00:00:00Z', digest: 'd', aiEligible: false, provenance: 'unqualified_import', deleted: false };
 const connect = (db: Sqlite, person: Person, provider: string) => {
   const { accountId } = person, id = `${provider}-connection`;
   db.prepare('INSERT INTO wearable_connections VALUES(?,?,1,?)').run(accountId, id, JSON.stringify({ id, provider, generation: 1, connected: true }));
@@ -618,6 +625,34 @@ const connect = (db: Sqlite, person: Person, provider: string) => {
   db.prepare("INSERT INTO wearable_receipts VALUES(?,'import','hash',?,1,0,'{}')").run(accountId, id);
   db.prepare("INSERT INTO wearable_suggestions VALUES(?,'suggestion','{}')").run(accountId);
 };
+
+/** The health export as a server would supply it. Its own deletion half must never run, so it can't confirm anything. */
+const healthExport = (db: Sqlite, lifecycle: LifecycleBindings) => [createWearableLifecycleAdapter({ db, lifecycle, qualifyExport: () => true,
+  externalLifecycle: { export: () => ({ category: 'external', status: 'complete' }) } } as never)];
+
+test('a server that exports health records also deletes them, with one owner for both', async t => {
+  const f = await fixture(t, { healthExport: true });
+  const one = await f.join(first), two = await f.join(second);
+  // The tables came after the start, so the owner has to be the same one either way.
+  f.db.exec(wearablePersistenceSql);
+  for (const started of [false, true]) {
+    if (started) await f.start();
+    assert.equal(f.server.lifecycle!.adapters.filter(adapter => adapter.category === 'wearables').length, 1);
+    assert.equal((await f.ok(f.request('/v1/me/settings', one.token))).capabilities.accountDeletion.supported, true);
+  }
+  await f.fill(one, first.email); for (const person of [one, two]) { connect(f.db, person, 'healthkit'); f.db.prepare('UPDATE wearable_measures SET data=? WHERE account_id=?').run(JSON.stringify(measure), person.accountId); }
+  const { id: sessionId } = f.db.prepare('SELECT id FROM session WHERE userId=?').get(one.authUserId) as { id: string };
+  const actor = { accountId: one.accountId, authUserId: one.authUserId, sessionId, epoch: 0 };
+  const output = JSON.parse(buildAccountExport(f.db, actor, context => assertActive(f.db, context), f.server.lifecycle!.adapters).json);
+  const mine = output.records.filter((item: { category: string }) => item.category === 'wearables');
+  assert.deepEqual(mine.map((item: { value: { kind: string; data?: { id: string } } }) => [item.value.kind, item.value.data?.id]), [['measure', 'record'], ['manifest', undefined]]);
+  assert.equal(output.manifest.categories.find((item: { category: string }) => item.category === 'wearables').status, 'complete');
+
+  const before = mentions(f.db, two.accountId), { confirmed } = await f.erase(one);
+  assert.equal(confirmed.value.complete, true);
+  for (const table of wearableTables) assert.equal(f.db.prepare(`SELECT count(*) FROM ${table} WHERE account_id=?`).pluck().get(one.accountId), 0, table);
+  assertErased(f, one); assert.deepEqual(mentions(f.db, two.accountId), before); assert.deepEqual(f.events, []);
+});
 
 test('Apple Health imports are removed with the account, and nobody else loses theirs', async t => {
   const f = await fixture(t);
