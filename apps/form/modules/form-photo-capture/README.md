@@ -1,19 +1,96 @@
 # Form photo capability boundary
 
-This local Expo iOS module supplies Body Scan's AVFoundation camera source, an opaque in-memory lease boundary and on-device Vision analysis. Activation and analysis are enabled: `availability()` reports ready when the usage description is present, camera access is granted and a rear wide-angle camera exists; permission, acquire, capture, preview, retake and analyze run only with the original shell/body/purpose scope. On the iOS Simulator there is no camera, so availability reports unavailable and the source still compiles. `cancel(lease, originalScope)` returns the supplied lease ID with `released` or `unknown`. Device execution has not been proved in CI.
+This local Expo iOS module is Body Scan's camera. It streams the rear camera, checks the person's position live, takes a
+burst when Form asks, speaks instructions, and measures landmarks with Vision on the phone. JavaScript decides when to
+do each of those; the screens, the guide and the estimator live in `../../src/body/`. Without the module (web, Expo Go,
+older builds) Body Scan stays unavailable and manual entry is unchanged.
 
-The guarded engine source uses a dedicated serial AVFoundation queue, exact account/generation leases, rear wide-angle photo capture and native Data buffers limited to two 24 MiB front/side frames. It schedules a 60-second lease deadline and 15-second capture-response deadline on that queue; these are source intentions, not guaranteed wall-clock limits, because startRunning/stopRunning can block the same queue. Native blocking calls and delegate retirement still need device evidence; timeout cannot prove release. Lifecycle invalidates before queued cleanup. Late frames are fenced and never emitted as bytes or paths; cancellation while a delegate is outstanding remains unknown until terminal completion. Reference release is not forensic erasure.
+**Nothing here has run on a real iPhone yet.** What was checked, and how, is under [Evidence](#evidence).
 
-The source calls no file-write, Photos-library, upload or logging API. Guarded permission source uses an explicit request with original shell/body/purpose scope; acquisition requires existing camera authorization and a nonempty NSCameraUsageDescription and never prompts implicitly. An OS prompt/answer may outlive Form's scope; stale callbacks grant no Form authority. Root owns permission-button binding, usage description and READY consumer/UI wiring. The TypeScript qualification flags claim device capture, on-device analysis, native memory and no-save only; cache, vendor, backup and deletion behaviour stay unqualified.
+## Files
 
-Each captured frame carries derived capture metadata only: oriented pixel width and height, zoom factor, lens type, the Vision request revision, a normalized optical centre and a device model string. CoreMotion supplies pitch and roll from the gravity vector when a fresh sample (under 0.5 s old) exists; otherwise, including on the Simulator, motion is reported `unavailable` with null angles and the TypeScript engine caps confidence at Medium. Motion updates start with the lease and stop on release. The lease is released on cancel, on completion as soon as the derived result exists, on backgrounding and on account change; the photos never leave memory and the API refuses any photo field.
+| File | What it owns |
+| --- | --- |
+| `FormPhotoLeaseEngine.swift` | One visit: its lease, limits, held photos, consented analysis and release |
+| `FormPhotoFrames.swift` | Everything between a camera frame and a held burst: crop, size, intrinsics, depth, live checks. Takes supplied frames, so it runs in tests |
+| `FormPhotoSource.swift` | The real camera, its light, and LiDAR depth where the phone has it |
+| `FormPhotoSyntheticFeed.swift` | A labelled stick figure for the Simulator. Compiled out of every device build |
+| `FormPhotoVision.swift` | Vision's person and 2D pose requests, cropping and scaling |
+| `FormPhotoMotion.swift` | Pitch and roll from gravity |
+| `FormPhotoVoice.swift` | Spoken instructions |
+| `FormPhotoLiveView.swift` | The camera view, and keeping the screen on |
+| `FormPhotoGuidance.swift` | Permission, previews and the analysis consent registry |
 
-Production lifecycle callers inject WS01's existing cryptographic commandKey generator. Each request keeps its original creator nonce; native acquisition adds its own operation UUID. Exact original scope is required for cancellation, including released-operation idempotence. Acknowledgement-free cleanup preserves the original creator descriptor; acknowledged cleanup additionally matches the native operation UUID. Missing generator or creator identity has no production counter fallback. Only explicit synthetic fake ports accept counter IDs and leaseId-only acknowledgements.
+## Lease and release
 
-Permission cleanup is independent of camera release. The synchronous permissionRetirement port reads a locked original requestId/scope witness: not_requested only from an actual no-OS-dispatch branch, retired only from the original OS callback, otherwise unknown. Promise rejection or settlement never proves OS retirement. State and frozen cleanup preserve original unknown permission custody even with no camera lease; no automatic retry or OS-dialog cancellation is supplied.
+- Every call names the exact lease, account, body generation, sign-in and purpose choices. Anything else is refused.
+- Photos are opaque handles. Bytes, paths and image metadata never cross to JavaScript.
+- The camera stays open for at most 5 minutes while no photo is held. The first photo replaces that with 3 minutes for
+  the rest of the visit. Retakes and later rounds never extend it. JavaScript keeps the same two limits; a test compares them.
+- A burst that cannot fill in 15 seconds ends the visit. All held frames together may use 96 MiB. Sixty frames of
+  1024 × 1024 (two views, three rounds, ten frames) fit.
+- Photos are released when the result exists, and on cancel, expiry, background, sign-in change and unmount.
+- A frame read for an earlier burst or an earlier view can never answer a newer one.
+- The source calls no file-write, Photos-library, upload or logging API; a test scans for them. Release is not forensic
+  erasure, and these limits are intentions, not proven wall-clock bounds: starting or stopping the camera can block.
+- Position checks are numbers for guidance. Landmarks for measuring are read again, only after the person has seen the
+  photos and agreed. One handle covers every frame of a view, so the consent names exactly what is measured.
+- `cancel` answers `released` or `unknown`. Unknown keeps the original identity and is never retried automatically.
+- The module never asks for camera permission by itself. `permissionRetirement` reports whether iOS answered the original
+  request; an unanswered one stays `unknown`.
 
-The TS adapter and injected port contract are in `../../src/body/capture/`. They use the same local-module/config/podspec pattern as FormSpeech, but leave binding and root lifecycle integration with WS01. No permission plugin or app configuration change is included. Body Scan binds it through `qualifiedCapture()`; without the native module (web, Expo Go, older builds) Body Scan stays unavailable and manual entry is unchanged. Native acquire/capture require original shell/body/purpose scope and reject missing/mismatched scope. Optional guidance fallbacks cannot bypass this requirement. Raw bridge registration must not bypass original captured auth/session guards.
+## Camera
 
-The bare native image ref producer accepts only exact opaque preview tokens and original scope. ImageIO downsamples to a verified output no larger than 1024×1024 pixels before UIImage construction; this resource bound proves no actual RSS/cache behavior or image quality. Synchronous token invalidation uses a separate lock and does not wait for camera start/stop. Late setters are fenced; already attached image hiding runs on the main queue and has no proved wall-clock bound. Selected-view retake drops obsolete content before replacement, preserves the other view on terminal failure and never restores the old preview. Rendering, cache and forensic erasure remain unqualified. Screens, the proportion engine and derived-result storage live in `../../src/body/`.
+The rear wide camera at 1×, 4:3, at least 1920 × 1440, with stabilization off because it warps the picture and removes
+lens data. Each frame carries intrinsics, pitch and roll. Phones with LiDAR use the LiDAR depth camera, which is the same
+wide lens, and add the distance to each landmark as `jointDepthM`. Any problem setting depth up falls back to the plain
+camera.
 
-See [the integration and qualification spec](../../../../docs/body/native-capture/spec.md) for the exact seam, affected checks and missing evidence. [Expo's module API](https://docs.expo.dev/modules/module-api/) supplies the definition and AsyncFunction source pattern; Expo declaration/compiler and device execution have not been checked in this lane.
+The front camera is not offered. The estimator, the saved record and the server accept only `rear_wide`. The front camera
+would let the person watch the screen, but nobody has measured its error here. The voice, the light and very large text do
+that job instead.
+
+### Framing
+
+Each frame is cropped to a square around the person, with nose to ankle filling 0.58 of its height, just over the
+estimator's smallest accepted body. A crop does not change perspective, only what Vision sees around the person.
+
+Measured against motion capture on COMFI, 16 people: the spread of torso ÷ leg error was 6.2–6.3% for tight 3:4 crops,
+4.9% for wide 3:4, 4.4% for the whole frame and 4.0–4.9% for squares. The ranges overlap, so this says "do not crop
+tightly", not "this square is best". The average error depends on the framing, so any correction must be fitted with this one.
+
+If `SCAN_LIMITS.minBodySpan` changes, change `PhotoFraming.bodyShare` too. A test keeps it above that limit.
+
+### Frame size
+
+Frames are analysed at up to 1024 px and never enlarged. On the same recordings, image heights above about 500 px changed
+torso ÷ leg by under 0.25%, so more pixels would only cost memory.
+
+## Sound and light
+
+The voice switch says it plays in silent mode, so speech uses playback audio. Other audio gets quieter while Form speaks
+and returns afterwards. With VoiceOver on, VoiceOver speaks the steps instead. With the voice off, the light beside the
+camera blinks: once per count, twice when a photo is taken, three times at the end.
+
+## Simulator
+
+The Simulator has no camera, so Body Scan is unavailable there. To check screens, launch the app with
+`SIMCTL_CHILD_FORM_SYNTHETIC_BODY_FEED=1 xcrun simctl launch <device> <bundle>`. `arms_down` and `tilted` show two
+problems instead of `1`. The figure says "SYNTHETIC FIGURE · NOT A CAMERA", results are marked as samples and cannot be
+saved, and the file is inside `#if targetEnvironment(simulator)`.
+
+## Evidence
+
+| Checked | How |
+| --- | --- |
+| Crop, size, intrinsics, depth lookup, burst and late-frame rules | `tests/main.swift`, run on macOS by `src/body/capture/__tests__/native.test.cjs` with made-up frames |
+| Vision, crop and live checks on real people | The same source on COMFI video: 18 people, two fixed cameras, 950 checks. Private; not in this repository |
+| Guide, limits, consent and release | `src/body/capture/__tests__`, `tests/renderer/guided-photo.test.tsx`, `tests/renderer/body/guided-photo-*.test.tsx` |
+| Screens | Simulator with the stick figure |
+
+On that video, with arms down as filmed, the position checks failed only for the arms and for people too small in the
+720 px picture. The weakest landmark scored 0.65–0.73, so live guidance never waits for a score of 0.80. Standing still
+moved the body by up to 1.9% of nose-to-ankle height in 0.8 s; the guide allows 3%, and 6% for arms.
+
+Not proved without an iPhone: camera start time, burst speed, heat and memory; whether 3 m of voice, light and text is
+enough to follow; the light's strength; LiDAR alignment; and every timing in `guide.ts`.
