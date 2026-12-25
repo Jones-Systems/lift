@@ -229,6 +229,13 @@ test('the audit catches arms no lifter would have', () => {
   assert.ok(codes(files['pull-up'], { ...hung, pose: adrift }).includes('hang'));
 });
 
+test('a trailing elbow stays behind the bar by the distance the file asks for', () => {
+  const file = copy('bent-over-row');
+  const behind = trail => { file.hands.trail = trail; const p = createClip(body, file).pose((file.tempo.start + file.tempo.out) / createClip(body, file).seconds); return p.props.bar[2] - p.bones.ulnaL.p[2]; };
+  const [none, some] = [behind(0), behind(0.05)];
+  assert.ok(Math.abs(none) < 0.012 && Math.abs(some - none - 0.05) < 0.012, `${none} ${some}`);
+});
+
 test('bad files are refused with a reason, and never throw', () => {
   const bad = [
     ['version', e => { e.version = 1; }],
@@ -242,6 +249,7 @@ test('bad files are refused with a reason, and never throw', () => {
     ['channel', e => { e.pose.wing = 3; }],
     ['muscle', e => { e.muscles.primary = ['wings']; }],
     ['plank', e => { e.root = { mode: 'plank' }; }],
+    ['trail', e => { e.hands.trail = [0, 1]; }],
     ['back', e => { e.hands.to = 'hang'; }],
     ['https', e => { e.sources[0].url = 'javascript:alert(1)'; }],
   ];
