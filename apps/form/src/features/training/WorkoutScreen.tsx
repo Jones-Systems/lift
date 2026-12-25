@@ -11,6 +11,7 @@ import { mapExerciseKind } from '../movement/exerciseMapping';
 import type { MovementPorts } from '../movement/ports';
 import { useSessionAssessments } from '../movement/useSessionAssessments';
 import { useAnnounce } from '../shared/announce';
+import { movementWord } from '../shared/copy';
 import { Icon } from '../shared/icons';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
@@ -80,7 +81,12 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
     );
   }
 
-  const performed = setsOf(session, occurrence.id);
+  const commandFor = (setId: string) => commands.find((c) => c.payload.kind !== 'add' && c.payload.setId === setId) ?? null;
+  // A change that still has to be saved shows the numbers it changes the set to.
+  const performed = setsOf(session, occurrence.id).map((set) => {
+    const change = commandFor(set.id)?.payload;
+    return change?.kind === 'edit' ? { ...set, reps: change.changes.reps, weightKg: change.changes.weightKg } : set;
+  });
   const confirmed = performed.filter((s) => s.status === 'confirmed');
   const queuedAdds = commands.filter((c) => c.payload.kind === 'add' && c.payload.set.occurrenceId === occurrence.id);
   const queuedSets = queuedAdds.flatMap((c) => (c.payload.kind === 'add' ? [c.payload.set] : []));
@@ -94,10 +100,10 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const lastLogged = queuedSets.at(-1) ?? last;
   const baseReps = lastLogged?.reps ?? target.repMax;
   const baseKg = lastLogged?.weightKg ?? target.targetKg;
-  const current = draft && draft.occurrenceId === occurrence.id ? draft : { occurrenceId: occurrence.id, reps: baseReps, weightKg: baseKg };
+  const entered = draft?.occurrenceId === occurrence.id ? draft : null;
+  const current = entered ?? { occurrenceId: occurrence.id, reps: baseReps, weightKg: baseKg };
   const next = occurrences[index + 1];
 
-  const commandFor = (setId: string) => commands.find((c) => c.payload.kind !== 'add' && c.payload.setId === setId) ?? null;
   const unknownNotice = notice?.kind === 'warning' ? notice : null;
 
   const logSet = () => {
@@ -134,7 +140,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const otherCues = kept.filter((text) => !shownCues.includes(text));
   const chooseCue = cues.status === 'ready' && !!cues.value.primary && !starred.length && kept.length > 0;
 
-  const fields = finishUnresolved ? (
+  // With every planned set logged, only numbers the person entered are a set that is not logged.
+  const fields = finishUnresolved ? (entered || !reachedTarget) && (
     <Txt role="bodyStrong" testID="a-workout-held">
       {TC.notLogged(`${plural(current.reps, 'rep', 'reps')} · ${loadLabel(current.weightKg, loadUnit)}`)}
     </Txt>
@@ -228,7 +235,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
               }} />
             : <SetChips label={`Set ${Math.min(loggedCount + 1, target.setTarget)} of ${target.setTarget}`} chips={chips} reduceMotion={reduceMotion} register={false} />}
         </Section>
-        {active ? <Section tight>{fields}</Section> : null}
+        {active && fields ? <Section tight>{fields}</Section> : null}
         {workout.notice && workout.notice.kind !== 'warning' ? (
           <Section tight>
             <Notice kind={workout.notice.kind} text={workout.notice.text} announce
@@ -291,7 +298,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         ) : null}
         <Section tight>
           <Txt role="meta" tone="secondary">{TC.confirmedOnly}</Txt>
-          <PlainAction label={`See all ${occurrences.length} movements`} captureId="a-all-movements" onPress={() => setListOpen(true)} />
+          <PlainAction label={`See ${occurrences.length === 1 ? '' : 'all '}${movementWord(occurrences.length)}`} captureId="a-all-movements" onPress={() => setListOpen(true)} />
         </Section>
         {workout.refresh.error ? (
           <Section tight>
@@ -300,7 +307,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         ) : null}
       </Screen>
 
-      <Sheet visible={listOpen} title={`${occurrences.length} movements`} onClose={() => setListOpen(false)}>
+      <Sheet visible={listOpen} title={movementWord(occurrences.length)} onClose={() => setListOpen(false)}>
         {occurrences.map((o) => {
           const done = setsOf(session, o.id).filter((x) => x.status === 'confirmed').length;
           return (
@@ -430,7 +437,7 @@ function FinishSheet({ visible, session, commands, complete, notice, onRetry, on
       {settling ? (
         <View style={s.row}><Spinner /><Txt role="meta" tone="secondary" style={s.flex}>{WAITING}</Txt></View>
       ) : null}
-      {state?.status === 'unknown' ? <Notice kind="warning" text={TC.writeUnknown} announce /> : null}
+      {state?.status === 'unknown' ? <Notice kind="warning" text={TC.finishUnknownSheet} announce /> : null}
       {state?.status === 'failed' || state?.status === 'conflict' ? <Notice kind="error" text={trainingErrorCopy(state.error, true)} announce /> : null}
     </Sheet>
   );
