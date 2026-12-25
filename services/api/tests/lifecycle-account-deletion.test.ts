@@ -557,6 +557,19 @@ test('a first set-up belongs to one database, also when it is interrupted', asyn
   assert.equal(setUpAccountDeletion({ ledgerPath: join(root, 'ledger-two', 'closed.sqlite') }, two, undefined).created, true, 'with a ledger of its own it goes on');
 });
 
+test('the operator is told the ledger and its number at every start and after each closure, once', async t => {
+  const f = await fixture(t), one = await f.join(first), ledger = await f.identity(), said: string[] = [], real = process.stderr.write;
+  const lines = () => said.splice(0).filter(line => line.startsWith('Account deletion ledger'));
+  const line = (count: string) => `Account deletion ledger ${ledger} lists ${count}. Keep this line and a new copy of the ledger somewhere else.\n`;
+  process.stderr.write = ((text: string) => { said.push(String(text)); return true; }) as typeof process.stderr.write;
+  try {
+    await f.start(); assert.deepEqual(lines(), [line('0 closed accounts')]);
+    assert.equal((await f.erase(one)).confirmed.value.complete, true); assert.deepEqual(lines(), [line('1 closed account')]);
+    // The note has long been current, as after a stop just before the line was printed.
+    await f.start(); f.server.accountDeletion!.resume(); assert.deepEqual(lines(), [line('1 closed account')]);
+  } finally { process.stderr.write = real; }
+});
+
 test('when the ledger and the database disagree about whose account is whose, both people are refused and nothing is erased', async t => {
   const third = { email: 'uninvolved@synthetic.invalid', name: 'Uninvolved Third' }, late = { email: 'latecomer@synthetic.invalid', name: 'Later Arrival' };
   const f = await fixture(t, { server: { registration: { mode: 'allowlist', emails: [first.email, second.email, third.email, late.email] } } });
