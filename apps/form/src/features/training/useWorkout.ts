@@ -55,6 +55,8 @@ const confirmsNoReps = (set: SetDraft | SetChanges): boolean => set.status === '
 
 type WorkoutOptions<S, R> = {
   resources: R; initial: S; onUnauthenticated: () => void;
+  /** The workout as the rest of the app has read it since, when another phone may have changed or finished it. */
+  known?: S;
   /** Confirmed completion of the original session only. */
   onCompleted: (session: S) => void;
   /** With the workout as it is known now, however the reads that follow turn out. */
@@ -141,7 +143,7 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
 }
 
 function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extends SetDraft, C extends SetChanges>(
-  { resources, initial, onUnauthenticated, onCompleted, onChanged, pending }: WorkoutOptions<S, WorkoutPort<S, T, D, C>>,
+  { resources, initial, known, onUnauthenticated, onCompleted, onChanged, pending }: WorkoutOptions<S, WorkoutPort<S, T, D, C>>,
   resourceOwner: object,
 ) {
   const [, render] = useReducer((n: number) => n + 1, 0);
@@ -227,9 +229,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     settle(...journal.current.entries.filter((e) => e.kind === 'add' && setOf(e.key))); // saved: the key is also the set's ID
     commit();
   };
-  /** Closes a finished workout once nothing is left to say about it. */
+  /** Closes a finished workout once nothing is left to say about it, which the phone knows after reading what it kept. */
   const conclude = () => {
-    if (!isCurrent() || ended.current || session.current.status !== 'completed' || journal.current.entries.length) return;
+    if (!isCurrent() || ended.current || loaded.current === 'loading' || session.current.status !== 'completed' || journal.current.entries.length) return;
     ended.current = true;
     cb.current.onCompleted(session.current);
   };
@@ -518,6 +520,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     void work();
   };
   useEffect(() => { void restore(); }, []);
+  useEffect(() => { if (known && isCurrent()) { absorb(known); void work(); } }, [known]);
 
   /* ---------------- what the screen shows ---------------- */
 
