@@ -3,7 +3,7 @@ import type { HealthKitBindMode, HealthKitCheckpoint, HealthKitIdentity, HealthK
 import { createHealthApi, type SessionBoundRequest } from '../wearables/api';
 import { createHealthImport } from '../wearables/importer';
 import type { FormHealthNative } from '../wearables/native';
-import { memoryUploadJournal, type HealthDeviceRecord, type HealthDeviceStore } from './device';
+import { identityOf, memoryUploadJournal, type HealthDeviceRecord, type HealthDeviceStore } from './device';
 import { addDays, dayStart, firstWindow, localDay, nextWindow, type HealthWindow } from './windows';
 
 export const HEALTH_TYPES = ['workouts', 'steps', 'activeEnergy', 'restingHeartRate', 'hrvSdnn', 'sleep', 'bodyMass'] as const satisfies readonly HealthType[];
@@ -68,15 +68,6 @@ const codeOf = (error: unknown) => String((error as { code?: unknown } | null)?.
 const stopsEverything = (error: unknown) => (error instanceof ApiError && (error.status === 0 || error.status === 401 || error.status === 429 || error.status >= 500))
   || ['health_cancelled', 'health_backgrounded', 'health_cancel_pending', 'health_module_destroyed', 'health_context_changed', 'health_context_unavailable'].includes(codeOf(error))
   || (error instanceof Error && ['health_visit_ended', 'health_upload_unconfirmed'].includes(error.message));
-const identityOf = (record: HealthDeviceRecord): HealthKitIdentity | null => record.reader && record.generation !== null
-  ? { accountId: record.accountId, connectionId: record.connectionId, generation: record.generation, deviceGeneration: record.reader.deviceGeneration } : null;
-
-/** Account deletion: nothing read from Apple Health may stay behind. It rejects rather than let anyone say it is gone when it is not. */
-export async function clearHealthDevice(store: HealthDeviceStore, erase: HealthConnectionPorts['erase'], newKey: () => string): Promise<void> {
-  const record = await store.load(), identity = record && identityOf(record);
-  if (identity) await erase(identity, record!.disconnectKey ?? newKey());
-  await store.save(null);
-}
 
 /** One visit to the Apple Health screen, bound to one sign-in. Nothing asks for permission or reads until connect() or sync(). */
 export function createHealthConnection(ports: HealthConnectionPorts) {

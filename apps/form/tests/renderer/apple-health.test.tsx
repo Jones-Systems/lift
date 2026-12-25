@@ -3,7 +3,8 @@ import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ApiError } from '../../src/api/transport';
 import type { SettingsSlotContext } from '../../src/features/contract';
-import { clearHealthDevice, createHealthConnection, HEALTH_CONSENT_VERSION, HEALTH_TYPES, type HealthAvailability } from '../../src/health/connection';
+import { createHealthConnection, HEALTH_CONSENT_VERSION, HEALTH_TYPES, type HealthAvailability } from '../../src/health/connection';
+import { clearHealthReading } from '../../src/health/cleanup';
 import type { HealthDeviceRecord } from '../../src/health/device';
 import { HealthScreen } from '../../src/health/HealthScreen';
 import { addDays, dayStart, firstWindow, localDay, nextWindow } from '../../src/health/windows';
@@ -455,17 +456,6 @@ test('when another phone disconnects, opening Form clears this one, and a failur
   expect([h.phone.waitingValues(), h.device.saved]).toEqual([0, null]);
 });
 
-test('deleting the account clears the phone, and fails rather than report data gone that is not', async () => {
-  const h = setup(); await withWaitingWorkout(h);
-  const store = { load: async () => structuredClone(h.device.saved), save: async (value: HealthDeviceRecord | null) => { h.device.saved = value; } };
-  h.phone.state.failErase = true;
-  await expect(clearHealthDevice(store, h.phone.module.eraseQueryPosition, () => 'key')).rejects.toThrow('health_journal_effect_unknown');
-  expect(h.device.saved).not.toBeNull();
-  h.phone.state.failErase = false;
-  await clearHealthDevice(store, h.phone.module.eraseQueryPosition, () => 'key');
-  expect([h.phone.waitingValues(), h.device.saved]).toEqual([0, null]);
-});
-
 test('a type Apple Health keeps failing to read holds up no other, for months, and catches up once it works', async () => {
   const h = setup(); await connected(h); h.phone.state.failScan = 'steps';
   h.phone.state.records.push(...daysFrom('2026-02-02', 78).flatMap(day => [steps(day), sleep(day)]));
@@ -616,4 +606,28 @@ test('the build switch is off by default, and Settings shows Apple Health only w
   expect(screen.queryByTestId('a-row-health')).toBeNull();
   await cleanup(); await render(<SettingsScreen {...ctx} openHealth={openHealth} />);
   await press('a-row-health'); expect(openHealth).toHaveBeenCalledTimes(1);
+});
+
+test('deleting the account clears the phone, even with a workout read but not sent, and can be repeated after a failure', async () => {
+  const h = setup(), store = { load: async () => structuredClone(h.device.saved), save: async (value: HealthDeviceRecord | null) => { h.device.saved = structuredClone(value); } };
+  const clear = () => clearHealthReading('synthetic-health', store, h.phone.module.eraseQueryPosition);
+  await clear();
+  await withWaitingWorkout(h); expect(h.phone.waitingValues()).toBeGreaterThan(0);
+  h.phone.state.failErase = true;
+  await expect(clear()).rejects.toThrow('health_journal_effect_unknown');
+  expect(h.device.saved).not.toBeNull();
+  h.phone.state.failErase = false;
+  // The phone cleared its files, but the app closed before it could note that.
+  const record = structuredClone(h.device.saved);
+  await clear(); h.device.saved = record; await clear();
+  expect([h.phone.waitingValues(), h.device.saved]).toEqual([0, null]);
+});
+
+test('after months of windows, deleting the account clears every one', async () => {
+  const h = setup(); await connected(h);
+  const store = { load: async () => structuredClone(h.device.saved), save: async (value: HealthDeviceRecord | null) => { h.device.saved = structuredClone(value); } };
+  for (const day of ['2026-02-20', '2026-03-20', '2026-05-20']) await openForm(h, day);
+  expect(h.phone.state.journals.size).toBe(1);
+  await clearHealthReading('synthetic-health', store, h.phone.module.eraseQueryPosition);
+  expect(h.phone.state.journals.size).toBe(0); expect(h.device.saved).toBeNull();
 });

@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import type { HealthType } from '../native/healthKit.types';
+import type { HealthKitIdentity, HealthType } from '../native/healthKit.types';
 import { sameIntent } from '../wearables/upload-intent';
 import type { UploadIntentJournal, UploadIntentRecord, UploadIntentSnapshot } from '../wearables/upload-intent';
 
@@ -32,6 +32,9 @@ export type HealthDeviceRecord = {
   /** Set before a disconnect is sent, so an unconfirmed one is retried with the same key. */
   disconnectKey: string | null;
 };
+/** Names the phone reader's files for this connection. Null while nothing can have been read under it. */
+export const identityOf = (record: HealthDeviceRecord): HealthKitIdentity | null => record.reader && record.generation !== null
+  ? { accountId: record.accountId, connectionId: record.connectionId, generation: record.generation, deviceGeneration: record.reader.deviceGeneration } : null;
 export interface HealthDeviceStore {
   load(): Promise<HealthDeviceRecord | null>;
   save(record: HealthDeviceRecord | null): Promise<void>;

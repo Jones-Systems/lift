@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Sqlite } from '../storage.js';
 import type { AccountContext } from '../lifecycle/types.js';
+import { withActiveWrite } from '../lifecycle/guards.js';
 import { DomainError } from '../errors.js';
 import { bodyScanSaveRequestSchema, type BodyScanSaveRequest } from './schemas.js';
 
@@ -63,7 +64,8 @@ export function createBodyScans(db: Sqlite, now: () => Date = () => new Date()) 
     effect: () => { scanId: string; result: T }, replay: (scanId: string) => T): T => {
     const commandKey = key(rawKey);
     const hash = createHash('sha256').update(JSON.stringify({ operation, intent })).digest('hex');
-    return db.transaction(() => {
+    // Another server may have closed the account since the route checked it, so the check and the write share a transaction.
+    return withActiveWrite(db, actor, () => {
       const prior = db.prepare('SELECT intent_hash, scan_id FROM body_scan_receipts WHERE account_id=? AND key=?')
         .get(actor.accountId, commandKey) as { intent_hash: string; scan_id: string } | undefined;
       if (prior) {
@@ -74,7 +76,7 @@ export function createBodyScans(db: Sqlite, now: () => Date = () => new Date()) 
       db.prepare('INSERT INTO body_scan_receipts VALUES(?,?,?,?,?,?)')
         .run(actor.accountId, commandKey, hash, operation, value.scanId, now().toISOString());
       return value.result;
-    }).immediate();
+    });
   };
 
   return {

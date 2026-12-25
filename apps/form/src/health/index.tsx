@@ -5,7 +5,7 @@ import type { FeatureSlotContext } from '../features/contract';
 import { bindHealthKitNative, getHealthKitCapabilities } from '../native/healthKit';
 import { FormHealthQuerySource } from '../native/healthKit.query';
 import type { FormHealthQueryNative } from '../native/healthKit.types';
-import { clearHealthDevice, createHealthConnection, type HealthAvailability, type HealthConnection } from './connection';
+import { createHealthConnection, type HealthAvailability, type HealthConnection } from './connection';
 import { healthDeviceStore } from './device';
 import { HealthScreen } from './HealthScreen';
 
@@ -16,12 +16,6 @@ let shared: { session: string; connection: HealthConnection } | null = null;
 function queryNative(binding = bindHealthKitNative()): FormHealthQueryNative {
   if (!binding.module) throw new Error('health_native_unavailable');
   return binding.module as FormHealthQueryNative;
-}
-
-/** After the account is deleted: removes what this phone still holds for it, or rejects. */
-export async function clearHealthData(accountId: string): Promise<void> {
-  shared?.connection.dispose();
-  await clearHealthDevice(healthDeviceStore(accountId), async (identity, receipt) => queryNative().eraseQueryPosition(identity, receipt), commandKey);
 }
 
 function connectionFor(ctx: SessionContext): HealthConnection {

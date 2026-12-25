@@ -81,17 +81,20 @@ function account() {
     preferences: { revision: 7, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'direct',
       communication: 'detailed', trainingDaysPerWeek: 3, sessionMinutes: 30, equipment: ['dumbbell'], remindersEnabled: false } };
 }
-async function fixture(accountClosure, clearDeviceData) {
+async function fixture() {
   const dispatcher = hookDispatcher(), runtimeHooks = dispatcher.component(), shellHooks = dispatcher.component();
   const boundaries = [], listeners = new Set();
   const f = { events: [], calls: [], statusCalls: [], captures: [], hosts: [], consumers: [], speeches: [], keys: 0,
-    receipt: null, custodyCalls: [], failResource: false, failSpeech: false, failAudio: false, failClear: false,
+    receipt: null, custodyCalls: [], failReminders: false, failResource: false, failSpeech: false, failAudio: false, failClear: false,
     resourceGate: null, audioGate: null, clearGate: null };
   const nativeRuntime = { FormNativeError: class extends Error { constructor(code, message) { super(message); this.code = code; } },
     bindFormNativeModule: () => ({ module: null, reason: 'platform_unsupported' }) };
   const transport = loader()('api/transport.ts');
   const client = { ...transport, formApi: null, commandKey: () => `synthetic-key-${++f.keys}` };
-  const actual = loader({ 'native/runtime.ts': nativeRuntime, 'api/client.ts': client });
+  const actual = loader({ 'native/runtime.ts': nativeRuntime, 'api/client.ts': client,
+    'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); } },
+    'health/cleanup.ts': { clearHealthReading: async accountId => { f.events.push({ name: 'health-clear', accountId }); } },
+    'reminders/choices.ts': { createReminderChoices: () => ({ clear: async accountId => { f.events.push({ name: 'reminder-times-clear', accountId }); } }) } });
   const { FormResources } = actual('api/resources.ts');
   const { createLifecycleSession } = actual('integration/lifecycleSession.ts');
   const { createCommandOwnerRegistry } = actual('integration/commandOwnerSession.ts');
@@ -194,7 +197,9 @@ async function fixture(accountClosure, clearDeviceData) {
   const { FormAccountApp } = load('features/shell/FormAccountApp.tsx');
   mocks['features/index.ts'] = { FormAccountApp };
   const { FormRuntime } = load('FormRuntime.tsx');
-  const props = { resources, accountClosure, clearDeviceData, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
+  const reminders = { permission: async () => 'granted', requestPermission: async () => 'granted', openSettings: async () => {}, replaceSchedule: async () => {},
+    cancelAll: async () => { f.events.push({ name: 'reminders-cancel' }); if (f.failReminders) throw new Error('synthetic reminder failure'); } };
+  const props = { resources, reminders, guidedPhotos: true, identity: {}, renderHome: ctx => { f.home = ctx; return 'Home'; },
     renderSettings: ctx => { f.settings = ctx; return 'Settings'; },
     renderCommunity: ctx => ctx, renderFeatureRequests: ctx => ctx, renderActivity: ctx => ctx,
     onBeforeVoiceExit(input) { f.events.push({ name: 'shell-exit-observer', scope: input.scope, current: current() }); } };
@@ -272,6 +277,11 @@ test('AUTH06 actual Runtime + shell claim stops the original consumer before hos
     assert.ok(f.events.some(event => event.name === 'speech-dispose' && event.adapter === f.shellSpeech));
     assert.equal(f.events.filter(event => event.name === 'local-clear').length, 1);
     assert.deepEqual(f.host.cleanupSnapshot(), { status: 'complete', failedSteps: [] });
+    assert.deepEqual(f.events.filter(event => event.name === 'unsent-sets-clear').map(event => event.scope), [['original', origin]]);
+    assert.deepEqual(f.events.filter(event => event.name === 'reminder-times-clear').map(event => event.accountId), ['original']);
+    assert.deepEqual(f.events.filter(event => event.name === 'health-clear').map(event => event.accountId), ['original']);
+    assert.ok(f.events.some(event => event.name === 'reminders-cancel'), 'scheduled reminders are gone before cleanup counts as complete');
+    f.render(); await settle();
     assert.equal(original.isCurrent(), false); assert.equal(f.storage.value, null); assert.deepEqual(f.calls, []);
     const count = f.events.length; await f.host.context.onAccessDisabled(); assert.equal(f.events.length, count);
     await f.replaceAuth(); await settle();
@@ -283,17 +293,16 @@ test('AUTH06 actual Runtime + shell claim stops the original consumer before hos
   } finally { await f.dispose(); }
 });
 
-test('AUTH06 a deleted account also clears what features keep on this phone, and a failure to clear it is reported', async () => {
-  for (const fails of [false, true]) {
-    const cleared = [];
-    const f = await fixture(undefined, async accountId => { cleared.push(accountId); if (fails) throw new Error('synthetic erase failure'); });
-    try {
-      const cleanup = f.host.context.onAccessDisabled();
-      if (fails) await assert.rejects(cleanup, { code: 'device_cleanup_incomplete' }); else await cleanup;
-      assert.deepEqual(cleared, ['original']);
-      assert.deepEqual(f.host.cleanupSnapshot(), fails ? { status: 'incomplete', failedSteps: ['resources'] } : { status: 'complete', failedSteps: [] });
-    } finally { await f.dispose(); }
-  }
+test('reminders the phone would not cancel leave the cleanup incomplete, and the person is told', async () => {
+  const f = await fixture(); let selected, controller;
+  try {
+    f.failReminders = true;
+    await assert.rejects(f.host.context.onAccessDisabled(), { code: 'device_cleanup_incomplete' });
+    assert.deepEqual(f.host.cleanupSnapshot(), { status: 'incomplete', failedSteps: ['device_data'] });
+    f.receipt = receipt; selected = recovery(f); controller = f.controller(selected.context);
+    await controller.initialize(); await controller.checkStatus();
+    assert.match(controller.snapshot().message, /Some data may still be on this device/);
+  } finally { controller?.dispose(); selected?.dispose(); await f.dispose(); }
 });
 
 test('AUTH06 synthetic failures still attempt all actual captured resources, speech, audio and local clear; incomplete receipt survives view disposal and readback', async () => {
@@ -317,7 +326,7 @@ test('AUTH06 synthetic failures still attempt all actual captured resources, spe
     f.receipt = receipt; selected = recovery(f); assert.ok(selected);
     controller = f.controller(selected.context); await controller.initialize(); await controller.checkStatus();
     assert.equal(controller.snapshot().phase, 'disabled');
-    assert.match(controller.snapshot().message, /Device cleanup could not be confirmed/);
+    assert.match(controller.snapshot().message, /Some data may still be on this device/);
     assert.equal(selected.cleanupSnapshot(), retained);
     const effects = f.events.length; await controller.checkStatus(); assert.equal(f.events.length, effects);
     assert.equal(f.statusCalls.length, 2);
@@ -393,7 +402,8 @@ test('AUTH06 composed lifecycle initiation/export remain unavailable; speech is 
   const f = await fixture(); let controller;
   try {
     assert.equal(f.host.context.actionsQualified, false);
-    assert.equal(f.host.context.createReceipt, undefined); assert.equal(f.host.context.deliverExport, undefined);
+    await assert.rejects(f.host.context.createReceipt(), error => error?.code === 'lifecycle_action_unavailable');
+    assert.equal(f.host.context.deliverExport, undefined);
     assert.deepEqual(f.custodyCalls, []);
     controller = f.controller(f.host.context); await controller.initialize();
     assert.equal(controller.snapshot().available, false); assert.equal(controller.snapshot().deletionAvailable, false);
@@ -411,8 +421,8 @@ test('AUTH06 composed lifecycle initiation/export remain unavailable; speech is 
   } finally { controller?.dispose(); await f.dispose(); }
 });
 
-test('optional account closure retains read-only status after sign-out and retires it on dismissal', async () => {
-  const f = await fixture('source-only');
+test('account closure retains read-only status after sign-out and retires it on dismissal', async () => {
+  const f = await fixture();
   try {
     assert.equal(f.host.accountClosureEnabled, true);
     f.receipt = receipt;

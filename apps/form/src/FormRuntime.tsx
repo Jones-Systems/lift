@@ -49,8 +49,6 @@ type RuntimeProps = Omit<FormAccountAppProps,
   /** Local workout reminders. Omitted: the native expo-notifications adapter. null: reminders stay read-only. */
   reminders?: RemindersPort | null;
   validateConfirmation?: CommandConfirmationValidator;
-  /** Removes what features keep on this phone for an account that has been deleted. It rejects if anything stays. */
-  clearDeviceData?: (accountId: string) => Promise<void>;
   renderBody?: (ctx: FeatureSlotContext) => ReactNode;
   renderActivity?: (ctx: ActivityRuntimeContext) => ReactNode;
   renderCommunity?: (ctx: CommunityRuntimeContext) => ReactNode;
@@ -63,7 +61,7 @@ export type ActivityRuntimeContext = FeatureSlotContext & {
 export type FeatureBoardRuntimeContext = FeatureSlotContext & { board: FeatureBoardResources };
 export type CommunityRuntimeContext = FeatureSlotContext & { community: CommunityResources };
 
-export function FormRuntime({ resources = formResources, accountClosure, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, reminders, clearDeviceData, ...slots }: RuntimeProps) {
+export function FormRuntime({ resources = formResources, guidedPhotos, standardNative, standardTurn, standardTransport, onSnapshot, identity, renderSettings, renderBody, renderActivity, renderCommunity, renderFeatureRequests, validateConfirmation, reminders, ...slots }: RuntimeProps) {
   const bodyRenderer = useRef(renderBody);
   const bodyPresentationEnd = useRef<(() => void) | null>(null);
   if (bodyRenderer.current !== renderBody) {
@@ -132,22 +130,26 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
     retained.add(entry);
     return () => { retained.delete(entry); if (!retained.size && accountDisposals.get(key) === retained) accountDisposals.delete(key); };
   }, [accountDisposals]);
-  const lifecycleSession = useCallback((shell: LifecycleShellBinding) => createLifecycleSession({
-    api: resources.api, shell, receiptCustody: nativeReceiptCustody, accountClosure: accountClosure === 'source-only',
-    captureResources() {
-      return commandOwners.captureCleanup({ accountId: shell.accountId,
-        sessionGeneration: shell.sessionKey, resources }, [...[...(accountDisposals.get(shell.sessionKey) ?? [])].map(entry => entry.dispose),
-          ...(clearDeviceData ? [() => clearDeviceData(shell.accountId)] : [])]);
-    },
-    stopAudio: () => stopScopedVoice(shell.voiceScope, 'account_changed'),
-  }), [resources, accountDisposals, commandOwners, stopScopedVoice, accountClosure, clearDeviceData]);
-  const [appMode, setAppMode] = useState<AppMode>('basic');
-  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
-  useEffect(() => observeSystemMotion(AccessibilityInfo, setReduceMotion), []);
   // One reminders owner per runtime: it schedules from saved preferences and cancels on sign-out or account change.
   const [reminderPort] = useState(() => reminders === undefined ? createNativeReminders() : reminders);
   const [reminderChoices] = useState(() => createReminderChoices());
   const [reminderSync] = useState(() => reminderPort ? createReminderSync(reminderPort, reminderChoices) : null);
+  const lifecycleSession = useCallback((shell: LifecycleShellBinding) => createLifecycleSession({
+    api: resources.api, shell, receiptCustody: nativeReceiptCustody, accountClosure: true,
+    captureResources() {
+      return commandOwners.captureCleanup({ accountId: shell.accountId,
+        sessionGeneration: shell.sessionKey, resources }, [...(accountDisposals.get(shell.sessionKey) ?? [])].map(entry => entry.dispose));
+    },
+    stopAudio: () => stopScopedVoice(shell.voiceScope, 'account_changed'),
+    async cancelReminders() {
+      await reminderSync?.cancelAll();
+      const error = reminderSync?.state().error;
+      if (error) throw new Error(error);
+    },
+  }), [resources, accountDisposals, commandOwners, stopScopedVoice, reminderSync]);
+  const [appMode, setAppMode] = useState<AppMode>('basic');
+  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
+  useEffect(() => observeSystemMotion(AccessibilityInfo, setReduceMotion), []);
   const settingsReminders = useMemo<SettingsReminders | undefined>(() => reminderPort && reminderSync ? {
     permission: () => reminderPort.permission(),
     async requestPermission() {
@@ -206,7 +208,6 @@ export function FormRuntime({ resources = formResources, accountClosure, guidedP
     }}
     scopedSpeech={scopedSpeech}
     lifecycleSession={lifecycleSession}
-    accountClosure={accountClosure}
     commandOwnerForSession={commandOwnerForSession}
     appMode={appMode}
     identity={runtimeIdentity}
