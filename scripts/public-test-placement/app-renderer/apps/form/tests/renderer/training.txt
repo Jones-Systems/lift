@@ -1,6 +1,6 @@
-apps/form/tests/renderer/training/changed-elsewhere.test.tsx
 apps/form/tests/renderer/training/kept-sets.test.tsx
 apps/form/tests/renderer/training/late-reads.test.tsx
+apps/form/tests/renderer/training/overtaken-sets.test.tsx
 apps/form/tests/renderer/training/start-resume.test.tsx
 apps/form/tests/renderer/training/today-large-text.test.tsx
 apps/form/tests/renderer/training/workout-spoken.test.tsx
