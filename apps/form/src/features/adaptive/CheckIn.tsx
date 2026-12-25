@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { AdaptiveRequest, Symptom } from '../../../../../services/api/src/planning/adaptive/contracts';
 import type { Plan } from '../../api/domain';
+import { useTextScale } from '../../variants/a/theme';
 import { useAnnounce } from '../shared/announce';
 import { ChoiceRow, Choices, Gutter, Nav, Notice, Panel, PlainAction, PrimaryAction, Screen, Section, Stack, Subtitle, TextAnswer, Title, Txt } from '../shared/ui';
 import { isWarning, type Warning } from './safety';
@@ -95,14 +96,16 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
   const movements = keys(plan.items.map(item => item.exerciseId));
   const correction = !!request.turns.length;
   const nav = <Nav leading={<Txt role="bodyStrong">Coach</Txt>} />;
-  const footer = !review && (
+  // At large text these two would cover the whole page on a small phone, so they follow the answers instead.
+  const { large } = useTextScale();
+  const finish = !review && (
     <Stack gap="s4">
       {reason && <Txt tone="secondary">{reason}</Txt>}
       <PrimaryAction label="Review answers" disabled={!!reason} onPress={() => { if (!reason) setReview(true); }} />
     </Stack>
   );
   return (
-    <Screen key={review ? 'review' : uncertain ? 'uncertain' : 'edit'} testID="screen-coach" nav={nav} footer={footer}
+    <Screen key={review ? 'review' : uncertain ? 'uncertain' : 'edit'} testID="screen-coach" nav={nav} footer={large ? null : finish}
       focusTitle={!uncertain}>
       {uncertain && <Section tight><Notice kind="warning" announce
         text="Stop exercising. If you’re unsure about symptoms, get medical advice before training. For chest pain, severe trouble breathing or sudden weakness, call local emergency services now." /></Section>}
@@ -181,6 +184,7 @@ export function CheckIn({ plan, request, names, goals, equipment, uncertain, onU
                 setAllSymptoms(false);
               }} />
           </Section>
+          {large && <Section tight>{finish}</Section>}
         </>
       )}
     </Screen>
