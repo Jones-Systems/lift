@@ -83,6 +83,7 @@ test('the check refuses whatever the server refuses, for the same reason, and ch
   await refused('setting and note taken away', /^FORM_ACCOUNT_DELETION must be set/, () => away(`${f.dbPath}.deletion-ledger.json`), { FORM_ACCOUNT_DELETION: undefined });
   await refused('address of another computer', /^FORM_HOST must be an address of this computer/, () => {}, { FORM_HOST: '192.0.2.7' });
   await refused('address with its port', /^FORM_HOST must be an address of this computer/, () => {}, { FORM_HOST: '127.0.0.1:8766' });
+  await refused('an empty address, which would listen on every one', /^FORM_HOST must be an address of this computer/, () => {}, { FORM_HOST: '' });
   // Root may use every folder, so these two say nothing there.
   if (process.getuid?.() !== 0) {
     await refused('locked folder', /folder of FORM_DATABASE_PATH cannot be used/, () => mode(dirname(f.dbPath), 0o500));
@@ -90,6 +91,7 @@ test('the check refuses whatever the server refuses, for the same reason, and ch
     await refused('locked ledger', /must be able to change the account deletion ledger/, () => mode(f.ledgerPath, 0o400));
     await refused('locked ledger folder', /must be able to change the account deletion ledger/, () => mode(dirname(f.ledgerPath), 0o500));
   }
+  await refused('a database path that ends in a slash', /^FORM_DATABASE_PATH must be an absolute path to the database file/, () => {}, { FORM_DATABASE_PATH: `${join(f.root, 'data', 'other.sqlite')}/`, FORM_ACCOUNT_DELETION: undefined });
   await refused('a file where the folder should be', /folder of FORM_DATABASE_PATH cannot be used/, () => {}, { FORM_DATABASE_PATH: join(f.root, 'data', 'main.sqlite', 'more', 'main.sqlite'), FORM_ACCOUNT_DELETION: undefined });
   await refused('database from another version', /Unknown or modified migration history/, () => {
     const edit = (sql: string) => { const db = new Database(f.dbPath); try { db.exec(sql); } finally { db.close(); } };
