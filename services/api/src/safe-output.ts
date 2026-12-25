@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { StartupError } from './startup-settings.js';
 
 /** Form's own log lines. Never console, which is closed while a library handles a request. */
 export function writeLine(line: string): void { process.stderr.write(line + '\n'); }
@@ -44,7 +45,7 @@ function location(error: Error): string | undefined {
 
 /** For operator commands: Form's own fixed text, or only the code or class of anything else. */
 export function operatorReason(error: unknown): string {
-  return error instanceof Error && error.constructor === Error && !('code' in error) ? error.message : errorName(error);
+  return error instanceof StartupError || (error instanceof Error && error.constructor === Error && !('code' in error)) ? error.message : errorName(error);
 }
 
 /** Replaces Node's crash output, which prints the whole error, with one line. The process still exits with 1. */

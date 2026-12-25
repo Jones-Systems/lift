@@ -65,7 +65,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: &jest_cache_path ~/.lift-jest-cache
-          key: &jest_cache_key jest-checks-v1-${{ runner.os }}-node24-${{ hashFiles('apps/form/package-lock.json', 'apps/form/jest.config.cjs', 'apps/form/tests/renderer/setup.ts', 'apps/form/tests/renderer/resolver.cjs', 'apps/form/babel.config.*') }}
+          key: &jest_cache_key jest-checks-v1-${{ runner.os }}-node24-${{ hashFiles('apps/form/package-lock.json', 'apps/form/jest.config.cjs', 'apps/form/tests/renderer/setup.ts', 'apps/form/tests/renderer/resolver.cjs', 'apps/form/babel.config.*', 'apps/form/tests/renderer/journey.test.tsx') }}
           restore-keys: |
             jest-checks-v1-${{ runner.os }}-node24-
       - name: Run named public groups with locked dependencies

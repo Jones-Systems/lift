@@ -1,4 +1,4 @@
-import { decodeStoredFirstPlanReceipt, type StoredFirstPlanReceipt } from '../api/firstPlan';
+import { decodeFirstPlanReceipt, type FirstPlanReceipt } from '../api/firstPlan';
 import { replyFields } from '../api/replyFields';
 import type { Plan, SourcePlan, StoredPlan } from '../api/domain';
 import { ApiError } from '../api/transport';
@@ -47,10 +47,10 @@ const equal = (a: unknown, b: unknown) => within(a, b) && within(b, a);
 export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinationOptions): SavedFirstPlanDestination | null {
   const { saved, resources, scope, adoptAndOpen, adoptSourceAndOpen } = options;
   if (saved.snapshot.status !== 'saved' || saved.snapshot.effect !== 'confirmed' || !saved.receipt) return null;
-  let receipt: StoredFirstPlanReceipt;
+  let receipt: FirstPlanReceipt;
   try {
-    const original = copy(saved.receipt) as StoredFirstPlanReceipt;
-    const validated = decodeStoredFirstPlanReceipt(original, { profileRevision: original.provenance.profileRevision, preferencesRevision: original.provenance.preferencesRevision });
+    const original = copy(saved.receipt) as FirstPlanReceipt;
+    const validated = decodeFirstPlanReceipt(original, { profileRevision: original.provenance.profileRevision, preferencesRevision: original.provenance.preferencesRevision });
     if (!equal(original, validated)) return null;
     receipt = original;
   } catch { return null; }
@@ -94,7 +94,7 @@ export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinati
         const page = replyFields(copy(raw), ['items'], { asked: { accountId: binding.accountId } });
         if (!page || !Array.isArray(page.items)) return unavailable('invalid_readback');
         const entries = page.items.map(plan => {
-          const validated = decodeStoredFirstPlanReceipt({ plan, provenance: receipt.provenance }, { profileRevision: receipt.provenance.profileRevision, preferencesRevision: receipt.provenance.preferencesRevision }).plan;
+          const validated = decodeFirstPlanReceipt({ plan, provenance: receipt.provenance }, { profileRevision: receipt.provenance.profileRevision, preferencesRevision: receipt.provenance.preferencesRevision }).plan;
           // The reader leaves out fields this app does not know. What it kept must be exactly what the server sent.
           if (!within(validated, plan)) throw Error('invalid_readback');
           return copy(validated) as StoredPlan;

@@ -18,6 +18,7 @@ export type ExportReceipt = Readonly<{ records: readonly { category: string; val
   scope: { accountId: string; epoch: number }; categories: readonly { category: string; status: string; count: number }[];
   omissions: readonly unknown[]; residuals: readonly unknown[];
 } }>;
+export type ExportNext = Readonly<{ category: string; after: number; version: string }>;
 export class LifecycleError extends Error {
   constructor(readonly code: string, readonly effectUnknown = false) { super(code); }
 }

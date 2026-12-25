@@ -125,6 +125,13 @@ test('a server whose port is taken stays unlocked and starts once the port is fr
   other.close(); await once(other, 'close');
   assert.equal(await (await serve(t, d, { port })).stop(), 0);
 });
+test('a server started as another user says which user has to run it', async t => {
+  const d = await deployment(t); await provision(d);
+  const user = process.getuid!(), refused = await launch(t, { ...d, configuration: { ...d.configuration, ownerUid: user + 1 } });
+  assert.equal(await refused.exited, 1);
+  assert.match(refused.errors(), new RegExp(`^Form did not start: [^\\n]* ownerUid is ${user + 1}, but this is user ${user}\\. [^\\n]*\\n$`));
+  assert.equal(await (await serve(t, d)).stop(), 0);
+});
 test('a server whose listener fails after it has served ends without a clean stop, and stays locked', async t => {
   const d = await deployment(t); await provision(d);
   const failsOnSignal = `data:text/javascript,import{Server}from'node:net';const{listen}=Server.prototype;Server.prototype.listen=function(...input){

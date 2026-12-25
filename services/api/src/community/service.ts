@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DomainError, revision } from '../errors.js';
+import { prepareCached } from '../lifecycle/guards.js';
 import * as s from './schemas.js';
 import { captureRemovalSnapshot, removalSnapshotExportSql } from './removal-snapshots.js';
 import { estimateCommunityRows, addCommunityExportBounds, assertCommunityExportBounds, type CommunityExportBounds } from './export-bounds.js';
@@ -31,8 +32,8 @@ function canonical(value: unknown): string {
 
 export class CommunityService {
   constructor(private readonly deps: CommunityDependencies) {}
-  private get<T>(sql: string, ...args: unknown[]): T | undefined { return this.deps.db.prepare(sql).get(...args) as T | undefined; }
-  private rows<T>(sql: string, ...args: unknown[]): T[] { return this.deps.db.prepare(sql).all(...args) as T[]; }
+  private get<T>(sql: string, ...args: unknown[]): T | undefined { return prepareCached(this.deps.db, sql).get(...args) as T | undefined; }
+  private rows<T>(sql: string, ...args: unknown[]): T[] { return prepareCached(this.deps.db, sql).all(...args) as T[]; }
   private write(sql: string, ...args: unknown[]) { return this.deps.db.prepare(sql).run(...args); }
   private now(): string {
     const date = this.deps.now(); if (!Number.isFinite(date.getTime())) throw new DomainError(503, 'community_clock_unavailable');
@@ -42,6 +43,7 @@ export class CommunityService {
     if (!this.deps.lifecycle) throw new DomainError(503, 'community_lifecycle_unavailable');
     return this.deps.lifecycle.withActiveWrite(actor, () => { this.session(actor); const result = effect(); this.session(actor); return result; });
   }
+  private aroundRead<T>(read: () => T): T { return this.deps.aroundRead ? this.deps.aroundRead(read) : read(); }
   private session(actor: AccountContext): void {
     if (!actor || !actor.accountId || !actor.authUserId || !actor.sessionId || !Number.isSafeInteger(actor.epoch) || actor.epoch < 0)
       throw new DomainError(401, 'unauthenticated');
@@ -475,6 +477,7 @@ export class CommunityService {
         this.write('UPDATE community_members SET role=?,revision=revision+1,generation=generation+1 WHERE group_id=? AND account_id=?', body.role, groupId, target.account_id);
         this.revokeIssuer(groupId, target.account_id); this.clearShare(groupId, target.account_id, this.now());
         this.write('UPDATE community_share_settings SET membership_generation=? WHERE group_id=? AND account_id=?', target.generation + 1, groupId, target.account_id);
+        this.hooks().afterRoleChanges(groupId, target.account_id, target.generation, target.generation + 1);
         this.record(actor, op, key, body, groupId, memberId, target.generation + 1);
       }
       return this.memberView(this.target(groupId, memberId));
@@ -574,7 +577,7 @@ export class CommunityService {
 
   readSummary(actor: AccountContext, groupId: string, input: unknown): CommunitySummary {
     const range = s.parse(s.rangeSchema, input);
-    return this.active(actor, () => {
+    return this.active(actor, () => this.aroundRead(() => {
       const { member: viewer } = this.access(actor, groupId);
       if (!this.deps.activity && !this.deps.activityFor) return { summaryStatus: 'unavailable', members: [] };
       const members: CommunitySummary['members'] = [];
@@ -650,7 +653,7 @@ export class CommunityService {
       for (const proof of proofs) { proof.context.assertSubjectActive(); proof.context.assertAuthorized(proof.request); }
       this.access(actor, groupId); return { summaryStatus: 'available', members };
       } finally { for (const proof of proofs) proof.release(); }
-    });
+    }));
   }
 
   private lifecycleTransaction(): void {
