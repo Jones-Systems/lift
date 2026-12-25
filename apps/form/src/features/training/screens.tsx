@@ -16,7 +16,7 @@ import {
 import { TC, trainingErrorCopy } from './copy';
 import {
   completedPerWeek, historyCovers, loadLabel, orderedOccurrences, plural, repsRange, sessionDate, sessionMinutes, sessionTotals,
-  setsOf, startedTime, weekStart, type PendingCommand, type Remote, type ServerError,
+  setsOf, startedTime, weekStart, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
 } from './model';
 import { ExerciseStatRow, rowStatus, SessionRow, TargetTable, WeekBars } from './parts';
 
@@ -27,11 +27,23 @@ function ErrorNotice({ remote, onRetry }: { remote: Remote<unknown>; onRetry: ()
   return <Notice kind="error" text={trainingErrorCopy(remote.error, false)} announce action={{ label: TC.tryAgain, onPress: onRetry }} />;
 }
 
+/** Resume, and why it did not open. */
+function ResumeAction({ session, label, captureId, failed, onResume }: { session: WorkoutSession; label: string; captureId: string;
+  failed: ResumeFailure | null; onResume: (session: WorkoutSession) => void }) {
+  return (
+    <>
+      <PrimaryAction label={label} captureId={captureId} onPress={() => onResume(session)} />
+      {failed?.id === session.id ? <Notice kind="error" text={trainingErrorCopy(failed.error, false)} announce
+        action={{ label: 'Retry', onPress: () => onResume(session) }} /> : null}
+    </>
+  );
+}
+
 /* ---------------- Today ---------------- */
 
-export function TodayScreen({ name, appMode, activePlan, active, history, stats, onSettings, onStart, onResume, onCreatePlan,
+export function TodayScreen({ name, appMode, activePlan, active, resumeFailed = null, history, stats, onSettings, onStart, onResume, onCreatePlan,
   entries }: {
-  name: string; appMode: AppMode; activePlan: Plan | null; active: WorkoutSession | null;
+  name: string; appMode: AppMode; activePlan: Plan | null; active: WorkoutSession | null; resumeFailed?: ResumeFailure | null;
   history: Remote<History>; stats: Remote<Stats>;
   onSettings: () => void; onStart: () => void; onResume: (session: WorkoutSession) => void; onCreatePlan: () => void;
   entries: { label: string; onPress: () => void; testID: string }[];
@@ -62,7 +74,7 @@ export function TodayScreen({ name, appMode, activePlan, active, history, stats,
           <>
             <SessionSummary eyebrow={`In progress · started ${startedTime(active.startedAt)}`} title={active.planSnapshot.name}
               meta={[plural(active.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged')]} />
-            <PrimaryAction label="Resume workout" captureId="a-today-primary" onPress={() => onResume(active)} />
+            <ResumeAction session={active} label="Resume workout" captureId="a-today-primary" failed={resumeFailed} onResume={onResume} />
           </>
         ) : activePlan ? (
           <>
@@ -91,9 +103,12 @@ export function TodayScreen({ name, appMode, activePlan, active, history, stats,
 
 /* ---------------- Workout start (tab root) ---------------- */
 
-export function WorkoutStartScreen({ appMode, plans, exercises, active, selectedId, start, onSelect, onStart, onRetryStart, onResume,
+export function WorkoutStartScreen({ appMode, plans, exercises, active, resumeFailed = null, found = null, selectedId, start, onSelect, onStart, onRetryStart, onResume,
   onOpenPlans, onRetryLoad }: {
   appMode: AppMode; plans: Plan[]; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
+  resumeFailed?: ResumeFailure | null;
+  /** The workout the server answered a start with instead of creating one. */
+  found?: string | null;
   start: PendingCommand<{ planId: string; expectedPlanRevision: number }> | null;
   onSelect: (planId: string) => void; onStart: (plan: Plan) => void; onRetryStart: () => void;
   onResume: (session: WorkoutSession) => void; onOpenPlans: () => void; onRetryLoad: () => void;
@@ -114,7 +129,8 @@ export function WorkoutStartScreen({ appMode, plans, exercises, active, selected
           <>
             <SessionSummary eyebrow={`In progress · started ${startedTime(resume.startedAt)}`} title={resume.planSnapshot.name}
               meta={[plural(resume.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged')]} />
-            <PrimaryAction label={`Resume ${resume.planSnapshot.name}`} captureId="a-resume" onPress={() => onResume(resume)} />
+            {found === resume.id ? <Notice kind="info" text={TC.alreadyStarted} announce /> : null}
+            <ResumeAction session={resume} label={`Resume ${resume.planSnapshot.name}`} captureId="a-resume" failed={resumeFailed} onResume={onResume} />
           </>
         ) : null}
       </Section>
@@ -276,9 +292,9 @@ export function HistoryScreen({ appMode, pages, more, loadUnit, onBack, onOpen, 
 
 /* ---------------- Session detail (read-only) ---------------- */
 
-export function SessionDetailScreen({ appMode, session, exercises, loadUnit, backLabel, onBack, onResume, onRetry, movement = null }: {
+export function SessionDetailScreen({ appMode, session, exercises, loadUnit, backLabel, resumeFailed = null, onBack, onResume, onRetry, movement = null }: {
   appMode: AppMode; session: Remote<WorkoutSession>; exercises: Record<string, Exercise>; loadUnit: LoadUnit; backLabel: string;
-  onBack: () => void; onResume: (session: WorkoutSession) => void; onRetry: () => void;
+  resumeFailed?: ResumeFailure | null; onBack: () => void; onResume: (session: WorkoutSession) => void; onRetry: () => void;
   /** Form Check seams; absent means no Check form entries are shown. */
   movement?: MovementPorts | null;
 }) {
@@ -302,7 +318,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
         <MetaLine items={[sessionDate(x.startedAt), ...(minutes ? [`${minutes} min`] : []), x.status === 'completed' ? 'Completed' : TC.notFinished]} />
       </Gutter>
       {x.status === 'active' ? (
-        <Section tight><PrimaryAction label="Resume workout" captureId="a-session-resume" onPress={() => onResume(x)} /></Section>
+        <Section tight><ResumeAction session={x} label="Resume workout" captureId="a-session-resume" failed={resumeFailed} onResume={onResume} /></Section>
       ) : null}
       <Section>
         {orderedOccurrences(x).map((o, i, list) => {

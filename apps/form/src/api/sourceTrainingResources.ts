@@ -96,7 +96,51 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     assertCurrent(false);
     return result;
   };
+  const started = (session: StoredWorkoutSession, plan: StoredPlan) => session.status !== 'active' || session.planId !== plan.id
+    || session.planRevision !== plan.revision || JSON.stringify(session.planSnapshot) !== JSON.stringify(plan) ? badReceipt() : session;
+  const capturePlan = (plan: StoredPlan): StoredPlan => {
+    let captured: StoredPlan;
+    try { captured = decodePlan(plan); }
+    catch { return badInput(); }
+    return captured.archived ? badInput() : captured;
+  };
+  /** Starts a workout even when another is in progress. */
+  const startWorkout = async (plan: StoredPlan, commandKey: string) => {
+    const captured = capturePlan(plan), body = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision });
+    const session = started(await send('/v1/workout-sessions', 'POST', body, key(commandKey), decodeWorkoutSession), captured);
+    assertCurrent(true);
+    return session;
+  };
   return Object.freeze({
+    startWorkout,
+    /** Starts a workout only when none is in progress; otherwise the server answers with the one that is. */
+    startIfNoneActive: async (plan: StoredPlan, commandKey: string): Promise<{ started: boolean; session: StoredWorkoutSession }> => {
+      const captured = capturePlan(plan);
+      const body = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision, ifNoneActive: true });
+      try {
+        return await send('/v1/workout-sessions', 'POST', body, key(commandKey), value => {
+          const row = record(value, ['started', 'session']), session = decodeWorkoutSession(row.session);
+          if (typeof row.started !== 'boolean' || session.status !== 'active') return badReceipt();
+          return { started: row.started, session: row.started ? started(session, captured) : session };
+        });
+      } catch (error) {
+        // A server without this rule refuses the field before it looks at the key, or already used the key without the field.
+        if (error instanceof ApiError && (error.code === 'invalid_request' || error.code === 'idempotency_mismatch'))
+          return { started: true, session: await startWorkout(captured, commandKey) };
+        throw error;
+      }
+    },
+    /** The newest workout in progress, or null. Undefined means this server cannot say. */
+    activeWorkout: async (): Promise<StoredWorkoutSession | null | undefined> => {
+      try {
+        return await read('/v1/workout-sessions/active', value => {
+          const { session } = record(value, ['session']);
+          if (session === null) return null;
+          const result = decodeWorkoutSession(session);
+          return result.status === 'active' ? result : badReceipt();
+        });
+      } catch (error) { if (error instanceof ApiError && error.status === 404) return undefined; throw error; }
+    },
     plans: () => read('/v1/plans', value => {
       const row = record(value, ['items']);
       if (!Array.isArray(row.items)) return badInput();
@@ -111,18 +155,6 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
       if (new Set(items.map(item => item.id)).size !== items.length) return badInput();
       return { items };
     }),
-    startWorkout: async (plan: StoredPlan, commandKey: string) => {
-      let captured: StoredPlan;
-      try { captured = decodePlan(plan); }
-      catch { return badInput(); }
-      if (captured.archived) return badInput();
-      const body = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision });
-      const session = await send('/v1/workout-sessions', 'POST', body, key(commandKey), decodeWorkoutSession);
-      if (session.status !== 'active' || session.planId !== captured.id || session.planRevision !== captured.revision
-        || JSON.stringify(session.planSnapshot) !== JSON.stringify(captured)) return badReceipt();
-      assertCurrent(true);
-      return session;
-    },
     workout: (sessionId: string) => {
       const requested = id(sessionId);
       return read(`/v1/workout-sessions/${requested}`, value => {

@@ -123,7 +123,8 @@ function fixture(options = {}) {
       if (url.startsWith('/v1/history?')) return clone(options.nextHistory ?? { items: [], nextBefore: null });
       if (url === '/v1/stats') return clone(options.stats ?? emptyStats());
       if (url === '/v1/workout-sessions' && method === 'POST') {
-        storedSession = sessionFor(plans.find(plan => plan.id === body.planId)); return clone(storedSession);
+        storedSession = sessionFor(plans.find(plan => plan.id === body.planId));
+        return clone(body.ifNoneActive ? { started: true, session: storedSession } : storedSession);
       }
       if (url.endsWith('/sets')) {
         const { expectedRevision, ...set } = body;
@@ -135,6 +136,7 @@ function fixture(options = {}) {
         storedSession = { ...storedSession, revision: storedSession.revision + 1, status: 'completed', completedAt: date };
         options.history = { items: [storedSession], nextBefore: null }; options.stats = practiceStats(); return clone(storedSession);
       }
+      if (url === '/v1/workout-sessions/active') return clone({ session: options.history?.items.find(session => session.status === 'active') ?? null });
       if (url.startsWith('/v1/workout-sessions/')) return clone(storedSession);
       return unexpected(url);
     } };
@@ -196,7 +198,7 @@ test('unknown source start remains sticky after later rejection, then accepts th
       if (call.url === '/v1/workout-sessions' && call.method === 'POST') {
         if (++sends === 1) throw new ApiError(0, 'network_unavailable', 'Lost', true);
         if (sends === 2) throw new ApiError(status, 'rejected', 'Rejected');
-        return original;
+        return { started: true, session: original };
       }
     } });
     await f.ready(); f.register()(f.plans[0]); f.navigation().startSelected(); await drain();
@@ -205,7 +207,7 @@ test('unknown source start remains sticky after later rejection, then accepts th
     f.navigation().retryStart(); await drain();
     assert.deepEqual(f.workout().workout.session, original);
     assert.deepEqual(f.calls.filter(call => call.method === 'POST').map(call => [call.body, call.key]),
-      Array(3).fill([{ planId: 'source_plan', expectedPlanRevision: 2 }, first.key])); f.unmount();
+      Array(3).fill([{ planId: 'source_plan', expectedPlanRevision: 2, ifNoneActive: true }, first.key])); f.unmount();
   }
 });
 
