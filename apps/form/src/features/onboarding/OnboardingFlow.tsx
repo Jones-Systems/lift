@@ -398,10 +398,12 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const heightUnit = prefs.heightUnit ?? 'cm';
   const loadUnit = prefs.loadUnit ?? 'kg';
   const backLabel = BACK_LABEL[screen];
+  // Until a save has its answer only "Try again" works, so nothing else on the page looks as if it would.
+  const waiting = !!unresolved.current;
   // Finished setup takes no more answers, so there is no going back to the earlier steps.
   const nav = (trailing?: ReactNode) => (backLabel && stack.length > 1 && (busy || current.status !== 'completed')
-    ? <Nav back={backLabel} onBack={back} trailing={trailing} />
-    : <Nav trailing={trailing} />);
+    ? <Nav back={waiting ? undefined : backLabel} onBack={back} trailing={waiting ? undefined : trailing} />
+    : <Nav trailing={waiting ? undefined : trailing} />);
   const notice = banner ? (
     <Notice kind={banner.kind} text={banner.text} captureId="a-onboarding-notice" announce
       action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} />
@@ -442,7 +444,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           </Section>
         </>
       );
-      footer = <StepFooter label="Continue" disabled={!name || (answers.name?.length ?? 0) > TEXT_LIMITS.name} loading={busy} onPress={() => void save({ step: 'name', answers: { name } }, 'age')} />;
+      footer = <StepFooter label="Continue" disabled={waiting || !name || (answers.name?.length ?? 0) > TEXT_LIMITS.name} loading={busy} onPress={() => void save({ step: 'name', answers: { name } }, 'age')} />;
       break;
 
     case 'age': {
@@ -458,7 +460,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" loading={busy} disabled={age === null} secondary="I’d rather not say"
+        <StepFooter label="Continue" loading={busy} disabled={waiting || age === null} secondary={waiting ? undefined : 'I’d rather not say'}
           onPress={() => void save({ step: 'measurements', answers: { age } }, 'body')}
           onSecondary={() => saveEdited({ answers: { ...answers, age: null } }, { step: 'measurements', answers: { age: null } }, 'body')} />
       );
@@ -493,7 +495,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" loading={busy} onPress={() => void save({
+        <StepFooter label="Continue" loading={busy} disabled={waiting} onPress={() => void save({
           step: 'measurements',
           answers: { ...(cm === null ? {} : { heightCm: round1(cm) }), ...(kg === null ? {} : { weightKg: round1(kg) }) },
           preferences: { heightUnit, loadUnit },
@@ -534,7 +536,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           </Section>
         </>
       );
-      footer = <StepFooter label="Continue" disabled={goals.length === 0} loading={busy} onPress={() => void save({ step: 'goals', answers: { goals } }, 'outcome-plans')} />;
+      footer = <StepFooter label="Continue" disabled={waiting || goals.length === 0} loading={busy} onPress={() => void save({ step: 'goals', answers: { goals } }, 'outcome-plans')} />;
       break;
     }
 
@@ -575,7 +577,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={!answers.trainingBackground || experienceNote.length > TEXT_LIMITS.trainingContext} loading={busy}
+        <StepFooter label="Continue" disabled={waiting || !answers.trainingBackground || experienceNote.length > TEXT_LIMITS.trainingContext} loading={busy}
           onPress={() => void save({ step: 'background', answers: {
             trainingBackground: answers.trainingBackground ?? null, trainingContext: experienceNote,
           } }, 'injury')} />
@@ -609,7 +611,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={injuryTooLong} loading={busy} onPress={() => {
+        <StepFooter label="Continue" disabled={waiting || injuryTooLong} loading={busy} onPress={() => {
           const answer = { ...injury, skipped: false };
           saveEdited({ injury: answer }, { step: 'injuries', answers: { injuryHistory: serializeInjury(answer) } },
             hasInjuryDetail(answer) ? 'injury-check' : 'coach');
@@ -637,7 +639,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={injury.worsening === null || injuryTooLong} loading={busy}
+        <StepFooter label="Continue" disabled={waiting || injury.worsening === null || injuryTooLong} loading={busy}
           onPress={() => void save({ step: 'injuries', answers: { injuryHistory: serializeInjury(injury) } }, injury.worsening === 'no' ? 'coach' : 'injury-pause')} />
       );
       break;
@@ -689,7 +691,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={!style} loading={busy} onPress={() => void save({
+        <StepFooter label="Continue" disabled={waiting || !style} loading={busy} onPress={() => void save({
           step: 'preferences',
           preferences: { ...pick(prefs, ['coachVoice', 'communication']), ...(notifications ? { remindersEnabled: !!prefs.remindersEnabled } : {}) },
         }, 'plan')} />
@@ -710,7 +712,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
             </Section>
           </>
         );
-        footer = <StepFooter label="Build my plan" testID="a-build" loading={busy} disabled={!!unresolved.current}
+        footer = <StepFooter label="Build my plan" testID="a-build" loading={busy} disabled={waiting}
           onPress={() => void run(() => makePersistedFirstPlan(current))} />;
         break;
       }
@@ -741,7 +743,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       );
       footer = (
         <StepFooter label="Build my plan" testID="a-build" loading={busy}
-          disabled={!!unresolved.current || !DAYS.includes(days as never) || !MINUTES.includes(minutes as never)} onPress={() => void finish()} />
+          disabled={waiting || !DAYS.includes(days as never) || !MINUTES.includes(minutes as never)} onPress={() => void finish()} />
       );
       break;
     }

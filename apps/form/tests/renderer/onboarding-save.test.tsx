@@ -256,3 +256,33 @@ test('stale injury save reloads the server revision and retains local edits for 
   await f.acknowledge(1);
   expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
 });
+
+const usable = (name: string) => screen.queryByRole('button', { name, disabled: false }) !== null;
+
+test.each<[Onboarding['step'], string, Onboarding['answers']]>([
+  ['name', 'name', {}], ['measurements', 'age', { age: 44 }], ['goals', 'goals', { goals: ['stronger'] }],
+  ['background', 'experience', { trainingBackground: 'new' }], ['injuries', 'injury', {}], ['preferences', 'coach', {}],
+])('while the save of %s has no answer, only Try again looks usable', async (step, page, answers) => {
+  const f = await mountOnboarding(step, page, answers);
+  expect(usable('Continue')).toBe(true);
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await f.loseReply({ revision: 6 });
+  expect(['Continue', 'Skip', 'I’d rather not say'].filter(usable)).toEqual([]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  await f.acknowledge(1);
+  expect(screen.queryByTestId(`screen-onboarding-${page}`)).toBeNull();
+});
+
+test('Back and Skip go while a save has no answer, and Back returns on the next page', async () => {
+  const f = await mountOnboarding('measurements', 'age', { age: 44 });
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await f.acknowledge();
+  for (const id of ['a-back', 'a-skip']) expect(screen.getByTestId(id)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await f.loseReply({ revision: 6 });
+  for (const id of ['a-back', 'a-skip']) expect(screen.queryByTestId(id)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  await f.acknowledge(2);
+  expect(screen.getByTestId('screen-onboarding-outcome-pain')).toBeTruthy();
+  expect(screen.getByTestId('a-back')).toBeTruthy();
+});
