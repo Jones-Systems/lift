@@ -12,6 +12,7 @@ import { easeOut, useAccessibilityPrefs } from '../../variants/a/theme';
 import type { FirstPlanCommand, PlanDraft, SaveResult, SpeechPort } from '../contract';
 import { guardedSave, useBusy, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, movementWord } from '../shared/copy';
+import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import {
   Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
@@ -695,7 +696,10 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   return (
     <>
-      <Screen testID={`screen-onboarding-${screen}`} nav={null} footer={footer}>{body}</Screen>
+      {/* Buttons sit in the same place on every page, so a double-tap could answer or skip the next one unseen. */}
+      <Settled page={stack} style={s.flex}>
+        <Screen testID={`screen-onboarding-${screen}`} nav={null} footer={footer}>{body}</Screen>
+      </Settled>
       {overlays}
     </>
   );
