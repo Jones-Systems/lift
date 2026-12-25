@@ -59,6 +59,7 @@ test('staged lifecycle handlers use maintained password verification and separat
   const own = await request('/v1/me', token); await request('/v1/me', otherToken);
   assert.equal(own.value.preferences.mascot, 'scholarly'); assert.equal(own.value.preferences.animationStyle, 'short');
   assert.equal((await request('/v1/me/settings', token)).value.capabilities.accountDeletion.supported, false);
+  assert.equal((await request('/v1/me/settings', token)).value.stagedAccountLifecycle.export, true);
   assert.equal((await request('/api/auth/delete-user', token, 'POST', {})).status, 404);
   assert.equal((await request('/v1/me/account-action-grants', token, 'POST', { purpose: 'account_export', password: 'wrong' })).status, 403);
   const exportGrant = await request('/v1/me/account-action-grants', token, 'POST', { purpose: 'account_export', password });

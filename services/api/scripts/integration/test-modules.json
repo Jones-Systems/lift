@@ -30,6 +30,7 @@
       "tests/lifecycle.test.ts",
       "tests/lifecycle/account-closure.test.ts",
       "tests/runtime-path.test.ts",
+      "tests/session-item-ids.test.ts",
       "tests/settings.test.ts",
       "tests/source-prescription-domain.test.ts",
       "tests/source-prescription-migration.test.ts",

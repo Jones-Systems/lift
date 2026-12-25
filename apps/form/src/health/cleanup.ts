@@ -8,15 +8,13 @@ export type HealthEraser = Pick<FormHealthQueryNative, 'eraseQueryPosition' | 'e
 
 /**
  * Clears the saved connection's files, then any others that are proved to be this account's. A record that is missing or
- * unreadable can't hide them. It rejects while some may be left, and can be repeated: the record stays until they are gone.
+ * can't be read can't hide them. It rejects while some may be left, and can be repeated: the record stays until they are gone.
+ * The record is stored under this account's ID, so it can then go too, even if reading it never works.
  */
 export async function clearHealthReading(accountId: string, store: Pick<HealthDeviceStore, 'load' | 'save'> = healthDeviceStore(accountId),
   native = bindHealthKitNative().module as HealthEraser | null): Promise<void> {
   let record: HealthDeviceRecord | null = null, unreadable = false;
-  try { record = await store.load(); } catch (error) {
-    if ((error as { code?: unknown } | null)?.code !== 'health_record_unreadable') throw error;
-    unreadable = true;
-  }
+  try { record = await store.load(); } catch { unreadable = true; }
   if (native) {
     const identity = record && identityOf(record);
     if (identity) await native.eraseQueryPosition(identity, record!.disconnectKey ?? record!.connectKey);

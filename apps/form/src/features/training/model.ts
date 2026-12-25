@@ -129,6 +129,9 @@ export function commandStateFrom(error: ServerError): CommandState {
   return { status: 'failed', error };
 }
 
+/** A Resume that could not read its workout. */
+export type ResumeFailure = { id: string; error: ServerError };
+
 export const ready = <T,>(value: T): Remote<T> => ({ status: 'ready', value, refreshing: false, refreshError: null });
 
 /** Keeps the last loaded value while refreshing (stale state); never replaces it with placeholders. */

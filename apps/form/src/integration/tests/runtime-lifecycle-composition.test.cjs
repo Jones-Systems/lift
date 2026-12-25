@@ -403,12 +403,11 @@ test('AUTH06 composed lifecycle initiation/export remain unavailable; speech is 
   try {
     assert.equal(f.host.context.actionsQualified, false);
     await assert.rejects(f.host.context.createReceipt(), error => error?.code === 'lifecycle_action_unavailable');
-    assert.equal(f.host.context.deliverExport, undefined);
+    assert.equal(f.host.accountExport, null);
     assert.deepEqual(f.custodyCalls, []);
     controller = f.controller(f.host.context); await controller.initialize();
     assert.equal(controller.snapshot().available, false); assert.equal(controller.snapshot().deletionAvailable, false);
-    assert.equal(controller.snapshot().exportAvailable, false);
-    await controller.requestDeletion(); await controller.confirmDeletion('synthetic-password', 'DELETE'); await controller.exportAccount('synthetic-password');
+    await controller.requestDeletion(); await controller.confirmDeletion('synthetic-password', 'DELETE');
     assert.deepEqual(f.calls.map(call => call.path), ['/v1/me/settings']);
     assert.equal(f.calls[0].authorization, 'Bearer synthetic-original');
     assert.deepEqual(f.custodyCalls, [['original', origin]]); assert.deepEqual(f.captures, []);

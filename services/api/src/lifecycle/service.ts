@@ -35,6 +35,7 @@ export const localCoreTables = ['command_receipts', 'transcription_attempts', 's
 
 /** What only a server that finishes whole-account deletions turns on: a last check inside the closing transaction,
  *  replacing a request nobody confirmed, and rebuilding work that a restored backup has forgotten. */
+type RestoreTrouble = Readonly<{ requestId: string; code: 'account_deletion_id_conflict' | 'account_deletion_restore_incomplete' }>;
 export type AccountDeletionPolicy = Readonly<{ assertDeletable(context: AccountContext): void }>;
 
 export class AccountLifecycle {
@@ -183,26 +184,38 @@ export class AccountLifecycle {
     prepareCached(this.db, 'DELETE FROM session WHERE userId=?').run(entry.authUserId);
     return !!mapping;
   }
-  /** Closes every account the ledger lists. While deletion is on, an account whose IDs do not agree with the ledger is left
-   *  exactly as it is: the ledger is read on every request, so nobody can use it. Returns the requests concerned. */
-  reconcileRestore(): readonly string[] {
-    const conflicts: string[] = [];
+  /** Closes every account the ledger lists. While deletion is on, one account that cannot be brought in line never stops the
+   *  others: the ledger is read on every request, so nobody can use it. An account whose IDs do not agree with the ledger is
+   *  left exactly as it is. Returns the requests that still need attention. */
+  reconcileRestore(): readonly RestoreTrouble[] {
+    const trouble: RestoreTrouble[] = [];
     this.db.transaction(() => {
       suppressionAuthority(this.db).reconcileRestore(entry => {
-        const present = this.applyDisable(entry);
-        // A backup made before the account existed holds no module rows for it either: each one needs the account row.
-        if (this.deletion && !present) return;
-        prepareCached(this.db, "UPDATE account_deletion_requests SET phase='disabled_pending_purge',disabled_at_ms=? WHERE id=? AND phase='awaiting_reauthentication'")
-          .run(entry.disabledAtMs, entry.requestId);
-        if (this.deletion) this.restoreRequest(entry);
-        for (const adapter of this.adapters) {
-          const result = adapter.suppress(entry.accountId, entry.epoch);
-          if (result.status !== 'complete' || adapter.verifySuppressed(entry.accountId, entry.epoch).status !== 'complete')
-            throw new Error('Module suppression admission pending');
-        }
-      }, this.deletion && (entry => { conflicts.push(entry.requestId); }));
+        if (!this.deletion) { this.restoreEntry(entry); return; }
+        // Closed first and by itself, so that trouble with the rest cannot undo it.
+        try { this.db.transaction(() => this.applyDisable(entry))(); this.db.transaction(() => this.restoreEntry(entry))(); }
+        catch { trouble.push({ requestId: entry.requestId, code: 'account_deletion_restore_incomplete' }); }
+      }, this.deletion && (entry => { trouble.push({ requestId: entry.requestId, code: 'account_deletion_id_conflict' }); }));
     }).immediate();
-    return conflicts;
+    return trouble;
+  }
+  private restoreEntry(entry: DisableRecord): void {
+    const present = this.applyDisable(entry);
+    // A backup made before the account existed holds no module rows for it either: each one needs the account row.
+    if (this.deletion && !present) return;
+    prepareCached(this.db, "UPDATE account_deletion_requests SET phase='disabled_pending_purge',disabled_at_ms=? WHERE id=? AND phase='awaiting_reauthentication'")
+      .run(entry.disabledAtMs, entry.requestId);
+    if (this.deletion) this.restoreRequest(entry);
+    for (const adapter of this.adapters) {
+      if (this.deletion) {
+        // The purge asks each module again, and leaves the request waiting for one that is not ready.
+        try { this.db.transaction(() => adapter.suppress(entry.accountId, entry.epoch))(); } catch { /* The account itself stays closed. */ }
+        continue;
+      }
+      const result = adapter.suppress(entry.accountId, entry.epoch);
+      if (result.status !== 'complete' || adapter.verifySuppressed(entry.accountId, entry.epoch).status !== 'complete')
+        throw new Error('Module suppression admission pending');
+    }
   }
   /** One grant is good for one export. `continuing` reads the rest of that export, in the same session and before the grant expires. */
   consumeExportGrant(context: AccountContext, token: string, continuing = false): void {

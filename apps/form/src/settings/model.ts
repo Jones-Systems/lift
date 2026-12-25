@@ -145,6 +145,8 @@ export type SettingsFacts = {
   };
   sessionCommands: SessionCommand[];
   accountDeletion: { available: boolean; description: string };
+  /** Exporting needs a password, so an account without one is not offered it. */
+  accountExport: boolean;
   privacy: { description: string; devicePersistenceVerified: false };
   sessionLimits: string;
 };
@@ -186,6 +188,7 @@ export function settingsFacts(ctx: SettingsScreenProps, reminderAccess: Reminder
         : 'Reminder details are not available yet.' },
     sessionCommands: commands,
     accountDeletion: deletionFacts(settings?.capabilities?.accountDeletion),
+    accountExport: settings?.stagedAccountLifecycle?.export === true && settings.identity.signInMethods.includes('emailPassword'),
     privacy: { description: 'Body privacy choices do not verify device persistence or data retention.',
       devicePersistenceVerified: false },
     sessionLimits: settings

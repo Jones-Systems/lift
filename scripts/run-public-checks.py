@@ -416,10 +416,18 @@ def owned_workspace(root, install, stable_name=None):
         yield workspace
 
 
+class Cancelled(Exception):
+    """A stop signal arrived. Not an OSError: Popen drops any OSError raised while it checks a child, and the run would go on."""
+
+    def __init__(self, signum):
+        super().__init__("Public checks cancelled")
+        self.signum = signum
+
+
 @contextmanager
 def cancellation_handlers():
     def interrupted(signum, _frame):
-        raise InterruptedError(signum, "Public checks cancelled")
+        raise Cancelled(signum)
 
     previous = {sig: signal.signal(sig, interrupted) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
@@ -571,16 +579,16 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                         time.sleep(0.02)
                 receipt["status"] = "passed"
                 return 0
-            except InterruptedError:
+            except Cancelled:
                 pool.stop("interrupted")
                 raise
             finally:
                 # Stop any remaining workers before the owned workspace is removed.
                 pool.stop("terminated")
-    except InterruptedError as error:
+    except Cancelled as error:
         receipt["status"] = "cancelled"
         receipt["error"] = str(error)
-        return 128 + error.errno
+        return 128 + error.signum
     except Exception as error:
         receipt["status"] = "failed"
         receipt["error"] = str(error)

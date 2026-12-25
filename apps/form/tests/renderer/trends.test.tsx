@@ -56,7 +56,8 @@ async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', mis
     if (path.endsWith('/cue-preferences')) return json({ exerciseId: 'goblet-squat', revision: 1, requiredConstraints: [], availableCues: [], kept: [], rejected: [], order: [], replacementRequested: [] });
     const session = { id: 'session', revision: 1, planId: plan.id, planRevision: 1, status: 'active', planSnapshot: plan, sets: [], startedAt: at, completedAt: null,
       occurrences: [{ id: 'occurrence', itemId: 'item', exerciseId: 'goblet-squat', position: 0, target: plan.items[0] }] };
-    if (path === '/v1/workout-sessions' && init?.method === 'POST') return json(session);
+    if (path === '/v1/workout-sessions' && init?.method === 'POST') return json({ started: true, session });
+    if (path === '/v1/workout-sessions/active') return json({ session: history.find(item => (item as { status: string }).status === 'active') ?? null });
     if (path === '/v1/workout-sessions/session/sets') {
       await new Promise<void>(resolve => { state.answerSet = resolve; });
       const { expectedRevision: _, ...sent } = JSON.parse(String(init!.body));

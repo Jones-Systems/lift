@@ -18,7 +18,7 @@ function load(file, imports = {}) {
   return mod.exports;
 }
 const contracts = load('contracts.ts');
-const { createAccountLifecycleController } = load('controller.ts', { './contracts': contracts, './wholeExport': load('wholeExport.ts', { './contracts': contracts }) });
+const { createAccountLifecycleController } = load('controller.ts', { './contracts': contracts });
 const accountId = 'synthetic-account-a', baseURL = 'https://synthetic.invalid';
 const uuid = n => `11111111-1111-4111-8111-${String(n).padStart(12, '0')}`;
 const receipt = (n = 1, account = accountId, endpoint = baseURL) => ({ accountId: account, baseURL: endpoint,
