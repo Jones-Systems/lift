@@ -55,14 +55,14 @@ test('save, latest, list and delete use the exact derived-only contract and keys
   assert.equal(/photo|image|joint|frame|pixel/i.test(JSON.stringify(f.calls)), false);
 });
 
-test('latest proportions expose the normalized critique input with structural notes', async () => {
+test('latest proportions expose the normalized critique input without labelling the build', async () => {
   const f = fixture(async () => ({ scan: saved() }));
   const proportions = await f.store.latestProportions();
   assert.equal(proportions.schema, 'form.body-proportions/v1');
   assert.deepEqual(proportions.torsoToLegRange, { low: 0.55, high: 0.68 });
   assert.equal(proportions.torsoToLegMidpoint, 0.615);
   assert.equal(proportions.femurToTibiaRatio, 1.2);
-  assert.deepEqual(proportions.structuralNotes.map(note => note.expectation), ['more_hip_travel']);
+  assert.equal(/long|short|note|unusual/i.test(JSON.stringify(proportions)), false);
   assert.equal(await fixture(async () => ({ scan: null })).store.latestProportions(), null);
 });
 

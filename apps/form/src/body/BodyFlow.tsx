@@ -19,8 +19,7 @@ import {
 } from './copy';
 import { useGuidedPhoto, type SavedScanControls } from './GuidedPhotoSession';
 import { bodyScanStoreFor } from './scanStore';
-import { ProportionRows, StructuralNotes, confidenceLabel } from './ScanResult';
-import { savedBodyProportions } from './scan/proportions';
+import { ProportionRows } from './ScanResult';
 import type { PhotoSession } from './qualifiedCapture';
 import {
   CHECKLIST, CONSTRUCT_IDS, CONSTRUCTS, RATIOS, bodyReducer, computeRatios, createBodySession, formatLength, formatRatio, previousRoute,
@@ -461,7 +460,6 @@ function SavedScan({ controls }: { controls: SavedScanControls }) {
       action={{ label: 'Try again', captureId: 'body-saved-scan-retry', onPress: reload }} /></Section>;
   }
   if (saved.status !== 'ready' || !saved.scan) return null;
-  const proportions = savedBodyProportions(saved.scan);
   const erase = () => {
     if (!remove || deleting) return;
     setDeleting(true); setFailed(false);
@@ -469,11 +467,10 @@ function SavedScan({ controls }: { controls: SavedScanControls }) {
   };
   return (
     <>
-      <ProportionRows ranges={saved.scan.ranges} confidence={saved.scan.confidence} />
+      <ProportionRows ranges={saved.scan.ranges} />
       <Section tight>
-        <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${shortDate(saved.scan.createdAt)} · ${confidenceLabel(saved.scan.confidence)} confidence. Derived numbers only; no photos are kept.`}</Txt>
+        <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${shortDate(saved.scan.createdAt)} · Camera ratios, not tape measurements. No photos are kept.`}</Txt>
       </Section>
-      <StructuralNotes notes={proportions.structuralNotes} />
       <Section tight>
         {failed ? <Notice kind="error" announce captureId="body-saved-scan-delete-failed" text="Form couldn’t confirm the delete. Try again." /> : null}
         {confirming ? (
