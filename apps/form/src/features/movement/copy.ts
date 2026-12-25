@@ -92,6 +92,7 @@ export const MC = {
   delete: 'Delete',
   deleteConfirm: 'Delete this form check from Progress? This can’t be undone.',
   deleteConfirmAction: 'Delete form check',
+  deleting: 'Deleting…',
   keep: 'Keep',
   deleted: 'Form check deleted.',
   deleteFailed: 'Couldn’t delete this form check. Try again.',
