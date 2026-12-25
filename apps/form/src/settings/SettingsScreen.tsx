@@ -79,6 +79,9 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
       setOtherSessionsSaved(true);
     }
   }, [model.completedSession]);
+  // Closing the sheet keeps the person signed in, including when the answer only fails to arrive afterwards.
+  const dropSession = confirmation === null && snapshot.session !== null && !snapshot.busy;
+  useLayoutEffect(() => { if (dropSession) model.onDropSession(); }, [dropSession]);
 
   if (!snapshot.active || !snapshot.account || !snapshot.facts) return null;
   const { account, facts, appModeControl } = snapshot;

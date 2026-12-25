@@ -120,6 +120,11 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
     }, () => setCleanup('unknown'));
   }, []);
 
+  /** iOS makes Form inactive while it asks about the camera. No photo exists yet, so that visit waits for the answer. */
+  const inactive = useCallback(() => {
+    if (owner.current?.lifecycle.getState().phase !== 'permission_request') finish('background');
+  }, [finish]);
+
   useLayoutEffect(() => () => finish('unmount'), [finish]);
   useLayoutEffect(() => {
     if (!visit) return;
@@ -201,7 +206,7 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
   ) : null;
   const controls: SavedScanControls = { saved, remove, reload };
   return {
-    screen, finish, allowed, savedScan: controls,
+    screen, finish, inactive, allowed, savedScan: controls,
     start: allowed && !cleanup ? () => start(false) : undefined,
     message: cleanup === 'unknown' ? 'Form couldn’t confirm the camera session ended. Body Scan is paused.'
       : cleanup === 'pending' && !finished ? 'Closing the camera session…' : message,
