@@ -12,6 +12,8 @@ LOW,HIGH,ARM=1.07,1.535,.17 # the skin that is bound anew: from the waist to the
 BEND,SKIN,SWELL=2.,.01,.3 # how far a turn spreads; how firm the skin is against the flesh; how much squeezed flesh bulges
 PULL,CALM,FEW,REACH=.8,5.,.1,.1 # agreement with the neighbours, times this on the ribs; cost of a fifth bone; cost of a bone out of its reach
 ramp=lambda x,w:np.clip(x/w,0,1)
+# How far a point lies above the line from the skull's base past the ears and along the jaw to the chin: 0 on it, 1 from 2 cm up. The skull carries all of that.
+skull=lambda p:ramp(p[:,1]-np.interp(p[:,2],[-.06,.02,.10],[1.575,1.515,1.455]),.02)
 def links(f): return np.unique(np.sort(np.r_[f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]],1),axis=0)
 def seg(p,a,b): t=np.clip(((p-a)@(b-a))/((b-a)@(b-a)),0,1);return np.linalg.norm(p-a-t[:,None]*(b-a),axis=1)
 
@@ -46,7 +48,7 @@ def flesh(v,f,p,free,arm,J):
         held[(seg(g,s+m*[.004,.004,-.004],m*[.075,1.315,-.068])<.012)|(seg(g,m*[.075,1.30,-.066],m*[.088,1.235,-.060])<.012)]="scap"+S # its spine and its inner edge
         held[seg(g,c,s+m*[-.004,.004,.012])<.010]="clav"+S;held[(np.linalg.norm(g-h,axis=1)<.016)|(seg(g,h+u*.10,e)<.013)]="hum"+S
     y=g[:,1];neck=lambda a,b,r:seg(g,J[a],J[b])<r
-    held[neck("thorax","neckA",.02)&(y<1.40)&(y>1.30)]="thorax";held[neck("neckA","neckB",.026)&(y>=1.40)]="neckA";held[neck("neckB","head",.028)&(y>=1.465)]="neckB";held[y>1.53]="head"
+    held[neck("thorax","neckA",.02)&(y<1.40)&(y>1.30)]="thorax";held[neck("neckA","neckB",.026)&(y>=1.40)]="neckA";held[neck("neckB","head",.028)&(y>=1.465)]="neckB";held[(y>1.53)|(skull(g)==1)]="head"
     held[(held=="")&(deep>.006+(y-1.09)*.3)]="deep" # low on the ribs the skin hardly slides over what lies under it
     return g,held,t,size
 
@@ -99,8 +101,10 @@ def fit(p,A,Y,X,free,W0,may,far):
 def bind(v,f,W,names,J):
     """New weights for the points of the neck, shoulders and upper trunk; all others keep theirs."""
     at=names.index;R,T=poses(names);K=len(R);share=lambda rx:W[:,[i for i,n in enumerate(names) if re.match(rx,n)]].sum(1);h,ax=J["humL"],J["ulnaL"]-J["humL"];arm=lambda q:((np.c_[np.abs(q[:,0]),q[:,1:]]-h)@ax)/np.linalg.norm(ax)
+    # Jaw, lips and eyelids are fixed to the skull. Half bound to the neck they slide and gape whenever it bends.
+    W=W.copy();s=skull(v)[:,None];W*=1-s;W[:,at("head")]+=s[:,0]
     # Further down than ARM the upper arm follows its own bone alone.
-    k=ramp(arm(v)-ARM+.05,.05)*(share("(hum|ulna|rad|elbH|hand)")>.5);W=W.copy()
+    k=ramp(arm(v)-ARM+.05,.05)*(share("(hum|ulna|rad|elbH|hand)")>.5)
     for S in "LR":
         for n in("shoH"+S,"scap"+S,"clav"+S,"thorax"): m=k*(v[:,0]*(1 if S=="L" else -1)>0)*W[:,at(n)];W[:,at(n)]-=m;W[:,at("hum"+S)]+=m
     on=(v[:,1]>LOW)&(v[:,1]<HIGH)&(share("head$")<.75)&((arm(v)<ARM)|(share("(hum|ulna|rad|elbH|hand)")<.5));e=links(f);ring=on.copy();ring[e[on[e].any(1)].ravel()]=1;sub=np.flatnonzero(ring);new=np.full(len(v),-1);new[sub]=np.arange(len(sub))

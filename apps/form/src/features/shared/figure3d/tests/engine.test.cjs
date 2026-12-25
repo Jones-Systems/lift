@@ -93,6 +93,13 @@ test('elbows and knees bend at the joint, not along the limb', () => {
   }
 });
 
+// How each bone carries the skin from the sculpted pose to this one, as three rows of a matrix.
+const boneMoves = row => figure.bind.map((bind, n) => {
+  const now = [...row.subarray(n * STRIDE, n * STRIDE + 7)], r = mul(now.slice(0, 4), inv(bind.slice(3, 7)));
+  const [x, y, z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(axis => rotate(r, axis)), p = sub(now.slice(4), rotate(r, bind.slice(0, 3)));
+  return [0, 1, 2].map(k => [x[k], y[k], z[k], p[k]]);
+});
+
 // A drawn muscle that is stretched to three times its length no longer looks like itself: that is where cracks, steps and
 // smears begin. The hollow of the armpit is folded shut at rest and has to open, so there only a patch of about 4 by 4 cm
 // on each side, one edge in thirty, may pass four times.
@@ -116,11 +123,7 @@ test('the skin of the neck, shoulders and back never tears or folds over a whole
     let worst = { x: 0 }, most = 0;
     for (let step = 0; step < 24; step += 1) {
       sampleTrack(track, step / 24, row);
-      const moves = figure.bind.map((bind, n) => {
-        const now = [...row.subarray(n * STRIDE, n * STRIDE + 7)], r = mul(now.slice(0, 4), inv(bind.slice(3, 7)));
-        const [x, y, z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(axis => rotate(r, axis)), p = sub(now.slice(4), rotate(r, bind.slice(0, 3)));
-        return [0, 1, 2].map(k => [x[k], y[k], z[k], p[k]]);
-      });
+      const moves = boneMoves(row);
       points.forEach((i, n) => {
         for (let k = 0; k < 3; k += 1) {
           let sum = 0;
@@ -139,6 +142,43 @@ test('the skin of the neck, shoulders and back never tears or folds over a whole
     if (most > HOLLOW.share) faults.push(`${id}: ${(most * 100).toFixed(1)}% of the armpit is stretched over ${HOLLOW.stretch} times`);
   }
   assert.deepEqual(faults, []);
+});
+
+// The part of the drawing code that shapes the skin. It needs no screen, so it is held to the same rules here.
+const view = name => load(join(root, '../../../../../../design/form-figure-engine/view', `${name}.ts`));
+const drawn = () => { const mesh = readFileSync(join(assets, 'figure.bin')); return view('asset').readFigure(figure, mesh.buffer.slice(mesh.byteOffset, mesh.byteOffset + mesh.length)); };
+
+test('no build folds the skin over where muscles grow', () => {
+  const { buildSurface, normals } = view('surface'), fig = drawn(), f = fig.indices, out = normals(fig.base, f);
+  for (const { id, shape } of view('looks').BUILDS) {
+    const { pos } = buildSurface(fig, figure.bones, shape), place = i => pos.subarray(i * 3, i * 3 + 3); let turned = 0;
+    for (let i = 0; i < f.length; i += 3) {
+      const [a, b, c] = [place(f[i]), place(f[i + 1]), place(f[i + 2])], u = [0, 1, 2].map(k => b[k] - a[k]), w = [0, 1, 2].map(k => c[k] - a[k]);
+      const facing = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]].reduce((n, x, k) => n + x * (out[f[i] * 3 + k] + out[f[i + 1] * 3 + k] + out[f[i + 2] * 3 + k]), 0);
+      if (facing < 0) turned += 1;
+    }
+    // A fold shows as a black speck, and in a lifted arm's pit as a black patch.
+    assert.equal(turned, 0, `${id}: ${turned} triangles lie turned over`);
+  }
+});
+
+test('in a hang the shoulder line climbs from the neck without a dip', () => {
+  const { swell, swellAt } = view('surface'), fig = drawn(), track = compileTrack(body, parseExercise(files['pull-up']).exercise), row = new Float32Array(track.row);
+  const push = id => { const t = compileTrack(body, parseExercise(files[id]).exercise); sampleTrack(t, 0, row); return ['L', 'R'].map(S => Math.hypot(...swell(row, figure.bind, figure.bones, S))); };
+  for (const id of ['back-squat', 'biceps-curl', 'calf-raise', 'deadlift']) assert.deepEqual(push(id), [0, 0], `${id} starts with low shoulders and a flat trapezius`);
+  sampleTrack(track, 0, row);
+  const moves = boneMoves(row);
+  for (const [side, S] of [[1, 'L'], [-1, 'R']]) {
+    const up = swell(row, figure.bind, figure.bones, S), top = new Map();
+    for (let i = 0; i < fig.count; i += 1) {
+      const p = [...fig.base.subarray(i * 3, i * 3 + 3)]; if (p[0] * side < 0 || p[1] < 1.25 || p[1] > 1.47 || Math.abs(p[0]) > 0.2) continue;
+      const now = [0, 1].map(k => { let sum = up[k] * swellAt(...p); for (let j = 0; j < 4; j += 1) { const m = moves[fig.bones[i * 4 + j]][k]; sum += fig.weights[i * 4 + j] / 255 * (m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3]); } return sum; });
+      const at = Math.round(now[0] * side * 100); top.set(at, Math.max(top.get(at) ?? 0, now[1]));
+    }
+    // From 5 cm beside the midline, where the neck ends, to 11 cm, the top of the shoulder.
+    for (let at = 6; at <= 11; at += 1) assert.ok(top.get(at) > top.get(at - 1) - 0.002, `${S}: the shoulder line dips by ${((top.get(at - 1) - top.get(at)) * 1000).toFixed(0)} mm at ${at} cm`);
+    assert.ok(top.get(8) - top.get(5) > 0.01, `${S}: a flat shelf lies beside the neck, it climbs ${((top.get(8) - top.get(5)) * 1000).toFixed(0)} mm in 3 cm`);
+  }
 });
 
 test('the deltoid swings half-way with the arm but hardly twists with it', () => {
@@ -160,12 +200,19 @@ test('the deltoid swings half-way with the arm but hardly twists with it', () =>
 test('the outline that keeps a bar out of the head is the skin of the figure', () => {
   const mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views, carried = ['neckA', 'neckB', 'head'].map(n => figure.bones.indexOf(n)), skin = [];
   const pos = new Uint16Array(mesh.buffer.slice(mesh.byteOffset + v.pos[0], mesh.byteOffset + v.pos[0] + v.pos[1] * 2));
+  const midline = [];
   for (let i = 0; i < figure.count; i += 1) {
-    let share = 0;
-    for (let k = 0; k < 4; k += 1) if (carried.includes(mesh[v.bone[0] + i * 4 + k])) share += mesh[v.weight[0] + i * 4 + k] / 255;
-    if (share >= 0.5) skin.push([1, 2].map(k => figure.lo[k] + pos[i * 3 + k] / 65535 * (figure.hi[k] - figure.lo[k])));
+    const shares = carried.map(bone => { let sum = 0; for (let k = 0; k < 4; k += 1) if (mesh[v.bone[0] + i * 4 + k] === bone) sum += mesh[v.weight[0] + i * 4 + k] / 255; return sum; });
+    const [x, y, z] = [0, 1, 2].map(k => figure.lo[k] + pos[i * 3 + k] / 65535 * (figure.hi[k] - figure.lo[k]));
+    if (shares[0] + shares[1] + shares[2] >= 0.5) skin.push([y, z]);
+    if (Math.abs(x) < 0.012) midline.push({ y, z, upper: shares[1], head: shares[2] });
   }
-  for (const [y, z] of HEAD_OUTLINE) assert.ok(Math.min(...skin.map(p => Math.hypot(p[0] - y, p[1] - z))) < 0.006, `no skin near ${y}, ${z}`);
+  for (const [y, z, head, upper] of HEAD_OUTLINE) {
+    assert.ok(Math.min(...skin.map(p => Math.hypot(p[0] - y, p[1] - z))) < 0.006, `no skin near ${y}, ${z}`);
+    // It also has to move like that skin. From the lips up that is the skull alone, or the mouth gapes when the neck bends.
+    const near = midline.filter(p => Math.hypot(p.y - y, p.z - z) < 0.007), mean = key => near.reduce((sum, p) => sum + p[key] / near.length, 0);
+    assert.ok(near.length > 5 && Math.abs(mean('head') - head) < 0.06 && Math.abs(mean('upper') - upper) < 0.06, `skin at ${y}, ${z} follows the head by ${mean('head').toFixed(2)} and the upper neck by ${mean('upper').toFixed(2)}`);
+  }
   const far = skin.filter(([y, z]) => {
     let inside = false, near = Infinity;
     HEAD_OUTLINE.forEach(([ay, az], i) => {

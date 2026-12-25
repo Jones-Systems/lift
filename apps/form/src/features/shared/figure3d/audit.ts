@@ -27,8 +27,8 @@ export const SIDEWAYS: Record<Hold, number> = { grip: 0, press: 8, palm: 0 };
  * head and with the upper neck. The lower neck carries what is left. Read off the figure; a test compares the two.
  */
 export const HEAD_OUTLINE: readonly (readonly [number, number, number, number])[] = [
-  [1.42, 0.074, 0, 0.2], [1.455, 0.1, 0.3, 0.4], [1.47, 0.138, 0.45, 0.35], [1.515, 0.155, 0.65, 0.25], [1.545, 0.165, 0.7, 0.2], [1.575, 0.145, 0.8, 0.15], [1.62, 0.14, 0.95, 0.05], [1.65, 0.125, 1, 0],
-  [1.675, 0.099, 1, 0], [1.686, 0.066, 1, 0], [1.685, 0.008, 1, 0], [1.66, -0.034, 1, 0], [1.625, -0.053, 1, 0], [1.6, -0.057, 0.95, 0.05], [1.525, -0.03, 0.55, 0.4], [1.49, -0.025, 0.15, 0.65], [1.425, -0.047, 0, 0.1],
+  [1.42, 0.074, 0, 0], [1.455, 0.1, 0.3, 0.25], [1.47, 0.138, 0.9, 0.05], [1.515, 0.155, 1, 0], [1.545, 0.165, 1, 0], [1.575, 0.145, 1, 0], [1.62, 0.14, 1, 0], [1.65, 0.125, 1, 0],
+  [1.675, 0.099, 1, 0], [1.686, 0.066, 1, 0], [1.685, 0.008, 1, 0], [1.66, -0.034, 1, 0], [1.625, -0.053, 1, 0], [1.6, -0.057, 1, 0], [1.525, -0.03, 0.65, 0.3], [1.49, -0.025, 0.3, 0.35], [1.425, -0.047, 0, 0],
 ];
 const headLine = (body: Body, bones: Bones): Vec[] => HEAD_OUTLINE.map(([y, z, head, upper]) => mix(at(body, bones, 'neckA', [0, y, z]), add(scale(at(body, bones, 'head', [0, y, z]), head / (head + upper || 1)), scale(at(body, bones, 'neckB', [0, y, z]), upper / (head + upper || 1))), head + upper));
 /** Metres between a bar and the skin of the head and neck. Negative when the bar is inside them. */
