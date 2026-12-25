@@ -130,7 +130,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         </Gutter>
         <SettingsGroup heading="App experience" first testID="a-mode-group">
           <View style={s.choiceGroup}>
-            <Choices>
+            <Choices label="App experience">
               {(['basic', 'advanced'] as const).map(mode => {
                 const state = appModeControl.requested === mode &&
                   (appModeControl.state.status === 'pending' || appModeControl.state.status === 'unknown')
@@ -177,10 +177,10 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
         </SettingsGroup>
         <SettingsGroup heading="Units">
           <View pointerEvents={blocked ? 'none' : 'auto'} accessibilityState={{ disabled: blocked }}>
-            <UnitRow label="Weight"><Segmented testID="a-unit-load" selected={preferences.loadUnit}
+            <UnitRow label="Weight"><Segmented testID="a-unit-load" label="Weight" disabled={blocked} selected={preferences.loadUnit}
               items={[{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]}
               onSelect={value => { if (!blocked) model.onSetPreference('loadUnit', value); }} /></UnitRow>
-            <UnitRow label="Height" last><Segmented testID="a-unit-height" selected={preferences.heightUnit}
+            <UnitRow label="Height" last><Segmented testID="a-unit-height" label="Height" disabled={blocked} selected={preferences.heightUnit}
               items={[{ value: 'cm', label: 'cm' }, { value: 'ft-in', label: 'ft in' }]}
               onSelect={value => { if (!blocked) model.onSetPreference('heightUnit', value); }} /></UnitRow>
           </View>
