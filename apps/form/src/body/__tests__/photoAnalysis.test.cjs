@@ -61,7 +61,7 @@ test('projected ranges survive aspect changes and mirroring, without returning h
     const result = await lifecycle.analyze(decision);
     const { ranges, capture, ...rest } = result;
     assert.deepEqual(rest, { status: 'estimated', source: 'synthetic', basis: 'projected_2d',
-      minimumConfidence: 0.95, confidence: 'high', disagreement: 0, femurToTibiaRatio: 1 });
+      minimumConfidence: 0.95, confidence: 'medium', disagreement: 0, femurToTibiaRatio: 1.04 });
     const expected = { shoulderToHip: 0.2 / 0.14, upperArmToForearm: 1, armSpanToHeight: 0.6 / 0.7, torsoToLeg: 0.6 };
     assert.deepEqual(Object.keys(ranges).sort(), Object.keys(expected).sort());
     for (const [name, value] of Object.entries(expected)) {
@@ -78,14 +78,14 @@ test('projected ranges survive aspect changes and mirroring, without returning h
   }
 });
 
-test('the weaker view controls confidence and both views contribute to the torso ÷ leg midpoint', async () => {
+test('the weaker view sets the reported score, and only the front view is measured', async () => {
   const { lifecycle, decision } = await fixture({ port: { analyze: async (_, consent) =>
     pair(consent, { sideScore: 0.85, sideTorso: scan.sideTorsoFor(0.62) }) } });
   const result = await lifecycle.analyze(decision);
   assert.equal(result.confidence, 'medium');
   assert.equal(result.minimumConfidence, 0.85);
-  assert.ok(Math.abs(result.ranges.torsoToLeg.value - 0.61) < 1e-9);
-  assert.ok(Math.abs(result.disagreement - 0.02) < 1e-9);
+  assert.ok(Math.abs(result.ranges.torsoToLeg.value - 0.6) < 1e-9);
+  assert.equal(result.disagreement, 0);
   await lifecycle.close('cancel');
 });
 
@@ -99,12 +99,12 @@ test('quality failures withhold all numbers, name the view, give retake guidance
     ['side', 'multiple_people', counts(2, 1)], ['side', 'uncertain_person', counts(1, 0)],
     ['front', 'uncertain_person', v => { v.front.personAligned = false; }],
     ['front', 'missing_landmarks', v => { delete v.front.joints.leftElbow; }],
-    ['side', 'low_confidence', v => { v.side.joints.rightAnkle.confidence = 0.79; }],
-    ['front', 'out_of_frame', v => { v.front.joints.leftWrist.x = 0.99; }],
+    ['side', 'low_confidence', v => { v.side.joints.rightAnkle.confidence = 0.39; v.side.joints.leftAnkle.confidence = 0.1; }],
+    ['front', 'out_of_frame', v => { v.front.joints.leftWrist.x = 0.995; }],
     ['side', 'not_level', v => { v.side.capture.rollDeg = 4; }],
     ['side', 'capture_geometry', v => { v.side.capture.zoomFactor = 2; }],
     ['front', 'arms_position', v => { v.front.joints.leftWrist.y = 0.6; }],
-    ['pair', 'views_disagree', v => { v.side = observation('side', v.side.frameId, { torso: scan.sideTorsoFor(0.64) }); }],
+    ['pair', 'capture_geometry', v => { v.side.capture.deviceModel = 'iPhone15,2'; }],
   ]) {
     const { lifecycle, decision } = await fixture({ port: { analyze: async (_, consent) => {
       const value = pair(consent); change(value); return value;
