@@ -19,7 +19,7 @@ import { readPackagedFormFollowupProjection, type PackagedFormFollowupProjection
 import { createFormFollowupGroundingRetriever } from './grounding/form-artifact.js';
 import { createStarterPreparation } from './integration/first-plan/starter.js';
 import { createFirstPlanHost, type FirstPlanPreparationPort } from './integration/first-plan/index.js';
-import { buildAccountExport } from './lifecycle/export.js';
+import { ACCOUNT_EXPORT_MAX_BYTES, ACCOUNT_EXPORT_PART_BYTES, buildAccountExport } from './lifecycle/export.js';
 import { AccountDeletionExecutor, createCommunityHoldAdapter, deletionOffer as offerDeletion, type AccountDeletionConfiguration, type AccountDeletionReport } from './lifecycle/account-deletion.js';
 import { createDerivedResultAdapter, derivedResultTables } from './lifecycle/derived-results.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
@@ -586,8 +586,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if (!publicExport || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, exportRequest);
       const actor = c.get('accountContext');
-      staged.consumeExportGrant(actor, input.grant);
-      const result = buildAccountExport(db, actor, context => assertActive(db, context), lifecycle.adapters);
+      staged.consumeExportGrant(actor, input.grant, !!input.next);
+      const result = buildAccountExport(db, actor, context => assertActive(db, context), lifecycle.adapters,
+        input.next ? ACCOUNT_EXPORT_PART_BYTES : ACCOUNT_EXPORT_MAX_BYTES, input.next);
       c.header('Content-Type', 'application/json; charset=utf-8');
       c.header('Content-Disposition', 'attachment; filename="form-account-export.json"');
       assertActive(db, actor);
@@ -669,7 +670,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         // Checked in the same write as the start, so two phones, or a request that arrives late, cannot both create one.
         const active = input.ifNoneActive ? domain.activeSession(account(c)) : null;
         if (active) return { status: 200, body: { started: false, session: active } };
-        const session = changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision), value => [{ kind: 'session', id: value.id }]);
+        const session = changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision, input.itemIds), value => [{ kind: 'session', id: value.id }]);
         return { status: 201, body: input.ifNoneActive ? { started: true, session } : session };
       });
     });

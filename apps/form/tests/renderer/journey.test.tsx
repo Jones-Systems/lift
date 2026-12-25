@@ -1,0 +1,188 @@
+// One person's first day: the app's own screens over a real server process, with its connection failing on the way.
+import React from 'react';
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { FormRuntime } from '../../src/FormRuntime';
+import { FormResources } from '../../src/api/resources';
+import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
+import { FormTransport } from '../../src/api/transport';
+import type { Account, Plan, Stats, WorkoutSession } from '../../src/api/domain';
+import { TrainingSlot } from '../../src/features/training';
+
+const mockPhoneStorage = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only', isAvailableAsync: async () => true,
+  getItemAsync: async (key: string) => mockPhoneStorage.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => { mockPhoneStorage.set(key, value); },
+  deleteItemAsync: async (key: string) => { mockPhoneStorage.delete(key); },
+}));
+jest.mock('expo-crypto', () => {
+  const crypto = jest.requireActual<typeof import('node:crypto')>('node:crypto');
+  return { randomUUID: () => crypto.randomUUID(), CryptoDigestAlgorithm: { SHA256: 'sha256' },
+    digestStringAsync: async (algorithm: string, value: string) => crypto.createHash(algorithm).update(value).digest('hex') };
+});
+
+const origin = 'https://form.journey.invalid', email = 'sam@journey.invalid', password = 'Synthetic-journey-password-1';
+const cli = resolve(__dirname, '../../../../services/api/dist/src/cli.js');
+let directory: string, port: number, server: ChildProcess | null = null, output = '', signIn: string | null = null;
+
+type Answer = { status: number; headers: Record<string, string>; text: string };
+const call = (method: string, path: string, headers: Record<string, string> = {}, body?: string) => new Promise<Answer>((done, fail) => {
+  const outgoing = request({ host: '127.0.0.1', port, method, path, headers, agent: false }, incoming => {
+    let text = '';
+    incoming.setEncoding('utf8').on('data', part => { text += part; }).on('error', fail).on('end', () => done({ status: incoming.statusCode!, text,
+      headers: Object.fromEntries(Object.entries(incoming.headers).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) }));
+  });
+  outgoing.on('error', fail).end(body);
+});
+/** Below the ports that systems give to outgoing connections, so nothing takes it while the server restarts. */
+async function freePort(): Promise<number> {
+  const candidate = 20_000 + Math.floor(Math.random() * 12_000), probe = createServer();
+  const free = await new Promise<boolean>(done => { probe.once('error', () => done(false)).listen(candidate, '127.0.0.1', () => probe.close(() => done(true))); });
+  return free ? candidate : freePort();
+}
+async function startServer() {
+  server = spawn(process.execPath, [cli], { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, NODE_ENV: 'production',
+    FORM_DATABASE_PATH: join(directory, 'form.sqlite'), FORM_BASE_URL: origin, FORM_PORT: String(port), FORM_STARTER_FIRST_PLAN: 'true',
+    BETTER_AUTH_SECRET: 'synthetic-journey-secret-longer-than-32-characters', FORM_REGISTRATION: JSON.stringify({ mode: 'allowlist', emails: [email] }) } });
+  for (const stream of [server.stdout!, server.stderr!]) stream.on('data', part => { output += part; });
+  const started = server;
+  for (const end = Date.now() + 30_000; Date.now() < end && started.exitCode === null;) {
+    if (await call('GET', '/health').then(answer => answer.status === 200, () => false)) return;
+    await new Promise(next => setTimeout(next, 25));
+  }
+  throw new Error(`The server did not start: ${output}`);
+}
+const killServer = () => new Promise<void>(done => {
+  const running = server; server = null;
+  if (!running || running.exitCode !== null || running.signalCode !== null) return done();
+  running.once('exit', () => done()); running.kill('SIGKILL');
+});
+
+/** What goes wrong with the next request to a route. In all but the first case the server has already acted on it. */
+type Failure = 'never sent' | 'reply lost' | 'server killed' | 'app closed';
+const failures: [route: string, failure: Failure][] = [];
+let app = { closed: false };
+const connect = (own: typeof app) => (async (url: unknown, init?: RequestInit) => {
+  const { pathname, search } = new URL(String(url)), method = init?.method ?? 'GET', route = `${method} ${pathname.replace(/[0-9a-f-]{36}/, ':id')}`;
+  const at = failures.findIndex(([failing]) => failing === route), failure = at < 0 ? null : failures.splice(at, 1)[0]![1];
+  if (own.closed || failure === 'never sent') throw new TypeError('Network request failed');
+  const answer = await call(method, pathname + search, Object.fromEntries(new Headers(init?.headers).entries()), init?.body == null ? undefined : String(init.body));
+  if (failure === 'server killed') { await killServer(); await startServer(); }
+  if (failure === 'app closed') own.closed = true;
+  if (failure) throw new TypeError('Network request failed');
+  const response = new Response(answer.status === 204 ? null : answer.text, { status: answer.status, headers: answer.headers });
+  // Node's own json() makes objects from outside Jest's environment, which the app's strict decoders refuse.
+  return Object.assign(response, { json: async () => JSON.parse(answer.text) });
+}) as typeof fetch;
+
+async function openApp() {
+  app = { closed: false };
+  const transport = new FormTransport(origin, { load: async () => signIn, save: async value => { signIn = value; }, clear: async () => { signIn = null; } }, connect(app));
+  await render(<FormRuntime resources={new FormResources(transport)} reminders={null} renderSettings={() => null} renderHome={ctx => <TrainingSlot {...ctx} />} />);
+}
+const words = () => { const found: string[] = [];
+  const walk = (node: unknown): void => { if (typeof node === 'string') found.push(node); else if (Array.isArray(node)) node.forEach(walk);
+    else if (node && typeof node === 'object') walk((node as { children?: unknown }).children); };
+  walk(screen.toJSON()); return found; };
+/** Waits for the screen instead of a fixed time, so a slow computer only makes the test slower. */
+async function until(what: string, check: () => boolean) {
+  for (const end = Date.now() + 20_000; Date.now() < end;) {
+    if (check()) return;
+    await act(async () => { await new Promise(next => setTimeout(next, 2)); });
+  }
+  throw new Error(`Waited for ${what}. Failures left: ${JSON.stringify(failures)}. On screen: ${words().join(' | ')}. The server said: ${output.slice(-500)}`);
+}
+const ready = (id: string) => { const found = screen.queryByTestId(id); return !!found && !found.props.accessibilityState?.disabled && !found.props.accessibilityState?.busy; };
+const tap = async (id: string) => { await until(id, () => ready(id)); await fireEvent.press(screen.getByTestId(id)); };
+const type = async (id: string, text: string) => { await until(id, () => ready(id)); await fireEvent.changeText(screen.getByTestId(id), text); };
+const buttons = (name: string) => screen.queryAllByRole('button', { name, disabled: false });
+const tapNamed = async (name: string) => { await until(`"${name}"`, () => buttons(name).length > 0); await fireEvent.press(buttons(name)[0]!); };
+const shows = (id: string) => until(id, () => screen.queryByTestId(id) !== null);
+const goesWrong = (route: string, failure: Failure) => { failures.push([route, failure]); };
+/** Confirms the set on screen, then waits until the app says that this set is saved. */
+async function confirmSet(number: number, recover?: () => Promise<void>) {
+  await until(`set ${number} to confirm`, () => words().includes(`Set ${number} of 2`) && buttons('Confirm set').length > 0);
+  await tap('a-workout-primary'); await recover?.();
+  await until(`set ${number} to be saved`, () => words().filter(word => word === 'Saved').length === number);
+}
+const saved = async <T,>(path: string) =>
+  JSON.parse((await call('GET', path, { authorization: `Bearer ${(JSON.parse(signIn!) as { token: string }).token}` })).text) as T;
+
+beforeEach(async () => {
+  // Jest cannot run the import() behind this method, so it gets the same module directly.
+  jest.spyOn(FormResources.prototype, 'sourceTraining').mockImplementation(async function (this: FormResources) {
+    const own = this as unknown as { request: Parameters<typeof createSourceTrainingResources>[0] };
+    return createSourceTrainingResources((...input) => own.request(...input), () => {});
+  });
+  directory = realpathSync(mkdtempSync(join(tmpdir(), 'lift-journey-')));
+  port = await freePort();
+  await startServer();
+}, 60_000);
+afterEach(async () => {
+  await cleanup(); await killServer();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+test('a first day from sign-up to Progress survives lost replies, a crashing server and a closing app', async () => {
+  await openApp();
+  await tap('a-signin-email'); await tap('a-email-mode');
+  await type('a-name-field-input', 'Sam'); await type('a-email-field-input', email); await type('a-password-field-input', password);
+  goesWrong('POST /api/auth/sign-up/email', 'reply lost');
+  await tap('a-email-submit');
+  // The account exists, so signing in works.
+  await tap('a-email-mode'); await type('a-email-field-input', email); await type('a-password-field-input', password); await tap('a-email-submit');
+
+  await shows('screen-onboarding-name'); await type('a-name-field-input', 'Sam'); await tap('a-continue');
+  await shows('screen-onboarding-age'); await tapNamed('Increase Age, years'); await tap('a-continue');
+  await shows('screen-onboarding-body'); await tap('a-skip');
+  await shows('screen-onboarding-outcome-pain'); await tap('a-continue');
+  await shows('screen-onboarding-goals'); await tap('a-goal-1');
+  goesWrong('PATCH /v1/me/onboarding', 'server killed');
+  await tap('a-continue'); await tapNamed('Try again');
+  await until('the saved goals', () => buttons('Try again').length === 0 && ready('a-continue'));
+  if (screen.queryByTestId('screen-onboarding-goals')) await tap('a-continue'); // The app shows them once more for checking.
+  await shows('screen-onboarding-outcome-plans'); await tap('a-continue');
+  await shows('screen-onboarding-experience'); await tap('a-exp-regular'); await tap('a-continue');
+  await shows('screen-onboarding-injury'); await tap('a-continue');
+  await shows('screen-onboarding-coach'); await fireEvent.press(screen.getAllByRole('radio')[0]!); await tap('a-continue');
+  await shows('screen-onboarding-plan'); await tap('a-days-3'); await tap('a-minutes-35'); await tap('a-equipment-dumbbells');
+  goesWrong('POST /v1/plans/first', 'reply lost');
+  await tap('a-build'); await tapNamed('Try again');
+  await shows('screen-onboarding-ready');
+  goesWrong('GET /v1/plans', 'never sent');
+  await tap('a-go-today');
+  // Today keeps the new plan although it could not load the list.
+  await until('the failed plan list', () => failures.length === 0); await tap('a-today-primary'); await tap('a-start');
+
+  await confirmSet(1);
+  goesWrong('POST /v1/workout-sessions/:id/sets', 'server killed');
+  await confirmSet(2, async () => { await tapNamed('Try again'); });
+  await tap('a-workout-primary'); await confirmSet(1);
+  goesWrong('POST /v1/workout-sessions/:id/sets', 'app closed');
+  await tap('a-workout-primary'); await until('the app to close', () => app.closed);
+  await cleanup(); await openApp(); await tapNamed('Resume workout');
+  // That set was saved, so the workout goes on with the last movement.
+  await confirmSet(1); await confirmSet(2);
+  await tap('a-workout-primary');
+  goesWrong('POST /v1/workout-sessions/:id/complete', 'reply lost');
+  await tap('a-finish-confirm'); await tapNamed('Try again');
+  await shows('screen-session'); await tap('a-back'); await shows('screen-stats');
+  await until('1 workout and 6 sets on Progress', () => /\|1\|workout finished\|6\|confirmed sets\|/.test(words().join('|')));
+
+  expect(failures).toEqual([]);
+  const [account, plans, history, stats] = [await saved<Account>('/v1/me'), await saved<{ items: Plan[] }>('/v1/plans'),
+    await saved<{ items: WorkoutSession[] }>('/v1/history'), await saved<Stats>('/v1/stats')];
+  expect(account.profile).toMatchObject({ name: 'Sam', goals: ['stronger'] });
+  expect(plans.items).toHaveLength(1);
+  expect(history.items.map(({ status, planId }) => [status, planId])).toEqual([['completed', plans.items[0]!.id]]);
+  expect(new Set(history.items[0]!.sets.map(set => `${set.occurrenceId} ${set.setNumber}`)).size).toBe(6);
+  expect(history.items[0]!.sets.map(set => [set.status, set.reps])).toEqual(Array(6).fill(['confirmed', 12]));
+  expect(stats).toMatchObject({ completedSessions: 1, confirmedSets: 6 });
+}, 120_000);

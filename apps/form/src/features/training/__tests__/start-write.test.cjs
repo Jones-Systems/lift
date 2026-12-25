@@ -40,7 +40,7 @@ for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'leg
   helpers[name] = actualFunction('TrainingSlot.tsx', name, { ...helpers, decodePlan });
 }
 const ui = Object.fromEntries(['View', 'Screen', 'Nav', 'Txt', 'Gutter', 'Title', 'Section', 'ErrorNotice', 'LoadingSkeleton',
-  'SessionSummary', 'PrimaryAction', 'PlainAction', 'Choices', 'ChoiceRow', 'Notice'].map(name => [name, name]));
+  'SessionSummary', 'ResumeAction', 'ShortMovements', 'PrimaryAction', 'PlainAction', 'Choices', 'ChoiceRow', 'Notice'].map(name => [name, name]));
 const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, s: { targets: {} } });
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
@@ -82,6 +82,8 @@ function fixture(startWorkout, accountId = 'account-1') {
     : unexpected(name));
   const resources = {
     history: async () => { calls.history++; return { items: [session('existing-session')], nextBefore: null }; },
+    activeWorkout: async () => session('existing-session'), workout: async id => session(id),
+    startIfNoneActive: unexpected, // a workout is in front of the person, so Start means another one
     stats: async () => ({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [] }),
     startWorkout: (value, commandKey) => {
       calls.start.push({ planId: value.id, expectedPlanRevision: value.revision, key: commandKey });
@@ -96,7 +98,7 @@ function fixture(startWorkout, accountId = 'account-1') {
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', TodayScreen: 'TodayScreen', WorkoutStartScreen,
     CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen',
     StatsScreen: 'StatsScreen', Notice: 'Notice', ActiveSourceWorkout: 'ActiveSourceWorkout', ActiveWorkout: 'ActiveWorkout', s: { fill: {}, hidden: {} },
-    movementPortsFor: () => null, TrendsScreen: 'TrendsScreen', useTrends: () => ({ trends: { status: 'loading' }, refresh() {}, refreshShown: { current() {} } }) });
+    useShortSession: () => ({ offer: null, short: null, choose() {}, clear() {}, stillToday: () => true }), ...copy, movementPortsFor: () => null, TrendsScreen: 'TrendsScreen', useTrends: () => ({ trends: { status: 'loading' }, refresh() {}, refreshShown: { current() {} } }) });
   const read = () => { cursor = 0; return TrainingHome(ctx); };
   const start = () => find(read(), node => node.type === WorkoutStartScreen);
   return { calls, plans, ctx, read, start, writes: () => writes,

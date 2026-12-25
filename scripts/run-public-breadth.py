@@ -634,7 +634,7 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                         launched = True
                     if pool.running and not launched:
                         time.sleep(0.02)
-            except InterruptedError:
+            except public.Cancelled:
                 pool.stop("interrupted")
                 raise
             finally:
@@ -645,8 +645,8 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                 status = status or 1
                 receipt["error"] = f"Expected at most 1 documented unavailable skip across api-breadth shards, saw {documented_unavailable}"
             receipt["status"] = "failed" if status else "passed-public-eligible"
-    except InterruptedError as error:
-        status = 128 + error.errno
+    except public.Cancelled as error:
+        status = 128 + error.signum
         receipt.update(status="cancelled", error=str(error))
     except Exception as error:
         status = status or 1
