@@ -266,8 +266,8 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
         <Section>
           <View style={[s.previews, (large || !both) && s.stacked]}>
             {page.previews.map(preview => (
-              <View key={preview.previewId} style={!both ? s.alone : large ? null : s.preview}>
-                <PreviewTile preview={preview} Preview={Preview} lifecycle={lifecycle} current={current} fail={fail}
+              <View key={preview.previewId} style={large || !both ? null : s.preview}>
+                <PreviewTile preview={preview} alone={!both} Preview={Preview} lifecycle={lifecycle} current={current} fail={fail}
                   onAttached={() => setAttached(shown => new Set(shown).add(preview.previewId))} />
                 {ready ? <PlainAction captureId={`photo-retake-${preview.view}`} label={both ? `Retake ${preview.view}` : 'Retake photo'} chevron={null}
                   placement="centered" onPress={() => retake(preview.view)} /> : null}
@@ -284,8 +284,8 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
   return <Screen nav={nav}><Gutter><WaitText text={page.label} /></Gutter></Screen>;
 }
 
-function PreviewTile({ preview, Preview, lifecycle, current, fail, onAttached }: {
-  preview: CapturePreview; Preview: PhotoBinding['Preview']; lifecycle: PhotoCaptureLifecycle;
+function PreviewTile({ preview, alone, Preview, lifecycle, current, fail, onAttached }: {
+  preview: CapturePreview; alone: boolean; Preview: PhotoBinding['Preview']; lifecycle: PhotoCaptureLifecycle;
   current(): boolean; fail(): void; onAttached(): void;
 }) {
   const display = useRef<PhotoCapturePreviewRenderer | null>(null);
@@ -298,7 +298,7 @@ function PreviewTile({ preview, Preview, lifecycle, current, fail, onAttached }:
   const told = useRef(onAttached);
   told.current = onAttached;
   useEffect(() => { if (attached) told.current(); }, [attached]);
-  return <Preview ref={display} style={s.tile} accessible accessibilityLabel={`${preview.view === 'front' ? 'Front' : 'Side'} photo`} />;
+  return <Preview ref={display} style={[s.tile, alone && s.alone]} accessible accessibilityLabel={`${preview.view === 'front' ? 'Front' : 'Side'} photo`} />;
 }
 
 const s = StyleSheet.create({

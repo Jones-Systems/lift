@@ -1,7 +1,8 @@
 // The scan as it ships: the front view only, which is `SCAN_VIEWS` in capture/limits.ts.
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { BodyFlow } from '../../../src/body/BodyFlow';
 import { SCAN_VIEWS, type PhotoAnalysisConsent, type PhotoCapturePort } from '../../../src/body/capture';
 import * as estimator from '../../../src/body/scan/bodyScan';
@@ -10,8 +11,12 @@ import type { BodyScanSaveInput, SavedBodyScan } from '../../../src/body/scan/pr
 import { consent, frame, next, obey, pass, press, scan, scanCamera, untilReview } from './scanCamera';
 
 beforeEach(() => { jest.useFakeTimers(); });
-afterEach(async () => { await cleanup(); jest.useRealTimers(); });
+afterEach(async () => { await cleanup(); jest.useRealTimers(); await textSize(1); });
 
+const { window, screen: device } = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+const textSize = (fontScale: number) => act(async () => {
+  Dimensions.set({ window: { ...window, fontScale }, screen: { ...device, fontScale } });
+});
 const twoViews = /\bside\b|sideways|\bviews\b|\bboth (photos|views)\b/i;
 const says = (pattern: RegExp) => screen.queryAllByText(pattern).map(node => node.props.children);
 
@@ -118,4 +123,23 @@ test('the timer also takes two rounds, and an unusable photo says why, then star
   expect(estimated.mock.lastCall![3]).toEqual({ heightCm: 181 });
   expect(f.released).toEqual(['request-1', 'request-2']);
   await pass(1000);
+});
+
+test('at the largest text size Start follows the instructions, and a prompt fits the space it really has', async () => {
+  await textSize(3.1);
+  await open();
+  await consent();
+  // Pinned below, the buttons left no room for the instructions on a small phone.
+  let scrolls = screen.getByTestId('photo-next').parent;
+  while (scrolls && scrolls.type !== 'RCTScrollView') scrolls = scrolls.parent;
+  expect(within(scrolls!).getByText('Set up your phone')).toBeTruthy();
+  await next();
+  const size = () => StyleSheet.flatten(screen.getByTestId('photo-prompt').props.style).fontSize;
+  const space = (height: number) => fireEvent(screen.getByTestId('photo-prompt'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: window.width, height } } });
+  await space(400);
+  const roomy = size();
+  await space(70);
+  expect(size()).toBeLessThan(roomy);
+  // "Walk back" in one or two whole lines, never cut off.
+  expect(size() * 1.06).toBeLessThanOrEqual(70);
 });

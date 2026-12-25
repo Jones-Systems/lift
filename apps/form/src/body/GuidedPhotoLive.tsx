@@ -171,8 +171,17 @@ export function GuidedPhotoLive(props: Props) {
     phase !== 'capturing' && phase !== 'done' && { label: 'Take photo now', testID: 'photo-shutter', onPress: () => dispatch({ type: 'shutter', at: now() }) },
     again && !taken && { label: 'Keep what I have', testID: 'photo-keep', onPress: props.onKeep },
   ].filter(action => action !== false);
+  // Only until the real space is known, one layout later. Buttons grow with the text size, so it can be less.
   const promptHeight = room - cameraHeight - actions.length * (scan.action.minHeight + t.space.s12) - t.space.s12;
   const start = () => { selectionHaptic(); if (checked) dispatch({ type: 'start', mode: 'auto', at: now() }); else startTimer(); };
+
+  // Very large buttons would leave no room between them and the camera, so there they follow the instructions instead.
+  const footer = (
+    <View style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>
+      <StepFooter testID="photo-next" label={checked ? 'Start' : 'Start the timer'} onPress={start} disabled={!attached}
+        secondary={checked ? 'Use a timer instead' : undefined} onSecondary={() => { selectionHaptic(); if (attached) startTimer(); }} />
+    </View>
+  );
 
   return (
     <ScreenTitleFocus page="photo-live">
@@ -223,11 +232,9 @@ export function GuidedPhotoLive(props: Props) {
                       : 'You won’t see the screen from there. The phone’s light will blink at each step.'} />
                 </Section>
               )}
+              {large ? footer : null}
             </ScrollView>
-            <View style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>
-              <StepFooter testID="photo-next" label={checked ? 'Start' : 'Start the timer'} onPress={start} disabled={!attached}
-                secondary={checked ? 'Use a timer instead' : undefined} onSecondary={() => { selectionHaptic(); if (attached) startTimer(); }} />
-            </View>
+            {large ? null : footer}
           </>
         )}
         {running ? <View style={{ height: insets.bottom }} /> : null}
@@ -237,9 +244,10 @@ export function GuidedPhotoLive(props: Props) {
 }
 
 function Prompt({ text, width, height }: { text: string; width: number; height: number }) {
-  const size = promptSize(text, width - 2 * L.frame.gutter, height);
+  const [space, setSpace] = useState<number | null>(null);
+  const size = promptSize(text, width - 2 * L.frame.gutter, space ?? height);
   return (
-    <View style={s.prompt}>
+    <View style={s.prompt} onLayout={e => setSpace(e.nativeEvent.layout.height)}>
       <Text testID="photo-prompt" maxFontSizeMultiplier={1} style={[typeStyles.display, s.words, { fontSize: size, lineHeight: size * scan.prompt.lineShare }]}>{text}</Text>
     </View>
   );
