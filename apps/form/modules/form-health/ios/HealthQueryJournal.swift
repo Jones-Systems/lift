@@ -8,6 +8,10 @@ enum HealthQueryLimits {
   static let bucketSamples = 10_000
   static let fileBytes = 16 * 1024 * 1024
   static let pages = 100
+  // The server refuses a request over 64 KiB. This leaves room for what is added around the entries.
+  static let pageBytes = 48 * 1024
+  // How long to trust Apple's list of changes. It forgets deletions after a while, without saying so.
+  static let wholeRead: TimeInterval = 7 * 24 * 60 * 60
   // The newest window of each of the 7 types, and the one before it for late changes.
   static let windowsPerType = 2
   static let streams = 7 * windowsPerType
@@ -163,7 +167,7 @@ struct HealthPage: Codable {
   let logicalBucketsComplete: Bool
 }
 
-struct HealthBucket: Codable {
+struct HealthBucket: Codable, Equatable {
   let key: String
   let type: String
   let day: String
@@ -176,7 +180,7 @@ struct HealthBucket: Codable {
   let workoutId: String?
 }
 
-struct HealthMember: Codable {
+struct HealthMember: Codable, Equatable {
   let buckets: [String]
   let metrics: [String]
 }
@@ -225,6 +229,8 @@ struct HealthStreamJournal: Codable {
   var members: [String: HealthMember]
   var buckets: [String: HealthBucket]
   var prepared: HealthPreparedBatch?
+  // When this window was last read from its beginning, not only for changes.
+  var wholeAt: Date?
 }
 
 struct HealthJournal: Codable {
