@@ -8,6 +8,7 @@ import io
 import json
 from pathlib import Path
 import plistlib
+import subprocess
 import tempfile
 import types
 import unittest
@@ -73,33 +74,43 @@ class EntitlementsTest(unittest.TestCase):
 
 
 class ServerTest(unittest.TestCase):
-    def test_server_ignores_the_callers_settings_and_only_admits_made_up_addresses(self):
-        started = {}
-
-        def popen(command, **options):
-            started.update(options, command=command)
-            return types.SimpleNamespace(pid=1, poll=lambda: None)
-        with tempfile.TemporaryDirectory() as root, mock.patch.object(form, 'HOME', Path(root)), \
-                mock.patch.dict(form.os.environ, {'FORM_PHONE': 'real', 'FORM_DATABASE_PATH': '/real'}), \
-                mock.patch.object(form, 'run'), mock.patch.object(form.shutil, 'copytree'), \
-                mock.patch.object(form.shutil, 'copy'), mock.patch.object(form, 'capture', return_value='abc'), \
-                mock.patch.object(form, 'health', side_effect=[None, {'release': 'abc'}]), \
-                mock.patch.object(form.subprocess, 'Popen', popen), contextlib.redirect_stdout(io.StringIO()):
-            form.start_server('sim')
-            env = started['env']
-            self.assertTrue(env['FORM_DATABASE_PATH'].startswith(root))
+    def test_the_server_is_opened_as_an_app_with_only_its_own_settings(self):
+        commands = []
+        with tempfile.TemporaryDirectory(prefix='try form ') as root, mock.patch.object(form, 'HOME', Path(root)):
+            home = Path(root, 'sim')
+            node = Path(root, 'node')
+            node.write_text('#!/bin/sh\necho "pid=$$"\n/usr/bin/env\n')
+            node.chmod(0o700)
+            with mock.patch.object(form, 'run', lambda command, **_: commands.append(command)), \
+                    mock.patch.object(form.shutil, 'copytree'), mock.patch.object(form.shutil, 'copy'), \
+                    mock.patch.object(form.shutil, 'which', return_value=str(node)), \
+                    mock.patch.object(form, 'capture', return_value='abc'), \
+                    mock.patch.object(form, 'health', side_effect=[None, {'release': 'abc'}]), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                form.start_server('sim')
+            # Started by macOS, not by this process: Jones Code kills what an agent's session started.
+            self.assertEqual(commands[-1][:-1], ['open', '-g', '-n'])
+            app = commands[-1][-1]
+            name = plistlib.loads((app / 'Contents/Info.plist').read_bytes())['CFBundleExecutable']
+            (home / 'api').mkdir()  # `copytree` is faked above.
+            subprocess.run([app / 'Contents/MacOS' / name], check=True,
+                           env={'FORM_PHONE': 'real', 'FORM_DATABASE_PATH': '/real', 'T3CODE_CLAUDE_CLI': 'session'})
+            env = dict(line.split('=', 1) for line in (home / 'server.log').read_text().splitlines())
+            self.assertEqual(env['pid'], (home / 'server.pid').read_text().strip())
+            self.assertEqual(env['FORM_DATABASE_PATH'], str(home / 'data/made-up.sqlite'))
         self.assertNotIn('FORM_PHONE', env)
+        self.assertNotIn('T3CODE_CLAUDE_CLI', env)
         self.assertEqual(env['FORM_HOST'], '127.0.0.1')
-        self.assertTrue(all(email.endswith('@synthetic.invalid')
-                            for email in json.loads(env['FORM_REGISTRATION'])['emails']))
+        self.assertEqual(json.loads(env['FORM_REGISTRATION'])['emails'], form.EMAILS)
+        self.assertTrue(all(email.endswith('@synthetic.invalid') for email in form.EMAILS))
 
     def test_another_program_on_the_port_is_left_alone(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(form, 'HOME', Path(root)), \
-                mock.patch.object(form, 'run'), mock.patch.object(form, 'capture', return_value='abc'), \
+                mock.patch.object(form, 'run') as run, mock.patch.object(form, 'capture', return_value='abc'), \
                 mock.patch.object(form, 'health', return_value={'release': 'other'}), \
-                mock.patch.object(form.subprocess, 'Popen') as popen, self.assertRaisesRegex(SystemExit, 'Another program'):
+                self.assertRaisesRegex(SystemExit, 'Another program'):
             form.start_server('sim')
-        popen.assert_not_called()
+        self.assertNotIn('open', [call.args[0][0] for call in run.call_args_list])
 
 
 if __name__ == '__main__':

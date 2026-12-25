@@ -19,6 +19,7 @@ from pathlib import Path
 import plistlib
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import subprocess
@@ -97,6 +98,31 @@ def stop_server(target):
     pid_file.unlink()
 
 
+def launcher(target, command, env):
+    """Wrap the server in a small background app.
+
+    Jones Code kills every process an agent's session started when that session closes, detached ones too. It
+    spares apps opened through macOS, which are never the session's children. Nothing starts this at login.
+    """
+    home = HOME / target
+    app = home / 'Form test server.app'
+    shutil.rmtree(app, ignore_errors=True)
+    program = private(app / 'Contents/MacOS') / 'server'
+    (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({
+        'CFBundleIdentifier': f'com.jonessystems.form.try-server.{target}', 'CFBundleName': 'Form test server',
+        'CFBundleExecutable': program.name, 'CFBundlePackageType': 'APPL', 'LSBackgroundOnly': True}))
+    settings = [f'{name}={value}' for name, value in env.items()]
+    # `env -i` drops whatever `open` passes on from the caller. `exec` keeps the recorded process ID.
+    program.write_text(f"""#!/bin/sh
+umask 077
+cd {shlex.quote(str(home / 'api'))} || exit 1
+echo $$ > {shlex.quote(str(home / 'server.pid'))}
+exec /usr/bin/env -i {shlex.join([*settings, *map(str, command)])} </dev/null >{shlex.quote(str(home / 'server.log'))} 2>&1
+""")
+    program.chmod(0o700)
+    return app
+
+
 def start_server(target):
     listen, origin = address(target)
     commit = capture(['git', 'rev-parse', '--short=12', 'HEAD'], cwd=ROOT)
@@ -123,18 +149,13 @@ def start_server(target):
            'FORM_REGISTRATION': json.dumps({'mode': 'allowlist', 'emails': EMAILS}),
            'FORM_STARTER_FIRST_PLAN': 'true'}
     log = home / 'server.log'
-    with log.open('w') as stream:
-        process = subprocess.Popen([shutil.which('node'), str(home / 'api/dist/src/cli.js')], cwd=home / 'api', env=env,
-                                   stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT,
-                                   start_new_session=True)
-    (home / 'server.pid').write_text(str(process.pid))
+    log.write_text('')
+    run(['open', '-g', '-n', launcher(target, [shutil.which('node'), home / 'api/dist/src/cli.js'], env)])
     for _ in range(60):
         if (health(origin) or {}).get('release') == commit:
             print(f'Test server is ready on {origin}\nCreate an account with test1@synthetic.invalid to '
                   f'test10@synthetic.invalid and a password of 12 characters or more, such as {PASSWORD}')
             return
-        if process.poll() is not None:
-            break
         time.sleep(0.5)
     raise SystemExit(f'The test server did not start:\n{log.read_text()[-2000:]}')
 

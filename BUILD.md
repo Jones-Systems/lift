@@ -282,7 +282,7 @@ python3 apps/form/scripts/try-form.py sim UDID
 Open Form, choose **Continue with email**, then create an account with `test1@synthetic.invalid`
 to `test10@synthetic.invalid` and a password of 12 characters or more. Other addresses are refused.
 On the injury question, choose **Continue** with nothing ticked to get a starter plan: **Skip** means
-not answered, and Form then makes none. After the computer restarts, run `server` again; accounts are kept. The app has its JavaScript inside, so Metro is
+not answered, and Form then makes none. The app has its JavaScript inside, so Metro is
 not needed. Starter plans are on; sign-in with Apple, Google or a phone number is not set up.
 
 **On an iPhone, without TestFlight.**
@@ -308,6 +308,10 @@ xcrun devicectl device install app --device DEVICE_ID "Form Test.app"
 
 The iPhone must be unlocked, trust that Mac, and have **Settings > Privacy & Security >
 Developer Mode** on.
+
+Each server is opened as a small background app, so it keeps running after an agent's session
+closes. Nothing starts it at login: after the computer restarts, run its `server` command again.
+Accounts are kept.
 
 `stop` and `stop --phone` stop the servers. To start again without accounts, stop the server and
 delete `~/.cache/form-try/sim/data` or `~/.cache/form-try/phone/data`.
