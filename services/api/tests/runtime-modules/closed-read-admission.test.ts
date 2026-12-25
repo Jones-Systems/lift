@@ -95,6 +95,34 @@ for(const mode of ['restore','recovery'] as const)test(`exact prepared closed ${
   const second=await start(d);assert.equal(second.owner.fullBarrier,true);await second.server.close();assertStrictClosedMain(d.path);
 });
 
+test('recovery clears a lock from any moment a server can be killed, and keeps one it does not know',async t=>{
+  const d=await deployment(t);await provision(d);const {authorityDirectory,ownerUid}=d.configuration,lockPath=join(authorityDirectory,'owner.lock'),signature=join(lockPath,'owner.json');
+  type Owner={nonce:string;operationId:string};
+  const recover=(priorLock?:Owner)=>{const predecessor=readAdmission(d);
+    prepareAdmission({configuration:d.configuration,mainPath:d.path,mode:'recovery',operationId:randomUUID(),expectedRevision:predecessor.revision as number,expectedGeneration:predecessor.databaseGeneration as number,
+      expectedPredecessorDigest:predecessor.closedDigest as string,expectedCandidateDigest:fileDigest(d.path,ownerUid),reason:'synthetic kill',provenance:'task-owned stopped main',oldWriterStopped:true,...(priorLock?{priorLock}:{})});
+    assert.deepEqual(readdirSync(authorityDirectory).sort(),['admission.json','currentness.json','ledger.sqlite']);};
+  /** What a server leaves that is killed while it reads its private copy of the database: when it starts, and when it stops. */
+  const killedWhileReading=()=>{const lock=new AuthorityLock(authorityDirectory,ownerUid,randomUUID());
+    assert.throws(()=>readClosedReceipts(lock,d.path,canonicalPath(d.path,ownerUid),fileDigest(d.path,ownerUid),point=>{if(point==='closed-read:cleanup')throw new Error('synthetic kill');}));
+    return {owner:JSON.parse(readFileSync(signature,'utf8')) as Owner,copy:snapshotPath(lock)};};
+
+  const reading=killedWhileReading();assert.deepEqual(readdirSync(reading.copy).sort(),['main.sqlite','main.sqlite-shm','main.sqlite-wal']);
+  const before=readdirSync(lockPath).sort();
+  assert.throws(()=>recover(),/Prior lock mismatch/);assert.throws(()=>recover({...reading.owner,nonce:randomUUID()}),/Prior lock mismatch/);assert.deepEqual(readdirSync(lockPath).sort(),before);
+  recover(reading.owner);
+  // Killed while it was removing the copy.
+  const removing=killedWhileReading();unlinkSync(join(removing.copy,'main.sqlite'));recover(removing.owner);
+  // Killed while it took the lock, or while it gave it back: there is no signature to name.
+  mkdirSync(lockPath,{mode:0o700});recover();
+  mkdirSync(lockPath,{mode:0o700});writeFileSync(signature,'',{mode:0o600});recover();
+  // Anything else stays, with the signature, so the operator can look at it and try again.
+  const unknown=killedWhileReading(),other=join(unknown.copy,'other');writeFileSync(other,'not ours',{mode:0o600});
+  assert.throws(()=>recover(unknown.owner),/Unknown lock content/);assert.equal(readFileSync(other,'utf8'),'not ours');assert.deepEqual(JSON.parse(readFileSync(signature,'utf8')),unknown.owner);
+  assert.deepEqual(readdirSync(unknown.copy).sort(),['main.sqlite','main.sqlite-shm','main.sqlite-wal','other']);unlinkSync(other);recover(unknown.owner);
+  await (await start(d)).server.close();assert.equal(readAdmission(d).state,'closed_clean');
+});
+
 test('initial receipt failure occurs under exclusive lock and preserves partial initialization without publication',async t=>{
   const d=await deployment(t,{openSeed:true});d.seed.db.prepare('DELETE FROM form_migrations WHERE version=7').run();await d.seed.close();const before=unchanged(d.path);
   assert.throws(()=>initializeAuthority({configuration:d.configuration,mainPath:d.path,expectedMainDigest:before.digest,operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest}),error=>messages(error).includes('Migration provenance'));
