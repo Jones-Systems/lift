@@ -157,6 +157,30 @@ test('confirmed onboarding generates durable plan, replays after reopen, and com
   assert.equal((await f.request<{ items: Session[] }>('/v1/history', other)).body.items.length, 0);
 }));
 
+// The app stops waiting for a lost reply only on answers given after this lookup (apps/form firstPlanRecovery.ts).
+test('a repeated key finds what it saved before any onboarding or plan refusal, while sign-in and request checks answer first', () => fixture(async f => {
+  type Failure = { error: { code: string } };
+  const token = await f.signup('one'), complete = '/v1/me/onboarding/complete', first = '/v1/plans/first';
+  const draft = await f.request<{ revision: number }>('/v1/me/onboarding', token, { expectedRevision: 0, step: 'review',
+    answers: { injuryHistory: '', trainingBackground: 'regular', goals: ['Synthetic goal'] } }, 'draft', 'PATCH');
+  const finish = { expectedRevision: draft.body.revision }, confirmation = { profileRevision: 1, preferencesRevision: 1 };
+  const finished = await f.request(complete, token, finish, 'finish'), saved = await f.request<FirstPlanReceipt>(first, token, confirmation, 'plan');
+  assert.equal(finished.status, 200); assert.equal(saved.status, 201);
+  assert.equal((await f.request('/v1/me/profile', token, { expectedRevision: 1, name: 'Changed' }, 'profile', 'PATCH')).status, 200);
+  for (const [path, body, key, result, refusal] of [[complete, finish, 'finish', finished, 'stale_revision'],
+    [first, confirmation, 'plan', saved, 'first_plan_confirmation_stale']] as const) {
+    // The same request would now be refused, yet its own key still returns what it saved.
+    const refused = await f.request<Failure>(path, token, body, `new-${key}`), replay = await f.request(path, token, body, key);
+    assert.equal(refused.status, 409); assert.equal(refused.body.error.code, refusal);
+    assert.equal(replay.status, result.status); assert.deepEqual(replay.body, result.body);
+    // These answers come with the receipt already saved, so they can't show that nothing was.
+    const early = [await f.request<Failure>(path, undefined, body, key), await f.request<Failure>(path, token, { ...body, extra: true }, key),
+      await f.request<Failure>(path, token, body, 'not a key'), await f.request<Failure>(path, token, { ...body, ...(path === first ? { profileRevision: 9 } : { expectedRevision: 9 }) }, key)];
+    assert.deepEqual(early.map(answer => [answer.status, answer.body.error.code]),
+      [[401, 'unauthenticated'], [422, 'invalid_request'], [400, 'idempotency_key_required'], [409, 'idempotency_mismatch']]);
+  }
+}));
+
 test('first-plan source injection requires lifecycle authority and cannot mix with RuntimeOwner', async () => {
   const base = { dbPath: 'unused-first-plan.sqlite', baseURL: origin, secret, sourceFirstPlan: async () => prepared() };
   await assert.rejects(createServer(base), /first_plan_lifecycle_bindings_required/);

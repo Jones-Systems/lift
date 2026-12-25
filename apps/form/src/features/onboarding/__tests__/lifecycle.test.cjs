@@ -480,11 +480,16 @@ test('async first plan holds at review for any changed confirmed account, revisi
   }
 });
 
-test('async unknown survives later definite 422, 401, and 501 rejections and retries only the original request', async () => {
-  for (const nextStatus of [422, 401, 501]) {
-    const f = persistedPlanFixture({ send: (receipt, attempt, h) => {
+// Answers the server gives before it looks up the original request, or that aren't the plan endpoint's own.
+const beforeLookup = [[401, 'unauthenticated'], [401, 'account_session_invalid'], [403, 'account_epoch_changed'], [403, 'origin_not_allowed'],
+  [400, 'idempotency_key_required'], [404, 'not_found'], [413, 'body_too_large'], [422, 'invalid_request'], [429, 'rate_limited'],
+  [422, 'rejected'], [501, 'rejected'], [409, 'idempotency_mismatch']];
+
+test('async unknown survives every answer that came before the lookup and retries only the original request', async () => {
+  for (const [status, code] of beforeLookup) {
+    const nextStatus = `${status} ${code}`, f = persistedPlanFixture({ send: (receipt, attempt, h) => {
       if (attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
-      if (attempt === 2) throw new h.ApiError(nextStatus, nextStatus === 501 ? 'first_plan_unavailable' : 'rejected', 'Rejected');
+      if (attempt === 2) throw new h.ApiError(status, code, 'Rejected');
       return receipt;
     } });
     f.start(); await settle(); f.h.render(); f.retry(); await settle(); f.h.render();
@@ -494,6 +499,36 @@ test('async unknown survives later definite 422, 401, and 501 rejections and ret
     assert.equal(f.reads(), 1, String(nextStatus)); assert.equal(f.posts().length, 3, String(nextStatus));
     assert.deepEqual(f.posts()[1], f.posts()[0], String(nextStatus)); assert.deepEqual(f.posts()[2], f.posts()[0], String(nextStatus));
     assert.ok(f.h.id('screen-onboarding-ready'), String(nextStatus)); assert.deepEqual(f.delivered, [f.fresh], String(nextStatus));
+  }
+});
+
+// The server answers a repeated key from its saved receipt first, so these mean the lost request saved nothing.
+test('async unknown ends on a plan refusal given after the lookup, without sending the original request again', async () => {
+  for (const [status, code] of [[422, 'first_plan_blocked'], [422, 'first_plan_infeasible'], [501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable']]) {
+    const f = persistedPlanFixture({ send: (_receipt, attempt, h) => {
+      if (attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
+      throw new h.ApiError(status, code, 'Rejected', status >= 500);
+    } });
+    f.start(); await settle(); f.h.render(); f.retry(); await settle(); f.h.render();
+    assert.ok(f.h.id('screen-onboarding-ready'), code); assert.match(f.h.id('a-onboarding-notice').props.text, /No plan was created/, code);
+    assert.equal(f.h.id('a-onboarding-notice').props.action, null, code); assert.deepEqual(f.delivered, [f.fresh], code);
+    assert.equal(f.posts().length, 2, code); assert.deepEqual(f.posts()[1], f.posts()[0], code);
+  }
+});
+
+test('async unknown ends when the server says the details changed, and building again uses a new key', async () => {
+  for (const code of ['first_plan_confirmation_stale', 'first_plan_sources_changed']) {
+    const f = persistedPlanFixture({ send: (receipt, attempt, h) => {
+      if (attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
+      if (attempt === 2) throw new h.ApiError(409, code, 'Rejected');
+      return receipt;
+    } });
+    f.start(); await settle(); f.h.render(); f.retry(); await settle(); f.h.render();
+    assert.ok(f.h.id('screen-onboarding-plan'), code); assert.equal(f.h.id('a-onboarding-notice').props.action, null, code);
+    assert.deepEqual(f.posts()[1], f.posts()[0], code); assert.deepEqual(f.delivered, [], code);
+    f.h.id('a-build').props.onPress(); await settle(); f.h.render();
+    assert.equal(f.reads(), 2, code); assert.equal(f.posts().length, 3, code); assert.notEqual(f.posts()[2].key, f.posts()[0].key, code);
+    assert.ok(f.h.id('screen-onboarding-ready'), code); assert.deepEqual(f.delivered, [f.fresh], code);
   }
 });
 
@@ -594,21 +629,39 @@ test('legacy unknown then definite rejection retains exact fields and key withou
   assert.equal(calls[1].fields, calls[0].fields); assert.equal(calls[2].key, calls[0].key);
 });
 
-test('unknown completion remains unresolved after a later definite rejection', async () => {
-  const h = harness('OnboardingFlow.tsx'), calls = []; let reads = 0;
-  const props = onboardingProps({ completeOnboarding: async (base, key) => {
-    calls.push({ base, key });
-    if (calls.length === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
-    if (calls.length === 2) throw new h.ApiError(422, 'onboarding_incomplete', 'Rejected');
-    return { ...base, status: 'completed' };
-  }, account: async () => { reads++; return props.account; } });
-  props.account.onboarding = { ...props.account.onboarding, step: 'review', preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
-  h.render(props); h.id('a-build').props.onPress(); await settle(); h.render();
-  h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
-  assert.ok(h.id('screen-onboarding-plan')); assert.equal(reads, 0);
-  h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
-  assert.equal(calls.length, 3); assert.deepEqual(calls[1], calls[0]); assert.deepEqual(calls[2], calls[0]);
-  assert.ok(h.id('screen-onboarding-ready'));
+test('unknown completion remains unresolved after every answer that came before the lookup', async () => {
+  for (const [status, code] of beforeLookup) {
+    const label = `${status} ${code}`, h = harness('OnboardingFlow.tsx'), calls = []; let reads = 0;
+    const props = onboardingProps({ completeOnboarding: async (base, key) => {
+      calls.push({ base, key });
+      if (calls.length === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
+      if (calls.length === 2) throw new h.ApiError(status, code, 'Rejected');
+      return { ...base, status: 'completed' };
+    }, account: async () => { reads++; return props.account; } });
+    props.account.onboarding = { ...props.account.onboarding, step: 'review', preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
+    h.render(props); h.id('a-build').props.onPress(); await settle(); h.render();
+    h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
+    assert.ok(h.id('screen-onboarding-plan'), label); assert.equal(reads, 0, label);
+    h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
+    assert.equal(calls.length, 3, label); assert.deepEqual(calls[1], calls[0], label); assert.deepEqual(calls[2], calls[0], label);
+    assert.ok(h.id('screen-onboarding-ready'), label);
+  }
+});
+
+test('unknown completion ends on a refusal given after the lookup and leaves the step usable', async () => {
+  for (const [status, code, screen] of [[422, 'onboarding_incomplete', 'screen-onboarding-name'], [409, 'stale_revision', 'screen-onboarding-plan']]) {
+    const h = harness('OnboardingFlow.tsx'), calls = [];
+    const props = onboardingProps({ completeOnboarding: async (base, key) => {
+      calls.push({ base, key });
+      if (calls.length === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
+      throw new h.ApiError(status, code, 'Rejected');
+    }, account: async () => props.account });
+    props.account.onboarding = { ...props.account.onboarding, step: 'review', preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
+    h.render(props); h.id('a-build').props.onPress(); await settle(); h.render();
+    h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
+    assert.ok(h.id(screen), code); assert.equal(h.id('a-onboarding-notice').props.action, null, code);
+    assert.equal(calls.length, 2, code); assert.deepEqual(calls[1], calls[0], code);
+  }
 });
 
 test('an unknown async retry remains single flight while its response is pending', async () => {

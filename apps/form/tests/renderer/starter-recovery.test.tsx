@@ -45,7 +45,8 @@ const speech: SpeechPort = {
   dispose: async () => {},
 };
 
-async function mount(reply: (attempt: number) => Response, options: { skip?: boolean; withoutEditor?: boolean } = {}) {
+async function mount(reply: (attempt: number) => Response | Promise<Response>,
+  options: { skip?: boolean; withoutEditor?: boolean; complete?: (attempt: number) => Response | Promise<Response> | null } = {}) {
   const account: Account = {
     accountId: 'synthetic', appAccountToken: 'synthetic-token',
     onboarding: {
@@ -67,7 +68,7 @@ async function mount(reply: (attempt: number) => Response, options: { skip?: boo
     preferences: { ...account.preferences, ...account.onboarding.preferences, revision: confirmation.preferencesRevision },
   };
   const calls: { path: string; key: string | null; body: unknown }[] = [];
-  let attempts = 0, current = true;
+  let attempts = 0, completions = 0, current = true;
   const api = new FormTransport('https://form.renderer.invalid', {
     async load() { return null; }, async save() { throw new Error('Unexpected session save'); }, async clear() {},
   }, async (url, init) => {
@@ -75,7 +76,7 @@ async function mount(reply: (attempt: number) => Response, options: { skip?: boo
     calls.push({ path, key: new Headers(init?.headers).get('Idempotency-Key'),
       body: init?.body ? JSON.parse(String(init.body)) : null });
     switch (path) {
-      case 'POST /v1/me/onboarding/complete': return json(fresh.onboarding);
+      case 'POST /v1/me/onboarding/complete': return (await options.complete?.(++completions)) ?? json(fresh.onboarding);
       case 'GET /v1/me': return json(fresh);
       case 'POST /v1/plans/first': return reply(++attempts);
       default: throw new Error(`Unexpected request ${path}`);
@@ -147,10 +148,10 @@ test('a shell without the editor hook still offers Today and explains how to fin
   expect(f.onDone).toHaveBeenCalledWith(null);
 });
 
-test('a missing receipt stays unresolved through a later block until the original command succeeds', async () => {
+test('a missing receipt stays unresolved through a later rate limit until the original command succeeds', async () => {
   const f = await mount(attempt => {
     if (attempt === 1) return json({ plan: starter.plan }, 201);
-    if (attempt === 2) return failure(422, 'first_plan_blocked');
+    if (attempt === 2) return failure(429, 'rate_limited');
     return json(starter, 201);
   });
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -164,6 +165,28 @@ test('a missing receipt stays unresolved through a later block until the origina
   expect(await screen.findByText(starter.plan.name)).toBeTruthy();
   expect(f.calls[2].key).toBeTruthy();
   expect(f.calls.slice(2)).toEqual([f.calls[2], f.calls[2], f.calls[2]]);
+});
+
+const lost = () => Promise.reject(new TypeError('Network request failed'));
+
+test('after a lost reply, a plan refusal ends the wait instead of asking for the same retry until a restart', async () => {
+  const f = await mount(attempt => attempt === 1 ? lost() : failure(422, 'first_plan_infeasible'));
+  expect(await screen.findByText(/Retry this same action/)).toBeTruthy();
+  await press('Try again');
+  expect(await screen.findByText(/fit your preferences/)).toBeTruthy();
+  expect(screen.queryByText('Try again')).toBeNull();
+  expect(f.calls[3]).toEqual(f.calls[2]);
+  await press(manual);
+  expect(f.onCreatePlan).toHaveBeenCalledTimes(1);
+});
+
+test('after a lost finish, a refusal returns the step to the person', async () => {
+  const f = await mount(() => json(starter, 201), { complete: attempt => attempt === 1 ? lost() : attempt === 2 ? failure(422, 'onboarding_incomplete') : null });
+  expect(await screen.findByText(/Retry this same action/)).toBeTruthy();
+  await press('Try again');
+  expect(screen.queryByText(/Retry this same action/)).toBeNull();
+  expect(screen.getByTestId('screen-onboarding-name')).toBeTruthy();
+  expect(f.calls[1]).toEqual(f.calls[0]);
 });
 
 test('unrelated 422 errors do not authorize a manual handoff', async () => {

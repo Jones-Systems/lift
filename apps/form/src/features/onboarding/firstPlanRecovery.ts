@@ -7,7 +7,7 @@ export const NO_PLAN = {
 } as const;
 
 // The transport marks all 5xx writes uncertain. These two exact responses precede the plan
-// write on the server. Neither can resolve an earlier attempt whose receipt was lost.
+// write on the server, which looks for the saved receipt of a repeated key first.
 export function firstPlanGap(error: ApiError): keyof typeof NO_PLAN | null {
   if (error.originalEffectUnknown) return null;
   if (error.status === 501 && error.code === 'first_plan_unavailable') return 'unavailable';
@@ -16,4 +16,17 @@ export function firstPlanGap(error: ApiError): keyof typeof NO_PLAN | null {
   if (error.code === 'first_plan_blocked') return 'blocked';
   if (error.code === 'first_plan_infeasible') return 'infeasible';
   return null;
+}
+
+const REFUSED_AFTER_LOOKUP = new Set(['409 first_plan_confirmation_stale', '409 first_plan_sources_changed',
+  '409 stale_revision', '422 onboarding_incomplete']);
+
+/**
+ * True when the server found no saved receipt for this key and then refused, so an earlier attempt whose reply was lost
+ * saved nothing. Sign-in, permission, limit and request checks answer before that lookup, and `idempotency_mismatch`
+ * means it did find one: those prove nothing. Covers the first plan and the onboarding finish.
+ */
+export function provesNothingSaved(error: ApiError): boolean {
+  return firstPlanGap(error) !== null ||
+    !error.effectUnknown && !error.originalEffectUnknown && REFUSED_AFTER_LOOKUP.has(`${error.status} ${error.code}`);
 }

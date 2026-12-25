@@ -26,7 +26,7 @@ import {
 import {
   QUESTION, ageAnswer, daysAnswer, equipmentAnswer, experienceAnswer, experienceNoteAnswer, goalsAnswer, minutesAnswer, nameAnswer,
 } from './questions';
-import { firstPlanGap, NO_PLAN } from './firstPlanRecovery';
+import { firstPlanGap, NO_PLAN, provesNothingSaved } from './firstPlanRecovery';
 import { VoiceSheet } from './VoiceSheet';
 
 type Answers = Partial<Omit<Profile, 'revision'>>;
@@ -209,7 +209,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         setCurrent(draft);
       } catch (error) {
         if (!isCurrent()) return;
-        if (wasUnknown || error instanceof ApiError && (error.effectUnknown || error.originalEffectUnknown)) {
+        if (!(error instanceof ApiError && provesNothingSaved(error)) &&
+          (wasUnknown || error instanceof ApiError && (error.effectUnknown || error.originalEffectUnknown))) {
           retainUnknown('The result could not be confirmed. Retry this same action without changing it.', () => completeAndPlan(draft, true));
           return;
         }
@@ -283,16 +284,18 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         receipt = decodeFirstPlanReceipt(await command(confirmation, key), confirmation);
       } catch (error) {
         if (!isCurrent()) return;
-        const gap = !unknown && error instanceof ApiError && firstPlanGap(error);
+        const gap = error instanceof ApiError && firstPlanGap(error);
         if (gap) {
           settle(null, { kind: 'info', text: NO_PLAN[gap] });
           return;
         }
-        unknown = unknown || !(error instanceof ApiError) || error.effectUnknown || error.originalEffectUnknown;
+        unknown = !(error instanceof ApiError) ||
+          !provesNothingSaved(error) && (unknown || error.effectUnknown || error.originalEffectUnknown);
         if (unknown) {
           retainUnknown('The result could not be confirmed. Retry this same action without changing it.', send);
           return;
         }
+        unresolved.current = null;
         createPlan.settle();
         if (error instanceof ApiError && error.status === 401) { onUnauthenticated(); return; }
         setBanner({ kind: 'error', text: errorCopy(error) });

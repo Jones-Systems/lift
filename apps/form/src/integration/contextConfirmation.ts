@@ -3,7 +3,7 @@ import type { FirstPlanConfirmation, StoredFirstPlanReceipt } from '../api/first
 import type { FormResources } from '../api/resources';
 import { ApiError, type AuthAttemptGuard } from '../api/transport';
 import type { SettingsEditTarget } from '../features/contract';
-import { firstPlanGap } from '../features/onboarding/firstPlanRecovery';
+import { firstPlanGap, provesNothingSaved } from '../features/onboarding/firstPlanRecovery';
 
 export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 export type ContextConfirmationStatus = 'idle' | 'loading' | 'ready' | 'pending' | 'stale' | 'unknown' | 'unavailable' | 'cancelled' | 'saved';
@@ -156,7 +156,7 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
           !gap && (error.effectUnknown || error.status >= 500)) stickyUnknown = true;
         effect = stickyUnknown ? 'unknown' : 'none';
         // The server replays a finished save for its key, so this refusal means none had finished when it answered.
-        refused = stickyUnknown && error instanceof ApiError && !error.originalEffectUnknown && (!!gap || !error.effectUnknown);
+        refused = stickyUnknown && error instanceof ApiError && provesNothingSaved(error);
         status = stickyUnknown ? 'unknown' : gap ? 'unavailable' : 'stale';
       }
       return result();

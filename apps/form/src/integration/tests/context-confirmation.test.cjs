@@ -290,6 +290,17 @@ test('a definite refusal of an unconfirmed save frees the person without calling
   f.post = () => failure(422, 'first_plan_blocked'); assert.equal((await next.review.confirm()).snapshot.effect, 'none');
   assert.equal(f.keys, 2);
 });
+test('an answer given before the server looks up the lost save keeps the wait, so no second plan can start', async () => {
+  for (const [status, code] of [[403, 'account_epoch_changed'], [403, 'origin_not_allowed'], [400, 'idempotency_key_required'], [404, 'not_found'],
+    [413, 'body_too_large'], [422, 'invalid_request'], [429, 'rate_limited'], [409, 'idempotency_mismatch']]) {
+    const f = await fixture(), { review } = await f.controller.capture(); f.post = () => { throw new Error('Disconnected'); };
+    await review.confirm(); f.post = () => failure(status, code); const kept = await f.controller.retry();
+    assert.equal(kept.refused, undefined, code); assert.equal(kept.snapshot.canRetry, true, code); assert.equal(f.controller.mayLeave(), false, code);
+    assert.equal((await f.controller.startAnother()).snapshot.status, 'unknown', code);
+    f.post = null; assert.equal((await f.controller.retry()).snapshot.status, 'saved', code);
+    assert.equal(f.keys, 1, code); assert.deepEqual(f.posts()[2], f.posts()[0], code);
+  }
+});
 test('a failed read reports its cause', async () => {
   const f = await fixture(); f.get = () => { throw new Error('Offline'); };
   const result = await f.controller.capture();
