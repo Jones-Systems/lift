@@ -27,7 +27,7 @@ const STATUS_STYLE: Record<ReviewStatus, { bg: string; fg: 'success' | 'warning'
 
 const minus = '−';
 const deg = (v: number | null) => (v === null ? '—' : `${Math.round(v)}°`);
-const signedDeg = (v: number | null) => (v === null ? '—' : `${v < 0 ? minus : ''}${Math.abs(Math.round(v))}°`);
+const signedDeg = (v: number | null) => (v === null ? '—' : `${Math.round(v) < 0 ? minus : ''}${Math.abs(Math.round(v))}°`);
 const secs = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)} s`);
 
 /** The angle that says most about depth for the lift: thigh for squats, knee for hinges, elbow for presses. */

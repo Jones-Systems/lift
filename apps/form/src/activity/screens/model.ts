@@ -87,9 +87,12 @@ export function formatCivilDate(date: string, options: { long?: boolean; current
   }).format(new Date(Date.UTC(civil.year, civil.month - 1, civil.day)));
 }
 
+/** The year on the phone now, so a day from any other year says which year it was. */
+export const thisYear = () => new Date().getFullYear();
+
 /** "Today, Fri Oct 9" / "Yesterday, Thu Oct 8" / "Wed, Oct 7": relative words only beside the absolute date. */
 export function relativeDayLabel(date: string, today: string): string {
-  const absolute = formatCivilDate(date);
+  const absolute = formatCivilDate(date, { currentYear: parseCivilDate(today)?.year });
   if (date === today) return `Today, ${absolute.replace(',', '')}`;
   if (date === addCivilDays(today, -1)) return `Yesterday, ${absolute.replace(',', '')}`;
   return absolute;
