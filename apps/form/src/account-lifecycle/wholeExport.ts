@@ -6,6 +6,15 @@ type Exported = ExportReceipt['records'][number];
 type Summary = { exported: number; unqualified: number; remaining: number; next: ExportNext | null; value: Record<string, unknown> };
 const invalid = () => new LifecycleError('invalid_export_receipt', true);
 const kindOf = (record: Exported) => (record.value as { kind?: unknown } | null)?.kind;
+const HEALTH = 'wearables';
+/** The section's own records, without what it says about itself. */
+const recordsOf = (records: readonly Exported[], category: string) => records.filter(record => record.category === category
+  && (category === HEALTH ? kindOf(record) === 'measure' : kindOf(record) !== 'manifest'));
+/** Fields the server left out for safety are counted for each part. */
+const fieldsLeftOut = (manifest: ExportReceipt['manifest']) => manifest.omissions.reduce<number>((sum, entry) => {
+  const { category, count } = (entry ?? {}) as { category?: unknown; count?: unknown };
+  return category === 'unprojectedFields' && Number.isSafeInteger(count) ? sum + (count as number) : sum;
+}, 0);
 
 /** What a section says about itself, checked against the records that came with it. */
 function summaryOf(records: readonly Exported[], category: string): Summary {
@@ -13,7 +22,7 @@ function summaryOf(records: readonly Exported[], category: string): Summary {
   if (summaries.length !== 1) throw invalid();
   const value = object(summaries[0]!.value), { exported, unqualified, remaining = 0 } = value;
   if (![exported, unqualified, remaining].every(count => Number.isSafeInteger(count) && (count as number) >= 0)
-    || records.filter(record => record.category === category && kindOf(record) === 'measure').length !== exported
+    || recordsOf(records, category).length !== exported
     || (value.next === undefined) !== (remaining === 0)) throw invalid();
   let next: ExportNext | null = null;
   if (value.next !== undefined) {
@@ -25,33 +34,43 @@ function summaryOf(records: readonly Exported[], category: string): Summary {
 }
 
 /**
- * Reads the parts of a section that did not fit in the export and returns one export that holds them all. The server
+ * Reads the parts of the sections that did not fit in the export and returns one export that holds them all. The server
  * refuses a part if the records changed since the first, and the counts have to add up, so nothing is missing unseen.
  */
 async function withTheRest(first: ExportReceipt, read: (next: ExportNext) => Promise<ExportReceipt>, current: () => boolean): Promise<ExportReceipt | null> {
-  const cut = first.records.find(record => kindOf(record) === 'manifest' && (record.value as { next?: unknown }).next !== undefined);
-  if (!cut) return first;
+  let whole = first;
+  for (const cut of first.records.filter(record => kindOf(record) === 'manifest' && (record.value as { next?: unknown }).next !== undefined)) {
+    const joined = await withRestOf(whole, cut, read, current);
+    if (!joined) return null;
+    whole = joined;
+  }
+  return whole;
+}
+async function withRestOf(first: ExportReceipt, cut: Exported, read: (next: ExportNext) => Promise<ExportReceipt>, current: () => boolean): Promise<ExportReceipt | null> {
   const { category } = cut, start = summaryOf(first.records, category), whole = start.exported + start.unqualified + start.remaining;
   const rest: Exported[] = [];
-  let { exported, unqualified, remaining, next } = start;
+  let { exported, unqualified, remaining, next } = start, leftOut = fieldsLeftOut(first.manifest);
   while (next) {
     const part = await read(next);
     if (!current()) return null;
     const found = summaryOf(part.records, category);
-    exported += found.exported; unqualified += found.unqualified;
+    exported += found.exported; unqualified += found.unqualified; leftOut += fieldsLeftOut(part.manifest);
     if (found.remaining >= remaining || exported + unqualified + found.remaining !== whole
       || part.records.some(record => record.category !== category)) throw invalid();
-    rest.push(...part.records.filter(record => kindOf(record) === 'measure'));
+    for (const record of recordsOf(part.records, category)) rest.push(record);
     remaining = found.remaining; next = found.next;
   }
-  const { next: _next, remaining: _remaining, externalStatus, ...value } = start.value;
-  const status = unqualified ? 'unavailable' : typeof externalStatus === 'string' ? externalStatus : 'unknown';
-  const records = [...first.records.filter(record => record !== cut), ...rest, { category, value: { ...value, status, exported, unqualified, externalStatus } }];
+  const { next: _next, remaining: _remaining, externalStatus, ...value } = start.value, health = category === HEALTH;
+  const status = unqualified ? 'unavailable' : !health ? 'complete' : typeof externalStatus === 'string' ? externalStatus : 'unknown';
+  const records = [...first.records.filter(record => record !== cut), ...rest,
+    ...(health ? [{ category, value: { ...value, status, exported, unqualified, externalStatus } }] : [])];
   const about = (entry: unknown) => (entry as { category?: unknown } | null)?.category === category;
   const reason = status === 'complete' ? {} : { reason: `adapter_reported_${status}` };
   return { records, manifest: { ...first.manifest,
     categories: first.manifest.categories.map(entry => about(entry) ? { category, status, count: records.filter(about).length, ...reason } : entry),
-    omissions: [...first.manifest.omissions.filter(entry => !about(entry)), ...(status === 'complete' ? [] : [{ category, ...reason }])] } };
+    omissions: [...first.manifest.omissions.filter(entry => !about(entry)).map(entry =>
+      (entry as { category?: unknown } | null)?.category === 'unprojectedFields' ? { ...entry as object, count: leftOut } : entry),
+    ...(status === 'complete' ? [] : [{ category, ...reason }])] } };
 }
 
 export type AccountExport = Readonly<{
