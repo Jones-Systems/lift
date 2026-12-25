@@ -1,7 +1,7 @@
 import type { CanonicalAccountWriter } from '../account-modules/canonical-writer.js';
 import type { SavedPlan } from '../../schemas.js';
 import type { Domain } from '../../domain.js';
-import { DomainError } from '../../errors.js';
+import { asFinal, DomainError } from '../../errors.js';
 import { assertActive, withActiveWrite } from '../../lifecycle/guards.js';
 import type { AccountContext } from '../../lifecycle/types.js';
 import { selectFirstPlan, selectSourceFirstPlan, type PlanningContext, type SelectionTrace, type SourceSelectionTrace, type SourceReference } from '../../planning/first-plan/index.js';
@@ -18,6 +18,15 @@ function freeze<T>(value: T): T {
 class PreparationRequired {
   constructor(readonly context: PlanningContext) {}
 }
+// One server process owns the database, so the requests for one account and key take turns here: a repeat waits for the
+// first, then finds what it saved. A refusal in `finalCodes` also closes the key to that same request, because one
+// whose reply was lost can still arrive after its repeat was refused. Both last as long as the process, and a request can't outlive that.
+type Turns = Readonly<{ last: Map<string, Promise<unknown>>; closed: Map<string, DomainError> }>;
+const turnsByDatabase = new WeakMap<object, Turns>();
+const closedLimit = 10_000;
+// `first_plan_sources_changed` stays open: the same request is prepared again and can still save.
+const finalCodes = new Set(['first_plan_unavailable', 'first_plan_preparation_unavailable', 'first_plan_confirmation_stale',
+  'first_plan_blocked', 'first_plan_infeasible']);
 function boundedProvenance(trace: SelectionTrace | SourceSelectionTrace, confirmation: FirstPlanConfirmation): FirstPlanProvenance {
   const sources = new Map<string, { id: string; revision: string }>();
   const add = (source: SourceReference | undefined) => {
@@ -64,18 +73,24 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
     preferences: { revision: preferences.revision, equipment: [...preferences.equipment],
       sessionMinutes: preferences.sessionMinutes, trainingDaysPerWeek: preferences.trainingDaysPerWeek } });
   };
-  return Object.freeze({
+  const turns = turnsByDatabase.get(db) ?? { last: new Map(), closed: new Map() };
+  turnsByDatabase.set(db, turns);
+  const turnOf = (actor: AccountContext, key: string | undefined, input?: unknown) => canonical([actor.accountId, key ?? null, input ?? null]);
+  const host = {
     async create(actorInput: AccountContext, input: FirstPlanConfirmation, key: string | undefined): Promise<FirstPlanReceipt> {
       const actor = Object.freeze({ ...actorInput });
       const parsed = firstPlanConfirmation.safeParse(input);
       if (!parsed.success) throw new DomainError(422, 'invalid_request');
       const confirmation = Object.freeze(parsed.data);
-      const attempt = (prepared?: { value: PreparedFirstPlan | PreparedSourceFirstPlan; captured: PlanningContext }): FirstPlanReceipt => {
+      const attempt = (prepared?: { value: PreparedFirstPlan | PreparedSourceFirstPlan; captured: PlanningContext } | 'failed'): FirstPlanReceipt => {
         const result = within(actor, () => command(db, actor.accountId, firstPlanOperation, key,
           confirmation, () => assertActive(db, actor), () => {
             if (!prepare) throw new DomainError(501, 'first_plan_unavailable');
+            const closed = turns.closed.get(turnOf(actor, key, confirmation));
+            if (closed) throw closed;
             const current = context(actor, confirmation);
             if (!prepared) throw new PreparationRequired(current);
+            if (prepared === 'failed') throw new DomainError(503, 'first_plan_preparation_unavailable');
             if (canonical(current) !== canonical(prepared.captured)) throw new DomainError(409, 'first_plan_confirmation_stale');
             const source = prepared.value;
             if (!source || !Array.isArray(source.candidates) || source.candidates.length > 64 ||
@@ -132,12 +147,29 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
       }
       let prepared: PreparedFirstPlan | PreparedSourceFirstPlan;
       try { prepared = await prepare!(actor, captured); }
-      catch {
-        assertActive(db, actor);
-        context(actor, confirmation);
-        throw new DomainError(503, 'first_plan_preparation_unavailable');
-      }
+      catch { return attempt('failed'); } // Looks for a saved receipt once more, and refuses in that same transaction.
       return attempt({ value: prepared, captured });
+    },
+  };
+  return Object.freeze({
+    async create(actor: AccountContext, input: Parameters<typeof host.create>[1], key: string | undefined): Promise<FirstPlanReceipt> {
+      const turn = turnOf(actor, key), earlier = turns.last.get(turn);
+      const mine = (async () => {
+        if (earlier) await earlier.catch(() => {});
+        try { return await host.create(actor, input, key); }
+        catch (error) {
+          if (!(error instanceof DomainError) || !finalCodes.has(error.code)) throw error;
+          const refusal = asFinal(error);
+          if (prepare) { // Without it this server refuses every request the same way, so there is nothing to remember.
+            if (turns.closed.size >= closedLimit) turns.closed.delete(turns.closed.keys().next().value!);
+            turns.closed.set(turnOf(actor, key, firstPlanConfirmation.parse(input)), refusal);
+          }
+          throw refusal;
+        }
+      })();
+      turns.last.set(turn, mine);
+      try { return await mine; }
+      finally { if (turns.last.get(turn) === mine) turns.last.delete(turn); }
     },
   });
 }

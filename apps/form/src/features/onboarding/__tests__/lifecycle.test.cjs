@@ -480,13 +480,17 @@ test('async first plan holds at review for any changed confirmed account, revisi
   }
 });
 
-// Answers the server gives before it looks up the original request, or that aren't the plan endpoint's own.
-const beforeLookup = [[401, 'unauthenticated'], [401, 'account_session_invalid'], [403, 'account_epoch_changed'], [403, 'origin_not_allowed'],
+// Answers that prove nothing about a lost request: given before the server looks it up, or without saying they are final,
+// as every refusal from an older server is.
+const notFinal = [[401, 'unauthenticated'], [401, 'account_session_invalid'], [403, 'account_epoch_changed'], [403, 'origin_not_allowed'],
   [400, 'idempotency_key_required'], [404, 'not_found'], [413, 'body_too_large'], [422, 'invalid_request'], [429, 'rate_limited'],
-  [422, 'rejected'], [501, 'rejected'], [409, 'idempotency_mismatch']];
+  [422, 'rejected'], [501, 'rejected'], [409, 'idempotency_mismatch'], [409, 'first_plan_sources_changed'], [409, 'first_plan_confirmation_stale'],
+  [422, 'first_plan_blocked'], [422, 'first_plan_infeasible'], [501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable'],
+  [409, 'stale_revision'], [422, 'onboarding_incomplete']];
+const final = (h, status, code) => new h.ApiError(status, code, 'Rejected', false, false, true);
 
-test('async unknown survives every answer that came before the lookup and retries only the original request', async () => {
-  for (const [status, code] of beforeLookup) {
+test('async unknown survives every refusal that is not final and retries only the original request', async () => {
+  for (const [status, code] of notFinal) {
     const nextStatus = `${status} ${code}`, f = persistedPlanFixture({ send: (receipt, attempt, h) => {
       if (attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
       if (attempt === 2) throw new h.ApiError(status, code, 'Rejected');
@@ -502,12 +506,10 @@ test('async unknown survives every answer that came before the lookup and retrie
   }
 });
 
-// The server answers a repeated key from its saved receipt first, so these mean the lost request saved nothing.
-test('async unknown ends on a plan refusal given after the lookup, without sending the original request again', async () => {
+test('async unknown ends on a final plan refusal, without sending the original request again', async () => {
   for (const [status, code] of [[422, 'first_plan_blocked'], [422, 'first_plan_infeasible'], [501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable']]) {
     const f = persistedPlanFixture({ send: (_receipt, attempt, h) => {
-      if (attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
-      throw new h.ApiError(status, code, 'Rejected', status >= 500);
+      throw attempt === 1 ? new h.ApiError(0, 'network_error', 'Unknown', true) : final(h, status, code);
     } });
     f.start(); await settle(); f.h.render(); f.retry(); await settle(); f.h.render();
     assert.ok(f.h.id('screen-onboarding-ready'), code); assert.match(f.h.id('a-onboarding-notice').props.text, /No plan was created/, code);
@@ -516,20 +518,33 @@ test('async unknown ends on a plan refusal given after the lookup, without sendi
   }
 });
 
-test('async unknown ends when the server says the details changed, and building again uses a new key', async () => {
-  for (const code of ['first_plan_confirmation_stale', 'first_plan_sources_changed']) {
-    const f = persistedPlanFixture({ send: (receipt, attempt, h) => {
-      if (attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
-      if (attempt === 2) throw new h.ApiError(409, code, 'Rejected');
-      return receipt;
+test('details changed during a lost reply are shown for checking, then one new plan is built from exactly those', async () => {
+  for (const lost of [true, false]) {
+    const changed = fresh => ({ ...fresh, profile: { ...fresh.profile, revision: 5, name: 'Renamed', goals: ['independent'] } });
+    const f = persistedPlanFixture({ read: (fresh, n) => n === 1 ? fresh : changed(fresh), send: (receipt, attempt, h) => {
+      if (lost && attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
+      if (attempt === (lost ? 2 : 1)) throw final(h, 409, 'first_plan_confirmation_stale');
+      return { ...receipt, provenance: { ...receipt.provenance, profileRevision: 5 } };
     } });
-    f.start(); await settle(); f.h.render(); f.retry(); await settle(); f.h.render();
-    assert.ok(f.h.id('screen-onboarding-plan'), code); assert.equal(f.h.id('a-onboarding-notice').props.action, null, code);
-    assert.deepEqual(f.posts()[1], f.posts()[0], code); assert.deepEqual(f.delivered, [], code);
+    f.start(); await settle(); await settle(); f.h.render(); if (lost) { f.retry(); await settle(); await settle(); f.h.render(); }
+    const sent = f.posts().length;
+    assert.ok(f.h.id('screen-onboarding-plan')); assert.equal(f.h.id('a-onboarding-notice').props.text, 'Stale'); assert.equal(f.h.id('a-onboarding-notice').props.action, null);
+    assert.equal(f.h.id('a-latest-goals').props.detail, 'Stay independent as I age'); assert.deepEqual(f.delivered, []);
     f.h.id('a-build').props.onPress(); await settle(); f.h.render();
-    assert.equal(f.reads(), 2, code); assert.equal(f.posts().length, 3, code); assert.notEqual(f.posts()[2].key, f.posts()[0].key, code);
-    assert.ok(f.h.id('screen-onboarding-ready'), code); assert.deepEqual(f.delivered, [f.fresh], code);
+    assert.equal(f.posts().length, sent + 1); assert.deepEqual(f.posts()[sent].body, { profileRevision: 5, preferencesRevision: 5 });
+    assert.notEqual(f.posts()[sent].key, f.posts()[0].key); assert.ok(f.h.id('screen-onboarding-ready')); assert.equal(f.delivered[0].profile.name, 'Renamed');
   }
+});
+
+test('details that change again before the build are shown again, and an unreadable account keeps the step usable', async () => {
+  const f = persistedPlanFixture({ read: (fresh, n) => {
+    if (n === 2) throw new Error('Synthetic read failure');
+    return { ...fresh, preferences: { ...fresh.preferences, revision: 4 + n, sessionMinutes: n === 1 ? 35 : 20 + n } };
+  }, send: (receipt, attempt, h) => { if (attempt === 1) throw final(h, 409, 'first_plan_confirmation_stale'); return receipt; } });
+  const build = async () => { f.h.id('a-build').props.onPress(); await settle(); await settle(); f.h.render(); };
+  f.start(); await settle(); await settle(); f.h.render(); assert.equal(f.h.id('a-latest-schedule'), null);
+  for (const minutes of [23, 24]) { await build(); assert.match(f.h.id('a-latest-schedule').props.detail, new RegExp(`${minutes} minutes`)); }
+  assert.equal(f.posts().length, 1);
 });
 
 test('malformed async success is unknown and cannot rotate the original command', async () => {
@@ -629,8 +644,8 @@ test('legacy unknown then definite rejection retains exact fields and key withou
   assert.equal(calls[1].fields, calls[0].fields); assert.equal(calls[2].key, calls[0].key);
 });
 
-test('unknown completion remains unresolved after every answer that came before the lookup', async () => {
-  for (const [status, code] of beforeLookup) {
+test('unknown completion remains unresolved after every refusal that is not final', async () => {
+  for (const [status, code] of notFinal) {
     const label = `${status} ${code}`, h = harness('OnboardingFlow.tsx'), calls = []; let reads = 0;
     const props = onboardingProps({ completeOnboarding: async (base, key) => {
       calls.push({ base, key });
@@ -648,13 +663,12 @@ test('unknown completion remains unresolved after every answer that came before 
   }
 });
 
-test('unknown completion ends on a refusal given after the lookup and leaves the step usable', async () => {
+test('unknown completion ends on a final refusal and leaves the step usable', async () => {
   for (const [status, code, screen] of [[422, 'onboarding_incomplete', 'screen-onboarding-name'], [409, 'stale_revision', 'screen-onboarding-plan']]) {
     const h = harness('OnboardingFlow.tsx'), calls = [];
     const props = onboardingProps({ completeOnboarding: async (base, key) => {
       calls.push({ base, key });
-      if (calls.length === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
-      throw new h.ApiError(status, code, 'Rejected');
+      throw calls.length === 1 ? new h.ApiError(0, 'network_error', 'Unknown', true) : final(h, status, code);
     }, account: async () => props.account });
     props.account.onboarding = { ...props.account.onboarding, step: 'review', preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
     h.render(props); h.id('a-build').props.onPress(); await settle(); h.render();

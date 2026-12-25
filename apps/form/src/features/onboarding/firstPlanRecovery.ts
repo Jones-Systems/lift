@@ -6,8 +6,8 @@ export const NO_PLAN = {
   infeasible: 'None of the available workouts fit your preferences. No plan was created.',
 } as const;
 
-// The transport marks all 5xx writes uncertain. These two exact responses precede the plan
-// write on the server, which looks for the saved receipt of a repeated key first.
+// The transport marks 5xx writes uncertain. These two exact responses precede the plan write on the server, so they
+// settle a request whose replies all arrived. After a lost reply, only `provesNothingSaved` does.
 export function firstPlanGap(error: ApiError): keyof typeof NO_PLAN | null {
   if (error.originalEffectUnknown) return null;
   if (error.status === 501 && error.code === 'first_plan_unavailable') return 'unavailable';
@@ -18,15 +18,8 @@ export function firstPlanGap(error: ApiError): keyof typeof NO_PLAN | null {
   return null;
 }
 
-const REFUSED_AFTER_LOOKUP = new Set(['409 first_plan_confirmation_stale', '409 first_plan_sources_changed',
-  '409 stale_revision', '422 onboarding_incomplete']);
-
 /**
- * True when the server found no saved receipt for this key and then refused, so an earlier attempt whose reply was lost
- * saved nothing. Sign-in, permission, limit and request checks answer before that lookup, and `idempotency_mismatch`
- * means it did find one: those prove nothing. Covers the first plan and the onboarding finish.
+ * True when the server says its refusal is final: it found nothing saved under the request's key and closed that key.
+ * Any other refusal leaves a lost first attempt open. It may still be running, and an older server doesn't say.
  */
-export function provesNothingSaved(error: ApiError): boolean {
-  return firstPlanGap(error) !== null ||
-    !error.effectUnknown && !error.originalEffectUnknown && REFUSED_AFTER_LOOKUP.has(`${error.status} ${error.code}`);
-}
+export const provesNothingSaved = (error: ApiError): boolean => error.final && !error.originalEffectUnknown;

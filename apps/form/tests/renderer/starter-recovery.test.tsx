@@ -34,7 +34,7 @@ function json(body: unknown, status = 200) {
   response.json = async () => JSON.parse(await response.text());
   return response;
 }
-const failure = (status: number, code: string) => json({ error: { code, message: 'Synthetic server detail' } }, status);
+const failure = (status: number, code: string, final = false) => json({ error: { code, message: 'Synthetic server detail', ...(final ? { final } : {}) } }, status);
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
 const manual = 'Create my own plan';
 
@@ -46,7 +46,7 @@ const speech: SpeechPort = {
 };
 
 async function mount(reply: (attempt: number) => Response | Promise<Response>,
-  options: { skip?: boolean; withoutEditor?: boolean; complete?: (attempt: number) => Response | Promise<Response> | null } = {}) {
+  options: { skip?: boolean; withoutEditor?: boolean; me?: (saved: Account, read: number) => Account; complete?: (attempt: number) => Response | Promise<Response> | null } = {}) {
   const account: Account = {
     accountId: 'synthetic', appAccountToken: 'synthetic-token',
     onboarding: {
@@ -68,7 +68,7 @@ async function mount(reply: (attempt: number) => Response | Promise<Response>,
     preferences: { ...account.preferences, ...account.onboarding.preferences, revision: confirmation.preferencesRevision },
   };
   const calls: { path: string; key: string | null; body: unknown }[] = [];
-  let attempts = 0, completions = 0, current = true;
+  let attempts = 0, completions = 0, reads = 0, current = true;
   const api = new FormTransport('https://form.renderer.invalid', {
     async load() { return null; }, async save() { throw new Error('Unexpected session save'); }, async clear() {},
   }, async (url, init) => {
@@ -77,7 +77,7 @@ async function mount(reply: (attempt: number) => Response | Promise<Response>,
       body: init?.body ? JSON.parse(String(init.body)) : null });
     switch (path) {
       case 'POST /v1/me/onboarding/complete': return (await options.complete?.(++completions)) ?? json(fresh.onboarding);
-      case 'GET /v1/me': return json(fresh);
+      case 'GET /v1/me': return json(options.me ? options.me(fresh, ++reads) : fresh);
       case 'POST /v1/plans/first': return reply(++attempts);
       default: throw new Error(`Unexpected request ${path}`);
     }
@@ -169,8 +169,8 @@ test('a missing receipt stays unresolved through a later rate limit until the or
 
 const lost = () => Promise.reject(new TypeError('Network request failed'));
 
-test('after a lost reply, a plan refusal ends the wait instead of asking for the same retry until a restart', async () => {
-  const f = await mount(attempt => attempt === 1 ? lost() : failure(422, 'first_plan_infeasible'));
+test('after a lost reply, a final plan refusal ends the wait instead of asking for the same retry until a restart', async () => {
+  const f = await mount(attempt => attempt === 1 ? lost() : failure(422, 'first_plan_infeasible', true));
   expect(await screen.findByText(/Retry this same action/)).toBeTruthy();
   await press('Try again');
   expect(await screen.findByText(/fit your preferences/)).toBeTruthy();
@@ -180,13 +180,45 @@ test('after a lost reply, a plan refusal ends the wait instead of asking for the
   expect(f.onCreatePlan).toHaveBeenCalledTimes(1);
 });
 
-test('after a lost finish, a refusal returns the step to the person', async () => {
-  const f = await mount(() => json(starter, 201), { complete: attempt => attempt === 1 ? lost() : attempt === 2 ? failure(422, 'onboarding_incomplete') : null });
+test('after a lost finish, a final refusal returns the step to the person', async () => {
+  const f = await mount(() => json(starter, 201), { complete: attempt => attempt === 1 ? lost() : attempt === 2 ? failure(422, 'onboarding_incomplete', true) : null });
   expect(await screen.findByText(/Retry this same action/)).toBeTruthy();
   await press('Try again');
   expect(screen.queryByText(/Retry this same action/)).toBeNull();
   expect(screen.getByTestId('screen-onboarding-name')).toBeTruthy();
   expect(f.calls[1]).toEqual(f.calls[0]);
+});
+
+test('a server that does not say its refusal is final keeps the same request waiting, even when it is unavailable', async () => {
+  const f = await mount(attempt => attempt === 1 ? lost() : attempt === 2 ? failure(503, 'first_plan_preparation_unavailable') : json(starter, 201));
+  expect(await screen.findByText(/Retry this same action/)).toBeTruthy();
+  await press('Try again');
+  expect(await screen.findByText(/Retry this same action/)).toBeTruthy();
+  expect(f.onAccount).not.toHaveBeenCalled();
+  await press('Try again');
+  expect(await screen.findByText(starter.plan.name)).toBeTruthy();
+  expect(f.calls.slice(2)).toEqual([f.calls[2], f.calls[2], f.calls[2]]);
+});
+
+test('details changed on another device are shown before a plan is built from them', async () => {
+  const f = await mount(attempt => attempt === 1 ? lost() : attempt === 2 ? failure(409, 'first_plan_confirmation_stale', true)
+    : json({ ...starter, provenance: { ...starter.provenance, profileRevision: 9 } }, 201), {
+    me: (saved, read) => read === 1 ? saved : { ...saved, profile: { ...saved.profile, revision: 9, name: 'Alex', goals: ['build-muscle'] } },
+  });
+  expect(await screen.findByText(/Retry this same action/)).toBeTruthy();
+  await press('Try again');
+  expect(await screen.findByText('Check your training details')).toBeTruthy();
+  expect(screen.getByText('Build muscle')).toBeTruthy();
+  expect(screen.getByText('Body weight only')).toBeTruthy();
+  expect(screen.getByText(/changed on another device/)).toBeTruthy();
+  const sent = f.calls.filter(call => call.path === 'POST /v1/plans/first');
+  expect(sent).toHaveLength(2);
+  await press('Build my plan');
+  expect(await screen.findByText(starter.plan.name)).toBeTruthy();
+  const last = f.calls.at(-1)!;
+  expect(last.body).toEqual({ ...confirmation, profileRevision: 9 });
+  expect(last.key).not.toBe(sent[0]!.key);
+  expect(f.onAccount).toHaveBeenCalledWith(expect.objectContaining({ profile: expect.objectContaining({ name: 'Alex' }) }));
 });
 
 test('unrelated 422 errors do not authorize a manual handoff', async () => {

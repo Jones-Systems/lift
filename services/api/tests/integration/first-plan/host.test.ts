@@ -93,6 +93,76 @@ test('concurrent identical commands commit one receipt/plan and receipts are acc
   assert.equal(f.count('plans'), 2); assert.equal(f.count('command_receipts'), 2);
 });
 
+// The app stops waiting for a lost reply only on a final refusal, and then starts again under a new key.
+const refusal = (expected: string, final: boolean) => (error: unknown) => code(expected)(error) && (error as DomainError).final === final;
+const unqualified = (status: 'unknown' | 'excluded') => {
+  const supplied = prepared();
+  supplied.ports.qualifyCatalog = evaluation => ({ contextKey: evaluation.contextKey, candidateKey: evaluation.candidateKey, status, reasons: [{ code: 'catalog_not_qualified' }] });
+  return supplied;
+};
+const changing = () => prepared(() => { throw Error('Synthetic source change'); });
+const failing = () => { throw Error('Synthetic preparation failure'); };
+
+test('a repeat waits for the first attempt and returns its plan, whatever the repeat alone would have been told', async t => {
+  for (const later of [undefined, failing, changing, () => unqualified('unknown'), () => unqualified('excluded')]) {
+    const f = fixture(t); let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const first = createFirstPlanHost(f.domain, async () => { await gate; return prepared(); }).create(f.one, input, 'same');
+    const repeat = createFirstPlanHost(f.domain, later && (async () => later())).create(f.one, input, 'same');
+    let answered = false; const settled = repeat.then(() => { answered = true; }, () => { answered = true; });
+    await new Promise(resolve => setImmediate(resolve)); assert.equal(answered, false);
+    release(); assert.deepEqual(await repeat, await first); await settled;
+    assert.equal(f.count('plans'), 1); assert.equal(f.count('command_receipts'), 1);
+  }
+});
+
+test('a plan saved while preparation fails is returned, even after the confirmed details changed', async t => {
+  const f = fixture(t);
+  const save = (key: string) => command(f.db, f.one.accountId, firstPlanOperation, key, input, () => {}, () => ({ status: 201, body: receipt }));
+  const receipt = await createFirstPlanHost(f.domain, async () => prepared()).create(f.one, input, 'template');
+  for (const change of [false, true]) {
+    const host = createFirstPlanHost(f.domain, async () => {
+      save(`saved-${change}`);
+      if (change) f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 0, trainingContext: 'changed' });
+      return failing();
+    });
+    assert.deepEqual(await host.create(f.one, input, `saved-${change}`), receipt);
+  }
+});
+
+test('a final refusal closes its key to that request, so a late copy of the lost request saves nothing', async t => {
+  for (const [expected, refuse] of [['first_plan_preparation_unavailable', failing],
+    ['first_plan_blocked', () => unqualified('unknown')], ['first_plan_infeasible', () => unqualified('excluded')], ['first_plan_confirmation_stale', prepared]] as const) {
+    const f = fixture(t), working = createFirstPlanHost(f.domain, async () => prepared());
+    if (expected === 'first_plan_confirmation_stale') f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 0, trainingContext: 'changed' });
+    await assert.rejects(createFirstPlanHost(f.domain, async () => refuse()).create(f.one, input, 'lost'), refusal(expected, true));
+    await assert.rejects(working.create(f.one, input, 'lost'), refusal(expected, true));
+    assert.equal(f.count('plans'), 0); assert.equal(f.count('command_receipts'), 0);
+    const now = expected === 'first_plan_confirmation_stale' ? { ...input, profileRevision: 1 } : input;
+    await working.create(f.one, now, 'again'); await assert.rejects(working.create(f.one, input, 'lost'), refusal(expected, true));
+    assert.equal(f.count('plans'), 1);
+    // The key is closed for this account and this request only.
+    await working.create(f.two, input, 'lost'); assert.equal(f.count('plans'), 2);
+    f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: now.profileRevision, trainingContext: 'corrected' });
+    await working.create(f.one, { ...input, profileRevision: now.profileRevision + 1 }, 'lost'); assert.equal(f.count('plans'), 3);
+  }
+  const f = fixture(t), unavailable = createFirstPlanHost(f.domain);
+  for (const key of ['lost', 'lost', 'again']) await assert.rejects(unavailable.create(f.one, input, key), refusal('first_plan_unavailable', true));
+  assert.equal(f.count('plans'), 0);
+});
+
+test('a refusal that the same request can still escape is not final and leaves its key open', async t => {
+  const f = fixture(t);
+  await assert.rejects(createFirstPlanHost(f.domain, async () => changing()).create(f.one, input, 'same'), refusal('first_plan_sources_changed', false));
+  await assert.rejects(createFirstPlanHost(f.domain, async () => ({ ...prepared(), candidates: null as never })).create(f.one, input, 'same'), refusal('first_plan_preparation_invalid', false));
+  const host = createFirstPlanHost(f.domain, async () => prepared());
+  await host.create(f.one, input, 'same'); assert.equal(f.count('plans'), 1);
+  await assert.rejects(host.create(f.one, { ...input, profileRevision: 1 }, 'same'), refusal('idempotency_mismatch', false));
+  await assert.rejects(host.create(f.one, input, 'not a key'), refusal('idempotency_key_required', false));
+  f.db.prepare('DELETE FROM session WHERE id=?').run(f.one.sessionId);
+  await assert.rejects(host.create(f.one, input, 'same'), refusal('account_session_invalid', false));
+});
+
 test('context/session/epoch changes during preparation prevent save, including error settlement', async t => {
   for (const change of ['context', 'session', 'epoch', 'error'] as const) {
     const f = fixture(t); let release!: () => void;

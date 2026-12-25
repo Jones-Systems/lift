@@ -51,7 +51,7 @@ import { bindUsageLimits, parseUsageLimitsSettings, type UsageLimitsSettings } f
 import { createUsageStatusRoutes } from './usage-limits/status-routes.js';
 import { createNutritionController, createRetainedNutritionController, type NutritionController } from './integration/nutrition-conversation/host.js';
 import { createNutritionConversationRoutes } from './integration/nutrition-conversation/routes.js';
-import { DomainError } from './errors.js';
+import { asFinal, DomainError } from './errors.js';
 import { moduleDeletions } from './lifecycle/coverage.js';
 import { writeLine } from './safe-output.js';
 import { createErrorLog } from './error-log.js';
@@ -344,7 +344,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
             : 64 * 1024,
       onError: context => context.json({ error: { code: 'body_too_large', message: 'The request exceeds its byte limit.' } }, 413) })(c, next));
     app.onError((error, c) => {
-      if (error instanceof DomainError) return c.json({ error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) } }, error.status);
+      if (error instanceof DomainError) return c.json({ error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}), ...(error.final ? { final: true } : {}) } }, error.status);
       if (error instanceof z.ZodError) return c.json({ error: { code: 'invalid_request', message: 'Check the submitted fields.' } }, 422);
       // Never include SQL, profile payloads, session tokens or provider errors in public errors.
       const reference = errorLog.report(c, error);
@@ -599,8 +599,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(withActiveWrite(db, c.get('accountContext'), () => domain.patchOnboarding(account(c), input))); });
     app.post('/v1/me/onboarding/complete', async c => {
       const input = await body(c, s.revisionCommand);
+      // Finishing runs inside the receipt's own transaction, and its revision only moves on, so its refusals are final.
+      const complete = (accountId: string) => {
+        try { return domain.completeOnboarding(accountId, input.expectedRevision); }
+        catch (error) { throw error instanceof DomainError ? asFinal(error) : error; }
+      };
       return receipt(c, 'onboarding.complete', input, () => { domain.onboarding(account(c)); },
-        () => ({ status: 200, body: changed(c, () => domain.completeOnboarding(account(c), input.expectedRevision), () => []) }));
+        () => ({ status: 200, body: changed(c, () => complete(account(c)), () => []) }));
     });
     app.get('/v1/exercises', c => c.json({ items: domain.exercises() }));
     app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(id(c, 'exerciseId'))));

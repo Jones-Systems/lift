@@ -47,7 +47,7 @@ const json = (value: unknown, status = 200) => {
   response.json = async () => JSON.parse(text);
   return response;
 };
-const refused = (status: number, code: string) => json({ error: { code, message: 'Synthetic' } }, status);
+const refused = (status: number, code: string, final = false) => json({ error: { code, message: 'Synthetic', ...(final ? { final } : {}) } }, status);
 const settle = () => act(async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); });
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); await settle(); };
 
@@ -221,13 +221,13 @@ test.each([
   expect(screen.getByTestId('screen-today')).toBeTruthy();
 });
 
-test('a save lost offline and then refused does not trap the person', async () => {
+test('a save lost offline and then finally refused does not trap the person', async () => {
   const backend = server();
   await openReview(backend);
   backend.offline = true;
   await press('a-context-confirm');
   backend.offline = false;
-  backend.post = () => refused(422, 'first_plan_blocked');
+  backend.post = () => refused(422, 'first_plan_blocked', true);
   await press('a-context-retry');
   expect(screen.getByText('Form couldn’t confirm a match for your answers. No plan was created.')).toBeTruthy();
   await press('a-context-settings');
@@ -239,6 +239,27 @@ test('a save lost offline and then refused does not trap the person', async () =
   await press('a-context-confirm');
   expect(screen.getByText('Your plan is saved')).toBeTruthy();
   expect(backend.posts.at(-1)!.key).not.toBe(backend.posts[0]!.key);
+});
+
+test('a save whose key keeps belonging to another request lets the person go back, and never sends it again', async () => {
+  const backend = server();
+  await openReview(backend);
+  backend.offline = true;
+  await press('a-context-confirm');
+  backend.offline = false;
+  backend.post = () => refused(409, 'idempotency_mismatch');
+  await press('a-context-retry');
+  expect(screen.queryByTestId('a-back')).toBeNull();
+  await press('a-context-retry');
+  expect(screen.getByText(/check your plans before you make another/)).toBeTruthy();
+  expect(screen.queryByTestId('a-context-retry')).toBeNull();
+  expect(screen.queryByTestId('a-context-recheck')).toBeNull();
+  await press('a-back');
+  expect(screen.getByTestId('screen-today')).toBeTruthy();
+  await press('a-entry-context-review');
+  expect(screen.getByText(/check your plans before you make another/)).toBeTruthy();
+  expect(screen.queryByTestId('a-context-confirm')).toBeNull();
+  expect(backend.posts).toHaveLength(3);
 });
 
 test('a saved plan that cannot be opened offline keeps its retry', async () => {

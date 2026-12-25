@@ -14,7 +14,7 @@ import { guardedSave, useBusy, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, movementWord } from '../shared/copy';
 import { L, t } from '../shared/tokens';
 import {
-  Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
+  AccountRow, Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
   Screen, Section, Segmented, Sheet, SourceNote, StepFooter, StepMeta, StepperField, Subtitle, TextAnswer, Title,
   ToggleRow, Txt,
 } from '../shared/ui';
@@ -28,6 +28,7 @@ import {
 } from './questions';
 import { firstPlanGap, NO_PLAN, provesNothingSaved } from './firstPlanRecovery';
 import { VoiceSheet } from './VoiceSheet';
+import { contextReviewRows } from '../training/context-review/rows';
 
 type Answers = Partial<Omit<Profile, 'revision'>>;
 type Prefs = Partial<Omit<Preferences, 'revision'>>;
@@ -85,6 +86,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     planSettled.current = true;
     setPlan(result);
   };
+  // The saved details, once they are no longer the answers given here. The person checks them before a plan is built.
+  const [latest, setLatest] = useState<Account | null>(null);
   const complete = useCommandKey();
   const createPlan = useCommandKey();
   const unresolved = useRef<(() => void) | null>(null);
@@ -244,6 +247,16 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     if (isCurrent()) setStack(['ready']);
   };
 
+  const checkLatest = (fresh: Account | null) => {
+    if (fresh?.accountId === account.accountId && fresh.onboarding.status === 'completed') {
+      setLatest(fresh);
+      setAnswers((a) => ({ ...a, name: fresh.profile.name || a.name }));
+      setInjury(parseInjury(fresh.profile.injuryHistory));
+    }
+    setStack(['plan']);
+    setBanner({ kind: 'info', text: COPY.stale });
+  };
+
   const makePersistedFirstPlan = async (draft: Onboarding) => {
     if (!firstPlanCommand || planSettled.current || !isCurrent()) return;
     let fresh: Account;
@@ -251,11 +264,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     try {
       fresh = await resources.account();
       if (!isCurrent()) return;
-      if (!matchesConfirmedAccount(fresh, account.accountId, draft)) {
-        setStack(['plan']);
-        setBanner({ kind: 'info', text: COPY.stale });
-        return;
-      }
+      if (latest ? !sameDetails(fresh, latest) : !matchesConfirmedAccount(fresh, account.accountId, draft)) { checkLatest(fresh); return; }
       confirmation = captureFirstPlanConfirmation({ profileRevision: fresh.profile.revision,
         preferencesRevision: fresh.preferences.revision });
     } catch (error) {
@@ -284,7 +293,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         receipt = decodeFirstPlanReceipt(await command(confirmation, key), confirmation);
       } catch (error) {
         if (!isCurrent()) return;
-        const gap = error instanceof ApiError && firstPlanGap(error);
+        const gap = error instanceof ApiError && (!unknown || provesNothingSaved(error)) && firstPlanGap(error);
         if (gap) {
           settle(null, { kind: 'info', text: NO_PLAN[gap] });
           return;
@@ -298,6 +307,11 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         unresolved.current = null;
         createPlan.settle();
         if (error instanceof ApiError && error.status === 401) { onUnauthenticated(); return; }
+        if (error instanceof ApiError && error.code === 'first_plan_confirmation_stale') {
+          const changed = await resources.account().catch(() => null);
+          if (isCurrent()) checkLatest(changed);
+          return;
+        }
         setBanner({ kind: 'error', text: errorCopy(error) });
         return;
       }
@@ -654,6 +668,22 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     }
 
     case 'plan': {
+      if (latest) {
+        const rows = contextReviewRows(latest);
+        body = (
+          <>
+            {nav()}
+            <Gutter><Title text="Check your training details" /><Subtitle text="Form builds your plan from these." /></Gutter>
+            {notice ? <Section tight>{notice}</Section> : null}
+            <Section tight>
+              {rows.map((row, i) => <AccountRow key={row.id} label={row.label} detail={row.text} testID={`a-latest-${row.id}`} last={i === rows.length - 1} />)}
+            </Section>
+          </>
+        );
+        footer = <StepFooter label="Build my plan" testID="a-build" loading={busy} disabled={!!unresolved.current}
+          onPress={() => void run(() => makePersistedFirstPlan(current))} />;
+        break;
+      }
       const days = prefs.trainingDaysPerWeek;
       const minutes = prefs.sessionMinutes;
       const equipment = prefs.equipment ?? [];
@@ -840,6 +870,9 @@ function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboa
     equal(fresh.onboarding.preferences, draft.preferences) && suppliedMatches(draft.answers, fresh.profile) &&
     suppliedMatches(draft.preferences, fresh.preferences);
 }
+
+const sameDetails = (a: Account, b: Account) => a.accountId === b.accountId &&
+  a.profile.revision === b.profile.revision && a.preferences.revision === b.preferences.revision;
 
 function isOnboarding(value: unknown): value is Onboarding {
   return !!value && typeof value === 'object' && 'step' in value && 'status' in value;
