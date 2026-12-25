@@ -385,15 +385,19 @@ export function AccountRow({ label, value, detail, onPress, danger, testID, last
   label: string; value?: string | null; detail?: string | null; onPress?: () => void; danger?: boolean; testID?: string; last?: boolean;
 }) {
   const { large } = useTextScale();
-  const shownValue = value ? <Txt role="meta" tone="secondary" style={!large && s.rowValue}>{value}</Txt> : null;
-  const body = (
+  // Always label, detail, value: a pressable row is read as one line, in this order.
+  const texts = (
     <>
-      <View style={s.rowText}>
+      <View style={!large && s.rowText}>
         <Txt role="bodyStrong" tone={danger ? 'error' : 'ink'}>{label}</Txt>
-        {large ? shownValue : null}
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
       </View>
-      {large ? null : shownValue}
+      {value ? <Txt role="meta" tone="secondary" style={!large && s.rowValue}>{value}</Txt> : null}
+    </>
+  );
+  const body = (
+    <>
+      {large ? <View style={s.rowText}>{texts}</View> : texts}
       {onPress ? <Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /> : null}
     </>
   );

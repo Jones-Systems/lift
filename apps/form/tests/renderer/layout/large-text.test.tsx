@@ -59,3 +59,11 @@ test('a long value moves under its label at large text, and stays beside it othe
   expect(inside()).toBe(1);
   expect(screen.getByText('someone.with.a.long.name@example.invalid')).toBeTruthy();
 });
+
+test('a settings row reads its label, detail and value in the same order at every text size', async () => {
+  for (const size of [1, 3.1]) {
+    await textSize(size); await render(<AccountRow label="Standing height" detail="Measured by you" value="170.0 cm" onPress={() => {}} />);
+    expect(screen.getAllByText(/./).map((node) => node.props.children)).toEqual(['Standing height', 'Measured by you', '170.0 cm']);
+    await cleanup();
+  }
+});
