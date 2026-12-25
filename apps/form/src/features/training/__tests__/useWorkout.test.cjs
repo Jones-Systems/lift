@@ -683,7 +683,7 @@ test('an unsent edit still conflicts after a restart when another device changed
   const again = await launch(items, 'second', { editSet: async (id, set) => { assert.equal(set.revision, 1); throw stale(); },
     workout: async () => session({ revision: 7, sets: [newer] }) }, { initial: session({ sets: [newer] }) });
   await drain();
-  assert.equal(again.calls.edit.length, 1); assert.equal(again.read().notice.text, copy.TC.removeConflict);
+  assert.equal(again.calls.edit.length, 1); assert.equal(again.read().notice.text, copy.TC.setChanged(1));
   assert.equal(again.read().session.sets.find(set => set.id === 'set-1').reps, 12); assert.equal(setItems(items).length, 0);
 });
 

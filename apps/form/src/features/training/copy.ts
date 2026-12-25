@@ -1,6 +1,9 @@
 // Exact strings from settings-training v2 copy.md (#training, #errors). Keys follow that file.
 import type { ServerError } from './model';
 
+/** In a workout with several movements the number alone could mean a set of any of them. */
+const setName = (n: number, movement?: number) => (movement ? `Movement ${movement}, set ${n}` : `Set ${n}`);
+
 export const TC = {
   confirm: 'Confirm set',
   confirmedOnly: 'Only confirmed sets count toward your stats.',
@@ -8,7 +11,7 @@ export const TC = {
   waiting: 'Waiting to save',
   saved: 'Saved',
   unconfirmed: 'Not confirmed',
-  setUnknown: (n: number) => `Set ${n} may not have saved. Try again. It won’t be counted twice.`,
+  setUnknown: (n: number, movement?: number) => `${setName(n, movement)} may not have saved. Try again. It won’t be counted twice.`,
   setExists: 'This set was already logged on another device. We’ve loaded it.',
   finishTitle: 'Finish workout?',
   finishBody: (done: number, planned: number) => `You confirmed ${done} of ${planned} planned sets. Sets you didn’t log stay unlogged.`,
@@ -39,7 +42,7 @@ export const TC = {
   removeCancel: 'Keep set',
   removing: 'Removing…',
   removed: 'Removed',
-  removeUnknown: (n: number) => `Set ${n} may not have been removed. Try again. It won’t be removed twice.`,
+  removeUnknown: (n: number, movement?: number) => `${setName(n, movement)} may not have been removed. Try again. It won’t be removed twice.`,
   notConfirmedYet: (what: string, from: string) => `Not confirmed yet: ${what} from ${from}.`,
   checkingKept: (what: string, from: string) => `Checking ${what} from ${from}…`,
   kept: (what: string, from: string) => `Not saved, but kept on this phone: ${what} from ${from}.`,
@@ -48,6 +51,8 @@ export const TC = {
   discardConfirm: 'Discard this phone’s copy? Your saved workout and totals won’t change.',
   discardCancel: 'Keep',
   removeConflict: 'This set changed on another device. Check it and try again.',
+  setChanged: (n: number, movement?: number) => `${setName(n, movement)} changed on another device. Check it and try again.`,
+  setRemoved: (n: number, movement?: number) => `${setName(n, movement)} was removed and can’t be edited.`,
   getUnavailable: 'Can’t reach Form. Check your connection and try again.',
   writeUnknown: 'The result couldn’t be confirmed. Try again; it won’t be applied twice.',
 } as const;

@@ -183,6 +183,10 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const nextNumber = (occurrenceId: string) => nextSetNumber(session.current as unknown as WorkoutSession, occurrenceId, []);
   const numberOf = (entry: Entry): number => entry.kind !== 'add' ? entry.base.setNumber : nextNumber(entry.set.occurrenceId)
     + journal.current.entries.filter((e) => e.kind === 'add' && e.set.occurrenceId === entry.set.occurrenceId).indexOf(entry);
+  const movementOf = (entry: Entry): number => orderedOccurrences(session.current as unknown as WorkoutSession)
+    .findIndex((o) => o.id === (entry.kind === 'add' ? entry.set.occurrenceId : entry.base.occurrenceId)) + 1;
+  /** What a message calls the set: its number and, if there are several movements, which of them. */
+  const nameOf = (entry: Entry): [number, number?] => (session.current.occurrences.length > 1 ? [numberOf(entry), movementOf(entry)] : [numberOf(entry)]);
   const finishing = () => complete.current?.state.status === 'pending' || complete.current?.state.status === 'unknown';
 
   /* ---------------- the device copy ---------------- */
@@ -324,11 +328,14 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     } else if (code === 'stale_revision' || code === 'set_voided') {
       const now = setOf(entry.base.id);
       if (now && now.revision > entry.base.revision) {
-        if (now.status === 'voided' && entry.kind === 'void') { settle(entry); return; }
+        if (now.status === 'voided' && entry.kind === 'void') { settle(entry); cb.current.onChanged(session.current); return; }
         // A finished workout has nowhere to make the change again, so it is kept instead.
         if (fresh.status === 'completed') { mark(entry, { status: 'conflict', error }); return; }
         settle(entry);
-        say({ kind: 'info', text: now.status === 'voided' ? trainingErrorCopy({ ...error, code: 'set_voided' }, true) : TC.removeConflict });
+        // Several can be refused at once, so this one is said beside what the person has not reacted to yet.
+        const text = (now.status === 'voided' ? TC.setRemoved : TC.setChanged)(...nameOf(entry)), { current } = message;
+        say(current ? { ...current, text: `${current.text} ${text}` } : { kind: 'info', text });
+        cb.current.onChanged(session.current);
         return;
       }
     }
@@ -518,13 +525,11 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const notice = (): WorkoutNotice => {
     const { entries } = journal.current, open = entries.find((e) => stateOf(e).status === 'unknown'), kept = entries.filter((e) => stateOf(e).status === 'conflict');
     const text = [message.current?.text, loaded.current === 'failed' ? LOCKED : null];
-    if (open) text.push((open.kind === 'void' ? TC.removeUnknown : TC.setUnknown)(numberOf(open)));
+    if (open) text.push((open.kind === 'void' ? TC.removeUnknown : TC.setUnknown)(...nameOf(open)));
     if (full.current && entries.some((e) => !kept.includes(e) && !isStored(e))) text.push(KEEP_OPEN);
     const lost = kept.filter((e) => !isStored(e));
     if (kept.length) {
-      const order = orderedOccurrences(session.current as unknown as WorkoutSession).map((o) => o.id);
-      const names = (list: readonly Entry[]) => list.map((e) => `${e.kind === 'add' ? '' : 'the change to '}movement ${
-        order.indexOf(e.kind === 'add' ? e.set.occurrenceId : e.base.occurrenceId) + 1}, set ${numberOf(e)}`).join('; ');
+      const names = (list: readonly Entry[]) => list.map((e) => `${e.kind === 'add' ? '' : 'the change to '}movement ${movementOf(e)}, set ${numberOf(e)}`).join('; ');
       text.push('This workout is already finished.');
       if (kept.length > lost.length) text.push(`Not saved, but kept on this phone: ${names(kept.filter((e) => !lost.includes(e)))}.`);
       if (lost.length) text.push(`Not saved, and this phone couldn’t store: ${names(lost)}.`);

@@ -113,7 +113,7 @@ test('an edit that waited behind another set does not replace what another devic
   ui().logSet(draft(2)); ui().editSet(first, { reps: 9, weightKg: 20, status: 'confirmed' }); await settle();
   assert.equal(state.sets.find(set => set.id === 'set-1').reps, 12);
   assert.equal(ui().session.sets.find(set => set.id === 'set-1').reps, 12);
-  assert.equal(ui().notice.text, copy.TC.removeConflict); assert.equal(ui().commands.length, 0);
+  assert.equal(ui().notice.text, copy.TC.setChanged(1)); assert.equal(ui().commands.length, 0);
 });
 
 test('a second change to a set waits for the answer to the first, and what was entered stays with the person', async () => {
