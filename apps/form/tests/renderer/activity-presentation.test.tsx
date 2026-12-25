@@ -701,3 +701,20 @@ test('with two exercises, no two weight choices or number fields sound the same'
   expect(new Set(chips).size).toBe(chips.length);
   expect(new Set(fields).size).toBe(fields.length);
 });
+test('adding or removing a set or an exercise says how many there are now', async () => {
+  const said = spoken();
+  await mount(); await draft(); await tap('Add sets, time or distance'); said.length = 0;
+  await tap('Add a set'); await tap('Add a set');
+  expect(said).toEqual(['1 set', '2 sets']);
+  await tap('Remove set 1');
+  expect(said.slice(2)).toEqual(['1 set']);
+  await tap('Add another exercise');
+  expect(said.slice(3)).toEqual(['2 exercises']);
+  await act(async () => { await fireEvent.press(screen.getByRole('button', { name: 'Add a set, Exercise 1' })); });
+  expect(said.slice(4)).toEqual(['2 sets, Exercise 1']);
+  await tap('Remove exercise 2');
+  expect(said.slice(5)).toEqual(['1 exercise']);
+  await tap('Review');
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Edit')); });
+  expect(said.slice(6)).toEqual([]);
+});

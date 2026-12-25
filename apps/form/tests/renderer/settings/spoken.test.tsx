@@ -109,3 +109,12 @@ test('progress says when its numbers could not be updated', async () => {
     onRefresh={none} onOpenHistory={none} onOpenSession={none} onStartWorkout={none} />);
   expect(spoken()).toEqual([TC.statsStale]);
 });
+
+test('the warning to get an injury checked is spoken when an answer brings it up', async () => {
+  await mount(); await press('a-row-injury');
+  await act(async () => { await fireEvent.press(screen.getByRole('checkbox', { name: 'Knee' })); });
+  expect(spoken()).toEqual([]);
+  await press('a-check-yes');
+  expect(screen.getByTestId('a-injury-pause')).toBeTruthy();
+  expect(spoken()).toEqual([expect.stringMatching(/^New, severe or worsening pain should be checked by a clinician.*your knee/)]);
+});

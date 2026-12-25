@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { ChipChoice, ChipSet, ChoiceRow, Notice, Segmented, TextAnswer, Txt } from '../../features/shared/ui';
+import { useAnnounce } from '../../features/shared/announce';
 import { t } from '../../features/shared/tokens';
 import type { Preferences } from '../../api/domain';
 import type { ActivityItemInput, Distance, Load, Pace, Speed } from '../contracts';
@@ -17,6 +18,13 @@ const Owner = createContext<string | undefined>(undefined);
 function useOwned(label: string) {
   const owner = useContext(Owner);
   return owner && !label.startsWith(owner) ? `${label}, ${owner}` : label;
+}
+
+/** Says how many there are once that changes: what a button adds appears above it, and what it removes is just gone. */
+function useSpokenCount(count: number, noun: string, about?: string) {
+  const last = useRef<{ count: number; text: string | null }>({ count, text: null });
+  if (last.current.count !== count) last.current = { count, text: `${count} ${noun}${count === 1 ? '' : 's'}${about ? `, ${about}` : ''}` };
+  useAnnounce(last.current.text);
 }
 
 /** Keeps what the person typed while it still means the stored value, so "1." never collapses to "1". */
@@ -122,6 +130,8 @@ function ItemEditor({ item, index, only, snapshot, actions, advanced, loadUnit }
   const run = selected?.kind === 'run', timed = run || selected?.kind === 'timed';
   const edit = (change: (result: DraftResult) => DraftResult) => { void actions.edit(change); };
   const name = `Exercise ${index + 1}`, about = only ? undefined : name;
+  useSpokenCount(item.sets?.length ?? 0, 'set', about);
+  useSpokenCount(item.splits?.length ?? 0, 'split', about);
   return <Owner.Provider value={about}><View style={{ gap: t.space.s16 }}>
     <Txt role="sectionTitle" accessibilityRole="header">{selected ? selected.name : name}</Txt>
     {!selected && item.exercise.state !== 'selected' && item.exercise.mention ? <Txt role="body">{`You said “${exerciseName(item)}”. Choose the exercise below.`}</Txt> : null}
@@ -166,6 +176,7 @@ export function ActivityEditor({ snapshot, actions, advanced, loadUnit }: { snap
   const result = snapshot.consumer!.draft.result;
   const [date, setDate] = useState(result?.candidate.date?.localDate ?? '');
   const [editingDate, setEditingDate] = useState(false);
+  useSpokenCount(result?.candidate.items.length ?? 0, 'exercise');
   if (!result) return <Notice kind="warning" text="This draft is no longer available. Go back and start again." />;
   // ActivityStatus explains the conflict and offers the latest version; the old revision cannot be saved.
   if (snapshot.consumer!.draft.phase === 'stale') return null;

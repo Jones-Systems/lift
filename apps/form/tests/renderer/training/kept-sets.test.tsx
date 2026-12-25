@@ -217,3 +217,12 @@ test('a kept change to a source workout shows both performances', async () => {
   expect(sheet().getByText('Movement 1, change to set 1')).toBeTruthy();
   expect(sheet().getByText('Yours: 7 reps · 10 kg each side')).toBeTruthy(); expect(sheet().getByText('Saved: 6 reps · 12 kg each side')).toBeTruthy();
 });
+
+test('the question before a kept set is discarded is spoken, because it replaces the button that was pressed', async () => {
+  const backend = server(); await leftover(backend, logTwo); await tap('a-kept-open');
+  const speak = jest.spyOn(AccessibilityInfo, 'announceForAccessibility'); speak.mockClear();
+  await inSheet('Discard, Dumbbell row, set 2');
+  expect(speak.mock.calls).toEqual([[TC.discardConfirm]]);
+  await inSheet('Keep'); await inSheet('Discard, Dumbbell row, set 3');
+  expect(speak.mock.calls).toEqual([[TC.discardConfirm], [TC.discardConfirm]]);
+});
