@@ -38,7 +38,8 @@ function fixture(t: TestContext) {
   const domain = new Domain(db);
   const count = (table: 'plans' | 'plan_revisions' | 'plan_item_ids' | 'command_receipts') =>
     (db.prepare(`SELECT count(*) n FROM ${table}`).get() as { n: number }).n;
-  return { db, one: actor('one'), two: actor('two'), domain, count };
+  const savedPlanReceipts = () => (db.prepare('SELECT count(*) n FROM command_receipts WHERE operation=?').get(firstPlanOperation) as { n: number }).n;
+  return { db, one: actor('one'), two: actor('two'), domain, count, savedPlanReceipts };
 }
 
 test('missing preparation is unavailable and confirmation/body mistakes have no persistent effect', async t => {
@@ -137,7 +138,7 @@ test('a final refusal closes its key to that request, so a late copy of the lost
     if (expected === 'first_plan_confirmation_stale') f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 0, trainingContext: 'changed' });
     await assert.rejects(createFirstPlanHost(f.domain, async () => refuse()).create(f.one, input, 'lost'), refusal(expected, true));
     await assert.rejects(working.create(f.one, input, 'lost'), refusal(expected, true));
-    assert.equal(f.count('plans'), 0); assert.equal(f.count('command_receipts'), 0);
+    assert.equal(f.count('plans'), 0); assert.equal(f.savedPlanReceipts(), 0);
     const now = expected === 'first_plan_confirmation_stale' ? { ...input, profileRevision: 1 } : input;
     await working.create(f.one, now, 'again'); await assert.rejects(working.create(f.one, input, 'lost'), refusal(expected, true));
     assert.equal(f.count('plans'), 1);
@@ -161,6 +162,29 @@ test('a refusal that the same request can still escape is not final and leaves i
   await assert.rejects(host.create(f.one, input, 'not a key'), refusal('idempotency_key_required', false));
   f.db.prepare('DELETE FROM session WHERE id=?').run(f.one.sessionId);
   await assert.rejects(host.create(f.one, input, 'same'), refusal('account_session_invalid', false));
+});
+
+test('a refusal for good is remembered with the account, so the app does not ask again; any other failure leaves the first plan open', async t => {
+  const finished = (f: ReturnType<typeof fixture>) => {
+    for (const actor of [f.one, f.two]) f.domain.completeOnboarding(actor.accountId, 0);
+    return { profileRevision: 1, preferencesRevision: 1 };
+  };
+  for (const refuse of [failing, () => unqualified('unknown'), () => unqualified('excluded')]) {
+    const f = fixture(t), confirmation = finished(f), host = createFirstPlanHost(f.domain, async () => refuse());
+    assert.equal(host.pending(f.one.accountId), true);
+    for (const key of ['setup', 'setup', 'other']) await assert.rejects(host.create(f.one, confirmation, key));
+    assert.equal(host.pending(f.one.accountId), false); assert.equal(host.pending(f.two.accountId), true);
+    assert.equal(f.count('command_receipts'), 1); assert.equal(f.count('plans'), 0);
+    // The export must accept the remembered refusal.
+    assert.ok(buildAccountExport(f.db, f.one, actor => assertActive(f.db, actor)));
+  }
+  const f = fixture(t), confirmation = finished(f);
+  await assert.rejects(createFirstPlanHost(f.domain, async () => changing()).create(f.one, confirmation, 'setup'), code('first_plan_sources_changed'));
+  await assert.rejects(createFirstPlanHost(f.domain, async () => prepared()).create(f.one, input, 'setup'), code('first_plan_confirmation_stale'));
+  await assert.rejects(createFirstPlanHost(f.domain).create(f.one, confirmation, 'setup'), code('first_plan_unavailable'));
+  const host = createFirstPlanHost(f.domain, async () => prepared());
+  assert.equal(host.pending(f.one.accountId), true); assert.equal(createFirstPlanHost(f.domain).pending(f.one.accountId), false);
+  await host.create(f.one, confirmation, 'setup'); assert.equal(host.pending(f.one.accountId), false);
 });
 
 test('context/session/epoch changes during preparation prevent save, including error settlement', async t => {
@@ -194,7 +218,7 @@ test('unknown/unqualified and infeasible candidates stay distinct known no-effec
       status, reasons: [{ code: 'catalog_not_qualified', detail: 'PRIVATE-DETAIL' }] });
     await assert.rejects(createFirstPlanHost(f.domain, async () => supplied).create(f.one, input, 'blocked'),
       error => code(status === 'unknown' ? 'first_plan_blocked' : 'first_plan_infeasible')(error) && !JSON.stringify(error).includes('PRIVATE'));
-    assert.equal(f.count('plans'), 0); assert.equal(f.count('command_receipts'), 0);
+    assert.equal(f.count('plans'), 0); assert.equal(f.savedPlanReceipts(), 0);
   }
 });
 

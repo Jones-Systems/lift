@@ -11,6 +11,8 @@ export type FirstPlanProvenance = {
 };
 export type FirstPlanReceipt = { plan: Plan; provenance: FirstPlanProvenance };
 export type StoredFirstPlanReceipt = { plan: StoredPlan; provenance: FirstPlanProvenance };
+/** Setup's request always has this key, also after a restart or on another phone, so the server saves one plan at most. */
+export const SETUP_FIRST_PLAN_KEY = 'setup-first-plan';
 const invalid = (): never => { throw Error('invalid_first_plan_value'); };
 function object(value: unknown, keys: readonly string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||

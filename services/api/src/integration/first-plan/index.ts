@@ -7,7 +7,7 @@ import type { AccountContext } from '../../lifecycle/types.js';
 import { selectFirstPlan, selectSourceFirstPlan, type PlanningContext, type SelectionTrace, type SourceSelectionTrace, type SourceReference } from '../../planning/first-plan/index.js';
 import { firstPlanConfirmation, type Preferences, type Profile } from '../../schemas.js';
 import { canonical, command } from '../../storage.js';
-import { firstPlanOperation, firstPlanProvenanceLimit, firstPlanProvenanceSchema, firstPlanReceiptSchema,
+import { firstPlanOperation, firstPlanRefusedOperation, firstPlanProvenanceLimit, firstPlanProvenanceSchema, firstPlanReceiptSchema,
   type FirstPlanConfirmation, type FirstPlanPreparationPort, type FirstPlanProvenance, type FirstPlanReceipt, type PreparedFirstPlan, type PreparedSourceFirstPlan } from './contracts.js';
 export type { FirstPlanConfirmation, FirstPlanPreparationPort, FirstPlanProvenance, FirstPlanReceipt, PreparedFirstPlan, PreparedSourceFirstPlan } from './contracts.js';
 
@@ -27,6 +27,8 @@ const closedLimit = 10_000;
 // `first_plan_sources_changed` stays open: the same request is prepared again and can still save.
 const finalCodes = new Set(['first_plan_unavailable', 'first_plan_preparation_unavailable', 'first_plan_confirmation_stale',
   'first_plan_blocked', 'first_plan_infeasible']);
+// After these the person is told that no plan was made. After a stale confirmation the app asks again with the current details.
+const answers = new Set(['first_plan_preparation_unavailable', 'first_plan_blocked', 'first_plan_infeasible']);
 function boundedProvenance(trace: SelectionTrace | SourceSelectionTrace, confirmation: FirstPlanConfirmation): FirstPlanProvenance {
   const sources = new Map<string, { id: string; revision: string }>();
   const add = (source: SourceReference | undefined) => {
@@ -163,6 +165,8 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
           if (prepare) { // Without it this server refuses every request the same way, so there is nothing to remember.
             if (turns.closed.size >= closedLimit) turns.closed.delete(turns.closed.keys().next().value!);
             turns.closed.set(turnOf(actor, key, firstPlanConfirmation.parse(input)), refusal);
+            if (answers.has(error.code)) within(actor, () => command(db, actor.accountId, firstPlanRefusedOperation, 'first', {}, () => {},
+              () => ({ status: 200, body: { status: error.code } })));
           }
           throw refusal;
         }
@@ -170,6 +174,11 @@ export function createFirstPlanHost(domain: Domain, prepare?: FirstPlanPreparati
       turns.last.set(turn, mine);
       try { return await mine; }
       finally { if (turns.last.get(turn) === mine) turns.last.delete(turn); }
+    },
+    /** Setup is finished, but its first-plan request was never answered: there is no plan and no remembered refusal. */
+    pending(accountId: string): boolean {
+      return !!prepare && domain.onboarding(accountId).status === 'completed' && !db.prepare(`SELECT 1 FROM plans WHERE account_id=?
+        UNION ALL SELECT 1 FROM command_receipts WHERE account_id=? AND operation=? LIMIT 1`).get(accountId, accountId, firstPlanRefusedOperation);
     },
   });
 }

@@ -2,8 +2,8 @@ import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import type { Account } from '../../src/api/domain';
-import type { FirstPlanReceipt } from '../../src/api/firstPlan';
 import { FormResources } from '../../src/api/resources';
+import { SETUP_FIRST_PLAN_KEY, type FirstPlanReceipt } from '../../src/api/firstPlan';
 import { FormTransport } from '../../src/api/transport';
 import type { SpeechPort } from '../../src/features/contract';
 import { OnboardingFlow } from '../../src/features/onboarding/OnboardingFlow';
@@ -111,7 +111,7 @@ test('a confirmed starter uses the saved plan and only leaves once on an explici
   expect(f.calls.map(call => call.path)).toEqual(['POST /v1/me/onboarding/complete', 'GET /v1/me', 'POST /v1/plans/first']);
   expect(f.calls[0].body).toEqual({ expectedRevision: 6 });
   expect(f.calls[2].body).toEqual(confirmation);
-  expect(f.calls[2].key).toBeTruthy();
+  expect(f.calls[2].key).toBe(SETUP_FIRST_PLAN_KEY);
   expect(f.calls[2].key).not.toEqual(f.calls[0].key);
 });
 
@@ -217,7 +217,7 @@ test('details changed on another device are shown before a plan is built from th
   expect(await screen.findByText(starter.plan.name)).toBeTruthy();
   const last = f.calls.at(-1)!;
   expect(last.body).toEqual({ ...confirmation, profileRevision: 9 });
-  expect(last.key).not.toBe(sent[0]!.key);
+  expect(last.key).toBe(sent[0]!.key); // A late copy of the lost request then can't save a second plan.
   expect(f.onAccount).toHaveBeenCalledWith(expect.objectContaining({ profile: expect.objectContaining({ name: 'Alex' }) }));
 });
 

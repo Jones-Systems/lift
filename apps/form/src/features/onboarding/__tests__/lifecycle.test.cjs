@@ -490,7 +490,8 @@ const notFinal = [[401, 'unauthenticated'], [401, 'account_session_invalid'], [4
 const final = (h, status, code) => new h.ApiError(status, code, 'Rejected', false, false, true);
 
 test('async unknown survives every refusal that is not final and retries only the original request', async () => {
-  for (const [status, code] of notFinal) {
+  // Setup always uses one key, so a mismatch does end the wait: the key has already saved a plan from other details.
+  for (const [status, code] of notFinal.filter(([, code]) => code !== 'idempotency_mismatch')) {
     const nextStatus = `${status} ${code}`, f = persistedPlanFixture({ send: (receipt, attempt, h) => {
       if (attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
       if (attempt === 2) throw new h.ApiError(status, code, 'Rejected');
@@ -532,7 +533,7 @@ test('details changed during a lost reply are shown for checking, then one new p
     assert.equal(f.h.id('a-latest-goals').props.detail, 'Stay independent as I age'); assert.deepEqual(f.delivered, []);
     f.h.id('a-build').props.onPress(); await settle(); f.h.render();
     assert.equal(f.posts().length, sent + 1); assert.deepEqual(f.posts()[sent].body, { profileRevision: 5, preferencesRevision: 5 });
-    assert.notEqual(f.posts()[sent].key, f.posts()[0].key); assert.ok(f.h.id('screen-onboarding-ready')); assert.equal(f.delivered[0].profile.name, 'Renamed');
+    assert.equal(f.posts()[sent].key, f.posts()[0].key); assert.ok(f.h.id('screen-onboarding-ready')); assert.equal(f.delivered[0].profile.name, 'Renamed');
   }
 });
 

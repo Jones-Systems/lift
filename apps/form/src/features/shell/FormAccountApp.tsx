@@ -438,7 +438,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       latest.current = { ...EMPTY, account, entitlements, settings };
       setNotice(null);
       // Existing accounts with completed onboarding go straight home; no onboarding or purchase step repeats.
-      setPhase(account.onboarding.status === 'completed' ? 'ready' : 'onboarding');
+      // Only a first plan that was never answered is asked for again.
+      setPhase(account.onboarding.status === 'completed' && !account.firstPlanPending ? 'ready' : 'onboarding');
       void loadPlans(who);
     } catch (error) {
       if (!isCurrent({ epoch, accountId: null })) return;

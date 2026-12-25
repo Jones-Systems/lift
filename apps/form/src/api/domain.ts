@@ -20,7 +20,9 @@ export type Onboarding = Revision & {
   answers: Partial<Omit<Profile, 'revision'>>; preferences: Partial<Omit<Preferences, 'revision'>>;
   status: 'draft' | 'completed'; completedAt: string | null;
 };
-export type Account = { accountId: string; appAccountToken: string; profile: Profile; preferences: Preferences; onboarding: Onboarding };
+export type Account = { accountId: string; appAccountToken: string; profile: Profile; preferences: Preferences; onboarding: Onboarding;
+  /** Setup is finished, but the app closed before its first-plan request was answered. */
+  firstPlanPending?: boolean };
 export type Cue = { id: string; text: string; required: boolean };
 export type Exercise = {
   id: string; name: string; loadLabel: string; retired: boolean; provenance: Record<string, unknown>;
