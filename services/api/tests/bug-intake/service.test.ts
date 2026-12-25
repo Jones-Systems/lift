@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { bugIntakeLimits, createBugIntakeService } from '../../src/bug-intake/index.js';
 import { authority, binding, errorCode, fixture, input } from './fixture.js';
@@ -90,4 +91,27 @@ test('bounded inventory rejects new reports but preserves an exact replay', t =>
   assert.equal(f.A.submit({ ...input, title: 'Report 0' }, 'request-key-0').replayed, true);
   assert.equal(f.A.list({ limit: 50 }).length, 50);
   assert.throws(() => f.A.list({ limit: 51 }), errorCode('invalid_bug_report_page'));
+});
+
+test('reports list newest first, and paging never repeats or skips one while new reports arrive', t => {
+  const f = fixture(); t.after(f.close);
+  let minute = 0;
+  const service = createBugIntakeService({ ...f.deps, now: () => new Date(Date.UTC(2026, 9, 11, 12, minute)) }, f.contexts.A);
+  const send = (n: number) => service.submit({ ...input, title: `Report ${n}` }, `request-key-${n}`).report.id;
+  // Two reports share each minute, so equal times keep the order they arrived in.
+  const sent = Array.from({ length: 25 }, (_, n) => { minute = Math.floor(n / 2); return send(n); });
+  const newest = [...sent].reverse();
+  assert.deepEqual(service.list().map(report => report.id), newest.slice(0, 20));
+
+  const first = service.list({ limit: 10 }).map(report => report.id);
+  minute = 30; const late = send(25);
+  const second = service.list({ limit: 10, after: first.at(-1)! }).map(report => report.id);
+  const third = service.list({ limit: 10, after: second.at(-1)! }).map(report => report.id);
+  assert.deepEqual([...first, ...second, ...third], newest);
+  assert.deepEqual(service.list({ limit: 10, after: third.at(-1)! }), []);
+  assert.equal(service.list({ limit: 1 })[0]!.id, late);
+
+  // Another account's report, or one that does not exist, is not a place in this list.
+  const other = f.B.submit(input, 'request-key-B').report.id;
+  for (const after of [other, randomUUID()]) assert.throws(() => service.list({ after }), errorCode('invalid_bug_report_page'));
 });
