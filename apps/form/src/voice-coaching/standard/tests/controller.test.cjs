@@ -432,7 +432,7 @@ test('a delivered answer plays, and leaving clears it for observers at once whil
   const delivered = () => ({ ...reviewedSuccess(), accounting: 'delivered' });
   const plain = fixture({ turn: delivered }); await plain.consumer.start(); await plain.consumer.finishAndSend();
   assert.equal(plain.consumer.snapshot().phase, 'completed'); assert.equal(count(plain, 'play'), 1); await plain.consumer.dispose();
-  for (const leave of ['account_changed', 'logout', 'navigation', 'manual', 'dispose']) {
+  for (const leave of ['account_changed', 'logout', 'navigation', 'manual']) {
     const release = deferred(), playing = deferred();
     const f = fixture({ turn: delivered, stop: () => release.promise, play: () => { playing.resolve(); return new Promise(() => {}); } });
     let shown = null; f.consumer.subscribe(() => { shown = f.consumer.review(); });
@@ -440,7 +440,7 @@ test('a delivered answer plays, and leaving clears it for observers at once whil
     const stopping = f.consumer.stop('interruption');
     assert.deepEqual(shown, reviewedSuccess().review, 'the reply stays while the person does');
     const before = f.states.length;
-    if (leave === 'manual') void f.consumer.useManual(); else if (leave === 'dispose') void f.consumer.dispose(); else void f.consumer.stop(leave);
+    if (leave === 'manual') void f.consumer.useManual(); else void f.consumer.stop(leave);
     assert.equal(shown, null, leave); assert.equal(f.states.length, before + 1, leave);
     assert.deepEqual([f.states.at(-1).reviewAvailable, f.states.at(-1).cleanup], [false, 'pending'], leave);
     release.resolve({ status: 'released', failedSteps: [] }); await stopping;

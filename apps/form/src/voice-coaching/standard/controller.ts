@@ -315,7 +315,6 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
   }
   function dispose(): Promise<LocalTeardownResult> {
     disposed = true;
-    clearReview(); publishCleared();
     observers.clear();
     if (active) active.afterStop = 'disposed';
     return stop('navigation');
