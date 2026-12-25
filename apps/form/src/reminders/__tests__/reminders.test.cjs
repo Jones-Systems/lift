@@ -140,6 +140,19 @@ test('sync schedules from saved preferences, reschedules on change and cancels o
   assert.equal(device.calls.includes('requestPermission'), false); // sync never prompts
 });
 
+test('a reminder promises nothing the phone cannot know, and the next start replaces older words', async () => {
+  // It repeats every week from the phone alone, so it can go out with no plan, offline or after today's workout.
+  for (const text of Object.values(schedule.REMINDER_CONTENT)) assert.doesNotMatch(text, /workout|plan|today|is ready|scheduled/i);
+  const store = [];
+  const phone = { permission: async () => 'granted', replaceSchedule: async plan => { store.push(plan); }, cancelAll: async () => {} };
+  for (let start = 0; start < 2; start++) {
+    const reminders = sync.createReminderSync(phone);
+    reminders.observe({ phase: 'ready', account: account('a') });
+    await reminders.idle();
+  }
+  assert.equal(store.length, 2); // same days and time, still written again after a restart
+});
+
 test('sync leaves nothing scheduled without permission, then schedules after a later grant', async () => {
   const device = memory.createMemoryReminders({ permission: 'denied' });
   const s = sync.createReminderSync(device);
@@ -222,9 +235,9 @@ test('native adapter maps permission, schedules weekly local reminders and opens
   fake.calls.length = 0;
   await adapter.replaceSchedule(schedule.reminderPlan(prefs({ trainingDaysPerWeek: 2 })));
   assert.deepEqual(fake.calls, [['get'], ['cancelAll'],
-    ['schedule', { identifier: 'form-reminder-2', content: { title: 'Time to train', body: 'Your Form workout is ready when you are.', sound: 'default' },
+    ['schedule', { identifier: 'form-reminder-2', content: { title: 'Time to train', body: 'Open Form when you’re ready.', sound: 'default' },
       trigger: { type: 'weekly', weekday: 3, hour: 18, minute: 0 } }],
-    ['schedule', { identifier: 'form-reminder-4', content: { title: 'Time to train', body: 'Your Form workout is ready when you are.', sound: 'default' },
+    ['schedule', { identifier: 'form-reminder-4', content: { title: 'Time to train', body: 'Open Form when you’re ready.', sound: 'default' },
       trigger: { type: 'weekly', weekday: 5, hour: 18, minute: 0 } }]]);
   await adapter.cancelAll();
   assert.deepEqual(fake.calls.at(-1), ['cancelAll']);

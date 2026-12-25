@@ -309,5 +309,6 @@ export class RuntimeOwner {
     }
     finally { this.closed=true; }
     if(primary) throw primary;
+    if(clean&&this.failed) throw new Error('Runtime owner had already failed, so it stays locked');
   }
 }

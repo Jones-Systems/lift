@@ -82,7 +82,7 @@ function ExercisePicker({ item, index, snapshot, actions, onDone }: { item: Draf
   const [search, setSearch] = useState('');
   const catalog = snapshot.consumer!.catalog;
   if (catalog.status !== 'ready') return catalog.status === 'loading' ? <Txt role="body" tone="secondary">Loading exercises…</Txt>
-    : <Notice kind="warning" text="The exercise list didn’t load." action={{ label: 'Try again', onPress: () => { void actions.reloadCatalog(); } }} />;
+    : <Notice announce kind="warning" text="The exercise list didn’t load." action={{ label: 'Try again', onPress: () => { void actions.reloadCatalog(); } }} />;
   if (!catalog.value.selectionUses.includes(snapshot.consumer!.draft.result!.candidate.source))
     return <Notice kind="warning" text="Exercises can’t be chosen for this activity right now." />;
   const chosen = item.exercise.state === 'selected' ? item.exercise.ref : null;
@@ -107,17 +107,17 @@ function ItemEditor({ item, index, only, snapshot, actions, advanced }: { item: 
   const selected = item.exercise.state === 'selected' ? item.exercise.snapshot : null;
   const run = selected?.kind === 'run', timed = run || selected?.kind === 'timed';
   const edit = (change: (result: DraftResult) => DraftResult) => { void actions.edit(change); };
-  const name = `Exercise ${index + 1}`;
+  const name = `Exercise ${index + 1}`, about = only ? undefined : name;
   return <View style={{ gap: t.space.s16 }}>
     <Txt role="sectionTitle" accessibilityRole="header">{selected ? selected.name : name}</Txt>
     {!selected && item.exercise.state !== 'selected' && item.exercise.mention ? <Txt role="body">{`You said “${exerciseName(item)}”. Choose the exercise below.`}</Txt> : null}
-    {selected && !changing ? <ActivityAction secondary label="Change exercise" onPress={() => setChanging(true)} />
+    {selected && !changing ? <ActivityAction secondary label="Change exercise" about={about} onPress={() => setChanging(true)} />
       : <ExercisePicker item={item} index={index} snapshot={snapshot} actions={actions} onDone={() => setChanging(false)} />}
     {selected ? <>
       <LoadEditor label={`${name} weight`} value={item.load} advanced={advanced} timed={timed} onChange={load => edit(result => changeLoad(result, item.id, load))} />
       {run ? <NumberAnswer label={`${name} time (minutes)`} value={minutes(item.durationSeconds)}
         onChange={text => edit(result => changeItem(result, item.id, current => optionalNumber(current, 'durationSeconds', secondsText(text)), 'durationSeconds'))} /> : null}
-      {!advanced && !populated && !expanded ? <ActivityAction secondary label="Add sets, time or distance" id={`activity-details-${index}`} onPress={() => setExpanded(true)} /> : <>
+      {!advanced && !populated && !expanded ? <ActivityAction secondary label="Add sets, time or distance" about={about} id={`activity-details-${index}`} onPress={() => setExpanded(true)} /> : <>
         {!item.sets?.length ? <NumberAnswer label={`${name} sets (optional)`} value={item.reportedSetCount}
           onChange={text => edit(result => changeItem(result, item.id, current => optionalNumber(current, 'reportedSetCount', text), 'reportedSetCount'))} /> : null}
         {(item.sets ?? []).map((set, setIndex) => <View key={set.id} style={{ gap: t.space.s8 }}>
@@ -127,22 +127,22 @@ function ItemEditor({ item, index, only, snapshot, actions, advanced }: { item: 
           {advanced || set.durationSeconds !== undefined ? <NumberAnswer label={`Set ${setIndex + 1} time (seconds)`} value={set.durationSeconds}
             onChange={text => edit(result => changeSet(result, item.id, set.id, current => optionalNumber(current, 'durationSeconds', text)))} /> : null}
           <LoadEditor label={`Set ${setIndex + 1} weight`} value={set.load} advanced={advanced} timed={timed} onChange={load => edit(result => changeLoad(result, item.id, load, set.id))} />
-          <ActivityAction secondary label={`Remove set ${setIndex + 1}`} onPress={() => edit(result => removeSet(result, item.id, set.id))} />
+          <ActivityAction secondary label={`Remove set ${setIndex + 1}`} about={about} onPress={() => edit(result => removeSet(result, item.id, set.id))} />
         </View>)}
-        <ActivityAction secondary label="Add a set" id={`activity-add-set-${index}`} onPress={() => { void actions.edit((result, key) => addSet(result, item.id, key)); }} />
+        <ActivityAction secondary label="Add a set" about={about} id={`activity-add-set-${index}`} onPress={() => { void actions.edit((result, key) => addSet(result, item.id, key)); }} />
         <MetricsEditor label={name} value={metricsOf(item)} duration={!run} advanced={advanced}
           onChange={metrics => edit(result => changeItem(result, item.id, current => replaceMetrics(current, metrics)))} />
         {(item.splits ?? []).map(split => <View key={split.id} style={{ gap: t.space.s8 }}>
           <Txt role="bodyStrong">{`Split ${split.sequence}`}</Txt>
           <MetricsEditor label={`Split ${split.sequence}`} value={metricsOf(split)} advanced={advanced} onChange={metrics => edit(result => changeSplit(result, item.id, split.id,
             current => ({ ...replaceMetrics(current, metrics), durationSeconds: metrics.durationSeconds ?? NaN })))} />
-          <ActivityAction secondary label={`Remove split ${split.sequence}`} onPress={() => edit(result => removeSplit(result, item.id, split.id))} />
+          <ActivityAction secondary label={`Remove split ${split.sequence}`} about={about} onPress={() => edit(result => removeSplit(result, item.id, split.id))} />
         </View>)}
         {item.splits?.length ? <ChipSet>
           <ChipChoice label="These splits cover the whole run" selected={item.splitCoverage === 'complete'}
             onPress={() => edit(result => changeItem(result, item.id, current => ({ ...current, splitCoverage: item.splitCoverage === 'complete' ? 'partial' : 'complete' }), 'splitCoverage'))} />
         </ChipSet> : null}
-        {(advanced && run) || item.splits?.length ? <ActivityAction secondary label="Add a split" onPress={() => { void actions.edit((result, key) => addSplit(result, item.id, key)); }} /> : null}
+        {(advanced && run) || item.splits?.length ? <ActivityAction secondary label="Add a split" about={about} onPress={() => { void actions.edit((result, key) => addSplit(result, item.id, key)); }} /> : null}
       </>}
     </> : null}
     {!only ? <ActivityAction secondary label={`Remove exercise ${index + 1}`} onPress={() => edit(result => removeItem(result, item.id))} /> : null}

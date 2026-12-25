@@ -165,7 +165,7 @@ function compose(db: Sqlite, lifecycle: LifecycleBindings, training: SourceTrain
     lifecycle.assertActive(actor);
     return bugFactory(actor);
   };
-  return Object.freeze({ usage: ledger.usage, trusted: ledger.trusted, recoverInterrupted: ledger.recoverInterrupted, bugFor, trainingFeedback,
+  return Object.freeze({ usage: ledger.usage, trusted: ledger.trusted, recoverInterrupted: ledger.recoverInterrupted, finishOwnTurns: ledger.finishOwn, bugFor, trainingFeedback,
     adapters: Object.freeze([guarded(ledger.lifecycle), guarded(createBugIntakeLifecycleAdapter(bugDependencies))]),
   });
 }

@@ -151,11 +151,13 @@ export class FormTransport {
     options?: Readonly<{ idempotencyKey: string }>): Promise<string> {
     if (options !== undefined && !(typeof options.idempotencyKey === 'string' && /^[A-Za-z0-9_.:-]{8,128}$/.test(options.idempotencyKey)))
       throw new ApiError(400, 'invalid_idempotency_key', 'A valid turn key is required.');
-    return this.boundedAuthenticatedText('/v1/coaching/standard/turn', request, signal, limits, options?.idempotencyKey);
+    return this.boundedAuthenticatedText('/v1/coaching/standard/turn', request, signal, limits, options?.idempotencyKey,
+      // Without this the server answers as it does for earlier apps, which cannot read `delivered`.
+      'application/json;accounting=delivered');
   }
 
   private async boundedAuthenticatedText(path: string, body: string | undefined, signal: AbortSignal,
-    limits: RawExchangeLimits, idempotencyKey?: string): Promise<string> {
+    limits: RawExchangeLimits, idempotencyKey?: string, accept = 'application/json'): Promise<string> {
     if (!Number.isSafeInteger(limits.maxEnvelopeBytes) || limits.maxEnvelopeBytes <= 0 || limits.maxEnvelopeBytes > 100_000_000 ||
       !Number.isSafeInteger(limits.deadlineMs) || limits.deadlineMs <= 0 || limits.deadlineMs > 2_147_483_647)
       throw new ApiError(400, 'invalid_transport_limits', 'Explicit transport limits are required.');
@@ -190,7 +192,7 @@ export class FormTransport {
     try {
       current(); dispatched = true;
       const response = await wait(this.fetcher(this.baseURL.replace(/\/$/, '') + path, {
-        method: body === undefined ? 'GET' : 'POST', headers: { Accept: 'application/json',
+        method: body === undefined ? 'GET' : 'POST', headers: { Accept: accept,
           Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey }) },
         ...(body === undefined ? {} : { body }), signal: controller.signal, redirect: 'error', credentials: 'omit',
