@@ -66,7 +66,12 @@ them without tuning.
 - **Dumbbells at the sides hang plumb**, in line with the forearm. The wrist is bent back 15 degrees and the elbow 5 unless
   `pose.wrist` and `pose.elbow` say otherwise.
 - **A body up on its toes balances over the balls of the feet.** With `"over": "balance"` the hips move forward as the heels rise.
-- **A body on one leg stands over that leg.** `feet.rear.shift` moves the hips over the front foot of a lunge.
+  The shift is spread over the first 30 degrees, so the body goes forward and up in one push.
+- **A body on one leg stands over that leg.** `feet.rear.shift` moves the hips over the front foot of a lunge. With
+  `"over": "balance"` it also leans forward to stay over that foot until the rear foot lands. From there `feet.rear.weight`
+  says how much of the way the weight has gone to the rear foot. A step takes time while the load hardly moves, so the path
+  of the stepping foot counts toward the pace of the rep (`STEP_PACE` in `motion.ts`), and its toes hang while it is in the
+  air. A test keeps the weight within 2.5 cm of whatever carries it, all the way down and up.
 - **The point of the elbow is a corner.** The helper bone `elbH` moves outward as the elbow bends.
 - **The deltoid swings half-way with the arm but hardly twists with it.** The helper bone `shoH` takes half the swing of the
   upper arm and a fifth of its twist, and hinges on the shoulder blade. An arm under a bar on the back twists by about 100

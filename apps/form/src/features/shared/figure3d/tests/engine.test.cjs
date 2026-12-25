@@ -711,7 +711,7 @@ test('the audit catches arms no lifter would have', () => {
   assert.ok(codes(flick).includes('elbow-jolt'));
   // The engine no longer lets a file ask for the next two, so the old way of placing the elbow, half way between the
   // file's two directions, is put back by hand. So is a body that hangs from nothing.
-  const row = copy('bent-over-row'); row.hands.grip = 1.65; row.hands.trail = 0.05; row.hands.to.chest = [-0.02, 0.004];
+  const row = copy('bent-over-row'); row.hands.grip = 1.65; row.hands.to.chest = [-0.02, 0.004];
   const bench = copy('bench-press'); bench.hands.bow = 0; bench.hands.to.chest = [0.09, 0];
   for (const file of [bench, row]) {
     const clip = createClip(body, file), half = file.hands.grip * body.biacromial / 2;
