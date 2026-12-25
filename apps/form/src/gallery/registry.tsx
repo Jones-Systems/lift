@@ -16,6 +16,12 @@ export type GalleryPage = Readonly<{
 
 export const galleryPages: readonly GalleryPage[] = [
   {
+    id: 'cues',
+    title: 'Starred cues',
+    description: 'Up to two starred cues for one movement, and an API that cannot save stars yet.',
+    Component: CuesGallery,
+  },
+  {
     id: 'foundation',
     title: 'Foundation',
     description: 'Motion, toasts, inline errors, light layers, icons and a still paper figure.',
@@ -26,12 +32,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Paper figure',
     description: 'The paper rig: authored exercise loops, still poses, the fallback and the finish moment.',
     Component: FigureGallery,
-  },
-  {
-    id: 'cues',
-    title: 'Starred cues',
-    description: 'Up to two starred cues for one movement, and an API that cannot save stars yet.',
-    Component: CuesGallery,
   },
 ];
 

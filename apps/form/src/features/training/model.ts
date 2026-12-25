@@ -304,7 +304,8 @@ export function keptCues(prefs: CuePreferences): string[] {
 
 /** Starred cues, first star first. */
 export function starredCues(prefs: CuePreferences): string[] {
-  return cueTexts(prefs, normalizeCues(prefs).primary);
+  const { order } = normalizeCues(prefs);
+  return cueTexts(prefs, (prefs.primary ?? []).filter(id => order.includes(id)));
 }
 
 function cueTexts(prefs: CuePreferences, ids: readonly string[]): string[] {
