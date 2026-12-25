@@ -57,6 +57,7 @@ The audit checks these through the whole rep, not only at the end:
 | `elbow-jolt` | The elbow changes speed by more than 12 m/s² against the trunk |
 | `wrist-side` | The wrist bends over 10 degrees sideways of its place on the bar: straight, or 8 degrees toward the thumb under a pressed bar |
 | `head` | A bar touches the skin of the head or neck, seen from the side |
+| `head-rest` | On a bench, the back of the head is more than 12 mm off the pad or into it |
 
 The limits for `load-line`, `press-wrist`, `hang` and `elbow-jolt` are Form's own estimates.
 

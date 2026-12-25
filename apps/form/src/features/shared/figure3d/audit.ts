@@ -30,9 +30,10 @@ export const HEAD_OUTLINE: readonly (readonly [number, number, number, number])[
   [1.42, 0.074, 0, 0.2], [1.455, 0.1, 0.3, 0.4], [1.47, 0.138, 0.45, 0.35], [1.515, 0.155, 0.65, 0.25], [1.545, 0.165, 0.7, 0.2], [1.575, 0.145, 0.8, 0.15], [1.62, 0.14, 0.95, 0.05], [1.65, 0.125, 1, 0],
   [1.675, 0.099, 1, 0], [1.686, 0.066, 1, 0], [1.685, 0.008, 1, 0], [1.66, -0.034, 1, 0], [1.625, -0.053, 1, 0], [1.6, -0.057, 0.95, 0.05], [1.525, -0.03, 0.55, 0.4], [1.49, -0.025, 0.15, 0.65], [1.425, -0.047, 0, 0.1],
 ];
+const headLine = (body: Body, bones: Bones): Vec[] => HEAD_OUTLINE.map(([y, z, head, upper]) => mix(at(body, bones, 'neckA', [0, y, z]), add(scale(at(body, bones, 'head', [0, y, z]), head / (head + upper || 1)), scale(at(body, bones, 'neckB', [0, y, z]), upper / (head + upper || 1))), head + upper));
 /** Metres between a bar and the skin of the head and neck. Negative when the bar is inside them. */
 export function headGap(body: Body, bones: Bones, bar: Vec): number {
-  const line = HEAD_OUTLINE.map(([y, z, head, upper]) => mix(at(body, bones, 'neckA', [0, y, z]), add(scale(at(body, bones, 'head', [0, y, z]), head / (head + upper || 1)), scale(at(body, bones, 'neckB', [0, y, z]), upper / (head + upper || 1))), head + upper));
+  const line = headLine(body, bones);
   let near = Infinity, inside = false;
   line.forEach((a, i) => {
     const b = line[(i + 1) % line.length], d = sub(b, a);
@@ -50,7 +51,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   const fail = (code: string, detail: string) => { if (!findings.some((f) => f.code === code)) findings.push({ level: 'fail', code, detail }); };
   const warn = (code: string, detail: string) => { if (!findings.some((f) => f.code === code)) findings.push({ level: 'warn', code, detail }); };
   const N = 120, hold = holdOf(e);
-  let crossed = 0, splay = 0, cocked = 0, off = 0, swung = 0, jolt = 0, flat = Infinity, folded = 0, clear = Infinity;
+  let crossed = 0, splay = 0, cocked = 0, off = 0, swung = 0, jolt = 0, flat = Infinity, folded = 0, clear = Infinity, rested = 0;
   // A weight on the hands, as against a bar that lies on the back.
   const loaded = e.hands.mode === 'floor' || e.hands.mode === 'fixedBar' || (e.hands.mode === 'bar' && e.hands.from !== 'back');
   const elbows: Record<Side, Vec[]> = { L: [], R: [] };
@@ -64,6 +65,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
     if (p.depth >= end.depth) end = p;
     const rod = p.props.bar ?? p.props.fixedBar;
     if (rod) clear = Math.min(clear, headGap(body, p.bones, rod));
+    if (p.props.bench) { const over = (Math.min(...headLine(body, p.bones).map((q) => q[1])) - p.props.bench.height) * 1000; if (Math.abs(over) > Math.abs(rested)) rested = over; }
     for (const S of SIDES) {
       const k = S === 'L' ? 1 : -1;
       joint = Math.max(joint, gap(at(body, p.bones, 'tib' + S, body.leg[S].ankle), p.bones['foot' + S].p), gap(at(body, p.bones, 'fem' + S, body.leg[S].knee), p.bones['tib' + S].p), gap(at(body, p.bones, 'hum' + S, body.arm[S].elbow), p.bones['ulna' + S].p), gap(at(body, p.bones, 'rad' + S, body.arm[S].wrist), p.bones['hand' + S].p));
@@ -118,6 +120,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   if (off > 10) fail('load-line', `The forearm tips ${off.toFixed(0)} degrees forward or back of the load. The elbow belongs straight above or below the hand.`);
   if (hold === 'press' && (flat < 20 || folded > 50)) fail('press-wrist', `The wrist bends back ${(flat < 20 ? flat : folded).toFixed(0)} degrees under a pressed bar; 20 to 50 puts the bar over the forearm.`);
   if (clear < 0) fail('head', `The bar passes ${(-clear * 1000).toFixed(0)} mm into the head or neck. Bring the head back or the bar out.`);
+  if (Math.abs(rested) > 12) fail('head-rest', `The back of the head is ${Math.abs(rested).toFixed(0)} mm ${rested > 0 ? 'above' : 'into'} the bench. It belongs on the pad.`);
   if (swung > 4) fail('hang', `The body hangs ${swung.toFixed(0)} cm away from under the bar.`);
   if (jolt > 12) fail('elbow-jolt', `The elbow changes speed at ${jolt.toFixed(0)} m/s2 against the trunk.`);
   if (slip > 1) fail('slip', `A planted foot moves ${slip.toFixed(0)} mm.`);

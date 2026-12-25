@@ -226,6 +226,8 @@ test('the audit catches movements a body cannot do', () => {
   // A press past a head that stays where it is.
   const chin = copy('overhead-press'); chin.pose.neck = 0; chin.pose.chin = 0;
   assert.ok(audit(body, chin).findings.some(f => f.code === 'head'));
+  const lifted = copy('bench-press'); lifted.pose.chin = 0;
+  assert.ok(audit(body, lifted).findings.some(f => f.code === 'head-rest'));
   assert.ok(audit(body, narrow).findings.some(f => f.code === 'wrist-side'));
 });
 
@@ -242,7 +244,8 @@ test('the audit catches arms no lifter would have', () => {
   // The engine no longer lets a file ask for the next two, so the old way of placing the elbow, half way between the
   // file's two directions, is put back by hand. So is a body that hangs from nothing.
   const row = copy('bent-over-row'); row.hands.grip = 1.65; row.hands.to.chest = [-0.02, 0.004];
-  for (const file of [files['bench-press'], row]) {
+  const bench = copy('bench-press'); bench.hands.bow = 0; bench.hands.to.chest = [0.05, 0];
+  for (const file of [bench, row]) {
     const clip = createClip(body, file), half = file.hands.grip * body.biacromial / 2;
     const pose = t => {
       const p = clip.pose(t), held = p.props.bar ?? p.props.fixedBar;
