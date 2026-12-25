@@ -199,6 +199,16 @@ test('a loaded wrist stays in line with the forearm, and the thumb closes round 
   }
 });
 
+test('a lateral raise stops at shoulder height with a soft elbow and the arms a little in front', () => {
+  const clip = createClip(body, files['lateral-raise']), { start, out } = files['lateral-raise'].tempo;
+  for (let i = 0; i <= 20; i += 1) {
+    const p = clip.pose((start + out * i / 20 * 0.9999) / clip.seconds), shoulder = p.bones.humL.p, [bell] = p.props.bells;
+    assert.ok(bell.at[1] < shoulder[1] + 0.01, `the hand is ${((bell.at[1] - shoulder[1]) * 100).toFixed(1)} cm above the shoulder`);
+    assert.ok(bell.at[2] > shoulder[2], 'the hand is behind the shoulder');
+    assert.ok(p.angles.L.elbow > 25 && p.angles.L.elbow < 45, `the elbow is bent ${p.angles.L.elbow.toFixed(0)} degrees`);
+  }
+});
+
 test('the head can be drawn straight back with the face level', () => {
   const pose = chin => { const file = copy('lateral-raise'); file.pose.chin = chin; return createClip(body, file).pose(0).bones.head; };
   const [plain, back] = [pose(0), pose(20)], ahead = b => rotate(b.r, [0, 0, 1]);
