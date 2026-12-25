@@ -47,7 +47,7 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
   const codec = createStandardWireCodec(limits);
   const canDeliver: NonNullable<ControllerBindings['canDeliver']> = result => { codec.encodeResult(result); return true; };
   return Object.freeze({ limits, deadlineMs,
-    async run(scope: CoachingRequestScope, request: string, options?: Readonly<{ idempotencyKey: string }>): Promise<StandardCoachingAnswer> {
+    async run(scope: CoachingRequestScope, request: string, options?: Readonly<{ idempotencyKey?: string; readsDelivered?: boolean }>): Promise<StandardCoachingAnswer> {
       const signal = scope.signal, assertScopeCurrent = scope.assertCurrent.bind(scope);
       let assertTurnCurrent: (() => unknown) | undefined, checking = false;
       const turn: StandardCoachingTurnRequest = Object.freeze({ idempotencyKey: options?.idempotencyKey,
@@ -92,7 +92,8 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
           receivedScope.assertCurrent();
           const { delivery: pending, ...result } = await controller.run(receivedScope, audio);
           delivery = pending;
-          return result;
+          // Earlier apps accept an answer only as `settled` and would throw away one they paid for.
+          return result.accounting === 'delivered' && !options?.readsDelivered ? { ...result, accounting: 'settled' as const } : result;
         },
       } });
       try {
