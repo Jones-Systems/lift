@@ -50,6 +50,13 @@ async function fixture(run: (request: (path: string, token?: string, method?: st
   } finally { process.off('SIGINT', interrupted); process.off('SIGTERM', terminated); cleanup(); }
 }
 
+// The app refuses any other field in these replies.
+const exact = (reply: object, fields: string) => assert.deepEqual(Object.keys(reply).sort(), fields.split(' ').sort());
+const deletionReply = (reply: { steps: object[] }) => {
+  exact(reply, 'requestId phase initiated disabled localPurged complete requestedAt backupExpiryAt billingCancellation reauthentication steps');
+  for (const step of reply.steps) exact(step, 'category status retain_until_ms');
+};
+
 test('staged lifecycle handlers use maintained password verification and separate export, initiation, disable and secret status', () => fixture(async request => {
   const first = await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'One', email: 'one@synthetic.invalid', password });
   const second = await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Two', email: 'two@synthetic.invalid', password });
@@ -73,18 +80,17 @@ test('staged lifecycle handlers use maintained password verification and separat
   const input = { requestId, policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account', statusSecret };
   assert.equal((await request('/v1/me/deletion-requests', token, 'POST', { ...input, accountId: own.value.accountId }, 'delete-intent')).status, 422);
   const initiated = await request('/v1/me/deletion-requests', token, 'POST', input, 'delete-intent');
-  assert.equal(initiated.status, 201); assert.equal(initiated.value.phase, 'awaiting_reauthentication'); assert.equal(initiated.value.disabled, false);
+  assert.equal(initiated.status, 201); assert.equal(initiated.value.phase, 'awaiting_reauthentication'); assert.equal(initiated.value.disabled, false); deletionReply(initiated.value);
   assert.equal((await request('/v1/me/deletion-requests', token, 'POST', { ...input, statusSecret: randomBytes(32).toString('base64url') }, 'delete-intent')).status, 409);
   const grant = await request('/v1/me/account-action-grants', token, 'POST', { purpose: 'account_delete', password });
-  assert.equal(grant.status, 201);
+  assert.equal(grant.status, 201); exact(grant.value, 'grant purpose expiresAt method');
   const confirm = { grant: grant.value.grant, policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' };
   assert.equal((await request(`/v1/me/deletion-requests/${requestId}/confirm`, otherToken, 'POST', confirm)).status, 404);
   const disabled = await request(`/v1/me/deletion-requests/${requestId}/confirm`, token, 'POST', confirm);
-  assert.equal(disabled.status, 200); assert.equal(disabled.value.phase, 'disabled_pending_purge'); assert.equal(disabled.value.complete, false);
+  assert.equal(disabled.status, 200); assert.equal(disabled.value.phase, 'disabled_pending_purge'); assert.equal(disabled.value.complete, false); deletionReply(disabled.value);
   assert.equal((await request('/v1/me', token)).status, 401); assert.equal((await request('/v1/me', otherToken)).status, 200);
   const status = await request('/v1/account-deletion/status', undefined, 'POST', { requestId }, undefined, { authorization: `DeletionReceipt ${statusSecret}` });
-  assert.equal(status.status, 200); assert.equal(status.value.disabled, true); assert.equal(status.value.complete, false);
-  assert.equal(status.value.accountId, undefined); assert.equal(status.value.statusSecret, undefined);
+  assert.equal(status.status, 200); assert.equal(status.value.disabled, true); assert.equal(status.value.complete, false); deletionReply(status.value);
   assert.equal((await request('/v1/account-deletion/status', undefined, 'POST', { requestId }, undefined, { authorization: `DeletionReceipt ${randomBytes(32).toString('base64url')}` })).status, 401);
   assert.equal((await request('/api/auth/sign-in/email', undefined, 'POST', { email: 'one@synthetic.invalid', password })).status, 403);
 }));
