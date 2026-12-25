@@ -358,7 +358,9 @@ export function Fields({ children }: { children: ReactNode }) {
 
 /* ---------------- switch row (native UISwitch) ---------------- */
 
-export function ToggleRow({ label, detail, value, onValueChange, testID }: {
+/** `waiting` says why the switch does nothing for now. Disabling the native switch would also dim it. */
+export function ToggleRow({ label, detail, value, onValueChange, testID, waiting }: {
+  waiting?: boolean;
   label: string; detail?: string; value: boolean; onValueChange: (value: boolean) => void; testID?: string;
 }) {
   return (
@@ -367,14 +369,15 @@ export function ToggleRow({ label, detail, value, onValueChange, testID }: {
         <Txt role="bodyStrong">{label}</Txt>
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
       </View>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onValueChange} trackColor={{ true: t.color.action, false: t.color.line }} />
+      <Switch accessibilityLabel={label} accessibilityHint={waiting ? 'Not available until the last change is saved.' : undefined} value={value} onValueChange={onValueChange} trackColor={{ true: t.color.action, false: t.color.line }} />
     </View>
   );
 }
 
 /* ---------------- OB-10 AccountRow ---------------- */
 
-export function AccountRow({ label, value, detail, onPress, danger, testID, last }: {
+export function AccountRow({ label, value, detail, onPress, danger, testID, last, disabled }: {
+  disabled?: boolean;
   label: string; value?: string | null; detail?: string | null; onPress?: () => void; danger?: boolean; testID?: string; last?: boolean;
 }) {
   const body = (
@@ -389,7 +392,7 @@ export function AccountRow({ label, value, detail, onPress, danger, testID, last
   );
   if (!onPress) return <View testID={testID} style={[s.arow, last && s.arowLast]}>{body}</View>;
   return (
-    <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.arow, last && s.arowLast, pressed && s.pressed]}>
+    <Pressable testID={testID} accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.arow, last && s.arowLast, pressed && s.pressed]}>
       {body}
     </Pressable>
   );
