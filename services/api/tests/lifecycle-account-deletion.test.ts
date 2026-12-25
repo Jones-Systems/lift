@@ -648,6 +648,32 @@ test('an upload that was still arriving when the account closed is refused', asy
   assertErased(f, one);
 });
 
+test("a confirmed deletion stays done when someone else's sign-up fails at that moment", async t => {
+  const f = await fixture(t), one = await f.join(first);
+  const requestId = randomUUID(), intent = { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' };
+  await f.ok(f.request('/v1/me/deletion-requests', one.token, 'POST', { ...intent, requestId, statusSecret: randomBytes(32).toString('base64url') }, 'delete'));
+  const { grant } = await f.ok(f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_delete', password }));
+  // The confirmation is authorized first, and its body arrives while the other person's password is being hashed.
+  let asked!: () => void, send!: () => void, hashing!: () => void, fail!: () => void;
+  const wanted = new Promise<void>(resolve => { asked = resolve; }), started = new Promise<void>(resolve => { hashing = resolve; });
+  const text = JSON.stringify({ ...intent, grant });
+  const body = new ReadableStream<Uint8Array>({ start(controller) {
+    send = () => { controller.enqueue(new TextEncoder().encode(text)); controller.close(); };
+  }, pull: () => asked() }, { highWaterMark: 0 });
+  const confirming = Promise.resolve(f.send(`/v1/me/deletion-requests/${requestId}/confirm`, { method: 'POST', body, duplex: 'half',
+    headers: { origin: base, authorization: `Bearer ${one.token}`, 'content-type': 'application/json', 'content-length': String(text.length) } } as RequestInit));
+  await wanted;
+  const { password: hasher } = await f.server.auth.$context;
+  hasher.hash = () => new Promise<string>((_, reject) => { fail = () => reject(new Error('synthetic sign-up failure')); hashing(); });
+  const signup = f.request('/api/auth/sign-up/email', undefined, 'POST', { ...second, password });
+  await started; send();
+  setTimeout(fail, 200);
+  const confirmed = await confirming; assert.equal((await confirmed.json() as { complete: boolean }).complete, true);
+  assert.notEqual((await signup).status, 200);
+  assertErased(f, one);
+  await f.start(); assertErased(f, one);
+});
+
 test('only accounts whose sole sign-in is a password are offered deletion', async t => {
   const f = await fixture(t);
   const one = await f.join(first), now = Date.now();

@@ -161,7 +161,8 @@ def findings(root, name, terms):
         except (ValueError, expat.ExpatError, OverflowError, RecursionError) as error:
             yield "invalid-app-config", getattr(error, "lineno", 1)
     if content is None:
-        return
+        # Binary bytes can match a short private term by chance, so look only for secrets, which are long.
+        content, terms = data.decode("latin-1"), ()
     for match in SECRET.finditer(content):
         yield "secret-pattern", content.count("\n", 0, match.start()) + 1
     if terms:

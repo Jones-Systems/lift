@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Hono, type Context, type Env } from 'hono';
 import { DomainError } from '../../errors.js';
 import type { AccountContext, LifecycleBindings } from '../../lifecycle/types.js';
@@ -7,33 +8,47 @@ import type { StandardTurnDelivery } from '../../voice-coaching/turn-controller.
 import { createStandardCoachingComposition, type StandardCoachingAnswer, type StandardCoachingConfiguration,
   type StandardCoachingLedger } from './composition.js';
 
+/** Sent by apps that can read `delivered`. In `Accept`, because a browser sends that header without asking first. */
+const readsDelivered = (accept: string | undefined): boolean => /(?:^|[\s;,])accounting=delivered(?:$|[\s;,])/.test(accept ?? '');
+
 /**
  * Sends the answer in two pieces, then settles the turn. The connection asks for the next piece only after accepting the
  * one before, so the last piece, without which the answer cannot be read as JSON, leaves only after everything else has.
- * Both pieces are sent only while `assertCurrent` holds. If it fails, the turn is cancelled or its deadline passes, the
- * connection is cut first and the turn is given back after. `finished` runs once, at the end.
+ *
+ * The first piece is nearly the whole answer, and somebody can read it slowly without ever taking the last. So once it is
+ * on its way the turn is charged, however it ends: the person leaves, cancels, signs out, loses coaching or runs out of
+ * time. Only a failure of this server gives it back: a check that breaks, or a crash, which recovery closes. The charge is
+ * written at the end, never taken back. Whatever the reason, the connection is cut before the turn is closed.
+ * `finished` runs once, at the end.
  */
-function deliveredBody(body: string, delivery: StandardTurnDelivery, signal: AbortSignal, assertCurrent: () => void,
+function deliveredBody(body: string, delivery: StandardTurnDelivery, signal: AbortSignal, expired: () => boolean,
   finished: () => void): ReadableStream<Uint8Array> {
   const bytes = new TextEncoder().encode(body), pieces = [bytes.subarray(0, -1), bytes.subarray(-1)];
-  let open = true, interrupt = () => {};
+  let open = true, started = false;
+  const ended = () => { if (started) delivery.delivered(); else delivery.abandoned(); };
   const close = (end: () => void, effect: () => void) => {
     if (!open) return;
     open = false; signal.removeEventListener('abort', interrupt);
     try { end(); } finally { effect(); finished(); }
   };
+  let cut = (_effect: () => void) => {};
+  const interrupt = () => cut(ended);
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      interrupt = () => close(() => controller.error(new Error('standard_coaching_interrupted')), () => delivery.abandoned());
+      cut = effect => close(() => controller.error(new Error('standard_coaching_interrupted')), effect);
       if (signal.aborted) interrupt(); else signal.addEventListener('abort', interrupt, { once: true });
     },
     pull(controller) {
       const piece = pieces.shift();
       if (!piece) { close(() => {}, () => delivery.delivered()); controller.close(); return; }
-      try { assertCurrent(); delivery.assertCurrent(); } catch { interrupt(); return; }
-      if (open) controller.enqueue(piece);
+      if (expired()) { interrupt(); return; }
+      try { delivery.assertCurrent(); } catch (error) {
+        const theirs = signal.aborted || error instanceof DomainError && [401, 403].includes(error.status);
+        cut(theirs ? ended : () => delivery.abandoned()); return;
+      }
+      if (open) { controller.enqueue(piece); started = true; }
     },
-    cancel() { close(() => {}, () => delivery.abandoned()); },
+    cancel() { close(() => {}, ended); },
   }, { highWaterMark: 0 });
 }
 
@@ -54,7 +69,8 @@ export function createStandardCoachingRoutes<E extends Env>(bindings: Readonly<{
     bindings.lifecycle.assertActive(actor);
     if (!composition) throw new DomainError(503, 'standard_coaching_unavailable');
     if (c.req.header('content-type')?.split(';')[0]?.trim() !== 'application/json') throw new DomainError(415, 'json_required');
-    const idempotencyKey = c.req.header('idempotency-key');
+    // Earlier apps send no key and never send a question twice, so each of their requests is a turn of its own.
+    const idempotencyKey = c.req.header('idempotency-key') ?? (bindings.ledger ? `no-key:${randomUUID()}` : undefined);
     if (bindings.ledger && idempotencyKey !== undefined && !/^[A-Za-z0-9_.:-]{8,128}$/.test(idempotencyKey)) throw new DomainError(400, 'idempotency_key_invalid');
     const abort = new AbortController(), originalSignal = c.req.raw.signal;
     const cancel = () => abort.abort();
@@ -92,16 +108,16 @@ export function createStandardCoachingRoutes<E extends Env>(bindings: Readonly<{
       let request: string;
       try { request = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
       catch { throw new DomainError(400, 'invalid_json'); }
-      answer = composition.run(scope, request, idempotencyKey === undefined ? undefined : { idempotencyKey });
+      answer = composition.run(scope, request, { ...(idempotencyKey === undefined ? {} : { idempotencyKey }), readsDelivered: readsDelivered(c.req.header('accept')) });
       const { body, delivery } = await wait(answer);
       scope.assertCurrent();
       const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
       if (!delivery) return new Response(body, { status: 200, headers });
       // The timer can be late on a busy server, so the clock is read as well.
-      const inTime = () => { if (performance.now() >= expiresAt) throw new DomainError(503, 'standard_coaching_interrupted'); };
+      const expired = () => performance.now() >= expiresAt;
       // The deadline and the client's cancellation keep applying until the answer is handed over. Chunked encoding stops
       // the HTTP adapter from reading the whole body, which would settle the turn, before it writes any of it.
-      const response = new Response(deliveredBody(body, delivery, abort.signal, inTime, finished), { status: 200, headers: { ...headers, 'Transfer-Encoding': 'chunked' } });
+      const response = new Response(deliveredBody(body, delivery, abort.signal, expired, finished), { status: 200, headers: { ...headers, 'Transfer-Encoding': 'chunked' } });
       handedOver = true;
       return response;
     } catch (error) {

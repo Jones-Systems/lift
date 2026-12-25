@@ -371,6 +371,10 @@ def counts(command, log, workspace):
         if not matches:
             raise ValueError(f"Missing TAP {label} summary")
         result[key] = int(matches[-1])
+    # Node counts a file that registers no tests as one passing test named after the file.
+    empty = sorted(set(re.findall(r"^ok \d+ - (.+)$", text, re.M)) & set(command.get("argv", ())))
+    if empty:
+        raise ValueError(f"Selected files registered no tests: {', '.join(empty)}")
     if result["skipped"]:
         skip_lines = re.findall(r"^ok .+ # SKIP(?: .*)?$", text, re.M)
         expected = f"{APPLE_SKIP} # SKIP {APPLE_REASON}"
