@@ -1,4 +1,4 @@
-// Generated from the immutable a/v2 ready package by generate-source.py. Do not edit.
+// Generated from the immutable a/v2 ready package. The generator is not kept in this repository.
 // Lucide 1.34.0 nodes (ISC, see design/form2-three-directions/a/v2/assets/icons/LUCIDE-LICENSE.txt).
 export const icons = {
   "calendar-days": {
@@ -183,10 +183,18 @@ export const icons = {
         "r": 10
       },
       {
-        "tag": "line"
+        "tag": "line",
+        "x1": 12,
+        "x2": 12,
+        "y1": 8,
+        "y2": 12
       },
       {
-        "tag": "line"
+        "tag": "line",
+        "x1": 12,
+        "x2": 12.01,
+        "y1": 16,
+        "y2": 16
       }
     ]
   },

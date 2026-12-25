@@ -1,8 +1,7 @@
 // Activity screens: pure presentation model (no React, no network, no storage).
 // Mirrors docs/workstreams/form-accounts-onboarding/continuation/activity/ui/design/v1 (DRAFT) and its
 // copy.md. It formats authoritative Activity data for display only: it never computes adherence, streaks,
-// calendars or parser results (those come from ActivityResources and ../drafts). Production screens built on
-// this model wait for a READY design package.
+// calendars or parser results (those come from ActivityResources and ../drafts). Screens: ../presentation.
 import type { AppMode } from '../../api/domain';
 import type {
   ActivityCalendar, ActivityCapabilities, ActivityPlanTarget, Adherence, AdherenceDay, DayExpectation, Distance, Load,
@@ -54,6 +53,7 @@ export const ACTIVITY_COPY = {
   concealed: 'This isn’t available any more.',
   network: 'Couldn’t reach Form. Check your connection, then try again.',
   listError: 'Your activity didn’t load. Try again. Nothing you logged is affected.',
+  streakError: 'Your streak didn’t load. Try again. Nothing you logged is affected.',
   offline: 'You’re offline. You can look at what’s loaded, but saving needs a connection.',
   noSchedule: 'No weekly plan yet. Set one to start counting plan days. You can log activity any time.',
   noExercises: 'You haven’t added your own exercises yet. Add one for anything Form’s list doesn’t have.',

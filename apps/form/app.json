@@ -17,7 +17,7 @@
         "NSLocalNetworkUsageDescription": "Form connects to your private family training service.",
         "NSCameraUsageDescription": "Form uses your camera only when you choose to take progress photos or analyze a lift. Analysis stays on this device.",
         "NSPhotoLibraryUsageDescription": "Form opens a video you choose to analyze a lift on this device. It never uploads or changes your library.",
-        "NSHealthShareUsageDescription": "Form reads the workouts, steps, energy, heart rate, sleep and body weight you choose to share from Apple Health to adjust your training.",
+        "NSHealthShareUsageDescription": "Form reads the workouts, steps, energy, heart rate, sleep and body weight you choose to share from Apple Health and saves a copy in your Form account. It doesn't change your plan.",
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
@@ -34,6 +34,8 @@
       "expo-web-browser",
       "expo-apple-authentication",
       "./modules/form-google-sign-in/app.plugin.js",
+      "expo-notifications",
+      "./plugins/withLocalNotificationsOnly",
       [
         "expo-build-properties",
         {

@@ -206,6 +206,25 @@ Screenshot capture permits two 60-second attempts with a five-second gap and
 separate output paths/logs. A successful PNG capture is still required. Inspect
 the resulting `launch.png` before claiming that the initial screen rendered.
 
+## Server build
+
+Build and start the API from this repository alone, with Node 24 or later:
+
+```sh
+cd services/api
+npm ci
+npm run build:server
+node dist/src/cli.js --check-config
+FORM_RELEASE_ID="$(git rev-parse --short=12 HEAD)" npm start
+```
+
+`build:server` compiles only the server into `dist/`. `npm run build` also builds two research
+files from private inputs, so outside the private Form repository it stops after compiling.
+A server without those files runs, but reports its research answers as unavailable.
+Set the required settings first; `services/api/README.md` lists them. `--check-config` names
+a wrong setting without starting anything. `/health` returns `FORM_RELEASE_ID` as `release`,
+or `unknown` when it isn't set.
+
 ## Local shipping hooks
 
 `apps/form/ship.profile.json` supplies the app directory, Node version and
@@ -217,13 +236,14 @@ run with the default config.
 `FORM_PRIVATE_OVERLAY_FILE` accepts an absolute path to a JSON file outside
 the checkout. Its allowed fields are `name`, `scheme`, `ios.bundleIdentifier`,
 `ios.buildNumber`, `ios.infoPlist` encryption and transport security settings,
-and `extra.apiBaseUrl`, `extra.slotId`, `extra.experimentKey`, `extra.buildSha`.
+and `extra.apiBaseUrl`, `extra.siteUrl`, `extra.slotId`, `extra.experimentKey`,
+`extra.buildSha`.
 An overlay API origin is embedded in the built app. Keep that overlay on the
 private build host and omit it from public web exports and simulator jobs.
 
 The ship caller supplies `FORM_IOS_BUILD_NUMBER`, `FORM_IOS_BUNDLE_ID`,
 `FORM_IOS_APP_NAME`, `FORM_IOS_URL_SCHEME`, `FORM_SLOT_ID`,
-`FORM_EXPERIMENT_KEY` and `FORM_BUILD_SHA` to override overlay values. The
+`FORM_EXPERIMENT_KEY`, `FORM_BUILD_SHA` and `FORM_SITE_URL` to override overlay values. The
 same inputs must reach Expo prebuild and the archive's JavaScript bundle step.
 The ship caller owns monotonic build numbering and slot assignment for `main`
 and `exp-01` through `exp-10`. Xcode `Release` selects the native build
@@ -236,6 +256,112 @@ fingerprint and its input labels. Build number, slot, experiment, commit stamp
 and API origin can change without invalidating that fingerprint. Native identity
 and transport security settings do invalidate it. Settings and the offline
 sign-in screen expose the build stamp and a training service diagnostic.
+
+## Release configuration
+
+`apps/form/app.config.js` holds the policy for a build that people outside the
+team can install. `scripts/ship-config.cjs` applies it, then adds the ship
+caller's identifiers and build stamps. With `FORM_BUILD_PROFILE` unset or
+`development`, the result is exactly `app.json`.
+
+A release needs these two variables at prebuild **and** at the archive's
+JavaScript bundle step:
+
+| Variable | Release value |
+| --- | --- |
+| `FORM_BUILD_PROFILE` | `release` |
+| `EXPO_PUBLIC_FORM_API_URL` | Exact `https://` origin with a public host name. Anything else fails config evaluation. |
+
+Do not set `FORM_PRIVATE_OVERLAY_FILE` for a release. An overlay selects an
+internal build and **skips this policy completely**, even with
+`FORM_BUILD_PROFILE=release`. The bundle identifier and URL scheme default to
+the values in `app.json`; the API trusts `formprivacy://` as an exact origin, so
+changing the scheme needs a matching API change.
+
+Compared with development, a release:
+
+- removes the local-network and Apple Health purpose strings;
+- sets App Transport Security to explicit defaults with no exceptions, because
+  the Expo prebuild template otherwise keeps `NSAllowsLocalNetworking`;
+- leaves `modules/form-health`, and with it HealthKit, out of the Podfile;
+- uses the project slug `form`;
+- adds the privacy manifest below.
+
+The camera, microphone and speech strings stay: Form Check uses the camera, and
+onboarding offers dictation. Form Check picks videos through the system picker,
+which needs no photo permission, but the photo string also stays because the
+linked `expo-file-system` references photo library APIs.
+
+Use `expo prebuild --clean`. Reusing an `ios` directory from a development build
+keeps its removed Info.plist entries.
+
+### Privacy manifest
+
+No tracking and no tracking domains.
+
+| Required-reason API | Reason | Source |
+| --- | --- | --- |
+| User defaults | `CA92.1` | React Native, `expo-constants`, `expo-application` |
+| File timestamp | `C617.1` | React Native, Folly, glog, boost, `expo-notifications` |
+| System boot time | `35F9.1` | React Native, boost, guided photo motion check |
+| Disk space | `E174.1` | `expo-file-system`, linked through `expo` |
+
+Every collected type is linked to the account, not used for tracking, and
+declared for App Functionality only. This is the draft for the App Store
+Connect privacy answers, which the app owner submits.
+
+| Data type | What the release app can send |
+| --- | --- |
+| Email address | Email sign-in |
+| Name | Profile name; Sign in with Apple name |
+| Phone number | Phone sign-in, shown only when the server offers it |
+| User ID | Account identifier |
+| Fitness | Plans, schedule, workouts, sets, and saved Form Check results (joint angles, tempo, bar path, cues) |
+| Health | Injury answers and notes; height and body weight |
+| Other data types | Age, goals, equipment and other onboarding answers |
+
+Not declared, because the default release does not send them: photos or videos
+(Form Check analyzes video on the device and saves only derived numbers), audio
+(dictation is transcribed on the device), manual body measurements (kept for the
+session), purchases, product interaction, diagnostics and advertising data.
+Recheck both tables before setting `EXPO_PUBLIC_FORM_MEMBERSHIP`,
+`EXPO_PUBLIC_FORM_GUIDED_PHOTOS`, `EXPO_PUBLIC_FORM_ADAPTIVE_COACH`,
+`EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES`, `EXPO_PUBLIC_FORM_ACTIVITY` or
+`EXPO_PUBLIC_FORM_NEW_PLAN`, and before mounting Coach, voice coaching, Community
+or Apple Health.
+
+`EXPO_PUBLIC_FORM_NEW_PLAN=1` shows **New plan from your details** on Today. It is
+off by default. The API server must also run with `FORM_STARTER_FIRST_PLAN=true`,
+which is off by default too; otherwise every attempt ends with a message that
+starter plans are unavailable.
+
+`EXPO_PUBLIC_FORM_APPLE_HEALTH=1` shows the Apple Health screen in Settings. It is
+off by default. A release build still leaves the phone module out, and the server
+does not mount `/v1/health/*`, so the switch alone connects nothing.
+
+With all three on, a connection lasts until the person disconnects. Form reads when it is
+opened, never in the background, in 14-day windows that run end to end. The phone keeps
+its position in the newest two windows of each type, so later changes to older days are
+not picked up; the copy already on Form stays. Connections made under the first wording
+stop on their last day until the person agrees to go on.
+
+Deploy the server before an app build with this switch on. The app needs two things an older server lacks: the
+`/v1/health/connections/healthkit/consent` route, without which **Keep syncing** always fails, and the server's time
+in `GET /v1/health/connections`, without which the phone's own clock decides which days to read.
+
+Before turning it on, update the privacy page, which says this version doesn't read Apple Health. Form keeps the
+values, the name of the app and the model of the device that recorded each entry. It does not keep device names.
+
+## Privacy, terms and support pages
+
+`apps/form-website` builds `/privacy/`, `/terms/` and `/support/`. Four facts come from the environment:
+`FORM_LEGAL_NAME`, `FORM_CONTACT_EMAIL`, `FORM_SITE_URL` and `FORM_MINIMUM_AGE`. From that folder,
+`node build.mjs --public [output]` fails and lists any that are missing. Without `--public`, the pages mark each missing
+fact. The app reads the same `FORM_SITE_URL`. Set it
+for a release: without it, the app shows no policy links and no agreement sentence.
+
+The pages describe default behavior. A change that collects, sends or keeps something new must update
+`apps/form-website/src/policy-pages.mjs` too.
 
 ## Synthetic installed-app journeys
 

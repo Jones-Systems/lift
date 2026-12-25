@@ -1,0 +1,2 @@
+apps/form/src/account-lifecycle/__tests__/contracts-v2.test.cjs
+apps/form/src/account-lifecycle/__tests__/lifecycle.test.cjs

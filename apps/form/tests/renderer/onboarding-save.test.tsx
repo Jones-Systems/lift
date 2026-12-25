@@ -18,10 +18,12 @@ const speech: SpeechPort = {
 };
 type Patch = Pick<Onboarding, 'step'> & Partial<Pick<Onboarding, 'answers' | 'preferences'>> & { expectedRevision: number };
 
-async function mountInjury() {
+async function mountInjury() { return mountOnboarding('injuries', 'injury'); }
+
+async function mountOnboarding(step: Onboarding['step'], expected: string, answers: Onboarding['answers'] = {}) {
   const account: Account = {
     accountId: 'synthetic-onboarding', appAccountToken: 'synthetic-token',
-    onboarding: { revision: 4, step: 'injuries', answers: {}, preferences: {}, status: 'draft', completedAt: null },
+    onboarding: { revision: 4, step, answers, preferences: {}, status: 'draft', completedAt: null },
     profile: { revision: 1, name: 'Synthetic', age: null, heightCm: null, weightKg: null,
       trainingBackground: 'returning', injuryHistory: '', goals: ['stronger'] },
     preferences: { revision: 1, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
@@ -32,6 +34,7 @@ async function mountInjury() {
   const api = new FormTransport('https://form.renderer.invalid', {
     async load() { return null; }, async save() { throw new Error('Unexpected session save'); }, async clear() {},
   }, async (url, init) => {
+    if (new URL(String(url)).pathname === '/v1/me') return json(account);
     expect(new URL(String(url)).pathname).toBe('/v1/me/onboarding');
     expect(init?.method).toBe('PATCH');
     const body: Patch = JSON.parse(String(init?.body));
@@ -45,9 +48,13 @@ async function mountInjury() {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   await render(<OnboardingFlow resources={new FormResources(api)} account={account} speech={speech}
     isCurrentSession={() => current} onAccount={onAccount} onUnauthenticated={onUnauthenticated} onDone={onDone} />);
-  expect(screen.getByTestId('screen-onboarding-injury')).toBeTruthy();
+  expect(screen.getByTestId(`screen-onboarding-${expected}`)).toBeTruthy();
   return {
     requests, onAccount, onUnauthenticated, onDone,
+    async reject(status: number, code: string) {
+      await act(async () => { requests.at(-1)!.resolve(json({ error: { code, message: 'Synthetic rejection' } }, status)); });
+    },
+    advanceServerRevision() { account.onboarding = { ...account.onboarding, revision: 9 }; },
     expire() { current = false; },
     async acknowledge(index = 0) {
       const { body, resolve } = requests[index];
@@ -114,6 +121,8 @@ test.each(['no', 'yes', 'unsure'] as const)('injury acknowledgement %s saves bef
     answers: { injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: ['knee'], worsening, note: '' }) } });
   await f.acknowledge(1);
   expect(screen.getByTestId(`screen-onboarding-${worsening === 'no' ? 'coach' : 'injury-pause'}`)).toBeTruthy();
+  // These answers are changed on Settings, so the pause page has to send people there.
+  if (worsening !== 'no') expect(screen.getByText(/Update it in Settings/)).toBeTruthy();
 });
 
 test('an expired session cannot advance after an injury acknowledgement or dispatch another save', async () => {
@@ -127,4 +136,89 @@ test('an expired session cannot advance after an injury acknowledgement or dispa
   expect(f.onAccount).not.toHaveBeenCalled();
   expect(f.onUnauthenticated).not.toHaveBeenCalled();
   expect(f.onDone).not.toHaveBeenCalled();
+});
+
+test.each([undefined, 44])(
+  '"I’d rather not say" saves a blank age and moves on when the age was %s', async (age) => {
+    const f = await mountOnboarding('measurements', 'age', { age });
+    await fireEvent.press(screen.getByTestId('a-footer-secondary'));
+    // An impatient second tap neither sends a second save nor strands the person on this question.
+    await fireEvent.press(screen.getByTestId('a-footer-secondary'));
+    expect(f.requests.map(request => request.body)).toEqual([{ step: 'measurements', expectedRevision: 4, answers: { age: null } }]);
+    await f.acknowledge();
+    expect(screen.getByTestId('screen-onboarding-body')).toBeTruthy();
+  });
+
+test('Skip on the injury question saves an empty answer and moves on to coach', async () => {
+  const f = await mountInjury();
+  await fireEvent.press(screen.getByTestId('a-area-knee'));
+  await fireEvent.press(screen.getByTestId('a-skip'));
+  await fireEvent.press(screen.getByTestId('a-skip'));
+  expect(f.requests.map(request => request.body)).toEqual([{ step: 'injuries', expectedRevision: 4, answers: { injuryHistory: '' } }]);
+  await f.acknowledge();
+  expect(screen.getByTestId('screen-onboarding-coach')).toBeTruthy();
+});
+
+test('repeated Continue while the injury save is pending sends one request and never completes onboarding', async () => {
+  const f = await mountInjury();
+  await submitKnee();
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests).toHaveLength(1);
+  expect(screen.getByTestId('screen-onboarding-injury')).toBeTruthy();
+  expect(f.onDone).not.toHaveBeenCalled();
+  await f.acknowledge();
+  expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
+  expect(f.onDone).not.toHaveBeenCalled();
+});
+
+test('an answer whose reply was lost can be confirmed after it turns out to have been saved', async () => {
+  const f = await mountInjury();
+  await submitKnee();
+  // The server saved the answer; only its reply was lost.
+  f.advanceServerRevision();
+  await f.reject(503, 'unavailable');
+  expect(screen.getByTestId('screen-onboarding-injury')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Try again'));
+  expect(f.requests[1].body).toEqual(f.requests[0].body);
+  await f.reject(409, 'stale_revision');
+  expect(screen.queryByText('Try again')).toBeNull();
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[2].body).toEqual({ ...f.requests[0].body, expectedRevision: 9 });
+  await f.acknowledge(2);
+  expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
+});
+
+test('trying again resends the first answer at its own revision, and a newer answer is saved only by Continue', async () => {
+  const f = await mountInjury();
+  await submitKnee();
+  await f.reject(503, 'unavailable');
+  // A newer answer on this phone, and a newer save from somewhere else.
+  await fireEvent.press(screen.getByTestId('a-area-shoulder'));
+  f.advanceServerRevision();
+  await fireEvent.press(screen.getByText('Try again'));
+  // The old answer still names the old revision, so the server refuses it instead of replacing the newer save.
+  expect(f.requests[1].body).toEqual(f.requests[0].body);
+  expect(f.requests[1].body.expectedRevision).toBe(4);
+  await f.reject(409, 'stale_revision');
+  expect(f.requests).toHaveLength(2);
+  expect(screen.getByTestId('a-area-shoulder').props.accessibilityState).toMatchObject({ checked: true });
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[2].body.expectedRevision).toBe(9);
+  expect(JSON.parse(f.requests[2].body.answers!.injuryHistory!).areas).toEqual(expect.arrayContaining(['knee', 'shoulder']));
+});
+
+test('stale injury save reloads the server revision and retains local edits for explicit reapply', async () => {
+  const f = await mountInjury();
+  await submitKnee();
+  f.advanceServerRevision();
+  await f.reject(409, 'stale_revision');
+  expect(screen.getByText('This changed on another device. We’ve loaded the latest, so check it and save again.')).toBeTruthy();
+  expect(screen.getByTestId('screen-onboarding-injury')).toBeTruthy();
+  expect(screen.getByTestId('a-area-knee').props.accessibilityState).toMatchObject({ checked: true });
+  expect(f.requests).toHaveLength(1);
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[1].body).toEqual({ ...f.requests[0].body, expectedRevision: 9 });
+  await f.acknowledge(1);
+  expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
 });

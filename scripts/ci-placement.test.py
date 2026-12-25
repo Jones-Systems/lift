@@ -1,6 +1,7 @@
 """CI-placement contract: opt-in, trust and cancellation without native builds."""
 
 import fnmatch
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -39,6 +40,9 @@ class PlacementTests(unittest.TestCase):
         self.assertIn("lift-pair/v1 head=${{ github.event.pull_request.head.sha || inputs.source_sha || github.sha }}", E2E)
         self.assertIn("name: Public app, API and portable checks", PUBLIC)
         self.assertIn("run: python3 -B scripts/ci-placement.test.py", PUBLIC)
+        # The exact step, so it cannot gain a condition or be allowed to fail.
+        self.assertIn("\n      - name: Check test placement contract\n"
+                      "        run: python3 -B scripts/run-public-breadth.test.py\n      - ", PUBLIC)
         # App or simulator-driver changes run the simulator. API-only, website,
         # packages, prose and the independent breadth runner stay outside the
         # simulator's PR path filters (guarded by the runtime-import check below).
@@ -104,6 +108,16 @@ class PlacementTests(unittest.TestCase):
                        "services/api/package-lock.json"):
             with self.subTest(push_excluded=source):
                 self.assertFalse(self._matches_github_paths(source, push_patterns), source)
+
+    def test_retired_shared_test_list_is_refused_with_its_replacement(self):
+        # Runs here, in the required job, so a pull request that still edits the old list is told where its entry goes.
+        spec = importlib.util.spec_from_file_location("breadth", ROOT / "scripts/run-public-breadth.py")
+        breadth = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(breadth)
+        try:
+            breadth.refuse_retired_manifest(ROOT)
+        except ValueError as error:
+            self.fail(str(error))
 
     def test_public_and_simulator_pr_metadata_edits_do_not_queue_work(self):
         for workflow in (PUBLIC, SIMULATOR):

@@ -44,12 +44,18 @@ function instant(value: unknown): number {
   if (!Number.isFinite(result)) fail();
   return result;
 }
+let calendar: { timeZone: string; format: Intl.DateTimeFormat } | null = null;
 function localDate(value: string, timeZone: string): { day: string; midnight: boolean } {
-  const fields = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value));
-  const get = (type: string) => fields.find(field => field.type === type)?.value;
-  return { day: [get('year'), get('month'), get('day')].join('-'),
-    midnight: get('hour') === '00' && get('minute') === '00' && get('second') === '00' && instant(value) % 1000 === 0 };
+  if (calendar?.timeZone !== timeZone) {
+    calendar = { timeZone, format: new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }) };
+  }
+  const at = instant(value), { format } = calendar;
+  const dayAt = (time: number) => {
+    const fields = format.formatToParts(new Date(time)), get = (type: string) => fields.find(field => field.type === type)?.value;
+    return [get('year'), get('month'), get('day')].join('-');
+  };
+  // The first instant of the day, as the phone counts it. Where the clocks change at midnight, that is not 00:00.
+  return { day: dayAt(at), midnight: dayAt(at - 1) !== dayAt(at) };
 }
 function context(value: unknown): HealthKitQueryContext {
   closed(value, contextKeys);
@@ -89,12 +95,15 @@ function revision(value: unknown, journal: HealthKitJournalReceipt): void {
   if (!integer(value.order, 1) || value.order > journal.revisionOrder
     || value.token !== 'hk1:' + journal.journalId + ':' + value.order) fail('health_revision_invalid');
 }
+/** The phone keeps its position when it finds nothing new, so there is nothing to upload or replay. */
+const unchanged = (value: NativePage, anchor: string | null) =>
+  value.anchor === anchor && !value.more && !value.records.length && !value.tombstones.length;
 function page(value: unknown, ctx: HealthKitQueryContext, journal: HealthKitJournalReceipt,
               input: Parameters<FormHealthNative['query']>[0]): NativePage {
   closed(value, ['records', 'tombstones', 'anchor', 'more', 'logicalBucketsComplete']);
   if (!Array.isArray(value.records) || value.records.length > input.limit || !Array.isArray(value.tombstones)
     || value.tombstones.length > 500 || typeof value.more !== 'boolean' || value.logicalBucketsComplete !== true
-    || !cursor(value.anchor) || value.anchor === null || value.anchor === input.anchor
+    || !cursor(value.anchor) || value.anchor === null || (value.anchor === input.anchor && !unchanged(value as NativePage, input.anchor))
     || !value.anchor.startsWith('hk1:' + journal.journalId + ':')) fail();
   const allowed = metrics[ctx.type] as Record<string, readonly string[]>;
   const ids = new Set<string>();
@@ -210,6 +219,7 @@ export class FormHealthQuerySource extends FormHealthAdapter {
         source.receipt = receipt(await native.reconcileQueryCheckpoint(source.receipt.contextId, after), source.context, after, source.receipt);
         this.checkOwner(source.owner, generation);
         const result = page(output, source.context, source.receipt, selected);
+        if (unchanged(result, selected.anchor)) return result;
         const key = canonical(selected), signature = canonical(result), previous = this.replay.get(key);
         if (previous !== undefined && previous !== signature) fail('health_replay_changed');
         if (previous === undefined) {

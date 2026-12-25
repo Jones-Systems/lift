@@ -1,0 +1,16 @@
+services/api/tests/backend.test.ts
+services/api/tests/cohort-report.test.ts
+services/api/tests/lifecycle-account-deletion.test.ts
+services/api/tests/lifecycle-completion.test.ts
+services/api/tests/lifecycle-coverage.test.ts
+services/api/tests/lifecycle-evidence-codec.test.ts
+services/api/tests/lifecycle-evidence.test.ts
+services/api/tests/lifecycle-export.test.ts
+services/api/tests/lifecycle-http.test.ts
+services/api/tests/lifecycle-provider-revocation-apple.test.ts
+services/api/tests/lifecycle-provider-revocation.test.ts
+services/api/tests/lifecycle-purge-executor.test.ts
+services/api/tests/lifecycle-reauthentication-source.test.ts
+services/api/tests/lifecycle-reauthentication.test.ts
+services/api/tests/lifecycle-wire-v2.test.ts
+services/api/tests/lifecycle.test.ts

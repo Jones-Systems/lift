@@ -1,0 +1,7 @@
+services/api/tests/body/body.test.ts
+services/api/tests/body/manual-retention-admission.test.ts
+services/api/tests/body/manual-retention-capability.test.mjs
+services/api/tests/body/manual-retention-contract.test.mjs
+services/api/tests/body/manual-retention.test.ts
+services/api/tests/body/measurements.test.ts
+services/api/tests/body/scans.test.ts

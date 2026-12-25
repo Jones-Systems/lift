@@ -21,6 +21,8 @@ import type { SourceTrainingRenderer } from './training';
 import type { createContextConfirmation, ContextConfirmationResult } from '../integration/contextConfirmation';
 import type { SavedFirstPlanDestination } from '../integration/savedFirstPlanDestination';
 import type { ReviewedSpeechText, SpeechAvailability, SpeechDraft, SpeechPermissions } from '../native/speech.types';
+import type { ReminderPermission } from '../reminders/port';
+import type { ReminderChoice } from '../reminders/schedule';
 
 export type { AppMode, StandardCoachingSession, ManualProgressController };
 
@@ -64,8 +66,6 @@ export type FormAccountAppProps = {
   /** Standalone speech factory; the root shared factory takes precedence when supplied. */
   speech?: () => SpeechPort;
   scopedSpeech?: (scope: SharedVoiceScope | null) => SpeechPort;
-  /** Explicitly opt in to the same device-only status recovery available after access is disabled. */
-  accountClosure?: 'source-only';
   lifecycleSession?: (binding: LifecycleShellBinding) => LifecycleHostSession;
   commandOwnerForSession?: (session: CommandOwnerSession) => CommandOwner | null;
   /** Root/backend-owned first-plan generator. Absent or null means no plan is invented. */
@@ -84,6 +84,17 @@ export type FormAccountAppProps = {
 };
 
 export type SessionAction = 'revokeOtherSessions' | 'revokeAllSessions';
+
+/** Reminders seam for Settings. requestPermission shows the system prompt only when undetermined. */
+export type SettingsReminders = {
+  permission(): Promise<ReminderPermission>;
+  requestPermission(): Promise<ReminderPermission>;
+  openSettings(): Promise<void>;
+  /** The days and time picked on this phone, or null when none are. */
+  loadChoice(accountId: string): Promise<ReminderChoice | null>;
+  /** Stores the choice and moves any scheduled reminders to it. Rejects when either step fails. */
+  saveChoice(accountId: string, choice: ReminderChoice): Promise<void>;
+};
 
 export type PlanDraft = Pick<Plan, 'name' | 'minutes' | 'items'>;
 export type FirstPlanCommand = FormResources['createFirstPlan'];
@@ -127,7 +138,8 @@ export type SettingsSlotContext = {
   openMembership?: () => void;
   openHealth?: () => void;
   /* Optional additive seams (settings-training v2 contracts.md#slot-adapter). Each is absent-safe: Settings draws the
-     documented fallback (openEdit → openAccount; no system-settings link; no body or community row). */
+     documented fallback (openEdit → Settings' own detail sheets;
+     no system-settings link; no body or community row). */
   /** The shell's existing edit sheets/screens for one Profile or Training row. */
   openEdit?: (target: SettingsEditTarget) => void;
   /** Movement list for Settings → Training → Cues (DGR-016). */
@@ -142,11 +154,20 @@ export type SettingsSlotContext = {
   openFeatureRequests?: () => void;
   /** Body lane privacy summary; absent → unavailable. Settings displays it and never interprets body data. */
   bodyPrivacy?: BodyPrivacySummary;
+  /**
+   * Local workout reminders. Absent: the reminders row stays a read-only preference fact. Settings asks for permission
+   * and edits the choices; the runtime owns the device schedule.
+   */
+  reminders?: SettingsReminders;
   openBodyChoice?: (row: 'photos' | 'derived' | 'improvement') => void;
 };
 
 export type AccountSecuritySlotContext = SettingsSlotContext & {
   credentials: CredentialsPort;
+  /** Fresh account settings; null when they could not be read. A rejected session signs the shell out. */
+  readSettings(): Promise<AccountSettings | null>;
+  /** Back to Settings. Re-reads the account when `refresh` is set or the session was replaced; false means that read failed. */
+  leave(refresh: boolean): Promise<boolean>;
   sessionGeneration: string;
   isCurrentSession(): boolean;
   onSignedOut(): void;
@@ -161,11 +182,16 @@ export type BodyPrivacySummary =
   | { status: 'unavailable'; reason: string }
   | { status: 'loading' }
   | { status: 'error'; error: ApiError }
-  | { status: 'ready'; photos: BodyChoiceRow; derived: BodyChoiceRow; improvement: BodyChoiceRow };
+  | { status: 'ready'; photos: BodyChoiceRow; derived: BodyChoiceRow; improvement: BodyChoiceRow;
+      /** True only when this build offers Body Scan, whose results a person can save and delete. */
+      bodyScan?: boolean };
 
 export type HomeSlotContext = {
   presentation?: PresentationPolicy;
   sessionGeneration: string;
+  voiceScope?: SharedVoiceScope;
+  /** Present only in a build with a spoken-coaching transport. Shows `fallback` until the server has coaching limits on. */
+  renderSpokenCoaching?: (fallback: ReactNode) => ReactNode;
   isCurrentSession(): boolean;
   account: Account;
   appMode: AppMode;
@@ -211,6 +237,8 @@ export type ContextConfirmationSlotContext = Readonly<{
   isCurrentSession(): boolean;
   confirmation: ReturnType<typeof createContextConfirmation>;
   savedFirstPlanDestination: HomeSlotContext['savedFirstPlanDestination'];
+  /** Leaves for Settings; the consumer reads the details again when it returns. */
+  openSettings(): void;
   close(): void;
 }>;
 

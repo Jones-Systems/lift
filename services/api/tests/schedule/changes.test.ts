@@ -144,3 +144,101 @@ test('schedules are per account', t => {
   assert.equal(f.service.read(f.two.accountId, week).days.every(day => day.status === 'planned'), true);
   assert.deepEqual(f.scheduleRows(f.two.accountId), { documents: 0, revisions: 0 });
 });
+
+test('a one-day time change writes one revision, reads back on that date only, and undo restores the previous resolution exactly', t => {
+  const f = scheduleFixture(t);
+  f.createPlan('Upper');
+  const base = f.service.read(f.one.accountId, week);
+  const evening = { kind: 'evening' } as const;
+  const time = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 0, kind: 'time', fromDate: '2027-03-05', time: evening }));
+  assert.equal(time.revision, 1); assert.deepEqual(time.change.kind, 'time');
+  assert.deepEqual(f.scheduleRows(), { documents: 1, revisions: 1 });
+  const changed = f.service.read(f.one.accountId, week);
+  assert.deepEqual(changed.days[2]!.time, evening, 'only the changed date takes the time');
+  assert.equal(changed.days[2]!.changeId, time.change.id);
+  assert.equal(changed.days[2]!.movedFrom, undefined);
+  assert.equal(changed.days[5]!.time, undefined, 'the following Friday keeps the template');
+  assert.deepEqual(changed.changes, [time.change]);
+  const exact = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 1, kind: 'time', fromDate: '2027-03-05', time: { kind: 'exact', at: '06:45' } }));
+  assert.deepEqual(f.service.read(f.one.accountId, week).days[2]!.time, { kind: 'exact', at: '06:45' });
+  f.within(() => f.service.removeChange(f.one.accountId, exact.change.id, 2));
+  assert.deepEqual(f.service.read(f.one.accountId, week).days, changed.days, 'undoing the latest time change restores the previous resolution');
+  f.within(() => f.service.removeChange(f.one.accountId, time.change.id, 3));
+  const strip = (view: typeof base) => ({ days: view.days, template: view.template, zone: view.zone });
+  assert.deepEqual(strip(f.service.read(f.one.accountId, week)), strip(base));
+  assert.deepEqual(f.scheduleRows(), { documents: 1, revisions: 4 });
+});
+
+test('a move can carry a time and undo restores the date and the time together', t => {
+  const f = scheduleFixture(t);
+  f.createPlan('Upper');
+  const base = f.service.read(f.one.accountId, week);
+  const move = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 0, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04',
+    time: { kind: 'exact', at: '19:00' } }));
+  const moved = f.service.read(f.one.accountId, week).days[1]!;
+  assert.deepEqual([moved.date, moved.movedFrom, moved.time], ['2027-03-04', '2027-03-03', { kind: 'exact', at: '19:00' }]);
+  f.within(() => f.service.removeChange(f.one.accountId, move.change.id, 1));
+  assert.deepEqual(f.service.read(f.one.accountId, week).days, base.days);
+});
+
+test('a time change on a past date, an empty date or a finished session is rejected like every other kind', t => {
+  const f = scheduleFixture(t);
+  const plan = f.createPlan('Upper');
+  const add = (input: Parameters<typeof f.service.addChange>[1]) => f.within(() => f.service.addChange(f.one.accountId, input));
+  const time = { kind: 'morning' } as const;
+  rejects(() => add({ expectedRevision: 0, kind: 'time', fromDate: '2027-03-01', time }), 422, 'schedule_date_in_past');
+  rejects(() => add({ expectedRevision: 0, kind: 'time', fromDate: '2027-03-04', time }), 409, 'schedule_no_session_on_date');
+  rejects(() => add({ expectedRevision: 2, kind: 'time', fromDate: '2027-03-05', time }), 409, 'stale_revision');
+  assert.deepEqual(f.scheduleRows(), { documents: 0, revisions: 0 }, 'a rejected change writes nothing');
+  f.finish(plan.id, '2027-03-03T12:00:00.000Z');
+  rejects(() => add({ expectedRevision: 0, kind: 'time', fromDate: '2027-03-03', time }), 409, 'schedule_session_finished');
+  const skip = add({ expectedRevision: 0, kind: 'skip', fromDate: '2027-03-05' });
+  rejects(() => add({ expectedRevision: 1, kind: 'time', fromDate: '2027-03-05', time }), 409, 'schedule_no_session_on_date');
+  f.setNow('2027-03-06T09:00:00.000Z');
+  const next = add({ expectedRevision: 1, kind: 'time', fromDate: '2027-03-08', time });
+  assert.equal(next.change.kind, 'time', 'a time change on a future date still works after the clock moves');
+  rejects(() => f.within(() => f.service.removeChange(f.one.accountId, skip.change.id, 2)), 422, 'schedule_date_in_past');
+});
+
+test('a time change over the stored change limit is refused', t => {
+  const f = scheduleFixture(t);
+  f.createPlan('Upper');
+  const many = Array.from({ length: 200 }, (_, index) => ({ id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    createdAt: '2027-03-01T00:00:00.000Z', kind: 'time', fromDate: '2027-03-08', time: { kind: index % 2 ? 'morning' : 'evening' } }));
+  const planId = f.service.read(f.one.accountId, week).template[0]!.planId;
+  f.db.prepare('INSERT INTO documents VALUES (?,?,1,?)').run(f.one.accountId, 'schedule', JSON.stringify({ zone: 'UTC',
+    template: [{ weekday: 1, planId }], changes: many }));
+  rejects(() => f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 1, kind: 'time', fromDate: '2027-03-08', time: { kind: 'any' } })),
+    422, 'schedule_change_limit');
+});
+
+test('a stored document written before the time kind existed decodes and resolves byte-identically', t => {
+  const f = scheduleFixture(t);
+  const plan = f.createPlan('Upper');
+  const legacy = JSON.stringify({ zone: 'UTC', template: [{ weekday: 1, planId: plan.id, time: { kind: 'morning' } }, { weekday: 3, planId: plan.id }, { weekday: 5, planId: plan.id }],
+    changes: [
+      { id: '00000000-0000-4000-8000-000000000001', createdAt: '2027-03-02T08:00:00.000Z', kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' },
+      { id: '00000000-0000-4000-8000-000000000002', createdAt: '2027-03-02T08:00:01.000Z', kind: 'skip', fromDate: '2027-03-05' },
+      { id: '00000000-0000-4000-8000-000000000003', createdAt: '2027-03-02T08:00:02.000Z', kind: 'shift', fromDate: '2027-03-08', days: 1 },
+      { id: '00000000-0000-4000-8000-000000000004', createdAt: '2027-03-02T08:00:03.000Z', kind: 'move', fromDate: '2027-03-11', toDate: '2027-03-13', onConflict: 'swap' },
+    ] });
+  f.db.prepare('INSERT INTO documents VALUES (?,?,4,?)').run(f.one.accountId, 'schedule', legacy);
+  const view = f.service.read(f.one.accountId, week);
+  assert.equal(view.revision, 4); assert.equal(view.derived, false);
+  assert.equal(JSON.stringify(view.changes), JSON.stringify(JSON.parse(legacy).changes), 'stored changes round-trip without gaining a time key');
+  assert.equal(JSON.stringify(view.template), JSON.stringify(JSON.parse(legacy).template));
+  // Golden recorded from the resolver at the commit before the time kind was added (same document, plan id normalised).
+  assert.equal(JSON.stringify(view.days.map(day => ({ ...day, planId: 'P' }))),
+    '[{"date":"2027-03-01","planId":"P","planName":"Upper","status":"planned","time":{"kind":"morning"}},' +
+    '{"date":"2027-03-04","planId":"P","planName":"Upper","status":"planned","movedFrom":"2027-03-03","changeId":"00000000-0000-4000-8000-000000000001"},' +
+    '{"date":"2027-03-05","planId":"P","planName":"Upper","status":"skipped","changeId":"00000000-0000-4000-8000-000000000002"},' +
+    '{"date":"2027-03-09","planId":"P","planName":"Upper","status":"planned","movedFrom":"2027-03-08","time":{"kind":"morning"},"changeId":"00000000-0000-4000-8000-000000000003"},' +
+    '{"date":"2027-03-11","planId":"P","planName":"Upper","status":"planned","movedFrom":"2027-03-12","changeId":"00000000-0000-4000-8000-000000000004"},' +
+    '{"date":"2027-03-13","planId":"P","planName":"Upper","status":"planned","movedFrom":"2027-03-10","changeId":"00000000-0000-4000-8000-000000000004"}]');
+  // A new time change appends to the legacy document without disturbing the earlier changes.
+  const time = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 4, kind: 'time', fromDate: '2027-03-09', time: { kind: 'afternoon' } }));
+  const after = f.service.read(f.one.accountId, week);
+  assert.deepEqual(after.changes.slice(0, 4), view.changes);
+  assert.equal(after.changes[4]!.id, time.change.id);
+  assert.deepEqual(after.days.map(day => day.date), view.days.map(day => day.date));
+});

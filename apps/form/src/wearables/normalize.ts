@@ -1,5 +1,5 @@
-import type { NativeHealthRecord } from './native.js';
-import type { HealthAggregate, Metric } from './model.js';
+import type { NativeHealthRecord } from './native.ts';
+import type { HealthAggregate, Metric } from './model.ts';
 const mapping:Record<string,{metric:Metric;unit:HealthAggregate['unit'];factor:number}>= {
   'steps:count':{metric:'steps',unit:'count',factor:1},
   'active_energy:kcal':{metric:'active_energy',unit:'kcal',factor:1},
@@ -17,6 +17,8 @@ const mapping:Record<string,{metric:Metric;unit:HealthAggregate['unit'];factor:n
 };
 const allowed:Record<string,string[]>={steps:['steps'],activeEnergy:['active_energy'],restingHeartRate:['resting_hr'],
   hrvSdnn:['hrv_sdnn'],sleep:['sleep_asleep','sleep_in_bed'],bodyMass:['body_mass'],workouts:['workout_duration','workout_energy','workout_distance']};
+// Apple names a watch or iPhone after its owner. Form doesn't need that name, so it never leaves the phone.
+const sourceName=(bundleId:string,name:string)=>/^com\.apple\.health(\.|$)/i.test(bundleId)?'Apple Health':name;
 export function normalizeNative(record:NativeHealthRecord):HealthAggregate[] {
   const keys=['id','kind','type','day','zone','start','end','sourceBundleId','sourceName','deviceModel','algorithm','originalId','revision','quality','values'];
   if(record && Object.keys(record).some(k=>!keys.includes(k)))throw new Error('health_native_contract');
@@ -33,7 +35,7 @@ export function normalizeNative(record:NativeHealthRecord):HealthAggregate[] {
     if(!['sum','mean','latest','interval_union','workout'].includes(aggregation)) throw new Error('health_native_contract');
     return {id:record.id+':'+map.metric,metric:map.metric,value:v.value*map.factor,unit:map.unit,start:record.start,end:record.end,
       day:record.day,zone:record.zone,aggregation:aggregation as HealthAggregate['aggregation'],
-      source:{bundleId:record.sourceBundleId,name:record.sourceName,device:record.deviceModel,algorithm:record.algorithm,originalId:record.originalId},
+      source:{bundleId:record.sourceBundleId,name:sourceName(record.sourceBundleId,record.sourceName),device:record.deviceModel,algorithm:record.algorithm,originalId:record.originalId},
       revision:{...record.revision},quality:record.quality};
   });
 }

@@ -1,5 +1,5 @@
-import type { HealthType } from './model.js';
-import { sameIntent } from './upload-intent.js';
+import type { HealthType } from './model.ts';
+import { sameIntent } from './upload-intent.ts';
 
 export type HealthKitPurgeContext = {
   accountId:string;sessionGeneration:string;connectionId:string;generation:number;deviceGeneration:string;

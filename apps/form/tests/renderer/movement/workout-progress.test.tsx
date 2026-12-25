@@ -10,7 +10,7 @@ import { SessionDetailScreen, StatsScreen } from '../../../src/features/training
 import type { useWorkout } from '../../../src/features/training/useWorkout';
 import { WorkoutScreen } from '../../../src/features/training/WorkoutScreen';
 import { toLiftSetInput } from '../../../src/native/movementVision';
-import { CLIP, clipResult, emptyCapabilities, fakeNative, fakeStore, ports, record } from './harness';
+import { CLIP, clipResult, deferred, emptyCapabilities, fakeNative, fakeStore, ports, record } from './harness';
 
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
@@ -82,6 +82,103 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   expect(store.deleteMovementAssessment).toHaveBeenCalledWith('a-1', expect.any(String));
   expect(screen.queryByTestId('movement-saved-review')).toBeNull();
   expect(screen.queryByTestId('a-form-check-badge-a-1')).toBeNull();
+});
+
+/** A finished review of a new check, opened from the Workout screen, ready to save. */
+async function reviewNewCheck(lift: 'squat' | 'deadlift' = 'squat') {
+  const { store } = fakeStore();
+  const fake = fakeNative();
+  await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
+    stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
+  await act(async () => {});
+  await press('a-form-check-start');
+  if (lift !== 'squat') await press(`movement-exercise-${lift}`);
+  await press('movement-choose-video');
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, lift, true)); });
+  return store;
+}
+
+test('Workout: deleting a check straight after saving it stops saying Saved, drops its badge and can be saved again', async () => {
+  const store = await reviewNewCheck();
+  await press('movement-save');
+  expect(screen.getByTestId('movement-saved')).toBeTruthy();
+  await press('movement-delete');
+  await press('movement-delete-confirm-action');
+  expect(store.deleteMovementAssessment).toHaveBeenCalledWith('saved-1', expect.any(String));
+  expect(screen.queryByTestId('movement-saved')).toBeNull();
+  expect(screen.queryByTestId('movement-delete')).toBeNull();
+
+  // The review is still open, so it can be saved again as a new check with a new command key.
+  await press('movement-save');
+  expect(store.saveMovementAssessment).toHaveBeenCalledTimes(2);
+  const [first, second] = store.saveMovementAssessment.mock.calls;
+  expect(second![1]).not.toBe(first![1]);
+  await press('movement-delete');
+  await press('movement-delete-confirm-action');
+  await press('movement-close');
+  expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
+  expect(screen.queryByTestId('a-form-check-badge-saved-2')).toBeNull();
+});
+
+test('Workout: a list of saved checks that was already loading never takes away the badge of a check just saved', async () => {
+  const kept = savedFor('a-1', 'set-1');
+  const { store, items } = fakeStore([kept]);
+  const fake = fakeNative();
+  // The first answer is what the server knew when the screen opened, and arrives only after the new check is saved.
+  const slow = deferred<MovementAssessmentRecord[]>();
+  store.listMovementAssessments.mockImplementationOnce(() => slow.promise);
+  await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
+    stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
+  await press('a-form-check-start');
+  await press('movement-choose-video');
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
+  const before = [...items];
+  await press('movement-save');
+  await press('movement-close');
+  expect(screen.getByTestId('a-form-check-badge-saved-1')).toBeTruthy();
+  await act(async () => { slow.resolve(before); });
+  expect(screen.getByTestId('a-form-check-badge-saved-1')).toBeTruthy();
+  expect(screen.getByTestId('a-form-check-badge-a-1')).toBeTruthy();
+});
+
+test('Workout: a list of saved checks that was already loading never brings back the badge of a check just deleted', async () => {
+  const { store, items } = fakeStore();
+  const fake = fakeNative();
+  const slow = deferred<MovementAssessmentRecord[]>();
+  store.listMovementAssessments.mockImplementationOnce(async () => { throw new Error('offline'); }).mockImplementationOnce(() => slow.promise);
+  await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
+    stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
+  await act(async () => {});
+  await press('a-form-check-start');
+  await press('movement-choose-video');
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
+  await press('movement-save');
+  await press('movement-close');
+  // Trying the failed list again is slow, and its answer still holds the check deleted meanwhile.
+  await fireEvent.press(screen.getByText(MC.tryAgain));
+  const before = [...items];
+  await press('a-form-check-badge-saved-1');
+  await press('movement-delete');
+  await press('movement-delete-confirm-action');
+  expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
+  await act(async () => { slow.resolve(before); });
+  expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
+});
+
+test('Workout: checking a different lift from the one being logged is never saved against that lift\'s set', async () => {
+  const store = await reviewNewCheck('deadlift');
+  await press('movement-save');
+  const saved = store.saveMovementAssessment.mock.calls[0]![0];
+  expect(saved).toMatchObject({ exerciseKind: 'deadlift', workoutSessionId: 'session-1' });
+  expect(saved.setId).toBeUndefined();
+  expect(saved.setRevision).toBeUndefined();
+  expect(saved.exerciseOccurrenceId).toBeUndefined();
+  await press('movement-close');
+  // The squat shows no badge scored on a deadlift.
+  expect(screen.queryByTestId('a-form-check-badge-saved-1')).toBeNull();
 });
 
 test('Workout without Form Check seams shows no entry and makes no request', async () => {
@@ -182,4 +279,43 @@ test('Progress: a failed load offers a retry', async () => {
   await fireEvent.press(screen.getByText(MC.tryAgain));
   await act(async () => {});
   expect(screen.getByText(MC.emptyTitle)).toBeTruthy();
+});
+
+test('Progress: a failed refresh keeps the last loaded scores, says so and offers a retry', async () => {
+  const { store } = fakeStore([savedFor('a-1', 'set-1'), savedFor('a-2', 'set-2')], capabilities);
+  await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
+    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
+  await act(async () => {});
+  expect(screen.queryByTestId('movement-capabilities-stale')).toBeNull();
+
+  store.getMovementCapabilities.mockRejectedValueOnce(new Error('synthetic outage'));
+  await press('movement-recent-a-1');
+  await press('movement-delete');
+  await press('movement-delete-confirm-action');
+  await act(async () => {});
+  const notice = within(screen.getByTestId('movement-capabilities-stale'));
+  expect(notice.getByText(MC.capabilitiesStale)).toBeTruthy();
+  expect(screen.getByTestId('movement-capability-squat-overall').props.children).toBe('82');
+  // The confirmed delete is not undone by the failed refresh.
+  expect(screen.queryByTestId('movement-recent-a-1')).toBeNull();
+  expect(screen.getByTestId('movement-recent-a-2')).toBeTruthy();
+
+  await fireEvent.press(notice.getByText(MC.tryAgain));
+  await act(async () => {});
+  expect(store.getMovementCapabilities).toHaveBeenCalledTimes(3);
+  expect(screen.queryByTestId('movement-capabilities-stale')).toBeNull();
+  expect(screen.getByTestId('movement-capability-squat-overall').props.children).toBe('82');
+});
+
+test('Progress: a failed refresh never repeats an earlier empty answer', async () => {
+  const { store } = fakeStore();
+  await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
+    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
+  await act(async () => {});
+  await press('movement-capabilities-start');
+  store.getMovementCapabilities.mockRejectedValueOnce(new Error('synthetic outage'));
+  await press('movement-close');
+  await act(async () => {});
+  expect(screen.queryByText(MC.emptyTitle)).toBeNull();
+  expect(screen.getByText(MC.capabilitiesFailed)).toBeTruthy();
 });

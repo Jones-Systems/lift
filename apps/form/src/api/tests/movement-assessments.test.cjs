@@ -93,6 +93,38 @@ test('save, list, get, delete and capabilities use the exact contract, paths and
   assert.equal(f.calls[4][3], 'intent-2');
 });
 
+test('the shape of the clip is saved, and a server that does not know it yet still saves the check', async () => {
+  const landscape = { ...calibrated, aspectRatio: 1.7778 };
+  const f = fixture(async (url, method, body) => saved({ captureProtocol: body.captureProtocol }));
+  assert.equal((await f.store.saveMovementAssessment(input({ captureProtocol: landscape }), 'intent-1')).captureProtocol.aspectRatio, 1.7778);
+  assert.equal(f.calls.length, 1);
+
+  // An older server refuses unknown fields before it keeps anything, so the same command is sent once more without it.
+  const refused = () => new ApiError(422, 'movement_assessment_invalid_input', 'Refused.');
+  const older = fixture(async (url, method, body) => {
+    if ('aspectRatio' in body.captureProtocol) throw refused();
+    return saved({ captureProtocol: body.captureProtocol });
+  });
+  const record = await older.store.saveMovementAssessment(input({ captureProtocol: landscape }), 'intent-2');
+  assert.equal(Object.hasOwn(record.captureProtocol, 'aspectRatio'), false);
+  assert.deepEqual(older.calls, [
+    ['/v1/movement-assessments', 'POST', input({ captureProtocol: landscape }), 'intent-2'],
+    ['/v1/movement-assessments', 'POST', input(), 'intent-2']]);
+
+  // Nothing else is sent twice: a check that is refused anyway, one without the shape, or an unknown result.
+  for (const [captureProtocol, error, calls] of [[landscape, refused(), 2], [calibrated, refused(), 1],
+    [landscape, new ApiError(422, 'movement_assessment_uncalibrated_metric', 'Refused.'), 1],
+    [landscape, new ApiError(409, 'movement_assessment_capacity', 'Full.'), 1],
+    [landscape, new ApiError(0, 'network_unavailable', 'Unknown.', true), 1]]) {
+    const other = fixture(async () => { throw error; });
+    await assert.rejects(other.store.saveMovementAssessment(input({ captureProtocol }), 'intent-3'), { code: error.code });
+    assert.equal(other.calls.length, calls, error.code);
+  }
+  for (const aspectRatio of [0, 20, null, '1.7778']) {
+    assert.throws(() => decodeMovementAssessment(saved({ captureProtocol: { ...calibrated, aspectRatio } })), { code: 'invalid_response' });
+  }
+});
+
 test('raw media and unsafe requests are refused before dispatch', async () => {
   const f = fixture(async () => saved());
   for (const changes of [{ video: 'x' }, { frames: [] }, { photo: 'x' }, { rawMedia: {} }, { blob: 'x' }, { dataUrl: 'x' }, { videoBase64: 'x' },

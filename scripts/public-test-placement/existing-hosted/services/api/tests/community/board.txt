@@ -1,0 +1,3 @@
+services/api/tests/community/board/board.test.ts
+services/api/tests/community/board/correction.test.ts
+services/api/tests/community/board/persistence-races.test.ts

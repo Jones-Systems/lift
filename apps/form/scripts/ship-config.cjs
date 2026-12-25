@@ -41,6 +41,18 @@ function apiOrigin(value) {
   }
 }
 
+// The site that publishes the privacy, terms and help pages. apps/form-website reads the same FORM_SITE_URL.
+function siteOrigin(value) {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && value.replace(/\/$/, '') === url.origin &&
+      /\.[a-z][a-z0-9-]*$/i.test(url.hostname) && !/\.(?:local|internal|localhost|ts\.net)$/i.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 const schema = {
   name: text,
   scheme: pattern(/^[a-z][a-z0-9+.-]*$/),
@@ -64,6 +76,7 @@ const schema = {
   },
   extra: {
     apiBaseUrl: apiOrigin,
+    siteUrl: siteOrigin,
     slotId: slot,
     experimentKey: text,
     buildSha: pattern(/^[a-f0-9]{7,64}$/i),
@@ -136,6 +149,7 @@ function formShipConfig(base, env = process.env) {
   if (ios.infoPlist) config.ios.infoPlist = { ...config.ios.infoPlist, ...ios.infoPlist };
   const stamp = { ...extra };
   assign(stamp, {
+    siteUrl: setting(env, 'FORM_SITE_URL', schema.extra.siteUrl),
     slotId: setting(env, 'FORM_SLOT_ID', schema.extra.slotId),
     experimentKey: setting(env, 'FORM_EXPERIMENT_KEY', schema.extra.experimentKey),
     buildSha: setting(env, 'FORM_BUILD_SHA', schema.extra.buildSha),

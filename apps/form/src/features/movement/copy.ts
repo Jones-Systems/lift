@@ -110,6 +110,7 @@ export const MC = {
   capabilitiesTitle: 'Movement capabilities',
   capabilitiesLoading: 'Loading movement capabilities…',
   capabilitiesFailed: 'Couldn’t load movement capabilities.',
+  capabilitiesStale: 'Couldn’t refresh. Showing your last loaded form checks.',
   emptyTitle: 'No form checks yet',
   emptyBody: 'Run a form check from any Workout set with Check form, or start one here. Only the numbers you save appear in Progress.',
   emptyAction: 'Start a form check',
