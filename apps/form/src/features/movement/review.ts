@@ -7,7 +7,7 @@ import {
   analyzeLiftSet, computeMovementCapability, critiqueLiftSet, POSE_COPY, unseenChecks, withheldSentence, type BodyProportionsInput, type CheckId,
   type ExerciseKind, type LiftSetAnalysis, type LiftSetInput, type PlateCalibration, type PoseFrame,
 } from '../../pose';
-import { cueFor, degText, issueSentence, passSentence, repsText, summaryText, withConfidence, type FindingFacts } from '../../pose/copy';
+import { cueFor, expectedLeanText, issueSentence, passSentence, repsText, summaryText, withConfidence, type FindingFacts } from '../../pose/copy';
 import { coefficientOfVariation, standardDeviation } from '../../pose/geometry';
 import { exerciseFamily } from '../../pose/liftReview';
 import {
@@ -441,7 +441,7 @@ function liveCritique(reps: readonly LiveRep[], grades: readonly LiveGrades[], e
     if (check === 'torsoLean') {
       facts.range = rangeOfFinite(picked.map(r => r.maxTorsoLeanDeg));
       const limit = rangeOfFinite(picked.map(r => (finite(r.expectedMaxTorsoLeanDeg) ? r.expectedMaxTorsoLeanDeg + TORSO_LEAN_TOLERANCE_DEG : null)));
-      if (limit) facts.extra = degText(limit[1]);
+      facts.extra = expectedLeanText(facts.range, limit?.[1]);
     }
     if (!flagged.length) {
       strengths.push(check === 'zone' ? MC.liveZonePass(total) : passSentence(check, facts));

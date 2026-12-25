@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { cleanup, render, screen } from '@testing-library/react-native';
 import { MC } from '../../../src/features/movement/copy';
-import { MovementReviewView } from '../../../src/features/movement/MovementReviewView';
+import { angleText, MovementReviewView } from '../../../src/features/movement/MovementReviewView';
 import {
   assessmentFingerprint, coreProportions, nativeProportions, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleClipFor, sampleInput,
 } from '../../../src/features/movement/review';
@@ -290,6 +290,11 @@ describe('a live set with no replay recording', () => {
     expect(review.issues.every(i => i.cue.length > 0)).toBe(true);
     expect(review.saveInput!.critique.issues.map(i => i.severity)).toEqual(['high', 'high']);
   });
+});
+
+test('a thigh that rounds to level has no minus sign', () => {
+  const rep = (thighAngleDeg: number) => ({ thighAngleDeg }) as Parameters<typeof angleText>[0];
+  expect([-0.3, 0.3, -4.6].map(degrees => angleText(rep(degrees), 'squat'))).toEqual(['0° thigh', '0° thigh', '−5° thigh']);
 });
 
 test('Form Check copy and generated reviews make no prohibited claims', () => {
