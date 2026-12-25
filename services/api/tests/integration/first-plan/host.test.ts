@@ -178,6 +178,26 @@ test('a refusal after the plan was written saves the refusal and none of the pla
   assert.equal(f.count('command_receipts'), 1);
 });
 
+// While this is true, the app opens on the first-plan step again and asks for the plan.
+test('after setup, the first plan stays open until there is a plan or a final refusal for the details as they are now', async t => {
+  const finished = () => { const f = fixture(t); f.domain.completeOnboarding(f.one.accountId, 0); return f; };
+  const details = { profileRevision: 1, preferencesRevision: 1 }, changed = { ...details, profileRevision: 2 };
+  for (const refuse of [failing, () => unqualified('unknown'), () => unqualified('excluded')]) {
+    const f = finished(), refusing = createFirstPlanHost(f.domain, async () => refuse()), host = createFirstPlanHost(f.domain, async () => prepared());
+    assert.equal(host.pending(f.one.accountId), true); assert.equal(host.pending(f.two.accountId), false);
+    await assert.rejects(refusing.create(f.one, details, 'details-1')); assert.equal(host.pending(f.one.accountId), false);
+    f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 1, trainingContext: 'corrected' });
+    assert.equal(host.pending(f.one.accountId), true);
+    await host.create(f.one, changed, 'details-2'); assert.equal(host.pending(f.one.accountId), false);
+    f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 2, trainingContext: 'changed later' });
+    assert.equal(host.pending(f.one.accountId), false); assert.equal(f.count('plans'), 1);
+  }
+  const f = finished(), host = createFirstPlanHost(f.domain, async () => prepared());
+  await assert.rejects(createFirstPlanHost(f.domain, async () => prepared(() => { throw Error('Synthetic source change'); })).create(f.one, details, 'sources'));
+  await assert.rejects(host.create(f.one, input, 'stale')); await assert.rejects(createFirstPlanHost(f.domain).create(f.one, details, 'off'));
+  assert.equal(host.pending(f.one.accountId), true); assert.equal(createFirstPlanHost(f.domain).pending(f.one.accountId), false);
+});
+
 test('context/session/epoch changes during preparation prevent save, including error settlement', async t => {
   for (const change of ['context', 'session', 'epoch', 'error'] as const) {
     const f = fixture(t); let release!: () => void;

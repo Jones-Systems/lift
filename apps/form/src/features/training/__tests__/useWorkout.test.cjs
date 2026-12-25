@@ -572,7 +572,8 @@ const { pendingSetStore, preparePendingSetsCleanup, clearPendingSets } = load('p
   if (name === 'expo-crypto') return { CryptoDigestAlgorithm: { SHA256: 'sha256' },
     digestStringAsync: async (algorithm, value) => createHash(algorithm).update(value).digest('hex') };
   if (name === '../onboarding/draft') return { deviceSecureItems: null };
-  if (name === '../../api/trainingCodec') return load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : unexpected(name));
+  if (name === '../../api/trainingCodec') return load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError }
+    : name === './replyFields' ? load('../../api/replyFields.ts', unexpected) : unexpected(name));
   return unexpected(name);
 });
 const device = () => {

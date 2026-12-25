@@ -90,7 +90,7 @@ function harness(file) {
     dispose: () => { for (const slot of slots) slot?.cleanup?.(); }, id: id => find(node => node.props?.testID === id || node.props?.captureId === id) };
 }
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
-async function settle() { for (let n = 0; n < 12; n++) await Promise.resolve(); }
+async function settle() { for (let n = 0; n < 24; n++) await Promise.resolve(); }
 const available = { available: true, reason: 'available' };
 function speechFixture(overrides = {}) {
   const calls = []; const observers = new Set();
@@ -428,6 +428,7 @@ function persistedPlanFixture(options = {}) {
   const receipt = { plan, provenance: { schema: 'form.first-plan-provenance/v1', contextKey: 'context:one', selectedCandidateId: 'candidate',
     profileRevision: 4, preferencesRevision: 5, sources: [], candidates: [{ id: 'candidate', status: 'eligible', gapCodes: [] }] } };
   const api = { captureAuthContext: () => ({ isCurrent: () => current }), async request(path, method = 'GET', body, key) {
+    if (path === '/v1/plans') return { items: [] }; // Setup looks for a plan from another phone first.
     calls.push({ path, method, body, key });
     if (path === '/v1/me/onboarding/complete') return completed;
     if (path === '/v1/me') { accountReads++; return options.read ? options.read(fresh, accountReads) : fresh; }

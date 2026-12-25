@@ -80,3 +80,16 @@ test('reentrant foreign auth observer cannot lend its generation to revoked-sess
   await replacing; subscription.remove();
   assert.equal(s.clears(), 0); assert.equal(JSON.parse(s.storage.value).token, 'synthetic-2');
 });
+test('the default network call works in a browser, where fetch refuses any receiver but the window', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async function (url) {
+    'use strict';
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+    return String(url).endsWith('/sign-in/email') ? json({}, { 'set-auth-token': 'synthetic-default' }) : json({ ok: true });
+  };
+  try {
+    const api = new FormTransport(origin, { async load() { return null; }, async save() {}, async clear() {} });
+    await api.signIn('a@example.invalid', 'synthetic-password');
+    assert.deepEqual(await api.request('/probe'), { ok: true });
+  } finally { globalThis.fetch = original; }
+});
