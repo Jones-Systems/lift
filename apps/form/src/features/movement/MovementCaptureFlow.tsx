@@ -144,18 +144,19 @@ export type MovementCaptureFlowProps = {
   ports: MovementPorts;
   onClose: () => void;
   onSaved?: (record: MovementAssessmentRecord) => void;
+  onDeleted?: (id: string) => void;
 };
 
 /** Full-screen Form Check. Content mounts only while visible, so closing always runs the clip cleanup. */
-export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved }: MovementCaptureFlowProps) {
+export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved, onDeleted }: MovementCaptureFlowProps) {
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} /> : null}
+      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} onDeleted={onDeleted} /> : null}
     </Modal>
   );
 }
 
-export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCaptureFlowProps, 'visible'>) {
+export function FormCheck({ target, ports, onClose, onSaved, onDeleted }: Omit<MovementCaptureFlowProps, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { vision } = ports;
   const caps = useMemo(() => vision.getCapabilities(), [vision]);
@@ -177,13 +178,16 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   const clip = useRef<string | null>(null);
   const analyzing = useRef<string | null>(null);
   const session = useRef<LiveMovementSession | null>(null);
+  const starting = useRef(false);
   const liveAnchorRef = useRef<Anchor | null>(null);
 
   const plateMm = plate === 'none' ? null : plate === 'custom' ? customMm : PLATE_MM[plate];
   const label = target.exerciseLabel && exercise === target.exerciseKind ? target.exerciseLabel : exercise ? exerciseKindLabel(exercise) : MC.title;
   const proportions = body.proportions;
-  const link = { workoutSessionId: target.workoutSessionId, exerciseOccurrenceId: target.exerciseOccurrenceId, setId: target.setId,
-    setRevision: target.setRevision };
+  // Checking another lift than the one being logged keeps the workout but not the set, which belongs to the logged lift.
+  const otherLift = target.exerciseKind !== null && exercise !== target.exerciseKind;
+  const link = otherLift ? { workoutSessionId: target.workoutSessionId } : { workoutSessionId: target.workoutSessionId,
+    exerciseOccurrenceId: target.exerciseOccurrenceId, setId: target.setId, setRevision: target.setRevision };
 
   const dispose = useCallback((id: string) => {
     try { vision.disposeClip(id); } catch (error) { if (__DEV__) console.warn('Form Check could not dispose a clip', error); }
@@ -322,7 +326,9 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   };
 
   const startLive = async () => {
-    if (!exercise || session.current) return;
+    // The camera takes a moment to start; a second tap meanwhile would be refused and read as a failure.
+    if (!exercise || session.current || starting.current) return;
+    starting.current = true;
     const gen = generation.current;
     setNotice(null); setLiveReps([]); setLiveFrame(null);
     try {
@@ -337,7 +343,7 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
     } catch (error) {
       if (__DEV__) console.warn('Form Check live start failed', error);
       if (gen === generation.current) setNotice({ kind: 'error', text: MC.liveFailed });
-    }
+    } finally { starting.current = false; }
   };
 
   const stopLive = async () => {
@@ -369,7 +375,7 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   if (step.name === 'review') {
     content = (
       <MovementReviewView review={step.review} store={ports.assessments} onRetake={retake}
-        onSaved={record => onSaved?.(record)} />
+        onSaved={record => onSaved?.(record)} onDeleted={id => onDeleted?.(id)} />
     );
   } else if (step.name === 'analyzing') {
     content = (

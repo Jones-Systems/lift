@@ -6,7 +6,7 @@ import type { SpeechPort } from '../../src/features/contract';
 import { VoiceSheet } from '../../src/features/onboarding/VoiceSheet';
 import { COPY } from '../../src/features/shared/copy';
 import { openAppSettings } from '../../src/native/openSettings';
-import type { SpeechAvailability, SpeechPermission } from '../../src/native/speech.types';
+import type { SpeechAvailability, SpeechDraft, SpeechPermission } from '../../src/native/speech.types';
 
 // A denied or restricted microphone/speech permission must explain itself, offer Settings and typing,
 // re-read permission when the app returns to the foreground, and never prompt on its own.
@@ -20,6 +20,7 @@ const availability = (microphone: SpeechPermission, speech: SpeechPermission): S
 function mountVoice(initial: SpeechAvailability) {
   let next = initial;
   const foreground: ((status: AppStateStatus) => void)[] = [];
+  const observers: ((draft: SpeechDraft | null) => void)[] = [];
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
     foreground.push(listener);
     const remove = () => { foreground.splice(foreground.indexOf(listener), 1); };
@@ -30,7 +31,7 @@ function mountVoice(initial: SpeechAvailability) {
     requestPermissions: jest.fn(async () => ({ microphone: 'denied', speech: 'denied' }) as const),
     start: jest.fn(async () => 'synthetic-session'),
     stop: jest.fn(async () => {}), cancel: jest.fn(async () => {}),
-    subscribe: jest.fn(() => ({ remove() {} })),
+    subscribe: jest.fn((observer: (draft: SpeechDraft | null) => void) => { observers.push(observer); return { remove() {} }; }),
     acceptReview: jest.fn(), dispose: jest.fn(async () => {}),
   };
   const onOpenSettings = jest.fn(), onClose = jest.fn(), onUse = jest.fn();
@@ -43,6 +44,10 @@ function mountVoice(initial: SpeechAvailability) {
     },
     async returnToApp(status: AppStateStatus = 'active') {
       await act(async () => { [...foreground].forEach(listener => listener(status)); });
+    },
+    async draft(state: SpeechDraft['state'], text = '', sessionId = 'synthetic-session') {
+      const draft: SpeechDraft = { sessionId, locale: 'en-US', text, isFinal: state === 'review', state, error: null };
+      await act(async () => { observers.forEach(observer => observer(draft)); });
     },
     listeners: () => foreground.length,
   };
@@ -163,6 +168,34 @@ test('a denied person who later restricts voice sees the restricted explanation 
   await f.returnToApp();
   expect(screen.getByTestId('a-voice-off-copy')).toHaveTextContent(COPY.speechRestricted);
   expect(f.port.requestPermissions).not.toHaveBeenCalled();
+});
+
+test('recording cut off by a phone call or by leaving the app stops showing Listening and can be tried again', async () => {
+  const f = mountVoice(availability('granted', 'granted'));
+  await f.mount();
+  await f.draft('recording', 'I bench on');
+  expect(screen.getByTestId('a-voice-partial')).toHaveTextContent('I bench on');
+  // iOS ends the capture without an error, so the adapter reports only a discarded draft.
+  await f.draft('discarded');
+  expect(screen.queryByTestId('a-voice-live')).toBeNull();
+  expect(screen.queryByTestId('a-voice-done')).toBeNull();
+  expect(screen.getByText(COPY.speechMissed)).toBeTruthy();
+  f.port.start.mockResolvedValueOnce('synthetic-retry');
+  await fireEvent.press(screen.getByTestId('a-voice-retry'));
+  // A late event from the ended capture does not disturb the new one.
+  await f.draft('discarded');
+  await f.draft('recording', 'I bench on Mondays', 'synthetic-retry');
+  expect(screen.getByTestId('a-voice-partial')).toHaveTextContent('I bench on Mondays');
+  expect(f.onUse).not.toHaveBeenCalled();
+});
+
+test('using a reviewed answer never flashes the missed message', async () => {
+  const f = mountVoice(availability('granted', 'granted'));
+  await f.mount();
+  await f.draft('review', 'I bench on Mondays');
+  await f.draft('discarded');
+  expect(screen.getByTestId('a-voice-transcript')).toBeTruthy();
+  expect(screen.queryByText(COPY.speechMissed)).toBeNull();
 });
 
 test('the app Settings opener targets iOS Settings and tolerates a refusal', async () => {

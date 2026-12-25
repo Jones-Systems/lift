@@ -346,6 +346,25 @@ test('capabilities roll comparable sessions into trends, faults and calibrated v
   assert.equal((await f.request(`${path}/capabilities?x=1`, { token })).status, 422);
 }));
 
+test('a fault the newest checks could not measure is never reported as resolved', () => {
+  const row = (index: number, issues: string[], capability: Record<string, number | null> = {}, velocityLossPct: number | null = 6): RollupRow => {
+    const body = assessment({}, 72, issues) as unknown as Omit<RollupRow, 'id' | 'createdAt'>;
+    return { ...body, id: `row-${index}`, createdAt: `2026-12-0${index}T09:00:00.000Z`,
+      summary: { ...body.summary, velocityLossPct }, capability: { ...body.capability, ...capability } };
+  };
+  const faults = (rows: RollupRow[]) => buildMovementCapabilities(rows, new Date('2026-12-15T12:00:00Z'), 500, false).exercises[0]!.cohorts[0]!.faults;
+  const old = ['depth', 'eccentric_tempo', 'bar_over_midfoot', 'velocity_loss'];
+  const codes = (list: { code: string }[]) => list.map(fault => fault.code);
+  // Two newer checks measured everything and found none of them: all four are resolved.
+  assert.deepEqual(codes(faults([row(1, old), row(2, []), row(3, [])]).resolved), [...old].sort());
+  // Two newer checks where the legs and the bar were hidden: nothing was measured, so nothing is resolved.
+  const hidden = { depthConsistency: null, romScore: null, barPathEfficiency: null };
+  assert.deepEqual(codes(faults([row(1, old), row(2, [], hidden, null), row(3, [], hidden, null)]).resolved), ['eccentric_tempo']);
+  // One unmeasured check among the newest two is enough to hold the claim back.
+  assert.deepEqual(codes(faults([row(1, old), row(2, []), row(3, [], { romScore: null })]).resolved), ['bar_over_midfoot', 'eccentric_tempo', 'velocity_loss']);
+  assert.deepEqual(faults([row(1, old), row(2, [], hidden, null), row(3, [], hidden, null)]).counts, { recurring: 0, resolved: 1, new: 0 });
+});
+
 test('a protocol change is reported as a separate cohort, never compared with the old one', () => fixture(async f => {
   const token = await f.signup(emails[0]!);
   for (const overall of [50, 55]) assert.equal((await save(f, token, assessment({}, overall))).status, 201);
