@@ -219,6 +219,8 @@ export function TextAnswer(props: TextAnswerProps) {
 
 /* ---------------- OB-03 ChoiceRow ---------------- */
 
+// Choices say what is chosen with `aria-checked`: phones and browsers both read it, and browsers ignore `accessibilityState`.
+
 export function ChoiceRow({ title, detail, selected, onPress, multi, testID, disabled, state }: {
   title: string; detail?: string | null; selected: boolean; onPress: () => void; multi?: boolean; testID?: string;
   disabled?: boolean; state?: 'pending' | 'unknown';
@@ -228,7 +230,7 @@ export function ChoiceRow({ title, detail, selected, onPress, multi, testID, dis
   const inactive = !!disabled || pending;
   return (
     <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'}
-      accessibilityState={{ checked: selected, disabled: inactive, busy: pending }} disabled={inactive}
+      aria-checked={selected} aria-busy={pending} disabled={inactive}
       onPress={() => { if (inactive) return; selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.choice, outline, selected && s.choiceSelected, pressed && !selected && s.pressed]}>
       <View style={s.choiceText}>
@@ -258,7 +260,7 @@ export function ChipChoice({ label, selected, onPress, testID }: { label: string
   const outline = useEssentialOutline();
   const group = useContext(ChipGroup);
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={inGroup(label, group)} accessibilityState={{ checked: selected }}
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={inGroup(label, group)} aria-checked={selected}
       onPress={() => { selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.chip, outline, selected && s.chipSelected, pressed && s.pressed]}>
       {selected ? <Icon name="check" size={L.icon.inline} color={t.color.ink} /> : null}
@@ -289,7 +291,7 @@ export function Segmented<T extends string>({ items, selected, onSelect, testID,
         const on = item.value === selected;
         return (
           <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined} accessibilityLabel={inGroup(item.label, label)} disabled={disabled}
-            accessibilityRole="radio" accessibilityState={{ checked: on }}
+            accessibilityRole="radio" aria-checked={on}
             onPress={() => { selectionHaptic(); onSelect(item.value); }}
             style={[s.segment, fill && (scaled ? s.segmentFillScaled : s.segmentFill), scaled && s.segmentScaled, on && s.segmentSelected]}>
             <Txt role="bodyStrong">{item.label}</Txt>
