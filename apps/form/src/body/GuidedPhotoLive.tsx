@@ -168,7 +168,8 @@ export function GuidedPhotoLive(props: Props) {
   const window = useWindowDimensions();
   const { large } = useTextScale();
   const room = window.height - insets.top - insets.bottom - L.frame.navGap - L.frame.navHeight;
-  const share = running ? scan.camera.running : large ? scan.camera.readyLarge : scan.camera.ready;
+  const share = running ? scan.camera.running : large ? scan.camera.readyLarge
+    : room < scan.camera.shortRoom ? scan.camera.readyShort : scan.camera.ready;
   const cameraHeight = Math.min(room * share, (window.width - 2 * L.frame.gutter) / scan.camera.aspectRatio);
   const actions = [
     view.canFinish && phase !== 'capturing' && { label: 'Finish with these photos', testID: 'photo-finish', onPress: () => dispatch({ type: 'finish', at: now() }) },

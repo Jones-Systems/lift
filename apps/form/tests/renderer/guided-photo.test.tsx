@@ -12,7 +12,7 @@ import { ApiError } from '../../src/api/transport';
 import { promptSize } from '../../src/body/GuidedPhotoLive';
 import { FIX, STEP } from '../../src/body/capture/prompts';
 import * as native from '../../src/native/runtime';
-import { consent, next, nobody, obey, pass, press, scan, scanCamera, standing, timedScan, untilReview } from './body/scanCamera';
+import { consent, frame, next, nobody, obey, pass, press, scan, scanCamera, standing, timedScan, untilReview } from './body/scanCamera';
 
 beforeEach(() => { jest.useFakeTimers(); });
 afterEach(async () => { await cleanup(); jest.useRealTimers(); });
@@ -150,6 +150,7 @@ test('session choices, system permission, starting, and measuring the photos sho
   expect(screen.queryByTestId('photo-shutter')).toBeNull();
   await pass(500);
   await press('photo-finish');
+  await frame();
   expect(f.calls).toContain('retake front');
   expect(screen.getByTestId('photo-review')).toBeTruthy();
   expect(f.shown.slice(2).map(p => p.frameId)).toEqual(['front3', 'side2']);
@@ -275,6 +276,7 @@ test('an unusable side view withholds numbers, explains the retake and starts a 
   expect(screen.getByTestId('photo-consent')).toBeTruthy();
   expect(screen.getByTestId('photo-choice-photos').props.accessibilityState.checked).toBe(true);
   await next();
+  await frame();
   await timedScan();
   expect(f.analyses).toHaveLength(1);
   await next();
@@ -298,6 +300,7 @@ test('a failed retake drops the old photo and takes a new one before anything ca
   await press('photo-shutter');
   await pass(500);
   await press('photo-finish');
+  await frame();
   expect(screen.getByTestId('photo-review')).toBeTruthy();
   expect(f.analyses).toHaveLength(0);
   await next();
@@ -415,6 +418,7 @@ test('someone out of position is told what to change, and can stop early once bo
   expect(f.calls).not.toContain('front');
   await obey(f.camera, () => screen.queryByTestId('photo-finish') !== null);
   await press('photo-finish');
+  await frame();
   expect(f.calls.filter(call => /front|side/.test(call))).toEqual(['front', 'side']);
   expect(screen.getByTestId('photo-review')).toBeTruthy();
 });
@@ -471,6 +475,7 @@ test('retaking one view leaves the other, and changing your mind keeps both', as
   expect(f.camera.watched()).toBe('side');
   expect(f.camera.said.at(-1)).toBe(STEP.side_start.say);
   await press('photo-keep');
+  await frame();
   expect(screen.getByTestId('photo-review')).toBeTruthy();
   expect(f.calls.some(call => /retake|extend/.test(call))).toBe(false);
   await next();
@@ -501,6 +506,7 @@ test('photos are never held longer than three minutes, and a retake does not ext
   await press('photo-shutter');
   await pass(500);
   await press('photo-finish');
+  await frame();
   expect(screen.getByTestId('photo-review')).toBeTruthy();
   expect(f.cancelled).toHaveLength(0);
   await pass(52_000, 500);

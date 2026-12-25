@@ -206,9 +206,9 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
         </Section>
         <Section>
           <Eyebrow text="Your height (optional)" />
-          <Segmented testID="photo-height-unit" label="Height unit" selected={height.unit}
+          <View style={s.unit}><Segmented testID="photo-height-unit" label="Height unit" selected={height.unit}
             items={[{ value: 'cm', label: 'cm' }, { value: 'ft-in', label: 'ft, in' }]}
-            onSelect={unit => setHeight(shown => ({ ...shown, unit }))} />
+            onSelect={unit => setHeight(shown => ({ ...shown, unit }))} /></View>
           <Fields>
             <StepperField full testID="photo-height" label={height.unit === 'cm' ? 'Height, cm' : 'Height, ft in'}
               value={heightText(height)} onStep={by => setHeight(shown => stepped(shown, by))} />
@@ -287,6 +287,7 @@ function PreviewTile({ preview, Preview, lifecycle, current, fail, onAttached }:
 
 const s = StyleSheet.create({
   note: { marginTop: t.space.s12 },
+  unit: { marginTop: t.space.s8 },
   previews: { flexDirection: 'row', gap: t.space.s12 },
   stacked: { flexDirection: 'column', gap: t.space.s24 },
   preview: { flex: 1 },

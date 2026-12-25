@@ -66,13 +66,14 @@ function appLoader(h, subscriptions) {
     'react-native-reanimated': { default: { createAnimatedComponent: value => value },
       Easing: { linear: unavailable }, useAnimatedProps: unavailable, useAnimatedStyle: unavailable,
       useSharedValue: unavailable, withDelay: unavailable, withTiming: unavailable, runOnJS: unavailable },
+    'react-native-safe-area-context': { useSafeAreaInsets: unavailable },
     'react-native-gesture-handler': { Gesture: { Pan: unavailable }, GestureDetector: 'GestureDetector' },
     expo: { isRunningInExpoGo: () => true, requireOptionalNativeModule: unavailable },
     'expo-crypto': { randomUUID, getRandomBytesAsync: unavailable, digestStringAsync: unavailable },
     'expo-secure-store': { isAvailableAsync: unavailable, getItemAsync: unavailable, setItemAsync: unavailable, deleteItemAsync: unavailable },
     'expo-apple-authentication': { isAvailableAsync: unavailable, signInAsync: unavailable } };
   const leaves = new Map([
-    ['features/shared/ui', names], ['variants/a/components', names],
+    ['features/shared/ui', names], ['features/shared/screenFocus', names], ['variants/a/components', names],
   ]);
   function load(name) {
     let file = path.resolve(appRoot, name);

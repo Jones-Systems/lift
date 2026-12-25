@@ -2,11 +2,11 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo } from 'react-native';
-import { act, cleanup, render, screen } from '@testing-library/react-native';
+import { cleanup, render, screen } from '@testing-library/react-native';
 import { createPhotoCaptureLifecycle, type CaptureView } from '../../../src/body/capture';
 import { STEP } from '../../../src/body/capture/prompts';
 import { GuidedPhoto } from '../../../src/body/GuidedPhoto';
-import { next, obey, pass, scanCamera, standing, untilReview } from './scanCamera';
+import { frame, next, obey, pass, scanCamera, standing, untilReview } from './scanCamera';
 
 beforeEach(() => { jest.useFakeTimers(); });
 afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); });
@@ -55,7 +55,7 @@ test('VoiceOver speaks each wait, every step and the finished photos, and Formâ€
 test('without VoiceOver the waits are still announced and Form speaks the steps itself', async () => {
   const { camera, announced } = await open(['front'], false);
   await next();
-  await act(async () => {});
+  await frame();
   expect(screen.getByTestId('photo-voice')).toBeTruthy();
   await next();
   await camera.lose();

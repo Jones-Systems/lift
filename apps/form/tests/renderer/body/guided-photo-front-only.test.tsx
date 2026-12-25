@@ -5,7 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react-native';
 import { BodyFlow } from '../../../src/body/BodyFlow';
 import type { PhotoAnalysisConsent, PhotoCapturePort } from '../../../src/body/capture';
 import * as binding from '../../../src/body/qualifiedCapture';
-import { consent, next, obey, press, scan, scanCamera } from './scanCamera';
+import { consent, frame, next, obey, press, scan, scanCamera } from './scanCamera';
 
 jest.mock('../../../src/body/capture/limits', () => ({
   ...jest.requireActual<Record<string, unknown>>('../../../src/body/capture/limits'), SCAN_VIEWS: ['front'],
@@ -40,6 +40,7 @@ test('with the side view off, no screen, prompt, photo or decision mentions a si
   await consent();
   expect(says(twoViews)).toEqual([]);
   await next();
+  await frame();
   expect(says(twoViews)).toEqual([]);
   await next();
   expect(screen.getByTestId('photo-step')).toHaveTextContent('Front · 1 of 2');

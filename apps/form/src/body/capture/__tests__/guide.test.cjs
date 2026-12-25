@@ -71,7 +71,7 @@ test('one start gives two rounds of both views without another touch, in under a
     const counted = result.log.filter(e => e.type === 'say' && e.at < at && e.at >= at - 3100).map(e => e.text);
     assert.deepEqual(counted, ['3', '2', '1']);
   }
-  for (const line of [STEP.turn, STEP.step_away, STEP.front_again, STEP.side_again, STEP.done]) assert.ok(result.spoken.includes(line.say), line.show);
+  for (const line of [STEP.turn, STEP.step_away, STEP.front_back, STEP.side_again, STEP.done]) assert.ok(result.spoken.includes(line.say), line.show);
   assert.equal(result.log.at(-1).type, 'done');
   assert.deepEqual(guide.handle({ type: 'shutter', at: result.at + 1 }), []);
 });

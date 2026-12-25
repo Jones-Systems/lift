@@ -90,6 +90,7 @@ const ARMS = /Elbow|Wrist/;
 const SEEN = 0.3;
 /** Rough speaking time, so one instruction does not cut off the last. */
 const speaking = (text: string) => text ? 400 + 60 * text.length : 0;
+const CORRECTIONS: ReadonlySet<Prompt> = new Set(Object.values(FIX));
 
 function sampleOf({ observation }: CaptureReading, at: number, heightCm: number | null): Sample {
   const { joints, capture } = observation;
@@ -162,7 +163,12 @@ export function createScanGuide({ views, heightCm = null, maxRoundDifference = M
   /** Shows a correction once it has lasted, and repeats it aloud only after a pause. */
   const correct = (next: Prompt, at: number) => {
     if (candidate !== next) { candidate = next; candidateSince = at; }
-    if (at - candidateSince < GUIDE.cueSettle || at < quietUntil) return;
+    if (at - candidateSince < GUIDE.cueSettle) return;
+    if (at < quietUntil) {
+      // The screen need not wait for the voice, once the problem being spoken about is no longer the main one.
+      if (spoken && CORRECTIONS.has(spoken)) prompt = next;
+      return;
+    }
     if (spoken !== next || at - spokenAt >= GUIDE.repeatAfter) { const kept = candidateSince; say(next, at); candidate = next; candidateSince = kept; }
     prompt = next;
   };
@@ -279,7 +285,7 @@ export function createScanGuide({ views, heightCm = null, maxRoundDifference = M
       && (Math.abs(now.hip.x - anchor.hip.x) > GUIDE.stepAside * span || Math.abs(now.span - span) > GUIDE.stepDepth * span)));
     if (gone && away === 0) away = at;
     if (!gone && now) away = 0;
-    if (away > 0 && at - away >= GUIDE.grace) { begin(at, views[0] === 'side' ? STEP.side_again : STEP.front_again); return; }
+    if (away > 0 && at - away >= GUIDE.grace) { begin(at, views[0] === 'side' ? STEP.side_back : STEP.front_back); return; }
     if (at >= quietUntil && at - spokenAt > GUIDE.repeatAfter * 1.5) say(STEP.step_away, at);
   }
 

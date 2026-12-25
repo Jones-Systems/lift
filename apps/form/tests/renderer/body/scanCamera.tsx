@@ -29,6 +29,18 @@ export const nobody = () => ({ stand: 1, personCount: 0, poseCount: 0, capture: 
 type Watch = { lease: CaptureLease; view: CaptureView; onReading(value: unknown): void; onError(): void };
 const BURST = 10;
 
+/** Like a phone, the native view exists only from the next frame. Calling it any earlier fails, as it does there. */
+function nativeView<R extends object>(ref: { current: R | null }, renderer: R) {
+  let exists = false;
+  const checked = Object.fromEntries(Object.entries(renderer).map(([name, call]) => [name, async (...args: unknown[]) => {
+    if (!exists) throw Object.assign(new Error('Unable to find the view'), { code: 'ERR_VIEW_NOT_FOUND' });
+    return (call as (...values: unknown[]) => unknown)(...args);
+  }])) as R;
+  ref.current = checked;
+  const frame = requestAnimationFrame(() => { exists = true; });
+  return () => { cancelAnimationFrame(frame); ref.current = null; };
+}
+
 export function scanCamera() {
   const calls: string[] = [], said: string[] = [], signals: string[] = [], lives: string[] = [];
   const shown: CapturePreview[] = [];
@@ -66,11 +78,11 @@ export function scanCamera() {
     async clear() { lives.push('clear'); },
   };
   function Preview({ ref }: PhotoPreviewProps) {
-    useLayoutEffect(() => { ref.current = previews; return () => { ref.current = null; }; }, [ref]);
+    useLayoutEffect(() => nativeView(ref, previews), [ref]);
     return <View testID="synthetic-preview" />;
   }
   function Live({ ref }: PhotoLiveProps) {
-    useLayoutEffect(() => { ref.current = live; return () => { ref.current = null; }; }, [ref]);
+    useLayoutEffect(() => nativeView(ref, live), [ref]);
     return <View testID="synthetic-camera" />;
   }
   /** One position check, which is also a burst frame while a burst is running. */
@@ -98,16 +110,20 @@ export const next = () => press('photo-next');
 export const pass = async (ms: number, step = 500) => {
   for (let at = 0; at < ms; at += step) await act(async () => { jest.advanceTimersByTime(step); });
 };
+/** Lets a new page's native views appear and connect. */
+export const frame = () => pass(20, 20);
 /** Both choices, then Continue. */
 export async function consent() {
   await press('photo-choice-photos');
   await press('photo-choice-derived');
   await next();
+  await frame();
 }
 /** Waits out the running timer until the photos are ready to check. */
 export async function untilReview(limit = 60_000) {
   for (let at = 0; at < limit && !screen.queryByTestId('photo-review'); at += 500) await pass(500);
   if (!screen.queryByTestId('photo-review')) throw new Error('The scan never reached the review.');
+  await frame();
 }
 /** Uses the timer, which needs no position checks. */
 export async function timedScan() {
@@ -124,4 +140,5 @@ export async function obey(camera: ScanCamera, until: () => boolean, limit = 120
       jest.advanceTimersByTime(100);
     });
   }
+  await frame();
 }
