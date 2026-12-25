@@ -1,3 +1,4 @@
+import { replyFields } from './replyFields';
 import { ApiError, type AuthAttemptGuard, type FormTransport } from './transport';
 import type { AnswerContext, CitedStatement, GroundedAnswer } from '../../../../services/api/src/grounding/answer';
 import type { ObservationEntry } from '../../../../services/api/src/grounding/index';
@@ -13,11 +14,12 @@ const sha = /^[0-9a-f]{64}$/, revision = /^[0-9a-f]{40}$/, topic = /^[A-Z]{3}-[A
 const limitation = 'Research observations only; no claim promotion, clinical validation, answer generation, catalog or cue ingestion.';
 function invalid(): never { throw new ApiError(0, 'grounded_answer_invalid', 'The answer could not be verified.'); }
 function need(value: unknown): asserts value { if (!value) invalid(); }
-function row(value: unknown, keys: readonly string[]): Row {
-  need(value !== null && typeof value === 'object' && !Array.isArray(value));
-  need(Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key)));
-  return value as Row;
-}
+type Read = (value: unknown, keys: readonly string[], others?: readonly string[]) => Row;
+const row: Read = (value, keys, others) => replyFields(value, keys, { others }) ?? invalid();
+/** What the app sends holds no other fields. */
+const exactRow: Read = (value, keys) => {
+  const result = row(value, keys); need(Object.keys(value as Row).length === keys.length); return result;
+};
 function text(value: unknown): string {
   need(typeof value === 'string' && value.trim().length > 0 && !/[\uD800-\uDFFF]/u.test(value)); return value;
 }
@@ -54,12 +56,14 @@ function equal(a: unknown, b: unknown): boolean {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && equal((a as Row)[key], (b as Row)[key]));
 }
-function context(value: unknown): AnswerContext {
-  const result = row(value, ['revision', 'facts', 'supersedesRevision']); text(result.revision);
+/** The reply holds exactly what was expected, beside any names this app doesn't know. */
+function expect(expected: Row, sent: unknown): Row { need(equal(expected, row(sent, Object.keys(expected)))); return expected; }
+function context(value: unknown, read: Read): AnswerContext {
+  const result = read(value, ['revision', 'facts', 'supersedesRevision']); text(result.revision);
   need(result.supersedesRevision === null || text(result.supersedesRevision) !== result.revision);
   need(Array.isArray(result.facts));
-  const ids = result.facts.map(value => { const fact = row(value, ['id', 'text', 'origin']); text(fact.text); need(fact.origin === 'user_provided'); return text(fact.id); });
-  need(new Set(ids).size === ids.length); return result as unknown as AnswerContext;
+  const facts = result.facts.map(value => { const fact = read(value, ['id', 'text', 'origin']); text(fact.id); text(fact.text); need(fact.origin === 'user_provided'); return fact; });
+  need(new Set(facts.map(fact => fact.id)).size === facts.length); return { ...result, facts } as unknown as AnswerContext;
 }
 function entry(value: unknown, topics: Set<string>): ObservationEntry {
   const outer = row(value, ['record', 'source_path', 'line', 'source_packet_sha256']);
@@ -76,26 +80,28 @@ function entry(value: unknown, topics: Set<string>): ObservationEntry {
   need(/^https?:\/\//i.test(url) && ['http:', 'https:'].includes(parsed.protocol) && parsed.hostname && !parsed.username && !parsed.password && !url.split('/')[2]?.includes('@') && parsed.port !== '0' && !/[\\\s\u0000-\u001f\u007f]/u.test(url));
   const date = pattern(record.accessed, /^\d{4}-\d{2}-\d{2}$/);
   need(!date.startsWith('0000') && new Date(`${date}T00:00:00.000Z`).toISOString().slice(0, 10) === date);
-  return outer as unknown as ObservationEntry;
+  return { ...outer, record } as unknown as ObservationEntry;
 }
 
 export function decodeGroundedAnswer(value: unknown, question: string, expectedContext: AnswerContext): GroundedAnswer {
   try {
     const owned = copy(value), answer = row(owned, ['schema', 'status', 'evidence', 'context', 'contextUse', 'introduction', 'statements', 'conflicts', 'options', 'choice']);
     need(new TextEncoder().encode(JSON.stringify(owned)).length <= 4 * 1024 * 1024);
-    need(answer.schema === 'form.grounded-answer/v1' && equal(context(answer.context), context(copy(expectedContext))) && answer.contextUse === 'acknowledged_not_applicability_assessed');
-    const evidenceValue = answer.evidence as Row;
-    const evidence = row(evidenceValue, ['schema', 'source', 'clinicalReadiness', 'corpusStatus', 'coverage', 'query', 'filters', 'limit', 'totalMatches', 'truncated', 'verbatimPassagesAvailable', 'status', 'observations', ...(evidenceValue?.status === 'gap' ? ['reason'] : [])]);
-    need(evidence.schema === 'form.observation-grounding/v1' && equal(evidence.source, source) && evidence.query === question);
+    const known = context(answer.context, row);
+    need(answer.schema === 'form.grounded-answer/v1' && equal(context(copy(expectedContext), exactRow), known) && answer.contextUse === 'acknowledged_not_applicability_assessed');
+    const evidence = row(answer.evidence, ['schema', 'source', 'clinicalReadiness', 'corpusStatus', 'coverage', 'query', 'filters', 'limit', 'totalMatches', 'truncated', 'verbatimPassagesAvailable', 'status', 'observations', ...((answer.evidence as Row | null)?.status === 'gap' ? ['reason'] : [])], ['reason']);
+    need(evidence.schema === 'form.observation-grounding/v1' && evidence.query === question);
+    const evidenceSource = expect(source, evidence.source), filters = expect({ topic: null, access: null }, evidence.filters);
     need(evidence.clinicalReadiness === 'CL-0' && evidence.verbatimPassagesAvailable === false);
-    need(equal(evidence.filters, { topic: null, access: null }) && evidence.limit === 20);
+    need(evidence.limit === 20);
     const coverage = row(evidence.coverage, ['schema', 'authority_effect', 'source_plan', 'source_plan_revision', 'units']);
     need(coverage.schema === 'form.research-coverage/v1' && coverage.authority_effect === 'none');
     need(relative(coverage.source_plan).endsWith('.md')); pattern(coverage.source_plan_revision, revision);
     need(Array.isArray(coverage.units) && coverage.units.length === 106);
     const topics = new Set<string>();
-    for (const value of coverage.units) {
-      const unit = row(value, ['unit_id', 'title', 'state']); const id = pattern(unit.unit_id, topic);
+    const units = coverage.units.map(value => row(value, ['unit_id', 'title', 'state']));
+    for (const unit of units) {
+      const id = pattern(unit.unit_id, topic);
       need(!topics.has(id)); topics.add(id); text(unit.title); need(['unsearched', 'partial', 'saturated', 'unknown', 'blocked'].includes(String(unit.state)));
     }
     const corpus = row(evidence.corpusStatus, ['state', 'scope', 'clinical_readiness', 'limitation', 'units_without_observations', 'source_packets_without_records']);
@@ -103,7 +109,7 @@ export function decodeGroundedAnswer(value: unknown, question: string, expectedC
     const missing = strings(corpus.units_without_observations);
     need(missing.length === 98 && missing.every(id => topics.has(id) && !representedTopics.has(id)));
     need(strings(corpus.source_packets_without_records).length === 0);
-    for (const unit of coverage.units as Row[]) need(unit.state === (representedTopics.has(String(unit.unit_id)) ? 'partial' : 'unsearched'));
+    for (const unit of units) need(unit.state === (representedTopics.has(String(unit.unit_id)) ? 'partial' : 'unsearched'));
     const total = integer(evidence.totalMatches); need(total <= 26);
     need(Array.isArray(evidence.observations)); const observations = evidence.observations.map(value => entry(value, topics));
     const ids = observations.map(item => item.record.id); need(new Set(ids).size === ids.length && ids.every((id, i) => fixedIds.has(id) && (i === 0 || ids[i - 1]! < id)));
@@ -119,17 +125,20 @@ export function decodeGroundedAnswer(value: unknown, question: string, expectedC
     else need(evidence.status === 'observations' && total > 0 && answer.status === 'informative');
     need(answer.introduction === (answer.status === 'gap' ? 'No matching observations were found for this search in the retained corpus.' : 'These retained research observations describe what the cited literature reports. Their qualifications and unresolved differences are included below.'));
     need(Array.isArray(answer.statements) && answer.statements.length === observations.length && Array.isArray(answer.options) && answer.options.length === observations.length);
-    const expectedConflicts: unknown[] = [];
+    const expectedConflicts: Row[] = [], statements: Row[] = [], options: Row[] = [];
     for (const [index, citation] of observations.entries()) {
       const statement = row(answer.statements[index], ['id', 'evidenceKind', 'text', 'citation', 'originalPassageVerified']);
-      need(statement.id === citation.record.id && statement.evidenceKind === 'retained_source_observation' && statement.text === citation.record.summary && statement.originalPassageVerified === false && equal(statement.citation, citation));
+      need(statement.id === citation.record.id && statement.evidenceKind === 'retained_source_observation' && statement.text === citation.record.summary && statement.originalPassageVerified === false && equal(citation, entry(statement.citation, topics)));
       const option = row(answer.options[index], ['id', 'kind', 'title', 'statementId', 'adoption']);
       need(option.id === citation.record.id && option.kind === 'literature_consideration' && option.title === citation.record.title && option.statementId === citation.record.id && option.adoption === 'not_applied');
+      statements.push({ ...statement, citation }); options.push(option);
       for (const id of citation.record.conflicts) expectedConflicts.push({ observationId: citation.record.id, conflictingObservationId: id, referencedObservationIncluded: ids.includes(id), disposition: 'unresolved' });
     }
-    need(equal(answer.conflicts, expectedConflicts));
-    need(equal(answer.choice, { decisionOwner: 'user', automaticAdoption: false, text: 'You can use these observations when considering your options. No choice or change has been applied.' }));
-    return owned as GroundedAnswer;
+    need(Array.isArray(answer.conflicts) && answer.conflicts.length === expectedConflicts.length);
+    const conflicts = answer.conflicts.map((value, index) => expect(expectedConflicts[index]!, value));
+    const choice = expect({ decisionOwner: 'user', automaticAdoption: false, text: 'You can use these observations when considering your options. No choice or change has been applied.' }, answer.choice);
+    return copy({ ...answer, context: known, statements, conflicts, options, choice,
+      evidence: { ...evidence, source: evidenceSource, filters, coverage: { ...coverage, units }, corpusStatus: corpus, observations } }) as GroundedAnswer;
   } catch { return invalid(); }
 }
 
@@ -180,7 +189,7 @@ export function createGroundedAnswerCaller(dependencies: GroundedAnswerDependenc
       let captured: AnswerContext, current: () => boolean;
       try {
         need(typeof question === 'string' && !/[\uD800-\uDFFF]/u.test(question) && /[\p{L}\p{N}]/u.test(question));
-        captured = context(copy(input));
+        captured = Object.freeze(context(copy(input), exactRow));
         need(new TextEncoder().encode(JSON.stringify({ retrieval: { query: question }, context: captured })).length <= 64 * 1024);
         const request = captureRequest(), witness = captureContext(captured);
         let invalidated = false;

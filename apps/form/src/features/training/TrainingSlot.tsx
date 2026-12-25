@@ -121,7 +121,7 @@ function TrainingHome(ctx: TrainingProps) {
 
   const exercises = useMemo(() => Object.fromEntries(ctx.exercises.map((e) => [e.id, e])) as Record<string, Exercise>, [ctx.exercises]);
   // Form Check stays bound to this account session: a late answer from another sign-in is refused.
-  const movement = useMemo<MovementPorts>(() => movementPortsFor(resources, isCurrent), [resources, isCurrent]);
+  const movement = useMemo<MovementPorts>(() => movementPortsFor(resources, account.accountId, isCurrent), [resources, account.accountId, isCurrent]);
   const [tab, setTab] = useState<Tab>('today');
   const [progress, setProgress] = useState<ProgressRoute[]>([{ name: 'stats' }]);
   const [openSession, setOpenSession] = useState<StoredWorkoutSession | null>(null);

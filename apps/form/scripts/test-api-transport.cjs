@@ -94,7 +94,8 @@ test('Google uses anonymous challenge and proof requests, with no linking fields
   const api = new FormTransport(googleOrigin, store, async (url, init) => {
     calls.push({ url, init });
     if (url.endsWith('/sign-in/email')) return json({}, 200, { 'set-auth-token': 'original-session' });
-    if (url.endsWith('/challenge')) return json({ nonce: googleNonce });
+    // A newer server may add fields to the challenge. They are ignored.
+    if (url.endsWith('/challenge')) return json({ nonce: googleNonce, addedLater: 1 });
     return json({ token: 'raw-token' });
   });
   await api.signIn('first@example.invalid', 'synthetic-password');

@@ -7,5 +7,5 @@ export function bodyScanStoreFor(session: PhotoSession): BodyScanStore {
   const auth = formApi.captureAuthContext();
   const accountId = session.accountId;
   return createBodyScanStore((path, method, body, key) => formApi.request(path, method, body, key),
-    () => auth.isCurrent() && session.accountId === accountId && session.isCurrentSession());
+    () => auth.isCurrent() && session.accountId === accountId && session.isCurrentSession(), accountId);
 }

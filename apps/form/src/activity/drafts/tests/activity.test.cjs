@@ -4,12 +4,13 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../../integration/tests/fixtures/newer-server.cjs');
 const activityRoot = path.resolve(__dirname, '../..');
 const cache = new Map();
 // Production modules compile in memory. No filesystem scratch, network or native runtime is created.
 function load(file) {
   const filename = path.resolve(activityRoot, file);
-  assert.ok(filename.startsWith(activityRoot + path.sep));
+  assert.ok(filename.startsWith(activityRoot + path.sep) || filename === path.resolve(activityRoot, '../api/replyFields.ts'));
   if (cache.has(filename)) return cache.get(filename).exports;
   const module = { exports: {} }; cache.set(filename, module);
   const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
@@ -1422,6 +1423,8 @@ test('create and edit malformed or unrelated purported success retain the exact 
     ['missing field', value => { delete value.date; }],
     ['request-only revision', value => { value.expectedRevision = 7; }],
     ['unattested account field', value => { value.accountId = 'other-account'; }],
+    ['another load state', value => { value.items[0].load.value = 20; }],
+    ['another account in an item', value => { value.items[0].accountId = 'other-account'; }],
   ];
   for (const edit of [false, true]) for (const [name, corrupt] of [
     ...mutations,
@@ -1481,12 +1484,13 @@ test('valid server enrichment preserves all load states, reported counts, runnin
     normalized,
     { ...manual(context({ selectedDate: '1900-01-01' })), candidate: { ...manual(context({ selectedDate: '1900-01-01' })).candidate, kind: 'exerciseSnack' } },
   ];
-  for (const edit of [false, true]) for (const result of results) {
+  // A newer server may add fields anywhere. They are ignored, and never kept.
+  for (const edit of [false, true]) for (const send of [value => value, newerReply]) for (const result of results) {
     const fixture = deferredActivityReceipt(edit, result), saving = fixture.controller.save();
     const receipt = fixture.receipt();
     // JSON member order is not a semantic difference; catalog enrichment is not part of the submitted write.
     receipt.date = Object.fromEntries(Object.entries(receipt.date).reverse());
-    fixture.replies[0](receipt);
+    fixture.replies[0](send(receipt));
     const state = await saving;
     assert.equal(state.phase, 'saved'); assert.deepEqual(state.saved, receipt); assert.equal(fixture.keys(), 1);
     assert.deepEqual(state.saved.items.map(({ snapshot: _snapshot, ...input }) => input), d.draftToActivityWrite(result).items);

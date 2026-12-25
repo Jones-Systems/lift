@@ -74,7 +74,7 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
   const shownLifts = allLifts ? lifts : lifts.filter((id, i) => i < TOP_LIFTS || id === liftId);
   const metrics = lift ? liftMetrics(lift) : [], chosen = metrics.includes(liftMetric) ? liftMetric : metrics[0];
   const rows = recordRows(page.items, loadUnit);
-  const scale = groupScale(week), { min, max } = week.typicalRange, anyGroup = week.items.some(item => item.confirmedSets > 0);
+  const scale = groupScale(week), { min, max } = week.typicalRange, anyGroup = !!week.moreGroups || week.items.some(item => item.confirmedSets > 0);
 
   return frame(
     <>

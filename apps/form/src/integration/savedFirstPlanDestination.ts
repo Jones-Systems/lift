@@ -1,4 +1,5 @@
 import { decodeFirstPlanReceipt, type FirstPlanReceipt } from '../api/firstPlan';
+import { replyFields } from '../api/replyFields';
 import type { Plan, SourcePlan, StoredPlan } from '../api/domain';
 import { ApiError } from '../api/transport';
 import type { FormResources } from '../api/resources';
@@ -35,13 +36,14 @@ function copy(value: unknown, ancestors = new Set<object>()): unknown {
   ancestors.delete(value);
   return Object.freeze(result);
 }
-function equal(a: unknown, b: unknown): boolean {
+/** Everything in `a` is the same in `b`. An object in `b` may hold other fields; a list may not hold other entries. */
+function within(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) &&
-    equal((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+  return (!Array.isArray(a) || a.length === (b as unknown[]).length) && Object.keys(a).every(key => Object.hasOwn(b, key) &&
+    within((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
+const equal = (a: unknown, b: unknown) => within(a, b) && within(b, a);
 export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinationOptions): SavedFirstPlanDestination | null {
   const { saved, resources, scope, adoptAndOpen, adoptSourceAndOpen } = options;
   if (saved.snapshot.status !== 'saved' || saved.snapshot.effect !== 'confirmed' || !saved.receipt) return null;
@@ -80,7 +82,7 @@ export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinati
         if (sourceTraining) {
           const training = await sourceTraining();
           if (!current()) return stale();
-          raw = await training.plans();
+          raw = await training.plans(binding.accountId);
         } else raw = await plans();
       } catch (error) {
         return current() ? unavailable(error instanceof ApiError && error.code === 'training_response_invalid'
@@ -89,12 +91,13 @@ export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinati
       if (!current()) return stale();
       let verified: StoredPlan;
       try {
-        const page = copy(raw) as { items?: unknown };
-        if (!page || Object.keys(page).length !== 1 || !Object.hasOwn(page, 'items') || !Array.isArray(page.items)) return unavailable('invalid_readback');
+        const page = replyFields(copy(raw), ['items'], { asked: { accountId: binding.accountId } });
+        if (!page || !Array.isArray(page.items)) return unavailable('invalid_readback');
         const entries = page.items.map(plan => {
           const validated = decodeFirstPlanReceipt({ plan, provenance: receipt.provenance }, { profileRevision: receipt.provenance.profileRevision, preferencesRevision: receipt.provenance.preferencesRevision }).plan;
-          if (!equal(plan, validated)) throw Error('invalid_readback');
-          return plan as StoredPlan;
+          // The reader leaves out fields this app does not know. What it kept must be exactly what the server sent.
+          if (!within(validated, plan)) throw Error('invalid_readback');
+          return copy(validated) as StoredPlan;
         });
         if (new Set(entries.map(plan => plan.id)).size !== entries.length) return unavailable('invalid_readback');
         const match = entries.find(plan => plan.id === receipt.plan.id);
