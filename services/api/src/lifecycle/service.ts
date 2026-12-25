@@ -182,7 +182,10 @@ export class AccountLifecycle {
     prepareCached(this.db, 'DELETE FROM session WHERE userId=?').run(entry.authUserId);
     return !!mapping;
   }
-  reconcileRestore(): void {
+  /** Closes every account the ledger lists. While deletion is on, an account whose IDs do not agree with the ledger is left
+   *  exactly as it is: the ledger is read on every request, so nobody can use it. Returns the requests concerned. */
+  reconcileRestore(): readonly string[] {
+    const conflicts: string[] = [];
     this.db.transaction(() => {
       suppressionAuthority(this.db).reconcileRestore(entry => {
         const present = this.applyDisable(entry);
@@ -196,8 +199,9 @@ export class AccountLifecycle {
           if (result.status !== 'complete' || adapter.verifySuppressed(entry.accountId, entry.epoch).status !== 'complete')
             throw new Error('Module suppression admission pending');
         }
-      });
+      }, this.deletion && (entry => { conflicts.push(entry.requestId); }));
     }).immediate();
+    return conflicts;
   }
   consumeExportGrant(context: AccountContext, token: string): void {
     withActiveWrite(this.db, context, () => {

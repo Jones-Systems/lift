@@ -10,8 +10,10 @@ import { TabBar } from '../../variants/a/frame';
 import type { ScreenId } from '../../types';
 import type { HomeSlotContext } from '../contract';
 import { movementPortsFor, type MovementPorts } from '../movement/ports';
+import { TrendsScreen } from '../progress/TrendsScreen';
+import { useTrends } from '../progress/useTrends';
 import { useCommandKey } from '../shared/commands';
-import { Notice } from '../shared/ui';
+import { HiddenScreens, Notice } from '../shared/ui';
 import { t } from '../shared/tokens';
 import {
   activeFrom, commandStateFrom, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ServerError,
@@ -34,17 +36,18 @@ const foregroundRestTiming: RestTiming = {
 };
 
 type Tab = 'today' | 'workout' | 'coach' | 'progress';
-type ProgressRoute = { name: 'stats' } | { name: 'history' } | { name: 'session'; id: string; back: 'History' | 'Progress' };
+type SessionBack = 'History' | 'Progress' | 'Trends';
+type ProgressRoute = { name: 'stats' } | { name: 'history' } | { name: 'trends' } | { name: 'session'; id: string; back: SessionBack };
 export type TrainingStartCommand = PendingCommand<{ planId: string; expectedPlanRevision: number }> & { plan: StoredPlan };
 export type SourceTrainingSlotContext = {
-  kind: 'navigation'; tab: Tab; route: ProgressRoute;
+  kind: 'navigation'; tab: Tab; route: Exclude<ProgressRoute, { name: 'trends' }>;
   plans: readonly StoredPlan[]; selectedPlan: SourcePlan | null; start: TrainingStartCommand | null;
   availability: 'loading' | 'ready' | 'unavailable';
   history: Remote<StoredHistory>; stats: Remote<StoredStats>; detail: Remote<StoredWorkoutSession>;
   more: { state: 'idle' | 'loading'; error: ServerError | null };
   feedback: TrainingFeedbackControls;
   selectPlan(plan: SourcePlan): boolean; startSelected(): void; retryStart(): void;
-  resume(session: StoredWorkoutSession): void; openHistory(): void; openSession(id: string): void;
+  resume(session: StoredWorkoutSession): void; openHistory(): void; openTrends(): void; openSession(id: string): void;
   back(): void; refresh(): void; loadMore(): void; openPlans(): void;
 } | {
   kind: 'workout'; workout: ReturnType<typeof useSourceWorkout>; feedback: TrainingFeedbackControls; onLeave(): void;
@@ -201,14 +204,10 @@ function TrainingHome(ctx: TrainingProps) {
     }
   }, [getSource, isCurrent, failed]);
   const refreshAll = useCallback(() => { void loadHistory(); void loadStats(); }, [loadHistory, loadStats]);
+  // A set can be confirmed, edited or removed on the server after the person has left the workout for a screen of totals.
+  const refreshTrends = useRef(() => {});
+  const setsChanged = useCallback(() => { refreshAll(); refreshTrends.current(); }, [refreshAll]);
   useEffect(() => { refreshAll(); }, [refreshAll]);
-
-  // Advanced charts use only loaded pages; the opaque cursor remains owned by the server.
-  useEffect(() => {
-    if (appMode !== 'advanced' || tab !== 'progress' || history.status !== 'ready' || more.state === 'loading' || more.error) return;
-    const last = history.value.items.at(-1);
-    if (history.value.nextBefore !== null && last && Date.parse(last.startedAt) >= Date.now() - 35 * 24 * 60 * 60 * 1000) void loadMore();
-  }, [appMode, tab, history, more, loadMore]);
 
   const displaySession = (session: StoredWorkoutSession) => {
     if (!isCurrent()) return;
@@ -282,7 +281,7 @@ function TrainingHome(ctx: TrainingProps) {
     if (id === 'plan') { ctx.openPlans(); return; }
     setTab(id); if (id === 'progress' || id === 'today') refreshAll();
   };
-  const openDetail = (id: string, back: 'History' | 'Progress') => {
+  const openDetail = (id: string, back: SessionBack) => {
     if (!isCurrent()) return;
     const version = ++detailVersion.current;
     setTab('progress'); setProgress((r) => [...r, { name: 'session', id, back }]); setDetail({ status: 'loading' });
@@ -308,6 +307,10 @@ function TrainingHome(ctx: TrainingProps) {
     ...(ctx.openBody ? [{ label: 'Body assessment', onPress: ctx.openBody, testID: 'a-entry-body' }] : []),
   ];
   const route = progress[progress.length - 1];
+  const trends = useTrends({ resources, isCurrent, onUnauthenticated: unauthenticated,
+    shown: tab === 'progress' && route.name === 'trends' ? 'trends' : appMode === 'advanced' && (tab === 'today' || (tab === 'progress' && route.name === 'stats')) ? 'weeks' : null });
+  refreshTrends.current = trends.refreshShown.current;
+  const openTrends = () => { if (isCurrent()) { setTab('progress'); setProgress(r => [...r, { name: 'trends' }]); } };
   const needsSource = ctx.storedPlans.some(isSourcePlan) || !!selectedSource
     || (history.status === 'ready' && history.value.items.some(isSourceSession))
     || (stats.status === 'ready' && 'coverage' in stats.value)
@@ -336,8 +339,12 @@ function TrainingHome(ctx: TrainingProps) {
   const spokenCoaching = tab === 'coach' ? ctx.renderSpokenCoaching?.(coachFallback) : undefined;
   if (tab === 'coach') screen = coachVisible ? null : spokenCoaching ?? coachFallback;
   else if (tab === 'workout' && openSession) screen = null;
-  else if (needsSource) {
-    screen = ctx.renderSourceTraining ? ctx.renderSourceTraining({ kind: 'navigation', tab, route,
+  else if (tab === 'progress' && route.name === 'trends') {
+    // The statistics endpoints cover source workouts too, so this screen needs no separate source renderer.
+    screen = <TrendsScreen view={trends} appMode={appMode} exercises={exercises} loadUnit={loadUnit} onBack={popProgress}
+      onOpenSession={id => openDetail(id, 'Trends')} onStartWorkout={() => setTab('workout')} />;
+  } else if (needsSource) {
+    screen = ctx.renderSourceTraining ? ctx.renderSourceTraining({ kind: 'navigation', tab, route: route.name === 'trends' ? { name: 'stats' } : route,
       plans: ctx.storedPlans, selectedPlan: selectedSource, start, availability, history, stats, detail, more,
       feedback: guardTrainingFeedback(feedback, canPresent),
       selectPlan: selectSource,
@@ -345,13 +352,14 @@ function TrainingHome(ctx: TrainingProps) {
       retryStart: () => { if (canPresent()) retryStart(); },
       resume: session => { if (canPresent()) void resume(session); },
       openHistory: () => { if (canPresent()) { setTab('progress'); setProgress(r => [...r, { name: 'history' }]); } },
+      openTrends: () => { if (canPresent()) openTrends(); },
       openSession: id => { if (canPresent()) openDetail(id, 'History'); },
       back: () => { if (canPresent()) popProgress(); }, refresh: () => { if (canPresent()) refreshAll(); },
       loadMore: () => { if (canPresent()) void loadMore(); }, openPlans: () => { if (canPresent()) ctx.openPlans(); },
     }) : <Notice kind="info" text="Source training display is unavailable." />;
   } else if (tab === 'today') {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} active={activeSession}
-      history={legacyPages} stats={numericStats} onSettings={ctx.openSettings} entries={entries}
+      trends={trends.trends} onRetryTrends={trends.refresh} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} />;
   } else if (tab === 'workout') {
@@ -365,8 +373,8 @@ function TrainingHome(ctx: TrainingProps) {
     screen = <SessionDetailScreen appMode={appMode} session={legacySession} exercises={exercises} loadUnit={loadUnit} backLabel={route.back}
       onBack={popProgress} onResume={(x) => void resume(x)} onRetry={() => { popProgress(); openDetail(route.id, route.back); }} movement={movement} />;
   } else {
-    screen = <StatsScreen appMode={appMode} stats={numericStats} history={legacyPages} active={activeSession} exercises={exercises} loadUnit={loadUnit}
-      onRefresh={refreshAll} onOpenHistory={() => setProgress((r) => [...r, { name: 'history' }])}
+    screen = <StatsScreen appMode={appMode} stats={numericStats} trends={trends.trends} history={legacyPages} active={activeSession} exercises={exercises} loadUnit={loadUnit}
+      onRefresh={refreshAll} onOpenTrends={openTrends} onOpenHistory={() => setProgress((r) => [...r, { name: 'history' }])}
       onOpenSession={(id) => openDetail(id, 'Progress')} onStartWorkout={() => setTab('workout')} movement={movement} />;
   }
   const workoutShown = tab === 'workout' && !!openSession;
@@ -384,15 +392,15 @@ function TrainingHome(ctx: TrainingProps) {
   // Queue identity excludes tab, route and renderer: hidden or absent presentation cannot discard command keys.
   return <View style={s.fill}>
     {openSession ? <View style={[s.fill, !workoutShown && s.hidden]} accessibilityElementsHidden={!workoutShown}
-      importantForAccessibility={workoutShown ? 'auto' : 'no-hide-descendants'}>
+      importantForAccessibility={workoutShown ? 'auto' : 'no-hide-descendants'}><HiddenScreens hidden={!workoutShown}>
       {isSourceSession(openSession) && port.current
         ? <ActiveSourceWorkout key={`${ctx.sessionGeneration}:${openSession.id}`} ctx={ctx} resources={port.current}
             feedback={feedback}
-            initial={openSession} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={refreshAll} onLeave={leave} onCompleted={completedSource} />
+            initial={openSession} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged} onLeave={leave} onCompleted={completedSource} />
         : !isSourceSession(openSession) ? <ActiveWorkout key={openSession.id} ctx={ctx} initial={openSession} exercises={exercises} loadUnit={loadUnit}
-            stats={numericStats.status === 'ready' ? numericStats.value : null} onUnauthenticated={unauthenticated} onChanged={refreshAll}
+            stats={numericStats.status === 'ready' ? numericStats.value : null} onUnauthenticated={unauthenticated} onChanged={setsChanged}
             onLeave={leave} onCompleted={completedLegacy} movement={movement} /> : null}
-    </View> : null}
+    </HiddenScreens></View> : null}
     {coach}
     {coachVisible ? spokenCoaching : null}
     {workoutShown || coachVisible ? null : <View style={s.fill}>{screen}</View>}
@@ -450,7 +458,7 @@ function ActiveWorkout({ ctx, initial, exercises, loadUnit, stats, onUnauthentic
   // Leaving cannot discard a queued command or an unresolved completion key.
   const unresolved = workout.commands.length > 0 || workout.complete?.state.status === 'unknown' || workout.complete?.state.status === 'pending';
   return <WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
-    stats={stats} onLeave={unresolved ? () => undefined : onLeave} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')}
+    stats={stats} onLeave={unresolved ? () => undefined : onLeave} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} cueEdits={ctx.cueEdits}
     movement={movement} />;
 }
 

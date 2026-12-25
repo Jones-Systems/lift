@@ -16,8 +16,9 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const transport = load('api/transport'), { FormTransport, ApiError } = transport;
-const firstPlan = load('api/firstPlan', { './transport': transport, './replyFields': load('api/replyFields'), './trainingCodec': load('api/trainingCodec', { './transport': transport }) });
-const { FormResources } = load('api/resources', { './client': { ApiError, formApi: null }, './firstPlan': firstPlan });
+const trainingCodec = load('api/trainingCodec', { './transport': transport });
+const firstPlan = load('api/firstPlan', { './transport': transport, './replyFields': load('api/replyFields'), './trainingCodec': trainingCodec });
+const { FormResources } = load('api/resources', { './client': { ApiError, formApi: null }, './firstPlan': firstPlan, './trainingCodec': trainingCodec });
 const grounded = load('api/groundedAnswer', { './transport': transport, './replyFields': load('api/replyFields') });
 const { createGroundedCoach } = load('integration/groundedCoach', { '../api/groundedAnswer': grounded });
 const digest = '8fcb4cd3ac9a1edf1140fb591b731e74172095a7b534d758fb5f8d30d027de10';

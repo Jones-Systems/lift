@@ -16,7 +16,18 @@ const filename = path.join(__dirname, '../resources.ts');
 const code = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
   module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
 });
+const trainingCodec = () => {
+  const codec = { exports: {} };
+  const source = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../trainingCodec.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  new Function('require', 'module', 'exports', source)(name => {
+    assert.equal(name, './transport'); return { ApiError };
+  }, codec, codec.exports);
+  return codec.exports;
+};
 new Function('require', 'module', 'exports', code)(name => {
+  if (name === './trainingCodec') return trainingCodec();
   if (name === './firstPlan') {
     const decoded = { exports: {} };
     const filename = path.join(__dirname, '../firstPlan.ts');
@@ -24,17 +35,7 @@ new Function('require', 'module', 'exports', code)(name => {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
     });
     new Function('require', 'module', 'exports', compiled)(dependency => {
-      if (dependency === './trainingCodec') {
-        const codec = { exports: {} };
-        const filename = path.join(__dirname, '../trainingCodec.ts');
-        const source = transpileCached(ts, filename, fs.readFileSync(filename, 'utf8'), {
-          module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
-        });
-        new Function('require', 'module', 'exports', source)(name => {
-          assert.equal(name, './transport'); return { ApiError };
-        }, codec, codec.exports);
-        return codec.exports;
-      }
+      if (dependency === './trainingCodec') return trainingCodec();
       if (dependency === './replyFields') return {}; // No reply is read here.
       assert.equal(dependency, './transport'); return { ApiError };
     }, decoded, decoded.exports);

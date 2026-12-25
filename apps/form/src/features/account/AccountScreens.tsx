@@ -275,7 +275,7 @@ export function BodySheet({ visible, profile, preferences, onClose, saveProfile,
             action={report.notice.action ? { label: report.notice.action, captureId: 'a-edit-body-retry', onPress: () => void save() } : null} />
         </View>
       ) : null}
-      <Segmented testID="a-edit-body-units" selected={isMetric ? 'metric' : 'imperial'}
+      <Segmented testID="a-edit-body-units" label="Units" selected={isMetric ? 'metric' : 'imperial'}
         items={[{ value: 'metric', label: 'cm, kg' }, { value: 'imperial', label: 'ft, lb' }]}
         onSelect={(v) => unitEdits.change({ units: v === 'metric' ? { heightUnit: 'cm', loadUnit: 'kg' } : { heightUnit: 'ft-in', loadUnit: 'lb' } })} />
       <Fields>

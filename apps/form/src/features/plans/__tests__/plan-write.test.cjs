@@ -84,6 +84,7 @@ function fixture(initial = plan(), overrides = {}) {
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: 'Fragment' };
     if (name === 'react-native') return { Pressable: 'Pressable', View: 'View', StyleSheet: { create: value => value } };
     if (name === '../../api/client') return client;
+    if (name === '../shared/announce') return { useAnnounce() {} };
     if (name === '../shared/commands') return commands;
     if (name === '../shared/copy') return copy;
     if (name === '../shared/icons') return { Icon: 'Icon' };

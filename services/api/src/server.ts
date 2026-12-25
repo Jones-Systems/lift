@@ -24,7 +24,7 @@ import { AccountDeletionExecutor, createCommunityHoldAdapter, deletionOffer as o
 import { createDerivedResultAdapter, derivedResultTables } from './lifecycle/derived-results.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
 import { AccountLifecycle, actionGrantRequest, deletionRequest, deletionConfirmation, deletionStatusRequest, exportRequest } from './lifecycle/service.js';
-import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority } from './lifecycle/guards.js';
+import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority, ledgerForDatabase } from './lifecycle/guards.js';
 import type { AccountContext, AdultEligibility, LifecycleAdapter, LifecycleBindings, SuppressionLedger } from './lifecycle/types.js';
 import { readAccountSettings } from './settings.js';
 import { bodyCapabilities, rejectBodyOperation, type BodyOperation } from './body/index.js';
@@ -46,6 +46,7 @@ import { feedbackOwnedTables } from './training-feedback/migration.js';
 import { createTrainingFeedbackRoutes } from './training-feedback/routes.js';
 import type { FeedbackSourceKey } from './training-feedback/ledger-types.js';
 import { createBugIntakeRoutes } from './bug-intake/index.js';
+import { createTrainingStatsRoutes } from './training-stats/index.js';
 import { bugIntakeOwnedTables } from './bug-intake/migration.js';
 import { usageOwnedTables } from './usage-limits/migration.js';
 import { bindUsageLimits, parseUsageLimitsSettings, type UsageLimitsSettings } from './usage-limits/settings.js';
@@ -227,7 +228,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   let nutrition: NutritionController | undefined;
   try {
     runtime?.attachMain(db);
-    if (config.lifecycle) bindSuppressionAuthority(db, config.lifecycle.ledger);
+    const lifecycleLedger = config.lifecycle && (config.accountDeletion ? ledgerForDatabase(db, config.lifecycle.ledger) : config.lifecycle.ledger);
+    if (lifecycleLedger) bindSuppressionAuthority(db, lifecycleLedger);
     const writer = createCanonicalAccountWriter(db), bindings = writer.lifecycle;
     const commerce = await prepareCommerce(storage, writer,
       actor => domain.entitlements(actor.accountId).active.includes('form_plus'));
@@ -283,7 +285,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const assertDeletable = (actor: AccountContext): void => {
       if (config.accountDeletion && deletionOffer(actor.accountId, actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
     };
-    let lifecycle = closureHost?.lifecycle ?? (config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger,
+    let lifecycle = closureHost?.lifecycle ?? (lifecycleLedger && !runtime ? new AccountLifecycle(db, adapters, lifecycleLedger,
       undefined, undefined, undefined, config.accountDeletion ? { assertDeletable } : undefined) : undefined);
     if (hasLifecycleSchema(db) && !lifecycle && !runtime) throw new DomainError(503, 'suppression_authority_required');
     domain.configurePromos(promos);
@@ -657,12 +659,18 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     });
     app.post('/v1/workout-sessions', async c => {
       const input = await body(c, s.sessionCreate);
-      return receipt(c, 'session.create', input, () => { domain.plan(account(c), input.planId); },
-        () => ({ status: 201, body: changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision), session => [{ kind: 'session', id: session.id }]) }));
+      return receipt(c, 'session.create', input, () => { domain.plan(account(c), input.planId); }, () => {
+        // Checked in the same write as the start, so two phones, or a request that arrives late, cannot both create one.
+        const active = input.ifNoneActive ? domain.activeSession(account(c)) : null;
+        if (active) return { status: 200, body: { started: false, session: active } };
+        const session = changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision), value => [{ kind: 'session', id: value.id }]);
+        return { status: 201, body: input.ifNoneActive ? { started: true, session } : session };
+      });
     });
+    app.get('/v1/workout-sessions/active', c => c.json({ session: domain.activeSession(account(c)) }));
     app.get('/v1/workout-sessions/:sessionId', c => c.json(domain.session(account(c), id(c, 'sessionId'))));
     app.post('/v1/workout-sessions/:sessionId/sets', async c => {
-      const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate]));
+      const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate, s.nextSetCreate, s.nextSourceSetCreate]));
       return receipt(c, `set.create:${sessionId}`, input, () => domain.authorizeOccurrence(account(c), sessionId, input.occurrenceId),
         () => ({ status: 201, body: changed(c, () => domain.createSet(account(c), sessionId, input), () => [{ kind: 'session', id: sessionId }]) }));
     });
@@ -687,6 +695,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(domain.history(account(c), limit, before));
     });
     app.get('/v1/stats', c => c.json(domain.stats(account(c))));
+    app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));
     app.get('/v1/exercises/:exerciseId/cue-preferences', c => c.json(withActiveWrite(db, c.get('accountContext'), () => domain.cues(account(c), id(c, 'exerciseId')))));
     app.patch('/v1/exercises/:exerciseId/cue-preferences', async c => { const input = await body(c, s.cuePatch);
       return c.json(withActiveWrite(db, c.get('accountContext'), () => domain.patchCues(account(c), id(c, 'exerciseId'), input))); });

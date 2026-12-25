@@ -13,6 +13,7 @@
     ],
     "core": [
       "tests/backend.test.ts",
+      "tests/cues-primary.test.ts",
       "tests/lifecycle-account-deletion.test.ts",
       "tests/lifecycle-completion.test.ts",
       "tests/lifecycle-coverage.test.ts",
@@ -32,7 +33,8 @@
       "tests/settings.test.ts",
       "tests/source-prescription-domain.test.ts",
       "tests/source-prescription-migration.test.ts",
-      "tests/source-prescription.test.ts"
+      "tests/source-prescription.test.ts",
+      "tests/start-if-none-active.test.ts"
     ],
     "body": [
       "tests/body/body.test.ts",

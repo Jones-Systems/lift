@@ -92,7 +92,7 @@ async function fixture() {
   const transport = loader()('api/transport.ts');
   const client = { ...transport, formApi: null, commandKey: () => `synthetic-key-${++f.keys}` };
   const actual = loader({ 'native/runtime.ts': nativeRuntime, 'api/client.ts': client,
-    'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); } },
+    'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); return true; } },
     'health/cleanup.ts': { clearHealthReading: async accountId => { f.events.push({ name: 'health-clear', accountId }); } },
     'reminders/choices.ts': { createReminderChoices: () => ({ clear: async accountId => { f.events.push({ name: 'reminder-times-clear', accountId }); } }) } });
   const { FormResources } = actual('api/resources.ts');
@@ -301,7 +301,7 @@ test('reminders the phone would not cancel leave the cleanup incomplete, and the
     assert.deepEqual(f.host.cleanupSnapshot(), { status: 'incomplete', failedSteps: ['device_data'] });
     f.receipt = receipt; selected = recovery(f); controller = f.controller(selected.context);
     await controller.initialize(); await controller.checkStatus();
-    assert.match(controller.snapshot().message, /Some data may still be on this device/);
+    assert.match(controller.snapshot().message, /Some data may still be on this phone/);
   } finally { controller?.dispose(); selected?.dispose(); await f.dispose(); }
 });
 
@@ -326,7 +326,7 @@ test('AUTH06 synthetic failures still attempt all actual captured resources, spe
     f.receipt = receipt; selected = recovery(f); assert.ok(selected);
     controller = f.controller(selected.context); await controller.initialize(); await controller.checkStatus();
     assert.equal(controller.snapshot().phase, 'disabled');
-    assert.match(controller.snapshot().message, /Some data may still be on this device/);
+    assert.match(controller.snapshot().message, /Some data may still be on this phone/);
     assert.equal(selected.cleanupSnapshot(), retained);
     const effects = f.events.length; await controller.checkStatus(); assert.equal(f.events.length, effects);
     assert.equal(f.statusCalls.length, 2);
