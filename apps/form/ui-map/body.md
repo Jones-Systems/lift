@@ -143,7 +143,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Body Scan: result
 
 - Map id: `scan.result`
-- How you get there: Check your photo > Use this photo
+- How you get there: Check your photo > Use these photos
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/ScanResult.tsx](../src/body/ScanResult.tsx)
 - Test ids: `scan-result` `scan-save` `scan-saved` `scan-save-failed` `scan-done` `scan-retake` `scan-range-*`
@@ -151,7 +151,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Body Scan: could not measure
 
 - Map id: `scan.abstain`
-- How you get there: Check your photo > Use this photo, when it cannot measure it
+- How you get there: Check your photo > Use these photos, when it cannot measure them
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/ScanResult.tsx](../src/body/ScanResult.tsx)
 - Test ids: `scan-abstain` `scan-guidance` `scan-retake` `scan-done`

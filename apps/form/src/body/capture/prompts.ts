@@ -42,7 +42,7 @@ export const STEP = Object.freeze({
   timer_front: { show: 'Face the phone', say: 'Walk back and face the phone. Feet hip-width apart. Arms straight out to your sides, palms forward.' },
   timer_again: { show: 'Step away, then back', say: 'Got it. Now step away, come back to the same spot, and raise both arms.' },
   timer_side: { show: 'Turn sideways', say: 'Turn sideways, and let your arms hang.' },
-  done: { show: 'All done', say: 'All done. Come back and check your photos.' },
+  done: { show: 'All done', say: 'All done. Come back to the phone.' },
 } satisfies Record<string, Prompt>);
 
 export const LEVEL: Readonly<Record<PhoneLevel, string>> = Object.freeze({

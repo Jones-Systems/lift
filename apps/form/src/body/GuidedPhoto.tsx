@@ -154,7 +154,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
   }
 
   function review() {
-    void run(`Getting your ${photos} ready…`, async () => {
+    void run('Getting your photos ready…', async () => {
       const previews: CapturePreview[] = [];
       for (const view of views) previews.push(await lifecycle.preview(view));
       return { step: 'review', previews };
@@ -172,7 +172,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
   function measure() {
     if (page.step !== 'review' || !ready) return;
     const shown = page.previews;
-    void run(`Measuring your ${photos}…`, async () => {
+    void run('Measuring your photos…', async () => {
       const { lease, frames } = lifecycle.getState();
       const front = shown.find(preview => preview.view === 'front'), side = shown.find(preview => preview.view === 'side');
       if (!front || !!side !== views.includes('side') || !lease?.operationId || frames.length !== shown.length
@@ -186,7 +186,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
       if (!current() || lifecycle.getState().analysis !== result) throw new Error();
       // The host ends this visit now, so the photos are released as soon as the numbers exist.
       complete(result);
-      return { step: 'busy', label: `Releasing your ${photos}…` };
+      return { step: 'busy', label: 'Releasing your photos…' };
     });
   }
 
@@ -258,7 +258,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
   }
   if (page.step === 'review') {
     return (
-      <Screen testID="photo-review" nav={nav} footer={footer(both ? 'Use these photos' : 'Use this photo', measure, !ready)}>
+      <Screen testID="photo-review" nav={nav} footer={footer('Use these photos', measure, !ready)}>
         <Gutter>
           <Title text={`Check your ${photos}`} />
           <Subtitle text={ready ? 'Is your whole body in view, with nothing in the way?' : 'Waiting for the preview…'} />
@@ -276,7 +276,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
           </View>
         </Section>
         <Section tight>
-          <Txt role="body" tone="secondary">If you continue, Form finds points such as your shoulders, hips and ankles in {both ? 'these photos' : 'this photo'}, on this phone. If a check fails, it shows what to fix instead of guessing.</Txt>
+          <Txt role="body" tone="secondary">{both ? 'These are two' : 'This is one'} of the photos Form just took. If you continue, it finds points such as your shoulders, hips and ankles in all of them, on this phone. If a check fails, it shows what to fix instead of guessing.</Txt>
         </Section>
       </Screen>
     );

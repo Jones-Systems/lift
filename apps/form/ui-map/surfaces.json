@@ -4970,7 +4970,7 @@
         }
       ],
       "entryPoints": [
-        "Check your photo > Use this photo"
+        "Check your photo > Use these photos"
       ],
       "states": [
         "default"
@@ -5016,7 +5016,7 @@
         }
       ],
       "entryPoints": [
-        "Check your photo > Use this photo, when it cannot measure it"
+        "Check your photo > Use these photos, when it cannot measure them"
       ],
       "states": [
         "default"

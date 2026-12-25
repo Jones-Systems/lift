@@ -63,6 +63,8 @@ test('one tap takes two rounds of the front, and no screen, prompt, photo or dec
   expect(views(f.camera.calls)).toEqual(['front', 'extend front']);
   expect(f.camera.said.filter(text => twoViews.test(text))).toEqual([]);
   expect(screen.getByText('Check your photo')).toBeTruthy();
+  // One photo stands for all twenty, and the page says so before anyone agrees to measure them.
+  expect(screen.getByText(/This is one of the photos Form just took\. If you continue, it finds points .* in all of them/)).toBeTruthy();
   expect(says(twoViews)).toEqual([]);
   expect(screen.queryByTestId('photo-retake-side')).toBeNull();
   await next();
