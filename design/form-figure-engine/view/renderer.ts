@@ -119,6 +119,8 @@ export class FormRenderer {
   private bounds: Bounds = { y0: 0, y1: 1.75, z0: -0.4, z1: 0.4, r: 0.5 };
   private lost = false;
   look: Look; shape: Shape; scale = 1;
+  /** Three rows of three per bone, for a study of bodies with other bone lengths. See ../bodies/shape.ts. */
+  stretch: number[][] | null = null;
   /** The pose version each view last drew. They are always equal; tests assert it. */
   drawn: number[] = [];
   private shown: Track | null = null;
@@ -220,7 +222,8 @@ export class FormRenderer {
     for (let n = 0; n < names.length; n += 1) {
       const o = n * STRIDE, [ax, ay, az, aw] = [row[o], row[o + 1], row[o + 2], row[o + 3]], c = bind[n], [bx, by, bz, bw] = [-c[3], -c[4], -c[5], c[6]], q = n * 16;
       const x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz;
-      const m = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
+      const turn = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
+      const own = this.stretch?.[n], m = own ? turn.map((_, i) => { const r = i - i % 3, k = i % 3; return turn[r] * own[k] + turn[r + 1] * own[k + 3] + turn[r + 2] * own[k + 6]; }) : turn;
       P.set([x, y, z, w], q + 12);
       for (let r = 0; r < 3; r += 1) { P[q + r * 4] = m[r * 3]; P[q + r * 4 + 1] = m[r * 3 + 1]; P[q + r * 4 + 2] = m[r * 3 + 2]; P[q + r * 4 + 3] = row[o + 4 + r] - (m[r * 3] * c[0] + m[r * 3 + 1] * c[1] + m[r * 3 + 2] * c[2]); }
     }

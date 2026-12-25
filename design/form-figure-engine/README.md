@@ -53,6 +53,12 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
 [`match/`](match/README.md) scores every lift against tracked athletes, in degrees
 per limb, and draws the figure beside real frames.
 
+## Other bodies
+
+[`BODY-PROPORTIONS.md`](BODY-PROPORTIONS.md) is the plan for fitting the figure and its movement to a person's own proportions.
+`bodies/` is a rough proof of it: one back squat on four bodies, in step. Build the viewer and open `bodies.html`, then check it with
+`node --test design/form-figure-engine/bodies/bodies.test.mjs`.
+
 ## Run the viewer
 
 ```sh

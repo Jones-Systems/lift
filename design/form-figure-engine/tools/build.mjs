@@ -10,13 +10,14 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const out = resolve(process.argv[2] ?? join(root, '.scratch/figure-viewer'));
 const { buildSync } = createRequire(join(process.cwd(), 'x.js'))(process.env.ESBUILD ? resolve(process.env.ESBUILD) : 'esbuild');
-const view = join(root, 'design/form-figure-engine/view'), asset = join(root, 'apps/form/assets/figure');
+const view = join(root, 'design/form-figure-engine/view'), bodies = join(root, 'design/form-figure-engine/bodies'), asset = join(root, 'apps/form/assets/figure');
 
 mkdirSync(out, { recursive: true });
 for (const name of ['app', 'shot']) {
   buildSync({ entryPoints: [join(view, `${name}.ts`)], bundle: true, minify: name === 'app', format: 'iife', target: 'es2022', outfile: join(out, `${name}.js`) });
 }
-copyFileSync(join(view, 'index.html'), join(out, 'index.html'));
+buildSync({ entryPoints: [join(bodies, 'page.ts')], bundle: true, minify: true, format: 'iife', target: 'es2022', outfile: join(out, 'bodies.js') });
+copyFileSync(join(view, 'index.html'), join(out, 'index.html')); copyFileSync(join(bodies, 'page.html'), join(out, 'bodies.html'));
 for (const name of ['figure.json', 'figure.bin']) copyFileSync(join(asset, name), join(out, name));
 writeFileSync(join(out, 'shot.html'), '<!doctype html><meta charset=utf-8><style>*{margin:0}canvas{display:block}</style><canvas></canvas><script src=shot.js></script>\n');
 console.log(out, 'app.js', statSync(join(out, 'app.js')).size, 'bytes');
