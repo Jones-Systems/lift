@@ -129,7 +129,11 @@ async function start(): Promise<void> {
   const listener = await startListener(server, () => serve({ hostname, port, fetch: (request, env) => {
     return server.handleRequest(request, env.incoming.socket.remoteAddress ?? 'unknown');
   } }));
-  listener.on('error', () => { try { server.close(false); } finally { process.exitCode = 1; console.error('Form listener failed'); } });
+  // A server that never listened, such as when its port is taken, has served nobody. It closes normally, so that nothing stays locked.
+  let listened = false;
+  listener.once('listening', () => { listened = true; });
+  // The process ends either way. Without its database it could only refuse every request.
+  listener.on('error', () => { try { server.close(!listened); } finally { console.error('Form listener failed'); process.exit(1); } });
   shutdown = async () => {
     const answered = new Promise(resolve => listener.close(resolve));
     if ('closeIdleConnections' in listener) listener.closeIdleConnections();

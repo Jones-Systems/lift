@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DomainError } from '../../src/errors.js';
-import { createActivityService, createActivityLifecycleAdapter, createActivityCommunityReader, activityOwnedTables,
+import { createActivityService, createActivityLifecycleAdapter, createActivityCommunityReader, activityOwnedTables, dayBoundaries,
   type ActivityEntry, type PersonalExercise, type ActivityPlanSnapshot, type CommunityReadInput } from '../../src/activity/index.js';
 import { fixture, personalFields, entryInput, planItems, week } from './fixture.js';
 
@@ -139,6 +139,25 @@ test('recorded DST metadata is exact and whole skipped civil dates unavailable',
   const reader = createActivityCommunityReader({ service: second, viewer: f.viewer, lifecycle: f.lifecycle,
     trustedContext: () => ({ subjectAccountId: f.contexts.C.accountId, assertAuthorized() {}, assertSubjectActive() {} }) });
   assert.equal(reader.readDays({ subjectAccountId: f.contexts.C.accountId, from: '2011-12-30', to: '2011-12-30', fields: ['workout'] }).status, 'unavailable');
+});
+test('days already worked out for one member are reused for the next, separately for each time zone', t => {
+  const f = fixture(); t.after(() => f.db.close());
+  const { A, B, C } = f.contexts, range = { from: '2026-10-20', to: '2026-11-19' }; f.setNow('2026-10-01T16:00:00Z');
+  for (const [context, timeZone] of [[A, 'America/New_York'], [B, 'America/New_York'], [C, 'Pacific/Auckland']] as const) {
+    f.service.createCalendar(context, 'calendar', { timeZone, confirmed: true });
+    f.service.writeSchedule(context, 'schedule', { expectedRevision: 0, effectiveFrom: '2026-10-02', week: week() });
+  }
+  f.setNow('2026-11-19T16:00:00Z');
+  const lookups = t.mock.method(Intl.DateTimeFormat.prototype, 'formatToParts');
+  f.service.adherence(A, range); lookups.mock.resetCalls();
+  f.service.adherence(B, range);
+  assert.ok(lookups.mock.callCount() < 200, `${lookups.mock.callCount()} time zone lookups for 31 known days`);
+  for (const [context, timeZone] of [[B, 'America/New_York'], [C, 'Pacific/Auckland']] as const)
+    for (const day of f.service.adherence(context, range).days) {
+      const { dayStartAt, dayEndAt } = day;
+      assert.deepEqual({ dayStartAt, dayEndAt }, dayBoundaries(day.localDate, timeZone));
+      assert.deepEqual({ dayStartAt: day.planDay!.dayStartAt, dayEndAt: day.planDay!.dayEndAt }, { dayStartAt, dayEndAt });
+    }
 });
 test('canonical disable blocks reads, writes, replay and export; internal adapters never invent active disabled context', t => {
   const f = fixture(); t.after(() => f.db.close()); const a = f.contexts.A;

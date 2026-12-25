@@ -1628,6 +1628,39 @@ class CacheTests(unittest.TestCase):
         self.assertTrue((var_tmp / ('com.apple.CoreSimulator.SimDevice.' + other_udid)).is_symlink())
         self.assertTrue(priv_tmp.is_dir())
 
+    def test_disabled_jobs_check_retries_only_a_timeout_and_stops_after_three(self):
+        def verify(outcomes):
+            manifest = {}
+            with patch.object(ci.subprocess, 'run', side_effect=outcomes) as run, redirect_stdout(io.StringIO()):
+                try:
+                    result = ci.verify_simulator_disabled_jobs(
+                        'dev-1', cwd=self.parent, env={}, output=self.parent, manifest=manifest)
+                except Exception as error:
+                    result = error
+            return result, [call.kwargs['timeout'] for call in run.call_args_list], manifest
+
+        hang = subprocess.TimeoutExpired(['xcrun'], 30)
+        good = subprocess.CompletedProcess(['xcrun'], 0, '\t"com.apple.searchd" => disabled\n', '')
+        empty = subprocess.CompletedProcess(['xcrun'], 0, 'disabled services = {}\n', '')
+        failed = subprocess.CompletedProcess(['xcrun'], 1, '', 'spawn error')
+
+        result, timeouts, manifest = verify([hang, good])
+        self.assertEqual((result, timeouts), (1, [30, 60]))
+        self.assertEqual(manifest, {'simulator_disabled_jobs_attempts': 2, 'simulator_disabled_jobs_verified': 1})
+
+        result, timeouts, manifest = verify([hang, hang, hang, good])
+        self.assertIsInstance(result, subprocess.TimeoutExpired)
+        self.assertEqual(timeouts, [30, 60, 60])
+        self.assertNotIn('simulator_disabled_jobs_verified', manifest)
+
+        # A real answer that proves nothing still fails at once, also after a retry.
+        for outcomes, message in (([empty, good], 'did not confirm'), ([failed, good], 'print-disabled system failed'),
+                                  ([hang, empty, good], 'did not confirm')):
+            result, timeouts, _ = verify(outcomes)
+            self.assertIsInstance(result, RuntimeError)
+            self.assertIn(message, str(result))
+            self.assertEqual(len(timeouts), len(outcomes) - 1)
+
     def test_simctl_bootstatus_retries_once_only_on_devicepair_sigabrt(self):
         log = self.parent / 'bootstatus.log'
         calls = []
