@@ -46,6 +46,22 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - States: system motion; reduced; full; play demonstrations; hold still poses; fallback; celebrate
 - Test ids: `figure-motion-*` `figure-toggle-demo` `figure-card-*` `figure-*` `figure-fallback-row` `figure-still-squat` `figure-celebrate` `figure-celebrate-play`
 
+## Starred cues gallery page
+
+- Map id: `gallery.cues-page`
+- How you get there: Web `?gallery=1&page=cues`
+- Reachable: Web design gallery only
+- Source: [features/cues/CuesGallery.tsx](../src/features/cues/CuesGallery.tsx), [gallery/registry.tsx](../src/gallery/registry.tsx)
+- States: choose; unavailable; basic; advanced
+
+## Trends gallery page
+
+- Map id: `gallery.trends-page`
+- How you get there: Web `?gallery=1&page=trends`
+- Reachable: Web design gallery only
+- Source: [features/progress/TrendsGallery.tsx](../src/features/progress/TrendsGallery.tsx), [gallery/registry.tsx](../src/gallery/registry.tsx)
+- States: full; one; none; loading; offline; stale
+
 ## Toast (host, action, dismiss)
 
 - Map id: `gallery.toast`

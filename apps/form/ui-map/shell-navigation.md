@@ -11,7 +11,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - The **Plan** tab is never selected: it pushes the Plans route.
 - Pushed routes hide the home instead of unmounting it, so a Today `testID` can still be in the tree under another screen.
 - `a-tabbar` and `a-tab-*` exist only in the design gallery. In the app, select tabs by their labels.
-- The routes `health`, `community`, `feature-requests` and `source-plan-detail` exist in code, but nothing supplies their renderers. `activity` is supplied only with `EXPO_PUBLIC_FORM_ACTIVITY=1`, and `context-confirmation` only with `EXPO_PUBLIC_FORM_NEW_PLAN=1`.
+- The routes `community`, `feature-requests` and `source-plan-detail` exist in code, but nothing supplies their renderers. `health` is supplied only with `EXPO_PUBLIC_FORM_APPLE_HEALTH=1`, `activity` only with `EXPO_PUBLIC_FORM_ACTIVITY=1`, and `context-confirmation` only with `EXPO_PUBLIC_FORM_NEW_PLAN=1`. Nothing opens `account`.
 
 ## App entry and runtime
 
@@ -21,7 +21,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [App.tsx](../App.tsx), [FormRuntime.tsx](../src/FormRuntime.tsx)
 - States: product; gallery (web `?gallery=1`)
 - Test ids: `form2-root-frame`
-- Note: App.tsx reads the build switches here: membership, guided photos, account closure, adaptive coach, adaptive changes, activity and new plan.
+- Note: App.tsx reads the build switches here: membership, guided photos, Apple Health, activity, new plan, adaptive coach and adaptive changes. On iPhone it also deletes an export file left by an interrupted share.
 
 ## Loading and restoring phase
 
@@ -44,7 +44,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Route stack above Today
 
 - Map id: `shell.route-stack`
-- How you get there: Today avatar; Settings rows; Account rows
+- How you get there: Today avatar; Settings rows; Tab Plan
 - Reachable: Shipped
 - Source: [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: home; pushed; navigation-blocked
@@ -72,7 +72,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Cues: movement list
 
 - Map id: `shell.cues-index`
-- How you get there: Settings > Cues; Account > Cues
+- How you get there: Settings > Cues
 - Reachable: Shipped
 - Source: [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: list

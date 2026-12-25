@@ -8,13 +8,13 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 
 ## Watch out for
 
-- While the app is inactive the page is replaced by `body-covered`.
+- While the app is inactive `body-covered` replaces the page, or lies over an open Body Scan visit.
 - Page ids start with `body-`, `photo-` or `scan-`, not `screen-`.
 
 ## Body assessment: overview
 
 - Map id: `body.flow`
-- How you get there: Today > Body assessment; Settings > Body assessment; Account > Body assessment
+- How you get there: Today > Body assessment; Settings > Body assessment
 - Reachable: Shipped
 - Source: [body/BodyFlow.tsx](../src/body/BodyFlow.tsx), [body/session.ts](../src/body/session.ts)
 - States: overview; saved scan; covered; cleared notice
@@ -23,7 +23,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Body entry rows
 
 - Map id: `body.entry-rows`
-- How you get there: Today; Settings; Account
+- How you get there: Today; Settings
 - Reachable: Shipped
 - Source: [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx), [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx), [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx)
 - States: present when a Body renderer exists
@@ -166,4 +166,5 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Body assessment overview, once a scan is saved
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/BodyFlow.tsx](../src/body/BodyFlow.tsx)
-- Test ids: `body-saved-scan` `body-saved-scan-error` `body-saved-scan-delete` `body-saved-scan-delete-confirm` `body-saved-scan-keep` `body-saved-scan-delete-failed`
+- States: default; could not check (Try again)
+- Test ids: `body-saved-scan` `body-saved-scan-error` `body-saved-scan-delete` `body-saved-scan-delete-confirm` `body-saved-scan-keep` `body-saved-scan-delete-failed` `body-saved-scan-retry`

@@ -2,15 +2,14 @@
 
 # Settings, account and form access
 
-Settings, its sheets, the Account screen it still opens for three rows, and Form access.
+Settings, its sheets, sign-in and security, Apple Health’s row, account export and deletion, and Form access. The old Account screen is still in the code, but nothing opens it.
 
 All screens: [screens.md](screens.md). About this map: [README](README.md).
 
 ## Watch out for
 
-- Several ids appear on both Settings and Account; `screen-settings` or `screen-account` says where you are.
-- Settings asks before signing out; the Account screen does not.
-- Only the email-and-password sign-in row can be tapped. No row opens health.
+- Account deletion and export depend on what the server offers. Without deletion, Settings shows a line saying why (`a-deletion-status`).
+- Only the email-and-password sign-in row can be tapped.
 
 ## Settings
 
@@ -18,8 +17,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Today > the account button, top of screen
 - Reachable: Shipped
 - Source: [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx)
-- States: loading settings; settings error; mode known; mode unknown; mode pending; preference write notice; session actions; other devices signed out; reminders on, off or not available; notifications turned off for Form
-- Test ids: `screen-settings` `a-settings-title` `a-settings-identity` `a-row-name` `a-row-age` `a-row-body` `a-row-experience` `a-row-goals` `a-row-injury` `a-row-plans` `a-row-schedule` `a-row-equipment` `a-row-coach` `a-row-cues` `a-unit-load` `a-unit-load-*` `a-unit-height` `a-unit-height-*` `a-reminders` `a-reminders-footnote` `a-reminders-times` `a-reminders-denied` `a-reminders-open-settings` `a-reminders-unknown` `a-reminders-retry` `a-row-privacy` `a-row-body-assessment` `a-row-access` `a-revoke-others` `a-revoke-all` `a-sign-out` `a-deletion-status` `a-back` `a-row-deletion` `a-mode-*` `a-row-sign-in-emailPassword`
+- States: loading settings; settings error; mode known; mode unknown; mode pending; preference write notice; session actions; other devices signed out; reminders on, off or not available; notifications turned off for Form; account deletion offered or explained
+- Test ids: `screen-settings` `a-settings-title` `a-settings-identity` `a-row-name` `a-row-age` `a-row-body` `a-row-experience` `a-row-goals` `a-row-injury` `a-row-plans` `a-row-schedule` `a-row-equipment` `a-row-coach` `a-row-cues` `a-unit-load` `a-unit-load-*` `a-unit-height` `a-unit-height-*` `a-reminders` `a-reminders-footnote` `a-reminders-times` `a-reminders-denied` `a-reminders-open-settings` `a-reminders-unknown` `a-reminders-retry` `a-row-privacy` `a-row-body-assessment` `a-row-access` `a-revoke-others` `a-revoke-all` `a-sign-out` `a-deletion-status` `a-back` `a-row-deletion` `a-mode-*` `a-row-sign-in-emailPassword` `a-row-health`
 
 ## App experience (Basic or Advanced) switch
 
@@ -56,8 +55,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Shipped
 - Source: [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx)
 - States: body rows ready; body loading; body error; body status line
-- Test ids: `screen-settings-privacy` `a-privacy-title` `a-voice-status` `a-body-*` `a-body-status` `a-deletion-status` `a-form-check-privacy`
-- Note: The body data rows are never pressable: the app supplies no handler for them. Drawn only in a build with `FORM_SITE_URL` set, which BUILD.md asks of a release.
+- Test ids: `screen-settings-privacy` `a-privacy-title` `a-voice-status` `a-body-*` `a-body-status` `a-deletion-status` `a-form-check-privacy` `a-row-export` `a-row-deletion`
+- Note: The body data rows are never pressable: the app supplies no handler for them. Drawn only in a build with `FORM_SITE_URL` set, which BUILD.md asks of a release. Under “Your account”: Export your data and Delete account when the server offers them, otherwise a line about deletion.
 
 ## Community and feature-request rows
 
@@ -71,22 +70,48 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Account
 
 - Map id: `account.main`
-- How you get there: Settings > Body details, Injuries or Coach style
-- Reachable: Shipped
+- How you get there: Nothing: the Settings rows that used to open it now open their own sheets
+- Reachable: Nobody can reach it
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: rows; banner; signing out
 - Test ids: `screen-account` `a-account-title` `a-row-plans` `a-row-coach` `a-row-cues` `a-row-body` `a-row-injury` `a-row-body-assessment` `a-row-access` `a-delete-status` `a-sign-out` `a-back`
-- Note: Its back button says "Today" but returns to Settings. Its Sign out button signs out without asking first.
+- Note: Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets.
 
 ## Form access
 
 - Map id: `account.access`
-- How you get there: Settings > Form access; Account > Form access; With the membership switch on: Settings > Redeem a code
+- How you get there: Settings > Form access; With the membership switch on: Settings > Redeem a code
 - Reachable: Shipped
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
-- States: active; redeem; redeeming; error
+- States: active; redeem; redeeming; error; code used but access not loaded (Try again)
 - Test ids: `screen-access` `a-access-title` `a-access-active` `a-access-error` `a-code-field` `a-redeem` `a-see-memberships` `a-row-promo`
-- Note: With the membership switch on, Settings > Form access opens the membership screen instead. The back button says "Account" even when it was opened from Settings.
+- Note: With the membership switch on, Settings > Form access opens the membership screen instead. The back button names the screen it was opened from.
+
+## Delete account and deletion status
+
+- Map id: `account-lifecycle.screen`
+- How you get there: Settings > Delete account; Settings > Privacy & data > Delete account; Signed-out deletion status, once a request is opened
+- Reachable: Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch
+- Source: [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx)
+- States: checking options; what is deleted and kept; confirmation; deletion status; clear this phone
+- Test ids: `account-lifecycle` `lifecycle-status` `lifecycle-password` `lifecycle-request` `lifecycle-confirmation` `lifecycle-confirm` `lifecycle-status-check` `lifecycle-leave` `lifecycle-confirm-error` `lifecycle-clear-device`
+
+## Signed-out deletion status
+
+- Map id: `account-lifecycle.recovery`
+- How you get there: Sign-in screen > Check an account deletion request
+- Reachable: Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch
+- Source: [account-lifecycle/SignedOutRecovery.tsx](../src/account-lifecycle/SignedOutRecovery.tsx)
+- Test ids: `screen-signed-out-recovery` `lifecycle-request-id` `lifecycle-open-request`
+
+## Export your data
+
+- Map id: `account.export`
+- How you get there: Settings > Privacy & data > Export your data
+- Reachable: Switch: a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on, and it cannot be on together with account deletion
+- Source: [account-lifecycle/AccountExportScreen.tsx](../src/account-lifecycle/AccountExportScreen.tsx), [account-lifecycle/wholeExport.ts](../src/account-lifecycle/wholeExport.ts)
+- States: password; preparing; shared; cancelled; error
+- Test ids: `account-export` `export-password` `export-start` `export-result` `a-row-export`
 
 ## Shared frame of the answer sheets
 
@@ -130,7 +155,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Schedule sheet
 
 - Map id: `settings.schedule-sheet`
-- How you get there: Settings > Schedule
+- How you get there: Settings > How often and how long
 - Reachable: Shipped
 - Source: [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx)
 - Test ids: `a-schedule-sheet` `a-schedule-close`
@@ -146,7 +171,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Coach style sheet
 
 - Map id: `account.coach-sheet`
-- How you get there: Account > Coach style
+- How you get there: Settings > Coach style
 - Reachable: Shipped
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx)
 - Test ids: `a-coach-close`
@@ -154,7 +179,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Body details sheet
 
 - Map id: `account.body-sheet`
-- How you get there: Account > Body details
+- How you get there: Settings > Body details
 - Reachable: Shipped
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx)
 - Test ids: `a-edit-body-sheet` `a-body-close` `a-edit-body-save` `a-edit-body-report` `a-edit-body-units-status` `a-edit-body-measurements-status` `a-edit-body-notice` `a-edit-body-units` `a-edit-body-height` `a-edit-body-weight` `a-edit-body-clear`
@@ -162,7 +187,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Injuries sheet
 
 - Map id: `account.injury-sheet`
-- How you get there: Account > Injuries
+- How you get there: Settings > Work around
 - Reachable: Shipped
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx)
 - Test ids: `a-injury-close`

@@ -1,8 +1,8 @@
 <!-- Generated from surfaces.json by render.cjs. Edit surfaces.json, then run: node ui-map/render.cjs -->
 
-# Activity, community, feature board and account closure
+# Activity, community, feature board and other code
 
-Activity, which needs a build switch; code with no screen a person can reach in the shipped setup; and account closure, which only a development build can open.
+Activity, which needs a build switch, and code with no screen a person can reach in the shipped setup.
 
 All screens: [screens.md](screens.md). About this map: [README](README.md).
 
@@ -90,23 +90,6 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Nobody can reach it
 - Source: [features/feature-board/controller.ts](../src/features/feature-board/controller.ts)
 - States: no screen
-
-## Account closure screen
-
-- Map id: `account-lifecycle.screen`
-- How you get there: Settings > Review account deletion; Signed-out recovery, once a request is opened
-- Reachable: Switch: development build with `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only`
-- Source: [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx)
-- States: checking options; export; deletion request; confirmation; deletion status
-- Test ids: `account-lifecycle` `lifecycle-status` `lifecycle-password` `lifecycle-export` `lifecycle-request` `lifecycle-confirmation` `lifecycle-confirm` `lifecycle-status-check` `lifecycle-leave`
-
-## Signed-out closure recovery
-
-- Map id: `account-lifecycle.recovery`
-- How you get there: Sign-in screen > Check an account closure request
-- Reachable: Switch: development build with `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only`
-- Source: [account-lifecycle/SignedOutRecovery.tsx](../src/account-lifecycle/SignedOutRecovery.tsx)
-- Test ids: `screen-signed-out-recovery` `lifecycle-request-id` `lifecycle-open-request`
 
 ## Bug intake (headless)
 

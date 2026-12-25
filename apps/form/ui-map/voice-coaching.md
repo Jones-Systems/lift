@@ -2,7 +2,7 @@
 
 # Voice answers and voice coaching
 
-The only voice screen is the answer sheet in onboarding. The standard and realtime coaching code has no screen.
+The only voice screen a person can reach is the answer sheet in onboarding. Spoken coaching has a panel ([Coach](coach.md)) that nothing wires up, and realtime coaching has no screen.
 
 All screens: [screens.md](screens.md). About this map: [README](README.md).
 
@@ -24,10 +24,11 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - States: explanation text
 - Test ids: `a-voice-status`
 
-## Standard and realtime voice coaching (headless)
+## Standard and realtime voice coaching engines
 
 - Map id: `voice.standard-realtime`
 - How you get there: none
 - Reachable: Nobody can reach it
 - Source: [voice-coaching/session-controller.ts](../src/voice-coaching/session-controller.ts), [voice-coaching/standard/index.ts](../src/voice-coaching/standard/index.ts)
-- States: no screen
+- States: no screen of their own
+- Note: The standard engine’s panel is `coach.spoken`, which nothing wires up.

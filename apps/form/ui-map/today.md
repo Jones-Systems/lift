@@ -11,6 +11,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - `a-today-primary` is one id with three meanings: Create a plan, Start and Resume workout.
 - The Community row under Today is never shown, and the Activity row needs `EXPO_PUBLIC_FORM_ACTIVITY=1`.
 - Accounts with source-format plans get a "Source training display is unavailable." notice.
+- A notice about sets this phone still holds (`workout.kept-sets`) can sit above the tab bar on any tab.
 
 ## Today
 
@@ -18,8 +19,9 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Automatic when signed in; Tab Today; Onboarding > Go to Today
 - Reachable: Shipped
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
-- States: no plan; plan ready; workout in progress; advanced week summary
+- States: no plan; plan ready; workout in progress; advanced week summary; shortened session; resume failed; week figures unavailable or stale
 - Test ids: `screen-today` `a-account-entry` `a-today-title` `a-today-primary`
+- Note: The advanced week summary comes from the same server figures as Trends.
 
 ## Entry rows under Today
 
@@ -30,6 +32,16 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - States: body only (shipped); new plan and body (with the new-plan switch); activity and body (with the activity switch); community (unmounted)
 - Test ids: `a-entry-context-review` `a-entry-activity` `a-entry-community` `a-entry-body`
 - Note: The shipped app supplies only `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on.
+
+## Shortened workout (“Only have 20 minutes?”)
+
+- Map id: `today.short-session`
+- How you get there: Today > Only have 20 minutes?; Shown again on Workout start until restored
+- Reachable: Shipped
+- Source: [features/training/shortSession.ts](../src/features/training/shortSession.ts), [features/training/screens.tsx](../src/features/training/screens.tsx)
+- States: offered; chosen; expired the next day; refused by the server
+- Test ids: `a-today-short` `a-today-restore` `a-start-restore` `a-today-restore-movements` `a-start-restore-movements`
+- Note: Offered only when the active plan is longer than 20 minutes and at least two of its first movements fit.
 
 ## Coach tab: "not available yet"
 

@@ -4,12 +4,12 @@
   "mapId": "form-native-app",
   "repository": "lift",
   "declaredScope": "apps/form (the Form native app source and its web export)",
-  "sourceRevision": "d4616a4a9f3c7703e563061b106325e2f90af5ff",
+  "sourceRevision": "bf681e169cddd62e797c5806e8487fde883cea0b",
   "coverageBasis": "Static reading of App.tsx and the source under apps/form/src at sourceRevision: the app's switches, its routes and step lists, and every Screen, Sheet and Modal drawn outside the gallery variants.",
   "completeness": "partial",
   "completenessReason": "Read from source only. No screen was opened on a device, simulator or browser at this revision, and code with no screen (headless features) is listed as inventory only.",
   "freshness": "current",
-  "lastVerifiedRevision": "d4616a4a9f3c7703e563061b106325e2f90af5ff",
+  "lastVerifiedRevision": "bf681e169cddd62e797c5806e8487fde883cea0b",
   "lastMaintenanceResult": "clean",
   "evidenceEnum": [
     "unverified",
@@ -52,7 +52,7 @@
         "The **Plan** tab is never selected: it pushes the Plans route.",
         "Pushed routes hide the home instead of unmounting it, so a Today `testID` can still be in the tree under another screen.",
         "`a-tabbar` and `a-tab-*` exist only in the design gallery. In the app, select tabs by their labels.",
-        "The routes `health`, `community`, `feature-requests` and `source-plan-detail` exist in code, but nothing supplies their renderers. `activity` is supplied only with `EXPO_PUBLIC_FORM_ACTIVITY=1`, and `context-confirmation` only with `EXPO_PUBLIC_FORM_NEW_PLAN=1`."
+        "The routes `community`, `feature-requests` and `source-plan-detail` exist in code, but nothing supplies their renderers. `health` is supplied only with `EXPO_PUBLIC_FORM_APPLE_HEALTH=1`, `activity` only with `EXPO_PUBLIC_FORM_ACTIVITY=1`, and `context-confirmation` only with `EXPO_PUBLIC_FORM_NEW_PLAN=1`. Nothing opens `account`."
       ]
     },
     {
@@ -86,7 +86,8 @@
       "gotchas": [
         "`a-today-primary` is one id with three meanings: Create a plan, Start and Resume workout.",
         "The Community row under Today is never shown, and the Activity row needs `EXPO_PUBLIC_FORM_ACTIVITY=1`.",
-        "Accounts with source-format plans get a \"Source training display is unavailable.\" notice."
+        "Accounts with source-format plans get a \"Source training display is unavailable.\" notice.",
+        "A notice about sets this phone still holds (`workout.kept-sets`) can sit above the tab bar on any tab."
       ]
     },
     {
@@ -94,7 +95,7 @@
       "title": "Adaptive coach (behind a switch)",
       "doc": "apps/form/ui-map/coach.md",
       "mounted": "switch",
-      "intro": "The adaptive coach replaces the Coach placeholder only in a build with the switch on. All of its screens use the id `screen-coach`, so tell them apart by their text.",
+      "intro": "The adaptive coach replaces the Coach placeholder only in a build with the switch on. All of its screens use the id `screen-coach`, so tell them apart by their text. A spoken-coaching panel for this tab is built, but the app supplies no transport for it.",
       "gotchas": []
     },
     {
@@ -113,7 +114,7 @@
       "title": "Plans and plan edit",
       "doc": "apps/form/ui-map/plans.md",
       "mounted": "yes",
-      "intro": "The plan list, plan editing and the two movement sheets.",
+      "intro": "The plan list, plan editing, its two movement sheets and the question asked when leaving unsaved changes.",
       "gotchas": [
         "Only legacy-format plans are listed or editable."
       ]
@@ -131,7 +132,7 @@
       "title": "Progress, history and session detail",
       "doc": "apps/form/ui-map/progress.md",
       "mounted": "yes",
-      "intro": "Totals and recent workouts, full history and one session read-only. The stats screen also carries the Form Check section ([Form Check](form-check.md)).",
+      "intro": "Totals and recent workouts, Trends, full history and one session read-only. The stats screen also carries the Form Check section ([Form Check](form-check.md)).",
       "gotchas": []
     },
     {
@@ -149,7 +150,7 @@
       "mounted": "yes",
       "intro": "Measurements typed by hand stay in memory and are cleared on leaving. Body Scan (two photos) exists only in a build with the guided photos switch on.",
       "gotchas": [
-        "While the app is inactive the page is replaced by `body-covered`.",
+        "While the app is inactive `body-covered` replaces the page, or lies over an open Body Scan visit.",
         "Page ids start with `body-`, `photo-` or `scan-`, not `screen-`."
       ]
     },
@@ -158,11 +159,10 @@
       "title": "Settings, account and form access",
       "doc": "apps/form/ui-map/settings-account.md",
       "mounted": "yes",
-      "intro": "Settings, its sheets, the Account screen it still opens for three rows, and Form access.",
+      "intro": "Settings, its sheets, sign-in and security, Apple Health’s row, account export and deletion, and Form access. The old Account screen is still in the code, but nothing opens it.",
       "gotchas": [
-        "Several ids appear on both Settings and Account; `screen-settings` or `screen-account` says where you are.",
-        "Settings asks before signing out; the Account screen does not.",
-        "Only the email-and-password sign-in row can be tapped. No row opens health."
+        "Account deletion and export depend on what the server offers. Without deletion, Settings shows a line saying why (`a-deletion-status`).",
+        "Only the email-and-password sign-in row can be tapped."
       ]
     },
     {
@@ -170,15 +170,15 @@
       "title": "Voice answers and voice coaching",
       "doc": "apps/form/ui-map/voice-coaching.md",
       "mounted": "no",
-      "intro": "The only voice screen is the answer sheet in onboarding. The standard and realtime coaching code has no screen.",
+      "intro": "The only voice screen a person can reach is the answer sheet in onboarding. Spoken coaching has a panel ([Coach](coach.md)) that nothing wires up, and realtime coaching has no screen.",
       "gotchas": []
     },
     {
       "id": "activity-community-board",
-      "title": "Activity, community, feature board and account closure",
+      "title": "Activity, community, feature board and other code",
       "doc": "apps/form/ui-map/activity-community-board.md",
       "mounted": "no",
-      "intro": "Activity, which needs a build switch; code with no screen a person can reach in the shipped setup; and account closure, which only a development build can open.",
+      "intro": "Activity, which needs a build switch, and code with no screen a person can reach in the shipped setup.",
       "gotchas": [
         "Source naming a row or screen is not proof that it appears."
       ]
@@ -195,11 +195,13 @@
     },
     {
       "id": "wearables-health",
-      "title": "Wearables and health import",
+      "title": "Apple Health",
       "doc": "apps/form/ui-map/wearables-health.md",
-      "mounted": "no",
-      "intro": "Health import code with no screen: the app supplies no `health` renderer and Settings has no row for it.",
-      "gotchas": []
+      "mounted": "switch",
+      "intro": "The Apple Health screen and its sync, only in a build with the Apple Health switch on.",
+      "gotchas": [
+        "A release build leaves the phone module out and the packaged server does not mount `/v1/health/*`, so the switch alone connects nothing."
+      ]
     },
     {
       "id": "gallery",
@@ -217,7 +219,7 @@
       "title": "Shared components and the foundation (W1-FOUND)",
       "doc": "apps/form/ui-map/shared-components.md",
       "mounted": "partial",
-      "intro": "The kit every product screen is built from, and a newer set of foundation components that only the gallery uses.",
+      "intro": "The kit every product screen is built from, and a newer set of foundation components that only the gallery uses. Small helpers move VoiceOver to page titles and speak results.",
       "gotchas": []
     }
   ],
@@ -237,7 +239,7 @@
         "settings": "settings.main",
         "account-security": "account.security",
         "membership": "membership.screen",
-        "health": "wearables.lane",
+        "health": "health.screen",
         "body": "body.flow",
         "community": "community.lane",
         "activity": "activity.screen",
@@ -276,7 +278,8 @@
       "mapped": {
         "stats": "progress.stats",
         "history": "progress.history",
-        "session": "progress.session-detail"
+        "session": "progress.session-detail",
+        "trends": "progress.trends"
       },
       "excluded": []
     },
@@ -319,7 +322,9 @@
       "extractor": "`id:` values of `galleryPages`",
       "mapped": {
         "foundation": "gallery.foundation-page",
-        "figure": "gallery.figure-page"
+        "figure": "gallery.figure-page",
+        "cues": "gallery.cues-page",
+        "trends": "gallery.trends-page"
       },
       "excluded": []
     },
@@ -450,7 +455,12 @@
         ],
         "apps/form/src/variants/c/screens.tsx": [
           "gallery.variant-c"
-        ]
+        ],
+        "apps/form/src/account-lifecycle/AccountExportScreen.tsx": "account.export",
+        "apps/form/src/features/cues/CuesGallery.tsx": "gallery.cues-page",
+        "apps/form/src/features/progress/TrendsGallery.tsx": "gallery.trends-page",
+        "apps/form/src/features/progress/TrendsScreen.tsx": "progress.trends",
+        "apps/form/src/health/HealthScreen.tsx": "health.screen"
       },
       "excluded": []
     },
@@ -504,14 +514,17 @@
     },
     "detailSheets": {
       "source": "apps/form/src/settings/DetailSheets.tsx",
-      "extractor": "union members of `type Detail`",
+      "extractor": "union members of `type OwnDetail` and `type Detail`",
       "mapped": {
         "name": "settings.name-sheet",
         "age": "settings.age-sheet",
         "experience": "settings.experience-sheet",
         "goals": "settings.goals-sheet",
         "schedule": "settings.schedule-sheet",
-        "equipment": "settings.equipment-sheet"
+        "equipment": "settings.equipment-sheet",
+        "body": "account.body-sheet",
+        "injuries": "account.injury-sheet",
+        "coach": "account.coach-sheet"
       },
       "excluded": []
     },
@@ -626,6 +639,7 @@
           "plans.list",
           "plans.edit",
           "plans.picker-sheet",
+          "plans.leave-sheet",
           "plans.movement-sheet",
           "plans.movement-sheet"
         ],
@@ -676,6 +690,22 @@
           "settings.main",
           "settings.signout-sheet",
           "settings.privacy"
+        ],
+        "apps/form/src/account-lifecycle/AccountExportScreen.tsx": [
+          "account.export"
+        ],
+        "apps/form/src/features/adaptive/StandardCoach.tsx": [
+          "coach.spoken"
+        ],
+        "apps/form/src/features/progress/TrendsScreen.tsx": [
+          "progress.trends"
+        ],
+        "apps/form/src/features/training/keptSets.tsx": [
+          "workout.kept-sets"
+        ],
+        "apps/form/src/health/HealthScreen.tsx": [
+          "health.screen",
+          "health.disconnect-sheet"
         ]
       },
       "excluded": []
@@ -734,7 +764,7 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/shell-navigation.md",
-      "notes": "App.tsx reads the build switches here: membership, guided photos, account closure, adaptive coach, adaptive changes, activity and new plan."
+      "notes": "App.tsx reads the build switches here: membership, guided photos, Apple Health, activity, new plan, adaptive coach and adaptive changes. On iPhone it also deletes an export file left by an interrupted share."
     },
     {
       "id": "shell.phase-loading",
@@ -835,7 +865,7 @@
       "entryPoints": [
         "Today avatar",
         "Settings rows",
-        "Account rows"
+        "Tab Plan"
       ],
       "states": [
         "home",
@@ -988,7 +1018,7 @@
       ],
       "accessibleNames": [],
       "entryPoints": [
-        "Settings > Cues; Account > Cues"
+        "Settings > Cues"
       ],
       "states": [
         "list"
@@ -1097,7 +1127,8 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/auth.md",
-      "screen": true
+      "screen": true,
+      "notes": "“Check an account deletion request” (`a-closure-status`) shows only when the server offers account deletion."
     },
     {
       "id": "auth.social-buttons",
@@ -1228,7 +1259,8 @@
         "sign-in",
         "create (allowlist registration only)",
         "invalid credentials",
-        "busy"
+        "busy",
+        "account already exists"
       ],
       "variants": {
         "appMode": "n/a",
@@ -2533,7 +2565,10 @@
         "no plan",
         "plan ready",
         "workout in progress",
-        "advanced week summary"
+        "advanced week summary",
+        "shortened session",
+        "resume failed",
+        "week figures unavailable or stale"
       ],
       "variants": {
         "appMode": "supported",
@@ -2543,7 +2578,8 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/today.md",
-      "screen": true
+      "screen": true,
+      "notes": "The advanced week summary comes from the same server figures as Trends."
     },
     {
       "id": "today.entry-rows",
@@ -2593,6 +2629,71 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/today.md",
       "notes": "The shipped app supplies only `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on."
+    },
+    {
+      "id": "today.short-session",
+      "kind": "state",
+      "title": "Shortened workout (“Only have 20 minutes?”)",
+      "area": "today",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/shortSession.ts",
+          "symbol": "export function shorten"
+        },
+        {
+          "path": "apps/form/src/features/training/screens.tsx",
+          "symbol": "function ShortMovements"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-today-short",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-restore",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-start-restore",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-restore-movements",
+          "file": "apps/form/src/features/training/screens.tsx",
+          "parent": "a-today-restore"
+        },
+        {
+          "testID": "a-start-restore-movements",
+          "file": "apps/form/src/features/training/screens.tsx",
+          "parent": "a-start-restore"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Only have 20 minutes?",
+          "file": "apps/form/src/features/training/copy.ts"
+        }
+      ],
+      "entryPoints": [
+        "Today > Only have 20 minutes?",
+        "Shown again on Workout start until restored"
+      ],
+      "states": [
+        "offered",
+        "chosen",
+        "expired the next day",
+        "refused by the server"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/today.md",
+      "notes": "Offered only when the active plan is longer than 20 minutes and at least two of its first movements fit."
     },
     {
       "id": "today.coach-tab",
@@ -2734,7 +2835,11 @@
         "resume available",
         "start pending",
         "start unknown",
-        "start failed"
+        "start failed",
+        "resume failed",
+        "a workout was already in progress",
+        "shortened",
+        "shortened version expired"
       ],
       "variants": {
         "appMode": "supported",
@@ -2825,6 +2930,18 @@
         {
           "testID": "a-finish-check",
           "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-cues",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-cue-second",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-choose-cue",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
         }
       ],
       "accessibleNames": [
@@ -2862,7 +2979,9 @@
         "target reached",
         "write unknown",
         "refresh error",
-        "no movements"
+        "no movements",
+        "starred cues",
+        "no star yet (Choose your cue)"
       ],
       "variants": {
         "appMode": "supported",
@@ -2872,7 +2991,8 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
-      "screen": true
+      "screen": true,
+      "notes": "Both modes show up to two starred cues, or the first kept one. Advanced also lists the other cues."
     },
     {
       "id": "workout.movements-sheet",
@@ -3009,6 +3129,10 @@
         {
           "testID": "a-finish-confirm",
           "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-finish-notice",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
         }
       ],
       "accessibleNames": [],
@@ -3021,7 +3145,8 @@
         "waiting for saves",
         "pending",
         "unknown",
-        "failed"
+        "failed",
+        "a set did not save"
       ],
       "variants": {
         "appMode": "n/a",
@@ -3032,6 +3157,66 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true
+    },
+    {
+      "id": "workout.kept-sets",
+      "kind": "surface",
+      "title": "Sets still on this phone: notice and “Check what saved” sheet",
+      "area": "workout",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/keptSets.tsx",
+          "symbol": "export function KeptSets"
+        },
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "<KeptSets"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-kept-open",
+          "file": "apps/form/src/features/training/keptSets.tsx"
+        },
+        {
+          "testID": "a-kept-sheet",
+          "file": "apps/form/src/features/training/keptSets.tsx"
+        },
+        {
+          "testID": "a-kept-said",
+          "file": "apps/form/src/features/training/keptSets.tsx"
+        },
+        {
+          "testID": "a-kept-discard",
+          "file": "apps/form/src/features/training/keptSets.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Check what saved",
+          "file": "apps/form/src/features/training/keptSets.tsx"
+        }
+      ],
+      "entryPoints": [
+        "A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved"
+      ],
+      "states": [
+        "checking",
+        "not confirmed yet",
+        "refused and kept",
+        "unreadable",
+        "discard confirmation"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/workout.md",
+      "screen": true,
+      "notes": "It stays after a restart, for example when another phone finished the workout first."
     },
     {
       "id": "workout.source-workout-seam",
@@ -3128,8 +3313,7 @@
       "entryPoints": [
         "Tab Plan",
         "Today > Create a plan",
-        "Settings > Plans",
-        "Account > Plans"
+        "Settings > Plans"
       ],
       "states": [
         "empty",
@@ -3144,7 +3328,8 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/plans.md",
-      "screen": true
+      "screen": true,
+      "notes": "The card at the top is labelled “Last changed”."
     },
     {
       "id": "plans.edit",
@@ -3201,7 +3386,9 @@
         "existing plan",
         "done disabled",
         "banner (stale, unknown, failed)",
-        "advanced detail"
+        "advanced detail",
+        "leaving with unsaved changes",
+        "merged with another phone’s changes"
       ],
       "variants": {
         "appMode": "supported",
@@ -3242,6 +3429,56 @@
       "states": [
         "open",
         "closed"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/plans.md",
+      "screen": true
+    },
+    {
+      "id": "plans.leave-sheet",
+      "kind": "surface",
+      "title": "Unsaved plan changes sheet",
+      "area": "plans",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/plans/PlansScreens.tsx",
+          "symbol": "testID=\"a-plan-leave\""
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-plan-leave",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-leave-close",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-leave-save",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-leave-discard",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
+          "testID": "a-plan-leave-keep",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Plan edit > Back with unsaved changes"
+      ],
+      "states": [
+        "default"
       ],
       "variants": {
         "appMode": "n/a",
@@ -3509,6 +3746,14 @@
         {
           "testID": "a-back",
           "file": "apps/form/src/features/shared/ui.tsx"
+        },
+        {
+          "testID": "a-cue-star-*",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
+        },
+        {
+          "testID": "a-cues-star-help",
+          "file": "apps/form/src/features/cues/CuesScreen.tsx"
         }
       ],
       "accessibleNames": [
@@ -3527,7 +3772,8 @@
       ],
       "entryPoints": [
         "Cues list > a movement",
-        "Advanced workout > Cue settings"
+        "Advanced workout > Cue settings",
+        "Active workout > Choose your cue"
       ],
       "states": [
         "loading",
@@ -3535,7 +3781,10 @@
         "advanced",
         "replacement requested",
         "dirty",
-        "banner"
+        "banner",
+        "starred cues",
+        "two-star limit",
+        "starring unavailable"
       ],
       "variants": {
         "appMode": "supported",
@@ -3545,7 +3794,8 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/cues.md",
-      "screen": true
+      "screen": true,
+      "notes": "Up to two cues can be starred. A server without stars shows the buttons disabled."
     },
     {
       "id": "cues.leave-sheet",
@@ -3631,6 +3881,10 @@
         {
           "testID": "a-history-all",
           "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-progress-trends",
+          "file": "apps/form/src/features/training/screens.tsx"
         }
       ],
       "accessibleNames": [
@@ -3662,7 +3916,124 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/progress.md",
-      "screen": true
+      "screen": true,
+      "notes": "Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures."
+    },
+    {
+      "id": "progress.trends",
+      "kind": "surface",
+      "title": "Trends and records",
+      "area": "progress",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/progress/TrendsScreen.tsx",
+          "symbol": "export function TrendsScreen"
+        },
+        {
+          "path": "apps/form/src/features/progress/useTrends.ts",
+          "symbol": "export function useTrends"
+        },
+        {
+          "path": "apps/form/src/features/progress/charts.tsx",
+          "symbol": "export function PeriodBars"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-trends",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-title",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-range",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-totals",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-volume",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-metric",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-chart",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-streak",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-record-*",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-records-more",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-lift-*",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-lift-metric",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-lift-chart",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-lifts-all",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-group-*",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-empty",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-empty-action",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-trends-lift-value",
+          "file": "apps/form/src/features/progress/charts.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Progress > Trends and records"
+      ],
+      "states": [
+        "loading",
+        "error",
+        "empty",
+        "week, month, year or all time",
+        "stale",
+        "advanced (one movement, chart choice)"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/progress.md",
+      "screen": true,
+      "notes": "Everything comes from `/v1/stats/trends`, so a server without it shows an error."
     },
     {
       "id": "progress.history",
@@ -3782,13 +4153,15 @@
       "entryPoints": [
         "History > a workout",
         "Progress > a recent workout",
-        "After finishing a workout"
+        "After finishing a workout",
+        "Trends > a record"
       ],
       "states": [
         "loading",
         "error",
         "completed",
-        "not finished"
+        "not finished",
+        "resume failed"
       ],
       "variants": {
         "appMode": "supported",
@@ -3982,8 +4355,7 @@
       ],
       "entryPoints": [
         "Today > Body assessment",
-        "Settings > Body assessment",
-        "Account > Body assessment"
+        "Settings > Body assessment"
       ],
       "states": [
         "overview",
@@ -4037,8 +4409,7 @@
       "accessibleNames": [],
       "entryPoints": [
         "Today",
-        "Settings",
-        "Account"
+        "Settings"
       ],
       "states": [
         "present when a Body renderer exists"
@@ -4716,13 +5087,18 @@
         {
           "testID": "body-saved-scan-delete-failed",
           "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-saved-scan-retry",
+          "file": "apps/form/src/body/BodyFlow.tsx"
         }
       ],
       "entryPoints": [
         "Body assessment overview, once a scan is saved"
       ],
       "states": [
-        "default"
+        "default",
+        "could not check (Try again)"
       ],
       "variants": {
         "appMode": "n/a",
@@ -4896,6 +5272,10 @@
           "testID": "a-row-sign-in-emailPassword",
           "file": "apps/form/src/settings/SettingsScreen.tsx",
           "parent": "a-row-sign-in-*"
+        },
+        {
+          "testID": "a-row-health",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
         }
       ],
       "accessibleNames": [
@@ -4933,7 +5313,8 @@
         "session actions",
         "other devices signed out",
         "reminders on, off or not available",
-        "notifications turned off for Form"
+        "notifications turned off for Form",
+        "account deletion offered or explained"
       ],
       "variants": {
         "appMode": "supported",
@@ -5158,6 +5539,14 @@
         {
           "testID": "a-form-check-privacy",
           "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-export",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-deletion",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
         }
       ],
       "accessibleNames": [],
@@ -5179,7 +5568,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "The body data rows are never pressable: the app supplies no handler for them. Drawn only in a build with `FORM_SITE_URL` set, which BUILD.md asks of a release."
+      "notes": "The body data rows are never pressable: the app supplies no handler for them. Drawn only in a build with `FORM_SITE_URL` set, which BUILD.md asks of a release. Under “Your account”: Export your data and Delete account when the server offers them, otherwise a line about deletion."
     },
     {
       "id": "settings.community-rows",
@@ -5294,7 +5683,7 @@
         }
       ],
       "entryPoints": [
-        "Settings > Body details, Injuries or Coach style"
+        "Nothing: the Settings rows that used to open it now open their own sheets"
       ],
       "states": [
         "rows",
@@ -5306,11 +5695,11 @@
         "textSize": "planned",
         "dynamicType": "system"
       },
-      "mounted": "yes",
+      "mounted": "no",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "Its back button says \"Today\" but returns to Settings. Its Sign out button signs out without asking first."
+      "notes": "Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets."
     },
     {
       "id": "account.access",
@@ -5373,14 +5762,14 @@
       ],
       "entryPoints": [
         "Settings > Form access",
-        "Account > Form access",
         "With the membership switch on: Settings > Redeem a code"
       ],
       "states": [
         "active",
         "redeem",
         "redeeming",
-        "error"
+        "error",
+        "code used but access not loaded (Try again)"
       ],
       "variants": {
         "appMode": "n/a",
@@ -5391,7 +5780,185 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "With the membership switch on, Settings > Form access opens the membership screen instead. The back button says \"Account\" even when it was opened from Settings."
+      "notes": "With the membership switch on, Settings > Form access opens the membership screen instead. The back button names the screen it was opened from."
+    },
+    {
+      "id": "account-lifecycle.screen",
+      "kind": "surface",
+      "title": "Delete account and deletion status",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx",
+          "symbol": "export function AccountLifecycleScreen"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "account-lifecycle",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-status",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-password",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-request",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-confirmation",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-confirm",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-status-check",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-leave",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-confirm-error",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
+          "testID": "lifecycle-clear-device",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings > Delete account",
+        "Settings > Privacy & data > Delete account",
+        "Signed-out deletion status, once a request is opened"
+      ],
+      "states": [
+        "checking options",
+        "what is deleted and kept",
+        "confirmation",
+        "deletion status",
+        "clear this phone"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "n/a",
+        "dynamicType": "n/a"
+      },
+      "mounted": "switch",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true,
+      "switch": "the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch"
+    },
+    {
+      "id": "account-lifecycle.recovery",
+      "kind": "surface",
+      "title": "Signed-out deletion status",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/account-lifecycle/SignedOutRecovery.tsx",
+          "symbol": "export function"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-signed-out-recovery",
+          "file": "apps/form/src/account-lifecycle/SignedOutRecovery.tsx"
+        },
+        {
+          "testID": "lifecycle-request-id",
+          "file": "apps/form/src/account-lifecycle/SignedOutRecovery.tsx"
+        },
+        {
+          "testID": "lifecycle-open-request",
+          "file": "apps/form/src/account-lifecycle/SignedOutRecovery.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Sign-in screen > Check an account deletion request"
+      ],
+      "states": [
+        "default"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "switch": "the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch",
+      "screen": true
+    },
+    {
+      "id": "account.export",
+      "kind": "surface",
+      "title": "Export your data",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/account-lifecycle/AccountExportScreen.tsx",
+          "symbol": "export function AccountExportScreen"
+        },
+        {
+          "path": "apps/form/src/account-lifecycle/wholeExport.ts",
+          "symbol": "createAccountExport"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "account-export",
+          "file": "apps/form/src/account-lifecycle/AccountExportScreen.tsx"
+        },
+        {
+          "testID": "export-password",
+          "file": "apps/form/src/account-lifecycle/AccountExportScreen.tsx"
+        },
+        {
+          "testID": "export-start",
+          "file": "apps/form/src/account-lifecycle/AccountExportScreen.tsx"
+        },
+        {
+          "testID": "export-result",
+          "file": "apps/form/src/account-lifecycle/AccountExportScreen.tsx"
+        },
+        {
+          "testID": "a-row-export",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Settings > Privacy & data > Export your data"
+      ],
+      "states": [
+        "password",
+        "preparing",
+        "shared",
+        "cancelled",
+        "error"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "switch": "a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on, and it cannot be on together with account deletion",
+      "screen": true
     },
     {
       "id": "settings.detail-sheets",
@@ -5599,7 +6166,7 @@
         }
       ],
       "entryPoints": [
-        "Settings > Schedule"
+        "Settings > How often and how long"
       ],
       "states": [
         "default"
@@ -5670,7 +6237,7 @@
         }
       ],
       "entryPoints": [
-        "Account > Coach style"
+        "Settings > Coach style"
       ],
       "states": [
         "default"
@@ -5743,7 +6310,7 @@
         }
       ],
       "entryPoints": [
-        "Account > Body details"
+        "Settings > Body details"
       ],
       "states": [
         "default"
@@ -5776,7 +6343,7 @@
         }
       ],
       "entryPoints": [
-        "Account > Injuries"
+        "Settings > Work around"
       ],
       "states": [
         "default"
@@ -6277,7 +6844,7 @@
     {
       "id": "voice.standard-realtime",
       "kind": "feature",
-      "title": "Standard and realtime voice coaching (headless)",
+      "title": "Standard and realtime voice coaching engines",
       "area": "voice-coaching",
       "sourceAnchors": [
         {
@@ -6295,7 +6862,7 @@
         "none"
       ],
       "states": [
-        "no screen"
+        "no screen of their own"
       ],
       "variants": {
         "appMode": "n/a",
@@ -6304,7 +6871,8 @@
       },
       "mounted": "no",
       "evidence": "unverified",
-      "doc": "apps/form/ui-map/voice-coaching.md"
+      "doc": "apps/form/ui-map/voice-coaching.md",
+      "notes": "The standard engine’s panel is `coach.spoken`, which nothing wires up."
     },
     {
       "id": "activity.screen",
@@ -6711,120 +7279,6 @@
       "doc": "apps/form/ui-map/activity-community-board.md"
     },
     {
-      "id": "account-lifecycle.screen",
-      "kind": "surface",
-      "title": "Account closure screen",
-      "area": "activity-community-board",
-      "sourceAnchors": [
-        {
-          "path": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx",
-          "symbol": "export function AccountLifecycleScreen"
-        }
-      ],
-      "selectors": [
-        {
-          "testID": "account-lifecycle",
-          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
-        },
-        {
-          "testID": "lifecycle-status",
-          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
-        },
-        {
-          "testID": "lifecycle-password",
-          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
-        },
-        {
-          "testID": "lifecycle-export",
-          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
-        },
-        {
-          "testID": "lifecycle-request",
-          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
-        },
-        {
-          "testID": "lifecycle-confirmation",
-          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
-        },
-        {
-          "testID": "lifecycle-confirm",
-          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
-        },
-        {
-          "testID": "lifecycle-status-check",
-          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
-        },
-        {
-          "testID": "lifecycle-leave",
-          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
-        }
-      ],
-      "accessibleNames": [],
-      "entryPoints": [
-        "Settings > Review account deletion",
-        "Signed-out recovery, once a request is opened"
-      ],
-      "states": [
-        "checking options",
-        "export",
-        "deletion request",
-        "confirmation",
-        "deletion status"
-      ],
-      "variants": {
-        "appMode": "n/a",
-        "textSize": "n/a",
-        "dynamicType": "n/a"
-      },
-      "mounted": "switch",
-      "evidence": "unverified",
-      "doc": "apps/form/ui-map/activity-community-board.md",
-      "screen": true,
-      "switch": "development build with `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only`"
-    },
-    {
-      "id": "account-lifecycle.recovery",
-      "kind": "surface",
-      "title": "Signed-out closure recovery",
-      "area": "activity-community-board",
-      "sourceAnchors": [
-        {
-          "path": "apps/form/src/account-lifecycle/SignedOutRecovery.tsx",
-          "symbol": "export function"
-        }
-      ],
-      "selectors": [
-        {
-          "testID": "screen-signed-out-recovery",
-          "file": "apps/form/src/account-lifecycle/SignedOutRecovery.tsx"
-        },
-        {
-          "testID": "lifecycle-request-id",
-          "file": "apps/form/src/account-lifecycle/SignedOutRecovery.tsx"
-        },
-        {
-          "testID": "lifecycle-open-request",
-          "file": "apps/form/src/account-lifecycle/SignedOutRecovery.tsx"
-        }
-      ],
-      "entryPoints": [
-        "Sign-in screen > Check an account closure request"
-      ],
-      "states": [
-        "default"
-      ],
-      "variants": {
-        "appMode": "n/a",
-        "textSize": "planned",
-        "dynamicType": "system"
-      },
-      "mounted": "switch",
-      "evidence": "unverified",
-      "doc": "apps/form/ui-map/activity-community-board.md",
-      "switch": "development build with `EXPO_PUBLIC_FORM_ACCOUNT_CLOSURE=source-only`",
-      "screen": true
-    },
-    {
       "id": "bug-intake.lane",
       "kind": "feature",
       "title": "Bug intake (headless)",
@@ -7063,36 +7517,237 @@
       "screen": true
     },
     {
-      "id": "wearables.lane",
-      "kind": "feature",
-      "title": "Health import and purge (headless)",
+      "id": "health.screen",
+      "kind": "surface",
+      "title": "Apple Health",
       "area": "wearables-health",
       "sourceAnchors": [
         {
-          "path": "apps/form/src/wearables/index.ts",
-          "symbol": "export { createHealthImport }"
+          "path": "apps/form/src/health/HealthScreen.tsx",
+          "symbol": "export function HealthScreen"
+        },
+        {
+          "path": "apps/form/src/health/connection.ts",
+          "symbol": "createHealthConnection"
         },
         {
           "path": "apps/form/src/features/shell/FormAccountApp.tsx",
           "symbol": "case 'health':"
         }
       ],
-      "selectors": [],
+      "selectors": [
+        {
+          "testID": "screen-health",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-title",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-connect",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-connect-problem",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-disconnected",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-leftover",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-clear",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-unavailable",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-server-off",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-load-failed",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-reload",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-sync",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-sync-problem",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-types-failed",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-elsewhere",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-nothing",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-last-sync",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-agree",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-keep-reading",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-automatic",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-zone",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-type-*",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-access-help",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-disconnect",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-disconnect-unconfirmed",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-disconnect-retry",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "a-row-health",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        }
+      ],
       "accessibleNames": [],
       "entryPoints": [
-        "none (route needs `renderHealth`)"
+        "Settings > Apple Health"
       ],
       "states": [
-        "no screen"
+        "loading",
+        "unavailable",
+        "server off",
+        "load failed",
+        "ready to connect",
+        "connecting",
+        "connected",
+        "syncing",
+        "disconnecting",
+        "disconnect unconfirmed",
+        "data left on the phone"
       ],
       "variants": {
         "appMode": "n/a",
-        "textSize": "n/a",
-        "dynamicType": "n/a"
+        "textSize": "planned",
+        "dynamicType": "system"
       },
-      "mounted": "no",
+      "mounted": "switch",
       "evidence": "unverified",
-      "doc": "apps/form/ui-map/wearables-health.md"
+      "doc": "apps/form/ui-map/wearables-health.md",
+      "switch": "`EXPO_PUBLIC_FORM_APPLE_HEALTH=1`; connecting also needs the HealthKit module in the build and `/v1/health/*` on the server, which a release build and the packaged server leave out",
+      "screen": true
+    },
+    {
+      "id": "health.disconnect-sheet",
+      "kind": "surface",
+      "title": "Disconnect Apple Health sheet",
+      "area": "wearables-health",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/health/HealthScreen.tsx",
+          "symbol": "testID=\"health-disconnect-sheet\""
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "health-disconnect-sheet",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-disconnect-confirm",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        },
+        {
+          "testID": "health-disconnect-cancel",
+          "file": "apps/form/src/health/HealthScreen.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Apple Health > Disconnect"
+      ],
+      "states": [
+        "default"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/wearables-health.md",
+      "switch": "`EXPO_PUBLIC_FORM_APPLE_HEALTH=1`; connecting also needs the HealthKit module in the build and `/v1/health/*` on the server, which a release build and the packaged server leave out",
+      "screen": true
+    },
+    {
+      "id": "health.auto-sync",
+      "kind": "feature",
+      "title": "Apple Health sync on opening Form",
+      "area": "wearables-health",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/health/index.tsx",
+          "symbol": "export function HealthAutoSync"
+        },
+        {
+          "path": "apps/form/App.tsx",
+          "symbol": "<HealthAutoSync"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Automatic when Form opens or returns to the front, on a connected phone"
+      ],
+      "states": [
+        "draws nothing"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/wearables-health.md",
+      "switch": "`EXPO_PUBLIC_FORM_APPLE_HEALTH=1`; connecting also needs the HealthKit module in the build and `/v1/health/*` on the server, which a release build and the packaged server leave out"
     },
     {
       "id": "wearables.healthkit",
@@ -7108,7 +7763,7 @@
       "selectors": [],
       "accessibleNames": [],
       "entryPoints": [
-        "none"
+        "Used by the Apple Health screen and its sync"
       ],
       "states": [
         "available",
@@ -7120,9 +7775,10 @@
         "textSize": "n/a",
         "dynamicType": "n/a"
       },
-      "mounted": "no",
+      "mounted": "switch",
       "evidence": "unverified",
-      "doc": "apps/form/ui-map/wearables-health.md"
+      "doc": "apps/form/ui-map/wearables-health.md",
+      "switch": "`EXPO_PUBLIC_FORM_APPLE_HEALTH=1`; connecting also needs the HealthKit module in the build and `/v1/health/*` on the server, which a release build and the packaged server leave out"
     },
     {
       "id": "gallery.hub",
@@ -7396,6 +8052,80 @@
         "hold still poses",
         "fallback",
         "celebrate"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "screen": true
+    },
+    {
+      "id": "gallery.cues-page",
+      "kind": "surface",
+      "title": "Starred cues gallery page",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/cues/CuesGallery.tsx",
+          "symbol": "export function CuesGallery"
+        },
+        {
+          "path": "apps/form/src/gallery/registry.tsx",
+          "symbol": "id: 'cues'"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=cues`"
+      ],
+      "states": [
+        "choose",
+        "unavailable",
+        "basic",
+        "advanced"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "screen": true
+    },
+    {
+      "id": "gallery.trends-page",
+      "kind": "surface",
+      "title": "Trends gallery page",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/progress/TrendsGallery.tsx",
+          "symbol": "export function TrendsGallery"
+        },
+        {
+          "path": "apps/form/src/gallery/registry.tsx",
+          "symbol": "id: 'trends'"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=trends`"
+      ],
+      "states": [
+        "full",
+        "one",
+        "none",
+        "loading",
+        "offline",
+        "stale"
       ],
       "variants": {
         "appMode": "n/a",
@@ -8238,6 +8968,48 @@
       "doc": "apps/form/ui-map/shared-components.md"
     },
     {
+      "id": "shared.screen-focus",
+      "kind": "component",
+      "title": "Title focus, spoken results and settled buttons",
+      "area": "shared-components",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/shared/screenFocus.tsx",
+          "symbol": "export function ScreenTitleFocus"
+        },
+        {
+          "path": "apps/form/src/features/shared/announce.ts",
+          "symbol": "export function useAnnounce"
+        },
+        {
+          "path": "apps/form/src/features/shared/Settled.tsx",
+          "symbol": "export function Settled"
+        },
+        {
+          "path": "apps/form/src/features/shared/fitText.ts",
+          "symbol": "export function useFitText"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Used by the product screens"
+      ],
+      "states": [
+        "VoiceOver goes to a new page’s title",
+        "results spoken",
+        "new buttons ignore touches briefly"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shared-components.md"
+    },
+    {
       "id": "shared.build-info",
       "kind": "component",
       "title": "Build stamp and service check",
@@ -8458,6 +9230,53 @@
       "screen": true
     },
     {
+      "id": "coach.spoken",
+      "kind": "surface",
+      "title": "Coach: spoken coaching panel",
+      "area": "coach",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/adaptive/StandardCoach.tsx",
+          "symbol": "export function StandardCoach"
+        },
+        {
+          "path": "apps/form/src/FormRuntime.tsx",
+          "symbol": "function SpokenCoachingBoundary"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-coach",
+          "file": "apps/form/src/features/adaptive/StandardCoach.tsx"
+        },
+        {
+          "testID": "a-coach-spoken",
+          "file": "apps/form/src/features/adaptive/StandardCoach.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Nothing: App.tsx supplies no spoken-coaching transport"
+      ],
+      "states": [
+        "idle",
+        "listening",
+        "waiting",
+        "answering",
+        "notice"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "no",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/coach.md",
+      "screen": true,
+      "notes": "With a transport it would still stay hidden until the device can record and `/v1/usage` says coaching limits are on."
+    },
+    {
       "id": "coach.plan-review",
       "kind": "surface",
       "title": "Coach: review plan changes",
@@ -8596,13 +9415,18 @@
         {
           "testID": "movement-recent-*",
           "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
+        },
+        {
+          "testID": "movement-capabilities-stale",
+          "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
         }
       ],
       "entryPoints": [
         "Tab Progress, below the stats"
       ],
       "states": [
-        "default"
+        "default",
+        "stale after a failed refresh"
       ],
       "variants": {
         "appMode": "n/a",
@@ -8995,6 +9819,10 @@
         {
           "testID": "movement-retake",
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
+        },
+        {
+          "testID": "movement-deleted",
+          "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         }
       ],
       "entryPoints": [
@@ -9005,7 +9833,8 @@
         "could not judge",
         "saving",
         "saved",
-        "save failed"
+        "save failed",
+        "deleted"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9085,7 +9914,8 @@
         }
       ],
       "entryPoints": [
-        "Saved form check > Delete"
+        "Saved form check > Delete",
+        "Check form: review > Delete, once saved"
       ],
       "states": [
         "default"

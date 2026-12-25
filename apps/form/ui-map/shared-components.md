@@ -2,7 +2,7 @@
 
 # Shared components and the foundation (W1-FOUND)
 
-The kit every product screen is built from, and a newer set of foundation components that only the gallery uses.
+The kit every product screen is built from, and a newer set of foundation components that only the gallery uses. Small helpers move VoiceOver to page titles and speak results.
 
 All screens: [screens.md](screens.md). About this map: [README](README.md).
 
@@ -94,6 +94,14 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Shipped
 - Source: [variants/a/theme.ts](../src/variants/a/theme.ts)
 - States: standard; large (font scale at or above 2)
+
+## Title focus, spoken results and settled buttons
+
+- Map id: `shared.screen-focus`
+- How you get there: Used by the product screens
+- Reachable: Shipped
+- Source: [features/shared/screenFocus.tsx](../src/features/shared/screenFocus.tsx), [features/shared/announce.ts](../src/features/shared/announce.ts), [features/shared/Settled.tsx](../src/features/shared/Settled.tsx), [features/shared/fitText.ts](../src/features/shared/fitText.ts)
+- States: VoiceOver goes to a new page’s title; results spoken; new buttons ignore touches briefly
 
 ## Build stamp and service check
 

@@ -218,7 +218,7 @@ const EXTRACTORS = {
   authRoutes: (src) => nameMembers(src, 'Route'),
   movementSteps: (src) => nameMembers(src, 'Step'),
   photoSteps: (src) => members('step')(src, 'Page'),
-  detailSheets: (src) => unionNames(src, 'Detail'),
+  detailSheets: (src) => [...unionNames(src, 'OwnDetail'), ...unionNames(src, 'Detail')],
   accountSheets: (src) => unionNames(src, 'EditSheet'),
 };
 const SCREEN_FILE = /(Screens?|Flow|Slot|Sheet|Gallery|Shell|App|Runtime)\.tsx$/i;
