@@ -3,7 +3,7 @@ import type { HealthKitBindMode, HealthKitCheckpoint, HealthKitIdentity, HealthK
 import { createHealthApi, type SessionBoundRequest } from '../wearables/api';
 import { createHealthImport } from '../wearables/importer';
 import type { FormHealthNative } from '../wearables/native';
-import { identityOf, memoryUploadJournal, type HealthDeviceRecord, type HealthDeviceStore } from './device';
+import { identityOf, memoryUploadJournal, stoppedConnections, withStop, type HealthDeviceRecord, type HealthDeviceStore } from './device';
 import { addDays, dayStart, firstWindow, localDay, nextWindow, type HealthWindow } from './windows';
 
 export const HEALTH_TYPES = ['workouts', 'steps', 'activeEnergy', 'restingHeartRate', 'hrvSdnn', 'sleep', 'bodyMass'] as const satisfies readonly HealthType[];
@@ -57,6 +57,8 @@ export type HealthConnectionPorts = {
   availability(): Promise<HealthAvailability>;
   /** Removes everything this connection left on the phone, whatever state it is in. */
   erase(identity: HealthKitIdentity, receipt: string): Promise<void>;
+  /** The same for every connection of this account, for when the record can't name one. */
+  eraseAccount(receipt: string): Promise<void>;
   /** Removes health values that are saved on this phone but not sent. */
   withhold(): Promise<void>;
   waiting(identity: HealthKitIdentity): Promise<HealthKitWaiting | null>;
@@ -80,15 +82,13 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
   let disposed = false, run = 0, attemptedAt = 0;
   /** The server's clock when it was last asked, and how far this phone's was from it. */
   let serverNow = '', skew = 0;
-  /** Used when a leftover record keeps this disconnect from being saved. */
-  let unsavedKey: string | null = null;
   const listeners = new Set<() => void>();
   let importers = new Map<string, { importer: ReturnType<typeof createHealthImport>; unresolved: boolean }>();
 
   const alive = (id: number) => !disposed && id === run && ports.isCurrentSession();
   function show(id: number, next: HealthView) { if (alive(id)) { view = next; for (const listener of [...listeners]) listener(); } }
   function check(id: number) { if (!alive(id)) throw new Error('health_visit_ended'); }
-  async function remember(id: number, next: HealthDeviceRecord | null) { check(id); await store.save(next); record = next; check(id); }
+  async function remember(id: number, next: HealthDeviceRecord | null) { check(id); await store.save(next); record = next && withStop(next); check(id); }
 
   async function readConnection(): Promise<Connection | null> {
     const { items, now } = await ports.api.request<{ items: Connection[]; now?: string }>('/v1/health/connections');
@@ -128,16 +128,57 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
   }
 
   async function erasePhone(): Promise<boolean> {
-    const identity = record && identityOf(record);
-    if (!identity) return true;
-    try { await ports.erase(identity, record!.disconnectKey!); return true; } catch { return false; }
+    if (!record) return true;
+    const identity = identityOf(record), key = record.disconnectKey!;
+    try {
+      if (identity) await ports.erase(identity, key);
+      // Without the details that name its files, only the files can say. A connection never confirmed has read nothing.
+      else if (!record.reader) await ports.eraseAccount(key);
+      return true;
+    } catch { return false; }
   }
-  /** The connection is over. Its record stays until this phone is clear, so clearing is tried again later. */
-  async function clearPhone(id: number): Promise<boolean> {
-    if (record && !record.disconnectKey) await remember(id, { ...record, disconnectKey: ports.newKey() });
+  /** Marks the record's connection as over, for good. What this phone can't save still holds until Form is closed. */
+  function stop(key = record!.disconnectKey ?? stoppedConnections.get(record!.connectionId) ?? ports.newKey()): void {
+    stoppedConnections.set(record!.connectionId, key);
+    record = { ...record!, disconnectKey: key };
+    void store.save(record).catch(() => {});
+  }
+  /** Drops everything read but not sent from memory. */
+  function stopReading(): void {
+    for (const { importer } of importers.values()) void importer.dispose();
+    importers = new Map();
+    void source.cancelAll().catch(() => {});
+  }
+  /**
+   * The connection is over. Its record stays until this phone is clear, so clearing is tried again later.
+   * This goes on after the screen is closed, because nothing else would finish it.
+   */
+  async function clearPhone(): Promise<boolean> {
+    if (!record) return true;
+    stop();
+    const { connectionId } = record;
     if (!await erasePhone()) return false;
-    await remember(id, null);
+    try { await store.forget(connectionId); } catch { return false; }
+    if (record?.connectionId === connectionId) record = null;
     return true;
+  }
+  /** Whether the server has ended the connection. The key makes asking again harmless. */
+  async function endOnServer(target: Connection, key: string): Promise<boolean> {
+    try { await api.disconnect({ connectionId: target.id, generation: target.generation }, key); return true; }
+    catch {
+      try { return (await readConnection())?.id !== target.id; } catch { return false; /* Not proved either way. */ }
+    }
+  }
+  async function loadRecord(id: number) {
+    let held: HealthDeviceRecord | null;
+    try { held = await store.load(); }
+    catch (error) {
+      if (codeOf(error) !== 'health_record_unreadable') throw error;
+      // It can't say which connection it was for, so whatever this account has here goes.
+      held = { version: 1, accountId: ports.accountId, connectionId: '', connectKey: '', generation: null, reader: null, disconnectKey: ports.newKey() };
+    }
+    check(id);
+    record = held && withStop(held);
   }
 
   let loading: Promise<void> | null = null;
@@ -151,21 +192,24 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
     if (view.phase !== 'connected') show(id, { phase: 'loading' });
     const availability = await ports.availability().catch(() => 'build' as const);
     try {
-      record = await store.load();
-      check(id);
+      await loadRecord(id);
+      // What an ended connection left here needs no server to be removed.
+      if (record?.disconnectKey) await erasePhone();
       connection = await readConnection();
       check(id);
       // Never confirmed, or already disconnected here or on another phone.
-      if (record && connection?.id !== record.connectionId) await clearPhone(id);
+      if (record && connection?.id !== record.connectionId) { stopReading(); await clearPhone(); }
+      const ended = connection && ((record?.connectionId === connection.id ? record.disconnectKey : null) ?? stoppedConnections.get(connection.id));
       if (!connection) show(id, availability === 'available' ? { phase: 'ready', problem: null, disconnected: false, leftover: record !== null }
         : { phase: 'unavailable', reason: availability, leftover: record !== null });
-      else if (record?.disconnectKey && record.connectionId === connection.id) { await erasePhone(); show(id, { phase: 'disconnect_unconfirmed' }); }
+      // The person already asked for this, so it is sent again without asking them twice.
+      else if (ended) { if (await endOnServer(connection, ended)) await disconnected(id); else show(id, { phase: 'disconnect_unconfirmed' }); }
       else {
         if (record?.connectionId === connection.id && record.generation === null) await remember(id, { ...record, generation: connection.generation });
         show(id, connected(await readFound()));
       }
     } catch (error) {
-      show(id, availability !== 'available' ? { phase: 'unavailable', reason: availability, leftover: false }
+      show(id, availability !== 'available' ? { phase: 'unavailable', reason: availability, leftover: !!record?.disconnectKey }
         : { phase: serverOff(error) ? 'server_off' : 'load_failed' });
     }
   }
@@ -176,7 +220,7 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
     const ready = (problem: HealthProblem | null, leftover = false) => show(id, { phase: 'ready', problem, disconnected: false, leftover });
     show(id, { phase: 'connecting' });
     // A new connection replaces the record, and with it the only way to find what an ended one left here.
-    if (record?.disconnectKey && !await clearPhone(id).catch(() => false)) { ready(null, true); return; }
+    if (record?.disconnectKey && !await clearPhone()) { ready(null, true); return; }
     try { await source.requestRead([...HEALTH_TYPES]); } catch { ready('permission'); return; }
     try {
       check(id);
@@ -343,13 +387,17 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
     if (view.phase === 'connecting' || view.phase === 'disconnecting' || (view.phase === 'connected' && view.syncing)) return;
     const since = (at: number) => Math.abs(ports.now().getTime() - at);
     if (since(attemptedAt) < RETRY_MINUTES[0] * 60000) return;
-    const held = await store.load().catch(() => null);
+    let held: HealthDeviceRecord | null = null;
+    try { held = await store.load(); }
+    catch (error) { if (codeOf(error) === 'health_record_unreadable') { attemptedAt = ports.now().getTime(); await load(); } return; }
     if (disposed || !held?.reader || held.generation === null) return;
     // Ended but not yet confirmed or cleared. Loading tries both again.
     if (held.disconnectKey) { attemptedAt = ports.now().getTime(); await load(); return; }
     if (held.tries && since(held.triedAt ?? 0) < RETRY_MINUTES[Math.min(held.tries, RETRY_MINUTES.length - 1)] * 60000) return;
     if (view.phase !== 'connected') await load();
     if (view.phase !== 'connected' || !view.here || !keepsReading()) return;
+    // The first read belongs to someone tapping Connect or Sync. A disconnect this phone could not save looks the same.
+    if (!record || !started(record)) return;
     const last = view.lastSyncAt, age = last ? time() - Date.parse(last) : Infinity;
     if (record?.todo?.length || Math.abs(age) >= SYNC_AFTER_HOURS * 3600000) await sync(false);
   }
@@ -377,30 +425,24 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
     if (!target) return;
     const id = ++run;
     show(id, { phase: 'disconnecting' });
-    // Stop reading and drop anything waiting to upload before telling the server.
-    const stopping = [...importers.values()];
-    importers = new Map();
-    for (const { importer } of stopping) void importer.dispose();
-    await source.cancelAll().catch(() => {});
-    try {
-      if (record?.connectionId === target.id) {
-        if (!record.disconnectKey) await remember(id, { ...record, disconnectKey: ports.newKey() });
-        // This phone reads nothing more under this connection, whatever the server answers, so its copy goes now.
-        await erasePhone();
-      } else if (!record || await clearPhone(id)) {
-        await remember(id, { version: 1, accountId: ports.accountId, connectionId: target.id, connectKey: '', generation: target.generation, reader: null, disconnectKey: ports.newKey() });
-      }
-      const key = record?.connectionId === target.id ? record.disconnectKey! : unsavedKey ??= ports.newKey();
-      await api.disconnect({ connectionId: target.id, generation: target.generation }, key);
-    } catch {
-      if (!alive(id)) return;
-      let stillConnected = true;
-      try { stillConnected = (await readConnection())?.id === target.id; } catch { /* Not proved either way. */ }
-      if (stillConnected) { show(id, { phase: 'disconnect_unconfirmed' }); return; }
+    const key = (record?.connectionId === target.id ? record.disconnectKey : null) ?? stoppedConnections.get(target.id) ?? ports.newKey();
+    stoppedConnections.set(target.id, key);
+    // Nothing below waits for the screen, and the stop is saved first, so closing Form now can't undo it.
+    // An earlier connection's record stays while its files do, because it is the only way to find them.
+    if (record?.connectionId === target.id) stop(key);
+    stopReading();
+    if (record && record.connectionId !== target.id) await clearPhone();
+    if (!record) {
+      record = { version: 1, accountId: ports.accountId, connectionId: target.id, connectKey: '', generation: target.generation, reader: null, disconnectKey: key };
+      void store.save(record).catch(() => {});
     }
-    if (!alive(id)) return;
-    connection = null; unsavedKey = null;
-    const leftover = !await clearPhone(id).catch(() => false);
+    // This phone reads nothing more under this connection, whatever the server answers, so its copy goes now.
+    await erasePhone();
+    if (await endOnServer(target, key)) await disconnected(id); else show(id, { phase: 'disconnect_unconfirmed' });
+  }
+  async function disconnected(id: number) {
+    connection = null;
+    const leftover = !await clearPhone();
     const availability = await ports.availability().catch(() => 'build' as const);
     show(id, availability === 'available' ? { phase: 'ready', problem: null, disconnected: true, leftover } : { phase: 'unavailable', reason: availability, leftover });
   }
@@ -408,7 +450,7 @@ export function createHealthConnection(ports: HealthConnectionPorts) {
   /** Tries again to remove what an ended connection left on this phone. */
   async function clear() {
     if (!('leftover' in view) || !view.leftover) return;
-    const id = run, cleared = await clearPhone(id).catch(() => false);
+    const id = run, cleared = await clearPhone();
     if (cleared && 'leftover' in view) show(id, { ...view, leftover: false });
   }
 

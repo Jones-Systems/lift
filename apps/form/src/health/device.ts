@@ -39,6 +39,35 @@ export interface HealthDeviceStore {
   /** Null only when nothing is saved. A record that can't be read rejects with `health_record_unreadable`, since files may be here for it. */
   load(): Promise<HealthDeviceRecord | null>;
   save(record: HealthDeviceRecord | null): Promise<void>;
+  /** Removes the record, unless it has since become another connection's. */
+  forget(connectionId: string): Promise<void>;
+}
+
+/**
+ * Connections that are over, with the key that tells the server. From then on no save can bring one back without it,
+ * whichever screen it comes from and however late it lands.
+ */
+export const stoppedConnections = new Map<string, string>();
+export function withStop(record: HealthDeviceRecord): HealthDeviceRecord {
+  const key = record.disconnectKey ? undefined : stoppedConnections.get(record.connectionId);
+  return key ? { ...record, disconnectKey: key } : record;
+}
+const lines = new Map<string, Promise<unknown>>();
+/** Runs an account's reads and writes one at a time and in order, across every screen that has the record open. */
+export function inOrder(accountId: string, store: Pick<HealthDeviceStore, 'load' | 'save'>): HealthDeviceStore {
+  function next<T>(work: () => Promise<T>): Promise<T> {
+    const turn = (lines.get(accountId) ?? Promise.resolve()).then(work);
+    lines.set(accountId, turn.catch(() => {}));
+    return turn;
+  }
+  return {
+    load: () => next(() => store.load()),
+    save: record => next(() => store.save(record && withStop(record))),
+    forget: connectionId => next(async () => {
+      const held = await store.load().catch(() => null);
+      if (!held || held.connectionId === connectionId) await store.save(null);
+    }),
+  };
 }
 
 const options = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
@@ -47,7 +76,7 @@ const webRecords = new Map<string, string>();
 export function healthDeviceStore(accountId: string): HealthDeviceStore {
   const key = `form.health.v1.${accountId.replace(/[^A-Za-z0-9._-]/g, '_')}`;
   const web = Platform.OS === 'web';
-  return {
+  return inOrder(accountId, {
     async load() {
       const text = web ? webRecords.get(key) ?? null : await SecureStore.getItemAsync(key, options);
       if (text === null) return null;
@@ -61,7 +90,7 @@ export function healthDeviceStore(accountId: string): HealthDeviceStore {
       else if (record) await SecureStore.setItemAsync(key, JSON.stringify(record), options);
       else await SecureStore.deleteItemAsync(key, options);
     },
-  };
+  });
 }
 
 /**
