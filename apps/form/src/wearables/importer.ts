@@ -141,6 +141,9 @@ export function createHealthImport(options:{native:FormHealthNative;api:BoundHea
           const result=await options.native.query({type:input.type,from:input.from,to:input.to,anchor,limit:100});check(generation);
           if(result.logicalBucketsComplete!==true||result.records.length>100||result.tombstones.length>500)throw new Error('health_native_contract');
           if(result.more&&(result.anchor===null||result.anchor===anchor))throw new Error('health_native_cursor_cycle');
+          // The position did not move and nothing came back, so the server already has everything.
+          if(anchor!==null&&result.anchor===anchor&&!result.more&&!result.records.length&&!result.tombstones.length)
+            return {status:count?'complete':'unknown_no_accessible_data',pages};
           const batch=result.records.flatMap(normalizeNative);if(batch.length+result.tombstones.length>500)throw new Error('health_native_contract');
           // Key is opaque and bound to this immutable account/session intent; no body-derived hash.
           const key=options.newKey();

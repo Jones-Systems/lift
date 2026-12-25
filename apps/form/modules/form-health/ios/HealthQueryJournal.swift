@@ -53,6 +53,15 @@ func healthISO(_ date: Date) -> String {
   return formatter.string(from: date)
 }
 
+/// One connection made on this phone. It names the files that hold its position.
+struct HealthQueryIdentity: Codable {
+  let accountId: String
+  let connectionId: String
+  let generation: Int
+  let deviceGeneration: String
+  var namespace: String { healthDigest([accountId, connectionId, String(generation), deviceGeneration]) }
+}
+
 struct HealthQueryContext: Codable, Equatable {
   let accountId: String
   let sessionGeneration: String
@@ -65,7 +74,9 @@ struct HealthQueryContext: Codable, Equatable {
   let timeZone: String
   let normalizationVersion: Int
 
-  var namespace: String { healthDigest([accountId, connectionId, String(generation), deviceGeneration]) }
+  var namespace: String {
+    HealthQueryIdentity(accountId: accountId, connectionId: connectionId, generation: generation, deviceGeneration: deviceGeneration).namespace
+  }
   var contextId: String { healthDigest([namespace, type, from, to, timeZone, String(normalizationVersion)]) }
   var stream: String {
     String(data: try! JSONEncoder().encode(["healthkit-v1", type, from, to]), encoding: .utf8)!
@@ -84,7 +95,7 @@ struct HealthQueryContext: Codable, Equatable {
     let start = try healthDate(from), end = try healthDate(to)
     let days = calendar.dateComponents([.day], from: start, to: end).day ?? 0
     guard start < end, calendar.startOfDay(for: start) == start, calendar.startOfDay(for: end) == end,
-      days > 0, days <= 31 else { throw healthFailure("health_invalid_window") }
+      days <= 31 else { throw healthFailure("health_invalid_window") }
   }
   func matches(_ other: HealthQueryContext) -> Bool {
     namespace == other.namespace && type == other.type && from == other.from && to == other.to
@@ -252,6 +263,11 @@ final class HealthQueryJournalStore {
     catch { throw healthFailure("health_journal_invalid") }
   }
 
+  // Files are written beside the real one and then renamed over it, so a leftover is a write that never happened.
+  private func discard(_ path: URL) throws {
+    if manager.fileExists(atPath: path.path) { try manager.removeItem(at: path) }
+  }
+
   private func synchronizeDirectory() throws {
     let fd = Darwin.open(root.path, O_RDONLY)
     guard fd >= 0 else { throw healthFailure("health_journal_effect_unknown") }
@@ -263,7 +279,7 @@ final class HealthQueryJournalStore {
     let data = try JSONEncoder().encode(value)
     guard data.count <= HealthQueryLimits.fileBytes else { throw healthFailure("health_journal_capacity") }
     let staging = path.appendingPathExtension("next")
-    guard !manager.fileExists(atPath: staging.path) else { throw healthFailure("health_journal_recovery_required") }
+    try discard(staging)
     var created = false
     var renamed = false
     do {
@@ -293,10 +309,6 @@ final class HealthQueryJournalStore {
     let file = url(namespace, ".json")
     guard manager.fileExists(atPath: marker.path), manager.fileExists(atPath: file.path) else {
       throw healthFailure("health_journal_missing")
-    }
-    guard !manager.fileExists(atPath: marker.appendingPathExtension("next").path),
-      !manager.fileExists(atPath: file.appendingPathExtension("next").path) else {
-      throw healthFailure("health_journal_recovery_required")
     }
     let identity = try read(marker, as: HealthJournalIdentity.self)
     let journal = try read(file, as: HealthJournal.self)
@@ -334,6 +346,9 @@ final class HealthQueryJournalStore {
         }
       }
     }
+    // The app was closed partway through a save. The saved position is whole, so the unfinished copy can go.
+    try discard(marker.appendingPathExtension("next"))
+    try discard(file.appendingPathExtension("next"))
     try synchronizeDirectory()
     return journal
   }
@@ -354,13 +369,13 @@ final class HealthQueryJournalStore {
     guard markers < HealthQueryLimits.namespaceMarkers, active.count < HealthQueryLimits.activeNamespaces else {
       throw healthFailure("health_journal_capacity")
     }
-    for suffix in [".identity", ".identity.next", ".json", ".json.next"] {
-      guard !manager.fileExists(atPath: url(namespace, suffix).path) else { throw healthFailure("health_journal_exists") }
-    }
+    guard !manager.fileExists(atPath: url(namespace, ".identity").path) else { throw healthFailure("health_journal_exists") }
+    // The marker is written last and never removed, so without one these are from a creation that did not finish.
+    for suffix in [".identity.next", ".json", ".json.next"] { try discard(url(namespace, suffix)) }
     let id = UUID().uuidString.lowercased()
     let journal = HealthJournal(version: 1, namespace: namespace, journalId: id, revision: 0, serial: 0, streams: [:], ledger: [:])
-    try write(HealthJournalIdentity(version: 1, namespace: namespace, journalId: id, retiredReceipt: nil), to: url(namespace, ".identity"))
     try write(journal, to: url(namespace, ".json"))
+    try write(HealthJournalIdentity(version: 1, namespace: namespace, journalId: id, retiredReceipt: nil), to: url(namespace, ".identity"))
     return try load(namespace)
   }
 
@@ -371,7 +386,22 @@ final class HealthQueryJournalStore {
     var next = journal
     next.serial = expectedSerial + 1
     try write(next, to: url(next.namespace, ".json"))
-    return try load(next.namespace)
+    return next
+  }
+
+  /// Removes everything a disconnected connection left here, whatever state its files are in. Safe to repeat.
+  /// Only the marker stays. It holds no health values, and it stops this connection from ever being created again.
+  func erase(_ namespace: String, receipt: String) throws {
+    guard manager.fileExists(atPath: root.path) else { return }
+    for suffix in [".json", ".json.next", ".identity.next"] { try discard(url(namespace, suffix)) }
+    try synchronizeDirectory()
+    for suffix in [".json", ".json.next", ".identity.next"] {
+      guard !manager.fileExists(atPath: url(namespace, suffix).path) else { throw healthFailure("health_journal_effect_unknown") }
+    }
+    let marker = url(namespace, ".identity")
+    guard var identity = try? read(marker, as: HealthJournalIdentity.self), identity.retiredReceipt == nil else { return }
+    identity.retiredReceipt = receipt
+    try write(identity, to: marker)
   }
 
   func forget(namespace: String, journalId: String, expectedSerial: Int64, receipt: String) throws {

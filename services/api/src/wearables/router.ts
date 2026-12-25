@@ -16,7 +16,7 @@ export function createHealthRouter(service:WearablesService,checkpoint?:(binding
       // Carries on from the position an account export's manifest gives when it could not hold every measure.
       else if(method==='GET'&&path==='/v1/health/export'&&exportPage) result=exportPage(ctx,text(request.query.get('after'),4096));
       else if(method==='GET'&&path==='/v1/health/summary') result=service.summary(ctx,text(request.query.get('from')),text(request.query.get('to')));
-      else if(method==='GET'&&path==='/v1/health/connections') result={items:service.connections(ctx)};
+      else if(method==='GET'&&path==='/v1/health/connections') result={items:service.connections(ctx),now:service.now()};
       else if(method==='GET'&&path==='/v1/health/connections/healthkit/checkpoint'&&checkpoint) {
         const q=(name:string)=>text(request.query.get(name)),connectionId=q('connectionId'),digits=q('generation');
         const generation=integer(/^\d+$/.test(digits)?Number(digits):null);
