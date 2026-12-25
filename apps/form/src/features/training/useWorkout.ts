@@ -300,7 +300,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       return;
     }
     if (error.status !== 409) { unknown(entry, error); return; }
-    if (code === 'set_format_mismatch') { setAside(entry); return; } // a set of another kind of workout: no retry can save it
+    // A set of another kind of workout: no retry can save it.
+    if (code === 'set_format_mismatch' || code === 'set_performance_kind_mismatch') { setAside(entry); return; }
 
     // The rest is about the workout as it is now.
     const fresh = await reload();

@@ -31,7 +31,7 @@ const refusal = (code, status = 409) => new ApiError(status, code, 'Refused');
 const lost = write => new ApiError(0, 'network_unavailable', 'Offline', write);
 /** Nothing here waits on a timer or a real device, so one turn of the event loop settles everything. */
 const settle = () => new Promise(done => setImmediate(done));
-const MOVEMENT = 'movement-1', PERFORMANCE = { schema: 'form.source-performance/v1', kind: 'repetitions', reps: 8, load: { kind: 'unspecified', basis: 'unknown' } };
+const MOVEMENT = 'movement-1';
 
 /**
  * One workout, a phone running the real queue over its real device store, and a second phone that is always online.
@@ -59,7 +59,7 @@ function world(pick = n => n % 2) {
     add: (key, by, body) => {
       if (body.next && server.older) throw refusal('invalid_request', 422);
       return command(key, body, () => {
-        if ('schema' in body) throw refusal('set_format_mismatch');
+        if ('schema' in body) throw refusal(body.performance.kind === 'repetitions' ? 'set_format_mismatch' : 'set_performance_kind_mismatch');
         if (!body.next && body.expectedRevision !== server.revision) throw refusal('stale_revision');
         if (server.status !== 'active') throw refusal('session_completed');
         const highest = Math.max(0, ...server.sets.map(set => set.setNumber));
@@ -453,11 +453,14 @@ test('a stored set whose key is damaged is not sent under another key', async ()
 });
 
 test('a stored set of another kind of workout is set aside once the server refuses it, and the next one goes', async () => {
-  const w = await play(['none', 'log', 'log']), record = w.record(), [first] = record.commands;
-  first.set = { schema: 'form.source-performed-set/v1', occurrenceId: MOVEMENT, status: 'confirmed', performance: PERFORMANCE };
-  w.values.set(w.item(), JSON.stringify(record)); w.sets.shift();
-  await w.act('good'); await w.act('restart'); assert.deepEqual(numbers(w), [1]); assert.deepEqual(w.view.commands, []);
-  assert.match(text(w), /can’t read something/); assert.deepEqual(w.record().unreadable, [first]);
+  for (const kind of [{ kind: 'repetitions', reps: 8 }, { kind: 'controlled-practice' }]) {
+    const w = await play(['none', 'log', 'log']), record = w.record(), [first] = record.commands;
+    first.set = { schema: 'form.source-performed-set/v1', occurrenceId: MOVEMENT, status: 'confirmed',
+      performance: { schema: 'form.source-performance/v1', ...kind, load: { kind: 'unspecified', basis: 'unknown' } } };
+    w.values.set(w.item(), JSON.stringify(record)); w.sets.shift();
+    await w.act('good'); await w.act('restart'); assert.deepEqual(numbers(w), [1]); assert.deepEqual(w.view.commands, []);
+    assert.match(text(w), /can’t read something/); assert.deepEqual(w.record().unreadable, [first]);
+  }
 });
 
 test('a late read takes nothing back, also once the workout is finished', async () => {
