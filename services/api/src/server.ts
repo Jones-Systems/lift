@@ -150,7 +150,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   if (config.reviewedAdaptive && (config.sourceAdaptive || config.runtimeOwner)) {
     throw new Error('Adaptive review requires a single context owner');
   }
-  if (config.starterFirstPlan === true && (config.sourceFirstPlan || config.runtimeOwner)) {
+  if (config.starterFirstPlan === true && config.sourceFirstPlan) {
     throw new Error('A starter plan requires a single planning owner');
   }
   const runtime = config.runtimeOwner;
