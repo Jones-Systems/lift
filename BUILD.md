@@ -264,6 +264,53 @@ and API origin can change without invalidating that fingerprint. Native identity
 and transport security settings do invalidate it. Settings and the offline
 sign-in screen expose the build stamp and a training service diagnostic.
 
+## Try Form with made-up data
+
+`apps/form/scripts/try-form.py` runs the committed source against a server that holds only
+made-up accounts. It needs Node 24 on `PATH`, Xcode and CocoaPods, and queues its heavy steps
+through `build-gate` where that is installed. Commit first, then run it from anywhere in the
+checkout. Files stay in `~/.cache/form-try` (`FORM_TRY_HOME` changes that), so the server and
+the apps keep working after the worktree is gone.
+
+**In a simulator.** Boot one with `build-gate sim-boot UDID` or the Jones Code device tools, then:
+
+```sh
+python3 apps/form/scripts/try-form.py server
+python3 apps/form/scripts/try-form.py sim UDID
+```
+
+Open Form, choose **Continue with email**, then create an account with `test1@synthetic.invalid`
+to `test10@synthetic.invalid` and any password. Other addresses are refused. After the computer
+restarts, run `server` again; accounts are kept. The app has its JavaScript inside, so Metro is
+not needed. Starter plans are on; sign-in with Apple, Google or a phone number is not set up.
+
+**On an iPhone, without TestFlight.**
+
+```sh
+python3 apps/form/scripts/try-form.py server --phone
+python3 apps/form/scripts/try-form.py phone
+```
+
+The first command listens only on this Mac's Tailscale address, so the iPhone needs Tailscale on.
+The second makes `~/.cache/form-try/phone/Form-Test.zip`, an app named **Form Test** that uses the
+`exp-10` slot's identity, so it replaces Form Lab 10 but not Form. It signs with a development
+profile and certificate that are already on the Mac and never contacts Apple. If no profile fits,
+or the app needs a right the profile lacks, it stops: a new certificate, profile or device needs
+the owner's approval. Only devices in the profile can run the app.
+
+On a Mac that is paired with the iPhone, unzip the file and run:
+
+```sh
+xcrun devicectl list devices
+xcrun devicectl device install app --device DEVICE_ID "Form Test.app"
+```
+
+The iPhone must be unlocked, trust that Mac, and have **Settings > Privacy & Security >
+Developer Mode** on.
+
+`stop` and `stop --phone` stop the servers. To start again without accounts, stop the server and
+delete `~/.cache/form-try/sim/data` or `~/.cache/form-try/phone/data`.
+
 ## Release configuration
 
 `apps/form/app.config.js` holds the policy for a build that people outside the

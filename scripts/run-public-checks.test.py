@@ -379,10 +379,10 @@ class PublicChecksTests(unittest.TestCase):
                                                            "tests/renderer/journey.test.tsx"])
         self.assertEqual(checks.command_dependencies(contract["commands"])[1], frozenset({0}))
 
-    def test_simulator_portable_requires_both_driver_and_e2e_helper_tests(self):
+    def test_simulator_portable_requires_every_driver_and_helper_test(self):
         contract = checks.selection(ROOT, ["simulator-portable"])
         self.assertEqual([command["argv"][2] for command in contract["commands"]],
-                         ["scripts/ci-ios-simulator.test.py", "scripts/ios_e2e.test.py"])
+                         ["scripts/ci-ios-simulator.test.py", "scripts/ios_e2e.test.py", "scripts/try-form.test.py"])
         for command in contract["commands"]:
             for source in command["test_sources"]:
                 path = self.root / source
