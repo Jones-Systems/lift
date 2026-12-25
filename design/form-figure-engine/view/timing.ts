@@ -33,12 +33,14 @@ export const TIMINGS: Record<string, Timing> = {
     sources: [{ title: 'Król and Gołaś 2017, bench press at 70 to 100% of maximum', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5400411/' }],
   },
   // Glutes and inner thigh going up: 85% of maximum, with the bar passing the knees at the same place as on this figure.
-  // The rest: thirds of the bar's travel in a two-rep-maximum set. Going up, the differences between thirds for the hamstrings and
-  // the back are smaller than the study can tell apart, so they are drawn as what they are: busy all the way.
+  // Quads, back and all the lowering: thirds of the bar's travel in a two-rep-maximum set. Going up, the differences between thirds
+  // for the back are smaller than the study can tell apart, so it is drawn as what it is: busy all the way.
+  // Hamstrings going up: that study and a twelve-rep-maximum one, which reads half as much while the knees are bent past 60 degrees.
+  // On this figure that is the first fifth of the way up. After it neither study shows a clear change, so they build and then hold.
   'deadlift': {
     lift: {
       gluteMax: [[0, 0.77], [0.09, 0.83], [0.22, 0.92], [0.445, 1], [0.58, 0.95], [0.72, 0.72], [0.86, 0.47], [1, 0.32]],
-      hams: [[0, 1], [1, 1]],
+      hams: [[0, 0.6], [0.1, 0.72], [0.22, 0.92], [0.4, 1], [0.6, 1], [0.83, 0.9], [1, 0.88]],
       erectors: [[0, 1], [1, 1]],
       quads: [[0.17, 1], [0.5, 0.49], [0.83, 0.49]],
       adductors: [[0, 0.91], [0.09, 1], [0.22, 1], [0.445, 0.82], [0.58, 0.55], [0.72, 0.41], [0.86, 0.29], [1, 0.2]],
@@ -50,7 +52,7 @@ export const TIMINGS: Record<string, Timing> = {
       quads: [[0.17, 0.66], [0.5, 0.37], [0.83, 0.46]],
     },
     view: [2.27, 0.1, 1.12], moments: [['Off the floor', 'lift', 0.1], ['Past the knees', 'lift', 0.47], ['Near the top', 'lift', 0.92], ['Lowering', 'lower', 0.5]],
-    sources: [{ title: 'Hanen and others 2025, conventional and sumo deadlift', url: 'https://doi.org/10.3389/fbioe.2025.1597209' }, { title: 'Andersen and others 2019, deadlift with constant and variable resistance', url: 'https://doi.org/10.1371/journal.pone.0211021' }],
+    sources: [{ title: 'Hanen and others 2025, conventional and sumo deadlift', url: 'https://doi.org/10.3389/fbioe.2025.1597209' }, { title: 'Andersen and others 2019, deadlift with constant and variable resistance', url: 'https://doi.org/10.1371/journal.pone.0211021' }, { title: 'Escamilla and others 2002, sumo and conventional deadlift', url: 'https://doi.org/10.1097/00005768-200204000-00019' }],
   },
 };
 
@@ -59,8 +61,8 @@ export const STEPS = 240;
 const EASE = 0.11;
 /** A muscle counts as near its peak from the first level until it falls below the second, so it cannot flutter on the edge. */
 const NEAR = 0.85, LEFT = 0.8;
-/** A muscle that changes less than this in a half works all the way through it. That is worth saying, and not a peak. */
-const STEADY = 0.12, BUSY = 0.8;
+/** A muscle that gets this busy in the first third of a half, and stays so to its end, holds. That is worth saying, and not a peak. */
+const BUSY = 0.8;
 /** Seconds of the rep at full speed. The viewer opens at half speed, where this is the 0.6 seconds a short label needs. */
 const READ = 0.3;
 /** The strength of a muscle whose timing is not known. */
@@ -68,7 +70,7 @@ const UNKNOWN = 0.5;
 export type Levels = {
   muscles: string[]; /** One row per muscle: STEPS levels, evenly spaced over the rep. */ level: Float32Array[]; /** The same, for how clearly it is near its own peak. */ peak: Float32Array[];
   /** Per step and muscle: near its peak, yes or no. */ near: Uint8Array[]; /** Per step and muscle: whether a study covers it. */ known: Uint8Array[];
-  /** Per half: the muscles that are busy from one end of it to the other. */ steady: Record<'lift' | 'lower', string[]>; /** Per step: 1 while the lift is on show, 0 while the lowering is. */ up: Uint8Array;
+  /** Per half: the muscles that get busy early and stay busy to its end. */ steady: Record<'lift' | 'lower', string[]>; /** Per step: 1 while the lift is on show, 0 while the lowering is. */ up: Uint8Array;
 };
 
 const at = (c: Curve | undefined, h: number): number => {
@@ -76,7 +78,12 @@ const at = (c: Curve | undefined, h: number): number => {
   for (let i = 1; i < c.length; i += 1) if (h <= c[i][0]) { const [a, b] = [c[i - 1], c[i]]; return a[1] + (b[1] - a[1]) * (h - a[0]) / (b[0] - a[0]); }
   return c[c.length - 1][1];
 };
-const span = (c: Curve | undefined) => { const v = (c ?? []).map((p) => p[1]); return v.length ? Math.max(...v) - Math.min(...v) : 0; };
+const holds = (t: Timing, half: 'lift' | 'lower', m: string): boolean => {
+  const c = t[half][m]; if (!c) return false;
+  // How far through the half, from its own start: lowering begins at the top.
+  const order = c.map(([h, v]) => [half === 'lift' ? h : 1 - h, v]).sort((a, b) => a[0] - b[0]), i = order.findIndex((p) => p[1] >= BUSY);
+  return i >= 0 && order[i][0] <= 1 / 3 && order.slice(i).every((p) => p[1] >= BUSY);
+};
 /** Works the whole rep out once. The rep is a loop, so its end runs on into its start. */
 export function levelsOf(e: Exercise, timing: Timing): Levels {
   const { first, start, out, end, back } = e.tempo, seconds = start + out + end + back, muscles = [...e.muscles.primary, ...e.muscles.secondary].filter((m) => m in timing.lift);
@@ -92,11 +99,11 @@ export function levelsOf(e: Exercise, timing: Timing): Levels {
   const near = muscles.map((m, k) => {
     const row = new Uint8Array(STEPS); let on = false;
     // Twice round, so the state at the loop's seam is the real one.
-    for (let i = 0; i < STEPS * 2; i += 1) { const j = i % STEPS, s = steps[j], half = s.x < 0.5 ? s.from : s.to; on = span(timing[half][m]) >= STEADY && level[k][j] >= (on ? LEFT : NEAR); row[j] = on ? 1 : 0; }
+    for (let i = 0; i < STEPS * 2; i += 1) { const j = i % STEPS, s = steps[j], half = s.x < 0.5 ? s.from : s.to; on = !holds(timing, half, m) && level[k][j] >= (on ? LEFT : NEAR); row[j] = on ? 1 : 0; }
     return row;
   });
   stages(near, READ / seconds * STEPS);
-  const busy = (half: 'lift' | 'lower') => muscles.filter((m) => timing[half][m] && span(timing[half][m]) < STEADY && timing[half][m].every((p) => p[1] >= BUSY));
+  const busy = (half: 'lift' | 'lower') => muscles.filter((m) => holds(timing, half, m));
   return { muscles, level, near, peak: near.map((n) => smooth((i) => n[i])), known: muscles.map((m) => Uint8Array.from(steps, (s) => timing[s.x < 0.5 ? s.from : s.to][m] ? 1 : 0)), steady: { lift: busy('lift'), lower: busy('lower') }, up: Uint8Array.from(steps, (s) => (s.x < 0.5 ? s.from : s.to) === 'lift' ? 1 : 0) };
 }
 /**
