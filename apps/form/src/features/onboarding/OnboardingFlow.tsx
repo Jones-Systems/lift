@@ -130,6 +130,10 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   const reloaded = useRef<Account | null>(null);
   const reloadOnboarding = async () => (reloaded.current = await resources.account()).onboarding;
+  /** When a reply is lost, the retry is refused as stale. If the very next version holds this patch, it was saved after all. */
+  const savePatch = (base: Onboarding, patch: Patch) => guardedSave(() => resources.onboarding(base, patch), reloadOnboarding,
+    latest => latest.revision === base.revision + 1 && latest.step === patch.step &&
+      suppliedMatches(patch.answers ?? {}, latest.answers) && suppliedMatches(patch.preferences ?? {}, latest.preferences));
   /** Setup finished on another device takes no more answers, so the person checks what is saved instead. */
   const showStale = (next: Onboarding) => {
     setCurrent(next);
@@ -176,7 +180,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     }
     const base = current;
     const edits = localDraft.current;
-    const result = await guardedSave(() => resources.onboarding(base, patch), reloadOnboarding);
+    const result = await savePatch(base, patch);
     handle(result, (value) => {
       setCurrent(value);
       const latest = localDraft.current;
@@ -203,7 +207,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     let draft = current;
     if (draft.status !== 'completed' && (draft.step !== 'review' || !sameSchedule(draft.preferences, prefs))) {
       const patch: Patch = { step: 'review', preferences: pick(prefs, SCHEDULE) };
-      const saved = await guardedSave(() => resources.onboarding(draft, patch), reloadOnboarding);
+      const saved = await savePatch(draft, patch);
       if (!handle(saved, (value) => { draft = value; setCurrent(value); })) return;
     }
     await completeAndPlan(draft);
@@ -882,15 +886,16 @@ function UrgentCareSheet({ visible, onClose }: { visible: boolean; onClose: () =
 
 /* ---------------- helpers ---------------- */
 
+const equal = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
+};
+const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
+  value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
+
 function matchesConfirmedAccount(fresh: Account, accountId: string, draft: Onboarding, schedule: Prefs): boolean {
-  const equal = (left: unknown, right: unknown): boolean => {
-    if (Object.is(left, right)) return true;
-    if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
-    const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
-    return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
-  };
-  const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
-    value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
   return fresh.accountId === accountId && fresh.onboarding.status === 'completed' &&
     fresh.onboarding.revision === draft.revision && equal(fresh.onboarding.answers, draft.answers) &&
     equal(fresh.onboarding.preferences, draft.preferences) && suppliedMatches(draft.answers, fresh.profile) &&
