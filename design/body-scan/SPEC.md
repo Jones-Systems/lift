@@ -21,8 +21,9 @@ Authority effect: none
 <!-- codex-section:begin id="spec.body-scan-accuracy#ctx.project-summary.001" -->
 ## Project Summary
 
-**The answer.** A phone can estimate two lengths well enough to beat a guess from height: **arm span** and **whole-leg length**.
-It cannot tell a long thigh from a long shin. No phone method we found can.
+**The answer.** A phone should be able to estimate two lengths better than a guess from height: **arm span** and **whole-leg length**.
+Other studies and our first bench run agree on this, but it is not yet proved in this app. A phone cannot usefully tell a long thigh from a long shin. No phone
+method we found can.
 
 **Do this now:** typed height, plus two rounds of front and side photos, plus a correction for where Apple's software puts each
 joint. Report lengths in centimetres with a range. If the photos are poor, use the average for that height and say so.
@@ -57,7 +58,7 @@ Not included: medical use, body fat, posture, left-right differences, and storin
 | Trunk length | Do not measure. Work it out from height and leg | 2.8% (Early) | Camera error was 3.0%, no better than average |
 | Torso ÷ leg | Keep saving the raw ratio. Stop showing it once lengths exist | 5–6% | It is not a true body ratio (see Decision 5) |
 | Thigh ÷ shin | **Drop** from every use | 2.4% | The error is bigger than the spread |
-| Shoulder ÷ hip, upper arm ÷ forearm | **Drop** from the screen | — | Nothing uses them, and no lift advice depends on them |
+| Shoulder ÷ hip, upper arm ÷ forearm | **Drop** from the screen | — | No advice in the app reads them. Upper arm ÷ forearm is passed to the form check but not used |
 | Shoulder width | Do not add | 1.5–1.6 cm | Photos barely beat height and weight: 1.0 against 1.1 cm ([Ballester 2018][ballester]) |
 
 Spreads are Calculated from [ANSUR II][ansur] (4,082 men, 1,986 women), except thigh ÷ shin, which comes from
@@ -183,7 +184,7 @@ give **0.55 from the front** for those same people (Early, 95% range 0.53–0.56
 read 0.55 would make ordinary people look long-legged. The reference and the scan must use the same points.
 
 **Why the +8° step is wrong.** It starts below 0.58, so by the Early front-view numbers it goes to nearly everyone who scans. It reflects Apple's shoulder point,
-not the person's build. Do not remove it alone: that would make the live limit 8° stricter overnight for everyone with a saved scan.
+not the person's build. Do not remove it alone: that would make the live limit 8° stricter overnight for the same people.
 
 ### C. If a cut is ever needed
 
