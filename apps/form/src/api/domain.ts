@@ -45,6 +45,8 @@ export type WorkoutSession = Revision & {
 };
 export type CuePreferences = Revision & {
   kept: string[]; rejected: string[]; order: string[]; replacementRequested: string[];
+  /** Up to two starred kept cues, in order. Absent when the API predates starred cues, so starring is unavailable. */
+  primary?: string[];
   exerciseId: string; requiredConstraints: Cue[]; availableCues: Cue[];
 };
 export type List<T> = { items: T[] };
@@ -53,6 +55,48 @@ export type Stats = {
   confirmedSets: number; repetitions: number; volumeKg: number; completedSessions: number;
   byExercise: { exerciseId: string; confirmedSets: number; repetitions: number; volumeKg: number; maxWeightKg: number }[];
   units: { load: 'kg'; volume: 'kg-repetitions' }; includesActiveConfirmedSets: boolean;
+};
+/** Training statistics from `/v1/stats/trends`. Load figures are null and `coverage` is present when an unknown-load source set contributed. */
+export type StatsBucket = 'week' | 'month' | 'year';
+export type StatsBucketMetrics = { confirmedSets: number; repetitions: number | null; volumeKg: number | null; coverage?: SourceStatsCoverage };
+export type StatsSeries = {
+  bucket: StatsBucket;
+  items: (StatsBucketMetrics & { start: string; completedSessions: number })[];
+  /** Consecutive Monday-to-Sunday weeks with a finished workout; the current week never breaks it. */
+  streak: { weeks: number; activeThisWeek: boolean };
+  allTime: StatsBucketMetrics & { completedSessions: number };
+  units: Stats['units']; includesActiveConfirmedSets: true;
+};
+/** Every e1RM is an estimate (Epley, 1 to `maxReps` repetitions) and is labelled "estimated". */
+export type E1rmBasis = { formula: 'epley'; maxReps: number; label: 'estimated' };
+export type StatsRecord = {
+  exerciseId: string; date: string; sessionId: string; setId: string; kind: 'weight' | 'e1rm';
+  weightKg: number; reps: number; e1rmKg: number | null; previousKg: number | null;
+};
+export type StatsRecords = { items: StatsRecord[]; hasMore: boolean; e1rm: E1rmBasis; coverage?: SourceStatsCoverage };
+/** The set a figure comes from, with that set's own date and record status. */
+export type StatsBestSet = { setId: string; date: string; reps: number };
+export type StatsBestLoad = StatsBestSet & { weightKg: number; isRecord: boolean };
+export type ExerciseSeriesPoint = {
+  date: string; sessionId: string; status: 'active' | 'completed'; confirmedSets: number;
+  heaviest: StatsBestLoad | null; e1rm: (StatsBestLoad & { e1rmKg: number }) | null; volumeKg: number | null;
+  mostReps: (StatsBestSet & { measuredLoad: boolean }) | null; coverage?: SourceStatsCoverage;
+};
+export type ExerciseSeries = { exerciseId: string; items: ExerciseSeriesPoint[]; e1rm: E1rmBasis };
+export type MovementGroup = 'quads' | 'glutes' | 'hamstrings' | 'chest' | 'shoulders' | 'triceps' | 'back' | 'biceps' | 'calves';
+/** General-fitness defaults (`basis`), shown as "typical range", not a prescription. */
+export type MovementGroupWeek = {
+  week: string; basis: 'movement_pattern_default'; typicalRange: { min: number; max: number };
+  items: { group: MovementGroup; confirmedSets: number; status: 'below' | 'within' | 'above'; intensity: number }[];
+  unmapped: { exerciseId: string; confirmedSets: number }[];
+};
+/** One answer for the whole Trends screen, read by the server at one moment. `today` is the server's date in `zone`. */
+export type Trends = {
+  zone: string; today: string; series: StatsSeries; records: StatsRecords; groups: MovementGroupWeek;
+  /** Every movement with a confirmed set, most sets first. */
+  exercises: { exerciseId: string; confirmedSets: number }[];
+  /** The movement asked for, or the most logged one when that has no confirmed set. */
+  exercise: ExerciseSeries | null;
 };
 export type EntitlementGrant = {
   id: string; entitlement: string; source: string; grantedAt: string; expiresAt: string | null;

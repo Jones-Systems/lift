@@ -121,6 +121,12 @@ export type UsageLedger = Readonly<{
   /**
    * Closes abandoned turns of every account without a charge and returns how many. Pass `true` only when every other
    * server that used this database is proven stopped; otherwise only turns past their deadline are closed.
+   * A turn that cannot be closed never holds up another. It throws at the end if there was one.
    */
   recoverInterrupted: (othersStopped: boolean) => number;
+  /**
+   * For a server that is stopping: closes the turns it started itself without a charge, and any that are past their
+   * deadline. Returns how many turns are still unfinished, which an earlier version of the server might never close.
+   */
+  finishOwn: () => number;
 }>;

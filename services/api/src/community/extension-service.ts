@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { DomainError, revision } from '../errors.js';
+import { prepareCached } from '../lifecycle/guards.js';
 import type { AccountContext, ExportSnapshot } from '../lifecycle/types.js';
 import { shareFields } from './types.js';
 import { estimateCommunityRows, addCommunityExportBounds, assertCommunityExportBounds, type CommunityExportBounds } from './export-bounds.js';
@@ -29,8 +30,8 @@ const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.m
 function missing(): never { throw new DomainError(404, 'community_not_found'); }
 export class CommunityExtensionService {
  constructor(private readonly deps: ExtensionDependencies) {}
- private get<T>(sql: string, ...args: unknown[]): T | undefined { return this.deps.db.prepare(sql).get(...args) as T | undefined; }
- private rows<T>(sql: string, ...args: unknown[]): T[] { return this.deps.db.prepare(sql).all(...args) as T[]; }
+ private get<T>(sql: string, ...args: unknown[]): T | undefined { return prepareCached(this.deps.db, sql).get(...args) as T | undefined; }
+ private rows<T>(sql: string, ...args: unknown[]): T[] { return prepareCached(this.deps.db, sql).all(...args) as T[]; }
  private write(sql: string, ...args: unknown[]) { return this.deps.db.prepare(sql).run(...args); }
  private now(): string { const value = this.deps.now(); if (!Number.isFinite(value.getTime())) throw new DomainError(503, 'community_clock_unavailable'); return value.toISOString(); }
  private session(actor: AccountContext): void { if (!actor?.accountId || !actor.authUserId || !actor.sessionId || !Number.isSafeInteger(actor.epoch) || actor.epoch < 0) throw new DomainError(401, 'unauthenticated');
@@ -538,6 +539,10 @@ export class CommunityExtensionService {
    this.endMember(subject.group_id, subject.account_id, true); const noticeId = randomUUID(), now = this.now(); this.write("INSERT INTO community_safety_notices VALUES(?,?,?,?,?,1,'active',?,?,?,?)", noticeId, subject.account_id, subject.group_id, evidence.reason, evidence.rule, now, evidence.restrictionExpiresAt, new Date(Date.parse(now) + 30 * DAY_MS).toISOString(), evidence.reviewBinding);
    this.write("UPDATE community_motions SET state='passed',revision=revision+1 WHERE id=?", motion.id); return { noticeId };
   });
+ }
+ afterRoleChanges(groupId: string, accountId: string, from: number, to: number): void { this.serialization();
+  this.write('UPDATE community_posts SET membership_generation=? WHERE group_id=? AND author_account_id=? AND membership_generation=?', to, groupId, accountId, from);
+  this.write('UPDATE community_reactions SET membership_generation=? WHERE account_id=? AND membership_generation=? AND post_id IN(SELECT id FROM community_posts WHERE group_id=?)', to, accountId, from, groupId);
  }
  afterMemberEnds(groupId: string, accountId: string): void { this.serialization(); this.endMember(groupId, accountId, false); }
  private endMember(groupId: string, accountId: string, remove: boolean): void {

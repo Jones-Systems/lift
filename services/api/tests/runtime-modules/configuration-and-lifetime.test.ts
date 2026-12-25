@@ -139,8 +139,11 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     rejects('FORM_TRUSTED_PROXY', JSON.stringify(proxy), /exact IP addresses/);
   for (const authorityDirectory of [fileURLToPath(new URL('./authority', cli)), root])
     rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, authorityDirectory }), /outside the server’s folder and apart from the database/, {}, [authorityDirectory]);
+  rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, ownerUid: 1001 }), /ownerUid has to be 1000, and that user has to run the server/);
   const limits = usageSettings(), withModules = { FORM_RUNTIME_MODULES: JSON.stringify(modules) };
-  rejects('FORM_USAGE_LIMITS', JSON.stringify(limits), /also needs FORM_RUNTIME_MODULES/);
+  rejects('FORM_USAGE_LIMITS', JSON.stringify(limits), /also needs FORM_ACCOUNT_DELETION or FORM_RUNTIME_MODULES/);
+  assertSuccess(check({ FORM_USAGE_LIMITS: JSON.stringify(limits), FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'ledger', 'closed.sqlite') }) }),
+    { ...defaults, usageLimitsConfigured: true, accountDeletionConfigured: true });
   const grants = (change: object) => ({ ...limits, grants: { ...limits.grants, ...change } });
   for (const [invalid, hint] of [
     [{}, /check policy/], [{ policy: limits.policy }, /check grants/], [{ ...limits, enabled: true }, /field that isn’t accepted/],
@@ -152,7 +155,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   ] as const) rejects('FORM_USAGE_LIMITS', JSON.stringify(invalid), hint, withModules);
   rejects('FORM_ACCOUNT_DELETION', JSON.stringify({ ledgerPath: 'hidden-word.sqlite' }), /check ledgerPath/, {}, ['hidden-word']);
   assert.equal(alsoAtStartup.size, 0);
-  assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config | --set-up-account-deletion]\n' });
+  assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config | --set-up-account-deletion | --finish-account-deletion REQUEST_ID]\n' });
 });
 
 test('omission keeps ordinary7; strict explicit selects actual contiguous16',()=>{

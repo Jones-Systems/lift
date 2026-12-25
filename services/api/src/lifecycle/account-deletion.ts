@@ -2,10 +2,10 @@ import { DomainError } from '../errors.js';
 import { hash, type Sqlite } from '../storage.js';
 import { activityOwnedTables } from '../activity/migration.js';
 import { manualRetentionOwnedTables } from '../body/manual-retention-migration.js';
-import { bugIntakeOwnedTables } from '../bug-intake/migration.js';
+import { bugIntakeOwnedTables, bugIntakePurgeOrder } from '../bug-intake/migration.js';
 import { progressComparisonOwnedTables } from '../progress-comparison/migration.js';
 import { feedbackOwnedTables } from '../training-feedback/migration.js';
-import { usageOwnedTables } from '../usage-limits/migration.js';
+import { usageOwnedTables, usagePurgeOrder } from '../usage-limits/migration.js';
 import { lifecycleTableCoverage, moduleDeletions } from './coverage.js';
 import { derivedResultTables } from './derived-results.js';
 import { suppressionAuthority } from './guards.js';
@@ -43,11 +43,17 @@ const clearedBy: Readonly<Record<string, readonly string[]>> = Object.freeze({ .
   bugIntake: bugIntakeOwnedTables, activity: activityOwnedTables, trainingFeedback: feedbackOwnedTables, progressComparison: progressComparisonOwnedTables,
   body: ['body_manual_measurements', 'body_manual_receipts', ...manualRetentionOwnedTables],
   ...Object.fromEntries(moduleDeletions.map(module => [module.category, module.tables])) });
-// Rows whose adapter waits for something outside this server. A person cannot finish that, so it must never start.
-const waits = [
-  ['usage_reservations', "account_id=? AND state IN('dispatching','unknown')"],
-  ['bug_intake_reports', "account_id=? AND state IN('dispatch_unknown','dispatched')"],
-] as const;
+// What another service may still hold, which this server cannot take back. A person cannot finish that, so it must never
+// start. A restored backup can still bring it back for a closed account; that request then waits for the operator.
+type Outside = Readonly<{ category: string; holds: (db: Sqlite, accountId: string) => boolean; settle: (db: Sqlite, accountId: string) => void }>;
+const sentRows = (category: string, table: string, states: string, order: readonly string[]): Outside => ({ category,
+  holds: (db, accountId) => tables(db).includes(table) && !!db.prepare(`SELECT 1 FROM ${table} WHERE account_id=? AND state IN(${states}) LIMIT 1`).get(accountId),
+  settle: (db, accountId) => { for (const name of order) db.prepare(`DELETE FROM ${name} WHERE ${columns(db, name).includes('account_id') ? 'account_id=?'
+    : 'reservation_id IN(SELECT id FROM usage_reservations WHERE account_id=?)'}`).run(accountId); } });
+const outside: readonly Outside[] = Object.freeze([
+  sentRows('usage_limits', 'usage_reservations', "'dispatching','unknown'", usagePurgeOrder),
+  sentRows('bugIntake', 'bug_intake_reports', "'dispatch_unknown','dispatched'", bugIntakePurgeOrder),
+  ...moduleDeletions]);
 
 export function tombstoneEmail(authUserId: string): string {
   return `deleted-${hash(`form-deleted-identity-v1:${authUserId}`).slice(0, 40)}@deleted.invalid`;
@@ -92,10 +98,9 @@ export function deletionOffer(db: Sqlite, accountId: string, authUserId: string,
   if (!deletionEligible(db, authUserId)) return 'passwordRequired';
   if (unclassifiedTable(db)) return 'unavailable';
   if (communityMentions(db, accountId, authUserId)) return 'communityHeld';
-  const present = new Set(tables(db)), cleared = new Set([...alwaysCleared, ...adapters.flatMap(adapter => clearedBy[adapter.category] ?? [])]);
+  const cleared = new Set([...alwaysCleared, ...adapters.flatMap(adapter => clearedBy[adapter.category] ?? [])]);
   if (residualTable(db, accountId, authUserId, cleared)) return 'unavailable';
-  const waiting = waits.some(([table, row]) => present.has(table) && !!db.prepare(`SELECT 1 FROM ${table} WHERE ${row} LIMIT 1`).get(accountId));
-  return waiting || moduleDeletions.some(module => module.holds(db, accountId)) ? 'unavailable' : 'offered';
+  return outside.some(entry => entry.holds(db, accountId)) ? 'unavailable' : 'offered';
 }
 
 /** Stands in for the Community adapter while deletion is on. That adapter closes an owner's groups and blanks other
@@ -167,7 +172,7 @@ export class AccountDeletionExecutor {
   /** Finishes every interrupted request. One request that fails never holds back another. */
   resume(): void {
     this.attempt(null, () => this.saveNote());
-    this.attempt(null, () => this.lifecycle.reconcileRestore());
+    this.attempt(null, () => { for (const { requestId, code } of this.lifecycle.reconcileRestore()) this.signal(requestId, code); });
     this.attempt(null, () => this.eraseUnmapped());
     // Expired sign-in codes can name an address the account no longer uses.
     this.attempt(null, () => { this.db.prepare('DELETE FROM verification WHERE expiresAt<=?').run(this.clock()); });
@@ -176,6 +181,23 @@ export class AccountDeletionExecutor {
         .all() as { id: string }[];
       this.settle(pending.map(row => row.id).filter(id => this.remove(id)));
     });
+  }
+
+  /** After the operator has dealt with what another service held, removes the rows kept as the record of it and carries on. */
+  settleElsewhere(requestId: string): Readonly<{ settled: readonly string[]; finished: boolean }> {
+    const settled = this.db.transaction(() => {
+      const row = this.db.prepare('SELECT r.account_id accountId,f.auth_user_id authUserId FROM account_deletion_requests r JOIN form_accounts f ON f.id=r.account_id WHERE r.id=?')
+        .get(requestId) as { accountId: string; authUserId: string } | undefined;
+      const closed = row && suppressionAuthority(this.db).lookup(row.accountId);
+      // The same proof as for erasing: these rows belong to the exact person the ledger closed for this request.
+      if (!row || closed?.requestId !== requestId || closed.accountId !== row.accountId || closed.authUserId !== row.authUserId)
+        throw new Error('No confirmed deletion has this request ID.');
+      const waiting = outside.filter(entry => entry.holds(this.db, row.accountId));
+      for (const entry of waiting) entry.settle(this.db, row.accountId);
+      return waiting.map(entry => entry.category);
+    }).immediate();
+    this.finish(requestId);
+    return Object.freeze({ settled, finished: this.request(requestId).phase === 'complete' });
   }
 
   /** Runs one confirmed request. A failure is reported and retried by the next resume, never thrown. */
@@ -214,7 +236,8 @@ export class AccountDeletionExecutor {
       const state = this.db.prepare('SELECT f.auth_user_id authUserId,l.state FROM form_accounts f JOIN account_lifecycle l ON l.account_id=f.id WHERE f.id=?')
         .get(accountId) as { authUserId: string; state: string } | undefined;
       // Identity is erased only for the exact account the independent ledger recorded for this request.
-      if (row.phase !== 'pending_external' || !state || state.state !== 'disabled' || evidence?.requestId !== requestId || evidence.authUserId !== state.authUserId)
+      if (row.phase !== 'pending_external' || !state || state.state !== 'disabled' || evidence?.requestId !== requestId ||
+        evidence.accountId !== accountId || evidence.authUserId !== state.authUserId)
         throw new DomainError(409, 'suppression_required');
       const { authUserId } = state, now = this.clock();
       const linked = !!this.db.prepare("SELECT 1 FROM account WHERE userId=? AND providerId<>'credential' LIMIT 1").get(authUserId);

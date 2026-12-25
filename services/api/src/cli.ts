@@ -2,6 +2,7 @@ import { parseRuntimeModules, strictJson } from './runtime-modules/configuration
 import { assertSeparate } from './runtime-modules/files.js';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
@@ -60,10 +61,7 @@ function readStartupConfiguration() {
     if (appleSandboxCheckout && (!modules || !applePurchases)) throw new Error('Sandbox checkout requires configured purchases and runtime storage');
   });
   const usageInput = jsonConfiguration('FORM_USAGE_LIMITS', undefined);
-  const usageLimits = usageInput === undefined ? undefined : setting('FORM_USAGE_LIMITS', () => {
-    if (!modules) throw new Error('Usage limits require configured runtime storage');
-    return parseUsageLimitsSettings(usageInput);
-  });
+  const usageLimits = usageInput === undefined ? undefined : setting('FORM_USAGE_LIMITS', () => parseUsageLimitsSettings(usageInput));
   if (modules) setting('FORM_RUNTIME_MODULES', () => {
     if (modules.authorityDirectory === sourceRoot || modules.authorityDirectory.startsWith(sourceRoot + '/'))
       throw new Error('Authority must be outside deployment source');
@@ -75,11 +73,14 @@ function readStartupConfiguration() {
     throw new SettingError('FORM_ACCOUNT_DELETION', 'set, because account deletion was set up for this database');
   const accountDeletion = deletionInput === undefined ? undefined : setting('FORM_ACCOUNT_DELETION', () => {
     const value = accountDeletionConfiguration.parse(deletionInput);
+    // Each keeps its own list of closed accounts, and runtime modules open Community, whose accounts cannot be deleted yet.
     if (modules) throw new Error('Account deletion is not available with runtime modules');
     assertExternalRuntimeDatabase(value.ledgerPath, sourceRoot);
     assertSeparate(dirname(value.ledgerPath), dbPath);
     return value;
   });
+  // Either one adds the usage tables and the list of closed accounts that limits need.
+  if (usageLimits && !modules && !accountDeletion) setting('FORM_USAGE_LIMITS', () => { throw new Error('Usage limits require account storage'); });
   return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion };
 }
 
@@ -89,10 +90,8 @@ async function openDeletion(configuration: NonNullable<ReturnType<typeof readSta
   try { return openAccountDeletion(configuration, dbPath); } catch (error) { throw new StartupError(operatorReason(error)); }
 }
 
-async function start(): Promise<void> {
-  const { startListener } = await import('./runtime-modules/composition.js');
+async function compose() {
   const { RuntimeOwner } = await import('./runtime-modules/admission.js');
-  const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders,
     grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion } = readStartupConfiguration();
@@ -112,20 +111,37 @@ async function start(): Promise<void> {
     owner?.close(false); deletion?.close();
     throw error;
   }
+  return { server, hostname, port };
+}
+
+async function start(): Promise<void> {
+  // A stop can arrive before the server is ready. It then closes without serving, so that nothing stays locked.
+  let stopping = false, shutdown = async (): Promise<void> => {};
+  const stop = () => { if (!stopping) { stopping = true; void shutdown(); } };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  const { startListener } = await import('./runtime-modules/composition.js');
+  const { serve } = await import('@hono/node-server');
+  if (stopping) return;
+  const { server, hostname, port } = await compose();
+  if (stopping) return void await server.stop(0);
   const listener = await startListener(server, () => serve({ hostname, port, fetch: (request, env) => {
     return server.handleRequest(request, env.incoming.socket.remoteAddress ?? 'unknown');
   } }));
-  listener.on('error', () => { try { server.close(false); } finally { process.exitCode = 1; console.error('Form listener failed'); } });
-  let stopping = false;
-  function shutdown(): void {
-    if (stopping) return;
-    stopping = true;
-    listener.close(() => { void Promise.resolve().then(() => server.close()).catch(() => { process.exitCode = 1; console.error('Form clean shutdown failed'); }); });
+  // A server that never listened, such as when its port is taken, has served nobody. It closes normally, so that nothing stays locked.
+  let listened = false;
+  listener.once('listening', () => { listened = true; });
+  // The process ends either way. Without its database it could only refuse every request.
+  listener.on('error', () => { try { server.close(!listened); } finally { console.error('Form listener failed'); process.exit(1); } });
+  shutdown = async () => {
+    const answered = new Promise(resolve => listener.close(resolve));
     if ('closeIdleConnections' in listener) listener.closeIdleConnections();
-    setTimeout(() => { if ('closeAllConnections' in listener) listener.closeAllConnections(); }, 5000).unref();
-  }
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+    try { await server.stop(5000); } catch { process.exitCode = 1; console.error('Form clean shutdown failed'); }
+    if ('closeIdleConnections' in listener) listener.closeIdleConnections();
+    // The last answers get a moment to be sent. Whatever still runs after that can no longer save anything.
+    await Promise.race([answered, delay(1000)]);
+    process.exit();
+  };
 }
 
 reportCrashes('Form stopped');
@@ -171,7 +187,20 @@ if (args.length === 0) {
     process.stderr.write(`Account deletion was not set up: ${error instanceof SettingError ? error.message : operatorReason(error)}\n`);
     process.exitCode = 1;
   }
+} else if (args.length === 2 && args[0] === '--finish-account-deletion') {
+  try {
+    const { server } = await compose();
+    try {
+      // The sign-in library checks the database in the background. Closing it earlier would print a false alarm.
+      await (await server.auth.$context).checkSchema?.();
+      if (!server.accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
+      process.stdout.write(JSON.stringify({ finish: 'account-deletion', ...server.accountDeletion.settleElsewhere(args[1]!) }) + '\n');
+    } finally { await server.close(); }
+  } catch (error) {
+    process.stderr.write(`Account deletion was not finished: ${error instanceof SettingError || error instanceof StartupError ? error.message : operatorReason(error)}\n`);
+    process.exitCode = 1;
+  }
 } else {
-  process.stderr.write('Usage: cli.js [--check-config | --set-up-account-deletion]\n');
+  process.stderr.write('Usage: cli.js [--check-config | --set-up-account-deletion | --finish-account-deletion REQUEST_ID]\n');
   process.exitCode = 1;
 }

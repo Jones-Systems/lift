@@ -12,7 +12,7 @@ import { CurrentSuppressionAuthority, digestSchema, genesisHead, ledgerSchemaDig
 import { AuthorityLock, JsonFile, assertClosedMain, assertIdentity, assertSeparate, canonicalPath, lexicalPath, fileDigest, identitySchema, sameIdentity, syncDirectory, syncFile, type FaultPoint, noFault } from './files.js';
 import { migrationDigests } from './migrations.js';
 import { readClosedReceipts, inspectClosedStorageSnapshot, closedSnapshotInspectionSettled, assertStrictClosedMain } from './closed-read.js';
-import { runtimeModulesConfiguration, type RuntimeModulesConfiguration } from './configuration.js';
+import { assertRuntimeUser, runtimeModulesConfiguration, type RuntimeModulesConfiguration } from './configuration.js';
 const counter = z.number().int().nonnegative().safe();
 export const admissionSchema = z.object({ version: z.literal(1), authorityId: z.uuid(), revision: counter, databaseGeneration: counter,
   mainPath: z.string().min(1), main: identitySchema, migrationDigests: z.array(digestSchema).length(migrationDigests.length),
@@ -209,7 +209,7 @@ export class RuntimeOwner {
   private admitted=false;
   readonly fullBarrier:boolean;
   constructor(readonly configuration:RuntimeModulesConfiguration, readonly mainPath:string, private readonly fault:FaultPoint=noFault) {
-    this.configuration=Object.freeze(runtimeModulesConfiguration.parse(configuration)); assertSeparate(configuration.authorityDirectory,mainPath);
+    this.configuration=Object.freeze(runtimeModulesConfiguration.parse(configuration)); assertSeparate(configuration.authorityDirectory,mainPath);assertRuntimeUser(configuration);
     const uid=configuration.ownerUid;
     this.lock=new AuthorityLock(configuration.authorityDirectory,uid,randomUUID());
     let ledger:CurrentSuppressionAuthority|undefined;
@@ -309,5 +309,6 @@ export class RuntimeOwner {
     }
     finally { this.closed=true; }
     if(primary) throw primary;
+    if(clean&&this.failed) throw new Error('Runtime owner had already failed, so it stays locked');
   }
 }
