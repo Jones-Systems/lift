@@ -20,6 +20,7 @@ export const TC = {
   statsEmptyBody: 'Confirm a set during a workout and it shows up here.',
   statsEmptyAction: 'Go to workout',
   statsStale: 'Couldn’t refresh. Showing your last loaded stats.',
+  weekFromHistory: 'Counted on this phone from finished workouts only.',
   statsActiveIncluded: 'Includes confirmed sets from a workout in progress.',
   historyEnd: 'That’s everything.',
   notFinished: 'Not finished',

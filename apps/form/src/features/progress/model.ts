@@ -19,11 +19,14 @@ export function civilToday(zone: string, now: Date): string {
   const part = (type: string) => parts.find(x => x.type === type)?.value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
-export function periodKey(zone: string, today: string): string {
+/** The first day of the week (Monday), month or year a civil date falls in, as the server names its periods. */
+export function periodStart(bucket: StatsBucket, today: string): string {
+  if (bucket !== 'week') return `${today.slice(0, bucket === 'month' ? 7 : 4)}${bucket === 'month' ? '-01' : '-01-01'}`;
   const monday = new Date(`${today}T12:00:00.000Z`);
   monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
-  return `${zone} ${monday.toISOString().slice(0, 10)} ${today.slice(0, 7)}`;
+  return monday.toISOString().slice(0, 10);
 }
+export const periodKey = (zone: string, today: string) => `${zone} ${periodStart('week', today)} ${today.slice(0, 7)}`;
 
 /** Civil dates are formatted as dates, never as instants, so the phone's offset cannot shift the day. */
 function civil(date: string, options: Intl.DateTimeFormatOptions): string {

@@ -9,6 +9,8 @@ export const PC = {
   entryDetail: 'Totals over time, your streak and your best sets',
   empty: 'Finish a workout and your totals, streak and records start here.',
   zoneUnavailable: 'Form couldn’t read this phone’s time zone, so it can’t sort workouts into weeks. Check Date & Time in your phone’s settings, then try again.',
+  otherPeriod: 'This phone’s date doesn’t match Form’s, so this week’s numbers aren’t shown. Form checks again every minute. If this stays, look at Date & Time in your phone’s settings.',
+  unsupported: 'Trends isn’t available from Form’s server yet. Your workouts and totals are still under Progress.',
   streakNone: 'Finish a workout this week to start a streak.',
   streakOpen: 'Finish a workout this week to add to it.',
   streakActive: 'You’ve finished a workout this week.',
@@ -28,6 +30,7 @@ export const GROUP_NAMES: Record<MovementGroup, string> = {
 };
 
 export function trendsErrorCopy(error: ServerError): string {
-  return error.code === 'invalid_zone' ? PC.zoneUnavailable : trainingErrorCopy(error, false);
+  if (error.status === 404) return PC.unsupported;
+  return error.code === 'invalid_zone' ? PC.zoneUnavailable : error.code === 'other_period' ? PC.otherPeriod : trainingErrorCopy(error, false);
 }
 export { TC };
