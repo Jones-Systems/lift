@@ -304,7 +304,7 @@ export async function openStorage(dbPath: string, selected: readonly Migration[]
   sourceReportedLoad?: SourceReportedLoadSelection, sourceManualRetention?: SourceManualRetentionSelection,
   sourceLifecycleEvidence?: SourceLifecycleEvidenceSelection, sourceProviderRevocation?: SourceProviderRevocationSelection,
   sourceActionReauthentication?: SourceActionReauthenticationSelection,
-  sourceSubscriptionStatus?: SourceSubscriptionStatusSelection): Promise<{ db: Sqlite; migrationBackups: string[] }> {
+  sourceSubscriptionStatus?: SourceSubscriptionStatusSelection, overwriteDeleted = false): Promise<{ db: Sqlite; migrationBackups: string[] }> {
   const statusValidation = await import('./purchases/status-source-migrations.js');
   if (sourceSubscriptionStatus) {
     if (sourceSubscriptionStatus !== 'selected-subscription-status-27' || !sourceActionReauthentication) throw new Error('Invalid source migration selection');
@@ -340,6 +340,8 @@ export async function openStorage(dbPath: string, selected: readonly Migration[]
   const db = new Database(dbPath);
   try {
     chmodSync(dbPath, 0o600); configure(db);
+    // Before migrations too, because a restored database can hold the rows of a closed account.
+    if (overwriteDeleted) db.pragma('secure_delete = ON');
     const migrationBackups = await migrate(db, dbPath, selected, sourceReportedLoad, sourceManualRetention, sourceLifecycleEvidence, sourceProviderRevocation, sourceActionReauthentication, sourceSubscriptionStatus);
     const seeded = (prepareCached(db, catalogSeedCheckSql).get(...catalogSeedIds) as { n: number }).n;
     if (seeded < catalogSeedRows.length) {

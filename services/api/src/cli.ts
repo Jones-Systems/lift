@@ -11,6 +11,7 @@ import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { assertExternalRuntimeDatabase } from './runtime-path.js';
 import { operatorReason, reportCrashes } from './safe-output.js';
+import type { LedgerSetUp } from './lifecycle/deletion-composition.js';
 import { SettingError, StartupError, setting } from './startup-settings.js';
 
 function jsonConfiguration(name: string, fallback: unknown): unknown {
@@ -83,10 +84,8 @@ async function openDeletion(configuration: NonNullable<ReturnType<typeof readSta
   try { return openAccountDeletion(configuration, dbPath); } catch (error) { throw new StartupError(operatorReason(error)); }
 }
 
-async function start(): Promise<void> {
-  const { startListener } = await import('./runtime-modules/composition.js');
+async function compose() {
   const { RuntimeOwner } = await import('./runtime-modules/admission.js');
-  const { serve } = await import('@hono/node-server');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders,
     grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, modules, accountDeletion } = readStartupConfiguration();
@@ -105,6 +104,13 @@ async function start(): Promise<void> {
     owner?.close(false); deletion?.close();
     throw error;
   }
+  return { server, hostname, port };
+}
+
+async function start(): Promise<void> {
+  const { startListener } = await import('./runtime-modules/composition.js');
+  const { serve } = await import('@hono/node-server');
+  const { server, hostname, port } = await compose();
   const listener = await startListener(server, () => serve({ hostname, port, fetch: (request, env) => {
     return server.handleRequest(request, env.incoming.socket.remoteAddress ?? 'unknown');
   } }));
@@ -121,8 +127,19 @@ async function start(): Promise<void> {
   process.on('SIGTERM', shutdown);
 }
 
+/** Which of the two set-ups the operator asked for. Neither is guessed: undefined continues one that is already recorded. */
+function ledgerSetUp(options: readonly string[]): LedgerSetUp | null {
+  if (options.length === 0) return undefined;
+  if (options.length === 1 && options[0] === '--first-time') return 'first-time';
+  const [name, ledger, count, closedAccounts] = options;
+  if (options.length !== 4 || name !== '--ledger' || count !== '--closed-accounts') return null;
+  const record = z.object({ ledger: z.uuid(), closedAccounts: z.string().regex(/^\d{1,9}$/).transform(Number) }).safeParse({ ledger, closedAccounts });
+  return record.success ? record.data : null;
+}
+
 reportCrashes('Form stopped');
 const args = process.argv.slice(2);
+const setUp = args[0] === '--set-up-account-deletion' ? ledgerSetUp(args.slice(1)) : null;
 if (args.length === 0) {
   try { await start(); } catch (error) {
     if (!(error instanceof StartupError)) throw error;
@@ -153,17 +170,28 @@ if (args.length === 0) {
     process.stderr.write(`Form startup config preflight failed${error instanceof SettingError ? `: ${error.message}` : ''}\n`);
     process.exitCode = 1;
   }
-} else if (args.length === 1 && args[0] === '--set-up-account-deletion') {
+} else if (setUp !== null) {
   try {
     const { accountDeletion, dbPath } = readStartupConfiguration();
     if (!accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
     const { setUpAccountDeletion } = await import('./lifecycle/deletion-composition.js');
-    process.stdout.write(JSON.stringify({ setUp: 'account-deletion', ...setUpAccountDeletion(accountDeletion, dbPath) }) + '\n');
+    process.stdout.write(JSON.stringify({ setUp: 'account-deletion', ...setUpAccountDeletion(accountDeletion, dbPath, setUp) }) + '\n');
   } catch (error) {
     process.stderr.write(`Account deletion was not set up: ${error instanceof SettingError ? error.message : operatorReason(error)}\n`);
     process.exitCode = 1;
   }
+} else if (args.length === 2 && args[0] === '--finish-account-deletion') {
+  try {
+    const { server } = await compose();
+    try {
+      if (!server.accountDeletion) throw new Error('Set FORM_ACCOUNT_DELETION first.');
+      process.stdout.write(JSON.stringify({ finish: 'account-deletion', ...server.accountDeletion.settleElsewhere(args[1]!) }) + '\n');
+    } finally { await server.close(); }
+  } catch (error) {
+    process.stderr.write(`Account deletion was not finished: ${error instanceof SettingError || error instanceof StartupError ? error.message : operatorReason(error)}\n`);
+    process.exitCode = 1;
+  }
 } else {
-  process.stderr.write('Usage: cli.js [--check-config | --set-up-account-deletion]\n');
+  process.stderr.write('Usage: cli.js [--check-config | --set-up-account-deletion [--first-time | --ledger ID --closed-accounts NUMBER] | --finish-account-deletion REQUEST_ID]\n');
   process.exitCode = 1;
 }

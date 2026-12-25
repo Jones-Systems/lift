@@ -7,20 +7,25 @@ import type { ServerConfig } from '../server.js';
 import { moduleMigrations } from '../runtime-modules/migrations.js';
 import { syncDirectory } from '../runtime-modules/files.js';
 import { witnessPath } from '../configuration.js';
+import { writeLine } from '../safe-output.js';
 import { ledgerBindingTable } from './account-deletion.js';
 import { assertLedgerCustody, ExistingSuppressionLedger, suppressionLedgerSchema } from './ledger.js';
 
 type Configuration = Readonly<{ ledgerPath: string; acceptRequests: boolean }>;
-type Closure = { accountId: string; epoch: number; sequence: number };
-const setUpFirst = 'Account deletion is not set up for this database. Run the server command with --set-up-account-deletion.';
+type Closure = { authUserId: string; epoch: number; sequence: number };
+/** What the operator wrote down about the ledger, away from it: its ID and how many closed accounts it listed. */
+export type LedgerRecord = Readonly<{ ledger: string; closedAccounts: number }>;
+export type LedgerSetUp = 'first-time' | LedgerRecord | undefined;
+const setUpFirst = 'Account deletion is not set up for this database. Read "Account deletion" in the API README, then run --set-up-account-deletion.';
 const ledgerMissing = 'The account deletion ledger is missing. Restore it; a new one would reopen closed accounts.';
+const sayWhich = 'Nothing here shows whether accounts were ever deleted. If deletion was never turned on for these accounts, add --first-time. Otherwise put the newest ledger in place and add --ledger ID --closed-accounts NUMBER, from the last line the server printed about it.';
 
 // Three files have to agree: the database names its ledger, the ledger lists closed accounts, and this note beside the
 // database says which ledger is in use and how long it has been. A restored database or ledger replaces neither of the
 // other two, so an old copy of either is noticed.
 const witnessSchema = z.object({ version: z.literal(1), ledger: z.uuid(), closedAccounts: z.number().int().nonnegative() }).strict();
 type Witness = z.infer<typeof witnessSchema>;
-function readWitness(dbPath: string): Witness | null {
+export function readWitness(dbPath: string): Witness | null {
   if (!existsSync(witnessPath(dbPath))) return null;
   try { return witnessSchema.parse(JSON.parse(readFileSync(witnessPath(dbPath), 'utf8'))); }
   catch { throw new Error('The account deletion note beside the database cannot be read.'); }
@@ -44,7 +49,7 @@ function recorded(dbPath: string): Readonly<{ ledger: string | null; closures: r
     const has = (table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
     return { ledger: has(ledgerBindingTable) ? db.prepare(`SELECT ledger FROM ${ledgerBindingTable}`).pluck().get() as string | undefined ?? null : null,
       closures: has('account_lifecycle')
-        ? db.prepare("SELECT account_id accountId,epoch,suppression_seq sequence FROM account_lifecycle WHERE state='disabled'").all() as Closure[] : [] };
+        ? db.prepare("SELECT f.auth_user_id authUserId,l.epoch,l.suppression_seq sequence FROM account_lifecycle l JOIN form_accounts f ON f.id=l.account_id WHERE l.state='disabled'").all() as Closure[] : [] };
   } finally { db.close(); }
 }
 
@@ -73,7 +78,7 @@ function ledgerIdentity(path: string): string {
 }
 
 /** Opens the ledger only if it belongs to this database and is not older than the database or the note say it is. */
-function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null): Readonly<{ id: string; ledger: ExistingSuppressionLedger }> {
+export function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null): Readonly<{ id: string; ledger: ExistingSuppressionLedger }> {
   const known = recorded(dbPath), id = ledgerIdentity(ledgerPath);
   if ((known.ledger !== null && known.ledger !== id) || (witness && witness.ledger !== id)) throw new Error('The account deletion ledger does not match this database.');
   const ledger = new ExistingSuppressionLedger(ledgerPath, id, 0);
@@ -82,29 +87,39 @@ function openLedger(ledgerPath: string, dbPath: string, witness: Witness | null)
     if (witness && ledger.currentSequence() < witness.closedAccounts)
       throw new Error(`The account deletion ledger is an old copy: it lists ${ledger.currentSequence()} closed accounts and ${witness.closedAccounts} are known.`);
     for (const closure of known.closures) {
-      const entry = ledger.lookup(closure.accountId);
+      // By sign-in ID, because this database can hold another account ID for the same person than the ledger lists.
+      const entry = ledger.lookupUser(closure.authUserId);
       if (entry?.epoch !== closure.epoch || entry.sequence !== closure.sequence) throw new Error('The account deletion ledger does not match this database.');
     }
     return { id, ledger };
   } catch (error) { ledger.close(); throw error; }
 }
 
-/** The operator's explicit first step. It makes a ledger only when nothing suggests one was ever used, and otherwise
- *  connects an existing ledger, for example after moving the database and its ledger to another computer. */
-export function setUpAccountDeletion(configuration: Pick<Configuration, 'ledgerPath'>, dbPath: string): Readonly<{ created: boolean; closedAccounts: number }> {
+/** The operator's explicit first step. The operator says which of two things it is, because a database from before deletion
+ *  was turned on looks the same in both. The first time, it makes an empty ledger, unless anything shows that one was used.
+ *  Otherwise it connects the ledger that is there, and only if that lists everything the operator's own record says. */
+export function setUpAccountDeletion(configuration: Pick<Configuration, 'ledgerPath'>, dbPath: string, setUp: LedgerSetUp): Readonly<{ created: boolean; ledger: string; closedAccounts: number }> {
   const witness = readWitness(dbPath), known = recorded(dbPath), created = !existsSync(configuration.ledgerPath);
   if (created) {
-    if (witness || known.ledger !== null || known.closures.length) throw new Error(ledgerMissing);
+    if (witness || known.ledger !== null || known.closures.length || typeof setUp === 'object') throw new Error(ledgerMissing);
+    if (setUp !== 'first-time') throw new Error(sayWhich);
     createLedger(configuration.ledgerPath);
   }
   const { id, ledger } = openLedger(configuration.ledgerPath, dbPath, witness);
   try {
     const closedAccounts = ledger.currentSequence();
+    if (typeof setUp === 'object') {
+      if (setUp.ledger !== id) throw new Error('This is not the account deletion ledger in your record.');
+      if (closedAccounts < setUp.closedAccounts) throw new Error(`The account deletion ledger is an old copy: it lists ${closedAccounts} closed accounts and your record says ${setUp.closedAccounts}.`);
+    } else if (!witness) {
+      if (setUp !== 'first-time') throw new Error(sayWhich);
+      if (known.ledger !== null || closedAccounts > 0) throw new Error('This ledger or database has been used before, so this is not the first time. Use --ledger and --closed-accounts.');
+    }
     // An earlier set-up may have stopped before the new ledger's name was safely on disk.
     syncDirectory(dirname(configuration.ledgerPath));
     mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
     writeWitness(dbPath, { version: 1, ledger: id, closedAccounts });
-    return Object.freeze({ created, closedAccounts });
+    return Object.freeze({ created, ledger: id, closedAccounts });
   } finally { ledger.close(); }
 }
 
@@ -124,6 +139,8 @@ export function openAccountDeletion(configuration: Configuration, dbPath: string
     // The note can be there because an earlier attempt failed after writing it. It counts only once its name is on disk.
     if (noted && noted.closedAccounts >= closedAccounts) return syncDirectory(dirname(dbPath));
     writeWitness(dbPath, { version: 1, ledger: id, closedAccounts });
+    // The operator's record, kept away from the three files. Setting up on another computer asks for it.
+    writeLine(`Account deletion ledger ${id} now lists ${closedAccounts} closed ${closedAccounts === 1 ? 'account' : 'accounts'}. Copy it somewhere else.`);
   };
   return Object.freeze({ close: () => ledger.close(), server: { lifecycle: { ledger }, moduleMigrations,
     accountDeletion: { acceptRequests: configuration.acceptRequests, ledgerId: id, witnessLedger } } });

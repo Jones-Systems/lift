@@ -182,22 +182,37 @@ export class AccountLifecycle {
     prepareCached(this.db, 'DELETE FROM session WHERE userId=?').run(entry.authUserId);
     return !!mapping;
   }
-  reconcileRestore(): void {
+  /** Closes every account the ledger lists. While deletion is on, one account that cannot be brought in line never stops
+   *  the others: the ledger is read on every request, so it stays closed. Returns the requests that still need attention. */
+  reconcileRestore(): readonly string[] {
+    const unsettled: string[] = [];
     this.db.transaction(() => {
       suppressionAuthority(this.db).reconcileRestore(entry => {
-        const present = this.applyDisable(entry);
-        // A backup made before the account existed holds no module rows for it either: each one needs the account row.
-        if (this.deletion && !present) return;
-        prepareCached(this.db, "UPDATE account_deletion_requests SET phase='disabled_pending_purge',disabled_at_ms=? WHERE id=? AND phase='awaiting_reauthentication'")
-          .run(entry.disabledAtMs, entry.requestId);
-        if (this.deletion) this.restoreRequest(entry);
-        for (const adapter of this.adapters) {
-          const result = adapter.suppress(entry.accountId, entry.epoch);
-          if (result.status !== 'complete' || adapter.verifySuppressed(entry.accountId, entry.epoch).status !== 'complete')
-            throw new Error('Module suppression admission pending');
-        }
+        if (!this.deletion) { this.restoreEntry(entry); return; }
+        // Closed first and by itself, so that trouble with the rest cannot undo it.
+        try { this.db.transaction(() => this.applyDisable(entry))(); this.db.transaction(() => this.restoreEntry(entry))(); }
+        catch { unsettled.push(entry.requestId); }
       });
     }).immediate();
+    return unsettled;
+  }
+  private restoreEntry(entry: DisableRecord): void {
+    const present = this.applyDisable(entry);
+    // A backup made before the account existed holds no module rows for it either: each one needs the account row.
+    if (this.deletion && !present) return;
+    prepareCached(this.db, "UPDATE account_deletion_requests SET phase='disabled_pending_purge',disabled_at_ms=? WHERE id=? AND phase='awaiting_reauthentication'")
+      .run(entry.disabledAtMs, entry.requestId);
+    if (this.deletion) this.restoreRequest(entry);
+    for (const adapter of this.adapters) {
+      if (this.deletion) {
+        // The purge asks each module again, and leaves the request waiting for one that is not ready.
+        try { this.db.transaction(() => adapter.suppress(entry.accountId, entry.epoch))(); } catch { /* The account itself stays closed. */ }
+        continue;
+      }
+      const result = adapter.suppress(entry.accountId, entry.epoch);
+      if (result.status !== 'complete' || adapter.verifySuppressed(entry.accountId, entry.epoch).status !== 'complete')
+        throw new Error('Module suppression admission pending');
+    }
   }
   consumeExportGrant(context: AccountContext, token: string): void {
     withActiveWrite(this.db, context, () => {

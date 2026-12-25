@@ -30,6 +30,8 @@ export type DisableRecord = Readonly<{ accountId: string; authUserId: string; ep
 export type SuppressionLedger = Readonly<{
   recordDisable: (record: Omit<DisableRecord, 'sequence'>) => DisableRecord;
   lookup: (accountId: string) => DisableRecord | null;
+  /** The same, by the other permanent ID. A backup from before an account's first use gives the same person a new account ID. */
+  lookupUser?: (authUserId: string) => DisableRecord | null;
   currentSequence: () => number;
   reconcileRestore: (apply: (record: DisableRecord) => void) => number;
 }>;
