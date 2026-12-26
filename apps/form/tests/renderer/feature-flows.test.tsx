@@ -16,7 +16,9 @@ import {
   FLOW_IDS, LIST, mergeQuery, parseSelection, resolveState, selectionQuery,
 } from '../../src/features/feature-flows/galleryModel';
 import { Dock, FlowColumn, T } from '../../src/features/feature-flows/kit';
+import { friendlyTextPairs } from '../../src/features/feature-flows/friendly/tokens';
 import { MarginNote } from '../../src/features/feature-flows/margin/MarginNote';
+import { DETAILS, EMPTY_NOTE, noteReady, noteTitle } from '../../src/features/feature-flows/margin/noteModel';
 import { Membership, MEMBERSHIP_STATES } from '../../src/features/feature-flows/membership/Membership';
 import { flow, flowTextPairs, light, t } from '../../src/features/feature-flows/tokens';
 import { VoiceCoach, VOICE_STATES } from '../../src/features/feature-flows/voice/VoiceCoach';
@@ -49,7 +51,7 @@ describe('feature-flows gallery page', () => {
     expect(FLOWS.find((item) => item.id === 'voice-coach-v3')?.screens).toHaveLength(VOICE_STATES.length);
     expect(FLOWS.find((item) => item.id === 'community-v7')?.screens).toHaveLength(COMMUNITY_STATES.length);
     expect(FLOWS.find((item) => item.id === 'margin-note-membership')?.screens.map((item) => item.group))
-      .toEqual(expect.arrayContaining(['Margin Note', 'Membership v2']));
+      .toEqual(expect.arrayContaining(['Report a problem', 'Membership']));
 
     await render(<GalleryPageView id="feature-flows" onOpen={jest.fn()} />);
     expect(screen.getByTestId('feature-flows-list')).toBeTruthy();
@@ -103,7 +105,7 @@ describe('feature-flows gallery page', () => {
 
 describe('feature-flow tokens', () => {
   test('every added text pair meets WCAG AA over the surface it sits on', () => {
-    const failures = flowTextPairs
+    const failures = [...flowTextPairs, ...friendlyTextPairs]
       .map((pair) => ({ ...pair, ratio: contrastRatio(pair.text, pair.background, light.color.paper) }))
       .filter((pair) => pair.ratio < t.accessibility.minimumTextContrast)
       .map((pair) => `${pair.name}: ${pair.ratio.toFixed(2)}`);
@@ -111,66 +113,63 @@ describe('feature-flow tokens', () => {
   });
 });
 
-describe('Margin Note', () => {
+describe('Report a problem', () => {
   const type = async (id: string, text: string) => { await fireEvent.changeText(screen.getByTestId(id), text); };
 
-  test('writes a note, marks a spot, reads it back with details off, sends and receives', async () => {
+  test('points at a part, says what happened, checks it with details off, sends and hears it arrived without a promise', async () => {
     await render(inColumn(<MarginNote state="entry" />, flow.textScale.standard));
-    expect(screen.getByTestId('margin-privacy')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('margin-part-timer'));
+    expect(screen.getByTestId('margin-part-timer').props.accessibilityState.checked).toBe(true);
     await fireEvent.press(screen.getByTestId('margin-start'));
 
+    expect(screen.getByTestId('margin-privacy')).toBeTruthy();
     expect(disabled('margin-to-review')).toBe(true);
     expect(screen.getByTestId('margin-to-review-reason')).toBeTruthy();
-    await type('margin-title', 'Timer kept running');
-    await type('margin-words', 'It carried on after I finished.');
+    await fireEvent.press(screen.getByTestId('margin-phrase-0'));
     expect(disabled('margin-to-review')).toBe(false);
-    await fireEvent.press(screen.getByTestId('margin-place-top'));
-    expect(screen.getByTestId('margin-unpin')).toBeTruthy();
+    await type('margin-words', 'It carried on after I finished.');
     await fireEvent.press(screen.getByTestId('margin-to-review'));
 
-    expect(screen.getByTestId('margin-review-title').props.children).toBe('Timer kept running');
+    expect(screen.getByTestId('margin-review-title').props.children).toBe('Rest timer won’t stop');
     expect(screen.getByTestId('margin-review-words').props.children).toBe('It carried on after I finished.');
     expect(screen.getByTestId('margin-details-toggle-state').props.children).toBe('Off');
     await fireEvent.press(screen.getByTestId('margin-send'));
-    expect(screen.getByTestId('margin-sending-button')).toBeTruthy();
+    expect(screen.getByTestId('margin-screen-sending')).toBeTruthy();
     await settle(flow.margin.sendMs);
     expect(screen.getByTestId('margin-sent')).toBeTruthy();
-    expect(screen.getByText(/doesn’t confirm a fix/)).toBeTruthy();
+    expect(screen.getByText(/doesn’t mean a fix/)).toBeTruthy();
   });
 
-  test('technical details are off until the person turns them on, and read back as included', async () => {
-    await render(inColumn(<MarginNote state="review" />, flow.textScale.standard));
-    await fireEvent(screen.getByTestId('margin-details-toggle-switch'), 'valueChange', true);
-    expect(screen.getByTestId('margin-details-toggle-state').props.children).toBe('On');
-    await fireEvent.press(screen.getByTestId('margin-send'));
-    await settle(flow.margin.sendMs);
-    expect(screen.getByTestId('margin-details-state').props.children).toBe('Included with this note.');
+  test('a note needs no typing and no part: words alone are enough, and going back keeps them', async () => {
+    await render(inColumn(<MarginNote state="entry" />, flow.textScale.standard));
+    await fireEvent.press(screen.getByTestId('margin-somewhere-else'));
+    expect(disabled('margin-to-review')).toBe(true);
+    await type('margin-words', 'The app closed by itself.');
+    await fireEvent.press(screen.getByTestId('margin-to-review'));
+    expect(screen.getByTestId('margin-review-title').props.children).toBe('The app closed by itself');
+    await fireEvent.press(screen.getByTestId('margin-edit'));
+    expect(screen.getByTestId('margin-words').props.value).toBe('The app closed by itself.');
   });
 
-  test('technical details start open at the system size and closed at large text, and always say whether they go with the note', async () => {
-    const standard = await render(inColumn(<MarginNote state="review" />, flow.textScale.standard));
-    expect(screen.getByTestId('margin-details-body')).toBeTruthy();
-    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Not included (4\u00a0items)');
-    await standard.unmount();
-
-    await render(inColumn(<MarginNote state="review" />, flow.textScale.ax2));
+  test.each([flow.textScale.standard, flow.textScale.ax2])('app details open on demand, stay off until turned on, and always say whether they go (text scale %s)', async (scale) => {
+    await render(inColumn(<MarginNote state="review" />, scale));
     expect(screen.queryByTestId('margin-details-body')).toBeNull();
-    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Not included (4\u00a0items)');
-    expect(screen.getByTestId('margin-details-summary').props.accessibilityState.expanded).toBe(false);
-
+    expect(screen.getByTestId('margin-details-toggle-state').props.children).toBe('Off');
     await fireEvent.press(screen.getByTestId('margin-details-summary'));
     expect(screen.getByTestId('margin-details-summary').props.accessibilityState.expanded).toBe(true);
+    expect(screen.getByTestId('margin-details-body')).toBeTruthy();
+    for (const row of DETAILS) expect(screen.getByText(row.label)).toBeTruthy();
     await fireEvent(screen.getByTestId('margin-details-toggle-switch'), 'valueChange', true);
-    // Closed again by the person, it stays closed and the summary still says what goes with the note.
     await fireEvent.press(screen.getByTestId('margin-details-summary'));
     expect(screen.queryByTestId('margin-details-body')).toBeNull();
-    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Included (4\u00a0items)');
+    expect(screen.getByTestId('margin-details-toggle-state').props.children).toBe('On');
   });
 
   test('a send that could not be confirmed or an offline phone both recover in place and keep the note', async () => {
     const view = await render(inColumn(<MarginNote state="failed" />));
     expect(screen.getByTestId('margin-failed')).toBeTruthy();
-    expect(screen.getByTestId('margin-review-words')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('margin-outcome-note'));
+    expect(screen.getByText(/I finished my last set/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId('margin-retry'));
     await settle(flow.margin.sendMs);
     expect(screen.getByTestId('margin-sent')).toBeTruthy();
@@ -179,27 +178,41 @@ describe('Margin Note', () => {
     expect(screen.getByTestId('margin-offline')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('margin-offline-keep'));
     expect(screen.getByTestId('margin-send')).toBeTruthy();
+    expect(screen.getByTestId('margin-review-words')).toBeTruthy();
+  });
+
+  test('earlier notes open from the first screen and lead back to it', async () => {
+    await render(inColumn(<MarginNote state="entry" />));
+    await fireEvent.press(screen.getByTestId('margin-open-notes'));
+    expect(screen.getByTestId('margin-screen-notes')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('margin-notes-back'));
+    expect(screen.getByTestId('margin-screen-entry')).toBeTruthy();
   });
 });
 
-describe('Membership v2', () => {
-  test('free members see the plans labelled Preview, with Subscribe unavailable and the reason beside it', async () => {
+describe('Membership', () => {
+  test('free members see what they have first; Plus is one tap away, labelled Preview, with no plan chosen and nothing to buy', async () => {
     await render(inColumn(<Membership state="member" />));
+    expect(screen.getByTestId('membership-plan-name').props.children).toBe('Form');
+    expect(screen.queryByTestId('membership-subscribe')).toBeNull();
+    await fireEvent.press(screen.getByTestId('membership-view-plus'));
     expect(screen.getByTestId('membership-preview-tag')).toBeTruthy();
     expect(screen.getByTestId('membership-preview-note')).toBeTruthy();
-    expect(screen.getAllByText('Price shown at checkout · preview')).toHaveLength(2);
+    for (const id of ['monthly', 'yearly']) expect(screen.getByTestId(`membership-plan-${id}`).props.accessibilityState.checked).toBe(false);
     expect(disabled('membership-subscribe')).toBe(true);
     expect(screen.getByTestId('membership-subscribe-reason')).toBeTruthy();
-    expect(screen.getByTestId('membership-restore')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('membership-plan-monthly'));
     expect(screen.getByTestId('membership-plan-monthly').props.accessibilityState.checked).toBe(true);
+    expect(disabled('membership-subscribe')).toBe(true);
+    await fireEvent.press(screen.getByTestId('membership-stay'));
+    expect(screen.queryByTestId('membership-subscribe')).toBeNull();
   });
 
-  test('an unconfirmed status hides plan choice, offers Retry, and recovers to the active card', async () => {
+  test('an unconfirmed status hides plan choice, offers a check, and recovers to the active card', async () => {
     await render(inColumn(<Membership state="unknown" />));
     expect(screen.getByTestId('membership-unknown')).toBeTruthy();
     expect(screen.getByTestId('membership-plans-hidden')).toBeTruthy();
-    expect(screen.queryByTestId('membership-plans')).toBeNull();
+    for (const id of ['membership-view-plus', 'membership-plan-monthly', 'membership-subscribe']) expect(screen.queryByTestId(id)).toBeNull();
     expect(screen.getByTestId('membership-status-tag')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('membership-retry'));
@@ -212,6 +225,7 @@ describe('Membership v2', () => {
 
   test('restore reports nothing found without a purchase, and a code needs six characters and redeems nothing in preview', async () => {
     await render(inColumn(<Membership state="member" />));
+    await fireEvent.press(screen.getByTestId('membership-already'));
     await fireEvent.press(screen.getByTestId('membership-restore'));
     await settle(flow.member.checkMs);
     expect(screen.getByTestId('membership-restore-none')).toBeTruthy();
@@ -224,6 +238,14 @@ describe('Membership v2', () => {
     await fireEvent.press(screen.getByTestId('membership-redeem-send'));
     expect(screen.getByTestId('membership-code-result')).toBeTruthy();
     expect(MEMBERSHIP_STATES.map((item) => item.id)).toContain('redeem');
+  });
+});
+
+describe('Note model', () => {
+  test('the note is named from what the person picked, or from their own words', () => {
+    expect(noteTitle({ ...EMPTY_NOTE, part: 'timer', phrase: 'won’t stop' })).toBe('Rest timer won’t stop');
+    expect(noteTitle({ ...EMPTY_NOTE, words: 'It froze. Twice.' })).toBe('It froze');
+    expect(noteReady(EMPTY_NOTE)).toBe(false);
   });
 });
 

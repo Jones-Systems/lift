@@ -1,21 +1,27 @@
-// Membership v2. One clean member card says what this account has. Under it, plan choice is laid out in
-// the open: what is included, who bills, how to cancel. This public build has no store prices, so every plan
-// is labelled Preview, its price line says so in words, and Subscribe is unavailable with the reason beside
-// it. Restore and Redeem are plain actions. When the status can't be confirmed the screen says that, hides
-// plan choice so nobody starts a second purchase, and offers Retry beside Restore.
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { Icon, semanticIcon, type IconName } from '../../shared/icons';
-import { BusyIndicator } from '../../shared/inline';
-import { haptic } from '../../shared/motion';
-import {
-  ActionButton, ActionRow, Card, Divider, Field, FlowScreen, GradientFill, LinkAction, Note, QuietButton, ScreenHeader, SectionTitle, Stack, T, Tag,
-  useFlowEnv,
-} from '../kit';
-import { flow, t } from '../tokens';
+// Membership as a pop-up book. The open book shows what this account has: the paper figure training, with the plan, workouts
+// and history that Form gives everyone. Turning to Form Plus stands three more pieces up out of the page, and turning back
+// folds them flat. Paying is described plainly and nothing is chosen for the person; this build has no store prices and says
+// so once. When the status can't be confirmed the plans stay away, so nobody starts a second purchase.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon, semanticIcon } from '../../shared/icons';
+import { haptic, springConfig } from '../../shared/motion';
+import { useReduceMotion } from '../../shared/motionProvider';
+import { usePreviewScreen } from '../friendly/preview';
+import { friendly } from '../friendly/tokens';
+import { ActionButton, GradientFill, QuietButton, T, useFlowEnv, useLineGlyph } from '../kit';
+import { flow } from '../tokens';
+import { AlreadyMember, type SheetStep } from './AlreadyMember';
+import { book, page } from './tokens';
+import { ExtraGlyph } from './paperArt';
+import { PlusDetails, Unfold, type PlanId } from './PlusDetails';
+import { EXTRA_IDS, PopUpScene, type ExtraId } from './PopUpScene';
 
 export const MEMBERSHIP_STATES = [
   { id: 'member', label: 'Member' },
+  { id: 'plus', label: 'Form Plus' },
   { id: 'unknown', label: 'Status unknown' },
   { id: 'restore-none', label: 'Nothing to restore' },
   { id: 'redeem', label: 'Redeem' },
@@ -25,229 +31,292 @@ export const MEMBERSHIP_STATES = [
 export type MembershipState = (typeof MEMBERSHIP_STATES)[number]['id'];
 
 type Status = 'free' | 'unknown' | 'checking' | 'active';
-type PlanId = 'monthly' | 'yearly';
+type ViewId = 'form' | 'plus';
 
-const PLANS: readonly { id: PlanId; name: string; cadence: string }[] = [
-  { id: 'monthly', name: 'Monthly', cadence: 'Renews each month until you cancel.' },
-  { id: 'yearly', name: 'Yearly', cadence: 'Renews once a year until you cancel.' },
-];
-
-const INCLUDED: readonly { icon: IconName; text: string }[] = [
-  { icon: 'message-circle', text: 'Ask your coach by voice or text' },
-  { icon: 'eye', text: 'Form review for your recorded sets' },
-  { icon: 'users-round', text: 'Small groups in Community' },
-];
-
-const STATUS_WORDS: Record<Status, { plan: string; line: string; tag: string; icon: IconName; tone: 'neutral' | 'success' | 'preview' }> = {
-  free: { plan: 'Form', line: 'Free plan. Your plan, workouts and history are included.', tag: 'Free', icon: 'user-round', tone: 'neutral' },
-  active: { plan: 'Form Plus', line: 'Form Plus is active on this account.', tag: 'Active', icon: 'badge-check', tone: 'success' },
-  unknown: { plan: 'Form', line: 'We couldn’t confirm your membership just now.', tag: 'Not confirmed', icon: 'circle-question-mark', tone: 'preview' },
-  checking: { plan: 'Form', line: 'Checking your membership…', tag: 'Checking', icon: 'loader-circle', tone: 'neutral' },
+/** The three things Plus adds: the whole phrase, how it reads on its piece, and one plain sentence about it. */
+const EXTRAS: Record<ExtraId, { phrase: string; name: string; rest: string; about: string }> = {
+  coach: {
+    phrase: 'Ask your coach by voice or text', name: 'Your coach', rest: 'by voice or text',
+    about: 'Say your question out loud or type it, and your coach answers.',
+  },
+  review: {
+    phrase: 'Form review for your recorded sets', name: 'Form review', rest: 'for recorded sets',
+    about: 'Look back at a set you recorded, with its path drawn over the movement.',
+  },
+  group: {
+    phrase: 'Small groups in Community', name: 'Small groups', rest: 'in Community',
+    about: 'Share what you choose with a few people in a small group.',
+  },
 };
 
-export function Membership({ state }: { state: MembershipState }) {
-  const { stacked, large } = useFlowEnv();
-  const [status, setStatus] = useState<Status>(state === 'active' ? 'active' : state === 'unknown' ? 'unknown' : 'free');
-  const [plan, setPlan] = useState<PlanId>('yearly');
-  const [restore, setRestore] = useState<'idle' | 'running' | 'none'>(state === 'restore-none' ? 'none' : 'idle');
-  const [redeeming, setRedeeming] = useState(state === 'redeem');
-  const [code, setCode] = useState('');
-  const [codeResult, setCodeResult] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const clear = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
-  useEffect(() => clear, []);
+const STATUS_WORDS: Record<Status, { plan: string; line: string; tag: string }> = {
+  free: { plan: 'Form', line: 'Your plan, workouts and history are included.', tag: 'Free' },
+  active: { plan: 'Form Plus', line: 'Form Plus is active on this account.', tag: 'Active' },
+  unknown: { plan: 'Form', line: 'We couldn’t confirm your membership just now.', tag: 'Not confirmed' },
+  checking: { plan: 'Form', line: 'Checking your membership…', tag: 'Checking' },
+};
 
-  // A deep-linked Restore or Redeem screen opens on the section it is about, as if the person had just pressed it.
+const ALL_UP = { coach: true, review: true, group: true } as const;
+const BASE_LABEL = 'A paper figure doing a squat in a pop-up book, with your plan, workouts and history around it';
+
+export function Membership({ state }: { state: MembershipState }) {
+  const { gutter, stacked, compact } = useFlowEnv();
+  const insets = useSafeAreaInsets();
+  const [status, setStatus] = useState<Status>(state === 'active' ? 'active' : state === 'unknown' ? 'unknown' : 'free');
+  const [view, setView] = useState<ViewId>(state === 'plus' ? 'plus' : 'form');
+  const [about, setAbout] = useState<ExtraId | null>(null);
+  const [nod, setNod] = useState<Record<ExtraId, number>>({ coach: 0, review: 0, group: 0 });
+  const [plan, setPlan] = useState<PlanId | null>(null);
+  const [sheet, setSheet] = useState<SheetStep | null>(state === 'restore-none' ? 'none' : state === 'redeem' ? 'redeem' : null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scroll = useRef<ScrollView>(null);
-  const revealed = useRef(false);
-  const reveal = (event: LayoutChangeEvent) => {
-    if (revealed.current || (state !== 'restore-none' && state !== 'redeem')) return;
-    revealed.current = true;
-    scroll.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - flow.frame.sectionGap), animated: false });
-  };
+  const clear = useCallback(() => { if (timer.current) clearTimeout(timer.current); timer.current = null; }, []);
+  useEffect(() => clear, [clear]);
+
+  const plus = view === 'plus';
+  const active = status === 'active';
+  const unsure = status === 'unknown' || status === 'checking';
+  usePreviewScreen(`membership-${sheet === 'none' ? 'restore-none' : sheet === 'redeem' ? 'redeem' : active ? 'active' : unsure ? 'unknown' : plus ? 'plus' : 'member'}`);
 
   const retry = () => {
     clear();
     setStatus('checking');
     timer.current = setTimeout(() => setStatus('active'), flow.member.checkMs);
   };
-  const runRestore = () => {
+  const restore = () => {
     clear();
-    setRestore('running');
-    timer.current = setTimeout(() => setRestore('none'), flow.member.checkMs);
+    setSheet('running');
+    timer.current = setTimeout(() => setSheet('none'), flow.member.checkMs);
+  };
+  const closeSheet = () => { if (sheet === 'running') clear(); setSheet(null); };
+
+  const turnTo = (next: ViewId) => {
+    if (next === view) return;
+    setView(next);
+    setAbout(null);
+    // The change happens in the scene, so bring it back into view when it is off screen.
+    scroll.current?.scrollTo({ y: 0, animated: true });
+  };
+  const show = (id: ExtraId) => {
+    haptic('selection');
+    if (about === id && !plus && !active) { setAbout(null); return; }
+    setAbout(id);
+    setNod((all) => ({ ...all, [id]: all[id] + 1 }));
   };
 
+  const up = useMemo(() => (active || (plus && !unsure) ? ALL_UP
+    : { coach: !unsure && about === 'coach', review: !unsure && about === 'review', group: !unsure && about === 'group' }), [active, plus, unsure, about]);
   const words = STATUS_WORDS[status];
-  const unsettled = status === 'unknown' || status === 'checking';
+  const label = active || plus ? `${BASE_LABEL}. A coach, a form review and a small group stand beside it.`
+    : unsure ? 'A paper figure standing in a pop-up book. Three blank pieces wait half raised while a ladybug looks for your membership.' : `${BASE_LABEL}.`;
+
+  const extras = <Extras about={about} onShow={show} heading={active ? 'Included with Form Plus' : 'Form Plus adds'} still={!active && !plus} />;
+  const already = <Already onPress={() => setSheet('menu')} />;
+  const behind = sheet ? { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true } : null;
 
   return (
-    <FlowScreen testID="membership" scrollRef={scroll}>
-      <ScreenHeader eyebrow="Account" title="Membership" testID="membership-title" />
-
-      <View style={s.memberCard} testID="membership-card" accessible
-        accessibilityLabel={`Member card. ${words.plan}. ${words.line}`}>
-        <GradientFill stops={flow.gradient.memberCard} radius={flow.member.cardRadius} />
-        <View style={s.cardTop}>
-          <View style={s.cardMark}>
-            {status === 'checking' ? <BusyIndicator decorative color={t.color.ink} /> : <Icon name={words.icon} color={t.color.ink} />}
+    <View testID="membership" style={s.screen}>
+      <GradientFill stops={book.sky} />
+      <Behind covered={!!sheet} {...behind}>
+        <ScrollView ref={scroll} testID="membership-scroll" style={s.flex} contentContainerStyle={s.content}>
+          <View style={[s.head, { paddingHorizontal: gutter }]}>
+            <T role={compact ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" testID="membership-title">Membership</T>
+            <View style={s.planRow}>
+              <View style={s.card} testID="membership-card" accessible accessibilityLabel={`Your membership. ${words.plan}. ${words.tag}. ${words.line}`}>
+                <View style={s.planName}>
+                  <T role="sectionTitle" testID="membership-plan-name">{words.plan}</T>
+                  <View style={[s.tag, active && s.tagActive]} testID="membership-status-tag"><T role="caption">{words.tag}</T></View>
+                </View>
+                <T role="meta" tone="secondary" accessibilityLiveRegion="polite" testID="membership-status-line">{words.line}</T>
+              </View>
+            </View>
           </View>
-          <Tag label={words.tag} tone={words.tone} testID="membership-status-tag" />
-        </View>
-        <View style={s.cardText}>
-          <T role="caption" tone="secondary">Form member</T>
-          <T role={stacked ? 'sectionTitle' : 'exerciseTitle'} testID="membership-plan-name">{words.plan}</T>
-          <T role="meta" tone="secondary" accessibilityLiveRegion="polite" testID="membership-status-line">{words.line}</T>
-        </View>
-      </View>
 
-      {status === 'unknown' ? (
-        <Note tone="warning" icon="circle-question-mark" testID="membership-unknown" title="Your purchase is still unconfirmed"
-          text="Nothing new was charged. Check again without starting another purchase.">
-          <ActionButton size="compact" label="Retry" icon={semanticIcon.retry} accessibilityLabel="Retry. Check your membership again." testID="membership-retry"
-            onPress={retry} style={s.inline} />
-          <QuietButton size="compact" label="Restore purchases" testID="membership-unknown-restore" onPress={runRestore} loading={restore === 'running'} />
-        </Note>
-      ) : null}
-      {unsettled ? (
-        <View style={s.hint} testID="membership-plans-hidden">
-          <Icon name="lock-keyhole" size="inline" color={t.color.secondary} />
-          <T role="meta" tone="secondary" style={s.flex}>Plans are hidden until your status is confirmed, so a purchase can’t be started twice.</T>
-        </View>
-      ) : null}
-
-      {status === 'active' ? (
-        <Card testID="membership-active">
-          <T role="bodyStrong" accessibilityRole="header">Included with Form Plus</T>
-          <Included />
-          <Divider />
-          <T role="meta" tone="secondary">Billed by the App Store. You can change or cancel it in your Apple account settings.</T>
-          <QuietButton label="Manage in the App Store" icon="external-link" testID="membership-manage" />
-        </Card>
-      ) : null}
-
-      {status === 'free' ? (
-        <Stack gap="block" testID="membership-plans">
-          <View style={[s.plansHead, stacked && s.plansHeadStacked]}>
-            {stacked ? <SectionTitle text="Form Plus plans" /> : <View style={s.flex}><SectionTitle text="Form Plus plans" /></View>}
-            <Tag label="Preview" tone="preview" icon="eye" testID="membership-preview-tag" />
+          <View style={s.scene}>
+            <PopUpScene up={up} unsure={unsure} checking={status === 'checking'} cheer={active} nod={nod} label={label} />
           </View>
-          <Note tone="info" testID="membership-preview-note"
-            text="This is a preview of plan choice. Prices come from the App Store and aren’t shown in this build, and nothing can be bought here." />
-          <View accessibilityRole="radiogroup" accessibilityLabel="Plan" style={s.planList}>
-            {PLANS.map((item) => {
-              const on = item.id === plan;
-              return (
-                <Pressable key={item.id} testID={`membership-plan-${item.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }}
-                  accessibilityLabel={`${item.name}. Preview: price not shown. ${item.cadence}`} onPress={() => { haptic('selection'); setPlan(item.id); }}
-                  style={({ pressed }) => [s.plan, on && s.planOn, pressed && !on && s.planPressed]}>
-                  <View style={[s.indicator, on && s.indicatorOn]}>{on ? <View style={s.indicatorDot} /> : null}</View>
-                  <View style={s.planText}>
-                    <T role="bodyStrong">{item.name}</T>
-                    <T role="meta" tone="secondary">{item.cadence}</T>
-                    <View style={s.price}><T role="meta">Price shown at checkout · preview</T></View>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Card testID="membership-included">
-            <T role="bodyStrong" accessibilityRole="header">What Form Plus adds</T>
-            <Included />
-            <Divider />
-            <T role="meta" tone="secondary">Billed by the App Store. Cancel any time in your Apple account settings; you keep Plus until the period ends.</T>
-          </Card>
-          <ActionButton label="Subscribe" disabled reason="Preview only. Purchases aren’t available in this build." testID="membership-subscribe" />
-        </Stack>
-      ) : null}
 
-      {status !== 'checking' ? (
-        <Stack gap="tight" testID="membership-recover" onLayout={reveal}>
-          <SectionTitle text="Already a member?" detail="Bring back a purchase made with this Apple account, or use a code." />
-          {restore === 'none' ? (
-            <Note tone="info" testID="membership-restore-none" title="Nothing to restore" text="No active membership was found for this account.">
-              <QuietButton size="compact" label="Check again" icon={semanticIcon.retry} testID="membership-restore-again" onPress={runRestore} style={s.grow} />
-              <QuietButton size="compact" label="Redeem a code" testID="membership-restore-redeem" onPress={() => { setRestore('idle'); setRedeeming(true); }} style={s.grow} />
-            </Note>
-          ) : null}
-          {redeeming ? (
-            <Card testID="membership-redeem">
-              <Field label="Code" value={code} onChangeText={(text) => { setCode(text.toUpperCase()); setCodeResult(false); }} placeholder="FORM-1234" autoCapitalize="characters"
-                testID="membership-code" />
-              {codeResult ? (
-                <Note tone="info" testID="membership-code-result" text="This is a preview, so no code was redeemed. In the app, Plus would start right away." />
-              ) : null}
-              <ActionRow style={large ? undefined : s.top}>
-                <ActionButton size="compact" label="Redeem code" disabled={code.trim().length < 6} reason="Enter the code from your invitation." testID="membership-redeem-send"
-                  onPress={() => setCodeResult(true)} style={large ? undefined : s.flex} />
-                <QuietButton size="compact" label="Cancel" testID="membership-redeem-cancel" onPress={() => { setRedeeming(false); setCodeResult(false); }} />
-              </ActionRow>
-            </Card>
-          ) : restore !== 'none' && status !== 'unknown' ? (
-            <ActionRow>
-              <QuietButton label={restore === 'running' ? 'Looking for purchases' : 'Restore purchases'} loading={restore === 'running'} testID="membership-restore"
-                onPress={runRestore} style={s.grow} />
-              <QuietButton label="Redeem a code" testID="membership-open-redeem" onPress={() => setRedeeming(true)} style={s.grow} />
-            </ActionRow>
-          ) : status === 'unknown' ? (
-            <LinkAction label="Redeem a code" trailing="chevron-right" testID="membership-open-redeem" onPress={() => setRedeeming(true)} />
-          ) : null}
-        </Stack>
-      ) : null}
-    </FlowScreen>
+          <View style={[s.body, { paddingHorizontal: gutter, paddingBottom: page.bottom + insets.bottom }]}>
+            {status === 'free' ? (
+              <>
+                <TurnPage view={view} onTurn={turnTo} />
+                {extras}
+                {plus ? <Kept /> : null}
+                {already}
+                {plus ? <PlusDetails plan={plan} onPlan={setPlan} onStay={() => turnTo('form')} /> : null}
+              </>
+            ) : null}
+
+            {unsure ? (
+              <View style={s.unknown} testID="membership-unknown">
+                <View style={s.words}>
+                  <T role="sectionTitle" accessibilityRole="header">Let’s find your membership</T>
+                  <T tone="secondary">Nothing new was charged. Checking again is safe.</T>
+                </View>
+                <View style={[s.pair, stacked && s.column]}>
+                  <ActionButton label="Check again" icon={semanticIcon.retry} loading={status === 'checking'} accessibilityLabel="Check your membership again" testID="membership-retry"
+                    onPress={retry} style={stacked ? undefined : s.share} />
+                  <QuietButton label="Restore purchases" disabled={status === 'checking'} testID="membership-unknown-restore" onPress={restore} style={[s.snug, stacked ? null : s.share]} />
+                </View>
+                <T role="meta" tone="secondary" testID="membership-plans-hidden">Plans are tucked away until we know, so you can’t pay twice.</T>
+              </View>
+            ) : null}
+
+            {active ? (
+              <View style={s.unknown} testID="membership-active">
+                {extras}
+                <T role="meta" tone="secondary">Billed by the App Store. You can change or cancel it in your Apple account settings.</T>
+                <QuietButton label="Manage in the App Store" icon="external-link" testID="membership-manage" />
+              </View>
+            ) : null}
+          </View>
+        </ScrollView>
+      </Behind>
+      {sheet ? <AlreadyMember step={sheet} onRestore={restore} onRedeem={() => { clear(); setSheet('redeem'); }} onClose={closeSheet} /> : null}
+    </View>
   );
 }
 
-function Included() {
+/** The page under the sheet: out of reach of assistive tech, and of the Tab key on the web, while the sheet is open. */
+function Behind({ covered, children, ...rest }: { covered: boolean; children: React.ReactNode }) {
+  const host = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS === 'web' && host.current) (host.current as unknown as { inert: boolean }).inert = covered;
+  }, [covered]);
+  return <View ref={host} style={s.flex} {...rest}>{children}</View>;
+}
+
+/* ---------------- turning the page ---------------- */
+
+const PAGES: readonly { id: ViewId; name: string; detail: string; label: string }[] = [
+  { id: 'form', name: 'Form', detail: 'Yours now', label: 'Form, yours now' },
+  { id: 'plus', name: 'Form Plus', detail: 'Adds three things', label: 'Form Plus, adds three things' },
+];
+
+/** Form or Form Plus. The paper marker slides under the one that is showing; at large text each takes its own row. */
+function TurnPage({ view, onTurn }: { view: ViewId; onTurn: (view: ViewId) => void }) {
+  const { large } = useFlowEnv();
+  const reduced = useReduceMotion();
+  const [width, setWidth] = useState(0);
+  const side = useSharedValue(view === 'plus' ? 1 : 0);
+  useEffect(() => { side.value = withSpring(view === 'plus' ? 1 : 0, springConfig('snappy', reduced)); }, [view, side, reduced]);
+  const half = (width - page.switch.padding * 2) / 2;
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: side.value * half }] }));
+  const sliding = !large && width > 0;
   return (
-    <View style={s.included}>
-      {INCLUDED.map((item) => (
-        <View key={item.text} style={s.includedRow}>
-          <View style={s.includedIcon}><Icon name={item.icon} size="notice" color={t.color.action} /></View>
-          <T style={s.flex}>{item.text}</T>
-        </View>
-      ))}
+    <View accessibilityRole="radiogroup" accessibilityLabel="Show" style={[s.turn, large && s.column]} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      {sliding ? <Reanimated.View style={[s.marker, { width: half }, slide]} pointerEvents="none" /> : null}
+      {PAGES.map((item) => {
+        const on = item.id === view;
+        return (
+          <Pressable key={item.id} testID={`membership-view-${item.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={item.label}
+            onPress={() => { haptic('selection'); onTurn(item.id); }} style={[s.turnItem, large ? null : s.share, on && !sliding && s.turnOn]}>
+            <T role="bodyStrong" style={s.centered}>{item.name}</T>
+            <T role="caption" tone="secondary" style={s.centered}>{item.detail}</T>
+          </Pressable>
+        );
+      })}
     </View>
+  );
+}
+
+/* ---------------- the three extras ---------------- */
+
+function Extras({ about, onShow, heading, still }: { about: ExtraId | null; onShow: (id: ExtraId) => void; heading: string; still: boolean }) {
+  const { large } = useFlowEnv();
+  return (
+    <View style={s.extras} testID="membership-included">
+      <T role="bodyStrong" accessibilityRole="header">{heading}</T>
+      <View style={[s.extraRow, large && s.column]}>
+        {EXTRA_IDS.map((id) => {
+          const on = about === id;
+          return (
+            <Pressable key={id} testID={`membership-extra-${id}`} accessibilityRole="button" accessibilityLabel={EXTRAS[id].phrase} accessibilityState={{ expanded: on }}
+              accessibilityHint={still ? 'Stands it up in the book.' : 'Points it out in the book.'} onPress={() => onShow(id)}
+              style={({ pressed }) => [s.extra, page.extraShape[id], { backgroundColor: page.extraFill[id] }, large ? s.extraWide : s.share, on && s.extraOn, pressed && s.extraPressed]}>
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ExtraGlyph id={id} size={page.extras.art} /></View>
+              <View style={large ? s.flex : null}>
+                <T role="meta" style={[s.extraName, large ? null : s.centered]}>{EXTRAS[id].name}</T>
+                <T role="caption" tone="secondary" style={large ? null : s.centered}>{EXTRAS[id].rest}</T>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+      <T role="meta" tone={about ? 'ink' : 'secondary'} accessibilityLiveRegion="polite" style={s.sentence} testID="membership-extra-about">
+        {about ? EXTRAS[about].about : 'Tap one to see it in the book.'}
+      </T>
+    </View>
+  );
+}
+
+/** What Form gives for free stays, whichever page is open. */
+function Kept() {
+  const glyph = useLineGlyph('notice', 'meta');
+  return (
+    <Unfold style={s.kept} testID="membership-kept">
+      <View style={{ marginTop: glyph.top }}><Icon name="circle-check" size={glyph.size} color={friendly.color.leaf} /></View>
+      <T role="meta" style={s.flex}>Your plan, workouts and history are included either way.</T>
+    </Unfold>
+  );
+}
+
+function Already({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable testID="membership-already" accessibilityRole="button" accessibilityHint="Restore a purchase or redeem a code." onPress={() => { haptic('selection'); onPress(); }}
+      style={({ pressed }) => [s.already, pressed && s.alreadyPressed]}>
+      <T role="bodyStrong" tone="action">Already have Plus?</T>
+    </Pressable>
   );
 }
 
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
-  inline: { alignSelf: 'auto' },
-  /** Beside each other when they fit; each takes the full row when they wrap. */
-  grow: { flexGrow: 1 },
-  top: { alignItems: 'flex-start' },
-  memberCard: {
-    minHeight: flow.member.cardMinHeight, borderRadius: flow.member.cardRadius, borderCurve: 'continuous', padding: flow.member.cardPadding,
-    gap: flow.member.cardGap, justifyContent: 'space-between', backgroundColor: t.color.surface, boxShadow: flow.shadow.raised,
+  share: { flex: 1, minWidth: 0 },
+  column: { flexDirection: 'column' },
+  centered: { textAlign: 'center' },
+  screen: { flex: 1, backgroundColor: friendly.color.day, overflow: 'hidden' },
+  content: { flexGrow: 1 },
+  head: { paddingTop: page.top, gap: page.headGap, zIndex: 1 },
+  planRow: { flexDirection: 'row', alignItems: 'flex-start', gap: page.planRow.gap },
+  card: { flex: 1, minWidth: 0 },
+  planName: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: page.planRow.gap },
+  tag: { paddingHorizontal: page.tag.paddingX, paddingVertical: page.tag.paddingY, borderRadius: page.tag.radius, backgroundColor: friendly.color.aqua },
+  tagActive: { backgroundColor: friendly.color.sun },
+  scene: { marginTop: page.sceneLift },
+  body: { flexGrow: 1, gap: page.bodyGap, paddingTop: page.bodyTop, backgroundColor: friendly.color.day },
+  turn: {
+    flexDirection: 'row', padding: page.switch.padding, borderRadius: page.switch.radius, borderCurve: 'continuous', backgroundColor: friendly.color.white,
+    boxShadow: friendly.shadow.paper,
   },
-  cardTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: flow.member.rowGap },
-  cardMark: {
-    width: flow.member.markSize, height: flow.member.markSize, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: t.color.surface, boxShadow: flow.shadow.card,
+  marker: {
+    position: 'absolute', left: page.switch.padding, top: page.switch.padding, bottom: page.switch.padding, borderRadius: page.switch.itemRadius, borderCurve: 'continuous',
+    backgroundColor: friendly.color.sunSoft, boxShadow: friendly.shadow.paper,
   },
-  cardText: { gap: flow.member.textGap },
-  hint: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.frame.tightGap },
-  plansHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: flow.member.rowGap },
-  plansHeadStacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  planList: { gap: flow.member.planGap },
-  plan: {
-    flexDirection: 'row', alignItems: 'flex-start', gap: flow.member.rowGap, padding: flow.member.planPadding, borderRadius: flow.member.planRadius,
-    borderCurve: 'continuous', borderWidth: flow.member.planBorder, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
+  turnItem: {
+    minHeight: page.switch.minHeight, paddingHorizontal: page.switch.paddingX, paddingVertical: page.switch.paddingY, borderRadius: page.switch.itemRadius,
+    alignItems: 'center', justifyContent: 'center',
   },
-  planOn: { borderColor: t.color.ink, boxShadow: `inset 0 0 0 ${flow.member.planBorder}px ${t.color.ink}` },
-  planPressed: { backgroundColor: t.color.selection },
-  planText: { flex: 1, minWidth: 0, gap: flow.member.textGap },
-  price: {
-    alignSelf: 'flex-start', marginTop: flow.frame.hairGap, paddingHorizontal: flow.tag.paddingX, paddingVertical: flow.tag.paddingY,
-    borderRadius: flow.tag.radius, borderWidth: flow.tag.borderWidth, borderStyle: 'dashed', borderColor: flow.color.control, maxWidth: '100%',
+  turnOn: { backgroundColor: friendly.color.sunSoft },
+  extras: { gap: page.extras.gap },
+  extraRow: { flexDirection: 'row', gap: page.extras.gap },
+  extra: {
+    minHeight: page.extras.minHeight, padding: page.extras.padding, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', gap: page.extras.textGap,
+    boxShadow: friendly.shadow.paper,
   },
-  indicator: {
-    width: flow.member.indicator, height: flow.member.indicator, borderRadius: t.radius.capsule, borderWidth: flow.member.indicatorBorder,
-    borderColor: t.color.controlBorder, alignItems: 'center', justifyContent: 'center',
+  extraWide: { flexDirection: 'row', gap: page.extras.rowPadding, paddingHorizontal: page.extras.rowPadding },
+  extraOn: { boxShadow: friendly.shadow.lifted, transform: [{ translateY: page.extras.liftOn }] },
+  extraPressed: { transform: [{ scale: page.extras.pressScale }] },
+  extraName: { fontFamily: page.extras.nameFont },
+  sentence: { minHeight: page.extras.sentenceMin },
+  kept: { flexDirection: 'row', alignItems: 'flex-start', gap: page.line.gap },
+  already: {
+    alignSelf: 'flex-start', minHeight: page.already.minHeight, paddingHorizontal: page.already.paddingX, borderRadius: page.already.radius, justifyContent: 'center',
+    backgroundColor: friendly.color.white, boxShadow: friendly.shadow.paper,
   },
-  indicatorOn: { borderColor: t.color.action },
-  indicatorDot: { width: flow.member.indicatorDot, height: flow.member.indicatorDot, borderRadius: t.radius.capsule, backgroundColor: t.color.action },
-  included: { gap: flow.member.includeGap },
-  includedRow: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.member.includeGap },
-  includedIcon: { marginTop: flow.member.includeIconTop },
+  alreadyPressed: { backgroundColor: friendly.color.hillFar },
+  unknown: { gap: page.bodyGap },
+  words: { gap: page.sheet.textGap },
+  pair: { flexDirection: 'row', gap: page.button.gap },
+  snug: { paddingHorizontal: page.button.paddingX },
 });

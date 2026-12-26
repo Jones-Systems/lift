@@ -2,14 +2,14 @@
   "code": "F4",
   "title": "Report a problem and Membership",
   "state": "draft",
-  "summary": "Point at what went wrong and a ladybug carries your note to the team; membership is a pop-up page that shows what you have.",
+  "summary": "Point at what went wrong and a ladybug carries your note away; membership is a paper scene that shows what you have. The \"Your notes\" page is not built yet.",
   "changes": [
-    "You point at the part that went wrong on a small picture of your own screen, instead of reading instructions first.",
-    "Ready phrases mean most reports need no typing, and you always see exactly what will be sent.",
-    "After you send, one story shows your note on its way, arrived, unsure or waiting offline, in kind words.",
-    "A new page lists your earlier notes and where each one is.",
-    "Membership shows what Form Plus adds as a paper scene that stands up, with no plan chosen for you and no pressure.",
-    "Restoring a purchase or using a code is now easy to find instead of at the bottom of a long page."
+    "You point at the part that went wrong on a picture of the workout screen, instead of reading instructions first.",
+    "Ready phrases such as \"won't stop\" mean you can report a problem without typing.",
+    "Before sending, one letter shows what will go, and app details stay off unless you turn them on.",
+    "After sending, a ladybug carries your note along a path, with kind words when it arrives, when we are not sure, or when you are offline.",
+    "Membership shows what Form Plus adds as a paper scene, and neither Monthly nor Yearly is chosen for you.",
+    "\"Already have Plus?\" sits near the top and opens restore and redeem."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -43,10 +43,6 @@
     {
       "title": "Report: offline",
       "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-offline"
-    },
-    {
-      "title": "Report: your notes",
-      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-notes"
     },
     {
       "title": "Membership: what you have",
