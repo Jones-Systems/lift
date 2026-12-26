@@ -11,17 +11,29 @@ export const stones = session => session.blocks.reduce((sum, block) => sum + set
 
 /** One plain sentence about how this day compares with the usual one. */
 export function dayLine({mode, minutes, equipment}) {
-  if (mode === 'calm') return 'Strength steps aside today. Mobility and breath step in.';
-  const tools = {bodyweight: 'nothing to carry', gym: 'gym versions'}[equipment];
-  if (minutes === 35) return tools ? `The same length and the same order, with ${tools}.` : 'On the usual day, the whole session stays. Change something and watch what moves.';
-  return `Fifteen minutes ${minutes < 35 ? 'shorter' : 'longer'}${tools ? `, with ${tools}` : ''}. The main lifts ${tools ? 'keep their places' : 'stay'}.`;
+  if (mode === 'calm') return 'Strength steps aside for mobility and breath.';
+  const tools = {bodyweight: ', with no equipment', gym: ', at the gym'}[equipment] ?? '';
+  if (minutes === 35) return tools ? `The same session${tools}.` : 'On the usual day, the whole session stays. <span class="guided-w-live">Change something and watch what moves.</span>';
+  return `The same day, fifteen minutes ${minutes < 35 ? 'shorter' : 'longer'}${tools}.`;
 }
 
-export const stops = session => session.blocks.map(block => {
+/** What the scene says around the app screen. The screen already names every lift, so the words need not. */
+const whole = line => line.replace(/\w+-[\w-]+/g, '<span>$&</span>');
+export const told = ({kept, trimmed, why, equipment, mode, label}) => ({
+  kept: kept.map(line => whole(line.replace(/^(All three main lifts):.*/, '$1'))), trimmed: trimmed.map(whole),
+  why: mode === 'strength' && equipment !== 'dumbbells' ? [why[0], why.at(-1)] : why.slice(0, 2),
+  label: label === 'Added' ? label : 'Changes'
+});
+
+const bell = '<svg viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 60C18 58 18 0 50 0S82 58 100 60Z"/></svg>';
+/** Today's session as the app screen lists it. A part that moved to another day is not in it. */
+export const rows = session => session.blocks.map((block, index) => block.minutes ? `<li data-tone="${index + 1}" style="--m:${block.minutes};--i:${index}">${bell}<span>${block.name}</span><b>${block.minutes} min</b></li>` : '').join('');
+
+export const stops = session => session.blocks.map((block, index) => {
   const {count, kind} = sets(block), {name, minutes} = block;
-  const list = Array.from({length: count}, (_, index) => `<button type="button" disabled aria-pressed="false" data-mark aria-label="${name}, ${kind ? `${kind} ${index + 1} of ${count}` : 'done'}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5.5 12.8 4.3 4.2 8.7-9.6"/></svg><span aria-hidden="true">${kind ? index + 1 : ''}</span></button>`).join('');
-  const hill = count ? `<div class="guided-w-mound"><p><b aria-hidden="true"></b><span>${minutes} min</span></p><svg class="guided-w-hill" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 60C18 58 18 0 50 0S82 58 100 60Z"/></svg>${tree.repeat(count)}</div>` : '';
-  return `<li class="guided-w-stop" style="--m:${minutes};--k:0"><div class="guided-w-stop-text"><strong>${name.replace(/\S+-\S+/g, '<span>$&</span>')}</strong><p>${block.detail}</p>${tags[block.change] ? `<em>${tags[block.change]}</em>` : ''}</div><div class="guided-w-spot">${hill}<div class="guided-w-stones">${list || '<i data-mark></i>'}</div></div></li>`;
+  const list = Array.from({length: count}, (_, set) => `<button type="button" disabled aria-pressed="false" data-mark data-stone="${block.id}${set}" aria-label="${name}, ${kind ? `${kind} ${set + 1} of ${count}` : 'done'}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5.5 12.8 4.3 4.2 8.7-9.6"/></svg><span aria-hidden="true">${kind ? set + 1 : ''}</span></button>`).join('');
+  const hill = count ? `<div class="guided-w-mound"><p><b aria-hidden="true"></b><span>${minutes} min</span></p><div class="guided-w-hill">${bell}</div>${tree.repeat(count)}</div>` : '';
+  return `<li class="guided-w-stop" data-tone="${index + 1}" style="--m:${minutes};--k:0"><div class="guided-w-stop-text"><strong>${name.replace(/\S+-\S+/g, '<span>$&</span>')}</strong><p>${name.includes(block.role) ? '' : `<b>${block.role}</b> `}${block.detail}</p>${tags[block.change] ? `<em>${tags[block.change]}</em>` : ''}</div><div class="guided-w-spot">${hill}<div class="guided-w-stones">${list || '<i data-mark></i>'}</div></div></li>`;
 }).join('');
 
 const curve = (a, b, c, d, t) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d;
@@ -29,7 +41,7 @@ const seat = ({x, y}, lift) => `translate(${x.toFixed(1)}px,${(y - lift).toFixed
 
 function start(section) {
   const scope = section.closest('[data-session-scope]');
-  const [field, list, ball, path, total, finish, day] = ['field', 'stops', 'ball', 'path', 'total', 'finish', 'day'].map(name => section.querySelector(`[data-walk-${name}]`));
+  const [field, list, ball, path, total, clear, finish, day] = ['field', 'stops', 'ball', 'path', 'total', 'clear', 'finish', 'day'].map(name => section.querySelector(`[data-walk-${name}]`));
   if (!scope || !list) return;
   const session = () => buildSession({...scope.dataset});
   const all = () => [...list.querySelectorAll('button')];
@@ -39,7 +51,7 @@ function start(section) {
   // The trail runs through the middle of every stone, so it fits any day and any screen.
   let route = [], marks = [];
   function measure() {
-    const edge = Number.parseFloat(getComputedStyle(field).getPropertyValue('--edge')), points = [];
+    const edge = Math.min(field.offsetLeft, 52), points = [];
     for (const element of list.querySelectorAll('[data-mark]')) {
       const stop = element.closest('li');
       let x = element.offsetWidth / 2, y = element.offsetHeight / 2;
@@ -49,7 +61,7 @@ function start(section) {
     const {way} = points.at(-1);
     finish.dataset.from = way > 0 ? 'right' : 'left';
     points.push({x: finish.offsetLeft + finish.offsetWidth / 2 + way * 28, y: finish.offsetTop + 4});
-    let a = {x: -edge * 2 - 60, y: points[0].y + 34}, d = `M${a.x} ${a.y}`, s = 0;
+    let a = {x: -field.offsetLeft - 40, y: points[0].y + 34}, d = `M${a.x} ${a.y}`, s = 0;
     route = [{...a, s}]; marks = [];
     for (const b of points) {
       let ax = (a.x + b.x) / 2, bx = ax;
@@ -64,7 +76,7 @@ function start(section) {
         const last = route.at(-1), x = curve(a.x, ax, bx, b.x, step / 18), y = curve(a.y, a.y, b.y, b.y, step / 18);
         route.push({x, y, s: s += Math.hypot(x - last.x, y - last.y)});
       }
-      marks.push({s, element: b.element, lift: b.element?.matches('button') ? 37 : 14});
+      marks.push({s, element: b.element, lift: b.element?.matches('button') ? b.element.offsetHeight / 2 + 12 : 14});
       a = b;
     }
     for (const line of path.children) line.setAttribute('d', d);
@@ -119,19 +131,31 @@ function start(section) {
   const [count, note] = total.children, quiet = note.textContent;
   function tally() {
     const done = ready().length, whole = over();
-    field.dataset.over = String(whole);
+    field.dataset.over = String(whole); clear.setAttribute('aria-disabled', String(!done));
     count.textContent = whole ? `All ${done} done.` : `${done} of ${all().length} done.`;
     note.textContent = whole ? 'This was only an example, so nothing was saved.' : done ? 'Tap a stone again to take it back.' : quiet;
   }
+  /** One step up for every set: the hill, its count and a tree. Returns whether the part is finished. */
+  function grow(stop) {
+    const sum = stop.querySelectorAll('button').length, done = stop.querySelectorAll('[aria-pressed=true]').length;
+    if (!sum) return false;
+    stop.style.setProperty('--k', String(done / sum));
+    stop.querySelectorAll('.guided-w-tree').forEach((plant, index) => plant.classList.toggle('is-up', index < done));
+    stop.querySelector('b').textContent = !done ? '' : done < sum ? `${done} of ${sum}` : sum > 1 ? `All ${sum}` : 'Done';
+    return done === sum;
+  }
+  clear.addEventListener('click', () => {
+    if (!ready().length) return;
+    for (const stone of ready()) stone.setAttribute('aria-pressed', 'false');
+    [...list.children].forEach(grow);
+    last = null; tally(); go([home()]);
+  });
   list.addEventListener('click', event => {
     const stone = event.target.closest('button');
     if (!stone) return;
-    const on = stone.getAttribute('aria-pressed') !== 'true', stop = stone.closest('li');
+    const on = stone.getAttribute('aria-pressed') !== 'true';
     stone.setAttribute('aria-pressed', String(on));
-    const done = stop.querySelectorAll('[aria-pressed=true]').length, sum = stop.querySelectorAll('button').length, whole = done === sum;
-    stop.style.setProperty('--k', String(done / sum));
-    stop.querySelectorAll('.guided-w-tree').forEach((plant, index) => plant.classList.toggle('is-up', index < done));
-    stop.querySelector('b').textContent = !done ? '' : !whole ? `${done} of ${sum}` : sum > 1 ? `All ${sum}` : 'Done';
+    const whole = grow(stone.closest('li'));
     tally();
     last = on ? stone : ready().at(-1);
     if (!on) return go([home()]);
@@ -141,8 +165,11 @@ function start(section) {
   });
 
   // A stop lies flat until it is reached. Then its hill swells and its stones pop up.
-  const wait = element => element.classList.add('is-waiting'), arrive = element => element.classList.remove('is-waiting');
-  const ground = section.querySelector('.guided-w-scene'), shapes = [...ground.querySelectorAll('[data-walk-part]')];
+  const wait = element => element.classList.add('is-waiting'), arrive = (element, play) => {
+    element.classList.remove('is-waiting');
+    // The first time round, the ball gives one little hop: this is where you start.
+    if (play && element === list.firstElementChild && !last) ball.firstElementChild.animate([{transform: 'scale(1.2,.75)'}, {transform: 'translateY(-34px) scale(.94,1.08)', easing: 'ease-in'}, {transform: 'scale(1.22,.76)', offset: .72}, {transform: 'none'}], {duration: 620, delay: 380, easing: 'ease-out'});
+  };
   const wake = () => all().forEach(stone => { stone.disabled = false; });
   function rebuild() {
     last = null; list.innerHTML = stops(session());
@@ -152,30 +179,44 @@ function start(section) {
     onArrive(fresh, arrive, wait);
   }
 
-  // The three shapes answer a change from the ground up. Their words are there at once.
+  // The app screen answers a choice first: rows pop up, and what leaves today hops to its new day.
   const read = () => JSON.stringify([scope.dataset.mode, scope.dataset.minutes, scope.dataset.equipment]);
-  const sign = section.querySelector('[data-view=trimmed-label]');
-  let shown = read(), words = [];
+  const part = name => section.querySelector(`[data-walk-part=${name}]`), shapes = ['kept', 'trimmed', 'why'].map(part);
+  const hop = (name, high) => { if (!calm()) part(name).animate([{transform: 'none', easing: 'ease-out'}, {transform: `translateY(${-high}px) scale(.94,1.08)`, easing: 'ease-in'}, {transform: 'scale(1.1,.86)', offset: .8}, {transform: 'none'}], {duration: 560}); };
+  const where = ({mode, minutes}) => ({calm: mode === 'calm', short: mode !== 'calm' && minutes === 20});
+  let shown = read(), was = where(session());
+  function react(now) {
+    const after = where(now), app = part('rows'), before = [...app.children].map(row => row.textContent);
+    app.innerHTML = rows(now);
+    for (const row of app.children) row.classList.toggle('is-new', !before.includes(row.textContent));
+    if (after.calm !== was.calm) hop('strength', 30);
+    if (after.short !== was.short) hop('carry', 46);
+    was = after; day.innerHTML = dayLine(now);
+  }
   new MutationObserver(() => {
-    // The usual day trims nothing, so its sign says so.
-    if (scope.dataset.changed === 'false') sign.textContent = 'Moves';
-    const next = read(), before = words;
-    words = shapes.map(shape => shape.textContent);
-    if (next === shown) return;
-    shown = next; day.textContent = dayLine(session());
-    shapes.forEach((shape, index) => { shape.classList.remove('is-popping'); if (words[index] !== before[index]) { void shape.offsetWidth; shape.classList.add('is-popping'); } });
-    rebuild();
+    const next = read(), now = session(), words = told(now), changed = next !== shown;
+    // The shared script has just written the full lists. Keep the ones this scene needs.
+    shapes.forEach((shape, index) => {
+      const lines = words[['kept', 'trimmed', 'why'][index]], list = shape.querySelector('ul'), before = shape.dataset.said ?? '';
+      list.innerHTML = lines.map(line => `<li>${line}</li>`).join('');
+      shape.dataset.said = lines.join();
+      shape.classList.remove('is-popping');
+      if (changed && before !== lines.join()) { void shape.offsetWidth; shape.classList.add('is-popping'); }
+    });
+    shapes[1].querySelector('h3').textContent = words.label;
+    if (!changed) return;
+    shown = next; react(now); rebuild();
   }).observe(scope, {attributes: true, attributeFilter: ['data-mode', 'data-minutes', 'data-equipment']});
 
   const minutes = section.querySelector('[data-view=minute-options]');
-  keepFocus(minutes, 'data-set-minutes'); keepFocus(list, 'aria-label');
+  keepFocus(minutes, 'data-set-minutes'); keepFocus(list, 'data-stone');
   for (const group of [minutes, section.querySelector('[data-set-equipment]').parentElement]) slideChoice(group, '[aria-pressed=true]');
 
   wake(); measure();
   new ResizeObserver(measure).observe(field);
-  onArrive([...shapes, ...list.children, finish], arrive, wait);
-  onCalmChange(() => section.querySelectorAll('.is-waiting').forEach(arrive));
-  follow(field, amount => { path.lastElementChild.style.strokeDashoffset = String(1 - (calm() ? 1 : amount)); }, {measure: (rect, height) => (height * .82 - rect.top) / Math.max(1, rect.height - 60)});
+  onArrive([part('app'), ...shapes, ...list.children, finish], arrive, wait);
+  onCalmChange(() => section.querySelectorAll('.is-waiting').forEach(element => arrive(element)));
+  follow(field, amount => { path.lastElementChild.style.strokeDashoffset = String(1 - (calm() ? 1 : amount)); }, {measure: (rect, height) => (height * .86 - rect.top) / (rect.height * (rect.height > height * 1.2 ? .96 : .82))});
 }
 
 if (typeof document !== 'undefined') { const section = document.getElementById('guided-walk'); if (section) start(section); }

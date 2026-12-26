@@ -4,11 +4,11 @@
   "state": "draft",
   "summary": "Pick the kind of day you are having and the whole landscape reshapes into the session that fits it.",
   "changes": [
-    "The three starting points are now in the first view, instead of below the fold.",
-    "Each part of a session is a hill, as wide and tall as its minutes, so you can see what a choice changes.",
-    "The full stop in the headline is a ball that hops down and rolls through the day you pick.",
-    "You can walk through the session and tap a stone for each set, and it answers with a hop and a growing hill.",
-    "The rest of the page follows one winding trail that draws itself as you scroll.",
+    "The three starting points are in the first view, and picking one reshapes a landscape where every hill is a part of the session, sized by its minutes.",
+    "The full stop in the headline is a ball that hops down and rolls through the day you picked.",
+    "You can walk the session and tap a stone for each set: it ticks, the hill grows and the ball hops over.",
+    "A winding trail draws itself as you scroll, past an example week and past sessions you can see without a click.",
+    "How it works, use cases, the journal, privacy and account share the same light, rounded landscape.",
     "The numbered switcher to the other designs is gone from the header."
   ],
   "build": "cd apps/form-website && node build.mjs build/S3 (output folder: apps/form-website/build/S3)",
@@ -16,6 +16,34 @@
     {
       "title": "Home",
       "path": "/variations/guided/"
+    },
+    {
+      "title": "How it works",
+      "path": "/variations/guided/how-it-works/"
+    },
+    {
+      "title": "Use cases",
+      "path": "/variations/guided/use-cases/"
+    },
+    {
+      "title": "Use case: strength around real life",
+      "path": "/variations/guided/use-cases/everyday-strength/"
+    },
+    {
+      "title": "Journal",
+      "path": "/variations/guided/journal/"
+    },
+    {
+      "title": "A journal article",
+      "path": "/variations/guided/journal/a-movement-week-that-fits/"
+    },
+    {
+      "title": "Privacy",
+      "path": "/variations/guided/privacy/"
+    },
+    {
+      "title": "Account",
+      "path": "/variations/guided/account/"
     }
   ]
 }

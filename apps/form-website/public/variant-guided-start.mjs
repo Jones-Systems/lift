@@ -3,7 +3,7 @@
 import {buildSession} from './session-model.mjs';
 import {calm as still, onCalmChange, clamp, mix} from './variant-guided-motion.mjs';
 
-export const GROUND = 15, LEFT = 1.5, SPAN = 88.5;
+export const GROUND = 15, LEFT = 1.5, SPAN = 86.5;
 export const BELL = 'M-.68 0C-.48 0-.5-1 0-1S.48 0 .68 0Z';
 const slots = [['warmup', 'settle'], ['squat', 'spine'], ['pull', 'hips'], ['push', 'shoulders'], ['single'], ['carry'], ['mobility'], ['cooldown', 'rest']];
 
@@ -13,12 +13,13 @@ export function landscape(session) {
   let edge = LEFT;
   const hills = slots.map(ids => {
     const block = session.blocks.find(item => ids.includes(item.id)), m = block?.minutes ?? 0, w = m / scale * SPAN;
-    const name = m ? (soft ? block.role : block.name).replace('-', '-\u2060') : '';
+    const name = m ? (soft ? block.role : block.name) : '';
     edge += w;
-    return {m, name, x: edge - w / 2, w, h: m ? (soft ? 9 + m * 2.5 : m * 7.1) : 0, k: soft ? 1.3 : 1, need: Math.max(...name.split(' ').map(word => word.length)) * .54 + .1};
+    return {m, name, x: edge - w / 2, w, h: m ? (soft ? 9 + m * 2.5 : m * 7.1) : 0, k: soft ? 1.3 : 1, need: soft ? name.length * .36 : Math.max(name.length / 2 + .5, ...name.split(/ |(?<=-)/).map(word => word.length)) * .54};
   });
-  const room = 35 - session.minutes, sign = room < 10 ? null : soft ? ['Strength', 'Thursday'] : ['Carry', 'Friday'];
-  return {hills, end: edge, total: session.minutes, soft, scale, back: soft ? 0 : Math.max(0, room), sign};
+  // The flag stands where the last slope meets the ground, so the ball never leans on a hill.
+  const last = hills.at(-1), room = 35 - session.minutes, sign = room < 10 ? null : soft ? ['Strength', 'Thursday'] : ['Carry', 'Friday'];
+  return {hills, end: edge + last.w * (last.k * .68 - .5), total: session.minutes, soft, scale, back: soft ? 0 : Math.max(0, room), sign};
 }
 
 /** Height of the unit hill, 0 to 1, at a distance from its middle. Follows the BELL path exactly. */
@@ -33,10 +34,10 @@ export function bell(distance) {
   return t * t * (3 - 2 * t);
 }
 export const ridge = (hills, x) => hills.reduce((top, hill) => hill.w > .05 ? Math.max(top, hill.h * bell((x - hill.x) / (hill.w * hill.k))) : top, 0);
+/** The transform that turns the unit hill into this one, in a 1000 by 400 drawing. */
+export const stand = hill => `translate(${(hill.x * 10).toFixed(2)} 340) scale(${(hill.w * hill.k * 10).toFixed(2)} ${(hill.h * 4).toFixed(2)})`;
 export const describe = session => `${session.title}, ${session.minutes} minutes, drawn as a row of hills: ${session.blocks.filter(block => block.minutes).map(block => `${block.name} ${block.minutes}`).join(', ')}.`;
 const dayOf = ({mode, minutes, equipment}) => mode === 'calm' ? 'calm' : equipment === 'dumbbells' && minutes === 35 ? 'usual' : equipment === 'dumbbells' && minutes === 20 ? 'short' : equipment === 'bodyweight' && minutes === 35 ? 'free' : 'own';
-
-const skies = {usual: '#d3ecf6', short: '#ffe3d3', free: '#d9f1e4', calm: '#dbe3fd', own: '#d3ecf6'};
 
 function start(page) {
   const scope = page.querySelector('[data-session-scope]'), scene = page.querySelector('.guided-start-land'), stop = page.querySelector('.guided-start-stop'), ball = page.querySelector('.guided-start-ball');
@@ -53,7 +54,7 @@ function start(page) {
   const speed = target.map(() => 0), wait = target.map(() => 0), sums = target.length - 1;
   const standing = () => goal.hills.map((_, i) => ({x: value[i * 5], w: Math.max(0, value[i * 5 + 1]), h: Math.max(0, value[i * 5 + 2]), k: value[i * 5 + 3]}));
   // Counts grow with their hill but never past the true number.
-  const count = (el, i) => { const text = String(Math.round(clamp(value[i], Math.min(from[i], target[i]), Math.max(from[i], target[i])))); if (el.textContent !== text) el.textContent = text; };
+  const count = (el, i) => { const text = String(Math.round(clamp(value[i], Math.min(from[i], target[i]), Math.max(from[i], target[i]))) || ''); if (el.textContent !== text) el.textContent = text; };
   let hills = standing(), visible = true, raf = 0, last = 0;
 
   const box = {w: 1, h: 1, r: 14, small: 1, home: {x: 0, y: 0}};
@@ -69,11 +70,11 @@ function start(page) {
     for (let i = -4; i <= 4; i += 1) { const dx = i / 4.4 * box.r; top = Math.max(top, (GROUND + ridge(on, (x + dx) / box.w * 100)) / 100 * box.h + Math.sqrt(box.r ** 2 - dx * dx)); }
     return box.h - top;
   }
-  const finish = () => goal.end / 100 * box.w + box.r + 2;
+  const finish = () => goal.end / 100 * box.w + box.r;
 
   function draw() {
     hills.forEach((hill, i) => {
-      shapes[i].setAttribute('transform', `translate(${(hill.x * 10).toFixed(2)} 340) scale(${(hill.w * hill.k * 10).toFixed(2)} ${(hill.h * 4).toFixed(2)})`);
+      shapes[i].setAttribute('transform', stand(hill));
       // Numbers hop out of the way when the ball comes over.
       const crest = box.h * (1 - (GROUND + hill.h) / 100), aside = Math.abs(hill.x / 100 * box.w - you.x);
       const near = you.away ? clamp(1 - (aside - box.r) / (box.r * 1.9)) * clamp((you.y - crest + box.r * 5) / (box.r * 3)) : 0;
@@ -149,29 +150,30 @@ function start(page) {
     if (you.away) { you.x = finish(); you.y = resting(you.x); }
     draw();
   }
+  const tint = () => document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(page).getPropertyValue('--sky').trim());
   function rename() {
     goal.hills.forEach((hill, i) => {
       const card = names[i], text = card.firstElementChild, old = text.textContent;
       if (!hill.name || old === hill.name) return;
       parts[i].style.setProperty('--need', hill.need); text.textContent = hill.name;
       if (!visible || still() || !card.animate) return;
+      if (Math.abs(target[i * 5 + 2] - value[i * 5 + 2]) < 1) speed[i * 5 + 2] = hill.h * 3.4;
       card.getAnimations().forEach(item => item.cancel()); card.dataset.old = old;
-      card.animate([{transform: 'rotateX(180deg)'}, {transform: 'rotateX(-24deg)', offset: .62}, {transform: 'rotateX(8deg)', offset: .82}, {transform: 'none'}], {duration: 620, delay: i * 55, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'backwards'}).onfinish = () => delete card.dataset.old;
+      card.animate({transform: [180, -24, 8, 0].map(turn => `perspective(300px) rotateX(${turn}deg)`), offset: [0, .62, .82]}, {duration: 620, delay: i * 55, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'backwards'}).onfinish = () => delete card.dataset.old;
     });
   }
   function change() {
     const session = buildSession(read()), key = JSON.stringify([session.mode, session.minutes, session.equipment]);
     if (key === scene.dataset.key) return;
     scene.dataset.key = key; goal = landscape(session); from = [...value]; target = flat(goal);
-    const day = page.dataset.day = dayOf(session);
+    page.dataset.day = dayOf(session);
     scene.setAttribute('aria-label', describe(session));
     Object.assign(scene.dataset, {back: goal.back, sign: Boolean(goal.sign), scale: goal.scale});
     if (goal.back) given.textContent = `${goal.back} min`;
     const signed = sign[1].textContent;
     goal.sign?.forEach((line, i) => { sign[i].textContent = line; });
     if (goal.sign && goal.sign[1] !== signed && visible && !still()) sign[0].closest('div').animate?.({transform: ['rotate(-70deg) scale(.2)', 'rotate(7deg)', 'rotate(-3deg)', 'none']}, {duration: 640, delay: 180, easing: 'ease-out', fill: 'backwards'});
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', skies[day]);
-    rename();
+    tint(); rename();
     if (!visible || still()) return settle();
     wait.forEach((_, i) => { wait[i] = Math.floor(i / 5) * .028; });
     measure();
@@ -185,12 +187,14 @@ function start(page) {
     if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
   }
 
-  measure(); change();
+  measure(); tint(); change();
   new MutationObserver(change).observe(scope, {attributes: true, attributeFilter: ['data-mode', 'data-minutes', 'data-equipment']});
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (!visible && raf) settle(); }).observe(scene.closest('.guided-start'));
   let size = '';
   new ResizeObserver(() => { const now = `${scene.clientWidth} ${scene.clientHeight}`; if (size && size !== now) settle(); size = now; }).observe(scene);
   onCalmChange(() => { if (raf) settle(); });
+  // The way back disappears once it is used, so the keyboard moves on to the link beside it.
+  page.querySelector('.guided-start-home')?.addEventListener('click', event => { if (!event.detail) page.querySelector('.guided-start-go').focus({preventScroll: true}); });
   addEventListener('beforeprint', settle);
   document.fonts?.ready.then(() => { if (you.away && !raf) settle(); });
 }
