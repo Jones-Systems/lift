@@ -59,16 +59,16 @@ function blob(points) {
 // torso rows: [height along the spine, back depth, front depth]
 const PEOPLE = {
   one: {
-    thigh: 84, shin: 80, spine: 104, upper: 58, fore: 52, leg: [25, 15.5, 15.2, 8.5], calf: 5, arm: [13.5, 10, 7.5], hand: .95, hem: .22,
-    torso: [[-.2, 18, 12], [.02, 27, 22], [.27, 20.5, 23], [.55, 23, 27], [.8, 25, 26], [1, 14, 12]]
+    thigh: 84, shin: 80, spine: 104, upper: 58, fore: 52, leg: [26, 15.5, 15.2, 8.5], calf: 5, arm: [13.5, 10, 7.5], hand: .95, hem: .23, waist: 21.7,
+    torso: [[-.1, 15, 11], [.02, 23, 20], [.27, 20.5, 23], [.55, 23, 27], [.8, 25, 26], [1, 14, 12]]
   },
   two: {
-    thigh: 87, shin: 83, spine: 112, upper: 62, fore: 55, leg: [28, 17.5, 17.2, 10], calf: 6, arm: [18.5, 14, 10], hand: 1.12, hem: .04,
+    thigh: 87, shin: 83, spine: 112, upper: 62, fore: 55, leg: [28, 17.5, 17.2, 10], calf: 6, arm: [18.5, 14, 10], hand: 1.12, hem: .08, waist: 25,
     torso: [[-.16, 18, 16], [.04, 29, 28], [.28, 27, 33], [.55, 30, 33], [.8, 32, 32], [1.02, 18, 15]]
   },
   three: {
-    thigh: 85, shin: 81, spine: 104, upper: 59, fore: 53, leg: [23.5, 14.5, 14.2, 8.5], calf: 4.5, arm: [13, 9.5, 7.5], hand: .95, hem: .2,
-    torso: [[-.2, 17, 12], [.02, 25, 20], [.27, 18, 19], [.55, 22, 24], [.8, 24, 25], [1, 14, 12]]
+    thigh: 85, shin: 81, spine: 104, upper: 59, fore: 53, leg: [23.5, 14.5, 14.2, 8.5], calf: 4.5, arm: [13, 9.5, 7.5], hand: .95, hem: .22, waist: 18.6,
+    torso: [[-.1, 14, 10], [.02, 21, 18], [.27, 18, 19], [.55, 22, 24], [.8, 24, 25], [1, 14, 12]]
   }
 };
 const ANKLE = 18;
@@ -89,13 +89,13 @@ const ear = '<ellipse class="f-ear" cx="-4" cy="3" rx="5" ry="7"/>';
 const eye = '<ellipse class="f-eye" cx="18.500" cy="-3" rx="2.200" ry="3"/>', cheek = '<circle class="f-cheek" cx="12" cy="9" r="5"/>';
 const smile = shape('f-line', 'M15 14.500Q19 20 24.500 15');
 const HEADS = {
-  one: group('lag', shape('f-hair', dots([[-26, -23, 14]])) + shape('f-hair-line', 'M-33-25Q-27-33-20-28')) + face + cheek + smile + eye
-    + shape('f-hair', 'M22-18C15-34-6-37-18-26C-30-15-26 6-14 14C-8 12-8 4-9-3C1-3 15-8 22-18Z') + ear + shape('f-specs', 'M12-2a7 7.500 0 1 0 14 0a7 7.500 0 1 0-14 0M12-3L-3-1'),
+  one: group('lag', shape('f-hair', dots([[-26, -23, 14]])) + shape('f-hair-line', 'M-33-25Q-27-33-20-28')) + face + cheek + smile
+    + shape('f-hair', 'M22-18C15-34-6-37-18-26C-30-15-26 6-14 14C-8 12-8 4-9-3C1-3 15-8 22-18Z') + ear + shape('f-specs', 'M12-2a7 7.500 0 1 0 14 0a7 7.500 0 1 0-14 0M12-3L-3-1') + eye,
   two: face + shape('f-hair', 'M27 10C28 22 24 32 11 32C-3 32-11 23-13 10L-10-2C-6 4-2 10 6 11C12 12 18 7 27 10Z')
     + shape('f-smile', 'M14.500 16.500Q20 22 24.500 16') + eye
     + shape('f-hair', 'M25-13C24-27 12-35-2-34C-18-33-26-20-23-6C-22 2-18 8-13 12L-9-1C-9-6-8-10-4-13C6-17 16-12 25-13Z') + ear,
   three: group('lag', shape('f-hair', dots([[-24, -18, 15], [-9, -31, 15], [9, -31, 12], [-30, -1, 12], [-24, 13, 11], [-14, -10, 21]]))) + face + cheek + smile + eye
-    + shape('f-hair', dots([[-15, -7, 11], [-13, 6, 8], [-5, -20, 12], [9, -23, 9], [19, -20, 6]])) + shape('f-band', 'M25-13Q6-19-15-2') + ear,
+    + shape('f-hair', dots([[-17, -9, 13], [-13, 6, 9], [-5, -20, 12], [9, -23, 9], [19, -20, 6]])) + shape('f-band', 'M25-13Q6-19-15-2') + ear,
   front: group('lag', shape('f-hair', dots([[-24, -18, 15], [-10, -31, 15], [10, -31, 15], [24, -18, 15], [-30, 0, 12], [30, 0, 12], [0, -18, 22]])))
     + '<ellipse class="f-ear" cx="-25" cy="5" rx="5" ry="7"/><ellipse class="f-ear" cx="25" cy="5" rx="5" ry="7"/>'
     + shape('f-skin', 'M-25-4C-25-24-12-30 0-30C12-30 25-24 25-4C25 17 13 28 0 28C-13 28-25 17-25-4Z')
@@ -125,7 +125,7 @@ const POSES = {
     const hold = plus(plus(top.shoulder, top.front, 31 + r * .72), top.up, -34);
     return {
       hip, lean, look: mix(0, 4, t), near: [x, y - ANKLE, 0], far: [x + 13, y - ANKLE - 5, 0],
-      weight: [hold[0], hold[1] + 18, 90 + lean * .25], grip: -84, handN: plus(hold, [-3, 5]), handF: plus(hold, [6, 9]), shadow: [x + 10, 1 + t * .14]
+      weight: [hold[0], hold[1] + 18, 90 + lean * .25], grip: -84, handN: plus(hold, [-3, 5]), handF: plus(hold, [6, 9]), shadow: [x + 10, 1 + t * .14], puff: 1 + .08 * t
     };
   },
   hinge(t, kg, body) {
@@ -142,7 +142,7 @@ const POSES = {
     const hand = plus(elbow, turn([0, body.fore + 4], mix(-2, 6, k)));
     return {
       hip, lean, look: 34, near: [96, y - ANKLE, 0], far: [188, y - ANKLE - 5, 0], elbowN: elbow, handN: hand, weight: [...hand, mix(0, -6, k)], grip: 0,
-      handF: [198, y - 114], shadow: [146, 1.25]
+      handF: [198, y - 114], shadow: [146, 1.25], puff: 1 + .07 * k
     };
   },
   press(t, kg, body) {
@@ -151,7 +151,7 @@ const POSES = {
     const elbow = [s[0] + Math.cos(open * RAD) * reach, s[1] + 14 * (1 - k) - Math.sin(open * RAD) * reach];
     const hand = [elbow[0] + 2 * (1 - k), elbow[1] - body.fore - 4];
     return {
-      hip: [s[0] + body.spine, y - 27], lean: -90, look: -80, near: [336, y - ANKLE + 4, 0], far: [348, y - ANKLE, 0],
+      hip: [s[0] + body.spine, y - 27], lean: -90, look: -80, near: [336, y - ANKLE - 1, 0], far: [349, y - ANKLE - 4, 0],
       elbowN: elbow, handN: hand, elbowF: plus(elbow, [17, -5]), handF: plus(hand, [17, -8]), weight: [...hand, 0], weightF: [hand[0] + 17, hand[1] - 8, 0], grip: 180, shadow: [212, 2.1]
     };
   },
@@ -170,7 +170,7 @@ const POSES = {
 function trunk(hip, lean, body) {
   const up = turn([0, -1], lean), front = turn([1, 0], lean);
   const shoulder = plus(plus(hip, up, body.spine * .94), front, 1);
-  return {up, front, shoulder, far: plus(plus(shoulder, front, 9), up, 2)};
+  return {up, front, shoulder, far: plus(plus(shoulder, front, 6), up, 2)};
 }
 
 // One foot through a walk cycle: heel lands, sole stays planted, toe pushes off, leg swings.
@@ -195,17 +195,16 @@ function sideView(move, t, kg) {
   const body = PEOPLE[CAST[move]], pose = POSES[move](t, kg, body), {hip, lean} = pose;
   const top = trunk(hip, lean, body), out = {};
   const along = (s, side) => plus(plus(hip, top.up, body.spine * s), top.front, side);
-  const rows = body.torso;
-  out.torso = blob([...rows.map(([s, back]) => along(s, -back)), along(1.1, 1), ...[...rows].reverse().map(([s, , front]) => along(s, front))]);
-  const band = rows.filter(([s]) => s < .25), inset = CAST[move] === 'two' ? 4 : -.3;
-  out.pelvis = blob([...band.map(([s, back]) => along(s, inset - back)), along(body.hem - .07, inset - rows[2][1] - 2.5), along(body.hem, 7 - rows[2][1]), along(body.hem, rows[2][2] - 7), along(body.hem - .07, rows[2][2] - inset + .5), ...[...band].reverse().map(([s, , front]) => along(s, front - inset))]);
+  const rows = body.torso, [r0, r1, r2, r3] = body.leg;
+  out.torso = blob([...rows.map(([s, back]) => along(s, -back)), along(1.1, 1), ...[...rows].reverse().map(([s, , front]) => along(s, front * (pose.puff ?? 1)))]);
+  // Shares its rounded end with the top of the near leg, so hip and thigh read as one shape.
+  out.pelvis = limb(hip, along(body.hem, 1.3), r0, body.waist, 1, 1, true);
 
-  const [r0, r1, r2, r3] = body.leg;
-  for (const [key, foot, root] of [['N', pose.near, hip], ['F', pose.far, plus(plus(hip, top.front, 9), [0, -2])]]) {
+  for (const [key, foot, root] of [['N', pose.near, hip], ['F', pose.far, plus(plus(hip, top.front, 8), [0, -2])]]) {
     const ankle = [foot[0], foot[1]], knee = bones(root, ankle, body.thigh, body.shin, -1);
     out[`thigh${key}`] = limb(root, knee, r0, r1, 2, 4);
     out[`shin${key}`] = limb(knee, ankle, r2, r3, body.calf, 1);
-    out[`sock${key}`] = limb(at(knee, ankle, .84), ankle, r3 + 1.2, r3 + .4);
+    out[`sock${key}`] = limb(ankle, at(knee, ankle, .8), r3 + .4, r3 + 1.4, 0, 0, true);
     if (CAST[move] === 'two') out[`short${key}`] = limb(root, at(root, knee, .8), r0 + 1.5, r1 + 5, 1, 4, true);
     out[`foot${key}`] = place(ankle, foot[2]);
   }
@@ -248,7 +247,7 @@ function sideArt(move) {
 
 // Seated and facing us: breath lifts the ribs, then the shoulders and head follow.
 function frontView(t) {
-  const x = 170, y = FLOOR.breathe, body = PEOPLE.three, k = clamp(t, -.1, 1.1), out = {}, rise = 5 * k, wide = 3.5 * k;
+  const x = 170, y = FLOOR.breathe, body = PEOPLE.three, k = clamp(t, -.1, 1.1), out = {}, rise = 7 * k, wide = 4 * k;
   const side = (s, dx, py) => [x + s * dx, py];
   const contour = [[22, 262], [31, 250], [25 + wide * .5, 220 - rise * .3], [30 + wide, 192 - rise * .7], [35 + wide, 170 - rise], [15, 154 - rise]];
   out.torso = blob([...contour.map(([dx, py]) => side(-1, dx, py)), ...[...contour].reverse().map(([dx, py]) => side(1, dx, py))]);
@@ -256,7 +255,7 @@ function frontView(t) {
     const hip = side(s, 20, y - 31), knee = side(s, 92, y - 24), ankle = side(s, -44, y - 14);
     const shoulder = side(s, 35 + wide * .7, 172 - rise), hand = side(s, 82, y - 45), elbow = side(s, 51 + wide, y - 66 - rise * .5);
     out[`thigh${key}`] = limb(hip, knee, 25, 17, 3, 3);
-    out[`shin${key}`] = limb(knee, ankle, 16, 9, 2, 2);
+    out[`shin${key}`] = limb(knee, ankle, 17, 9, 2, 2);
     out[`foot${key}`] = `translate(${xy(ankle)}) scale(${-s},1) rotate(4)`;
     out[`arm${key}`] = limb(shoulder, elbow, 11, 9.5, 1, 1) + limb(elbow, hand, 9.5, 7.5, 1, 1);
     out[`hand${key}`] = `translate(${xy(hand)}) scale(${s},1) rotate(-66) scale(.95)`;
@@ -286,11 +285,11 @@ export function figure(move, {t = 0, kg = START_KG, className = ''} = {}) {
 const still = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const ease = u => (1 - Math.cos(Math.PI * u)) / 2;
 // Drives past the end by a hair and settles, the way a strong rep finishes.
-const drive = u => u < .7 ? 1.045 * ease(u / .7) : 1.045 - .045 * ease((u - .7) / .3);
+const drive = u => u < .72 ? 1.045 * ease(u / .72) : 1.045 - .045 * ease((u - .72) / .28);
 
 export function mountFigure(svg) {
   const move = svg.dataset.figure, parts = [...svg.querySelectorAll('[data-p]')].map(node => [node, node.dataset.p, node.tagName === 'path' ? 'd' : 'transform', '']);
-  let t = Number(svg.dataset.t) || 0, kg = Number(svg.dataset.kg) || START_KG, trail = t, speed = 0, swing = 0;
+  let t = Number(svg.dataset.t) || 0, kg = Number(svg.dataset.kg) || START_KG, trail = t, speed = 0, swing = 0, goal = t, slip = 0, drift = 0, pace = 0;
   let frame = 0, last = 0, moving = null, sizing = null;
 
   function draw() {
@@ -304,29 +303,39 @@ export function mountFigure(svg) {
   function tick(now) {
     const dt = Math.min(50, now - last || 16);
     last = now;
-    if (moving) moving(now);
+    if (moving) moving(now, dt);
+    else if (slip) {
+      // A critically damped pull back to the asked-for pose, starting at the speed it already had.
+      const s = dt / 1000, w = 15, c = drift + w * slip, fade = Math.exp(-w * s);
+      slip = (slip + c * s) * fade;
+      drift = (drift - w * c * s) * fade;
+      if (Math.abs(slip) < .003 && Math.abs(drift) < .05) slip = drift = 0;
+      t = goal + slip;
+    }
     if (sizing) sizing(now);
     // Hair trails the head on a small spring.
-    speed = mix(speed, (t - trail) / dt * 1000, .4);
+    pace = (t - trail) / dt * 1000;
+    speed = mix(speed, pace, .4);
     trail = t;
-    swing = mix(swing, move === 'carry' ? Math.sin(t * 4 * Math.PI) * 3 : -speed * 5, .16);
+    swing = mix(swing, -speed * 5, .16);
     if (!moving && Math.abs(speed) < .02 && Math.abs(swing) < .15) swing = speed = 0;
     draw();
-    frame = moving || sizing || swing || speed ? requestAnimationFrame(tick) : 0;
+    frame = moving || sizing || slip || swing || speed ? requestAnimationFrame(tick) : 0;
   }
   const wake = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(tick); } };
-  const cancel = () => { const done = moving?.done; moving = null; done?.(); };
+  const cancel = () => { const done = moving?.done; moving = null; svg.classList.remove('is-blinking'); done?.(); };
 
   function play(steps) {
     cancel();
+    slip = drift = 0;
     return new Promise(done => {
-      let index = 0, begun = 0, from = t, push = clamp(speed, -4, 4);
-      moving = now => {
-        begun ||= now;
+      let index = 0, begun = 0, from = t, push = clamp(pace, -5, 5);
+      moving = (now, dt) => {
+        begun ||= now - dt;
         let step = steps[index], u = (now - begun) / step.ms;
         while (u >= 1) {
           t = from = step.to; push = 0; begun += step.ms;
-          if (!(step = steps[++index])) { moving = null; svg.classList.remove('is-blinking'); done(); return; }
+          if (!(step = steps[++index])) { cancel(); return; }
           u = (now - begun) / step.ms;
         }
         svg.classList.toggle('is-blinking', Boolean(step.blink));
@@ -340,11 +349,16 @@ export function mountFigure(svg) {
 
   return {
     pose(value) {
+      const calm = still();
+      // Scrolling during a rep takes over with a short glide; a walk only blends within its own stride.
+      if (calm) slip = drift = 0;
+      else if (moving) { slip = t - value; drift = pace; if (move === 'carry') slip -= Math.round(slip); }
       cancel();
-      t = value;
-      if (still()) { trail = t; swing = speed = 0; }
+      goal = value;
+      t = goal + slip;
+      if (calm) { trail = t; swing = speed = 0; }
       draw();
-      if (!still() && Math.abs(t - trail) > .002) wake();
+      if (!calm && (slip || Math.abs(t - trail) > .002)) wake();
     },
     setWeight(value) {
       const from = kg, to = Number(value);
@@ -363,7 +377,7 @@ export function mountFigure(svg) {
       if (move === 'carry') return play([{to: t + count, ms: ms * count, ease: u => mix(u, ease(u), .5)}]);
       // Lifting toward t = 1 (row, press) is the strong half; for squat and hinge it is the way back up.
       const lifts = move === 'row' || move === 'press', calm = move === 'breathe';
-      const slow = {ms: ms * (calm ? .46 : .5)}, hold = ms * .1, strong = {ms: ms * (calm ? .44 : .4), ease: calm ? ease : drive};
+      const slow = {ms: ms * .46}, hold = ms * .08, strong = {ms: ms * .46, ease: calm ? ease : drive};
       const steps = [];
       for (let i = 0; i < count; i++) {
         steps.push({to: 1, ...(lifts ? strong : slow), ms: (lifts ? strong : slow).ms * (i ? 1 : clamp(1 - t, .3, 1))}, {to: 1, ms: hold, blink: true}, {to: 0, ...(lifts ? slow : strong)});
@@ -373,8 +387,7 @@ export function mountFigure(svg) {
     stop() {
       cancel();
       cancelAnimationFrame(frame);
-      frame = 0; sizing = null; swing = speed = 0; trail = t;
-      svg.classList.remove('is-blinking');
+      frame = slip = drift = swing = speed = pace = 0; sizing = null; trail = t;
       draw();
     }
   };

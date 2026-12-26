@@ -8,14 +8,16 @@ const mix = (from, to, amount) => from + (to - from) * amount;
 
 // Plate height by role, as a share of the tallest plate.
 const HEIGHT = {
-  warmup: .5, squat: 1, pull: .92, push: .85, single: .74, carry: .67, mobility: .55, cooldown: .43,
-  settle: .46, spine: .64, hips: .8, shoulders: .66, rest: .42
+  warmup: .5, squat: 1, pull: .92, push: .85, single: .75, carry: .68, mobility: .56, cooldown: .45,
+  settle: .48, spine: .66, hips: .82, shoulders: .68, rest: .45
 };
 // How far a plate's round face turns towards the viewer, as a share of its height. Matches --turn in the stylesheet.
-const TURN = .055;
+const TURN = .07;
 const SPAN = {strength: 50, calm: 30};
 
-const disc = (extra = '') => `<span class="disc${extra}" aria-hidden="true"><i class="disc-back"></i><i class="disc-rim"></i><i class="disc-face"></i></span>`;
+// One groove between every two minutes (or reps), so thickness can be counted as well as seen.
+const grooves = parts => Array.from({length: Math.max(0, parts - 1)}, (_, index) => `<b style="left:calc(${+((index + 1) / parts * 100).toFixed(2)}% - var(--rx))"></b>`).join('');
+const disc = (parts = 0, extra = '') => `<span class="disc${extra}" aria-hidden="true"><i class="disc-back"></i><i class="disc-rim">${grooves(parts)}</i><i class="disc-face"></i></span>`;
 
 /** The plates of a session in their stable order, with positions in minutes along the bar. */
 function layout(session) {
@@ -29,16 +31,15 @@ function layout(session) {
   shown.forEach((plate, index) => {
     plate.at = at;
     at += plate.minutes;
-    plate.shift = lean(plate.h, shown[index - 1]?.h, shown[index + 1]?.h);
+    plate.left = cover(plate.h, shown[index - 1]?.h);
+    plate.right = cover(plate.h, shown[index + 1]?.h);
+    plate.end = index === 0 ? 'first' : index === shown.length - 1 ? 'last' : '';
   });
   return {plates, shown, total: at};
 }
 
-// A taller neighbour's curve covers part of a small plate, so its label moves to the middle of what is still visible.
-function lean(h, before = 0, after = 0) {
-  const cover = other => other > h ? Math.sqrt(1 - Math.min(1, (h + .1) / other) ** 2) * other * TURN / 2 : 0;
-  return +(cover(before) - cover(after)).toFixed(4);
-}
+// A taller neighbour's curve covers part of a small plate. Labels keep to what is still visible.
+const cover = (h, other = 0) => other > h ? +(Math.sqrt(1 - Math.min(1, (h + .1) / other) ** 2) * other * TURN).toFixed(4) : 0;
 
 function span(session, size, total) {
   if (size === 'mini') return total + .6;
@@ -47,12 +48,12 @@ function span(session, size, total) {
 }
 
 const describe = ({block, minutes}) => block ? `${block.name}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, ${block.detail.charAt(0).toLowerCase()}${block.detail.slice(1)}` : '';
-const plateStyle = plate => `--m:${plate.minutes};--x:${plate.at ?? 0};--h:${plate.h};--s:${plate.shift ?? 0}`;
+const plateStyle = plate => `--m:${plate.minutes};--x:${plate.at ?? 0};--h:${plate.h};--l:${plate.left ?? 0};--r:${plate.right ?? 0}`;
 
 function plateHtml(plate, {size, interactive}) {
-  const absent = plate.minutes ? '' : ' hidden';
+  const absent = `${plate.end ? ` data-end="${plate.end}"` : ''}${plate.minutes ? '' : ' hidden'}`;
   if (size === 'mini') return `<span class="sbar-plate" data-id="${plate.id}" data-minutes="${plate.minutes}" style="${plateStyle(plate)}"${absent}>${disc()}</span>`;
-  const inside = `<span class="sbar-num" aria-hidden="true"><span class="sbar-pop"><b>${plate.minutes || ''}</b><small>min</small></span></span>${disc()}<span class="sbar-name" aria-hidden="true"><span>${esc(plate.label)}</span></span>`;
+  const inside = `<span class="sbar-num" aria-hidden="true"><span class="sbar-pop"><b>${plate.minutes || ''}</b><small>min</small></span></span>${disc(plate.minutes)}<span class="sbar-name" aria-hidden="true"><span>${esc(plate.label)}</span></span>`;
   return interactive
     ? `<button type="button" class="sbar-plate" data-id="${plate.id}" data-minutes="${plate.minutes}" aria-pressed="false" aria-label="${esc(describe(plate))}" style="${plateStyle(plate)}"${absent}>${inside}</button>`
     : `<span class="sbar-plate" role="listitem" data-id="${plate.id}" data-minutes="${plate.minutes}" style="${plateStyle(plate)}"${absent}>${inside}<span class="sbar-said">${esc(describe(plate))}</span></span>`;
@@ -311,7 +312,7 @@ export function mountBar(root) {
     for (const plate of machine.bodies) {
       if (plate.gone) continue;
       const style = plate.element.style;
-      const x = Number(style.getPropertyValue('--x')) * unit, m = Math.max(.5, plate.minutes * unit), side = Number(style.getPropertyValue('--s')) * height;
+      const x = Number(style.getPropertyValue('--x')) * unit, m = Math.max(.5, plate.minutes * unit), side = (Number(style.getPropertyValue('--l')) - Number(style.getPropertyValue('--r'))) / 2 * height;
       if (snap && !plate.trip) { plate.x.snap(x); plate.m.snap(m); plate.lean.snap(side); }
       else { plate.x.rest = x; plate.m.rest = m; plate.lean.rest = side; }
     }
@@ -408,11 +409,14 @@ export function mountBar(root) {
       const {element} = plate, wasGone = plate.gone;
       plate.minutes = next.minutes;
       element.dataset.minutes = next.minutes;
-      for (const [name, value] of Object.entries({'--m': next.minutes, '--x': next.at, '--s': next.shift})) element.style.setProperty(name, value);
+      for (const [name, value] of Object.entries({'--m': next.minutes, '--x': next.at, '--l': next.left, '--r': next.right})) element.style.setProperty(name, value);
       if (wasGone) {
         element.removeAttribute('aria-hidden');
         if (!mini) element.querySelector('.sbar-num b').textContent = next.minutes;
       }
+      element.toggleAttribute('data-end', Boolean(next.end));
+      if (next.end) element.dataset.end = next.end;
+      if (!mini) for (const rim of element.querySelectorAll('.disc-rim')) rim.innerHTML = grooves(next.minutes);
       say(plate, next);
       if (wasGone) {
         const returning = !element.hidden;
@@ -451,7 +455,7 @@ export function mountBar(root) {
       plate.lit.style.opacity = share > 0 ? 1 : 0;
       rim.style.transform = `scaleX(${share.toFixed(4)})`;
       face.style.transform = `translateX(${((share - 1) * 100).toFixed(2)}%)`;
-      plate.element.toggleAttribute('data-done', share === 1);
+      plate.lit.toggleAttribute('data-full', share === 1);
       if (finished && !calm() && !plate.trip && !plate.parked) { if (idle()) settle(measure()); machine.hop(plate, mini ? .3 : .42); machine.start(); }
     }
   }
@@ -467,7 +471,7 @@ export function mountBar(root) {
       tracking = true;
       root.classList.add('is-tracking');
       for (const plate of machine.bodies) {
-        plate.disc.insertAdjacentHTML('beforebegin', disc(' disc-lit'));
+        plate.disc.insertAdjacentHTML('beforebegin', disc(mini ? 0 : plate.minutes, ' disc-lit'));
         plate.lit = plate.disc.previousElementSibling;
         plate.disc.classList.add('disc-pale');
         plate.disc.after(plate.lit);
@@ -568,7 +572,7 @@ export function mountSetBar(root) {
     const {m, h} = setSize({reps, kg}), number = sets.length + 1;
     const item = document.createElement('li');
     item.className = 'sbar-plate setbar-plate';
-    item.innerHTML = `<span class="sbar-num"><span class="sbar-pop"><span class="sbar-said">Set ${number}: </span><b>${esc(reps)}</b> <small>× ${esc(kg)}<span> kg</span></small></span></span>${disc()}`;
+    item.innerHTML = `<span class="sbar-num"><span class="sbar-pop"><span class="sbar-said">Set ${number}: </span><b>${esc(reps)}</b> <small>× ${esc(kg)}<span> kg</span></small></span></span>${disc(clamp(reps, 1, 15))}`;
     item.style.cssText = `--m:${m.toFixed(3)};--h:${h.toFixed(3)}`;
     const set = body(item);
     set.m0 = m; set.left = () => { item.remove(); machine.bodies.splice(machine.bodies.indexOf(set), 1); };

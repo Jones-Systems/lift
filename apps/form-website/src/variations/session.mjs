@@ -107,6 +107,7 @@ export function finishSessionPage(record, context) {
   const links = sheets.map(name => `<link rel="stylesheet" href="/assets/${name}.css">`).join('');
   return { ...record, html: html
     .replace('</head>', () => `${links}</head>`)
+    .replace(/<div class="v-switch"[\s\S]*?<\/div>(?=<\/header>)/, '')
     .replace('<body class="variant-session">', '<body class="variant-session" data-site="session">')
     .replace('</body>', () => `<script type="module" src="${home ? '/assets/session-site.mjs' : pageScript}"></script></body>`) };
 }

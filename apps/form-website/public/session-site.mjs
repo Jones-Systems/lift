@@ -35,7 +35,6 @@ $$('.sx-asks,.sx-says,.sx-shelf').forEach(group => whenSeen(group, () => $$('[da
 
 // Hero: the whole session loads onto the bar, then every plate can be tapped.
 const heroBar = mountBar($('.sx-hero-stage [data-sbar]')), pick = $('[data-pick]'), heroPerson = mountFigure($('.sx-hero-person .fig'));
-heroBar.load();
 heroPerson.rep({ms: 1100, count: 2});
 const places = {warmup: 'session-start', squat: 'session-wheel', pull: 'session-row', push: 'session-press', carry: 'session-carry', cooldown: 'session-cool'};
 heroBar.onSelect(id => {
@@ -85,6 +84,8 @@ whenSeen($('.sx-adapt-bar'), () => planBar.load());
 whenSeen($('.sx-cool-weeks [data-pegs]'), () => history.load());
 
 // People move with the visitor's own scroll, and only while they are on screen.
+// The clock steps aside whenever something you can press would sit under it.
+const clockPill = $('.sx-clock'), pressable = $$('[data-wheel-add],.k-wheel-cols,.sx-says,.sx-adapt-tools');
 const clockBar = mountBar($('.sx-clock [data-sbar]')), clockName = $('[data-clock-name]'), clockMinutes = $('[data-clock-minutes]');
 const parts = $$('[data-from]').map(element => ({element, from: Number(element.dataset.from), to: Number(element.dataset.to), id: element.dataset.block}));
 const names = Object.fromEntries(buildSession().blocks.map(item => [item.id, item.name]));
@@ -99,6 +100,8 @@ function follow() {
   for (const part of parts) if (part.element.getBoundingClientRect().top <= middle) now = part;
   const box = now.element.getBoundingClientRect(), minute = now.from + (now.to - now.from) * clamp((middle - box.top) / box.height);
   clockBar.progress(minute);
+  const under = height - 72;
+  clockPill.classList.toggle('is-aside', pressable.some(element => { const rect = element.getBoundingClientRect(); return rect.bottom > under && rect.top < height; }));
   const shown = `${now.id}${Math.round(minute)}`;
   if (shown !== clockShown) { clockShown = shown; clockName.textContent = names[now.id]; clockMinutes.textContent = String(Math.round(minute)); }
   if (calm.matches) return;

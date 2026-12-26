@@ -3,19 +3,20 @@
   --f-skin:#f0bd97;--f-skin-far:#d99f79;--f-hair:#c9cfd8;--f-hair-line:#a9b1bd;--f-cheek:#e88f78;
   --f-top:#a58be0;--f-top-near:#b49df0;--f-top-far:#8468c4;--f-legs:#3b3560;--f-legs-far:#2a2547;
   --f-shoe:#f0a931;--f-shoe-far:#cc8a1c;--f-sole:#fff;--f-sock:#f0bd97;--f-sock-far:#d99f79;--f-lace:#fff;--f-mat:#c9b8f2;--f-mat-edge:#a58be0;--f-band:#f0a931;--f-ink:#1c1e24;
-  --fig-weight:var(--s-red,#ec5b43)
+  --f-weight:var(--s-red,#ec5b43)
 }
 .fig-two{--f-skin:#c98a5f;--f-skin-far:#a96e47;--f-hair:#33241f;--f-top:#ec5b43;--f-top-near:#f4735c;--f-top-far:#c8432d;--f-legs:#26365c;--f-legs-far:#1b2745;--f-shoe:#fff;--f-shoe-far:#dfe4e6;--f-sole:#79838c;--f-sock:#fff;--f-sock-far:#dfe4e6;--f-lace:#ec5b43}
 .fig-three{--f-skin:#8d5638;--f-skin-far:#6f4029;--f-hair:#2c1f2b;--f-top:#2f9a6a;--f-top-near:#3cae7b;--f-top-far:#217a52;--f-legs:#f3c3d0;--f-legs-far:#dba0b1;--f-shoe:#ec5b43;--f-shoe-far:#c8432d;--f-sock:#8d5638;--f-sock-far:#6f4029}
-.fig-row{--fig-weight:var(--s-blue,#3f7be0)}
-.fig-press{--fig-weight:var(--s-amber,#f0a931)}
-.fig-carry{--fig-weight:var(--s-green,#2f9a6a)}
+.fig-row{--f-weight:var(--s-blue,#3f7be0)}
+.fig-press{--f-weight:var(--s-amber,#f0a931)}
+.fig-carry{--f-weight:var(--s-green,#2f9a6a)}
 .fig .f-skin,.fig .f-skinN{fill:var(--f-skin)}
 .fig .f-skinF,.fig .f-ear{fill:var(--f-skin-far)}
 .fig .f-hair{fill:var(--f-hair)}
 .fig .f-hair-line,.fig .f-line,.fig .f-smile{fill:none;stroke-width:2.4;stroke-linecap:round;stroke:var(--f-ink)}
 .fig .f-hair-line{stroke:var(--f-hair-line)}
 .fig .f-smile{stroke:#fff}
+.fig-one .f-line{stroke-width:2.1}
 .fig .f-specs{fill:rgb(255 255 255/.35);stroke:var(--f-ink);stroke-width:1.8;stroke-linecap:round}
 .fig .f-band{fill:none;stroke:var(--f-band);stroke-width:7;stroke-linecap:round}
 .fig .f-knuckle{fill:none;stroke:var(--f-skin-far);stroke-width:1.6;stroke-linecap:round}
@@ -35,7 +36,7 @@
 .fig .f-shoe{fill:var(--f-shoe)}
 .fig .f-shoe-far{fill:var(--f-shoe-far)}
 .fig .f-sole{fill:var(--f-sole)}
-.fig .f-weight{fill:var(--fig-weight)}
+.fig .f-weight{fill:var(--fig-weight,var(--f-weight))}
 .fig .f-weight-shine{fill:#fff;opacity:.35}
 .fig .f-weight-dim{fill:var(--f-ink);opacity:.22}
 .fig .f-bar{fill:var(--s-steel-deep,#79838c)}
