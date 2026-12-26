@@ -127,34 +127,75 @@ def server_lock(home):
 
 
 def stop_server(target):
-    with server_lock(private(private(HOME) / target)):
+    home = private(private(HOME) / target).resolve()
+    with server_lock(home):
         _stop_server(target)
 
 
 def _stop_server(target):
-    home = HOME / target
+    home = (HOME / target).resolve()
     pid_file = home / 'server.pid'
     if pid_file.is_symlink():
         release_pid = pid_file.resolve()
         if release_pid.name == pid_file.name and release_pid.parent.parent == (home / 'api-releases').resolve():
             (release_pid.parent / LAUNCH_MARKER).unlink(missing_ok=True)
+            _stop_pid_file(release_pid, home)
+            pid_file.unlink(missing_ok=True)
+            return
+    _stop_pid_file(pid_file, home)
+
+
+def _stop_pid_file(pid_file, home):
+    home = home.resolve()
     try:
         pid = int(pid_file.read_text())
     except FileNotFoundError:
         pid_file.unlink(missing_ok=True)
         return
-    # Match the PID's command against both the legacy api path and the api-releases prefix.
-    found = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True).stdout
-    if str(home / 'api') in found:
+    if pid <= 0:
+        raise SystemExit(f'Invalid test server PID in {pid_file}')
+
+    process = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True)
+    expected_paths = (f'{home}/api/', f'{home}/api-releases/')
+    if process.returncode or not any(path in process.stdout for path in expected_paths):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            pid_file.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            pass
+        raise SystemExit(f'Could not inspect test server {pid}')
+
+    try:
         with contextlib.suppress(ProcessLookupError):
             os.kill(pid, signal.SIGTERM)
-        for _ in range(100):
-            if subprocess.run(['ps', '-p', str(pid)], capture_output=True).returncode:
+        deadline = time.monotonic() + 10
+        while True:
+            os.kill(pid, 0)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 break
-            time.sleep(0.1)
-        else:
-            raise SystemExit(f'Test server {pid} did not stop')
-    pid_file.unlink()
+            time.sleep(min(0.1, remaining))
+    except ProcessLookupError:
+        pid_file.unlink(missing_ok=True)
+        return
+    except PermissionError:
+        pass
+    raise SystemExit(f'Test server {pid} did not stop')
+
+
+@contextlib.contextmanager
+def interrupt_launch_on_sigterm():
+    def interrupt(_signum, _frame):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise SystemExit('Interrupted by SIGTERM')
+
+    previous = signal.signal(signal.SIGTERM, interrupt)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 def launcher(target, command, env, runtime):
@@ -163,7 +204,7 @@ def launcher(target, command, env, runtime):
     Jones Code kills every process an agent's session started when that session closes, detached ones too. It
     spares apps opened through macOS, which are never the session's children. Nothing starts this at login.
     """
-    home = HOME / target
+    home = (HOME / target).resolve()
     app = runtime / 'Form test server.app'
     program = private(app / 'Contents/MacOS') / 'server'
     (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({
@@ -187,23 +228,33 @@ exec /usr/bin/env -i {shlex.join([*settings, *map(str, command)])} </dev/null >{
 
 
 def promote_runtime(runtime, installed, backup):
-    link = backup.with_name('next-api')
-    link.symlink_to(runtime, target_is_directory=True)
+    next_api = backup.with_name('next-api')
+    next_pid = backup.with_name('next-server.pid')
+    next_api.symlink_to(runtime, target_is_directory=True)
+    next_pid.symlink_to(runtime / 'server.pid')
     try:
-        if os.path.lexists(installed) and not installed.is_symlink():
+        if installed.is_symlink():
+            backup.symlink_to(installed.readlink(), target_is_directory=True)
+        elif os.path.lexists(installed):
             installed.rename(backup)
-        os.replace(link, installed)
+        os.replace(next_api, installed)
+        os.replace(next_pid, installed.with_name('server.pid'))
     except BaseException:
-        if os.path.lexists(backup) and not os.path.lexists(installed):
-            backup.rename(installed)
+        # The PID swap commits the promotion, including when interrupted just after the syscall.
+        if next_pid.is_symlink():
+            if not next_api.is_symlink() and not backup.is_symlink():
+                installed.unlink()
+            if os.path.lexists(backup):
+                backup.rename(installed)
         raise
 
 
 def start_server(target):
     listen, origin = address(target)
     sha = capture(['git', 'rev-parse', '--verify', 'HEAD'], cwd=ROOT)
-    home = private(private(HOME) / target)
+    home = private(private(HOME) / target).resolve()
     installed = home / 'api'
+    active_pid = home / 'server.pid'
     staging = Path(tempfile.mkdtemp(prefix='api-build-', dir=home))
     backup = staging / 'previous-api'
     confirmed = False
@@ -224,28 +275,30 @@ def start_server(target):
             _stop_server(target)
             if health(origin):
                 raise SystemExit(f'Another program already answers on {origin}')
-            releases = private(home / 'api-releases')
+            releases = private(home / 'api-releases').resolve()
             runtime = releases / logs.name
             armed = runtime / LAUNCH_MARKER
-            try:
-                ready.rename(runtime)
-                # The launcher writes only its own PID file, even if its start overlaps cancellation.
-                (home / 'server.pid').symlink_to(runtime / 'server.pid')
-                armed.touch(mode=0o600)
-                launch_server(target, listen, origin, sha, runtime)
-                promote_runtime(runtime, installed, backup)
-                confirmed = True
-            except BaseException:
-                # An interrupt can arrive after the atomic swap has already committed the install.
-                confirmed = installed.is_symlink() and installed.readlink() == runtime
-                if not confirmed:
-                    armed.unlink(missing_ok=True)
-                    _stop_server(target)
-                    if runtime.is_dir():
-                        shutil.rmtree(runtime)
-                raise
+            with interrupt_launch_on_sigterm():
+                try:
+                    ready.rename(runtime)
+                    armed.touch(mode=0o600)
+                    launch_server(target, listen, origin, sha, runtime)
+                    promote_runtime(runtime, installed, backup)
+                    confirmed = True
+                except BaseException:
+                    api_swapped = installed.is_symlink() and installed.readlink() == runtime
+                    pid_swapped = active_pid.is_symlink() and active_pid.readlink() == runtime / 'server.pid'
+                    confirmed = api_swapped and pid_swapped
+                    if not confirmed:
+                        armed.unlink(missing_ok=True)
+                        _stop_pid_file(runtime / 'server.pid', home)
+                        if not api_swapped and runtime.is_dir():
+                            shutil.rmtree(runtime)
+                    raise
             for older in releases.iterdir():
-                if older != runtime and older.is_dir() and not older.is_symlink():
+                # A failed launch can leave an unconfirmed PID without an active link.
+                if (older != runtime and older.is_dir() and not older.is_symlink()
+                        and not os.path.lexists(older / 'server.pid')):
                     shutil.rmtree(older)
     finally:
         if confirmed or not os.path.lexists(backup):
@@ -256,8 +309,25 @@ def start_server(target):
           f'test10@synthetic.invalid and a password of 12 characters or more, such as {PASSWORD}')
 
 
+def launch_owns_listener(runtime, target):
+    try:
+        pid = int((runtime / 'server.pid').read_text())
+        if pid <= 0:
+            return False
+        os.kill(pid, 0)
+        process = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True)
+        if process.returncode or f'{runtime.resolve()}/' not in process.stdout:
+            return False
+        command = ['lsof', '-nP', '-a', '-p', str(pid), f'-iTCP:{PORTS[target]}', '-sTCP:LISTEN', '-t']
+        listener = subprocess.run(command, capture_output=True, text=True)
+    except (OSError, OverflowError, ValueError):
+        return False
+    return listener.returncode == 0 and str(pid) in listener.stdout.splitlines()
+
+
 def launch_server(target, listen, origin, sha, runtime):
-    home = HOME / target
+    home = (HOME / target).resolve()
+    runtime = runtime.resolve()
     secret = home / 'secret'
     if not secret.exists():
         secret.touch(mode=0o600)
@@ -272,7 +342,7 @@ def launch_server(target, listen, origin, sha, runtime):
     log.write_text('')
     run(['open', '-g', '-n', launcher(target, [shutil.which('node'), runtime / 'dist/src/cli.js'], env, runtime)])
     for _ in range(60):
-        if (health(origin) or {}).get('release') == sha:
+        if (health(origin) or {}).get('release') == sha and launch_owns_listener(runtime, target):
             return
         time.sleep(0.5)
     raise SystemExit(f'The test server did not start:\n{log.read_text()[-2000:]}')
