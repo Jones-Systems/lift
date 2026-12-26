@@ -16,7 +16,7 @@ import { ScreenTitleFocus, useScreenTitle } from './screenFocus';
 import { L, t } from './tokens';
 import { useUiCustomization } from './customization/provider';
 
-export { UiCustomizationProvider, WorkoutLayoutGuard, useUiCustomization } from './customization/provider';
+export { UiCustomizationProvider, WorkoutLayoutGuard, useShowWorkoutCues, useUiCustomization } from './customization/provider';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
 export { FoundationProvider, ShellStack } from './foundation';

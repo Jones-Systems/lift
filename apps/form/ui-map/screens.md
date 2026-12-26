@@ -105,8 +105,8 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 | --- | --- | --- | --- |
 | Progress (stats) | Tab Progress | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
 | Trends and records | Progress > Trends and records | [features/progress/TrendsScreen.tsx](../src/features/progress/TrendsScreen.tsx) | Shipped |
-| History | Progress > See all workouts | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
-| Session detail (read-only) | History > a workout; Progress > a recent workout; After finishing a workout; Trends > a record | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| History | Progress > See all workouts; Today > Recent workouts > See all workouts in a saved layout | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| Session detail (read-only) | History > a workout; Progress > a recent workout; Today > a recent workout in a saved layout; After finishing a workout; Trends > a record | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
 
 ## [Form Check (movement review)](form-check.md)
 

@@ -8,13 +8,15 @@ import { FormResources } from '../../../src/api/resources';
 import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../../src/api/transport';
 import type { NavigationItem, UiCustomizationConfig } from '../../../src/api/uiCustomization';
-import { trendsAnswer } from '../../../src/features/progress/fixtures';
+import { trendExercises, trendsAnswer } from '../../../src/features/progress/fixtures';
 import { civilToday, deviceZone, periodStart } from '../../../src/features/progress/model';
 import { defaultUiConfig } from '../../../src/features/shared/customization/defaults';
 import { UiCustomizationProvider, useUiCustomization } from '../../../src/features/shared/customization/provider';
+import { contrast } from '../../../src/features/shared/customization/resolver';
 import { themePresets } from '../../../src/features/shared/customization/tokens';
 import { FoundationProvider } from '../../../src/features/shared/foundation';
 import { t } from '../../../src/features/shared/tokens';
+import { ChoiceRow } from '../../../src/features/shared/ui';
 import { FormAccountApp } from '../../../src/features/shell/FormAccountApp';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
 import { ready } from '../../../src/features/training/model';
@@ -43,7 +45,9 @@ const item = (destination: NavigationItem['destination'], label: string | null =
 const labels = () => screen.getAllByRole('tab').map(node => node.props.accessibilityLabel);
 const styleOf = (node: { props: Record<string, unknown> }) => StyleSheet.flatten(node.props.style as object) as Record<string, unknown>;
 const current = () => true;
-const saved = (config: UiCustomizationConfig, revision = 1) => ({ revision, config, derived: false, updatedAt: '2026-09-19T12:00:00Z' });
+const saved = (config: UiCustomizationConfig, revision = 1) =>
+  ({ revision, config, derived: false, updatedAt: '2026-09-19T12:00:00Z' } as const);
+const derived = (config: UiCustomizationConfig) => ({ revision: 0, config, derived: true, updatedAt: null } as const);
 
 test('gallery and uncustomized usage keep the original five labels, bar height and targets', async () => {
   const select = jest.fn();
@@ -99,7 +103,7 @@ async function open(config: UiCustomizationConfig | null, storedPlans: StoredPla
     days: [{ date: from, planId: plan.id, planName: 'Scheduled session', status: 'planned' }],
   }));
   resources.schedule = schedule;
-  let next = config ? saved(config) : saved(defaultUiConfig(appMode), 0);
+  let next = config ? saved(config) : derived(defaultUiConfig(appMode));
   resources.uiCustomization = async () => next;
   const listeners = new Set<(state: AppStateStatus) => void>();
   jest.spyOn(AppState, 'addEventListener').mockImplementation((event, listener) => {
@@ -315,15 +319,58 @@ test('source-unavailable Today keeps Settings and Plan reachable with only Today
   expect(openPlans).toHaveBeenCalledTimes(1);
 });
 
-test('a cold start with a queued set keeps the current layout until that workout is idle', async () => {
+test('a selected row keeps secondary text readable on the actual tinted surface', async () => {
+  const config = defaultUiConfig('basic');
+  config.theme.colors = { ...config.theme.colors, primary: '#000000', surface: '#e7e7e7' };
+  await render(<UiCustomizationProvider scopeKey="session" resources={{ uiCustomization: async () => saved(config) }}
+    isCurrentSession={current} appMode="basic">
+    <ChoiceRow title="Row" detail="Selected movement" selected onPress={jest.fn()} />
+  </UiCustomizationProvider>);
+  await settle();
+  const { color } = styleOf(screen.getByText('Selected movement'));
+  const { backgroundColor } = styleOf(screen.getByRole('radio', { checked: true }));
+  expect(contrast(String(color), String(backgroundColor))).toBeGreaterThanOrEqual(4.5);
+});
+
+test('opening two recent workouts from Today returns to Progress in one Back', async () => {
+  const config = defaultUiConfig('basic');
+  config.home.blocks = [{ id: 'recent', type: 'recent_workouts', hidden: false, settings: { count: 2 } }];
+  await open(config);
+  await tap('a-history-done');
+  expect(screen.getByTestId('a-session-title')).toHaveTextContent('Evening session');
+  await tab('Today');
+  await tap('a-history-open');
+  expect(screen.getByTestId('a-session-title')).toHaveTextContent('Morning session');
+  await tap('a-back');
+  expect(screen.queryByTestId('screen-session')).toBeNull();
+  expect(screen.getByTestId('screen-stats')).toBeVisible();
+});
+
+test('a cold start applies cue visibility but keeps the layout and queued set until the workout is idle', async () => {
   const pending = pendingSetStore({ baseURL: 'https://form.renderer.invalid', accountId: account.accountId, sessionId: 'open' });
-  await pending.save({ entries: [{ key: '00000000-0000-4000-8000-000000000001', kind: 'add',
-    set: { occurrenceId: 'occ', status: 'confirmed', reps: 6, weightKg: 10 } }], finish: null, unreadable: [] });
+  const entry = { key: '00000000-0000-4000-8000-000000000001', kind: 'add',
+    set: { occurrenceId: 'occ', status: 'confirmed', reps: 6, weightKg: 10 } } as const;
+  await pending.save({ entries: [entry], finish: null, unreadable: [] });
   const config = defaultUiConfig('basic');
   config.navigation.items = [item('home'), item('coach')];
-  await open(config);
+  config.workouts.session.showCues = false;
+  const { backend, refresh } = await open(config);
   expect(labels()).toHaveLength(5);
+  backend.failing = route => !route.startsWith('GET');
   await press('Resume workout');
+  expect(labels()).toHaveLength(5);
+  expect(screen.getByText('Comfortable range')).toBeVisible();
+  expect(screen.queryByTestId('a-workout-cues')).toBeNull();
+  expect((await pending.load()).entries).toEqual([entry]);
+  await refresh({ ...config, workouts: defaultUiConfig('basic').workouts });
+  expect(screen.getByTestId('a-workout-cue')).toHaveTextContent('Brace first');
+  expect(labels()).toHaveLength(5);
+  expect((await pending.load()).entries).toEqual([entry]);
+  backend.failing = () => false;
+  await press('Try again, set 2');
+  expect(backend.open.sets).toHaveLength(2);
+  expect(backend.open.sets[1]).toMatchObject({ id: entry.key, ...entry.set });
+  expect((await pending.load()).entries).toEqual([]);
   expect(labels()).toHaveLength(5);
   await press('Finish'); await tap('a-finish-confirm');
   expect(labels()).toEqual(['Today', 'Coach']);
@@ -349,6 +396,16 @@ test('a list uses its inclusive date window and Reports orders monthly metrics b
   expect(screen.queryByText('Recent workouts')).toBeNull();
 });
 
+test('estimated strength labels the returned movement and the session cap, even with fewer samples', async () => {
+  const trends = trendsAnswer({ exercise: 'supported-row' });
+  await render(<ReportBlock settings={{ range: 'weekly', viewMode: 'cards',
+    reportTypes: ['estimated_strength'], maxReports: 1 }}
+    weeks={ready(trends)} data={{ months: { status: 'loading' }, loadUnit: 'kg', exercises: trendExercises,
+      history: { status: 'loading' }, onLoadMore: jest.fn(), onRetry: jest.fn() }} />);
+  expect(screen.getByText('Estimated strength · 38 kg')).toBeVisible();
+  expect(screen.getByText('Supported row · Up to 12 most recent sessions')).toBeVisible();
+});
+
 test('the 90-day window counts confirmed sets and completions on their own dates in the account zone', async () => {
   const trends = { ...trendsAnswer(), today: '2026-03-31', zone: 'America/New_York' };
   const items = [workout('done', 'Completed', {
@@ -364,7 +421,7 @@ test('the 90-day window counts confirmed sets and completions on their own dates
   ] })];
   await render(<ReportBlock settings={{ range: '90d', viewMode: 'compact',
     reportTypes: ['workouts_completed', 'confirmed_sets', 'repetitions'], maxReports: 3 }}
-    weeks={ready(trends)} data={{ months: { status: 'loading' }, loadUnit: 'kg',
+    weeks={ready(trends)} data={{ months: { status: 'loading' }, loadUnit: 'kg', exercises: trendExercises,
       history: ready({ items, nextBefore: null }), onLoadMore: jest.fn(), onRetry: jest.fn() }} />);
   expect(screen.getByText('Workouts finished · 1')).toBeTruthy();
   expect(screen.getByText('Confirmed sets · 2')).toBeTruthy();
@@ -379,7 +436,7 @@ test('a new scope resets immediately while its first response is pending and rev
   config.navigation.items = [item('home'), item('coach')];
   const request = jest.fn<FormResources['uiCustomization']>().mockResolvedValueOnce(saved(config));
   let finish = () => {};
-  request.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(saved(config, 0)); }));
+  request.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(derived(config)); }));
   const view = (scopeKey: string) => <UiCustomizationProvider scopeKey={scopeKey} resources={{ uiCustomization: request }}
     isCurrentSession={current} appMode="basic"><BoundTabs /></UiCustomizationProvider>;
   const mounted = await render(view('A'));

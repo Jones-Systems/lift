@@ -16,7 +16,7 @@ import { Icon } from '../shared/icons';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import {
-  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useScreenTitle, useUiCustomization,
+  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useScreenTitle, useShowWorkoutCues,
 } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
 import {
@@ -63,7 +63,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
   // The set on the screen can be logged once. Every drawing shows what is next, so it starts over.
   const tapped = useRef(false);
   useLayoutEffect(() => { tapped.current = false; });
-  const showCues = useUiCustomization().config?.workouts.session.showCues ?? true;
+  const showCues = useShowWorkoutCues();
   const cues = useCues(resources, showCues && occurrence ? occurrence.exerciseId : null, cueEdits);
   const { required, unavailable } = useRequiredConstraints(occurrences, exercises, occurrence?.exerciseId, exerciseCatalogFailed, cues);
   const voidAvailable = typeof resources.voidSet === 'function';

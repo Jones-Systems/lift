@@ -364,7 +364,11 @@ function TrainingHome(ctx: TrainingProps) {
   const openDetail = (id: string, back: SessionBack) => {
     if (!isCurrent()) return;
     const version = ++detailVersion.current;
-    setTab('progress'); setProgress((r) => [...r, { name: 'session', id, back }]); setDetail({ status: 'loading' });
+    setTab('progress');
+    // A recent workout can open from Today over an unrelated Progress stack.
+    const session: ProgressRoute = { name: 'session', id, back };
+    setProgress(r => back === 'Progress' ? [{ name: 'stats' }, session] : [...r, session]);
+    setDetail({ status: 'loading' });
     void (async () => {
       try {
         const source = await getSource(); if (!source || !isCurrent()) return;
@@ -418,7 +422,7 @@ function TrainingHome(ctx: TrainingProps) {
     shown: tab === 'progress' && route.name === 'trends' ? 'trends' : showWeeks ? 'weeks' : null });
   const months = useTrends({ resources, isCurrent, onUnauthenticated: unauthenticated, shown: showMonths ? 'months' : null });
   refreshTrends.current = () => { trends.refreshShown.current(); months.refreshShown.current(); };
-  const reportData = { months: months.trends, loadUnit, history: legacyPages, onLoadMore: () => void loadMore(),
+  const reportData = { months: months.trends, loadUnit, exercises, history: legacyPages, onLoadMore: () => void loadMore(),
     onRetry: () => { refreshAll(); refreshTrends.current(); } };
   const recent = {
     onOpenSession: (id: string) => openDetail(id, 'Progress'),

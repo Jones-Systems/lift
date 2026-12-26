@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loader } = require('../../integration/tests/fixtures/authenticated-runtime.cjs');
-const load = loader();
+const load = loader({ 'unicode-segmenter/grapheme': require('unicode-segmenter/grapheme') });
 const { decodeUiCustomization } = load('api/uiCustomization');
 const { defaultUiConfig } = load('features/shared/customization/defaults');
 const { themePresets } = load('features/shared/customization/tokens');
@@ -20,13 +20,33 @@ test('v1 preserves a complete customized document, including explicit order and 
   assert.deepEqual(decodeUiCustomization(saved(config)), saved(config));
 });
 
-test('unknown schemas, oversized and malformed envelopes revert to the uncustomized screen', () => {
+test('a derived revision zero decodes the server defaults, even before the local mode catches up', () => {
+  const derived = { revision: 0, derived: true, updatedAt: null, config: defaultUiConfig('advanced') };
+  assert.deepEqual(decodeUiCustomization(derived, 'basic'), derived);
+});
+
+test('unknown schemas, oversized and malformed envelopes cannot masquerade as derived defaults', () => {
   const config = defaultUiConfig('advanced');
   for (const input of [null, {}, { ...saved(config), revision: -1 }, { ...saved(config), revision: 0 },
+    { ...saved(config), updatedAt: null }, { ...saved(config), revision: 0, derived: true },
+    { ...saved(config), revision: 0, updatedAt: null }, { ...saved(config), derived: true, updatedAt: null },
+    { revision: 0, derived: true, updatedAt: null, config: { schema: config.schema } },
+    { revision: 0, derived: true, updatedAt: null, config: { ...config, workouts: null } },
     { ...saved(config), updatedAt: 'yesterday' }, { ...saved(config), derived: true },
     { ...saved(config), updatedAt: '2026-02-30T12:00:00Z' }, saved({ ...config, junk: 1 }),
     saved({ ...config, schema: 'form.ui-customization/v2' }), saved({ ...config, plans: 'x'.repeat(16384) })]) {
-    assert.deepEqual(decodeUiCustomization(input), { revision: 0, derived: true, updatedAt: null, config: defaultUiConfig('basic') });
+    assert.throws(() => decodeUiCustomization(input), /invalid_ui_customization/);
+  }
+});
+
+test('without Intl.Segmenter the ten-grapheme tab limit still counts whole emoji and combining marks', t => {
+  t.mock.property(Intl, 'Segmenter', undefined);
+  for (const cluster of ['👩🏽‍💻', '👨‍👩‍👧‍👦', '♥️', '👍🏾', '🇺🇸', 'e\u0301', '1️⃣']) {
+    const config = defaultUiConfig('basic');
+    config.navigation.items = [nav('home'), nav('coach', cluster.repeat(10))];
+    assert.deepEqual(decodeUiCustomization(saved(config)).config.navigation, config.navigation);
+    config.navigation.items[1].label += 'x';
+    assert.deepEqual(decodeUiCustomization(saved(config)).config.navigation, defaultUiConfig('basic').navigation);
   }
 });
 
@@ -77,6 +97,8 @@ test('all eight palettes preserve approved colors and clamp unsafe custom pairs 
     const theme = { ...defaultUiConfig('basic').theme, preset };
     const palette = resolveTheme(theme);
     for (const field of ['primary', 'accent', 'paper', 'surface', 'ink', 'secondary']) assert.equal(palette[field], base[field]);
+    const selected = resolveTheme({ ...theme, colors: { ...theme.colors, primary: '#000000', surface: '#e7e7e7' } });
+    assert.ok(contrast(selected.secondary, selected.selection) >= 4.5, preset);
     const colors = Object.freeze({ paper: '#000000', surface: '#333333', primary: '#888888', accent: '#777777' });
     const t = resolveTheme({ ...theme, colors, corners: 'sharp', density: 'compact', fontScale: 'larger' });
     assert.ok(t.radius.button < palette.radius.button && t.spacing < palette.spacing && t.fontScale > palette.fontScale);
@@ -85,7 +107,7 @@ test('all eight palettes preserve approved colors and clamp unsafe custom pairs 
       assert.ok(contrast(t.controlBorder, bg) >= 3);
     }
     for (const [fg, bg] of [[t.onAction, t.action], [t.onAction, t.actionPressed], [t.onAccent, t.accent],
-      [t.ink, t.selection], [t.ink, t.atmosphere], [t.actionText, t.selection]]) assert.ok(contrast(fg, bg) >= 4.5);
+      [t.ink, t.selection], [t.ink, t.atmosphere], [t.actionText, t.selection], [t.secondary, t.selection]]) assert.ok(contrast(fg, bg) >= 4.5);
     assert.ok(contrast(t.chart, t.surface) >= 3 && contrast(t.chartSecond, t.surface) >= 3);
   }
 });
