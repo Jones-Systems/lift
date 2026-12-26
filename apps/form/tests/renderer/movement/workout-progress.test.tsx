@@ -202,6 +202,21 @@ test('Workout: a check newer than the app is one line under its own movement, ne
   expect(screen.queryByTestId('a-form-check-newer')).toBeNull();
 });
 
+test.each(['active', 'completed'] as const)('a newer check linked only to the %s workout gets one session notice', async status => {
+  const { store } = fakeStore([]);
+  store.listMovementAssessments.mockImplementation(async () => ({ items: [], newer: [{ id: 'later' }] }));
+  const movement = ports({ assessments: store });
+  const value = session(status);
+  value.occurrences.push({ ...value.occurrences[0]!, id: 'occ-2', position: 1 });
+  if (status === 'active') await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(value)} exercises={exercises}
+    loadUnit="kg" stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={movement} />);
+  else await render(<SessionDetailScreen appMode="advanced" session={ready(value)} exercises={exercises} loadUnit="kg" backLabel="Progress"
+    onBack={() => {}} onResume={() => {}} onRetry={() => {}} movement={movement} />);
+  await act(async () => {});
+  expect(screen.getAllByText('Update the app to see this form check.')).toHaveLength(1);
+  expect(screen.queryByTestId('a-form-check-newer')).toBeNull();
+});
+
 test('Workout without Form Check seams shows no entry and makes no request', async () => {
   await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
     stats={null} onLeave={() => {}} onOpenCues={() => {}} />);
@@ -298,6 +313,18 @@ test('Progress: a lift or check newer than the app is one line, and never reads 
   expect(screen.getByTestId('movement-capabilities-newer')).toHaveTextContent('Update the app to see this');
   expect(screen.queryByText(MC.emptyTitle)).toBeNull();
   expect(screen.getByTestId('movement-capabilities-start')).toBeTruthy();
+});
+
+test('Progress refuses a readable check when the initial page already marked its ID as newer', async () => {
+  const { store } = fakeStore([], capabilities);
+  const newer = Array.from({ length: 50 }, (_, i) => ({ id: `a-${i}` }));
+  store.listMovementAssessments.mockResolvedValueOnce({ items: [], newer })
+    .mockResolvedValueOnce({ items: [savedFor('a-1', 'set-1')] });
+  await render(<MovementCapabilitiesSection ports={ports({ assessments: store })} />);
+  await act(async () => {});
+  expect(store.listMovementAssessments).toHaveBeenCalledTimes(2);
+  expect(screen.queryByTestId('movement-recent-a-1')).toBeNull();
+  expect(screen.getByTestId('movement-capabilities-error')).toBeTruthy();
 });
 
 test('Progress: a failed load offers a retry', async () => {

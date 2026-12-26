@@ -75,7 +75,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: rows; banner; signing out
 - Test ids: `screen-account` `a-account-title` `a-row-plans` `a-row-coach` `a-row-cues` `a-row-body` `a-row-injury` `a-row-body-assessment` `a-row-access` `a-delete-status` `a-sign-out` `a-back`
-- Note: Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets.
+- Note: Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets. The plan count includes non-archived plans in newer formats.
 
 ## Form access
 

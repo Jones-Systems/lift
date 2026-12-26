@@ -17,7 +17,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Workout; Today > the main button
 - Reachable: Shipped
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx)
-- States: loading; load error; no plans; plans; resume available; start pending; start unknown; start failed; resume failed; a workout was already in progress; shortened; shortened version expired
+- States: loading; load error; no plans; plans; newer plans omitted; choose again when the selected plan disappears; resume available; start pending; start unknown; start failed; resume failed; a workout was already in progress; shortened; shortened version expired
 - Test ids: `screen-workout-start` `a-workout-start-title` `a-resume` `a-create-plan` `a-start-plan-*` `a-start`
 
 ## Active workout

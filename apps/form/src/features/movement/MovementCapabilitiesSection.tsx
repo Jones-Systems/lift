@@ -33,8 +33,13 @@ async function recentChecks(store: NonNullable<MovementPorts['assessments']>, ca
     recent.filter(r => r.exerciseKind === exercise.exerciseKind).length < Math.min(RECENT_PER_LIFT, exercise.assessmentCount));
   const own = await Promise.all(short.map(exercise => store.listMovementAssessments({ exerciseKind: exercise.exerciseKind, limit: READ_CHECKS })));
   const kinds = new Set(short.map(exercise => exercise.exerciseKind));
-  return { recent: [...recent.filter(r => !kinds.has(r.exerciseKind)), ...own.flatMap(list => list.items)],
-    newer: new Set([newer, ...own.map(list => list.newer ?? [])].flat().map(check => check.id)).size };
+  const visible = [...recent.filter(r => !kinds.has(r.exerciseKind)), ...own.flatMap(list => list.items)];
+  const hidden = new Set([...newer, ...own.flatMap(list => list.newer ?? [])].map(check => check.id));
+  // A check can appear on both pages, but its ID must never name two different rows in the combined list.
+  if (new Set(visible.map(check => check.id)).size !== visible.length || visible.some(check => hidden.has(check.id))) {
+    throw new ApiError(502, 'invalid_response', 'Conflicting form check IDs.');
+  }
+  return { recent: visible, newer: hidden.size };
 }
 
 /** A lift this app has no name for and its own checks are the same items, so they count once. */

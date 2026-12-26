@@ -19,7 +19,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Automatic when signed in; Tab Today; Onboarding > Go to Today
 - Reachable: Shipped
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
-- States: no plan; plan ready; workout in progress; advanced week summary; shortened session; resume failed; week figures unavailable or stale
+- States: no plan; plan ready; readable plan alongside newer plans; workout in progress; advanced week summary; shortened session; resume failed; week figures unavailable or stale
 - Test ids: `screen-today` `a-account-entry` `a-today-title` `a-today-primary`
 - Note: The advanced week summary comes from the same server figures as Trends.
 

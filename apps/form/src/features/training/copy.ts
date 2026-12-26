@@ -33,6 +33,8 @@ export const TC = {
   notFinished: 'Not finished',
   plansEmpty: 'No plans yet.',
   tryAgain: 'Try again',
+  choosePlan: 'Choose a plan to start.',
+  newerPlans: (count: number) => count === 1 ? 'Update the app to see one more plan.' : `Update the app to see ${count} more plans.`,
   shortOffer: 'Only have 20 minutes?',
   shortRestore: 'Restore full workout',
   shortExpired: 'The 20-minute version was for yesterday. This is the full workout.',

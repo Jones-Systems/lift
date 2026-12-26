@@ -38,7 +38,8 @@ type Route =
   | { name: 'home' }
   | { name: 'account' }
   | { name: 'plans'; back: string }
-  | { name: 'plan-edit'; planId: string | null; verifiedPlan?: Plan }
+  | { name: 'plan-edit'; planId: null }
+  | { name: 'plan-edit'; planId: string; openedPlan: Plan; verified?: true }
   | { name: 'source-plan-detail'; context: SourcePlanDetailSlotContext; render: NonNullable<FormAccountAppProps['renderSourcePlanDetail']> }
   | { name: 'cues-index'; back: string }
   | { name: 'cues'; exerciseId: string; back: string }
@@ -59,13 +60,13 @@ type Data = {
   settings: AccountSettings | null;
   plans: StoredPlan[];
   /** Plans the last read left out because only a newer app can show them. */
-  newerPlans: number;
+  newerPlans: readonly string[];
   exercises: Exercise[];
   plansError: string | null;
   /** The account's whole list has been read at least once. */
   plansRead: boolean;
 };
-const EMPTY: Data = { account: null, entitlements: null, settings: null, plans: [], newerPlans: 0, exercises: [], plansError: null, plansRead: false };
+const EMPTY: Data = { account: null, entitlements: null, settings: null, plans: [], newerPlans: [], exercises: [], plansError: null, plansRead: false };
 
 /** The session an async operation started in. accountId is null before the account is known. */
 type Actor = { epoch: number; accountId: string | null };
@@ -405,7 +406,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       const exercises = await scoped.exercises();
       if (!current() || read <= planReads.current.shown) return;
       planReads.current.shown = read;
-      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), newerPlans: plans.newer?.length ?? 0, exercises: exercises.items, plansError: null, plansRead: true } : d);
+      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), newerPlans: plans.newer ?? [], exercises: exercises.items, plansError: null, plansRead: true } : d);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.status === 401) { signedOut(COPY.signedOut); return; }
@@ -674,7 +675,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
           if (plan) {
             // Shown until a newer list replaces it: the refresh below can fail, and an earlier one can still answer without it.
             planReads.current.shown = planReads.current.started;
-            commitFor(who, (d) => ({ ...d, plans: sortPlans([plan, ...d.plans.filter((p) => p.id !== plan.id)]), plansError: null }));
+            commitFor(who, d => withSavedPlan(d, plan));
           }
           setPhase('ready');
           transitionRoutes([{ name: 'home' }], currentView);
@@ -731,12 +732,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const route = routes[routes.length - 1];
   // Legacy screens receive a narrowed view; the single cache retains every decoded source plan unchanged.
   const availablePlans = data.plans.filter(plan => !plan.archived);
+  const newerPlans = data.newerPlans.length;
   const legacyPlans = availablePlans.filter(isLegacyPlan);
   const activePlan = legacyPlans[0] ?? null; // DGR-006: most recently updated non-archived legacy plan
   const openLegacyPlan = (planId: string) => {
     if (!currentView()) return;
     const plan = latest.current.plans.find(item => item.id === planId);
-    if (plan && !plan.archived && isLegacyPlan(plan)) push({ name: 'plan-edit', planId });
+    if (plan && !plan.archived && isLegacyPlan(plan)) push({ name: 'plan-edit', planId, openedPlan: plan });
   };
 
   const sessionKey = accountSession.sessionGeneration;
@@ -749,9 +751,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const homeCtx: HomeSlotContext = {
     account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
     sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,
+    newerPlans,
     // An account whose every plan is newer than this app has plans, so Today asks for the update and not for a first plan.
-    ...(data.plansRead && (availablePlans.length || !data.newerPlans) ? {} : { plansUnread: { retry: () => { if (currentView()) void loadPlans(who); },
-      error: data.plansError ?? (data.plansRead ? newerItemsCopy(data.newerPlans) : null) } }),
+    ...(data.plansRead && (availablePlans.length || !newerPlans) ? {} : { plansUnread: { retry: () => { if (currentView()) void loadPlans(who); },
+      error: data.plansError ?? (data.plansRead ? newerItemsCopy(newerPlans) : null) } }),
     storedPlans: data.plans, renderSourceTraining: props.renderSourceTraining, registerSourceTraining,
     // DGR-001 (v2 superseded): the Today avatar and the former Account entry open Settings directly.
     openAccount: () => push({ name: 'settings' }),
@@ -763,11 +766,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
           binding.sessionGeneration === sessionKey && currentView() },
       adoptAndOpen(plan) {
         if (!currentView() || contextNavigationBlocked()) return false;
-        const adopt = (d: Data): Data => ({ ...d, plans: sortPlans([plan, ...d.plans.filter(item => item.id !== plan.id)]), plansError: null });
-        latest.current = adopt(latest.current);
-        commitFor(who, d => currentView() ? adopt(d) : d);
+        latest.current = withSavedPlan(latest.current, plan);
+        commitFor(who, d => currentView() ? withSavedPlan(d, plan) : d);
         // Carry the verified plan on this route so React scheduling cannot expose create mode before the cache commit.
-        push({ name: 'plan-edit', planId: plan.id, verifiedPlan: plan });
+        push({ name: 'plan-edit', planId: plan.id, openedPlan: plan, verified: true });
         return currentView();
       },
       ...(renderSourcePlanDetail ? { adoptSourceAndOpen: (plan: SourcePlan) => {
@@ -792,9 +794,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
           } } : {}),
           close() { if (originalCurrent()) pop(); },
         });
-        const adopt = (d: Data): Data => ({ ...d, plans: sortPlans([plan, ...d.plans.filter(item => item.id !== plan.id)]), plansError: null });
-        latest.current = adopt(latest.current);
-        commitFor(who, d => originalCurrent() ? adopt(d) : d);
+        latest.current = withSavedPlan(latest.current, plan);
+        commitFor(who, d => originalCurrent() ? withSavedPlan(d, plan) : d);
         // Carry the verified frozen snapshot before React commits the same plan to the full cache.
         push({ name: 'source-plan-detail', context, render });
         return originalCurrent();
@@ -931,7 +932,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     case 'account':
       screen = (
         <AccountScreen account={account} settings={data.settings} capabilities={capabilities} entitlements={data.entitlements}
-          planCount={availablePlans.length} hasBodySeam={!!props.renderBody} onBack={pop}
+          planCount={availablePlans.length + newerPlans} hasBodySeam={!!props.renderBody} onBack={pop}
           onRow={(row: AccountRowId) => push(row === 'plans' ? { name: 'plans', back: 'Account' }
             : row === 'cues' ? { name: 'cues-index', back: 'Account' } : row === 'access' ? { name: 'access', back: 'Account' }
               : row === 'settings' ? { name: 'settings' } : { name: 'body' })}
@@ -940,7 +941,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'plans':
       screen = (
-        <PlansScreen plans={legacyPlans} newer={data.newerPlans} activePlanId={activePlan?.id ?? null} backLabel={route.back} onBack={pop}
+        <PlansScreen plans={legacyPlans} newer={newerPlans} activePlanId={activePlan?.id ?? null} backLabel={route.back} onBack={pop}
           onOpen={openLegacyPlan} onCreate={() => push({ name: 'plan-edit', planId: null })}
           error={data.plansError} onRetry={() => { if (currentView()) void loadPlans(who); }} />
       );
@@ -948,11 +949,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
     case 'plan-edit': {
       const cached = data.plans.find(p => p.id === route.planId);
       if (cached && (cached.archived || !isLegacyPlan(cached))) break;
-      const selected = route.verifiedPlan ?? cached;
+      // A late list can hide the saved plan while this editor holds a different, unsaved draft.
+      const newer = route.planId !== null && data.newerPlans.includes(route.planId);
+      const selected = route.planId !== null && (route.verified || newer) ? route.openedPlan : cached;
       if (route.planId !== null && (!selected || selected.archived || !isLegacyPlan(selected))) break;
       const editable = selected && isLegacyPlan(selected) ? selected : null;
       screen = (
-        <PlanEditScreen key={route.planId ?? 'new'} resources={scopedResources} plan={editable}
+        <PlanEditScreen key={route.planId ?? 'new'} resources={scopedResources} plan={editable} newer={newer}
           exercises={data.exercises} appMode={appMode} loadUnit={account.preferences.loadUnit}
           defaultMinutes={account.preferences.sessionMinutes} onUnauthenticated={unauthenticated}
           onBack={(outdated) => { pop(); if (outdated) void loadPlans(who); }}
@@ -962,7 +965,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
             try { decoded = decodePlan(plan); } catch { return; }
             if (!isLegacyPlan(decoded) || decoded.archived || (route.planId !== null && decoded.id !== route.planId)) return;
             const existing = latest.current.plans.find(item => item.id === decoded.id);
-            if (existing && !isLegacyPlan(existing)) return;
+            if (latest.current.newerPlans.includes(decoded.id) || (existing && !isLegacyPlan(existing))) return;
             commitFor(who, (d) => currentView()
               ? { ...d, plans: sortPlans([decoded, ...d.plans.filter(p => p.id !== decoded.id)]) } : d);
             pop();
@@ -1051,6 +1054,11 @@ function isLegacyPlan(plan: StoredPlan): plan is Plan {
 
 function sortPlans(plans: StoredPlan[]): StoredPlan[] {
   return [...plans].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+function withSavedPlan(data: Data, plan: StoredPlan): Data {
+  return { ...data, plans: sortPlans([plan, ...data.plans.filter(p => p.id !== plan.id)]),
+    newerPlans: data.newerPlans.filter(id => id !== plan.id), plansError: null };
 }
 
 /** DGR-016: the Cues movement list; v1 does not draw one. Movements from the account's plans come first. */

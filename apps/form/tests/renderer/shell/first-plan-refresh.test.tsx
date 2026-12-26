@@ -56,11 +56,13 @@ async function openSetup({ finished = false } = {}) {
   let account = newAccount('ada'), stored: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'ada' });
   if (finished) account.onboarding = { ...account.onboarding, status: 'completed', completedAt: at };
   const next: Record<string, (() => Promise<Response>)[]> = {};
-  const server = { plans: [] as object[], next, settings: null as SettingsSlotContext | null,
+  const server = { plans: [] as object[], next, settings: null as SettingsSlotContext | null, writes: [] as string[],
     lose: (route: string) => { (next[route] ??= []).push(async () => { throw new TypeError('Network request failed'); }); } };
   const api = new FormTransport(origin, { async load() { return stored; }, async save(value) { stored = value; }, async clear() { stored = null; } },
     async (url, init) => {
       const route = `${init?.method ?? 'GET'} ${new URL(String(url)).pathname}`, planned = next[route]?.shift();
+      if (route.startsWith('PATCH /v1/plans/')) server.writes.push(route);
+      if (route === 'POST /v1/workout-sessions') server.writes.push(JSON.parse(String(init?.body)).planId);
       if (planned) return planned();
       switch (route) {
         case 'GET /api/auth/get-session': return json({ session: { id: 'session', token: account.accountId, userId: account.accountId,
@@ -168,6 +170,100 @@ test('leaving a plan edit whose reply was lost shows the plan the server saved',
   await press('a-back');
   await press('a-plan-leave-discard');
   expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Renamed session', { exact: false });
+});
+
+const second = { ...starter, id: 'second', name: 'Second plan' };
+const later = { ...starter, schema: 'form.source-prescription-plan/v2' };
+
+test.each(['chosen', 'default'])('a stale start never substitutes another plan for the %s plan after refresh', async choice => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = await openSetup({ finished: true });
+  server.plans = [starter, second];
+  await server.open();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Workout' })); await settle();
+  if (choice === 'chosen') await press('a-start-plan-starter');
+  server.next['POST /v1/workout-sessions'] = [async () => {
+    server.plans = [later, second];
+    return json({ code: 'stale_revision' }, 409);
+  }, async () => json({ code: 'plan_archived' }, 409)];
+  await press('a-start');
+  expect(server.writes).toEqual(['starter']);
+  expect(screen.queryByTestId('a-start-plan-starter')).toBeNull();
+  expect(screen.queryByTestId('a-start')).toBeNull();
+  expect(screen.getByText('Choose a plan to start.')).toBeTruthy();
+  expect(screen.getByText('Update the app to see one more plan.')).toBeTruthy();
+  await press('a-start-plan-second');
+  expect(screen.queryByText('Choose a plan to start.')).toBeNull();
+  await press('a-start');
+  expect(server.writes).toEqual(['starter', 'second']);
+});
+
+test('Today and Workout explain a mixed list before starting a readable plan', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = await openSetup({ finished: true });
+  server.plans = [later, second];
+  await server.open();
+  expect(today()).toHaveTextContent('Update the app to see one more plan.', { exact: false });
+  await press('a-today-primary');
+  expect(screen.getByText('Update the app to see one more plan.')).toBeTruthy();
+  expect(screen.getByTestId('a-start')).toBeEnabled();
+});
+
+test('a late list that hides the edited plan keeps the reopened draft until its owner discards it', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = await openSetup({ finished: true });
+  server.plans = [starter];
+  await server.open();
+  await openPlans(server);
+  await press('a-plan-edit');
+  await fireEvent.changeText(screen.getByLabelText('Plan name'), 'First edit');
+  server.lose('PATCH /v1/plans/starter');
+  await press('a-plan-done');
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  server.next['GET /v1/plans'] = [async () => { await held; return json({ items: [later] }); }];
+  await press('a-back');
+  await press('a-plan-leave-discard');
+  await press('a-plan-edit');
+  await fireEvent.changeText(screen.getByLabelText('Plan name'), 'Keep my draft');
+  await act(async () => { release(); }); await settle();
+  expect(screen.getByDisplayValue('Keep my draft')).toBeTruthy();
+  expect(screen.getByTestId('a-plan-done')).toBeDisabled();
+  await press('a-back');
+  expect(screen.getByTestId('a-plan-leave-save')).toBeDisabled();
+  await press('a-plan-leave-keep');
+  expect(screen.getByDisplayValue('Keep my draft')).toBeTruthy();
+  await press('a-back');
+  await press('a-plan-leave-discard');
+  expect(screen.getByTestId('a-plans-newer')).toBeTruthy();
+  expect(server.writes).toEqual(['PATCH /v1/plans/starter']);
+});
+
+test.each(['readable', 'newer'])('a wrong edit reply never redirects a retry to a %s plan', async other => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = await openSetup({ finished: true });
+  server.plans = [second, other === 'newer' ? later : starter];
+  await server.open();
+  await openPlans(server);
+  await press('a-plan-edit');
+  await fireEvent.changeText(screen.getByLabelText('Plan name'), 'My draft');
+  server.next['PATCH /v1/plans/second'] = [async () => json(starter), async () => json({ ...second, revision: 1, name: 'My draft' })];
+  await press('a-plan-done');
+  expect(screen.getByDisplayValue('My draft')).toBeTruthy();
+  expect(screen.getByTestId('a-plan-done')).toBeDisabled();
+  await tryAgain();
+  expect(server.writes).toEqual(['PATCH /v1/plans/second', 'PATCH /v1/plans/second']);
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('My draft', { exact: false });
+});
+
+test('Account counts readable and newer plans and excludes both kinds of archived plan', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = await openSetup({ finished: true });
+  server.plans = [later, second, { ...later, id: 'old', archived: true }, { ...second, id: 'older', archived: true }];
+  await server.open();
+  await press('a-account-entry');
+  await act(async () => { server.settings!.openAccount(); }); await settle();
+  expect(screen.getByTestId('a-row-plans')).toHaveTextContent('2 plans', { exact: false });
 });
 
 test('a plan newer than the app is one line in Plans, and the other plans load as usual', async () => {

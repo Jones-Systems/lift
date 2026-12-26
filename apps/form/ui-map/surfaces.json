@@ -2517,6 +2517,7 @@
       "states": [
         "no plan",
         "plan ready",
+        "readable plan alongside newer plans",
         "workout in progress",
         "advanced week summary",
         "shortened session",
@@ -2785,6 +2786,8 @@
         "load error",
         "no plans",
         "plans",
+        "newer plans omitted",
+        "choose again when the selected plan disappears",
         "resume available",
         "start pending",
         "start unknown",
@@ -3346,7 +3349,9 @@
         "banner (stale, unknown, failed)",
         "advanced detail",
         "leaving with unsaved changes",
-        "merged with another phone’s changes"
+        "merged with another phone’s changes",
+        "draft kept with saving disabled if a refresh returns a newer format",
+        "unconfirmed edit after a reply for another plan"
       ],
       "variants": {
         "appMode": "supported",
@@ -5671,7 +5676,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets."
+      "notes": "Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets. The plan count includes non-archived plans in newer formats."
     },
     {
       "id": "account.access",
@@ -9353,7 +9358,8 @@
       ],
       "states": [
         "default",
-        "a check newer than this app"
+        "a newer check under its movement",
+        "one notice by the workout title for newer checks without a matching movement or set"
       ],
       "variants": {
         "appMode": "n/a",

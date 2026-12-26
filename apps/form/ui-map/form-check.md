@@ -12,7 +12,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Active workout, under a movement; Session detail, under a movement
 - Reachable: Shipped
 - Source: [features/movement/FormCheckEntry.tsx](../src/features/movement/FormCheckEntry.tsx)
-- States: default; a check newer than this app
+- States: default; a newer check under its movement; one notice by the workout title for newer checks without a matching movement or set
 - Test ids: `a-form-check` `a-session-form-check-*`
 
 ## Movement capabilities section

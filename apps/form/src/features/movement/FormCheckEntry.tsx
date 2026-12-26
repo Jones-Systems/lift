@@ -2,6 +2,7 @@
 // form check. Tapping a badge opens the saved review; a new check is bound to the session, movement and set.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import type { WorkoutSession } from '../../api/domain';
 import type { MovementAssessmentRecord } from '../../api/movementAssessments';
 import { Icon } from '../shared/icons';
 import { newerItemsCopy } from '../shared/copy';
@@ -12,6 +13,16 @@ import { MovementCaptureFlow, SavedAssessmentModal } from './MovementCaptureFlow
 import type { FormCheckTarget, MovementPorts } from './ports';
 import { badgeText } from './review';
 import type { SessionAssessments } from './useSessionAssessments';
+
+/** A check can belong to the workout without a movement or confirmed set to put it under. */
+export function SessionCheckNotice({ session, assessments }: { session: WorkoutSession; assessments: SessionAssessments }) {
+  const count = assessments.newer.filter(check => check.exerciseOccurrenceId !== undefined
+    ? !session.occurrences.some(item => item.id === check.exerciseOccurrenceId)
+    : !session.sets.some(set => set.status === 'confirmed' && set.id === check.setId)).length;
+  if (!count) return null;
+  return <Txt role="caption" tone="secondary">{count === 1
+    ? 'Update the app to see this form check.' : 'Update the app to see newer form checks.'}</Txt>;
+}
 
 export function FormCheckEntry({ ports, target, assessments, sets, testID = 'form-check', allowCheck = true }: {
   ports: MovementPorts;
