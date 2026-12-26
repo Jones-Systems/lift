@@ -8,6 +8,7 @@ import VariantA from './variants/a';
 import { TextScaleOverride } from './variants/a/theme';
 import VariantB from './variants/b';
 import VariantC from './variants/c';
+import { themedVariant } from './variants/themed';
 
 const VARIANTS: Record<DirectionId, ComponentType<VariantProps>> = { a: VariantA, b: VariantB, c: VariantC };
 const DIRECTIONS: readonly DirectionId[] = ['a', 'b', 'c'];
@@ -155,7 +156,7 @@ function GalleryShellContent() {
   if (!route) return <View style={styles.fill} />;
   if (route.page !== undefined) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
   if (!route.direction) return <Hub onOpen={open} />;
-  const Variant = VARIANTS[route.direction];
+  const Variant = (route.direction === 'a' && !route.showcase ? themedVariant() : null) ?? VARIANTS[route.direction];
   const scale = webTextScale();
   const screen = (
     <Variant

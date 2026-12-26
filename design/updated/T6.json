@@ -1,0 +1,88 @@
+{
+  "code": "T6",
+  "title": "Precision Grid",
+  "state": "draft",
+  "summary": "The grid is now alive: a calm field of dots that gathers into your calendar, your sets, your rest and your progress.",
+  "changes": [
+    "The ruled lines and boxes are gone; everything is made of dots on open white space, and one red dot always shows where you are.",
+    "Dots ripple, gather and glide into place, so the same clear order now feels light instead of stiff.",
+    "Opening Workout shows what is in it and waits for you to start; while you log, the moving figure stays at the top and sets sit side by side.",
+    "Rest turns the whole screen red with a field of sixty dots, and finishing gathers every set you did into one picture.",
+    "Plan rows open to show the moving figure, cues, every set and a way to swap, with upcoming workouts below.",
+    "Progress counts weight or minutes in dots you can read at a glance, and past workouts live on their own History screen."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&direction=a&theme=06&screen=today"
+    },
+    {
+      "title": "Today, during a workout",
+      "path": "?gallery=1&direction=a&theme=06&screen=today&state=during"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&direction=a&theme=06&screen=plan"
+    },
+    {
+      "title": "Plan, one exercise open",
+      "path": "?gallery=1&direction=a&theme=06&screen=plan&state=open"
+    },
+    {
+      "title": "Edit workout",
+      "path": "?gallery=1&direction=a&theme=06&screen=plan&state=edit"
+    },
+    {
+      "title": "Swap an exercise",
+      "path": "?gallery=1&direction=a&theme=06&screen=plan&state=swap"
+    },
+    {
+      "title": "Workout, before you start",
+      "path": "?gallery=1&direction=a&theme=06&screen=workout"
+    },
+    {
+      "title": "Workout, logging a set",
+      "path": "?gallery=1&direction=a&theme=06&screen=workout&state=active"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&direction=a&theme=06&screen=workout&state=rest"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&direction=a&theme=06&screen=workout&state=paused"
+    },
+    {
+      "title": "Help while paused",
+      "path": "?gallery=1&direction=a&theme=06&screen=workout&state=help"
+    },
+    {
+      "title": "Workout finished",
+      "path": "?gallery=1&direction=a&theme=06&screen=workout&state=finished"
+    },
+    {
+      "title": "Progress, weight lifted",
+      "path": "?gallery=1&direction=a&theme=06&screen=progress"
+    },
+    {
+      "title": "Progress, minutes",
+      "path": "?gallery=1&direction=a&theme=06&screen=progress&state=minutes"
+    },
+    {
+      "title": "History",
+      "path": "?gallery=1&direction=a&theme=06&screen=progress&state=history"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&direction=a&theme=06&screen=coach"
+    },
+    {
+      "title": "Coach, talking",
+      "path": "?gallery=1&direction=a&theme=06&screen=coach&state=ask"
+    }
+  ]
+}

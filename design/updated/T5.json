@@ -1,0 +1,88 @@
+{
+  "code": "T5",
+  "title": "Bold Block",
+  "state": "draft",
+  "summary": "A workout is something you build: every exercise is a big bright shape, and every set you log adds to the pile.",
+  "changes": [
+    "Each exercise has its own big shape and colour, so the page is bold through size and colour instead of boxes and borders.",
+    "Things move with weight: shapes drop, land, squash and stack, and logging a set adds a piece to what you are building.",
+    "Opening Workout shows what is in it and waits for you to start; while you log, the moving figure stays at the top and sets sit side by side.",
+    "Rest, pausing and finishing are full screens with their own colour, with help when something feels wrong and a proper celebration at the end.",
+    "Plan rows open to show the moving figure, cues, every set and a way to swap, with upcoming workouts below.",
+    "Progress builds towers of weight or minutes by week, month and lifetime, and past workouts live on their own History screen."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&direction=a&theme=05&screen=today"
+    },
+    {
+      "title": "Today, during a workout",
+      "path": "?gallery=1&direction=a&theme=05&screen=today&state=during"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&direction=a&theme=05&screen=plan"
+    },
+    {
+      "title": "Plan, one exercise open",
+      "path": "?gallery=1&direction=a&theme=05&screen=plan&state=open"
+    },
+    {
+      "title": "Edit workout",
+      "path": "?gallery=1&direction=a&theme=05&screen=plan&state=edit"
+    },
+    {
+      "title": "Swap an exercise",
+      "path": "?gallery=1&direction=a&theme=05&screen=plan&state=swap"
+    },
+    {
+      "title": "Workout, before you start",
+      "path": "?gallery=1&direction=a&theme=05&screen=workout"
+    },
+    {
+      "title": "Workout, logging a set",
+      "path": "?gallery=1&direction=a&theme=05&screen=workout&state=active"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&direction=a&theme=05&screen=workout&state=rest"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&direction=a&theme=05&screen=workout&state=paused"
+    },
+    {
+      "title": "Help while paused",
+      "path": "?gallery=1&direction=a&theme=05&screen=workout&state=help"
+    },
+    {
+      "title": "Workout finished",
+      "path": "?gallery=1&direction=a&theme=05&screen=workout&state=finished"
+    },
+    {
+      "title": "Progress, weight lifted",
+      "path": "?gallery=1&direction=a&theme=05&screen=progress"
+    },
+    {
+      "title": "Progress, minutes",
+      "path": "?gallery=1&direction=a&theme=05&screen=progress&state=minutes"
+    },
+    {
+      "title": "History",
+      "path": "?gallery=1&direction=a&theme=05&screen=progress&state=history"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&direction=a&theme=05&screen=coach"
+    },
+    {
+      "title": "Coach, talking",
+      "path": "?gallery=1&direction=a&theme=05&screen=coach&state=ask"
+    }
+  ]
+}

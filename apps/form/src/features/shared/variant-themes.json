@@ -554,7 +554,7 @@
       "action": "#2146E8",
       "onAction": "#FFFFFF",
       "selection": "#DCE3FF",
-      "line": "#151515",
+      "line": "#D9D0B4",
       "controlBorder": "#151515",
       "disabledSurface": "#DDD8C3",
       "success": "#2146E8",
@@ -571,7 +571,7 @@
       "selectedFill": "#151515",
       "selectedInk": "#FFFFFF",
       "actionBorder": "#151515",
-      "hairline": "#151515",
+      "hairline": "#D9D0B4",
       "focus": "#151515",
       "warning": "#7A4300",
       "warningSurface": "#F9E2A9",
@@ -583,10 +583,10 @@
       "art": {"figure": "#151515", "figureDetail": "#F6F1DF", "stage": "#2146E8", "shirt": "#2146E8", "skin": "#151515", "trousers": "#151515", "shoe": "#151515", "mat": "#2146E8", "paperCut": "#F6F1DF"}
     },
     "type": {
-      "display": {"fontFamily": "Helvetica Neue", "fontSize": 46, "fontWeight": 800, "lineHeight": 44, "letterSpacing": -0.46, "uppercase": true, "italic": false},
-      "pageTitle": {"fontFamily": "Helvetica Neue", "fontSize": 46, "fontWeight": 800, "lineHeight": 44, "letterSpacing": -0.46, "uppercase": true, "italic": false},
-      "sectionTitle": {"fontFamily": "Helvetica Neue", "fontSize": 30, "fontWeight": 800, "lineHeight": 29, "letterSpacing": -0.15, "uppercase": true, "italic": false},
-      "exerciseTitle": {"fontFamily": "Helvetica Neue", "fontSize": 30, "fontWeight": 800, "lineHeight": 29, "letterSpacing": -0.15, "uppercase": true, "italic": false},
+      "display": {"fontFamily": "Helvetica Neue", "fontSize": 46, "fontWeight": 800, "lineHeight": 44, "letterSpacing": -0.46, "uppercase": false, "italic": false},
+      "pageTitle": {"fontFamily": "Helvetica Neue", "fontSize": 46, "fontWeight": 800, "lineHeight": 44, "letterSpacing": -0.46, "uppercase": false, "italic": false},
+      "sectionTitle": {"fontFamily": "Helvetica Neue", "fontSize": 30, "fontWeight": 800, "lineHeight": 29, "letterSpacing": -0.15, "uppercase": false, "italic": false},
+      "exerciseTitle": {"fontFamily": "Helvetica Neue", "fontSize": 30, "fontWeight": 800, "lineHeight": 29, "letterSpacing": -0.15, "uppercase": false, "italic": false},
       "stat": {"fontFamily": "Menlo", "fontSize": 46, "fontWeight": 400, "lineHeight": 44, "letterSpacing": -0.46, "uppercase": false, "italic": false},
       "value": {"fontFamily": "Menlo", "fontSize": 32, "fontWeight": 400, "lineHeight": 38, "letterSpacing": 0, "uppercase": false, "italic": false},
       "body": {"fontFamily": "System", "fontSize": 17, "fontWeight": 400, "lineHeight": 24, "letterSpacing": 0, "uppercase": false, "italic": false},
@@ -596,8 +596,8 @@
       "caption": {"fontFamily": "System", "fontSize": 13, "fontWeight": 600, "lineHeight": 18, "letterSpacing": 0, "uppercase": false, "italic": false},
       "tab": {"fontFamily": "System", "fontSize": 11, "fontWeight": 600, "lineHeight": 14, "letterSpacing": 0, "uppercase": false, "italic": false}
     },
-    "radius": {"none": 0, "button": 0, "field": 0, "selectedPlan": 0, "message": 0, "notice": 0, "sheet": 0, "day": 0, "chip": 0, "small": 0, "rest": 0, "chartCap": 0, "tabPill": 0, "capsule": 999, "chartUnit": 0},
-    "stroke": {"divider": 3, "control": 3, "focus": 3, "icon": 2, "selection": 3, "focusOffset": 2},
+    "radius": {"none": 0, "button": 28, "field": 20, "selectedPlan": 28, "message": 22, "notice": 22, "sheet": 32, "day": 22, "chip": 18, "small": 12, "rest": 28, "chartCap": 10, "tabPill": 20, "capsule": 999, "chartUnit": 4},
+    "stroke": {"divider": 0, "control": 2, "focus": 3, "icon": 2, "selection": 3, "focusOffset": 2},
     "layers": {
       "color": {
         "paper": "#F6F1DF",
@@ -609,7 +609,7 @@
         "glass": "#F6F1DF",
         "glassStrong": "#F6F1DF",
         "glassBorder": "#151515",
-        "hairline": "#151515",
+        "hairline": "#D9D0B4",
         "sheen": "#FFFFFF",
         "glowWarm": "#F6F1DF",
         "glowSun": "#F6F1DF",
@@ -633,30 +633,30 @@
       },
       "elevation": {
         "e0": "0 0 0 #00000000",
-        "e1": "4px 4px 0 #151515",
-        "e2": "4px 4px 0 #151515",
-        "e3": "4px 4px 0 #151515",
-        "sheet": "0 -12px 40px #151515",
+        "e1": "0 0 0 #00000000",
+        "e2": "0 0 0 #00000000",
+        "e3": "0 0 0 #00000000",
+        "sheet": "0 -12px 40px #00000000",
         "sheenInset": "0 0 0 #00000000"
       },
       "glow": {
-        "action": "4px 4px 0 #151515",
-        "actionPressed": "4px 4px 0 #151515",
-        "warm": "4px 4px 0 #151515",
-        "success": "4px 4px 0 #151515",
+        "action": "0 0 0 #00000000",
+        "actionPressed": "0 0 0 #00000000",
+        "warm": "0 0 0 #00000000",
+        "success": "0 0 0 #00000000",
         "error": "0 0 0 #00000000",
         "focus": "0 0 0 3px #F6F1DF, 0 0 0 5px #151515"
       },
-      "radius": {"card": 0, "toast": 0, "tabBar": 0}
+      "radius": {"card": 28, "toast": 24, "tabBar": 0}
     },
     "surfaces": {
       "root": {"fill": "#F6F1DF", "borderColor": "#151515", "borderWidth": 0, "radius": 0, "boxShadow": "0 0 0 #00000000"},
-      "footer": {"fill": "#F6F1DF", "borderColor": "#151515", "borderWidth": 3, "radius": 0, "boxShadow": "0 0 0 #00000000"},
-      "panel": {"fill": "#DCE3FF", "borderColor": "#151515", "borderWidth": 3, "radius": 0, "boxShadow": "4px 4px 0 #151515"},
-      "card": {"fill": "#F6F1DF", "borderColor": "#151515", "borderWidth": 3, "radius": 0, "boxShadow": "4px 4px 0 #151515"},
-      "sheet": {"fill": "#F6F1DF", "borderColor": "#151515", "borderWidth": 3, "radius": 0, "boxShadow": "0 -12px 40px #151515"},
-      "toast": {"fill": "#F6F1DF", "borderColor": "#151515", "borderWidth": 3, "radius": 0, "boxShadow": "4px 4px 0 #151515"},
-      "tabBar": {"fill": "#F6F1DF", "borderColor": "#151515", "borderWidth": 3, "radius": 0, "boxShadow": "0 0 0 #00000000"}
+      "footer": {"fill": "#F6F1DF", "borderColor": "#151515", "borderWidth": 0, "radius": 0, "boxShadow": "0 0 0 #00000000"},
+      "panel": {"fill": "#DCE3FF", "borderColor": "#151515", "borderWidth": 0, "radius": 28, "boxShadow": "0 0 0 #00000000"},
+      "card": {"fill": "#E9E3CF", "borderColor": "#151515", "borderWidth": 0, "radius": 28, "boxShadow": "0 0 0 #00000000"},
+      "sheet": {"fill": "#F6F1DF", "borderColor": "#151515", "borderWidth": 0, "radius": 32, "boxShadow": "0 -12px 40px #00000000"},
+      "toast": {"fill": "#F6F1DF", "borderColor": "#151515", "borderWidth": 0, "radius": 24, "boxShadow": "0 0 0 #00000000"},
+      "tabBar": {"fill": "#F6F1DF", "borderColor": "#151515", "borderWidth": 0, "radius": 0, "boxShadow": "0 0 0 #00000000"}
     },
     "native": {
       "gutter": 20,
@@ -731,8 +731,8 @@
       "caption": {"fontFamily": "Helvetica Neue", "fontSize": 13, "fontWeight": 600, "lineHeight": 18, "letterSpacing": 0, "uppercase": false, "italic": false},
       "tab": {"fontFamily": "Helvetica Neue", "fontSize": 11, "fontWeight": 600, "lineHeight": 14, "letterSpacing": 0, "uppercase": false, "italic": false}
     },
-    "radius": {"none": 0, "button": 0, "field": 0, "selectedPlan": 0, "message": 0, "notice": 0, "sheet": 0, "day": 0, "chip": 0, "small": 0, "rest": 0, "chartCap": 0, "tabPill": 0, "capsule": 999, "chartUnit": 0},
-    "stroke": {"divider": 1, "control": 2, "focus": 2, "icon": 2, "selection": 2, "focusOffset": 2},
+    "radius": {"none": 0, "button": 28, "field": 24, "selectedPlan": 24, "message": 22, "notice": 22, "sheet": 28, "day": 999, "chip": 999, "small": 12, "rest": 28, "chartCap": 999, "tabPill": 999, "capsule": 999, "chartUnit": 999},
+    "stroke": {"divider": 0, "control": 2, "focus": 2, "icon": 2, "selection": 2, "focusOffset": 2},
     "layers": {
       "color": {
         "paper": "#FFFFFF",
@@ -782,16 +782,16 @@
         "error": "0 0 0 #00000000",
         "focus": "0 0 0 3px #FFFFFF, 0 0 0 5px #1256B0"
       },
-      "radius": {"card": 0, "toast": 0, "tabBar": 0}
+      "radius": {"card": 24, "toast": 24, "tabBar": 0}
     },
     "surfaces": {
       "root": {"fill": "#FFFFFF", "borderColor": "#D7D7D2", "borderWidth": 0, "radius": 0, "boxShadow": "0 0 0 #00000000"},
-      "footer": {"fill": "#FFFFFF", "borderColor": "#151515", "borderWidth": 2, "radius": 0, "boxShadow": "0 0 0 #00000000"},
-      "panel": {"fill": "#F1F1ED", "borderColor": "#151515", "borderWidth": 2, "radius": 0, "boxShadow": "0 0 0 #00000000"},
-      "card": {"fill": "#FFFFFF", "borderColor": "#151515", "borderWidth": 2, "radius": 0, "boxShadow": "0 0 0 #00000000"},
-      "sheet": {"fill": "#FFFFFF", "borderColor": "#151515", "borderWidth": 2, "radius": 0, "boxShadow": "0 -12px 40px #00000000"},
-      "toast": {"fill": "#FFFFFF", "borderColor": "#151515", "borderWidth": 2, "radius": 0, "boxShadow": "0 0 0 #00000000"},
-      "tabBar": {"fill": "#FFFFFF", "borderColor": "#151515", "borderWidth": 2, "radius": 0, "boxShadow": "0 0 0 #00000000"}
+      "footer": {"fill": "#FFFFFF", "borderColor": "#151515", "borderWidth": 0, "radius": 0, "boxShadow": "0 0 0 #00000000"},
+      "panel": {"fill": "#F1F1ED", "borderColor": "#151515", "borderWidth": 0, "radius": 24, "boxShadow": "0 0 0 #00000000"},
+      "card": {"fill": "#F1F1ED", "borderColor": "#151515", "borderWidth": 0, "radius": 24, "boxShadow": "0 0 0 #00000000"},
+      "sheet": {"fill": "#FFFFFF", "borderColor": "#151515", "borderWidth": 0, "radius": 28, "boxShadow": "0 -12px 40px #00000000"},
+      "toast": {"fill": "#FFFFFF", "borderColor": "#151515", "borderWidth": 0, "radius": 24, "boxShadow": "0 0 0 #00000000"},
+      "tabBar": {"fill": "#FFFFFF", "borderColor": "#151515", "borderWidth": 0, "radius": 0, "boxShadow": "0 0 0 #00000000"}
     },
     "native": {
       "gutter": 24,
