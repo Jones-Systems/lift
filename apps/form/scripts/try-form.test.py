@@ -145,7 +145,7 @@ class RunTest(unittest.TestCase):
         handler = signal.signal(signal.SIGTERM, form._handle_sigterm)
         self.addCleanup(signal.signal, signal.SIGTERM, handler)
         self.addCleanup(setattr, form, '_sigterm_pending', False)
-        # Extraction and launch both call run() from an interruptible scope.
+        # Server extraction calls run() from an interruptible scope.
         with form.allow_sigterm():
             self.assert_spawn_cancelled(signal.SIGTERM, SystemExit, '^Interrupted by SIGTERM$')
 
@@ -173,7 +173,7 @@ class RunTest(unittest.TestCase):
         try:
             with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(subprocess, 'Popen', interrupt_spawn), \
                     self.assertRaisesRegex(error, message):
-                form.run(['/bin/sleep', '10'])
+                form.run(['/bin/sleep', '10'], isolate=True)
 
             self.assertIsNotNone(spawned)
             self.assertEqual(spawned.returncode, -form.signal.SIGTERM)
@@ -184,47 +184,39 @@ class RunTest(unittest.TestCase):
                 spawned.kill()
                 spawned.wait(timeout=5)
 
-    def test_cancellation_allows_build_gate_to_reap_its_worker(self):
+    def test_default_run_keeps_build_gate_in_the_callers_process_group(self):
         wrapper = '''
+import os
 import signal
-import subprocess
 import sys
 
-signal.alarm(10)
-with subprocess.Popen(['/bin/cat'], stdin=subprocess.PIPE, start_new_session=True) as worker:
-    def stop(_signum, _frame):
-        sys.stdin.read()
-        worker.terminate()
-        raise SystemExit(0 if worker.wait(timeout=5) == -signal.SIGTERM else 1)
+def stop(_signum, _frame):
+    print('build-gate received SIGTERM', flush=True)
+    raise SystemExit(0)
 
-    signal.signal(signal.SIGTERM, stop)
-    print('ready', flush=True)
-    signal.pause()
+group = os.getpgid(os.getpid())
+if group != int(sys.argv[1]):
+    raise SystemExit("build-gate left the caller's process group")
+signal.signal(signal.SIGTERM, stop)
+signal.alarm(5)
+os.killpg(group, signal.SIGTERM)
+signal.pause()
 '''
-        with subprocess.Popen([sys.executable, '-B', '-c', wrapper], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, start_new_session=True) as process:
-            try:
-                ready, _, _ = select.select([process.stdout], [], [], 5)
-                self.assertTrue(ready, 'The wrapper did not report readiness')
-                self.assertEqual(process.stdout.readline(), b'ready\n')
-                elapsed = 0
+        caller = '''
+import os
+import runpy
+import signal
+import sys
 
-                def advance_clock(_seconds):
-                    nonlocal elapsed
-                    elapsed += 5
-                    if elapsed == 10:
-                        process.stdin.close()
-                        process.wait(timeout=5)
-
-                # Hold the wrapper in its SIGTERM handler for ten simulated seconds.
-                clock = types.SimpleNamespace(monotonic=lambda: elapsed, sleep=advance_clock)
-                with mock.patch.object(form, 'time', clock):
-                    form._cancel_process_group(process)
-                self.assertEqual(process.returncode, 0)
-            finally:
-                if process.poll() is None:
-                    process.kill()
-        self.assertGreater(form.CANCEL_GRACE_SECONDS, 10)
+signal.signal(signal.SIGTERM, signal.SIG_DFL)
+run = runpy.run_path(sys.argv[1])['run']
+run([sys.executable, '-B', '-c', sys.argv[2], os.getpgrp()])
+'''
+        # Keep the signal group confined to the test caller and its wrapper.
+        result = subprocess.run([sys.executable, '-B', '-c', caller, form.__file__, wrapper],
+                                start_new_session=True, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, -form.signal.SIGTERM, result.stderr)
+        self.assertEqual(result.stdout.splitlines()[-1], 'build-gate received SIGTERM')
 
     def test_process_group_cancellation_rechecks_macos_permission_errors(self):
         for error in (ProcessLookupError(), PermissionError()):
@@ -244,13 +236,13 @@ with subprocess.Popen(['/bin/cat'], stdin=subprocess.PIPE, start_new_session=Tru
                 self.assertEqual(kill.call_args_list, [mock.call(123, form.signal.SIGTERM),
                                                        mock.call(123, 0), mock.call(123, 0)])
 
-    def test_cancelling_a_build_kills_the_child_even_when_the_shell_exits_first(self):
+    def test_cancelling_an_isolated_build_kills_the_child_even_when_the_shell_exits_first(self):
         def interrupt():
             raise KeyboardInterrupt
 
         self.assert_wait_cancelled(interrupt, KeyboardInterrupt, '^$')
 
-    def test_sigterm_during_standalone_run_kills_the_process_group_and_restores_the_handler(self):
+    def test_sigterm_during_isolated_run_kills_the_process_group_and_restores_the_handler(self):
         signal = form.signal
         prior_handler = mock.Mock()
         previous = signal.signal(signal.SIGTERM, prior_handler)
@@ -291,7 +283,7 @@ with subprocess.Popen(['/bin/cat'], stdin=subprocess.PIPE, start_new_session=Tru
                 with mock.patch.object(subprocess.Popen, 'wait', cancel_when_ready), \
                         mock.patch.object(form, 'CANCEL_GRACE_SECONDS', 0.3), \
                         self.assertRaisesRegex(error, message):
-                    form.run(command, log=log)
+                    form.run(command, log=log, isolate=True)
                 self.assertIsNotNone(shell)
                 self.assertEqual(shell.returncode, -form.signal.SIGTERM)
                 self.assertIsNotNone(child_pid)
@@ -434,6 +426,8 @@ class ServerTest(unittest.TestCase):
         build_dir = build_call.kwargs['cwd']
         self.assertEqual(install_call.args[0][:2], ['npm', 'ci'])
         self.assertEqual(build_call.args[0], ['npm', 'run', 'build:server'])
+        for call in (archive_call, install_call, build_call):
+            self.assertIs(call.kwargs.get('isolate'), True, call.args[0][:3])
         self.assertEqual(install_call.kwargs['cwd'], build_dir)
         self.assertTrue(build_dir.is_relative_to(archive.parent))
         self.assertTrue(archive.parent.is_relative_to(self.home))
@@ -465,6 +459,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.build_sources, {'cli.ts': 'committed source\n'})
         self.capture.assert_called_once_with(['git', 'rev-parse', '--verify', 'HEAD'], cwd=self.repo)
         self.assert_build_cleaned()
+        self.assertEqual(self.run.call_args.args[0][:3], ['open', '-g', '-n'])
+        self.assertFalse(self.run.call_args.kwargs.get('isolate', False))
         self.assertEqual(launcher.call_args.args[2]['FORM_RELEASE_ID'], self.sha)
         runtime = (self.home / 'server.pid').resolve().parent
         launched_runtime = launcher.call_args.args[3]
@@ -1250,9 +1246,9 @@ form.start_server('sim')
         logs = []
         finished_first = None
 
-        def overlap_builds(command, *, cwd=None, log=None):
+        def overlap_builds(command, *, cwd=None, log=None, **kwargs):
             nonlocal finished_first
-            self.fake_command(command, cwd=cwd)
+            self.fake_command(command, cwd=cwd, **kwargs)
             if log is not None:
                 contents = f'{cwd}: {command}\n'
                 log.write_text(contents)
@@ -1621,25 +1617,33 @@ form.start_server('sim')
             self.assertEqual(pid.read_text(), '123\n')
 
     def test_native_archive_and_build_stamp_use_the_same_commit(self):
-        def stop_before_build(command, **kwargs):
-            if command[:2] == ['git', 'archive']:
-                self.fake_command(command, **kwargs)
-                return
-            self.assertEqual(command[:2], ['npm', 'ci'])
-            raise SystemExit('stop before native build')
+        gate = ['build-gate', 'run', '--label', 'Form sim', '--']
 
-        self.run.side_effect = stop_before_build
-        with mock.patch.object(form.shutil, 'which', return_value=None), \
-                self.assertRaisesRegex(SystemExit, 'stop before native build'):
+        def stop_before_compile(command, *, cwd, **kwargs):
+            if command[:2] == ['git', 'archive']:
+                self.fake_command(command, cwd=cwd, **kwargs)
+            elif command[:2] == ['node', 'node_modules/expo/bin/cli']:
+                (cwd / 'ios/Form.xcworkspace').mkdir(parents=True)
+            elif command[:6] == [*gate, 'xcodebuild']:
+                raise SystemExit('stop before compilation')
+
+        self.run.side_effect = stop_before_compile
+        with mock.patch.object(form.shutil, 'which', side_effect=lambda name: name), \
+                self.assertRaisesRegex(SystemExit, 'stop before compilation'):
             form.native_build('sim', sdk='iphonesimulator', destination='simulator', env={}, settings=[])
 
         self.assertEqual(self.capture.call_args_list, [
             mock.call(['git', 'status', '--porcelain'], cwd=self.repo),
             mock.call(['git', 'rev-parse', '--verify', 'HEAD'], cwd=self.repo),
         ])
-        archive, npm = self.run.call_args_list
+        archive, npm, prebuild, pods, xcodebuild = self.run.call_args_list
         self.assertEqual(archive.args[0][-2:], [self.sha, '--'])
+        self.assertEqual(npm.args[0][:2], ['npm', 'ci'])
         self.assertEqual(npm.kwargs['env']['FORM_BUILD_SHA'], self.sha)
+        self.assertEqual(prebuild.args[0][:2], ['node', 'node_modules/expo/bin/cli'])
+        self.assertEqual(pods.args[0][:6], [*gate, 'pod'])
+        for call in (archive, npm, prebuild, pods, xcodebuild):
+            self.assertFalse(call.kwargs.get('isolate', False), call.args[0][:6])
 
 
 if __name__ == '__main__':

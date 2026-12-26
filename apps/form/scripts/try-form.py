@@ -41,8 +41,7 @@ PASSWORD = 'Made-up-data-only-1'
 PHONE_BUNDLE = 'com.jonessystems.form.private.exp-10'
 LAUNCH_MARKER = '.launch-ready'
 LAUNCHER_ENTRY = Path('Form test server.app/Contents/MacOS/server')
-# Give build-gate time to finish its 10-second shutdown of a separate-session worker.
-CANCEL_GRACE_SECONDS = 15
+CANCEL_GRACE_SECONDS = 2
 _sigterm_allowed = False
 _sigterm_pending = False
 
@@ -132,28 +131,17 @@ def defer_sigint():
                 raise KeyboardInterrupt
 
 
-def run(command, *, cwd=None, env=None, log=None):
-    global _sigterm_allowed
+def run(command, *, cwd=None, env=None, log=None, isolate=False):
     command = list(map(str, command))
     print('+ ' + ' '.join(command[:6]), flush=True)
-    with install_sigterm_handler(), (log.open('w') if log is not None else contextlib.nullcontext()) as stream:
-        process = None
-        previous = _sigterm_allowed
-        try:
-            # Extraction and launch can call run() with SIGTERM already allowed.
-            _sigterm_allowed = False
-            with defer_sigint():
-                process = subprocess.Popen(command, cwd=cwd, env=env, stdout=stream,
-                                           stderr=subprocess.STDOUT if stream is not None else None,
-                                           start_new_session=True)
-            with allow_sigterm():
-                status = process.wait()
-        except BaseException:
-            if process is not None:
-                _cancel_process_group(process)
-            raise
-        finally:
-            _sigterm_allowed = previous
+    with (log.open('w') if log is not None else contextlib.nullcontext()) as stream:
+        options = {'cwd': cwd, 'env': env, 'stdout': stream,
+                   'stderr': subprocess.STDOUT if stream is not None else None}
+        if isolate:
+            status = _run_isolated(command, **options)
+        else:
+            # Keep build-gate in the caller's process group so it can shut down its own workers.
+            status = subprocess.run(command, **options).returncode
     if status == 0:
         return
     if log is None:
@@ -162,6 +150,26 @@ def run(command, *, cwd=None, env=None, log=None):
     if status == 75:
         raise SystemExit('No room to build yet, so nothing started; see `build-gate status`.')
     raise SystemExit(f'Failed; the whole log is {log}')
+
+
+def _run_isolated(command, **options):
+    global _sigterm_allowed
+    with install_sigterm_handler():
+        process = None
+        previous = _sigterm_allowed
+        try:
+            # Server archive extraction calls run() with SIGTERM already allowed.
+            _sigterm_allowed = False
+            with defer_sigint():
+                process = subprocess.Popen(command, start_new_session=True, **options)
+            with allow_sigterm():
+                return process.wait()
+        except BaseException:
+            if process is not None:
+                _cancel_process_group(process)
+            raise
+        finally:
+            _sigterm_allowed = previous
 
 
 def _cancel_process_group(process):
@@ -225,10 +233,10 @@ def extract_legacy_archive(package, source):
             destination.chmod((member.mode & 0o755) | 0o600)
 
 
-def extract_commit(sha, archive, source, *paths):
+def extract_commit(sha, archive, source, *paths, isolate=False):
     archive = archive.absolute()
     try:
-        run(['git', 'archive', '--format=tar', '-o', archive, sha, '--', *paths], cwd=ROOT)
+        run(['git', 'archive', '--format=tar', '-o', archive, sha, '--', *paths], cwd=ROOT, isolate=isolate)
         source.mkdir()
         with tarfile.open(archive) as package:
             if hasattr(tarfile, 'data_filter'):
@@ -463,10 +471,10 @@ def start_server(target):
             logs = Path(tempfile.mkdtemp(prefix=f'{sha[:12]}-', dir=private(home / 'logs')))
             source = staging / 'source'
             with allow_sigterm():
-                extract_commit(sha, staging / 'source.tar', source, 'services/api')
+                extract_commit(sha, staging / 'source.tar', source, 'services/api', isolate=True)
             api = source / 'services/api'
-            run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=api, log=logs / 'install.log')
-            run(['npm', 'run', 'build:server'], cwd=api, log=logs / 'build.log')
+            run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=api, log=logs / 'install.log', isolate=True)
+            run(['npm', 'run', 'build:server'], cwd=api, log=logs / 'build.log', isolate=True)
 
             # Keep the complete runtime together so it works after this worktree is removed.
             ready = private(staging / 'api')
