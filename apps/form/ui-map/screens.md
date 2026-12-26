@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 124 in all. 73 are in the shipped setup, 38 need a switch, 11 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 125 in all. 74 are in the shipped setup, 38 need a switch, 11 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -12,7 +12,8 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 124 in all. 73 are in 
 | --- | --- | --- | --- |
 | Loading and restoring phase | Automatic while the app restores the session or loads the account | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
 | Fatal error phase | Automatic when restoring or loading the account fails | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
-| Cues: movement list | Settings > Cues | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
+| Cues: movement list | Settings > Cues; Configured Exercises tab or Today shortcut | [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx) | Shipped |
+| Workout calendar | Configured Calendar tab or Today shortcut | [features/training/Schedule.tsx](../src/features/training/Schedule.tsx) | Shipped |
 
 ## [Sign-in and account creation](auth.md)
 
@@ -142,7 +143,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 124 in all. 73 are in 
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
-| Settings | Today > the account button, top of screen | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
+| Settings | Today > the account button, top of screen; Configured profile tab | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
 | Session confirmation sheet | Settings > Sign out, Sign out of other devices or Sign out everywhere | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
 | Workout reminders sheet | Settings > Workout reminders (turning them on); Settings > Days and time | [settings/ReminderSheet.tsx](../src/settings/ReminderSheet.tsx) | Shipped |
 | Privacy & data page | Settings > Privacy & data | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |

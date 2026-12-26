@@ -1,4 +1,9 @@
-export type SignInMethod = 'emailPassword' | 'google' | 'apple' | 'phone';
+export type SignInMethod = 'emailPassword' | 'google' | 'apple' | 'facebook' | 'phone';
+
+export function signInMethodLabel(method: SignInMethod, phoneSuffix?: string | null) {
+  if (method === 'phone') return phoneSuffix ? `Phone · ending ${phoneSuffix}` : 'Phone';
+  return { emailPassword: 'Email and password', google: 'Google', apple: 'Apple', facebook: 'Facebook' }[method] ?? 'Other sign-in method';
+}
 
 type SessionAction<Scope extends string> = {
   supported: true;

@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useUiCustomization } from '../../features/shared/customization/provider';
 import { useScreenTitle } from '../../features/shared/screenFocus';
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
@@ -17,9 +18,15 @@ export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; tone?: Color
 /** One Text per type token: exact family alias, absolute line height, tracking; scales with Dynamic Type. */
 export function Txt({ role = 'body', tone = 'ink', captureId, style, ref: given, ...rest }: TxtProps) {
   const captured = useCapture(captureId);
+  const { theme } = useUiCustomization();
+  const spec = t.type[role];
+  const color = theme && (tone === 'action' ? theme.actionText : tone === 'ink' || tone === 'secondary'
+    || tone === 'onAction' || tone === 'error' || tone === 'warning' || tone === 'success' ? theme[tone] : undefined);
   return (
     <Text ref={given ?? captured} testID={captureId} maxFontSizeMultiplier={maxMultiplier(role)} {...rest}
-      style={[typeStyles[role], tones[tone], style]} />
+      style={[typeStyles[role], tones[tone], theme && {
+        color: color ?? tones[tone].color, fontSize: spec.fontSize * theme.fontScale, lineHeight: spec.lineHeight * theme.fontScale,
+      }, style]} />
   );
 }
 
@@ -82,15 +89,17 @@ export function PrimaryAction({ label, captureId, onPress, disabled, loading, ic
   const [focused, setFocused] = useState(forced === 'focused');
   const inactive = !!disabled || !!loading;
   const outline = useEssentialOutline();
-  const outlineColor = StyleSheet.flatten(outline)?.borderColor ?? t.color.controlBorder;
+  const { theme } = useUiCustomization();
+  const action = theme?.action ?? t.color.action, actionPressed = theme?.actionPressed ?? t.color.actionPressed;
+  const outlineColor = theme?.controlBorder ?? StyleSheet.flatten(outline)?.borderColor ?? t.color.controlBorder;
   const fill = useAnimatedStyle(() => {
     // Named here because an animated color stays on the view until another replaces it.
     if (inactive) return { backgroundColor: t.color.disabledSurface, borderColor: outlineColor };
-    const color = interpolateColor(pressed.value, [0, 1], [t.color.action, t.color.actionPressed]);
+    const color = interpolateColor(pressed.value, [0, 1], [action, actionPressed]);
     return { backgroundColor: color, borderColor: color };
   });
   const iconName: IconName | undefined = loading ? 'loader-circle' : icon;
-  const fg = inactive ? t.color.secondary : t.color.onAction;
+  const fg = inactive ? t.color.secondary : theme?.onAction ?? t.color.onAction;
   return (
     <Pressable
       ref={ref}
@@ -106,7 +115,7 @@ export function PrimaryAction({ label, captureId, onPress, disabled, loading, ic
       onBlur={() => setFocused(forced === 'focused')}
       style={[s.primaryHost, style]}
     >
-      <Reanimated.View style={[s.primary, inactive && s.primaryDisabled, inactive && outline, fill]}>
+      <Reanimated.View style={[s.primary, theme && { borderRadius: theme.radius.button }, inactive && s.primaryDisabled, inactive && outline, fill]}>
         {iconName ? <Icon name={iconName} size={L.icon.standard} color={fg} /> : null}
         <Txt role="button" style={[s.primaryLabel, { color: fg }]}>{label}</Txt>
       </Reanimated.View>
@@ -136,7 +145,8 @@ export type PlainProps = {
 /** Action-green text action, min 44, optional 16 pt chevron; pressed fills selection. */
 export function PlainAction({ label, captureId, onPress, chevron = 'chevron-right', lead, placement = 'leading', tone = 'action', disabled, expanded, forcedPressed, accessibilityLabel, style }: PlainProps) {
   const ref = useCapture(captureId);
-  const color = disabled ? t.color.secondary : tone === 'ink' ? t.color.ink : t.color.action;
+  const { theme } = useUiCustomization();
+  const color = disabled ? theme?.secondary ?? t.color.secondary : tone === 'ink' ? theme?.ink ?? t.color.ink : theme?.actionText ?? t.color.action;
   return (
     <Pressable
       ref={ref}
@@ -150,7 +160,7 @@ export function PlainAction({ label, captureId, onPress, chevron = 'chevron-righ
         s.plain,
         placement === 'trailing' && s.plainTrailing,
         placement === 'centered' && s.plainCentered,
-        (pressed || forcedPressed) && !disabled && s.plainPressed,
+        (pressed || forcedPressed) && !disabled && (theme ? { backgroundColor: theme.selection } : s.plainPressed),
         style,
       ]}
     >

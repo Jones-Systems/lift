@@ -2,7 +2,7 @@ import { ApiError, formApi, type FormApi } from './client';
 import type { AccountSettings } from './settings';
 import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt } from './firstPlan';
 import type {
-  Account, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
+  Account, AppMode, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
   Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, Preferences, Profile, Schedule,
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
   StatsBucket, Trends,
@@ -56,6 +56,13 @@ export class FormResources {
   capabilities = () => this.request<Capabilities>('/v1/capabilities');
   account = () => this.request<Account>('/v1/me');
   settings = () => this.request<AccountSettings>('/v1/me/settings');
+  uiCustomization = async (mode: AppMode = 'basic') => {
+    const auth = this.api.captureAuthContext();
+    const { decodeUiCustomization } = await import('./uiCustomization');
+    return this.request('/v1/me/ui-customization', 'GET', undefined, undefined, {
+      isCurrent: () => auth.isCurrent(), decode: value => decodeUiCustomization(value, mode),
+    });
+  };
   profile = (current: Profile, changes: Partial<Fields<Profile>>) =>
     this.request<Profile>('/v1/me/profile', 'PATCH', { ...changes, expectedRevision: current.revision });
   preferences = (current: Preferences, changes: Partial<Fields<Preferences>>) =>

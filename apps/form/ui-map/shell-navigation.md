@@ -55,16 +55,26 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Map id: `shell.tab-bar`
 - How you get there: Visible on every Training tab
 - Reachable: Shipped
-- Source: [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx), [variants/a/frame.tsx](../src/variants/a/frame.tsx)
-- States: today; workout; coach; progress
+- Source: [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx), [variants/a/frame.tsx](../src/variants/a/frame.tsx), [features/shared/customization/provider.tsx](../src/features/shared/customization/provider.tsx)
+- States: today; workout; coach; progress; 2–6 configured tabs; Back to Today when the current screen has no tab
 - Test ids: `a-tabbar` `a-tab-*`
-- Note: In the product the bar renders without testIDs (`register={false}`); the ids exist only in gallery variant A.
+- Note: In the product the bar renders without testIDs (`register={false}`); the ids exist only in gallery variant A. The authenticated shell reads customization on entry and foreground. Revision zero keeps the original five tabs. Opening a workout holds layout changes until it closes.
 
 ## Cues: movement list
 
 - Map id: `shell.cues-index`
-- How you get there: Settings > Cues
+- How you get there: Settings > Cues; Configured Exercises tab or Today shortcut
 - Reachable: Shipped
 - Source: [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: list
 - Test ids: `screen-cues-index`
+
+## Workout calendar
+
+- Map id: `shell.calendar`
+- How you get there: Configured Calendar tab or Today shortcut
+- Reachable: Shipped
+- Source: [features/training/Schedule.tsx](../src/features/training/Schedule.tsx)
+- States: loading; current month; empty; unavailable with retry
+- Test ids: `screen-training-calendar`
+- Note: Back returns to the originating screen. View plans opens the plan list.

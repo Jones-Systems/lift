@@ -18,20 +18,20 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Map id: `today.screen`
 - How you get there: Automatic when signed in; Tab Today; Onboarding > Go to Today
 - Reachable: Shipped
-- Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
-- States: no plan; plan ready; workout in progress; advanced week summary; shortened session; resume failed; week figures unavailable or stale
-- Test ids: `screen-today` `a-account-entry` `a-today-title` `a-today-primary`
-- Note: The advanced week summary comes from the same server figures as Trends.
+- Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx), [features/training/Schedule.tsx](../src/features/training/Schedule.tsx), [features/training/ReportBlock.tsx](../src/features/training/ReportBlock.tsx)
+- States: no plan; plan ready; workout in progress; advanced week summary; shortened session; resume failed; week figures unavailable or stale; ordered or hidden sections; pinned Resume when the workout card is hidden; week, month or upcoming schedule
+- Test ids: `screen-today` `a-account-entry` `a-today-title` `a-today-primary` `a-today-resume` `a-today-secondary`
+- Note: The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action returns to that workout.
 
 ## Entry rows under Today
 
 - Map id: `today.entry-rows`
-- How you get there: Today, below the primary action
+- How you get there: Today, below the primary action; Configured shortcuts in the saved block order
 - Reachable: Shipped, in part
 - Source: [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
 - States: body only (shipped); new plan and body (with the new-plan switch); activity and body (with the activity switch); community (unmounted)
-- Test ids: `a-entry-context-review` `a-entry-activity` `a-entry-community` `a-entry-body`
-- Note: The shipped app supplies only `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on.
+- Test ids: `a-entry-context-review` `a-entry-activity` `a-entry-community` `a-entry-body` `a-entry-plans` `a-entry-exercises` `a-entry-calendar`
+- Note: The default layout supplies `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on.
 
 ## Shortened workout (“Only have 20 minutes?”)
 
