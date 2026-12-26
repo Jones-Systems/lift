@@ -126,12 +126,19 @@ export function createWearablesService(root: RootPorts) {
     connections(ctx:AccountContext) { active(ctx); return root.store.connections(ctx); },
     summary(ctx:AccountContext,from:string,to:string) {
       active(ctx); day(from);day(to);if(from>to) fail('health_invalid_window');
-      const rows=root.store.measures(ctx,from,to,1001);if(rows.length>1000) fail('health_summary_limit',413);
-      const candidates=rows.filter(v=>!v.deleted && root.store.connection(ctx,v.connectionId)?.connected && root.store.connection(ctx,v.connectionId)?.generation===v.generation);
+      const rows=root.store.measures(ctx,from,to,1001);
+      const connections=new Map(root.store.connections(ctx).map(c=>[c.id,c]));
+      const candidates=rows.filter(v=>{
+        const current=connections.get(v.connectionId);
+        return !v.deleted && current?.connected && current.generation===v.generation;
+      });
+      if(candidates.length>1000) fail('health_summary_limit',413);
       const groups=new Map<string,StoredMeasure[]>();
       for(const v of candidates) {
         const group=stable([v.day,v.metric,v.aggregation,v.source.algorithm]);
-        groups.set(group,[...(groups.get(group)??[]),v]);
+        const existing=groups.get(group);
+        if(existing) existing.push(v);
+        else groups.set(group,[v]);
       }
       return {items:[...groups.values()].map(values=>{
         values.sort((a,b)=>a.connectionId.localeCompare(b.connectionId)||a.id.localeCompare(b.id));

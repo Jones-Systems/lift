@@ -5,6 +5,44 @@ import { stable,digest } from '../../../src/wearables/validation.ts';
 import { wearableTables } from '../../../src/wearables/persistence/index.ts';
 import { createHealthRouter } from '../../../src/wearables/router.ts';
 
+test('summary counts only visible measurements, including those after a full page of hidden records',t=>{
+  const h=fixture(t),day=record().day;
+  const insert=h.db.prepare('INSERT INTO wearable_measures VALUES(?,?,?,?,?,?)');
+  const seed=h.db.transaction((connectionId,count,deleted=false)=>{
+    for(let i=0;i<count;i++){
+      const id=String(i),value={...record(),id,connectionId,generation:1,provider:'healthkit',deleted,
+        importedAt:record().end,digest:'synthetic',aiEligible:false,provenance:'unqualified_import'};
+      insert.run(a.accountId,connectionId,1,id,day,JSON.stringify(value));
+    }
+  });
+  h.write(a,()=>{
+    for(const id of ['deleted','disconnected','old','visible']) h.store.putConnection(a,{...connection,id});
+  });
+  seed('deleted',1001,true);
+  assert.deepEqual(h.service.summary(a,day,day),{items:[],aiEligible:false});
+  assert.equal(h.store.measure(a,'deleted',1,'0').deleted,true);
+  seed('disconnected',1001);seed('old',1001);
+  h.write(a,()=>{
+    h.store.putConnection(a,{...connection,id:'disconnected',connected:false});
+    h.store.putConnection(a,{...connection,id:'old',generation:2});
+  });
+  seed('visible',1000);
+  const {items}=h.service.summary(a,day,day);
+  assert.equal(items.length,1);
+  assert.equal(items[0].alternatives.length,999);
+  assert.ok([items[0].selected,...items[0].alternatives].every(v=>v.connectionId==='visible'));
+  seed('hk',1);
+  assert.throws(()=>h.service.summary(a,day,day),{status:413,code:'health_summary_limit'});
+});
+
+test('summary reads the account connections once and never looks them up per measurement',t=>{
+  const h=fixture(t),day=record().day;
+  h.service.ingest(a,'batch',page({batch:Array.from({length:50},(_,i)=>({...record(),id:String(i)}))}));
+  const one=t.mock.method(h.store,'connection'),all=t.mock.method(h.store,'connections');
+  assert.equal(h.service.summary(a,day,day).items[0].alternatives.length,49);
+  assert.deepEqual([one.mock.callCount(),all.mock.callCount()],[0,1]);
+});
+
 test('canonical database requires active session, epoch and root writer witness',t=>{
   const h=fixture(t);
   assert.throws(()=>h.store.putCursor(a,'hk',1,'steps','x'),/writer_transaction/);
