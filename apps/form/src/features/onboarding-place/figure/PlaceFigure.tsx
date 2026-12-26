@@ -71,12 +71,12 @@ const Person = memo(function Person({ frame, movement, prop, glow, palette, unit
   return (
     <View style={StyleSheet.absoluteFill}>
       <Glow frame={frame} areas={glow} layer="behind" palette={palette} unit={unit} calm={calm} />
+      <Shadow frame={frame} palette={palette} unit={unit} />
       {stands.map(({ item, leaving }) => (
         <Coming key={item.key} leaving={leaving} calm={calm} first={false} lift={-6 * unit}>
           <Station art={stationArt(item.station.kind, item.station.up, item.station.flip)} x={item.station.x} palette={palette} unit={unit} />
         </Coming>
       ))}
-      <Shadow frame={frame} palette={palette} unit={unit} />
       {farArm(grip).slice(0, 2).map(limb)}
       {held('far')}
       {limb(farArm(grip)[2])}

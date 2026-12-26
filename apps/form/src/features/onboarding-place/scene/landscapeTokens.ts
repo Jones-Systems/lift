@@ -4,10 +4,13 @@ export const FAR_RIGHT = 740;
 /** Every sheet covers at least this far either side of x 195: small phones pull the camera back to fit the words. */
 export const MIN_REACH = 350;
 
-/** The sun's place at each moment of the day (then below the hills), as [x, y]. */
+/**
+ * The sun's place at each moment of the day (then below the hills), as [x, y]. It rises on the left, passes behind
+ * the high peak, spends the day just out of view on the right so it never sits under the words, and sets there.
+ */
 export const SUN: readonly (readonly [number, number])[] = [
-  [124, -62], [74, -122], [18, -196], [-18, -300], [50, -430], [180, -480],
-  [300, -460], [392, -372], [408, -236], [300, -112], [250, -38], [226, 40],
+  [108, -58], [120, -88], [251, -74], [436, -190], [470, -330], [480, -400],
+  [476, -380], [466, -320], [436, -206], [306, -108], [250, -38], [226, 40],
 ];
 export const sky = {
   sheet: 960,
@@ -18,12 +21,12 @@ export const sky = {
 } as const;
 /** How strong each thing is at each moment. */
 export const BY_MOMENT = {
-  mist: [1, 0.72, 0.4, 0.12, 0, 0, 0, 0, 0, 0.12, 0.34, 0.42],
+  mist: [1, 0.8, 0.45, 0.12, 0, 0, 0, 0, 0, 0.12, 0.34, 0.42],
   low: [1, 0.8, 0.45, 0.2, 0.1, 0.1, 0.1, 0.14, 0.3, 0.85, 1, 0.2],
   path: [1, 0.75, 0.42, 0.2, 0.14, 0.14, 0.14, 0.18, 0.4, 0.95, 1, 0.85],
   /** 1 while the light comes from the west side of the hills' faces, 0 while it comes from the east. */
-  west: [0.35, 0.8, 1, 0.9, 0.7, 0.5, 0.35, 0.15, 0, 0, 0, 0],
-  east: [0, 0, 0, 0.1, 0.3, 0.5, 0.6, 0.85, 1, 1, 0.3, 0.35],
+  west: [0.55, 0.85, 0.4, 0.1, 0, 0, 0, 0, 0, 0, 0, 0],
+  east: [0, 0, 0.35, 0.75, 0.8, 0.75, 0.75, 0.85, 1, 1, 0.35, 0.35],
 } as const;
 
 export const time = {
@@ -32,6 +35,7 @@ export const time = {
   mist: 26000,
   glint: 2600,
   shimmer: 3400,
+  boat: 4300,
   sway: 5200,
   kite: 6400,
   rain: 1500,

@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { G, Path } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
-import { Group, Holder, Sprite, Wash, easeOut, spring, span, useIdle, usePresence } from './landscapeParts';
+import { Group, Holder, Pools, Sprite, Wash, easeOut, spring, span, useIdle, usePresence } from './landscapeParts';
 import { curve, dot, glint, hand, heightAt, joinCrowns, land, oak, pine, range, tuft, walk, type Pt } from './landscapeShapes';
 import { along, level } from './landscapeSky';
 import { amount, BY_MOMENT, FAR_LEFT, FAR_RIGHT, MIN_REACH, SUN, time as T } from './landscapeTokens';
@@ -149,12 +149,10 @@ const Smoke = memo(function Smoke() {
 
 /* ---------------- mist ---------------- */
 
-const MIST_A = [glint(-120, -8, 360, 15), glint(150, -4, 330, 13), glint(420, -9, 340, 15)].join('');
-const MIST_A2 = [glint(-90, -9, 260, 8), glint(190, -5, 240, 7), glint(440, -9, 240, 8)].join('');
-const MIST_B = [glint(20, 4, 300, 9), glint(300, 7, 280, 9), glint(560, 2, 300, 10)].join('');
-const MIST_B2 = [glint(50, 4, 200, 4), glint(270, 7, 180, 4)].join('');
-const mistA = (p: Palette) => <><Path d={MIST_A} fill={p.haze} opacity={0.42} /><Path d={MIST_A2} fill={p.haze} opacity={0.5} /></>;
-const mistB = (p: Palette) => <><Path d={MIST_B} fill={p.cloud} opacity={0.34} /><Path d={MIST_B2} fill={p.cloud} opacity={0.4} /></>;
+const MIST_A = [[-150, -6, 190, 13], [110, -5, 170, 14], [330, -9, 180, 15], [560, -6, 180, 13]] as const;
+const MIST_B = [[-20, 6, 130, 7], [180, 4, 120, 8], [300, 9, 130, 7], [520, 5, 140, 8]] as const;
+const mistA = (p: Palette) => <Pools at={MIST_A} tone={mix(p.haze, p.cloud, 0.25)} strong={0.9} />;
+const mistB = (p: Palette) => <Pools at={MIST_B} tone={mix(p.cloud, p.haze, 0.3)} strong={0.75} />;
 export const Mist = memo(function Mist({ day }: { day: SharedValue<number> }) {
   const { unit } = useStage();
   const idle = useIdle(T.mist);
@@ -162,8 +160,8 @@ export const Mist = memo(function Mist({ day }: { day: SharedValue<number> }) {
   const b = useAnimatedStyle(() => ({ opacity: level(BY_MOMENT.mist, day.value), transform: [{ translateX: (0.5 - idle.value) * 80 * unit }] }));
   return (
     <Group depth={0.55}>
-      <Sprite box={{ x: -300, y: -26, w: 900, h: 36 }} style={a}>{mistA}</Sprite>
-      <Sprite box={{ x: -130, y: -8, w: 700, h: 26 }} style={b}>{mistB}</Sprite>
+      <Sprite box={{ x: -340, y: -26, w: 1080, h: 38 }} style={a}>{mistA}</Sprite>
+      <Sprite box={{ x: -160, y: -6, w: 830, h: 24 }} style={b}>{mistB}</Sprite>
     </Group>
   );
 });
@@ -217,9 +215,27 @@ export const Lake = memo(function Lake({ day, wet, few }: { day: SharedValue<num
         <Sprite box={PATH_BOX} style={a}>{pathA}</Sprite>
         <Sprite box={PATH_BOX} style={b}>{pathB}</Sprite>
         {(few ? [1, 4] : GLINTS.map((_, i) => i)).map((i) => <Glint key={i} index={i} />)}
+        <Boat />
       </Group>
     </>
   );
+});
+
+/** A rowing boat, moored and idling. */
+const boatBox: Box = { x: 141, y: 18, w: 30, h: 16 };
+const boat = (p: Palette) => (
+  <>
+    <Path d="M144.6 28.4Q156 31.6 168 28.4L166 31.6Q156 33.4 147 31.6Z" fill={mix(p.lake, p.shadow, 0.35)} opacity={0.4} />
+    <Path d="M143.4 23.6Q156 26.6 169.4 23Q168 29 163.6 29.6H149.4Q145 29 143.4 23.6Z" fill={p.coral} />
+    <Path d="M143.4 23.6Q156 26.6 169.4 23L168.8 25Q156 28.2 144.2 25.4Z" fill={mix(p.wood, p.cloud, 0.45)} />
+    <Path d="M150 25.2L162.6 20.4" stroke={p.woodShade} strokeWidth={0.9} strokeLinecap="round" />
+  </>
+);
+const Boat = memo(function Boat() {
+  const { unit } = useStage();
+  const idle = useIdle(T.boat);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: (idle.value - 0.5) * 1.1 * unit }, { rotate: `${(idle.value - 0.5) * 3}deg` }] }));
+  return <Sprite box={boatBox} pivot={[0.5, 0.8]} style={style}>{boat}</Sprite>;
 });
 
 const RINGS = [[140, 14, 9], [176, 26, 13], [214, 13, 9], [150, 35, 15], [205, 34, 14], [228, 22, 10], [168, 11, 8]] as const;
@@ -245,35 +261,53 @@ const knollTrees = joinCrowns([
 ]);
 const knollPines = pine(-52, -46, 56, knollHand) + pine(3, -34, 58, knollHand) + pine(-96, -54, 50, knollHand) + pine(-150, -64, 54, knollHand) + pine(-230, -60, 50, knollHand);
 const knollBushes = joinCrowns([oak(96, 13, 9, knollHand), oak(104, 17, 7, knollHand), oak(74, -8, 8, knollHand)]);
-const knollSweep = curve([[-20, -30], [26, -22], [58, -4], [84, 18], [60, 14], [24, -4], [-20, -14], [-20, -30]]);
+const SPECKS = (line: readonly Pt[], from: number, to: number, count: number, deep: number, rand: () => number) => {
+  let d = '';
+  for (let i = 0; i < count; i += 1) {
+    const x = from + rand() * (to - from);
+    const y = heightAt(line, x) + 5 + rand() ** 1.3 * deep;
+    d += tuft(x, y, 2 + rand() * 2.2, 3, rand);
+  }
+  return d;
+};
+const knollLine = walk(KNOLL, 10);
+const knollGrass = SPECKS(knollLine, -140, 112, 44, 44, knollHand);
+const knollShade = `${curve([[-350, -30], [-200, -24], [-80, -14], [-10, -10], [40, 6], [80, 22], [120, 40]])}L120 80L-350 80Z`;
+/** The sunlit rim that runs along the top of near land. */
+const Rim = ({ d, p }: { d: string; p: Palette }) => <Path d={d} stroke={mix(p.sun, p.treeLight, 0.3)} strokeWidth={1.3} fill="none" opacity={0.5} />;
 const knoll = (p: Palette) => (
   <>
     <Path d={knollPines} fill={mix(p.tree, p.hillNear, 0.12)} />
     <Path d={knollTrees.dark} fill={mix(p.tree, p.treeLight, 0.16)} />
     <Path d={knollTrees.light} fill={p.treeLight} opacity={0.7} />
     <Wash d={land(KNOLL, 80)} top={mix(p.treeLight, p.meadow, 0.42)} mid={[0.5, mix(p.hillNear, p.meadow, 0.34)]} bottom={mix(p.hillNear, p.meadow, 0.5)} />
-    <Path d={knollSweep} fill={mix(p.meadow, p.sun, 0.2)} opacity={0.4} />
+    <Wash d={knollShade} top={mix(p.hillNear, p.tree, 0.25)} bottom={p.hillNear} fadeBottom={0} opacity={0.3} />
+    <Rim d={curve(KNOLL)} p={p} />
+    {p.look === 'clear' ? null : <Path d={knollGrass} fill={mix(p.treeLight, p.sun, 0.3)} opacity={0.6} />}
     <Path d={knollBushes.dark} fill={mix(p.tree, p.treeLight, 0.3)} />
     <Path d={knollBushes.light} fill={p.treeLight} opacity={0.8} />
   </>
 );
 
-export const HILL: Pt[] = [[196, 56], [218, 44], [238, 26], [252, 4], [266, -24], [286, -56], [310, -86], [338, -106], [366, -110], [402, -100], [452, -108], [524, -94], [620, -84], [740, -72]];
+export const HILL: Pt[] = [[196, 56], [218, 45], [237, 29], [250, 10], [260, -14], [273, -33], [291, -45], [303, -57], [311, -76], [321, -96], [335, -110], [352, -117], [372, -113], [396, -99], [426, -92], [462, -102], [524, -94], [620, -84], [740, -72]];
 const hillLine = walk(HILL, 12);
 const hillHand = hand(90);
 const onHill = (x: number, sink: number) => heightAt(hillLine, x) + sink;
 const hillPines = [[376, 5, 30], [388, 4, 40], [401, 5, 33], [414, 5, 44], [430, 5, 36], [446, 4, 42], [470, 5, 38], [500, 5, 44], [540, 5, 38], [600, 5, 42], [660, 5, 38]].map(([x, sink, h]) => pine(x, onHill(x, sink), h, hillHand)).join('');
 const hillGrove = joinCrowns([oak(378, -52, 26, hillHand), oak(392, -46, 30, hillHand), oak(410, -52, 28, hillHand), oak(372, -2, 22, hillHand), oak(388, 4, 28, hillHand), oak(406, 0, 26, hillHand), oak(470, -30, 34, hillHand), oak(560, -20, 36, hillHand)]);
-const hillBushes = joinCrowns([oak(262, 2, 8, hillHand), oak(356, -72, 9, hillHand), oak(300, -44, 7, hillHand), oak(334, 20, 9, hillHand), oak(272, 20, 7, hillHand)]);
-const hillFolds = [
-  curve([[262, -8], [292, -40], [330, -72], [372, -92], [352, -66], [316, -36], [280, 2], [262, -8]]),
-  curve([[300, 40], [330, 6], [372, -26], [420, -40], [420, -10], [372, 14], [330, 40], [300, 40]]),
-].join('');
+const hillBushes = joinCrowns([oak(262, 2, 8, hillHand), oak(364, -78, 9, hillHand), oak(303, -38, 7, hillHand), oak(336, 20, 9, hillHand), oak(272, 20, 7, hillHand)]);
+const hillGrass = SPECKS(hillLine, 262, 470, 64, 120, hillHand);
+const hillCrest = hillLine.filter(([x]) => x > 353).reverse().map(([x, y]) => `L${x.toFixed(1)} ${(y + 0.8).toFixed(1)}`).join('');
+const hillShade = `${curve([[353, -115], [344, -98], [356, -76], [350, -56], [366, -36], [352, -14], [358, 8], [344, 30], [352, 60]])}L740 60${hillCrest}Z`;
+const hillShoulder = curve([[273, -33], [291, -45], [303, -57], [308, -42], [300, -26], [306, -10], [286, 6], [262, 18], [250, 10], [260, -14], [273, -33]]);
 const hill = (p: Palette) => (
   <>
     <Path d={hillPines} fill={mix(p.tree, p.hillNear, 0.1)} />
     <Wash d={land(HILL, 84)} top={mix(p.treeLight, p.hillNear, 0.35)} mid={[0.55, mix(p.hillNear, p.meadow, 0.28)]} bottom={mix(p.hillNear, p.meadow, 0.55)} />
-    <Path d={hillFolds} fill={mix(p.meadow, p.sun, 0.25)} opacity={0.26} />
+    <Path d={hillShoulder} fill={mix(p.meadow, p.sun, 0.3)} opacity={0.22} />
+    <Wash d={hillShade} top={mix(p.hillNear, p.tree, 0.3)} bottom={mix(p.hillNear, p.tree, 0.2)} fadeBottom={0} opacity={0.42} />
+    <Rim d={curve(HILL)} p={p} />
+    {p.look === 'clear' ? null : <Path d={hillGrass} fill={mix(p.treeLight, p.sun, 0.28)} opacity={0.55} />}
     <Path d={TRAIL_EDGE} fill={mix(p.hillNear, p.tree, 0.35)} opacity={0.55} />
     <Path d={TRAIL_SHAPE} fill={mix(p.path, p.sun, 0.2)} />
     <Path d={hillGrove.dark} fill={mix(p.tree, p.treeLight, 0.2)} />
@@ -359,7 +393,7 @@ const spray = (x0: number, dir: 1 | -1) => {
 };
 const sprayArt = (q: ReturnType<typeof spray>, right: boolean) => (p: Palette) => (
   <>
-    <Path d={q.stalks} stroke={mix(p.leafDeep, p.meadowDeep, 0.3)} strokeWidth={1.1} strokeLinecap="round" fill="none" />
+    <Wash d={q.stalks} line={1.1} top={mix(p.leafDeep, p.meadowDeep, 0.2)} mid={[0.55, mix(p.leafDeep, p.meadowDeep, 0.3)]} bottom={p.meadow} fadeBottom={0} />
     <Wash d={q.blades} top={mix(p.leafDeep, p.meadowDeep, 0.15)} mid={[0.4, mix(p.leafDeep, p.meadowDeep, 0.35)]} bottom={p.meadow} fadeBottom={0} />
     <Path d={q.heads} fill={right ? p.flower : mix(p.cloud, p.sun, 0.2)} /><Path d={q.buds} fill={p.marigold} />
   </>

@@ -3,9 +3,9 @@
 import type { ReactNode } from 'react';
 import { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
-import { edge, Flat, Piece, soft } from './roomsKit';
+import { edge, Flat, Piece, soft, WORLD } from './roomsKit';
 
-const GROUND = 'M-200 -10 C-120 -20 -40 -6 40 -4 C100 -2 150 -8 195 -7 C250 -6 300 -1 350 -4 C430 -8 500 -18 590 -10 V500 H-200 Z';
+const GROUND = 'M-260 -12 C-140 -22 -40 -6 40 -4 C100 -2 150 -8 195 -7 C250 -6 300 -1 350 -4 C430 -8 520 -20 650 -10 V500 H-260 Z';
 const TUFTS: readonly (readonly [number, number, number])[] = [
   [18, 40, 1], [36, 92, 1.2], [372, 46, 1], [350, 96, 1.3], [-30, 60, 1.2], [-90, 90, 1.4], [420, 74, 1.3], [480, 50, 1.1], [6, 128, 1.2], [384, 136, 1.2], [90, 108, 0.9], [300, 110, 0.9],
 ];
@@ -65,18 +65,18 @@ function course(x0: number, x1: number, y: number, h: number, seed: number): Sto
   }
   return out;
 }
-const LEFT = { low: course(-200, 116, -14, 17, 1), high: course(-196, 111, -30, 15.4, 4), cap: course(-200, 116, -40, 9.6, 9) };
-const RIGHT = { low: course(274, 590, -14, 17, 3), high: course(279, 588, -30, 15.4, 2), cap: course(274, 590, -40, 9.6, 6) };
+const LEFT = { low: course(-260, 116, -14, 17, 1), high: course(-256, 111, -30, 15.4, 4), cap: course(-260, 116, -40, 9.6, 9) };
+const RIGHT = { low: course(274, 650, -14, 17, 3), high: course(279, 646, -30, 15.4, 2), cap: course(274, 650, -40, 9.6, 6) };
 
 function stones(p: Palette, side: typeof LEFT, x: number) {
   const tones = [p.stone, mix(p.stone, p.stoneShade, 0.28), mix(p.stone, p.path, 0.45), mix(p.stone, p.stoneShade, 0.5)];
   const e = p.look === 'clear' ? edge(p, 1.4) : { stroke: mix(p.stoneShade, p.shadow, 0.35), strokeWidth: 0.9 };
   return (
     <>
-      <Path d={`M${x} -34 h312 V2 h-312 Z`} fill={mix(p.stoneShade, p.shadow, 0.35)} />
+      <Path d={`M${x} -34 h372 V2 h-372 Z`} fill={mix(p.stoneShade, p.shadow, 0.35)} />
       {[...side.low, ...side.high, ...side.cap].map((s, i) => <Path key={i} d={s.d} fill={tones[s.tone]} {...e} />)}
-      <Path d={`M${x + 3} -39 h306`} stroke={p.wallLight} strokeWidth={2} strokeLinecap="round" opacity={0.45} strokeDasharray="18 9" />
-      {soft(p) ? [22, 74, 128, 190, 236, 288].map((at, i) => <Path key={at} d={`M${x + at} 4 q-8 -10 -3 -16 q3 4 4 10 q2 -9 8 -12 q2 8 -4 18 Z`} fill={i % 2 ? p.leaf : p.leafDeep} />) : null}
+      <Path d={`M${x + 3} -39 h366`} stroke={p.wallLight} strokeWidth={2} strokeLinecap="round" opacity={0.45} strokeDasharray="18 9" />
+      {soft(p) ? [22, 74, 128, 190, 236, 288, 344].map((at, i) => <Path key={at} d={`M${x + at} 4 q-8 -10 -3 -16 q3 4 4 10 q2 -9 8 -12 q2 8 -4 18 Z`} fill={i % 2 ? p.leaf : p.leafDeep} />) : null}
     </>
   );
 }
@@ -148,10 +148,10 @@ const rightCrown = flip(crown);
 export function OutsideRoom() {
   return (
     <>
-      <Flat box={{ x: -200, y: 498, w: 790, h: 320 }} way={{ at: [0, 0.45], y: 500 }} color={(p) => p.meadow} />
-      <Piece box={{ x: -200, y: -44, w: 314, h: 50 }} way={{ at: [0.2, 0.62], x: -260, y: 16, turn: -3, ease: 'back' }}>{(p) => stones(p, LEFT, -200)}</Piece>
-      <Piece box={{ x: 276, y: -44, w: 314, h: 50 }} way={{ at: [0.28, 0.7], x: 260, y: 16, turn: 3, ease: 'back' }}>{(p) => stones(p, RIGHT, 276)}</Piece>
-      <Piece box={{ x: -200, y: -20, w: 790, h: 520 }} way={{ at: [0, 0.45], y: 500 }}>{ground}</Piece>
+      <Flat box={{ x: WORLD.x, y: 498, w: WORLD.w, h: WORLD.bottom - 498 }} way={{ at: [0, 0.45], y: 500 }} color={(p) => p.meadow} />
+      <Piece box={{ x: WORLD.x, y: -44, w: 374, h: 50 }} way={{ at: [0.2, 0.62], x: -300, y: 16, turn: -3, ease: 'back' }}>{(p) => stones(p, LEFT, WORLD.x)}</Piece>
+      <Piece box={{ x: 276, y: -44, w: 374, h: 50 }} way={{ at: [0.28, 0.7], x: 300, y: 16, turn: 3, ease: 'back' }}>{(p) => stones(p, RIGHT, 276)}</Piece>
+      <Piece box={{ x: WORLD.x, y: -24, w: WORLD.w, h: 524 }} way={{ at: [0, 0.45], y: 500 }}>{ground}</Piece>
       <Piece box={{ x: -130, y: 14, w: 650, h: 96 }} way={{ at: [0.55, 0.9], fade: true, sx: 1.2 }} sway={{ sx: 0.02, turn: 0.25, phase: 0.2, waves: 3 }}>{dapples}</Piece>
       <Piece box={{ x: -44, y: -272, w: 90, h: 294 }} way={{ at: [0.12, 0.58], sy: 0, sx: 0.5, turn: -14, origin: [0.45, 1], ease: 'back' }}>{trunk}</Piece>
       <Piece box={{ x: 342, y: -272, w: 90, h: 294 }} way={{ at: [0.2, 0.66], sy: 0, sx: 0.5, turn: 14, origin: [0.55, 1], ease: 'back' }}>{rightTrunk}</Piece>

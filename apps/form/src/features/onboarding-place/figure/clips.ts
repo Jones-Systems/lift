@@ -11,7 +11,7 @@ type Hand = readonly [x: number, up: number, turn: number | 'along'];
 type Pose = {
   hip: Point; pelvis: number; spine?: number; neck?: number;
   feet: readonly [Foot, Foot]; hands: readonly [Hand, Hand];
-  prop?: number; shadow: readonly [x: number, width: number];
+  prop?: number; elbows?: 1 | -1; shadow: readonly [x: number, width: number];
 };
 export type Station = Readonly<{ kind: 'chair' | 'bench' | 'step' | 'wall' | 'post' | 'column'; x: number; up: number; flip?: boolean }>;
 export type Movement = Readonly<{
@@ -149,17 +149,17 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
         const torso = pelvis + spine;
         let hands: readonly [Hand, Hand];
         if (bar) {
-          const h: Hand = [...onChest(from, torso, -3, -17), 'along'];
+          const h: Hand = [...onChest(from, torso, -12.5, 6), 176 + torso];
           hands = [h, farHand(h)];
         } else if (goblet) {
-          const h: Hand = [...onChest(from, torso, 23, 10), -128 + torso * 0.4];
+          const h: Hand = [...onChest(from, torso, prop === 'kettlebell' ? 20.5 : 18.5, 10), -128 + torso * 0.4];
           hands = [h, farHand(h, 3, 1)];
         } else {
           const a = lerp(5, 88, k);
           const bow = Math.sin(Math.PI * k);
           hands = [reach(from, a, 63.4 - 3 * bow), reach(from, a - 6, 63 - 4 * bow)];
         }
-        return { hip, pelvis, spine, neck: -0.62 * torso, feet: stood(x), hands, prop: prop === 'dumbbells' ? 90 + torso * 0.5 : 0, shadow: [x + 2 - 6 * k, 76 + 14 * k] };
+        return { hip, pelvis, spine, neck: -0.62 * torso, feet: stood(x), hands, prop: prop === 'dumbbells' ? 90 + torso * 0.5 : 0, elbows: bar ? -1 : 1, shadow: [x + 2 - 6 * k, 76 + 14 * k] };
       },
     };
   },
@@ -196,8 +196,8 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
         const spine = 2 * k;
         const from = shoulder(hip, pelvis, spine);
         // Hands stay close: they travel down the front of the legs in one straight line.
-        const start: Point = loaded ? [x + (prop === 'dumbbells' ? 5 : 15), prop === 'dumbbells' ? 87 : 88.5] : [x + 11, 93];
-        const end: Point = loaded ? [x + 15, 49.5] : [x + 13, 62];
+        const start: Point = loaded ? [x + (prop === 'dumbbells' ? 5 : 15), prop === 'dumbbells' ? 87 : 88.5] : [x + 9, 91];
+        const end: Point = loaded ? [x + 15, 49.5] : [x + 8, 60];
         const h = between(start, end, k);
         const kept = Math.min(1, 63.4 / Math.hypot(h[0] - from[0], h[1] - from[1]));
         const turned = loaded ? 0 : lerp(-4, 14, k);
@@ -239,7 +239,7 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const from = shoulder(hip, 0, spine);
       // Up past the face, not through it, then in over the shoulders.
       const h: Hand = [from[0] + 25 + 3 * Math.sin(Math.PI * Math.min(1, k * 1.4)) - 26 * along(k, [[0.5, 0], [1, 1]]), from[1] + lerp(-3, 63, k), -176];
-      return { hip, pelvis: 0, spine, neck: 2 + k, feet: stood(x), hands: [h, farHand(h)], shadow: [x + 6, 78] };
+      return { hip, pelvis: 0, spine, neck: 2 + k, feet: stood(x), hands: [h, farHand(h, 3, 0)], shadow: [x + 6, 78] };
     },
   }),
 
@@ -279,7 +279,7 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const hip: Point = [x + 1, 97.5];
       const spine = lerp(3, -5, k);
       const from = shoulder(hip, 0, spine);
-      const h: Hand = [...between([from[0] + 63, from[1] - 5], [from[0] + 5, from[1] - 30], k), -90];
+      const h: Hand = [...between([from[0] + 60.5, from[1] - 6], [from[0] + 5, from[1] - 30], k), -90];
       return { hip, pelvis: 0, spine, neck: lerp(-2, 3, k), feet: stood(x), hands: [h, farHand(h, 4, 3)], shadow: [x + 6, 78] };
     },
   }),
@@ -345,7 +345,7 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
   }),
 
   'bird-dog': () => ({
-    ms: 7600, still: 0.2,
+    ms: 7600, still: 0.72,
     pose: (u) => {
       const kx = 128;
       const a = along(u, [[0.03, 0], [0.15, 1], [0.32, 1], [0.46, 0]]);
@@ -355,10 +355,10 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const from = shoulder(hip, pelvis, 0);
       const palm: Point = [from[0] + 13, 4.5];
       const arm = (k: number, base: Point): Hand => [...between(base, [from[0] + 63, from[1] + 1], k), lerp(-90, -92, k)];
-      const leg = (k: number, base: Point): Foot => [...between(base, [kx - 90.4, 56], k), lerp(154, 112, k)];
+      const leg = (k: number, base: Point): Foot => [...between(base, [kx - 90.4, 56], k), lerp(143, 112, k)];
       return {
         hip, pelvis, spine: 0, neck: -22,
-        feet: [leg(b, [kx - 43, 8.5]), leg(a, [kx - 39, 10.5])], hands: [arm(a, palm), arm(b, [palm[0] + 4, palm[1] + 2])],
+        feet: [leg(b, [kx - 43, 10.4]), leg(a, [kx - 40, 12])], hands: [arm(a, palm), arm(b, [palm[0] + 4, palm[1] + 2])],
         shadow: [kx + 12, 170],
       };
     },
@@ -370,8 +370,8 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
     return {
       ms: 6400, still: 0.22, station: { kind: 'step', x: x + 57, up: top },
       pose: (u) => {
-        const near = along(u, [[0.03, 0], [0.18, 1], [0.8, 1], [0.96, 0]]);
-        const second = along(u, [[0.3, 0], [0.48, 1], [0.56, 1], [0.75, 0]]);
+        const near = along(u, [[0.02, 0], [0.2, 1], [0.79, 1], [0.98, 0]]);
+        const second = along(u, [[0.25, 0], [0.46, 1], [0.56, 1], [0.76, 0]]);
         // Weight moves over the step first, then the leg stands up; the way down is the same, slower.
         const shift = along(u, [[0.06, 0], [0.4, 1], [0.58, 1], [0.86, 0]]);
         const rise = along(u, [[0.2, 0], [0.44, 1], [0.56, 1], [0.83, 0]]);
@@ -380,9 +380,9 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
         const from = shoulder(hip, pelvis, 1);
         // Feet go up before they go forward, so the toes always clear the edge.
         const travel = (k: number, dx: number, up: number): Foot => {
-          const high = along(k, [[0, 0], [0.62, 1], [1, 1]]);
-          const ahead = along(k, [[0.24, 0], [1, 1]]);
-          return [x + dx + 47 * ahead, SOLE + up + top * high + 9 * Math.sin(Math.PI * k), 14 * Math.sin(Math.PI * k)];
+          const high = Math.sin(Math.min(1, k / 0.7) * Math.PI / 2) ** 1.5;
+          const ahead = Math.max(0, (k - 0.18) / 0.82) ** 1.3;
+          return [x + dx + 47 * ahead, SOLE + up + top * high + 8 * Math.sin(Math.PI * k), 14 * Math.sin(Math.PI * k)];
         };
         const s = 15 * Math.sin(Math.PI * near) - 15 * Math.sin(Math.PI * second);
         return {
@@ -417,6 +417,7 @@ function bakePose(pose: Pose): number[] {
   };
   out[CH.hipX] = pose.hip[0]; out[CH.hipY] = FLOOR - pose.hip[1];
   out[CH.pelvis] = pose.pelvis; out[CH.spine] = pose.spine ?? 0; out[CH.neck] = pose.neck ?? 0;
+  out[CH.elbows] = pose.elbows ?? 1;
   put(CH.footNX, pose.feet[0]); put(CH.footFX, pose.feet[1]);
   put(CH.handNX, pose.hands[0]); put(CH.handFX, pose.hands[1]);
   // A hand "along" its forearm: ask the solver where the forearm points and turn the hand the same way.

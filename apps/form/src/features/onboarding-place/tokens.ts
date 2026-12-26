@@ -33,6 +33,7 @@ export const motion = {
   rise: { stiffness: 210, damping: 25, mass: 1 },
   sink: 240,
   arrive: 420,
+  stroll: 3400,
 } as const;
 
 export const textScale = { bigFrom: 1.4, displayCap: 1.5, bodyCap: 2, clearDisplay: 1.06, clearBody: 1.12, shortDisplay: 0.88 } as const;

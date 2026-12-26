@@ -12,8 +12,10 @@ export const CH = {
   footNX: 5, footNY: 6, footNR: 7, footFX: 8, footFY: 9, footFR: 10,
   handNX: 11, handNY: 12, handNR: 13, handFX: 14, handFY: 15, handFR: 16,
   prop: 17, shadowX: 18, shadowW: 19, shadowO: 20,
+  /** 1: elbows fold forward. -1: elbows sit under a bar on the back, as seen from the side when the arms go wide. */
+  elbows: 21,
 } as const;
-export const CHANNELS = 21;
+export const CHANNELS = 22;
 /** Channels that are absolute rotations: they blend the short way round. */
 const TURNS = [2, 7, 10, 13, 16, 17];
 
@@ -32,15 +34,15 @@ export const GRIP = 7;
 
 const RAD = Math.PI / 180;
 
-/** Limb angles for a reach of (dx, dy): upper-bone screen rotation and how far the middle joint bends. */
-function bend(dx: number, dy: number, a: number, b: number, forward: boolean): [number, number] {
+/** Limb angles for a reach of (dx, dy): upper-bone screen rotation and how far the middle joint bends. `side` -1 folds the other way. */
+function bend(dx: number, dy: number, a: number, b: number, side: number): [number, number] {
   'worklet';
   const far = a + b - 0.02;
-  const d = Math.min(far, Math.max(Math.abs(a - b) + 6, Math.sqrt(dx * dx + dy * dy)));
+  const d = Math.min(far, Math.max(Math.abs(a - b) + 4, Math.sqrt(dx * dx + dy * dy)));
   const aim = Math.atan2(-dx, dy) / RAD;
   const lift = Math.acos(Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d)))) / RAD;
   const inner = Math.acos(Math.min(1, Math.max(-1, (a * a + b * b - d * d) / (2 * a * b)))) / RAD;
-  return [forward ? aim - lift : aim + lift, 180 - inner];
+  return [aim + side * lift, side * (180 - inner)];
 }
 
 function turn(x: number, y: number, degrees: number): [number, number] {
@@ -65,10 +67,12 @@ export function anglesOf(p: readonly number[]): number[] {
   const hx = p[0] + socket[0];
   const hy = p[1] + socket[1];
   const [sx, sy] = shoulderAt(p[0], p[1], p[2], p[3]);
-  const [armN, elbowN] = bend(p[11] - sx, p[12] - sy, UPPER, FORE, false);
-  const [armF, elbowF] = bend(p[14] - sx, p[15] - sy, UPPER, FORE, false);
-  const [legN, kneeN] = bend(p[5] - hx, p[6] - hy, THIGH, SHIN, true);
-  const [legF, kneeF] = bend(p[8] - hx, p[9] - hy, THIGH, SHIN, true);
+  const [armN, elbowN] = bend(p[11] - sx, p[12] - sy, UPPER, FORE, p[21]);
+  const [armF, elbowF] = bend(p[14] - sx, p[15] - sy, UPPER, FORE, p[21]);
+  const [legN, turnN] = bend(p[5] - hx, p[6] - hy, THIGH, SHIN, -1);
+  const [legF, turnF] = bend(p[8] - hx, p[9] - hy, THIGH, SHIN, -1);
+  const kneeN = -turnN;
+  const kneeF = -turnF;
   return [
     p[2], p[3], p[4],
     torso - armN, elbowN, armN - elbowN - p[13], torso - armF, elbowF, armF - elbowF - p[16],
@@ -111,7 +115,7 @@ export function frameOf(p: readonly number[], hold: Hold, anchorX: number, ancho
   const near = contactPoint(out, 5, [0, GRIP]);
   const far = contactPoint(out, 8, [0, GRIP]);
   if (hold === 'back') {
-    const bar = contactPoint(out, 1, [-11, -50]);
+    const bar = contactPoint(out, 1, [-13.5, -47]);
     out.push(bar[0], bar[1], p[17], bar[0] + 5, bar[1] - 3, p[17]);
   } else if (hold === 'each') {
     out.push(near[0], near[1], p[17], far[0], far[1], p[17]);

@@ -2,8 +2,8 @@
 // question is a moment in it. This file holds the answers, moves the camera and decides what stands on the ground.
 // Fictional and local: nothing is saved, sent or started.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, ScrollView, useWindowDimensions, View, Pressable, type LayoutChangeEvent } from 'react-native';
-import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { Platform, ScrollView, useWindowDimensions, View, Pressable, type LayoutChangeEvent, type ViewStyle } from 'react-native';
+import Reanimated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { weekdayOf } from '../onboarding/flow';
@@ -12,7 +12,7 @@ import { useReduceMotion } from '../shared/motionProvider';
 import { PlaceFigure } from './figure/PlaceFigure';
 import { BOARD } from './figure/solve';
 import { Lab } from './Lab';
-import { PERSON_FEET, PERSON_HEIGHT, s, size } from './layout.tokens';
+import { PERSON_FEET, PERSON_HEIGHT, PERSON_OUTDOORS, s, size } from './layout.tokens';
 import {
   areaWords, buildFirstWorkout, DAY_NAMES, FIRST_ANSWERS, nextDay, onHold, ready, SAMPLE_ANSWERS, STEPS, STEP_IDS, type Answers, type MoveId, type FirstWorkout, type Slot, type StepId, usesWeight,
 } from './model';
@@ -191,17 +191,22 @@ function Flow({ initialStep }: { initialStep?: string }) {
     const { title, controls } = measured.current;
     if (controls > 0) setBand((b) => (b && b.top === title && b.bottom === controls && b.key === screen ? b : { key: screen, top: title, bottom: controls }));
   };
-  const shot = shotFor(step.id, !!place, frame, headerHeight + (band?.top ?? frame.height * 0.16), headerHeight + (band?.bottom ?? frame.height * 0.6));
+  const topLine = headerHeight + (band?.top ?? frame.height * 0.16);
+  const bottomLine = headerHeight + (band?.bottom ?? frame.height * 0.6);
+  const shot = shotFor(step.id, !!place, frame, topLine, bottomLine);
 
   return (
     <MoodContext.Provider value={mood}>
-      <View testID="onboarding-place" style={[s.root, { backgroundColor: groundOf(p, place) }]}
+      <View testID="onboarding-place" style={[s.root, CLIP, { backgroundColor: groundOf(p, place) }]}
         onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h && (w !== frame.width || h !== frame.height)) setFrame({ width: w, height: h }); }}>
         <Stage palette={p} width={frame.width} height={frame.height} shot={shot} calm={calm}>
+          <View style={[s.scene, CLIP]} pointerEvents="none">
           <Landscape goals={index >= 2 ? a.goals : NONE} trail={index >= 3 ? a.experience : null} moment={index} rain={rain} />
           <Rooms place={place} />
           <Gear place={place} gear={index >= 6 ? a.gear : NONE} areas={index >= 7 ? a.areas : NONE} mat={step.id === 'evening'} />
+          <EarlyBird here={step.id === 'welcome'} room={bottomLine - topLine} feet={bottomLine - shot.horizon - size.feetAbove} />
           <Person step={step.id} sub={sub} a={a} plan={plan} at={at} zoom={shot.roomZoom} />
+          </View>
           {place && !big ? <Veil height={headerHeight + (band?.top ?? 0) + size.veil} color={wallOf(p, place)} solid={headerHeight + (band?.top ?? 0)} /> : null}
           <View style={big ? { paddingTop: insets.top, backgroundColor: wallOf(p, place) } : { paddingTop: insets.top }}>
           <Header index={index} onBack={index > 0 || sub ? back : null} look={look} onLook={() => setA((c) => ({ ...c, look: look === 'clear' ? 'soft' : 'clear' }))} />
@@ -244,6 +249,9 @@ function Flow({ initialStep }: { initialStep?: string }) {
 const CANVAS = { width: BOARD.width / BOARD.stand, height: BOARD.height / BOARD.stand, floor: BOARD.floor / BOARD.stand };
 
 const NONE: readonly never[] = [];
+
+/** On the web `hidden` can still be scrolled when a button takes focus; `clip` cannot. */
+const CLIP = Platform.OS === 'web' ? ({ overflow: 'clip' } as unknown as ViewStyle) : null;
 
 /** Moments with the most to choose from give the picture a little less room on small phones. */
 const DENSE: ReadonlySet<StepId> = new Set<StepId>(['gear', 'gentle', 'you', 'hopes', 'evening']);
@@ -370,4 +378,29 @@ function Person({ step, sub, a, plan, at, zoom }: { step: StepId; sub: Sub; a: A
         label={move ? `${move.name}, shown from the side` : undefined} />
     </Reanimated.View>
   );
+}
+
+/** At first light someone is already out on the grass, greeting the sun. Step inside and they stroll off towards it. */
+function EarlyBird({ here, room, feet }: { here: boolean; room: number; feet: number }) {
+  const { cam, width, unit, calm } = useStage();
+  const [size] = useState(() => ({ tall: 0 }));
+  const [gone, setGone] = useState(!here);
+  if (here) size.tall = Math.min(PERSON_OUTDOORS.height * unit, room * PERSON_OUTDOORS.share);
+  const tall = size.tall;
+  const box = { width: tall * CANVAS.width, height: tall * CANVAS.height };
+  const walk = useSharedValue(here ? 0 : 1);
+  const below = useSharedValue(feet);
+  useEffect(() => {
+    if (here) { setGone(false); walk.value = 0; below.value = feet; return; }
+    if (calm) { setGone(true); return; }
+    walk.value = withTiming(1, { duration: M.stroll, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (done) => { if (done) runOnJS(setGone)(true); });
+  }, [here, feet, calm, walk, below]);
+  const style = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: width / 2 + PERSON_OUTDOORS.x * unit - box.width / 2 - walk.value * (width / 2 + PERSON_OUTDOORS.x * unit + box.width / 2) },
+      { translateY: cam.horizon.value + below.value - tall * CANVAS.floor }, { scaleX: -1 },
+    ],
+  }));
+  if (gone) return null;
+  return <Reanimated.View pointerEvents="none" style={[s.onFloor, box, style]}><PlaceFigure clip={here ? 'stretch' : 'carry'} size={tall} playing /></Reanimated.View>;
 }

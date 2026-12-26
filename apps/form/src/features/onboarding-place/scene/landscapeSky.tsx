@@ -122,8 +122,8 @@ const sunBox = { x: -S.glow, y: -S.glow, w: S.glow * 2, h: S.glow * 2 };
 const discBox = { x: -S.sun - 2, y: -S.sun - 2, w: S.sun * 2 + 4, h: S.sun * 2 + 4 };
 const lowBox = { x: -300, y: -140, w: 600, h: 240 };
 const bloom = (p: Palette) => <Bloom p={p} r={S.glow} strong={p.look === 'clear' ? 0.5 : 0.8} />;
-const sunDisc = (p: Palette) => <><Circle cx={0} cy={0} r={S.sun + 1.4} fill={p.glow} opacity={0.5} /><Circle cx={0} cy={0} r={S.sun} fill={p.sun} /></>;
-const lowLight = (p: Palette) => <G translateY={-20}><Low p={p} /></G>;
+const sunDisc = (p: Palette) => <><Circle cx={0} cy={0} r={S.sun + 1.8} fill={mix(p.sun, p.glow, 0.4)} opacity={0.45} /><Circle cx={0} cy={0} r={S.sun} fill={p.sun} /></>;
+const lowLight = (p: Palette) => <G transform="translate(0 -20)"><Low p={p} /></G>;
 
 export const Sun = memo(function Sun({ day }: { day: SharedValue<number> }) {
   const { unit } = useStage();
@@ -173,11 +173,11 @@ export const Moon = memo(function Moon({ day }: { day: SharedValue<number> }) {
 
 type CloudSpec = { d: string; box: { x: number; y: number; w: number; h: number }; from: number; reach: number; speed: number; strong: number };
 const cloud = (x: number, y: number, w: number, h: number, seed: number, reach: number, speed: number, strong: number): CloudSpec => ({
-  d: `${cumulus(x, y, w, h, seed)}${cumulus(x + w * 0.24, y + h * 0.1, w * 0.72, h * 0.62, seed + 5)}`,
-  box: { x: x - w * 0.62, y: y - h * 1.35, w: w * 1.36, h: h * 1.7 }, from: x, reach, speed, strong,
+  d: `${cumulus(x, y, w, h, seed)}${cumulus(x + w * 0.3, y + h * 0.12, w * 0.62, h * 0.5, seed + 5)}`,
+  box: { x: x - w * 0.64, y: y - h * 1.6, w: w * 1.42, h: h * 2 }, from: x, reach, speed, strong,
 });
 const CLOUDS: readonly CloudSpec[] = [
-  cloud(262, -134, 74, 17, 3, 46, 1, 0.92), cloud(44, -148, 58, 13, 8, 38, 1.25, 0.8), cloud(352, -166, 60, 12, 21, 54, 0.8, 0.66),
+  cloud(268, -138, 70, 21, 3, 46, 1, 0.92), cloud(38, -146, 54, 16, 8, 38, 1.25, 0.8), cloud(356, -168, 52, 13, 21, 54, 0.8, 0.66),
 ];
 const WISPS = [glint(90, -166, 120, 2.6), glint(140, -161, 84, 1.8), glint(300, -108, 130, 2.2), glint(236, -103, 80, 1.6), glint(20, -112, 110, 2)].join('');
 const wispBox = { x: -60, y: -176, w: 480, h: 84 };

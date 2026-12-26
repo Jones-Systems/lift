@@ -2,7 +2,7 @@
 // the window lands and the curtains drop.
 import { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
-import { edge, Flat, onFloor, Piece, soft } from './roomsKit';
+import { edge, Flat, onFloor, Piece, soft, WORLD } from './roomsKit';
 
 const ARCH = 'C52 -276 116 -304 195 -304 C274 -304 338 -276 338 -214';
 const linen = (p: Palette) => mix(p.wallLight, p.marigold, 0.26);
@@ -10,7 +10,7 @@ const paint = (p: Palette) => mix(p.wall, p.teal, 0.3);
 
 /* ---------------- floor ---------------- */
 
-const BOARDS = Array.from({ length: 33 }, (_, i) => 195 + (i - 16.5) * 29);
+const BOARDS = Array.from({ length: 37 }, (_, i) => 195 + (i - 18.5) * 29);
 const STRIPS: readonly (readonly [number, number])[] = [[0, 36], [36, 88], [88, 170], [170, 300], [300, 500]];
 
 function boards(p: Palette, id: string, y0: number, y1: number) {
@@ -33,7 +33,7 @@ function boards(p: Palette, id: string, y0: number, y1: number) {
           <Stop offset={0} stopColor={p.floorLine} stopOpacity={0.3} /><Stop offset={1} stopColor={p.floorLine} stopOpacity={0.07} />
         </LinearGradient>
       </Defs>
-      <Rect x={-200} y={y0} width={790} height={y1 - y0 + 1} fill={`url(#${id}f)`} />
+      <Rect x={WORLD.x} y={y0} width={WORLD.w} height={y1 - y0 + 1} fill={`url(#${id}f)`} />
       {soft(p) ? <Path d={tint} fill={`url(#${id}t)`} /> : null}
       <Path d={lines} stroke={`url(#${id}l)`} strokeWidth={1.4} fill="none" />
       {joints ? <Path d={joints} stroke={`url(#${id}l)`} strokeWidth={1.3} fill="none" /> : null}
@@ -45,10 +45,10 @@ function boards(p: Palette, id: string, y0: number, y1: number) {
 
 function wall(p: Palette, id: string, right: boolean) {
   const d = right
-    ? 'M194 -362 V-304 H195 C274 -304 338 -276 338 -214 V-62 H194 V2 H590 V-362 Z'
-    : 'M196 -362 V-304 H195 C116 -304 52 -276 52 -214 V-62 H196 V2 H-200 V-362 Z';
-  const x = right ? 194 : -200;
-  const panels = right ? [212, 282, 352, 422, 492] : [142, 72, 2, -68, -138];
+    ? 'M194 -362 V-304 H195 C274 -304 338 -276 338 -214 V-62 H194 V2 H650 V-362 Z'
+    : 'M196 -362 V-304 H195 C116 -304 52 -276 52 -214 V-62 H196 V2 H-260 V-362 Z';
+  const x = right ? 194 : WORLD.x;
+  const panels = right ? [212, 282, 352, 422, 492, 562] : [142, 72, 2, -68, -138, -208];
   return (
     <>
       <Defs>
@@ -57,11 +57,11 @@ function wall(p: Palette, id: string, right: boolean) {
         </RadialGradient>
       </Defs>
       <Path d={d} fill={soft(p) ? `url(#${id}w)` : p.wall} />
-      <Rect x={x} y={-50} width={396} height={52} fill={paint(p)} />
-      <Rect x={x} y={-52} width={396} height={3} fill={mix(paint(p), p.wallLight, 0.6)} />
-      {panels.map((at) => <Path key={at} d={`M${at + 5} -42 H${at + 37} a5 5 0 0 1 5 5 V-20 H${at} V-37 a5 5 0 0 1 5 -5 Z`} transform={`translate(${right ? 0 : 0} 0)`} fill="none" stroke={mix(paint(p), p.inkSoft, 0.14)} strokeWidth={1.4} />)}
-      <Rect x={x} y={-12} width={396} height={14} fill={mix(p.wallLight, p.wall, 0.3)} />
-      <Path d={`M${x} -12 h396`} stroke={p.wallShade} strokeWidth={1.2} {...edge(p, 1.6)} />
+      <Rect x={x} y={-50} width={456} height={52} fill={paint(p)} />
+      <Rect x={x} y={-52} width={456} height={3} fill={mix(paint(p), p.wallLight, 0.6)} />
+      {panels.map((at) => <Path key={at} d={`M${at + 5} -42 H${at + 37} a5 5 0 0 1 5 5 V-20 H${at} V-37 a5 5 0 0 1 5 -5 Z`} fill="none" stroke={mix(paint(p), p.inkSoft, 0.14)} strokeWidth={1.4} />)}
+      <Rect x={x} y={-12} width={456} height={14} fill={mix(p.wallLight, p.wall, 0.3)} />
+      <Path d={`M${x} -12 h456`} stroke={p.wallShade} strokeWidth={1.2} {...edge(p, 1.6)} />
     </>
   );
 }
@@ -253,9 +253,9 @@ function sunOnFloor(p: Palette, id: string) {
   return (
     <>
       <Defs>
-        <LinearGradient id={`${id}b`} gradientUnits="userSpaceOnUse" x1={0} y1={6} x2={0} y2={132}><Stop offset={0} stopColor={p.sun} stopOpacity={0.78 * day} /><Stop offset={0.6} stopColor={p.glow} stopOpacity={0.5 * day} /><Stop offset={1} stopColor={p.glow} stopOpacity={0} /></LinearGradient>
+        <LinearGradient id={`${id}b`} gradientUnits="userSpaceOnUse" x1={0} y1={6} x2={0} y2={132}><Stop offset={0} stopColor={p.sun} stopOpacity={0.5 * day} /><Stop offset={0.6} stopColor={p.glow} stopOpacity={0.36 * day} /><Stop offset={1} stopColor={p.glow} stopOpacity={0} /></LinearGradient>
       </Defs>
-      <Path d={`${quad(92, 152, 8, 62)}${quad(158, 232, 8, 62)}${quad(238, 298, 8, 62)}${quad(96, 152, 67, 130)}${quad(158, 232, 67, 130)}${quad(238, 294, 67, 130)}`} fill={`url(#${id}b)`} />
+      <Path d={`${quad(94, 153, 8, 65)}${quad(157, 233, 8, 65)}${quad(237, 296, 8, 65)}${quad(97, 153, 68, 130)}${quad(157, 233, 68, 130)}${quad(237, 293, 68, 130)}`} fill={`url(#${id}b)`} />
     </>
   );
 }
@@ -265,16 +265,16 @@ function sunOnFloor(p: Palette, id: string) {
 export function HomeRoom() {
   return (
     <>
-      <Flat box={{ x: -200, y: 498, w: 790, h: 320 }} way={{ at: [0, 0.3], y: 300 }} color={(p) => p.floor} />
+      <Flat box={{ x: WORLD.x, y: 498, w: WORLD.w, h: WORLD.bottom - 498 }} way={{ at: [0, 0.3], y: 300 }} color={(p) => p.floor} />
       {[...STRIPS].reverse().map(([y0, y1], i) => (
-        <Piece key={y0} box={{ x: -200, y: y0, w: 790, h: y1 - y0 + 1 }} way={{ at: [0.04 + i * 0.07, 0.4 + i * 0.07], x: i % 2 ? 620 : -620 }}>
+        <Piece key={y0} box={{ x: WORLD.x, y: y0, w: WORLD.w, h: y1 - y0 + 1 }} way={{ at: [0.04 + i * 0.07, 0.4 + i * 0.07], x: i % 2 ? 700 : -700 }}>
           {(p, id) => boards(p, id, y0, y1)}
         </Piece>
       ))}
-      <Flat box={{ x: -200, y: -900, w: 396, h: 540 }} way={{ at: [0.08, 0.5], x: -400 }} color={(p) => p.wall} />
-      <Flat box={{ x: 194, y: -900, w: 396, h: 540 }} way={{ at: [0.08, 0.5], x: 400 }} color={(p) => p.wall} />
-      <Piece box={{ x: -200, y: -362, w: 396, h: 364 }} way={{ at: [0.08, 0.5], x: -400 }}>{(p, id) => wall(p, id, false)}</Piece>
-      <Piece box={{ x: 194, y: -362, w: 396, h: 364 }} way={{ at: [0.08, 0.5], x: 400 }}>{(p, id) => wall(p, id, true)}</Piece>
+      <Flat box={{ x: WORLD.x, y: WORLD.top, w: 456, h: -360 - WORLD.top }} way={{ at: [0.08, 0.5], x: -400 }} color={(p) => p.wall} />
+      <Flat box={{ x: 194, y: WORLD.top, w: 456, h: -360 - WORLD.top }} way={{ at: [0.08, 0.5], x: 400 }} color={(p) => p.wall} />
+      <Piece box={{ x: WORLD.x, y: -362, w: 456, h: 364 }} way={{ at: [0.08, 0.5], x: -400 }}>{(p, id) => wall(p, id, false)}</Piece>
+      <Piece box={{ x: 194, y: -362, w: 456, h: 364 }} way={{ at: [0.08, 0.5], x: 400 }}>{(p, id) => wall(p, id, true)}</Piece>
       <Piece box={{ x: -130, y: -262, w: 124, h: 268 }} way={{ at: [0.4, 0.8], x: -160 }}>{bookcase}</Piece>
       <Piece box={{ x: 28, y: -316, w: 334, h: 276 }} way={{ at: [0.36, 0.78], y: -420, ease: 'drop' }}>{windowFrame}</Piece>
       <Piece box={{ x: 24, y: -322, w: 342, h: 16 }} way={{ at: [0.56, 0.78], sx: 0.02, ease: 'back' }}>{rod}</Piece>

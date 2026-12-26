@@ -3,7 +3,7 @@ import { memo } from 'react';
 import { useAnimatedStyle, useDerivedValue, type SharedValue } from 'react-native-reanimated';
 import { Circle, G, Path } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
-import { drop, easeInOut, easeOut, Group, Holder, span, spring, Sprite, Unroll, useIdle, usePresence, Wash } from './landscapeParts';
+import { drop, easeInOut, easeOut, Group, Holder, Pools, span, spring, Sprite, Unroll, useIdle, usePresence, Wash } from './landscapeParts';
 import { boulder, curve, glint, ribbon, type Pt } from './landscapeShapes';
 import { amount, time as T } from './landscapeTokens';
 import { useStage, type Box } from './stage';
@@ -84,9 +84,9 @@ export const Stronger = memo(function Stronger({ on }: { on: boolean }) {
 /* ---------------- keep up with family: a kite over the lake ---------------- */
 
 const HAND = [201.4, 27.4] as const;
-const KITE = [98, -144] as const;
+const KITE = [124, -124] as const;
 const stringBox: Box = { x: KITE[0], y: KITE[1], w: HAND[0] - KITE[0], h: HAND[1] - KITE[1] };
-const string = (p: Palette) => <Path d={`M${HAND[0]} ${HAND[1]}Q172 -66 ${KITE[0]} ${KITE[1]}`} stroke={mix(p.cloud, p.wood, p.lamp > 0.5 ? 0.2 : 0.35)} strokeWidth={0.9} fill="none" opacity={0.85} />;
+const string = (p: Palette) => <Path d={`M${HAND[0]} ${HAND[1]}Q184 -58 ${KITE[0]} ${KITE[1]}`} stroke={mix(p.cloud, p.wood, p.lamp > 0.5 ? 0.2 : 0.35)} strokeWidth={0.9} fill="none" opacity={0.85} />;
 const kiteBox: Box = { x: KITE[0] - 18, y: KITE[1] - 20, w: 36, h: 40 };
 const [kx, ky] = KITE;
 const kite = (p: Palette) => (
@@ -220,9 +220,10 @@ const house = (p: Palette) => (
 const doorBox: Box = { x: DOOR.x, y: DOOR.y - 1, w: DOOR.w, h: DOOR.h + 1 };
 const door = (p: Palette) => <><Path d={doorHole} fill={p.teal} /><Circle cx={DOOR.x + DOOR.w - 1.9} cy={DOOR.y + 8.6} r={0.8} fill={p.marigold} /></>;
 const glowBox: Box = { x: 26, y: -58, w: 62, h: 52 };
+const DOOR_GLOW = [[53.2, -32, 24, 22]] as const;
 const doorGlow = (p: Palette) => (
   <>
-    <Circle cx={53.2} cy={-32} r={21} fill={lampOf(p)} opacity={0.1 + p.lamp * 0.1} /><Circle cx={53.2} cy={-32} r={13} fill={lampOf(p)} opacity={0.14 + p.lamp * 0.12} />
+    <Pools at={DOOR_GLOW} tone={lampOf(p)} strong={0.3 + p.lamp * 0.4} />
     <Path d="M49.4 -25.4H57.2L66 -13.6Q58 -10.6 49 -13.6Z" fill={lampOf(p)} opacity={0.3 + p.lamp * 0.14} />
   </>
 );

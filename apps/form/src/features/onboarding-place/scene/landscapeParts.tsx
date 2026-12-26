@@ -3,7 +3,7 @@
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, type ViewStyle } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type AnimatedStyle, type SharedValue } from 'react-native-reanimated';
-import Svg, { LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Ellipse, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 import type { Palette } from '../paletteTokens';
 import { time } from './landscapeTokens';
 import { Layer, Timed, useStage, type Box } from './stage';
@@ -56,8 +56,10 @@ export function Unroll({ box, u, children }: { box: Box; u: SharedValue<number>;
 const s = StyleSheet.create({ corner: { left: 0, top: 0 }, clip: { overflow: 'hidden' }, sprite: { position: 'absolute' } });
 
 /** A shape filled from top colour to bottom colour, each instance with its own gradient. */
-export function Wash({ d, top, bottom, mid, fadeTop = 1, fadeBottom = 1, opacity = 1 }: {
+export function Wash({ d, top, bottom, mid, fadeTop = 1, fadeBottom = 1, opacity = 1, line }: {
   d: string; top: string; bottom: string; mid?: readonly [number, string]; fadeTop?: number; fadeBottom?: number; opacity?: number;
+  /** Draws the shape as a line this wide instead of filling it. */
+  line?: number;
 }) {
   const id = `lw${useId().replace(/[^a-zA-Z0-9]/g, '')}${top.slice(1)}`;
   return (
@@ -67,7 +69,22 @@ export function Wash({ d, top, bottom, mid, fadeTop = 1, fadeBottom = 1, opacity
         <Stop offset={mid ? mid[0] : 0} stopColor={mid ? mid[1] : top} stopOpacity={mid ? 1 : fadeTop} />
         <Stop offset="1" stopColor={bottom} stopOpacity={fadeBottom} />
       </LinearGradient>
-      <Path d={d} fill={`url(#${id})`} opacity={opacity} />
+      {line ? <Path d={d} stroke={`url(#${id})`} strokeWidth={line} strokeLinecap="round" fill="none" opacity={opacity} /> : <Path d={d} fill={`url(#${id})`} opacity={opacity} />}
+    </>
+  );
+}
+
+/** Soft-edged pools of light, mist or shade: each is [x, y, half width, half height]. */
+export function Pools({ at, tone, strong }: { at: readonly (readonly [number, number, number, number])[]; tone: string; strong: number }) {
+  const id = `lp${useId().replace(/[^a-zA-Z0-9]/g, '')}${tone.slice(1)}`;
+  return (
+    <>
+      <RadialGradient id={id} cx="50%" cy="50%" r="50%">
+        <Stop offset="0" stopColor={tone} stopOpacity={strong} />
+        <Stop offset="0.5" stopColor={tone} stopOpacity={strong * 0.62} />
+        <Stop offset="1" stopColor={tone} stopOpacity={0} />
+      </RadialGradient>
+      {at.map(([x, y, rx, ry]) => <Ellipse key={`${x} ${y}`} cx={x} cy={y} rx={rx} ry={ry} fill={`url(#${id})`} />)}
     </>
   );
 }

@@ -223,26 +223,26 @@ export function boulder(x: number, y: number, w: number, h: number, seed: number
   const startAt = parts[1].trim().split(' ').slice(-2).join(' ');
   return `M${startAt}C${parts.slice(2, steps + 2).join('C')}Z`;
 }
-/** A cloud with a flat floor and a heaped top. */
+/** A cloud with a flat floor and a few big, uneven heaps. */
 export function cumulus(x: number, y: number, w: number, h: number, seed: number): string {
   const rand = hand(seed);
-  const count = Math.max(4, Math.round(w / (h * 0.55)));
-  const top: Pt[] = [];
-  for (let i = 0; i <= count; i += 1) {
-    const u = i / count;
-    const swell = Math.sin(Math.PI * Math.min(1, Math.max(0, u * 0.92 + 0.04))) ** 0.75;
-    top.push([x - w / 2 + w * u, y - h * swell * (0.62 + rand() * 0.38)]);
-  }
+  const count = Math.max(4, Math.min(8, Math.round(w / (h * 0.95))));
+  const widths = Array.from({ length: count }, (_, i) => (0.55 + rand() * 0.9) * (i === 0 || i === count - 1 ? 0.62 : 1));
+  const sum = widths.reduce((a, b) => a + b, 0);
+  const peak = 0.34 + rand() * 0.3;
+  let at = 0;
+  const top: Pt[] = [[x - w / 2, y]];
+  widths.forEach((piece, i) => {
+    at += piece / sum;
+    const u = at < peak ? at / peak : (1 - at) / (1 - peak);
+    top.push([x - w / 2 + w * at, i === count - 1 ? y : y - h * Math.max(0.12, u) ** 0.72 * (0.7 + rand() * 0.24)]);
+  });
   let d = `M${pt(top[0][0], y)}`;
   for (let i = 0; i < top.length - 1; i += 1) {
-    const [x0, y0] = top[i];
-    const [x1, y1] = top[i + 1];
-    const from = i === 0 ? y : y0;
-    const to = i === top.length - 2 ? y : y1;
-    const r = Math.hypot(x1 - x0, to - from) * 0.56;
-    d += `A${r1(r)} ${r1(r)} 0 0 1 ${pt(x1, to)}`;
+    const r = Math.hypot(top[i + 1][0] - top[i][0], top[i + 1][1] - top[i][1]) * (0.53 + rand() * 0.07);
+    d += `A${r1(r)} ${r1(r)} 0 0 1 ${pt(top[i + 1][0], top[i + 1][1])}`;
   }
-  return `${d}Q${pt(x + w / 2 + h * 0.16, y + h * 0.13)} ${pt(x + w / 2 - h * 0.3, y + h * 0.13)}L${pt(x - w / 2 + h * 0.3, y + h * 0.13)}Q${pt(x - w / 2 - h * 0.16, y + h * 0.13)} ${pt(x - w / 2, y)}Z`;
+  return `${d}Q${pt(x + w / 2 + h * 0.2, y + h * 0.16)} ${pt(x + w / 2 - h * 0.3, y + h * 0.16)}L${pt(x - w / 2 + h * 0.3, y + h * 0.16)}Q${pt(x - w / 2 - h * 0.2, y + h * 0.16)} ${pt(x - w / 2, y)}Z`;
 }
 /** A thin lens of light lying on water. */
 export const glint = (x: number, y: number, w: number, h: number) => `M${pt(x - w / 2, y)}Q${pt(x, y - h)} ${pt(x + w / 2, y)}Q${pt(x, y + h)} ${pt(x - w / 2, y)}Z`;

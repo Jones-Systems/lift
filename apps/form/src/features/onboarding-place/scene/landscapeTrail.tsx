@@ -9,7 +9,7 @@ import { ribbon, walk, type Pt } from './landscapeShapes';
 import { amount, time as T } from './landscapeTokens';
 import { useStage, type Box } from './stage';
 
-const TRAIL: Pt[] = [[226, 58], [240, 47], [268, 38], [302, 28], [322, 14], [304, 3], [284, -9], [288, -25], [314, -35], [338, -46], [343, -59], [327, -69], [323, -82], [336, -93], [350, -106]];
+const TRAIL: Pt[] = [[226, 58], [240, 47], [268, 38], [302, 28], [322, 14], [304, 3], [284, -9], [288, -25], [314, -35], [338, -46], [343, -59], [327, -69], [323, -82], [336, -94], [350, -111]];
 export const TRAIL_SHAPE = ribbon(TRAIL, 9, 2.6, 0.55);
 export const TRAIL_EDGE = ribbon(TRAIL.map(([x, y]) => [x + 0.5, y + 0.9] as const), 10.6, 3.6, 0.6);
 
