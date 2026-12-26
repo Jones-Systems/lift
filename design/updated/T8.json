@@ -4,9 +4,11 @@
   "state": "draft",
   "summary": "A notebook that draws itself as you train.",
   "changes": [
-    "Early draft: the new screens are still being drawn.",
-    "The journal is becoming a sketchbook with handwriting and watercolour, not a ledger of ruled rows.",
-    "Opening the Workout tab will no longer start a workout."
+    "The journal is now a hand-drawn sketchbook with watercolour and handwriting, not a ledger of ruled rows.",
+    "Today is written as a sentence beside a sketched person who shows your first movement.",
+    "Your group is a vine that grows a leaf for every workout you do together.",
+    "Opening the Workout tab shows the day's page and waits for you to press start.",
+    "Workout, Plan, Progress and Coach are first versions that are still being drawn."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",

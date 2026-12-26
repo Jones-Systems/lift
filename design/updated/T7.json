@@ -2,11 +2,14 @@
   "code": "T7",
   "title": "Motion Color",
   "state": "draft",
-  "summary": "Every movement has its own colour, and the colour moves with you.",
+  "summary": "Every movement has its own colour, and that colour floods the screen as you train.",
   "changes": [
-    "Early draft: Today is ready to look at; the other screens are being built.",
-    "Today shows your plan, the week and your group on the first screen.",
-    "The figure now moves and leaves coloured echoes of itself."
+    "The whole app is now built from big fields of colour that spread from where you touch, instead of white cards.",
+    "Today shows your week, today's workout, the start button and your group without scrolling.",
+    "Opening the Workout tab shows what is in the workout and waits for you to press start.",
+    "During a set the moving figure stays on top, with your sets sideways and big plus and minus buttons underneath.",
+    "Rest fills up like water with a circle to breathe with, and finishing brings a rainbow and a cheer.",
+    "Progress has real charts of weight lifted and minutes moved, with a separate History that is easy to scan."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",

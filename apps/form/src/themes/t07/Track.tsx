@@ -1,72 +1,134 @@
 // The workout as a ribbon: a big ball for each movement in its own colour, small dots for its sets. Used on Today while a
-// workout runs and at the top of the workout itself.
-import { useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+// workout runs and at the top of the workout itself, where a logged set flies up from its ball and lands on its dot.
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import Reanimated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { EXERCISES } from '../core/library';
-import type { Session } from '../core/model';
-import { Glyph, Mover, springOf, Squash, useCalm } from './kit';
+import type { Session, SessionItem } from '../core/model';
+import { Glyph, Mover, Splash, springOf, Squash, useCalm } from './kit';
 import { c, fade, hueOf, radius, sp } from './tokens';
 
 const BIG = sp[44];
-const BALL = sp[30];
+const SLOT = sp[40];
 const DOT = sp[10];
+/** A movement that is not the current one, as a share of the big ball. */
+const SMALL = 0.7;
+const UP = 340;
+const DOWN = 150;
+/** How far above its place a flying ball peaks before it drops in. */
+const PEAK = -30;
+const FLYING = 6;
 
-/** `onItem` makes the balls tappable; without it the track is a picture with one spoken summary. */
-export function Track({ session, ink, onItem }: { session: Session; ink: string; onItem?: (index: number) => void }) {
+export type Launch = { x: number; y: number };
+
+/**
+ * `onItem` makes the movements tappable; without it the track is a picture with one spoken summary. `from` holds the window
+ * position a newly logged set takes off from; without it the dot simply drops into place.
+ */
+export function Track({ session, ink, onItem, from }: { session: Session; ink: string; onItem?: (index: number) => void; from?: RefObject<Launch | null> }) {
   const total = session.items.reduce((sum, item) => sum + item.sets.length, 0);
   const done = session.items.reduce((sum, item) => sum + item.sets.filter((set) => set.done).length, 0);
+  // A swap part-way through a movement adds one, so a long workout keeps its balls but tightens them.
+  const { width: screen } = useWindowDimensions();
+  const tight = session.items.length > 5 || total > 13 || screen < 350;
   return (
     <View style={s.track} accessible={!onItem} accessibilityLabel={onItem ? undefined : `${done} of ${total} sets done`}>
       <View style={[s.ribbon, { backgroundColor: ink }]} />
       {session.items.map((item, n) => {
-        const hue = hueOf(item.exerciseId);
         const current = n === session.at.item;
-        const finished = item.sets.every((set) => set.done);
-        const size = current ? BIG : BALL;
-        const ball = (
-          <View style={[s.ball, { width: size, height: size, borderRadius: size / 2, backgroundColor: hue.base, borderColor: c.white }]}>
-            {finished ? <Glyph name="check" size={size * 0.6} color={hue.on} weight={3.6} /> : <Mover id={item.exerciseId} hue={hue} size={size * 0.8} floor={false} fit />}
-          </View>
-        );
-        return (
-          <View key={item.key} style={[s.group, { flexGrow: item.sets.length }]}>
-            {onItem ? (
-              <Squash onPress={() => onItem(n)} give={0.2} state={{ selected: current }} style={s.target}
-                label={`${EXERCISES[item.exerciseId].name}, ${item.sets.filter((set) => set.done).length} of ${item.sets.length} sets done`}>{ball}</Squash>
-            ) : <View style={s.target}>{ball}</View>}
-            <View style={s.dots} aria-hidden>
-              {item.sets.map((set, m) => <Dot key={m} done={set.done} here={current && m === session.at.set} ink={ink} />)}
+        const logged = item.sets.filter((set) => set.done).length;
+        const inside = (
+          <>
+            <View style={[s.slot, tight && s.slotTight]}><Ball item={item} current={current} finished={logged === item.sets.length} tight={tight} /></View>
+            <View style={s.dots}>
+              {item.sets.map((set, m) => <Dot key={m} done={set.done} here={current && m === session.at.set} ink={ink} from={from} />)}
             </View>
-          </View>
+          </>
         );
+        const width = { flexGrow: item.sets.length };
+        return onItem ? (
+          <View key={item.key} style={[s.group, width]}>
+            <Squash onPress={() => onItem(n)} give={0.12} state={{ selected: current }} style={s.target}
+              label={`${EXERCISES[item.exerciseId].name}, ${logged} of ${item.sets.length} sets done`}>{inside}</Squash>
+          </View>
+        ) : <View key={item.key} style={[s.group, width]}><View style={s.target}>{inside}</View></View>;
       })}
     </View>
   );
 }
 
-/** A set: hollow until done, then a full ball that lands with a squash. */
-function Dot({ done, here, ink }: { done: boolean; here: boolean; ink: string }) {
+/** Swells when its movement is the current one, and pops as its last set lands. */
+function Ball({ item, current, finished, tight }: { item: SessionItem; current: boolean; finished: boolean; tight: boolean }) {
   const calm = useCalm();
-  const was = useRef(done);
-  const drop = useSharedValue(0);
+  const hue = hueOf(item.exerciseId);
+  const to = (current ? 1 : SMALL) * (tight ? 0.86 : 1);
+  const size = useSharedValue(to);
+  const pop = useSharedValue(1);
+  const was = useRef(finished);
+  useEffect(() => { size.value = calm ? to : withSpring(to, springOf('bounce')); }, [to, calm, size]);
   useEffect(() => {
-    if (done && !was.current && !calm) drop.value = withSequence(withTiming(-26, { duration: 0 }), withSpring(0, springOf('bounce')));
-    was.current = done;
-  }, [done, calm, drop]);
-  const land = useAnimatedStyle(() => ({ transform: [{ translateY: drop.value }, { scaleY: 1 - Math.max(0, drop.value) * 0.05 }] }));
+    if (finished && !was.current && !calm) pop.value = withDelay(UP + DOWN, withSequence(withTiming(1.35, { duration: 110, reduceMotion: ReduceMotion.Never }), withSpring(1, springOf('bounce'))));
+    was.current = finished;
+  }, [finished, calm, pop]);
+  const scale = useAnimatedStyle(() => ({ transform: [{ scale: size.value * pop.value }] }));
   return (
-    <Reanimated.View style={[s.dot, { backgroundColor: ink, opacity: done || here ? fade.full : fade.ghost }, here && !done && [s.here, { borderColor: ink }], land]} />
+    <Reanimated.View style={[s.ball, { backgroundColor: hue.base }, scale]}>
+      {finished ? <Glyph name="check" size={BIG * 0.6} color={hue.on} weight={3.6} /> : <Mover id={item.exerciseId} hue={hue} size={BIG * 0.8} floor={false} fit />}
+    </Reanimated.View>
+  );
+}
+
+/** A set: faint until done, then a full dot. A set logged in the workout flies here from its ball, drops, squashes and rings. */
+function Dot({ done, here, ink, from }: { done: boolean; here: boolean; ink: string; from?: RefObject<Launch | null> }) {
+  const calm = useCalm();
+  const place = useRef<View | null>(null);
+  const was = useRef(done);
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const size = useSharedValue(1);
+  const flat = useSharedValue(0);
+  const [landed, setLanded] = useState(0);
+  useEffect(() => {
+    const now = done && !was.current;
+    was.current = done;
+    if (!now || calm) return;
+    const never = { reduceMotion: ReduceMotion.Never } as const;
+    const land = () => setLanded((n) => n + 1);
+    const fly = (dx: number, dy: number, start: number) => {
+      const ease = Easing.out(Easing.quad);
+      x.value = dx;
+      y.value = dy;
+      size.value = start;
+      x.value = withTiming(0, { duration: UP + DOWN, easing: Easing.out(Easing.sin), ...never });
+      y.value = withSequence(withTiming(PEAK, { duration: UP, easing: ease, ...never }), withTiming(0, { duration: DOWN, easing: Easing.in(Easing.quad), ...never }, (end) => { if (end) runOnJS(land)(); }));
+      size.value = withSequence(withTiming(2, { duration: UP, easing: ease, ...never }), withTiming(1.5, { duration: DOWN, ...never }), withSpring(1, springOf('bounce')));
+      flat.value = withDelay(UP + DOWN, withSequence(withTiming(1, { duration: 70, ...never }), withSpring(0, springOf('bounce'))));
+    };
+    const start = from?.current;
+    if (!start) { fly(0, PEAK, 1.6); return; }
+    place.current?.measureInWindow((left, top, width, height) => fly(start.x - left - width / 2, start.y - top - height / 2, FLYING));
+  }, [done, calm, from, x, y, size, flat]);
+  const move = useAnimatedStyle(() => ({
+    transform: [{ translateX: x.value }, { translateY: y.value }, { scaleX: size.value * (1 + flat.value * 0.5) }, { scaleY: size.value * (1 - flat.value * 0.45) }],
+  }));
+  return (
+    <View ref={place} collapsable={false} style={s.place}>
+      <Reanimated.View style={[s.dot, { backgroundColor: ink, opacity: done || here ? fade.full : fade.ghost }, here && !done && [s.here, { borderColor: ink }], move]} />
+      <Splash beat={landed} color={ink} size={sp[40]} />
+    </View>
   );
 }
 
 const s = StyleSheet.create({
   track: { flexDirection: 'row', alignItems: 'center', minHeight: sp[48] },
   ribbon: { position: 'absolute', left: sp[12], right: sp[4], height: sp[6], borderRadius: radius.pill, opacity: fade.faint },
-  group: { flexDirection: 'row', alignItems: 'center', flexBasis: 0, minWidth: sp[48] },
-  target: { width: sp[44], minHeight: sp[48], alignItems: 'center', justifyContent: 'center' },
-  ball: { alignItems: 'center', justifyContent: 'center', borderWidth: sp[3], overflow: 'hidden' },
-  dots: { flex: 1, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' },
+  group: { minWidth: sp[48] },
+  target: { flexDirection: 'row', alignItems: 'center', minHeight: sp[48] },
+  slot: { width: SLOT, alignItems: 'center', justifyContent: 'center' },
+  slotTight: { width: sp[32] },
+  ball: { width: BIG, height: BIG, borderRadius: BIG / 2, alignItems: 'center', justifyContent: 'center', borderWidth: sp[3], borderColor: c.white, overflow: 'hidden' },
+  dots: { flex: 1, minWidth: DOT, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' },
+  place: { width: DOT, height: DOT, alignItems: 'center', justifyContent: 'center' },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   here: { width: sp[16], height: sp[16], borderRadius: sp[8], borderWidth: sp[4], backgroundColor: c.white },
 });
