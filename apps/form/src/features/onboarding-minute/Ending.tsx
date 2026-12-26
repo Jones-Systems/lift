@@ -5,13 +5,13 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Counter } from './Counter';
 import { MoveFigure } from './figure/MoveFigure';
-import { doseLabel, upcoming, type Answers, type Plan, type Weekday } from './model';
+import { doseLabel, toolFor, upcoming, type Answers, type LoadUnit, type Plan, type Weekday } from './model';
 import { Mug } from './scene/Mug';
 import { Sky } from './scene/Sky';
 import { color, layout, radius, space, target } from './tokens';
 import { MainButton, QuietButton, Rise, RoundButton, T, Tap, useLook, type Explain } from './ui';
 
-export function FirstMove({ plan, width, height, onBack, onExplain }: { plan: Plan; width: number; height: number; onBack: () => void; onExplain: (topic: Explain) => void }) {
+export function FirstMove({ plan, answers, unit, width, height, onBack, onExplain }: { plan: Plan; answers: Answers; unit: LoadUnit; width: number; height: number; onBack: () => void; onExplain: (topic: Explain) => void }) {
   const look = useLook();
   const insets = useSafeAreaInsets();
   const first = plan.moves[0];
@@ -29,12 +29,12 @@ export function FirstMove({ plan, width, height, onBack, onExplain }: { plan: Pl
           <T role="hero" accessibilityRole="header">{first.move.name}</T>
           <T>Watch one first. There’s no clock running.</T>
         </View>
-        <View style={s.stage}><MoveFigure art={first.move.art} size={art} playing={!look.still} still={look.still} /></View>
+        <View style={s.stage}><MoveFigure art={first.move.art} size={art} playing={!look.still} still={look.still} tool={toolFor(first.move, answers.kit)} /></View>
         <Counter width={width}>
           <Rise style={s.pad}>
             <T role="bodyStrong">{first.move.setup}</T>
             <T>{`${first.move.cues[0]}. ${first.move.cues[1]}.`}</T>
-            <T role="body" soft>{doseLabel(first, 'lb')}</T>
+            <T role="body" soft>{doseLabel(first, unit)}</T>
             <MainButton label="I’m ready, begin set 1" icon="play" testID="minute-begin"
               onPress={() => onExplain({ title: 'Your workout opens here', body: ['In the app, this is where set 1 begins. This preview covers getting started, so it stops at the door.'] })} />
           </Rise>
@@ -52,7 +52,7 @@ export function Ending({ plan, answers, width, height, onBack, onOpenPlan }: {
   const [first, setFirst] = useState(1);
   const [note, setNote] = useState<string | null>(null);
   const today = new Date().getDay() as Weekday;
-  const choices = [0, 1, 2, 3].map((offset) => upcoming(1, today, offset)[0]);
+  const choices = [0, 1, 2].map((offset) => upcoming(1, today, offset)[0]);
   const day = choices[first].label;
   return (
     <View style={s.fill} testID="minute-saved">

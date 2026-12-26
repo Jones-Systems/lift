@@ -8,7 +8,7 @@ export const MUG_BOX = { width: 150, height: 190 } as const;
 export const BOILED_BOX = { width: 390, height: 224 } as const;
 
 export const paint = {
-  /** Sky at the height where the headline ends, and at the horizon: gradient stops. */
+  /** Where the three sky colours sit: the middle one where the headline ends, the last at the horizon. */
   skyStops: ['0', '0.46', '0.64'],
   steamShade: '#FBD9A4',
   steamCurl: '#FBE6C0',
@@ -29,7 +29,6 @@ export const paint = {
   treeLit: '#6AA27F',
   trunk: '#6E4A33',
   path: '#F7E6BE',
-  pathShade: '#E3C98F',
   wall: '#FFFAEC',
   wallShade: '#EBD6AC',
   roof: '#E07A45',
@@ -38,8 +37,14 @@ export const paint = {
   door: '#33707C',
 } as const;
 
-/** Where the sun sits (its centre) and how far it has turned, for each stage. */
-export const sun = { x: 372, y: [432, 414, 397, 378], turn: [0, 9, 18, 27], radius: 118, enter: 46, horizon: 440, bandBelow: 420 } as const;
+/**
+ * Where the sun sits (its centre) and how far it has turned, for each stage. A sky shallower than `bandBelow` is a band
+ * across the top of a page: it looks closer, with the horizon at `bandHorizon` and the sun over to the right, clear of words.
+ */
+export const sun = {
+  x: 372, y: [432, 414, 397, 378], turn: [0, 9, 18, 27], radius: 118, enter: 46, horizon: 440,
+  bandBelow: 420, bandX: 0.65, bandHorizon: 0.58,
+} as const;
 
 /** Kettle colours beyond the shared enamel. */
 export const metal = {
@@ -63,6 +68,19 @@ export const metal = {
   contact: '#6B4A24',
 } as const;
 
+/** Mug details: white enamel rim and inside, the string and the paper tag, and the tea as it falls. */
+export const china = {
+  rim: '#FFFCF1',
+  rimShade: '#E6DCC2',
+  inside: '#F4ECD6',
+  insideShade: '#D9CDAF',
+  lit: '#6FA6AC',
+  teaLit: '#CC8347',
+  string: '#B99B63',
+  pour: '#D58B45',
+  pourLit: '#F3C382',
+} as const;
+
 /** Steam from the spout. One row per heat: how big each of the five puffs grows (0 = not there yet). */
 export const steam = {
   /** The spout's mouth, in kettle units. */
@@ -84,26 +102,13 @@ export const steam = {
 /** How tall the flames stand and how bright the ring glows, for each heat. */
 export const fire = { flame: [0, 0.5, 0.68, 0.86, 1.05], ring: [0, 0.55, 0.75, 0.9, 1] } as const;
 
-/** Mug details: white enamel rim and inside, the string and the paper tag. */
-export const china = {
-  rim: '#FFFCF1',
-  rimShade: '#E6DCC2',
-  inside: '#F4ECD6',
-  insideShade: '#D9CDAF',
-  lit: '#6FA6AC',
-  teaLit: '#CC8347',
-  string: '#B99B63',
-  pour: '#D58B45',
-  pourLit: '#F3C382',
-} as const;
-
-/** The pour, in the plan picture's own units. `at` is each drawing's top-left corner and size against its own box. */
+/** The pour, in the plan picture's own units. */
 export const pour = {
   kettle: { x: 8, y: -16, scale: 0.8 },
   mug: { x: 258, y: 78, width: 115 },
   /** From rest to pouring: how far the kettle travels, how high it arcs, how far it tips. */
-  move: [101, -46],
-  arc: 12,
+  move: [101, -40],
+  arc: 5,
   tip: 38,
-  stream: [288, 106, 16, 42],
+  stream: [285, 111, 16, 37],
 } as const;

@@ -44,6 +44,7 @@ export const color = {
   amberSoft: '#FFF1CF',
   amberInk: '#6B450E',
   /** Pale wash behind a guessed word on the sky. */
+  fizz: 'rgba(221,243,245,0.86)', fizzEdge: 'rgba(35,82,96,0.42)',
   wash: 'rgba(255, 252, 244, 0.5)',
   shade: 'rgba(25, 61, 56, 0.46)',
 } as const;
@@ -89,13 +90,15 @@ export const stroke = { thin: 1.5, bold: 2.5 } as const;
 /** Smallest thing anyone has to hit, and the comfortable size most targets use. */
 export const target = { min: 48, comfy: 56 } as const;
 export const layout = {
-  gutter: 20, maxWidth: 480, topBar: 52, shortWindow: 700, narrow: 350,
+  gutter: 20, maxWidth: 480, topBar: 52, shortWindow: 700, narrow: 350, stackBelow: 290,
   /** Curve of the counter's front edge. */
   counterCurve: 22,
   /** How far the kettle's base sits below the top of that curve. */
   kettleSink: 5,
   word: 44, wordSmall: 38, wordGap: 7, wordPad: 13,
-  option: 56, optionTall: 62, tile: 98, tileTall: 168, goalArt: 58, placeArt: 84, disc: 72, mug: 58,
+  option: 56, optionTall: 62, tile: 98, tileTall: 168, goalArt: 58, placeArt: 84, disc: 72, mug: 58, flame: 40,
+  /** The little bubbles an answer lets go of: size, where along the button it starts, and how late it sets off. */
+  fizz: [[24, 0.5, 0], [13, 0.34, 0.1], [17, 0.64, 0.17], [9, 0.45, 0.24], [12, 0.58, 0.32]] as const, fizzGlint: 0.28,
   helpDot: 26, bubble: 11, bubbleOn: 17,
   button: 62, face: 40,
   rowArt: 68, openArt: 216, sheetArt: 52,
@@ -108,7 +111,7 @@ export const layout = {
 export const motion = {
   bubble: { stiffness: 260, damping: 19, mass: 0.9 },
   settle: { stiffness: 170, damping: 20, mass: 1 },
-  flightMs: 420,
+  flightMs: 560,
   quickMs: 160,
   warmMs: 900,
   calmMs: 140,

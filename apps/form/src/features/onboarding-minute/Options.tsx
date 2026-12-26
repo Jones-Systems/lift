@@ -2,11 +2,11 @@
 // Every kind of answer has its own shape, so the tray never becomes one long list of the same row.
 import { useRef, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import { Icon } from '../shared/icons';
 import {
   AREAS, buildPlan, DAYS, EXPERIENCES, GOALS, KIT, MINUTES, needsCheck, PLACES, toggleArea, toggleKit,
-  type Answers, type Days, type Draft, type Field, type Goal, type Minutes, type Place, type Worsening,
+  type Answers, type Days, type Draft, type Experience, type Field, type Goal, type Minutes, type Place, type Worsening,
 } from './model';
 import { useFlight } from './Sentence';
 import { color, layout, radius, space, stroke, target } from './tokens';
@@ -38,7 +38,7 @@ export function OptionPad(props: PadProps) {
         <HelpDot topic={WHY[field]} onOpen={onExplain} />
       </View>
       {field === 'goal' ? <Goals draft={draft} onTell={onTell} /> : null}
-      {field === 'experience' ? <Experience draft={draft} onTell={onTell} short={short} /> : null}
+      {field === 'experience' ? <Experiences draft={draft} onTell={onTell} short={short} /> : null}
       {field === 'minutes' ? <MinutesDial draft={draft} onTell={onTell} /> : null}
       {field === 'days' ? <Mugs draft={draft} onTell={onTell} /> : null}
       {field === 'place' ? <Places draft={draft} onTell={onTell} short={short} /> : null}
@@ -60,10 +60,10 @@ function Chip({ label, detail, on, guess, tick, wide, onPress, testID, flies, ar
   const ref = useRef<View | null>(null);
   const solid = on && !guess;
   return (
-    <View ref={ref} collapsable={false} style={wide ? s.wide : undefined}>
+    <View ref={ref} collapsable={false} style={wide ? s.wide : s.fits}>
       <Tap testID={testID} accessibilityRole={tick ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }}
         accessibilityLabel={`${label}${detail ? `. ${detail}` : ''}${on && guess ? '. Our guess' : ''}`}
-        onPress={() => { onPress(); if (flies) fly(ref, flies, label); }}
+        onPress={() => { onPress(); if (flies) fly(ref, flies); }}
         style={[s.chip, wide && s.chipWide, wide && !detail && s.chipSlim, { backgroundColor: look.easy ? look.cream : look.creamDeep, borderColor: look.easy ? look.edge : color.clear },
           on && guess && { borderColor: look.ink, borderStyle: 'dashed' }, solid && { backgroundColor: color.action, borderColor: color.action }]}>
         {art}
@@ -145,7 +145,7 @@ export function Goals({ draft, onTell, after, short }: Pad & { after?: (goal: Go
         return (
           <View key={g.id} ref={(node) => { refs.current[g.id] = node; }} collapsable={false} style={wide ? [s.goalWide, look.large && s.goalFull] : s.goalTall}>
             <Tap testID={`minute-goal-${g.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={g.label}
-              onPress={() => { onTell('goal', g.id); fly({ current: refs.current[g.id] ?? null }, 'goal', g.label); after?.(g.id); }}
+              onPress={() => { onTell('goal', g.id); fly({ current: refs.current[g.id] ?? null }, 'goal'); after?.(g.id); }}
               style={[s.goal, wide && s.goalRow, short && s.goalSlim, { backgroundColor: look.easy ? look.cream : look.creamDeep, borderColor: on ? color.action : look.easy ? look.edge : color.clear }, on && s.goalOn]}>
               <View style={s.keep}><Svg width={art} height={art} viewBox="0 0 64 64">{GOAL_ART[g.id]}</Svg></View>
               <T role="option" center={!wide} style={s.shrink}>{g.label}</T>
@@ -157,12 +157,37 @@ export function Goals({ draft, onTell, after, short }: Pad & { after?: (goal: Go
   );
 }
 
-function Experience({ draft, onTell, short }: Pad) {
+/** How high the flame under the kettle is turned: low, medium, full. */
+const HEAT: Record<Experience, { flames: readonly (readonly [x: number, size: number])[]; wide: `${number}%` }> = {
+  new: { flames: [[32, 0.72]], wide: '80%' },
+  returning: { flames: [[21, 0.72], [42, 0.98]], wide: '90%' },
+  regular: { flames: [[14, 0.78], [51, 0.78], [32, 1.3]], wide: '100%' },
+};
+
+function Flames({ of }: { of: Experience }) {
+  return (
+    <Svg width={layout.flame} height={layout.flame} viewBox="0 0 64 64">
+      {HEAT[of].flames.map(([x, size]) => (
+        <G key={x} transform={`translate(${x} 56) scale(${size})`}>
+          <Path d="M0 0 C-15 0 -16 -14 -9 -22 C-8 -17 -5 -16 -4 -18 C-6 -27 -1 -34 4 -38 C4 -29 15 -23 14 -11 C13 -3 7 0 0 0 Z" fill={color.tomato} />
+          <Path d="M1 0 C-8 0 -8 -9 -2 -14 C-1 -11 1 -11 2 -13 C2 -17 3 -19 4 -20 C5 -15 9 -12 8 -6 C7 -2 5 0 1 0 Z" fill={color.sky[1][2]} />
+        </G>
+      ))}
+      <Path d="M8 59 L56 59" stroke={color.blueDeep} strokeWidth={5} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+/** Each choice is a little wider, and burns a little higher, than the one above it. */
+function Experiences({ draft, onTell, short }: Pad) {
+  const look = useLook();
   return (
     <View style={s.stack} accessibilityRole="radiogroup">
       {EXPERIENCES.map((e) => (
-        <Chip key={e.id} wide testID={`minute-experience-${e.id}`} label={e.label} detail={short ? undefined : e.detail} on={draft.answers.experience === e.id}
-          guess={!draft.told.experience} flies="experience" onPress={() => onTell('experience', e.id)} />
+        <View key={e.id} style={look.large ? undefined : { width: HEAT[e.id].wide }}>
+          <Chip wide testID={`minute-experience-${e.id}`} label={e.label} detail={short ? undefined : e.detail} on={draft.answers.experience === e.id} art={<Flames of={e.id} />}
+            guess={!draft.told.experience} flies="experience" onPress={() => onTell('experience', e.id)} />
+        </View>
       ))}
     </View>
   );
@@ -194,7 +219,7 @@ function Clock({ minutes, on, guess, onPress }: { minutes: Minutes; on: boolean;
   return (
     <View ref={ref} collapsable={false} style={s.quarter}>
       <Tap testID={`minute-minutes-${minutes}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${minutes} minutes${on && guess ? '. Our guess' : ''}`}
-        onPress={() => { onPress(); fly(ref, 'minutes', `${minutes} minutes`); }} style={s.clock}>
+        onPress={() => { onPress(); fly(ref, 'minutes'); }} style={s.clock}>
         <Svg width={layout.disc} height={layout.disc} viewBox="0 0 72 72">
           <Circle cx={36} cy={36} r={34} fill={on ? color.action : look.creamDeep} stroke={look.easy || (on && guess) ? look.ink : color.clear} strokeWidth={2}
             strokeDasharray={on && guess ? [6, 5] : undefined} />
@@ -229,7 +254,7 @@ function Mugs({ draft, onTell }: Pad) {
             <View key={d.id} ref={(node) => { refs.current[d.id] = node; }} collapsable={false} style={s.quarter}>
               <Tap testID={`minute-days-${d.id}`} accessibilityRole="radio" accessibilityState={{ checked: d.id === count }}
                 accessibilityLabel={`${d.word} a week${d.id === count && !draft.told.days ? '. Our guess' : ''}`} style={s.clock}
-                onPress={() => { onTell('days', d.id); fly({ current: refs.current[d.id] ?? null }, 'days', d.word); }}>
+                onPress={() => { onTell('days', d.id); fly({ current: refs.current[d.id] ?? null }, 'days'); }}>
                 <Pop when={full} amount={0.2}>
                   <Svg width={layout.mug} height={layout.mug} viewBox="0 0 58 58">
                     <Path d="M42 20 C54 18 56 40 41 40" fill="none" stroke={full ? color.blueDeep : look.edge} strokeWidth={5} strokeLinecap="round" />
@@ -283,19 +308,19 @@ function Places({ draft, onTell, short }: Pad) {
   const look = useLook();
   const { fly } = useFlight();
   const refs = useRef<Partial<Record<Place, View | null>>>({});
-  const art = short ? layout.placeShort : layout.placeArt;
+  const art = short || look.large ? layout.placeShort : layout.placeArt;
   return (
     <View style={s.tiles} accessibilityRole="radiogroup">
       {PLACES.map((p) => {
         const on = draft.answers.place === p.id, guess = !draft.told.place;
         return (
-          <View key={p.id} ref={(node) => { refs.current[p.id] = node; }} collapsable={false} style={[s.tileWrap, short && s.tileWrapShort]}>
+          <View key={p.id} ref={(node) => { refs.current[p.id] = node; }} collapsable={false} style={look.large ? s.goalFull : [s.tileWrap, short && s.tileWrapShort]}>
             <Tap testID={`minute-place-${p.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${p.label}${on && guess ? '. Our guess' : ''}`}
-              onPress={() => { onTell('place', p.id); fly({ current: refs.current[p.id] ?? null }, 'place', p.label); }}
-              style={[s.tile, short && s.tileShort, { backgroundColor: look.creamDeep, borderColor: look.easy ? look.edge : color.clear },
+              onPress={() => { onTell('place', p.id); fly({ current: refs.current[p.id] ?? null }, 'place'); }}
+              style={[look.large ? [s.goal, s.goalRow] : [s.tile, short && s.tileShort], { backgroundColor: look.creamDeep, borderColor: look.easy ? look.edge : color.clear },
                 on && { borderColor: guess ? look.ink : color.action, borderStyle: guess ? 'dashed' : 'solid', backgroundColor: guess ? look.creamDeep : color.amberSoft }]}>
               <Pop when={on} amount={0.16}><Svg width={art} height={art * 0.875} viewBox="0 0 64 56">{PLACE_ART[p.id]}</Svg></Pop>
-              <T role="option" center>{p.label}</T>
+              <T role="option" center={!look.large} style={s.shrink}>{p.label}</T>
             </Tap>
           </View>
         );
@@ -362,6 +387,7 @@ const s = StyleSheet.create({
   stack: { gap: space.s8 },
   stackLoose: { gap: space.s12 },
   wide: { alignSelf: 'stretch' },
+  fits: { maxWidth: '100%' },
   chip: { minHeight: layout.option - space.s4, borderRadius: radius.pill, borderWidth: stroke.thin, paddingHorizontal: space.s16, paddingVertical: space.s6, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   chipWide: { minHeight: layout.optionTall, borderRadius: radius.tile, paddingHorizontal: space.s20 },
   chipSlim: { minHeight: target.min },

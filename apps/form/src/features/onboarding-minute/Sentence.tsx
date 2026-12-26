@@ -1,8 +1,8 @@
 // The sentence that is the whole form: plain words with tappable ones in between. A dashed word is a guess,
-// a solid one was told to us. Picked answers rise from the tray like a bubble and land in their word.
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+// a solid one was told to us. A picked answer sends a few bubbles up from the tray to its word.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Reanimated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { wordFor, type Draft, type Field } from './model';
 import { color, layout, motion, radius, space, stroke } from './tokens';
 import { Pop, T, Tap, useLook } from './ui';
@@ -16,10 +16,10 @@ const isField = (part: Part): part is Field => part in FIELD;
 /* ---------------- flight ---------------- */
 
 type Box = { x: number; y: number; width: number; height: number };
-type Flight = { id: number; label: string; from: Box; to: Box };
+type Flight = { id: number; from: Box; to: Box };
 type FlightApi = {
-  /** Sends a copy of the tapped option up to its word. Purely for the eye: the answer is already in. */
-  fly: (from: RefObject<View | null>, field: Field, label: string) => void;
+  /** Sends bubbles from the tapped option up to its word. Purely for the eye: the answer is already in. */
+  fly: (from: RefObject<View | null>, field: Field) => void;
   slot: (field: Field, node: View | null) => void;
 };
 const FlightContext = createContext<FlightApi>({ fly: () => {}, slot: () => {} });
@@ -39,7 +39,7 @@ export function FlightLayer({ children, style }: { children: ReactNode; style?: 
   const land = useCallback((id: number) => setFlights((all) => all.filter((f) => f.id !== id)), []);
   const api = useMemo<FlightApi>(() => ({
     slot: (field, node) => { slots.current[field] = node; },
-    fly: (from, field, label) => {
+    fly: (from, field) => {
       if (still) return;
       void measure(from.current).then((start) => {
         if (!start) return;
@@ -50,7 +50,7 @@ export function FlightLayer({ children, style }: { children: ReactNode; style?: 
             const local = (b: Box): Box => ({ ...b, x: b.x - frame.x, y: b.y - frame.y });
             count.current += 1;
             const id = count.current;
-            setFlights((all) => [...all.slice(-2), { id, label, from: local(start), to: local(end) }]);
+            setFlights((all) => [...all.slice(-2), { id, from: local(start), to: local(end) }]);
           });
         }, 30);
       });
@@ -61,39 +61,45 @@ export function FlightLayer({ children, style }: { children: ReactNode; style?: 
       <View ref={root} collapsable={false} style={style}>
         {children}
         <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {flights.map((f) => <Bubble key={f.id} flight={f} onLand={land} />)}
+          {flights.map((f) => <Fizz key={f.id} flight={f} onLand={land} />)}
         </View>
       </View>
     </FlightContext.Provider>
   );
 }
 
-function Bubble({ flight, onLand }: { flight: Flight; onLand: (id: number) => void }) {
+/** An answer lets go of a few small bubbles. They set off one after another, sway as they rise, and pop at the word. */
+function Fizz({ flight, onLand }: { flight: Flight; onLand: (id: number) => void }) {
   const go = useSharedValue(0);
-  const started = useRef(false);
-  if (!started.current) {
-    started.current = true;
+  useEffect(() => {
     go.value = withTiming(1, { duration: motion.flightMs, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (done) => { if (done) runOnJS(onLand)(flight.id); });
-  }
-  const dx = flight.to.x + flight.to.width / 2 - (flight.from.x + flight.from.width / 2);
-  const dy = flight.to.y + flight.to.height / 2 - (flight.from.y + flight.from.height / 2);
-  // Up quickly and across slowly: the path bends the way a bubble rises. It pops as it arrives.
+    return () => cancelAnimation(go);
+  }, [flight.id, go, onLand]);
+  return <>{layout.fizz.map((_, i) => <OneBubble key={i} index={i} go={go} flight={flight} />)}</>;
+}
+
+function OneBubble({ index, go, flight }: { index: number; go: SharedValue<number>; flight: Flight }) {
+  const [size, along, late] = layout.fizz[index];
+  const from = { x: flight.from.x + flight.from.width * along - size / 2, y: flight.from.y + flight.from.height * 0.3 - size / 2 };
+  const dx = flight.to.x + flight.to.width * (0.2 + along * 0.6) - size / 2 - from.x;
+  const dy = flight.to.y + flight.to.height * 0.62 - size / 2 - from.y;
   const path = useAnimatedStyle(() => {
-    const p = go.value;
-    const up = 1 - (1 - p) ** 3;
-    const across = p * p * (3 - 2 * p);
-    const pop = Math.max(0, (p - 0.82) / 0.18);
+    const p = Math.min(1, Math.max(0, (go.value - late) / (1 - late * 1.1)));
+    // Slow to let go, quick through the middle, easing in under the word.
+    const up = p * p * (3 - 2 * p);
+    const pop = Math.max(0, (p - 0.86) / 0.14);
     return {
-      opacity: 1 - pop,
+      opacity: p === 0 ? 0 : Math.min(1, p * 12) * (1 - pop),
       transform: [
-        { translateX: dx * across + Math.sin(p * Math.PI * 2) * 7 * (1 - p) }, { translateY: dy * up },
-        { scale: 1 - 0.16 * Math.sin(p * Math.PI) + pop * 0.22 },
+        { translateX: dx * up * up + Math.sin(p * 9 + index * 2) * 9 * (1 - p) }, { translateY: dy * up },
+        { scale: 0.45 + 0.55 * Math.min(1, p * 3) + pop * 0.7 },
       ],
     };
   });
+  const glint = size * layout.fizzGlint;
   return (
-    <Reanimated.View style={[s.flight, { left: flight.from.x, top: flight.from.y, width: flight.from.width, height: flight.from.height }, path]}>
-      <T role="option" tint={color.white} numberOfLines={1}>{flight.label}</T>
+    <Reanimated.View style={[s.bubble, { left: from.x, top: from.y, width: size, height: size, borderRadius: size }, path]}>
+      <View style={[s.glint, { left: glint * 0.7, top: glint * 0.6, width: glint, height: glint, borderRadius: glint }]} />
     </Reanimated.View>
   );
 }
@@ -151,8 +157,9 @@ const s = StyleSheet.create({
   sentence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: layout.wordGap, rowGap: space.s4 },
   wordWrap: { maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-end' },
   shrink: { flexShrink: 1 },
-  tail: { marginLeft: space.s4 },
+  tail: { marginLeft: space.s2 },
   word: { borderRadius: layout.wordPad, borderWidth: stroke.thin, borderStyle: 'dashed', paddingHorizontal: space.s10, justifyContent: 'center' },
   wordText: { lineHeight: undefined },
-  flight: { position: 'absolute', borderRadius: radius.pill, backgroundColor: color.action, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s8, overflow: 'hidden' },
+  bubble: { position: 'absolute', backgroundColor: color.fizz, borderWidth: stroke.thin, borderColor: color.fizzEdge },
+  glint: { position: 'absolute', backgroundColor: color.white },
 });

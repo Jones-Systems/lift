@@ -26,15 +26,17 @@ const HILLS = {
   furrows: 'M0 566C90 556 190 552 268 562C320 568 372 580 430 584C372 590 318 582 262 574C186 564 90 568 0 578ZM0 610C100 598 210 598 300 610C360 618 420 630 490 632C420 640 352 632 292 624C204 612 100 614 0 626ZM470 566C540 552 620 542 700 544C730 545 760 548 780 550V562C740 556 700 554 660 556C590 560 530 572 470 566ZM520 604C590 590 660 584 780 590V604C680 598 600 606 520 604Z',
 } as const;
 
+/** Poplars on the far ridge: foot and height. */
+const FAR_TREES = [[206, 441, 15], [214, 442, 20], [223, 444, 16], [470, 457, 14], [478, 455, 18], [640, 450, 18], [652, 450, 14]] as const;
 /** Specks of morning colour in the near grass. */
 const FLOWERS = [[208, 547, 2], [216, 552, 1.6], [229, 546, 1.8], [262, 588, 2.2], [274, 592, 1.7], [336, 556, 1.6], [505, 572, 2], [516, 577, 1.6], [562, 548, 1.8], [574, 552, 2.1], [548, 618, 2.2], [410, 606, 1.8]] as const;
 
 /** Each stage brings one more bank of steam into the sky. Placed clear of the words, off the edges and over the hills. */
-const CLOUDS: { shape: SteamShape; x: number; y: number; size: number; box: Frame; from: SkyStage; flip?: boolean }[] = [
+const CLOUDS: { shape: SteamShape; x: number; y: number; size: number; box: Frame; from: SkyStage }[] = [
   { shape: 'cloudA', x: 150, y: 318, size: 0.86, box: [-6, -4, 236, 94], from: 0 },
   { shape: 'cloudB', x: 520, y: 346, size: 0.8, box: [-6, 4, 156, 66], from: 0 },
   { shape: 'cloudC', x: 486, y: 236, size: 0.92, box: [-16, -4, 256, 100], from: 1 },
-  { shape: 'cloudB', x: 168, y: 214, size: 0.72, box: [-6, 4, 156, 66], from: 2 },
+  { shape: 'cloudB', x: 160, y: 254, size: 0.68, box: [-6, 4, 156, 66], from: 2 },
   { shape: 'cloudD', x: 330, y: 268, size: 0.7, box: [-6, 0, 104, 52], from: 3 },
 ];
 
@@ -48,7 +50,7 @@ function Sunrise({ stage, width, height, still }: Omit<SkyProps, 'plain'>) {
   const band = height < sun.bandBelow;
   const scale = Math.max(band ? Math.min((width / 390) * 0.82, (height / SKY_BOX.height) * 2.3) : height / SKY_BOX.height, width / SKY_BOX.width);
   const left = (width - SKY_BOX.width * scale) / 2;
-  const top = band ? height * 0.7 - sun.horizon * scale : (height - SKY_BOX.height * scale) / 2;
+  const top = band ? height * sun.bandHorizon - sun.horizon * scale : (height - SKY_BOX.height * scale) / 2;
   const drift = useSharedValue(0);
   useEffect(() => {
     if (still) { drift.value = 0; return undefined; }
@@ -60,10 +62,10 @@ function Sunrise({ stage, width, height, still }: Omit<SkyProps, 'plain'>) {
     <View {...decorative} style={[styles.sky, { width, height }]}>
       {color.sky.map((_, index) => <Wash key={index} index={index as SkyStage} shown={index <= stage} width={width} height={height} still={still} />)}
       <View style={[styles.layer, { left, top, width: SKY_BOX.width * scale, height: SKY_BOX.height * scale }]}>
-        <Sun stage={stage} scale={scale} still={still} />
-        <Piece frame={[0, 370, 780, 474]} scale={scale}><Hills /></Piece>
+        <Sun x={band ? (width * sun.bandX - left) / scale : sun.x} stage={stage} scale={scale} still={still} />
+        <Piece frame={[0, 370, 780, 474]} scale={scale}><Hills bare={band} /></Piece>
         <Reanimated.View style={[styles.layer, wind]}>
-          {CLOUDS.filter((cloud) => !band || left + cloud.x * scale > width * 0.56).map((cloud, index) => <Cloud key={index} {...cloud} shown={stage >= cloud.from} order={index} scale={scale} still={still} />)}
+          {(band ? [] : CLOUDS).map((cloud, index) => <Cloud key={index} {...cloud} shown={stage >= cloud.from} order={index} scale={scale} still={still} />)}
         </Reanimated.View>
       </View>
     </View>
@@ -92,7 +94,7 @@ function Wash({ index, shown, width, height, still }: { index: SkyStage; shown: 
   );
 }
 
-function Sun({ stage, scale, still }: { stage: SkyStage; scale: number; still: boolean }) {
+function Sun({ x, stage, scale, still }: { x: number; stage: SkyStage; scale: number; still: boolean }) {
   const y = useSharedValue(still ? sun.y[stage] : sun.y[stage] + sun.enter);
   const turn = useSharedValue<number>(sun.turn[stage]);
   useEffect(() => {
@@ -106,7 +108,7 @@ function Sun({ stage, scale, still }: { stage: SkyStage; scale: number; still: b
     <Path d={cutDiscs[index]} fill={fill} opacity={opacity} transform={`rotate(${spin}) scale(${r / 100})`} />
   );
   return (
-    <Reanimated.View style={[styles.layer, { left: (sun.x - 330) * scale, top: -330 * scale, width: 660 * scale, height: 660 * scale }, style]}>
+    <Reanimated.View style={[styles.layer, { left: (x - 330) * scale, top: -330 * scale, width: 660 * scale, height: 660 * scale }, style]}>
       <Svg width={660 * scale} height={660 * scale} viewBox="-330 -330 660 660">
         {disc(0, R * 2.76, paint.glow, 0.16, 40)}
         {disc(1, R * 2.15, paint.glow, 0.24, 110)}
@@ -178,25 +180,30 @@ function Cottage({ x, y, h }: { x: number; y: number; h: number }) {
   );
 }
 
-function Hills() {
+/** `bare` leaves the trees and the cottage out, where words sit right over the hills. */
+function Hills({ bare }: { bare: boolean }) {
   return (
     <G>
       <Path d={HILLS.far} fill={paint.hillMist} />
       <Path d={HILLS.farLit} fill={paint.hillMistLit} />
       <Path d={HILLS.mid} fill={paint.hillFar} />
       <Path d={HILLS.midLit} fill={paint.hillFarLit} />
-      {[[206, 441, 15], [214, 442, 20], [223, 444, 16], [470, 457, 14], [478, 455, 18], [640, 450, 18], [652, 450, 14]].map(([x, y, h]) => <Poplar key={x} x={x} y={y} h={h} />)}
+      {bare ? null : FAR_TREES.map(([x, y, h]) => <Poplar key={x} x={x} y={y} h={h} />)}
       <Path d={HILLS.near} fill={paint.hillMid} />
       <Path d={HILLS.nearLit} fill={paint.hillMidLit} />
-      <Path d="M539 481C533 487 548 491 562 496C578 501 572 510 552 520L590 530C612 516 604 502 584 495C566 489 552 487 549 481Z" fill={paint.path} />
-      <RoundTree x={570} y={477} h={34} />
-      <Cottage x={540} y={482} h={30} />
-      <RoundTree x={514} y={490} h={24} />
-      <Poplar x={236} y={476} h={42} />
-      <Poplar x={250} y={480} h={32} />
-      <RoundTree x={214} y={474} h={30} />
-      <RoundTree x={118} y={482} h={36} />
-      <Poplar x={664} y={474} h={44} />
+      {bare ? null : (
+        <G>
+          <Path d="M539 481C533 487 548 491 562 496C578 501 572 510 552 520L590 530C612 516 604 502 584 495C566 489 552 487 549 481Z" fill={paint.path} />
+          <RoundTree x={570} y={477} h={34} />
+          <Cottage x={540} y={482} h={30} />
+          <RoundTree x={514} y={490} h={24} />
+          <Poplar x={236} y={476} h={42} />
+          <Poplar x={250} y={480} h={32} />
+          <RoundTree x={214} y={474} h={30} />
+          <RoundTree x={118} y={482} h={36} />
+          <Poplar x={664} y={474} h={44} />
+        </G>
+      )}
       <Path d={HILLS.front} fill={paint.hillNear} />
       <Path d={HILLS.frontLit} fill={paint.hillNearLit} />
       <Path d={HILLS.furrows} fill={paint.hillRow} opacity={0.42} />

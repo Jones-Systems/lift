@@ -34,13 +34,16 @@ export function LookProvider({ initialEasy = false, children }: { initialEasy?: 
   const [easy, setEasy] = useState(initialEasy);
   const reduce = useReduceMotion();
   const forced = usePreviewTextScale();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
+  const size = (forced ?? fontScale) * (easy ? EASY_SCALE : 1);
+  // Rows stack for big words, and for slightly bigger ones on a narrow phone.
+  const large = size >= 1.35 || width / size < layout.stackBelow;
   const look = useMemo<Look>(() => ({
-    easy, setEasy, still: reduce || easy, forced, large: (forced ?? fontScale) * (easy ? EASY_SCALE : 1) >= 1.35,
+    easy, setEasy, still: reduce || easy, forced, large,
     ink: easy ? clearColor.ink : color.ink, inkSoft: easy ? clearColor.inkSoft : color.inkSoft,
     cream: easy ? clearColor.cream : color.cream, creamDeep: easy ? clearColor.creamDeep : color.creamDeep,
     edge: easy ? clearColor.creamEdge : color.creamEdge,
-  }), [easy, reduce, forced, fontScale]);
+  }), [easy, reduce, forced, large]);
   return <LookContext.Provider value={look}>{children}</LookContext.Provider>;
 }
 export function useLook(): Look {

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../shared/icons';
 import { MoveFigure } from './figure/MoveFigure';
-import { doseLabel, KIT, type Answers, type Plan } from './model';
+import { doseLabel, KIT, onFloor, toolFor, type Answers, type LoadUnit, type Plan } from './model';
 import { color, layout, radius, space, stroke, target } from './tokens';
 import { MainButton, QuietButton, Rise, Sheet, T, Tap, useLook } from './ui';
 
@@ -15,7 +15,7 @@ export function fetchList(plan: Plan, answers: Answers): string {
   return words.length ? `Have ${words.length < 2 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`} nearby.` : 'You don’t need to fetch anything.';
 }
 
-export function StartSheet({ plan, answers, onClose, onStart, onLater }: { plan: Plan; answers: Answers; onClose: () => void; onStart: () => void; onLater: () => void }) {
+export function StartSheet({ plan, answers, unit, onClose, onStart, onLater }: { plan: Plan; answers: Answers; unit: LoadUnit; onClose: () => void; onStart: () => void; onLater: () => void }) {
   const look = useLook();
   const [adult, setAdult] = useState(false);
   return (
@@ -29,8 +29,8 @@ export function StartSheet({ plan, answers, onClose, onStart, onLater }: { plan:
       <View style={s.list}>
         {plan.moves.map((p, i) => (
           <Rise key={p.move.id} order={i} from={space.s8} style={s.row}>
-            <MoveFigure art={p.move.art} size={layout.sheetArt} playing={false} still={look.still} ground={false} />
-            <View style={s.fill}><T role="option">{p.move.name}</T><T role="small" soft>{doseLabel(p, 'lb')}</T></View>
+            <MoveFigure art={p.move.art} size={layout.sheetArt} playing={false} still={look.still} ground={onFloor(p.move)} tool={toolFor(p.move, answers.kit)} />
+            <View style={s.fill}><T role="option">{p.move.name}</T><T role="small" soft>{doseLabel(p, unit)}</T></View>
           </Rise>
         ))}
       </View>

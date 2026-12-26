@@ -7,8 +7,8 @@ import { Icon } from '../shared/icons';
 import { Counter, LookSwitch } from './Counter';
 import { MoveFigure } from './figure/MoveFigure';
 import {
-  areaPhrase, buildPlan, countLabel, doseLabel, LATER, loadLabel, needsCare, stepLoad, tell, upcoming,
-  type Answers, type Draft, type Edits, type Field, type LoadUnit, type Move, type PlannedMove, type SetPlan, type Weekday, type Worsening,
+  areaPhrase, buildPlan, countLabel, doseLabel, LATER, loadLabel, needsCare, onFloor, stepLoad, tell, toolFor, upcoming,
+  type Answers, type Draft, type Edits, type Field, type Kit, type LoadUnit, type Move, type PlannedMove, type SetPlan, type Weekday, type Worsening,
 } from './model';
 import { OptionPad } from './Options';
 import { BoiledScene } from './scene/Kettle';
@@ -25,8 +25,8 @@ const WHOLE: readonly Part[] = [
 const FIELDS: readonly Field[] = ['goal', 'experience', 'minutes', 'days', 'place', 'kit', 'ease'];
 const BLOB = [color.sky[0][1], color.blueSoft, color.sky[0][2], color.leafSoft] as const;
 
-export function PlanScreen({ draft, edits, setEdits, seconds, width, onTell, onWorsening, onExplain, onUrgent, onBack, onStart, initialField, initialMove }: {
-  draft: Draft; edits: Edits; setEdits: (edits: Edits) => void; seconds: number | null; width: number;
+export function PlanScreen({ draft, edits, setEdits, unit, setUnit, seconds, width, onTell, onWorsening, onExplain, onUrgent, onBack, onStart, initialField, initialMove }: {
+  draft: Draft; edits: Edits; setEdits: (edits: Edits) => void; unit: LoadUnit; setUnit: (unit: LoadUnit) => void; seconds: number | null; width: number;
   onTell: <F extends Field>(field: F, value: Answers[F]) => void; onWorsening: (value: Worsening) => void;
   onExplain: (topic: Explain) => void; onUrgent: () => void; onBack: () => void; onStart: () => void;
   initialField: Field | null; initialMove: number | null;
@@ -34,7 +34,6 @@ export function PlanScreen({ draft, edits, setEdits, seconds, width, onTell, onW
   const look = useLook();
   const insets = useSafeAreaInsets();
   const [field, setField] = useState<Field | null>(initialField);
-  const [unit, setUnit] = useState<LoadUnit>('lb');
   const [hero, setHero] = useState<number>(layout.openArt);
   const [later, setLater] = useState(false);
   const plan = buildPlan(draft.answers, edits);
@@ -101,7 +100,7 @@ export function PlanScreen({ draft, edits, setEdits, seconds, width, onTell, onW
         <View style={s.moves}>
           {plan.moves.map((p, i) => (
             <Rise key={p.move.id} order={i + 1}>
-              <MoveRow planned={p} blob={BLOB[i % BLOB.length]} open={open === p.move.id} fresh={change.fresh.includes(p.move.id)} unit={unit} setUnit={setUnit}
+              <MoveRow planned={p} kit={draft.answers.kit} blob={BLOB[i % BLOB.length]} open={open === p.move.id} fresh={change.fresh.includes(p.move.id)} unit={unit} setUnit={setUnit}
                 onToggle={() => setOpen((now) => (now === p.move.id ? null : p.move.id))} onSets={(sets) => setSets(p.move, sets)}
                 onSwap={(to) => swap(p, to)} onExplain={onExplain} />
             </Rise>
@@ -164,12 +163,13 @@ function useChange(moves: readonly PlannedMove[], minutes: number) {
 
 /* ---------------- one movement ---------------- */
 
-function MoveRow({ planned, blob, open, fresh, unit, setUnit, onToggle, onSets, onSwap, onExplain }: {
-  planned: PlannedMove; blob: string; open: boolean; fresh: boolean; unit: LoadUnit; setUnit: (unit: LoadUnit) => void;
+function MoveRow({ planned, kit, blob, open, fresh, unit, setUnit, onToggle, onSets, onSwap, onExplain }: {
+  planned: PlannedMove; kit: readonly Kit[]; blob: string; open: boolean; fresh: boolean; unit: LoadUnit; setUnit: (unit: LoadUnit) => void;
   onToggle: () => void; onSets: (sets: readonly SetPlan[]) => void; onSwap: (move: Move) => void; onExplain: (topic: Explain) => void;
 }) {
   const look = useLook();
   const { move, sets } = planned;
+  const tool = toolFor(move, kit);
   const [pickSet, setPickSet] = useState(0);
   const [swapping, setSwapping] = useState(false);
   const index = Math.min(pickSet, sets.length - 1);
@@ -181,7 +181,7 @@ function MoveRow({ planned, blob, open, fresh, unit, setUnit, onToggle, onSets, 
       <Tap accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}. ${doseLabel(planned, unit)}`}
         accessibilityHint={open ? 'Closes the details' : 'Shows how to do it, every set, and swaps'} onPress={onToggle} style={s.moveHead} testID={`minute-move-${move.id}-toggle`}>
         {open ? null : (
-          <View style={[s.blob, { backgroundColor: blob }]}><MoveFigure art={move.art} size={layout.rowArt} playing={false} still={look.still} ground={false} /></View>
+          <View style={[s.blob, { backgroundColor: blob }]}><MoveFigure art={move.art} size={layout.rowArt} playing={false} still={look.still} ground={onFloor(move)} tool={tool} /></View>
         )}
         <View style={s.fill}>
           <View style={s.row}>
@@ -195,7 +195,7 @@ function MoveRow({ planned, blob, open, fresh, unit, setUnit, onToggle, onSets, 
       {open ? (
         <Rise from={space.s14} style={s.detail}>
           <View style={[s.openArt, { backgroundColor: blob }]}>
-            <MoveFigure art={move.art} size={layout.openArt} playing={!look.still} still={look.still} />
+            <MoveFigure art={move.art} size={layout.openArt} playing={!look.still} still={look.still} tool={tool} />
           </View>
           <T role="bodyStrong">{move.setup}</T>
           {move.cues.map((cue, i) => (
@@ -251,7 +251,7 @@ function MoveRow({ planned, blob, open, fresh, unit, setUnit, onToggle, onSets, 
               {planned.swaps.map((m) => (
                 <Tap key={m.id} testID={`minute-swap-${m.id}`} accessibilityRole="button" accessibilityLabel={`Swap to ${m.name}. Good for ${m.gives}`} onPress={() => onSwap(m)}
                   style={[s.swapRow, { backgroundColor: look.creamDeep }]}>
-                  <MoveFigure art={m.art} size={layout.sheetArt} playing={false} still={look.still} ground={false} />
+                  <MoveFigure art={m.art} size={layout.sheetArt} playing={false} still={look.still} ground={onFloor(m)} tool={toolFor(m, kit)} />
                   <View style={s.fill}><T role="option">{m.name}</T><T role="small" soft>{`Good for ${m.gives}`}</T></View>
                 </Tap>
               ))}
@@ -305,7 +305,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   underline: { textDecorationLine: 'underline' },
-  top: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: layout.gutter, minHeight: layout.topBar },
+  top: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: layout.gutter, minHeight: layout.topBar, zIndex: 1 },
   crop: { overflow: 'hidden' },
   hero: { flexDirection: 'row', alignItems: 'center', paddingLeft: layout.gutter, paddingBottom: space.s24 },
   heroStack: { flexDirection: 'column', alignItems: 'flex-start' },

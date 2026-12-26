@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Counter, LookSwitch } from './Counter';
 import { Ending, FirstMove } from './Ending';
 import { FigureSheet } from './figure/FigureSheet';
-import { buildPlan, needsCare, needsCheck, NO_EDITS, START, tell, type Answers, type Draft, type Edits, type Field, type Goal, type Worsening } from './model';
+import { buildPlan, needsCare, needsCheck, NO_EDITS, START, tell, type Answers, type Draft, type Edits, type Field, type Goal, type LoadUnit, type Worsening } from './model';
 import { CheckPad, Goals, OptionPad } from './Options';
 import { CareNote, PlanScreen, UrgentSheet } from './PlanScreen';
 import { Kettle, KETTLE_RATIO } from './scene/Kettle';
@@ -63,6 +63,7 @@ function Flow({ initial }: { initial: string }) {
     return DEMO;
   });
   const [edits, setEdits] = useState<Edits>(NO_EDITS);
+  const [unit, setUnit] = useState<LoadUnit>('lb');
   const [active, setActive] = useState<Field>(() => STOPS[first]?.[0] ?? 'experience');
   const [nudge, setNudge] = useState(0);
   const [topic, setTopic] = useState<Explain | null>(null);
@@ -178,12 +179,12 @@ function Flow({ initial }: { initial: string }) {
           </>
         ) : null}
         {screen === 'plan' || screen === 'start' ? (
-          <PlanScreen draft={draft} edits={edits} setEdits={setEdits} seconds={seconds} width={frame.width} onTell={onTell} onWorsening={onWorsening}
+          <PlanScreen draft={draft} edits={edits} setEdits={setEdits} unit={unit} setUnit={setUnit} seconds={seconds} width={frame.width} onTell={onTell} onWorsening={onWorsening}
             onExplain={setTopic} onUrgent={() => setUrgent(true)} onBack={back} onStart={() => open('start')}
             initialField={initial === 'plan-change' ? 'kit' : null} initialMove={initial === 'plan-move' ? 0 : null} />
         ) : null}
-        {screen === 'start' ? <StartSheet plan={plan} answers={draft.answers} onClose={back} onStart={() => open('first-move')} onLater={() => open('saved')} /> : null}
-        {screen === 'first-move' ? <FirstMove plan={plan} width={frame.width} height={frame.height} onBack={back} onExplain={setTopic} /> : null}
+        {screen === 'start' ? <StartSheet plan={plan} answers={draft.answers} unit={unit} onClose={back} onStart={() => open('first-move')} onLater={() => open('saved')} /> : null}
+        {screen === 'first-move' ? <FirstMove plan={plan} answers={draft.answers} unit={unit} width={frame.width} height={frame.height} onBack={back} onExplain={setTopic} /> : null}
         {screen === 'saved' ? <Ending plan={plan} answers={draft.answers} width={frame.width} height={frame.height} onBack={back} onOpenPlan={() => open('plan')} /> : null}
         {topic ? (
           <Sheet title={topic.title} onClose={() => setTopic(null)} testID="minute-explain">

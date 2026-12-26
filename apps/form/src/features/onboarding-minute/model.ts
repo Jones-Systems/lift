@@ -83,7 +83,7 @@ export const GOALS: readonly Choice<Goal>[] = [
 ];
 export const EXPERIENCES: readonly Choice<Experience>[] = [
   { id: 'new', label: 'It’s new to me', word: 'nothing like it yet', detail: 'We’ll teach each move first' },
-  { id: 'returning', label: 'A bit, on and off', word: 'a bit, on and off', detail: 'We’ll start lighter than you remember' },
+  { id: 'returning', label: 'A bit, on and off', word: 'a bit, on and off', detail: 'We’ll ease you back in' },
   { id: 'regular', label: 'Most weeks', word: 'strength work most weeks', detail: 'You’ll get a little more to do' },
 ];
 export const MINUTES: readonly Choice<Minutes>[] = [
@@ -130,7 +130,7 @@ export function wordFor(field: Field, a: Answers): string {
     case 'days': return wordOf(DAYS, a.days);
     case 'place': return wordOf(PLACES, a.place);
     case 'kit': return short(KIT.filter((k) => a.kit.includes(k.id)).map((k) => k.word), 'just myself');
-    case 'ease': return a.ease === null ? 'haven’t said' : short(AREAS.filter((x) => a.ease?.includes(x.id)).map((x) => x.word), 'nothing right now');
+    case 'ease': return a.ease === null ? 'nothing mentioned yet' : short(AREAS.filter((x) => a.ease?.includes(x.id)).map((x) => x.word), 'nothing right now');
   }
 }
 function short(words: readonly string[], none: string): string {
@@ -343,3 +343,13 @@ export const LATER: readonly { ask: string; when: string }[] = [
   { ask: 'Height and weight', when: 'Only if you turn on something that uses them' },
   { ask: 'An account', when: 'When you want to keep this plan somewhere safe' },
 ];
+
+/** What the figure holds: something the person has. Floor moves are drawn on a mat even when small. */
+export function toolFor(move: Move, kit: readonly Kit[]): 'dumbbell' | 'kettlebell' | 'band' | 'towel' | undefined {
+  if (move.id === 'towel-pull') return 'towel';
+  if (move.id === 'band-pull') return 'band';
+  if (!move.weighted) return undefined;
+  const bell = kit.includes('kettlebell') && move.needs.includes('kettlebell');
+  return bell && (move.id === 'deadlift' || move.id === 'carry' || !kit.includes('dumbbells')) ? 'kettlebell' : 'dumbbell';
+}
+export const onFloor = (move: Move): boolean => move.loads.includes('floor');

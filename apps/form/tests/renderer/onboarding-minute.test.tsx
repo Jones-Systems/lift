@@ -28,7 +28,7 @@ describe('Ready in a minute: guesses', () => {
 
   test('an unanswered body question stays unanswered, and is not read as “nothing”', () => {
     expect(START.answers.ease).toBeNull();
-    expect(wordFor('ease', START.answers)).toBe('haven’t said');
+    expect(wordFor('ease', START.answers)).toBe('nothing mentioned yet');
     expect(wordFor('ease', answers({ ease: [] }))).toBe('nothing right now');
     expect(toggleArea(null, 'knees')).toEqual(['knees']);
     expect(toggleKit(['bands', 'chair'], 'dumbbells')).toEqual(['chair', 'dumbbells', 'bands']);
