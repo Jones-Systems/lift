@@ -119,7 +119,7 @@ function targets(parsed: Target[], item: PlanItem) {
 export function propose(input: CoachTurnRequest, context: CoachContext): CoachProposal | string | null {
   const text = input.message.toLowerCase(), plan = context.plan;
   if (/\b(don't|don’t|do not|never)\b/.test(text)) return null;
-  const time = text.match(/\b(\d+)\s*(?:-\s*)?(?:minutes?|mins?)\b/);
+  const time = text.match(/(?<!\w)((?:\d*[.,/⁄]\s*)?\d+)\s*(?:-\s*)?(?:minutes?|mins?)\b/);
   const setCommand = setVerb.test(commandText(text));
   const editTime = (time && (setCommand || /\b(shorten|lengthen|extend|cut|trim|only have|have only|only got|have just|make|reduce|add|increase|change)\b/.test(text))) ||
     /\b(shorten|lengthen|extend)\b.{0,40}\b(workout|session|today|plan)\b/.test(text);
@@ -134,11 +134,23 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
   if ('schema' in plan) return 'This plan uses a source prescription. Choose an editable plan to make changes.';
   const name = (item: PlanItem) => context.exerciseName(item.exerciseId);
   const inPlan = context.catalog.filter(exercise => plan.items.some(item => item.exerciseId === exercise.id));
-  const uniqueItem = (exercise?: CoachExercise, selected?: string) => {
-    const matches = plan.items.filter(item => selected ? item.id === selected : item.exerciseId === exercise?.id);
+  const uniqueItem = (exercise?: CoachExercise) => {
+    const matches = plan.items.filter(item => item.exerciseId === exercise?.id);
     return matches.length === 1 ? matches[0] : undefined;
   };
-  const find = (phrase: string, selected?: string) => uniqueItem(mentionedExercise(phrase, inPlan), selected);
+  const namedExercise = (subject: string) => {
+    const named = mentionedExercise(subject, inPlan);
+    if (!named) return undefined;
+    const tokens = new Set(words(named.name + ' ' + named.id).split(' '));
+    return subject.split(' ').every(token => tokens.has(token)) ? named : undefined;
+  };
+  const find = (phrase: string, selected?: string) => {
+    if (!selected) return uniqueItem(mentionedExercise(phrase, inPlan));
+    const item = plan.items.find(target => target.id === selected);
+    const subject = words(phrase).replace(/^(?:the|my) /, '').replace(/ please$/, '');
+    if (/^(?:it|(?:this|that|selected|current)(?: one| exercise| item)?)$/.test(subject)) return item;
+    return namedExercise(subject)?.id === item?.exerciseId ? item : undefined;
+  };
   const retired = (phrase: string) => {
     const requested = words(phrase);
     return context.catalog.some(ex => ex.retired && (words(ex.name) === requested || words(ex.id) === requested));
@@ -149,6 +161,7 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
       if (/\d/.test(text)) return 'How many minutes do you want for this workout?';
       return duration(context, plan, /\bshorten\b/.test(text) ? Math.max(5, plan.minutes - 10) : Math.min(180, plan.minutes + 10));
     }
+    if (!/^\d+$/.test(time[1]!)) return 'How many whole minutes do you want for this workout?';
     const amount = Number(time[1]), relative = /\bby\s+\d|\badd\s+\d/.test(text);
     return duration(context, plan, relative ? plan.minutes + (/\b(shorten|reduce|cut|trim)\b/.test(text) ? -amount : amount) : amount);
   }
@@ -182,9 +195,8 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
     let item = plan.items.find(target => target.id === input.itemId);
     for (const { subject } of parsed) {
       if (!subject) continue;
-      const named = mentionedExercise(subject, inPlan);
-      const tokens = new Set(named ? words(named.name + ' ' + named.id).split(' ') : []);
-      if (!named || !subject.split(' ').every(token => tokens.has(token)))
+      const named = namedExercise(subject);
+      if (!named)
         return 'I couldn’t match “' + subject + '” to an exercise in this plan. ' + identify;
       if (item && item.exerciseId !== named.id) return identify;
       item ??= uniqueItem(named);

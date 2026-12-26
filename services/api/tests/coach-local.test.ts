@@ -359,6 +359,36 @@ test('an exercise missing from the plan never inherits the previous or selected 
   assert.deepEqual(f.current(), f.plan);
 });
 
+test('Coach asks when a named edit conflicts with the selected row', async t => {
+  const f = setup(t), selection = { itemId: 'item-2' };
+  for (const message of ['remove the goblet squat', 'swap squat for calf raise', 'move squat first',
+    'remove the lunge', 'remove the barbell row', 'remove squat and row']) {
+    const answer = await f.turn(message, selection);
+    assert.equal(answer.proposal, null, message);
+    assert.match(answer.reply, /Which exercise/, message);
+  }
+  for (const message of ['remove it', 'remove this exercise', 'remove the row']) {
+    const { proposal } = await f.turn(message, selection);
+    assert.deepEqual(proposal?.operations, [{ kind: 'remove_item', itemId: selection.itemId }], message);
+  }
+  assert.deepEqual(f.current(), f.plan);
+});
+
+test('Coach asks for whole minutes instead of using the tail of a fractional duration', async t => {
+  const f = setup(t);
+  for (const message of ['shorten today to 20.5 minutes', 'set the workout to 20,5 min', 'add 1/5 minutes']) {
+    const answer = await f.turn(message);
+    assert.equal(answer.proposal, null, message);
+    assert.match(answer.reply, /whole minutes/i, message);
+  }
+  for (const message of ['shorten today to 20 minutes', 'shorten today by 20 min', 'make this a 20-minute workout']) {
+    const { proposal } = await f.turn(message);
+    assert.deepEqual(proposal?.operations[0], { kind: 'update_minutes', minutes: 20 }, message);
+    assert.ok(proposal?.previewItems.every(item => item.setTarget === 2), message);
+  }
+  assert.deepEqual(f.current(), f.plan);
+});
+
 test('ambiguous requests and out-of-range targets leave the plan alone', async t => {
   const f = setup(t);
   for (const message of ['add dumbbell', 'put rows before rows', 'set squat to 55 sets', 'shorten today to 2 minutes',
