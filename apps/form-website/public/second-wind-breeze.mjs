@@ -78,8 +78,12 @@ export function alongside(element, draw) {
 
 const LEAF = 'M0-13C8-11 12-3 9 5 7 11 3 13 0 13-3 13-7 11-9 5-12-3-8-11 0-13Z';
 const greens = ['#5f7f73', '#7f9a8c', '#3f6256', '#e0a33b'];
+/** The layer loose leaves fly in. It is clipped at the sides, so they never widen the page. */
+let layer;
+const air = () => { if (!layer) { layer = document.createElement('div'); layer.className = 'sw-air'; layer.setAttribute('aria-hidden', 'true'); document.body.append(layer); } return layer; };
+
 /** Loose eucalyptus leaves that lift off a point in the page and blow away. Decoration only. */
-export function scatter(x, y, {count = 5, reach = 260, host = document.body} = {}) {
+export function scatter(x, y, {count = 5, reach = 260, host = air()} = {}) {
   if (calm() || !Element.prototype.animate) return;
   for (let index = 0; index < count; index += 1) {
     const leaf = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

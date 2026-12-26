@@ -46,6 +46,7 @@
 .sw-breezy [data-arrive]{transition:translate .95s cubic-bezier(.2,1.5,.38,1) var(--sw-late,0s),rotate 1.15s cubic-bezier(.25,1.9,.4,1) var(--sw-late,0s)}
 .sw-breezy [data-arrive]:not(.is-here){translate:-38px 10px;rotate:-1.6deg}
 .sw-breezy [data-arrive=lift]:not(.is-here){translate:-14px 56px;rotate:2.4deg}
+.sw-air{position:absolute;z-index:4;inset:0 0 auto;height:0;overflow-x:clip;overflow-y:visible;pointer-events:none}
 .sw-loose-leaf{position:absolute;z-index:4;pointer-events:none}
 .sw-hero>.sw-loose-leaf{z-index:0}
 
