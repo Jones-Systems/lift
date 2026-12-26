@@ -7,10 +7,10 @@ export const dial = {
 } as const;
 
 /** The line-up: a stretch of a very large ring, cropped by the edge of the screen. */
-export const lineup = { pathWidth: 26, bulge: 46, bulgeShort: 28, pitchMax: 136, spotMax: 104, spotNarrow: 72, narrow: 380, light: c.lime, passMs: 2700 } as const;
+export const lineup = { pathWidth: 26, bulge: 34, bulgeNarrow: 14, inset: 34, insetNarrow: 27, pitchMax: 136, spotMax: 100, spotNarrow: 62, narrow: 380, light: c.lime, passMs: 2700 } as const;
 
 /** Heights the live screen sets aside, so the ring can take everything that is left. */
-export const room = { pausedRing: 316, pausedRingShort: 172, pausedX: 64, pausedY: 142, pausedYShort: 92, ringLarge: 264, top: 52, title: 62, stepper: 50, tuck: 16, foot: 72, gaps: 18, gapsShort: 6, ringMin: 216, ringMax: 336, side: 14 } as const;
+export const room = { pausedRing: 316, pausedRingShort: 172, pausedX: 50, pausedY: 142, pausedYShort: 92, ringLarge: 204, ringLargeShort: 150, ringPerMark: 17, top: 52, title: 62, stepper: 50, tuck: 16, foot: 72, gaps: 18, gapsShort: 6, ringMin: 216, ringMax: 336, side: 14 } as const;
 
 export const w = StyleSheet.create({
   screen: { flex: 1 },
@@ -25,11 +25,13 @@ export const w = StyleSheet.create({
   lineup: { flexGrow: 1 },
   lane: { position: 'absolute', left: 0, top: 0 },
   moverAt: { position: 'absolute', left: 0, right: 0 },
-  mover: { flexDirection: 'row', alignItems: 'center', gap: sp.m, paddingRight: sp.m },
+  mover: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: sp.s },
   moverLarge: { flexDirection: 'row', alignItems: 'center', gap: sp.m, paddingHorizontal: sp.gutter, paddingVertical: sp.s, minHeight: 72 },
   spot: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#2B3329' },
+  spotIn: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   spotLight: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#465A29', boxShadow: '0 0 36px rgba(210,252,104,0.38)' },
   moverText: { flexShrink: 1, flexGrow: 1 },
+  linksLarge: { paddingHorizontal: sp.gutter, alignItems: 'flex-start' },
   readyFoot: { paddingHorizontal: sp.gutter, gap: 2 },
   links: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: sp.l },
   /* during a workout */
@@ -38,6 +40,8 @@ export const w = StyleSheet.create({
   topPause: { backgroundColor: c.lift2 },
   elapsed: { alignItems: 'center' },
   title: { minHeight: 62, paddingHorizontal: sp.gutter, justifyContent: 'center' },
+  /* The ring can slide past the edge of the screen. It is cut off here, so nothing else on the page ever moves sideways. */
+  stageLayer: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden', alignItems: 'center' },
   stageRow: { alignItems: 'center', zIndex: 2 },
   corner: { position: 'absolute', right: 12, top: 0, zIndex: 3 },
   steps: { minHeight: 48, borderRadius: 24, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.lift2 },
@@ -60,9 +64,18 @@ export const w = StyleSheet.create({
   spacer: { flexGrow: 1 },
   over: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 5 },
   hold: { minHeight: 52 },
-  doneText: { paddingHorizontal: sp.xl, alignItems: 'center' },
-  doneCount: { flexDirection: 'row', alignItems: 'baseline', gap: sp.s, flexWrap: 'wrap', justifyContent: 'center' },
-  large: { paddingBottom: sp.xl },
+  /* every set logged: check, then finish */
+  checksAt: { flexGrow: 0 },
+  checks: { paddingHorizontal: sp.gutter, gap: 10, alignItems: 'stretch' },
+  checksLarge: { paddingHorizontal: sp.gutter, gap: 10 },
+  check: { minHeight: 92, borderRadius: 28, paddingHorizontal: 18, paddingVertical: 12, backgroundColor: c.lift, justifyContent: 'center', gap: 2 },
+  checkLarge: { minHeight: 64 },
+  /* already done today */
+  doneToday: { flexDirection: 'row', alignItems: 'center', gap: sp.s, paddingTop: 2 },
+  doneMark: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.lime },
+  again: { minHeight: 60, borderRadius: 30 },
+  large: { paddingBottom: sp.xl, gap: sp.s },
+  stepsLarge: { paddingHorizontal: sp.gutter, flexDirection: 'row' },
   /* how to do it */
   how: { paddingHorizontal: sp.gutter, gap: sp.m },
   howArt: { alignItems: 'center', justifyContent: 'center' },

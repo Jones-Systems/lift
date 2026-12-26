@@ -36,4 +36,4 @@ export const pause = StyleSheet.create({
   wait: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
   dots: { flexDirection: 'row', width: 60, height: 26 },
 });
-export const pauseArt = { plate: 190, plateShort: 96, choice: 96, hill: 260, hillTone: '#F3DDC1', hillFar: '#F7E6CF' } as const;
+export const pauseArt = { arch: '#F1DCCB', plate: 190, plateShort: 96, choice: 96, hill: 260, hillTone: '#F3DDC1', hillFar: '#F7E6CF' } as const;

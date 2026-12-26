@@ -1,9 +1,9 @@
-// Performance Lab's light: pools, arcs, the set ring, an orbiting dot, sparks, and the week as an arc of lit days.
+// Performance Lab's light: pools, arcs, the set ring, an orbiting dot, a pulse, and the week as an arc of lit days.
 // Everything here is decoration unless it says otherwise, so it is hidden from assistive tech.
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, {
-  cancelAnimation, Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 import { Icon } from '../../features/shared/icons';
@@ -165,18 +165,23 @@ export function Dial({ size, sets, lit, current, tone = c.lime, unlit = lamp.unl
   }, [shown, reduceMotion, turnKey, turn, sweep]);
   const swing = useAnimatedStyle(() => ({ transform: [{ rotate: `${(1 - turn.value) * -100 * spin}deg` }, { scale: 0.9 + turn.value * 0.1 }] }));
   const around = 2 * Math.PI * r;
-  const flash = useAnimatedProps(() => ({ strokeDashoffset: around * 0.16 - around * 1.16 * unit(sweep.value) * spin, strokeOpacity: sweep.value >= 1 ? 0 : 0.9 * (1 - unit(sweep.value) ** 4) }));
+  // The light runs from one side of the opening to the other, and is gone before it would cross it.
+  const ends = 1 - notch / 360;
+  const flash = useAnimatedProps(() => {
+    const head = 1.16 * unit(sweep.value);
+    return { strokeDashoffset: around * (spin === 1 ? 0.16 - head : 0.36 + head), strokeOpacity: 0.9 * unit((ends - head) / 0.2) };
+  });
 
   return (
     <View ref={ref} style={[{ width: size, height: size }, light.centre]}>
       <Reanimated.View pointerEvents="none" aria-hidden style={[light.fill, swing]}>
         <Svg width={size} height={size}>
           {sets.length === 0 ? <Circle cx={mid} cy={mid} r={r} stroke={unlit} strokeWidth={lamp.arcThin} fill="none" /> : null}
-          {open ? <Path d={open} stroke={unlit} strokeWidth={stroke} strokeLinecap="round" fill="none" /> : null}
+          {open ? <Path d={open} stroke={unlit} strokeWidth={stroke * lamp.slim} strokeLinecap="round" fill="none" /> : null}
           {done ? <Path d={done} stroke={tone} strokeOpacity={lamp.glowOpacity} strokeWidth={lamp.glow} strokeLinecap="round" fill="none" /> : null}
           {done ? <Path d={done} stroke={tone} strokeWidth={stroke} strokeLinecap="round" fill="none" /> : null}
           {marks.map((m) => { const p = polar(mid, mid, r, m.at); const on = arcs.filter((a) => a.item === m.item).every(isLit); const here = current?.item === m.item; return <Circle key={m.item} cx={p.x} cy={p.y} r={here ? lamp.mark + 2 : lamp.mark} fill={on || here ? tone : unlitMark} />; })}
-          {!reduceMotion && sets.length > 0 ? <AnimatedCircle cx={mid} cy={mid} r={r} stroke={c.limeLight} strokeWidth={stroke * 0.6} strokeLinecap="round" fill="none" strokeDasharray={`${around * 0.16} ${around * 1.2}`} rotation={notchAt} originX={mid} originY={mid} animatedProps={flash} /> : null}
+          {!reduceMotion && sets.length > 0 ? <AnimatedCircle cx={mid} cy={mid} r={r} stroke={c.limeLight} strokeWidth={stroke * 0.6} strokeLinecap="round" fill="none" strokeDasharray={`${around * 0.16} ${around * 1.2}`} rotation={notchAt + (spin * notch) / 2 - 90} originX={mid} originY={mid} animatedProps={flash} /> : null}
         </Svg>
         {now ? <Glowing d={now} size={size} tone={tone} stroke={stroke} /> : null}
       </Reanimated.View>
@@ -212,30 +217,32 @@ export function MiniRing({ size, total, done, tone = c.lime, unlit = lamp.unlit,
   );
 }
 
-const SPARKS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
-/** Sparks of light thrown out from the middle each time `beat` goes up. Nothing under Reduce Motion. */
-export function Burst({ beat, size, tones = [c.lime, c.limeLight, c.peach] }: { beat: number; size: number; tones?: readonly string[] }) {
+/** One soft pulse of light that runs along the middle of its row, from `from` to `to`, each time `beat` goes up: a greeting on its way. Nothing under Reduce Motion. */
+export function Pulse({ beat, from, to, tone }: { beat: number; from: number; to: number; tone: string }) {
   const { reduceMotion } = useApp();
   const p = useSharedValue(1);
   const [first] = useState(beat);
   useEffect(() => {
     if (beat === first || reduceMotion) return undefined;
     p.value = 0;
-    p.value = withTiming(1, { duration: lamp.burstMs, easing: Easing.out(Easing.cubic), ...NEVER });
+    p.value = withTiming(1, { duration: lamp.pulseMs, easing: Easing.inOut(Easing.quad), ...NEVER });
     return () => cancelAnimation(p);
   }, [beat, first, reduceMotion, p]);
-  if (reduceMotion) return null;
-  return <View pointerEvents="none" aria-hidden style={[light.fill, light.centre]}>{SPARKS.map((i) => <Spark key={i} i={i} p={p} size={size} tone={tones[i % tones.length]} />)}</View>;
-}
-function Spark({ i, p, size, tone }: { i: number; p: SharedValue<number>; size: number; tone: string }) {
-  const a = (i / SPARKS.length) * 2 * Math.PI + 0.35;
-  const far = size * (i % 2 ? 0.5 : 0.36);
-  const dot = 7 + (i % 3) * 3;
-  const fly = useAnimatedStyle(() => {
+  const run = useAnimatedStyle(() => {
     const v = unit(p.value);
-    return { opacity: v >= 1 ? 0 : 1 - v ** 3, transform: [{ translateX: Math.cos(a) * far * v }, { translateY: Math.sin(a) * far * v + 14 * v * v }, { scale: 1.2 - v * 0.7 }] };
+    // Longest at its fastest, and gone as it reaches the ring.
+    return { opacity: v >= 1 ? 0 : Math.min(1, 0.35 + v * 12, (1 - v) * 8), transform: [{ translateX: from + (to - from) * v - lamp.pulse / 2 }, { scaleX: 1 + Math.sin(v * Math.PI) * 1.1 }] };
   });
-  return <Reanimated.View style={[light.spark, { width: dot, height: dot, backgroundColor: tone }, fly]} />;
+  if (reduceMotion) return null;
+  return <Reanimated.View pointerEvents="none" aria-hidden style={[light.pulse, run]}><Pool size={lamp.pulse} tone={tone} strength={0.85} /></Reanimated.View>;
+}
+/** Comes up to full brightness once `on`, just as the pulse arrives, and stays there. */
+export function Brighten({ on, children, style }: { on: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { reduceMotion } = useApp();
+  const p = useSharedValue(on ? 1 : 0);
+  useEffect(() => { p.value = reduceMotion || !on ? (on ? 1 : 0) : withDelay(lamp.pulseMs * 0.72, withTiming(1, { duration: 420, easing: Easing.out(Easing.quad), ...NEVER })); }, [on, reduceMotion, p]);
+  const glow = useAnimatedStyle(() => ({ opacity: unit(p.value) }));
+  return <Reanimated.View pointerEvents="none" aria-hidden style={[style, glow]}>{children}</Reanimated.View>;
 }
 
 /* ---------------- the week ---------------- */
@@ -244,7 +251,7 @@ const dayWords = (day: Day, doneToday: boolean): string => {
   const what = day.kind === 'done' || (day.kind === 'today' && doneToday) ? 'done' : day.kind === 'today' ? 'today' : day.kind === 'planned' ? 'workout planned' : 'rest day';
   return `${day.long}, October ${day.date}, ${what}`;
 };
-/** The seven days as an arc of light: done days lit, today glowing, a ring that glides to the day you choose. */
+/** The seven days as an arc: done days ticked, today in lime, a ring that glides to the day you choose. */
 export function WeekArc({ width, day, doneToday, onPick }: { width: number; day: DayId; doneToday: boolean; onPick: (day: DayId) => void }) {
   const { reduceMotion } = useApp();
   const { short, large } = useDevice();
@@ -255,7 +262,7 @@ export function WeekArc({ width, day, doneToday, onPick }: { width: number; day:
   const at = (i: number) => { const t = i / (WEEK.length - 1) * 2 - 1; const drop = (1 - Math.sqrt(1 - 0.72 * t * t)) / (1 - Math.sqrt(0.28)); return { x: pad + size / 2 + i * step, y: size / 2 + pad + drop * sag }; };
   const chosen = WEEK.findIndex((d) => d.id === day);
   const slide = useSharedValue(chosen);
-  useEffect(() => { slide.value = reduceMotion ? chosen : withSpring(chosen, spring('swing')); }, [chosen, reduceMotion, slide]);
+  useEffect(() => { slide.value = reduceMotion ? chosen : withSpring(chosen, spring('float')); }, [chosen, reduceMotion, slide]);
   const points = WEEK.map((_, i) => at(i));
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
@@ -274,20 +281,21 @@ export function WeekArc({ width, day, doneToday, onPick }: { width: number; day:
     <View accessibilityRole="tablist" accessibilityLabel="This week" style={{ width, height: size + sag + pad * 2 }}>
       <Svg pointerEvents="none" aria-hidden width={width} height={size + sag + pad * 2} style={light.fill}>
         <Path d={line(todayAt, 6)} stroke={c.lift2} strokeWidth={lamp.week.line} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        <Path d={line(0, todayAt)} stroke={c.limeDeep} strokeOpacity={0.6} strokeWidth={lamp.week.line} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        <Path d={line(0, todayAt)} stroke={lamp.unlit} strokeWidth={lamp.week.line} strokeLinecap="round" strokeLinejoin="round" fill="none" />
       </Svg>
       {WEEK.map((d, i) => <DayMark key={d.id} day={d} at={points[i]} order={i} p={p} chosen={d.id === day} doneToday={doneToday} onPick={onPick} />)}
       <Reanimated.View pointerEvents="none" aria-hidden style={[light.dayRing, ring]} />
     </View>
   );
 }
-const markFill = (day: Day): { fill: string; tone: string } => {
-  if (day.kind === 'today') return { fill: c.lime, tone: c.onLime };
-  if (day.kind === 'done') return { fill: c.limeDeep, tone: c.onLime };
+/** Quiet washes only: the one bright fill on a screen belongs to its main button. */
+const markFill = (day: Day, doneToday: boolean): { fill: string; tone: string } => {
+  if (day.kind === 'done' || (day.kind === 'today' && doneToday)) return { fill: c.limeWash, tone: c.lime };
+  if (day.kind === 'today') return { fill: c.lift, tone: c.lime };
   return day.kind === 'planned' ? { fill: c.lift3, tone: c.ink } : { fill: c.lift, tone: c.soft };
 };
 function DayMark({ day, at, order, p, chosen, doneToday, onPick }: { day: Day; at: { x: number; y: number }; order: number; p: SharedValue<number>; chosen: boolean; doneToday: boolean; onPick: (day: DayId) => void }) {
-  const { fill, tone } = markFill(day);
+  const { fill, tone } = markFill(day, doneToday);
   const lit = day.kind === 'done' || (day.kind === 'today' && doneToday);
   // The days fan out from the middle of the arc instead of appearing one by one.
   const fan = (3 - order) * 16;
@@ -295,9 +303,9 @@ function DayMark({ day, at, order, p, chosen, doneToday, onPick }: { day: Day; a
   return (
     <Reanimated.View style={[light.day, { left: at.x - 24, top: at.y - 24 }, arrive]}>
       <Pressable testID={`t2-day-${day.id}`} accessibilityRole="tab" accessibilityLabel={dayWords(day, doneToday)} aria-selected={chosen} onPress={() => onPick(day.id)}
-        style={[light.day, { backgroundColor: fill }, day.kind === 'today' && light.dayGlow]}>
-        <Txt kind="smallStrong" tone={tone} style={light.dayName}>{day.short}</Txt>
-        {lit ? <Icon name="check" size={16} color={tone} /> : <Txt kind="smallStrong" tone={tone} style={light.dayName}>{day.date}</Txt>}
+        style={[light.day, { backgroundColor: fill }, day.kind === 'today' && !chosen && light.dayToday]}>
+        <Txt kind="choice" maxFontSizeMultiplier={lamp.week.cap} tone={tone} style={light.dayName}>{day.short}</Txt>
+        {lit ? <Icon name="check" size={17} color={tone} /> : <Txt kind="choice" maxFontSizeMultiplier={lamp.week.cap} tone={tone} style={light.dayName}>{day.date}</Txt>}
       </Pressable>
       {day.kind === 'planned' ? <View pointerEvents="none" style={light.dayPlanned} /> : null}
     </Reanimated.View>
@@ -305,13 +313,25 @@ function DayMark({ day, at, order, p, chosen, doneToday, onPick }: { day: Day; a
 }
 /** The same week for the largest text: a sideways lane of capsules, nothing dropped but the arc. */
 function WeekLane({ width, day, doneToday, onPick }: { width: number; day: DayId; doneToday: boolean; onPick: (day: DayId) => void }) {
+  const { reduceMotion } = useApp();
+  const lane = useRef<ScrollView>(null);
+  const places = useRef<Partial<Record<DayId, number>>>({});
+  const moved = useRef(false);
+  // Keeps the chosen day in view, with a little of the day before it showing.
+  const seek = useCallback(() => {
+    const x = places.current[day];
+    if (x !== undefined) lane.current?.scrollTo({ x: Math.max(0, x - lamp.week.peek), animated: moved.current && !reduceMotion });
+  }, [day, reduceMotion]);
+  useEffect(() => { seek(); moved.current = true; }, [seek]);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="This week" style={{ width }} contentContainerStyle={light.dayLane} contentOffset={{ x: 150, y: 0 }}>
+    <ScrollView ref={lane} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="This week" style={{ width }} contentContainerStyle={light.dayLane} onContentSizeChange={seek}>
       {WEEK.map((d) => {
-        const { fill, tone } = markFill(d);
+        const { fill, tone } = markFill(d, doneToday);
         return (
-          <Pressable key={d.id} testID={`t2-day-${d.id}`} accessibilityRole="tab" accessibilityLabel={dayWords(d, doneToday)} aria-selected={d.id === day} onPress={() => onPick(d.id)} style={[light.dayTall, { backgroundColor: fill }, d.id === day && light.dayChosen]}>
-            <Txt kind="smallStrong" tone={tone}>{d.short} {d.date}</Txt>
+          <Pressable key={d.id} testID={`t2-day-${d.id}`} accessibilityRole="tab" accessibilityLabel={dayWords(d, doneToday)} aria-selected={d.id === day} onPress={() => onPick(d.id)} onLayout={(event) => { places.current[d.id] = event.nativeEvent.layout.x; }}
+            style={[light.dayTall, { backgroundColor: fill }, d.kind === 'today' && light.dayToday, d.id === day && light.dayChosen]}>
+            <Txt kind="strong" tone={tone}>{d.short} {d.date}</Txt>
+            {d.kind === 'done' || (d.kind === 'today' && doneToday) ? <Icon name="check" size={22} color={tone} /> : null}
           </Pressable>
         );
       })}
@@ -319,8 +339,8 @@ function WeekLane({ width, day, doneToday, onPick }: { width: number; day: DayId
   );
 }
 
-/** A run of beads along an arc. The light travels along it once it is on screen, swelling each bead as it passes. */
-export function Beads({ size, r, from, to, total, lit, tone = c.lime, unlit = lamp.dim, stroke = lamp.arc }: { size: number; r: number; from: number; to: number; total: number; lit: number; tone?: string; unlit?: string; stroke?: number }) {
+/** A run of beads along an arc. The light travels along it once it is on screen, bringing up each bead in turn. */
+export function Beads({ size, r, from, to, total, lit, tone = c.lime, unlit = lamp.dimBead, stroke = lamp.arc }: { size: number; r: number; from: number; to: number; total: number; lit: number; tone?: string; unlit?: string; stroke?: number }) {
   const { reduceMotion } = useApp();
   const { ref, shown } = useReveal();
   const mid = size / 2;
@@ -332,23 +352,13 @@ export function Beads({ size, r, from, to, total, lit, tone = c.lime, unlit = la
   return (
     <View ref={ref} pointerEvents="none" aria-hidden style={[light.fill, { width: size, height: size }]}>
       <Svg width={size} height={size}>
-        <Path d={Array.from({ length: total }, (_, i) => bead(i)).join('')} stroke={unlit} strokeWidth={stroke} strokeLinecap="round" fill="none" />
+        <Path d={Array.from({ length: total }, (_, i) => bead(i)).join('')} stroke={unlit} strokeWidth={stroke * lamp.slim} strokeLinecap="round" fill="none" />
         {Array.from({ length: lit }, (_, i) => <Bead key={i} d={bead(i)} i={i} p={p} tone={tone} stroke={stroke} />)}
       </Svg>
     </View>
   );
 }
 function Bead({ d, i, p, tone, stroke }: { d: string; i: number; p: SharedValue<number>; tone: string; stroke: number }) {
-  const on = useAnimatedProps(() => { const v = unit(p.value - i); return { strokeOpacity: v, strokeWidth: stroke * (1 + Math.sin(v * Math.PI) * 0.7) }; });
+  const on = useAnimatedProps(() => { const v = unit(p.value - i); return { strokeOpacity: v, strokeWidth: stroke * (1 + Math.sin(v * Math.PI) * 0.25) }; });
   return <AnimatedPath d={d} stroke={tone} strokeLinecap="round" fill="none" animatedProps={on} />;
-}
-
-/** Swells its children for a moment each time `beat` changes: a hello back. */
-export function Hop({ beat, children, style }: { beat: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const { reduceMotion } = useApp();
-  const y = useSharedValue(0);
-  const [first] = useState(beat);
-  useEffect(() => { if (beat !== first && !reduceMotion) y.value = withSequence(withTiming(1, { duration: 130, ...NEVER }), withSpring(0, { stiffness: 260, damping: 9, mass: 0.9, ...NEVER })); }, [beat, first, reduceMotion, y]);
-  const hop = useAnimatedStyle(() => { const v = Math.min(1, Math.max(-0.6, y.value)); return { transform: [{ translateY: v * -14 }, { scale: 1 + v * 0.14 }] }; });
-  return <Reanimated.View style={[style, hop]}>{children}</Reanimated.View>;
 }

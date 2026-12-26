@@ -7,8 +7,7 @@ export const wk = {
   skies: [c.butter, c.sky, c.blush, c.sageDeep, c.sky],
   bands: ['#EAF0E1', '#FBF0D5', '#E6EEEA', '#FAEADD', '#F0EEDC'], doubleTap: 350, holdFirst: 380, holdEvery: 110,
   number: 50, numberShort: 44, inkMs: 460,
-  plates: [c.sage, c.butter, c.blush, c.sky, c.sageDeep], tilts: [-3, 2.5, -1.5, 3, -2.5],
-  row1: 66, row1Short: 62, plateShort: 60, archLarge: { left: 0, top: 0, width: 116, height: 108 }, row1Tall: 82, plate: 68, plateTall: 84, stemX: 58, sway: 9, band: 34, wall: 14,
+  row1: 68, row1Short: 62, plateShort: 54, archLarge: { left: 0, top: 0, width: 116, height: 108 }, row1Tall: 91, plate: 60, plateTall: 80, stemX: 58, sway: 4, band: 34, wall: 14,
   repsMost: 30, secondsMost: 120, kgs: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 45, 50, 60],
 } as const;
 
@@ -55,6 +54,7 @@ export const work = StyleSheet.create({
   previewShort: { paddingTop: 6 },
   move: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 18, paddingRight: sp.gutter },
   moveShort: { gap: 11, paddingLeft: 14, paddingRight: 16 },
+  moveLarge: { paddingVertical: 9 },
   moveWords: { flex: 1 },
   beside: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   howLink: { flexShrink: 1 },

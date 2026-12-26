@@ -72,5 +72,5 @@ export const CHEER = { holdMs: 1700, calmMs: 1700 } as const;
 /** Lying movements get a paper mat; the wall is the rig's own prop. */
 export const SCENERY = {
   matTop: 225, matDeep: 5, matSpare: 8,
-  wallTop: -4, wallTall: 232, wallDepth: 11,
+  wallTop: 26, wallTall: 202, wallDepth: 11,
 } as const;

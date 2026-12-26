@@ -1,7 +1,7 @@
 import { StyleSheet } from 'react-native';
 import { c, sp } from './tokens';
 
-export const room = { dockGap: 10, dock: 66, side: 14, dialMin: 168, figureInDial: 0.68, figureLift: 0.13, figureShort: 0.64, liftShort: 0.17, dialLarge: 0.5, moon: 66, moonAt: 51, moonAtShort: 64, moonEdge: 8, pool: 1.32, sat: [92, 94, 74], satShort: [76, 88, 60], satLive: [94, 84], satLiveShort: [84, 80] } as const;
+export const room = { dockGap: 10, dock: 66, side: 14, dialMin: 168, figureInDial: 0.68, figureLift: 0.13, figureShort: 0.64, liftShort: 0.17, dialLarge: 0.5, moon: 74, moonShort: 66, moonAt: 51, moonAtShort: 64, moonEdge: 8, pool: 1.32, sat: [92, 98, 74], satShort: [78, 92, 60], satLive: [94, 84], satLiveShort: [84, 80] } as const;
 
 export const day = StyleSheet.create({
   stage: { paddingTop: sp.xs },
@@ -13,7 +13,7 @@ export const day = StyleSheet.create({
   dialRow: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
   poolIn: { position: 'absolute' },
   sat: { position: 'absolute', borderRadius: 60, alignItems: 'center', justifyContent: 'center', backgroundColor: c.lift },
-  moonPress: { width: 66, height: 66, borderRadius: 33, alignItems: 'center', justifyContent: 'center' },
+  moonPress: { borderRadius: 37, alignItems: 'center', justifyContent: 'center' },
   moonWords: { lineHeight: 17 },
   satPeach: { backgroundColor: c.peachWash }, satLime: { backgroundColor: c.limeWash },
   words: { paddingHorizontal: sp.gutter, alignItems: 'center' },
@@ -29,7 +29,8 @@ export const day = StyleSheet.create({
   faceBack: { position: 'absolute', left: -4, top: -4, right: -4, bottom: -4, borderRadius: 33, backgroundColor: c.night },
   faceIn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.lift2 },
   faceYou: { backgroundColor: c.limeWash },
-  faceSent: { backgroundColor: c.lilac },
+  faceSent: { backgroundColor: c.lilacWash },
+  halo: { position: 'absolute', left: -23, top: -23 },
   personWords: { flex: 1 },
   cheer: { width: 52, height: 52, borderRadius: 26 },
   totalFlow: { paddingHorizontal: sp.gutter, paddingTop: sp.s },
@@ -41,7 +42,8 @@ export const day = StyleSheet.create({
   snackPool: { alignItems: 'center', justifyContent: 'center', backgroundColor: c.lift, borderRadius: 100, overflow: 'hidden' },
   snackDone: { backgroundColor: c.limeWash },
   snackWords: { width: 164, paddingTop: 10, alignItems: 'center' },
-  snackBadge: { position: 'absolute', right: 2, top: 6, minWidth: 58, minHeight: 32, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: c.lime, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  snackBadge: { position: 'absolute', right: 2, top: 6, minWidth: 58, minHeight: 32, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 4, backgroundColor: c.lift3, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  snackBadgeDone: { backgroundColor: c.limeWash },
   next: { marginTop: 50 },
   nextHead: { paddingHorizontal: sp.gutter, marginBottom: sp.s },
 

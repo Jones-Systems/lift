@@ -54,7 +54,7 @@ export function Pause({ session }: { session: Session }) {
                     <Txt kind="strong" tone={c.night}>{reply.offer.label}</Txt>
                   </Give>
                 ) : null}
-                {reply.outcome ? <Txt kind="strong" tone={c.aqua}>{reply.outcome} Carry on when you’re ready.</Txt> : null}
+                {reply.outcome ? <View style={pause.outcome}><View style={pause.outcomeMark}><Icon name="check" size={16} color={c.night} /></View><Txt kind="strong" style={pause.otherText}>{reply.outcome}</Txt></View> : null}
               </Swing>
             ) : <View style={pause.theirs}><Thinking /></View>}
           </View>
@@ -73,7 +73,7 @@ export function Pause({ session }: { session: Session }) {
         <Swing from="below" order={2} style={large ? pause.othersLarge : pause.others}>
           <Other icon="repeat" label="Swap this movement" testID="t2-swap" onPress={() => openSheet({ title: begun ? 'This one is under way' : `Instead of ${movement(move).name.toLowerCase()}`, body: <SwapSheet item={here} />, testID: 't2-swap-sheet' })} />
           {sets > 0 ? <Other icon="flag" label="Finish early and save" testID="t2-finish-early" onPress={() => act({ type: 'finish', now: Date.now() })} /> : null}
-          <Other icon="log-out" label={sets > 0 ? 'Leave without saving' : 'Stop for today'} testID="t2-leave-workout" onPress={leave} />
+          <Other icon="log-out" label={sets > 0 ? 'Leave, don’t save' : 'Stop for today'} testID="t2-leave-workout" onPress={leave} />
         </Swing>
       </ScrollView>
       <View style={[pause.foot, { paddingBottom: bottom + 6 }]}>
@@ -88,7 +88,7 @@ function Other({ icon, label, onPress, testID }: { icon: IconName; label: string
   return (
     <Give label={label} testID={testID} onPress={onPress} style={large ? pause.otherLarge : pause.other}>
       <View style={pause.otherIcon}><Icon name={icon} size={22} color={c.ink} /></View>
-      <Txt kind="small" tone={c.soft} center={!large}>{label}</Txt>
+      <Txt kind="small" tone={c.soft} center={!large} style={large ? pause.otherText : undefined}>{label}</Txt>
     </Give>
   );
 }

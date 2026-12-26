@@ -9,7 +9,7 @@ export const scene = {
   /** Shares of the scene's height. */
   farAt: 0.43, midAt: 0.49, nearAt: 0.565, nearAtShort: 0.5,
   /** The ink and the new leaf are seen first; then the view opens, and the words follow once it is there. */
-  wait: 400, open: 640, wordsAfter: 250, wordsIn: 260, wordsOut: 110, close: 540, wordsRise: 10, dissolve: 24,
+  wait: 400, open: 640, wordsAfter: 250, wordsIn: 260, wordsOut: 110, close: 540, wordsRise: 10, closed: 0.012, dissolve: 60, stillBird: 0.385, stillBirdShort: 0.33,
   breathIn: 4000, breathOut: 5200, growMs: 1100, birdMs: 3200, most: 9,
   time: 92, timeShort: 72, timeLine: 1.02, timeTight: -3,
   sun: 96, sunShort: 78,
@@ -37,7 +37,7 @@ export const rest = StyleSheet.create({
   next: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: sp.gutter, gap: 20 },
   nextWords: { flex: 1, paddingBottom: 2 },
   instead: { flexDirection: 'row', paddingHorizontal: sp.gutter, paddingTop: 6 },
-  insteadBtn: { backgroundColor: c.page, borderWidth: 1, borderColor: '#8A9C8F' },
+  insteadBtn: { flexShrink: 1, backgroundColor: c.page, borderWidth: 1, borderColor: '#8A9C8F' },
   steps: { flexDirection: 'row', alignItems: 'center', gap: sp.xs, paddingLeft: 11, paddingRight: sp.gutter },
   stepText: { minWidth: 96, textAlign: 'center' },
   stepBtn: { backgroundColor: 'transparent' },

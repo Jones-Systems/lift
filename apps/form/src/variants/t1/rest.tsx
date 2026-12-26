@@ -57,7 +57,7 @@ export function RestScene({ session, open, arrive, from, width, height, foot, on
     const radius = (from.width / 2) * (1 - t);
     return {
       left: from.left * (1 - t), top: from.top * (1 - t), width: from.width + (width - from.width) * t, height: from.height + (height - from.height) * t,
-      borderTopLeftRadius: radius, borderTopRightRadius: radius, opacity: Math.min(1, t * scene.dissolve),
+      borderTopLeftRadius: radius, borderTopRightRadius: radius, opacity: Math.min(1, Math.max(0, t - scene.closed) * scene.dissolve),
     };
   }, [from.left, from.top, from.width, from.height, width, height]);
   // The view starts small enough to fit the window and grows with it, so nothing in it is ever cut in half.
@@ -85,6 +85,7 @@ export function RestScene({ session, open, arrive, from, width, height, foot, on
 type Grown = { id: number; kind: 'grass' | 'bird'; x: number; y: number };
 
 function Landscape({ session, breath, width, height }: { session: Session; breath: SharedValue<number>; width: number; height: number }) {
+  const { reduceMotion } = useApp();
   const { short, large } = useDevice();
   const near = height * (short ? scene.nearAtShort : scene.nearAt);
   const [grown, setGrown] = useState<Grown[]>([]);
@@ -98,6 +99,12 @@ function Landscape({ session, breath, width, height }: { session: Session; breat
     const kind = y > near - 14 ? 'grass' : 'bird';
     // On the side with the words, grasses keep to the hill behind so that none grows through a line of type.
     const ground = kind === 'grass' && x < width * 0.6 ? Math.min(y, near - 22) : y;
+    if (kind === 'bird' && reduceMotion) {
+      // Without motion they simply hang in the open sky, clear of the words, one pair at a time.
+      const at = { x: Math.min(width * 0.86, Math.max(width * 0.42, x)), y: height * (short ? scene.stillBirdShort : scene.stillBird) };
+      setGrown((list) => [...list.filter((g) => g.kind !== 'bird'), { id: count.current, kind, ...at }]);
+      return;
+    }
     setGrown((list) => [...list, { id: count.current, kind, x, y: ground } as const].slice(-scene.most));
   };
   const { rest } = session;
@@ -132,9 +139,9 @@ function Words({ session, live, breath }: { session: Session; live: boolean; bre
         <View pointerEvents="box-none" style={s.timeRow}><RestLess />{rested}<RestMore /></View>
         <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
           <Next session={session} figure={0} />
-          <Instead session={session} />
           <View style={s.words}><Inked session={session} live={live} /></View>
         </ScrollView>
+        <Instead session={session} />
         <Steps session={session} />
       </View>
     );
@@ -247,11 +254,12 @@ function Next({ session, figure }: { session: Session; figure: number }) {
 /** Only when you have stepped away from the next set: begin this one, or put a finished one right. */
 function Instead({ session }: { session: Session }) {
   const { act } = useApp();
+  const { large } = useDevice();
   const done = isLogged(session, session.at);
   if (!done && !lookingAhead(session)) return null;
   return (
     <View pointerEvents="box-none" style={s.instead}>
-      <Quiet label={done ? 'Fix this set' : 'Start this one instead'} icon={done ? 'pencil' : undefined} testID={done ? 't1-rest-fix' : 't1-rest-start-here'} style={s.insteadBtn} onPress={() => act({ type: 'start-here' })} />
+      <Quiet label={done ? 'Fix this set' : large ? 'Start this one' : 'Start this one instead'} icon={done ? 'pencil' : undefined} testID={done ? 't1-rest-fix' : 't1-rest-start-here'} style={s.insteadBtn} onPress={() => act({ type: 'start-here' })} />
     </View>
   );
 }
@@ -335,7 +343,7 @@ function Ridge({ width, height, ys, tone, cut, lines, gap }: { width: number; he
       grooves: CUTS.slice(0, lines).map(([a, b, d, e], k) => { const down = (k + 1) * gap + k * k * 0.8; return `${along(crest, width, a, b, down)} ${along(crest, width, d, e, down)}`; }).join(' '),
     };
   }, [width, height, ys, lines, gap]);
-  return <><Path d={hill} fill={tone} /><Path d={grooves} stroke={cut} strokeWidth={scene.hairline} strokeLinecap="round" fill="none" /></>;
+  return <><Path d={hill} fill={tone} />{!grooves ? null : <Path d={grooves} stroke={cut} strokeWidth={scene.hairline} strokeLinecap="round" fill="none" />}</>;
 }
 /** Poplars, cut with one light line each. */
 const TREES = [[0.53, 1], [0.575, 0.74], [0.605, 0.9], [0.92, 0.7], [0.955, 0.52]] as const;
@@ -352,7 +360,7 @@ function Hills({ breath, width, height, near }: { breath: SharedValue<number>; w
   const deep = height + 40;
   return (
     <>
-      <Layer breath={breath} rise={3}><Svg width={width} height={deep} style={s.free}><Ridge width={width} height={deep} ys={shape.far} tone={scene.far} cut={scene.farCut} lines={3} gap={6} /></Svg></Layer>
+      <Layer breath={breath} rise={3}><Svg width={width} height={deep} style={s.free}><Ridge width={width} height={deep} ys={shape.far} tone={scene.far} cut={scene.farCut} lines={large ? 0 : 3} gap={6} /></Svg></Layer>
       <Layer breath={breath} rise={6}>
         <Svg width={width} height={deep} style={s.free}>
           {(large ? [] : TREES).map(([x, k]) => (
@@ -361,13 +369,13 @@ function Hills({ breath, width, height, near }: { breath: SharedValue<number>; w
               <Path d="M-2.300 -13 C-3.400 -23 -2.400 -34 -0.600 -44 M0.500 -11 C0.200 -19 0.600 -26 1.400 -33" stroke={scene.poplarCut} strokeWidth={0.9} strokeLinecap="round" fill="none" />
             </G>
           ))}
-          <Ridge width={width} height={deep} ys={shape.mid} tone={scene.mid} cut={scene.midCut} lines={4} gap={7} />
+          <Ridge width={width} height={deep} ys={shape.mid} tone={scene.mid} cut={scene.midCut} lines={large ? 0 : 4} gap={7} />
         </Svg>
       </Layer>
       <Layer breath={breath} rise={9}>
         <Svg width={width} height={deep} style={s.free}>
-          <Ridge width={width} height={deep} ys={shape.near} tone={scene.near} cut={scene.nearCut} lines={3} gap={8} />
-          <Ridge width={width} height={deep} ys={shape.front} tone={scene.front} cut={scene.frontCut} lines={1} gap={9} />
+          <Ridge width={width} height={deep} ys={shape.near} tone={scene.near} cut={scene.nearCut} lines={large ? 0 : 3} gap={8} />
+          <Ridge width={width} height={deep} ys={shape.front} tone={scene.front} cut={scene.frontCut} lines={large ? 0 : 1} gap={9} />
         </Svg>
       </Layer>
     </>

@@ -83,13 +83,14 @@ export function Figure({ move, size, mode = 'loop', weight = false }: { move: Mo
       hang(out, FAR.arm, torso * 0.6 - 30, torso * 0.6 - 152, torso * 0.6 - 128);
       hang(out, NEAR.arm, torso * 0.6 - 24, torso * 0.6 - 148, torso * 0.6 - 122);
     } else if (cheering) {
-      // Side on, two raised arms would hide each other and the face: open them into a V.
-      const up = raised * (1 - calm.value);
-      const loose = calm.value * EASE;
-      // On the way down the elbows fold and the hands pass close to the chest, like letting out a breath.
-      const fold = Math.sin(Math.PI * calm.value) * FOLD;
-      hang(out, NEAR.arm, torso + loose * 0.4 - up * 152 + fold * 0.3, torso - loose - up * 162 - fold, torso - loose - up * 172 - fold);
-      hang(out, FAR.arm, torso - loose * 0.5 - up * 206 + fold * 0.5, torso - loose * 1.6 - up * 196 - fold * 0.8, torso - loose * 1.6 - up * 186 - fold * 0.8);
+      // Side on, two raised arms would hide each other and the face: open them into a V. They come down the same way, one to
+      // each side in a wide, slow arc, and hang easily beside her.
+      const t = calm.value;
+      const near = raised * (1 - t);
+      const drag = Math.sin(Math.PI * t) * DRAG;
+      const back = raised * 206 * (1 - t) + 360 * t;
+      hang(out, NEAR.arm, torso + EASE * 0.5 * t - near * 152, torso - EASE * 0.6 * t - near * 162 - drag, torso - EASE * t - near * 172 - drag);
+      hang(out, FAR.arm, torso - back, torso - EASE * t - raised * 196 * (1 - t) - 360 * t + drag, torso - EASE * t - raised * 186 * (1 - t) - 360 * t + drag);
       out[HEAD_PART * 3 + 2] += calm.value * EASE * 0.6;
     }
     out[HEAD_PART * 3 + 2] += chin.value;
@@ -127,9 +128,9 @@ function matUnder(clip: CompiledClip): string {
 }
 const cover = { position: 'absolute', left: 0, top: 0 } as const;
 /** How far relaxed elbows bend, in degrees. */
-const EASE = 10;
-/** And how far they fold while the arms come down. */
-const FOLD = 62;
+const EASE = 6;
+/** How far the hands trail behind the elbows on the way down. */
+const DRAG = 16;
 
 function Bell({ far }: { far?: boolean }) {
   return (

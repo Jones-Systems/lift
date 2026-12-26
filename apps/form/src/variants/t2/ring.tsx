@@ -15,6 +15,8 @@ import { c } from './tokens';
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 const NEVER = { reduceMotion: ReduceMotion.Never } as const;
+/** How a light goes round: quick away, unhurried home. */
+const ROUND = Easing.bezier(0.3, 0.05, 0.35, 1);
 
 /* ---------------- geometry ---------------- */
 
@@ -54,25 +56,36 @@ export const useRingPlan = (items: readonly PlanItem[], size: number, short: boo
 /* ---------------- arcs ---------------- */
 
 export type SetLook = 'done' | 'now' | 'todo';
-/** The arcs and nothing else. `lookOf` says how each set stands; a set that turns done fills along its own length. */
-export function RingArcs({ plan, lookOf, delayOf, reduceMotion, width }: { plan: RingPlan; lookOf: (item: number, set: number) => SetLook; delayOf?: (item: number, set: number) => number; reduceMotion: boolean; width: number }) {
+type Arcs = { plan: RingPlan; lookOf: (item: number, set: number) => SetLook; reduceMotion: boolean; width: number };
+/** Where the sets are. Always at full strength, so what is left can be counted in every mood. */
+export function RingBase({ plan, lookOf, width, looking }: Omit<Arcs, 'reduceMotion'> & { looking?: { item: number; set: number } | null }) {
+  const seen = looking ? plan.arcs.find((arc) => arc.item === looking.item && arc.set === looking.set) : undefined;
   return (
     <Svg pointerEvents="none" width={plan.size} height={plan.size} style={s.layer}>
-      {plan.arcs.map((arc) => <SetArc key={`${arc.item}:${arc.set}`} plan={plan} arc={arc} look={lookOf(arc.item, arc.set)} reduceMotion={reduceMotion} width={width} fillDelay={delayOf?.(arc.item, arc.set) ?? 120} />)}
+      {plan.arcs.map((arc) => <Path key={`${arc.item}:${arc.set}`} d={arcPath(plan.size, plan.radius, arc.from, arc.to)} stroke={lookOf(arc.item, arc.set) === 'now' ? ring.now : ring.todo} strokeWidth={width} strokeLinecap="round" fill="none" />)}
+      {seen ? <Path d={arcPath(plan.size, plan.radius + ring.lookOut, seen.from, seen.to)} stroke={ring.look} strokeWidth={ring.lookWidth} strokeLinecap="round" fill="none" /> : null}
     </Svg>
   );
 }
-const SetArc = memo(function SetArc({ plan, arc, look, reduceMotion, width, fillDelay }: { plan: RingPlan; arc: ArcSpan; look: SetLook; reduceMotion: boolean; width: number; fillDelay: number }) {
+/** The light in them. A set that turns done fills along its own length. */
+export function RingArcs({ plan, lookOf, reduceMotion, width }: Arcs) {
+  return (
+    <Svg pointerEvents="none" width={plan.size} height={plan.size} style={s.layer}>
+      {plan.arcs.map((arc) => <SetArc key={`${arc.item}:${arc.set}`} plan={plan} arc={arc} look={lookOf(arc.item, arc.set)} reduceMotion={reduceMotion} width={width} />)}
+    </Svg>
+  );
+}
+const FILL_DELAY = 120;
+const SetArc = memo(function SetArc({ plan, arc, look, reduceMotion, width }: { plan: RingPlan; arc: ArcSpan; look: SetLook; reduceMotion: boolean; width: number }) {
   const d = arcPath(plan.size, plan.radius, arc.from, arc.to);
   const length = ((arc.to - arc.from) * Math.PI * plan.radius) / 180;
   const p = useSharedValue(look === 'done' ? 1 : 0);
   const done = look === 'done';
-  useEffect(() => { p.value = reduceMotion ? (done ? 1 : 0) : withDelay(done ? fillDelay : 0, withTiming(done ? 1 : 0, { duration: 420, easing: Easing.out(Easing.cubic), ...NEVER })); }, [done, reduceMotion, fillDelay, p]);
+  useEffect(() => { p.value = reduceMotion ? (done ? 1 : 0) : withDelay(done ? FILL_DELAY : 0, withTiming(done ? 1 : 0, { duration: 420, easing: Easing.out(Easing.cubic), ...NEVER })); }, [done, reduceMotion, p]);
   const fill = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - p.value), strokeOpacity: p.value > 0.01 ? 1 : 0 }));
   return (
     <>
       {look === 'now' ? <Path d={d} stroke={ring.done} strokeOpacity={ring.glowOpacity} strokeWidth={ring.glow} strokeLinecap="round" fill="none" /> : null}
-      <Path d={d} stroke={look === 'now' ? ring.now : ring.todo} strokeWidth={width} strokeLinecap="round" fill="none" />
       <AnimatedPath animatedProps={fill} d={d} stroke={ring.done} strokeWidth={width} strokeLinecap="round" strokeDasharray={[length, length + 60]} fill="none" />
     </>
   );
@@ -81,8 +94,8 @@ const SetArc = memo(function SetArc({ plan, arc, look, reduceMotion, width, fill
 /* ---------------- beads ---------------- */
 
 /** One movement's mark: its own figure, small. A real 48-point target sits round it whatever its drawn size. */
-export function Beads({ plan, items, current, isDone, short, weightOf, onPick, label }: {
-  plan: RingPlan; items: readonly PlanItem[]; current: number; isDone: (item: number) => boolean; short: boolean; weightOf: (item: number) => boolean; onPick?: (item: number) => void; label: (item: number) => string;
+export function Beads({ plan, items, current, looking = -1, isDone, short, weightOf, onPick, label }: {
+  plan: RingPlan; items: readonly PlanItem[]; current: number; looking?: number; isDone: (item: number) => boolean; short: boolean; weightOf: (item: number) => boolean; onPick?: (item: number) => void; label: (item: number) => string;
 }) {
   return (
     <>
@@ -96,14 +109,14 @@ export function Beads({ plan, items, current, isDone, short, weightOf, onPick, l
         const place = [s.target, { width: ring.target, height: ring.target, left: x - ring.target / 2, top: y - ring.target / 2 }];
         const art = (
           <>
-            <Bead size={size} fill={now ? beadFill.now : done ? beadFill.done : beadFill.todo} now={now}>
-              <View aria-hidden><Figure move={items[item].move} size={size * 0.72} fit mode="still" weight={weightOf(item)} /></View>
+            <Bead size={size} fill={now ? beadFill.now : item === looking ? beadFill.look : done ? beadFill.done : beadFill.todo} now={now}>
+              <View aria-hidden><Figure move={items[item].move} size={size} fit="close" mode="still" weight={weightOf(item)} /></View>
             </Bead>
             {done ? <View style={s.tick}><Icon name="check" size={12} color={c.onLime} /></View> : null}
           </>
         );
         if (!onPick) return <View key={key} aria-hidden pointerEvents="none" style={place}>{art}</View>;
-        return <Pressable key={key} testID={`t2-mark-${item + 1}`} accessibilityRole="button" accessibilityLabel={label(item)} aria-selected={now} onPress={() => onPick(item)} style={place}>{art}</Pressable>;
+        return <Pressable key={key} testID={`t2-mark-${item + 1}`} accessibilityRole="button" accessibilityLabel={label(item)} aria-selected={looking < 0 ? now : item === looking} onPress={() => onPick(item)} style={place}>{art}</Pressable>;
       })}
     </>
   );
@@ -114,8 +127,8 @@ function Bead({ size, fill, now, children }: { size: number; fill: string; now: 
 
 /* ---------------- light ---------------- */
 
-/** A comet of light that races once round the ring from `from`, each time `beat` goes up. */
-export function Comet({ plan, beat, from, reduceMotion, ms = 860, laps = 1 }: { plan: RingPlan; beat: number; from: number; reduceMotion: boolean; ms?: number; laps?: number }) {
+/** A light that runs once round the ring from `from`, each time `beat` goes up. */
+export function Comet({ plan, beat, from, reduceMotion, ms = 860 }: { plan: RingPlan; beat: number; from: number; reduceMotion: boolean; ms?: number }) {
   const turn = useSharedValue(0);
   const lit = useSharedValue(0);
   const start = useSharedValue(from);
@@ -125,8 +138,8 @@ export function Comet({ plan, beat, from, reduceMotion, ms = 860, laps = 1 }: { 
     first.value = beat;
     start.value = from;
     turn.value = 0;
-    turn.value = withTiming(laps, { duration: ms * laps, easing: Easing.bezier(0.3, 0.05, 0.35, 1), ...NEVER });
-    lit.value = withSequence(withTiming(1, { duration: 90, ...NEVER }), withDelay(ms * laps * 0.72, withTiming(0, { duration: ms * 0.36, ...NEVER })));
+    turn.value = withTiming(1, { duration: ms, easing: ROUND, ...NEVER });
+    lit.value = withSequence(withTiming(1, { duration: 90, ...NEVER }), withDelay(ms * 0.72, withTiming(0, { duration: ms * 0.36, ...NEVER })));
     return undefined;
     // One race per recorded set; `from` is read at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,6 +147,20 @@ export function Comet({ plan, beat, from, reduceMotion, ms = 860, laps = 1 }: { 
   const style = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ rotate: `${start.value + turn.value * 360}deg` }] }));
   if (reduceMotion) return null;
   return <Reanimated.View pointerEvents="none" aria-hidden style={[s.layer, { width: plan.size, height: plan.size }, style]}><CometArt plan={plan} /></Reanimated.View>;
+}
+/** The same light at the finish, where everything else keeps time with it: `turn` is how far round it is, 0 to 1. */
+export function Round({ plan, turn }: { plan: RingPlan; turn: SharedValue<number> }) {
+  const style = useAnimatedStyle(() => ({ opacity: Math.min(1, turn.value * 14, Math.max(0, (1 - turn.value) * 14)), transform: [{ rotate: `${turn.value * 360}deg` }] }));
+  return <Reanimated.View pointerEvents="none" aria-hidden style={[s.layer, { width: plan.size, height: plan.size }, style]}><CometArt plan={plan} /></Reanimated.View>;
+}
+/** The whole ring, answering softly when the light comes back to where it began. */
+export function Halo({ plan, lit }: { plan: RingPlan; lit: SharedValue<number> }) {
+  const style = useAnimatedStyle(() => ({ opacity: lit.value }));
+  return (
+    <Reanimated.View pointerEvents="none" aria-hidden style={[s.layer, { width: plan.size, height: plan.size }, style]}>
+      <Svg width={plan.size} height={plan.size}><Circle cx={plan.size / 2} cy={plan.size / 2} r={plan.radius} stroke={ring.done} strokeOpacity={ring.haloOpacity} strokeWidth={ring.halo} fill="none" /></Svg>
+    </Reanimated.View>
+  );
 }
 const CometArt = memo(function CometArt({ plan }: { plan: RingPlan }) {
   const step = ring.cometArc / ring.cometSteps;

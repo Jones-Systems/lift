@@ -9,7 +9,7 @@ import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg'
 import { useApp } from '../lab/app';
 import { movement } from '../lab/data';
 import { useDevice } from '../lab/device';
-import { clock, isLogged, REST_STEP, restLeft, setText, type Session } from '../lab/model';
+import { clock, isLogged, lookingAhead, REST_STEP, restLeft, setText, type Session } from '../lab/model';
 import { useNow, type Act } from '../lab/useLab';
 import { Figure, raisedBy } from './figure';
 import { Give, Primary, Roll, spring, Swing, Txt } from './kit';
@@ -125,8 +125,9 @@ export function Pool({ size, plan, session, mood, breath, still }: { size: numbe
     </Reanimated.View>
   );
 }
+/** Ripples start outside the time, so no line ever runs through the words. */
 function Ripple({ at, size }: { at: SharedValue<number>; size: number }) {
-  const style = useAnimatedStyle(() => ({ opacity: at.value >= 1 ? 0 : (1 - at.value) * 0.55, transform: [{ scale: 0.34 + at.value * 0.68 }] }));
+  const style = useAnimatedStyle(() => ({ opacity: at.value >= 1 ? 0 : (1 - at.value) * 0.55, transform: [{ scale: pool.rippleFrom + at.value * (1.02 - pool.rippleFrom) }] }));
   return <Reanimated.View pointerEvents="none" style={[rest.ripple, { width: size, height: size, borderRadius: size / 2 }, style]} />;
 }
 function Touch({ x, y }: { x: number; y: number }) {
@@ -166,16 +167,23 @@ export function CountArc({ plan, session, mood }: { plan: RingPlan; session: Ses
   );
 }
 
-/** Time left, large, rolling. Only this re-renders each second. */
-export function RestClock({ session, mood, wide, words }: { session: Session; mood: SharedValue<number>; wide: boolean; words: boolean }) {
-  const now = useNow(session.pausedAt === null);
-  const left = restLeft(session, now);
+/** Only this re-renders each second. */
+function Left({ session, kind, tone }: { session: Session; kind: 'mega' | 'huge'; tone?: string }) {
+  const left = restLeft(session, useNow(session.pausedAt === null));
   const minutes = Math.floor(left / 60);
+  return <Roll clock value={clock(left)} kind={kind} tone={tone} label={`${minutes ? `${minutes} minute${minutes === 1 ? '' : 's'} ` : ''}${left % 60} seconds of rest left`} />;
+}
+/** With larger text the time stands at the top of the page, where it can never scroll away behind the button. */
+export function RestTime({ session }: { session: Session }) {
+  return <View style={rest.time}><Left session={session} kind="huge" tone={c.aqua} /><Txt kind="strong" tone={c.aqua}>of rest left</Txt></View>;
+}
+/** Time left, large, in the middle of the pool. */
+export function RestClock({ session, mood, wide }: { session: Session; mood: SharedValue<number>; wide: boolean }) {
   const style = useAnimatedStyle(() => ({ opacity: Math.max(0, mood.value * 1.8 - 0.8), transform: [{ scale: 0.7 + mood.value * 0.3 }] }));
   return (
     <Reanimated.View pointerEvents="none" style={[ringStyles.fill, style]}>
-      <Roll value={clock(left)} kind={wide ? 'mega' : 'huge'} label={`${minutes ? `${minutes} minute${minutes === 1 ? '' : 's'} ` : ''}${left % 60} seconds of rest left`} />
-      {words ? <Txt kind="strong" tone={c.aqua} style={rest.under}>of rest left</Txt> : null}
+      <Left session={session} kind={wide ? 'mega' : 'huge'} />
+      <Txt kind="strong" tone={c.aqua} style={rest.under}>of rest left</Txt>
     </Reanimated.View>
   );
 }
@@ -208,10 +216,10 @@ function Turn({ words }: { words: string }) {
 function RestLine({ session }: { session: Session }) {
   const now = useNow(session.pausedAt === null, 1000);
   const part = session.rest ? restLeft(session, now) / Math.max(1, session.rest.total) : 0;
-  return <Txt tone={c.soft}>{part > 0.7 ? 'Lovely work. Shake it out.' : part > 0.2 ? 'Your heart is settling down.' : 'Nearly time. Stand tall.'}</Txt>;
+  return <Txt tone={c.soft}>{part > 0.7 ? 'Good set. Relax your shoulders.' : part > 0.2 ? 'Let your breathing slow.' : 'Nearly time.'}</Txt>;
 }
 
-/** What comes next, with its figure. A set that is already logged can be put right from here. */
+/** What comes next, or whichever set is being looked at. Beginning that one instead is offered quietly, beside it. */
 export function RestPanel({ session, figureSize }: { session: Session; figureSize: number }) {
   const { act } = useApp();
   const { large, short } = useDevice();
@@ -219,10 +227,12 @@ export function RestPanel({ session, figureSize }: { session: Session; figureSiz
   const item = items[at.item];
   const m = movement(item.move);
   const logged = isLogged(session, at);
+  const ahead = lookingAhead(session);
   const raised = raisedBy(item.move, figureSize);
   // A small phone has no height to spare, so the button takes the figure's place beside the words.
-  const beside = short && logged && !large;
-  const fix = logged ? <Give label="Fix this set" testID="t2-fix" onPress={() => act({ type: 'goto', at })} style={rest.fix}><Txt kind="strong">Fix this set</Txt></Give> : null;
+  const beside = short && ahead && !large;
+  const label = logged ? 'Change this set' : 'Start this one instead';
+  const here = ahead ? <Give label={`${label}. ${m.name}, set ${at.set + 1}`} testID="t2-start-here" onPress={() => act({ type: 'start-here' })} style={[rest.here, beside && rest.hereBeside]}><Txt kind="strong" center={beside}>{label}</Txt></Give> : null;
   return (
     <Swing key={`${at.item}:${at.set}`} from="right" style={large ? rest.panelLarge : rest.panel}>
       {large || beside ? null : (
@@ -232,12 +242,12 @@ export function RestPanel({ session, figureSize }: { session: Session; figureSiz
         </View>
       )}
       <View style={rest.words}>
-        <Txt kind="small" tone={c.soft}>{logged ? 'Already logged' : 'Next up'}</Txt>
-        <Txt kind="heading">{m.name}</Txt>
+        <Txt kind="small" tone={c.soft}>{!ahead ? 'Next up' : logged ? 'You did' : 'Looking ahead'}</Txt>
+        <Txt kind={beside ? 'strong' : 'heading'}>{m.name}</Txt>
         <Txt>{setText(item.move, session.draft)}</Txt>
-        {beside ? null : fix}
+        {beside ? null : here}
       </View>
-      {beside ? fix : null}
+      {beside ? here : null}
     </Swing>
   );
 }
@@ -252,16 +262,19 @@ function More() {
   return <Give label={`${REST_STEP} seconds more rest`} testID="t2-rest-more" onPress={() => add(act, REST_STEP)} style={rest.nudge}><Txt kind="strong" tone={c.aqua}>+{REST_STEP}</Txt></Give>;
 }
 /** With larger text the two nudges move up into the page, so the main button keeps its full width. */
+/** The time they change stands at the top of the page, so they need no words of their own. */
 export function RestNudges() {
-  return <View style={rest.nudges}><Less /><Txt tone={c.soft}>seconds</Txt><More /></View>;
+  return <View style={rest.nudges}><Less /><More /></View>;
 }
-export function RestControls() {
+/** Rest always ends with the set that truly comes next, wherever you have been looking. */
+export function RestControls({ session }: { session: Session }) {
   const { act } = useApp();
+  const next = session.rest?.next;
   const { large } = useDevice();
   return (
     <View style={rest.controls}>
       {large ? null : <Less />}
-      <View style={rest.ready}><Primary label="I’m ready" testID="t2-ready" onPress={() => act({ type: 'rest-end' })} /></View>
+      <View style={rest.ready}><Primary label="I’m ready" hint={next ? `Goes to ${movement(session.items[next.item].move).name}, set ${next.set + 1}` : undefined} testID="t2-ready" onPress={() => act({ type: 'rest-end' })} /></View>
       {large ? null : <More />}
     </View>
   );

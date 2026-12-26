@@ -7,12 +7,11 @@ import { useApp } from '../lab/app';
 import { MESSAGE_LIMIT, movement, PAUSE_OPENERS, type MoveId } from '../lab/data';
 import { useDevice } from '../lab/device';
 import { clock, elapsedSeconds, isLogged, loggedCount, setText, type ChatEntry, type Session } from '../lab/model';
-import { inWords, Plate, plural, Posed } from './art';
+import { inWords, Paper, Plate, plural, Posed } from './art';
 import { Lay, Primary, Quiet, SetLine, Txt } from './kit';
 import { pause as s, pauseArt } from './pause.tokens';
 import { SetLeaf } from './sprig';
 import { c, font, type } from './tokens';
-import { wk } from './workout.tokens';
 
 export function Paused({ session }: { session: Session }) {
   const { state, act, openSheet } = useApp();
@@ -45,7 +44,7 @@ export function Paused({ session }: { session: Session }) {
             <SetLine key={it.key} order={1}><Txt kind="aside" tone={c.soft} accessibilityLiveRegion="polite">{swapped ? `${m.name} it is. Carry on when you like.` : `Paused at ${clock(elapsedSeconds(session, session.pausedAt ?? 0))}.`}</Txt></SetLine>
           </View>
           {large ? null : (
-            <Lay order={1} tilt={5}><Plate key={it.key} tone={wk.plates[(at.item + 1) % wk.plates.length]} cut="egg" style={[s.plate, { width: plate, height: plate }]}><Posed move={it.move} width={plate * 0.82} height={plate * 0.76} weight={session.draft.kg > 0} /></Plate></Lay>
+            <Lay order={1} tilt={5}><Plate key={it.key} tone={pauseArt.arch} style={[s.plate, { width: plate, height: plate }]}><Posed move={it.move} width={plate * 0.82} height={plate * 0.76} weight={session.draft.kg > 0} /></Plate></Lay>
           )}
         </View>
 
@@ -135,7 +134,7 @@ function SwapSheet() {
       <View style={s.sheet}>
         <Txt kind="lead">{`You’ve already written down ${plural(did, 'set')} of the ${movement(here.move).short.toLowerCase()}, so that one stays.`}</Txt>
         <Txt kind="body" tone={c.soft}>{free.length ? 'You can change any of these instead.' : 'Everything today has been started. The coach can make what’s left lighter.'}</Txt>
-        {free.map((i) => <Choice key={session.items[i].key} index={i} move={session.items[i].move} line={`${plural(session.items[i].sets.length, 'set')} to come`.replace(/^./, (ch) => ch.toUpperCase())} loop={false} onPress={() => setItem(i)} testID={`t1-swap-from-${i}`} />)}
+        {free.map((i) => <Choice key={session.items[i].key} move={session.items[i].move} line={`${plural(session.items[i].sets.length, 'set')} to come`.replace(/^./, (ch) => ch.toUpperCase())} loop={false} onPress={() => setItem(i)} testID={`t1-swap-from-${i}`} />)}
       </View>
     );
   }
@@ -143,15 +142,15 @@ function SwapSheet() {
   return (
     <View style={s.sheet}>
       <Txt kind="lead" tone={c.soft}>{`Instead of the ${from.name.toLowerCase()}, for the same muscles:`}</Txt>
-      {from.swaps.map((id, i) => <Choice key={id} index={i} move={id} line={`${setText(id, movement(id).start)}. ${movement(id).why}`} loop={i < 2} onPress={() => { act({ type: 'swap', item, move: id }); act({ type: 'dismiss-notice' }); closeSheet(); }} testID={`t1-swap-${id}`} />)}
+      {from.swaps.map((id, i) => <Choice key={id} move={id} line={`${setText(id, movement(id).start)}. ${movement(id).why}`} loop={i < 2} onPress={() => { act({ type: 'swap', item, move: id }); act({ type: 'dismiss-notice' }); closeSheet(); }} testID={`t1-swap-${id}`} />)}
     </View>
   );
 }
-function Choice({ index, move, line, loop, onPress, testID }: { index: number; move: MoveId; line: string; loop: boolean; onPress: () => void; testID: string }) {
+function Choice({ move, line, loop, onPress, testID }: { move: MoveId; line: string; loop: boolean; onPress: () => void; testID: string }) {
   const size = pauseArt.choice;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${movement(move).name}. ${line}`} testID={testID} onPress={onPress} style={({ pressed }) => [s.choice, pressed && s.pressed]}>
-      <Plate tone={wk.plates[index % wk.plates.length]} cut={index % 2 ? 'egg' : 'round'} style={[s.choiceArt, { width: size, height: size }]}><Posed move={move} width={size * 0.84} height={size * 0.74} mode={loop ? 'loop' : 'still'} weight={movement(move).start.kg > 0} /></Plate>
+      <View aria-hidden style={[s.choiceArt, { width: size, height: size }]}><Paper /><Posed move={move} width={size * 0.84} height={size * 0.74} mode={loop ? 'loop' : 'still'} weight={movement(move).start.kg > 0} /></View>
       <View style={s.choiceWords}><Txt kind="heading">{movement(move).name}</Txt><Txt kind="small" tone={c.soft}>{line}</Txt></View>
     </Pressable>
   );

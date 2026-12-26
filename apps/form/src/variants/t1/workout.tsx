@@ -11,7 +11,7 @@ import { useDevice, type Device } from '../lab/device';
 import { clock, elapsedSeconds, isLogged, itemSummary, loggedCount, minutesFor, neighbour, setCount, type Session } from '../lab/model';
 import { RevealScroll } from '../lab/reveal';
 import { useNow } from '../lab/useLab';
-import { ArchWindow, capital, inWords, Plate, Posed } from './art';
+import { ArchWindow, capital, inWords, Paper, Posed } from './art';
 import { Nod } from './figure';
 import { drawEase, glide, Lay, LinkBtn, Primary, RoundBtn, SetLine, Txt } from './kit';
 import { Paused } from './pause';
@@ -55,16 +55,15 @@ function Contents() {
           {workout.items.map((it, i) => {
             const say = itemSummary(it);
             return (
-              <Lay key={it.key} order={1 + i} tilt={i % 2 ? 1.6 : -1.6}>
-                <View accessible accessibilityLabel={`${movement(it.move).name}, ${say.sets} of ${say.reps}, ${say.weight}`} style={[s.move, short && s.moveShort, { minHeight: row, marginLeft: swing(i) }]}>
-                  <View {...hidden} style={{ transform: [{ rotate: `${wk.tilts[i % wk.tilts.length]}deg` }] }}>
-                    <Plate tone={wk.plates[i % wk.plates.length]} cut={i % 2 ? 'egg' : 'round'} flip={i % 3 === 1} style={[s.plate, { width: plate + 8, height: plate }]}>
-                      <Posed move={it.move} width={plate - 8} height={plate - 14} weight={it.sets.some((set) => set.kg > 0)} />
-                    </Plate>
+              <Lay key={it.key} order={1 + i} tilt={0}>
+                <View accessible accessibilityLabel={`${movement(it.move).name}, ${say.sets} of ${say.reps}, ${say.weight}`} style={[s.move, short && s.moveShort, large && s.moveLarge, { minHeight: row }]}>
+                  <View {...hidden} style={[s.plate, { width: plate + 12, height: plate }]}>
+                    <Paper />
+                    <Posed move={it.move} width={plate - 4} height={plate - 14} weight={it.sets.some((set) => set.kg > 0)} />
                   </View>
                   <View style={s.moveWords}>
                     <Txt kind="heading">{movement(it.move).name}</Txt>
-                    <Txt kind="small" tone={c.soft}>{`${say.sets} of ${say.reps}, ${say.weight === 'Bodyweight' ? 'bodyweight' : say.weight.replace(/ (kg|each)/g, '\u00a0$1')}`}</Txt>
+                    <Txt kind="small" tone={c.soft}>{`${say.sets} of ${whole(say.reps)}, ${whole(say.weight.replace(/^Bodyweight/, 'bodyweight'))}`}</Txt>
                   </View>
                 </View>
               </Lay>
@@ -80,13 +79,14 @@ function Contents() {
     </View>
   );
 }
-const swing = (i: number) => (i % 2 ? wk.sway * 2 : 0);
-/** One stem wanders behind the plates and ties the movements into a sequence. */
+/** "8–10 kg each" stays in one piece when a line breaks. */
+const whole = (text: string) => text.replace(/ /g, '\u00a0').replace('–', '\u2060–\u2060');
+/** One stem runs behind the plates and ties the movements into a sequence. */
 function Trail({ count, row }: { count: number; row: number }) {
   const height = row * count;
-  const x = (i: number) => wk.stemX + swing(i);
-  const d = Array.from({ length: count }, (_, i) => (i === 0 ? `M${x(0) - 24} -6 C${x(0) - 30} 10 ${x(0)} 12 ${x(0)} ${row / 2}` : `C${x(i - 1) + 34} ${row * i} ${x(i) - 40} ${row * i} ${x(i)} ${row * (i + 0.5)}`)).join(' ');
-  return <View {...hidden} style={[s.free, s.list]}><Svg width={wk.stemX * 3} height={height}><Path d={d} stroke={c.leafLight} strokeWidth={3} strokeLinecap="round" fill="none" /></Svg></View>;
+  const x = (i: number) => wk.stemX + (i % 2 ? wk.sway : -wk.sway);
+  const d = Array.from({ length: count }, (_, i) => (i === 0 ? `M${x(0)} ${row / 2}` : `C${x(i - 1) + 34} ${row * i} ${x(i) - 40} ${row * i} ${x(i)} ${row * (i + 0.5)}`)).join(' ');
+  return <View {...hidden} style={[s.free, s.list]}><Svg width={wk.stemX * 3} height={height}><Path d={d} stroke={c.leafLight} strokeWidth={2.2} strokeLinecap="round" fill="none" /></Svg></View>;
 }
 
 /* ---------------- during ---------------- */

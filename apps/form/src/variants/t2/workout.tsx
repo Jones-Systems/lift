@@ -9,14 +9,14 @@ import { Icon } from '../../features/shared/icons';
 import { useApp } from '../lab/app';
 import { movement, type PlanItem } from '../lab/data';
 import { useDevice } from '../lab/device';
-import { clock, elapsedSeconds, isLogged, itemDone, itemSummary, loggedCount, minutesFor, neighbour, setCount, setText, weightText, type Session } from '../lab/model';
+import { clock, elapsedSeconds, isLogged, itemDone, itemSummary, loggedCount, lookingAhead, minutesFor, neighbour, setId, setRuns, setText, weightText, type Session } from '../lab/model';
 import { useNow } from '../lab/useLab';
-import { AfterImages, Figure, raisedBy } from './figure';
-import { Give, LinkBtn, Primary, Roll, RoundBtn, spring, Swing, Txt } from './kit';
+import { AfterImages, Figure, raisedBy, Rise } from './figure';
+import { Give, LinkBtn, Primary, Quiet, Roll, RoundBtn, spring, Swing, Txt } from './kit';
 import { Pause } from './pause';
-import { Beads, Comet, Drifter, FloorLight, RingArcs, useMood, useRingPlan, type SetLook } from './ring';
+import { Beads, Comet, Drifter, FloorLight, RingArcs, RingBase, useMood, useRingPlan, type SetLook } from './ring';
 import { ring, ringStyles } from './ring.tokens';
-import { CountArc, Pool, RestClock, RestControls, RestNudges, RestPanel, RestWords } from './rest';
+import { CountArc, Pool, RestClock, RestControls, RestNudges, RestPanel, RestTime, RestWords } from './rest';
 import { dockRoom } from './shell.tokens';
 import { c } from './tokens';
 import { dial, lineup, room, w } from './workout.tokens';
@@ -37,7 +37,7 @@ export function HowTo({ item }: { item: PlanItem }) {
         <View key={step} style={w.howStep}><View style={w.howNumber}><Txt kind="strong" tone={c.lime}>{i + 1}</Txt></View><Txt style={w.shrink}>{step}</Txt></View>
       ))}
       <Txt tone={c.soft}>{m.why}</Txt>
-      <View style={w.howSets}>{item.sets.map((set, i) => <View key={i} style={w.howSet}><Txt kind="smallStrong">Set {i + 1}: {setText(item.move, set)}</Txt></View>)}</View>
+      <View style={w.howSets}>{setRuns(item.sets).map((run, i) => <View key={i} style={w.howSet}><Txt kind="smallStrong">{run.times === 1 ? '1 set' : `${run.times} sets`} of {setText(item.move, run.set)}</Txt></View>)}</View>
     </View>
   );
 }
@@ -45,6 +45,8 @@ export function HowTo({ item }: { item: PlanItem }) {
 /* ---------------- before it starts ---------------- */
 
 const inSentence = (title: string) => title.charAt(0).toLowerCase() + title.slice(1);
+/** With larger text the lines are short, so a range and its unit are kept on one line. */
+const together = (text: string) => text.replace(/(\d) (kg|reps)/g, '$1\u00a0$2').replace(/(\d)–(\d)/g, '$1\u2060–\u2060$2');
 /** "3 sets of 8–10 reps, 12–14 kg" */
 function plainly(it: PlanItem): string {
   const sum = itemSummary(it);
@@ -62,34 +64,49 @@ function Ready() {
   const spot = Math.min(lineup.spotMax, pitch - (short ? 4 : 10), width < lineup.narrow ? lineup.spotNarrow : lineup.spotMax);
   const laneHeight = pitch * items.length;
   const show = (it: PlanItem) => openSheet({ title: movement(it.move).name, body: <HowTo item={it} />, testID: 't2-how' });
-  const canShorten = items.length > 3;
-  const bulge = short || width < lineup.narrow ? lineup.bulgeShort : lineup.bulge;
+  // Already done today: say so, and let doing it again be a quiet choice.
+  const today = state.history.find((e) => e.ago === 0 && e.kind === 'workout');
+  const canShorten = items.length > 3 && !today;
+  const narrow = width < lineup.narrow;
+  const bulge = narrow ? lineup.bulgeNarrow : lineup.bulge;
+  const inset = narrow ? lineup.insetNarrow : lineup.inset;
   const lit = usePassingLight(items.length);
+  const links = (
+    <View style={large ? w.linksLarge : w.links}>
+      <LinkBtn label="Change it" hint="Opens the plan, where you can edit this workout" testID="t2-change" onPress={() => act({ type: 'go', to: 'plan' })} />
+      {today ? <LinkBtn label="See what you did" testID="t2-see-today" onPress={() => act({ type: 'open-entry', id: today.id })} /> : null}
+      {canShorten ? <LinkBtn label="Short on time?" hint="Makes today about 20 minutes" icon="timer" testID="t2-shorten" onPress={() => act({ type: 'offer', id: 'shorten', now: Date.now() })} /> : null}
+    </View>
+  );
   return (
     <View style={[w.screen, { height: height - top }]}>
       <Swing from="left" style={large ? w.readyHeadLarge : w.readyHead}>
-        <Txt kind="title" accessibilityRole="header" style={w.shrink}>{workout.title}</Txt>
-        <View style={large ? undefined : w.minutes} accessible accessibilityLabel={`About ${minutes} minutes`}>
-          <Txt kind="huge" tone={c.lime}>{minutes}</Txt><Txt kind="smallStrong" tone={c.soft} style={w.minutesTight}>minutes</Txt>
+        <View style={w.shrink}>
+          <Txt kind="title" accessibilityRole="header">{workout.title}</Txt>
+          {today ? <View style={w.doneToday}><View style={w.doneMark}><Icon name="check" size={16} color={c.onLime} /></View><Txt kind="strong" tone={c.lime} style={w.shrink}>Done today, {`${today.minutes}\u00a0${today.minutes === 1 ? 'minute' : 'minutes'}`}</Txt></View> : null}
         </View>
+        {today ? null : large ? <Txt kind="heading" tone={c.lime}>About {minutes} minutes</Txt> : (
+          <View style={w.minutes} accessible accessibilityLabel={`About ${minutes} minutes`}>
+            <Txt kind="huge" tone={c.lime}>{minutes}</Txt><Txt kind="smallStrong" tone={c.soft} style={w.minutesTight}>minutes</Txt>
+          </View>
+        )}
       </Swing>
       <ScrollView showsVerticalScrollIndicator={false} style={w.grow} contentContainerStyle={w.lineup} onLayout={(event) => setArea(event.nativeEvent.layout.height)}>
         {large ? items.map((it) => <Mover key={it.key} it={it} spot={64} lit={false} onPress={() => show(it)} />) : area ? (
           <View style={{ height: Math.max(laneHeight, area) }}>
-            <Lane width={width} height={Math.max(laneHeight, area)} items={items} pitch={pitch} pad={(Math.max(laneHeight, area) - laneHeight) / 2} bulge={bulge} />
+            <Lane width={width} height={Math.max(laneHeight, area)} items={items} pitch={pitch} pad={(Math.max(laneHeight, area) - laneHeight) / 2} bulge={bulge} inset={inset} />
             {items.map((it, i) => (
               <Mover key={it.key} it={it} spot={spot} lit={i === lit} order={i} onPress={() => show(it)}
-                at={{ y: (Math.max(laneHeight, area) - laneHeight) / 2 + i * pitch, height: pitch, x: curveX(((i + 0.5) / items.length) * 2 - 1, bulge) - spot / 2 + 34 }} />
+                at={{ y: (Math.max(laneHeight, area) - laneHeight) / 2 + i * pitch, height: pitch, x: curveX(((i + 0.5) / items.length) * 2 - 1, bulge) - spot / 2 + inset }} />
             ))}
           </View>
         ) : null}
+        {large ? links : null}
       </ScrollView>
       <View style={[w.readyFoot, { paddingBottom: dockRoom + bottom }]}>
-        <Primary label={`Start ${inSentence(workout.title)}`} testID="t2-start" onPress={() => act({ type: 'start', now: Date.now() })} />
-        <View style={w.links}>
-          <LinkBtn label="Change it" hint="Opens the plan, where you can edit this workout" testID="t2-change" onPress={() => act({ type: 'go', to: 'plan' })} />
-          {canShorten ? <LinkBtn label="Short on time?" hint="Makes today about 20 minutes" icon="timer" testID="t2-shorten" onPress={() => act({ type: 'offer', id: 'shorten', now: Date.now() })} /> : null}
-        </View>
+        {today ? <Quiet label="Do it again" hint={`Starts ${inSentence(workout.title)}`} icon="rotate-ccw" testID="t2-start" style={w.again} onPress={() => act({ type: 'start', now: Date.now() })} />
+          : <Primary label={`Start ${inSentence(workout.title)}`} testID="t2-start" onPress={() => act({ type: 'start', now: Date.now() })} />}
+        {large ? null : links}
       </View>
     </View>
   );
@@ -107,12 +124,14 @@ function usePassingLight(count: number): number {
   }, [count, reduceMotion]);
   return lit;
 }
+/** A moving figure is drawn past the edge of its mark, so it stands as tall there as the still ones. */
+const LIT = 1.1;
 /** Sideways place on the big arc, for a height between -1 (top) and 1 (bottom). */
 const curveX = (v: number, bulge: number) => bulge * (1 - v * v) + 10;
 
 /** The lane itself, with one small step of light per set between the movements. */
-function Lane({ width, height, items, pitch, pad, bulge }: { width: number; height: number; items: readonly PlanItem[]; pitch: number; pad: number; bulge: number }) {
-  const at = (y: number): [number, number] => [curveX(((y - pad) / (pitch * items.length)) * 2 - 1, bulge) + 34, y];
+function Lane({ width, height, items, pitch, pad, bulge, inset }: { width: number; height: number; items: readonly PlanItem[]; pitch: number; pad: number; bulge: number; inset: number }) {
+  const at = (y: number): [number, number] => [curveX(((y - pad) / (pitch * items.length)) * 2 - 1, bulge) + inset, y];
   const n = 28;
   const line = Array.from({ length: n + 1 }, (_, i) => at((i / n) * (height + 80) - 40)).map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
   return (
@@ -130,11 +149,11 @@ function Mover({ it, spot, lit, onPress, at, order = 0 }: { it: PlanItem; spot: 
     <Pressable accessibilityRole="button" accessibilityLabel={`${m.name}. ${plainly(it)}`} accessibilityHint="Shows how to do it" testID={`t2-line-${it.move}`} onPress={onPress}
       style={large || !at ? w.moverLarge : [w.mover, { height: at.height, paddingLeft: at.x }]}>
       <Spot size={spot} lit={lit}>
-        {lit ? <View style={{ transform: [{ translateY: -raisedBy(it.move, spot) }] }}><Figure move={it.move} size={spot * 0.96} trail={false} weight={it.sets[0].kg > 0} /></View> : <Figure move={it.move} size={spot * 0.76} mode="still" fit weight={it.sets[0].kg > 0} />}
+        {lit ? <View style={{ transform: [{ translateY: -(raisedBy(it.move, spot) || spot * LIT * 0.045) }] }}><Figure move={it.move} size={spot * LIT} trail={false} weight={it.sets[0].kg > 0} /></View> : <Figure move={it.move} size={spot} mode="still" fit weight={it.sets[0].kg > 0} />}
       </Spot>
       <View style={w.moverText}>
         <Txt kind="strong">{m.name}</Txt>
-        <Txt kind="small" tone={c.soft}>{plainly(it)}</Txt>
+        <Txt kind="small" tone={c.soft}>{large ? together(plainly(it)) : plainly(it)}</Txt>
       </View>
     </Pressable>
   );
@@ -151,7 +170,7 @@ function Spot({ size, lit, children }: { size: number; lit: boolean; children: R
   return (
     <Reanimated.View aria-hidden style={[w.spot, { width: size, height: size, borderRadius: size / 2 }, swell]}>
       <Reanimated.View pointerEvents="none" style={[w.spotLight, { borderRadius: size / 2 }, light]} />
-      {children}
+      <View style={[w.spotIn, { borderRadius: size / 2 }]}>{children}</View>
     </Reanimated.View>
   );
 }
@@ -167,23 +186,29 @@ function Live({ session }: { session: Session }) {
   const done = phase === 'done';
   const dialSize = Math.min(short ? dial.short : dial.tall, (width - 16) / 2 - dial.reachOut);
   const spare = height - top - bottom - room.top - room.title - room.stepper + room.tuck - dialSize - room.foot - (short ? room.gapsShort : room.gaps);
-  const size = large ? Math.min(room.ringLarge, width - 60) : Math.round(Math.max(room.ringMin, Math.min(room.ringMax, width - room.side * 2, spare)));
+  // With larger text the facts come first and the ring steps back below them, never too small for its marks to be tapped.
+  const size = large ? Math.min(width - 40, Math.max(short ? room.ringLargeShort : room.ringLarge, items.length * room.ringPerMark + ring.target)) : Math.round(Math.max(room.ringMin, Math.min(room.ringMax, width - room.side * 2, spare)));
   const plan = useRingPlan(items, size, short);
   const item = items[at.item];
   const m = movement(item.move);
   const fixing = phase === 'work' && isLogged(session, at);
   const mood = useMood(resting, reduceMotion, beat && last ? 460 : 0);
   const breath = useSharedValue(0.5);
+  const [stageAt, setStageAt] = useState<number>(room.top + room.title);
   // While the pool rises, the figure that just finished its set is still the one in the light.
   const move = resting && last ? items[last.item].move : item.move;
   const weight = resting && last ? (session.logged[`${last.item}:${last.set}`]?.kg ?? 0) > 0 : session.draft.kg > 0;
-  const body = figureSize(plan.radius);
+  const body = figureSize(plan.radius, large);
+  const ahead = lookingAhead(session);
+  // The set that truly comes next keeps its light while you look round at others.
+  const next = resting && session.rest ? session.rest.next : at;
   const raised = done ? 0 : raisedBy(move, body);
-  const lookOf = (i: number, set: number): SetLook => (isLogged(session, { item: i, set }) ? 'done' : !done && i === at.item && set === at.set ? 'now' : 'todo');
+  const lookOf = (i: number, set: number): SetLook => (isLogged(session, { item: i, set }) ? 'done' : !done && i === next.item && set === next.set ? 'now' : 'todo');
   const pick = (i: number) => {
     const open = items[i].sets.findIndex((_, set) => !isLogged(session, { item: i, set }));
     act({ type: 'goto', at: { item: i, set: Math.max(0, open) } });
   };
+  const arcWidth = short || large ? ring.arcShort : ring.arc;
   const fromAngle = last ? plan.arcs.find((arc) => arc.item === last.item && arc.set === last.set)?.from ?? 0 : 0;
   const how = () => openSheet({ title: m.name, body: <HowTo item={item} />, testID: 't2-how' });
 
@@ -191,25 +216,30 @@ function Live({ session }: { session: Session }) {
     <Stage size={size} paused={paused}>
       <FloorLight size={size} id="t2floor" raised={raised} />
       <Pool size={size} plan={plan} session={session} mood={mood} breath={breath} still={paused} />
-      <Dimmed mood={mood} size={size}><RingArcs plan={plan} lookOf={lookOf} reduceMotion={reduceMotion} width={short ? ring.arcShort : ring.arc} /></Dimmed>
-      {reduceMotion || paused || resting ? null : <Drifter size={size} radius={plan.radius - ring.target / 2 - 10} reduceMotion={reduceMotion} />}
+      <RingBase plan={plan} lookOf={lookOf} width={arcWidth} looking={ahead ? at : null} />
+      <Dimmed mood={mood} size={size}><RingArcs plan={plan} lookOf={lookOf} reduceMotion={reduceMotion} width={arcWidth} /></Dimmed>
+      {reduceMotion || paused || resting || done || large ? null : <Drifter size={size} radius={plan.radius - ring.target / 2 - 10} reduceMotion={reduceMotion} />}
       <CountArc plan={plan} session={session} mood={mood} />
       <Leaving mood={mood} raised={raised}>
         <AfterImages beat={beat} move={move} weight={weight} size={body} />
-        <Figure key={done ? 'done' : move} move={move} size={body} mode={done ? 'celebrate' : paused || resting ? 'still' : 'loop'} weight={weight} />
+        {done ? <Rise size={body} go={false} /> : <Figure key={move} move={move} size={body} mode={paused || resting ? 'still' : 'loop'} weight={weight} />}
       </Leaving>
-      {resting ? <RestClock session={session} mood={mood} wide={plan.radius > 118} words={!large} /> : null}
-      <Beads plan={plan} items={items} current={done ? -1 : at.item} isDone={(i) => itemDone(session, i)} short={short} weightOf={(i) => items[i].sets[0].kg > 0} onPick={pick}
+      {resting && !large ? <RestClock session={session} mood={mood} wide={plan.radius > 118} /> : null}
+      <Beads plan={plan} items={items} current={done ? -1 : next.item} looking={ahead ? at.item : -1} isDone={(i) => itemDone(session, i)} short={short} weightOf={(i) => items[i].sets[0].kg > 0} onPick={pick}
         label={(i) => `${movement(items[i].move).name}, movement ${i + 1} of ${items.length}, ${items[i].sets.filter((_, set) => isLogged(session, { item: i, set })).length} of ${items[i].sets.length} sets logged`} />
       <Comet plan={plan} beat={beat} from={fromAngle} reduceMotion={reduceMotion} />
     </Stage>
   );
 
+  const count = loggedCount(session);
   const title = done ? (
-    <View style={w.title}><Txt kind="title" center accessibilityRole="header">That’s every set!</Txt></View>
+    <View style={w.title}>
+      <Txt kind="number" accessibilityRole="header">{count === 1 ? 'Your set is done' : `All ${count} sets done`}</Txt>
+      <Txt tone={c.soft}>Check anything, then finish.</Txt>
+    </View>
   ) : (
     <View style={w.title}>
-      {resting ? <RestWords session={session} breath={breath} /> : (
+      {resting ? (large ? <RestTime session={session} /> : <RestWords session={session} breath={breath} />) : (
         <Swing key={m.id} from="left">
           <Txt kind={m.name.length > 20 || (short && m.name.length > 17) ? 'heading' : 'number'} accessibilityRole="header">{m.name}</Txt>
           <Txt tone={c.soft}>{m.cue}</Txt>
@@ -217,44 +247,62 @@ function Live({ session }: { session: Session }) {
       )}
     </View>
   );
-  const panel = done ? (
-    <Swing from="below" style={w.doneText}>
-      <View style={w.doneCount}><Txt kind={large ? 'huge' : 'mega'} tone={c.lime}>{loggedCount(session)}</Txt><Txt kind="heading">{loggedCount(session) === 1 ? 'set, all yours' : 'sets, all yours'}</Txt></View>
-      <Txt tone={c.soft} center>Take a breath and shake it all out.</Txt>
-    </Swing>
-  ) : resting ? <RestPanel session={session} figureSize={dialSize} /> : (
+  const panel = done ? <SetsDone session={session} /> : resting ? <RestPanel session={session} figureSize={dialSize * 0.88} /> : (
     <View style={large ? w.dialsLarge : w.dials}>
       <Dial field="reps" session={session} size={dialSize} />
       <Dial field="kg" session={session} size={dialSize} />
     </View>
   );
+  const same = fixing && setText(item.move, session.draft) === setText(item.move, session.logged[setId(at)]);
   const action = done ? <Primary label="Finish and save" testID="t2-finish" onPress={() => act({ type: 'finish', now: Date.now() })} />
-    : resting ? <RestControls /> : <Primary label={fixing ? 'Save the change' : 'Log this set'} icon="check" testID="t2-log" onPress={() => act({ type: 'log', now: Date.now() })} />;
-  const middle = (
+    : resting ? <RestControls session={session} /> : <Primary label={same ? 'Keep it as it is' : fixing ? 'Save the change' : 'Log this set'} icon="check" testID="t2-log" onPress={() => act({ type: 'log', now: Date.now() })} />;
+  const steps = <Give label={`How to do the ${m.name}`} testID="t2-steps" onPress={how} style={w.steps}><Icon name="list-ordered" size={20} color={c.ink} /><Txt kind="smallStrong">{large ? 'See the steps' : 'Steps'}</Txt></Give>;
+  const middle = large ? (
+    <ScrollView showsVerticalScrollIndicator={false} style={w.grow} contentContainerStyle={w.large}>
+      {title}
+      {panel}
+      {done ? null : <Stepper session={session} tuck={false} />}
+      {resting ? <View style={w.gutter}><RestNudges /><RestWords session={session} breath={breath} /></View> : done ? null : <View style={w.stepsLarge}>{steps}</View>}
+      <View style={w.stageRow}>{stage}</View>
+    </ScrollView>
+  ) : (
     <>
       {paused ? <View style={w.title} /> : title}
-      <View style={w.stageRow}>
-        {paused && large ? null : stage}
-        {large && resting && !paused ? <Txt tone={c.aqua}>of rest left</Txt> : null}
-        {done || resting || large || paused ? null : (
-          <View style={w.corner}>
-            <Give label={`How to do the ${m.name}`} testID="t2-steps" onPress={how} style={w.steps}><Icon name="list-ordered" size={20} color={c.ink} /><Txt kind="smallStrong">Steps</Txt></Give>
-          </View>
-        )}
+      <View pointerEvents="box-none" style={[w.stageLayer, { top: -top, paddingTop: stageAt + top }]}>{stage}</View>
+      <View pointerEvents="box-none" style={[w.stageRow, { height: size }]} onLayout={(event) => setStageAt(event.nativeEvent.layout.y)}>
+        {done || resting || paused ? null : <View style={w.corner}>{steps}</View>}
       </View>
-      {done || paused ? null : <Stepper session={session} tuck={!large} />}
-      {large && !done && !resting && !paused ? <View style={w.gutter}><LinkBtn label="See the steps" onPress={how} /></View> : null}
+      {done || paused ? null : <Stepper session={session} tuck />}
+      {paused ? null : <><View style={w.spacer} />{panel}<View style={w.spacer} /></>}
     </>
   );
   return (
     <View style={[w.screen, { height: height - top }]}>
       {paused ? <View style={w.hold} /> : <TopLine session={session} />}
-      {large ? <ScrollView showsVerticalScrollIndicator={false} style={w.grow} contentContainerStyle={w.large}>{middle}{paused ? null : panel}{resting && !paused ? <View style={w.gutter}><RestNudges /></View> : null}</ScrollView> : <>{middle}{paused ? null : <><View style={w.spacer} />{panel}<View style={w.spacer} /></>}</>}
+      {paused && large ? null : middle}
       {paused ? <View style={w.over}><Pause session={session} /></View> : <View style={[w.foot, { paddingBottom: bottom + 6 }]}>{action}</View>}
     </View>
   );
 }
-const figureSize = (radius: number) => (radius - ring.target / 2) * 2;
+const figureSize = (radius: number, large: boolean) => (radius - (large ? ring.target / 4 : ring.target / 2)) * 2;
+
+/** What was written down, movement by movement, going sideways. A tap opens it for a change. */
+function SetsDone({ session }: { session: Session }) {
+  const { act } = useApp();
+  const { large } = useDevice();
+  const cards = session.items.map((it, item) => {
+    const sets = it.sets.map((_, set) => session.logged[setId({ item, set })]).filter(Boolean);
+    const m = movement(it.move);
+    return (
+      <Give key={it.key} label={`${m.name}. ${sets.map((set) => setText(it.move, set)).join('. ')}`} hint="Opens it, so you can change a set" testID={`t2-check-${item + 1}`} onPress={() => act({ type: 'goto', at: { item, set: 0 } })} style={[w.check, large && w.checkLarge]}>
+        <Txt kind="strong">{m.short}</Txt>
+        {setRuns(sets).map((run, i) => <Txt key={i} kind="small" tone={c.soft}>{(large ? together : String)(`${run.times > 1 ? `${run.times} sets of ` : ''}${setText(it.move, run.set)}`)}</Txt>)}
+      </Give>
+    );
+  });
+  if (large) return <View style={w.checksLarge}>{cards}</View>;
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={w.checksAt} contentContainerStyle={w.checks}>{cards}</ScrollView>;
+}
 
 /** The ring never leaves. A pause only sends it up to the corner with its light turned down, and carrying on brings it back. */
 function Stage({ size, paused, children }: { size: number; paused: boolean; children: React.ReactNode }) {
@@ -300,7 +348,7 @@ function TopLine({ session }: { session: Session }) {
 function Elapsed({ session }: { session: Session }) {
   const now = useNow(session.pausedAt === null);
   const seconds = elapsedSeconds(session, now);
-  return <View style={w.elapsed}><Roll value={clock(seconds)} kind="number" label={`${Math.floor(seconds / 60)} minutes so far`} /></View>;
+  return <View style={w.elapsed}><Roll clock value={clock(seconds)} kind="number" label={`${Math.floor(seconds / 60)} minutes so far`} /></View>;
 }
 
 /** Back and forward through every set, tucked into the free corners under the ring. */
@@ -370,7 +418,7 @@ function Dial({ field, session, size }: { field: 'reps' | 'kg'; session: Session
   [reduceMotion, field]);
   const ticks = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
 
-  const words = none ? <Txt kind={short && !large ? 'smallStrong' : 'strong'} tone={tone}>Bodyweight</Txt> : <Roll value={String(value)} kind={String(value).length > 2 ? 'number' : 'huge'} />;
+  const words = none ? <Txt kind={large ? 'button' : 'strong'} tone={tone}>Bodyweight</Txt> : <Roll value={String(value)} kind={String(value).length > 2 ? 'number' : 'huge'} />;
   const adjustable = {
     accessible: true, accessibilityRole: 'adjustable' as const, accessibilityLabel: field === 'reps' ? (m.timed ? 'Seconds' : 'Reps') : 'Weight', 'aria-valuetext': spoken, 'aria-valuenow': value,
     accessibilityActions: [{ name: 'increment' }, { name: 'decrement' }],
@@ -392,7 +440,7 @@ function Dial({ field, session, size }: { field: 'reps' | 'kg'; session: Session
       <GestureDetector gesture={drag}>
         <View {...adjustable} testID={`t2-dial-${field}`} style={[w.dialFace, { width: size, height: size }]}>
           <DialFace size={size} />
-          <Reanimated.View pointerEvents="none" style={[w.dialLayer, { width: size, height: size }, ticks]}><Ticks size={size} /></Reanimated.View>
+          <Reanimated.View pointerEvents="none" style={[w.dialLayer, { width: size, height: size }, ticks]}>{none && short ? null : <Ticks size={size} slim={short && unit.length > 5} />}</Reanimated.View>
           <DialLight size={size} tone={tone} />
           <View pointerEvents="none" style={w.dialValue}>{words}{none ? null : <Txt kind="smallStrong" tone={tone} style={w.dialUnit}>{unit}</Txt>}</View>
         </View>
@@ -415,7 +463,8 @@ function DialFace({ size }: { size: number }) {
 function DialLight({ size, tone }: { size: number; tone: string }) {
   return <Svg pointerEvents="none" width={size} height={dial.lightRoom} style={w.dialLayer}><Circle cx={size / 2} cy={dial.lightAt} r={dial.lightGlow} fill={tone} fillOpacity={0.25} /><Circle cx={size / 2} cy={dial.lightAt} r={dial.light} fill={tone} /></Svg>;
 }
-function Ticks({ size }: { size: number }) {
+/** `slim` leaves room for a long unit on the small phone's dial. */
+function Ticks({ size, slim }: { size: number; slim: boolean }) {
   const r = size / 2;
   return (
     <Svg width={size} height={size}>
@@ -423,7 +472,7 @@ function Ticks({ size }: { size: number }) {
         const a = (i * TICK * Math.PI) / 180;
         const major = i % 3 === 0;
         const from = r - 6;
-        const to = from - (major ? dial.reachMajor : dial.reach);
+        const to = from - (major ? dial.reachMajor : dial.reach) * (slim ? 0.5 : 1);
         return <Line key={i} x1={r + Math.sin(a) * from} y1={r - Math.cos(a) * from} x2={r + Math.sin(a) * to} y2={r - Math.cos(a) * to} stroke={major ? dial.tickMajor : dial.tick} strokeWidth={dial.tickWidth} strokeLinecap="round" />;
       })}
     </Svg>
