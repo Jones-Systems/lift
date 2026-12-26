@@ -93,7 +93,7 @@ export function Rolling({ value, role = 'figureLarge', color, style }: { value: 
   return <Reanimated.View style={roll}><T role={role} color={color} tabular style={style}>{value}</T></Reanimated.View>;
 }
 
-const leafPath = (n: number, w: number) => `M0 0C${-w} ${-n * 0.34} ${-w * 0.92} ${-n * 0.72} 0 ${-n}C${w * 0.92} ${-n * 0.72} ${w} ${-n * 0.34} 0 0Z`;
+export const leafPath = (n: number, w: number) => `M0 0C${-w} ${-n * 0.34} ${-w * 0.92} ${-n * 0.72} 0 ${-n}C${w * 0.92} ${-n * 0.72} ${w} ${-n * 0.34} 0 0Z`;
 
 /**
  * Every movement and set in one line that can be stepped through freely. Movements are the large marks.

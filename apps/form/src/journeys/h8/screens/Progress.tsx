@@ -100,12 +100,13 @@ function Weight({ list, span, width, height, chosen, onChoose, best, what, entri
   return <View ref={ref}>
     <Columns list={columns} width={width} height={height} max={max} on={seen} chosen={chosen} onChoose={onChoose} label="Chart. Swipe across it to read each mark." summary={weightSummary(list, span, what.toLowerCase())}
       tones={[c.chart]} valueRole={roomy ? 'subheading' : 'note'} axisHeight={span === 'month' ? plot.axisSmall * scale : plot.axis * scale} headroom={plot.headroom} tag={tag}>
-      {life && total > 0 && <View style={[base.cover, { top: plot.headroom }]}>
-        <PenLine points={points} width={width} height={height} on={seen} tone={c.chart} wash delay={260} />
+      {life && total > 0 && <View style={[s.over, { top: plot.headroom, width, height }]}>
+        <PenLine points={points} width={width} height={height} on={seen} tone={c.chart} wash={composed ? c.chart2 : c.chart} delay={260} />
+        {chosen === null && <T role="subheading" style={[s.total, { bottom: height + 10 }]} aria-hidden>{number(total)}</T>}
         {milestones(list).filter(m => m.value < total * 0.93).map(m => { const x = slot * m.at, y = height * (1 - m.value / total);
           return <View key={m.value} style={base.cover}>
             <View style={[s.mileDot, { left: x - 4.5, top: y - 4.5, backgroundColor: c.page, borderColor: c.chart }]} />
-            {chosen === null && <View style={[s.milestone, { right: width - x + 10, bottom: height - y - 2 }]}>
+            {chosen === null && <View style={[s.milestone, { right: width - x + 9, bottom: height - y - 1 }]}>
               <T role="note" numberOfLines={1}>{number(m.value)}</T>{height > 200 && <T role="note" tone="soft" numberOfLines={1}>{m.month}</T>}
             </View>}
           </View>; })}

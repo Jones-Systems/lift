@@ -92,3 +92,43 @@ export const water = {
   sky: 'linear-gradient(180deg, #FFF3D6 0%, #EAF8F8 58%, #DDF3F5 100%)', light: 'radial-gradient(circle at 42% 32%, #FFF6DF 0%, #FBDD9A 52%, #F6C96B 100%)', haze: '#F6C96B',
   wave: { position: 'absolute', left: 0, bottom: 0 }, ring: { position: 'absolute' },
 } as const;
+
+export const confirmPage = {
+  head: { minHeight: 132, justifyContent: 'center', paddingRight: 118, gap: 3 },
+  ornament: { position: 'absolute', right: -34, top: -6 }, size: 158,
+  frieze: { marginTop: 10 }, shelf: { flexDirection: 'row' }, cell: { alignItems: 'center', paddingBottom: 6 },
+  stem: 30, leaf: 21, leafWidth: 6.6, name: { minHeight: 26, paddingHorizontal: 2 },
+  figure: 0.92, figureMost: 118, figureTight: 0.78, disc: { alignItems: 'center', justifyContent: 'center' },
+  dots: { flexDirection: 'row', gap: 5, height: 20, alignItems: 'center' }, dot: { width: 9, height: 9, borderRadius: 5, borderWidth: 1.6 },
+  sun: 'radial-gradient(circle at 50% 40%, #FFF3D6 0%, #FCE3AE 100%)', pool: 'radial-gradient(circle at 50% 40%, #EAF8F8 0%, #C9E9EC 100%)',
+  edit: { alignSelf: 'flex-start', marginLeft: -14, minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  buttons: { gap: 4 },
+} as const;
+
+export const pausePage = {
+  head: { minHeight: 200, justifyContent: 'center', paddingRight: 96, gap: 8 }, headTight: { gap: 4 },
+  ornament: { position: 'absolute', right: -64, top: 4 }, size: 208,
+  help: { gap: 12, marginTop: 8 },
+  first: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, minHeight: 92 },
+  pair: { flexDirection: 'row', gap: 12 }, second: { padding: 16, minHeight: 128, justifyContent: 'space-between', gap: 10 },
+  mark: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  sheet: { gap: 14, paddingTop: 6 }, urgent: { padding: 18, gap: 8, overflow: 'hidden' }, buttons: { gap: 8, marginTop: 4 },
+  swaps: { flexDirection: 'row', gap: 12 }, swap: { padding: 12, alignItems: 'center', gap: 4 }, swapFigure: 104,
+  option: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, minHeight: 76 },
+} as const;
+
+export const finishPage = {
+  cover: { marginHorizontal: 18, marginTop: 4, alignItems: 'center', paddingTop: 16, paddingBottom: 18, paddingHorizontal: 22 },
+  coverSoft: { marginHorizontal: 20, marginTop: 0, alignItems: 'center', paddingBottom: 8 },
+  line: { maxWidth: 290, marginTop: 4 }, ornament: 220, ornamentTight: 150,
+  frame: { outer: 1.7, inner: 0.9, gap: 6, spine: 8, open: 38 },
+  counts: { flexDirection: 'row', paddingHorizontal: 24, paddingVertical: 14, justifyContent: 'space-between' }, count: { alignItems: 'center', flexGrow: 1 },
+  card: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 20, gap: 12 },
+  bars: { gap: 10 }, bar: { height: 16, borderTopRightRadius: 8, borderBottomRightRadius: 8, borderTopLeftRadius: 2, borderBottomLeftRadius: 2, transformOrigin: 'left center' },
+  barSoft: { height: 16, borderRadius: 8, transformOrigin: 'left center' }, legend: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+  buttons: { gap: 6, marginTop: 'auto', paddingTop: 8 }, foot: { paddingBottom: 14 },
+  /** Gilt, from the side that catches the light to the side in shade. */
+  gilt: { light: '#FBEBBE', high: '#EBC671', low: '#A9792A', shade: '#76521B', line: '#DDB25A' },
+  petal: { light: '#4FB295', high: '#1D8A72', low: '#0B6957', shade: '#084F42', line: '#F0BC52' },
+  halo: 'radial-gradient(50% 50% at 50% 50%, #E2B75F4D 0%, #E2B75F00 100%)', sun: 'radial-gradient(50% 50% at 50% 50%, #FFE9B8 0%, #FBDD9A 58%, #F6C96B00 60%)',
+} as const;

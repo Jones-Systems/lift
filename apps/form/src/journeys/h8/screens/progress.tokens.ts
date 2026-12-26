@@ -24,6 +24,7 @@ export const s = {
   thread: { position: 'absolute', left: 0, width: 1.5 },
   clipLeft: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' },
   nib: { position: 'absolute', left: -6, top: -6, width: 12, height: 12, borderRadius: 6 }, milestone: { position: 'absolute', alignItems: 'flex-end' }, mileDot: { position: 'absolute', width: 9, height: 9, borderRadius: 5, borderWidth: 2 },
+  over: { position: 'absolute', left: 0 }, axisStart: { alignSelf: 'flex-start', marginLeft: 22 },
   total: { position: 'absolute', right: 0 },
   links: { marginTop: 14, flexDirection: 'row', flexWrap: 'wrap', gap: 4 }, linkLeft: { paddingHorizontal: 0, marginRight: 22 },
   deep: { overflow: 'hidden', paddingTop: 34, paddingBottom: 30, marginTop: 26 }, deepFigures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 34, rowGap: 14, marginTop: 4 },

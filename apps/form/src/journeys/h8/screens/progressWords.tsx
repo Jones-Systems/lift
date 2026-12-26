@@ -43,7 +43,7 @@ export function finding(list: Bucket[], span: Span, entries: readonly Entry[], w
   const from = full.find(x => x.weight > 0), rise = from && from !== b ? Math.round((top / from.weight - 1) * 100) : 0;
   return { headline, best, lead: span === 'week'
     ? number(top) + ' pounds, in the week of ' + dayMonth(b.key) + '.'
-    : number(top) + ' pounds' + (from && rise >= 2 ? ', ' + rise + ' percent more than in ' + monthName(from.key + '-01') + '.' : '.') };
+    : number(top) + ' pounds' + (from && rise >= 2 ? ', ' + rise + ' percent above ' + monthName(from.key + '-01') + '.' : '.') };
 }
 export function monthsOf(entries: readonly Entry[]): [string, number][] {
   const sum = new Map<string, number>();

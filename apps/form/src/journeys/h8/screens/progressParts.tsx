@@ -110,7 +110,7 @@ function Upright({ col, x, slot, bar, heights, floor, on, delay, tones, dim, lit
     </Reanimated.View>}
     {col && <View style={[s.axisText, { top: undefined, bottom: 0, height: floor - 5 }]}>
       <T role="note" tone={lit ? 'ink' : 'soft'} numberOfLines={1}>{col.axis}</T>
-      {!!col.axis2 && <T role="note" tone="soft" numberOfLines={1} style={s.axisSecond}>{col.axis2}</T>}
+      {!!col.axis2 && <T role="note" tone="soft" numberOfLines={1} style={[s.axisSecond, slot < 30 && s.axisStart]}>{col.axis2}</T>}
     </View>}
   </Reanimated.View>;
 }
@@ -154,7 +154,7 @@ function smooth(points: [number, number][]) {
   }, '');
 }
 /** A line drawn from left to right by a small nib that rests at its end. */
-export function PenLine({ points, width, height, on, delay = 0, tone, wash, ms = 1500 }: { points: [number, number][]; width: number; height: number; on: boolean; delay?: number; tone: string; wash?: boolean; ms?: number }) {
+export function PenLine({ points, width, height, on, delay = 0, tone, wash, ms = 1500 }: { points: [number, number][]; width: number; height: number; on: boolean; delay?: number; tone: string; wash?: string; ms?: number }) {
   const { calm } = useApp(), { c } = useTheme();
   const v = useSharedValue(calm ? 1 : 0);
   useEffect(() => {
@@ -175,7 +175,7 @@ export function PenLine({ points, width, height, on, delay = 0, tone, wash, ms =
   return <View pointerEvents="none" style={{ width, height }}>
     <Reanimated.View style={[s.clipLeft, shown]}>
       <Svg width={width} height={height}>
-        {wash && <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={tone} stopOpacity={0.24} /><Stop offset="1" stopColor={tone} stopOpacity={0.03} /></LinearGradient></Defs>}
+        {wash && <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={wash} stopOpacity={0.34} /><Stop offset="1" stopColor={wash} stopOpacity={0.05} /></LinearGradient></Defs>}
         {wash && <Path d={line + `L${end[0]} ${height}L${xs[0]} ${height}Z`} fill={`url(#${id})`} />}
         <Path d={line} stroke={tone} strokeWidth={plot.line} fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
