@@ -195,12 +195,12 @@ export type RealtimeStartResult =
 export function createRealtimeController(options: Readonly<{
   account: VoiceAccount;
   // Each attempt receives a fresh controller backed by the canonical shared MicOwner.
-  createSession(): VoiceSessionController;
+  createSession(): Pick<VoiceSessionController, 'start' | 'stop' | 'assertCurrent'>;
   connector?: RealtimeConnector;
   availability?: RealtimeAvailability;
 }>) {
   const account = Object.freeze({ ...options.account });
-  let session: VoiceSessionController | null = null;
+  let session: ReturnType<typeof options.createSession> | null = null;
   let peer: RealtimePeerSlot | null = null;
   let started = false;
   let stopped = false;

@@ -205,6 +205,11 @@ export class FormTransport {
 
   get usesHttps(): boolean { return new URL(this.baseURL).protocol === 'https:'; }
 
+  /** One authenticated attempt. A lost start may already be billing and must never be repeated. */
+  exchangeLiveVoice(request: string, signal: AbortSignal, deadlineMs: number): Promise<string> {
+    return this.boundedAuthenticatedText('/v1/coaching/live/session', request, signal, { maxEnvelopeBytes: 96 * 1024, deadlineMs });
+  }
+
   /** Carries encoded wire bytes unchanged; identity, cancellation and bounds cover the entire body read. */
   async exchangeStandardWire(request: string, signal: AbortSignal, limits: RawExchangeLimits,
     options?: Readonly<{ idempotencyKey: string }>): Promise<string> {

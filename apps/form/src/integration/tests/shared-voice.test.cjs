@@ -680,3 +680,244 @@ test('credential expiry on a fake clock fences late capture and playback until e
   next.assertCurrent();
   await next.stop('user_stop');
 });
+
+function liveFixture(t) {
+  const media = [], requests = [], states = [], speech = deferred(), offered = deferred();
+  const microphone = { enabled: false }, track = { enabled: true, stop() { this.enabled = false; } };
+  const channel = { close() { media.push('channel closed'); } };
+  let invalidate, authChanged, valid = true, waiting, failSpeech = false, finalStatus;
+  const clock = { now: 0, speaking: false };
+  const connection = {
+    addTrack(value) { assert.equal(value, microphone); },
+    createDataChannel(label) { assert.equal(label, 'oai-events'); return channel; },
+    async createOffer() { return { type: 'offer', sdp: 'synthetic-offer' }; },
+    async setLocalDescription(value) { assert.equal(value.type, 'offer'); },
+    async setRemoteDescription(value) {
+      assert.deepEqual(value, { type: 'answer', sdp: 'synthetic-answer' });
+      this.ontrack({ track });
+      offered.resolve();
+    },
+    close() { media.push('peer closed'); },
+  };
+  const status = { state: 'live', remainingMs: 3590000, warningSeconds: null, warning: null, revision: 0, inputThrough: 0, outputThrough: 0 };
+  const api = {
+    captureAuthContext: () => ({ isCurrent: () => valid }),
+    subscribeAuthChanges(fn) { authChanged = fn; return { remove() {} }; },
+    async exchangeLiveVoice(raw, signal) {
+      const request = JSON.parse(raw);
+      requests.push(request);
+      if (request.action === 'start') return JSON.stringify({ sdp: 'synthetic-answer', remainingMs: 3600000 });
+      if (request.action === 'stop') {
+        const final = await finalStatus?.promise;
+        return JSON.stringify({ ...status, state: 'closed', remainingMs: 0, ...final });
+      }
+      if (request.action === 'resume') {
+        assert.equal(request.warningId, status.warning.id);
+        status.warning = null; status.revision++;
+      }
+      if (request.revision === status.revision) {
+        waiting = deferred();
+        const release = waiting.resolve;
+        signal.addEventListener('abort', release, { once: true });
+        await waiting.promise;
+        signal.removeEventListener('abort', release);
+        if (signal.aborted) throw new Error('request_aborted');
+      }
+      return JSON.stringify(status);
+    },
+  };
+  const native = {
+    ready: () => true,
+    subscribe(fn) { invalidate = fn; return { remove() {} }; },
+    async acquire({ fence }) {
+      media.push('acquired');
+      return { fence, stopCapture() { microphone.enabled = false; }, stopPlayback() {}, deactivateAudio() {},
+        release() { media.push('released'); } };
+    },
+    open() { return { connection, microphone }; },
+    muteOutput(fence, value) { media.push(value ? 'mute' : 'listen'); },
+    clearPlayback() { media.push('clear'); },
+    remoteSpeaking() { return clock.speaking; },
+    async speakSafety(text) { media.push(['speech', text]); if (failSpeech) throw new Error('speaker'); await speech.promise; },
+  };
+  const shared = fixture(t, undefined, createSharedVoice, { live: { api, native, now: () => clock.now } });
+  const captured = shared.account.capture();
+  const host = shared.voice.liveHost(captured, state => states.push(state));
+  t.after(() => { host.dispose(); speech.resolve(); });
+  const message = fields => channel.onmessage({ data: JSON.stringify(fields) });
+  const start = () => host.start('eee32da7-c195-40d5-8c42-ba87c7675254', new NativeAbortController().signal);
+  async function connected() {
+    const result = start();
+    await offered.promise;
+    await turn();
+    assert.equal(track.enabled, false);
+    assert.equal(host.snapshot().phase, 'connecting');
+    message({ type: 'session.started' });
+    assert.equal((await result).status, 'connected');
+    assert.equal(track.enabled, true);
+  }
+  return { ...shared, host, media, requests, states, speech, message, start, connected, microphone, track, captured, clock, connection,
+    invalidate: reason => invalidate(reason), changeAuth() { valid = false; authChanged(); },
+    failSpeech() { failSpeech = true; },
+    delayStop() { return finalStatus = deferred(); },
+    async update(change) { Object.assign(status, change); status.revision++; waiting.resolve(); await turn(); },
+    async dropControl() { waiting.reject(new Error('offline')); await turn(); },
+  };
+}
+
+test('unconfigured Live has no host, and configured Live owns the same microphone as dictation', async t => {
+  const off = fixture(t);
+  assert.equal(off.voice.liveHost(off.account.capture(), () => {}), undefined);
+  const f = liveFixture(t);
+  const dictation = f.voice.speech(f.captured);
+  await dictation.start('en-US');
+  assert.equal((await f.start()).status, 'failed');
+  assert.equal(f.requests.length, 0);
+  await dictation.cancel();
+  await f.connected();
+  await assert.rejects(dictation.start('en-US'), { code: 'voice_microphone_busy' });
+  f.host.interrupt();
+  await turn();
+  assert.ok(f.media.includes('clear'));
+  assert.equal(f.microphone.enabled, true);
+  await f.update({ remainingMs: 60000, warningSeconds: 60 });
+  assert.equal(f.host.snapshot().warningSeconds, 60);
+  const stopped = f.host.stop();
+  assert.equal((await stopped.local).status, 'released');
+  assert.equal((await stopped.server).status, 'acknowledged');
+  await dictation.start('en-US');
+  await dictation.cancel();
+  assert.equal(f.requests.filter(x => x.action === 'start').length, 1);
+});
+
+const warning = { id: 'warning-1', reply: 'Exact synthetic safety text.' };
+test('safety mutes both directions before exact local speech and continues only after explicit resume', async t => {
+  const f = liveFixture(t);
+  await f.connected();
+  await f.update({ warning });
+  assert.equal(f.track.enabled, false);
+  assert.equal(f.microphone.enabled, false);
+  assert.deepEqual(f.media.at(-1), ['speech', warning.reply]);
+  assert.equal(f.host.snapshot().safetyReply, warning.reply);
+  assert.equal(await f.host.resume(), false);
+  f.speech.resolve();
+  await turn();
+  assert.equal(await f.host.resume(), true);
+  assert.equal(f.host.snapshot().phase, 'live');
+  assert.equal(f.track.enabled, true);
+  assert.equal(f.media.filter(Array.isArray).length, 1);
+});
+
+test('hour closure releases media without stopping or hiding a safety message', async t => {
+  const f = liveFixture(t);
+  await f.connected();
+  await f.update({ warning, remainingMs: 1, warningSeconds: 60 });
+  await f.update({ state: 'closed', remainingMs: 0 });
+  assert.equal(f.host.snapshot().phase, 'ended');
+  assert.equal(f.host.snapshot().speech, 'speaking');
+  assert.ok(f.media.includes('peer closed'));
+  assert.ok(f.media.includes('released'));
+  f.speech.resolve();
+  await turn();
+  assert.equal(f.host.snapshot().safetyReply, warning.reply);
+  assert.equal(f.host.snapshot().speech, 'finished');
+  assert.equal(await f.host.resume(), false);
+});
+
+test('late warning after the hour survives local release and an immediate restart attempt', async t => {
+  const f = liveFixture(t);
+  await f.connected();
+  const final = f.delayStop();
+  await f.update({ state: 'ending', remainingMs: 0 });
+  assert.ok(f.media.includes('released'));
+  assert.equal((await f.start()).status, 'denied');
+  final.resolve({ warning });
+  await turn();
+  assert.equal(f.host.snapshot().phase, 'ended');
+  assert.equal(f.host.snapshot().safetyReply, warning.reply);
+  assert.deepEqual(f.media.at(-1), ['speech', warning.reply]);
+  assert.equal((await f.start()).status, 'denied');
+  assert.equal(f.requests.filter(x => x.action === 'start').length, 1);
+});
+
+test('failed fixed speech stays readable and cannot silently unmute the model', async t => {
+  const f = liveFixture(t);
+  await f.connected();
+  f.failSpeech();
+  await f.update({ warning });
+  assert.equal(f.host.snapshot().speech, 'failed');
+  assert.equal(f.host.snapshot().safetyReply, warning.reply);
+  assert.equal(await f.host.resume(), false);
+  assert.equal(f.track.enabled, false);
+});
+
+test('control recovery gates media and phone contact loss tears down the peer', async t => {
+  const f = liveFixture(t);
+  await f.connected();
+  await f.update({ state: 'reconnecting' });
+  assert.equal(f.track.enabled, false);
+  assert.equal(f.microphone.enabled, false);
+  await f.update({ state: 'live' });
+  assert.equal(f.track.enabled, true);
+  await f.dropControl();
+  assert.equal(f.track.enabled, false);
+  assert.equal(f.host.snapshot().phase, 'ended');
+  assert.ok(f.media.includes('released'));
+});
+
+for (const reason of ['background', 'interruption', 'navigation', 'account_changed']) {
+  test('live media is released on ' + reason + ' without sending through replacement auth', async t => {
+    const f = liveFixture(t);
+    await f.connected();
+    if (reason === 'account_changed') f.changeAuth(); else f.invalidate(reason);
+    await turn();
+    assert.equal(f.microphone.enabled, false);
+    assert.equal(f.track.enabled, false);
+    assert.equal(f.media.filter(x => x === 'released').length, 1);
+    assert.equal(f.requests.some(x => x.action === 'stop'), reason !== 'account_changed');
+  });
+}
+
+test('cancelling during a stalled native offer closes the peer and releases ownership without server dispatch', async t => {
+  const f = liveFixture(t), stalled = deferred();
+  f.connection.createOffer = () => stalled.promise;
+  const starting = f.start();
+  await turn();
+  f.invalidate('background');
+  assert.equal((await starting).status, 'cancelled');
+  assert.equal((await f.host.stop().local).status, 'released');
+  stalled.resolve({ type: 'offer', sdp: 'late' });
+  await turn();
+  assert.equal(f.requests.length, 0);
+  assert.ok(f.media.includes('peer closed'));
+});
+
+test('a delayed caption can arrive during normal noise, persistent divergence ends the session', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const f = liveFixture(t);
+  await f.connected();
+  f.clock.now = 20_000;
+  t.mock.timers.tick(250);
+  f.message({ type: 'session.input_transcript.delta', delta: 'Hi', end_ms: 500 });
+  f.clock.now += 9000;
+  await f.update({ inputThrough: 500 });
+  t.mock.timers.tick(250);
+  assert.equal(f.host.snapshot().phase, 'live');
+  f.message({ type: 'session.output_transcript.delta', delta: 'Hello', end_ms: 800 });
+  f.clock.now += 10_000;
+  t.mock.timers.tick(250);
+  await turn();
+  assert.equal(f.host.snapshot().phase, 'ended');
+});
+
+test('sustained model speech without captions fails closed', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const f = liveFixture(t);
+  await f.connected();
+  f.clock.speaking = true;
+  f.clock.now = 15_000;
+  t.mock.timers.tick(250);
+  await turn();
+  assert.equal(f.track.enabled, false);
+  assert.equal(f.host.snapshot().phase, 'ended');
+});
