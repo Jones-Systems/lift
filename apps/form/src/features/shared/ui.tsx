@@ -32,7 +32,7 @@ export function selectionHaptic() {
 
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
-type ScreenProps = { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string; insetScroll?: boolean };
+type ScreenProps = { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string; insetScroll?: boolean; onTouchStart?: () => void };
 
 /**
  * One page. VoiceOver goes to its title once for each new `testID`; pass `page` where one testID covers several
@@ -43,16 +43,16 @@ export function Screen({ page, focusTitle, ...props }: ScreenProps & { page?: st
 }
 
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
-function ScreenFrame({ nav, children, footer, testID, insetScroll }: ScreenProps) {
+function ScreenFrame({ nav, children, footer, testID, insetScroll, onTouchStart }: ScreenProps) {
   const insets = useSafeAreaInsets();
-  // Keep interactive rows out of the status bar's tap target even mid-scroll.
+  // Keep interactive rows out of the status bar’s tap target even mid-scroll.
   const scrollTop = insetScroll ? insets.top : 0;
   const { theme } = useUiCustomization();
   const paper = theme && { backgroundColor: theme.paper };
   // The footer floats over the page, and grows with text size and extra buttons, so the page's end has to clear its real height.
   const [footerHeight, setFooterHeight] = useState(0);
   return (
-    <KeyboardAvoidingView testID={testID} style={[s.fill, paper]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView testID={testID} onTouchStart={onTouchStart} style={[s.fill, paper]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={[s.fill, paper, { marginTop: scrollTop }]}
         contentContainerStyle={[s.page, { paddingTop: insets.top - scrollTop + L.frame.navGap }]}
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
@@ -144,8 +144,8 @@ export function StepFooter({ label, onPress, disabled, loading, testID = 'a-cont
 
 /* ---------------- OB-01 OutlineAction ---------------- */
 
-export function OutlineAction({ label, onPress, disabled, loading, testID, icon }: {
-  label: string; onPress?: () => void; disabled?: boolean; loading?: boolean; testID?: string; icon?: IconName;
+export function OutlineAction({ label, onPress, disabled, loading, testID, icon, wrapLabel }: {
+  label: string; onPress?: () => void; disabled?: boolean; loading?: boolean; testID?: string; icon?: IconName; wrapLabel?: boolean;
 }) {
   const outline = useEssentialOutline();
   const { theme } = useUiCustomization();
@@ -156,7 +156,7 @@ export function OutlineAction({ label, onPress, disabled, loading, testID, icon 
       disabled={inactive} onPress={onPress}
       style={({ pressed }) => [s.outline, outline, theme && { backgroundColor: theme.surface, borderColor: theme.controlBorder, borderRadius: theme.radius.button }, disabled && s.outlineDisabled, pressed && s.pressed]}>
       {glyph ? <Icon name={glyph} size={L.icon.standard} color={disabled ? t.color.secondary : t.color.ink} /> : null}
-      <Txt role="button" tone={disabled ? 'secondary' : 'ink'}>{label}</Txt>
+      <Txt role="button" tone={disabled ? 'secondary' : 'ink'} style={wrapLabel ? s.wrappedLabel : undefined}>{label}</Txt>
     </Pressable>
   );
 }
@@ -581,6 +581,7 @@ const s = StyleSheet.create({
     borderWidth: t.stroke.control, borderColor: t.color.controlBorder, alignSelf: 'stretch',
   },
   outlineDisabled: { backgroundColor: t.color.disabledSurface, borderColor: t.color.line },
+  wrappedLabel: { textAlign: 'center', flexShrink: 1 },
   answer: {
     minHeight: L.textAnswer.minHeight, borderRadius: t.radius.button, borderCurve: 'continuous',
     borderWidth: t.stroke.control, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,

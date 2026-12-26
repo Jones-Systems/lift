@@ -35,6 +35,7 @@ type Props = {
   /** Goes back to the photos already taken. */
   onKeep(): void;
   onCancel(): void;
+  backToToday?: boolean;
   fail(): void;
 };
 
@@ -197,7 +198,7 @@ export function GuidedPhotoLive(props: Props) {
               {views.length > 1 || view.steps > 1 ? `${VIEW_NAME[shot.view]} · ${view.step} of ${view.steps}` : VIEW_NAME[shot.view]}
             </Txt>
           </View>
-        ) : <Nav back="Body" onBack={props.onCancel} />}
+        ) : <Nav back={props.backToToday ? 'Today' : 'Body'} onBack={props.onCancel} />}
         <View style={running ? s.fill : null}>
           <View style={[s.camera, { height: cameraHeight }]}>
             <Live ref={display} style={StyleSheet.absoluteFill} accessible accessibilityLabel="What the camera sees" />
