@@ -46,8 +46,8 @@ export function useBounce(on: unknown) {
   useEffect(() => {
     if (first) { setFirst(false); return; }
     if (still) return;
-    v.value = 0.9;
-    v.value = withSpring(1, { stiffness: 320, damping: 9, mass: 0.7 });
+    v.value = 0.97;
+    v.value = withSpring(1, { stiffness: 300, damping: 18, mass: 0.7 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, still]);
   return useAnimatedStyle(() => ({ transform: [{ scale: v.value }] }));
@@ -112,11 +112,11 @@ export function Chip({ label, on, onPress, testID, role = 'checkbox' }: { label:
   const { p } = useLook();
   const bounce = useBounce(on);
   return (
-    <Reanimated.View style={bounce}>
+    <Reanimated.View style={[S.whole, bounce]}>
       <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress}
         style={({ pressed }) => [S.chip, { borderColor: on ? p.action : p.edge, backgroundColor: on ? p.action : pressed ? p.quiet : p.pick }]}>
         {on ? <Icon name="check" size={18} color={p.onAction} /> : null}
-        <T role="strong" tone={on ? 'onAction' : 'ink'}>{label}</T>
+        <T role="strong" tone={on ? 'onAction' : 'ink'} style={S.shrink}>{label}</T>
       </Pressable>
     </Reanimated.View>
   );

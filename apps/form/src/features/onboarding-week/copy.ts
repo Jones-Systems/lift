@@ -10,7 +10,7 @@ export const NOTES = {
     ask: 'Why movement matters', title: 'Why movement matters',
     body: [
       'For many long-lasting back, hip and knee problems, guidelines recommend exercise. Strength around a sore spot can help you do more of what you want.',
-      'About 1 in 4 U.S. adults have pain on most days, so if that’s you, you’re in good company. Our aim is less pain getting in your way, built up at your pace.',
+      'About 1 in 4 U.S. adults have pain on most days, so if that’s you, you’re far from alone. Our aim is less pain getting in your way, built up at your pace.',
     ],
     sources: [
       { text: 'CDC, National Health Interview Survey 2023: 24.3% of adults had pain most days or every day', url: 'https://www.cdc.gov/nchs/products/databriefs/db518.htm' },
@@ -20,20 +20,20 @@ export const NOTES = {
     qualifier: 'General information, not medical advice.',
   },
   goals: {
-    ask: 'What this changes', title: 'What your pick changes',
-    body: ['The first one you pick leads. It decides which movements come early in each session, while you’re fresh.', 'The others add to it. You can change your mind at any time.'],
+    ask: 'What this changes', title: 'What your choice changes',
+    body: ['The first one you choose leads. It decides which movements come early in each session, while you’re fresh.', 'The others add to it. You can change your mind at any time.'],
   },
   week: {
     ask: 'Why rest days count', title: 'Rest is part of the plan',
-    body: ['Two or three sessions a week is a strong start. The days in between leave room to recover, so they’re part of your week too.', 'You can turn any quiet day into an easy walk. It never counts against you if you skip it.'],
+    body: ['Two or three sessions a week is a strong start. The days in between leave room to recover, so they’re part of your week too.', 'You can turn any quiet day into an easy walk. It’s fine to skip it.'],
   },
   start: {
     ask: 'What this changes', title: 'Where you start',
-    body: ['This sets how many sets you do, and how light the first one is. A set is one short round of a movement.', 'Every plan starts lighter than you might think. You can add more after your first session.'],
+    body: ['This sets how many sets you do. A set is one short round of a movement.', 'Every plan starts lighter than you might think. You can add more after your first session.'],
   },
   place: {
     ask: 'What this changes', title: 'Use what you have',
-    body: ['We only choose movements you can do with what’s here. No weights is fine: your own body is plenty to begin with.', 'A bag of shopping or two water bottles can stand in for light dumbbells.'],
+    body: ['We only choose movements you can do with what’s here. No weights is fine: bodyweight is enough to begin with.', 'A bag of shopping or two water bottles can stand in for light dumbbells.'],
   },
   gentle: {
     ask: 'Why we ask', title: 'Why we ask',
@@ -48,8 +48,8 @@ export const NOTES = {
     body: ['Larger words, stronger contrast, bolder shapes and a plain background. Everything else stays the same.', 'Switch at any time with the Aa button at the top.'],
   },
   plan: {
-    ask: 'How to change it', title: 'It’s still yours to move',
-    body: ['Slide a session sideways to another day. Pull it up for longer, or down for shorter. The Move button does the same.', 'Tap a movement to see how it goes, or to swap it. The marks on the hills are what’s inside:'],
+    ask: 'How to change it', title: 'You can still change it',
+    body: ['Drag a session sideways to another day, up for longer, or down for shorter. The Move button does the same.', 'Tap a movement to see how it goes, or to swap it. The marks on the hills are what’s inside:'],
   },
 } as const satisfies Record<string, Note>;
 export type NoteId = keyof typeof NOTES;

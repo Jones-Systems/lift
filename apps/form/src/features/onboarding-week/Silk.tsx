@@ -144,7 +144,7 @@ export function useSilk(scene: Scene, width: number, still: boolean): SilkState 
     if (energy < 1.2 && g.day === -1 && !p.on) awake.value = false;
   });
 
-  const kick = useCallback((x: number, power = 620) => {
+  const kick = useCallback((x: number, power = 360) => {
     if (still) return;
     const v = speed.value;
     const at = (x / width) * (NODES - 1);
@@ -154,7 +154,7 @@ export function useSilk(scene: Scene, width: number, still: boolean): SilkState 
   /** A swell that runs the length of the week: the cheer. */
   const wave = useCallback(() => {
     if (still) return;
-    [0, 1, 2, 3, 4, 5, 6].forEach((i) => setTimeout(() => kick(dayX(i, width), 760), i * 85));
+    [0, 1, 2, 3, 4, 5, 6].forEach((i) => setTimeout(() => kick(dayX(i, width), 420), i * 85));
   }, [kick, still, width]);
 
   return { frame, speed, target, grip, poke, awake, width, kick, wave };
@@ -189,7 +189,7 @@ function field(f: Frame, x: number, width: number): number {
 }
 
 /** Height of band k at x (k = BANDS is the page itself). */
-export function crestAt(f: Frame, x: number, k: number, width: number): number {
+export function crestAt(f: Frame, x: number, k: number, width: number, flat?: boolean): number {
   'worklet';
   const col = dayWidth(width);
   const part = k / BANDS;
@@ -198,7 +198,7 @@ export function crestAt(f: Frame, x: number, k: number, width: number): number {
   const ripple = (free > 0 ? f.loose * Math.tanh(free / f.loose) : free) * (1 - part * 0.86);
   const hump = lift(f, x, col);
   // Silks nest a little closer near the top of a tall session, so each one shows.
-  const nested = k === BANDS ? 0 : hump * (1 - part * 0.3);
+  const nested = k === BANDS || flat ? 0 : hump * (1 - part * 0.3);
   return f.base - f.rest * (1 - part) - nested - ripple - swell;
 }
 
@@ -209,35 +209,37 @@ function sunAt(f: Frame, crest: number): number {
   return (crest - f.sunR * seat) * f.ride + f.sunY * (1 - f.ride);
 }
 
-function crestPath(f: Frame, k: number, width: number, floor: number): string {
+function crestPath(f: Frame, k: number, width: number, floor: number, flat?: boolean): string {
   'worklet';
   const n = 60;
   const step = (width + 24) / n;
   const r = (value: number) => Math.round(value * 10) / 10;
   let x0 = -12;
-  let y0 = crestAt(f, x0, k, width);
+  let y0 = crestAt(f, x0, k, width, flat);
   let d = `M-12 ${r(floor)}L-12 ${r(y0)}`;
   for (let i = 1; i <= n; i += 1) {
     const x1 = -12 + i * step;
-    const y1 = crestAt(f, x1, k, width);
+    const y1 = crestAt(f, x1, k, width, flat);
     d += `Q${r(x0)} ${r(y0)} ${r((x0 + x1) / 2)} ${r((y0 + y1) / 2)}`;
     x0 = x1; y0 = y1;
   }
   return `${d}L${r(x0)} ${r(y0)}L${r(x0)} ${r(floor)}Z`;
 }
 
-function Band({ state, k, fill, floor, edge }: { state: SilkState; k: number; fill: string; floor: number; edge?: string }) {
+function Band({ state, k, fill, floor, edge, flat }: { state: SilkState; k: number; fill: string; floor: number; edge?: string; flat?: boolean }) {
   const { frame, width } = state;
-  const props = useAnimatedProps(() => ({ d: crestPath(frame.value, k, width, floor) }));
-  return <APath animatedProps={props} fill={fill} stroke={edge ?? 'none'} strokeWidth={edge ? 1.6 : 0} />;
+  const props = useAnimatedProps(() => ({ d: crestPath(frame.value, k, width, floor, flat) }));
+  return <APath animatedProps={props} fill={fill} stroke={edge ?? 'none'} strokeWidth={edge ? 2 : 0} />;
 }
 
 /* ---------------- the picture ---------------- */
 
-export function SilkPicture({ state, height, bands, palette, sky, still, easier, fade }: {
+export function SilkPicture({ state, height, bands, palette, sky, still, easier, fade, lined }: {
   state: SilkState; height: number; bands: readonly string[]; palette: Palette; sky: readonly string[]; still: boolean; easier: boolean;
   /** Change colour everywhere at once instead of soaking out from the sun. */
   fade?: boolean;
+  /** Outline every fold in the easier look. */
+  lined?: boolean;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const { frame, width } = state;
@@ -268,7 +270,9 @@ export function SilkPicture({ state, height, bands, palette, sky, still, easier,
     const f = frame.value;
     return { cx: f.sunX, cy: sunAt(f, crestAt(f, f.sunX, 0, width)), r: Math.max(0.1, f.sunR * (3.4 - (1 - f.ride) * 0.9)) };
   });
-  const edge = easier ? palette.ink : undefined;
+  // In the easier look only the outline is drawn, so no line ever runs through a mark. The first screen has no marks.
+  const edgeOf = (k: number) => (easier && (k === 0 || lined) ? palette.ink : undefined);
+  const flatOf = (k: number) => easier && !lined && k >= 3;
   return (
     <View style={S.abs} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width={width} height={height}>
@@ -283,9 +287,9 @@ export function SilkPicture({ state, height, bands, palette, sky, still, easier,
         <Rect width={width} height={height} fill={`url(#${id}sky)`} />
         {easier ? null : <ACircle animatedProps={glowProps} fill={`url(#${id}glow)`} />}
         <ACircle animatedProps={sunProps} fill={`url(#${id}sun)`} stroke={easier ? palette.ink : 'none'} strokeWidth={easier ? 2 : 0} />
-        {cloth.before ? cloth.before.map((fill, k) => <Band key={`b${k}`} state={state} k={k} fill={fill} floor={height} edge={edge} />) : null}
+        {cloth.before ? cloth.before.map((fill, k) => <Band key={`b${k}`} state={state} k={k} fill={fill} floor={height} edge={edgeOf(k)} flat={flatOf(k)} />) : null}
         <AG clipPath={cloth.before ? `url(#${id}soak)` : undefined} animatedProps={arriving}>
-          {cloth.now.map((fill, k) => <Band key={k} state={state} k={k} fill={fill} floor={height} edge={edge} />)}
+          {cloth.now.map((fill, k) => <Band key={k} state={state} k={k} fill={fill} floor={height} edge={edgeOf(k)} flat={flatOf(k)} />)}
         </AG>
         <Band state={state} k={BANDS} fill={palette.page} floor={height + 4} />
       </Svg>
@@ -303,36 +307,51 @@ export function OnCrest({ state, day, offset, lifted, resting, full, children, w
     const near = (f.sunX - x) / 22;
     // The day's number rides on top of the sun while it is passing; a rest mark steps out of its way.
     const room = lifted ? f.ride * f.sunR * 1.9 * Math.exp(-near * near) : 0;
-    return { opacity: resting ? Math.max(0, 1 - f.h[day] / 22) : full ? Math.max(0, Math.min(1, (f.h[day] / full - 0.6) * 4)) : 1, transform: [{ translateX: f.dx[day] }, { translateY: crestAt(f, x, 0, width) + offset - room }] };
+    return { opacity: resting ? Math.max(0, 1 - lift(f, x, col) / 16) : full ? Math.max(0, Math.min(1, (f.h[day] / full - 0.6) * 4)) : 1, transform: [{ translateX: f.dx[day] }, { translateY: crestAt(f, x, 0, width) + offset - room }] };
   });
   return <Reanimated.View pointerEvents="none" style={[S.sessionInk, { left: geo.weekInset + day * col - wide, width: col + wide * 2 }, style]}>{children}</Reanimated.View>;
 }
 
 /* ---------------- hands on the week ---------------- */
 
-export function useWeekHands({ state, enabled, sessions, heightFor, onDrop }: {
-  state: SilkState; enabled: boolean; sessions: readonly number[];
-  heightFor: (minutes: number) => number; onDrop: (from: number, to: number, minutes: number) => void;
+const MINUTE_SLOTS = [0, 20, 30, 45] as const;
+/** The nearest of rest, 20, 30 and 45 minutes. Rest is easy to reach: anything near the ground counts. */
+function slotFor(h: number, heights: readonly number[]): number {
+  'worklet';
+  if (h < heights[1] * 0.6) return 0;
+  let slot = 1;
+  for (let i = 2; i < 4; i += 1) if (Math.abs(heights[i] - h) < Math.abs(heights[slot] - h)) slot = i;
+  return slot;
+}
+
+export function useWeekHands({ state, enabled, heightFor, onDrop, onHold }: {
+  state: SilkState; enabled: boolean; heightFor: (minutes: number) => number;
+  onDrop: (from: number, to: number, minutes: number) => void;
+  /** Tells the page which day is held and, when pulling, what letting go now would give. */
+  onHold: (day: number, minutes: number | null) => void;
 }) {
   const { grip, awake, frame, speed, width, target } = state;
   const col = dayWidth(width);
-  const start = useSharedValue({ day: -1, h: 0, axis: 0 });
-  const heights = useMemo(() => [0, heightFor(20), heightFor(30), heightFor(45)], [heightFor]);
-  const has = useMemo(() => sessions.map((m) => m > 0), [sessions]);
+  const start = useSharedValue({ day: -1, h: 0, axis: 0, slot: -1 });
+  const heights = useSharedValue([0, heightFor(20), heightFor(30), heightFor(45)]);
+  useEffect(() => { heights.value = [0, heightFor(20), heightFor(30), heightFor(45)]; }, [heightFor, heights]);
   /** True from the start of a drag until just after it, so letting go is never also a tap. */
   const busy = useRef(false);
+  // The page redraws while a session is held; the gesture keeps going and always calls the latest version.
+  const latest = useRef({ onDrop, onHold });
+  latest.current = { onDrop, onHold };
 
-  const drop = useCallback((from: number, to: number, slot: number) => { setTimeout(() => { busy.current = false; }, 60); onDrop(from, to, [0, 20, 30, 45][slot]); }, [onDrop]);
-  const lifted = useCallback(() => { busy.current = true; }, []);
+  const drop = useCallback((from: number, to: number, slot: number) => { setTimeout(() => { busy.current = false; }, 60); latest.current.onDrop(from, to, MINUTE_SLOTS[slot]); }, []);
+  const hold = useCallback((day: number, slot: number) => { busy.current = true; latest.current.onHold(day, slot < 0 ? null : MINUTE_SLOTS[slot]); }, []);
 
   const pan = useMemo(() => Gesture.Pan().enabled(enabled).minDistance(7)
     .onStart((e) => {
       'worklet';
       const day = Math.max(0, Math.min(6, Math.floor((e.x - e.translationX - geo.weekInset) / col)));
-      start.value = { day, h: target.value.heights[day], axis: 0 };
+      start.value = { day, h: target.value.heights[day], axis: 0, slot: -1 };
       grip.value = { day, x: 0, h: target.value.heights[day] };
       awake.value = true;
-      runOnJS(lifted)();
+      runOnJS(hold)(day, -1);
     })
     .onUpdate((e) => {
       'worklet';
@@ -342,10 +361,14 @@ export function useWeekHands({ state, enabled, sessions, heightFor, onDrop }: {
       if (axis === 0) {
         // Wait for a clear direction: up and down for length, sideways for another day.
         if (Math.abs(e.translationX) + Math.abs(e.translationY) < 5) return;
-        axis = Math.abs(e.translationX) > Math.abs(e.translationY) * 1.1 && has[s.day] ? 1 : 2;
+        axis = Math.abs(e.translationX) > Math.abs(e.translationY) * 1.1 && s.h > 1 ? 1 : 2;
         start.value = { ...s, axis };
       }
-      const top = heights[3] * 1.12;
+      const top = heights.value[3] * 1.12;
+      if (axis === 2) {
+        const slot = slotFor(Math.min(top, s.h - e.translationY), heights.value);
+        if (slot !== start.value.slot) { start.value = { ...start.value, slot }; runOnJS(hold)(s.day, slot); }
+      }
       grip.value = axis === 1
         ? { day: s.day, x: Math.max(-s.day * col, Math.min((6 - s.day) * col, e.translationX)), h: s.h + Math.max(-12, Math.min(18, -e.translationY * 0.25)) + 8 }
         : { day: s.day, x: Math.max(-10, Math.min(10, e.translationX * 0.12)), h: Math.max(-6, Math.min(top, s.h - e.translationY)) };
@@ -357,9 +380,7 @@ export function useWeekHands({ state, enabled, sessions, heightFor, onDrop }: {
       if (s.day < 0) return;
       const g = grip.value;
       const to = s.axis === 1 ? Math.max(0, Math.min(6, Math.round(s.day + g.x / col))) : s.day;
-      let slot = 0;
-      const h = s.axis === 1 ? s.h : g.h;
-      for (let i = 1; i < 4; i += 1) if (Math.abs(heights[i] - h) < Math.abs(heights[slot] - h)) slot = i;
+      const slot = slotFor(s.axis === 1 ? s.h : g.h, heights.value);
       if (to !== s.day) {
         // Hand the held shape to its new day where it is, so it settles there instead of jumping.
         const f = frame.value; const v = speed.value;
@@ -370,14 +391,14 @@ export function useWeekHands({ state, enabled, sessions, heightFor, onDrop }: {
         const swapped = [...target.value.heights]; swapped[to] = target.value.heights[s.day]; swapped[s.day] = target.value.heights[to];
         target.value = { ...target.value, heights: swapped };
       } else {
-        const heightsNow = [...target.value.heights]; heightsNow[s.day] = heights[slot];
+        const heightsNow = [...target.value.heights]; heightsNow[s.day] = heights.value[slot];
         target.value = { ...target.value, heights: heightsNow };
       }
       grip.value = { day: -1, x: 0, h: 0 };
-      start.value = { day: -1, h: 0, axis: 0 };
+      start.value = { day: -1, h: 0, axis: 0, slot: -1 };
       awake.value = true;
       runOnJS(drop)(s.day, to, slot);
-    }), [enabled, col, awake, drop, frame, grip, has, heights, lifted, speed, start, target]);
+    }), [enabled, col, awake, drop, frame, grip, heights, hold, speed, start, target]);
   return { pan, busy };
 }
 

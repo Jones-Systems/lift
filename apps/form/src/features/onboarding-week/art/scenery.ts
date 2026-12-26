@@ -1,4 +1,4 @@
-// The things a movement needs around it, as soft rounded strokes and shapes in the person's own space.
+// The things a movement needs around it, drawn thin and true to size in the person's own space.
 import type { SceneId } from './poses';
 import type { ArtTones } from './arttokens';
 
@@ -13,62 +13,116 @@ export type Piece = Readonly<{
 
 type Scene = Readonly<{ shadow: readonly [number, number]; pieces: readonly Piece[] }>;
 
+// Heights that hands, seats and feet rely on: seats 189, worktops 128, chair backs and rails 125.5,
+// benches 179.4, steps 201.3, floor 229.
 export const SCENES: Readonly<Record<SceneId, Scene>> = {
-  none: { shadow: [122, 46], pieces: [] },
+  none: { shadow: [122, 40], pieces: [] },
   chair: {
-    shadow: [108, 66],
+    shadow: [100, 54],
     pieces: [
-      { d: 'M74 196C72 208 69 218 66 226M116 196C117 208 119 218 122 226', tone: 'propDeep', line: 7 },
-      { d: 'M70 192C68 166 63 140 60 118', tone: 'prop', line: 10 },
-      { d: 'M68 196L118 196', tone: 'prop', line: 10 },
-      { d: 'M74 191L116 191', tone: 'propTop', line: 5 },
+      { d: 'M63 227L68.5 194L60.5 119M118 227L115.5 194M65.5 211L117 211', tone: 'propDeep', line: 3 },
+      { d: 'M68 194L118 194', tone: 'prop', line: 3.6 },
+      { d: 'M71 190.7L116 190.7', tone: 'propTop', line: 3.4 },
+      { d: 'M68.5 172L62.5 124', tone: 'propTop', line: 3.4 },
     ],
   },
   'chair-back': {
-    shadow: [144, 72],
+    shadow: [150, 62],
     pieces: [
-      { d: 'M160 190C158 206 154 218 151 226M204 190C205 206 208 218 211 226', tone: 'propDeep', line: 7 },
-      { d: 'M158 186C154 166 149 148 146 131', tone: 'prop', line: 10 },
-      { d: 'M158 190L206 190', tone: 'prop', line: 10 },
-      { d: 'M166 185L204 185', tone: 'propTop', line: 5 },
+      { d: 'M147.5 227L153 194L145 128M203 227L200.5 194M150 211L202 211', tone: 'propDeep', line: 3 },
+      { d: 'M152.5 194L203 194', tone: 'prop', line: 3.6 },
+      { d: 'M155.5 190.7L201 190.7', tone: 'propTop', line: 3.4 },
+      { d: 'M153 172L147.5 133', tone: 'propTop', line: 3.4 },
+      { d: 'M142.5 127.3L149 127.3', tone: 'propDeep', line: 3.6 },
     ],
   },
   counter: {
-    shadow: [134, 92],
+    shadow: [134, 88],
     pieces: [
-      { d: 'M188 138L212 138C218 138 221 141 221 147L221 218C221 225 218 228 211 228L190 228C184 228 181 225 181 218L181 147C181 141 183 138 188 138Z', tone: 'prop' },
-      { d: 'M191 166C191 174 191 180 191 186', tone: 'propDeep', line: 4, detail: true },
-      { d: 'M175 136L223 136', tone: 'propTop', line: 11 },
+      { d: 'M183 222L220 222L220 228L183 228Z', tone: 'iron' },
+      { d: 'M180 132L222 132L222 222L180 222Z', tone: 'cabinet' },
+      { d: 'M180.5 151L221.5 151M201 151L201 222', tone: 'stoneDeep', line: 0.9, detail: true },
+      { d: 'M196 141.5L206 141.5M197.5 158L197.5 170M204.5 158L204.5 170', tone: 'iron', line: 1.5, detail: true },
+      { d: 'M177 130.2L224 130.2', tone: 'propDeep', line: 4.4 },
     ],
   },
   bench: {
-    shadow: [140, 78],
+    shadow: [140, 74],
     pieces: [
-      { d: 'M158 192C157 206 154 217 151 226M200 192C201 206 204 217 207 226', tone: 'propDeep', line: 7 },
-      { d: 'M150 189L208 189', tone: 'prop', line: 14 },
-      { d: 'M154 185L204 185', tone: 'propTop', line: 5 },
+      { d: 'M160 188L157 226.5M198 188L201 226.5M151.5 227.4L163 227.4M195 227.4L206.5 227.4M159 212L199.5 212', tone: 'iron', line: 2.8 },
+      { d: 'M151 187.6L207 187.6', tone: 'metal', line: 2.4 },
+      { d: 'M151 182.6L207 182.6', tone: 'propDeep', line: 6.4 },
     ],
   },
   step: {
-    shadow: [146, 80],
+    shadow: [148, 72],
     pieces: [
-      { d: 'M136 206L196 206C202 206 205 209 206 214L208 222C209 227 206 229 201 229L131 229C126 229 123 227 124 222L126 214C127 209 130 206 136 206Z', tone: 'prop' },
-      { d: 'M134 206L198 206', tone: 'propTop', line: 9 },
+      { d: 'M134 208L200 208L205 228.5L129 228.5Z', tone: 'iron' },
+      { d: 'M133.5 214.5L200.5 214.5M132 221L202 221', tone: 'metal', line: 1, detail: true },
+      { d: 'M130 204.4L204 204.4', tone: 'metal', line: 6 },
     ],
   },
   post: {
-    shadow: [146, 88],
+    shadow: [146, 84],
     pieces: [
-      { d: 'M196 227C202 223 222 223 228 227', tone: 'propDeep', line: 7 },
-      { d: 'M212 224C213 180 212 130 212 92', tone: 'prop', line: 10 },
-      { d: 'M207 112L217 112', tone: 'propDeep', line: 7 },
+      { d: 'M199 227.4L225 227.4', tone: 'metal', line: 3 },
+      { d: 'M212 226L212 86', tone: 'iron', line: 4 },
+      { d: 'M212 108.5L212 115.5', tone: 'metal', line: 6.4 },
     ],
   },
   mat: {
     shadow: [122, 88],
     pieces: [
-      { d: 'M41 225.5C39.5 220.5 30.5 221 30.5 227C30.5 231.5 35 232 42 232L211 232', tone: 'mat', line: 6 },
-      { d: 'M46 229.6L208 229.6', tone: 'matDeep', line: 1.6, detail: true },
+      { d: 'M36.5 227.3C34.5 224.8 30.5 226 30.8 228.6C31.100 231 34 231 38 231L211 231', tone: 'mat', line: 3.2 },
     ],
   },
+  // Outdoors. Seats, rails and steps keep the height of the indoor ones, so hands and feet land the same.
+  'park-bench': {
+    shadow: [100, 56],
+    pieces: [
+      { d: 'M76 196C75 210 70 220 64 227M111 196C112 210 116 220 121 227M68 196L118 196M71 196C69 172 64 146 57 120', tone: 'iron', line: 3 },
+      { d: 'M67.5 168C84 163 104 164 110 170C113.5 174 113 185 112.5 195', tone: 'iron', line: 2.6 },
+      { d: 'M72 191.2L82 191.2M87 191.2L97 191.2M102 191.2L117 191.2', tone: 'propDeep', line: 4 },
+      { d: 'M73.5 180L71.3 167M70 160L67.3 147M65.6 140L62 126', tone: 'propDeep', line: 4 },
+    ],
+  },
+  railing: {
+    shadow: [152, 66],
+    pieces: [
+      { d: 'M154 130L154 227M208 130L208 227', tone: 'iron', line: 3.4 },
+      { d: 'M163 140L163 216M181 140L181 216M199 140L199 216', tone: 'iron', line: 1.4 },
+      { d: 'M172 140L172 216M190 140L190 216', tone: 'iron', line: 1.4, detail: true },
+      { d: 'M154 139L216 139M154 217L216 217', tone: 'iron', line: 2 },
+      { d: 'M143 128L217 128', tone: 'propDeep', line: 5 },
+    ],
+  },
+  wall: {
+    shadow: [136, 90],
+    pieces: [
+      { d: 'M182 133L221 133L222 228.5L181 228.5Z', tone: 'stone' },
+      { d: 'M182 152L221 152M182 171L221 171M181.5 190L221.5 190M181.5 209L221.5 209M203 134L203 152M193 152L193 171M212 152L212 171M202 171L202 190M192 190L192 209M211 190L211 209M203 209L203 228', tone: 'stoneDeep', line: 0.9, detail: true },
+      { d: 'M178.5 131.2L224.5 131.2', tone: 'stoneTop', line: 6 },
+    ],
+  },
+  'flat-bench': {
+    shadow: [140, 74],
+    pieces: [
+      { d: 'M160 189C160 206 158 218 153 227M198 189C198 206 200 218 205 227M160 208L198 208', tone: 'iron', line: 3 },
+      { d: 'M149 181.6L209 181.6', tone: 'prop', line: 4 },
+      { d: 'M150 187.2L208 187.2', tone: 'propDeep', line: 3.4 },
+    ],
+  },
+  'stone-step': {
+    shadow: [150, 76],
+    pieces: [
+      { d: 'M129 206L210 206L210 228.5L129 228.5Z', tone: 'stone' },
+      { d: 'M156 207L156 228M184 207L184 228', tone: 'stoneDeep', line: 0.9, detail: true },
+      { d: 'M128.5 203.900L210.5 203.900', tone: 'stoneTop', line: 5 },
+    ],
+  },
+};
+
+/** What stands in for each piece of furniture outdoors. */
+export const OUTDOORS: Readonly<Partial<Record<SceneId, SceneId>>> = {
+  chair: 'park-bench', 'chair-back': 'railing', counter: 'wall', bench: 'flat-bench', step: 'stone-step',
 };

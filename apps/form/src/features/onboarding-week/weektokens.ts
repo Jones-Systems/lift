@@ -13,37 +13,42 @@ export type Palette = Readonly<{
 
 export const standard: Palette = {
   page: '#FCFBF7', ink: '#173D37', soft: '#48645E', action: '#0B6957', onAction: '#FFFFFF', actionPressed: '#08594A', quiet: '#E9F2EC', quietPressed: '#D7E7DF',
-  edge: '#6E8880', scrim: '#0D1F1C', skyTop: '#FFF4D9', skyMid: '#FFE9BE', skyLow: '#FFD9AE', sun: '#FFB53C', sunCore: '#FFDA7D', dot: '#FFFFFF', numberInk: '#173D37', silkEdge: 'transparent',
-  pick: '#FFFFFF', good: '#0B6957', care: '#FFECBC', careInk: '#573A05',
+  edge: '#6E8880', scrim: '#0D1F1C', skyTop: '#F8F1E3', skyMid: '#F5E7CF', skyLow: '#EFD8BB', sun: '#DFA04A', sunCore: '#EFC683', dot: '#FFFFFF', numberInk: '#173D37', silkEdge: 'transparent',
+  pick: '#FFFFFF', good: '#0B6957', care: '#F6E8C8', careInk: '#573A05',
 };
 
 export const clear: Palette = {
   page: '#FFFFFF', ink: '#06231E', soft: '#24453E', action: '#064A3C', onAction: '#FFFFFF', actionPressed: '#03332A', quiet: '#E8F3EE', quietPressed: '#CFE4DB',
-  edge: '#24453E', scrim: '#06231E', skyTop: '#FFFFFF', skyMid: '#FFFFFF', skyLow: '#FFF6E0', sun: '#F29A00', sunCore: '#FFC94D', dot: '#FFFFFF', numberInk: '#06231E', silkEdge: '#06231E',
+  edge: '#24453E', scrim: '#06231E', skyTop: '#FFFFFF', skyMid: '#FFFFFF', skyLow: '#FFF6E0', sun: '#D98A12', sunCore: '#EDB75A', dot: '#FFFFFF', numberInk: '#06231E', silkEdge: '#06231E',
   pick: '#FFFFFF', good: '#064A3C', care: '#FFF1CF', careInk: '#432A00',
 };
 
+/** Where someone trains sets the light: warm at home, cool and even in a gym, open air outside. */
+export const placeSky = {
+  home: ['#F8F1E3', '#F5E7CF', '#EFD8BB'], gym: ['#F1F2EC', '#E5EBE5', '#D8E1DB'], outside: ['#E3EDEF', '#E6ECE2', '#F1E3C6'],
+} as const;
+
 /** Evening light for the reminder step. */
-export const eveningSky = ['#CFE3EA', '#F7DDC6', '#FFC79A'] as const;
+export const eveningSky = ['#D3DFE2', '#EBDDCB', '#EBC6A1'] as const;
 
 /** Each goal is a silk: main, lighter and palest tone, plus the deep tone that carries white marks in the clear look. */
 export const silks: Record<GoalId, { main: string; light: string; pale: string; deep: string }> = {
-  everyday: { main: '#FFBF4D', light: '#FFD582', pale: '#FFEFC9', deep: '#7A4B00' },
-  people: { main: '#EE8A5C', light: '#F7B08C', pale: '#FDE0CF', deep: '#93401A' },
-  joints: { main: '#57A594', light: '#93CBBC', pale: '#D9EEE7', deep: '#1B5C4E' },
-  muscle: { main: '#69A6BD', light: '#A3CDDA', pale: '#DCEEF2', deep: '#1F5468' },
-  comeback: { main: '#93B767', light: '#BDD49A', pale: '#E9F2D9', deep: '#40611D' },
+  everyday: { main: '#DBA64C', light: '#E9C687', pale: '#F6E9CD', deep: '#7A4B00' },
+  people: { main: '#C97B5A', light: '#E0A88C', pale: '#F3DFD3', deep: '#93401A' },
+  joints: { main: '#5E9586', light: '#98BFB2', pale: '#DDEAE4', deep: '#1B5C4E' },
+  muscle: { main: '#6E99AB', light: '#A6C3CE', pale: '#DFE9ED', deep: '#1F5468' },
+  comeback: { main: '#8C9E66', light: '#B9C59B', pale: '#E7ECDA', deep: '#40611D' },
 };
 /** Undyed silk, before any goal is chosen. */
 export const undyed = ['#EBD8B6', '#F1E2C6', '#F6EAD4', '#FAF2E3', '#FCF7ED'] as const;
-export const welcomeSilk = ['#2F7F6F', '#57A594', '#A9D6D2', '#FFC968', '#F39A6B'] as const;
+export const welcomeSilk = ['#2C6A5E', '#5E9586', '#AFCBC3', '#DFB365', '#CB8463'] as const;
 
 export function bandsFor(goals: readonly GoalId[], easier: boolean): readonly string[] {
   const g = goals.map((id) => silks[id]);
   if (easier) {
-    // The same colours at full strength, held apart by dark edges, on a plain page.
+    // One plain hill in the leading colour with a dark edge; the other goals lie flat along its foot.
     if (!g.length) return ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF'];
-    return [g[0].main, g[1 % g.length].main, g[2 % g.length].main, clear.page, clear.page];
+    return [g[0].light, g[0].light, g[0].light, g[1 % g.length].main, g[2 % g.length].main];
   }
   if (!g.length) return undyed;
   if (g.length === 1) return [g[0].main, g[0].light, g[0].main, g[0].light, g[0].pale];
@@ -73,9 +78,10 @@ export const geo = {
   weekInset: 11, gutter: 20, header: 52, footer: 88, maxWidth: 560, labels: 30, tap: 48,
   /** Silk under a day with no session, by scene. */
   rest: { welcome: 150, hero: 34, compact: 26 },
-  sun: { small: 14, sky: 30, welcome: 78 },
+  sun: { small: 11, sky: 21, short: 13, welcome: 78 },
   /** Hills keep a soft slope: never taller than this share of the screen's width. */
   hill: 0.34,
+  moonRoom: 40, numberHalf: 18, numberRoom: 34, callout: 72, calloutHalf: 84,
   loose: { welcome: 170, week: 15 },
 } as const;
 
@@ -105,7 +111,9 @@ export const S = StyleSheet.create({
   button: { minHeight: 58, borderRadius: 29, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, flexGrow: 1, flexShrink: 1 },
   textButton: { maxWidth: '100%', minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   small: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  chip: { minHeight: 50, borderRadius: 25, borderWidth: 1.5, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  shrink: { flexShrink: 1 },
+  whole: { maxWidth: '100%' },
+  chip: { maxWidth: '100%', minHeight: 50, borderRadius: 25, borderWidth: 1.5, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   column: { position: 'absolute', top: 0, alignItems: 'center' },
   sessionInk: { position: 'absolute', top: 0, left: 0, alignItems: 'center' },
   stage: { position: 'absolute', left: 0, right: 0, top: 0 },
@@ -117,6 +125,8 @@ export const S = StyleSheet.create({
   off: { opacity: 0.4 },
   tight: { gap: 8 },
   stack: { gap: 10 },
+  bell: { position: 'absolute', top: -20 },
+  callout: { position: 'absolute', borderRadius: 16, borderWidth: 1.5, paddingHorizontal: 12, paddingVertical: 4, zIndex: 6 },
   centred: { alignItems: 'center' },
   selfStart: { alignSelf: 'flex-start' },
   silkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 },
@@ -162,22 +172,23 @@ export const S = StyleSheet.create({
   moveRound: { width: 88, height: 88, borderRadius: 44, borderWidth: 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   setSteps: { flexDirection: 'row', gap: 4, marginTop: 38, marginHorizontal: 0 },
   setDot: { width: 6, height: 6, borderRadius: 3 },
-  reason: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 22, minHeight: 56 },
-  reasonDot: { width: 14, height: 26, borderRadius: 7 },
-  setsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 22 },
+  reason: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 56 },
+  hairline: { borderTopWidth: 1 },
+  setsRow: { flexDirection: 'row', gap: 14, paddingHorizontal: 22 },
   sheetBleed: { marginHorizontal: -22, flexGrow: 0 },
   setItem: { alignItems: 'center', gap: 4 },
   setRound: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   swap: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 66, borderRadius: 33, paddingHorizontal: 18, paddingVertical: 6 },
   taste: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  repButton: { minHeight: 150, borderRadius: 75, borderWidth: 2, alignItems: 'center', justifyContent: 'center', padding: 14 },
-  nudge: { width: 96, height: 108, borderTopLeftRadius: 48, borderTopRightRadius: 48, borderBottomLeftRadius: 40, borderBottomRightRadius: 40, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  repButton: { minHeight: 128, borderRadius: 32, borderWidth: 2, alignItems: 'center', justifyContent: 'center', padding: 14 },
+  nudge: { height: 96, borderRadius: 30, alignItems: 'center', justifyContent: 'center', gap: 6 },
   footerRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   source: { minHeight: 48, justifyContent: 'center' },
   link: { textDecorationLine: 'underline' },
   sheetPage: { marginTop: -1, flexShrink: 1 },
   sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingLeft: 22, paddingRight: 14, paddingBottom: 6, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  sheetStack: { flex: 1, gap: 10 },
   sheetFoot: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16, flexDirection: 'row', gap: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
   sheetTail: { height: 80, marginBottom: -80 },
   sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 50 },
@@ -187,9 +198,13 @@ export const S = StyleSheet.create({
 
 export const motion = {
   /** One spring for heights, one for sideways, one for the scene around them. */
-  rise: { k: 150, c: 13 }, slide: { k: 190, c: 19 }, scene: { k: 90, c: 17 }, sun: { k: 34, c: 9.5 },
+  rise: { k: 130, c: 19 }, slide: { k: 180, c: 23 }, scene: { k: 90, c: 18 }, sun: { k: 30, c: 10.5 },
   field: { c2: 1100, k: 14, d: 3.4 },
-  hush: 0.36,
+  hush: 0.36, unsaid: 0.42,
+  /** The week read out day by day when the questions are done. */
+  readOut: 400, readLift: 1.18, tone: 240,
+  /** A second press straight after a page change is a slip, not a choice. */
+  settle: 400,
   dye: 900, ghost: 420, sheet: 420, content: 460, reduced: 160,
 } as const;
 

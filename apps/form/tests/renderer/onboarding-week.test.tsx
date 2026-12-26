@@ -61,7 +61,7 @@ describe('the week that answers build', () => {
     expect(planFor(all).every((session) => session === null)).toBe(true);
     expect(nextStep('plan', all)).toBe('nudge');
     expect(reasonsFor(all)[0].so).toBe('We’ll build it around this once you’ve been seen.');
-    expect(takenOut(answers({ check: 'yes' }))).toContain('Goblet squat');
+    expect(takenOut(answers({ check: 'yes' }))).toContain('Squat with a weight');
   });
 
   test('sore areas come first in the order too: nothing that still asks more of them opens a session', () => {
@@ -81,9 +81,9 @@ describe('the week that answers build', () => {
   });
 
   test('going easy on knees trades the squat for a kinder one and says so', () => {
-    expect(gentleChanges(answers({ areas: ['knees'], check: null }))).toContainEqual({ from: 'Goblet squat', to: 'Stand up from a chair' });
+    expect(gentleChanges(answers({ areas: ['knees'], check: null }))).toContainEqual({ from: 'Squat with a weight', to: 'Stand up from a chair' });
     const [first] = planFor(answers({}))[0]!.moves;
-    expect(first).toMatchObject({ changed: true, why: 'Instead of the goblet squat, to go easy on your knees.' });
+    expect(first).toMatchObject({ changed: true, why: 'Instead of the squat with a weight, to go easy on your knees.' });
   });
 
   test('a chosen swap stays, and never puts the same movement in twice', () => {
@@ -113,7 +113,7 @@ describe('the week that answers build', () => {
     expect(moveDay([30, 0, 0, 0, 0, 0, 0], 0, 7)).toEqual([30, 0, 0, 0, 0, 0, 0]);
     expect(firstSession([30, 0, 30, 0, 0, 0, 0], 3)).toBe(0);
     expect(firstSession([30, 0, 30, 0, 0, 0, 0], 2)).toBe(2);
-    expect(weekWord([30, 30, 0, 0, 0, 0, 0])).toMatch(/^Monday and Tuesday are neighbours/);
+    expect(weekWord([30, 30, 0, 0, 0, 0, 0])).toMatch(/^Monday and Tuesday are back to back/);
   });
 
   test('choices keep to their limits and unanswered never counts as answered', () => {
@@ -152,7 +152,9 @@ describe('text contrast', () => {
 
 // The renderer's mocked window reports a 2x font scale; the flow runs at a standard phone size and text scale here.
 const reactNative = require('react-native') as typeof import('react-native');
-const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); };
+// Each press is a deliberate one: the flow ignores a second press that lands right after a page change.
+let clock = Date.now();
+const press = async (id: string) => { clock += 1000; jest.spyOn(Date, 'now').mockReturnValue(clock); await fireEvent.press(screen.getByTestId(id)); };
 
 describe('the first run', () => {
   beforeEach(() => { jest.spyOn(reactNative, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }); });
@@ -174,7 +176,7 @@ describe('the first run', () => {
     await press('week-check-no'); await press('week-next');
     await press('week-skip');
     await press('week-next');
-    expect(screen.getByText('Here it is. You built this.')).toBeTruthy();
+    expect(screen.getByText('The week you built')).toBeTruthy();
     expect(screen.getByText('Friday: hips, reach and legs')).toBeTruthy();
   });
 
@@ -190,7 +192,7 @@ describe('the first run', () => {
     await press('week-next'); await press('week-next');
     expect(screen.getByText('Easy on your knees')).toBeTruthy();
     expect(screen.getByText('You skipped the check, so nothing here loads your knees for now.')).toBeTruthy();
-    expect(screen.queryByText('Goblet squat')).toBeNull();
+    expect(screen.queryByText('Squat with a weight')).toBeNull();
   });
 
   test('taking a session away has its own button, and an empty week offers the suggestion again', async () => {
@@ -198,7 +200,7 @@ describe('the first run', () => {
     await press('week-day-0'); await press('week-day-0');
     expect(screen.getByText('1 session, 30 minutes a week')).toBeTruthy();
     await press('week-remove');
-    expect(screen.getByText('A wide open week')).toBeTruthy();
+    expect(screen.getByText('No sessions yet')).toBeTruthy();
     await press('week-suggest');
     expect(screen.getByText('3 sessions, 90 minutes a week')).toBeTruthy();
   });
@@ -215,9 +217,45 @@ describe('the first run', () => {
   test('changing an answer from the finished week leads straight back to it', async () => {
     await render(<OnboardingWeek initialStep="plan" today={1} />);
     await press('week-reason-goals');
-    expect(screen.getByText('Back to my week')).toBeTruthy();
+    expect(screen.getByText('Save this change')).toBeTruthy();
     await press('week-next');
-    expect(screen.getByText('Here it is. You built this.')).toBeTruthy();
+    expect(screen.getByText('The week you built')).toBeTruthy();
+  });
+
+  test('leaving a change half way keeps the week as it was', async () => {
+    await render(<OnboardingWeek initialStep="plan" today={1} />);
+    await press('week-reason-week');
+    for (const day of [0, 2, 5]) { await press(`week-day-${day}`); await press('week-remove'); }
+    expect(screen.getByText('No sessions yet')).toBeTruthy();
+    await press('week-back');
+    expect(screen.getByText('The week you built')).toBeTruthy();
+    expect(screen.getByText('Monday, Wednesday and Saturday')).toBeTruthy();
+  });
+
+  test('changing the sore areas offers no way to lose them by accident and asks the check again', async () => {
+    await render(<OnboardingWeek initialStep="plan" today={1} />);
+    await press('week-reason-gentle');
+    expect(screen.queryByTestId('week-skip')).toBeNull();
+    expect(screen.getByText('Continue')).toBeTruthy();
+    await press('week-next');
+    expect(screen.getByText('Save this change')).toBeTruthy();
+    await press('week-next');
+    expect(screen.getByText('Easy on your knees')).toBeTruthy();
+  });
+
+  test('a second press straight after a page change is ignored', async () => {
+    await render(<OnboardingWeek initialStep="you" today={1} />);
+    await press('week-next');
+    await fireEvent.press(screen.getByTestId('week-next'));
+    expect(screen.getByText('How should it look?')).toBeTruthy();
+  });
+
+  test('starting over asks first', async () => {
+    await render(<OnboardingWeek initialStep="done" today={1} />);
+    await press('week-restart'); await press('week-restart-no');
+    expect(screen.getByText('Your week starts Wednesday')).toBeTruthy();
+    await press('week-restart'); await press('week-restart-yes');
+    expect(screen.getByText('Plan my week')).toBeTruthy();
   });
 
   test('a movement opens with its cues and every set, and can be swapped', async () => {
@@ -226,7 +264,7 @@ describe('the first run', () => {
     const sheet = within(screen.getByTestId('week-move-sheet'));
     expect(sheet.getAllByText('Bodyweight')).toHaveLength(3);
     await press('week-swap'); await press('week-swap-goblet-squat');
-    expect(sheet.getByText('You picked this one.', { exact: false })).toBeTruthy();
+    expect(sheet.getByText('You chose this one.', { exact: false })).toBeTruthy();
   });
 
   test('the first workout is named and listed, and nothing starts by itself', async () => {

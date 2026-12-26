@@ -1,4 +1,4 @@
-// The week's person: one warm figure that shows any movement, still or moving through a calm rep.
+// The people of the week: two adults who show any movement, still or moving through a calm rep.
 // A still figure is plain vector shapes with no animation work at all. A moving one works out one pose a
 // frame on the UI thread and hands each soft shape its new outline; React does not re-render.
 import { useEffect, useMemo, useState } from 'react';
@@ -10,13 +10,13 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { artDefaultTint, artLines, artPalette, artTones, type ArtTones } from './arttokens';
+import { artDefaultTint, artLines, artTones, olderTones, type ArtTones } from './arttokens';
 import { drawBody, GRIP, LAYER } from './body';
 import { wardrobe } from './colour';
-import { compileMove, poseAt, type CompiledMove, type MoveId, type MoveTool } from './poses';
-import { SCENES } from './scenery';
+import { compileMove, poseAt, type CompiledMove, type MoveId, type MoveTool, type PersonId } from './poses';
+import { OUTDOORS, SCENES } from './scenery';
 
-export type { MoveId, MoveTool } from './poses';
+export type { MoveId, MoveTool, PersonId } from './poses';
 export { MOVE_IDS } from './poses';
 
 export type MoveFigureProps = {
@@ -33,6 +33,10 @@ export type MoveFigureProps = {
   progress?: SharedValue<number>;
   /** The easier-to-see look: dark edges, stronger colours, fewer details. */
   clear?: boolean;
+  /** Who shows the movement: 'a', or 'b', who is a generation older. */
+  person?: PersonId;
+  /** Trades the furniture for what a park or a street has. */
+  outside?: boolean;
   /** Read out by a screen reader. Without it the figure is decoration. */
   label?: string;
   testID?: string;
@@ -43,43 +47,50 @@ type LayerLook = { of: readonly number[]; fill?: string; stroke?: string; line?:
 const SETTLE_MS = 420;
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 
+/** The colours of one person in one look. */
+export function tonesFor(clear: boolean, person: PersonId): ArtTones {
+  const look = clear ? 'clear' : 'standard';
+  return person === 'b' ? { ...artTones[look], ...olderTones[look] } : artTones[look];
+}
+
 /** Paint order and colours. Shared by the still and the moving figure, so both look exactly the same. */
-export function layerLooks(tones: ArtTones, tint: string, clear: boolean, grip: number, walking: boolean): LayerLook[] {
+export function layerLooks(tones: ArtTones, tint: string, clear: boolean, grip: number, walking: boolean, person: PersonId = 'a'): LayerLook[] {
+  const older = person === 'b';
   const wear = wardrobe(tint, clear);
   // The easier-to-see look puts one dark edge round each whole limb, behind its colours.
   const edge = (...of: number[]): LayerLook | false => clear && { of, stroke: tones.edge, line: artLines.edge * 2 };
   const both = grip === GRIP.dumbbells || grip === GRIP.kettlebell;
   const held = grip !== GRIP.none && grip !== GRIP.band;
   const looks: (LayerLook | false)[] = [
-    walking && { of: [LAYER.marks], stroke: tones.shadow, line: 4, strength: clear ? artLines.shadowClearStrength : artLines.shadowStrength },
+    walking && { of: [LAYER.marks], stroke: tones.shadow, line: artLines.marks, strength: clear ? artLines.shadowClearStrength : artLines.shadowStrength },
     both && edge(LAYER.farTool),
     both && { of: [LAYER.farTool], fill: wear.toolFar },
     edge(LAYER.farArm, LAYER.farSleeve),
     { of: [LAYER.farArm], fill: tones.skinFar },
     { of: [LAYER.farSleeve], fill: wear.topFar },
     edge(LAYER.farLeg, LAYER.farShoe),
-    { of: [LAYER.farLeg], fill: tones.trousersFar },
-    { of: [LAYER.farShoe], fill: wear.shoeFar },
+    { of: [LAYER.farShoe], fill: tones.shoeFar },
     { of: [LAYER.farSole], stroke: tones.sole, line: artLines.sole },
+    { of: [LAYER.farLeg], fill: tones.trousersFar },
     edge(LAYER.neck),
     { of: [LAYER.neck], fill: tones.skinShade },
     edge(LAYER.nearLeg, LAYER.nearShoe),
-    { of: [LAYER.nearLeg], fill: tones.trousers },
-    !clear && { of: [LAYER.sheen], fill: artPalette.white, strength: artLines.sheenStrength },
-    { of: [LAYER.nearShoe], fill: wear.shoe },
+    { of: [LAYER.nearShoe], fill: tones.shoe },
     { of: [LAYER.nearSole], stroke: tones.sole, line: artLines.sole },
+    { of: [LAYER.nearLeg], fill: tones.trousers },
+    !clear && { of: [LAYER.seam], stroke: tones.seam, line: artLines.seam, strength: artLines.seamStrength },
     edge(LAYER.torso),
     { of: [LAYER.torso], fill: wear.top },
-    edge(LAYER.head),
+    older ? edge(LAYER.head, LAYER.hair, LAYER.strands) : edge(LAYER.head, LAYER.hair),
     { of: [LAYER.head], fill: tones.skin },
-    !clear && { of: [LAYER.blush], fill: tones.blush, strength: artLines.blushStrength },
-    { of: [LAYER.face], stroke: tones.edge, line: clear ? artLines.faceClear : artLines.face },
+    older && { of: [LAYER.strands], fill: tones.strand },
+    { of: [LAYER.face], stroke: tones.face, line: clear ? artLines.faceClear : artLines.face },
     { of: [LAYER.hair], fill: tones.hair },
-    !clear && { of: [LAYER.streak], fill: tones.silver },
-    { of: [LAYER.tie], stroke: wear.shoe, line: artLines.tie },
+    !older && !clear && { of: [LAYER.strands], stroke: tones.strand, line: artLines.strand },
+    { of: [LAYER.ear], stroke: tones.skinShade, line: artLines.ear },
     grip === GRIP.band && { of: [LAYER.band], stroke: wear.tool, line: artLines.band },
     grip !== GRIP.none && edge(LAYER.toolGrip, LAYER.nearTool),
-    grip !== GRIP.none && { of: [LAYER.toolGrip], fill: grip === GRIP.band ? tones.handle : wear.toolFar },
+    grip !== GRIP.none && { of: [LAYER.toolGrip], fill: grip === GRIP.band ? tones.metal : wear.toolFar },
     held && { of: [LAYER.nearTool], fill: wear.tool },
     edge(LAYER.nearArm, LAYER.nearSleeve),
     { of: [LAYER.nearArm], fill: tones.skin },
@@ -96,9 +107,9 @@ export function outlineOf(shapes: readonly string[], of: readonly number[]): str
   return d;
 }
 
-export function MoveFigure({ move, tool, width, height, playing = false, tint = artDefaultTint, progress, clear = false, label, testID }: MoveFigureProps) {
+export function MoveFigure({ move, tool, width, height, playing = false, tint = artDefaultTint, progress, clear = false, person = 'a', outside = false, label, testID }: MoveFigureProps) {
   const reduceMotion = useReduceMotion();
-  const plan = useMemo(() => compileMove(move, tool), [move, tool]);
+  const plan = useMemo(() => compileMove(move, tool, person), [move, tool, person]);
   const live = !reduceMotion && (playing || progress !== undefined);
   // Once moving, the figure stays on the moving path until it has settled back into its still pose.
   const [settling, setSettling] = useState(false);
@@ -106,11 +117,11 @@ export function MoveFigure({ move, tool, width, height, playing = false, tint = 
     if (live) setSettling(true);
   }, [live]);
   const moving = live || (settling && !reduceMotion);
-  const tones: ArtTones = clear ? artTones.clear : artTones.standard;
-  const looks = useMemo(() => layerLooks(tones, tint, clear, plan.grip, plan.rules.travel > 0), [tones, tint, clear, plan]);
+  const tones = useMemo(() => tonesFor(clear, person), [clear, person]);
+  const looks = useMemo(() => layerLooks(tones, tint, clear, plan.grip, plan.rules.travel > 0, person), [tones, tint, clear, plan, person]);
   const boxHeight = height ?? width;
   const [left, top, wide, tall] = plan.frame;
-  const scene = SCENES[plan.scene];
+  const scene = SCENES[(outside ? OUTDOORS[plan.scene] : undefined) ?? plan.scene];
   const described = label !== undefined && label !== '';
 
   return (
@@ -126,7 +137,7 @@ export function MoveFigure({ move, tool, width, height, playing = false, tint = 
       style={{ width, height: boxHeight }}
     >
       <Svg width={width} height={boxHeight} viewBox={`${left} ${top} ${wide} ${tall}`} preserveAspectRatio="xMidYMax meet">
-        <Ellipse cx={scene.shadow[0]} cy={231} rx={scene.shadow[1]} ry={5}
+        <Ellipse cx={scene.shadow[0]} cy={231} rx={scene.shadow[1]} ry={3.6}
           fill={tones.shadow} opacity={clear ? artLines.shadowClearStrength : artLines.shadowStrength} />
         <G fill="none" strokeLinecap="round" strokeLinejoin="round">
           {clear ? scene.pieces.map((piece, i) => (piece.detail ? null
@@ -134,7 +145,7 @@ export function MoveFigure({ move, tool, width, height, playing = false, tint = 
           {scene.pieces.map((piece, i) => (clear && piece.detail ? null
             : <Path key={i} d={piece.d} fill={piece.line ? 'none' : tones[piece.tone]} stroke={piece.line ? tones[piece.tone] : 'none'} strokeWidth={piece.line ?? 0} />))}
           {moving
-            ? <Moving key={`${plan.id}/${plan.grip}`} plan={plan} looks={looks} playing={playing} progress={progress} onSettled={setSettling} />
+            ? <Moving key={`${plan.id}/${plan.grip}/${person}`} plan={plan} looks={looks} playing={playing} progress={progress} onSettled={setSettling} />
             : <Still plan={plan} looks={looks} />}
         </G>
       </Svg>

@@ -89,10 +89,10 @@ export function sampleFor(step: StepId): Answers {
 
 export const GOALS: readonly { id: GoalId; title: string; detail: string }[] = [
   { id: 'everyday', title: 'Everyday strength', detail: 'Stairs, shopping, up off the floor' },
-  { id: 'people', title: 'Keep up with my people', detail: 'Grandkids, hikes, long days out' },
-  { id: 'joints', title: 'Look after joints and back', detail: 'Steady work, nothing rushed' },
-  { id: 'muscle', title: 'Build muscle and shape', detail: 'A little more as you grow' },
-  { id: 'comeback', title: 'Come back after a break', detail: 'The habit first, then the rest' },
+  { id: 'people', title: 'Keep up with family', detail: 'Grandchildren, hikes, long days out' },
+  { id: 'joints', title: 'Look after joints and back', detail: 'Steady work at a careful pace' },
+  { id: 'muscle', title: 'Build muscle and shape', detail: 'More sets, added gradually' },
+  { id: 'comeback', title: 'Come back after a break', detail: 'The routine first, then more' },
 ];
 export const MAX_GOALS = 3;
 
@@ -107,7 +107,7 @@ export const PLACES: readonly { id: PlaceId; label: string }[] = [
 ];
 export const KIT: readonly { id: KitId; label: string }[] = [
   { id: 'dumbbells', label: 'Dumbbells' }, { id: 'bands', label: 'Bands' }, { id: 'kettlebell', label: 'Kettlebell' },
-  { id: 'chair', label: 'Sturdy chair' }, { id: 'gym', label: 'Gym weights' }, { id: 'body', label: 'Just me' },
+  { id: 'chair', label: 'Sturdy chair' }, { id: 'gym', label: 'Gym weights' }, { id: 'body', label: 'No equipment' },
 ];
 
 export const AREAS: readonly { id: AreaId; label: string; noun: string }[] = [
@@ -126,7 +126,7 @@ export const AGES: readonly { id: AgeId; label: string; warmUp: number; rest: nu
 export const WARM_UP_RANGE = [3, 10] as const;
 
 export const NUDGES: readonly { id: NudgeId; title: string; detail: string }[] = [
-  { id: 'morning', title: 'Morning', detail: '7:30' }, { id: 'evening', title: 'Evening', detail: '5:30' }, { id: 'none', title: 'No thanks', detail: 'Quiet' },
+  { id: 'morning', title: 'Morning', detail: '7:30 am' }, { id: 'evening', title: 'Evening', detail: '5:30 pm' }, { id: 'none', title: 'None', detail: 'Off' },
 ];
 
 export function toggle<T>(list: readonly T[], item: T): T[] {
@@ -138,7 +138,7 @@ export function toggleGoal(goals: readonly GoalId[], goal: GoalId): readonly Goa
   return goals.length >= MAX_GOALS ? goals : [...goals, goal];
 }
 
-/** "Just me" clears the equipment; choosing equipment clears "Just me". A sturdy chair goes with either. */
+/** "No equipment" clears the rest; choosing equipment clears it. A sturdy chair goes with either. */
 export function toggleKit(kit: readonly KitId[], item: KitId): KitId[] {
   if (kit.includes(item)) return kit.filter((k) => k !== item);
   if (item === 'body') return [...kit.filter((k) => k === 'chair'), 'body'];
@@ -176,13 +176,13 @@ export const SUGGESTED: readonly number[] = [0, 2, 4];
 /** One friendly line about the week as it stands. */
 export function weekWord(sessions: readonly (Minutes | 0)[]): string {
   const days = trainingDays(sessions);
-  if (!days.length) return 'Tap a day, or pull it up with your finger.';
+  if (!days.length) return 'Tap a day to add a session, or drag it upward.';
   if (days.length === 7) return 'That’s every day. Leave at least one to recover.';
   if (days.length > 4) return 'That’s a full week. Three leaves room to recover, and you can add more later.';
   const pair = days.find((d) => days.includes((d + 1) % 7));
-  if (pair !== undefined) return `${DAYS[pair]} and ${DAYS[(pair + 1) % 7]} are neighbours. That’s fine if it suits you.`;
-  if (days.length === 1) return 'One day is a real start. A second one is there whenever you want it.';
-  return 'Nicely spaced. There’s room to recover in between.';
+  if (pair !== undefined) return `${DAYS[pair]} and ${DAYS[(pair + 1) % 7]} are back to back. That’s fine if it suits you.`;
+  if (days.length === 1) return 'One day is a good start. You can add a second at any time.';
+  return 'Well spaced, with room to recover in between.';
 }
 
 /** The day of the next session, counting today. */
@@ -197,7 +197,9 @@ export const weekdayOf = (date: Date): number => (date.getDay() + 6) % 7;
 export type Pattern = 'sit' | 'hinge' | 'push' | 'pull' | 'reach' | 'step' | 'calf' | 'carry' | 'core' | 'bridge';
 export type Load = 'bodyweight' | 'dumbbells' | 'kettlebell' | 'band' | 'machine';
 export type Move = Readonly<{
-  id: string; name: string; pattern: Pattern; figure: MoveId; tool: MoveTool; load: Load;
+  id: string; name: string; pattern: Pattern;
+  /** What a trainer or a gym would call it, when that is different. */
+  gymName?: string; figure: MoveId; tool: MoveTool; load: Load;
   /** Any one of these makes it possible; empty needs nothing. */
   needs: readonly KitId[];
   /** Areas this movement asks something of: left out while one of them is waiting to be checked. */
@@ -214,28 +216,28 @@ export type Move = Readonly<{
 const m = (move: Move): Move => move;
 /** Within a pattern, the first that fits is used; the others are offered as swaps. */
 export const MOVES: readonly Move[] = [
-  m({ id: 'goblet-squat', name: 'Goblet squat', pattern: 'sit', figure: 'squat', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['knees', 'hips'], kind: [], reps: 10, cues: ['Hold the weight close to your chest.', 'Sit between your feet, then push the floor away.'] }),
-  m({ id: 'kettlebell-squat', name: 'Kettlebell squat', pattern: 'sit', figure: 'squat', tool: 'kettlebell', load: 'kettlebell', needs: ['kettlebell'], asks: ['knees', 'hips'], kind: [], reps: 10, cues: ['Hold the bell by its handle, close to you.', 'Sit between your feet, then push the floor away.'] }),
+  m({ id: 'goblet-squat', name: 'Squat with a weight', gymName: 'goblet squat', pattern: 'sit', figure: 'squat', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['knees', 'hips'], kind: [], reps: 10, cues: ['Hold the weight close to your chest.', 'Sit between your feet, then push the floor away.'] }),
+  m({ id: 'kettlebell-squat', name: 'Squat with a kettlebell', gymName: 'kettlebell squat', pattern: 'sit', figure: 'squat', tool: 'kettlebell', load: 'kettlebell', needs: ['kettlebell'], asks: ['knees', 'hips'], kind: [], reps: 10, cues: ['Hold the bell by its handle, close to you.', 'Sit between your feet, then push the floor away.'] }),
   m({ id: 'chair-stand', name: 'Stand up from a chair', pattern: 'sit', figure: 'chair-stand', tool: 'none', load: 'bodyweight', needs: [], asks: ['knees', 'hips'], kind: ['knees', 'hips', 'balance', 'back'], reps: 10, cues: ['Feet under your knees, lean forward a little.', 'Stand tall, then sit back down slowly.'],
     outside: { name: 'Stand up from a bench', cues: ['Feet under your knees, lean forward a little.', 'Stand tall, then sit back down slowly.'] } }),
-  m({ id: 'deadlift', name: 'Dumbbell deadlift', pattern: 'hinge', figure: 'hinge', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['back', 'hips'], kind: ['knees'], reps: 10, cues: ['Send your hips back, keep the weights close.', 'Squeeze to stand tall.'] }),
-  m({ id: 'kettlebell-deadlift', name: 'Kettlebell deadlift', pattern: 'hinge', figure: 'hinge', tool: 'kettlebell', load: 'kettlebell', needs: ['kettlebell'], asks: ['back', 'hips'], kind: ['knees'], reps: 10, cues: ['Send your hips back, bell between your feet.', 'Squeeze to stand tall.'] }),
-  m({ id: 'hip-hinge', name: 'Hip hinge', pattern: 'hinge', figure: 'hinge', tool: 'none', load: 'bodyweight', needs: [], asks: ['back', 'hips'], kind: ['back', 'knees', 'wrists'], reps: 10, cues: ['Hands on your hips, soft knees.', 'Push your hips back as if closing a door.'] }),
-  m({ id: 'floor-press', name: 'Floor press', pattern: 'push', figure: 'floor-press', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['shoulders', 'wrists'], kind: ['back', 'balance'], reps: 10, cues: ['Palms facing each other, elbows close.', 'Press up smoothly, lower until your arms touch down.'] }),
+  m({ id: 'deadlift', name: 'Lift from the floor', gymName: 'dumbbell deadlift', pattern: 'hinge', figure: 'hinge', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['back', 'hips'], kind: ['knees'], reps: 10, cues: ['Send your hips back, keep the weights close.', 'Squeeze to stand tall.'] }),
+  m({ id: 'kettlebell-deadlift', name: 'Kettlebell floor lift', gymName: 'kettlebell deadlift', pattern: 'hinge', figure: 'hinge', tool: 'kettlebell', load: 'kettlebell', needs: ['kettlebell'], asks: ['back', 'hips'], kind: ['knees'], reps: 10, cues: ['Send your hips back, bell between your feet.', 'Squeeze to stand tall.'] }),
+  m({ id: 'hip-hinge', name: 'Hip bend', gymName: 'hip hinge', pattern: 'hinge', figure: 'hinge', tool: 'none', load: 'bodyweight', needs: [], asks: ['back', 'hips'], kind: ['back', 'knees', 'wrists'], reps: 10, cues: ['Hands on your hips, soft knees.', 'Push your hips back as if closing a door.'] }),
+  m({ id: 'floor-press', name: 'Lying chest press', gymName: 'floor press', pattern: 'push', figure: 'floor-press', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['shoulders', 'wrists'], kind: ['back', 'balance'], reps: 10, cues: ['Palms facing each other, elbows close.', 'Press up smoothly, lower until your arms touch down.'] }),
   m({ id: 'counter-push', name: 'Counter push-up', pattern: 'push', figure: 'counter-push', tool: 'none', load: 'bodyweight', needs: [], asks: ['shoulders', 'wrists'], kind: ['shoulders', 'balance'], reps: 10, cues: ['Hands on a solid counter, body in one line.', 'Lower with control, push the counter away.'],
     outside: { name: 'Push-up on a railing', cues: ['Hands on a solid railing or wall, body in one line.', 'Lower with control, push it away.'] } }),
-  m({ id: 'dumbbell-row', name: 'Supported row', pattern: 'pull', figure: 'row', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['back', 'shoulders'], kind: ['wrists', 'knees', 'balance'], reps: 10, unit: 'each side', cues: ['One hand on something steady, long back.', 'Pull your elbow to your pocket.'] }),
-  m({ id: 'kettlebell-row', name: 'Kettlebell row', pattern: 'pull', figure: 'row', tool: 'kettlebell', load: 'kettlebell', needs: ['kettlebell'], asks: ['back', 'shoulders'], kind: ['knees', 'balance'], reps: 10, unit: 'each side', cues: ['One hand on something steady, long back.', 'Pull your elbow to your pocket.'] }),
-  m({ id: 'band-row', name: 'Band row', pattern: 'pull', figure: 'band-row', tool: 'band', load: 'band', needs: ['bands', 'gym'], asks: ['shoulders'], kind: ['back', 'knees', 'balance'], reps: 12, cues: ['Loop the band around something solid.', 'Pull to your ribs, shoulders low.'] }),
+  m({ id: 'dumbbell-row', name: 'One-arm pull', gymName: 'supported row', pattern: 'pull', figure: 'row', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['back', 'shoulders'], kind: ['wrists', 'knees', 'balance'], reps: 10, unit: 'each side', cues: ['One hand on something steady, long back.', 'Pull your elbow to your pocket.'] }),
+  m({ id: 'kettlebell-row', name: 'One-arm kettlebell pull', gymName: 'kettlebell row', pattern: 'pull', figure: 'row', tool: 'kettlebell', load: 'kettlebell', needs: ['kettlebell'], asks: ['back', 'shoulders'], kind: ['knees', 'balance'], reps: 10, unit: 'each side', cues: ['One hand on something steady, long back.', 'Pull your elbow to your pocket.'] }),
+  m({ id: 'band-row', name: 'Band pull', gymName: 'band row', pattern: 'pull', figure: 'band-row', tool: 'band', load: 'band', needs: ['bands', 'gym'], asks: ['shoulders'], kind: ['back', 'knees', 'balance'], reps: 12, cues: ['Loop the band around something solid.', 'Pull to your ribs, shoulders low.'] }),
   m({ id: 'dumbbell-press', name: 'Overhead press', pattern: 'reach', figure: 'overhead-press', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['shoulders', 'back'], kind: ['knees', 'hips'], reps: 8, cues: ['Ribs down, weights by your shoulders.', 'Press up past your ears, lower slowly.'] }),
   m({ id: 'arm-raise', name: 'Tall reach', pattern: 'reach', figure: 'warm-up', tool: 'none', load: 'bodyweight', needs: [], asks: ['shoulders'], kind: ['back', 'wrists', 'knees', 'hips'], reps: 10, cues: ['Stand tall, thumbs up.', 'Reach only as high as feels easy.'] }),
   m({ id: 'step-up', name: 'Step-up', pattern: 'step', figure: 'step-up', tool: 'none', load: 'bodyweight', needs: [], asks: ['knees', 'hips', 'balance'], kind: ['back', 'wrists'], reps: 8, unit: 'each side', cues: ['Whole foot on the step, hand on a rail if you like.', 'Stand tall on top, step down softly.'] }),
   m({ id: 'calf-raise', name: 'Heel raise', pattern: 'calf', figure: 'calf', tool: 'none', load: 'bodyweight', needs: [], asks: ['balance'], kind: ['knees', 'back', 'balance', 'hips'], reps: 12, cues: ['Fingertips on a wall or chair.', 'Rise tall, pause, lower slowly.'] }),
   m({ id: 'carry', name: 'Easy carry', pattern: 'carry', figure: 'carry', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['back', 'wrists'], kind: ['knees'], reps: 30, unit: 'steps', cues: ['Stand tall, a weight in each hand.', 'Short, quiet steps.'] }),
-  m({ id: 'kettlebell-carry', name: 'Suitcase carry', pattern: 'carry', figure: 'carry', tool: 'kettlebell', load: 'kettlebell', needs: ['kettlebell'], asks: ['back', 'wrists'], kind: ['knees'], reps: 30, unit: 'steps', cues: ['Stand tall, bell at your side.', 'Short, quiet steps, then change hands.'] }),
+  m({ id: 'kettlebell-carry', name: 'One-side carry', gymName: 'suitcase carry', pattern: 'carry', figure: 'carry', tool: 'kettlebell', load: 'kettlebell', needs: ['kettlebell'], asks: ['back', 'wrists'], kind: ['knees'], reps: 30, unit: 'steps', cues: ['Stand tall, bell at your side.', 'Short, quiet steps, then change hands.'] }),
   m({ id: 'march', name: 'Tall march', pattern: 'carry', figure: 'march', tool: 'none', load: 'bodyweight', needs: [], asks: ['balance'], kind: ['back', 'wrists', 'shoulders'], reps: 30, unit: 'steps', cues: ['Stand tall by a wall.', 'Lift each knee as high as feels easy.'] }),
-  m({ id: 'dead-bug', name: 'Dead bug', pattern: 'core', figure: 'dead-bug', tool: 'none', load: 'bodyweight', needs: [], asks: ['back'], kind: ['wrists', 'knees', 'balance'], reps: 8, unit: 'each side', cues: ['On your back, ribs heavy on the floor.', 'Reach one arm and the other leg away, slowly.'] }),
-  m({ id: 'bridge', name: 'Bridge', pattern: 'bridge', figure: 'bridge', tool: 'none', load: 'bodyweight', needs: [], asks: ['hips'], kind: ['knees', 'wrists', 'balance', 'back'], reps: 10, cues: ['On your back, feet flat.', 'Squeeze and lift, then roll down slowly.'] }),
+  m({ id: 'dead-bug', name: 'Opposite arm and leg', gymName: 'dead bug', pattern: 'core', figure: 'dead-bug', tool: 'none', load: 'bodyweight', needs: [], asks: ['back'], kind: ['wrists', 'knees', 'balance'], reps: 8, unit: 'each side', cues: ['On your back, ribs heavy on the floor.', 'Reach one arm and the other leg away, slowly.'] }),
+  m({ id: 'bridge', name: 'Hip lift', gymName: 'bridge', pattern: 'bridge', figure: 'bridge', tool: 'none', load: 'bodyweight', needs: [], asks: ['hips'], kind: ['knees', 'wrists', 'balance', 'back'], reps: 10, cues: ['On your back, feet flat.', 'Squeeze and lift, then roll down slowly.'] }),
 ];
 export const moveById = (id: string): Move | undefined => MOVES.find((move) => move.id === id);
 
@@ -288,9 +290,10 @@ export const repsWord = (move: Move, reps: number): string => `${reps} ${move.un
 
 function patternsFor(kind: 'A' | 'B', answers: Answers): Pattern[] {
   const base = kind === 'A' ? A_ORDER : B_ORDER;
-  const leans = answers.goals.flatMap((goal) => LEANS[goal]).filter((p) => p !== base[0]);
+  // One from each goal, in the order they were picked, before a second from any of them.
+  const leans = [0, 1].flatMap((n) => answers.goals.flatMap((goal) => LEANS[goal].slice(n, n + 1))).filter((p) => p !== base[0]);
   // The day's main movement opens; what the goals lean on follows; then the rest of the day.
-  const order = [base[0], ...leans.slice(0, 2), ...base.slice(1)];
+  const order = [base[0], ...leans.slice(0, 3), ...base.slice(1)];
   // Anything that still asks more of a sore area waits its turn behind everything that doesn't.
   const heavy = (pattern: Pattern) => { const best = versionsOf(pattern, answers)[0]; return !!best && careScore(best, answers) < 0; };
   const unique = [...new Set(order)];
@@ -302,7 +305,7 @@ export function sessionFor(answers: Answers, day: number): PlannedSession | null
   if (!minutes) return null;
   const at = trainingDays(answers.sessions).indexOf(day);
   // Coming back leads with the habit: the same friendly session each time.
-  const kind = answers.goals[0] === 'comeback' || at % 2 === 0 ? 'A' : 'B';
+  const kind = answers.goals.includes('comeback') || at % 2 === 0 ? 'A' : 'B';
   const count = setCount(answers, minutes);
   const moves: PlannedMove[] = [];
   const used = new Set<string>();
@@ -322,10 +325,10 @@ export function sessionFor(answers: Answers, day: number): PlannedSession | null
     const extra = (answers.goals.includes('muscle') && answers.start !== 'new' && moves.length < 2) || (answers.start === 'regular' && moves.length < 2) ? 1 : 0;
     const cared = AREAS.filter((area) => answers.areas.includes(area.id) && move.kind.includes(area.id) && !plain.kind.includes(area.id));
     const lead = answers.goals.find((goal) => LEANS[goal].includes(pattern));
-    const why = answers.swaps[slot] === move.id ? 'You picked this one.'
+    const why = answers.swaps[slot] === move.id ? 'You chose this one.'
       : cared.length && plain.id !== move.id ? `Instead of the ${plain.name.toLowerCase()}, to go easy on your ${cared[0].noun}.`
-        : lead ? `Picked for “${GOALS.find((g) => g.id === lead)!.title}”.`
-          : move.load === 'bodyweight' ? 'Nothing to set up. You bring the weight.' : `Uses your ${move.load === 'band' ? 'band' : move.load === 'machine' ? 'gym' : move.load}.`;
+        : lead ? `Chosen for “${GOALS.find((g) => g.id === lead)!.title}”.`
+          : move.load === 'bodyweight' ? 'No equipment needed.' : `Uses your ${move.load === 'band' ? 'band' : move.load === 'machine' ? 'gym' : move.load}.`;
     used.add(move.id);
     moves.push({ slot, move, sets: setsFor(move, count + extra), why, changed: plain.id !== move.id, options });
   }
@@ -355,18 +358,19 @@ export function restFor(answers: Answers): number {
   return AGES.find((a) => a.id === answers.age)?.rest ?? 60;
 }
 
-/** Movements that changed because of the areas to go easy on, for the live line under that question. */
+/** What going easy really changed: the sessions as they were, next to the sessions as they are. */
 export function gentleChanges(answers: Answers): { from: string; to: string }[] {
-  const seen = new Map<string, string>();
-  const probe: Answers = trainingDays(answers.sessions).length ? answers : { ...answers, sessions: [30, 0, 30, 0, 0, 0, 0] };
-  const patterns = new Set(planFor(probe).flatMap((session) => session?.moves ?? []).map((p) => p.move.pattern));
-  const plainPatterns = new Set(planFor({ ...probe, areas: [], check: null }).flatMap((session) => session?.moves ?? []).map((p) => p.move.pattern));
-  for (const pattern of new Set([...plainPatterns, ...patterns])) {
-    const plain = versionsOf(pattern, { ...probe, areas: [], check: null })[0];
-    const now = versionsOf(pattern, probe)[0];
-    if (plain && plain.id !== now?.id) seen.set(plain.name, now?.name ?? 'left out for now');
-  }
-  return [...seen].map(([from, to]) => ({ from, to }));
+  const now: Answers = trainingDays(answers.sessions).length ? answers : { ...answers, sessions: [30, 0, 30, 0, 0, 0, 0] };
+  const movesOf = (a: Answers) => [...new Map(planFor(a).flatMap((session) => session?.moves ?? []).map(({ move }) => [move.id, move])).values()];
+  const before = movesOf({ ...now, areas: [], check: null });
+  const after = movesOf(now);
+  const gone = before.filter((move) => !after.some((m2) => m2.id === move.id));
+  const come = after.filter((move) => !before.some((m2) => m2.id === move.id));
+  return gone.map((move) => {
+    const at = Math.max(0, come.findIndex((other) => other.pattern === move.pattern));
+    const [to] = come.splice(at, 1);
+    return { from: move.name, to: to?.name ?? 'Left out' };
+  });
 }
 
 /** Labels joined into one plain phrase: only the first keeps its capital. */
@@ -374,6 +378,17 @@ const phrase = (labels: readonly string[]) => list(labels.map((label, i) => (i ?
 export const list = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 export const areasPhrase = (areas: readonly AreaId[]): string => list(AREAS.filter((a) => areas.includes(a.id)).map((a) => a.noun));
 export const daysPhrase = (days: readonly number[]): string => list(days.map((d) => DAYS[d]));
+
+/** How the equipment is really used across the week. */
+function kitReason(answers: Answers): string {
+  const moves = new Map(planFor(answers).flatMap((session) => session?.moves ?? []).map(({ move }) => [move.id, move]));
+  const count = (loads: readonly Load[]) => [...moves.values()].filter((move) => loads.includes(move.load)).length;
+  const parts = [[count(['dumbbells', 'kettlebell', 'machine']), 'weights'], [count(['band']), 'a band'], [count(['bodyweight']), 'bodyweight']] as const;
+  const used = parts.filter(([n]) => n > 0);
+  if (!used.length) return 'We’ll use it once there’s something to do with it.';
+  if (used.length === 1) return `So every movement uses ${used[0][1]}.`;
+  return `So ${list(used.map(([n, what], i) => `${n}${i ? '' : n === 1 ? ' movement' : ' movements'} ${n === 1 ? 'uses' : 'use'} ${what}`))}.`;
+}
 
 /** What the leading goal did, read back from the sessions themselves. */
 function goalReason(answers: Answers): string {
@@ -397,16 +412,17 @@ export function reasonsFor(answers: Answers): Reason[] {
   const out: Reason[] = [];
   const lead = GOALS.find((g) => g.id === answers.goals[0]);
   if (lead) out.push({ step: 'goals', said: phrase(answers.goals.map((id) => GOALS.find((g) => g.id === id)!.title)), so: goalReason(answers) });
-  if (days.length) out.push({ step: 'week', said: `${daysPhrase(days)}`, so: days.length < 7 ? `So ${7 - days.length} days are left to recover.` : 'So every day has a session. Ease off whenever you like.' });
+  if (days.length) out.push({ step: 'week', said: `${daysPhrase(days)}`, so: days.length === 6 ? 'So one day is left to recover.' : days.length < 7 ? `So ${7 - days.length} days are left to recover.` : 'So every day has a session. Ease off whenever you like.' });
   if (answers.start) {
     out.push({ step: 'start', said: STARTS.find((s) => s.id === answers.start)!.title,
-      so: answers.start === 'new' ? 'So it’s two easy sets of each movement.' : answers.start === 'returning' ? 'So the first set is always a light one.' : 'So the first two movements of each session get an extra set.' });
+      so: answers.start === 'new' ? 'So it’s two easy sets of each movement.' : answers.start === 'returning' ? 'So the first set is always a light one.' : (answers.goals.includes('muscle') ? 'So there are more sets from the start.' : 'So the first two movements of each session get an extra set.') });
   }
-  if (answers.kit.length) out.push({ step: 'place', said: phrase(KIT.filter((k) => answers.kit.includes(k.id)).map((k) => (k.id === 'body' ? 'Bodyweight' : k.label))), so: 'So you already have all you need.' });
+  if (answers.kit.length) out.push({ step: 'place', said: phrase(KIT.filter((k) => answers.kit.includes(k.id)).map((k) => (k.id === 'body' ? 'Bodyweight' : k.label))), so: kitReason(answers) });
   if (answers.areas.length) {
     const spots = areasPhrase(answers.areas);
     out.push({ step: 'gentle', said: `Easy on your ${spots}`, so: answers.check === 'skipped' ? `You skipped the check, so nothing here loads your ${spots} for now.` : waiting(answers) ? `So nothing here loads your ${spots} until you’ve been seen.` : 'So the kinder movements come first.' });
   }
+  if (answers.areasNone || !answers.areas.length) out.push({ step: 'gentle', said: 'Nothing to go easy on', so: 'If something gets sore, tell us here and the movements change.' });
   out.push({ step: 'you', said: answers.age ? AGES.find((a) => a.id === answers.age)!.label : 'Your own pace',
     so: `So you warm up for ${warmUpFor(answers)} minutes and rest ${restFor(answers)} seconds between sets.` });
   return out;
@@ -417,13 +433,13 @@ export function reasonsFor(answers: Answers): Reason[] {
 /** Whether the step has what the plan needs, and the friendly words for the button until it does. */
 export function readiness(step: StepId, answers: Answers): { ready: boolean; ask?: string } {
   switch (step) {
-    case 'goals': return answers.goals.length ? { ready: true } : { ready: false, ask: 'Pick one to go on' };
-    case 'week': return trainingDays(answers.sessions).length ? { ready: true } : { ready: false, ask: 'Pull up one day' };
-    case 'start': return answers.start ? { ready: true } : { ready: false, ask: 'Pick one to go on' };
-    case 'place': return !answers.place ? { ready: false, ask: 'Pick a place' } : answers.kit.length ? { ready: true } : { ready: false, ask: 'Pick what you have' };
-    case 'gentle': return answers.areas.length || answers.areasNone ? { ready: true } : { ready: false, ask: 'Pick any, or skip' };
-    case 'gentle-check': return answers.check ? { ready: true } : { ready: false, ask: 'Pick one to go on' };
-    case 'nudge': return answers.nudge ? { ready: true } : { ready: false, ask: 'Pick one to go on' };
+    case 'goals': return answers.goals.length ? { ready: true } : { ready: false, ask: 'Choose one to continue' };
+    case 'week': return trainingDays(answers.sessions).length ? { ready: true } : { ready: false, ask: 'Add at least one day' };
+    case 'start': return answers.start ? { ready: true } : { ready: false, ask: 'Choose one to continue' };
+    case 'place': return !answers.place ? { ready: false, ask: 'Choose a place' } : answers.kit.length ? { ready: true } : { ready: false, ask: 'Choose what you have' };
+    case 'gentle': return answers.areas.length || answers.areasNone ? { ready: true } : { ready: false, ask: 'Choose any, or skip' };
+    case 'gentle-check': return answers.check ? { ready: true } : { ready: false, ask: 'Choose one to continue' };
+    case 'nudge': return answers.nudge ? { ready: true } : { ready: false, ask: 'Choose one to continue' };
     default: return { ready: true };
   }
 }

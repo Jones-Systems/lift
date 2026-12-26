@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
 import Reanimated, { useAnimatedProps, useSharedValue, withSpring } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
 import { KitArt, PlaceArt } from './art/KitArt';
 import {
@@ -18,7 +18,7 @@ import { clear, clearScale, S, silks, space, standard, type, type Palette } from
 
 export type StepProps = {
   answers: Answers; update: (patch: Partial<Answers>) => void; onNote: (note: NoteId) => void; touched: number | null; onTouch: (day: number | null) => void;
-  onUrgent: () => void; usual: Minutes; onUsual: (minutes: Minutes) => void; kick: (day: number) => void;
+  onUrgent: () => void; held: { day: number; minutes: number | null } | null; usual: Minutes; onUsual: (minutes: Minutes) => void; kick: (day: number) => void;
 };
 
 const APath = Reanimated.createAnimatedComponent(Path);
@@ -44,7 +44,7 @@ function GoalSilk({ goal, at, height, place, full, last, onPress }: { goal: (typ
   const on = place !== -1;
   const tone = silks[goal.id];
   const up = useSharedValue(on ? 1 : 0);
-  useEffect(() => { up.value = still ? (on ? 1 : 0) : withSpring(on ? 1 : 0, { stiffness: 170, damping: 8, mass: 0.7 }); }, [on, still, up]);
+  useEffect(() => { up.value = still ? (on ? 1 : 0) : withSpring(on ? 1 : 0, { stiffness: 150, damping: 17, mass: 0.7 }); }, [on, still, up]);
   const d = useAnimatedProps(() => {
     const crest = 22 - up.value * 9;
     const sway = 6 + up.value * 5;
@@ -60,7 +60,7 @@ function GoalSilk({ goal, at, height, place, full, last, onPress }: { goal: (typ
     return { d: `${path}L${px} ${py}L${px} 400Z` };
   });
   const bounce = useBounce(on);
-  const fill = easier ? (on ? tone.light : p.page) : on ? tone.light : tone.pale;
+  const fill = on ? tone.light : tone.pale;
   return (
     <Pressable testID={`week-goal-${goal.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: full && !on }} accessibilityLabel={`${goal.title}. ${goal.detail}`}
       accessibilityHint={full && !on ? 'You have three already. Tap one of them to swap it out.' : undefined} onPress={onPress} style={[S.silkRow, { minHeight: height }]}>
@@ -80,20 +80,22 @@ function GoalSilk({ goal, at, height, place, full, last, onPress }: { goal: (typ
 
 /* ---------------- days, minutes, rest ---------------- */
 
-export function WeekStep({ answers, update, touched, onTouch, usual, onUsual, kick }: StepProps) {
+export function WeekStep({ answers, update, touched, onTouch, usual, onUsual, kick, held }: StepProps) {
   const { p, large } = useLook();
-  const days = trainingDays(answers.sessions);
+  // While a session is held the words already say what letting go would give.
+  const now = held && held.minutes !== null ? setDay(answers.sessions, held.day, held.minutes as Minutes | 0) : answers.sessions;
+  const days = trainingDays(now);
   const day = days.length || (touched !== null && answers.walks[touched]) ? touched : null;
-  const minutes = day === null ? 0 : answers.sessions[day];
+  const minutes = day === null ? 0 : now[day];
   return (
     <>
       <View accessibilityLiveRegion="polite">
-        <T role="head">{days.length ? `${days.length} ${days.length === 1 ? 'session' : 'sessions'}, ${weeklyMinutes(answers.sessions)} minutes a week` : 'A wide open week'}</T>
-        <T role="note" tone="soft">{weekWord(answers.sessions)}</T>
+        <T role="head">{days.length ? `${days.length} ${days.length === 1 ? 'session' : 'sessions'}, ${weeklyMinutes(now)} minutes a week` : 'No sessions yet'}</T>
+        <T role="note" tone="soft">{weekWord(now)}</T>
       </View>
       {day === null ? (
         <View style={S.tight}>
-          <T role="noteStrong">How long feels right?</T>
+          <T role="noteStrong">Session length</T>
           <View style={S.thirds} accessibilityRole="radiogroup">
             {MINUTES.map((m) => {
               const on = usual === m;
@@ -174,7 +176,7 @@ export function StartStep({ answers, update }: StepProps) {
               <Pressable testID={`week-start-${start.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${start.title}. ${start.detail}`}
                 onPress={() => update({ start: start.id })} style={large ? [S.chip, { borderColor: on ? p.action : p.edge, backgroundColor: on ? p.action : p.pick }] : S.hill}>
                 {large ? null : (
-                  <Hill width={col} height={140} rise={h} on={on} fill={easier ? (on ? tones[i].main : p.page) : on ? tones[i].main : tones[i].pale} sets={i === 0 ? 2 : 3} rows={i + 2} edge={easier ? p.ink : undefined} ink={p.ink} />
+                  <Hill width={col} height={140} rise={h} on={on} fill={easier ? (on ? tones[i].main : p.page) : on ? tones[i].main : tones[i].pale} sets={i + 2} rows={3} edge={easier ? p.ink : undefined} ink={p.ink} />
                 )}
                 <T role="strong" center tone={large && on ? 'onAction' : 'ink'}>{start.title}</T>
                 {large ? null : <View style={[S.underline, { backgroundColor: on ? p.action : 'transparent' }]} />}
@@ -183,7 +185,7 @@ export function StartStep({ answers, update }: StepProps) {
           );
         })}
       </View>
-      <View accessibilityLiveRegion="polite"><T role="body" tone="soft" center={!large}>{chosen ? chosen.detail : 'There’s no wrong place to start.'}</T></View>
+      <View accessibilityLiveRegion="polite"><T role="body" tone="soft" center={!large}>{chosen ? chosen.detail : 'Each one starts lighter than you might expect.'}</T></View>
       <View style={large ? undefined : S.centred}><MarkKey answers={answers} plan={planFor(answers)} /></View>
     </>
   );
@@ -192,7 +194,7 @@ export function StartStep({ answers, update }: StepProps) {
 function Hill({ width, height, rise, on, fill, sets, rows, edge, ink }: { width: number; height: number; rise: number; on: boolean; fill: string; sets: number; rows: number; edge?: string; ink: string }) {
   const { still } = useLook();
   const v = useSharedValue(still ? 1 : 0);
-  useEffect(() => { v.value = still ? 1 : withSpring(on ? 1.12 : 1, { stiffness: 140, damping: 8, mass: 0.8 }); }, [on, still, v]);
+  useEffect(() => { v.value = still ? 1 : withSpring(on ? 1.08 : 1, { stiffness: 140, damping: 17, mass: 0.8 }); }, [on, still, v]);
   const props = useAnimatedProps(() => {
     const n = 20; const h = rise * v.value;
     let d = `M0 ${height}`; let px = 0; let py = height;
@@ -203,17 +205,16 @@ function Hill({ width, height, rise, on, fill, sets, rows, edge, ink }: { width:
     }
     return { d: `${d}L${width} ${height}Z` };
   });
-  const dots = [];
-  for (let r = 0; r < rows; r += 1) for (let s = 0; s < sets; s += 1) dots.push(<Path key={`${r}${s}`} d={`M${width / 2 + (s - (sets - 1) / 2) * 13} ${height - 16 - r * 17}h.01`} stroke={ink} strokeWidth={7.5} strokeLinecap="round" />);
-  return <Svg width={width} height={height}><APath animatedProps={props} fill={fill} stroke={edge ?? 'none'} strokeWidth={edge ? 2 : 0} />{dots}</Svg>;
+  const bars = Array.from({ length: rows }, (_, row) => <Rect key={row} x={width / 2 - sets * 5.5} y={height - 21 - row * 17} width={sets * 11} height={8} rx={4} fill={ink} />);
+  return <Svg width={width} height={height}><APath animatedProps={props} fill={fill} stroke={edge ?? 'none'} strokeWidth={edge ? 2 : 0} />{bars}</Svg>;
 }
 
 /* ---------------- place and equipment ---------------- */
 
 export function PlaceStep({ answers, update }: StepProps) {
-  const { p, easier, large, width } = useLook();
-  const size = large ? 72 : Math.min(92, (Math.min(width, 560) - 40) / 3 - 18);
-  const kitSize = Math.min(64, size);
+  const { p, easier, large, width, short } = useLook();
+  const size = large ? 72 : Math.min(short ? 68 : 92, (Math.min(width, 560) - 40) / 3 - 18);
+  const kitSize = Math.min(short ? 54 : 58, size);
   return (
     <>
       <View accessibilityRole="radiogroup" accessibilityLabel="Place" style={S.trio}>
@@ -232,7 +233,7 @@ export function PlaceStep({ answers, update }: StepProps) {
           );
         })}
       </View>
-      <T role="noteStrong">What’s there? Pick any.</T>
+      <T role="noteStrong">What can you use there?</T>
       <View style={S.trio}>
         {KIT.map((kit, i) => {
           const on = answers.kit.includes(kit.id);
@@ -291,7 +292,7 @@ export function GentleStep({ answers, update }: StepProps) {
               </Land>
             ))}
           </>
-        ) : <T role="note" tone="soft">{answers.areas.length ? 'Your movements are already a kind choice for this.' : 'Pick any and we’ll choose kinder movements. It’s fine to skip this.'}</T>}
+        ) : <T role="note" tone="soft">{answers.areas.length ? `Your week already goes easy on your ${areasPhrase(answers.areas)}.` : 'Choose any and we’ll use gentler movements. You can skip this.'}</T>}
       </View>
     </>
   );
@@ -303,7 +304,7 @@ export function CheckStep({ answers, update, onUrgent }: StepProps) {
     <>
       <T role="body" tone="soft">{`About your ${phrase || 'answer'}. If so, we’ll suggest getting it checked first.`}</T>
       <View accessibilityRole="radiogroup" style={S.wrap}>
-        {CHECKS.map((c, i) => <Land key={c.id} at={i}><Chip role="radio" label={c.title} on={answers.check === c.id} testID={`week-check-${c.id}`} onPress={() => update({ check: c.id })} /></Land>)}
+        {CHECKS.map((c, i) => <Land key={c.id} at={i} style={S.whole}><Chip role="radio" label={c.title} on={answers.check === c.id} testID={`week-check-${c.id}`} onPress={() => update({ check: c.id })} /></Land>)}
       </View>
       <View style={S.selfStart}><QuietButton label="When to get urgent care" testID="week-urgent" onPress={onUrgent} /></View>
     </>
@@ -321,7 +322,7 @@ export function PauseStep({ answers, onUrgent }: StepProps) {
       <View style={[S.care, { backgroundColor: p.care }]}>
         <T role="body" tone="careInk">{`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${phrase}.`}</T>
       </View>
-      <T role="body">{left ? `${out.length ? `For now we’ve taken out ${list(out)}.` : 'Your week already leaves these alone.'} Everything that’s left leaves your ${phrase} alone.` : 'That leaves nothing we’d want to suggest yet, so your days are saved and stay restful for now.'}</T>
+      <T role="body">{left ? `${out.length ? `For now we’ve left out ${list(out)}.` : 'Your week already leaves these alone.'} Everything that’s left leaves your ${phrase} alone.` : 'That leaves nothing we’d want to suggest yet, so your days are saved and stay restful for now.'}</T>
       <T role="body">Once you’ve been seen, change this answer from your week and we’ll build it back up.</T>
       <View style={S.selfStart}><QuietButton label="When to get urgent care" testID="week-urgent" onPress={onUrgent} /></View>
     </>
@@ -341,7 +342,7 @@ export function YouStep({ answers, update }: StepProps) {
       <View style={[S.tuner, { backgroundColor: p.quiet }]}>
         <View style={S.row}>
           <View style={S.fill} accessibilityLiveRegion="polite">
-            <T role="head">{`${warm} minute warm-up`}</T>
+            <T role="head">{`Warm-up: ${warm} min`}</T>
             <T role="note" tone="soft">The bar at the top of each session</T>
           </View>
           <RoundButton quiet icon="minus" label="Shorter warm-up" disabled={warm <= WARM_UP_RANGE[0]} testID="week-warm-less" onPress={() => update({ warmUp: warm - 1 })} />

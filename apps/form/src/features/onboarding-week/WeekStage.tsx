@@ -4,7 +4,8 @@ import { memo, useEffect, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
-import { DAY1, DAY3, DAYS, setCount, warmUpFor, type Answers, type Load, type PlannedSession } from './model';
+import { DAY1, DAY3, DAYS, warmUpFor, type Answers, type Load, type PlannedSession } from './model';
+import { Icon } from '../shared/icons';
 import { T, useLook } from './parts';
 import { dayWidth, dayX, Hands, hill, OnCrest, OnHem, type SilkState } from './Silk';
 import { geo, motion as M, S, space } from './weektokens';
@@ -17,14 +18,15 @@ const FEET = [
   'M18.300 11.200l-2.700-.4c-.3 1.600.1 2.800 1.100 3 1 .1 1.700-1 1.600-2.600Z',
 ];
 
-type Mark = 'dot' | 'weight' | 'band';
-const markOf = (load: Load): Mark => (load === 'bodyweight' ? 'dot' : load === 'band' ? 'band' : 'weight');
+type Mark = 'open' | 'body' | 'weight' | 'band';
+const markOf = (load: Load): Mark => (load === 'bodyweight' ? 'body' : load === 'band' ? 'band' : 'weight');
 
-/** One set. Round for your own weight, an upright bar for weights, a dash for a band. */
-function SetMark({ kind, x, y, r, ink }: { kind: Mark; x: number; y: number; r: number; ink: string }) {
-  if (kind === 'dot') return <Circle cx={x} cy={y} r={r} fill={ink} />;
-  if (kind === 'band') return <Rect x={x - r * 1.35} y={y - r * 0.5} width={r * 2.7} height={r} rx={r * 0.5} fill={ink} />;
-  return <Rect x={x - r * 0.62} y={y - r * 1.45} width={r * 1.24} height={r * 2.9} rx={r * 0.62} fill={ink} />;
+/** One movement. Longer means more sets. Faint until equipment is chosen; then a full bar for weights, a slim line for bodyweight, a broken line for a band. */
+function MoveBar({ kind, x, y, w, h, ink }: { kind: Mark; x: number; y: number; w: number; h: number; ink: string }) {
+  const thin = Math.max(2.4, h * 0.38);
+  if (kind === 'band') return <Path d={`M${x - w / 2 + thin / 2} ${y}h${w - thin}`} stroke={ink} strokeWidth={h * 0.62} strokeDasharray={`${h * 0.7} ${h * 0.55}`} />;
+  const tall = kind === 'body' ? thin : h;
+  return <Rect x={x - w / 2} y={y - tall / 2} width={w} height={tall} rx={tall / 2} fill={ink} fillOpacity={kind === 'open' ? M.unsaid : 1} />;
 }
 
 /** What the marks on the hills mean, in the same marks. Only what is in this week is listed. */
@@ -33,11 +35,12 @@ export function MarkKey({ answers, plan, full }: { answers: Answers; plan: reado
   const loads = new Set(plan.flatMap((session) => session?.moves ?? []).map((planned) => markOf(planned.move.load)));
   const size = 26 * Math.min(1.5, scale);
   const items: { id: string; word: string; art: ReactNode }[] = [];
-  if (full || !answers.kit.length) items.push({ id: 'row', word: 'Each row is a movement, each mark a set', art: [5, 13, 21].map((x) => <SetMark key={x} kind="dot" x={x} y={13} r={3.4} ink={p.ink} />) });
+  const bar = (kind: Mark) => <MoveBar kind={kind} x={13} y={13} w={22} h={8} ink={p.ink} />;
+  if (full || !answers.kit.length) items.push({ id: 'row', word: 'Each bar is a movement. Longer means more sets.', art: bar(answers.kit.length ? 'body' : 'open') });
   if (answers.kit.length) {
-    if (loads.has('dot')) items.push({ id: 'dot', word: 'Bodyweight', art: <SetMark kind="dot" x={13} y={13} r={5} ink={p.ink} /> });
-    if (loads.has('weight')) items.push({ id: 'weight', word: 'Weights', art: <SetMark kind="weight" x={13} y={13} r={5} ink={p.ink} /> });
-    if (loads.has('band')) items.push({ id: 'band', word: 'Band', art: <SetMark kind="band" x={13} y={13} r={6} ink={p.ink} /> });
+    if (loads.has('body')) items.push({ id: 'body', word: 'Bodyweight', art: bar('body') });
+    if (loads.has('weight')) items.push({ id: 'weight', word: 'Weights', art: bar('weight') });
+    if (loads.has('band')) items.push({ id: 'band', word: 'Band', art: bar('band') });
   }
   if (full) {
     items.push({ id: 'warm', word: 'Warm-up', art: <Rect x={2} y={9} width={22} height={8} rx={4} fill={p.pick} stroke={p.ink} strokeWidth={1.5} /> });
@@ -51,13 +54,12 @@ export function MarkKey({ answers, plan, full }: { answers: Answers; plan: reado
   );
 }
 
-/** One row for each movement, one dot for each set, a sun-coloured bar for the warm-up. */
+/** One bar for each movement, with the warm-up as a white bar on top. */
 const Marks = memo(function Marks({ session, answers, height, width, detail, quiet }: { quiet: boolean; session: PlannedSession; answers: Answers; height: number; width: number; detail: 'plain' | 'sets' | 'kit' }) {
   const { p, still, easier } = useLook();
   const all = session.moves.length + 1;
   const gap = Math.max(6.5, Math.min(23, (height - 4) / all));
-  const shown = session.moves;
-  const r = Math.min(3.8, gap * 0.29);
+  const thick = Math.min(8, gap * 0.52);
   const ink = p.ink;
   const pop = useSharedValue(still ? 1 : 0);
   const signature = `${detail}:${session.moves.map((m) => `${m.move.id}${m.sets.length}`).join()}`;
@@ -67,25 +69,17 @@ const Marks = memo(function Marks({ session, answers, height, width, detail, qui
     pop.value = withDelay(120, withSpring(1, { stiffness: 210, damping: 15, mass: 0.7 }));
   }, [pop, signature, still]);
   const tone = useSharedValue(quiet ? M.hush : 1);
-  useEffect(() => { tone.value = still ? (quiet ? M.hush : 1) : withTiming(quiet ? M.hush : 1, { duration: M.content }); }, [quiet, still, tone]);
+  useEffect(() => { tone.value = still ? (quiet ? M.hush : 1) : withTiming(quiet ? M.hush : 1, { duration: M.tone }); }, [quiet, still, tone]);
   const style = useAnimatedStyle(() => ({ opacity: tone.value, transform: [{ scale: pop.value }] }));
   const warm = Math.min(30, 6 + warmUpFor(answers) * 2.4);
-  const sets = detail === 'plain' ? 1 : setCount(answers, session.minutes);
   return (
     <Reanimated.View style={style}>
       <Svg width={width} height={height}>
-        <Rect x={width / 2 - warm / 2} y={gap * 0.5 - r} width={warm} height={r * 2} rx={r} fill={p.pick} stroke={easier ? p.ink : 'none'} strokeWidth={easier ? 1 : 0} />
-        {shown.map((planned, row) => {
-          const count = detail === 'plain' ? 1 : Math.max(sets, planned.sets.length);
-          const y = gap * (row + 1.5);
-          return (
-            <G key={planned.slot}>
-              {Array.from({ length: count }, (_, i) => {
-                return <SetMark key={i} kind={detail === 'kit' ? markOf(planned.move.load) : 'dot'} x={width / 2 + (i - (count - 1) / 2) * r * 3.2} y={y} r={r} ink={ink} />;
-              })}
-            </G>
-          );
-        })}
+        <Rect x={width / 2 - warm / 2} y={gap * 0.5 - thick / 2} width={warm} height={thick} rx={thick / 2} fill={p.pick} stroke={easier ? p.ink : 'none'} strokeWidth={easier ? 1 : 0} />
+        {session.moves.map((planned, row) => (
+          <MoveBar key={planned.slot} kind={detail === 'kit' ? markOf(planned.move.load) : 'open'} x={width / 2} y={gap * (row + 1.5)}
+            w={detail === 'plain' ? thick * 1.8 : 8 + planned.sets.length * 6.5} h={thick} ink={ink} />
+        ))}
       </Svg>
     </Reanimated.View>
   );
@@ -128,11 +122,17 @@ function Ghost({ days, tall, foot, width, height }: { days: readonly number[]; t
   );
 }
 
-export function WeekStage({ silk, answers, plan, heights, height, base, detail, showRest, kept = [], adding, showNumbers, selected, focus = null, onDay, dayRole, hands, today, dayLabel, ghost }: {
+export function WeekStage({ silk, answers, plan, heights, height, base, detail, showRest, kept = [], adding, showNumbers, selected, focus = null, reminder, callout, held = null, onDay, dayRole, hands, today, dayLabel, ghost }: {
   silk: SilkState; answers: Answers; plan: readonly (PlannedSession | null)[]; heights: readonly number[]; height: number; base: number;
   detail: 'plain' | 'sets' | 'kit'; showRest: boolean; kept?: readonly number[]; adding: boolean; showNumbers: boolean; selected: number | null;
   /** The day being talked about: its marks stay strong while the others soften. */
   focus?: number | null;
+  /** A small bell over each session once a reminder is chosen. */
+  reminder?: boolean;
+  /** While a session is pulled: what letting go now would give. */
+  held?: { day: number; minutes: number | null } | null;
+  /** A short label in the sky, pointing at one day. */
+  callout?: { day: number; text: string; y: number } | null;
   onDay?: (day: number) => void; dayRole?: 'checkbox' | 'button'; hands?: Parameters<typeof Hands>[0]['gesture']; today: number;
   dayLabel: (day: number) => string;
   /** A suggestion for an empty week: these days, this tall. */
@@ -140,6 +140,7 @@ export function WeekStage({ silk, answers, plan, heights, height, base, detail, 
 }) {
   const { p, large, easier } = useLook();
   const col = dayWidth(silk.width);
+  const live = (day: number) => (held?.day === day ? held.minutes : null);
   const columns = (
     <>
       {DAYS.map((name, day) => onDay ? (
@@ -155,13 +156,24 @@ export function WeekStage({ silk, answers, plan, heights, height, base, detail, 
       {plan.map((session, day) => session ? (
         <View key={day} pointerEvents="none" style={S.abs} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <OnCrest state={silk} day={day} offset={10} full={heights[day]}><Marks session={session} answers={answers} height={Math.max(24, heights[day] - 4)} width={col} detail={detail} quiet={focus !== null && focus !== day} /></OnCrest>
-          {showNumbers ? <OnCrest state={silk} day={day} offset={-28} lifted wide={space.m}><T role="number" center>{String(session.minutes)}</T></OnCrest> : null}
+          {showNumbers ? (
+            <OnCrest state={silk} day={day} offset={-28} lifted wide={space.m}>
+              {reminder && !easier ? <View style={S.bell}><Icon name="bell" size={18} color={p.action} /></View> : null}
+              <T role="number" center>{live(day) === null ? String(session.minutes) : live(day) || 'Rest'}</T>
+            </OnCrest>
+          ) : null}
         </View>
       ) : (
         <View key={day} pointerEvents="none" style={S.abs} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <OnCrest state={silk} day={day} offset={-28} lifted resting><RestMark walk={answers.walks[day]} show={showRest && !kept.includes(day)} add={adding} /></OnCrest>
+          {live(day) ? <OnCrest state={silk} day={day} offset={-28} lifted wide={space.m}><T role="number" center>{String(live(day))}</T></OnCrest> : null}
         </View>
       ))}
+      {callout ? (
+        <View pointerEvents="none" style={[S.callout, { top: callout.y, backgroundColor: p.pick, borderColor: easier ? p.ink : 'transparent' }, callout.day < 4 ? { left: geo.weekInset } : { right: geo.weekInset }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <T role="noteStrong">{callout.text}</T>
+        </View>
+      ) : null}
       <OnHem state={silk} base={base} style={S.abs}>
       <View style={[S.labels, { top: base - space.xxs }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {DAY3.map((name, day) => {
