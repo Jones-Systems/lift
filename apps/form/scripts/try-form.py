@@ -40,6 +40,61 @@ PASSWORD = 'Made-up-data-only-1'
 PHONE_BUNDLE = 'com.jonessystems.form.private.exp-10'
 LAUNCH_MARKER = '.launch-ready'
 LAUNCHER_ENTRY = Path('Form test server.app/Contents/MacOS/server')
+_sigterm_deferred = 0
+_sigterm_pending = False
+
+
+class _SigtermInterrupt(SystemExit):
+    def __init__(self):
+        super().__init__('Interrupted by SIGTERM')
+
+
+def interrupt_on_sigterm(_signum, _frame):
+    global _sigterm_pending
+    if _sigterm_deferred > 0:
+        _sigterm_pending = True
+        return
+    raise _SigtermInterrupt()
+
+
+def _finish_sigterm_deferral(*, reraise):
+    global _sigterm_pending
+    if _sigterm_deferred == 0 and _sigterm_pending:
+        _sigterm_pending = False
+        if reraise:
+            raise _SigtermInterrupt()
+
+
+@contextlib.contextmanager
+def defer_sigterm(*, reraise=True):
+    """Defer the Python handler without changing the OS signal mask."""
+    global _sigterm_deferred
+    completed = False
+    _sigterm_deferred += 1
+    try:
+        yield
+        completed = True
+    finally:
+        _sigterm_deferred -= 1
+        if reraise:
+            _finish_sigterm_deferral(reraise=completed)
+
+
+def run_cleanup_uninterrupted(fn, *, reraise=True):
+    """Finish cleanup. Pass reraise=False while unwinding an earlier failure."""
+    global _sigterm_pending
+    completed = False
+    try:
+        while not completed:
+            try:
+                with defer_sigterm(reraise=False):
+                    fn()
+                    completed = True
+            except _SigtermInterrupt:
+                # A SIGTERM at the boundary of the deferral still belongs to this cleanup.
+                _sigterm_pending = True
+    finally:
+        _finish_sigterm_deferral(reraise=reraise and completed)
 
 
 def run(command, *, cwd=None, env=None, log=None):
@@ -48,13 +103,14 @@ def run(command, *, cwd=None, env=None, log=None):
     with (log.open('w') if log is not None else contextlib.nullcontext()) as stream:
         process = None
         try:
-            process = subprocess.Popen(command, cwd=cwd, env=env, stdout=stream,
-                                       stderr=subprocess.STDOUT if stream is not None else None,
-                                       start_new_session=True)
+            with defer_sigterm():
+                process = subprocess.Popen(command, cwd=cwd, env=env, stdout=stream,
+                                           stderr=subprocess.STDOUT if stream is not None else None,
+                                           start_new_session=True)
             status = process.wait()
         except BaseException:
             if process is not None:
-                _cancel_process_group(process)
+                run_cleanup_uninterrupted(lambda: _cancel_process_group(process), reraise=False)
             raise
     if status == 0:
         return
@@ -69,12 +125,21 @@ def run(command, *, cwd=None, env=None, log=None):
 def _cancel_process_group(process):
     with contextlib.suppress(ProcessLookupError):
         for signum, timeout in ((signal.SIGTERM, 2), (signal.SIGKILL, 1)):
-            os.killpg(process.pid, signum)
             deadline = time.monotonic() + timeout
-            # Descendants can keep writing after the group leader exits.
-            while time.monotonic() < deadline:
+            next_signal = signum
+            while True:
+                try:
+                    os.killpg(process.pid, next_signal)
+                except PermissionError:
+                    # macOS can return EPERM while the last group members are exiting.
+                    if sys.platform != 'darwin' or time.monotonic() >= deadline:
+                        raise
+                else:
+                    next_signal = 0
+                    if time.monotonic() >= deadline:
+                        break
+                # Descendants can keep writing after the group leader exits.
                 process.poll()
-                os.killpg(process.pid, 0)
                 time.sleep(0.05)
     process.wait()
 
@@ -294,12 +359,6 @@ def _stop_server_process(pid, home):
     raise SystemExit(f'Test server {pid} did not stop')
 
 
-def interrupt_on_sigterm(_signum, _frame):
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    if sys.exc_info()[0] is None:
-        raise SystemExit('Interrupted by SIGTERM')
-
-
 def launcher(target, command, env, runtime):
     """Wrap the server in a small background app.
 
@@ -354,6 +413,7 @@ def start_server(target):
     home = home_alias.resolve()
     active_pid = home / 'server.pid'
     staging = None
+    startup_succeeded = False
     previous_sigterm = signal.getsignal(signal.SIGTERM)
     try:
         signal.signal(signal.SIGTERM, interrupt_on_sigterm)
@@ -389,15 +449,8 @@ def start_server(target):
             runtime_pid = runtime / 'server.pid'
             next_pid = staging / 'next-server.pid'
             armed = runtime / LAUNCH_MARKER
-            try:
-                ready.rename(runtime)
-                armed.touch(mode=0o600)
-                launch_server(target, listen, origin, sha, runtime_alias)
-                signal.signal(signal.SIGTERM, signal.SIG_IGN)
-                next_pid.symlink_to(runtime_pid)
-                os.replace(next_pid, active_pid)
-            finally:
-                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+            def finish_launch():
                 # The PID swap commits the promotion even if interrupted just after the syscall.
                 if active_pid.is_symlink() and active_pid.readlink() == runtime_pid:
                     prune_previous_runtimes(home, runtime, previous_release_pid)
@@ -406,11 +459,23 @@ def start_server(target):
                     _stop_pid_file(runtime_pid, home)
                     if runtime.is_dir():
                         shutil.rmtree(runtime)
+
+            launch_succeeded = False
+            try:
+                ready.rename(runtime)
+                armed.touch(mode=0o600)
+                launch_server(target, listen, origin, sha, runtime_alias)
+                with defer_sigterm():
+                    next_pid.symlink_to(runtime_pid)
+                    os.replace(next_pid, active_pid)
+                launch_succeeded = True
+            finally:
+                run_cleanup_uninterrupted(finish_launch, reraise=launch_succeeded)
+        startup_succeeded = True
     finally:
         try:
-            signal.signal(signal.SIGTERM, signal.SIG_IGN)
             if staging is not None:
-                shutil.rmtree(staging)
+                run_cleanup_uninterrupted(lambda: shutil.rmtree(staging), reraise=startup_succeeded)
         finally:
             signal.signal(signal.SIGTERM, previous_sigterm)
     print(f'Test server is ready on {origin}\nCreate an account with test1@synthetic.invalid to '
