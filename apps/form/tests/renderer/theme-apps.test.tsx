@@ -6,6 +6,8 @@ import type { ScreenId } from '../../src/types';
 import QuietEditorial from '../../src/variants/t1';
 import PerformanceLab from '../../src/variants/t2';
 
+// The real animated ref is a function that also carries `current`; the library's mock is only an object.
+jest.mock('react-native-reanimated', () => Object.assign({}, jest.requireActual('react-native-reanimated/mock') as object, { useAnimatedRef: () => Object.assign(() => undefined, { current: null }) }));
 jest.mock('expo-font', () => ({ ...(jest.requireActual('expo-font') as object), useFonts: () => [true, null] }));
 afterEach(cleanup);
 

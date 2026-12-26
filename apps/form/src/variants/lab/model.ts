@@ -239,7 +239,7 @@ function lighter(s: State): State {
   const session = s.session;
   return editItems(s, (items) => items.map((it, item) => ({
     ...it, sets: it.sets.map((set, i) => (session && isLogged(session, { item, set: i }) ? set : soften(set))),
-  })), session ? 'Easier from here.' : 'Today is lighter.');
+  })), session ? 'The rest is about a fifth easier.' : 'Today is about a fifth lighter.');
 }
 function swapItem(s: State, item: number, move: MoveId): State {
   return editItems(s, (items) => {

@@ -75,7 +75,7 @@ export function Notice() {
   if (!notice || state.finished || (state.screen === 'workout' && state.session)) return null;
   return (
     <Reanimated.View pointerEvents="box-none" accessibilityLiveRegion="polite" style={[shell.notice, { bottom: Math.max(bottom, dock.lift) + dock.above }, style]}>
-      <Txt kind="strong" tone={c.night} pointerEvents="none" style={shell.noticeText}>{notice.text}</Txt>
+      <Txt kind="choice" tone={c.night} pointerEvents="none" style={shell.noticeText}>{notice.text}</Txt>
       {notice.undo ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Undo" onPress={() => act({ type: 'undo-edit' })} style={shell.noticeAction}><Txt kind="strong" tone={c.lime}>Undo</Txt></Pressable>
       ) : <View style={shell.noticePad} />}

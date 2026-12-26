@@ -78,7 +78,7 @@ export function Finish({ entry }: { entry: Entry }) {
           </View>
         </Settle>
         {weighed && !short && !large ? <Shares entry={entry} /> : null}
-        <View style={f.words}><Txt kind={large ? 'body' : 'smallStrong'} center>{large ? words : words.replace('. ', '.\n')}</Txt></View>
+        <View style={f.words}><Txt kind={large ? 'body' : 'smallStrong'} center>{large || width < finishRoom.twoLines ? words : words.replace('. ', '.\n')}</Txt></View>
         <View style={f.spacer} />
       </ScrollView>
       <View style={[f.foot, { paddingBottom: bottom + 6 }]}>

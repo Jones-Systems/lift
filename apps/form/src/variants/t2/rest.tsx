@@ -261,8 +261,7 @@ function More() {
   const { act } = useApp();
   return <Give label={`${REST_STEP} seconds more rest`} testID="t2-rest-more" onPress={() => add(act, REST_STEP)} style={rest.nudge}><Txt kind="strong" tone={c.aqua}>+{REST_STEP}</Txt></Give>;
 }
-/** With larger text the two nudges move up into the page, so the main button keeps its full width. */
-/** The time they change stands at the top of the page, so they need no words of their own. */
+/** With larger text the two nudges move into the page, under the time they change, and the main button keeps its full width. */
 export function RestNudges() {
   return <View style={rest.nudges}><Less /><More /></View>;
 }

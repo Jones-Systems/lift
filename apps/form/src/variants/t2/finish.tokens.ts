@@ -29,4 +29,4 @@ export const finish = StyleSheet.create({
   spacer: { flexGrow: 1 },
 });
 export const areaTone = { Legs: c.lime, Push: c.peach, Pull: c.aqua, Core: c.lilac } as const;
-export const finishRoom = { title: 40, below: 268, belowShort: 176, foot: 122, min: 210, large: 182, max: 352 } as const;
+export const finishRoom = { title: 40, below: 268, belowShort: 176, foot: 122, min: 210, large: 182, twoLines: 372, max: 352 } as const;
