@@ -89,14 +89,14 @@ const NOTES = {
   wide: {
     all: {shoulders: [22, 28, 'l', .2], back: [16, 46, 'l', .15], arms: [12, 64, 'l', -.1], grip: [14, 98, 'l', -.25], chest: [98, 48, 'r', -.15], middle: [96, 64, 'r', -.1], thighs: [92, 84, 'r', .15]},
     squat: {thighs: [10, 99, 'l', -.2, [-6, 11]], shoulders: [30, 42, 'l', .2], back: [20, 60, 'l', .1], middle: [12, 77, 'l', .1], chest: [94, 42, 'r', .15, [5, -7]], grip: [100, 62, 'r', .1, [9, 0]], arms: [96, 90, 'r', .12, [5, 1]]},
-    pull: {back: [32, 25, 'l', .25], arms: [22, 41, 'l', .15], shoulders: [68, 8, 'u', .06, [0, -3]], middle: [14, 57, 'l', .1, [-5, -8]], thighs: [8, 76, 'l', .1, [-10, 0]], chest: [104, 66, 'r', .15, [8, -3]], grip: [61, 82, 'd', 0, [0, 3]]},
-    push: {shoulders: [0, 72, 'l', .2, [0, -4]], arms: [66, 38, 'r', -.2, [4, -2]], chest: [82, 56, 'r', -.2, [6, -1]], grip: [14, 44, 'l', .25, [-3, -3]], middle: [80, 120, 'd', .1, [0, 13]], back: [38, 120, 'd', .1], thighs: [96, 73, 'r', -.12, [6, -4]]},
+    pull: {back: [32, 25, 'l', .25], arms: [22, 41, 'l', .15], shoulders: [68, 8, 'u', .06, [0, -3]], middle: [14, 57, 'l', .1, [-5, -8]], thighs: [8, 76, 'l', .1, [-10, 0]], chest: [104, 66, 'r', .15, [8, -3]], grip: [74, 100, 'd', .14, [1, 3]]},
+    push: {shoulders: [0, 72, 'l', .2, [0, -4]], arms: [66, 38, 'r', -.2, [4, -2]], chest: [82, 56, 'r', -.2, [6, -1]], grip: [14, 44, 'l', .25, [-3, -3]], middle: [80, 120, 'd', .1, [0, 13]], back: [38, 120, 'd', .1], thighs: [92, 72, 'r', -.12, [6, -4]]},
     carry: {shoulders: [22, 28, 'l', .2], grip: [12, 90, 'l', -.2, [-1, 3]], middle: [98, 57, 'r', .1], back: [16, 46, 'l', .15], arms: [12, 64, 'l', -.1], chest: [98, 41, 'r', .1], thighs: [94, 84, 'r', .15]}
   },
   narrow: {
     all: {shoulders: [33, 20, 'l', .2], back: [30, 38, 'l', .15], arms: [27, 57, 'l', -.1], grip: [22, 94, 'l', -.25], chest: [94, 47, 'r', -.15], middle: [92, 63, 'r', -.1], thighs: [86, 84, 'r', .15]},
     squat: {thighs: [31, 99, 'l', -.2, [-6, 11]], shoulders: [33, 40, 'l', .2], back: [30, 58, 'l', .1], middle: [24, 76, 'l', .1], chest: [90, 40, 'r', .15, [5, -7]], grip: [98, 60, 'r', .1, [9, 0]], arms: [92, 92, 'r', .12, [5, 1]]},
-    pull: {back: [38, 21, 'l', .25], arms: [32, 37, 'l', .15], shoulders: [71, 11, 'u', .06, [0, -3]], middle: [25, 53, 'l', .1, [-5, -8]], thighs: [26, 72, 'l', .1, [-10, 0]], chest: [100, 66, 'r', .15, [8, -3]], grip: [61, 82, 'd', 0, [0, 3]]},
+    pull: {back: [38, 21, 'l', .25], arms: [32, 37, 'l', .15], shoulders: [71, 11, 'u', .06, [0, -3]], middle: [25, 53, 'l', .1, [-5, -8]], thighs: [26, 72, 'l', .1, [-10, 0]], chest: [100, 66, 'r', .15, [8, -3]], grip: [74, 100, 'd', .14, [1, 3]]},
     push: {shoulders: [5, 62, 'u', -.1, [-3, -5]], arms: [66, 30, 'r', -.2, [4, -2]], chest: [80, 48, 'r', -.2, [6, -1]], grip: [30, 38, 'u', .1, [-1, -6]], middle: [84, 121, 'd', .1, [0, 13]], back: [34, 121, 'd', .1], thighs: [117, 71, 'u', .1, [7, -5]]},
     carry: {shoulders: [33, 20, 'l', .2], grip: [20, 94, 'l', -.2, [-1, 3]], middle: [95, 58, 'r', .1], back: [30, 38, 'l', .15], arms: [27, 57, 'l', -.1], chest: [95, 41, 'r', .1], thighs: [92, 86, 'r', .15]}
   }
@@ -145,15 +145,17 @@ export function start(root = document) {
       place(spot, FRAMES[layout]).forEach((value, j) => notes[i].style.setProperty(`--${layout}-${'xys'[j]}`, value));
     });
   };
+  const parts = NAMES.map(part => body.querySelectorAll(`[data-mark=${part}],[data-arrow=${part}],[data-note=${part}]`));
   const draw = (element, delay) => element.animate([{strokeDashoffset: 1.05}, {strokeDashoffset: 0}], {duration: 460, delay, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'backwards'});
 
-  function go(next, again = false) {
+  function go(next, again = false, inked = false) {
     if (next === move && !again) return;
     const from = pose, before = stands, target = moment(next, 0), after = spots(next), {kind, walks} = MOVES[next], moving = next !== move, glide = moving ? 420 : 0;
     cancelAnimationFrame(frame); move = next; body.dataset.show = next; [...now.children].forEach((line, i) => { line.textContent = SAYS[next][i]; });
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.move === next));
+    NAMES.forEach((part, i) => { for (const item of parts[i]) { if (next === 'all') delete item.dataset.on; else item.dataset.on = PARTS[part].includes(next); } });
     if (calm()) return show(target, after, WAYS);
-    NAMES.filter(part => next === 'all' || PARTS[part].includes(next)).forEach((part, i) => {
+    if (!inked) NAMES.filter(part => next === 'all' || PARTS[part].includes(next)).forEach((part, i) => {
       for (const mark of body.querySelectorAll(`[data-mark=${part}]`)) draw(mark, 60 + i * 80);
       for (const layout of WAYS) if (moving) draw(lines[layout][NAMES.indexOf(part)], 240 + i * 90);
     });
@@ -176,16 +178,19 @@ export function start(root = document) {
   const chosen = next => { settle(); now.setAttribute('aria-live', 'polite'); if (next !== move || performance.now() - since > 400) go(next, true); };
   const settle = () => { tour.forEach(clearTimeout); tour = []; watcher.disconnect(); };
   const watcher = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) { if (tour.length) settle(); return; }
+    if (!entry.isIntersecting) { if (tour.length) { settle(); go('all'); } return; }
     if (tour.length || calm()) return;
-    go('all', true);
+    go('all', true, true);
     ['squat', 'pull', 'push', 'carry', 'all'].forEach((next, i) => tour.push(setTimeout(() => { go(next); if (next === 'all') settle(); }, 2300 + i * 2700)));
   }, {threshold: .6});
   watcher.observe(stage);
   for (const tab of tabs) {
     tab.addEventListener('click', () => chosen(tab.dataset.move));
     if (!tab.classList.contains('gb-tab')) continue;
-    tab.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') chosen(tab.dataset.move); });
+    // Only a mouse that really moves counts: a tab that scrolls in under a resting mouse stays quiet.
+    let over = false;
+    tab.addEventListener('pointermove', event => { if (event.pointerType === 'mouse' && !over && (event.movementX || event.movementY)) { over = true; chosen(tab.dataset.move); } });
+    tab.addEventListener('pointerleave', () => { over = false; });
     tab.addEventListener('focus', () => { if (tab.matches(':focus-visible')) chosen(tab.dataset.move); });
   }
   body.addEventListener('pointerdown', settle);
