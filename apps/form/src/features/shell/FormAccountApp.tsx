@@ -95,7 +95,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
   // Legacy screens receive a narrowed view; the single cache retains every decoded source plan unchanged.
   const availablePlans = useMemo(() => data.plans.filter(plan => !plan.archived), [data.plans]);
   const legacyPlans = useMemo(() => availablePlans.filter(isLegacyPlan), [availablePlans]);
-  const [rotation, setRotation] = useState<readonly Plan[] | null>(null);
+  // Undefined until Home shares one, so a Home without workouts never keeps a schedule waiting.
+  const [rotation, setRotation] = useState<readonly Plan[] | null>();
   /** A late success may supply cached exercises, but only a newer read clears a failed refresh. */
   const [failedExerciseRead, setFailedExerciseRead] = useState(0);
   const [cueEdits, setCueEdits] = useState(0);
