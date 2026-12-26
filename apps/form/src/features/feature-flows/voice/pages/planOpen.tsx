@@ -6,9 +6,9 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../shared/icons';
 import { PaperFigure } from '../../../shared/illustration';
 import { PressFeedback } from '../../../shared/motionPrimitives';
-import { useReduceMotion } from '../../../shared/motionProvider';
 import { IconButton, QuietButton, T, useFlowEnv } from '../../kit';
-import { MOVES, type AppState, type PlanDay } from '../model';
+import { useStage } from '../contract';
+import { MOVES, targets, type AppState, type PlanDay } from '../model';
 import { lettering, t } from '../tokens';
 import { Turn } from '../turn';
 import { plan } from './plan.tokens';
@@ -24,20 +24,21 @@ export function OpenDay({ app, day, done, minutes, width, onLayout, update }: {
   app: AppState; day: PlanDay; done: boolean; minutes: number; width: number; onLayout: (height: number) => void; update: (edit: (app: AppState) => AppState) => void;
 }) {
   const { compact } = useFlowEnv();
-  const reduce = useReduceMotion();
   const view = usePlanView();
   const list = exercisesFor(app, day, view);
   const at = Math.min(view.at, Math.max(0, list.length - 1));
   const exercise = list[at];
   const tab = compact ? o.tabCompact : o.tab;
-  const card = useRef<View | null>(null);
-  // Brings an opened day that starts low on the page fully into view. Only the web build can ask a view to do this itself.
+  const { reveal } = useStage();
+  const show = useRef(reveal);
+  show.current = reveal;
+  // Brings an opened day that starts low on the page fully into view, once.
   useEffect(() => {
-    const id = setTimeout(() => (card.current as unknown as { scrollIntoView?: (how: object) => void } | null)?.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' }), o.settle);
+    const id = setTimeout(() => show.current(targets.day(day.id)), o.settle);
     return () => clearTimeout(id);
-  }, [reduce]);
+  }, [day.id]);
   return (
-    <View ref={card} testID={`plan-open-${day.id}`} onLayout={(event) => onLayout(event.nativeEvent.layout.height)} style={[s.card, compact && s.cardCompact, { width }]}>
+    <View testID={`plan-open-${day.id}`} onLayout={(event) => onLayout(event.nativeEvent.layout.height)} style={[s.card, compact && s.cardCompact, { width }]}>
       <View style={s.head}>
         <View style={s.headText}>
           <T role="meta" tone="secondary">{`${day.today ? 'Today' : day.long}, ${done ? 'done' : `${minutes} min`}`}</T>

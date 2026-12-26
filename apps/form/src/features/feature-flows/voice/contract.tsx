@@ -26,9 +26,11 @@ export type StageApi = Readonly<{
   /** The last change on the current page that can still be undone, once the coach has closed. */
   changed: Readonly<{ mark: string; page: PageId }> | null;
   undo: () => void;
+  /** Scrolls a target into the part of the page that is free. */
+  reveal: (id: TargetId) => void;
 }>;
 
-export const StageContext = createContext<StageApi>({ register: () => undefined, looking: [], working: null, changed: null, undo: () => undefined });
+export const StageContext = createContext<StageApi>({ register: () => undefined, looking: [], working: null, changed: null, undo: () => undefined, reveal: () => undefined });
 export const useStage = () => useContext(StageContext);
 
 const SWAY_DEG = 1.4;

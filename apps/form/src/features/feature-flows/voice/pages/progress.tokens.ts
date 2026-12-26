@@ -33,7 +33,6 @@ export const progress = {
     back: 48, figure: 54, plateW: 40, plateH: 8, radius: 28, padding: t.space.s14, gap: t.space.s8, group: t.space.s24,
     set: 54, setScaleMax: 1.7, seed: 10, snackY: t.space.s8, snackX: t.space.s14, snackRadius: 22,
   },
-  seat: { height: voice.seat.button, radius: 28, paddingX: t.space.s16, gap: t.space.s8 },
 
   opacity: { quiet: 0.68, planned: 0.6 },
   color: {

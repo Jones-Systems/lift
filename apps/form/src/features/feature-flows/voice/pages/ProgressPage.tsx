@@ -6,12 +6,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon } from '../../../shared/icons';
 import { PaperFigure } from '../../../shared/illustration';
 import { fadeTiming, haptic, motionEasing, timingConfig } from '../../../shared/motion';
 import { AnimatedNumber } from '../../../shared/motionPrimitives';
 import { useReduceMotion } from '../../../shared/motionProvider';
-import { T, useEffectiveScale, useFlowEnv, useGlyph, useTextPoints } from '../../kit';
+import { T, useEffectiveScale, useFlowEnv, useTextPoints } from '../../kit';
 import { Target, useStage, type PageProps } from '../contract';
 import { targets, type LiftId, type RangeId } from '../model';
 import { Turn } from '../turn';
@@ -21,6 +20,7 @@ import {
   amount, bucketsOf, daysOf, grouped, headlineOf, hideHistory, hoursWords, plateOf, platesFor, showHistory, useHistoryOpen, valueOf,
   type Bucket, type Day,
 } from './progressModel';
+import { SeatAction } from './todayParts';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true };
 
@@ -37,17 +37,11 @@ export function ProgressPage(props: PageProps) {
 export function ProgressSeat(_props: PageProps) {
   const open = useHistoryOpen();
   const { large } = useFlowEnv();
-  const glyph = useGlyph('standard');
   const label = open ? 'Back to charts' : 'See history';
   return (
-    <Pressable testID="progress-seat" accessibilityRole="button" accessibilityLabel={label}
-      onPress={() => { haptic('light'); if (open) hideHistory(); else showHistory(); }}
-      style={({ pressed }) => [s.seat, pressed && s.seatPressed]}>
-      <Icon name={open ? 'trending-up' : 'calendar-days'} size={glyph} color={t.color.action} />
-      <Turn face={label} style={s.shrink}>
-        <T role="button" tone="action" numberOfLines={1}>{large ? (open ? 'Charts' : 'History') : label}</T>
-      </Turn>
-    </Pressable>
+    <Turn face={label} style={s.seat}>
+      <SeatAction testID="progress-seat" quiet icon={open ? 'trending-up' : 'calendar-days'} label={large ? (open ? 'Charts' : 'History') : label} full={label} onPress={open ? hideHistory : showHistory} />
+    </Turn>
   );
 }
 
@@ -471,11 +465,7 @@ const s = StyleSheet.create({
   strong: lettering.strong,
   oneLine: { textAlign: 'center', flexShrink: 0 },
 
-  seat: {
-    flex: 1, minWidth: 0, height: p.seat.height, borderRadius: p.seat.radius, borderCurve: 'continuous', paddingHorizontal: p.seat.paddingX, gap: p.seat.gap,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: p.color.surface, boxShadow: p.shadow.raised,
-  },
-  seatPressed: { backgroundColor: t.color.selection },
+  seat: { flex: 1, minWidth: 0 },
 
   sheet: {
     position: 'absolute', top: -p.sheet.out, bottom: -p.sheet.out, left: -p.sheet.out, right: -p.sheet.out, borderRadius: voice.target.radius + p.sheet.out,

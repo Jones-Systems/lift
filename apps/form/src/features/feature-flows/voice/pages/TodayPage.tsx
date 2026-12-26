@@ -75,7 +75,7 @@ function TodaysWorkout({ app, width, onOpen }: { app: AppState; width: number; o
   const detail = now ? `Set ${now.setIndex + 1} of ${now.block.sets.length}` : finished ? `${done} ${done === 1 ? 'set' : 'sets'} saved` : null;
   const glyph = useGlyph('standard');
   const tray = today.tray;
-  const figure = compact || large ? tray.figureCompact : finished ? tray.figureDone : tray.figure;
+  const figure = compact && large ? tray.figureTight : compact || large ? tray.figureCompact : finished ? tray.figureDone : tray.figure;
   return (
     <>
       <View>
@@ -86,7 +86,7 @@ function TodaysWorkout({ app, width, onOpen }: { app: AppState; width: number; o
           <View style={[s.figure, finished && s.figureDone, compact && s.figureCompact, large && s.figureLarge]} {...decor}>
             <PaperFigure movement={movement} state={finished ? 'celebrate' : 'demo'} size={figure} />
           </View>
-          <View style={[s.trayText, compact && s.trayTextCompact]}>
+          <View style={[s.trayText, compact && s.trayTextCompact, large && s.trayTextLarge]}>
             <Turn face={`${title}|${detail}`}>
               <T role="sectionTitle" accessibilityRole="header">{title}</T>
               {detail ? <T role="bodyStrong">{detail}</T> : null}
@@ -170,6 +170,7 @@ const s = StyleSheet.create({
   trayPressed: { transform: [{ scale: 0.985 }] },
   trayText: { width: `${today.tray.textShare * 100}%` },
   trayTextCompact: { width: `${today.tray.textShareCompact * 100}%` },
+  trayTextLarge: { width: `${today.tray.textShareLarge * 100}%` },
   trayRow: { flexDirection: 'row' },
   figure: { position: 'absolute', right: today.tray.figureRight, top: -today.tray.figureRise },
   figureDone: { top: -today.tray.figureDoneRise },

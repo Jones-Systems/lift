@@ -130,24 +130,25 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const landed = phase === 'done' && reply ? reply.steps[reply.steps.length - 1].target : null;
   const watched = working ?? looking[0] ?? landed;
 
-  /** Scrolls the page so the watched thing sits in the part the conversation leaves free. */
+  /** Scrolls the page so a target sits in the part the conversation, when open, leaves free. */
+  const reveal = useCallback((target: TargetId) => {
+    const node = nodes.current.get(target);
+    const frame = root.current;
+    if (!node?.measureInWindow || !frame) return;
+    frame.measureInWindow((_fx, fy, _fw, fh) => node.measureInWindow((_x, y, _w, h) => {
+      const seat = voice.seat.height + voice.bar.height + insets.bottom + voice.bubble.gapToSeat;
+      const free = fh - seat - (isOpen ? bubble.current : 0) - voice.frame.gap;
+      const top = y - fy;
+      const fits = top >= insets.top + voice.frame.tight && top + h <= free;
+      if (fits || !(h > 0)) return;
+      scroller.current?.scrollTo({ y: Math.max(0, offset.current + top - Math.max(insets.top + voice.frame.gap, (free - h) / 2)), animated: !reduce });
+    }));
+  }, [insets.bottom, insets.top, isOpen, reduce]);
   useEffect(() => {
     if (!watched) return undefined;
-    const id = setTimeout(() => {
-      const node = nodes.current.get(watched);
-      const frame = root.current;
-      if (!node?.measureInWindow || !frame) return;
-      frame.measureInWindow((_fx, fy, _fw, fh) => node.measureInWindow((_x, y, _w, h) => {
-        const seat = voice.seat.height + voice.bar.height + insets.bottom + voice.bubble.gapToSeat;
-        const free = fh - seat - bubble.current - voice.frame.gap;
-        const top = y - fy;
-        const fits = top >= insets.top + voice.frame.tight && top + h <= free;
-        if (fits || !(h > 0)) return;
-        scroller.current?.scrollTo({ y: Math.max(0, offset.current + top - Math.max(insets.top + voice.frame.gap, (free - h) / 2)), animated: !reduce });
-      }));
-    }, 60);
+    const id = setTimeout(() => reveal(watched), 60);
     return () => clearTimeout(id);
-  }, [watched, bubbleHeight, insets.bottom, insets.top, reduce]);
+  }, [watched, bubbleHeight, reveal]);
 
   /* Seeds: one per change, thrown from the coach to the target. A held "doing" screen keeps throwing, slowly. */
   const [flight, setFlight] = useState<Flight | null>(null);
@@ -177,7 +178,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
 
   const { undoable } = coach;
   const changed = useMemo(() => (undoable?.reply.mark && !isOpen && undoable.page === app.page ? { mark: undoable.reply.mark, page: undoable.page } : null), [undoable, isOpen, app.page]);
-  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed, undo: coach.undo }), [register, looking, working, changed, coach.undo]);
+  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed, undo: coach.undo, reveal }), [register, looking, working, changed, coach.undo, reveal]);
 
   const { Page, Seat } = PAGES[app.page];
   const actions = actionsFor(coach);

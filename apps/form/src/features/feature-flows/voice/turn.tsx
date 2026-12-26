@@ -51,7 +51,7 @@ export function Turn({ face, children, delay = 0, style }: { face: string | numb
     <View style={style}>
       <Animated.View style={incoming}>{children}</Animated.View>
       {old ? (
-        <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, outgoing]}>{old}</Animated.View>
+        <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.old, outgoing]}>{old}</Animated.View>
       ) : null}
     </View>
   );
@@ -71,3 +71,8 @@ export function Deal({ index = 0, children, style }: { index?: number; children:
   const dealt = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * 26 }, { rotate: `${(1 - p.value) * (index % 2 ? 2.2 : -2.2)}deg` }] }));
   return <Animated.View style={[style, dealt]}>{children}</Animated.View>;
 }
+
+const s = StyleSheet.create({
+  /** Keeps its own height, so an old card folds where it was even when the new one is much taller. */
+  old: { position: 'absolute', top: 0, left: 0, right: 0 },
+});

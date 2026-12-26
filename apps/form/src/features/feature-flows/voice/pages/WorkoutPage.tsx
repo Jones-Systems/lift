@@ -4,11 +4,12 @@
 import { useEffect, useLayoutEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { haptic } from '../../../shared/motion';
-import { ActionButton, useFlowEnv } from '../../kit';
+import { useFlowEnv } from '../../kit';
 import type { PageProps } from '../contract';
 import { currentSet, logSet, setTotals } from '../model';
 import { Turn } from '../turn';
 import { showHistory } from './progressModel';
+import { SeatAction } from './todayParts';
 import { ActiveWorkout } from './workoutActive';
 import { FinishedWorkout, ReadyWorkout } from './workoutEnds';
 import { carryOn, endRest, hold, logged, look, openRun, rememberRun, startRest, startRun, useRun } from './workoutRest';
@@ -62,9 +63,9 @@ export function WorkoutSeat({ app, update, go }: PageProps) {
   })();
   return (
     <Turn face={seat.id} style={s.seat}>
-      <ActionButton testID={`voice-seat-${seat.id}`} label={seat.label} accessibilityLabel={seat.full} onPress={seat.press} />
+      <SeatAction testID={`voice-seat-${seat.id}`} label={seat.label} full={seat.full} onPress={seat.press} />
     </Turn>
   );
 }
 
-const s = StyleSheet.create({ seat: { flex: 1 } });
+const s = StyleSheet.create({ seat: { flex: 1, minWidth: 0 } });

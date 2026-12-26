@@ -9,6 +9,7 @@ import { Icon, type IconName } from '../../../shared/icons';
 import { haptic } from '../../../shared/motion';
 import { GradientFill, OverFill, T, useFlowEnv } from '../../kit';
 import type { PlanDay } from '../model';
+import { t, voice } from '../tokens';
 import { today } from './today.tokens';
 
 export const decor = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
@@ -68,7 +69,7 @@ export function DayMark({ day, done = day.done, scale = 1 }: { day: PlanDay; don
 
 /** Text that follows the reader's size up to `max`, for a band of fixed height such as the seat row. */
 export function CappedText({ role, max, children, tone, center }: {
-  role: TypeRole; max: number; children: string; tone?: 'ink' | 'onAction' | 'secondary'; center?: boolean;
+  role: TypeRole; max: number; children: string; tone?: 'ink' | 'onAction' | 'secondary' | 'action'; center?: boolean;
 }) {
   const { fontScale, emulated } = useFlowEnv();
   const factor = Math.min(fontScale, max);
@@ -81,17 +82,19 @@ export function CappedText({ role, max, children, tone, center }: {
   );
 }
 
-/** The page's main action, in the seat row beside the coach. */
-export function SeatAction({ label, hint, icon, onPress, testID }: { label: string; hint?: string; icon?: IconName; onPress: () => void; testID?: string }) {
+/** The page's main action, in the seat row beside the coach. `quiet` is for a page whose main action only shows more. */
+export function SeatAction({ label, full = label, hint, icon, quiet, onPress, testID }: {
+  label: string; full?: string; hint?: string; icon?: IconName; quiet?: boolean; onPress: () => void; testID?: string;
+}) {
   const { large, compact } = useFlowEnv();
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}
-      onPress={() => { haptic('light'); onPress(); }} style={s.seat}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={full} accessibilityHint={hint}
+      onPress={() => { haptic('light'); onPress(); }} style={({ pressed }) => [s.seat, quiet && s.seatQuiet, quiet && pressed && s.seatQuietPressed]}>
       {({ pressed }) => (
         <>
-          <GradientFill stops={pressed ? today.seat.press : today.seat.fill} radius={today.seat.radius} />
-          {icon && !(large && compact) ? <OverFill><Icon name={icon} size={today.seat.glyph} color={today.week.doneInk} /></OverFill> : null}
-          <View style={s.seatLabel}><CappedText role="button" max={today.seat.textMax} tone="onAction" center>{label}</CappedText></View>
+          {quiet ? null : <GradientFill stops={pressed ? today.seat.press : today.seat.fill} radius={today.seat.radius} />}
+          {icon && !(large && compact) ? <OverFill><Icon name={icon} size={today.seat.glyph} color={quiet ? t.color.action : today.week.doneInk} /></OverFill> : null}
+          <View style={s.seatLabel}><CappedText role="button" max={today.seat.textMax} tone={quiet ? 'action' : 'onAction'} center>{label}</CappedText></View>
         </>
       )}
     </Pressable>
@@ -120,5 +123,7 @@ const s = StyleSheet.create({
     flex: 1, minHeight: today.seat.height, borderRadius: today.seat.radius, paddingHorizontal: today.seat.paddingX, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'center', gap: today.seat.gap, boxShadow: today.seat.shadow,
   },
+  seatQuiet: { backgroundColor: voice.color.surface, boxShadow: voice.shadow.raised },
+  seatQuietPressed: { backgroundColor: t.color.selection },
   seatLabel: { flexShrink: 1 },
 });

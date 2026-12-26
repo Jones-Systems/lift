@@ -8,7 +8,7 @@ import { Icon } from '../../../shared/icons';
 import { timingConfig } from '../../../shared/motion';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { T, useFlowEnv } from '../../kit';
-import { Target } from '../contract';
+import { Target, useStage } from '../contract';
 import { loadWords, MOVES, targets, type Block, type SetItem } from '../model';
 import { lettering } from '../tokens';
 import { Deal, Turn } from '../turn';
@@ -110,7 +110,13 @@ export function SetRow({ block, currentId, freshId, width }: { block: Block; cur
   const { scrolls } = plan;
   // Shows as many of the coming sets as it can while the current one stays whole.
   const end = Math.max(0, plan.total - width);
-  const start = end <= plan.lefts[at] ? end : Math.max(0, plan.lefts[at] - c.peek);
+  const { working } = useStage();
+  // While the coach changes a set, that one comes into view, and it stays there afterwards.
+  const changing = block.sets.findIndex((set) => targets.set(set.id) === working);
+  const seen = useRef(-1);
+  if (changing >= 0) seen.current = changing; else if (seen.current >= 0 && block.sets[seen.current]?.move === block.move) seen.current = -1;
+  const lead = seen.current >= 0 ? seen.current : at;
+  const start = end <= plan.lefts[lead] ? end : Math.max(0, plan.lefts[lead] - c.peek);
   useEffect(() => { if (scrolls) scroller.current?.scrollTo({ x: start, animated: !reduce }); }, [scrolls, start, reduce]);
   const row = (
     <View style={s.row}>
