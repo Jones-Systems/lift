@@ -47,6 +47,7 @@ export function server(older: readonly WorkoutSession[] = []) {
     refusing: (_key: string) => false,
     /** Timing stored for a new set. Strict write receipts omit the corrected time. */
     setTime: (_body: Record<string, unknown>): Partial<Pick<PerformedSet, 'createdAt' | 'performedAt'>> => ({}),
+    historyOnlyTiming: false,
     get open() { return sessions.get('open')!; },
     /** What another phone does to the open workout. */
     other(patch: Partial<WorkoutSession>) { sessions.set('open', { ...state.open, ...patch, revision: state.open.revision + 1 }); },
@@ -55,8 +56,14 @@ export function server(older: readonly WorkoutSession[] = []) {
     /** The next answer to this route is made at once and arrives when the returned function is called. */
     hold(route: string) { let release = () => {}; held.set(route, new Promise(resolve => { release = resolve; })); return () => release(); },
   };
-  const read = (path: string, before: string | null = null): Reply => {
-    const all = [...sessions.values()], sets = all.flatMap(value => value.sets).filter(set => set.status === 'confirmed');
+  const read = (path: string, query: URLSearchParams): Reply => {
+    const before = query.get('before');
+    const timing = query.get('setTiming') === '1' && (!state.historyOnlyTiming || path === '/v1/history');
+    const all = [...sessions.values()].map(({ durationMinutes, sets, ...session }) => ({
+      ...session, sets: timing ? sets : sets.map(({ performedAt, ...set }) => set),
+      ...(!state.historyOnlyTiming && query.get('duration') === '1' ? { durationMinutes } : {}),
+    }));
+    const sets = all.flatMap(value => value.sets).filter(set => set.status === 'confirmed');
     const sum = { repetitions: sets.reduce((total, set) => total + set.reps, 0), volumeKg: sets.reduce((total, set) => total + set.reps * set.weightKg, 0) };
     if (path === '/v1/history') {
       const from = all.findIndex(value => value.id === before) + 1, items = all.slice(from, from + 20);
@@ -65,7 +72,7 @@ export function server(older: readonly WorkoutSession[] = []) {
     if (path === '/v1/stats') return { status: 200, body: { completedSessions: all.filter(value => value.status === 'completed').length, confirmedSets: sets.length,
       ...sum, byExercise: sets.length ? [{ exerciseId: 'row', confirmedSets: sets.length, ...sum, maxWeightKg: Math.max(...sets.map(set => set.weightKg)) }] : [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true } };
     if (path === '/v1/workout-sessions/active') return { status: 200, body: { session: all.find(value => value.status === 'active') ?? null } };
-    const session = sessions.get(path.replace('/v1/workout-sessions/', ''));
+    const session = all.find(value => value.id === path.replace('/v1/workout-sessions/', ''));
     return session ? { status: 200, body: session } : { status: 404, body: { error: { code: 'not_found', message: 'Not found' } } };
   };
   const write = (path: string, key: string, body: Record<string, unknown>): Reply => {
@@ -86,7 +93,8 @@ export function server(older: readonly WorkoutSession[] = []) {
     const { next: _, expectedRevision: __, version, performedAt, clientNow, allowCompleted, ...fields } = body;
     const set = old ? { ...old, ...fields, ...(voids ? { status: 'voided' as const } : {}), revision: old.revision + 1 }
       : { ...savedSet(session.sets.length + 1), ...fields, id: key, ...state.setTime(body) } as PerformedSet;
-    sessions.set(session.id, { ...session, revision, sets: old ? session.sets.map(item => item.id === setId ? set : item) : [...session.sets, set] });
+    const { durationMinutes, ...before } = session;
+    sessions.set(session.id, { ...before, revision, sets: old ? session.sets.map(item => item.id === setId ? set : item) : [...session.sets, set] });
     const { performedAt: correctedTime, ...receipt } = set;
     return { status: 200, body: { set: receipt, sessionRevision: revision } };
   };
@@ -96,7 +104,7 @@ export function server(older: readonly WorkoutSession[] = []) {
     held.delete(route);
     const key = new Headers(init?.headers).get('Idempotency-Key');
     if (key !== null) state.writes++;
-    const reply = key === null ? read(path, searchParams.get('before')) : receipts.get(key) ?? write(path, key, JSON.parse(String(init?.body)) as Record<string, unknown>);
+    const reply = key === null ? read(path, searchParams) : receipts.get(key) ?? write(path, key, JSON.parse(String(init?.body)) as Record<string, unknown>);
     if (key !== null && reply.status === 200) receipts.set(key, reply);
     if (key !== null && state.losing) throw new Error('Synthetic lost reply');
     const text = JSON.stringify(reply.body); // as it is now, however late it arrives

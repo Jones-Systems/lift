@@ -3397,7 +3397,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "Return to a synthetic workout with a confirmed set at least three hours old. The question waits for pending saves and a fresh read of the workout. Try returning after another phone logged a recent set or finished the workout. The recent set keeps the workout open without the question, and a finish opens the completed session. A failed read leaves the question for a later visit. Finish at last set opens the completed session. With zero confirmed sets, the action is Finish workout. Keep going or Close leaves the workout open and dismisses the question."
+      "notes": "Return to a synthetic workout with a confirmed set at least three hours old. The question waits for pending saves, a fresh workout read and confirmed set times. On a server that only returns corrected times in history, delay the history response after syncing an offline set. The question waits for that page. Try returning after another phone logged a recent set or finished the workout. The recent set keeps the workout open without the question, and a finish opens the completed session. A failed read leaves the question for a later visit. Finish at last set opens the completed session. With zero confirmed sets, the action is Finish workout. Keep going or Close leaves the workout open and dismisses the question."
     },
     {
       "id": "workout.leave-sheet",
@@ -3533,7 +3533,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "If another phone finished the workout, a new set refused for that reason offers Add to this workout or Discard. Adding it keeps the workout finished and updates totals and records. The choice survives a restart. Form warns if it can’t check for stored changes. It retries failed reads and unconfirmed changes at increasing intervals and when the app returns to the foreground. An open workout lists refusals, unreadable changes and sets left for review. A conflicting edit stays here if another page covered the workout or the app was inactive or in the background when the answer arrived. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available only when no request can still arrive."
+      "notes": "If another phone finished the workout, a new set refused for that reason offers Add to this workout or Discard. Adding it keeps the workout finished and updates totals and records. Edit an earlier set on another phone, open the updated detail and add the kept set while reads fail. The set count increases and the old minutes disappear until timing is confirmed. The choice survives a restart. Form warns if it can’t check for stored changes. It retries failed reads and unconfirmed changes at increasing intervals and when the app returns to the foreground. An open workout lists refusals, unreadable changes and sets left for review. A conflicting edit stays here if another page covered the workout or the app was inactive or in the background when the answer arrived. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available only when no request can still arrive."
     },
     {
       "id": "workout.source-workout-seam",
@@ -4517,7 +4517,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/progress.md",
       "screen": true,
-      "notes": "Open a recent workout from Today, switch to Today and open a different one. Back returns to Progress in one tap. Workouts opened from History or Trends still return to that list. A completed workout with timed confirmed sets shows estimated active minutes. After finishing with an offline set that just synced, minutes appear once a read confirms the set time. An empty or untimed workout leaves minutes off."
+      "notes": "Open a recent workout from Today, switch to Today and open a different one. Back returns to Progress in one tap. Workouts opened from History or Trends still return to that list. A completed workout with timed confirmed sets shows estimated active minutes. After finishing with an offline set that just synced, minutes stay hidden until a read confirms the set time. If only history supplies corrected times, restore the connection and refresh Progress to see the estimate. An empty or untimed workout leaves minutes off."
     },
     {
       "id": "body.flow",

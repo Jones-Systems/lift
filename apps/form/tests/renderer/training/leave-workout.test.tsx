@@ -183,6 +183,62 @@ test('a replayed set uses its corrected time after a failed return read and a la
   expect(backend.sent).toHaveLength(2);
 });
 
+test('history-only timing requires a successful page on return even when detail succeeds', async () => {
+  const backend = await replaySingleTimedSet();
+  backend.historyOnlyTiming = true;
+  let pages = 0;
+  backend.failing = route => route === 'GET /v1/history' && ++pages === 1;
+  await changeAppState('background'); await changeAppState('active');
+  expect(shown(TC.returnToWorkout)).toBe(0);
+  const release = backend.hold('GET /v1/history');
+  try {
+    await changeAppState('background'); await changeAppState('active');
+    expect(shown(TC.returnToWorkout)).toBe(0);
+  } finally { release(); }
+  await settle();
+  expect(shown(TC.returnToWorkout)).toBe(1);
+  expect(pages).toBe(2);
+  expect(backend.sent).toHaveLength(2);
+  await press('Finish at last set');
+  expect(shown(/\b12 min\b/)).toBe(1);
+});
+
+test('a late timing page cannot qualify another visit after the new detail read fails', async () => {
+  const backend = await replaySingleTimedSet();
+  backend.historyOnlyTiming = true;
+  const release = backend.hold('GET /v1/history');
+  let pages = 0;
+  backend.failing = route => { if (route === 'GET /v1/history') pages++; return false; };
+  try {
+    await changeAppState('background'); await changeAppState('active');
+    expect(pages).toBe(1);
+    backend.failing = route => route === READ_OPEN;
+    await changeAppState('background'); await changeAppState('active');
+  } finally { release(); }
+  await settle();
+  expect(shown(TC.returnToWorkout)).toBe(0);
+  expect(backend.sent).toHaveLength(2);
+});
+
+test.each(['delayed', 'failed'])('history-only timing hides minutes when history is %s despite successful detail', async timing => {
+  const backend = await replaySingleTimedSet();
+  backend.historyOnlyTiming = true;
+  backend.failing = route => timing === 'failed' && route === 'GET /v1/history';
+  const release = backend.hold('GET /v1/history');
+  try {
+    await press('Finish'); await tap('a-finish-confirm');
+    expect(screen.getByTestId('screen-session')).toBeTruthy();
+    expect(shown(/\b\d+ min\b/)).toBe(0);
+  } finally { release(); }
+  await settle();
+  if (timing === 'failed') {
+    backend.failing = online;
+    await tab('Progress');
+  }
+  expect(shown(/\b12 min\b/)).toBe(1);
+  expect(backend.sent.filter(call => call.route.endsWith('/complete'))).toHaveLength(1);
+});
+
 test.each(['delayed', 'failed'])('manual completion omits unresolved minutes when the timing read is %s', async timing => {
   const backend = await replaySingleTimedSet();
   backend.failing = route => route === 'GET /v1/history' || (timing === 'failed' && route === READ_OPEN);

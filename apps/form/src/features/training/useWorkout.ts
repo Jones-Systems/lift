@@ -91,7 +91,11 @@ type WorkoutPort<S, T, D, C> = {
 };
 
 export function useWorkout(options: WorkoutOptions<WorkoutSession, FormResources>) {
-  return useWorkoutQueue<PerformedSet, WorkoutSession, LegacySetDraft, LegacySetChanges>(options, options.resources);
+  return useWorkoutQueue<PerformedSet, WorkoutSession, LegacySetDraft, LegacySetChanges>(options, options.resources, async id => {
+    const source = await options.resources.sourceTraining();
+    const match = (await source.history()).items.find(item => item.id === id);
+    return match && !isSourceSession(match) ? match : undefined;
+  });
 }
 
 function requireSourceSession(value: StoredWorkoutSession, write = false): SourceWorkoutSession {
@@ -127,7 +131,10 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
       onCompleted: (session, elsewhere, said) => { rest.current?.dispose(); if (current()) options.onCompleted(session, elsewhere, said); },
       onChanged: session => { if (current()) options.onChanged(session); },
       onUnauthenticated: () => { if (current()) options.onUnauthenticated(); },
-    }, resources);
+    }, resources, async id => {
+      const match = (await resources.history()).items.find(item => item.id === id);
+      return match && isSourceSession(match) ? match : undefined;
+    });
   const latestWorkout = useRef(workout); latestWorkout.current = workout;
   const completionHold = useRef(false);
   completionHold.current = workout.complete?.state.status === 'pending' || workout.complete?.state.status === 'unknown';
@@ -169,6 +176,7 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
 function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extends SetDraft, C extends SetChanges>(
   { resources, initial, known, onUnauthenticated, onCompleted, onChanged, pending, isCurrent: signedIn, isWatched }: WorkoutOptions<S, WorkoutPort<S, T, D, C>>,
   resourceOwner: object,
+  historySession: (id: string) => Promise<S | undefined>,
 ) {
   const [, render] = useReducer((n: number) => n + 1, 0);
   // Latest callbacks; queued work started in an earlier render must report through the current ones.
@@ -343,7 +351,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     if (latest) reading.current = { state: 'idle', error };
     if (error?.status === 401) cb.current.onUnauthenticated();
     if (!fresh) { commit(); return null; }
-    absorb(readSetTiming(fresh));
+    absorb(readSetTiming(fresh, 'workout'));
     return session.current;
   };
 
@@ -678,8 +686,25 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const checkReturn = async (sameVisit: () => boolean): Promise<number | null> => {
     const stillChecking = () => sameVisit() && watched() && session.current.status === 'active' && returnReady();
     if (!isCurrent() || !stillChecking()) return null;
-    const fresh = await reload(stillChecking);
+    let fresh = await reload(stillChecking);
     if (!fresh || !isCurrent() || !sameVisit() || !watched()) return null;
+    // Only an ambiguous active read needs the first opted-in history page.
+    // A later visit or a newer read supersedes this check even if history succeeds.
+    if (fresh.status === 'active' && hasUnresolvedSetTiming(fresh) && stillChecking()) {
+      const read = reads.current;
+      let timed: S | undefined;
+      try { timed = await historySession(fresh.id); }
+      catch (error) {
+        if (isCurrent() && toServerError(error).status === 401) cb.current.onUnauthenticated();
+      }
+      if (!isCurrent() || read !== reads.current || !stillChecking()) return null;
+      if (!timed || timed.revision < Math.max(session.current.revision, receiptRevision.current)) {
+        cb.current.onChanged(session.current);
+        return null;
+      }
+      absorb(readSetTiming(timed, 'history'));
+      fresh = session.current;
+    }
     cb.current.onChanged(fresh);
     void work(); // Another phone may have finished. Close through the normal queue path.
     return fresh.status === 'active' && !hasUnresolvedSetTiming(fresh) ? fresh.revision : null;

@@ -216,6 +216,36 @@ test('source and legacy duration omit inactive gaps, prefer corrected times and 
   }
 });
 
+test('history or a timing-aware detail confirms receipt time when no correction was stored', () => {
+  for (const value of [sourceWire(), legacyWire()]) {
+    const done = completed(value, value.startedAt, '2026-10-11T00:30:00Z');
+    const ambiguous = m.readSetTiming(structuredClone(done), 'workout');
+    assert.equal(m.sessionMinutes(ambiguous), null);
+    assert.equal(m.sessionMinutes({ ...ambiguous, durationMinutes: 7 }), null);
+    const history = m.readSetTiming(structuredClone(done), 'history');
+    assert.equal(m.sessionMinutes(m.mergeSession(ambiguous, history)), 2);
+    assert.equal(m.sessionMinutes(m.mergeSession(history, m.readSetTiming(structuredClone(done), 'workout'))), 2);
+    const detail = m.readSetTiming({ ...structuredClone(done), durationMinutes: 2 }, 'workout');
+    assert.equal(m.sessionMinutes(detail), 2);
+    assert.equal(m.sessionMinutes({ ...detail, sets: [] }), null);
+  }
+});
+
+test('duration belongs to the exact set revisions even when the workout revision stays ahead', () => {
+  const value = legacyWire(), first = value.sets[0];
+  const snapshot = { ...completed(value, value.startedAt, '2026-10-11T00:30:00Z'), durationMinutes: 2 };
+  for (const sets of [[{ ...first, revision: 2, status: 'voided' }], [{ ...first, id: 'second' }]]) {
+    const receipt = { ...value, status: 'completed', revision: 3, sets };
+    for (const [a, b] of [[receipt, snapshot], [snapshot, receipt]]) {
+      const merged = m.mergeSession(a, b);
+      assert.equal(Object.hasOwn(merged, 'durationMinutes'), false);
+      assert.equal(merged.revision, snapshot.revision);
+      assert.equal(merged.completedAt, snapshot.completedAt);
+    }
+  }
+  assert.equal(m.mergeSession(snapshot, { ...value, revision: 3 }).durationMinutes, 2);
+});
+
 test('closed history decoding rejects mixed targets, missing provenance and invented practice quantities before derivation', () => {
   const mutations = [
     value => { value.occurrences[0].exerciseId = value.occurrences[0].target.native.exercise_id; },
