@@ -26,16 +26,19 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => {
 export const rangeSchema = z.strictObject({ from: date, to: date }).refine(v => {
   const span = (Date.parse(v.to) - Date.parse(v.from)) / 86400000; return span >= 0 && span < 31;
 });
+export const timestamp = z.iso.datetime();
 export const activityDaySchema = z.strictObject({ localDate: date, timeZone: z.string().min(1).max(100),
-  dayStartAt: z.iso.datetime(), dayEndAt: z.iso.datetime(), revision: expectedRevision,
+  dayStartAt: timestamp, dayEndAt: timestamp, revision: expectedRevision,
   workout: z.enum(['recorded', 'not_recorded', 'unknown']).optional(),
   exerciseSnack: z.enum(['recorded', 'not_recorded', 'unknown']).optional(),
   planAdherence: z.enum(['met', 'not_met', 'pending', 'unknown', 'not_applicable']).optional(),
   workoutMinutes: z.number().finite().nonnegative().max(2880).optional(),
   exerciseCount: z.number().int().nonnegative().max(10000).optional(),
-  streakDays: z.number().int().nonnegative().max(100000).optional(), streakSince: z.iso.datetime().optional() });
+  streakDays: z.number().int().nonnegative().max(100000).optional(), streakSince: timestamp.optional() });
 export const activityResultSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('unavailable') }),
+  z.strictObject({ status: z.literal('not_set_up'), days: z.tuple([]) }),
+  z.strictObject({ status: z.literal('behind'), projectionThroughDate: date, days: z.array(activityDaySchema).max(31) }),
   z.strictObject({ status: z.literal('available'), days: z.array(activityDaySchema).max(31) }),
 ]);
 export function parse<T>(schema: z.ZodType<T>, input: unknown): T {

@@ -27,8 +27,10 @@ export type ActivityCommunityDay = Readonly<{
   workoutMinutes?: number; exerciseCount?: number; streakDays?: number; streakSince?: string;
 }>;
 export type ActivityCommunityReader = {
-  readDays(input: { subjectAccountId: string; from: string; to: string; fields: readonly ActivityField[] }):
-    { status: 'available'; days: readonly ActivityCommunityDay[] } | { status: 'unavailable' };
+  readDays(input: CommunityActivityReadInput):
+    { status: 'available'; days: readonly ActivityCommunityDay[] } |
+    { status: 'behind'; projectionThroughDate: string; days: readonly ActivityCommunityDay[] } |
+    { status: 'not_set_up'; days: readonly [] } | { status: 'unavailable' };
 };
 export type CommunityParentHooks = Readonly<{
   /** Returns the latest unblock in either direction, or throws if the pair cannot share. */
@@ -68,7 +70,10 @@ export type InvitationView = {
 export type IssuedInvitation = Omit<InvitationView, 'tokenAvailable'> & ({ tokenAvailable: true; token: string } | { tokenAvailable: false });
 export type SharedDay = { localDate: string; participation?: RecordedStatus; workout?: RecordedStatus; exerciseSnack?: RecordedStatus;
   planAdherence?: AdherenceStatus; workoutMinutes?: number; exerciseCount?: number; streakDays?: number };
-export type CommunitySummary = { summaryStatus: 'available' | 'unavailable'; members: { memberId: string; alias: string; days: SharedDay[] }[] };
+export type CommunitySummary = { summaryStatus: 'available' | 'unavailable'; members: {
+  memberId: string; alias: string; days: SharedDay[];
+  activityStatus?: 'not_set_up' | 'behind'; projectionThroughDate?: string;
+}[] };
 export type CommunityCounts = { groups: number; memberships: number; sharing: number; invitations: number; receipts: number };
 export type AuthoritativeRestoreState = { ready: true; lookup: (accountId: string) => { state: 'active' | 'suppressed'; epoch: number } | undefined };
 

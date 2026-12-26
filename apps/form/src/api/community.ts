@@ -110,7 +110,8 @@ const adherence = enumeration(['met', 'not_met', 'pending', 'unknown', 'not_appl
 const sharedDay = exact({ localDate: date, participation: optional(recorded), workout: optional(recorded), exerciseSnack: optional(recorded),
   planAdherence: optional(adherence), workoutMinutes: optional(number(0, 2880, false)), exerciseCount: optional(number(0, 10000)), streakDays: optional(number(0, 100000)) });
 const summary = exact({ summaryStatus: enumeration(['available', 'unavailable'] as const),
-  members: array(exact({ memberId: identifier, alias: text(60), days: array(sharedDay, 31) }), 50) });
+  members: array(exact({ memberId: identifier, alias: text(60), days: array(sharedDay, 31),
+    activityStatus: optional(enumeration(['not_set_up', 'behind'] as const)), projectionThroughDate: optional(date) }), 50) });
 const intent = enumeration(['accountability', 'supportive_community'] as const);
 const region = nullable(enumeration(['US-NE', 'US-SE', 'US-MW', 'US-SW', 'US-W', 'CA', 'EU', 'OTHER'] as const));
 const priorities: Parser<('location' | 'goals')[]> = value => {
@@ -481,15 +482,24 @@ export class CommunityResources {
   leave = (groupId: string, key: string) => this.mutate(`/groups/${identifier(groupId)}/leave`, 'POST', {}, empty, leaveReceipt, key);
   withdraw = (groupId: string, key: string) => this.mutate(`/groups/${identifier(groupId)}/me/withdraw`, 'POST', {}, empty, withdrawReceipt, key);
   closeGroup = (groupId: string, expectedRevision: number, key: string) => this.mutate(`/groups/${identifier(groupId)}/close`, 'POST', { expectedRevision }, baseRevision, closeReceipt, key);
-  readSummary(groupId: string, input: { from: string; to: string } | string) {
+  readSummary(groupId: string, input: { from: string; to: string } | string, options?: { presentation: boolean }) {
     const range = payload(input, summaryRange).body;
     const span = (Date.parse(range.to) - Date.parse(range.from)) / 86400000; if (span < 0 || span >= 31) invalid();
-    return this.read(`/groups/${identifier(groupId)}/summary?from=${range.from}&to=${range.to}`, value => {
+    const presentation = options?.presentation === true;
+    return this.read(`/groups/${identifier(groupId)}/summary?from=${range.from}&to=${range.to}${presentation ? '&presentation=1' : ''}`, value => {
       const result = summary(value);
       if (result.summaryStatus === 'unavailable' && result.members.length) invalid();
       for (const row of result.members) {
+        if (!presentation && row.activityStatus !== undefined) invalid();
+        if ((row.activityStatus === 'behind') !== (row.projectionThroughDate !== undefined)) invalid();
+        if (row.activityStatus === 'not_set_up' && row.days.length) invalid();
         const dates = new Set<string>();
-        for (const day of row.days) { if (day.localDate < range.from || day.localDate > range.to || dates.has(day.localDate)) invalid(); dates.add(day.localDate); }
+        for (const day of row.days) {
+          if (day.localDate < range.from || day.localDate > range.to || dates.has(day.localDate)) invalid();
+          if (row.projectionThroughDate && day.localDate > row.projectionThroughDate &&
+            communityShareFields.some(field => day[field] !== undefined && day[field] !== 'unknown')) invalid();
+          dates.add(day.localDate);
+        }
       }
       return result;
     });

@@ -80,9 +80,11 @@ export function createCommunityRoutes(deps: CommunityRouteDependencies): Hono<Co
   routes.post('/groups/:groupId/close', async c => { const actor = request(c).actor; return c.json(request(c).service.closeGroup(actor, c.req.param('groupId'), await body(c), key(c))); });
   routes.get('/groups/:groupId/summary', c => {
     const query = new URL(c.req.url).searchParams;
-    if ([...query.keys()].some(k => !['from', 'to'].includes(k)) || query.getAll('from').length !== 1 || query.getAll('to').length !== 1)
+    const presentation = query.get('presentation') === '1';
+    if (!query.has('from') || !query.has('to') || query.size !== (presentation ? 3 : 2))
       throw new DomainError(422, 'community_invalid_input');
-    return c.json(request(c).service.readSummary(request(c).actor, c.req.param('groupId'), { from: query.get('from'), to: query.get('to') }));
+    return c.json(request(c).service.readSummary(request(c).actor, c.req.param('groupId'),
+      { from: query.get('from'), to: query.get('to') }, { presentation }));
   });
   return routes;
 }

@@ -655,7 +655,7 @@ export class CommunityService {
     });
   }
 
-  readSummary(actor: AccountContext, groupId: string, input: unknown): CommunitySummary {
+  readSummary(actor: AccountContext, groupId: string, input: unknown, options?: { presentation: boolean }): CommunitySummary {
     const range = s.parse(s.rangeSchema, input);
     return this.active(actor, () => this.aroundRead(() => {
       const { member: viewer } = this.access(actor, groupId);
@@ -667,6 +667,8 @@ export class CommunityService {
       for (const subject of this.rows<Member>("SELECT * FROM community_members WHERE group_id=? AND state='active' ORDER BY member_id LIMIT 50", groupId)) {
         if (!this.pairVisible(actor, groupId, subject.account_id) || !this.eligible(subject.account_id, actor)) continue;
         const share = this.shareView(this.share(subject));
+        if (!s.timestamp.safeParse(subject.joined_at).success || Object.values(share.enabledAt).some(at => !s.timestamp.safeParse(at).success))
+          return { summaryStatus: 'unavailable', members: [] };
         const fields = new Set<ActivityField>();
         for (const f of activityFields) if (share.flags[f]) fields.add(f);
         if (share.flags.participation) { fields.add('workout'); fields.add('exerciseSnack'); fields.add('planAdherence'); }
@@ -689,6 +691,11 @@ export class CommunityService {
         if (result.status === 'unavailable') return { summaryStatus: 'unavailable', members: [] };
         const days: SharedDay[] = []; const dates = new Set<string>();
         for (const day of result.days) {
+          if (day.revision !== result.days[0]!.revision || day.timeZone !== result.days[0]!.timeZone)
+            return { summaryStatus: 'unavailable', members: [] };
+          if (result.status === 'behind' && day.localDate > result.projectionThroughDate &&
+            (day.streakSince !== undefined || activityFields.some(field => day[field] !== undefined && day[field] !== 'unknown')))
+            return { summaryStatus: 'unavailable', members: [] };
           const start = Date.parse(day.dayStartAt); const end = Date.parse(day.dayEndAt);
           if (day.localDate < range.from || day.localDate > range.to || dates.has(day.localDate) || start >= end ||
             start > Date.parse(this.now()) || end - start > 48 * 3600000) return { summaryStatus: 'unavailable', members: [] };
@@ -734,10 +741,15 @@ export class CommunityService {
         const currentShare = this.share(current);
         if (current.generation !== subject.generation || currentShare.revision !== share.revision || !this.eligible(subject.account_id, actor))
           return { summaryStatus: 'unavailable', members: [] };
-        members.push({ memberId: subject.member_id, alias: subject.alias, days });
+        members.push({ memberId: subject.member_id, alias: subject.alias, days,
+          ...(options?.presentation && result.status !== 'available' ? { activityStatus: result.status } : {}),
+          ...(options?.presentation && result.status === 'behind' ? { projectionThroughDate: result.projectionThroughDate } : {}) });
       }
       for (const proof of proofs) { proof.context.assertSubjectActive(); proof.context.assertAuthorized(proof.request); }
       this.access(actor, groupId); return { summaryStatus: 'available', members };
+      } catch (error) {
+        if (error instanceof DomainError) return { summaryStatus: 'unavailable', members: [] };
+        throw error;
       } finally { for (const proof of proofs) proof.release(); }
     }));
   }

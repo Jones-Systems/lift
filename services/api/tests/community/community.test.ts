@@ -179,6 +179,12 @@ test('community: absent/unavailable/async/malformed or overbroad activity fails 
       { status: 'available', days: [{ ...day, exerciseSnack: 'recorded' }] },
       { status: 'available', days: [{ ...day, workout: undefined }] },
       { status: 'available', days: [{ ...day, dayEndAt: day.dayStartAt }] },
+      { status: 'behind', projectionThroughDate: '2026-10-02', days: [{ ...day, dayStartAt: 'corrupt' }] },
+      { status: 'behind', projectionThroughDate: '2026-10-01', days: [day] },
+      { status: 'behind', projectionThroughDate: '2026-02-30', days: [day] },
+      { status: 'not_set_up', days: [day] },
+      { status: 'available', days: [day, { ...day, localDate: '2026-10-03', revision: 2,
+        dayStartAt: day.dayEndAt, dayEndAt: '2026-10-04T00:00:00.000Z' }] },
       { status: 'available', days: [{ ...day, timeZone: 'Invalid/Zone' }] },
       { status: 'available', days: [day, day] },
       { status: 'available', days: [{ ...day, localDate: '2026-02-30' }] },
@@ -225,13 +231,38 @@ test('community: participation unknown and allowed streak aggregate do not discl
   } finally { f.db.close(); }
 });
 
-test('community: withdrawal/removal during synchronous adapter read discards late result', () => {
-  const f = sharedFixture(); try {
-    const reader = service(f.db, f.now, { activity: { readDays: () => {
-      f.community.withdraw(f.b, f.group.id, {}, 'race-withdraw'); return { status: 'available', days: [day] };
-    } } });
-    assert.deepEqual(reader.readSummary(f.a, f.group.id, range), { summaryStatus: 'unavailable', members: [] });
-  } finally { f.db.close(); }
+test('community: withdrawal during a read discards ready, missing and late Activity results alike', () => {
+  for (const result of [{ status: 'available', days: [day] }, { status: 'not_set_up', days: [] },
+    { status: 'behind', projectionThroughDate: day.localDate, days: [day] }] as const) {
+    const f = sharedFixture(); try {
+      const reader = service(f.db, f.now, { activity: { readDays: () => {
+        f.community.withdraw(f.b, f.group.id, {}, 'race-withdraw'); return result;
+      } } });
+      assert.deepEqual(reader.readSummary(f.a, f.group.id, range), { summaryStatus: 'unavailable', members: [] });
+    } finally { f.db.close(); }
+  }
+});
+
+test('community: a later member invalidating an earlier missing-calendar grant discards the entire summary', t => {
+  const f = sharedFixture(); t.after(() => f.db.close());
+  f.community.updateSharing(f.a, f.group.id, { expectedRevision: 1, flags: { ...allFalse(), workout: true } }, 'share');
+  let first: string | undefined;
+  const reader = service(f.db, f.now, { activity: { readDays: request => {
+    if (!first) { first = request.subjectAccountId; return { status: 'not_set_up', days: [] }; }
+    f.db.prepare('UPDATE community_share_settings SET revision=revision+1 WHERE account_id=?').run(first);
+    return { status: 'available', days: [day] };
+  } } });
+  assert.deepEqual(reader.readSummary(f.a, f.group.id, range, { presentation: true }), { summaryStatus: 'unavailable', members: [] });
+});
+
+test('community: missing setup cannot hide corrupt sharing or membership timestamps', t => {
+  for (const sql of ["UPDATE community_members SET joined_at='invalid'",
+    "UPDATE community_share_settings SET workout_enabled_at='2026-02-30T00:00:00.000Z'"]) {
+    const f = sharedFixture(); t.after(() => f.db.close());
+    f.db.prepare(sql + ' WHERE account_id=?').run(f.b.accountId);
+    const reader = service(f.db, f.now, { activity: { readDays: () => ({ status: 'not_set_up', days: [] }) } });
+    assert.deepEqual(reader.readSummary(f.a, f.group.id, range, { presentation: true }), { summaryStatus: 'unavailable', members: [] });
+  }
 });
 
 test('community: lifecycle suppress, bounded own export, purge and restore hooks preserve independent groups', () => {

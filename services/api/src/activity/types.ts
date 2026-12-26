@@ -48,7 +48,9 @@ export type ActivityCommunityDay = Readonly<{
 }>;
 export type CommunityReadInput = { subjectAccountId: string; from: string; to: string; fields: readonly ActivityCommunityField[] };
 export type ActivityCommunityReader = Readonly<{ readDays: (input: CommunityReadInput) =>
-  { status: 'available'; days: readonly ActivityCommunityDay[] } | { status: 'unavailable' } }>;
+  { status: 'available'; days: readonly ActivityCommunityDay[] } |
+  { status: 'behind'; projectionThroughDate: string; days: readonly ActivityCommunityDay[] } |
+  { status: 'not_set_up'; days: readonly [] } | { status: 'unavailable' } }>;
 export type TrustedActivityCommunityContext = Readonly<{
   subjectAccountId: string;
   streakSince?: string;

@@ -7532,7 +7532,7 @@
     {
       "id": "community.lane",
       "kind": "feature",
-      "title": "Community matching and sharing (headless)",
+      "title": "Community matching and sharing (unmounted)",
       "area": "activity-community-board",
       "sourceAnchors": [
         {
@@ -7542,6 +7542,10 @@
         {
           "path": "apps/form/src/community/sharing/index.ts",
           "symbol": "export const privateSharingFlags"
+        },
+        {
+          "path": "apps/form/src/community/sharing/GroupActivitySummary.tsx",
+          "symbol": "export function GroupActivitySummary"
         }
       ],
       "selectors": [],
@@ -7550,7 +7554,13 @@
         "none (Today row `a-entry-community` and Settings row `a-row-community` are unreachable)"
       ],
       "states": [
-        "no screen"
+        "group activity summary component only",
+        "loading",
+        "unavailable",
+        "no totals",
+        "shared totals with contributor counts",
+        "Activity not set up",
+        "Not up to date yet with last projected date"
       ],
       "variants": {
         "appMode": "n/a",

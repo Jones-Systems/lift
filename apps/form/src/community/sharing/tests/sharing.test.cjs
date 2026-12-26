@@ -144,6 +144,35 @@ test('resource disposal clears displays synchronously and late auth results cann
   await assert.rejects(f.consumer.updateProfile(G, privateProfileInput(0), 'old'), error => error.code === 'session_changed');
 });
 
+test('shared summaries opt in, retain projected days and reject inconsistent member status', async () => {
+  const range = { from: '2026-10-09', to: '2026-10-10' };
+  const missing = { memberId: M, alias: 'Leaf', activityStatus: 'not_set_up', days: [] };
+  const behind = { memberId: N, alias: 'Sun', activityStatus: 'behind', projectionThroughDate: range.from,
+    days: [{ localDate: range.from, workout: 'recorded' }, { localDate: range.to, workout: 'unknown' }] };
+  const f = await fixture(() => ({ summaryStatus: 'available', members: [missing, behind] }));
+  await assert.rejects(f.resources.readSummary(G, range), { code: 'community_invalid_response' });
+  await f.consumer.refreshMembership(G);
+  await f.consumer.loadSummary(G, range);
+  assert.equal(f.calls.at(-1).path, `/groups/${G}/summary?from=${range.from}&to=${range.to}&presentation=1`);
+  assert.equal(f.consumer.memberProjection(G, M).activityStatus, 'not_set_up');
+  const member = f.consumer.memberProjection(G, N);
+  assert.equal(member.activityStatus, 'behind');
+  assert.equal(member.projectionThroughDate, range.from);
+  assert.deepEqual(member.days, behind.days);
+  const selected = f.consumer.selectedMemberProjection({ groupId: G, memberId: N, localDate: range.to }, ['workout']);
+  assert.equal(selected.activity.workout, 'unknown');
+  assert.equal(selected.projectionThroughDate, range.from);
+  for (const row of [{ ...missing, days: behind.days }, { ...missing, projectionThroughDate: range.from },
+    { ...behind, projectionThroughDate: undefined }, { ...behind, projectionThroughDate: '2026-02-30' },
+    { ...behind, activityStatus: 'other' }, { ...behind, days: [{ localDate: range.to, exerciseCount: 2 }] },
+    { ...behind, days: [{ localDate: range.to, workout: 'recorded' }] }]) {
+    f.state.handler = () => ({ summaryStatus: 'available', members: [row] });
+    await assert.rejects(f.consumer.loadSummary(G, range), { code: 'community_invalid_response' });
+    assert.equal(f.consumer.memberProjection(G, N).activityStatus, undefined);
+  }
+  f.consumer.dispose();
+});
+
 test('unavailable summary and profile response policy do not create public data', async () => {
   const f = await fixture(call => call.path.includes('/summary?') ? { summaryStatus: 'unavailable', members: [] }
     : { ...profile(), flags: { ...profile().flags, age: true } });
