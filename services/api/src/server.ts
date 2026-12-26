@@ -33,7 +33,7 @@ import { createBodyMeasurementRoutes, createBodyScanRoutes, createManualRetentio
 import { createBodyScans } from './body/scans.js';
 import { createMovementAssessmentRoutes, createMovementAssessments, isMovementAssessmentPath } from './movement-assessments/index.js';
 import { createManualMeasurements, type ManualMeasurements } from './body/measurements.js';
-import { browserOriginsConfiguration, clientAddressReader, type TrustedProxyConfiguration } from './configuration.js';
+import { authSecretConfiguration, browserOriginsConfiguration, clientAddressReader, nonBlankSecret, type TrustedProxyConfiguration } from './configuration.js';
 import { mountActivityRoutes } from './activity/routes.js';
 import { mountScheduleRoutes } from './schedule/index.js';
 import { mountUiCustomizationRoutes } from './ui-customization/index.js';
@@ -174,7 +174,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     throw new Error('Account deletion requires its own lifecycle ledger');
   const publicExport = config.publicStagedLifecycleEnabled === true, publicLifecycle = publicExport || !!config.accountDeletion;
   if (publicLifecycle && !config.lifecycle) throw new Error('Public lifecycle requires internal lifecycle');
-  if (config.secret.length < 32) throw new Error('Supply a high-entropy auth secret of at least 32 characters');
+  if (!authSecretConfiguration.safeParse(config.secret).success) throw new Error('Supply a high-entropy auth secret of at least 32 characters');
+  for (const provider of Object.values(config.socialProviders ?? {})) {
+    if (typeof provider === 'object' && provider?.clientSecret !== undefined && !nonBlankSecret.safeParse(provider.clientSecret).success)
+      throw new Error('Supply a nonblank client secret for social sign-in');
+  }
   const url = new URL(config.baseURL);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
     throw new Error('baseURL must be an exact HTTP(S) origin');

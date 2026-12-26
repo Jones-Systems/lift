@@ -15,7 +15,7 @@ import { DomainError } from '../src/errors.js';
 import { ApplePurchaseService } from '../src/purchases/service.js';
 import type { VerifiedAppleTransaction } from '../src/purchases/types.js';
 import { validateWav } from '../src/transcription.js';
-import { browserOriginsConfiguration, socialProviderConfiguration } from '../src/configuration.js';
+import { authSecretConfiguration, browserOriginsConfiguration, socialProviderConfiguration } from '../src/configuration.js';
 import { bodyOperations } from '../src/body/index.js';
 import { planFields, profilePatch } from '../src/schemas.js';
 import { copySeededStorageTemplate, copySeededStorageTemplateWithState } from './template-db.js';
@@ -567,7 +567,21 @@ test('WAV and provider configuration reject broad/invalid inputs', () => {
   assert.equal(socialProviderConfiguration.safeParse({ phone: { code: '123456' } }).success, false);
 });
 
-test('server configuration rejects a short auth secret and a non-origin base URL before opening storage', async () => {
+test('auth secret validation preserves surrounding whitespace', () => {
+  const padded = ' ' + secret + '\t';
+  assert.equal(authSecretConfiguration.parse(padded), padded);
+});
+
+for (const provider of ['apple', 'google', 'facebook']) {
+  test(provider + ' rejects whitespace-only client secrets and preserves surrounding whitespace', () => {
+    const config = (clientSecret: string) => ({ [provider]: { clientId: 'synthetic', clientSecret } });
+    assert.equal(socialProviderConfiguration.safeParse(config(' \t\n ')).success, false);
+    const padded = config(' synthetic-only\t');
+    assert.deepEqual(socialProviderConfiguration.parse(padded), padded);
+  });
+}
+
+test('server configuration rejects short or blank auth secrets and a non-origin base URL before opening storage', async () => {
   mkdirSync(scratchParent, { recursive: true });
   const root = mkdtempSync(join(scratchParent, 'config-')), storage = join(root, 'unopened');
   const dispose = () => rmSync(root, { recursive: true, force: true });
@@ -580,6 +594,9 @@ test('server configuration rejects a short auth secret and a non-origin base URL
   try {
     const valid: ServerConfig = { dbPath: join(storage, 'durable.sqlite'), baseURL: 'http://127.0.0.1:9', secret };
     await refused({ ...valid, secret: secret.slice(0, 31) }, /high-entropy auth secret of at least 32 characters/);
+    for (const provider of ['apple', 'google', 'facebook'])
+      await refused({ ...valid, socialProviders: { [provider]: { clientId: 'synthetic', clientSecret: ' \t' } } }, /nonblank client secret/);
+    await refused({ ...valid, secret: ' \t'.repeat(16) }, /high-entropy auth secret of at least 32 characters/);
     for (const baseURL of ['http://127.0.0.1:9/api', 'http://user:password@127.0.0.1:9', 'http://127.0.0.1:9/?query=1',
       'http://127.0.0.1:9/#fragment', 'ftp://127.0.0.1:9']) await refused({ ...valid, baseURL }, /exact HTTP\(S\) origin/);
     assert.equal(existsSync(storage), false, 'rejected configuration opens no storage');

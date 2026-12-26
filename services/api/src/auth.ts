@@ -27,6 +27,8 @@ export function createAuth(db: Sqlite, config: {
       revokeSessionsOnPasswordReset: true, minPasswordLength: 12, maxPasswordLength: 128, autoSignIn: true,
     },
     user: { changeEmail: { enabled: false }, validateUserInfo(data, context) {
+      if (data.source.oauth?.providerId === 'apple' && data.source.action === 'create-user' &&
+        (!data.user.email || !canRegisterEmail(data.user.email))) return { error: 'registration_unavailable' };
       if (data.source.oauth?.providerId === 'facebook')
         return validateFacebookUser(data.user.email, data.source.action, canRegisterEmail);
       return google?.validateUserInfo(data, context);
