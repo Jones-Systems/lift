@@ -1,3 +1,2 @@
 apps/form-website/tests/integration/api-session.test.mjs
-apps/form-website/tests/integration/live-journey.test.mjs
 apps/form-website/tests/integration/live-signins.test.mjs

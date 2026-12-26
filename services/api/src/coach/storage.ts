@@ -34,15 +34,26 @@ function readTurn(row: { data: string }): CoachTurn {
   return parsed.data;
 }
 
-const changes = `SELECT e.change_id AS changeId,e.plan_id AS planId,e.proposal_id AS proposalId,
+const editEvents = `SELECT e.action,e.change_id AS changeId,e.plan_id AS planId,e.proposal_id AS proposalId,
   e.from_revision AS fromRevision,e.to_revision AS toRevision,e.summary,e.created_at AS createdAt,u.created_at AS undoneAt
   FROM coach_plan_edits e LEFT JOIN coach_plan_edits u
-    ON u.account_id=e.account_id AND u.change_id=e.change_id AND u.action='undo'
-  WHERE e.account_id=? AND e.action='apply'`;
+    ON e.action='apply' AND u.account_id=e.account_id AND u.change_id=e.change_id AND u.action='undo'
+  WHERE e.account_id=?`;
+const changes = editEvents + " AND e.action='apply'";
+function readEdit(row: unknown) {
+  const { action, ...fields } = row as Record<string, unknown>;
+  const parsed = coachChange.safeParse(fields);
+  if (!parsed.success || (action !== 'apply' && action !== 'undo')) throw new DomainError(503, 'stored_coach_edit_invalid');
+  return { action, change: parsed.data };
+}
+
 function readChange(row: unknown): CoachChange {
-  const parsed = coachChange.safeParse(row);
-  if (!parsed.success) throw new DomainError(503, 'stored_coach_edit_invalid');
-  return parsed.data;
+  return readEdit(row).change;
+}
+
+function exportEdit(row: unknown) {
+  const { action, change } = readEdit(row);
+  return { kind: 'edit', action, ...change };
 }
 
 export function saveTurn(db: Sqlite, accountId: string, turn: CoachTurn) {
@@ -98,11 +109,11 @@ export function createCoachLifecycleAdapter(db: Sqlite): LifecycleAdapter {
       assertActive(db, context);
       const { accountId } = context, tables = installed(db), next = snapshot.next;
       // A new turn, edit or undo changes the account's append-only sequence. Never mix export snapshots.
-      const mark = (table: typeof coachOwnedTables[number], action?: 'apply' | 'undo') => tables.includes(table) ?
-        db.prepare(`SELECT count(*) AS n,max(seq) AS last FROM ${table} WHERE account_id=?${action ? ' AND action=?' : ''}`)
-          .get(accountId, ...action ? [action] : []) as { n: number; last: number | null } : { n: 0, last: null };
-      const turns = mark('coach_turns'), edits = mark('coach_plan_edits', 'apply'), undo = mark('coach_plan_edits', 'undo');
-      const version = hash(JSON.stringify([accountId, turns, edits, undo]));
+      const mark = (table: typeof coachOwnedTables[number]) => tables.includes(table) ?
+        db.prepare(`SELECT count(*) AS n,max(seq) AS last FROM ${table} WHERE account_id=?`)
+          .get(accountId) as { n: number; last: number | null } : { n: 0, last: null };
+      const turns = mark('coach_turns'), edits = mark('coach_plan_edits');
+      const version = hash(JSON.stringify([accountId, turns, edits]));
       const total = turns.n + edits.n;
       const start = next?.after ?? 0;
       if (next && (next.category !== category || next.version !== version || !Number.isSafeInteger(start) || start < 0 || start >= total))
@@ -111,12 +122,12 @@ export function createCoachLifecycleAdapter(db: Sqlite): LifecycleAdapter {
       // Bound the rows handed to JS even when the account has years of conversation history.
       const pages = [
         { kind: 'turn', sql: 'SELECT data FROM coach_turns WHERE account_id=? ORDER BY seq', size: turns.n, offset: start },
-        { kind: 'edit', sql: changes + ' ORDER BY e.seq', size: edits.n, offset: Math.max(0, start - turns.n) },
+        { kind: 'edit', sql: editEvents + ' ORDER BY e.seq', size: edits.n, offset: Math.max(0, start - turns.n) },
       ];
       page: for (const { kind, sql, size, offset } of pages) {
         if (offset >= size || exported >= 100) continue;
         for (const row of db.prepare(sql + ' LIMIT ? OFFSET ?').iterate(accountId, 100 - exported, offset)) {
-          const value = kind === 'turn' ? { kind, ...readTurn(row as { data: string }) } : { kind, ...readChange(row) };
+          const value = kind === 'turn' ? { kind, ...readTurn(row as { data: string }) } : exportEdit(row);
           if (Buffer.byteLength(JSON.stringify(value)) + 512 > (snapshot.remainingBytes?.() ?? Infinity)) break page;
           snapshot.append(category, value);
           exported++;
@@ -124,7 +135,7 @@ export function createCoachLifecycleAdapter(db: Sqlite): LifecycleAdapter {
       }
       if (next && !exported) throw new DomainError(413, 'account_export_packaging_required');
       const after = start + exported, remaining = total - after;
-      snapshot.append(category, { kind: 'manifest', exported, remaining, ...(remaining ? { next: { category, after, version } } : {}) });
+      snapshot.append(category, { kind: 'manifest', exported, remaining, unqualified: 0, ...(remaining ? { next: { category, after, version } } : {}) });
       return { category, status: remaining ? 'pending' : 'complete', count: exported };
     },
     // Account suppression is enforced by the canonical writer, including after an asynchronous completion.

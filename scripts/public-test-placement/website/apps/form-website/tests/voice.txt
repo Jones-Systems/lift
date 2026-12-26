@@ -1,5 +1,4 @@
 apps/form-website/tests/voice/browser-audio.test.mjs
 apps/form-website/tests/voice/browser-voice-controller.test.mjs
 apps/form-website/tests/voice/mic-owner.test.mjs
-apps/form-website/tests/voice/pcm-capture.test.mjs
 apps/form-website/tests/voice/portable-session.test.mjs

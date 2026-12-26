@@ -60,7 +60,8 @@ export function createCoachChanges(bindings: CoachBindings) {
     const { accountId } = actor;
     return writer.lifecycle.withActiveWrite(actor, () => {
       const authorize = () => writer.assertWithinWrite(actor);
-      const operation = 'operations' in input ? 'plan.coach_edit' : 'plan.coach_undo';
+      const action = 'operations' in input ? 'apply' : 'undo';
+      const operation = action === 'apply' ? 'plan.coach_edit' : 'plan.coach_undo';
       const result = command(db, accountId, operation, key, { planId, ...input }, authorize, () => {
         const current = domain.plan(accountId, planId);
         let changeId: string, proposalId: string | null, summary: string, next: PlanFields;
@@ -92,8 +93,7 @@ export function createCoachChanges(bindings: CoachBindings) {
         });
         authorize();
         const lineage = { changeId, planId, fromRevision: current.revision, toRevision: planSnapshot.revision };
-        saveChange(db, accountId, { ...lineage, proposalId, summary, createdAt: new Date(clock()).toISOString(), undoneAt: null },
-          'operations' in input ? 'apply' : 'undo');
+        saveChange(db, accountId, { ...lineage, proposalId, summary, createdAt: new Date(clock()).toISOString(), undoneAt: null }, action);
         // The existing receipt export knows planSnapshot. Keep conversational text out of command receipts.
         return { status: 200, body: { ...lineage, planSnapshot } };
       });
