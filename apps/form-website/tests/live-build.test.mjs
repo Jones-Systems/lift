@@ -38,6 +38,15 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
   t.after(() => rm(output, { recursive: true, force: true }));
   const manifest = await buildLiveSite({ output });
   const read = (file) => readFile(join(output, file), 'utf8');
+  const composer = await import(join(output, 'assets/blog-composer.mjs'));
+  let local = JSON.stringify([{ title: 'Legacy', slug: '' }]);
+  const storage = { getItem: () => local, setItem: (_, value) => { local = value; } };
+  composer.saveDraft(storage, { title: 'New', slug: '' });
+  const drafts = JSON.parse(local);
+  assert.deepEqual(drafts.map(d => d.title), ['New', 'Legacy']);
+  assert.ok(drafts[1].draftId);
+  composer.saveDraft(storage, { ...drafts[1], slug: 'revised' });
+  assert.deepEqual(JSON.parse(local).map(d => d.draftId), [drafts[1].draftId, drafts[0].draftId]);
   assert.deepEqual(JSON.parse(await read('live-manifest.json')), manifest);
   assert.equal(manifest.version, 1);
   assert.ok(manifest.files.includes('assets/voice/mic-owner.mjs'));

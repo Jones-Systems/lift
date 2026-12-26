@@ -106,18 +106,36 @@ export function exportDraft(input) {
 }
 
 const storageKey = 'form.composer.drafts.v1';
-export function saveDraft(storage, input) {
+const draftLimit = 20;
+function readDrafts(storage) {
   const drafts = JSON.parse(storage.getItem(storageKey) || '[]');
-  storage.setItem(
-    storageKey,
-    JSON.stringify([input, ...drafts.filter((d) => d.slug !== input.slug)].slice(0, 20)),
-  );
+  const ids = new Set();
+  let migrated = false;
+  for (const draft of drafts) {
+    if (!draft.draftId || ids.has(draft.draftId)) {
+      draft.draftId = crypto.randomUUID();
+      migrated = true;
+    }
+    ids.add(draft.draftId);
+  }
+  if (migrated) storage.setItem(storageKey, JSON.stringify(drafts));
+  return drafts;
+}
+
+export function saveDraft(storage, input) {
+  const draft = { ...input, draftId: input.draftId || crypto.randomUUID() };
+  const others = readDrafts(storage).filter((d) => d.draftId !== draft.draftId);
+  if (others.length >= draftLimit)
+    throw new RangeError(`Draft not saved. This browser already has ${draftLimit} drafts. Download this draft before leaving.`);
+  storage.setItem(storageKey, JSON.stringify([draft, ...others]));
+  return draft;
 }
 function mount() {
   const $ = (s) => document.querySelector(s);
   const form = $('#draft');
   form.onsubmit = (e) => e.preventDefault();
   let dirty = false,
+    draftId,
     stored = [];
   function pane(name) {
     $('.compose').dataset.pane = name;
@@ -144,6 +162,7 @@ function mount() {
       new FormData(form),
     );
     return {
+      draftId,
       title,
       slug,
       summary,
@@ -192,9 +211,9 @@ function mount() {
     }
   }
   function load(data) {
-    const selected = menu.value;
+    draftId = data.draftId || crypto.randomUUID();
     form.reset();
-    menu.value = selected;
+    menu.value = data.draftId ?? '';
     for (const key of ['title', 'slug', 'summary', 'author', 'siteId', 'rights', 'statement'])
       if (data[key]) form.elements.namedItem(key).value = data[key];
     for (const name of ['sections', 'sources']) {
@@ -205,11 +224,11 @@ function mount() {
     update(false);
   }
   function list() {
-    stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    stored = readDrafts(localStorage);
     const menu = $('#draft-list');
     menu.replaceChildren(new Option('New draft', ''));
-    stored.forEach((item, i) => menu.add(new Option(item.title || 'Untitled', String(i))));
-    menu.value = stored.length ? '0' : '';
+    stored.forEach((item) => menu.add(new Option(item.title || 'Untitled', item.draftId)));
+    menu.value = draftId ?? '';
   }
   const menu = document.createElement('select');
   menu.id = 'draft-list';
@@ -218,10 +237,10 @@ function mount() {
   form.prepend(menu);
   menu.onchange = () => {
     if (dirty && !confirm('Discard unsaved changes?')) {
-      menu.value = '0';
+      menu.value = stored.some((item) => item.draftId === draftId) ? draftId : '';
       return;
     }
-    load(stored[menu.value] ?? {});
+    load(stored.find((item) => item.draftId === menu.value) ?? {});
     $('#saved').textContent = menu.value ? 'Saved in this browser' : 'New draft';
   };
   try {
@@ -246,8 +265,8 @@ function mount() {
       list();
       dirty = false;
       $('#saved').textContent = 'Saved in this browser';
-    } catch {
-      $('#saved').textContent = 'Could not save. Download before leaving.';
+    } catch (error) {
+      $('#saved').textContent = error instanceof RangeError ? error.message : 'Could not save. Download before leaving.';
     }
   };
   $('#download').onclick = () => {

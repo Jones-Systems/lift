@@ -25,13 +25,13 @@ function totals(metrics: BucketMetrics & { completedSessions: number }, useLb: b
   return `${countOf(metrics.completedSessions, 'completed workout')}, ${countOf(metrics.confirmedSets, 'confirmed set')}, ${reps}, ${volume}.`;
 }
 
-function describe(plan: SavedPlan, context: CoachContext) {
+function describe(plan: SavedPlan, context: CoachContext, sessionId?: string) {
   if ('schema' in plan) return `${plan.name} has ${plan.items.length} exercises and an estimated ${plan.duration.minMinutes}–${plan.duration.maxMinutes} minutes.`;
   const lb = context.preferences.loadUnit === 'lb';
   const target = (item: PlanItem) => {
-    const exercise = context.byId.get(item.exerciseId);
+    const name = context.exerciseName(item.exerciseId, sessionId);
     const load = lb ? number(item.targetKg / kilogramsPerPound) : item.targetKg;
-    return `${exercise?.name ?? item.exerciseId} (${item.setTarget} × ${item.repMin}–${item.repMax} at ${load} ${lb ? 'lb' : 'kg'})`;
+    return `${name} (${item.setTarget} × ${item.repMin}–${item.repMax} at ${load} ${lb ? 'lb' : 'kg'})`;
   };
   return `${plan.name} is planned for ${plan.minutes} minutes. ${plan.items.map(target).join(', ')}.`;
 }
@@ -45,11 +45,13 @@ export function answerQuestion(message: string, context: CoachContext): string |
     return cues.length ? `${exercise.name} — ${cues.join(' ')}` : `I don’t have saved cues for ${exercise.name}.`;
   }
   if (/\b(last (?:\d+ )?(?:workouts?|sessions?)|last time|recent|history|previous|last train)\b/.test(text) && !/\bweek\b/.test(text)) {
-    const finished = context.history.filter(session => session.completedAt !== null);
+    const finished = context.recent;
     if (!finished.length) return stats.completedSessions ? 'No completed workouts in your ten most recent sessions.' : 'You have no completed workouts yet.';
     return finished.slice(0, /\b(last|previous) (workout|session|time)\b/.test(text) ? 1 : 3).map(session => {
       const count = session.sets.filter(set => set.status === 'confirmed').length;
-      return `${localDate(session.completedAt!, schedule.zone)} — ${session.planSnapshot.name}, ${countOf(count, 'confirmed set')}.`;
+      const names = session.occurrences.slice(0, 3).map(o => context.exerciseName(o.exerciseId, session.id));
+      const extra = session.occurrences.length > names.length ? ' and more' : '';
+      return `${localDate(session.completedAt!, schedule.zone)} — ${session.planSnapshot.name}, ${countOf(count, 'confirmed set')}. ${names.join(', ')}${extra}.`;
     }).join('\n');
   }
   if (/\b(schedule|scheduled|next workout|next session|when|training days|calendar|planned for|rest day|tomorrow)\b/.test(text) ||
@@ -78,7 +80,7 @@ export function answerQuestion(message: string, context: CoachContext): string |
     return `All time, ${totals(stats, lb)} Your streak is ${countOf(context.streak.weeks, 'week')}. Confirmed sets include workouts in progress.`;
   }
   if (/\b(active|in progress|current workout|right now|today)\b/.test(text) && activeSession) {
-    return `In progress, ${countOf(activeSession.sets.filter(set => set.status === 'confirmed').length, 'confirmed set')}. ${describe(activeSession.planSnapshot, context)}`;
+    return `In progress, ${countOf(activeSession.sets.filter(set => set.status === 'confirmed').length, 'confirmed set')}. ${describe(activeSession.planSnapshot, context, activeSession.id)}`;
   }
   if (/\b(goals?|profile|preferences|equipment|training background)\b/.test(text)) {
     const goals = profile.goals.length ? `Your goals include ${profile.goals.join(', ')}.` : 'You haven’t recorded a goal yet.';

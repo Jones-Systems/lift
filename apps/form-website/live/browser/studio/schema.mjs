@@ -56,6 +56,7 @@ export const reportTypes = ['workouts_completed', 'confirmed_sets', 'repetitions
   'personal_records', 'movement_balance', 'streak'];
 export const coachChips = ['shorter_today', 'swap_movement', 'explain_plan', 'log_help'];
 export const shortcuts = ['activity', 'community', 'body', 'plans', 'exercises', 'calendar'];
+export const webShortcuts = { plans: 'Plans', exercises: 'Exercises', calendar: 'Calendar' };
 export const ranges = ['weekly', 'monthly', '90d'];
 export const views = ['today_card', 'calendar_week', 'calendar_month', 'list'];
 export const densities = ['compact', 'comfortable', 'spacious'];

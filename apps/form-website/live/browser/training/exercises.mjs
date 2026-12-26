@@ -1,9 +1,20 @@
 import { escape as h } from './charts.mjs'
 
 const custom = '/v1/me/custom-exercises'
+export const customPath = sessionId => custom + (sessionId ? '?sessionId=' + encodeURIComponent(sessionId) : '')
+export const exerciseName = (id,names) => names?.get(id) ?? (id.startsWith('cx_') ? 'Custom exercise' : id)
+
+export async function frozenNames(ctx,sessionId) {
+  try {
+    const { items } = await ctx.get(customPath(sessionId))
+    return new Map(items.map(x => [x.id,x.name]))
+  } catch {
+    return new Map()
+  }
+}
+
 export async function catalog(ctx, sessionId) {
-  const [standard, own] = await Promise.all([ctx.get('/v1/exercises'),
-    ctx.get(custom + (sessionId ? '?sessionId=' + encodeURIComponent(sessionId) : ''))])
+  const [standard, own] = await Promise.all([ctx.get('/v1/exercises'),ctx.get(customPath(sessionId))])
   // The shared catalog also projects custom exercises, without their editable defaults.
   return [...standard.items.filter(item => !item.id.startsWith('cx_')),...own.items]
 }

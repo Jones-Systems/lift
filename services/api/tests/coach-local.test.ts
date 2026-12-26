@@ -6,6 +6,8 @@ import { catalogSeed } from '../src/catalog.js';
 import { coachDeletion, coachOwnedTables, coachTurn, createCoachLifecycleAdapter, mountCoachRoutes,
   type CoachCompletionPort, type CoachEditResult, type CoachHistory, type CoachProposal } from '../src/coach/index.js';
 import { Domain } from '../src/domain.js';
+import { customExerciseCreate } from '../src/custom-exercises/schemas.js';
+import { changeCustomExercise, createCustomExercise, listCustomExercises } from '../src/custom-exercises/service.js';
 import { DomainError, errorBody } from '../src/errors.js';
 import { createCanonicalAccountWriter } from '../src/integration/account-modules/canonical-writer.js';
 import { buildAccountExport } from '../src/lifecycle/export.js';
@@ -37,7 +39,7 @@ function setup(t: TestContext, completion?: CoachCompletionPort) {
     ...(completion ? { completion } : {}),
     listExercises: accountId => {
       options.listCalls++;
-      return domain.exercises().filter(ex => ex.id !== custom.id || accountId === one.accountId);
+      return domain.exercises(accountId).filter(ex => ex.id !== custom.id || accountId === one.accountId);
     },
     afterPlanWriteWithinWrite: (actor, saved) => {
       writer.assertWithinWrite(actor);
@@ -106,6 +108,29 @@ test('rules use real schedule, preferences, catalog, completed sessions and conf
   assert.equal(second.items[0]?.message, 'Show my schedule');
 });
 
+test('Coach keeps session names separate from current and retired plan movements', async t => {
+  const { one, db, domain, turn } = setup(t), account = one.accountId;
+  createCustomExercise(db, account, 'create', customExerciseCreate.parse({ name: 'Original press' }));
+  const [exercise] = listCustomExercises(db, account);
+  assert.ok(exercise);
+  const plan = domain.createPlan(account, { name: 'Separate plan', minutes: 25, items: [
+    { id: 'one', exerciseId: exercise.id, setTarget: 3, repMin: 6, repMax: 8, targetKg: 20 },
+  ] });
+  const session = domain.startSession(account, plan.id, plan.revision);
+  changeCustomExercise(db, account, exercise.id, 'edit', { operation: 'patch', input: { expectedRevision: 1, name: 'Renamed press' } });
+  const planned = () => turn('Show my plan', { planId: plan.id });
+  const active = () => turn('What is my active workout?');
+  assert.match((await planned()).reply, /Renamed press/);
+  assert.match((await active()).reply, /Original press/);
+  changeCustomExercise(db, account, exercise.id, 'retire', { operation: 'retire', input: { expectedRevision: 2 } });
+  assert.doesNotMatch((await planned()).reply, /cx_|Original press/);
+  assert.match((await active()).reply, /Original press/);
+  domain.completeSession(account, session.id, 1);
+  const last = await turn('Show my last workout');
+  assert.match(last.reply, /Original press/);
+  assert.doesNotMatch(last.reply, /cx_|Renamed press/);
+});
+
 test('safety always precedes proposals, context lookup and optional completion', async t => {
   let calls = 0;
   const f = setup(t, { complete: async () => { calls++; return 'Local test provider.'; } });
@@ -171,6 +196,27 @@ test('every preview applies exactly once, preserves the active snapshot and undo
   }
   assert.deepEqual(f.invalidated, Array.from({ length: cases.length * 2 }, (_, i) => i + 2));
   assert.ok((await f.history()).changes.every(change => !!change.undoneAt));
+});
+
+test('Coach interprets the direction and amount of each target independently', async t => {
+  const f = setup(t);
+  for (const message of ['Set squat to 3 sets and increase weight by 5 kg',
+    'Reduce squat by 1 set and increase load by 5 kg']) {
+    const { proposal } = await f.turn(message);
+    assert.deepEqual(proposal?.previewItems, [{ ...f.plan.items[0], setTarget: 3, targetKg: 25 }, ...f.plan.items.slice(1)], message);
+  }
+  const mixed = await f.turn('Increase squat by 1 set, reduce reps by 2 and set weight to 17.5 kg');
+  assert.deepEqual(mixed.proposal?.previewItems[0], { ...f.plan.items[0], setTarget: 5, repMin: 4, repMax: 7, targetKg: 17.5 });
+  const absolute = await f.turn('Set squat to 3 sets of 8 reps at 25 kg');
+  assert.deepEqual(absolute.proposal?.previewItems[0], { ...f.plan.items[0], setTarget: 3, repMin: 8, repMax: 8, targetKg: 25 });
+  for (const message of ['Set squat to 3 sets and increase load', 'Set squat to 3 sets or 4 sets',
+    'Reduce squat by 1 set and add 2 sets', 'Set squat to 3 sets and adjust load by 5 kg',
+    'Set goblet squat to 3 sets and increase row by 5 kg', 'Reduce squat by 1 set and 5 kg']) {
+    const answer = await f.turn(message);
+    assert.equal(answer.proposal, null, message);
+    assert.match(answer.reply, /\?/);
+  }
+  assert.deepEqual(f.current(), f.plan);
 });
 
 test('ambiguous requests and out-of-range targets leave the plan alone', async t => {

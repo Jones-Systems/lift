@@ -52,7 +52,7 @@ function duration(context: CoachContext, plan: EditablePlan, minutes: number) {
       const setTarget = Math.max(1, Math.round(item.setTarget * minutes / plan.minutes));
       if (setTarget === item.setTarget) continue;
       operations.push({ kind: 'update_item', itemId: item.id, setTarget });
-      changed.push(`${context.byId.get(item.exerciseId)?.name ?? item.exerciseId} from ${item.setTarget} to ${setTarget} sets.`);
+      changed.push(`${context.exerciseName(item.exerciseId)} from ${item.setTarget} to ${setTarget} sets.`);
     }
   }
   return proposed(context, plan, operations, `Set ${plan.name} to ${minutes} minutes.`,
@@ -61,29 +61,50 @@ function duration(context: CoachContext, plan: EditablePlan, minutes: number) {
       : 'Leave more time for setup and recovery without automatically increasing the load or set count.');
 }
 
-function targets(text: string, item: PlanItem, unit: 'kg' | 'lb') {
-  const sets = text.match(/\b(\d+)\s*sets?\b/) ?? text.match(/\bsets?\s+(?:to\s+)?(\d+)\b/);
-  const reps = text.match(/\b(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*reps?\b/) ??
-    text.match(/\breps?\s+(?:(?:by|to)\s+)?(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\b/);
-  const load = text.match(/\b(\d+(?:\.\d+)?)\s*(kgs?|kilograms?|lbs?|pounds?)\b/) ??
-    text.match(/\b(?:weight|load)\s+(?:by|to|at)\s+(\d+(?:\.\d+)?)\b/);
-  const relative = /\bby\s+\d/.test(text) || (!/\bto\s+\d/.test(text) && /\b(add|increase|raise|decrease|reduce|drop|lower|remove)\b/.test(text));
-  const sign = /\b(decrease|reduce|drop|lower|remove|cut)\b/.test(text) ? -1 : 1;
+type Target = { kind: 'sets' | 'reps' | 'load'; amount: number; high: number; direction: -1 | 0 | 1 };
+
+function parseTargets(clauses: string[], unit: 'kg' | 'lb'): Target[] | null {
+  const targets: Target[] = [];
+  for (const clause of clauses) {
+    const up = /\b(add|increase|raise|bump)\b/.test(clause);
+    const down = /\b(decrease|reduce|drop|lower|remove|cut)\b/.test(clause);
+    const by = /\bby\s+\d/.test(clause), absolute = /\b(?:to|at)\s+\d/.test(clause);
+    if (/\bor\b|(?:^|\s)[+-]\s*\d/.test(clause) || (up && down) || (by && (absolute || !(up || down)))) return null;
+    if (targets.some(t => t.direction) && !up && !down && !absolute && !/\b(set|make|change)\b/.test(clause)) return null;
+    const direction = absolute ? 0 : up ? 1 : down ? -1 : 0;
+    const sets = clause.match(/\b(\d+)\s*sets?\b/) ?? clause.match(/\bsets\s+(?:(?:by|to)\s+)?(\d+)\b/);
+    const reps = clause.match(/\b(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*reps?\b/) ??
+      clause.match(/\breps?\s+(?:(?:by|to)\s+)?(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\b/);
+    const load = clause.match(/\b(\d+(?:\.\d+)?)\s*(kgs?|kilograms?|lbs?|pounds?)\b/) ??
+      clause.match(/\b(?:weight|load)\s+(?:by|to|at)\s+(\d+(?:\.\d+)?)[.!?]?$/);
+    const match = sets ?? reps ?? load;
+    if (!match || [sets, reps, load].filter(Boolean).length !== 1) return null;
+    const rest = clause.replace(match[0], '');
+    if (/\d|\b(?:sets|reps?)\b/.test(rest) || (!load && /\b(?:weight|load)\b/.test(rest))) return null;
+    const kind = sets ? 'sets' : reps ? 'reps' : 'load';
+    if (targets.some(target => target.kind === kind)) return null;
+    const amount = Number(match[1]) * (load && /^(lb|pound)/.test(load[2] ?? unit) ? kilogramsPerPound : 1);
+    targets.push({ kind, amount, high: Number(reps?.[2] ?? amount), direction });
+  }
+  return targets.length ? targets : null;
+}
+
+function targets(parsed: Target[], item: PlanItem) {
   const change: Extract<CoachOperation, { kind: 'update_item' }> = { kind: 'update_item', itemId: item.id };
   const changed: string[] = [];
-  if (sets) {
-    change.setTarget = relative ? item.setTarget + sign * Number(sets[1]) : Number(sets[1]);
-    changed.push(`${item.setTarget} → ${change.setTarget} sets`);
-  }
-  if (reps) {
-    change.repMin = relative ? item.repMin + sign * Number(reps[1]) : Number(reps[1]);
-    change.repMax = relative ? item.repMax + sign * Number(reps[2] ?? reps[1]) : Number(reps[2] ?? reps[1]);
-    changed.push(`${item.repMin}–${item.repMax} → ${change.repMin}–${change.repMax} reps`);
-  }
-  if (load) {
-    const kg = Number(load[1]) * (/^(lb|pound)/.test(load[2] ?? unit) ? kilogramsPerPound : 1);
-    change.targetKg = Math.round((relative ? item.targetKg + sign * kg : kg) * 1000) / 1000;
-    changed.push(`${item.targetKg} → ${change.targetKg} kg`);
+  for (const { kind, amount, high, direction } of parsed) {
+    const next = (current: number, value = amount) => direction ? current + direction * value : value;
+    if (kind === 'sets') {
+      change.setTarget = next(item.setTarget);
+      changed.push(`${item.setTarget} → ${change.setTarget} sets`);
+    } else if (kind === 'reps') {
+      change.repMin = next(item.repMin);
+      change.repMax = next(item.repMax, high);
+      changed.push(`${item.repMin}–${item.repMax} → ${change.repMin}–${change.repMax} reps`);
+    } else {
+      change.targetKg = Math.round(next(item.targetKg) * 1000) / 1000;
+      changed.push(`${item.targetKg} → ${change.targetKg} kg`);
+    }
   }
   return { change, changed };
 }
@@ -103,7 +124,7 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
   if (!plan) return context.plans.length ? 'Which saved plan should I change? Choose a plan or name it in your request.' :
     'Create a plan first so I can show you a preview of the changes.';
   if ('schema' in plan) return 'This plan uses a source prescription. Choose an editable plan to make changes.';
-  const name = (item: PlanItem) => context.byId.get(item.exerciseId)?.name ?? item.exerciseId;
+  const name = (item: PlanItem) => context.exerciseName(item.exerciseId);
   const inPlan = context.exercises.filter(exercise => plan.items.some(item => item.exerciseId === exercise.id));
   const find = (phrase: string, selected?: string) => {
     const exercise = mentionedExercise(phrase, inPlan);
@@ -145,8 +166,15 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
       /\b(every exercise|all exercises)\b/.test(text);
     const selected = item ? [item] : all || plan.items.length === 1 ? plan.items : [];
     if (!selected.length) return identify;
-    const updates = selected.map(target => targets(text, target, context.preferences.loadUnit));
-    if (!updates[0]!.changed.length) return 'Tell me the new set count, rep range or weight, including the exercise name.';
+    const clauses = text.split(/[,;]|\b(?:and|then)\b|\.(?=\s)|(?<=\bsets?)\s+of\s+|(?<=\breps?)\s+(?=at\s+\d)/)
+      .map(clause => clause.trim()).filter(Boolean);
+    for (const clause of clauses) {
+      const named = mentionedExercise(clause, inPlan);
+      if (named && selected.some(target => target.exerciseId !== named.id)) return identify;
+    }
+    const parsed = parseTargets(clauses, context.preferences.loadUnit);
+    if (!parsed) return 'What set count, rep range or weight do you want? Give each target or say how much to increase or decrease it.';
+    const updates = selected.map(target => targets(parsed, target));
     const changed = updates.map((update, i) => `${name(selected[i]!)} — ${update.changed.join(', ')}.`);
     return proposed(context, plan, updates.map(update => update.change), changed.length === 1 ? changed[0]! : `Update targets for ${changed.length} exercises.`,
       ['Exercise order, time and any targets you did not change.'], changed, 'Use your requested targets for future workouts. Logged sets stay as recorded.');

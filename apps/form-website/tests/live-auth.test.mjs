@@ -138,6 +138,27 @@ test('promo reads back access and checkout requires a matching test offer and ho
     checkout(mock(() => ({ url: 'https://checkout.stripe.com/c/pay/cs_live_1' })).client, offer, 'stable'),
   );
 });
+test('draft identity survives blank, duplicate and edited slugs without evicting older work', () => {
+  const store = new Map();
+  const storage = { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) };
+  const read = () => JSON.parse(store.get('form.composer.drafts.v1'));
+  for (const slug of ['', 'same']) {
+    saveDraft(storage, { slug, title: 'First' });
+    saveDraft(storage, { slug, title: 'Second' });
+  }
+  const drafts = read();
+  assert.equal(drafts.length, 4);
+  assert.equal(new Set(drafts.map(d => d.draftId)).size, 4);
+  for (const d of drafts) assert.ok(d.draftId);
+  for (let i = 4; i < 20; i++) saveDraft(storage, { slug: '', title: String(i) });
+  const full = read();
+  assert.throws(() => saveDraft(storage, { slug: '', title: 'Extra' }), /20 drafts/);
+  assert.deepEqual(read(), full);
+  const edited = { ...drafts.at(-1), slug: 'same', title: 'Revised' };
+  saveDraft(storage, edited);
+  assert.deepEqual(read(), [edited, ...full.slice(0, -1)]);
+});
+
 test('draft export round-trips through the editorial validator, with no approval', () => {
   const data = {
     title: 'Getting started',
@@ -160,6 +181,8 @@ test('draft export round-trips through the editorial validator, with no approval
   const store = new Map();
   saveDraft({ getItem: (key) => store.get(key), setItem: (key, value) => store.set(key, value) }, data);
   const restored = JSON.parse(store.get('form.composer.drafts.v1'))[0];
+  assert.ok(restored.draftId);
+  assert.equal('draftId' in JSON.parse(exportDraft(restored)), false);
   const article = validateArticle(JSON.parse(exportDraft(restored)));
   assert.deepEqual(article.lifecycle, { state: 'draft' });
   assert.equal(publicationStatus(article).publishable, false);

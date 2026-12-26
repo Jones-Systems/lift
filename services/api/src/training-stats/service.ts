@@ -106,11 +106,12 @@ const setsBetween = `workout_sessions w INDEXED BY workout_history CROSS JOIN pe
 /** The first instant of a civil date in the zone, in the stored timestamp format. */
 export const instantOf = (date: string, zone: string): string => new Date(firstInstantOnOrAfter(date, zone)).toISOString();
 
-export function countSetsByExercise(db: Sqlite, accountId: string, from: string, to: string): { exerciseId: string; confirmedSets: number }[] {
-  return db.prepare(`SELECT ${logicalExerciseSql} AS exerciseId,sum(x.n) AS confirmedSets FROM
+type SessionCount = { sessionId: string; exerciseId: string; confirmedSets: number };
+export function countSetsByExercise(db: Sqlite, accountId: string, from: string, to: string): SessionCount[] {
+  return db.prepare(`SELECT x.session_id AS sessionId,${logicalExerciseSql} AS exerciseId,sum(x.n) AS confirmedSets FROM
       (SELECT s.session_id,s.occurrence_id,count(*) AS n FROM ${setsBetween} GROUP BY s.session_id,s.occurrence_id) x
       CROSS JOIN session_occurrences o ON o.account_id=@accountId AND o.session_id=x.session_id AND o.id=x.occurrence_id
-    GROUP BY exerciseId ORDER BY exerciseId`).all({ accountId, from, to }) as { exerciseId: string; confirmedSets: number }[];
+    GROUP BY x.session_id,exerciseId ORDER BY x.session_id,exerciseId`).all({ accountId, from, to }) as SessionCount[];
 }
 
 function readSessionSets(db: Sqlite, accountId: string, exerciseId: string, sessionId: string): ConfirmedSet[] {

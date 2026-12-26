@@ -12,9 +12,12 @@ export type CoachExercise = Readonly<{
 }>;
 export type ListExercises = (accountId: string) => readonly CoachExercise[];
 
+function catalog(domain: Domain, accountId: string, list?: ListExercises): readonly CoachExercise[] {
+  return list ? list(accountId) : domain.exercises(accountId);
+}
+
 export function availableExercises(domain: Domain, accountId: string, list?: ListExercises) {
-  const exercises = list ? list(accountId) : domain.exercises();
-  return exercises.filter(exercise => !exercise.retired);
+  return catalog(domain, accountId, list).filter(exercise => !exercise.retired);
 }
 
 export function words(value: string) {
@@ -45,14 +48,25 @@ export function readCoachContext(domain: Domain, accountId: string, input: Coach
     if (input.itemId && !plan?.items.some(item => item.id === input.itemId)) notFound();
     const series = createTrainingStatsService(domain.db, { now: () => now })
       .series(accountId, { bucket: 'week', zone: schedule.zone, count: 2 });
-    const exercises = availableExercises(domain, accountId, list);
-    const byId = new Map(exercises.map(exercise => [exercise.id, exercise]));
+    const current = catalog(domain, accountId, list);
+    const exercises = current.filter(exercise => !exercise.retired);
+    const names = new Map(current.map(exercise => [exercise.id, exercise.name]));
+    const recent = domain.history(accountId, 10).items.filter(session => session.completedAt !== null).slice(0, 3);
+    const frozen = new Map<string, Map<string, string>>();
+    for (const session of [...recent, activeSession]) {
+      if (!session?.occurrences.some(o => o.exerciseId.startsWith('cx_'))) continue;
+      frozen.set(session.id, new Map(domain.sessionCustomExercises(accountId, session.id).map(ex => [ex.id, ex.name])));
+    }
+    function exerciseName(id: string, sessionId?: string) {
+      if (id.startsWith('cx_')) return (sessionId ? frozen.get(sessionId) : names)?.get(id) ?? 'Custom exercise';
+      return names.get(id) ?? id;
+    }
     return {
       profile: domain.document<Profile>(accountId, 'profile'),
       preferences: domain.document<Preferences>(accountId, 'preferences'),
-      plans, plan, activeSession, history: domain.history(accountId, 10).items,
+      plans, plan, activeSession, recent,
       stats: domain.stats(accountId), weeks: series.items, streak: series.streak,
-      schedule, upcoming, exercises, byId,
+      schedule, upcoming, exercises, exerciseName,
     };
   }).deferred();
 }

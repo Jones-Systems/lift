@@ -2,6 +2,7 @@ import { escape as h } from './charts.mjs'
 import { calendar, civil, schedulePath } from './calendar.mjs'
 import { history, report } from './reports.mjs'
 import { catalog } from './exercises.mjs'
+import { webShortcuts } from '../studio/schema.mjs'
 
 const homeDefaults = [
   {type:'greeting',settings:{showIllustration:true}},
@@ -10,12 +11,12 @@ const homeDefaults = [
   {type:'workout',settings:{viewMode:'calendar_month'}},{type:'recent_workouts',settings:{count:3}},
   {type:'coach_prompt',settings:{style:'banner'}}
 ]
-const shortcuts = { plans:'Plans',exercises:'Exercises',calendar:'Calendar' }
 export function visibleBlocks(config,screen='home') {
   const fallback = screen==='home' ? homeDefaults : [{type:'workout_start'},{type:'workout',settings:{viewMode:'calendar_week'}},{type:'recent_workouts',settings:{count:3}}]
-  return (config[screen]?.blocks ?? fallback).filter(b => !b.hidden &&
+  const visible = (config[screen]?.blocks ?? fallback).filter(b => !b.hidden &&
     ['greeting','workout','report','recent_workouts','plan_summary','coach_prompt','workout_start','shortcuts'].includes(b.type)
-    && (b.type!=='shortcuts' || b.settings.items.some(item => Object.hasOwn(shortcuts,item))))
+    && (b.type!=='shortcuts' || b.settings.items.some(item => Object.hasOwn(webShortcuts,item))))
+  return screen==='home' && !visible.length ? [{type:'web_links'}] : visible
 }
 export function resumeBar(blocks,active) {
   return active && !blocks.some(b => b.type==='workout') ?
@@ -84,8 +85,12 @@ export function dashboard(root,ctx,screen,start) {
         node.innerHTML = `<div class="tr-row"><h2>Welcome${name?', '+h(name):''}</h2>
           ${settings.showIllustration ? '<svg width="80" height="56" viewBox="0 0 80 56" aria-hidden="true"><circle cx="41" cy="28" r="26" fill="var(--form-glow-sun)"/><path d="M15 17L38 31L63 16M38 31L42 43H62M42 43L17 48" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="5"/><circle cx="38" cy="17" r="6" fill="currentColor"/></svg>':''}</div>`
       } else if (type==='coach_prompt') node.innerHTML = (settings.style==='banner'?'<h2>How did training feel?</h2>':'')+'<button data-nav="coach">Ask Coach</button>'
-      else if (type==='shortcuts') node.innerHTML = settings.items.filter(id => Object.hasOwn(shortcuts,id))
-        .map(id => `<button data-nav="${id}">${shortcuts[id]}</button>`).join('')
+      else if (type==='shortcuts') node.innerHTML = settings.items.filter(id => Object.hasOwn(webShortcuts,id))
+        .map(id => `<button data-nav="${id}">${webShortcuts[id]}</button>`).join('')
+      else if (type==='web_links') node.innerHTML = `<h2>Today</h2>
+        <p>Your selected shortcuts are mobile only. Add web shortcuts in Studio.</p>
+        <div class="tr-row"><button class="tr-primary" data-nav="workouts">Workouts</button>
+        <button data-nav="plans">Plans</button><button data-nav="studio">Studio</button></div>`
     })
   })
 }

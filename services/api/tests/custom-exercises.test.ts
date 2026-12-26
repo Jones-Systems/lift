@@ -156,6 +156,28 @@ test('item identity survives removal, replacements use fresh item IDs and invali
   assert.deepEqual(db.pragma('foreign_key_check'), []);
 });
 
+test('weekly movement balance groups each custom exercise by its definition at session start', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-09T16:00:00Z') });
+  const { a, domain } = setup(t);
+  const press = await a.create('one');
+  const p = domain.createPlan(a.account, plan(item(press.id)));
+  function train() {
+    const session = domain.startSession(a.account, p.id, 1);
+    domain.createSet(a.account, session.id, { occurrenceId: session.occurrences[0]!.id, setNumber: 1,
+      reps: 6, weightKg: 20, status: 'confirmed', expectedRevision: 1 });
+    domain.completeSession(a.account, session.id, 2);
+  }
+  const counts = async () => (await a.trends(press.id)).groups.items
+    .filter(row => row.confirmedSets).map(row => [row.group, row.confirmedSets]);
+  train();
+  await a.edit(press.id, { expectedRevision: 1, movementPattern: 'row' });
+  const original = [['chest', 1], ['shoulders', 1], ['triceps', 1]];
+  assert.deepEqual(await counts(), original);
+  train();
+  await a.retire(press.id, 2);
+  assert.deepEqual(await counts(), [...original, ['back', 1], ['biceps', 1]]);
+});
+
 test('one retired anchor keeps two accounts and their custom workouts, frozen labels, volume, records and groups separate', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-10-09T16:00:00Z') });
   const { a, b, domain, db } = setup(t);

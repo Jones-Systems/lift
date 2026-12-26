@@ -1,4 +1,4 @@
-import { destinations, ranges, screenRules, views } from './schema.mjs';
+import { destinations, ranges, screenRules, views, webShortcuts } from './schema.mjs';
 import { canRemoveBlock, createFlow } from './model.mjs';
 import { resolveUiTheme } from './theme.mjs';
 
@@ -9,6 +9,7 @@ const labels = {
   shorter_today: 'Shorter today', swap_movement: 'Swap a movement', explain_plan: 'Explain my plan', log_help: 'Help me log a set',
 };
 export const title = value => labels[value] ?? String(value).replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
+export const shortcutLabel = id => Object.hasOwn(webShortcuts, id) ? webShortcuts[id] : title(id) + ' (mobile only)';
 
 const paths = {
   grip: 'M8 5h.5M15 5h.5M8 12h.5M15 12h.5M8 19h.5M15 19h.5',
@@ -99,7 +100,7 @@ function blockContent(block, context) {
     case 'plan_summary': return `<h3>Strength foundations</h3><p>Week 3 of 8 · 3 days a week</p>
       ${settings.showMovements ? '<p>Squat, press, row and carry</p>' : ''}${button('open', 'View plan', 'plans')}`;
     case 'coach_prompt': return `${settings.style === 'banner' ? '<h3>How are you feeling today?</h3>' : ''}${button('open', 'Ask Coach', 'coach')}`;
-    case 'shortcuts': return `<div class="links">${settings.items.map(item => button('open', escapeHtml(title(item)), item)).join('')}</div>`;
+    case 'shortcuts': return `<div class="links">${settings.items.map(item => button('open', escapeHtml(shortcutLabel(item)), item)).join('')}</div>`;
     case 'totals': return `<h3>All time</h3><p>${empty ? 'No training logged yet.' : '36 workouts · 287 sets'}</p>`;
     case 'by_movement': return `<h3>By movement</h3><p>${empty ? 'No sets yet.' : 'Squat 12 · Pull 10 · Press 8'}</p>`;
     case 'trends_link': return button('open', 'Trends and records →', 'trends');

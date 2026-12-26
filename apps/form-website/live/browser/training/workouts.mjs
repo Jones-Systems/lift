@@ -1,6 +1,6 @@
 import { canonicalLoad, displayedLoad, escape as h } from './charts.mjs'
 import { sessionDetails, setLabel } from './calendar.mjs'
-import { constraints, cueEditor } from './exercises.mjs'
+import { constraints, cueEditor, customPath, exerciseName } from './exercises.mjs'
 import { dashboard } from './home.mjs'
 
 const base = '/v1/workout-sessions'
@@ -66,10 +66,34 @@ export function setCommand(session,occurrenceId,values,shiftKey,existing,id = cr
 
 export function acceptSet(session,receipt) {
   const {set,sessionRevision} = receipt
+  if (sessionRevision>session.revision+1) return false
   const old = session.sets.findIndex(x => x.id===set.id)
   if (old<0) session.sets.push(set)
   else if (set.revision>=session.sets[old].revision) session.sets[old] = set
   session.revision = Math.max(sessionRevision,session.revision)
+  return true
+}
+
+const rejected = error => error?.status>=400 && error.status<500 && error.status!==408
+const reason = error => ({
+  set_limit_reached:'This movement already has 100 sets.',
+  stale_revision:'The workout changed on another device.',
+  session_completed:'The workout has already ended.',
+  invalid_request:'Check the set details.'
+})[error.code] ?? 'The server declined this change.'
+
+function canRetry(session,command) {
+  if (!Array.isArray(command) || command.length!==4) return false
+  const [url,method,body,key] = command
+  if (!key || typeof key!=='string' || !body) return false
+  const sets = path(session)+'/sets'
+  if (body.next===true) return url===sets && method==='POST' && body.id===key &&
+    !session.sets.some(s => s.id===key)
+  if (!Number.isInteger(body.expectedRevision)) return false
+  return session.sets.some(s => {
+    const edit = sets+'/'+encodeURIComponent(s.id)
+    return (method==='PATCH' && url===edit) || (method==='POST' && url===edit+'/void')
+  })
 }
 
 export function workoutStarter(root,ctx) {
@@ -82,15 +106,15 @@ export function workoutStarter(root,ctx) {
       if (!keys.has(plan.id)) keys.set(plan.id,crypto.randomUUID())
       const session = resume ? await ctx.request(path(plan)) : (await ctx.request(base,'POST',
         {planId:plan.id,expectedPlanRevision:plan.revision,ifNoneActive:true},keys.get(plan.id))).session
-      if (session.status==='completed') return summary(root,ctx,session)
       ctx.load(root,async () => {
         const own = session.occurrences.some(o => o.exerciseId.startsWith('cx_'))
         const global = session.occurrences.some(o => !o.exerciseId.startsWith('cx_'))
-        const data = await Promise.all([...(global?[ctx.get('/v1/exercises')]:[]),
-          ...(own?[ctx.get('/v1/me/custom-exercises?sessionId='+encodeURIComponent(session.id))]:[])])
-        const library = new Map(data.flatMap(r => r.items).map(x => [x.id,x]))
-        ctx.names = new Map([...library].map(([id,x]) => [id,x.name]))
-        logger(root,ctx,session,library)
+        const [standard,frozen] = await Promise.all([global ? ctx.get('/v1/exercises') : {items:[]},
+          own ? ctx.get(customPath(session.id)) : {items:[]}])
+        const items = [...standard.items.filter(x => !x.id.startsWith('cx_')),...frozen.items]
+        const scoped = {...ctx,names:new Map(items.map(x => [x.id,x.name]))}
+        if (session.status==='completed') return summary(root,scoped,session)
+        logger(root,scoped,session,new Map(items.map(x => [x.id,x])))
       })
     } catch {
       root.querySelector('[role=alert]')?.remove()
@@ -105,20 +129,21 @@ export function workouts(root,ctx) {
 }
 
 function summary(root,ctx,session) {
-  root.innerHTML = '<section class="tr-card"><h2>Workout finished</h2>'+sessionDetails(session,ctx)+
+  root.innerHTML = '<section class="tr-card"><h2>Workout finished</h2>'+sessionDetails(session,ctx,ctx.names)+
     '<button data-nav="home">Done</button><button data-nav="reports">See progress</button></section>'
   root.querySelector('details').open = true
 }
 
 function logger(root,ctx,session,library) {
   const settings = ctx.config.workouts?.session ?? {}
-  const pending = new Map()
+  const pending = new Map(), rejections = new Map()
+  let requiredRevision = 0, refreshTicket = 0
   let index = 0, editing, unit = ctx.unit, completionKey
   root.innerHTML = `<h2>${h(session.planSnapshot.name)}</h2><div class="tr-session">
     <nav aria-label="Movements"></nav><section class="tr-card"><div data-heading></div>
     <div data-sets></div><div data-entry></div>
     <small>Enter confirms · Shift+Enter saves a draft · Only confirmed sets count toward your stats.</small>
-    <div data-pending></div><p role="alert"></p><button data-finish>Finish workout</button></section>
+    <div data-pending></div><p role="alert" id="workout-status"></p><button data-finish aria-describedby="workout-status">Finish workout</button></section>
     <aside class="tr-stack"><div class="tr-card tr-rest"></div><div class="tr-card" data-cues></div></aside></div>`
   const find = selector => root.querySelector(selector)
   const rest = find('.tr-rest'), cues = find('[data-cues]'), entry = find('[data-entry]'), alert = find('[role=alert]')
@@ -127,7 +152,7 @@ function logger(root,ctx,session,library) {
   const timer = rest.hidden ? null : restTimer(rest,ctx)
   const selected = () => session.occurrences[index]
   const sets = () => session.sets.filter(s => s.occurrenceId===selected().id).sort((a,b) => a.setNumber-b.setNumber)
-  const name = o => h(library.get(o.exerciseId)?.name ?? o.exerciseId)
+  const name = o => h(exerciseName(o.exerciseId,ctx.names))
   function select(i) {
     index = i
     editing = null
@@ -149,10 +174,11 @@ function logger(root,ctx,session,library) {
   find('nav').onclick = e => { if (e.target.dataset.index) select(+e.target.dataset.index) }
 
   function drawRows() {
-    find('[data-sets]').innerHTML = sets().map(s => `<div class="tr-row">${setLabel(s,unit)}
+    find('[data-sets]').innerHTML = requiredRevision ? '' : sets().map(s => `<div class="tr-row">${setLabel(s,unit)}
       ${s.status==='voided' ? '' : `<button data-edit="${h(s.id)}">Edit</button><button data-void="${h(s.id)}">Remove</button>`}</div>`).join('')
     find('[data-pending]').innerHTML = [...pending].map(([key,{command,failed}]) =>
-      `<p>${h(command[2].reps ?? 'Remove')} · ${failed ? `Save unconfirmed. <button data-retry="${h(key)}">Retry save</button>` : 'Saving…'}</p>`).join('')
+      `<p>${h(command[2].reps ?? 'Remove')} · ${failed ? `Save unconfirmed. <button data-retry="${h(key)}">Retry save</button>` : 'Saving…'}</p>`).join('') +
+      [...rejections].map(([key,reason]) => `<p role="alert">${h(reason)} <button data-discard="${h(key)}">Discard</button></p>`).join('')
   }
   find('[data-sets]').onclick = e => {
     const {edit,void:id} = e.target.dataset
@@ -170,17 +196,14 @@ function logger(root,ctx,session,library) {
   function persist() {
     if (!storageKey) return
     try {
-      if (pending.size) sessionStorage.setItem(storageKey,JSON.stringify([...pending.values()].map(p => p.command).filter(c => c[2].next)))
+      if (pending.size) sessionStorage.setItem(storageKey,JSON.stringify([...pending.values()].map(p => p.command)))
       else sessionStorage.removeItem(storageKey)
     } catch { alert.textContent = 'Keep this tab open until all sets save.' }
   }
   if (storageKey) {
     try {
       for (const command of JSON.parse(sessionStorage.getItem(storageKey) ?? '[]')) {
-        if (Array.isArray(command) && command.length===4 && typeof command[3]==='string'
-          && command[0]===path(session)+'/sets' && command[1]==='POST' && command[2]?.next===true
-          && command[2].id===command[3] && !session.sets.some(s => s.id===command[2].id))
-          pending.set(command[3],{command,failed:true})
+        if (canRetry(session,command)) pending.set(command[3],{command,failed:true})
       }
       persist()
     } catch { alert.textContent = 'Couldn’t recover pending sets.' }
@@ -190,24 +213,73 @@ function logger(root,ctx,session,library) {
     catch { alert.textContent = 'Storage unavailable.' }
   },{ capture:true,signal:ctx.signal })
   window.addEventListener('beforeunload',e => { if (pending.size) { e.preventDefault(); e.returnValue = true } },{signal:ctx.signal})
+  function lockEntry(locked) {
+    for (const area of [entry,find('nav'),find('[data-sets]')]) area.inert = locked
+  }
+  async function refresh(minimum = session.revision) {
+    const ticket = ++refreshTicket
+    requiredRevision = Math.max(requiredRevision,minimum)
+    lockEntry(true)
+    find('[data-finish]').disabled = true
+    alert.textContent = 'Refreshing workout before you can continue…'
+    drawRows()
+    try {
+      const current = await ctx.request(path(session))
+      if (ticket!==refreshTicket || ctx.signal.aborted) return
+      if (current.id!==session.id || !Array.isArray(current.sets) || !(current.revision>=requiredRevision))
+        throw new Error('Stale workout')
+      Object.assign(session,current)
+    } catch {
+      if (ticket!==refreshTicket || ctx.signal.aborted) return
+      alert.innerHTML = 'Couldn’t refresh workout. <button>Retry refresh</button>'
+      alert.querySelector('button').onclick = () => refresh()
+      return
+    }
+    if (session.status==='completed') {
+      pending.clear()
+      persist()
+      timer?.stop()
+      summary(root,ctx,session)
+      for (const reason of rejections.values()) root.insertAdjacentHTML('afterbegin',`<p role="alert">${h(reason)}</p>`)
+      return
+    }
+    requiredRevision = 0
+    alert.textContent = ''
+    lockEntry(false)
+    find('[data-finish]').disabled = false
+    select(index)
+  }
   async function send(command) {
     const key = command[3]
-    if (pending.get(key)?.failed===false) return
+    if (requiredRevision || pending.get(key)?.failed===false) return
     pending.set(key,{command,failed:false})
     persist()
     drawRows()
+    let receipt
     try {
-      const receipt = await ctx.request(...command)
-      acceptSet(session,receipt)
-      pending.delete(key)
-      if (command[2].status==='confirmed') timer?.start()
-      if (!pending.size) alert.textContent = ''
-    } catch { pending.set(key,{command,failed:true}) }
-    if (ctx.signal.aborted) return
+      receipt = await ctx.request(...command)
+      if (!receipt?.set?.id || !Number.isInteger(receipt.sessionRevision)) throw new Error('Invalid set receipt')
+    } catch (error) {
+      if (ctx.signal.aborted || session.status==='completed') return
+      if (rejected(error)) {
+        pending.delete(key)
+        rejections.set(key,`Set change rejected. ${reason(error)} (${error.code ?? error.status})`)
+        persist()
+        return refresh()
+      }
+      pending.set(key,{command,failed:true})
+      return drawRows()
+    }
+    if (ctx.signal.aborted || session.status==='completed') return
+    pending.delete(key)
     persist()
+    if (command[2].status==='confirmed') timer?.start()
+    if (requiredRevision || !acceptSet(session,receipt)) return refresh(receipt.sessionRevision)
+    if (!pending.size) alert.textContent = ''
     drawRows()
   }
   find('[data-pending]').onclick = e => {
+    if (rejections.delete(e.target.dataset.discard)) return drawRows()
     const saved = pending.get(e.target.dataset.retry)
     if (saved?.failed) send(saved.command)
   }
@@ -225,7 +297,7 @@ function logger(root,ctx,session,library) {
       <button type="button" data-unit>Use ${unit==='kg'?'lb':'kg'}</button>${editing?'<button type="button" data-cancel>Cancel</button>':''}</form>`
     const form = entry.firstChild, {reps,weight} = form.elements
     function save(draft) {
-      if (!form.reportValidity()) return
+      if (requiredRevision || !form.reportValidity()) return
       if ((!draft && +reps.value<1) || kg==null || kg>500 || kg<0) {
         alert.textContent = 'Confirm 1–100 reps with a load of 0–500 kg.'
         ;(+reps.value<1 ? reps : weight).focus()
@@ -271,17 +343,24 @@ function logger(root,ctx,session,library) {
     reps.focus()
   }
   find('[data-finish]').onclick = async e => {
+    if (requiredRevision || e.target.disabled) return
     if (pending.size) { alert.textContent = 'Save all pending sets before finishing.'; return }
     const diff = computeWorkoutDiff(session)
     if (!completionKey && !confirm('Finish workout? '+diff.confirmed+' confirmed sets. '+diff.remaining+' planned sets remain unlogged.')) return
     completionKey ??= crypto.randomUUID()
     e.target.disabled = true
-    for (const area of [entry,find('nav'),find('[data-sets]')]) area.inert = true
+    lockEntry(true)
     try {
       const result = await ctx.request(path(session)+'/complete','POST',{expectedRevision:session.revision},completionKey)
       timer?.stop()
       summary(root,ctx,result)
-    } catch {
+    } catch (error) {
+      if (ctx.signal.aborted) return
+      if (rejected(error)) {
+        rejections.set(completionKey,`Finish rejected. ${reason(error)} (${error.code ?? error.status})`)
+        completionKey = undefined
+        return refresh()
+      }
       alert.textContent = 'Finish unconfirmed. Retry to confirm, or reload to check for changes.'
       e.target.disabled = false
     }

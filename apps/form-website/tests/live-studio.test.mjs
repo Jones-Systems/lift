@@ -25,6 +25,23 @@ test('both derived defaults and all five layout presets obey the v1 contract', (
   assert.equal(mountStudio, mountStudioView);
 });
 
+test('Studio preserves mobile shortcuts and labels web support in the inspector and preview', () => {
+  const c = config();
+  c.home.blocks = [createBlock('shortcuts')];
+  assert.deepEqual(validateUiConfig(c), []);
+  c.home.blocks[0].settings.items.push('plans');
+  const m = new StudioModel({ revision: 1, config: c });
+  const inspector = renderInspector(m, { screen: 'home', id: 'shortcuts' });
+  for (const item of ['Activity', 'Community', 'Body']) {
+    const label = new RegExp(item + '.*?mobile only', 'i');
+    assert.match(inspector, label);
+    assert.match(html(m), label);
+  }
+  assert.match(inspector, /Plans<\/label>/);
+  assert.deepEqual(m.draft.home.blocks[0].settings.items, ['activity', 'community', 'body', 'plans']);
+  assert.deepEqual(m.errors, []);
+});
+
 test('all 22 pairs of each palette and the studio save control meet contrast thresholds', () => {
   assert.deepEqual(Object.keys(themePresets), ['open_mat', 'citrus', 'coral', 'lagoon', 'big_sky', 'grape', 'meadow', 'berry']);
   for (const preset of Object.keys(themePresets)) {

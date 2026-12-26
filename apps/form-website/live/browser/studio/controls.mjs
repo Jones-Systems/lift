@@ -1,6 +1,6 @@
 import { destinations, screenRules, layoutPresets, iconIds, coachChips, densities, ranges, views, shortcuts, reportTypes } from './schema.mjs';
 import { contrastPairs, themePresets, resolveUiTheme } from './theme.mjs';
-import { escapeHtml as esc, icon, title } from './preview.mjs';
+import { escapeHtml as esc, icon, shortcutLabel, title } from './preview.mjs';
 
 const sections = {
   home: 'Home', workouts: 'Workouts', reports: 'Reports', coach: 'Coach', plans: 'Plans',
@@ -16,9 +16,9 @@ const select = (label, field, current, list, labels = {}) =>
   ).join('')}</select></label>`;
 const toggle = (label, field, checked, value = '', attrs = '') =>
   `<label class="check"><input type="checkbox" data-field="${field}" value="${esc(value)}" ${checked ? 'checked' : ''} ${attrs}>${esc(label)}</label>`;
-const checklist = (label, field, current, values) => `<fieldset><legend>${label}</legend>
+const checklist = (label, field, current, values, display = title) => `<fieldset><legend>${label}</legend>
   ${[...current, ...values.filter(value => !current.includes(value))].map(value =>
-    toggle(title(value), field, current.includes(value), value,
+    toggle(display(value), field, current.includes(value), value,
       disabled(current.length === 1 && current[0] === value, 'Keep at least one item'))).join('')}</fieldset>`;
 
 function blockFields({ type, settings: s }) {
@@ -34,7 +34,7 @@ function blockFields({ type, settings: s }) {
     case 'recent_workouts': return select('Workouts shown', 'count', s.count, [1, 2, 3, 4, 5]);
     case 'plan_summary': return toggle('Show movements', 'showMovements', s.showMovements);
     case 'coach_prompt': return select('Prompt style', 'style', s.style, ['banner', 'compact']);
-    case 'shortcuts': return checklist('Quick links', 'items', s.items, shortcuts);
+    case 'shortcuts': return checklist('Quick links', 'items', s.items, shortcuts, shortcutLabel);
     default: return '<p>This block has no additional settings.</p>';
   }
 }

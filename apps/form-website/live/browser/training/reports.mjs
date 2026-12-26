@@ -1,6 +1,6 @@
 import { buildSvgBarChart, displayedLoad, escape as h, formatWeight } from './charts.mjs'
-import { calendar, civil, historyPath, schedulePath, sessionDetails } from './calendar.mjs'
-import { catalog } from './exercises.mjs'
+import { calendar, civil, historyPath, schedulePath, sessionList } from './calendar.mjs'
+import { catalog, exerciseName, frozenNames } from './exercises.mjs'
 
 const metrics = {
   volume:['Volume','volumeKg',0],confirmed_sets:['Confirmed sets','confirmedSets',1],
@@ -20,13 +20,13 @@ export function reportPoints(data,type,range,unit) {
     return { label:strength ? row.date : row.start, value, partial:strength ? row.status==='active' : i===source.length-1 }
   })
 }
-function metric(data,type,settings,ctx,width) {
+function metric(data,type,settings,ctx,width,records) {
   const { viewMode,range } = settings
   const compact = viewMode==='compact'
-  const name = id => h(ctx.names?.get(id) ?? id)
+  const name = (id,sessionId) => h(exerciseName(id,sessionId && id.startsWith('cx_') ? records.get(sessionId) : ctx.names))
   if (type==='streak') return `<h3>Streak</h3>${h(data.series.streak.weeks)} weeks`
   if (type==='personal_records') return '<h3>Recent personal records</h3>'+ (data.records.items.map(row =>
-    `<p>${name(row.exerciseId)} · ${h(row.date)} · ${row.kind==='weight'?'Heaviest ':'Estimated 1RM '}${formatWeight(row.kind==='weight'?row.weightKg:row.e1rmKg,ctx.unit)}</p>`).join('') || 'No records yet')
+    `<p>${name(row.exerciseId,row.sessionId)} · ${h(row.date)} · ${row.kind==='weight'?'Heaviest ':'Estimated 1RM '}${formatWeight(row.kind==='weight'?row.weightKg:row.e1rmKg,ctx.unit)}</p>`).join('') || 'No records yet')
   if (type==='movement_balance') {
     const points = data.groups.items.map(row => ({label:row.group,value:row.confirmedSets}))
     return (compact ? '<h3>This week</h3>'+points.map(p => h(p.label)+' '+h(p.value)).join(' · ') :
@@ -64,16 +64,22 @@ export function report(node,ctx,settings) {
     const type = types[i]
     if (type==='adherence') return ctx.load(box,() => adherence(box,ctx))
     let current, width = 0
+    const records = new Map()
     function draw() {
-      if (current) box.innerHTML = metric(current,type,settings,ctx,width || 480)
+      if (current) box.innerHTML = metric(current,type,settings,ctx,width || 480,records)
     }
     function load(exercise) {
       ctx.load(box,async () => {
-        current = await ctx.get(trendsPath(ctx.zone,settings.range,exercise))
+        const data = await ctx.get(trendsPath(ctx.zone,settings.range,exercise))
+        if (type==='personal_records') {
+          const ids = new Set(data.records.items.filter(row => row.exerciseId.startsWith('cx_')).map(row => row.sessionId))
+          await Promise.all([...ids].map(async id => records.set(id,await frozenNames(ctx,id))))
+        }
         if (type==='estimated_strength' && !ctx.names) {
           const library = await catalog(ctx).catch(() => [])
           ctx.names = new Map(library.map(x => [x.id,x.name]))
         }
+        current = data
         draw()
         if (exercise) box.querySelector('select')?.focus()
       })
@@ -95,9 +101,9 @@ export async function history(node,ctx,count) {
   const first = await ctx.get(historyPath())
   node.innerHTML = `<h2>${count?'Recent workouts':'Workout history'}</h2><div></div><button>Load more</button>`
   const list = node.querySelector('div'), more = node.querySelector('button')
-  function append(page) {
+  async function append(page) {
     const start = list.children.length
-    list.insertAdjacentHTML('beforeend',page.items.slice(0,count ?? page.items.length).map(s => sessionDetails(s,ctx)).join(''))
+    list.insertAdjacentHTML('beforeend',await sessionList(page.items.slice(0,count ?? page.items.length),ctx))
     if (!list.children.length) list.textContent = 'No workouts yet'
     if (start) list.children[start]?.querySelector('summary')?.focus()
     more.hidden = !!count || !page.nextBefore
@@ -105,11 +111,11 @@ export async function history(node,ctx,count) {
     more.textContent = 'Load more'
     more.onclick = async () => {
       more.disabled = true
-      try { append(await ctx.get(historyPath(page.nextBefore))) }
+      try { await append(await ctx.get(historyPath(page.nextBefore))) }
       catch { more.disabled = false; more.textContent = 'Couldn’t load more. Retry' }
     }
   }
-  append(first)
+  await append(first)
 }
 
 const defaults = [{type:'report',settings:{viewMode:'chart',range:'weekly',
@@ -134,7 +140,7 @@ export function reports(root,ctx) {
       const count = (n,label) => h(n ?? 'Unknown')+' '+label+(n===1?'':'s')
       const summary = s => count(s.confirmedSets,'set')+' · '+count(s.repetitions,'rep')+' · '+(s.volumeKg===0?'0 '+ctx.unit:formatWeight(s.volumeKg,ctx.unit))
       node.innerHTML = type==='totals' ? `<h2>All time</h2>${count(stats.completedSessions,'workout')} · ${summary(stats)}` :
-        '<h2>By movement</h2>'+ (stats.byExercise.map(x => '<p>'+h(ctx.names?.get(x.exerciseId) ?? x.exerciseId)+' · '+summary(x)+'</p>').join('') || 'No sets yet')
+        '<h2>By movement</h2>'+ (stats.byExercise.map(x => '<p>'+h(exerciseName(x.exerciseId,ctx.names))+' · '+summary(x)+'</p>').join('') || 'No sets yet')
       if (stats.includesActiveConfirmedSets) node.insertAdjacentHTML('beforeend','<p>Includes confirmed sets from active workouts.</p>')
     })
   })

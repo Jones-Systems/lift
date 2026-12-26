@@ -60,6 +60,7 @@ test('Enter and Shift+Enter commands keep retry identity and reconcile duplicate
   const remove = setCommand(s,'a',null,false,s.sets[0])
   assert.equal(remove[0],edit[0]+'/void')
   assert.deepEqual(remove[2],{expectedRevision:1})
+  acceptSet(s,{set:{...s.sets[0],revision:2,status:'draft'},sessionRevision:3})
   acceptSet(s,{set:{...s.sets[0],revision:3,status:'voided',updatedAt:'today'},sessionRevision:4})
   await send(command)
   assert.equal(s.revision,4)
@@ -261,4 +262,233 @@ test('report cards respect metric ordering, cap, range and shared data fields',a
   assert.match(cards[0].innerHTML,/Confirmed sets/)
   assert.match(cards[1].innerHTML,/No measured weight/)
   assert.match(cards[1].innerHTML,/This month in progress/)
+})
+
+test('Today offers web destinations when all visible shortcuts are mobile only',async () => {
+  const { home } = await import('../live/browser/training/home.mjs')
+  const blocks = [{type:'greeting',hidden:true},{type:'shortcuts',settings:{items:['activity','community','body']}}]
+  const slot = {}, jobs = [], destinations = []
+  const root = {querySelectorAll:() => [slot],addEventListener(name,fn) { this.click = fn },insertAdjacentHTML() {}}
+  home(root,{config:{home:{blocks}},get:async () => ({session:null}),navigate:id => destinations.push(id),
+    load:(node,fn) => jobs.push(fn())})
+  await Promise.all(jobs)
+  assert.match(root.innerHTML,/tr-card/)
+  for (const nav of ['workouts','plans','studio']) {
+    assert.ok(slot.innerHTML.includes('data-nav="'+nav+'"'))
+    root.click({target:{closest:() => ({dataset:{nav}})}})
+  }
+  assert.deepEqual(destinations,['workouts','plans','studio'])
+  assert.deepEqual(blocks[1].settings.items,['activity','community','body'])
+})
+
+test('report history and calendar use each session’s frozen custom names without changing the plan catalog',async () => {
+  const { history } = await import('../live/browser/training/reports.mjs')
+  const { calendar } = await import('../live/browser/training/calendar.mjs')
+  const items = ['before','after','missing'].map(id => ({...workout(),id,startedAt:new Date().toISOString(),
+    occurrences:[{id:'a',exerciseId:'cx_one'}],completedAt:id==='before' ? new Date().toISOString() : null}))
+  const names = new Map([['cx_one','Current name']])
+  const jobs = []
+  const ctx = {zone:'UTC',unit:'kg',names,load:(_,fn) => jobs.push(fn()),get:async path => {
+    if (path.startsWith('/v1/schedule?')) return {days:[]}
+    if (path===historyPath()) return {items}
+    const id = new URL(path,'https://test.invalid').searchParams.get('sessionId')
+    assert.equal(path,'/v1/me/custom-exercises?sessionId='+id)
+    if (id==='missing') throw new Error('unavailable')
+    return {items:[{id:'cx_one',name:id==='before'?'Old <press>':'New press'}]}
+  }}
+  const list = {children:[],insertAdjacentHTML(_,html) { this.html = html; this.children.push({}) },
+    querySelector:q => q==='details' && list.html ? {} : null}
+  const details = {querySelector:q => q==='div'?list:{}}
+  const check = () => {
+    assert.match(list.html,/Old &lt;press&gt;.*New press.*Custom exercise/s)
+    assert.doesNotMatch(list.html,/Current name|cx_one/)
+    assert.equal(names.get('cx_one'),'Current name')
+  }
+  await history(details,ctx)
+  check()
+  list.html = ''
+  const node = {querySelectorAll:() => [],querySelector:() => details}
+  calendar(node,ctx)
+  await Promise.all(jobs)
+  node.onclick({target:{closest:() => ({dataset:{date:civil(items[0].startedAt,'UTC')}})}})
+  await new Promise(resolve => setImmediate(resolve))
+  check()
+  const { report } = await import('../live/browser/training/reports.mjs')
+  const card = {}
+  const records = items.map(({id}) => ({exerciseId:'cx_one',sessionId:id,date:'2026-01-01',kind:'weight',weightKg:20}))
+  report({querySelectorAll:() => [card]}, {...ctx,get:async path => path.startsWith('/v1/stats/trends?')
+    ? {records:{items:records}} : ctx.get(path)}, {range:'weekly',viewMode:'cards',reportTypes:['personal_records']})
+  await Promise.all(jobs)
+  assert.match(card.innerHTML,/Old &lt;press&gt;.*New press.*Custom exercise/s)
+  assert.doesNotMatch(card.innerHTML,/Current name|cx_one/)
+})
+
+async function openLogger(t,send,storage = new Map(),session = workout()) {
+  const { workoutStarter } = await import('../live/browser/training/workouts.mjs')
+  const calls = [], prompts = [], elements = new Map()
+  session.occurrences[0].target = {setTarget:1,repMin:6,repMax:8,targetKg:20}
+  const form = {elements:{reps:{value:'8',focus() {}},weight:{value:'20'}},reportValidity:() => true,querySelector:() => ({})}
+  const find = selector => {
+    if (!elements.has(selector)) elements.set(selector,{firstChild:form,querySelector:child => find(selector+' '+child)})
+    return elements.get(selector)
+  }
+  const root = {querySelector:find,insertAdjacentHTML(_,html) { this.innerHTML = html+this.innerHTML }}
+  for (const [key,value] of Object.entries({
+    window:{addEventListener() {}},document:{querySelector:() => null},
+    sessionStorage:{getItem:k => storage.get(k),setItem:(k,v) => storage.set(k,v),removeItem:k => storage.delete(k)},
+    confirm:prompt => { prompts.push(prompt); return true }
+  })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis,key)
+    Object.defineProperty(globalThis,key,{configurable:true,value})
+    t.after(() => { if (previous) Object.defineProperty(globalThis,key,previous); else delete globalThis[key] })
+  }
+  let ready
+  const ctx = {account:{accountId:'owner'},unit:'kg',zone:'UTC',signal:new AbortController().signal,
+    config:{workouts:{session:{showCues:false,showRestTimer:false}}},
+    load:(_,task) => { ready = task() }, get:async () => ({items:[{id:'x',name:'Press'},{id:'y',name:'Row'}]}),
+    request:async (...args) => {
+      if (!calls.length) { calls.push(args); return session }
+      calls.push(args)
+      if (args[0].endsWith('/complete')) return {...session,status:'completed'}
+      return send(...args)
+    }}
+  await workoutStarter(root,ctx)(session,true)
+  await ready
+  const pending = find('[data-pending]')
+  const click = async dataset => {
+    pending.onclick({target:{dataset}})
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  const save = async () => {
+    form.onsubmit({preventDefault() {}})
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  const finish = () => find('[data-finish]').onclick({target:find('[data-finish]')})
+  return {session,calls,prompts,storage,pending,click,save,finish,find,root}
+}
+
+test('a revision gap blocks completion until a full session refresh includes concurrent sets',async t => {
+  const refresh = Promise.withResolvers()
+  const f = await openLogger(t,(path,method,body) => method==='POST' ?
+    {set:{...body,setNumber:2,revision:1},sessionRevision:3} : refresh.promise)
+  await f.save()
+  assert.equal(f.calls[2]?.[0],'/v1/workout-sessions/s1')
+  assert.equal(f.find('[data-sets]').innerHTML,'')
+  await f.finish()
+  assert.deepEqual(f.prompts,[])
+  const own = {...f.calls[1][2],setNumber:2,revision:1}
+  refresh.resolve({...workout(),revision:3,sets:[{...own,id:'other',setNumber:1},own]})
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(f.find('[data-sets]').innerHTML,/Set 1.*Set 2/s)
+  await f.finish()
+  assert.match(f.prompts[0],/2 confirmed sets/)
+  assert.deepEqual(f.calls.at(-1).slice(0,3),['/v1/workout-sessions/s1/complete','POST',{expectedRevision:3}])
+})
+
+test('a failed gap refresh retries only the read and cannot finish from a stale snapshot',async t => {
+  let reads = 0, own
+  const f = await openLogger(t,(path,method,body) => {
+    if (method==='POST') {
+      own = {...body,setNumber:1,revision:1}
+      return {set:own,sessionRevision:3}
+    }
+    if (++reads===1) throw new Error('offline')
+    return {...workout(),revision:3,sets:[own]}
+  })
+  await f.save()
+  assert.equal(f.storage.size,0)
+  assert.match(f.find('[role=alert]').innerHTML,/Retry refresh/)
+  await f.finish()
+  assert.deepEqual(f.prompts,[])
+  await f.find('[role=alert] button').onclick()
+  assert.equal(f.calls.filter(([,method]) => method==='POST').length,1)
+  await f.finish()
+  assert.equal(f.calls.at(-1)[2].expectedRevision,3)
+})
+
+test('a definitive set rejection refreshes and can be discarded without a blocking retry after reload',async t => {
+  const f = await openLogger(t,(path,method) => {
+    if (method==='POST') throw Object.assign(new Error(),{status:409,code:'set_limit_reached'})
+    const sets = Array.from({length:100},(_,i) => ({id:'other-'+i,occurrenceId:'a',setNumber:i+1,
+      status:'confirmed',reps:1,weightKg:10,revision:1}))
+    return {...workout(),sets,revision:101}
+  })
+  await f.save()
+  assert.equal(f.calls[2]?.[0],'/v1/workout-sessions/s1')
+  assert.equal(f.storage.size,0)
+  assert.match(f.pending.innerHTML,/set_limit_reached.*Discard/s)
+  assert.doesNotMatch(f.pending.innerHTML,/Retry save/)
+  await f.click({discard:f.calls[1][3]})
+  assert.equal(f.pending.innerHTML,'')
+  await f.finish()
+  assert.match(f.prompts[0],/100 confirmed sets/)
+  assert.deepEqual(f.calls.at(-1).slice(0,3),['/v1/workout-sessions/s1/complete','POST',{expectedRevision:101}])
+})
+
+test('a session completed elsewhere shows the final summary and the rejection reason',async t => {
+  const f = await openLogger(t,(path,method) => {
+    if (method==='POST') throw Object.assign(new Error(),{status:409,code:'session_completed'})
+    return {...workout(),status:'completed',revision:2}
+  })
+  await f.save()
+  assert.match(f.root.innerHTML,/session_completed.*Workout finished/s)
+  assert.doesNotMatch(f.root.innerHTML,/Retry save|Finish workout/)
+  assert.equal(f.storage.size,0)
+})
+
+test('network and server failures keep the exact command and idempotency key for retry',async t => {
+  let tries = 0
+  const f = await openLogger(t,(path,method,body) => {
+    if (++tries===1) throw new TypeError('lost response')
+    if (tries===2) throw Object.assign(new Error(),{status:503})
+    return {set:{...body,setNumber:1,revision:1},sessionRevision:2}
+  })
+  await f.save()
+  const original = structuredClone(f.calls[1])
+  for (let i=0;i<2;i++) {
+    assert.match(f.pending.innerHTML,/Retry save/)
+    assert.deepEqual(JSON.parse([...f.storage.values()][0]),[original])
+    await f.finish()
+    assert.deepEqual(f.prompts,[])
+    await f.click({retry:original[3]})
+    assert.deepEqual(f.calls.at(-1),original)
+  }
+  assert.equal(f.storage.size,0)
+  await f.finish()
+  assert.match(f.prompts[0],/1 confirmed sets/)
+})
+
+test('a reloaded uncertain command keeps its key and a 422 rejection removes it from subsequent retries',async t => {
+  const command = setCommand(workout(),'a',{reps:6,weightKg:10},false)
+  const storage = new Map([['form.pending.owner.s1',JSON.stringify([command])]])
+  const f = await openLogger(t,(path,method) => {
+    if (method==='POST') throw Object.assign(new Error(),{status:422,code:'invalid_request'})
+    return workout()
+  },storage)
+  assert.match(f.pending.innerHTML,/Retry save/)
+  await f.click({retry:command[3]})
+  assert.deepEqual(f.calls[1],command)
+  assert.equal(storage.size,0)
+  assert.match(f.pending.innerHTML,/invalid_request/)
+  await f.finish()
+  assert.equal(f.calls.at(-1)[0],'/v1/workout-sessions/s1/complete')
+})
+
+test('reloaded edits only retry known sets in this session and a stale edit is never replayed again',async t => {
+  const set = {id:'existing',revision:1,setNumber:1,occurrenceId:'a',status:'confirmed',reps:7,weightKg:10}
+  const session = {...workout(),sets:[set],revision:2}
+  const edit = setCommand(session,'a',{reps:8,weightKg:10},false,set)
+  const other = setCommand({...session,id:'another'},'a',null,false,set)
+  const unknown = setCommand(session,'a',null,false,{...set,id:'unknown'})
+  const storage = new Map([['form.pending.owner.s1',JSON.stringify([edit,other,unknown])]])
+  const f = await openLogger(t,(path,method) => {
+    if (method==='PATCH') throw Object.assign(new Error(),{status:409,code:'stale_revision'})
+    return {...session,revision:3,sets:[{...set,revision:2,reps:9}]}
+  },storage,session)
+  assert.deepEqual(JSON.parse([...storage.values()][0]),[edit])
+  await f.click({retry:edit[3]})
+  assert.deepEqual(f.calls[1],edit)
+  assert.equal(storage.size,0)
+  assert.match(f.pending.innerHTML,/stale_revision/)
+  assert.match(f.find('[data-sets]').innerHTML,/9 reps/)
 })

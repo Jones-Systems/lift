@@ -1,4 +1,5 @@
 import { escape as h, formatWeight } from './charts.mjs'
+import { exerciseName, frozenNames } from './exercises.mjs'
 
 export const civil = (time, zone) => new Date(time).toLocaleDateString('sv-SE', { timeZone:zone })
 const iso = date => date.toISOString().slice(0,10)
@@ -26,13 +27,21 @@ export function setLabel(set, unit) {
     + (set.revision > 1 ? ` <small>${set.status === 'voided' ? 'Removed' : 'Edited'} ${h(set.updatedAt)}</small>` : '')
 }
 
-export function sessionDetails(session, ctx) {
+export async function sessionList(sessions,ctx) {
+  const entries = await Promise.all(sessions.map(async session => {
+    const names = session.occurrences.some(o => o.exerciseId.startsWith('cx_')) ? await frozenNames(ctx,session.id) : null
+    return sessionDetails(session,ctx,names)
+  }))
+  return entries.join('')
+}
+
+export function sessionDetails(session, ctx, frozen) {
   const confirmed = session.sets.filter(s => s.status === 'confirmed')
   const volume = confirmed.every(s => Number.isFinite(s.weightKg)) ? confirmed.reduce((sum,s) => sum + s.reps*s.weightKg,0) : null
   return `<details><summary>${h(session.planSnapshot.name)} · ${civil(session.startedAt,ctx.zone)} ·
     ${session.completedAt ? Math.round((Date.parse(session.completedAt)-Date.parse(session.startedAt))/60000)+' min' : 'Not finished'}</summary>
     <p>${confirmed.length} confirmed sets · Volume ${volume === 0 ? '0 '+ctx.unit : formatWeight(volume,ctx.unit)}</p>
-    ${session.occurrences.map(o => `<strong>${h(ctx.names?.get(o.exerciseId) ?? o.exerciseId)}</strong>
+    ${session.occurrences.map(o => `<strong>${h(exerciseName(o.exerciseId,o.exerciseId.startsWith('cx_') ? frozen : ctx.names))}</strong>
     ${session.sets.filter(s => s.occurrenceId === o.id).map(s => `<p>${setLabel(s,ctx.unit)}</p>`).join('') || '<p>No sets logged</p>'}`).join('')}</details>`
 }
 
@@ -76,8 +85,9 @@ export function calendar(node, ctx, settings = {}) {
           if (more) more.disabled = true
           const result = await ctx.get(historyPath(before))
           const matches = result.items.filter(s => civil(s.startedAt,schedule.zone ?? ctx.zone) === date)
+          const html = await sessionList(matches,ctx)
           history.querySelector('button')?.remove()
-          history.insertAdjacentHTML('beforeend',matches.map(s => sessionDetails(s,ctx)).join(''))
+          history.insertAdjacentHTML('beforeend',html)
           if (result.nextBefore) {
             history.insertAdjacentHTML('beforeend','<button>Check older workouts</button>')
             history.querySelector('button').onclick = () => page(result.nextBefore).catch(() => {
