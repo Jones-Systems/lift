@@ -52,6 +52,8 @@ export type MovementGuidanceReview = Readonly<{
     originalAtMs: number;
     trialAtMs: number;
     rested: boolean;
+    // The paired depth judgment comes from an independent review of the matched attempts.
+    independentlyReviewedDepth?: boolean;
   }>;
   // Exact setups already permitted for this goal. An easier setup also needs a reviewed relation to the trial.
   permitted: readonly Readonly<{
@@ -161,8 +163,7 @@ function read(signal: Signal, observation: Observation): Estimate | boolean | un
     if (observation.lifted === true && estimate(observation.onsetDeg, 180, 6)) return true;
   }
   if (observation.kind === 'number' && observation.metric === signal) {
-    const isDepth = signal === 'hipDropCm';
-    if (estimate(observation.estimate, isDepth ? Infinity : 180, isDepth ? 2 : 5)) return observation.estimate;
+    if (estimate(observation.estimate, 180, 5)) return observation.estimate;
   }
 }
 
@@ -272,6 +273,7 @@ export function createMovementGuidance(rules: readonly GuidanceRule[]) {
         !link || link.rested !== true || link.protocolId !== comparison.protocolId ||
         link.originalAtMs !== finding.observedAtMs || link.trialAtMs !== followUp.observedAtMs ||
         link.trialAtMs <= comparison.registeredAtMs || !applies(followUp, current, comparison.trial.id)) return withheld('not_comparable');
+    if (rule.probe.result === 'depth' && link.independentlyReviewedDepth !== true) return withheld('insufficient_evidence');
     if (!supports(match, followUp)) return withheld('insufficient_evidence');
     const { easier } = rule;
     if (easier.setupId === comparison.trial.id || !permitted(current, easier.exerciseId, easier.setupId, easier.equipment,

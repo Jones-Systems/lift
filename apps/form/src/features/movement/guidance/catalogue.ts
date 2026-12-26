@@ -5,11 +5,11 @@ export const GUIDANCE_RULE_VERSION = 'movement-guidance/v1';
 
 export const GUIDANCE_PREREQUISITES = ['F', 'U', 'M', 'P', 'R', 'L'] as const;
 export type GuidanceRow = typeof GUIDANCE_PREREQUISITES[number] | 'G' | 'D' | 'H+' | 'H−'
-  | 'Q1' | 'Q2' | 'Q6' | 'Q7' | 'Q8';
+  | 'Q1' | 'Q2' | 'Q6' | 'Q7';
 type SourceId = `doi:10.${string}` | `pmid:${number}`;
 type ComparisonChange = Extract<Observation, { kind: 'comparison' }>['change'];
 type Angle = Extract<Metric, 'kneeInteriorDeg' | 'trunkThighBendDeg' | 'elbowInteriorDeg' | 'armElevationDeg'>;
-export type Signal = 'heel' | 'hipDropCm' | Angle;
+export type Signal = 'heel' | Angle;
 type Probe =
   | { factor: ComparisonChange; result: 'depth' }
   | { factor: 'range' | 'step_length' | 'hand_height' | 'assistance' | 'torso_position';
@@ -45,7 +45,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
   {
     exercise: 'squat', variantId: 'back-squat', pattern: 'squat', status: 'inactive',
     evidenceIds: ['pmid:41612762'],
-    signals: [{ key: 'heel', rows: ['H+', 'H−'] }, { key: 'hipDropCm', rows: ['Q8'] }],
+    signals: [{ key: 'heel', rows: ['H+', 'H−'] }],
     probe: { factor: 'raised_heels', result: 'depth' },
     question: 'Does a heel wedge change where your squat bottoms out?',
     alternatives: ['The foot angle may change how you move.', 'Your balance or choice of depth may change.', 'Depth can vary between attempts.'],
@@ -87,8 +87,8 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     probe: { factor: 'step_length', result: 'angle', signal: 'kneeInteriorDeg', direction: 'up' },
     question: 'Does a longer split stance change the bend of your front knee?',
     alternatives: ['Your step length may change how you distribute effort.', 'You may have shifted how much weight each leg carries.'],
-    check: check('split-squat-step/v1', 'Compare with a longer step at the same depth.',
-      ['step width', 'load', 'depth', 'effort', 'view', 'lead leg'],
+    check: check('split-squat-step/v1', 'Compare with a longer step and the same depth target.',
+      ['step width', 'load', 'depth target', 'effort', 'view', 'lead leg'],
       'A smaller bend gives you a reason to compare the longer step again.', 'A similar bend leaves the step length open.'),
     practice: { exerciseId: 'split-squat', setup: 'Longer step', cue: 'Use the step you compared.', equipment: [] },
     easier: {

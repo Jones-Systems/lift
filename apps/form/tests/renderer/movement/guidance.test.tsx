@@ -51,7 +51,9 @@ const review: MovementGuidanceReview = {
     fitVersion: 'fixture-fit', retestProtocolIds: [GUIDANCE_RETEST.protocolId],
   },
   comparisons: [comparison],
-  followUp: { protocolId: rule.check.protocolId, originalAtMs: 100, trialAtMs: 120, rested: true },
+  followUp: {
+    protocolId: rule.check.protocolId, originalAtMs: 100, trialAtMs: 120, rested: true, independentlyReviewedDepth: true,
+  },
   permitted: [
     { exerciseId: rule.variantId, setupId: 'original', goalId: 'goal', equipmentIds: ['bar'] },
     { exerciseId: rule.variantId, setupId: 'trial', goalId: 'goal', equipmentIds: ['bar', 'wedge'] },
@@ -215,6 +217,20 @@ test('contradictory, changed, unlinked and withheld follow-ups supply no suggest
     ...comparison, trial: { ...comparison.trial, fixedConditionsId: 'different-load' },
   }] } });
   expect(engine.suggest(JSON.parse(JSON.stringify(limit)), trial, context).status).toBe('withheld');
+});
+
+test('app-estimated depth, path and counts supply no guidance trigger or confirming comparison', () => {
+  for (const observation of [
+    { kind: 'number', metric: 'hipDropCm', estimate: { value: 30, low: 29, high: 31 } },
+    { kind: 'number', metric: 'driftShare', estimate: { value: 0.4, low: 0.35, high: 0.45 } },
+    { kind: 'reps', count: 1 },
+  ] as const) {
+    expect(engine.consider([film(observation)], context).status).toBe('withheld');
+    expect(engine.suggest(limit, film(observation, true), context).status).toBe('withheld');
+  }
+  expect(engine.suggest(limit, trial, { ...context, review: {
+    ...review, followUp: { ...review.followUp!, independentlyReviewedDepth: false },
+  } }).status).toBe('withheld');
 });
 
 test('a numeric follow-up has to clear the uncertainty and the registered change in the intended direction', () => {
