@@ -121,6 +121,8 @@ export type IconProps = {
   size?: number | IconSize;
   /** Defaults to `t.color.ink`. */
   color?: string;
+  /** Line width in the 24-unit box. Only Big view draws heavier than the shared 2 pt line. */
+  stroke?: number;
   /**
    * Decorative by default (hidden from assistive tech; labels live on the controls). Give a label only
    * when the icon alone carries meaning, such as a status glyph with no adjacent text.
@@ -130,15 +132,15 @@ export type IconProps = {
 };
 
 /** Lucide outline icon at the shared 2 pt stroke. */
-export function Icon({ name, size = 'standard', color = t.color.ink, accessibilityLabel, testID }: IconProps) {
+export function Icon({ name, size = 'standard', color = t.color.ink, stroke, accessibilityLabel, testID }: IconProps) {
   const points = typeof size === 'number' ? size : iconSize[size];
   const a11y = accessibilityLabel
     ? { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel }
     : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
-  if (isOpenMat(name) && !accessibilityLabel && !testID) return <OpenMatIcon name={name} size={points} color={color} />;
+  if (isOpenMat(name) && !accessibilityLabel && !testID && !stroke) return <OpenMatIcon name={name} size={points} color={color} />;
   const nodes = isOpenMat(name) ? (iconElements(name) as unknown as readonly LucideNode[]) : nodesFor(name);
   return (
-    <Svg testID={testID} width={points} height={points} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={t.stroke.icon}
+    <Svg testID={testID} width={points} height={points} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke ?? t.stroke.icon}
       strokeLinecap="round" strokeLinejoin="round" {...a11y}>
       {(nodes ?? []).map((node, i) => renderNode(node, i, color))}
     </Svg>

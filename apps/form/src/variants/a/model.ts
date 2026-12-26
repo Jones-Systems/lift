@@ -149,7 +149,7 @@ export const FIXTURE_STATES: Record<ScreenId, readonly string[]> = {
   plan: ['default', 'rest-day', 'changed'],
   workout: ['default', 'field-error', 'resting', 'finish-review'],
   coach: ['default', 'review', 'applied'],
-  progress: ['default', 'empty'],
+  progress: ['default', 'empty', 'history'],
 };
 
 export function launchState(screen: ScreenId, fixture?: string): State {
@@ -181,6 +181,7 @@ export function launchState(screen: ScreenId, fixture?: string): State {
     s.plan = 'short';
     s.notice = { tab: 'coach', kind: 'success', text: '20-minute option applied to today.', undo: true };
   }
+  if (screen === 'progress' && state === 'history') { s.sheet = 'history'; s.historyOpen = s.history[0].id; }
   if (screen === 'progress' && state === 'empty') { s.history = []; s.emptyHistory = true; }
   return s;
 }
