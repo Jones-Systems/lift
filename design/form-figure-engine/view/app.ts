@@ -41,7 +41,7 @@ async function load(): Promise<Figure> {
 
   const chips = $('exercises'), looks = $('looks');
   chips.innerHTML = ORDER.map((id) => `<button data-id="${id}">${EXERCISES[id].name}</button>`).join('');
-  looks.innerHTML = LOOKS.map((l) => `<button data-id="${l.id}"><i style="background:linear-gradient(135deg,${l.primary} 50%,${l.secondary} 50%)"></i>${l.name}</button>`).join('');
+  looks.innerHTML = LOOKS.map((l) => `<button data-id="${l.id}"><i style="background:linear-gradient(135deg,${l.effort.main[1]} 50%,${l.effort.help[1]} 50%)"></i>${l.name}</button>`).join('');
   $('shows').innerHTML = SHOWS.map(([id, name]) => `<button data-id="${id}">${name}</button>`).join('');
   $('builds').innerHTML = BUILDS.map((b) => `<button data-id="${b.id}">${b.name}</button>`).join('');
   const mark = (box: HTMLElement, id: string) => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
