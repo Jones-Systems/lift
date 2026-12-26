@@ -358,6 +358,7 @@
         "apps/form/tests/renderer/core-live-onboarding.test.tsx",
         "apps/form/tests/renderer/core-live-progress.test.tsx",
         "apps/form/tests/renderer/core-live-workout.test.tsx",
+        "apps/form/tests/renderer/core-pieces.test.tsx",
         "apps/form/tests/renderer/core-training.test.tsx",
         "apps/form/tests/renderer/flow-step.test.tsx",
         "apps/form/tests/renderer/signed-out-recovery.test.tsx",

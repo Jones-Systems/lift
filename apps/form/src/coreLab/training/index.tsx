@@ -313,7 +313,8 @@ function WorkoutSession(props: WorkoutProps) {
         <>
           {metadata}
           <View style={[s.page, { marginHorizontal: -gutter }]}>
-            {(resting || finished) && <Meadow width={viewport.width} paper={theme.paper} alive={active} sun={finished}
+            {(resting || finished || (theme.id === 'grove' && showReview)) && <Meadow width={viewport.width} paper={theme.paper} alive={active} sun={finished}
+              clouds={showReview ? [viewport.height * 0.52, viewport.height * 0.46] : undefined}
               ground={resting ? restingHeight(viewport, fontScale) * 0.62 : 0} />}
             <ScrollView key={screen} testID="workout-break" style={s.page} {...breakEdge.scrollProps}
               contentContainerStyle={[s.secondary, grove && s.scenic, short && s.compact, resting && s.standing, { paddingHorizontal: gutter }]}>

@@ -45,7 +45,7 @@ export function SetStrip({ theme, name, sets, planned = sets.length, weight, ord
               ? `Set ${i + 1}, ${set.reps} ${set.reps === 1 ? 'rep' : 'reps'}, ${weight(set.kg)}` : `Set ${i + 1}, not done`}>
               <Flower head={set ? HEAD : HEAD * 0.7} stem={set ? SHORT + TALL * set.reps / most : SHORT} bud={!set}
                 grown={grown ?? seen} order={order + i} look={looks[i % looks.length]}>
-                <Text style={[s.reps, number]}>{set ? set.reps : '–'}</Text>
+                <Text style={[s.reps, number]}>{set ? set.reps : ''}</Text>
               </Flower>
               <View style={[s.ground, { backgroundColor: v3.groveArt.meadow }]} />
               {!same && !!set && <Text style={[s.load, { fontFamily: theme.body, color: theme.muted }]}>{weight(set.kg)}</Text>}

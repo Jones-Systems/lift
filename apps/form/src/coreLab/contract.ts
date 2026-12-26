@@ -69,6 +69,8 @@ export type WorkoutProps = ScreenProps & {
   change(session: Session): void; setUnit(unit: Profile['unit']): void; openCoach(): void;
   /** Returns false when nothing was written, so the workout can offer the same action again. */
   save(session: Session): boolean | void;
+  /** Opens on the rest after the last logged set. */
+  startResting?: boolean;
   cues?: Readonly<Record<string, string>>; pickCue?(moveId: string, cue: string): void;
 };
 export type ProgressProps = ScreenProps & {

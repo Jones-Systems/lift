@@ -1,6 +1,6 @@
 import { tokens as v3 } from '../features/shared/editions.tokens';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MotionProvider, useReduceMotion } from '../features/shared/motionProvider';
 import { IllustrationProvider } from '../features/shared/illustration';
@@ -46,6 +46,12 @@ export function CoreLab({ launch, leave }: { launch: Launch; leave?: () => void 
   );
 }
 
+/** A workout opened part of the way through, to look at its rest or its finish. */
+function midway(profile: Profile, now: number, at: 'rest' | 'finish'): Session {
+  const { savedAt: _saved, ...session } = example(profile, now, false);
+  return { ...session, id: `workout-${now}`, entries: at === 'rest' ? session.entries.slice(0, 1) : session.entries, seconds: at === 'rest' ? 48 : session.seconds };
+}
+
 function entry(at: Visit) {
   const now = Date.now();
   const fresh = at === 'welcome' || at === 'quick' || at === 'practice';
@@ -53,11 +59,11 @@ function entry(at: Visit) {
   const history = fresh ? [] : sampleHistory(now);
   const saved = at === 'recap' || at === 'partial';
   if (saved) history.unshift(example(profile, now, at === 'partial'));
-  const route: Route = at === 'practice' || at === 'quick' ? 'intake' : at === 'partial' ? 'recap' : at;
+  const route: Route = at === 'practice' || at === 'quick' ? 'intake' : at === 'partial' ? 'recap' : at === 'rest' || at === 'finish' ? 'workout' : at;
   const path: Route[] = route === 'welcome' || route === 'today' ? [route]
     : route === 'intake' ? ['welcome', route] : ['today', route];
   return {
-    fresh, profile, path, history, active: at === 'workout' ? newWorkout(makePlan(profile), now) : null,
+    fresh, profile, path, history, active: at === 'workout' ? newWorkout(makePlan(profile), now) : at === 'rest' || at === 'finish' ? midway(profile, now, at) : null,
     recap: saved ? history[0].id : undefined,
     weighIns: fresh ? [] : sampleWeighIns(now),
   };
@@ -153,7 +159,7 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
   const workoutCoach = route === 'coach' && path.includes('workout');
 
   return (
-    <SafeAreaView style={[s.page, { backgroundColor: theme.paper }]} testID={'studio-' + edition}>
+    <SafeAreaView style={[s.page, { backgroundColor: theme.paper }, edition === 'grove' && Platform.OS === 'web' && s.framed]} testID={'studio-' + edition}>
       {notice?.route === route && (
         <View style={s.notice}>
           <Notice theme={theme} testID="studio-notice" title={notice.title} detail={notice.detail} onClose={() => setNotice(undefined)} />
@@ -178,7 +184,7 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
         <Workout {...shared} profile={profile} session={active} history={history} change={change} save={save}
           setUnit={unit => update(current => ({ ...current, unit }))}
           cues={cues} pickCue={(id, cue) => setCues(old => ({ ...old, [id]: cue }))}
-          openCoach={() => push('coach')} />
+          openCoach={() => push('coach')} startResting={at === 'rest'} />
       </Layer>}
       {route === 'recap' && record && <Recap profile={profile} reduced={reduced} session={record}
         insight={insightFor(record, history, profile)} week={weeklyTotal(history, record.savedAt!)} onResume={canResume(record, profile) ? () => start(record) : undefined}
@@ -224,6 +230,8 @@ function Layer({ visible, children }: { visible: boolean; children: ReactNode })
 }
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0, width: '100%' },
+  // A browser reports no safe area, so the first line of a page would touch the edge of the screen.
+  framed: { paddingTop: v3.space.s8 },
   hidden: { display: 'none' },
   dialog: { padding: v3.space.s24, gap: v3.space.s16, justifyContent: 'center', flex: 1 },
   notice: { paddingHorizontal: v3.space.s16, paddingTop: v3.space.s8 },

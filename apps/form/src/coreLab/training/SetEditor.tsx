@@ -7,6 +7,7 @@ import { displayLoad, kgFromDisplay, loadLabel, loadStep } from '../../features/
 import { maxLoadDisplay, parseLoadEntry, parseRepsEntry } from '../../features/training/workoutView';
 import type { Entry, Theme } from '../contract';
 import { Action, Type } from '../kit';
+import { Tick } from '../pieces/Tick';
 import { useStudioFontScale } from '../typeScale';
 import type { Unit } from './useSession';
 
@@ -138,7 +139,8 @@ export function SetEditor({
             accessibilityHint={!reps && onWheel ? 'Opens the weight wheel' : 'Type a number'}
             onPress={() => !reps && onWheel ? onWheel() : type(field)}
             style={({ pressed }) => [s.number, compact && s.numberCompact, pressed && { backgroundColor: theme.soft }]}>
-            <Text style={[...numberStyle, compact && s.valueCompact]}>{shown}</Text>
+            {theme.id === 'grove' ? <Tick value={shown}><Text style={[...numberStyle, compact && s.valueCompact]}>{shown}</Text></Tick>
+              : <Text style={[...numberStyle, compact && s.valueCompact]}>{shown}</Text>}
           </Pressable>
           <Adjust theme={theme} compact={compact} add noun={noun} onPress={() => step(1)} disabled={draft[field] >= (reps ? 100 : 500)} />
         </View>

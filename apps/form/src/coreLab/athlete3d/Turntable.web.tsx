@@ -13,6 +13,18 @@ const refused = () => { try { return new URLSearchParams(window.location.search)
 
 export { athleteLoaded };
 
+/** True from the moment the figure can show on this page. */
+export function useAthleteLoaded(): boolean {
+  const [loaded, setLoaded] = useState(athleteLoaded);
+  useEffect(() => {
+    if (loaded || refused()) return undefined;
+    let gone = false;
+    athleteEngine(FIGURE).then(() => { if (!gone) setLoaded(true); }).catch(() => {});
+    return () => { gone = true; };
+  }, [loaded]);
+  return loaded;
+}
+
 export function Turntable(props: StageProps) {
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), engine = useRef<AthleteEngine | null>(null);
   const [live, setLive] = useState(false);
