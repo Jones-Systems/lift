@@ -10,6 +10,7 @@ const expected = {
   FORM_RELEASE_ID: 'up to 64 letters, digits, dots, underscores, plus signs or hyphens, starting with a letter or digit',
   FORM_REGISTRATION: '{"mode":"closed"} or {"mode":"allowlist","emails":[…]} with 1 to 100 email addresses',
   FORM_PROMOS: 'a JSON list of up to 100 promos, each with code, entitlement, days, maxRedemptions and expiresAt',
+  FORM_PLUS_PREVIEW_ACCOUNT_IDS: 'a JSON list of up to five distinct Form account IDs (lowercase UUIDs)',
   FORM_SOCIAL_PROVIDERS: 'a JSON object with optional google, apple and facebook entries, each with clientId and clientSecret',
   FORM_WEB_ROOT: 'an absolute directory path containing a valid live-manifest.json and its declared files',
   FORM_WEB_TEST_COMMERCE: 'a persistent-test JSON object with livemode false, test keys, account, prices, redirects and separate authority and backup directories',

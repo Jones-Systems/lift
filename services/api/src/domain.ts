@@ -13,7 +13,8 @@ import type { z } from 'zod';
 import { assertSourceReportedLoadHistory, type SourceMigrationReceipt } from './integration/account-modules/migrations.js';
 import { sourcePrescriptionMigration } from './source-prescription-migration.js';
 import { newPromos } from './promos.js';
-import { canonical, hash, type Sqlite } from './storage.js';
+import { plusPreviewKind, plusPreviewOperation, previewReceipt, previewRecord } from './plus-preview.js';
+import { canonical, command, hash, type Sqlite } from './storage.js';
 
 type DocumentRow = { revision: number; data: string };
 type PlanRow = DocumentRow & { id: string; archived: number; created_at: string; updated_at: string };
@@ -41,7 +42,8 @@ const exerciseIdFor = (item: PlanItem | SourcePrescriptionItem): string =>
 export class Domain {
   private readonly sourcePrescriptionSelected: boolean;
   private readonly sourceReportedLoadSelected: boolean;
-  constructor(public readonly db: Sqlite, capabilities: Readonly<{ sourcePrescription?: 'selected-migration-19'; sourceReportedLoad?: 'selected-migration-22' }> = {}) {
+  constructor(public readonly db: Sqlite, capabilities: Readonly<{ sourcePrescription?: 'selected-migration-19'; sourceReportedLoad?: 'selected-migration-22' }> = {},
+    private readonly plusPreviewAccounts: ReadonlySet<string> = new Set()) {
     this.sourceReportedLoadSelected = capabilities.sourceReportedLoad === 'selected-migration-22';
     this.sourcePrescriptionSelected = capabilities.sourcePrescription === 'selected-migration-19';
   }
@@ -121,6 +123,7 @@ export class Domain {
   patchDocument<T extends object>(accountId: string, kind: string, patch: Patch<T> & { expectedRevision: number }): T & { revision: number } {
     if (isCustomDocument(kind)) throw new DomainError(400, 'custom_exercise_command_required');
     if (kind === confirmedCaptureKind) throw new DomainError(400, 'confirmed_capture_whole_record_required');
+    if (kind === plusPreviewKind) throw new DomainError(400, 'plus_preview_command_required');
     assertAccountActive(this.db, accountId);
     return this.db.transaction(() => {
       assertAccountActive(this.db, accountId);
@@ -593,10 +596,34 @@ export class Domain {
     this.db.prepare('INSERT INTO entitlement_grants VALUES (?,?,?,?,?,?,?,?)').run(accountId, grant.id, grant.entitlement, 'promo', codeHash, date, grant.expiresAt, grant.environment);
     return { grant, charged: false };
   }
+  private previewGrant(accountId: string) {
+    if (!this.plusPreviewAccounts.has(accountId)) return null;
+    const row = this.db.prepare('SELECT data FROM documents WHERE account_id=? AND kind=?').get(accountId, plusPreviewKind) as { data: string } | undefined;
+    if (!row) return null;
+    return { ...previewRecord(JSON.parse(row.data)), entitlement: 'form_plus', source: 'preview',
+      environment: 'zero_charge', expiresAt: null, active: true } as const;
+  }
+  plusPreview(accountId: string) {
+    assertAccountActive(this.db, accountId);
+    return { accountId, eligible: this.plusPreviewAccounts.has(accountId), skipped: !!this.previewGrant(accountId) };
+  }
+  skipPlusPreview(accountId: string, input: { accountId: string }, key: string | undefined) {
+    const result = command(this.db, accountId, plusPreviewOperation, key, input, () => {
+      // Recheck the current list before replaying a success from an earlier server configuration.
+      if (input.accountId !== accountId) throw new DomainError(403, 'account_mismatch');
+      if (!this.plusPreviewAccounts.has(accountId)) throw new DomainError(403, 'plus_preview_unavailable');
+    }, () => {
+      if (!this.previewGrant(accountId)) this.createDocument(accountId, plusPreviewKind, { id: randomUUID(), grantedAt: now() });
+      return { status: 200, body: { accountId, eligible: true, skipped: true } };
+    });
+    return previewReceipt(result.body, accountId);
+  }
   entitlements(accountId: string) {
     assertAccountActive(this.db, accountId);
-    const grants = this.db.prepare('SELECT id,entitlement,source,granted_at AS grantedAt,expires_at AS expiresAt,environment FROM entitlement_grants WHERE account_id=? ORDER BY granted_at,id')
+    const promos = this.db.prepare('SELECT id,entitlement,source,granted_at AS grantedAt,expires_at AS expiresAt,environment FROM entitlement_grants WHERE account_id=? ORDER BY granted_at,id')
       .all(accountId) as { id: string; entitlement: string; source: string; grantedAt: string; expiresAt: string; environment: string }[];
-    return { grants: grants.map(x => ({ ...x, active: x.expiresAt > now() })), active: [...new Set(grants.filter(x => x.expiresAt > now()).map(x => x.entitlement))], purchases: { status: 'unconfigured' } };
+    const preview = this.previewGrant(accountId), at = now();
+    const grants = [...promos.map(x => ({ ...x, active: x.expiresAt > at })), ...(preview ? [preview] : [])];
+    return { grants, active: [...new Set(grants.filter(x => x.active).map(x => x.entitlement))], purchases: { status: 'unconfigured' } };
   }
 }
