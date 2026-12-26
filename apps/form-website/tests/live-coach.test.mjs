@@ -38,7 +38,7 @@ class Element {
   all() { return [this, ...this.children.flatMap(child => child.all())]; }
   querySelector() { return this.all().find(n => n.textContent === 'Undo'); }
 }
-async function mount({ items = [turn], respond, page = new EventTarget(), config, capabilities, changes = [] } = {}) {
+async function mount({ items = [turn], respond, page = new EventTarget(), config, capabilities, workoutInProgress, changes = [] } = {}) {
   const doc = new EventTarget();
   doc.defaultView = page;
   doc.createElement = tag => new Element(tag, doc);
@@ -49,7 +49,7 @@ async function mount({ items = [turn], respond, page = new EventTarget(), config
     return respond(path, options);
   };
   const view = mountCoachView(root, { transport, plans: [plan], selectedPlanId: plan.id, uiConfig: { coach: config },
-    capabilities, onPlanUpdated: value => updates.push(value) });
+    capabilities, workoutInProgress, onPlanUpdated: value => updates.push(value) });
   await tick();
   const find = text => root.all().find(node => node.textContent === text);
   return { ...view, calls, updates, root, find, page, doc, input: root.all().find(node => node.tag === 'textarea'),
@@ -64,6 +64,15 @@ test('safety hold supersedes proposals and untrusted strings stay literal', asyn
   assert.equal(f.find('Apply to plan'), undefined);
   assert.equal(f.find('Why'), undefined);
   f.destroy();
+});
+test('a new reply enables Apply without reloading history, unless a workout is active', async () => {
+  for (const workoutInProgress of [false, true]) {
+    const f = await mount({ items: [], respond: () => turn, workoutInProgress });
+    f.input.value = turn.message;
+    await f.click('Send');
+    assert.equal(f.find('Apply to plan').disabled, workoutInProgress);
+    f.destroy();
+  }
 });
 test('explicit Apply and Undo use separate keys, pinned revisions and authoritative returned plans', async () => {
   const f = await mount({ respond: path => {

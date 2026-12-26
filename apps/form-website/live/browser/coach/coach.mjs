@@ -7,10 +7,10 @@ const suggestions = {
 };
 const undoConflict = 'Your plan changed after this, so Undo would overwrite newer edits. Open the plan to change it back.';
 const stale = 'Your plan changed after Coach suggested this. Ask for a new comparison.';
-const describe = item => [item.exerciseName ?? item.exerciseId, item.setTarget + ' sets',
-  item.repMin + '–' + item.repMax + ' reps', item.targetKg + ' kg'].join(' · ');
-
-function showDiff(card, plan, proposal, el) {
+function showDiff(card, plan, proposal, el, names) {
+  const name = item => item.exerciseName ?? names.get(item.exerciseId) ?? item.exerciseId;
+  const describe = item => [name(item), item.setTarget + ' sets',
+    item.repMin + '–' + item.repMax + ' reps', item.targetKg + ' kg'].join(' · ');
   const diff = computePlanDiff(plan, proposal);
   card.append(el('h3', 'Changed'));
   if (diff.minutesDelta) card.append(el('p', plan.minutes + ' → ' + (plan.minutes + diff.minutesDelta) + ' minutes'));
@@ -27,18 +27,19 @@ function showDiff(card, plan, proposal, el) {
   for (const item of diff.removed) card.append(el('p', 'Removed · ' + describe(item)));
   for (const item of diff.added) card.append(el('p', 'Added · ' + describe(item)));
   for (const { item, from, to } of diff.reordered)
-    card.append(el('p', 'Moved · ' + item.exerciseId + ' · ' + (from + 1) + ' → ' + (to + 1)));
-  card.append(el('h3', 'Kept'), el('p', diff.kept.map(item => item.exerciseName ?? item.exerciseId).join(', ') || 'None'),
+    card.append(el('p', 'Moved · ' + name(item) + ' · ' + (from + 1) + ' → ' + (to + 1)));
+  card.append(el('h3', 'Kept'), el('p', diff.kept.map(name).join(', ') || 'None'),
     el('h3', 'Why'), el('p', proposal.why));
 }
 
 export function mountCoachView(container, {
-  transport, uiConfig, capabilities, plans = [], selectedPlanId, onPlanUpdated,
+  transport, uiConfig, capabilities, plans = [], exercises = [], selectedPlanId, onPlanUpdated,
   micOwner, account, workoutInProgress = false, signal: parentSignal,
 }) {
   const doc = container.ownerDocument, page = doc.defaultView;
   const lifecycle = new AbortController(), { signal } = lifecycle;
   const config = uiConfig?.coach ?? {};
+  const names = new Map(exercises.map(exercise => [exercise.id, exercise.name]));
   const byId = new Map(plans.filter(plan => !plan.archived && !plan.schema).map(plan => [plan.id, plan]));
   const changes = new Map(), notices = new Map(), keys = new Map(), dismissed = new Set();
   let turns = [], before, busy = false, loading = false, voiceState = 'idle', mode = 'text';
@@ -131,7 +132,7 @@ export function mountCoachView(container, {
         if (plan.revision !== change.toRevision) { card.append(el('p', undoConflict)); continue; }
       } else {
         if (plan.revision !== p.expectedPlanRevision) { card.append(el('p', stale)); continue; }
-        showDiff(card, plan, p, el);
+        showDiff(card, plan, p, el, names);
       }
       if ([undoConflict, stale].includes(notice)) continue;
       const action = button(change ? 'Undo' : 'Apply to plan', () => edit(p, change), 'fc-primary');
@@ -241,17 +242,20 @@ export function mountCoachView(container, {
     status.textContent = 'Sending…';
     const body = { message, inputMode: mode };
     if (selector.value) body.planId = selector.value;
+    let turn;
     try {
-      const turn = await request('/v1/coach/turn', { method: 'POST', body });
-      if (signal.aborted) return;
-      turns.push(turn);
-      if (input.value.trim() === message) { input.value = ''; mode = 'text'; }
-      render();
-      status.textContent = 'Coach replied.';
-      if (read.checked) speech.speak(turn.reply);
-      thread.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
-    } catch { status.textContent = 'Could not confirm your message. Check history before sending again.'; }
-    finally { busy = false; controls(); }
+      turn = await request('/v1/coach/turn', { method: 'POST', body });
+    } catch {
+      status.textContent = 'Could not confirm your message. Check history before sending again.';
+      return;
+    } finally { busy = false; controls(); }
+    if (signal.aborted) return;
+    turns.push(turn);
+    if (input.value.trim() === message) { input.value = ''; mode = 'text'; }
+    render();
+    status.textContent = 'Coach replied.';
+    if (read.checked) speech.speak(turn.reply);
+    thread.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
   }
   input.onkeydown = event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); }

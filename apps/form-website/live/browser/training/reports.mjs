@@ -131,8 +131,9 @@ export function reports(root,ctx) {
         return
       }
       const stats = await ctx.get('/v1/stats')
-      const summary = s => h(s.confirmedSets)+' sets · '+h(s.repetitions ?? 'Unknown')+' reps · '+(s.volumeKg===0?'0 '+ctx.unit:formatWeight(s.volumeKg,ctx.unit))
-      node.innerHTML = type==='totals' ? `<h2>All time</h2>${h(stats.completedSessions)} workouts · ${summary(stats)}` :
+      const count = (n,label) => h(n ?? 'Unknown')+' '+label+(n===1?'':'s')
+      const summary = s => count(s.confirmedSets,'set')+' · '+count(s.repetitions,'rep')+' · '+(s.volumeKg===0?'0 '+ctx.unit:formatWeight(s.volumeKg,ctx.unit))
+      node.innerHTML = type==='totals' ? `<h2>All time</h2>${count(stats.completedSessions,'workout')} · ${summary(stats)}` :
         '<h2>By movement</h2>'+ (stats.byExercise.map(x => '<p>'+h(ctx.names?.get(x.exerciseId) ?? x.exerciseId)+' · '+summary(x)+'</p>').join('') || 'No sets yet')
       if (stats.includesActiveConfirmedSets) node.insertAdjacentHTML('beforeend','<p>Includes confirmed sets from active workouts.</p>')
     })

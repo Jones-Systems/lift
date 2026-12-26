@@ -4,7 +4,8 @@ const custom = '/v1/me/custom-exercises'
 export async function catalog(ctx, sessionId) {
   const [standard, own] = await Promise.all([ctx.get('/v1/exercises'),
     ctx.get(custom + (sessionId ? '?sessionId=' + encodeURIComponent(sessionId) : ''))])
-  return [...standard.items,...own.items]
+  // The shared catalog also projects custom exercises, without their editable defaults.
+  return [...standard.items.filter(item => !item.id.startsWith('cx_')),...own.items]
 }
 
 export function customCommand(item, fields, key = crypto.randomUUID()) {

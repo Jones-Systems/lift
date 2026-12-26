@@ -88,6 +88,7 @@ export function page(
     .map(([k, l]) => `<a href="/${k}/"${k === active ? ' aria-current="page"' : ''}>${l}</a>`)
     .join('');
   return `<!doctype html><html lang="en" data-form-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${e(title)} · Form</title>
+<link rel="icon" href="/assets/form.svg" type="image/svg+xml">
 ${['tokens', 'base', 'public'].map((name) => `<link rel="stylesheet" href="/assets/styles/${name}.css">`).join('')}</head><body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="head"><div class="wrap"><a class="mark" href="/" aria-label="Form home">form</a><nav aria-label="Main">${links}</nav><div class="acts">${me}<a class="btn btn--compact" href="/app/">Open app</a></div><details class="menu"><summary>${icon.menu.replace('<svg', '<svg width="20" height="20"')} Menu</summary><nav aria-label="Main, small screens">${links}<a href="/app/">Open app</a></nav></details></div>${head}</header>

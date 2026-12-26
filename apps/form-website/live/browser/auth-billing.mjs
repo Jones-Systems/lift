@@ -254,7 +254,8 @@ async function billing() {
     }
     update();
   }
-  membership(await api.get('/v1/entitlements'));
+  const entitlements = await api.get('/v1/entitlements');
+  membership(entitlements);
   if ($('#profile')) {
     $('#profile').textContent = me.profile.name;
     const settings = await api.get('/v1/me/settings').catch(() => null);
@@ -279,7 +280,8 @@ async function billing() {
       'Could not confirm the code. Check your membership before trying again.',
     );
   }
-  if (active) return;
+  // An unconfigured server does not mount the test checkout routes.
+  if (active || entitlements.purchases?.status === 'unconfigured') return;
   catalog = await api.get('/v1/purchases/web/catalog').catch(() => null);
   if (catalog?.resume && Object.hasOwn(rates, catalog.resume)) form.elements.plan.value = catalog.resume;
   update();

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildLiveSite } from '../live/build.mjs';
 import { reader } from '../live/src/blog-pages.mjs';
 import { publicationStatus } from '../src/editorial.mjs';
@@ -40,6 +41,14 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
   assert.deepEqual(JSON.parse(await read('live-manifest.json')), manifest);
   assert.equal(manifest.version, 1);
   assert.ok(manifest.files.includes('assets/voice/mic-owner.mjs'));
+  const browser = fileURLToPath(new URL('../live/browser/', import.meta.url));
+  for (const entry of await readdir(browser, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const source = join(entry.parentPath, entry.name);
+    const asset = 'assets/' + source.slice(browser.length).replaceAll('\\', '/');
+    assert.ok(manifest.files.includes(asset), asset);
+    assert.deepEqual(await readFile(join(output, asset)), await readFile(source), asset);
+  }
   const all = await readdir(output, { recursive: true, withFileTypes: true });
   assert.deepEqual(
     all
@@ -65,6 +74,8 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
     'Bricolage700.ttf',
     'AtkinsonNext700.ttf',
     'AtkinsonNext400.ttf',
+    'AtkinsonNext600.ttf',
+    'SchibstedGrotesk_400Regular.ttf',
     'SchibstedGrotesk_700Bold.ttf',
     'atkinsonhyperlegiblenext-OFL.txt',
     'bricolagegrotesque-OFL.txt',

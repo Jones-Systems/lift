@@ -28,13 +28,15 @@ export async function plans(root,ctx) {
   const list = root.querySelector('section'), panel = root.querySelector('.tr-card')
   let dirty = false, busy = false
   function menu() {
-    list.innerHTML = '<button class="tr-primary">Create plan</button>' + [false,true].map(archived =>
+    list.innerHTML = '<button class="tr-primary">Create plan</button><button data-exercises>Exercises</button>' + [false,true].map(archived =>
       '<h2>'+(archived?'Archived':'Active')+'</h2>'+ (items.map((p,i) => Boolean(p.archived)===archived ?
         `<button data-plan="${i}">${h(p.name)} · ${h(p.minutes)} min</button>` : '').join('') || '<p>No plans</p>')).join('')
   }
   menu()
   list.onclick = e => {
-    if (!busy && e.target.matches('button') && (!dirty || confirm('Discard unsaved changes?'))) edit(items[e.target.dataset.plan])
+    if (busy || !e.target.matches('button') || (dirty && !confirm('Discard unsaved changes?'))) return
+    if (e.target.hasAttribute('data-exercises')) ctx.navigate('exercises')
+    else edit(items[e.target.dataset.plan])
   }
   function edit(source, duplicate = false) {
     dirty = false

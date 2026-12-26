@@ -8,6 +8,7 @@ export function appPage(files) {
     .map((file) => './' + file.slice('assets/'.length));
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <meta name="robots" content="noindex,nofollow"><title>Workspace · Form</title>
+ <link rel="icon" href="/assets/form.svg" type="image/svg+xml">
  ${[...styles, ...extra].map((file) => `<link rel="stylesheet" href="/${file}">`).join('')}
  </head><body><a class="skip" href="#workspace">Skip to workspace</a>
  <div id="app" data-modules="${modules.join(' ')}"><header class="app-head"><a class="mark" href="/">form</a>

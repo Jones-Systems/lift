@@ -54,7 +54,8 @@ export async function buildLiveSite({ output, sourceRoot = website } = {}) {
         name = prefix + '/' + entry.name;
       if (entry.isSymbolicLink()) throw new Error('Unexpected browser symlink');
       if (entry.isDirectory()) await browser(path, name);
-      else if (/\.(?:m?js|css)$/.test(name)) await copy(path, name);
+      else if (/\.(?:m?js|css|svg)$/.test(name)) await copy(path, name);
+      else throw new Error('Unsupported live browser asset: ' + name);
     }
   }
   await browser(join(sourceRoot, 'live/browser'));

@@ -147,7 +147,7 @@ async function start() {
       }
     };
     const generation = api.generation();
-    const [customization, capabilities, plans, workout] = await Promise.all([
+    const [customization, capabilities, plans, workout, exercises] = await Promise.all([
       api.get('/v1/me/ui-customization').catch((error) => {
         if (error.status === 404) return null;
         throw error;
@@ -155,6 +155,7 @@ async function start() {
       api.get('/v1/capabilities'),
       name === 'coach' ? api.get('/v1/plans') : { items: [] },
       name === 'coach' ? api.get('/v1/workout-sessions/active') : { session: null },
+      name === 'coach' ? api.get('/v1/exercises').catch(() => ({ items: [] })) : { items: [] },
       loadModules(document.querySelector('[data-modules]').dataset.modules.split(' ')),
     ]);
     api.assertCurrent(generation);
@@ -198,6 +199,7 @@ async function start() {
       preferences: me.preferences,
       capabilities,
       plans: plans.items,
+      exercises: exercises.items,
       workoutInProgress: Boolean(workout.session),
       customization,
       uiConfig: customization?.config ?? {},

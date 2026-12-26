@@ -38,7 +38,7 @@ async function startPanel(node,ctx,settings,start) {
   const summary = settings.viewMode==='summary'
   const moves = settings.showMovements ? await catalog(ctx).catch(() => []) : []
   node.innerHTML = `<small>${summary?'Plan':planned?.planId===plan.id?'Today’s workout':'Available plan'}</small>
-    <h2>${h(plan.name)}</h2><p>${h(plan.minutes)} min · ${plan.items.length} movements</p>
+    <h2>${h(plan.name)}</h2><p>${h(plan.minutes)} min · ${plan.items.length} movement${plan.items.length===1?'':'s'}</p>
     ${settings.showMovements ? plan.items.map(x => '<p>'+h(moves.find(m => m.id===x.exerciseId)?.name ?? x.exerciseId)+'</p>').join('') : ''}
     ${summary ? '<button data-nav="plans">View plans</button>' :
       '<button class="tr-primary" data-id="'+h(plan.id)+'">Start workout</button>' +
