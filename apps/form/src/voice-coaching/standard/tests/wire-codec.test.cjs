@@ -379,10 +379,11 @@ test('every coaching request that did not play in full explains what happened an
     [{ phase: 'failed', outcome: 'succeeded', failure: 'playback_failed', accounting: 'delivered', reviewAvailable: true }, 'unconfirmed'],
     [{ phase: 'failed', outcome: 'rejected', failure: 'turn_rejected', accounting: 'delivered', reviewAvailable: true }, 'unconfirmed'],
     [{ phase: 'cleanup_incomplete', outcome: 'succeeded', failure: 'cleanup_failed', accounting: 'delivered' }, 'unconfirmed'],
+    [{ phase: 'failed', outcome: 'succeeded', failure: 'playback_failed', accounting: 'not_consumed', reviewAvailable: true }, 'free'],
     [{ phase: 'failed', failure: 'capture_failed' }, 'free'], [{ phase: 'unavailable', failure: 'host_unavailable' }, 'free'],
   ]) assert.equal(position(snapshot), expected, JSON.stringify(snapshot));
   for (const quiet of [{ phase: 'idle' }, { phase: 'capturing' }, { phase: 'completed', outcome: 'succeeded', accounting: 'settled' }, { phase: 'completed', outcome: 'succeeded', accounting: 'delivered' },
-    { phase: 'idle', outcome: 'succeeded', accounting: 'settled' }, { phase: 'failed', failure: 'session_changed' }])
+    { phase: 'idle', outcome: 'succeeded', accounting: 'settled' }, { phase: 'idle', outcome: 'succeeded', accounting: 'not_consumed' }, { phase: 'failed', failure: 'session_changed' }])
     assert.equal(standardCoachingNotice({ cleanup: 'released', reviewAvailable: false, ...quiet }), null, JSON.stringify(quiet));
 });
 

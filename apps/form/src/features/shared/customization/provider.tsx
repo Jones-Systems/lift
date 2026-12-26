@@ -13,6 +13,8 @@ type Customization = {
 };
 const Context = createContext<Customization>({ config: null, theme: null, setWorkoutOpen: () => undefined });
 export const useUiCustomization = () => useContext(Context);
+const CueVisibility = createContext(true);
+export const useShowWorkoutCues = () => useContext(CueVisibility);
 
 type Props = {
   scopeKey: string;
@@ -27,7 +29,8 @@ export function UiCustomizationProvider({ scopeKey, ...props }: Props) {
 
 function AccountCustomization({ resources, isCurrentSession, appMode, children }: Omit<Props, 'scopeKey'>) {
   const [config, setConfig] = useState<UiCustomizationConfig | null>(null);
-  const owner = useMemo(() => customizationSession(resources, isCurrentSession, setConfig), [resources, isCurrentSession]);
+  const [showCues, setShowCues] = useState(true);
+  const owner = useMemo(() => customizationSession(resources, isCurrentSession, setConfig, setShowCues), [resources, isCurrentSession]);
   useEffect(() => {
     void owner.refresh(appMode);
     const subscription = AppState.addEventListener('change', state => {
@@ -36,7 +39,9 @@ function AccountCustomization({ resources, isCurrentSession, appMode, children }
     return () => { subscription.remove(); owner.cancel(); };
   }, [owner, appMode]);
   const value = useMemo(() => ({ config, theme: config && resolveTheme(config.theme), setWorkoutOpen: owner.setWorkoutOpen }), [config, owner]);
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return <Context.Provider value={value}>
+    <CueVisibility.Provider value={showCues}>{children}</CueVisibility.Provider>
+  </Context.Provider>;
 }
 
 /** The queue stays mounted across tabs, including while a pushed screen covers the workout. */

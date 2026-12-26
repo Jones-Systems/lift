@@ -264,7 +264,9 @@ def selection(root, requested):
             test = "scripts/ship-config.test.cjs"
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
                 [test, "app.json", "app.config.ts", "scripts/ship-config.cjs", "scripts/native-fingerprint.mjs",
-                 "scripts/public-leak-guard.mjs", "modules/form-google-sign-in/app.plugin.js", "package-lock.json"])
+                 "scripts/public-leak-guard.mjs", "modules/form-google-sign-in/app.plugin.js",
+                 "modules/form-facebook-sign-in/app.plugin.js", "modules/form-facebook-sign-in/package.json",
+                 "package-lock.json"])
             test = "scripts/app-config.test.cjs"
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
                 [test, "app.config.js", "plugins/without-form-health.js"])

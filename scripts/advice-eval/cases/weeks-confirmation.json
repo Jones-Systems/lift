@@ -1,0 +1,812 @@
+[
+ {
+  "id": "c01",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "keep-up-family",
+   "independent"
+  ],
+  "background": "regular",
+  "equipment": [
+   "barbell",
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 2,
+  "persona": "A 58-year-old school bus driver who has trained most weeks for about six years, always between the morning and afternoon routes. Two grandsons have just discovered football and expect a goalkeeper every Sunday. There is a barbell and a set of bands in the garage, and the gap between routes allows 35 minutes on two days a week."
+ },
+ {
+  "id": "c02",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells",
+   "barbell",
+   "bands"
+  ],
+  "minutes": 45,
+  "days": 4,
+  "persona": "I'm 34, a line cook, and I've started and stopped lifting maybe five times since college. My schedule has finally settled, so I have four mornings a week with about 45 minutes each. I own dumbbells, a barbell and some bands, and I want to get properly strong and put some size on this time."
+ },
+ {
+  "id": "c03",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "keep-up-family",
+   "independent"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells",
+   "barbell",
+   "machines"
+  ],
+  "minutes": 60,
+  "days": 3,
+  "persona": "This 66-year-old retired surveyor has been a steady gym member since leaving work, going three times most weeks for an hour. The gym has dumbbells, barbells and machines, and all of them are familiar. The aim is to keep hiking with an adult daughter each summer and to go on running a large house and garden without hired help."
+ },
+ {
+  "id": "c04",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "keep-up-family",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "machines"
+  ],
+  "minutes": 35,
+  "days": 3,
+  "persona": "Mother of three, 41, works in payroll and gets to the gym in bursts: solid for two months, then gone for three. The children are 5, 8 and 11 and she is tired of being the one who sits down first. She'd like more muscle and more strength, has 35 minutes on three lunch breaks, and her office gym only has machines."
+ },
+ {
+  "id": "c05",
+  "group": "gentle",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "independent"
+  ],
+  "background": "new",
+  "equipment": [
+   "barbell",
+   "bands"
+  ],
+  "minutes": 45,
+  "days": 4,
+  "persona": "Aged 71 and recently widowed, a former librarian who has never followed any kind of exercise plan. A nephew left a barbell and some bands in the spare room, and there is no rack or bench to go with them. Being able to carry shopping up two flights and stay in the flat matters most. Four 45-minute slots a week are easy to find, but starting slowly feels important."
+ },
+ {
+  "id": "c06",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "build-muscle"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells",
+   "machines"
+  ],
+  "minutes": 45,
+  "days": 4,
+  "persona": "29, software tester, and in the gym four days nearly every week for the last three years. Size is the only goal; how much gets lifted doesn't matter much. The apartment building's gym has dumbbells and machines, and it gets crowded, so sessions are kept to 45 minutes before work."
+ },
+ {
+  "id": "c07",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "keep-up-family",
+   "independent",
+   "build-muscle"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells",
+   "barbell",
+   "bands"
+  ],
+  "minutes": 60,
+  "days": 3,
+  "persona": "I'm a 49-year-old carpenter and I've lifted at home most weeks since my early thirties. My twins are 14 and starting to beat me at everything, which I'd like to delay. I also want to keep doing my own roofing and hauling for years yet, and a bit more muscle would be welcome. I have an hour on three evenings, with dumbbells, a barbell and bands in the workshop."
+ },
+ {
+  "id": "c08",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "barbell",
+   "machines",
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 4,
+  "persona": "A 38-year-old paralegal who was very consistent before law office hours took over, and has been in and out of the gym since. The gym near the courthouse has barbells, machines and bands. Lunch leaves 35 minutes of actual training time, four days a week, and the hope is to rebuild both strength and size."
+ },
+ {
+  "id": "c09",
+  "group": "new",
+  "planSeen": true,
+  "goals": [
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 20,
+  "days": 4,
+  "persona": "Nineteen, first year of university, living in a tiny shared dorm room with no equipment and no money for a gym. Has always been the skinny one in photos and wants to fill out a bit. Has never trained before. Twenty minutes before the roommate wakes up is realistic four days a week."
+ },
+ {
+  "id": "c10",
+  "group": "new",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "independent",
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells",
+   "barbell"
+  ],
+  "minutes": 35,
+  "days": 2,
+  "persona": "After 25 years behind the counter of a family bakery, this 53-year-old has sold the business and has time to try lifting for the first time. A neighbour passed on some dumbbells and a barbell. The wish list is to get stronger, add some muscle and never need to ask anyone to move a flour sack. Two days a week, 35 minutes each, fits around looking after an elderly father."
+ },
+ {
+  "id": "c11",
+  "group": "gentle",
+  "planSeen": false,
+  "goals": [
+   "independent"
+  ],
+  "background": "returning",
+  "equipment": [
+   "barbell",
+   "machines"
+  ],
+  "minutes": 20,
+  "days": 4,
+  "persona": "I'm 74 and I go to the leisure centre on and off, more in winter than in summer when the allotment takes over. I live alone and intend to keep it that way, so getting up, reaching and lifting things without help is the whole point. They have barbells and machines there. I can go four days a week, but the bus home means only 20 minutes each time, and I like to ease back in after a break."
+ },
+ {
+  "id": "c12",
+  "group": "new",
+  "planSeen": true,
+  "goals": [
+   "keep-up-family",
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "barbell",
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 5,
+  "persona": "New father, 31, works from home as a translator and has never lifted a weight on purpose. He picked up a barbell and bands second-hand and set them up in the hallway, with no bench. He wants to build some muscle and have the energy to chase a toddler in a year's time. Nap time gives him about 35 minutes on five days."
+ },
+ {
+  "id": "c13",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "independent"
+  ],
+  "background": "regular",
+  "equipment": [
+   "barbell",
+   "machines"
+  ],
+  "minutes": 60,
+  "days": 5,
+  "persona": "A 62-year-old ferry engineer who has trained five days most weeks for two decades and plans the day around it. Retirement is close, and the plan is to restore an old boat single-handed and keep living on a steep island lane. The town gym offers barbells and machines, and an hour per visit is no trouble."
+ },
+ {
+  "id": "c14",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "keep-up-family"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells"
+  ],
+  "minutes": 35,
+  "days": 4,
+  "persona": "Primary school teacher, 36, who has kept up home training most weeks since the first lockdown. There are only dumbbells in the house and no room for more. Two boisterous kids like being carried, thrown and raced, and they keep getting heavier. Four evenings a week, once they are asleep, there are 35 minutes to use for getting stronger."
+ },
+ {
+  "id": "c15",
+  "group": "new",
+  "planSeen": false,
+  "goals": [
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "barbell",
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 2,
+  "persona": "I'm 24, a junior accountant, and I've honestly never done more than school PE. My older brother moved abroad and left me his barbell and a bag of bands. I'd like to look less narrow in a suit. Busy season means two days a week and 35 minutes at most."
+ },
+ {
+  "id": "c16",
+  "group": "new",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "independent",
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "barbell",
+   "bands"
+  ],
+  "minutes": 60,
+  "days": 3,
+  "persona": "A 45-year-old long-haul truck driver who recently switched to local routes and is home every night for the first time in years. Has never trained, but has bought a barbell and bands for the basement. Wants to be stronger, carry a bit more muscle, and handle loading and house repairs without calling in favours. Three evenings a week have a full hour free."
+ },
+ {
+  "id": "c17",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "keep-up-family",
+   "independent",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells",
+   "bands"
+  ],
+  "minutes": 20,
+  "days": 2,
+  "persona": "Runs a small dog grooming shop, is 47, and picks exercise up every spring before dropping it by autumn. A teenage daughter has asked for a cycling partner, and an old house constantly needs things lifted and fixed. Some extra muscle would be welcome too. There are dumbbells and bands behind the sofa, and only two 20-minute gaps in a normal week."
+ },
+ {
+  "id": "c18",
+  "group": "new",
+  "planSeen": false,
+  "goals": [
+   "independent",
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "barbell",
+   "bands"
+  ],
+  "minutes": 20,
+  "days": 2,
+  "persona": "Sixty next month, a tax adviser who has spent a whole career sitting and has never tried strength training. The motivation is watching an older cousin struggle to live alone, and wanting to hold on to some muscle and self-reliance. A barbell and bands are set up in the conservatory. Work and choir leave two 20-minute slots a week."
+ },
+ {
+  "id": "c19",
+  "group": "gentle",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "keep-up-family",
+   "independent"
+  ],
+  "background": "returning",
+  "equipment": [
+   "barbell"
+  ],
+  "minutes": 60,
+  "days": 3,
+  "persona": "I used to lift with friends from the fire station and still do for a month or two at a time, but at 68 the gaps have got longer. I've got one barbell with plates in the shed and nothing else, no rack. My granddaughter is four and wants to be picked up constantly, and I want to keep chopping my own firewood. I have an hour on three days, and I'd rather build back up patiently than rush."
+ },
+ {
+  "id": "c20",
+  "group": "new",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells",
+   "barbell"
+  ],
+  "minutes": 20,
+  "days": 4,
+  "persona": "A 27-year-old barista and part-time art student with no training background at all. A flatmate owns dumbbells and a barbell and is happy to share. The goal is to get noticeably stronger and build some shape in the arms and shoulders. Shifts change weekly, but 20 minutes on four days should always be possible."
+ },
+ {
+  "id": "c21",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "independent",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells",
+   "barbell",
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 2,
+  "persona": "Freelance photographer, 43, who trains hard between jobs and then not at all while travelling. Hauling lighting cases alone is part of the work, and hiring an assistant is not in the budget. The home studio has dumbbells, a barbell and bands. Two sessions a week of 35 minutes would survive most months, and gaining some muscle is the other aim."
+ },
+ {
+  "id": "c22",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "keep-up-family"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells",
+   "barbell"
+  ],
+  "minutes": 20,
+  "days": 5,
+  "persona": "This 39-year-old nurse on fixed early shifts has trained in short bursts nearly every week for four years. Three children under ten and a big extended family mean every weekend involves a park, a pool or a trampoline. Dumbbells and a barbell sit in the utility room. Twenty minutes, five days a week, straight after work is the routine that has lasted."
+ },
+ {
+  "id": "c23",
+  "group": "gentle",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "keep-up-family",
+   "independent"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells",
+   "barbell"
+  ],
+  "minutes": 20,
+  "days": 3,
+  "persona": "I'm 65 and I've just handed over my upholstery business, and I have never exercised in any organised way. My son gave me his dumbbells and barbell when he moved to a smaller place. I want to be the grandparent who joins in, not the one who minds the coats, and to keep managing my stairs and my shopping. Three 20-minute sessions a week sounds about right, and I'm a bit nervous about the barbell."
+ },
+ {
+  "id": "c24",
+  "group": "gentle",
+  "planSeen": false,
+  "goals": [
+   "keep-up-family"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells",
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 5,
+  "persona": "A 56-year-old call centre supervisor who has always avoided gyms and feels self-conscious about starting. Four grandchildren visit most weekends, and keeping up with them in the garden is the entire reason for signing up. There are light dumbbells and a few bands at home. Weekday evenings are quiet, so 35 minutes on five days is available."
+ },
+ {
+  "id": "c25",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "keep-up-family"
+  ],
+  "background": "regular",
+  "equipment": [
+   "barbell",
+   "machines"
+  ],
+  "minutes": 60,
+  "days": 2,
+  "persona": "Police sergeant, 44, lifting most weeks since the academy, now down to two longer visits because of a rota that keeps shifting. Coaches a daughter's rugby team and likes to take part in the drills. Wants to keep adding strength on the barbells and machines at the station gym, with an hour each time."
+ },
+ {
+  "id": "c26",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells",
+   "barbell",
+   "bands"
+  ],
+  "minutes": 20,
+  "days": 5,
+  "persona": "I'm 32, a session drummer, and I gain a little size every time I'm home and lose the habit every time I tour. I'm off the road until next autumn. At my place I have dumbbells, a barbell and bands, though no bench. I'd rather do 20 minutes five days a week than long sessions, because long ones are what I always skip."
+ },
+ {
+  "id": "c27",
+  "group": "gentle",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "keep-up-family",
+   "independent"
+  ],
+  "background": "returning",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 60,
+  "days": 3,
+  "persona": "A retired geography teacher of 70 who follows exercise classes on television for a few weeks, then forgets about them. Lives in a small bungalow with no equipment and does not want to buy any. Hopes to feel stronger, walk the coast path with the family at Easter, and go on living without outside help. Three mornings a week have an hour free, and an unhurried pace is preferred."
+ },
+ {
+  "id": "c28",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells",
+   "machines"
+  ],
+  "minutes": 35,
+  "days": 3,
+  "persona": "Restaurant manager, 40, who has held the same gym membership for nine years and used it for perhaps four of them. Late finishes are the usual reason it falls apart. The gym has a good set of dumbbells and machines, and three afternoons a week before opening leave 35 minutes. The target is to get back lost strength and look more muscular."
+ },
+ {
+  "id": "c29",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "bands"
+  ],
+  "minutes": 20,
+  "days": 2,
+  "persona": "Spends most weeks in hotels as a 35-year-old office furniture salesperson, and trains only when a trip goes smoothly. A set of bands lives permanently in the suitcase, and hotel gyms have proved too unreliable to count on. Would like to be stronger and more muscular than now. Two evenings a week with 20 minutes each is an honest estimate."
+ },
+ {
+  "id": "c30",
+  "group": "gentle",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "keep-up-family"
+  ],
+  "background": "returning",
+  "equipment": [
+   "bands"
+  ],
+  "minutes": 45,
+  "days": 4,
+  "persona": "I'm 63 and I work part-time in a garden centre. I've done bits of band exercise on and off for years, usually until a holiday breaks the habit, and bands are all I own. My daughter's family has moved in next door, so there are three small children at my gate every afternoon. I can do 45 minutes four times a week and would like to get stronger without being thrown in at the deep end."
+ },
+ {
+  "id": "c31",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "keep-up-family",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 20,
+  "days": 3,
+  "persona": "A 37-year-old warehouse planner and single dad to two boys, with a history of month-long fitness streaks. There is no equipment in the flat and no spare cash for any this year. He wants to be strong enough to win at wrestling on the living room floor, and to put some muscle back on. After school drop-off he has 20 minutes on three days."
+ },
+ {
+  "id": "c32",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "independent",
+   "build-muscle"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells",
+   "barbell",
+   "machines",
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 3,
+  "persona": "Architect, 52, training three times most weeks for the past eight years at a club with dumbbells, barbells, machines and bands. Lives alone in a hillside house with a wood stove and a lot of steps, and plans to grow old there. Holding on to muscle is a deliberate part of that plan. Sessions have to fit in 35 minutes before the first site visit."
+ },
+ {
+  "id": "c33",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "independent",
+   "build-muscle"
+  ],
+  "background": "regular",
+  "equipment": [
+   "machines"
+  ],
+  "minutes": 45,
+  "days": 5,
+  "persona": "I'm 60, a pharmacist, and I've gone to the same gym on weekday mornings for eleven years. I only use the machines because I like knowing exactly where everything is. My mother lived on her own until 93 and I mean to do the same, with a bit more muscle than she had. I have 45 minutes, five days, before the shop opens."
+ },
+ {
+  "id": "c34",
+  "group": "new",
+  "planSeen": false,
+  "goals": [
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 3,
+  "persona": "Twenty-two years old and working nights stocking supermarket shelves while saving for a car. Strength training is completely new, and a set of bands was the only thing that fit the budget. Wants to stop being mistaken for a teenager by building some muscle. Three afternoons a week, there are 35 minutes between waking up and dinner."
+ },
+ {
+  "id": "c35",
+  "group": "gentle",
+  "planSeen": false,
+  "goals": [
+   "keep-up-family"
+  ],
+  "background": "returning",
+  "equipment": [
+   "machines"
+  ],
+  "minutes": 20,
+  "days": 2,
+  "persona": "A 69-year-old part-time church organist who goes to the community gym now and then, mostly when a friend is going too. Only the machines feel approachable there. Five grandchildren are coming to stay for the whole summer, and joining in with them is the goal. The friend drives, so it is two visits a week with about 20 minutes on the gym floor, taken gently."
+ },
+ {
+  "id": "c36",
+  "group": "gentle",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "independent"
+  ],
+  "background": "new",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 45,
+  "days": 2,
+  "persona": "At 77, this former tailor has always walked everywhere but has never done strength work of any kind. Home is a third-floor flat without a lift, and moving out is not something to be discussed. There is no equipment, only a sturdy chair and a clear bit of carpet. Two mornings a week are set aside, 45 minutes each, with plenty of time to learn things properly."
+ },
+ {
+  "id": "c37",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "keep-up-family"
+  ],
+  "background": "regular",
+  "equipment": [
+   "barbell",
+   "bands"
+  ],
+  "minutes": 60,
+  "days": 4,
+  "persona": "I'm 46 and I run a tree nursery. I've trained in my barn four days most weeks for about ten years, with a barbell and bands and a rack I welded myself. My three kids are into climbing and wild swimming, and I refuse to be the one holding the towels. I still want my lifts to go up, and I can spare an hour a session."
+ },
+ {
+  "id": "c38",
+  "group": "gentle",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "independent"
+  ],
+  "background": "returning",
+  "equipment": [
+   "machines",
+   "bands"
+  ],
+  "minutes": 60,
+  "days": 5,
+  "persona": "A retired customs officer, 72, who trains keenly each winter and drifts away once the caravan comes out. This year the caravan is sold, so there is an hour free on five days. The local club has machines and bands. Hitching, hauling and heavy housework were always done without help, and the hope is to regain that strength steadily."
+ },
+ {
+  "id": "c39",
+  "group": "new",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "keep-up-family",
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 4,
+  "persona": "Thirty-three and a stay-at-home parent to a two-year-old and a four-year-old, who has never trained before. A cousin gave a set of bands as a birthday present, half as a joke. The aims are to carry both children up from the beach at once, feel stronger in general, and see some muscle. Four evenings a week there are 35 minutes once bath time is over."
+ },
+ {
+  "id": "c40",
+  "group": "gentle",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "independent"
+  ],
+  "background": "new",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 20,
+  "days": 2,
+  "persona": "I'm 80 and I spent my working life as a seamstress. I've never done exercises as such, only housework and dancing. I live by myself and I'd like to be stronger, so that I can go on getting in and out of the bath and up the front steps on my own. I have nothing to train with at home, and 20 minutes twice a week is as much as I'd stick to."
+ },
+ {
+  "id": "c41",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "independent",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells",
+   "machines",
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 4,
+  "persona": "Divorced last year, 51, an insurance assessor rediscovering the gym after several false starts. Moving house alone was a sharp reminder of how useful it is to be able to shift a wardrobe. Dumbbells, machines and bands are all available at the gym by the office. Four visits a week of 35 minutes fit before the evening traffic, and visible muscle would be a bonus."
+ },
+ {
+  "id": "c42",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "stronger"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells"
+  ],
+  "minutes": 20,
+  "days": 5,
+  "persona": "A 28-year-old bike courier in a city flat with one pair of adjustable dumbbells and thin floors. Has followed three or four online strength plans and finished none. Hauling heavy parcels up stairwells is a daily part of the job and should feel easier than it does. Wants simply to be stronger, in 20 minutes a day, five days a week."
+ },
+ {
+  "id": "c43",
+  "group": "gentle",
+  "planSeen": false,
+  "goals": [
+   "keep-up-family",
+   "independent"
+  ],
+  "background": "returning",
+  "equipment": [
+   "barbell",
+   "bands"
+  ],
+  "minutes": 20,
+  "days": 5,
+  "persona": "I'm 67, and my wife and I look after our grandson every weekday while his parents work. I've dipped in and out of training since my forties, using a barbell and bands that live in the back bedroom. I want to keep up with him at the playground and keep the two of us managing our own house. He naps, which gives me 20 minutes five days a week, and I'd like to ease in quietly."
+ },
+ {
+  "id": "c44",
+  "group": "new",
+  "planSeen": true,
+  "goals": [
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells"
+  ],
+  "minutes": 20,
+  "days": 3,
+  "persona": "Works in a museum archive, is 42, and has never owned gym clothes. A pair of dumbbells came free from an online listing and has been a doorstop until now. Curiosity about building muscle for the first time is the main driver, with no sporting ambition behind it. Three evenings a week, 20 minutes before cooking dinner is manageable."
+ },
+ {
+  "id": "c45",
+  "group": "regular",
+  "planSeen": false,
+  "goals": [
+   "stronger",
+   "keep-up-family",
+   "independent"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells",
+   "barbell",
+   "bands"
+  ],
+  "minutes": 20,
+  "days": 2,
+  "persona": "Dairy farmer, 55, who has kept a short strength habit going most weeks for fifteen years around milking times. The dumbbells, barbell and bands are in a corner of the tractor shed. A son is taking on part of the farm, and working alongside him at the same pace is a point of pride, as is being able to run the place alone when he is away. Two 20-minute sessions are all the season allows."
+ },
+ {
+  "id": "c46",
+  "group": "new",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells",
+   "barbell"
+  ],
+  "minutes": 45,
+  "days": 5,
+  "persona": "I'm 26 and just finished my PhD in chemistry, so I have evenings again for the first time in years. I've never lifted, but two lab friends do and they've made it sound fun. I bought dumbbells and a barbell and I have a bench on order that hasn't arrived. I want to get strong and build muscle, and I can do 45 minutes on five days a week."
+ },
+ {
+  "id": "c47",
+  "group": "new",
+  "planSeen": true,
+  "goals": [
+   "stronger",
+   "independent",
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "barbell"
+  ],
+  "minutes": 20,
+  "days": 5,
+  "persona": "A 48-year-old locksmith who works alone from a van and has never set foot in a gym. A client paid part of a bill with a barbell and plates, which now sit in the lock-up with no rack or bench. The hope is to grow stronger and more solid, and to keep handling heavy safes without subcontracting. There are 20 minutes before the first call-out on five days."
+ },
+ {
+  "id": "c48",
+  "group": "returning",
+  "planSeen": true,
+  "goals": [
+   "independent",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells",
+   "barbell",
+   "machines"
+  ],
+  "minutes": 20,
+  "days": 5,
+  "persona": "Hotel concierge, 57, a keen gym-goer in some years and absent in others, depending on the shift pattern. Staff can use the hotel gym, which has dumbbells, a barbell and machines, but only in the 20 minutes before a shift, five days a week. Recently single and living in a top-floor walk-up, with every intention of staying self-sufficient. Regaining the muscle of ten years ago is the other goal."
+ }
+]

@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 const root = path.resolve(__dirname, '../..'), cache = new Map();
 function load(relative) {
   const file = path.resolve(root, relative); assert.ok(file.startsWith(root + path.sep));
@@ -219,6 +220,78 @@ test('unknown response JSON and private or extra response fields fail closed wit
   await assert.rejects(f.bridge.createGroup(create(), 'key'), unknown);
   for (const result of [{ ...group(), accountId: G }, { ...group(), health: {} }, { ...group(), revision: 0 }, { ...group(), id: 'invalid' }, { ...group(), role: 'moderator' }]) {
     f.state.response = () => [result]; await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' });
+  }
+});
+test('a newer server’s extra fields are left out of what is read, while disclosures, sharing flags and confirmations stay exact', async () => {
+  const f = await fixture(), week = { from: '2026-10-09', to: '2026-10-09' };
+  const withExtras = value => value.flags
+    ? { ...newerReply(value), flags: value.flags, ...('enabledAt' in value ? { enabledAt: value.enabledAt } : {}) } : newerReply(value);
+  const reads = [b => b.listGroups(), b => b.readGroup(G), b => b.listInvitations(G), b => b.readSharing(G), b => b.readSummary(G, week), b => b.readMatching(),
+    b => b.readPolicy(G), b => b.readProfile(G), b => b.rosterProfiles(G), b => b.listMotions(G), b => b.listFriendReservations(G), b => b.listBlocks(),
+    b => b.listReports(), b => b.listNotices(), b => b.listAppeals(), b => b.readPosts(G), b => b.previewInvitation({ token: secret })];
+  for (const read of reads) {
+    f.state.response = null; const expected = await read(f.bridge);
+    f.state.response = call => withExtras(responseFor(call)); assert.deepEqual(await read(f.bridge), expected, String(read));
+  }
+  const refused = async (reply, read) => { f.state.response = () => reply; await assert.rejects(read(f.bridge), { code: 'community_invalid_response' }, JSON.stringify(reply)); };
+  for (const extra of [{ ownerAccountId: M }, { linkedAccounts: [] }, { healthNotes: 'x' }, { contactEmail: 'x' }, { sponsorId: M }, { inviteToken: secret }, { alias: 'Leaf' }])
+    await refused([{ ...group(), ...extra }], b => b.listGroups());
+  await refused({ ...sharing(), flags: { ...flags(), sleep: true } }, b => b.readSharing(G));
+  f.state.response = call => newerReply(responseFor(call));
+  await assert.rejects(f.bridge.createGroup(create(), 'create'), unknown);
+  await assert.rejects(f.bridge.updateSharing(G, { expectedRevision: 1, flags: flags() }, 'share'), unknown);
+  await assert.rejects(f.bridge.leave(G, 'leave'), unknown);
+});
+test('sharing refuses an unrecognized timestamp even with every flag off', async () => {
+  const f = await fixture(() => ({ ...sharing(), enabledAt: { sleep: at } }));
+  await assert.rejects(f.bridge.readSharing(G), { code: 'community_invalid_response' });
+});
+
+test('community extensions distinguish ordinary word endings from identifiers', async () => {
+  const f = await fixture(() => ({ ...sharing(), isPaid: true, displayGrid: false }));
+  assert.deepEqual(await f.bridge.readSharing(G), sharing());
+  for (const name of ['id', 'accountId', 'user_id', 'memberId', 'owner_id', 'deviceID', 'deviceIds', 'deviceKey']) {
+    f.state.response = () => ({ ...sharing(), [name]: M });
+    await assert.rejects(f.bridge.readSharing(G), { code: 'community_invalid_response' }, name);
+  }
+});
+
+for (const extra of [{ metadata: { accountId: M } }, { metadata: [{ healthNotes: 'x' }] }, { 'owner-id': M },
+  { metadata: [{ age: 33, workoutMinutes: 45 }] }, { injuryHistory: 'private' }, { weightKg: 70 },
+  { metadata: { details: [{ heightCm: 175 }] } }, { metadata: [{ age: 33 }] }, { training: { count: 2 } },
+  { total_workout_minutes: 45 }, { lastExercise: 'squat' }, { durationSec: 20 }, { minutes: 5 },
+  { painLevel: 3 }, { medicalNotes: 'private' }, { sleepHours: 8 }, { restingHeartRate: 65 },
+  { calories: 100 }, { bodyFat: 20 },
+  ...['bodyweightKg', 'latitude', 'longitude', 'lat', 'lng', 'lon', 'geo', 'coord', 'coordinates', 'gps', 'geolocation']
+    .map(name => ({ metadata: [{ details: { [name]: 42 } }] })),
+  { metadata: { details: [{ user_id: M }] } }]) {
+  test(`group extensions cannot conceal disclosures: ${JSON.stringify(extra)}`, async () => {
+    const f = await fixture(() => [{ ...group(), ...extra }]);
+    await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' });
+  });
+}
+
+test('group extensions beyond the inspection depth fail closed', async () => {
+  let metadata = {};
+  for (let i = 0; i < 40; ++i) metadata = { more: [metadata] };
+  const f = await fixture(() => [{ ...group(), metadata }]);
+  await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' });
+});
+
+test('group extensions match whole words, including inside arrays', async () => {
+  const f = await fixture(() => [{ ...group(), pauseReason: 'later', metadata: [{ isPaid: true, displayGrid: false }] }]);
+  assert.deepEqual(await f.bridge.listGroups(), [group()]);
+  for (const name of ['user', 'userId', 'email', 'healthNotes', 'linkedAccounts', 'deviceIDs', 'owner_key', 'associated-user']) {
+    f.state.response = () => [{ ...group(), metadata: [{ [name]: M }] }];
+    await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' }, name);
+  }
+});
+
+test('group rows refuse fields of inline shapes even before any related command runs', async () => {
+  const f = await fixture();
+  for (const name of ['removed', 'closed', 'allowed', 'left', 'withdrawn', 'choice', 'reaction', 'cursor', 'category']) {
+    f.state.response = () => [{ ...group(), [name]: true }];
+    await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' }, name);
   }
 });
 test('response list caps and malformed envelope types are rejected rather than truncated', async () => {

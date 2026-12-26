@@ -74,6 +74,51 @@ test('unconfigured purchases still read server entitlements and allow configured
   assert.equal(f.controller.getState().status, 'unavailable');
 });
 
+const previewGrant = { id: 'synthetic-preview', entitlement: 'form_plus', source: 'preview', environment: 'zero_charge',
+  grantedAt: '2026-01-01T00:00:00.000Z', expiresAt: null, active: true };
+const previewAccess = () => ({ ...entitlement(['form_plus']), grants: [previewGrant], purchases: { status: 'unconfigured' } });
+
+test('only a matching active zero-charge preview grant confirms Skip, independently of Apple billing', async () => {
+  const f = fixture();
+  f.ports.configuration = () => ({ purchases: 'unavailable', promos: false });
+  f.ports.preview = { skipped: false, skip: async key => { f.calls.push(['skip', key]); } };
+  const valid = previewAccess();
+  for (const result of [entitlement(), entitlement(['form_plus']), { ...valid, accountId: 'other' },
+    { ...valid, appAccountToken: '22222222-2222-4222-8222-222222222222' }, { ...valid, active: [] },
+    ...[{ environment: 'Sandbox' }, { expiresAt: webGrant.expiresAt }, { source: 'promo' }, { active: false },
+      { grantedAt: 'invalid' }].map(fields => ({ ...valid, grants: [{ ...previewGrant, ...fields }] }))]) {
+    f.session.readEntitlements = async () => result;
+    assert.equal(await f.controller.skipPayment(() => true), null);
+    assert.equal(f.controller.getState().status, 'failed');
+  }
+  f.session.readEntitlements = async () => valid;
+  assert.deepEqual(await f.controller.skipPayment(() => true), valid);
+  assert.equal(f.controller.getState().status, 'active');
+  assert.equal(f.controller.getState().canPurchase, false);
+  assert.deepEqual(f.calls, [['skip', 'synthetic-promo-key']]);
+});
+
+test('a lost Skip uses one key and a late reply cannot continue a replacement session', async () => {
+  const f = fixture(), pending = deferred();
+  f.ports.configuration = () => ({ purchases: 'unavailable', promos: false });
+  let keys = 0;
+  f.ports.newIdempotencyKey = () => 'synthetic-key-' + ++keys;
+  f.ports.preview = { skipped: false, async skip(key) {
+    f.calls.push(['skip', key]);
+    if (f.calls.length === 1) throw new Error('lost');
+    return pending.promise;
+  } };
+  assert.equal(await f.controller.skipPayment(() => false), null);
+  assert.equal(await f.controller.skipPayment(() => true), null);
+  const retry = f.controller.skipPayment(() => true);
+  assert.equal(await f.controller.skipPayment(() => true), null);
+  f.switchAccount();
+  pending.resolve();
+  assert.equal(await retry, null);
+  assert.deepEqual(f.calls, [['skip', 'synthetic-key-1'], ['skip', 'synthetic-key-1']]);
+  assert.equal(f.controller.getState().entitlements, null);
+});
+
 test('product display values come from native StoreKit and state snapshots cannot mutate them', async () => {
   const f = fixture();
   await f.controller.load();

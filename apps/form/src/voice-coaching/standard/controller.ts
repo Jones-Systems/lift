@@ -246,8 +246,10 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
         if (!acceptedResult(result)) { await terminate(op, 'turn_unknown', 'unknown'); return; }
         const acceptedReview = reviewFrom(result);
         assertCurrent(op);
+        // The server's fixed safety replies all open this way. They are played and stay readable whatever the accounting says.
+        const safety = /^(?:Stop|Pause training)\b/.test(acceptedReview?.reply ?? '');
         currentReview = acceptedReview ? Object.freeze({ op, value: acceptedReview,
-          answered: answered(result.accounting) && acceptedReview.reply !== undefined }) : undefined;
+          answered: safety || (answered(result.accounting) && acceptedReview.reply !== undefined) }) : undefined;
         op.terminal = true;
         const usage = result.outcome.kind === 'not_dispatched' && result.usage !== undefined && usageValues.has(result.usage)
           ? result.usage : undefined;
@@ -258,12 +260,12 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
           ...(usage === 'limit_reached' && result.usageHeld === true ? { usageHeld: true as const } : {}) });
         assertCurrent(op);
         if (result.outcome.kind !== 'succeeded') {
-          await finishFailure(op, result.outcome.kind === 'unknown' ? 'turn_unknown'
+          await finishFailure(op, safety ? 'playback_failed' : result.outcome.kind === 'unknown' ? 'turn_unknown'
             : result.outcome.kind === 'rejected' ? 'turn_rejected' : 'turn_not_dispatched',
           result.outcome.kind === 'unknown' ? 'unknown' : 'failed');
           return;
         }
-        if (!answered(result.accounting)) { await finishFailure(op, 'accounting_unresolved', 'unknown'); return; }
+        if (!answered(result.accounting) && !safety) { await finishFailure(op, 'accounting_unresolved', 'unknown'); return; }
         const speech = new Blob([new Uint8Array(result.outcome.value.audio).buffer], { type: 'audio/wav' });
         publish({ ...state, phase: 'playing' });
         assertCurrent(op);
@@ -275,6 +277,8 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
           return;
         }
         assertCurrent(op);
+        // `not_consumed` is certain: the safety reply was free.
+        if (!answered(result.accounting) && result.accounting !== 'not_consumed') { await finishFailure(op, 'accounting_unresolved', 'unknown'); return; }
         publish({ ...state, phase: 'completed' });
       } catch {
         if (op.cleanup) { await op.cleanup; return; }
@@ -299,7 +303,10 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
     }
     // With no audio left, the notice beside a kept reply stays until the person moves on.
     const kept = currentReview?.answered && reason !== 'user_stop' ? state.phase : 'idle';
-    publish({ ...state, phase: disposed ? 'disposed' : manualRequested ? 'manual' : kept, cleanup: 'released' });
+    const phase = disposed ? 'disposed' : manualRequested ? 'manual' : kept;
+    // A review observer can call stop again as soon as it sees the release.
+    if (state.phase !== phase || state.cleanup !== 'released' || reviewPublished !== !!currentReview)
+      publish({ ...state, phase, cleanup: 'released' });
     return lastCleanup ?? Promise.resolve(released());
   }
   function useManual(): Promise<LocalTeardownResult> {

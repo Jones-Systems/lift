@@ -37,7 +37,7 @@ type Cancellation = Row & { reason: 'revoked' | 'suppressed'; request: string; a
 type Receipt = Readonly<{ eventId: string; type: string; created: number; digest: string }>;
 type Facts = {
   subscriptionId: string; customerId: string; expectedRevision: number | null; linkageMismatch: boolean;
-  bind?: SessionFacts; state?: SubscriptionState; refund?: ChargeFacts; historicalRefund?: true; disputes?: readonly DisputeFacts[];
+  bind?: SessionFacts; state?: SubscriptionState; refund?: ChargeFacts; historicalRefund?: true; disputeUnknown?: true; disputes?: readonly DisputeFacts[];
 };
 const types = new Set(['checkout.session.completed', 'checkout.session.expired', 'customer.subscription.created', 'customer.subscription.updated',
   'customer.subscription.deleted', 'invoice.paid', 'invoice.payment_failed', 'charge.refunded', 'charge.dispute.created', 'charge.dispute.closed']);
@@ -125,8 +125,10 @@ export class StripeWebPurchases {
       if (!Number.isSafeInteger(now) || state.created > bind.expiresAt) return invalid();
       // A paid subscription can already be canceled at the first read. Bind that terminal
       // state even after its service period ends, without ever publishing active access.
+      // An unpaid first payment that expired is terminal too, so it must not hold the reservation.
+      const expired = state.status === 'incomplete_expired' && session.payment_status === 'unpaid';
       if (!state.productId || state.periodStart * 1000 > now
-        || (state.status !== 'canceled' && (state.status !== 'active' || state.periodEnd * 1000 <= now)))
+        || (state.status !== 'canceled' && !expired && (state.status !== 'active' || state.periodEnd * 1000 <= now)))
         throw new DomainError(409, 'stripe_checkout_pending');
       return this.#apply({ ...billing, bind, subscriptionId, customerId, expectedRevision });
     });
@@ -307,6 +309,22 @@ export class StripeWebPurchases {
       .get(this.#ns, row.account_id, row.subscription_id);
   }
 
+  // Before an irreversible DELETE, a refund must cover the period now being billed, or have been
+  // recorded before that period began. Otherwise a stale read may have blamed a paid renewal for it.
+  // Checkout recovery revokes without an event, but only inside the refunded period, so that one stands.
+  async #revocationApplies(client: StripeClient, row: Cancellation, remote: SubscriptionState): Promise<boolean> {
+    if (row.suppressed || this.db.prepare("SELECT 1 FROM stripe_web_disputes WHERE namespace=? AND subscription_id=? AND status='lost'")
+      .get(this.#ns, row.subscription_id)) return true;
+    const recorded = this.db.prepare("SELECT min(created) FROM stripe_web_events WHERE namespace=? AND subscription_id=? AND code='stripe_revoked'")
+      .pluck().get(this.#ns, row.subscription_id) as number | null;
+    if (recorded === null || recorded < remote.periodStart) return true;
+    if (!remote.latestInvoice) return false;
+    const invoice = invoiceFacts(await client.get('invoices', remote.latestInvoice), this.#config);
+    if (!invoice.chargeId || invoice.customerId !== row.customer_id || invoice.subscriptionId !== row.subscription_id) return false;
+    const charge = chargeFacts(await client.get('charges', invoice.chargeId), this.#config);
+    return charge.fullyRefunded && charge.customerId === row.customer_id && charge.invoiceId === invoice.invoiceId;
+  }
+
   async #sendCancellation(id: string, stop?: AbortSignal): Promise<void> {
     const row = this.#cancellation(id);
     if (!row) return;
@@ -320,9 +338,12 @@ export class StripeWebPurchases {
       const client = await connectStripe(this.#config, this.#ports, stop);
       const remote = subscriptionState(await client.get('subscriptions', id), this.#config);
       if (remote.customerId !== row.customer_id || remote.created !== row.created_at) return;
-      if (remote.status !== 'canceled') {
+      // Nothing is left to cancel once a first payment has expired. Keep that status, not a cancellation.
+      const expired = remote.status === 'incomplete_expired' && ['incomplete', 'incomplete_expired'].includes(row.status);
+      if (remote.status !== 'canceled' && !expired) {
         if (remote.status === 'incomplete_expired' || ['canceled', 'incomplete_expired'].includes(row.status)
           || !remote.productId || remote.priceId !== row.price_id) return;
+        if (!await this.#revocationApplies(client, row, remote)) return;
         // Webhooks and suppression may have committed while the provider read was in flight.
         const current = this.#cancellation(id);
         if (this.db.inTransaction || current?.revision !== row.revision || !this.#canCancel(current)) return;
@@ -333,8 +354,8 @@ export class StripeWebPurchases {
       if (stop?.aborted || this.db.inTransaction) return;
       this.db.transaction(() => {
         if (this.#cancellation(id)?.revision !== row.revision) return;
-        this.db.prepare(`UPDATE stripe_web_subscriptions SET status='canceled',cancel_at_period_end=0,revision=revision+1
-          WHERE namespace=? AND subscription_id=?`).run(this.#ns, id);
+        this.db.prepare(`UPDATE stripe_web_subscriptions SET status=?,cancel_at_period_end=0,revision=revision+1
+          WHERE namespace=? AND subscription_id=?`).run(expired ? 'incomplete_expired' : 'canceled', this.#ns, id);
         this.#markCancellationConfirmed(id);
       }).immediate();
     } catch { /* Leave unknown for authenticated readback on the next pass. */ }
@@ -357,16 +378,23 @@ export class StripeWebPurchases {
     if (facts.bind && (!reservation || reservation.state === 'expired'
       || (reservation.subscription_id !== null && reservation.subscription_id !== sub)))
       return outcome('rejected', 'stripe_checkout_unbound');
+    // An active subscription whose period has ended is a stale read. The refunded charge may precede a paid renewal.
+    // The event's own time also counts, since this server's clock can run behind Stripe's.
+    if (facts.refund?.fullyRefunded && facts.state?.status === 'active'
+      && (!Number.isSafeInteger(now) || facts.state.periodEnd * 1000 <= now || (receipt && receipt.created >= facts.state.periodEnd)))
+      return outcome('pending', 'stripe_refund_period_unknown');
     let accountId: string;
     if (current) {
       accountId = current.account_id;
       if (facts.bind && (facts.bind.accountId !== accountId || reservation?.subscription_id !== sub)) return held(accountId, 'binding', 'binding:subscription:' + sub, sub, null, 'stripe_binding_conflict');
       if (facts.linkageMismatch || facts.customerId !== current.customer_id || facts.state && facts.state.customerId !== current.customer_id)
         return held(accountId, 'linkage', 'linkage:' + sub, sub, current.customer_id, 'stripe_linkage_conflict');
-      // A stale provider snapshot must never roll a verified renewal back into an old, refunded period.
-      if ((facts.historicalRefund || facts.refund?.fullyRefunded) && facts.state
-        && (facts.state.created !== current.created_at || facts.state.periodStart < current.period_start
-          || (facts.historicalRefund && (!Number.isSafeInteger(now) || facts.state.periodStart * 1000 > now || facts.state.periodEnd * 1000 <= now))))
+      // Creation time is immutable and a period never moves back. A snapshot that disagrees must not
+      // change state or use up the event, or it could roll a verified renewal back into an old period.
+      if (facts.state && (facts.state.created !== current.created_at || facts.state.periodStart < current.period_start))
+        return outcome('pending', facts.historicalRefund || facts.refund?.fullyRefunded ? 'stripe_refund_period_unknown' : 'stripe_subscription_unverified');
+      if (facts.historicalRefund && facts.state
+        && (!Number.isSafeInteger(now) || facts.state.periodStart * 1000 > now || facts.state.periodEnd * 1000 <= now))
         return outcome('pending', 'stripe_refund_period_unknown');
     } else {
       if (!facts.bind || !facts.state) return outcome('pending', 'stripe_binding_pending');
@@ -396,7 +424,7 @@ export class StripeWebPurchases {
     if (!current) {
       const s = state!;
       this.db.prepare('INSERT INTO stripe_web_subscriptions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,0,0,0)').run(this.#ns, sub, accountId, s.customerId, s.priceId,
-        s.productId, s.status, Number(s.cancelAtPeriodEnd), s.periodStart, s.periodEnd, s.created, receipt?.created ?? null);
+        s.productId, s.status, Number(s.cancelAtPeriodEnd), s.periodStart, s.periodEnd, s.created, facts.disputeUnknown ? null : receipt?.created ?? null);
     } else if (state) {
       this.db.prepare(`UPDATE stripe_web_subscriptions SET price_id=?,product_id=?,status=?,cancel_at_period_end=?,period_start=?,period_end=?,
         revision=revision+1 WHERE namespace=? AND subscription_id=?`).run(state.priceId, state.productId, state.status, Number(state.cancelAtPeriodEnd),
@@ -409,7 +437,7 @@ export class StripeWebPurchases {
         this.#hold(accountId, 'linkage', 'price:' + sub, sub, facts.customerId, eventId, now);
     }
     let revoke = facts.refund?.fullyRefunded === true, won = false, opened = false;
-    for (const dispute of disputes) {
+    for (const dispute of facts.disputeUnknown ? [] : disputes) {
       const prior = priorDispute(dispute.disputeId);
       if (!prior) this.db.prepare('INSERT INTO stripe_web_disputes VALUES(?,?,?,?,?,?)').run(this.#ns, dispute.disputeId, accountId, sub, dispute.chargeId, dispute.status);
       else if (prior.status === 'open' && dispute.status !== 'open')
@@ -421,13 +449,15 @@ export class StripeWebPurchases {
     const suppressed = this.#suppressed(accountId);
     const before = this.#row(sub)!;
     const open = !!this.db.prepare("SELECT 1 FROM stripe_web_disputes WHERE namespace=? AND subscription_id=? AND status='open'").get(this.#ns, sub);
-    const highWater = receipt ? Math.max(before.event_high_water ?? receipt.created, receipt.created) : before.event_high_water;
+    const highWater = receipt && !facts.disputeUnknown ? Math.max(before.event_high_water ?? receipt.created, receipt.created) : before.event_high_water;
     this.db.prepare(`UPDATE stripe_web_subscriptions SET suspended=?,revoked=max(revoked,?),suppressed=max(suppressed,?),event_high_water=?,
       revision=revision+1 WHERE namespace=? AND subscription_id=?`).run(Number(open), Number(revoke), Number(suppressed), highWater, this.#ns, sub);
     const row = this.#row(sub)!;
     if (revoke) this.#cancel(row, 'revoked');
     if (suppressed) this.#cancel(row, 'suppressed');
     if (state?.status === 'canceled') this.#markCancellationConfirmed(sub);
+    // Access is withheld above. Leave the event unrecorded so its redelivery reads the dispute again.
+    if (facts.disputeUnknown && receipt) return outcome('pending', 'stripe_dispute_unknown');
     // Apple uncertainty blocks a new purchase, but does not discard facts about a completed Stripe payment.
     const active = this.#active(row, now);
     const dual = active && this.#appleActive(accountId);

@@ -4,10 +4,14 @@ import type { FirstPlanPorts, PlanCandidate, PlanningContext, SourcePlanCandidat
 import { expectedRevision, savedPlan, resourceId } from '../../schemas.js';
 
 export type FirstPlanConfirmation = Readonly<{ profileRevision: number; preferencesRevision: number }>;
+/** `workouts` says the app can take turns between several starter workouts. Older apps never send it and get one. */
+export type FirstPlanRequestBody = FirstPlanConfirmation & Readonly<{ workouts?: 'rotation-v1' | undefined }>;
 export type PreparedFirstPlan = Readonly<{
   candidates: PlanCandidate[];
   ports: FirstPlanPorts;
   assertCurrent: () => void;
+  /** The other workouts of the week. Each is checked like the first; all are saved together or none are. */
+  siblings?: readonly PreparedFirstPlan[];
 }>;
 export type PreparedSourceFirstPlan = Readonly<{
   schema: 'form.source-first-plan-preparation/v1';
@@ -16,7 +20,7 @@ export type PreparedSourceFirstPlan = Readonly<{
   assertCurrent: () => void;
 }>;
 export type FirstPlanPreparationPort = (
-  actor: AccountContext, context: PlanningContext,
+  actor: AccountContext, context: PlanningContext, options?: Readonly<{ rotation: boolean }>,
 ) => Promise<PreparedFirstPlan | PreparedSourceFirstPlan>;
 
 export const firstPlanOperation = 'plan.first';

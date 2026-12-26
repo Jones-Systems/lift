@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo } from 'react-native';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react-native';
+import { FormResources } from '../../src/api/resources';
+import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
 import { PREFERENCES, PROFILE, add, closed, openSettings, press, shows, type Write } from './editable-account';
 
 beforeEach(() => { jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false); });
@@ -201,6 +203,21 @@ test('an answer changed while its save is in flight stays open for another save'
   expect(f.writes.map(write => write.body)).toEqual([{ age: 41, expectedRevision: 4 }, { age: 42, expectedRevision: 5 }]);
   closed('age');
   shows('a-row-age', '42');
+});
+
+test('Your week opens from Settings and returns there', async () => {
+  // Jest cannot load the lazy import. Use the same plan reader and the bound session.
+  const port = jest.spyOn(FormResources.prototype, 'sourceTraining').mockImplementation(async function (this: FormResources) {
+    const session = this.sessionRequest();
+    return createSourceTrainingResources(session.request, () => expect(session.isCurrent()).toBe(true));
+  });
+  try {
+    await openSettings();
+    await press('a-row-week');
+    expect(await screen.findByTestId('a-week-row-2027-03-03')).toHaveTextContent('Upper', { exact: false });
+    await press('a-back');
+    expect(screen.getByTestId('screen-settings')).toBeTruthy();
+  } finally { port.mockRestore(); }
 });
 
 test('Body details, Work around and Coach style open and save on Settings, not on another page', async () => {

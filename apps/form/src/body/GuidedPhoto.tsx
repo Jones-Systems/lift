@@ -35,6 +35,7 @@ type Props = {
   /** `unit` is the one the person saw their height in. */
   complete(result: PhotoAnalysisResult, unit: HeightUnit): void;
   end(reason: CaptureCloseReason, issue?: string): void;
+  backToToday?: boolean;
   /** A retake keeps the session choices already made for this sign-in, and the height typed for this scan. */
   consented?: boolean;
   typedHeight?: TypedHeight | null;
@@ -77,7 +78,7 @@ function stepped(height: Height, by: -1 | 1): Height {
 }
 
 export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, current, decide, complete, end, consented = false,
-  typedHeight = null, onTypedHeight }: Props) {
+  typedHeight = null, onTypedHeight, backToToday }: Props) {
   const [page, setPage] = useState<Page>({ step: 'consent', photos: consented, derived: consented });
   const latest = useRef(page);
   const [height, setHeight] = useState<Height>(typedHeight ? { ...typedHeight, edited: true } : { cm: null, unit: 'cm', edited: false });
@@ -192,7 +193,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
   }
 
   const cancel = () => end('cancel');
-  const nav = <Nav back="Body" onBack={cancel} />;
+  const nav = <Nav back={backToToday ? 'Today' : 'Body'} onBack={cancel} />;
   function footer(label: string, onPress: () => void, disabled = false) {
     return <StepFooter testID="photo-next" label={label} onPress={onPress} disabled={disabled}
       secondary="Cancel" onSecondary={cancel} />;
@@ -254,7 +255,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
     return (
       <GuidedPhotoLive key={page.views.join()} lifecycle={lifecycle} Live={Live} views={page.views} heightCm={height.cm} again={page.again}
         reader={reader} voice={voice} onVoice={setVoice} current={current} beforePhoto={beforePhoto} onDone={review} onKeep={review}
-        onCancel={cancel} fail={fail} />
+        onCancel={cancel} backToToday={backToToday} fail={fail} />
     );
   }
   if (page.step === 'review') {

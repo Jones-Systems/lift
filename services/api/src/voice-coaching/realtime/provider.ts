@@ -6,7 +6,13 @@ export type RealtimeFailureEvidence =
   | Readonly<{ dispatch: 'not_sent' }>
   | Readonly<{ dispatch: 'may_have_been_sent'; rejection: 'documented_no_effect' | 'unproved' }>;
 
-// Status codes, local deadlines and aborted fetches alone cannot prove no effect.
+// The documented API errors that refuse a request: bad input, bad key, no permission, no such model, rate or spend limit.
+// https://developers.openai.com/api/docs/guides/error-codes
+// 409 and 422 have no documented meaning for creation, so they stay unproved.
+const refusals = new Set([400, 401, 403, 404, 429]);
+const namesSession = /"(?:session|session_id|id)"\s*:/;
+
+// Local deadlines, dropped connections and aborted fetches cannot prove no effect.
 export function classifyRealtimeFailure(evidence: RealtimeFailureEvidence): ProviderOutcome<never> {
   if (evidence.dispatch === 'not_sent') return { kind: 'not_dispatched', reason: 'not_sent' };
   if (evidence.rejection === 'documented_no_effect') return { kind: 'rejected', reason: 'provider_rejected' };
@@ -96,8 +102,12 @@ export function createLiveProvider(settings: LiveSettings, network: LiveNetwork 
             transport: { type: 'webrtc', sdp: offer },
           }),
         });
+        const text = await response.text();
+        // Creation answers 201. A complete documented refusal that names no session cannot have started one.
+        if (refusals.has(response.status) && !namesSession.test(text))
+          return classifyRealtimeFailure({ dispatch: 'may_have_been_sent', rejection: 'documented_no_effect' });
         // Preserve a usable ID even if the HTTP status or the rest of the reply is bad.
-        const body: unknown = await response.json();
+        const body: unknown = JSON.parse(text);
         const { session } = z.object({ session: z.object({ id: id.regex(/^[a-zA-Z0-9_-]+$/) }) }).parse(body);
         remember(session.id);
         if (!response.ok) throw new Error('live_create_failed');

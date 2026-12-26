@@ -45,7 +45,10 @@ export function reconcileCommunityIntegrationRestore(db: Database.Database, serv
     const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
     if (!columns.length && table === 'community_board_correction_events') continue;
     if (!columns.length) throw new DomainError(503, 'community_restore_schema_unavailable');
-    for (const column of columns) if (accountColumns.has(column.name)) projections.push(`SELECT ${column.name} account_id FROM ${table} WHERE ${column.name} IS NOT NULL`);
+    for (const column of columns) if (accountColumns.has(column.name)) {
+      const redacted = table === 'community_groups' || table === 'community_motions';
+      projections.push(`SELECT ${column.name} account_id FROM ${table} WHERE ${column.name} IS NOT NULL${redacted ? ` AND ${column.name}<>''` : ''}`);
+    }
   }
   const query = projections.join(' UNION ');
   const bound = db.prepare(`SELECT count(*) n FROM (${query})`).get() as { n: number };

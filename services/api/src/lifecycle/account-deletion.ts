@@ -1,4 +1,5 @@
 import { DomainError } from '../errors.js';
+import { hasCommunityDeletion } from '../community/account-deletion.js';
 import { hash, type Sqlite } from '../storage.js';
 import { activityOwnedTables } from '../activity/migration.js';
 import { manualRetentionOwnedTables } from '../body/manual-retention-migration.js';
@@ -18,6 +19,8 @@ import type { AccountContext, LifecycleAdapter } from './types.js';
 // Only password accounts are offered deletion. Account linking is off, so a password account never has an Apple or
 // Google sign-in to revoke; a request that somehow finds one stays pending instead of claiming a revocation.
 export type AccountDeletionConfiguration = Readonly<{ acceptRequests: boolean;
+  /** Explicit server composition only. The live account-deletion setting does not select this. */
+  community?: boolean;
   /** The one ledger this database may be used with. */
   ledgerId: string;
   /** Notes the ledger's length beside the database, so an older copy of the ledger is noticed. Throws unless it is saved. */
@@ -98,25 +101,24 @@ function accountColumns(db: Sqlite, table: string): string[] {
 export function unclassifiedTable(db: Sqlite): string | undefined {
   return tables(db).find(name => !classified.has(name));
 }
-function residualTable(db: Sqlite, accountId: string, authUserId: string, cleared: ReadonlySet<string> = new Set()): string | undefined {
-  return tables(db).filter(name => !cleared.has(name) && !retainedTables.has(name) && !name.startsWith(purchaseRecords) && !name.startsWith(community))
+function residualTable(db: Sqlite, accountId: string, authUserId: string, cleared?: ReadonlySet<string>): string | undefined {
+  return tables(db).filter(name => !retainedTables.has(name) && !name.startsWith(purchaseRecords) &&
+    (!cleared || (!cleared.has(name) && !name.startsWith(community))))
     .find(table => accountColumns(db, table)
       .some(name => !!db.prepare(`SELECT 1 FROM ${quote(table)} WHERE ${quote(name)} IN(?,?) LIMIT 1`).get(accountId, authUserId)));
 }
 
-/** Says whether this account can be deleted here, so that a deletion that could not finish never closes an account.
- *  Community has no approved rules for shared posts and groups, so any Community data holds the account too. */
-export function deletionOffer(db: Sqlite, accountId: string, authUserId: string, adapters: readonly Pick<LifecycleAdapter, 'category'>[]): AccountDeletionOffer {
+/** Check again inside the closing transaction. Only a bound Community eraser can release its hold. */
+export function deletionOffer(db: Sqlite, accountId: string, authUserId: string, adapters: readonly LifecycleAdapter[]): AccountDeletionOffer {
   if (!deletionEligible(db, authUserId)) return 'passwordRequired';
   if (unclassifiedTable(db)) return 'unavailable';
-  if (communityMentions(db, accountId, authUserId)) return 'communityHeld';
+  if (!hasCommunityDeletion(db, adapters) && communityMentions(db, accountId, authUserId)) return 'communityHeld';
   const cleared = new Set([...alwaysCleared, ...adapters.flatMap(adapter => clearedBy[adapter.category] ?? [])]);
   if (residualTable(db, accountId, authUserId, cleared)) return 'unavailable';
   return outside.some(entry => entry.holds(db, accountId)) ? 'unavailable' : 'offered';
 }
 
-/** Stands in for the Community adapter while deletion is on. That adapter closes an owner's groups and blanks other
- *  people's posts; this one never writes. The closed account itself already blocks every Community action. */
+/** The default remains read-only. The closed account itself already blocks every Community action. */
 export function createCommunityHoldAdapter(db: Sqlite): LifecycleAdapter {
   const named = (accountId: string) => {
     const row = db.prepare('SELECT auth_user_id authUserId FROM form_accounts WHERE id=?').get(accountId) as { authUserId: string } | undefined;
@@ -154,7 +156,7 @@ export class AccountDeletionExecutor {
     if (row.phase === 'complete') return [];
     // A restored backup can bring back an account that is already closed. The same holds apply before removing anything.
     const { authUserId } = this.db.prepare('SELECT auth_user_id authUserId FROM form_accounts WHERE id=?').get(row.account_id) as { authUserId: string };
-    if (communityMentions(this.db, row.account_id, authUserId)) return ['community'];
+    if (!hasCommunityDeletion(this.db, this.lifecycle.adapters) && communityMentions(this.db, row.account_id, authUserId)) return ['community'];
     if (unclassifiedTable(this.db)) throw new DomainError(503, 'account_deletion_unclassified_table');
     // Without the note, an old ledger put back later could reopen this account unnoticed.
     this.saveNote();
@@ -267,8 +269,9 @@ export class AccountDeletionExecutor {
       settle('providers', linked ? 'pending' : 'not_applicable');
       settle('purchase_proofs', purchases ? 'retained' : 'not_applicable');
       settle('backups', 'retained');
-      // Community owns its retention rules. Deletion finishes here only when Community never stored this account.
-      settle('community', communityMentions(this.db, accountId, authUserId) ? 'pending' : 'not_applicable');
+      // Preserve the qualified adapter's purge and readback result, including any failure.
+      if (!hasCommunityDeletion(this.db, this.lifecycle.adapters))
+        settle('community', communityMentions(this.db, accountId, authUserId) ? 'pending' : 'not_applicable');
       if (!tables(this.db).some(name => name.startsWith('activity_'))) settle('activity', 'not_applicable');
       const pendingCategories = (this.db.prepare('SELECT category,status FROM account_deletion_steps WHERE request_id=? ORDER BY category')
         .all(requestId) as { category: string; status: string }[]).filter(entry => !terminal.has(entry.status)).map(entry => entry.category);

@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { communityRemovalSnapshotsMigrationSql } from '../../src/community/removal-snapshots.js';
 import { communityBlockHistorySql } from '../../src/community/block-history.js';
+import { communityOwnerDeletionSql } from '../../src/community/owner-deletion-migration.js';
 import { communityExtensionMigrationSql } from '../../src/community/extension-migration.js';
 import { createCommunityExtension } from '../../src/community/extension-service.js';
 import { DomainError } from '../../src/errors.js';
@@ -11,6 +12,7 @@ export function install(db: Database.Database): void {
   db.exec(`CREATE TABLE synthetic_accounts(id TEXT PRIMARY KEY,age INTEGER,profile_revision INTEGER NOT NULL,state TEXT NOT NULL,epoch INTEGER NOT NULL);
     CREATE TABLE synthetic_sessions(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,valid INTEGER NOT NULL);`);
   db.exec(communityMigrationSql); db.exec(communityExtensionMigrationSql); db.exec(communityRemovalSnapshotsMigrationSql); db.exec(communityBlockHistorySql);
+  db.exec(communityOwnerDeletionSql);
 }
 export function actor(db: Database.Database, age: number | null = 40): AccountContext {
   const accountId = randomUUID(); const sessionId = randomUUID();

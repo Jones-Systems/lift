@@ -1,6 +1,7 @@
 import './public-interactions.mjs';
 import { api } from './transport.mjs';
 import { session, notifyTabs } from './session.mjs';
+import { accountActions } from './account-actions.mjs';
 
 const configured = (value) =>
   ['configured_unverified', 'verified', 'configured'].includes(value?.status ?? value);
@@ -80,17 +81,20 @@ function submit(selector, handler, output, failure) {
     }
   };
 }
-async function auth() {
-  const message = $('#message'),
-    signup = $('[data-auth]').dataset.auth === 'signup';
-  const params = new URLSearchParams(location.search);
-  const next = nextPath(params.get('next') ?? '/app/');
+function passwordControls() {
   for (const b of document.querySelectorAll('[data-show]'))
     b.onclick = () => {
       const field = b.form.elements.password;
       field.type = field.type === 'password' ? 'text' : 'password';
       b.textContent = field.type === 'password' ? 'Show password' : 'Hide password';
     };
+}
+async function auth() {
+  const message = $('#message'),
+    signup = $('[data-auth]').dataset.auth === 'signup';
+  const params = new URLSearchParams(location.search);
+  const next = nextPath(params.get('next') ?? '/app/');
+  passwordControls();
   const capabilities = await api.get('/v1/capabilities');
   const email = capabilities.authentication.emailPassword;
   const ready = configured(email) && (!signup || email.registration === 'allowlist');
@@ -180,7 +184,69 @@ async function auth() {
   );
 }
 
-async function billing() {
+// A missing preview route on older servers must leave ordinary checkout usable.
+export async function offerPreview(client, accountId, panel, onAccess, signal) {
+  const path = '/v1/me/plus-preview';
+  const ticket = client.generation();
+  const current = () => !signal?.aborted && panel.isConnected && ticket === client.generation();
+  const eligible = (result) => result?.accountId === accountId && result.eligible === true;
+  const status = await client.get(path).catch(() => null);
+  if (!current() || !eligible(status) || status.skipped !== false) return false;
+
+  const button = panel.querySelector('#skip-payment');
+  const message = panel.querySelector('#preview-status');
+  let idempotencyKey;
+  button.onclick = async () => {
+    if (!current() || button.disabled || panel.hidden) return;
+    button.disabled = true;
+    message.textContent = 'Checking Form Plus access…';
+    try {
+      idempotencyKey ??= crypto.randomUUID();
+      const result = await client.post(path, { accountId }, { idempotencyKey });
+      if (!current()) return;
+      if (!eligible(result) || result.skipped !== true) throw new Error('preview_unconfirmed');
+      const access = await client.get('/v1/entitlements');
+      if (!current()) return;
+      if (!hasFormPlus(access, accountId))
+        throw new Error('access_unconfirmed');
+      if (!access.grants.some(grant => grant?.source === 'preview' && grant.entitlement === 'form_plus' &&
+          grant.environment === 'zero_charge' && grant.active === true && grant.expiresAt === null))
+        throw new Error('preview_unconfirmed');
+      onAccess(access);
+    } catch {
+      if (!current()) return;
+      message.textContent = 'Could not confirm Form Plus. Check your membership or try again.';
+      button.disabled = false;
+    }
+  };
+  panel.hidden = false;
+  return true;
+}
+
+export function hasFormPlus(value, accountId) {
+  if (!accountId || value?.accountId !== accountId || !Array.isArray(value.active) || !Array.isArray(value.grants))
+    throw new Error('invalid_membership');
+  return value.active.includes('form_plus');
+}
+
+// Stripe returns to Account. Remember only the workspace path in this tab.
+// A return URL never proves payment. Reopen the requested view after a fresh check.
+const returnKey = 'form.checkout.workspace';
+function checkoutReturn() {
+  try {
+    const path = nextPath(sessionStorage.getItem(returnKey));
+    sessionStorage.removeItem(returnKey);
+    if (!/^\/(app|studio)(\/|$)/.test(path) || location.hash) return;
+    const controller = new AbortController();
+    addEventListener('pagehide', () => controller.abort(), { once: true });
+    return { signal: controller.signal, onActive: () => location.replace(path) };
+  } catch {
+    // Storage may be unavailable. Account still shows the current membership and Open app.
+  }
+}
+
+export async function billing({ member, access, onActive, signal } = {}) {
+  const preview = $('#preview');
   const form = $('#checkout'),
     availability = $('#availability'),
     cta = form.querySelector('button');
@@ -197,11 +263,17 @@ async function billing() {
       displayedPlan = plan;
     }
     const [amount, unit] = rates[plan];
-    $('#terms').textContent =
-      `$${amount}.00 today, then $${amount}.00 every ${unit} until canceled. No free trial. Cancel before renewal to keep access through the paid ${unit} and avoid the next charge.`;
+    const canSkip = preview && !preview.hidden && !active;
+    $('#terms').textContent = canSkip
+      ? `Standard price is $${amount}.00 per ${unit}. Skip payment for free access with no renewal.`
+      : `$${amount}.00 today, then $${amount}.00 every ${unit} until canceled. No free trial. Cancel before renewal to keep access through the paid ${unit} and avoid the next charge.`;
     const enabled = !active && !!offerFor(catalog, accountId, plan);
     cta.setAttribute('aria-disabled', String(!enabled || !form.elements.consent.checked));
     if (!accountId) return;
+    if (canSkip) {
+      availability.textContent = 'Checkout is off for your test account. Review any plan, then skip payment.';
+      return;
+    }
     if (active) availability.textContent = 'Buying is paused while your current membership is active.';
     else if (!enabled) availability.textContent = 'Test checkout is not available for this plan on this server.';
     else availability.textContent = form.elements.consent.checked
@@ -210,7 +282,7 @@ async function billing() {
   }
   form.onchange = update;
   update();
-  const me = await session.refresh();
+  const me = member ?? await session.refresh();
   if (!me) {
     const login = document.createElement('a');
     login.href = '/login/?next=/account/';
@@ -238,9 +310,9 @@ async function billing() {
     };
   }
   function membership(value) {
-    if (value.accountId !== accountId || !Array.isArray(value.active) || !Array.isArray(value.grants))
-      throw new Error('invalid_membership');
-    active = value.active.includes('form_plus');
+    if (signal?.aborted) return;
+    active = hasFormPlus(value, accountId);
+    if (active && preview) preview.hidden = true;
     if ($('#access')) {
       $('#access').textContent = active
         ? 'Form Plus is active'
@@ -254,10 +326,10 @@ async function billing() {
         .join(' / ');
     }
     update();
+    if (active) onActive?.();
   }
-  const entitlements = await api.get('/v1/entitlements');
-  membership(entitlements);
   if ($('#profile')) {
+    passwordControls();
     $('#profile').textContent = me.profile.name;
     const settings = await api.get('/v1/me/settings').catch(() => null);
     if (settings?.accountId === accountId)
@@ -266,20 +338,54 @@ async function billing() {
         settings.identity.email,
         settings.identity.signInMethods.join(', '),
         me.onboarding?.status,
-      ]
-        .filter(Boolean)
-        .join(' · ');
+      ].filter(Boolean).join(' · ');
+    accountActions(api, accountId, settings, submit);
+  }
+  const entitlements = access ?? await api.get('/v1/entitlements');
+  membership(entitlements);
+  if (onActive && !active) {
+    // Checkout may be confirmed asynchronously or a code may be used in another tab.
+    let checking = false;
+    const refresh = async () => {
+      if (checking || active || document.hidden || signal.aborted) return;
+      checking = true;
+      try {
+        const value = await api.get('/v1/entitlements', { signal });
+        if (hasFormPlus(value, accountId)) membership(value);
+      } catch {
+        // Leave the gate in place while confirmation is unavailable.
+      } finally { checking = false; }
+    };
+    const timer = setInterval(refresh, 5000);
+    signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+    addEventListener('focus', refresh, { signal });
+    document.addEventListener('visibilitychange', refresh, { signal });
+  }
+  if ($('#promo')) {
     $('#promo button').disabled = false;
     submit(
       '#promo',
       async ({ code }) => {
         $('#redeemed').textContent = 'Checking code…';
         membership(await redeem(api, code));
+        if (active) notifyTabs();
         $('#redeemed').textContent = 'Code accepted. Membership refreshed.';
       },
       $('#redeemed'),
       'Could not confirm the code. Check your membership before trying again.',
     );
+  }
+  if (!active && preview) {
+    const offered = await offerPreview(api, accountId, preview, (value) => {
+      membership(value);
+      notifyTabs();
+      if (!onActive) location.replace('/app/');
+    }, signal);
+    if (offered) {
+      if (active) preview.hidden = true;
+      update();
+      return;
+    }
   }
   // An unconfigured server does not mount the test checkout routes.
   if (active || entitlements.purchases?.status === 'unconfigured') return;
@@ -292,9 +398,25 @@ async function billing() {
       const offer = offerFor(catalog, accountId, plan);
       if (!offer || active || !consent || plan !== displayedPlan) return;
       if (attempt?.intent !== offer.intent) attempt = { intent: offer.intent, key: crypto.randomUUID() };
-      membership(await api.get('/v1/entitlements'));
-      if (!active && plan === displayedPlan && form.elements.consent.checked)
-        location.assign(await checkout(api, offer, attempt.key));
+      const inputs = form.querySelectorAll('input');
+      const ticket = api.generation();
+      const current = () => !active && !signal?.aborted && ticket === api.generation() &&
+        plan === displayedPlan && form.elements.plan.value === plan && form.elements.consent.checked;
+      for (const input of inputs) input.disabled = true;
+      try {
+        membership(await api.get('/v1/entitlements'));
+        if (!current()) return;
+        availability.textContent = 'Opening Stripe test checkout…';
+        const url = await checkout(api, offer, attempt.key);
+        if (!current()) return;
+        if (member && onActive) {
+          try { sessionStorage.setItem(returnKey, nextPath(location.pathname)); } catch { /* optional */ }
+        }
+        location.assign(url);
+      } finally {
+        for (const input of inputs) input.disabled = false;
+        update();
+      }
     },
     availability,
     'Could not confirm test checkout. Check membership before retrying.',
@@ -305,8 +427,8 @@ if (typeof document !== 'undefined') {
     auth().catch(() => {
       $('#message').textContent = 'Cannot check sign-in options. Reload to try again.';
     });
-  else
-    billing().catch(() => {
+  else if ($('#checkout'))
+    billing(checkoutReturn()).catch(() => {
       $('#availability').textContent = 'Cannot check membership. Reload to try again.';
       if ($('#access')) $('#access').textContent = 'Membership unavailable';
     });

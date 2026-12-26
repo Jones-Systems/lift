@@ -53,6 +53,7 @@ export interface MembershipPorts {
   /** Synchronous tap-time capture. Callbacks must stay bound to this account and auth generation. */
   captureSession(): MembershipSession | null;
   configuration(): { purchases: 'configured' | 'unavailable'; promos: boolean };
+  preview?: { skipped: boolean; skip(key: string): Promise<void> };
   native: {
     products(): Promise<{ products: StoreKitProduct[]; missingProductIds: string[] }>;
     purchase(productId: string, appAccountToken: string): Promise<StoreKitPurchaseResult>;

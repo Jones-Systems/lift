@@ -37,6 +37,12 @@ export function openLiveJournal(path: string, secret: string) {
         .run(provider, operation);
       if (!saved.changes) throw new Error('live_reservation_lost');
     },
+    /** Free the account after a proved refusal. The operation row stays so the same request is never sent twice. */
+    refuse(operation: string) {
+      const freed = db.prepare("UPDATE live_calls SET owner=NULL, terminal='refused' WHERE operation=? AND owner IS NOT NULL AND provider IS NULL")
+        .run(operation);
+      if (!freed.changes) throw new Error('live_reservation_lost');
+    },
     pending: () => db.prepare('SELECT operation,provider FROM live_calls WHERE owner IS NOT NULL').all() as Pending[],
     finish(operation: string, terminal: string, usage: LiveUsage) {
       // Keep only the opaque duplicate guard and final provider evidence. Never store SDP, auth, audio or transcripts.

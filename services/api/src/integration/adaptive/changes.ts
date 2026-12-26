@@ -109,7 +109,7 @@ function canRestore(snapshot: AdaptiveSnapshot, previous: LegacyPlan): boolean {
   const { equipment, maxMinutes } = constraints.limits;
   if (!goal || !equipment || typeof maxMinutes !== 'number' || constraints.current.catalog !== catalog.revision) return false;
   const ranked = matchCatalog(catalog, constraints, { goal, minutes: maxMinutes, equipment: [...equipment],
-    avoid: [], effort: 'steady', allowLighter: true, effortReason: '' }, []);
+    avoid: [], effort: 'steady', allowLighter: true, effortReason: '', current: null }, []);
   const { name, minutes, items } = previous;
   return ranked.status === 'ranked' && ranked.options.some(option => isDeepStrictEqual(option.plan, { name, minutes, items }));
 }

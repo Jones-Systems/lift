@@ -6,7 +6,7 @@ import type { CommunityService } from './service.js';
 export const COMMUNITY_BODY_MAX_BYTES = 8192;
 export type CommunityRequestService = Readonly<{ actor: AccountContext; service: CommunityService }>;
 export type CommunityRouteEnvironment = { Variables: { communityRequest: CommunityRequestService } };
-export type CommunityRouteDependencies = { context: (context: Context) => AccountContext } & (
+export type CommunityRouteDependencies = { context: (context: Context) => AccountContext; ownershipTransfers?: boolean } & (
   | { service: CommunityService; serviceFor?: never }
   | { service?: never; serviceFor: (actor: AccountContext, context: Context) => CommunityService }
 );
@@ -46,6 +46,14 @@ export function createCommunityRoutes(deps: CommunityRouteDependencies): Hono<Co
     : c.json({ error: { code: 'community_unavailable' } }, 503));
   routes.get('/me/removed-memberships', c => { if (new URL(c.req.url).searchParams.size) throw new DomainError(422, 'community_invalid_input'); return c.json(request(c).service.listRemovedMemberships(request(c).actor)); });
   routes.get('/groups', c => c.json(request(c).service.listGroups(request(c).actor)));
+  if (deps.ownershipTransfers === true) {
+    routes.get('/groups/:groupId/ownership-offer', c =>
+      c.json(request(c).service.readOwnershipOffer(request(c).actor, c.req.param('groupId'))));
+    routes.post('/groups/:groupId/ownership-offer', async c =>
+      c.json(request(c).service.offerOwnership(request(c).actor, c.req.param('groupId'), await body(c), key(c)), 201));
+    routes.post('/groups/:groupId/ownership-offer/accept', async c =>
+      c.json(request(c).service.acceptOwnership(request(c).actor, c.req.param('groupId'), await body(c), key(c))));
+  }
   routes.post('/groups', async c => { const actor = request(c).actor; const input = await body(c); return c.json(request(c).service.createGroup(actor, input, key(c)), 201); });
   routes.get('/groups/:groupId', c => {
     const group = request(c).service.readGroup(request(c).actor, c.req.param('groupId'));
@@ -72,9 +80,11 @@ export function createCommunityRoutes(deps: CommunityRouteDependencies): Hono<Co
   routes.post('/groups/:groupId/close', async c => { const actor = request(c).actor; return c.json(request(c).service.closeGroup(actor, c.req.param('groupId'), await body(c), key(c))); });
   routes.get('/groups/:groupId/summary', c => {
     const query = new URL(c.req.url).searchParams;
-    if ([...query.keys()].some(k => !['from', 'to'].includes(k)) || query.getAll('from').length !== 1 || query.getAll('to').length !== 1)
+    const presentation = query.get('presentation') === '1';
+    if (!query.has('from') || !query.has('to') || query.size !== (presentation ? 3 : 2))
       throw new DomainError(422, 'community_invalid_input');
-    return c.json(request(c).service.readSummary(request(c).actor, c.req.param('groupId'), { from: query.get('from'), to: query.get('to') }));
+    return c.json(request(c).service.readSummary(request(c).actor, c.req.param('groupId'),
+      { from: query.get('from'), to: query.get('to') }, { presentation }));
   });
   return routes;
 }

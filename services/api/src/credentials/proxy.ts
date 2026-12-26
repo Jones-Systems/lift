@@ -8,7 +8,7 @@ import type { Registration } from '../schemas.js';
 import { DomainError } from '../errors.js';
 import { assertPrincipalActive } from '../lifecycle/guards.js';
 import { isPhoneEmail } from '../phone/index.js';
-import { googleChallengePath, googleChallengeRequest, googleProof, takeGoogleSessionId } from './google.js';
+import { challengeRequest, facebook, google, takeSocialSession } from './social-challenge.js';
 import { credentialMailFor, eligibleCredential, inTurn, prepareReset, resendEmailChange } from './mail.js';
 
 const email = z.email().max(254), password = z.string().min(12).max(128), currentPassword = z.string().min(1).max(128);
@@ -51,8 +51,9 @@ function safeCallback(value: unknown, origins: readonly string[]) {
 }
 
 const schemas: Record<string, z.ZodType> = {
-  [googleChallengePath]: googleChallengeRequest,
-  '/sign-in/social': z.union([googleProof, googleRedirect, appleSignIn, facebookRedirect]),
+  [google.path]: challengeRequest,
+  [facebook.path]: challengeRequest,
+  '/sign-in/social': z.union([google.proof, googleRedirect, appleSignIn, facebook.proof, facebookRedirect]),
   '/sign-in/email': signin, '/sign-up/email': signin.extend({ name: z.string().trim().min(1).max(100) }),
   '/sign-out': empty, '/revoke-sessions': empty, '/revoke-other-sessions': empty,
   '/revoke-session': z.object({ token: z.string().min(1).max(4096) }).strict(),
@@ -76,7 +77,8 @@ const ineligibleReset = 'ineligible-reset@form.invalid';
 const phonePaths = new Set(['/phone-number/challenge', '/phone-number/resend', '/phone-number/verify']);
 export function supportedAuthRoute(method: string, path: string, providers: readonly string[]): boolean {
   if (method === 'GET' && path === '/get-session') return true;
-  if (method === 'POST' && path === googleChallengePath) return providers.includes('google');
+  if (method === 'POST' && path === google.path) return providers.includes('google');
+  if (method === 'POST' && path === facebook.path) return providers.includes('facebook');
   if (method === 'POST' && path === '/sign-in/social') return providers.length > 0;
   if (method === 'POST' && (schemas[path] || phonePaths.has(path))) return true;
   const callback = /^\/callback\/([^/]+)$/.exec(path);
@@ -140,7 +142,7 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       }
     }
     const forwarded = input === undefined ? request : new Request(request, { body: JSON.stringify(input) });
-    let issuedSessionId: string | undefined;
+    let issuedSession: ReturnType<typeof takeSocialSession>;
     try {
       const handle = async () => {
         if (resetRequest) await prepareReset(deps.auth, resetEmail!);
@@ -160,9 +162,9 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       if (before && path === '/email-otp/change-email' && response.status === 200) credentialMailFor(deps.db).emailChanged?.(before.user.email);
     } finally {
       // Cancellation can arrive after the session hooks, while Better Auth signs the response.
-      issuedSessionId = takeGoogleSessionId(forwarded);
-      if (issuedSessionId && (!result || result.status >= 400 || request.signal.aborted))
-        deps.db.prepare('DELETE FROM session WHERE id=?').run(issuedSessionId);
+      issuedSession = takeSocialSession(forwarded);
+      if (issuedSession && (!result || result.status >= 400 || request.signal.aborted))
+        deps.db.prepare('DELETE FROM session WHERE id=?').run(issuedSession.id);
     }
     // The password was replaced while this sign-in was being checked, which signed out every session but this new one.
     if (signingIn && result.status === 200 && storedPassword(deps.db, signingIn.id) !== signingIn.password) {
@@ -170,7 +172,7 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       deps.db.prepare('DELETE FROM session WHERE token=?').run(token);
       return result = json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }, 401);
     }
-    if (issuedSessionId && request.signal.aborted) return result = json({ code: 'invalid_google_proof' }, 401);
+    if (issuedSession && request.signal.aborted) return result = json({ code: issuedSession.error }, 401);
     if (resetRequest && result.status !== 429) result = json({ success: true });
     // Only a real password account can have an expired or exhausted code, so every refused code gets this one response.
     if (resetSubmit && result.status >= 400) {

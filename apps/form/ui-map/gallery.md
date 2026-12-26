@@ -70,6 +70,15 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/progress/TrendsGallery.tsx](../src/features/progress/TrendsGallery.tsx), [gallery/registry.tsx](../src/gallery/registry.tsx)
 - States: full; one; none; loading; offline; stale
 
+## Your week gallery page
+
+- Map id: `gallery.your-week`
+- How you get there: Web `?gallery=1&page=your-week`
+- Reachable: Web design gallery only
+- Source: [features/schedule/YourWeekGallery.tsx](../src/features/schedule/YourWeekGallery.tsx), [gallery/registry.tsx](../src/gallery/registry.tsx)
+- States: sample week with timed, moved, added and skipped sessions
+- Note: Changes are not stored. Reopen the page to start again with the same sample week.
+
 ## Toast (host, action, dismiss)
 
 - Map id: `gallery.toast`

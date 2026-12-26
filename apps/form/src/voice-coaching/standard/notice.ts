@@ -63,6 +63,10 @@ export function standardCoachingNotice(snapshot: StandardVoiceSnapshot, timeZone
     return notice('We couldn’t play your coach’s reply',
       `${charge} ${snapshot.reviewAvailable ? 'You can read the reply here.' : 'Asking again is a new request.'}`);
   }
+  // A safety reply is free when the coach itself could not answer.
+  if (accounting === 'not_consumed' && outcome === 'succeeded' && failure === undefined) return null;
+  if (accounting === 'not_consumed' && failure === 'playback_failed' && snapshot.reviewAvailable)
+    return notice('We couldn’t play your coach’s reply', `${notCounted} You can read the reply here.`);
   if (accounting === 'not_reserved' || accounting === 'released' || accounting === 'not_consumed')
     return notice('Your coach couldn’t answer', `${notCounted} Try again.`);
   if (snapshot.reviewAvailable) return notice('Something went wrong with this request', undecided);

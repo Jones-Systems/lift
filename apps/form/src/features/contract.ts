@@ -2,10 +2,10 @@
 // Mirrors docs/workstreams/form-accounts-onboarding/continuation/mobile/onboarding/integration-contract.md.
 import type { ReactNode } from 'react';
 import type { ApiError } from '../api/client';
-import type { AuthAttemptGuard } from '../api/transport';
+import type { AuthAttemptGuard, IdentityProvider } from '../api/transport';
 import type { CredentialsPort } from '../api/credentials';
 import type {
-  Account, AppMode, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan,
+  Account, AppMode, Capabilities, Entitlements, Exercise, Plan, PlusPreview, Preferences, Profile, SourcePlan, StoredPlan,
 } from '../api/domain';
 import type { FormResources } from '../api/resources';
 import type { AccountSettings } from '../api/settings';
@@ -37,8 +37,11 @@ export type FormAccountAppProps = {
   openEdit?: SettingsSlotContext['openEdit'];
   renderAccountSecurity?: (ctx: AccountSecuritySlotContext) => ReactNode;
   renderMembership?: (ctx: FeatureSlotContext) => ReactNode;
+  /** Probe the signed-in server for a no-charge flow, independently of StoreKit. */
+  renderPlusPreview?: (ctx: FeatureSlotContext) => ReactNode;
   /** The transaction observer belongs to a signed-in account, across route changes. */
-  wrapMembership?: (ctx: FeatureSlotContext, changed: (value: Entitlements) => void, children: ReactNode) => ReactNode;
+  wrapMembership?: (ctx: FeatureSlotContext, changed: (value: Entitlements) => void, children: ReactNode,
+    preview: PlusPreview | null) => ReactNode;
   renderHealth?: (ctx: FeatureSlotContext) => ReactNode;
   /** Home root (training leaf). FormRuntime requires it; without one the home is blank. */
   renderHome?: (ctx: HomeSlotContext) => ReactNode;
@@ -52,7 +55,8 @@ export type FormAccountAppProps = {
   /** Source training actions require an explicitly supplied source-aware presentation. */
   renderSourceTraining?: SourceTrainingRenderer;
   /** Optional body-assessment seam; absent means no entry point is shown. */
-  renderBody?: (ctx: FeatureSlotContext) => ReactNode;
+  renderBody?: (ctx: FeatureSlotContext, entry?: 'scan') => ReactNode;
+  offerBodyScan?: boolean;
   /** Community lane (groups/privacy). Navigation seam only; absent means no entry point. */
   renderCommunity?: (ctx: FeatureSlotContext) => ReactNode;
   /** Activity lane (logging/catalog/streaks). Navigation seam only; absent means no entry point. */
@@ -144,6 +148,8 @@ export type SettingsSlotContext = {
   openEdit?: (target: SettingsEditTarget) => void;
   /** Movement list for Settings → Training → Cues (DGR-016). */
   openCuesIndex?: () => void;
+  /** The dated schedule for Settings → Training → Your week. */
+  openWeek?: () => void;
   /** The starting check a person did in setup, or a new one. */
   openBaseline?: () => void;
   /** Forwarded FormAccountAppProps.onOpenSystemSettings. */
@@ -205,6 +211,8 @@ export type HomeSlotContext = {
   activePlan: Plan | null;
   /** Present until the account's plans have been read. Until then an empty list does not mean there are none. */
   plansUnread?: PlansUnread;
+  /** Non-archived plans omitted from this list because they require a newer app. */
+  newerPlans?: number;
   readonly storedPlans: readonly StoredPlan[];
   renderSourceTraining?: SourceTrainingRenderer;
   /** Register the persistent Home owner for selection only; disposal must unregister this exact owner. */
@@ -225,6 +233,8 @@ export type HomeSlotContext = {
   cueEdits?: number;
   openSettings(): void;
   openBody?: () => void;
+  /** Only while Home is in front and the built-in guided photo flow is enabled. */
+  openBodyScan?: () => void;
   openCommunity?: () => void;
   openActivity?: () => void;
   reload(): Promise<void>;
@@ -273,8 +283,8 @@ export type FeatureSlotContext = {
 export type BodySlotContext = FeatureSlotContext;
 
 export type IdentityPorts = {
-  apple?: (guard?: AuthAttemptGuard) => Promise<unknown>;
-  google?: (guard?: AuthAttemptGuard) => Promise<unknown>;
+  [provider in IdentityProvider]?: (guard?: AuthAttemptGuard) => Promise<unknown>;
+} & {
   /** Construct a disposable attempt that fences session issuance with the supplied auth guard. */
   phoneFactory?: (guard: AuthAttemptGuard) => PhoneAuthPort & { dispose(): void };
 };
