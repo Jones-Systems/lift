@@ -8,9 +8,10 @@ import {
 } from './barPath';
 import {
   allSeen, angleAboveLevel, angleAt, angleFromVertical, coefficientOfVariation, coverage, distance, fillGaps, median,
-  midpoint, seen, smooth, weakest,
+  midpoint, point, seen, smooth, weakest, type Point,
 } from './geometry';
 import {
+  BAR_CONFIDENCE_GATE, FRONT_MIN_SHOULDER_TO_TORSO, PRE_SET,
   BAR_COVERAGE_GATE, BAR_MIDFOOT_ISSUE_SHARE_OF_HEIGHT, BAR_MIDFOOT_WARN_SHARE_OF_HEIGHT, BENCH_TOWARD_FEET_MAX_SHARE_OF_TRAVEL,
   DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG, FRAME_EDGE_MARGIN, HEEL_RISE_ISSUE_SHARE_OF_SHIN,
   HEEL_RISE_WARN_SHARE_OF_SHIN, HIGH_CONFIDENCE_COVERAGE, HIGH_CONFIDENCE_JOINT, HINGE_ISSUE_FACTOR, HINGE_KNEE_TO_HIP_MAX,
@@ -25,8 +26,10 @@ import {
   VELOCITY_LOSS_WARN_PCT,
 } from './thresholds';
 import type {
-  BarSource, BarTrackPoint, BodyProportionsInput, CaptureProtocol, CheckId, CheckStatus, ExerciseKind, Joint,
-  LiftSetAnalysis, PlateCalibration, PoseFrame, ProportionSource, Rep, RepAnalysis, RepCheck, RepMeasures, RepStart,
+  BarSource, BarTrackPoint, BodyProportionsInput, CameraView, CaptureProtocol, CheckId, CheckStatus, ExerciseKind, Joint, Landmark,
+  LiftSetAnalysis, PlateCalibration, PoseFrame, PreSetBodyPart, PreSetDecision, PreSetFrame, PreSetIssue, PreSetMeasurement,
+  PreSetSetup, PreSetSetupOptions, PreSetUncertainty,
+  ProportionSource, Rep, RepAnalysis, RepCheck, RepMeasures, RepStart,
   SetCheck, SetupIssue, SmoothedBarPoint, TempoTarget, WithheldReason,
 } from './types';
 
@@ -78,9 +81,12 @@ export function exerciseStart(exercise: ExerciseKind): RepStart {
   return SPECS[exercise].start;
 }
 
-const legJoints = (c: Chain): Joint[] => [c.shoulder, c.hip, c.knee, c.ankle];
-const armJoints = (c: Chain): Joint[] => [c.shoulder, c.elbow, c.wrist];
-const sideJoints = (exercise: ExerciseKind, c: Chain): Joint[] => (SPECS[exercise].family === 'press' ? armJoints(c) : legJoints(c));
+const LEG_CHAIN = ['shoulder', 'hip', 'knee', 'ankle'] as const;
+const ARM_CHAIN = ['shoulder', 'elbow', 'wrist'] as const;
+const legJoints = (c: Chain): Joint[] => LEG_CHAIN.map(name => c[name]);
+const armJoints = (c: Chain): Joint[] => ARM_CHAIN.map(name => c[name]);
+const chainParts = (exercise: ExerciseKind) => SPECS[exercise].family === 'press' ? ARM_CHAIN : LEG_CHAIN;
+const sideJoints = (exercise: ExerciseKind, c: Chain): Joint[] => chainParts(exercise).map(name => c[name]);
 
 /** Joints a check needs seen in a frame. Bar-only and timing checks need none. */
 function checkJoints(id: CheckId, exercise: ExerciseKind, c: Chain): Joint[] {
@@ -101,25 +107,41 @@ export function nearSideOfClip(frames: readonly PoseFrame[], exercise: ExerciseK
   return score('left') >= score('right') ? 'left' : 'right';
 }
 
-/** Problems with how the clip was filmed. An empty list means it can be reviewed. */
-export function checkClipSetup(frames: readonly PoseFrame[], exercise: ExerciseKind = 'squat'): SetupIssue[] {
+const atFrameEdge = ({ x, y }: Point) =>
+  x < FRAME_EDGE_MARGIN || x > 1 - FRAME_EDGE_MARGIN || y < FRAME_EDGE_MARGIN || y > 1 - FRAME_EDGE_MARGIN;
+
+const hasFrameShape = (frame: PoseFrame) => Number.isFinite(frame.aspectRatio) && frame.aspectRatio > 0;
+
+function widthToTorso(joint: (name: Joint) => Point | null, chain: Chain, across: readonly [Joint, Joint]): number {
+  const left = joint(across[0]); const right = joint(across[1]);
+  const shoulder = joint(chain.shoulder); const hip = joint(chain.hip);
+  return left && right && shoulder && hip ? distance(left, right) / distance(shoulder, hip) : Number.NaN;
+}
+
+const SHOULDERS = ['leftShoulder', 'rightShoulder'] as const;
+const HIPS = ['leftHip', 'rightHip'] as const;
+
+/** With two arguments, check a recorded clip. An empty list means it can be reviewed. */
+export function checkClipSetup(frames: readonly PoseFrame[], exercise?: ExerciseKind): SetupIssue[];
+/** With pre-set options, judge the latest raw live observations, supplied oldest first. */
+export function checkClipSetup(frames: readonly PreSetFrame[], exercise: ExerciseKind, preSet: PreSetSetupOptions): PreSetSetup;
+export function checkClipSetup(frames: readonly PoseFrame[] | readonly PreSetFrame[], exercise: ExerciseKind = 'squat', preSet?: PreSetSetupOptions): SetupIssue[] | PreSetSetup {
+  return preSet ? checkPreSet(frames as readonly PreSetFrame[], exercise, preSet) : checkRecordedSetup(frames as readonly PoseFrame[], exercise);
+}
+
+function checkRecordedSetup(frames: readonly PoseFrame[], exercise: ExerciseKind): SetupIssue[] {
   if (frames.length < 2 || frames[frames.length - 1]!.t - frames[0]!.t < MIN_CLIP_SECONDS) return ['too_short'];
-  if (frames.some(frame => !Number.isFinite(frame.aspectRatio) || frame.aspectRatio <= 0)) return ['frame_shape_unknown'];
+  if (frames.some(frame => !hasFrameShape(frame))) return ['frame_shape_unknown'];
   const issues: SetupIssue[] = [];
   const chain = chainOf(nearSideOfClip(frames, exercise));
   const joints = sideJoints(exercise, chain);
   if (coverage(frames, joints) < MIN_TRACKED_FRAME_SHARE) issues.push('hard_to_see');
   const edge = frames.filter(frame => [...joints, 'nose' as Joint].some(joint => {
     const l = frame.joints[joint];
-    return l && l.confidence >= JOINT_CONFIDENCE_GATE
-      && (l.x < FRAME_EDGE_MARGIN || l.x > 1 - FRAME_EDGE_MARGIN || l.y < FRAME_EDGE_MARGIN || l.y > 1 - FRAME_EDGE_MARGIN);
+    return l && l.confidence >= JOINT_CONFIDENCE_GATE && atFrameEdge(l);
   })).length;
   if (edge > frames.length * MAX_EDGE_FRAME_SHARE) issues.push('body_cut_off');
-  const widths = frames.map(frame => {
-    const ls = seen(frame, 'leftShoulder'); const rs = seen(frame, 'rightShoulder');
-    const s = seen(frame, chain.shoulder); const h = seen(frame, chain.hip);
-    return ls && rs && s && h ? distance(ls, rs) / distance(s, h) : Number.NaN;
-  });
+  const widths = frames.map(frame => widthToTorso(joint => seen(frame, joint), chain, SHOULDERS));
   if (median(widths) > SIDE_MAX_SHOULDER_TO_TORSO) issues.push('not_side_on');
   const extents = frames.map(frame => {
     const nose = seen(frame, 'nose'); const ankle = seen(frame, chain.ankle);
@@ -127,6 +149,211 @@ export function checkClipSetup(frames: readonly PoseFrame[], exercise: ExerciseK
   }).filter(Number.isFinite);
   if (extents.length && Math.max(...extents) < MIN_BODY_SHARE_OF_FRAME) issues.push('too_far');
   return issues;
+}
+
+type Visibility = 'seen' | 'cut_off' | 'unseen' | 'unknown';
+type SetupNeeds = { parts: readonly PreSetBodyPart[]; bar?: true };
+const SIDES = ['left', 'right'] as const;
+const TORSO = ['shoulder', 'hip'] as const;
+
+function setupPartJoints(side: Side, part: PreSetBodyPart): Joint[] {
+  const chain = chainOf(side);
+  return part === 'foot' ? [chain.heel, chain.toe] : [chain[part]];
+}
+
+function measuredInSetup(exercise: ExerciseKind): Partial<Record<PreSetMeasurement, SetupNeeds>> {
+  const { family, signal, checks } = SPECS[exercise];
+  const measures: Partial<Record<PreSetMeasurement, SetupNeeds>> = {
+    rep_count: { parts: [signal] }, trunk_angle: { parts: TORSO },
+  };
+  if (family === 'press') {
+    measures.elbow_angle = { parts: ARM_CHAIN };
+    measures.upper_arm_angle = { parts: [...TORSO, 'elbow'] };
+  } else {
+    measures.hip_angle = { parts: [...TORSO, 'knee'] };
+    measures.knee_angle = { parts: ['hip', 'knee', 'ankle'] };
+    measures.shin_angle = { parts: ['knee', 'ankle', 'foot'] };
+    measures.heel_lift = { parts: ['ankle', 'foot'] };
+    if (family === 'squat') {
+      measures.thigh_angle = { parts: ['hip', 'knee'] };
+      measures.hip_height = { parts: ['hip'] };
+    }
+  }
+  if (checks.includes('barOverMidfoot') || checks.includes('barPath')) measures.bar_path = { parts: [], bar: true };
+  if (checks.includes('barOverMidfoot') || exercise === 'overhead_press') {
+    measures.midfoot_alignment = { parts: ['foot'], bar: true };
+  }
+  return measures;
+}
+
+const rawLandmark = (value: Landmark | undefined): value is Landmark =>
+  value !== undefined && (value.source === undefined || value.source === 'observed');
+
+/** Weak detector readings leave the location unknown. A substituted landmark supplies no sighting. */
+function preSetJoint(frame: PoseFrame, joint: Joint): Visibility {
+  const value = frame.joints[joint];
+  if (!rawLandmark(value)) return 'unseen';
+  if (!seen(frame, joint) || !Number.isFinite(value.confidence)) return 'unknown';
+  return atFrameEdge(value) ? 'cut_off' : 'seen';
+}
+
+function preSetBar({ frame, bar }: PreSetFrame): Visibility {
+  if (!bar || frame.t !== (bar.source === 'occluded' ? bar.t : bar.point.t)) return 'unknown';
+  if (bar.source === 'occluded' || bar.source === 'interpolated') return 'unseen';
+  const { point } = bar;
+  if (![point.x, point.y, point.confidence].every(Number.isFinite) || point.confidence < BAR_CONFIDENCE_GATE) return 'unknown';
+  return atFrameEdge(point) ? 'cut_off' : 'seen';
+}
+
+function partVisibility(frame: PoseFrame, part: PreSetBodyPart, joints: readonly Joint[], footPoints: boolean): Visibility {
+  // Some providers emit an ankle and have no heel or toe detector. An omitted foot point is inconclusive.
+  const votes = joints.map(joint => part === 'foot' && !footPoints && !frame.joints[joint] ? 'unknown' : preSetJoint(frame, joint));
+  if (votes.includes('cut_off')) return 'cut_off';
+  if (votes.includes('unknown')) return 'unknown';
+  return votes.includes('unseen') ? 'unseen' : 'seen';
+}
+
+function observedPoint(frame: PoseFrame, joint: Joint): Point | null {
+  return preSetJoint(frame, joint) === 'seen' ? point(frame, frame.joints[joint]!) : null;
+}
+
+/** Use the shoulders for the side vote so a missing hip, knee or foot can't switch the chain. */
+function sideVote(frame: PoseFrame): Side | null {
+  const left = frame.joints.leftShoulder; const right = frame.joints.rightShoulder;
+  if (!rawLandmark(left) || !rawLandmark(right)) return null;
+  if (![left.x, left.y, right.x, right.y, left.confidence, right.confidence].every(Number.isFinite)) return null;
+  const gap = left.confidence - right.confidence;
+  const side = gap >= 0 ? 'left' : 'right';
+  // A weak far shoulder can contribute to the relative score. Only a seen near shoulder can lead it.
+  return Math.abs(gap) >= PRE_SET.nearShoulderConfidenceGap && observedPoint(frame, chainOf(side).shoulder) ? side : null;
+}
+
+function viewEvidence(frame: PoseFrame, needed: CameraView, family: Family): 'aligned' | 'wrong' | 'unknown' {
+  const joint = (name: Joint) => observedPoint(frame, name);
+  const width = median(SIDES.map(side => widthToTorso(joint, chainOf(side), SHOULDERS)));
+  if (needed === 'side') {
+    // For leg measurements the pelvis can corroborate a profile while the shoulders turn.
+    const hips = family === 'press' ? Number.NaN : median(SIDES.map(side => widthToTorso(joint, chainOf(side), HIPS)));
+    if (width <= SIDE_MAX_SHOULDER_TO_TORSO || hips <= SIDE_MAX_SHOULDER_TO_TORSO) return 'aligned';
+    return Number.isFinite(width) ? 'wrong' : 'unknown';
+  }
+  if (width <= SIDE_MAX_SHOULDER_TO_TORSO) return 'wrong';
+  if (width >= FRONT_MIN_SHOULDER_TO_TORSO) {
+    if (observedPoint(frame, 'nose')) return needed === 'front' ? 'aligned' : 'wrong';
+  }
+  // The middle band can be yaw or body proportions. It can't verify a three-quarter view.
+  return 'unknown';
+}
+
+function checkPreSet(frames: readonly PreSetFrame[], exercise: ExerciseKind, { view = 'side', footPoints = false }: PreSetSetupOptions): PreSetSetup {
+  const measures = measuredInSetup(exercise);
+  const withMeasures = (core: PreSetDecision, measure: (needs: SetupNeeds, id: string) => PreSetDecision): PreSetSetup => ({
+    ...core,
+    measurements: Object.fromEntries(Object.entries(measures).map(([id, needs]) => [id, measure(needs, id)])),
+  });
+  const unavailable = (reason: PreSetUncertainty): PreSetSetup => {
+    const decision = { status: 'cant_tell', reasons: [reason] } as const;
+    return withMeasures(decision, () => decision);
+  };
+  const last = frames.at(-1)?.frame;
+  if (!last || !Number.isFinite(last.t)) return unavailable({ code: 'window_too_short' });
+  if (!hasFrameShape(last)) return unavailable({ code: 'frame_shape_unknown' });
+  if (frames.at(-1)?.view === 'unknown') return unavailable({ code: 'angle_uncertain' });
+
+  const start = last.t - PRE_SET.windowS;
+  let first = frames.length - 1;
+  while (first > 0 && frames[first]!.frame.t > start) {
+    const current = frames[first]!;
+    const previous = frames[first - 1]!;
+    const step = current.frame.t - previous.frame.t;
+    const sequenceContinuous = current.sequence === undefined ? previous.sequence === undefined
+      : previous.sequence === current.sequence - 1;
+    if (!(step > 0 && step < PRE_SET.maxGapS) || previous.frame.aspectRatio !== last.aspectRatio
+      || current.sessionId !== previous.sessionId || current.view !== previous.view || !sequenceContinuous) break;
+    first--;
+  }
+  const recent = frames.slice(first);
+  const span = last.t - Math.max(start, recent[0]!.frame.t);
+  if (span < PRE_SET.minSpanS) return unavailable({ code: 'window_too_short' });
+
+  const { family } = SPECS[exercise];
+  const coreParts = family === 'press' ? [...ARM_CHAIN, 'hip'] as const : LEG_CHAIN;
+  const anchors = SIDES.flatMap(side => coreParts.flatMap(part => setupPartJoints(side, part)));
+  const samples = recent.map((sample, i) => {
+    const { frame, bar } = sample;
+    // In a long gap the unobserved time earns no vote, even if both endpoint samples agree.
+    const half = PRE_SET.maxSampleSpanS / 2;
+    const from = i > 0 ? (recent[i - 1]!.frame.t + frame.t) / 2 : frame.t;
+    const to = i + 1 < recent.length ? (frame.t + recent[i + 1]!.frame.t) / 2 : frame.t;
+    const weight = Math.max(0, Math.min(to, frame.t + half) - Math.max(start, from, frame.t - half));
+    const hasPose = anchors.filter(joint => observedPoint(frame, joint)).length >= PRE_SET.minObservedJoints;
+    const small = (side: Side) => {
+      const chainPoints = sideJoints(exercise, chainOf(side)).map(joint => observedPoint(frame, joint));
+      return chainPoints.every(p => p !== null) && chainPoints.slice(1).reduce((length, p, i) => length + distance(chainPoints[i]!, p!), 0)
+        < PRE_SET.minChainFrameHeight[family];
+    };
+    return { frame, bar, weight, hasPose, small, side: sideVote(frame), plate: preSetBar(sample), view: viewEvidence(frame, view, family) };
+  });
+
+  function sustained(votes: readonly boolean[], share: number = PRE_SET.issueTimeShare): boolean {
+    const seconds = votes.reduce((sum, vote, i) => vote ? sum + samples[i]!.weight : sum, 0);
+    return seconds >= span * share;
+  }
+  const nearSide = view === 'side' ? SIDES.find(side => sustained(samples.map(s => s.side === side))) : undefined;
+  const sides = nearSide ? [nearSide] : SIDES;
+  const barAvailable = recent.some(({ bar }) => bar !== null);
+
+  function decide(needs: SetupNeeds, checkView: boolean): PreSetDecision {
+    if (needs.bar && !barAvailable) return { status: 'cant_tell', reasons: [{ code: 'bar_unavailable' }] };
+    const required = sides.flatMap(side => needs.parts.map(part => ({ part, side, joints: setupPartJoints(side, part) })));
+    const evidence = samples.map(s => {
+      const visibility = required.map(({ part, joints }) => partVisibility(s.frame, part, joints, footPoints));
+      const points: Point[] = required.flatMap(({ joints }, i) => visibility[i] === 'seen' ? joints.map(joint => s.frame.joints[joint]!) : []);
+      if (needs.bar && s.plate === 'seen' && s.bar?.source === 'tracked') points.push(s.bar.point);
+      const x = points.map(p => p.x); const y = points.map(p => p.y);
+      const tooClose = Math.max(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)) >= PRE_SET.maxFrameSpan;
+      const tooFar = !tooClose && required.length > 0 && sides.every(s.small);
+      return { ...s, visibility, tooClose, tooFar };
+    });
+    const issues: PreSetIssue[] = [];
+    const reportPart = (visibility: 'cut_off' | 'unseen', code: 'body_cut_off' | 'joint_not_seen') => {
+      const votes = required.map((_, i) => sustained(evidence.map(s => s.hasPose && s.visibility[i] === visibility)));
+      required.forEach(({ part, side }, i) => {
+        // With unresolved side, a side-specific warning needs the same evidence on both sides.
+        if (votes[i] && (view !== 'side' || nearSide || required.every((other, j) => other.part !== part || votes[j]))) {
+          issues.push({ code, part, side });
+        }
+      });
+    };
+    if (checkView && sustained(evidence.map(s => s.view === 'wrong'))) issues.push({ code: 'wrong_angle', view });
+    reportPart('cut_off', 'body_cut_off');
+    if (sustained(evidence.map(s => s.tooClose))) issues.push({ code: 'too_close' });
+    if (sustained(evidence.map(s => s.tooFar))) issues.push({ code: 'too_far' });
+    reportPart('unseen', 'joint_not_seen');
+    if (needs.bar && sustained(evidence.map(s => s.plate === 'cut_off'))) issues.push({ code: 'bar_cut_off' });
+    if (needs.bar && sustained(evidence.map(s => s.plate === 'unseen'))) issues.push({ code: 'bar_not_seen' });
+    const [issue, ...others] = issues;
+    if (issue) return { status: 'not_ready', reasons: [issue, ...others] };
+
+    const jointsReady = evidence.map(s => s.visibility.every(v => v === 'seen'));
+    const ready = evidence.map((s, i) => (!checkView || s.view === 'aligned') && (!needs.bar || s.plate === 'seen')
+      && !s.tooClose && !s.tooFar && jointsReady[i]);
+    if (sustained(ready, MIN_TRACKED_FRAME_SHARE)) return { status: 'ready', reasons: [] };
+
+    const reasons: PreSetUncertainty[] = [];
+    if (checkView && !sustained(evidence.map(s => s.view === 'aligned'), MIN_TRACKED_FRAME_SHARE)) reasons.push({ code: 'angle_uncertain' });
+    if (!sustained(jointsReady, MIN_TRACKED_FRAME_SHARE)) {
+      if (view === 'side' && !nearSide) reasons.push({ code: 'side_unresolved' });
+      required.forEach(({ part, side }, i) => {
+        if (!sustained(evidence.map(s => s.visibility[i] === 'seen'), MIN_TRACKED_FRAME_SHARE)) reasons.push({ code: 'joint_uncertain', part, side });
+      });
+    }
+    if (needs.bar && !sustained(evidence.map(s => s.plate === 'seen'), MIN_TRACKED_FRAME_SHARE)) reasons.push({ code: 'bar_uncertain' });
+    const [reason, ...rest] = reasons;
+    return { status: 'cant_tell', reasons: [reason ?? { code: 'visibility_changes' }, ...rest] };
+  }
+
+  return withMeasures(decide({ parts: coreParts }, true), (needs, id) => decide(needs, id !== 'rep_count'));
 }
 
 // Rep segmentation ---------------------------------------------------------------------------
