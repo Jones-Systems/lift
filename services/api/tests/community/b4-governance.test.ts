@@ -116,6 +116,41 @@ test('blocking preserves open motions, frozen electors and ballots and allows a 
  assert.throws(() => extension.listMotions(f.c, group.id), { code: 'community_not_found' });
 });
 
+test('a fresh blocked sponsor selects a removal target and proposes a vote using only their own responses', async t => {
+ const f = b4Fixture(); t.after(() => f.db.close());
+ f.community.updateAlias(f.b, f.group.id, { alias: 'Group alias', expectedRevision: 1 }, 'rename');
+ f.extension.blockMember(f.b, f.group.id, f.group.memberId, {}, 'block');
+ const sponsor = { ...f.a, sessionId: randomUUID() };
+ f.db.prepare('UPDATE synthetic_sessions SET id=? WHERE id=?').run(sponsor.sessionId, f.a.sessionId);
+ const routes = createCommunityExtensionRoutes({ context: () => sponsor, serviceFor: () => createCommunityExtension(f.dependencies) });
+ const group = f.community.listGroups(sponsor)[0]!, path = `/groups/${group.id}`;
+ const targets = () => routes.request(path + '/removal-targets');
+ const early = await targets();
+ f.clock.value = '2026-10-10T12:00:00.000Z';
+ const response = await targets();
+ assert.equal(response.status, 200);
+ assert.equal(early.status, 403, 'the sponsor must meet the same tenure as for a motion');
+ assert.equal(response.headers.get('cache-control'), 'no-store');
+ const rows = await response.json() as { memberId: string; alias: string }[];
+ const target = rows.find(row => row.alias === 'Group alias');
+ assert.ok(target);
+ assert.deepEqual(target, { memberId: target.memberId, alias: 'Group alias', sharingLabel: 'Nothing shared with you' });
+ assert.equal(rows.some(row => row.memberId === group.memberId), false);
+ assert.equal(f.community.readGroup(sponsor, group.id).members.some(m => m.memberId === target.memberId), false);
+ assert.equal(f.extension.rosterProfiles(sponsor, group.id).some(m => m.memberId === target.memberId), false);
+ assert.throws(() => f.community.removeMember(sponsor, group.id, target.memberId, { expectedRevision: 2 }, 'direct'),
+  { code: 'community_governed_action_required' });
+ const policy = await (await routes.request(path + '/policy')).json() as { revision: number };
+ const proposed = await routes.request(path + '/motions?presentation=1', { method: 'POST',
+  headers: { 'content-type': 'application/json', 'idempotency-key': 'propose' },
+  body: JSON.stringify({ kind: 'removal', memberId: target.memberId, expectedRevision: policy.revision }) });
+ assert.equal(proposed.status, 201);
+ const motion = await proposed.json() as { state: string; subjectAlias: string; subjectMemberId: string | null };
+ assert.equal(motion.state, 'open'); assert.equal(motion.subjectAlias, target.alias); assert.equal(motion.subjectMemberId, null);
+ f.db.prepare('UPDATE synthetic_accounts SET age=17 WHERE id=?').run(f.b.accountId);
+ assert.equal((await (await targets()).json() as typeof rows).some(row => row.memberId === target.memberId), false);
+});
+
 test('a blocked sponsor can propose removal, with only an alias and fixed reason for the subject', async t => {
  const f = b4Fixture(); t.after(() => f.db.close());
  const memberId = f.community.listGroups(f.b)[0]!.memberId;

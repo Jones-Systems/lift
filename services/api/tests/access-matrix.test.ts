@@ -215,6 +215,7 @@ const communityUse: Row[] = [
   { route: 'POST /v1/community/groups/:groupId/posts/:postId/hide', path: group('/posts/:postId/hide'), body: () => ({ expectedRevision: 1 }), owner: 200, last: true },
   { route: 'POST /v1/community/groups/:groupId/motions', path: matched('/motions'), body: () => ({ kind: 'growth', places: 1, expectedRevision: 1 }), owner: 201, member: 201, save: (w, v) => { w.motionId = v.id; w.motion = v; } },
   { route: 'GET /v1/community/groups/:groupId/motions', path: matched('/motions'), owner: 200, member: 200 },
+  { route: 'GET /v1/community/groups/:groupId/removal-targets', path: matched('/removal-targets'), owner: 200, member: 200 },
   { route: 'POST /v1/community/groups/:groupId/motions/:motionId/ballot', path: matched('/motions/:motionId/ballot'), body: () => ({ choice: 'yes', expectedRevision: 0 }), owner: 200, member: 200 },
   { route: 'POST /v1/community/groups/:groupId/motions/:motionId/finalize', path: matched('/motions/:motionId/finalize'), body: () => ({}), owner: 409, member: 409 },
   { route: 'GET /v1/community/groups/:groupId/me/friend-reservations', path: matched('/me/friend-reservations'), owner: 200, member: 200 },

@@ -5,14 +5,14 @@ import { DomainError } from '../../src/errors.js';
 import { createCommunity, createCommunityIntegration, allFalse, type AccountContext, type CommunityIntegrationDependencies } from '../../src/community/index.js';
 import { featureBoardMigrationSql } from '../../src/community/board/migration.js';
 import { BOARD_POLICY_VERSION } from '../../src/community/board/types.js';
-import { fixture, bindings, eligibility } from './fixture.js';
+import { fixture, bindings, eligibility, subjectAccountActive } from './fixture.js';
 
 const errorCode = (code: string) => (error: unknown) => error instanceof DomainError && error.code === code;
 const range = { from: '2026-10-02', to: '2026-10-02' };
 function integratedFixture() {
   const f = fixture(); f.db.pragma('foreign_keys=ON'); f.db.exec(featureBoardMigrationSql); const joined = f.join(f.b);
   const deps: CommunityIntegrationDependencies = { db: f.db, now: f.now, lifecycle: bindings(f.db), subjectEligibility: id => eligibility(f.db, id),
-    parent: { assertRateLimit: () => {} },
+    parent: { assertRateLimit: () => {}, subjectAccountActive: id => subjectAccountActive(f.db, id) },
     // All permissive capabilities here are synthetic, never production defaults.
     extension: { textModeration: { policyVersion: 'community-v1', checkText: () => 'allowed' }, assertRateLimit: () => {},
       moderation: { withReviewWrite: effect => f.db.transaction(effect).immediate(), assertReview: () => {} },

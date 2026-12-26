@@ -38,8 +38,12 @@ export function eligibility(db: Database.Database, accountId: string): AdultElig
     : typeof row.age === 'number' && Number.isInteger(row.age) && row.age >= 13 && row.age <= 17 ? 'not_adult' : 'unknown';
   return { policy: 'self_reported_adult_v1', status, profileRevision: row?.profile_revision ?? null };
 }
+export function subjectAccountActive(db: Database.Database, accountId: string): boolean {
+  return !!db.prepare("SELECT 1 FROM synthetic_accounts WHERE id=? AND state='active'").get(accountId);
+}
 export function service(db: Database.Database, now: () => Date, extra: Partial<CommunityDependencies> = {}) {
-  const deps: CommunityDependencies = { db, now, lifecycle: bindings(db), subjectEligibility: id => eligibility(db, id), assertRateLimit: () => {}, ...extra };
+  const deps: CommunityDependencies = { db, now, lifecycle: bindings(db), subjectEligibility: id => eligibility(db, id),
+    subjectAccountActive: id => subjectAccountActive(db, id), assertRateLimit: () => {}, ...extra };
   // Explicit synthetic moderation only; production has no permissive default.
   const extension = createCommunityExtension({ db, now, ...(deps.lifecycle ? { lifecycle: deps.lifecycle } : {}),
     ...(deps.subjectEligibility ? { subjectEligibility: deps.subjectEligibility } : {}),

@@ -24,6 +24,7 @@ export function createCommunityExtensionRoutes(deps: CommunityExtensionRouteDepe
  routes.patch('/me/matching', async c => c.json(request(c).service.enroll(request(c).actor, await body(c), key(c))));
  routes.post('/me/matching/cancel', async c => c.json(request(c).service.cancelEnrollment(request(c).actor, await body(c), key(c))));
  routes.get('/groups/:groupId/policy', c => c.json(request(c).service.readPolicy(request(c).actor, c.req.param('groupId'))));
+ routes.get('/groups/:groupId/removal-targets', c => c.json(request(c).service.listRemovalTargets(request(c).actor, c.req.param('groupId'))));
  routes.get('/groups/:groupId/me/profile-sharing', c => c.json(request(c).service.readProfile(request(c).actor, c.req.param('groupId'))));
  routes.patch('/groups/:groupId/me/profile-sharing', async c => c.json(request(c).service.updateProfile(request(c).actor, c.req.param('groupId'), await body(c), key(c))));
  routes.get('/groups/:groupId/profiles', c => c.json(request(c).service.rosterProfiles(request(c).actor, c.req.param('groupId'))));

@@ -10,7 +10,7 @@ import { assertBackupFolder, assertDatabasePath } from './runtime-path.js';
 import { SettingError, StartupError } from './startup-settings.js';
 import { inPrivateFolder, publish } from './runtime-modules/files.js';
 import { communityExtensionMigration } from './community/extension-migration.js';
-import { communityBlockHistorySql } from './community/block-history.js';
+import { communityBlockBarrierSql, communityBlockColumnSql, communityBlockHistorySql } from './community/block-history.js';
 import { phoneMigrationSql } from './phone/migration.js';
 import { applePurchaseMigrationSql } from './purchases/migration.js';
 
@@ -194,34 +194,40 @@ export function schemaOf(db: Sqlite): readonly SchemaPart[] {
   return (db.prepare('SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL').all() as { type: string; name: string; sql: string }[])
     .map(({ type, name, sql }) => ({ name, sql: sql.replace(/\s+/g, ' '), columns: type === 'table' ? columns.all(name) as string[] : [] }));
 }
+type BlockSchema = 'absent' | 'original' | 'unversioned' | 'upgraded';
 /** What a new database holds after these migrations. */
-export function schemaAfter(applied: readonly Migration[], blockHistory = false): readonly SchemaPart[] {
-  const key = applied.map(migration => migrationHash(migration)).join() + (blockHistory ? ':block-history' : ''), known = schemasAfter.get(key);
+export function schemaAfter(applied: readonly Migration[], blocks: BlockSchema = 'original'): readonly SchemaPart[] {
+  const key = applied.map(migration => migrationHash(migration)).join() + ':' + blocks, known = schemasAfter.get(key);
   if (known) return known;
   const db = new Database(':memory:');
   try {
     for (const { sql } of applied) db.exec(sql);
-    if (blockHistory) db.exec(communityBlockHistorySql);
+    if (blocks === 'unversioned') db.exec(communityBlockColumnSql);
+    if (blocks === 'upgraded') db.exec(communityBlockHistorySql);
     const schema = schemaOf(db); schemasAfter.set(key, schema); return schema;
   } finally { db.close(); }
 }
 const schemasAfter = new Map<string, readonly SchemaPart[]>();
-// Accept exactly the original or upgraded Community table. The installed schema
-// identifies this module-local migration without changing the shared SQL12 checksum.
-export function communityBlockSchema(db: Sqlite, applied: readonly Migration[]): 'absent' | 'original' | 'upgraded' {
+// The earlier column-only build must acquire the barrier without losing existing cutoffs.
+export function communityBlockSchema(db: Sqlite, applied: readonly Migration[]): BlockSchema {
   if (!applied.some(m => m.version === communityExtensionMigration.version && m.sql === communityExtensionMigration.sql)) return 'absent';
-  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='community_blocks'").pluck().get() as string | undefined;
-  const actual = sql?.replace(/\s+/g, ' ');
-  const expected = (updated: boolean) => schemaAfter([communityExtensionMigration], updated).find(part => part.name === 'community_blocks')!.sql;
-  if (actual === expected(true)) return 'upgraded';
-  if (actual === expected(false)) return 'original';
+  const version = db.pragma('user_version', { simple: true });
+  const actual = new Map((db.prepare(`SELECT name,sql FROM sqlite_master
+    WHERE name IN ('community_blocks','community_blocks_subject','community_blocks_subject_history')`).all() as { name: string; sql: string }[])
+    .map(row => [row.name, row.sql.replace(/\s+/g, ' ')]));
+  const matches = (state: BlockSchema) => actual.size === 2 && schemaAfter([communityExtensionMigration], state)
+    .filter(part => part.name === 'community_blocks' || part.name.startsWith('community_blocks_subject'))
+    .every(part => actual.get(part.name) === part.sql);
+  if (version === 1 && matches('upgraded')) return 'upgraded';
+  if (version === 0 && matches('original')) return 'original';
+  if (version === 0 && matches('unversioned')) return 'unversioned';
   throw new StartupError('This database is not complete: community_blocks is missing or changed. Restore a backup.');
 }
 /** The server would start without some of these and then fail while somebody uses it. */
-function assertNothingMissing(db: Sqlite, applied: readonly Migration[]): void {
+function assertNothingMissing(db: Sqlite, applied: readonly Migration[], blocks: BlockSchema): void {
   if (!applied.length) return;
   const actual = new Map(schemaOf(db).map(part => [part.name, part.columns]));
-  for (const { name, columns } of schemaAfter(applied)) {
+  for (const { name, columns } of schemaAfter(applied, blocks)) {
     const present = actual.get(name), column = present && columns.find(each => !present.includes(each));
     if (!present || column) throw new StartupError(`This database is not complete: ${name} ${present ? `has no ${column}` : 'is missing'}. Restore a backup.`);
   }
@@ -245,8 +251,9 @@ async function appliedMigrations(db: Sqlite, selected: readonly Migration[]) {
     throw new StartupError('Unknown or modified migration history');
   }
   const history = selected.filter(x => applied.some(y => y.version === x.version));
-  assertNothingMissing(db, history);
-  return { applied, blocks: communityBlockSchema(db, history) };
+  const blocks = communityBlockSchema(db, history);
+  assertNothingMissing(db, history, blocks);
+  return { applied, blocks };
 }
 const holdsTables = (db: Sqlite) => !!prepareCached(db, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1").get();
 export async function migrate(db: Sqlite, dbPath: string, selected: readonly Migration[] = migrations,
@@ -344,7 +351,9 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
     hasTables = true;
   }
   const currentBlocks = pending.length ? communityBlockSchema(db, selected) : blocks;
-  if (currentBlocks === 'original') {
+  // Source-only evidence cohorts (24–27) seal the complete schema and do not mount Community.
+  // Changing sqlite_master on reopen would invalidate existing lifecycle and subscription evidence.
+  if (!sourceLifecycleEvidence && (currentBlocks === 'original' || currentBlocks === 'unversioned')) {
     // A numbered upgrade already saved a verified pre-upgrade copy on this open.
     if (!backups.length) {
       assertBackupFolder(dbPath);
@@ -352,7 +361,10 @@ export async function migrate(db: Sqlite, dbPath: string, selected: readonly Mig
       await backupAndVerify(db, path); backups.push(path);
     }
     db.transaction(() => {
-      if (communityBlockSchema(db, selected) === 'original') db.exec(communityBlockHistorySql);
+      const state = communityBlockSchema(db, selected);
+      if (state === 'original') db.exec(communityBlockHistorySql);
+      if (state === 'unversioned') db.exec(communityBlockBarrierSql);
+      if (communityBlockSchema(db, selected) !== 'upgraded') throw new StartupError('Community block history upgrade failed.');
       integrity(db);
     }).immediate();
   }
@@ -392,7 +404,7 @@ export async function checkDatabase(dbPath: string, selected: readonly Migration
   const db = openToRead(dbPath);
   try {
     const { applied, blocks } = await appliedMigrations(db, selected);
-    if (applied.length < selected.length || blocks === 'original') assertBackupFolder(dbPath);
+    if (applied.length < selected.length || blocks === 'original' || blocks === 'unversioned') assertBackupFolder(dbPath);
     integrity(db); also(db);
   } finally { db.close(); }
 }

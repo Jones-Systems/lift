@@ -74,6 +74,14 @@ test('B4 real durable actor dispatch can block/unblock independently of parent i
  await first.server.close();const {server}=await start(d);
  assert.equal((await request(server,`/v1/community/groups/${populated.group.id}/members/${member}/block`,a,'POST',{},'block')).status,200);
  const block=server.db.prepare('SELECT id,active,revision FROM community_blocks WHERE owner_account_id=? AND subject_account_id=?').get(a.actor.accountId,b.actor.accountId) as {id:string;active:number;revision:number};assert.equal(block.active,1);
+ const targets=()=>request(server,`/v1/community/groups/${populated.group.id}/removal-targets`,a);
+ assert.equal((await targets()).status,403);
+ const since=new Date(Date.now()-8*86400000).toISOString();
+ server.db.prepare('UPDATE community_members SET joined_at=? WHERE group_id=?').run(since,populated.group.id);
+ assert.equal((await targets()).status,403,'membership tenure alone is insufficient');
+ server.db.prepare('UPDATE form_accounts SET created_at=? WHERE id=?').run(since,a.actor.accountId);
+ const available=await targets();assert.equal(available.status,200);
+ assert.deepEqual(await available.json(),[],'two members cannot supply three independent electors');
  assert.equal((await request(server,`/v1/community/me/blocks/${block.id}/unblock`,a,'POST',{expectedRevision:block.revision},'unblock')).status,200);
  assert.equal((server.db.prepare('SELECT active FROM community_blocks WHERE id=?').get(block.id) as {active:number}).active,0);
 });

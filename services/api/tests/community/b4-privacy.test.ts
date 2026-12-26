@@ -211,6 +211,56 @@ test('owner and admin see the same neutral row for no sharing, a block or invali
  assert.deepEqual(remove(a, admin), { removed: true });
 });
 
+test('manager roster requires an active account even behind a block or an unknown age', t => {
+ const f = sharingGroup(); t.after(() => f.db.close());
+ const { a, b, c, group, community, extension, member, db } = f;
+ community.updateRole(a, group.id, member(b), { role: 'admin', expectedRevision: 1 }, 'promote');
+ extension.blockMember(c, group.id, member(a), {}, 'block');
+ db.prepare('UPDATE synthetic_accounts SET age=NULL WHERE id=?').run(c.accountId);
+ for (const state of ['active', 'disabled', 'suppressed', 'missing']) {
+  if (state === 'missing') db.prepare('DELETE FROM synthetic_accounts WHERE id=?').run(c.accountId);
+  else db.prepare('UPDATE synthetic_accounts SET state=? WHERE id=?').run(state, c.accountId);
+  for (const viewer of [a, b]) {
+   const row = community.readGroup(viewer, group.id).members.find(m => m.memberId === member(c));
+   assert.equal(!!row, state === 'active', state);
+   if (row) assert.equal(row.sharingLabel, 'Nothing shared with you');
+  }
+ }
+});
+
+test('hidden member commands conceal role and reinvitation decisions before revisions, state or replay', t => {
+ const f = sharingGroup(); t.after(() => f.db.close());
+ const { a, b, c, group, community, extension, member, db } = f;
+ extension.blockMember(b, group.id, group.memberId, {}, 'block');
+ db.prepare('UPDATE synthetic_accounts SET age=17 WHERE id=?').run(c.accountId);
+ const hidden = { status: 404, code: 'community_not_found' };
+ for (const id of [member(b), member(c)]) {
+  const invite = (expectedRevision: number) => community.allowReinvite(a, group.id, id, { expectedRevision }, randomUUID());
+  for (const expectedRevision of [1, 99]) {
+   assert.throws(() => community.updateRole(a, group.id, id, { role: 'admin', expectedRevision }, randomUUID()), hidden);
+   assert.throws(() => invite(expectedRevision), hidden);
+  }
+  assert.deepEqual(community.removeMember(a, group.id, id, { expectedRevision: 1 }, randomUUID()), { removed: true });
+  assert.throws(() => invite(2), hidden);
+ }
+});
+
+test('hidden issuers have identical preview, join and cached promotion errors', t => {
+ for (const cause of ['block', 'age']) {
+  const f = sharingGroup(); t.after(() => f.db.close());
+  const { a, b, community, group } = f;
+  const promote = () => community.updateRole(a, group.id, f.member(b), { role: 'admin', expectedRevision: 1 }, 'promote');
+  promote();
+  const invite = community.issueInvitation(b, group.id, {}, 'invite'); assert.ok(invite.tokenAvailable);
+  if (cause === 'block') f.extension.blockMember(b, group.id, group.memberId, {}, 'block');
+  else f.db.prepare('UPDATE synthetic_accounts SET age=17 WHERE id=?').run(b.accountId);
+  const hidden = { status: 404, code: 'community_not_found' };
+  assert.throws(promote, hidden);
+  assert.throws(() => community.previewInvitation(a, { token: invite.token }), hidden);
+  assert.throws(() => community.joinInvitation(a, { token: invite.token, alias: 'Member', membershipDisclosureAccepted: true }, 'join'), hidden);
+ }
+});
+
 test('blocking clears only pair reactions and keeps pending invitations while preventing joins and matching', t => {
  const f = sharingGroup(); t.after(() => f.db.close());
  const { a, b, c, extension, group } = f;

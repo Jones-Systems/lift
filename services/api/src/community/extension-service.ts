@@ -40,7 +40,8 @@ export class CommunityExtensionService {
  private active<T>(actor: AccountContext, effect: () => T): T { this.session(actor); return this.deps.lifecycle!.withActiveWrite(actor, () => { this.session(actor); const value = effect(); this.session(actor); return value; }); }
  private adult(actor: AccountContext): void { this.session(actor); const value = this.deps.lifecycle!.adultEligibility(actor); if (!this.eligible(value)) throw new DomainError(403, 'community_adult_eligibility_unavailable'); }
  private eligible(value: ReturnType<NonNullable<ExtensionDependencies['subjectEligibility']>> | undefined): boolean { return value?.policy === 'self_reported_adult_v1' && value.status === 'eligible' && Number.isSafeInteger(value.profileRevision) && (value.profileRevision ?? -1) >= 0; }
- private subject(member: ExtensionMember): boolean { try { return this.eligible(this.deps.subjectEligibility?.(member.account_id)); } catch { return false; } }
+ private subjectEligible(accountId: string): boolean { try { return this.eligible(this.deps.subjectEligibility?.(accountId)); } catch { return false; } }
+ private subject(member: ExtensionMember): boolean { return this.subjectEligible(member.account_id); }
  private access(actor: AccountContext, groupId: string, adult = true): { group: Group; member: ExtensionMember } {
   s.parse(s.id, groupId); if (adult) this.adult(actor); else this.session(actor);
   const group = this.get<Group>("SELECT * FROM community_groups WHERE id=? AND state='active'", groupId);
@@ -299,25 +300,54 @@ export class CommunityExtensionService {
   return this.rows<Motion>('SELECT * FROM community_motions WHERE group_id=? ORDER BY created_at DESC LIMIT 50', groupId)
    .flatMap(m => this.visibleMotionView(actor, m) ?? []);
  }); }
+ private motionParticipants(sponsor: ExtensionMember, kind: Motion['kind'], tenure: string) {
+  const createdAt = this.deps.accountCreatedAt ?? (kind === 'removal' ? this.deps.removalAccountCreatedAt : undefined);
+  if (!createdAt) throw new DomainError(503, 'community_account_tenure_unavailable');
+  const threshold = Date.parse(tenure);
+  const oldEnough = (member: ExtensionMember) => {
+   try {
+    const created = createdAt(member.account_id);
+    return Date.parse(member.joined_at) <= threshold && typeof created === 'string' && Date.parse(created) <= threshold;
+   } catch { return false; }
+  };
+  if (!oldEnough(sponsor)) throw new DomainError(403, 'community_motion_tenure_required');
+  const members = this.rows<ExtensionMember>("SELECT * FROM community_members WHERE group_id=? AND state='active' ORDER BY member_id LIMIT 21", sponsor.group_id);
+  if (members.length > 20) throw new DomainError(409, 'community_electorate_unavailable');
+  const eligible = members.filter(m => this.subject(m));
+  const voters = eligible.filter(oldEnough);
+  if (!voters.some(m => m.account_id === sponsor.account_id)) missing();
+  return { eligible, voters };
+ }
+ private removalTargets(actor: AccountContext, groupId: string) {
+  const { member } = this.access(actor, groupId); this.policy(groupId);
+  const tenure = new Date(Date.parse(this.now()) - 7 * DAY_MS).toISOString();
+  const { eligible, voters } = this.motionParticipants(member, 'removal', tenure);
+  // A target cannot vote on their own removal. No general roster or sharing access is granted here.
+  return eligible.filter(m => m.role === 'member' && m.account_id !== actor.accountId &&
+    voters.filter(v => v.account_id !== m.account_id).length >= 3)
+   .map(m => ({ memberId: m.member_id, alias: m.alias, sharingLabel: 'Nothing shared with you' as const }));
+ }
+ listRemovalTargets(actor: AccountContext, groupId: string) {
+  const read = () => this.removalTargets(actor, groupId);
+  return this.active(actor, () => this.deps.aroundRead ? this.deps.aroundRead(read) : read());
+ }
  createMotion(actor: AccountContext, groupId: string, raw: unknown, key: string): MotionView { const input = s.parse(s.motion, raw); return this.active(actor, () => {
   const { group, member } = this.access(actor, groupId), policy = this.policy(groupId), intent = { groupId, ...input };
   const target = input.kind === 'removal' ? this.target(groupId, input.memberId) : null;
   if (target && (target.account_id === actor.accountId || target.role !== 'member' || !this.subject(target))) missing();
   const prior = this.replay(actor, 'motion', key, intent); if (prior) { const row = this.get<Motion>('SELECT * FROM community_motions WHERE id=?', prior); if (!row) missing(); return this.motionView(actor, row); }
   revision(policy.revision, input.expectedRevision); this.limit(actor, 'motion'); const now = this.now(), tenure = new Date(Date.parse(now) - 7 * DAY_MS).toISOString();
-  if (!this.deps.accountCreatedAt) throw new DomainError(503, 'community_account_tenure_unavailable');
-  if (member.joined_at > tenure || !this.accountOldEnough(member, tenure)) throw new DomainError(403, 'community_motion_tenure_required');
+  const { voters } = this.motionParticipants(member, input.kind, tenure);
   if (this.count("SELECT count(*) n FROM community_motions WHERE group_id=? AND state='open'", groupId) >= 2 || this.get("SELECT 1 FROM community_motions WHERE sponsor_account_id=? AND (state='open' OR created_at>?)", actor.accountId, tenure)) throw new DomainError(429, 'community_motion_quota');
   if (this.get("SELECT 1 FROM community_motions WHERE group_id=? AND kind=? AND subject_account_id IS ? AND state<>'open' AND coalesce(finalized_at,created_at)>?", groupId, input.kind, target?.account_id ?? null, new Date(Date.parse(now) - 28 * DAY_MS).toISOString())) throw new DomainError(409, 'community_motion_cooldown');
   if (input.kind === 'growth' && (policy.capacity + input.places > 20 || (policy.last_growth_at && policy.last_growth_at > new Date(Date.parse(now) - 28 * DAY_MS).toISOString()))) throw new DomainError(409, 'community_growth_unavailable');
-  const electors = this.rows<ExtensionMember>("SELECT * FROM community_members WHERE group_id=? AND state='active' AND joined_at<=? ORDER BY member_id LIMIT 21", groupId, tenure).filter(m => this.subject(m) && this.accountOldEnough(m, tenure) && (input.kind !== 'friend' || m.account_id !== actor.accountId) && m.account_id !== target?.account_id);
+  const electors = voters.filter(m => (input.kind !== 'friend' || m.account_id !== actor.accountId) && m.account_id !== target?.account_id);
   if (electors.length < 3 || electors.length > 20) throw new DomainError(409, 'community_electorate_unavailable');
   const id = randomUUID(), expires = new Date(Date.parse(now) + 72 * 3600000).toISOString();
   this.write("INSERT INTO community_motions VALUES(?,?,?,?,?,?,?,?,?,1,?,?,'open',?,?,NULL)", id, groupId, group.generation, actor.accountId, member.generation, input.kind, target?.account_id ?? null, target?.generation ?? null, input.kind === 'growth' ? input.places : 1, electors.length, requiredYes(electors.length), now, expires);
   for (const elector of electors) this.write('INSERT INTO community_motion_electorate VALUES(?,?,?,1)', id, elector.account_id, elector.generation);
   this.receipt(actor, 'motion', key, intent, id); return this.motionView(actor, this.get<Motion>('SELECT * FROM community_motions WHERE id=?', id)!);
  }); }
- private accountOldEnough(member: ExtensionMember, at: string): boolean { try { const created = this.deps.accountCreatedAt?.(member.account_id); return typeof created === 'string' && Number.isFinite(Date.parse(created)) && created <= at; } catch { return false; } }
  setBallot(actor: AccountContext, groupId: string, motionId: string, raw: unknown, key: string): MotionView { const input = s.parse(s.ballot, raw); s.parse(s.id, motionId); return this.active(actor, () => {
   const { group, member } = this.access(actor, groupId), motion = this.get<Motion>('SELECT * FROM community_motions WHERE id=? AND group_id=?', motionId, groupId); if (!motion || motion.group_generation !== group.generation) missing();
   const elector = this.get<{ membership_generation: number; active: number }>('SELECT * FROM community_motion_electorate WHERE motion_id=? AND account_id=?', motionId, actor.accountId);
@@ -402,7 +432,8 @@ export class CommunityExtensionService {
  guardLegacy(actor: AccountContext, groupId: string, action: 'issue_invitation' | 'join' | 'remove' | 'role' | 'reinvite' | 'rename' | 'read', targetAccountId?: string): void {
   this.serialization(); this.session(actor); s.parse(s.id, groupId);
   // A manager can always remove somebody. Otherwise blocking the owner would keep a member in the group for good.
-  if (targetAccountId && action !== 'remove' && this.blocked(actor.accountId, targetAccountId)) missing();
+  if (targetAccountId && action !== 'remove' &&
+    (this.blocked(actor.accountId, targetAccountId) || !this.subjectEligible(targetAccountId))) missing();
   const policy = this.get<Policy>('SELECT * FROM community_group_policy WHERE group_id=?', groupId);
   if (policy && ['issue_invitation', 'remove', 'role', 'reinvite'].includes(action)) throw new DomainError(409, 'community_governed_action_required');
   if (policy && action === 'join') throw new DomainError(409, 'community_reserved_join_required');

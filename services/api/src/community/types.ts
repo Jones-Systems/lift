@@ -14,6 +14,7 @@ export type CommunityActivityReadInput = Readonly<{
 }>;
 export type CommunityActivityAuthorization = Readonly<{
   subjectAccountId: string;
+  streakSince?: string;
   assertAuthorized: (input: CommunityActivityReadInput) => void;
   assertSubjectActive: () => void;
 }>;
@@ -23,7 +24,7 @@ export type AdherenceStatus = 'met' | 'not_met' | 'pending' | 'unknown' | 'not_a
 export type ActivityCommunityDay = Readonly<{
   localDate: string; timeZone: string; dayStartAt: string; dayEndAt: string; revision: number;
   workout?: RecordedStatus; exerciseSnack?: RecordedStatus; planAdherence?: AdherenceStatus;
-  workoutMinutes?: number; exerciseCount?: number; streakDays?: number;
+  workoutMinutes?: number; exerciseCount?: number; streakDays?: number; streakSince?: string;
 }>;
 export type ActivityCommunityReader = {
   readDays(input: { subjectAccountId: string; from: string; to: string; fields: readonly ActivityField[] }):
@@ -50,6 +51,7 @@ export type CommunityDependencies = {
   now: () => Date;
   lifecycle?: LifecycleBindings | undefined;
   subjectEligibility?: ((accountId: string) => AdultEligibility) | undefined;
+  subjectAccountActive?: (accountId: string) => boolean;
   assertRateLimit?: (context: AccountContext, action: 'invitation_attempt' | 'invitation_issue') => void;
   extension?: CommunityParentHooks;
   activity?: ActivityCommunityReader;
