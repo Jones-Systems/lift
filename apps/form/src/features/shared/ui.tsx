@@ -16,7 +16,7 @@ import { ScreenTitleFocus, useScreenTitle } from './screenFocus';
 import { L, t } from './tokens';
 import { useUiCustomization } from './customization/provider';
 
-export { UiCustomizationProvider, WorkoutLayoutGuard, useUiCustomization } from './customization/provider';
+export { UiCustomizationProvider, WorkoutLayoutGuard, useShowWorkoutCues, useUiCustomization } from './customization/provider';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
 export { FoundationProvider, ShellStack } from './foundation';
@@ -271,12 +271,14 @@ export function Choices({ children, multi, label }: { children: ReactNode; multi
 const ChipGroup = createContext<string | undefined>(undefined);
 const inGroup = (label: string, group: string | undefined) => (group ? `${label}, ${group}` : undefined);
 
-export function ChipChoice({ label, selected, onPress, testID }: { label: string; selected: boolean; onPress: () => void; testID?: string }) {
+export function ChipChoice({ label, selected, onPress, testID, disabled }: {
+  label: string; selected: boolean; onPress: () => void; testID?: string; disabled?: boolean;
+}) {
   const outline = useEssentialOutline();
   const group = useContext(ChipGroup);
   return (
     <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={inGroup(label, group)} aria-checked={selected}
-      onPress={() => { selectionHaptic(); onPress(); }}
+      disabled={!!disabled} onPress={() => { selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.chip, outline, selected && s.chipSelected, pressed && s.pressed]}>
       {selected ? <Icon name="check" size={L.icon.inline} color={t.color.ink} /> : null}
       <Txt role="bodyStrong">{label}</Txt>
@@ -331,8 +333,8 @@ function useStackedFields() {
   return large || width < PAIR_MIN_SCREEN;
 }
 
-export function StepperField({ label, value, onStep, testID, focused, error, errorMessage, full }: {
-  label: string; value: string; onStep: (delta: -1 | 1) => void; testID?: string; focused?: boolean; error?: boolean;
+export function StepperField({ label, value, onStep, testID, focused, error, errorMessage, full, disabled }: {
+  label: string; value: string; onStep: (delta: -1 | 1) => void; testID?: string; focused?: boolean; error?: boolean; disabled?: boolean;
   /** Inline message under the field. Also applies the error styling. */
   errorMessage?: string | null; full?: boolean;
 }) {
@@ -340,6 +342,7 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
   const stacked = useStackedFields();
   const fit = useFitText();
   const withMessage = !!errorMessage;
+  const step = (delta: -1 | 1) => { if (!disabled) onStep(delta); };
   // With a message the field sits in a wrapper that takes over the row sizing, so the message stays outside the box.
   const sizing = [!stacked && !full && s.fieldFill, full && s.fieldFull];
   const field = (
@@ -347,18 +350,18 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
       style={[s.field, outline, ...(withMessage ? [] : sizing), focused && s.fieldFocused, (error || withMessage) && s.fieldError]}>
       <Txt role="meta" tone="secondary">{label}</Txt>
       <View style={s.fieldRow}>
-        <StepButton icon="minus" label={`Decrease ${label}`} onPress={() => onStep(-1)} />
+        <StepButton icon="minus" label={`Decrease ${label}`} disabled={disabled} onPress={() => step(-1)} />
         {/* Only the value is adjustable, so both buttons stay reachable for VoiceOver and Voice Control. */}
         <View ref={fit} testID={testID ? `${testID}-value` : undefined} style={s.fieldValue} accessible accessibilityRole="adjustable"
-          accessibilityLabel={label} accessibilityValue={{ text: value }}
+          accessibilityLabel={label} accessibilityValue={{ text: value }} accessibilityState={{ disabled: !!disabled }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(e) => {
-            if (e.nativeEvent.actionName === 'increment') onStep(1);
-            else if (e.nativeEvent.actionName === 'decrement') onStep(-1);
+            if (e.nativeEvent.actionName === 'increment') step(1);
+            else if (e.nativeEvent.actionName === 'decrement') step(-1);
           }}>
           <Txt role="value" style={s.fieldValueText} numberOfLines={1} adjustsFontSizeToFit>{value}</Txt>
         </View>
-        <StepButton icon="plus" label={`Increase ${label}`} onPress={() => onStep(1)} />
+        <StepButton icon="plus" label={`Increase ${label}`} disabled={disabled} onPress={() => step(1)} />
       </View>
     </View>
   );
@@ -394,11 +397,13 @@ function useHoldRepeat(step: () => void) {
   return { start, stop };
 }
 
-function StepButton({ icon, label, onPress }: { icon: 'minus' | 'plus'; label: string; onPress: () => void }) {
+function StepButton({ icon, label, onPress, disabled }: { icon: 'minus' | 'plus'; label: string; onPress: () => void; disabled?: boolean }) {
   const hold = useHoldRepeat(onPress);
+  // A button that becomes unavailable while held gets no release, so the repeat ends here.
+  useEffect(() => { if (disabled) hold.stop(); }, [disabled]);
   return (
     // A long press suppresses onPress on release, so a hold never adds an extra step.
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} delayLongPress={HOLD.delayMs}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={!!disabled} onPress={onPress} delayLongPress={HOLD.delayMs}
       onLongPress={hold.start} onPressOut={hold.stop} style={({ pressed }) => [s.step, pressed && s.stepPressed]}>
       <Icon name={icon} size={L.icon.standard} color={t.color.ink} />
     </Pressable>

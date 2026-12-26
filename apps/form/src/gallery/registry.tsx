@@ -6,6 +6,7 @@ import type { ComponentType } from 'react';
 import { BaselineGallery } from '../features/baseline/BaselineGallery';
 import { CuesGallery } from '../features/cues/CuesGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
+import { YourWeekGallery } from '../features/schedule/YourWeekGallery';
 import { TrendsGallery } from '../features/progress/TrendsGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 
@@ -46,6 +47,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Trends',
     description: 'Training totals, streak, records, one movement and muscle groups, in every loading and failure state.',
     Component: TrendsGallery,
+  },
+  {
+    id: 'your-week',
+    title: 'Your week',
+    description: 'The dated schedule: move, skip, put back, add, move a range and change the weekly schedule.',
+    Component: YourWeekGallery,
   },
 ];
 

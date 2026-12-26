@@ -4,11 +4,11 @@ import type { UiCustomization, UiCustomizationConfig } from '../../../api/uiCust
 
 /** One owner per authenticated mount. Deferred changes never enter persistence or a different session. */
 export function customizationSession(resources: Pick<FormResources, 'uiCustomization'>, current: () => boolean,
-  publish: (config: UiCustomizationConfig | null) => void) {
+  publish: (config: UiCustomizationConfig | null) => void, showCues: (visible: boolean) => void) {
   let generation = 0, held = false, pending: UiCustomization | undefined;
   function apply() {
     if (!held && pending && current()) {
-      publish(pending.revision === 0 ? null : pending.config);
+      publish(pending.derived ? null : pending.config);
       pending = undefined;
     }
   }
@@ -24,6 +24,8 @@ export function customizationSession(resources: Pick<FormResources, 'uiCustomiza
         return;
       }
       if (mine !== generation || !current()) return;
+      // Cue visibility can change in place, even while a restored set keeps the layout on hold.
+      showCues(result.derived || result.config.workouts.session.showCues);
       pending = result;
       apply();
     },
