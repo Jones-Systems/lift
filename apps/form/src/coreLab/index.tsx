@@ -240,7 +240,7 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
         onStart={() => setup('practice')} onQuick={() => setup('review')} />}
       {path.includes('intake') && <Layer visible={route === 'intake'}>
         <Intake {...shared} profile={profile} update={update} plan={plan} initialStep={intake}
-          openBody={openBody} openAccount={openAccount} finish={train => !train ? go('today') : active || !plan.total ? start() : startNow()} />
+          openBody={openBody} openAccount={openAccount} finish={train => !train ? go('today') : own && !active && plan.total ? startNow() : start()} />
       </Layer>}
       {route === 'today' && <Today profile={profile} reduced={reduced} plan={plan} active={active} latest={latest}
         week={week} groupTitle={group[0]} groupUpdate={group[1]} onStart={() => start()} onChange={edit} onEdit={editWorkout}

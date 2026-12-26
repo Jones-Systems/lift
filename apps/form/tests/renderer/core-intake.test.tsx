@@ -308,7 +308,7 @@ describe('Core first run', () => {
     await press('Done');
     await press('Done');
     await startFromReady();
-    expect(screen.getByText('0 of 7 sets')).toBeTruthy();
+    expect(screen.getByText('0 of 7 sets done')).toBeTruthy();
     expect(button('Confirm set')).toBeTruthy();
   });
 });

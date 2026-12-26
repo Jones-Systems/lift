@@ -1,8 +1,8 @@
 import { tokens as v3 } from '../features/shared/editions.tokens';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { useReduceMotion } from '../features/shared/motionProvider';
 import type { Move, Plan, Profile, ScreenProps, Theme } from './contract';
 import { Action, Back, DockEdge, Type, useScrollEdge } from './kit';
@@ -29,18 +29,28 @@ function Trail({ theme, height, stops, art }: { theme: Theme; height: number; st
     return `S${middle + sway} ${y - step * 0.5} ${middle} ${y}`;
   });
   const way = `M${REACH - 50} 18${bends.join('')}`;
+  // It fades in from the scenery, so it seems to come out of the leaves.
+  const id = 'way' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const [sand, edge] = theme.id === 'grove' ? [v3.groveArt.blossom, v3.groveArt.path] : [theme.soft, theme.line];
   return (
     <Animated.View pointerEvents="none" style={[s.trail, { height: height + LEAD }, rolling]}>
       <Svg width={REACH} height={height + LEAD}>
-        <Path d={way} fill="none" stroke={edge} strokeWidth={art * 0.34} strokeLinecap="round" />
-        <Path d={way} fill="none" stroke={sand} strokeWidth={art * 0.34 - 3} strokeLinecap="round" />
+        <Defs>
+          {[sand, edge].map((color, i) => (
+            <LinearGradient key={color} id={id + i} gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2={LEAD + 12}>
+              <Stop offset="0" stopColor={color} stopOpacity="0" />
+              <Stop offset="1" stopColor={color} stopOpacity="1" />
+            </LinearGradient>
+          ))}
+        </Defs>
+        <Path d={way} fill="none" stroke={`url(#${id}1)`} strokeWidth={art * 0.34} strokeLinecap="round" />
+        <Path d={way} fill="none" stroke={`url(#${id}0)`} strokeWidth={art * 0.34 - 3} strokeLinecap="round" />
       </Svg>
     </Animated.View>
   );
 }
 
-function Stop({ move, order, unit, theme, large, art }: {
+function Exercise({ move, order, unit, theme, large, art }: {
   move: Move; order: number; unit: Profile['unit']; theme: Theme; large: boolean; art: number;
 }) {
   const load = loadOf(move, unit);
@@ -102,7 +112,7 @@ export function Ready({ design, reduced, back, profile, plan, edited, start, edi
         }}>
           <Trail theme={theme} height={length} stops={plan.moves.length} art={art} />
           {plan.moves.map((move, order) => (
-            <Stop key={move.id} move={move} order={order} unit={profile.unit} theme={theme} large={large} art={art} />
+            <Exercise key={move.id} move={move} order={order} unit={profile.unit} theme={theme} large={large} art={art} />
           ))}
         </View>
       </ScrollView>

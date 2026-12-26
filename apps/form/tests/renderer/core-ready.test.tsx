@@ -50,10 +50,10 @@ describe('Grove asks before a workout starts', () => {
     await press('Start workout');
     expect(working()).toBe(true);
     await press('Confirm set');
-    expect(screen.getByText('0 of 7 sets')).toBeTruthy();
+    expect(screen.getByText('0 of 7 sets done')).toBeTruthy();
     await wait();
     await press('Confirm set');
-    expect(screen.getByText('1 of 7 sets')).toBeTruthy();
+    expect(screen.getByText('1 of 7 sets done')).toBeTruthy();
   });
 
   test('Start on Plan opens the same page, and Back returns to where it was pressed', async () => {
