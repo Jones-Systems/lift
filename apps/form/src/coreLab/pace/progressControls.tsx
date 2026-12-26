@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../../features/shared/icons';
-import { Choice, p, Txt, useLarge } from './kit';
+import { Button, Choice, p, Txt, useLarge } from './kit';
 import type { Span } from './model';
 import { Hop, settle, Stride, Tap, useStill } from './motion';
 import type { Exercise } from './progressData';
@@ -69,10 +69,10 @@ export function ExerciseChips({ exercises, picked, onPick }: { exercises: readon
 const ideas: [string, number][] = [['Stair calf raises', 3], ['Counter push-ups', 4], ['Sit-to-stands', 5], ['Bridges by the sofa', 4]];
 
 /** What the two lanes of the lap are, with a way to add a snack that has already happened. */
-export function TimeKey({ workouts, snacks, colors, onAdd }: { workouts: string; snacks: string; colors: { workouts: string; snacks: string }; onAdd(name: string, minutes: number): void }) {
+export function TimeKey({ workouts, snacks, colors, onAdd, onUndo }: { workouts: string; snacks: string; colors: { workouts: string; snacks: string }; onAdd(name: string, minutes: number): string; onUndo(id: string): void }) {
   const large = useLarge();
   const [open, setOpen] = useState(false);
-  const [added, setAdded] = useState<{ name: string; minutes: number; times: number }>();
+  const [added, setAdded] = useState<{ id: string; name: string; minutes: number; times: number }>();
   const times = useRef(0);
   const part = (label: string, value: string, color: string) => (
     <View style={s.part} accessible accessibilityLabel={`${label}, ${value}`}>
@@ -93,7 +93,10 @@ export function TimeKey({ workouts, snacks, colors, onAdd }: { workouts: string;
         </Tap>
       </View>
       {added ? (
-        <Txt role="detail" color={p.color.mintDeep} live>Nice, {added.minutes} more minutes from {added.name.toLowerCase()}.</Txt>
+        <View style={s.added}>
+          <Txt role="detail" color={p.color.mintDeep} style={s.grow} live>Nice, {added.minutes} more minutes from {added.name.toLowerCase()}.</Txt>
+          <Button compact kind="plain" label="Undo" onPress={() => { onUndo(added.id); setAdded(undefined); }} testID="snack-undo" />
+        </View>
       ) : open ? (
         <Txt role="detail" color={p.theme.muted}>A snack is a few minutes of movement in your day. Did you do one of these?</Txt>
       ) : null}
@@ -101,7 +104,7 @@ export function TimeKey({ workouts, snacks, colors, onAdd }: { workouts: string;
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.chips}>
           {ideas.map(([name, minutes], i) => (
             <Stride key={name} from="right" index={i} far={46}>
-              <Tap label={`Add ${name}, ${minutes} minutes`} onPress={() => { times.current += 1; setAdded({ name, minutes, times: times.current }); setOpen(false); onAdd(name, minutes); }}
+              <Tap label={`Add ${name}, ${minutes} minutes`} onPress={() => { times.current += 1; setAdded({ id: onAdd(name, minutes), name, minutes, times: times.current }); setOpen(false); }}
                 style={[s.chip, s.idea]} testID={`snack-${i}`}>
                 <Icon name="plus" size={p.size.iconS} color={p.theme.ink} />
                 <Txt role="strong">{name}, {minutes} min</Txt>
@@ -115,6 +118,8 @@ export function TimeKey({ workouts, snacks, colors, onAdd }: { workouts: string;
 }
 
 const s = StyleSheet.create({
+  added: { flexDirection: 'row', alignItems: 'center', gap: p.space.s },
+  grow: { flex: 1 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
   spans: { flexDirection: 'row', padding: g.span.inset, borderRadius: p.radius.pill, backgroundColor: p.theme.soft },
   span: { flex: 1, minHeight: p.size.touch, alignItems: 'center', justifyContent: 'center' },

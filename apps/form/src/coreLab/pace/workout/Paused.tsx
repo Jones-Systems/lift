@@ -57,7 +57,7 @@ export function Unwell({ live, close }: { live: Live; close(): void }) {
   const app = usePace();
   const count = live.entries.length;
   return (
-    <Sheet title="Let’s stop here for now" onClose={close} testID="unwell"
+    <Sheet title="Let’s stop here" onClose={close} testID="unwell"
       footer={<>
         {count > 0 ? <Button label="Save what I did and finish" onPress={live.finish} testID="unwell-save" /> : <Button label="Leave it for today" onPress={live.leave} testID="unwell-leave" />}
         <Button kind="soft" label="Rest a little longer" onPress={close} testID="unwell-rest" />

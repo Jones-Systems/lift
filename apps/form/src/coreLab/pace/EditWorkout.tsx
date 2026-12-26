@@ -127,7 +127,7 @@ export function EditWorkout() {
 function Score({ value, word, say, fill, second }: { value: number; word: string; say: string; fill: string; second?: boolean }) {
   const size = e.score.size * Math.min(e.score.most, Math.max(1, useTextScale()));
   return (
-    <Hop beat={value} height={7} style={second && s.second}>
+    <Hop beat={value} height={5} style={second && s.second}>
       <View accessible accessibilityLiveRegion="polite" accessibilityLabel={say}
         style={[s.disc, { minWidth: size, minHeight: size, borderRadius: size, backgroundColor: fill }]}>
         <Counter value={String(value)} size={p.type.title[0]} align="center" />

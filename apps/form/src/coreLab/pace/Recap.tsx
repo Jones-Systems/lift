@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { liftedKg } from '../demoStore';
 import { usePace } from './app';
 import { Button, Head, Page, Txt, useLarge, useTextScale } from './kit';
@@ -13,25 +13,24 @@ import { goodNews } from './recapNews';
 import { Laps } from './recapSets';
 import { lanesOf } from './SetTrack';
 
-/** A finish number on its own round of paper. Figures wait on zero until their turn, then roll over. */
-function Medal({ value, word, index, wait, unit }: { value: number; word: string; index: number; wait: boolean; unit: number }) {
+/** A finish number on its own round of paper. It is there from the start, and hops with its neighbours as the ribbon breaks. */
+function Medal({ value, word, index, cheer, unit }: { value: number; word: string; index: number; cheer: boolean; unit: number }) {
   const still = useStill();
-  const [rolled, setRolled] = useState(!wait || still);
-  const bump = useSharedValue(0);
+  const hop = useSharedValue(0);
   useEffect(() => {
-    if (rolled) return;
-    const at = r.time.first + index * r.time.next;
-    const timer = setTimeout(() => setRolled(true), at);
-    bump.value = withDelay(at, withSequence(withTiming(1, run(120)), withSpring(0, stride)));
-    return () => clearTimeout(timer);
-  }, [bump, index, rolled]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: -10 * bump.value }, { scale: 1 + bump.value * 0.06 }] }));
+    if (!cheer || still) return;
+    hop.value = withDelay(r.time.first + index * r.time.next, withSequence(withTiming(1, run(140)), withSpring(0, stride)));
+    return () => cancelAnimation(hop);
+  }, [cheer, hop, index, still]);
+  const motion = useAnimatedStyle(() => ({
+    transform: [{ translateY: -9 * hop.value }, { rotate: `${(index - 1) * 5 * hop.value}deg` }, { scaleX: 1 - hop.value * 0.03 }, { scaleY: 1 + hop.value * 0.06 }],
+  }));
   const text = value.toLocaleString('en-US');
   const size = r.disc.sizes[index] * unit;
   return (
     <Animated.View accessible accessibilityLabel={`${text} ${word}`}
       style={[s.medal, { width: size, height: size, borderRadius: size / 2, backgroundColor: r.color.discs[index], marginTop: r.disc.rise[index] }, motion]}>
-      <Counter value={rolled ? text : text.replace(/\d/g, '0')} size={text.length > 5 ? p.type.title[0] : r.disc.figure} align="center" />
+      <Counter value={text} size={text.length > 5 ? p.type.title[0] : r.disc.figure} align="center" />
       <Txt role="small" center style={s.word}>{word}</Txt>
     </Animated.View>
   );
@@ -97,7 +96,7 @@ export function Recap() {
         )}
       </View>
       <View style={[s.medals, large && s.wrap]}>
-        {numbers.map(([value, word], i) => <Medal key={i} index={i} value={value} word={word} wait={justFinished} unit={unit} />)}
+        {numbers.map(([value, word], i) => <Medal key={i} index={i} value={value} word={word} cheer={justFinished} unit={unit} />)}
       </View>
       <View style={s.laps}>
         {plan.moves.map((move, i) => {
@@ -114,7 +113,7 @@ const s = StyleSheet.create({
   title: { alignItems: 'center' },
   under: { paddingLeft: p.size.touch + p.space.m, marginTop: -p.space.s },
   scene: { marginHorizontal: -p.space.l },
-  news: { alignItems: 'center', gap: p.space.s, paddingHorizontal: p.space.xl },
+  news: { alignItems: 'center', gap: p.space.s, paddingHorizontal: p.space.xl, zIndex: 1 },
   medals: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start' },
   wrap: { flexWrap: 'wrap' },
   medal: { alignItems: 'center', justifyContent: 'center', marginHorizontal: r.disc.lap / 2 },

@@ -20,7 +20,7 @@ const timeTitle: Record<Span, string> = { week: 'Time moving this week', month: 
 /** Total weight lifted first, then time, then a few lighter looks back. */
 export function Progress() {
   const { width } = useWindowDimensions();
-  const { history, now, profile: { unit }, plan, go, addSnack } = usePace();
+  const { history, now, profile: { unit }, plan, go, addSnack, removeSnack } = usePace();
   // Five weeks always have something to compare. A single week can be two bars or none on a Monday morning.
   const [span, setSpan] = useState<Span>('month');
   const [pickedId, setPicked] = useState<string>();
@@ -81,7 +81,7 @@ export function Progress() {
       <View style={s.time}>
         <Txt role="title">{timeTitle[span]}</Txt>
         <ChartLap workouts={time.workouts} snacks={time.snacks} caption={stretch[span]} />
-        <TimeKey workouts={longMinutes(time.workouts)} snacks={longMinutes(time.snacks)} colors={timeInk} onAdd={addSnack} />
+        <TimeKey workouts={longMinutes(time.workouts)} snacks={longMinutes(time.snacks)} colors={timeInk} onAdd={addSnack} onUndo={removeSnack} />
       </View>
 
       {look.all.kg > 0 && <View style={s.moment}><ChartHill months={look.months} kg={look.all.kg} unit={unit} since={first} /></View>}

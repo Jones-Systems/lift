@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon, type IconName } from '../../features/shared/icons';
-import { p, Txt, useTextScale } from './kit';
+import { p, useLarge } from './kit';
 import { settle, Tap, useStill } from './motion';
+import { previewText } from './textSize';
 
 export type Tab = 'today' | 'plan' | 'workout' | 'coach' | 'progress';
 const tabs: [Tab, IconName, string][] = [
@@ -15,22 +16,23 @@ const tabs: [Tab, IconName, string][] = [
 export function Tabs({ current, select }: { current: Tab; select(tab: Tab): void }) {
   const still = useStill();
   const [width, setWidth] = useState(0);
-  const wrap = useTextScale() > 1.33;
+  const large = useLarge();
+  const size = p.type.small[0] * Math.min(p.tabGrow, previewText);
   const each = Math.max(0, width - p.space.s * 2) / tabs.length;
   const at = tabs.findIndex(([key]) => key === current);
   const x = useSharedValue(at);
   useEffect(() => { x.value = still ? at : withSpring(at, settle); }, [at, still, x]);
   const marker = useAnimatedStyle(() => ({ transform: [{ translateX: p.space.s + x.value * each + (each - 34) / 2 }] }));
   return (
-    <View accessibilityRole="tablist" onLayout={event => setWidth(event.nativeEvent.layout.width)} style={[s.bar, wrap && s.wrap]}>
-      {!wrap && width > 0 && <Animated.View pointerEvents="none" style={[s.marker, marker]} />}
+    <View accessibilityRole="tablist" onLayout={event => setWidth(event.nativeEvent.layout.width)} style={s.bar}>
+      {width > 0 && <Animated.View pointerEvents="none" style={[s.marker, marker]} />}
       {tabs.map(([key, icon, label]) => {
         const on = key === current;
         return (
           <Tap key={key} role="tab" label={label} state={{ selected: on }} feel="selection" testID={'tab-' + key} onPress={() => select(key)}
-            style={[s.tab, wrap && s.wideTab]}>
-            <Icon name={icon} size={p.size.icon} color={on ? p.theme.action : p.theme.muted} />
-            <Txt role="small" color={on ? p.theme.action : p.theme.muted} style={on && s.on} center>{label}</Txt>
+            style={s.tab}>
+            <Icon name={icon} size={large ? p.size.iconL : p.size.icon} color={on ? p.theme.action : p.theme.muted} />
+            <Text maxFontSizeMultiplier={p.tabGrow} numberOfLines={1} style={[s.label, { fontSize: size, lineHeight: size * 1.3 }, on && s.on]}>{label}</Text>
           </Tap>
         );
       })}
@@ -40,9 +42,8 @@ export function Tabs({ current, select }: { current: Tab; select(tab: Tab): void
 
 const s = StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: p.theme.card, paddingHorizontal: p.space.s, paddingTop: p.space.s, paddingBottom: p.space.xs, borderTopLeftRadius: p.radius.l, borderTopRightRadius: p.radius.l },
-  wrap: { flexWrap: 'wrap' },
   tab: { flex: 1, minHeight: p.size.button - p.space.xs, alignItems: 'center', justifyContent: 'center', gap: p.space.xxs },
-  wideTab: { flexGrow: 1, flexShrink: 0, flexBasis: '30%' },
-  on: { fontFamily: p.theme.bold },
+  label: { fontFamily: p.theme.body, color: p.theme.muted, textAlign: 'center', marginHorizontal: -p.space.s },
+  on: { fontFamily: p.theme.bold, color: p.theme.action },
   marker: { position: 'absolute', top: 0, left: 0, width: p.size.tabMark, height: p.space.xs, borderRadius: p.radius.s, backgroundColor: p.theme.action },
 });

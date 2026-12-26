@@ -30,15 +30,15 @@ function Lap({ snack, added, add }: { snack: Snack; added: boolean; add(): void 
   const hop = useSharedValue(0);
   const tick = useSharedValue(added ? 1 : 0);
   useEffect(() => {
-    if (!added) return;
+    if (!added) { tick.value = 0; return; }
     tick.value = still ? 1 : withSpring(1, stride);
     if (!still) hop.value = withSequence(withTiming(1, run(150)), withSpring(0, stride));
   }, [added, hop, still, tick]);
   const lift = useAnimatedStyle(() => ({ transform: [{ translateY: -12 * hop.value }] }));
   const mark = useAnimatedStyle(() => ({ transform: [{ scale: 0.3 + 0.7 * tick.value }, { rotate: `${(1 - tick.value) * -40}deg` }] }));
   return (
-    <Tap label={added ? `${snack.name}, added` : `Add ${snack.name}, ${snack.minutes} minutes`} hint={added ? undefined : 'Tap once you have done it'}
-      disabled={added} onPress={add} testID={`ready-snack-${snack.movement}`} style={s.snack}>
+    <Tap label={added ? `${snack.name}, added` : `Add ${snack.name}, ${snack.minutes} minutes`} hint={added ? 'Takes it out again' : 'Tap once you have done it'}
+      onPress={add} testID={`ready-snack-${snack.movement}`} style={s.snack}>
       <Animated.View style={[s.lap, lift]}>
         <View style={StyleSheet.absoluteFill}>
           <Svg width={across} height={across}>
@@ -50,29 +50,34 @@ function Lap({ snack, added, add }: { snack: Snack; added: boolean; add(): void 
         {added && <Animated.View style={[s.tick, { backgroundColor: tone.deep }, mark]}><Icon name="check" size={p.size.iconS} color={p.color.chalk} /></Animated.View>}
       </Animated.View>
       <Txt role="detail" center>{snack.short}</Txt>
-      <Txt role="strong" color={added ? tone.deep : p.theme.accent} center>{added ? 'Added' : `+ ${snack.minutes} min`}</Txt>
+      <Txt role="strong" color={added ? tone.deep : p.theme.accent} center>{added ? 'Added, undo' : `+ ${snack.minutes} min`}</Txt>
     </Tap>
   );
 }
 
 /** Short movement ideas for a busy day. They are only added when the person says they did one. */
 export function Snacks() {
-  const { addSnack, history, now, profile } = usePace();
-  const [added, setAdded] = useState<string[]>([]);
+  const { addSnack, removeSnack, history, now, profile } = usePace();
+  const [added, setAdded] = useState<Readonly<Record<string, string | undefined>>>({});
   const large = useLarge();
   const offers = ideas.filter(idea => !idea.skip.includes(profile.avoid)).slice(0, 3);
   const week = Math.round(history.filter(item => item.savedAt >= weekStart(now)).reduce((sum, item) => sum + item.seconds, 0) / 60);
-  const add = (snack: Snack) => { addSnack(snack.name, snack.minutes); setAdded(old => [...old, snack.name]); };
+  const add = ({ name, minutes }: Snack) => {
+    const id = added[name];
+    if (id) removeSnack(id);
+    setAdded({ ...added, [name]: id ? undefined : addSnack(name, minutes) });
+  };
+  const any = Object.values(added).some(Boolean);
   return (
     <View style={s.block}>
       <View>
         <Txt role="title">Only a few minutes?</Txt>
         <Txt role="detail" color={p.theme.muted} live>
-          {added.length ? `Added to your minutes: ${longMinutes(week)} this week.` : 'Move for a moment. Did one? Tap to add it.'}
+          {any ? `Added to your minutes: ${longMinutes(week)} this week.` : 'Move for a moment. Did one? Tap to add it.'}
         </Txt>
       </View>
       <ScrollView horizontal={large} scrollEnabled={large} showsHorizontalScrollIndicator={false} style={[s.hopRoom, large && s.bleed]} contentContainerStyle={[s.row, large && s.wide]}>
-        {offers.map(snack => <Lap key={snack.name} snack={snack} added={added.includes(snack.name)} add={() => add(snack)} />)}
+        {offers.map(snack => <Lap key={snack.name} snack={snack} added={!!added[snack.name]} add={() => add(snack)} />)}
       </ScrollView>
     </View>
   );

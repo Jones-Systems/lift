@@ -142,7 +142,8 @@ test('every set is kept when saving does not work, and trying again saves once',
   await advance(1);
   await press('Try again');
   await press('See it in my history');
-  expect(screen.getAllByTestId(/^history-/).length).toBeGreaterThan(0);
+  // One save, not two.
+  expect(screen.getAllByRole('button', { name: /^Mon.*, Dec 7\. Full-body strength\./ })).toHaveLength(1);
   await tab('Today');
   expect(screen.getByRole('button', { name: /^Progress\. 1 workout this week$/ })).toBeTruthy();
 });
@@ -191,4 +192,27 @@ test('the crew row says how many have checked in and opens the groups', async ()
   await open({});
   await press('Morning Crew. 4 of 5 checked in');
   expect(screen.getByText('Your groups')).toBeTruthy();
+});
+
+test('a snack adds its minutes to Progress and can be taken back', async () => {
+  await open({ at: 'progress' });
+  const snacks = () => screen.getByLabelText(/^snacks, /).props.accessibilityLabel;
+  const before = snacks();
+  await press('Add a snack');
+  await tap('snack-0');
+  expect(snacks()).not.toBe(before);
+  await press('Undo');
+  expect(snacks()).toBe(before);
+});
+
+test('changing pounds to kilograms keeps an edited workout', async () => {
+  await open({ at: 'plan', view: 'edit' });
+  await press('Add a set');
+  await press('Save changes');
+  await tab('Today');
+  await tap('pace-profile');
+  await fireEvent.press(screen.getByRole('radio', { name: 'Kilograms' }));
+  await press('Back');
+  await press(/^\d+ minutes$/);
+  expect(screen.getByRole('button', { name: '8 sets' })).toBeTruthy();
 });

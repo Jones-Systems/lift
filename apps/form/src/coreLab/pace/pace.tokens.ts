@@ -41,9 +41,11 @@ export const p = {
     body: [18, 25, 0], strong: [18, 24, 0], button: [19, 25, 0], detail: [16, 22, 0], small: [15, 20, 0],
   },
   space: { xxs: 2, xs: 4, s: 8, sm: 10, m: 12, ml: 16, l: 20, xl: 24, xxl: 32, huge: 44 },
-  size: { hair: 1, touch: 48, chip: 44, button: 58, big: 64, icon: 24, iconS: 20, dot: 10, bead: 16, avatar: 40, ring: 2, tabMark: 34 },
+  size: { hair: 1, touch: 48, chip: 44, button: 58, big: 64, icon: 24, iconS: 20, iconL: 30, dot: 10, bead: 16, avatar: 40, ring: 2, tabMark: 34 },
   radius: { s: 12, m: 18, l: 24, xl: 32, pill: 999 },
   alpha: { rest: 0.55, pressed: 0.8, faint: 0.35 },
   percent: { sheet: 92 },
+  /** Tab labels share one row, so they stop growing here and their icons grow instead. */
+  tabGrow: 1.15,
   layer: { sheet: 20, tabs: 5 },
 } as const;

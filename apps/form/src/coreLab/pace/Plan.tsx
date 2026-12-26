@@ -38,6 +38,7 @@ export function Plan() {
     if (was) setSwapped({ id: next, was: was.name, before: plan });
     setOpen(next);
     setSwapping('');
+    room.make(next, false);
   };
 
   return (

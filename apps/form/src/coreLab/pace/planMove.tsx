@@ -90,9 +90,8 @@ export function Stage({ move, tone, size, moving = true }: { move: PaceMove; ton
   return (
     <View style={{ width: size, height: size }}>
       <Svg style={StyleSheet.absoluteFill} width={size} height={size} viewBox="0 0 100 100">
-        <Circle cx={50} cy={48} r={43} fill={tone.fill} />
-        <Path d="M-4 104 V62 A54 54 0 0 1 104 62 V104" fill="none" stroke={p.theme.paper} strokeWidth={2.500} opacity={0.7} />
-        <Path d="M13 104 V62 A37 37 0 0 1 87 62 V104" fill="none" stroke={p.theme.paper} strokeWidth={2.500} opacity={0.7} />
+        <Circle cx={50} cy={50} r={46} fill={tone.fill} />
+        <Path d="M14 74 V48 A36 36 0 0 1 86 48 V74M24 84 V48 A26 26 0 0 1 76 48 V84" fill="none" stroke={p.theme.paper} strokeWidth={2} strokeLinecap="round" opacity={0.65} />
         <Ellipse cx={50} cy={94} rx={46} ry={5} fill={p.theme.paper} opacity={0.85} />
       </Svg>
       <PlannedGrip move={move}>

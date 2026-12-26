@@ -61,7 +61,7 @@ export function CueSheet({ live, close }: { live: Live; close(): void }) {
   if (!move) return null;
   const current = app.cues[move.id] ?? move.cue;
   return (
-    <Sheet title="One thing to think about" detail="Pick the reminder that helps you most today." onClose={close} testID="cue-picker">
+    <Sheet title="One thing to think about" detail="Pick what helps you today." onClose={close} testID="cue-picker">
       <View accessibilityRole="radiogroup" accessibilityLabel={`Reminders for ${move.name}`} style={s.cues}>
         {cuesOf(move).map(cue => <Choice key={cue} label={cue} selected={cue === current} tone={p.color.sun} onPress={() => { app.pickCue(move.id, cue); close(); }} />)}
       </View>

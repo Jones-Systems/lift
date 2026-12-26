@@ -68,25 +68,31 @@ const Print = memo(function Print({ x, y, turn, side, lit, color, cheer, order, 
   );
 });
 
-/** "Breathe in" and "Breathe out", in step with the lap as it swells and settles. */
+/**
+ * "Breathe in" and "Breathe out", in step with the lap as it swells and settles. Only the last word changes, and
+ * the wider one always holds its place, so the clock below never moves whatever the typeface or text size.
+ */
 function BreathWords({ breath, color }: { breath: SharedValue<number>; color: string }) {
   const still = useStill();
+  const word = useSharedValue(0);
   const out = useSharedValue(0);
-  useAnimatedReaction(() => breath.value, (now, before) => {
-    // The breath begins with a jump to empty lungs. Only a real change of direction counts.
-    if (before === null || now === before || Math.abs(now - before) > 0.2) return;
-    const goal = now < before ? 1 : 0;
-    // `out` fades between the two words. Only a change of direction starts it.
-    if (goal === 1 && out.value === 0) out.value = withTiming(1, run(420));
-    if (goal === 0 && out.value === 1) out.value = withTiming(0, run(420));
+  useAnimatedReaction(() => breath.value, now => {
+    // The word turns only where the breath does: full lungs for "out", empty ones for "in".
+    const goal = now > 0.996 ? 1 : now < 0.004 ? 0 : word.value;
+    if (goal === word.value) return;
+    word.value = goal;
+    out.value = withTiming(goal, run(380));
   });
   const inward = useAnimatedStyle(() => ({ opacity: 1 - out.value }));
   const outward = useAnimatedStyle(() => ({ opacity: out.value }));
   if (still) return <Txt role="strong" color={color}>Breathe slow and easy</Txt>;
   return (
-    <View accessible accessibilityLabel="Breathe slowly, in and out">
-      <Animated.View style={outward}><Txt role="lead" color={color}>Breathe out</Txt></Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, inward]}><Txt role="lead" color={color}>Breathe in</Txt></Animated.View>
+    <View accessible accessibilityLabel="Breathe slowly, in and out" style={s.breathe} testID="rest-breathe">
+      <Txt role="lead" color={color}>Breathe</Txt>
+      <View>
+        <Animated.View style={outward}><Txt role="lead" color={color}>out</Txt></Animated.View>
+        <Animated.View style={[StyleSheet.absoluteFill, inward]}><Txt role="lead" color={color}>in</Txt></Animated.View>
+      </View>
     </View>
   );
 }
@@ -129,7 +135,7 @@ function Lap({ live, width, height, index, short }: { live: Live; width: number;
           return <Print key={i} {...spot} side={i % 2 ? 1 : -1} lit={i < lit} color={i < lit ? lane.deep : p.theme.card} cheer={over} order={i} small={short} />;
         })}
       </Animated.View>
-      <View style={[s.inside, { paddingHorizontal: wide + height * 0.12 }]}>
+      <View style={[s.inside, { paddingHorizontal: wide + height * 0.085 }]}>
         <View style={s.words}>
           {over ? (
             <View accessibilityLiveRegion="polite"><Txt role={short ? 'title' : 'display'}>All rested</Txt><Txt role="detail" color={lane.deep}>Go when it suits you</Txt></View>
@@ -215,6 +221,7 @@ const s = StyleSheet.create({
   heel: { width: t.heel[0], height: t.heel[1], borderRadius: t.heel[1] },
   inside: { ...StyleSheet.absoluteFill, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   words: { flexShrink: 1, gap: p.space.xxs },
+  breathe: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.xs + 1 },
   athlete: { transformOrigin: 'bottom' },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: p.space.m },
   next: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },

@@ -42,8 +42,10 @@ export type PaceApp = {
   cues: Readonly<Record<string, string>>; pickCue(moveId: string, cue: string): void;
   /** Opens an open workout on a given part, for direct links. */
   stage?: Stage; onStage(stage: Stage): void;
-  /** Adds a short snack to the history. */
-  addSnack(name: string, minutes: number): void;
+  /** Adds a short snack to the history and returns its id. */
+  addSnack(name: string, minutes: number): string;
+  /** Takes a snack back out of the history. */
+  removeSnack(id: string): void;
 };
 
 const Context = createContext<PaceApp | null>(null);

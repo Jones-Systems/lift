@@ -105,7 +105,7 @@ export function Finish({ sets, width, height, mood, planned }: {
   const broken = useSharedValue(play || waiting ? 0 : 1);
   const burst = useSharedValue(play ? 0 : 1);
   const sun = useSharedValue(play ? 0 : 1);
-  const [count, setCount] = useState(play ? 0 : done);
+  const [count, setCount] = useState(play ? undefined : done);
 
   useEffect(() => {
     if (waiting && !still) {
@@ -129,13 +129,13 @@ export function Finish({ sets, width, height, mood, planned }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The lap counter ticks up as lanes come round.
+  // The infield is clear until the athlete has run past it. Then the last few laps tick up to the real count.
+  const clear = reaches(Math.min(0.97, (track.bend + track.infield + figure * 0.18 - r.athlete.start) / (finish - r.athlete.start)));
   useEffect(() => {
-    if (!play || count >= done) return;
-    const beats = Math.min(done, 7);
-    const timer = setTimeout(() => setCount(old => Math.min(done, old + Math.ceil(done / beats))), count ? r.time.lanes / beats + 40 : r.time.lane * 0.7);
+    if (!play || count === done) return;
+    const timer = setTimeout(() => setCount(old => old === undefined ? Math.max(1, done - 3) : old + 1), count === undefined ? clear : r.time.beat);
     return () => clearTimeout(timer);
-  }, [count, done, play]);
+  }, [clear, count, done, play]);
 
   const again = () => {
     if (still || !celebrate) return;
@@ -185,9 +185,13 @@ export function Finish({ sets, width, height, mood, planned }: {
       </View>
       <View style={[s.infield, { left: track.bend - track.infield, top: track.middle - track.infield, width: track.infield * 2, height: track.infield * 2 }]}
         accessible accessibilityLabel={waiting ? `Set ${Math.min(done + 1, planned)} of ${planned}` : done < planned ? `${done} of ${plural(planned, 'set')}` : plural(done, 'set')}>
-        {waiting && <Txt role="small" color={p.theme.muted} center style={s.close}>Set</Txt>}
-        <Counter value={String(waiting ? Math.min(done + 1, planned) : count)} size={numeral} align="center" maxScale={1} label=" " />
-        <Txt role="small" color={p.theme.muted} center style={s.close}>{waiting ? `of ${planned}` : done < planned ? `of ${planned} sets` : done === 1 ? 'set' : 'sets'}</Txt>
+        {count !== undefined && (
+          <>
+            {waiting && <Txt role="small" color={p.theme.muted} center style={s.close}>Set</Txt>}
+            <Counter fresh={play} value={String(waiting ? Math.min(done + 1, planned) : count)} size={numeral} align="center" maxScale={1} label=" " />
+            <Txt role="small" color={p.theme.muted} center style={s.close}>{waiting ? `of ${planned}` : done < planned ? `of ${planned} sets` : done === 1 ? 'set' : 'sets'}</Txt>
+          </>
+        )}
       </View>
       <Post x={far.x} foot={far.foot} tall={tall} />
       <Tail x={far.x} y={far.foot - chest} long={span / 2 + 4} held={tilt + 180} wave={96} broken={broken} />

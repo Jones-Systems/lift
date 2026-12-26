@@ -100,7 +100,7 @@ export function Review({ live, view, short }: { live: Live; view: { width: numbe
       <View style={[s.dock, short && s.dockShort]}>
         {saveFailed && (
           <View style={s.failed} accessibilityLiveRegion="assertive" testID="workout-save-failed">
-            <Icon name="heart" size={22} color={p.theme.accent} />
+            <View style={s.keep}><Icon name="heart" size={22} color={p.theme.accent} /></View>
             <Txt role="detail" style={s.shrink}>{`That didn’t save just yet. ${plural(count, 'set')} still safe here, so let’s try again.`}</Txt>
           </View>
         )}
@@ -118,6 +118,7 @@ export function Review({ live, view, short }: { live: Live; view: { width: numbe
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0 },
   shrink: { flexShrink: 1 },
+  keep: { flexShrink: 0 },
   body: { flexGrow: 1, gap: p.space.ml, paddingBottom: p.space.s },
   bodyShort: { gap: p.space.s },
   inset: { paddingHorizontal: p.space.l },

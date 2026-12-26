@@ -11,21 +11,22 @@ import { Answer, Suggestion, Theirs, Yours, type Message } from './coachTalk';
 import { answer, openers, type Around, type Offer } from './coachWords';
 import { c } from './coach.tokens';
 
-/** The conversation outlives a visit to another tab. A new walkthrough has a new start time, so it starts afresh. */
-const kept: { from: number; messages: Message[] } = { from: 0, messages: [] };
+/** The conversation outlives a visit to another tab. It starts afresh in a new walkthrough, and when asked from inside a workout. */
+const kept: { from: number; workout: boolean; messages: Message[] } = { from: 0, workout: false, messages: [] };
 
 /** A kind paper whistle to talk to. The text box is always there, and suggestions follow the conversation. */
 export function Coach() {
   const app = usePace();
   const { profile, plan, active, focus, now } = app;
   const still = useStill();
+  const large = useLarge();
   const { top } = useSafeAreaInsets();
   const inWorkout = focus === 'workout';
-  const [messages, setMessages] = useState<Message[]>(() => kept.from === now ? kept.messages.map(message => ({ ...message, waiting: false })) : []);
+  const [messages, setMessages] = useState<Message[]>(() => kept.from === now && kept.workout === inWorkout ? kept.messages.map(message => ({ ...message, waiting: false })) : []);
   const scroll = useRef<ScrollView>(null);
   const newest = useRef({ id: -1, y: 0, high: 0 });
   const room = useRef(0);
-  useEffect(() => { kept.from = now; kept.messages = messages; }, [messages, now]);
+  useEffect(() => { kept.from = now; kept.workout = inWorkout; kept.messages = messages; }, [inWorkout, messages, now]);
 
   const around: Around = { profile, plan, active, inWorkout, canMove: !!app.reschedule && !inWorkout, week: app.week };
   const waiting = messages.some(message => message.waiting);
@@ -75,7 +76,8 @@ export function Coach() {
           {messages.length ? <>
             <Whistle size={c.whistle.small} beat={replies} />
             <View style={s.titles}><Txt role="title">Coach</Txt></View>
-            <Button kind="plain" compact label="Start over" onPress={() => setMessages([])} style={s.over} />
+            {large ? <Round icon="refresh-ccw" label="Start over" onPress={() => setMessages([])} />
+              : <Button kind="plain" compact label="Start over" onPress={() => setMessages([])} style={s.over} />}
           </> : <Txt role="strong" style={s.titles}>Your workout is waiting for you</Txt>}
         </View>
       )}

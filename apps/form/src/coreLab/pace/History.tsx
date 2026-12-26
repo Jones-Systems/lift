@@ -16,7 +16,7 @@ type Unit = 'lb' | 'kg';
 
 /** Every saved workout and snack. Each week is one lane, and each day on it is a stop. */
 export function History() {
-  const { history, now, plan, profile: { unit }, focus, go, openRecap } = usePace();
+  const { history, now, plan, profile: { unit }, focus, go, openRecap, removeSnack } = usePace();
   const [show, setShow] = useState<Show>('all');
   const [open, setOpen] = useState<string | undefined>(focus);
   const [more, setMore] = useState(0);
@@ -61,7 +61,7 @@ export function History() {
                 <View style={[s.lane, { width: lane, borderRadius: lane / 2 }]} />
                 {week.items.map(item => (
                   <View key={item.id} ref={item.id === focus ? asked : undefined} collapsable={false} onLayout={item.id === focus ? arrive : undefined}>
-                    <Entry item={item} open={open === item.id} welcome={item.id === focus} toggle={toggle} recap={recap} unit={unit} colors={colors} />
+                    <Entry item={item} open={open === item.id} welcome={item.id === focus} toggle={toggle} recap={recap} remove={removeSnack} unit={unit} colors={colors} />
                   </View>
                 ))}
               </View>
@@ -84,8 +84,8 @@ export function History() {
 }
 
 /** One stop on the week's lane. Workouts are large stops and snacks are small ones. */
-const Entry = memo(function Entry({ item, open, welcome, toggle, recap, unit, colors }: {
-  item: PaceSession; open: boolean; welcome: boolean; toggle(id: string): void; recap(id: string): void; unit: Unit;
+const Entry = memo(function Entry({ item, open, welcome, toggle, recap, remove, unit, colors }: {
+  item: PaceSession; open: boolean; welcome: boolean; toggle(id: string): void; recap(id: string): void; remove(id: string): void; unit: Unit;
   colors: ReadonlyMap<string, { fill: string; bed: string }>;
 }) {
   const grow = Math.min(2, Math.max(1, useTextScale()));
@@ -140,6 +140,7 @@ const Entry = memo(function Entry({ item, open, welcome, toggle, recap, unit, co
           {new Date(item.savedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{item.snack ? '' : item.entries.length < item.plan.total ? ` · ${item.entries.length} of ${item.plan.total} sets, all of them yours` : ` · all ${plural(item.plan.total, 'set')}`}
         </Txt>
         {!item.snack && <Button compact kind="soft" label="Open the recap" trail="arrow-right" onPress={() => recap(item.id)} style={s.recap} testID={`open-recap-${item.id}`} />}
+        {item.snack && <Button compact kind="soft" label="Take this out" onPress={() => remove(item.id)} style={s.recap} testID={`remove-${item.id}`} />}
       </View>}
     </View>
   );

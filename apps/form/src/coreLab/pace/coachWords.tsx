@@ -106,7 +106,7 @@ export function answer(text: string, around: Around): Reply {
   if (has(/hurt|pain|ouch|injur|twist|sprain|swollen/)) {
     return { lines: ['Stop the one that hurts, and rest it. No exercise is worth pushing through pain.', 'If it is strong or it stays, talk to a doctor. Where do you feel it?'], next: [say.knees, say.back, say.shoulders] };
   }
-  if (has(/(can't|cannot|won't|not).*(today|tonight)|tomorrow|another day|different day|resched|move (it|my|today)/)) {
+  if (has(/(can't|cannot|can not|won't|not going to|unable to)( \w+){0,3} (today|tonight)|tomorrow|another day|different day|resched|move (it|my|today)/)) {
     return { lines: ['No problem at all. Pick a day that suits you and it will be there waiting.'], link: move, next: [say.time, say.tired] };
   }
   if (has(/short on time|no time|not much time|busy|hurry|rush|running late|quick|(ten|10|five|5) min|shorter/)) {
@@ -128,7 +128,7 @@ export function answer(text: string, around: Around): Reply {
   if (has(/tired|sleep|slept|no energy|worn out|exhaust/)) {
     return { lines: [`Go easy on yourself. Do the first few minutes and see. Lots of people warm up into it, and stopping early is fine.${later}`], offer: ready && total(plan) > plan.moves.length ? lighter : undefined, link: move, next: [say.food, say.cannot] };
   }
-  if (has(/miss|skipp|been away|a while|fell off|behind|guilty|start again|starting over/)) {
+  if (has(/miss|skipp|(i'm|i am) back|(weeks?|days?|months?) (away|off)|been away|a while|fell off|behind|guilty|start again|starting over/)) {
     return { lines: ['Welcome back. Nothing is lost, and there is nothing to catch up on.', plan.minutes > 12 && ready ? 'A short one is a nice way to start again.' : 'Just start with the first exercise.'],
       offer: plan.minutes > 12 && ready ? shorter(profile) : undefined, next: [say.tired, say.food] };
   }
@@ -155,7 +155,7 @@ export function answer(text: string, around: Around): Reply {
   if (has(/progress|how am i|doing well|this week/)) {
     return { lines: [week ? `You’ve done ${plural(week, 'workout')} this week. That’s real, steady work.` : 'A fresh week, nothing to catch up on. Your first workout is ready when you are.'], link: { label: 'See my progress', to: 'progress' }, next: [say.easy, say.food] };
   }
-  if (has(/who are you|are you (real|human|a person|a robot|an? ai)|robot|human/)) {
+  if (has(/who are you|are you (real|human|a person|a robot|an? ai)|\breal\b|robot|human/)) {
     return { lines: ['I’m a sample coach. In this preview my answers were written ahead of time, so I only know a few subjects.'], next: openers(around).slice(0, 4) };
   }
   if (has(/thank|cheers|great|love|awesome|perfect|nice/)) return { lines: ['You’re welcome. I’m here whenever you like.'], next: openers(around).slice(0, 3) };
@@ -165,13 +165,15 @@ export function answer(text: string, around: Around): Reply {
 
 function findDrill(said: string, around: Around): PaceMove | undefined {
   if (/this (one|exercise|move)/.test(said)) return current(around) ?? around.plan.moves[0];
-  // The longest name wins, so "goblet squat" is not taken for "squat".
-  const found = Object.entries(library).filter(([, drill]) => said.includes(drill.name.toLowerCase().replace(/^(supported|dumbbell|forearm|wall) /, '')))
-    .sort((a, b) => b[1].name.length - a[1].name.length);
-  const planned = found.find(([id]) => around.plan.moves.some(move => move.id === id));
-  const id = (planned ?? found[0])?.[0];
+  // The longest match wins, so "goblet squat" is not taken for "squat". After that, one from the plan comes first.
+  const found = Object.entries(library).map(([id, drill]) => {
+    const full = drill.name.toLowerCase();
+    const heard = [full, full.replace(/^(supported|dumbbell|forearm|wall|glute|dead) /, '')].find(name => new RegExp(`\\b${name}s?\\b`).test(said));
+    return { id, rank: heard ? heard.length + (around.plan.moves.some(move => move.id === id) ? 0.5 : 0) : 0 };
+  }).filter(match => match.rank).sort((a, b) => b.rank - a.rank);
+  const id = found[0]?.id;
   if (id) return around.plan.moves.find(move => move.id === id) ?? buildMove(id, 2, 8, around.profile.unit);
-  return /show me|how (do|to|should) /.test(said) ? around.plan.moves[0] : undefined;
+  return /show me|how (do|to|should) |my form|technique|doing it right|right way/.test(said) ? around.plan.moves[0] : undefined;
 }
 
 /** The exercises of a changed plan, marked as kept, new or left out, for a preview of the change. */

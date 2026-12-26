@@ -95,8 +95,10 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
   const push = (to: Route, on?: string) => { setFocus(on); navigate(old => old.at(-1) === to ? old : [...old, to]); };
   const back = () => { setFocus(undefined); navigate(old => old.length > 1 ? old.slice(0, -1) : ['today']); };
   const update = (next: Profile) => {
-    // A new length, kit or comfort choice rebuilds today's workout. Anything else leaves its edits alone.
-    const same = (['goal', 'equipment', 'experience', 'minutes', 'avoid', 'unit'] as const).every(key => next[key] === profile[key]);
+    // A new length, kit or comfort choice rebuilds today's workout. A new unit rounds its weights again, unless
+    // someone has edited them. Anything else leaves the workout alone.
+    const same = (['goal', 'equipment', 'experience', 'minutes', 'avoid'] as const).every(key => next[key] === profile[key])
+      && (next.unit === profile.unit || JSON.stringify(plan) !== JSON.stringify(planFor(profile)));
     setProfile(next);
     if (!same) setPlan(planFor(next));
   };
@@ -165,9 +167,15 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
     stage: initial.stage, onStage: setStage,
     addSnack: (name, minutes) => {
       const savedAt = Date.now();
-      setHistory(old => [{ id: `snack-${savedAt}`, snack: true, savedAt, startedAt: savedAt - minutes * 60000, seconds: minutes * 60, entries: [],
+      const id = `snack-${savedAt}`;
+      setHistory(old => [{ id, snack: true, savedAt, startedAt: savedAt - minutes * 60000, seconds: minutes * 60, entries: [],
         plan: { name, reason: 'An exercise snack.', minutes, moves: [], total: 0 } }, ...old]);
       haptic('success');
+      return id;
+    },
+    removeSnack: id => {
+      setHistory(old => old.filter(item => !item.snack || item.id !== id));
+      haptic('selection');
     },
   };
   const shared = { design, reduced, back };

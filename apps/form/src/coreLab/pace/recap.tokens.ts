@@ -17,6 +17,6 @@ export const r = {
   disc: { sizes: [118, 108, 124], rise: [6, 0, 10], lap: -7, figure: 34 },
   step: { width: 104, height: 66, rise: 5 },
   row: { height: 60, bead: 12 },
-  time: { run: 1500, lane: 720, lanes: 620, burst: 1900, first: 760, next: 150 },
+  time: { run: 1500, lane: 720, lanes: 620, burst: 1900, first: 820, next: 110, beat: 95 },
   color: { shadow: '#193d381f', post: p.color.denim, discs: [p.color.coralBed, p.color.skyBed, p.color.lilacBed] },
 } as const;
