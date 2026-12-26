@@ -53,8 +53,7 @@
 .g-stacks li{display:grid;justify-items:center;text-align:center;font-size:15px;line-height:1.15}
 .g-stacks b{font:700 28px/1 var(--v-heading);margin-bottom:8px;transition:transform .7s var(--g-spring) calc(var(--i)*110ms)}
 .g-stacks div{width:100%;transform-origin:50% 100%;transition:transform .7s var(--g-spring) calc(var(--i)*110ms)}
-.g-stacks i{display:block;height:58px;background:linear-gradient(rgb(255 255 255/.25),rgb(20 30 70/.05)),var(--g-pink);clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,7px 100%)}
-.g-stacks i:nth-last-child(even){background:linear-gradient(rgb(20 30 70/.1),rgb(20 30 70/0)),var(--g-pink);clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 100%,0 100%)}
+.g-stacks i{display:block;height:58px;background:linear-gradient(rgb(255 255 255/.25),rgb(20 30 70/.05)),var(--g-pink);clip-path:polygon(0 0,50% 7px,100% 0,100% calc(100% - 9px),50% calc(100% - 2px),0 calc(100% - 9px))}
 .g-stacks li:last-child i{background-color:var(--g-amber)}
 .g-stacks span{height:2.3em;margin-top:10px}
 .g-screen[data-arrive=wait] .g-stacks div{transform:scaleY(.08)}
@@ -71,10 +70,13 @@
 @media(max-width:640px){
   .g-week{padding-block:72px 40px}.g-week-intro p{font-size:18px}
   .g-week-walk{margin-top:44px}
-  .g-week-days{gap:92px}
+  .g-week-days{gap:76px}
   .g-week-days>li:nth-child(n){flex-direction:column;gap:24px}
   .g-week-words{padding-top:0;max-width:none}
   .g-week-days>li:nth-child(odd) .g-screen{align-self:flex-end;margin-right:6px}
   .g-week-days>li:nth-child(even) .g-screen{margin-left:4px}
-  .g-screen-glass{height:396px}.g-screen .g-fold li:not(.is-moved){height:calc(var(--m)*9px)}.g-screen-plan .g-fold li:not(.is-moved){height:calc(var(--m)*10.4px)}
+  .g-screen-glass{height:396px;padding-top:16px}
+  /* The opening has just shown the whole plan, so Monday's screen shows its top and runs off the page. */
+  .g-screen-today .g-screen-glass{height:236px;overflow:hidden;border-bottom:0;border-radius:40px 34px 0 0/36px 42px 0 0;clip-path:polygon(-20% -20%,120% -20%,120% 97%,100% 97%,75% 100%,50% 97%,25% 100%,0 97%,-20% 97%)}
+  .g-screen-log .g-screen-glass{height:350px}.g-screen-progress .g-screen-glass{height:360px}.g-screen .g-fold li:not(.is-moved){height:calc(var(--m)*9px)}.g-screen-plan .g-fold li:not(.is-moved){height:calc(var(--m)*10.4px)}
 }

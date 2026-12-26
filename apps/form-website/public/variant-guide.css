@@ -20,7 +20,7 @@
 .variant-guide .v-container{width:var(--g-wide)}
 .variant-guide .v-header{min-height:84px;flex-wrap:nowrap}
 .variant-guide .v-header nav{order:0;width:auto;gap:clamp(18px,3vw,36px);border:0;padding:0}
-.variant-guide .v-header nav a{font-size:17px}
+.variant-guide .v-header nav a{font-size:17px;min-height:48px}
 .variant-guide .v-header nav a[aria-current]{text-decoration:none;background:no-repeat center calc(100% - 5px)/100% 9px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 9' preserveAspectRatio='none'%3E%3Cpath d='M2 5C20 1 50 2 78 4M14 8c20-3 40-3 56-2' fill='none' stroke='%231f3f9e' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")}
 
 /* Pen marks. Drawn by default; "wait" holds the ink back only until the words arrive. */

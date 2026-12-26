@@ -9,10 +9,6 @@ const stroke = (from, a, b, to) => {
   const angle = Math.atan2(to[1] - b[1], to[0] - b[0]), head = turn => `${n(to[0] - 15 * Math.cos(angle + turn))} ${n(to[1] - 15 * Math.sin(angle + turn))}`;
   return {top: Math.min(from[1], to[1]), bottom: Math.max(from[1], to[1]), line: `M${n(from[0])} ${n(from[1])}C${n(a[0])} ${n(a[1])} ${n(b[0])} ${n(b[1])} ${n(to[0])} ${n(to[1])}`, head: `M${head(.55)}L${n(to[0])} ${n(to[1])}L${head(-.6)}`};
 };
-/** The same, with a small loop on the way. */
-const loop = (from, at, size, to) => ({top: from[1], bottom: to[1], head: `M${n(to[0] - (to[0] > at[0] ? 14 : -15))} ${n(to[1] - 6)}L${n(to[0])} ${n(to[1])}L${n(to[0] + (to[0] > at[0] ? -2 : 3))} ${n(to[1] - 15)}`,
-  line: `M${n(from[0])} ${n(from[1])}C${n(from[0])} ${n(from[1] + 30)} ${n(at[0] + size)} ${n(at[1] - size)} ${n(at[0] + size)} ${n(at[1])}C${n(at[0] + size)} ${n(at[1] + size)} ${n(at[0] - size)} ${n(at[1] + size)} ${n(at[0] - size)} ${n(at[1])}C${n(at[0] - size)} ${n(at[1] - size)} ${n(at[0] + size * 1.6)} ${n(at[1] - size * .6)} ${n(to[0])} ${n(to[1])}`});
-
 export function route(screens) {
   const [mon, wed, fri, end] = screens.map(box => ({...box, right: box.left + box.width, low: box.top + box.height, mid: box.left + box.width / 2}));
   if (wed.left > mon.right) {
@@ -23,10 +19,10 @@ export function route(screens) {
       stroke([fri.right + 10, fri.top + 236], [fri.right + gap * .7, fri.top + 236], [end.left - gap * .8, end.top + 84], [end.left - 12, end.top + 92])
     ];
   }
-  // Stacked: a small loop carries the line from the foot of one screen to the next day.
-  return [[mon, wed], [wed, fri], [fri, end]].map(([a], index) => {
-    const x = index % 2 ? a.mid + 20 : a.mid;
-    return loop([x, a.low + 10], [x - 14, a.low + 50], 13, [index % 2 ? 190 : 130, a.low + 104]);
+  // Stacked: a plain curve carries the line from the foot of one screen to the next day.
+  return [mon, wed, fri].map((a, index) => {
+    const x = a.mid, to = [index % 2 ? 190 : 130, a.low + 66];
+    return stroke([x, a.low + 12], [x, a.low + 48], [to[0] + (index % 2 ? 40 : 60), to[1] + 2], to);
   });
 }
 

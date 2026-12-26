@@ -13,9 +13,9 @@ const column = session => `<ol class="g-fold">${session.blocks.map((block, index
 const screen = (kind, label, head, body) => `<figure class="g-screen g-screen-${kind}" data-arrive data-week-screen><figcaption>${e(label)}</figcaption><div class="g-screen-glass" aria-hidden="true"><div class="g-screen-head">${head}</div>${body}</div></figure>`;
 
 const stops = [
-  {day: 'Monday', title: 'Begin with what is true today.', text: 'Your time, your equipment and your goals are all good places to start. A plan that works leaves room for each.', note: 'the whole plan, 35 minutes',
+  {day: 'Monday', title: 'Start with the day you have.', text: 'Your time, your equipment and your goals are all good places to start. A plan that works leaves room for each.', note: 'the whole plan, 35 minutes',
     screen: screen('today', 'Sample screen: Monday, full-body strength, 35 minutes.', `<span>Today</span><p><b>${full.minutes}</b> min</p>`, column(full))},
-  {day: 'Wednesday', title: 'Make the choices easy to follow.', text: 'The idea is a session that tells you its reasons, and lets you put it right when it has the wrong picture.', note: 'only 20 today? It folds.',
+  {day: 'Wednesday', title: 'Make the choices easy to follow.', text: 'The idea is a session that gives its reasons, and lets you correct it.', note: 'only 20 today? It folds.',
     screen: screen('plan', 'Sample screen: Wednesday, folded to 20 minutes. The three main lifts stay, with 2 sets each. The suitcase carry moves to Friday.', `<span>Plan</span><p><b>${short.minutes}</b> min</p>`, `${column(short)}<p class="g-screen-ink">2 sets each, not 3</p>`)},
   {day: 'Friday', title: 'Leave a note for next time.', text: 'What you did and how it felt can give your next session a better place to begin.', note: 'the carry from Wednesday is back',
     screen: screen('log', 'Sample screen: Friday, three sets logged for each lift and the carry, with a note that rows felt good.', '<span>Workout</span>', `<ul class="g-log">${full.blocks.filter(block => [...lifts, 'carry'].includes(block.id)).map((block, index) => `<li class="g-part-${part[block.id]}" style="--i:${index}"><span>${e(block.name)}</span>${tally}</li>`).join('')}</ul><p class="g-screen-ink g-screen-slip">Rows felt good.</p>`)},

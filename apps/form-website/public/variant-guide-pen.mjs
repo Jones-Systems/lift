@@ -37,12 +37,12 @@ export function startArrivals(root = document) {
       entry.target.dispatchEvent(new CustomEvent('guide:arrive'));
     }
   }, {rootMargin: `0px 0px -${share}% 0px`});
-  const small = watch(12), large = watch(36);
+  const small = watch(12), large = watch(20);
   // Measure everything first, then write, so the page is laid out once.
   const boxes = items.map(item => item.getBoundingClientRect());
   items.forEach((item, index) => {
     const {top, height} = boxes[index], tall = height > innerHeight * .4;
-    if (top > innerHeight * (tall ? .64 : .88)) item.dataset.arrive = 'wait';
+    if (top > innerHeight * (tall ? .8 : .88)) item.dataset.arrive = 'wait';
     (tall ? large : small).observe(item);
   });
 }
