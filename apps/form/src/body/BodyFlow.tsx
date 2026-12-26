@@ -3,6 +3,7 @@
 // saved, and only after an explicit Save to profile.
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { BodyScanStore } from '../api/bodyScans';
+import type { FormResources } from '../api/resources';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import type { AppMode } from '../api/domain';
 import { heightLabel } from '../features/onboarding/model';
@@ -38,8 +39,9 @@ export type BodyFlowProps = {
   appMode: AppMode;
   /** Called after the session has been cleared. */
   onClose: () => void;
-  /** 'choices' opens the read-only body data choices page (Settings privacy rows). Default 'overview'. */
-  entry?: BodyEntry;
+  /** Settings can open 'choices'. Today can open 'scan' at consent, without entering manual measurements. */
+  entry?: BodyEntry | 'scan';
+  resources?: FormResources;
   /** Saved Body Scan results for this sign-in. Defaults to the Form API when a photo session is present. */
   scans?: BodyScanStore | null;
 };
@@ -54,13 +56,14 @@ const STATUS_LABEL: Record<CapabilityStatus, string> = {
 
 const UNAVAILABLE_ROWS = ['cameraCapture', 'automaticEstimates', 'anatomicalAssessment', 'retainedMeasurements'] as const;
 
-export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', photoSession, scans }: BodyFlowProps) {
-  const [state, dispatch] = useReducer(bodyReducer, undefined, () => createBodySession(accountId, entry));
+export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', photoSession, scans, resources }: BodyFlowProps) {
+  const [state, dispatch] = useReducer(bodyReducer, undefined, () => createBodySession(accountId, entry === 'scan' ? 'overview' : entry));
   const store = useMemo(() => scans !== undefined ? scans
-    : photoSession?.accountId === accountId ? bodyScanStoreFor(photoSession) : null, [scans, photoSession, accountId]);
+    : photoSession?.accountId === accountId ? bodyScanStoreFor(photoSession, resources) : null, [scans, photoSession, accountId, resources]);
+  const fromToday = entry === 'scan' && state.generation === 0;
   const { screen: photoScreen, allowed: guided, start: startPhotos, finish: finishPhotos, inactive: photosInactive,
     message: photoMessage, savedScan } =
-    useGuidedPhoto(photoSession, { accountId, generation: state.generation }, store);
+    useGuidedPhoto(photoSession, { accountId, generation: state.generation }, store, fromToday ? onClose : undefined);
   const [covered, setCovered] = useState(false);
   const [clearedNotice, setClearedNotice] = useState(false);
   const latest = useRef(state);
@@ -94,7 +97,7 @@ export function BodyFlow({ accountId, appMode, onClose, entry = 'overview', phot
   }, [finishPhotos, photosInactive]);
 
   const back = () => {
-    if (photoScreen) { finishPhotos('cancel'); return; }
+    if (photoScreen) { finishPhotos('cancel'); if (fromToday) close('cancel'); return; }
     const target = previousRoute(latest.current);
     if (target === 'close') close('cancel');
     else dispatch({ type: 'navigate', route: target, generation: latest.current.generation });

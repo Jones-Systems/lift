@@ -11,6 +11,7 @@ import { boundSuppressionAuthority, suppressionAuthority, hasLifecycleSchema, pr
 import { CurrentSuppressionAuthority } from '../runtime-modules/currentness.js';
 import type { Sqlite } from '../storage.js';
 import type { AccountContext, AdultEligibility, LifecycleBindings } from './types.js';
+import { createCommunityDeletionAdapter } from '../community/account-deletion.js';
 
 export type SourceRequestFactoryConfiguration = Readonly<{
   mode: 'source-only';
@@ -26,6 +27,7 @@ type FactoryInput = Readonly<{
   db: Sqlite;
   lifecycle: LifecycleBindings;
   purgeReadiness?: CanonicalAccountWriter['purgeReadiness'];
+  communityDeletion?: Pick<CanonicalAccountWriter, 'guardLifecycleAdapter'>;
   configuration: SourceRequestFactoryConfiguration;
   subjectEligibilityFor: (actor: AccountContext) => (accountId: string) => AdultEligibility;
 }>;
@@ -123,7 +125,10 @@ function composeFactories(input: FactoryInput) {
     (!extensionInstalled || !boardInstalled || !installed('community_removal_snapshots')))
     throw new DomainError(503, 'community_restore_schema_unavailable');
   const compositor = extensionInstalled && boardInstalled ? createCommunityIntegration({db, now, lifecycle}) : undefined;
-  const communityLifecycle = compositor?.lifecycleAdapter ?? createCommunityLifecycleAdapter(createCommunity({db, now, lifecycle}));
+  if (input.communityDeletion && !compositor) throw new DomainError(503, 'community_restore_schema_unavailable');
+  const communityLifecycle = input.communityDeletion && compositor
+    ? createCommunityDeletionAdapter(db, compositor, input.communityDeletion)
+    : compositor?.lifecycleAdapter ?? createCommunityLifecycleAdapter(createCommunity({db, now, lifecycle}));
   const reconcileRestore = (authority: AuthoritativeRestoreState) => {
     if (!compositor) throw new DomainError(503, 'community_restore_composition_required');
     return compositor.reconcileRestore(authority);

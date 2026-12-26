@@ -163,10 +163,13 @@ test('HTTP checkout blocks a second purchase and signed delivery grants only the
   const stripe = syntheticCommerce();
   const owner = new RuntimeOwner(d.configuration, d.path);
   const server = await createServer({ dbPath: d.path, baseURL: origin, secret, runtimeOwner: owner,
-    registration: { mode: 'allowlist', emails: [...emails] }, testCommerce: stripe.testCommerce });
+    registration: { mode: 'allowlist', emails: [...emails] }, testCommerce: stripe.testCommerce, requireFormPlus: true });
   try {
     const [buyer, other] = await Promise.all([login(server, emails[0], true), login(server, emails[1], true)]);
     const { accountId, authUserId, epoch } = buyer.actor;
+    const blocked = await request(server, '/v1/plans', buyer);
+    assert.equal(blocked.status, 402);
+    assert.deepEqual(await blocked.json(), { error: 'subscription_required', entitlement: 'form_plus' });
     await expectError(await request(server, catalog), 401, 'unauthenticated');
     await expectError(await request(server, eligibility), 401, 'unauthenticated');
     await expectError(await request(server, checkout, undefined, 'POST', monthly, 'buy'), 401, 'unauthenticated');
@@ -266,6 +269,8 @@ test('HTTP checkout blocks a second purchase and signed delivery grants only the
     stripe.publishInvoice();
     await deliver(raw, 200);
     await expectAccess(server, buyer, true);
+    assert.equal((await request(server, '/v1/plans', buyer)).status, 200);
+    assert.equal((await request(server, '/v1/plans', other)).status, 402);
     const settled = stripe.calls.length;
     await deliver(raw, 200);
     await expectError(await request(server, checkout, buyer, 'POST', choice, 'again'), 409, 'checkout_offer_changed');

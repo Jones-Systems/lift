@@ -49,6 +49,17 @@ function assignedFixture(t: TestContext) {
  return { ...f, people, assignedGroup: group.id, owner, member, enrollmentKey: receipt.key };
 }
 
+test('owner deletion redacts more than 200 match snapshots without losing other candidates', t => {
+ const f = assignedFixture(t);
+ f.db.exec(`WITH RECURSIVE copies(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM copies WHERE n<200)
+  INSERT INTO community_match_runs
+  SELECT id||n,policy_version,zone,cutoff_local_date||n,intent,language,policy,input_digest,snapshot,state,attempt_id,created_at,finished_at
+  FROM community_match_runs CROSS JOIN copies`);
+ f.db.transaction(() => f.extension.suppressAccount(f.owner.accountId, 1)).immediate();
+ assert.equal(f.db.prepare('SELECT count(*) FROM community_match_runs WHERE instr(snapshot,?)>0').pluck().get(f.owner.accountId), 0);
+ assert.equal(f.db.prepare("SELECT count(*) FROM community_match_runs WHERE instr(snapshot,?)>0 AND state='applied'").pluck().get(f.member.accountId), 201);
+});
+
 test('matching projection exposes only the current own assignment and refreshes enrollment replay', t => {
  const f = assignedFixture(t);
  const view = f.extension.readMatching(f.member); assert.equal(view.state, 'assigned'); assert.equal(view.assignedGroupId, f.assignedGroup);
@@ -121,4 +132,21 @@ test('absent enrollment restore and account suppression project null without ass
   const restored = f.extension.readMatching(f.member); assert.equal(restored.assignedGroupId, null); assert.equal(restored.state, 'cancelled');
   assert.equal((f.db.prepare('SELECT count(*) n FROM community_match_assignments WHERE account_id=?').get(f.member.accountId) as { n: number }).n, 1);
  }
+});
+
+test('deleting the host of a real match preserves every other assignment and the shared run', t => {
+ const f = assignedFixture(t);
+ const peers = f.people.filter(person => person !== f.owner);
+ const before = peers.map(person => f.extension.readMatching(person));
+ f.db.transaction(() => {
+  f.community.suppressAccountCommunity(f.owner.accountId, 1);
+  f.extension.suppressAccount(f.owner.accountId, 1);
+  f.extension.purgeAccount(f.owner.accountId);
+  f.community.purgeAccountCommunity(randomUUID(), f.owner.accountId);
+ }).immediate();
+ assert.deepEqual(peers.map(person => f.extension.readMatching(person)), before);
+ assert.deepEqual(f.db.prepare('SELECT state FROM community_match_runs').all(), [{ state: 'applied' }]);
+ assert.equal(f.db.prepare('SELECT 1 FROM community_match_runs WHERE instr(snapshot,?)>0').get(f.owner.accountId), undefined);
+ assert.equal(f.db.prepare('SELECT count(*) FROM community_match_assignments WHERE group_id=?').pluck().get(f.assignedGroup), peers.length);
+ assert.deepEqual(f.db.pragma('foreign_key_check'), []);
 });

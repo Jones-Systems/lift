@@ -162,13 +162,13 @@ test('cookie sessions isolate custom training, Coach edits, UI settings and thei
   assert.deepEqual(server.db.pragma('foreign_key_check'), []);
   await server.close();
 
-  const reopened = await createServer({ ...config, ...lifecycle, accountDeletion });
+  const reopened = await createServer({ ...config, ...lifecycle, accountDeletion, requireFormPlus: true });
   try {
     assert.equal(reopened.lifecycle!.adapters.filter(adapter => adapter.category === 'coach').length, 1);
     assert.deepEqual(reopened.db.pragma('foreign_key_check'), []);
-    await t.test('storage check and backup preserve the web data and local purge removes only its owner’s rows', async t => {
-      const request = await authenticate(reopened, emails[0]!, 'sign-in');
-      const { accountId } = await request<{ accountId: string }>('/v1/me');
+    const request = await authenticate(reopened, emails[0]!, 'sign-in');
+    const { accountId } = await request<{ accountId: string }>('/v1/me');
+    await t.test('storage check and backup preserve the web data', async () => {
       const cli = fileURLToPath(new URL('../../src/storage-cli.js', import.meta.url));
       const backup = join(root, 'backup');
       for (const [action, ...args] of [['check', dbPath, ledgerPath], ['backup', dbPath, backup, ledgerPath]] as const) {
@@ -188,14 +188,38 @@ test('cookie sessions isolate custom training, Coach edits, UI settings and thei
         assert.deepEqual(copy.prepare('SELECT action FROM coach_plan_edits WHERE account_id=? ORDER BY seq')
           .pluck().all(accountId), ['apply', 'undo']);
       } finally { copy.close(); }
+    });
 
+    await t.test('an unsubscribed member can list workouts for native deletion and purge only their own data', async t => {
+      assert.deepEqual((await request<{ active: string[] }>('/v1/entitlements')).active, []);
+      const listing = '/v1/history?limit=50';
+      const locked = { error: 'subscription_required', entitlement: 'form_plus' };
+      assert.deepEqual(await request('/v1/plans', undefined, 402), locked);
+      assert.deepEqual(await request(listing, undefined, 402), locked);
       const purge = t.mock.method(reopened.lifecycle!, 'purgeLocal');
       const requestId = randomUUID(), intent = { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' };
       await request('/v1/me/deletion-requests', { requestId, ...intent, statusSecret: randomBytes(32).toString('base64url') }, 201);
+      assert.deepEqual(await request(listing), { items: [{ id: session.id, status: 'completed' }], nextBefore: null });
+      for (const [method, paths] of Object.entries({
+        GET: ['/v1/history', '/v1/history?limit=20', '/v1/workouts', workout, '/v1/plans', planPath,
+          '/v1/stats', trendsPath, '/v1/trends', '/v1/training-stats', '/v1/schedule', '/v1/coach/history',
+          custom, custom + '/' + exercise.id, ui],
+        POST: ['/v1/history', '/v1/workouts', '/v1/workout-sessions', workout + '/sets', workout + '/complete',
+          '/v1/plans', '/v1/coach/turn', custom, ui + '/reset'],
+        PATCH: [workout + '/sets/1', '/v1/plans', planPath, custom + '/' + exercise.id, ui],
+        PUT: ['/v1/schedule', '/v1/schedule/template', ui],
+      })) {
+        for (const path of paths)
+          assert.deepEqual(await request(path, method === 'GET' ? undefined : {}, 402, method), locked, method + ' ' + path);
+      }
       const { grant } = await request<{ grant: string }>('/v1/me/account-action-grants', { purpose: 'account_delete', password }, 201);
-      const receipt = await request<{ localPurged: boolean }>(`/v1/me/deletion-requests/${requestId}/confirm`, { ...intent, grant });
+      const receipt = await request<{ disabled: boolean; localPurged: boolean; complete: boolean }>(
+        `/v1/me/deletion-requests/${requestId}/confirm`, { ...intent, grant });
       assert.equal(purge.mock.callCount(), 1);
+      assert.equal(receipt.disabled, true);
       assert.equal(receipt.localPurged, true);
+      assert.equal(receipt.complete, true);
+      await request('/v1/me', undefined, 401);
       for (const table of ['documents', 'document_revisions', 'coach_turns', 'coach_plan_edits'])
         assert.equal(reopened.db.prepare(`SELECT count(*) FROM ${table} WHERE account_id=?`).pluck().get(accountId), 0, table);
       assert.ok(reopened.db.prepare('SELECT 1 FROM documents WHERE kind=?').get('custom-exercise:' + other.id));
