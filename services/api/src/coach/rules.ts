@@ -7,7 +7,7 @@ import { mentionedExercise } from './proposals.js';
 
 export function safetyReply(message: string): string | null {
   const text = message.toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ');
-  const emergency = /\b(?:medical emergency|emergency|heart attack|stroke|passed out|blacked out|fainted|cant breathe|cannot breathe|difficulty breathing|shortness of breath|trouble breathing)\b/;
+  const emergency = /\b(?:medical emergency|emergency|heart attack|stroke|passed out|blacked out|fainted|cant breathe|can ?not breathe|difficulty breathing|shortness of breath|trouble breathing)\b/;
   const chest = /\bchest\b.{0,35}\b(pains?|pressure|ache|aches|hurt|hurts|tight|tightness|burning|discomfort|heavy|heaviness|squeezing)\b|\b(pains?|pressure|burning|tightness|discomfort|ache)\b.{0,35}\bchest\b/;
   if (emergency.test(text) || chest.test(text))
     return 'Stop exercising now and call your local emergency services immediately. Do not drive yourself. I can’t assess this safely here. Your plan is unchanged.';

@@ -38,7 +38,7 @@ class Element {
   all() { return [this, ...this.children.flatMap(child => child.all())]; }
   querySelector() { return this.all().find(n => n.textContent === 'Undo'); }
 }
-async function mount({ items = [turn], respond, page = new EventTarget(), config, capabilities, workoutInProgress, changes = [] } = {}) {
+async function mount({ items = [turn], initialPlan = plan, respond, page = new EventTarget(), config, capabilities, workoutInProgress, changes = [] } = {}) {
   const doc = new EventTarget();
   doc.defaultView = page;
   doc.createElement = tag => new Element(tag, doc);
@@ -48,7 +48,7 @@ async function mount({ items = [turn], respond, page = new EventTarget(), config
     if (path.startsWith('/v1/coach/history')) return { items, changes };
     return respond(path, options);
   };
-  const view = mountCoachView(root, { transport, plans: [plan], selectedPlanId: plan.id, uiConfig: { coach: config },
+  const view = mountCoachView(root, { transport, plans: [initialPlan], selectedPlanId: initialPlan.id, uiConfig: { coach: config },
     capabilities, workoutInProgress, onPlanUpdated: value => updates.push(value) });
   await tick();
   const find = text => root.all().find(node => node.textContent === text);
@@ -188,6 +188,59 @@ test('ambiguous save retries only on user action with the same key', async () =>
   const writes = f.calls.filter(c => c.method === 'POST');
   assert.equal(writes.length, 2);
   assert.equal(writes[0].headers['Idempotency-Key'], writes[1].headers['Idempotency-Key']);
+  f.destroy();
+});
+test('retrying a lost Apply shows the newer server plan and never offers stale Undo', async () => {
+  const initialPlan = { ...plan, revision: 1 };
+  const receipt = { changeId: 'edit', planId: plan.id, fromRevision: 1, toRevision: 2,
+    plan: { ...initialPlan, revision: 2, minutes: 25 } };
+  let current = initialPlan;
+  const f = await mount({ initialPlan, items: [{ ...turn, proposal: { ...proposal, expectedPlanRevision: 1 } }],
+    respond(path) {
+      if (path === '/v1/plans/p/edits') {
+        if (current === initialPlan) {
+          current = receipt.plan;
+          throw new Error('Lost response');
+        }
+        return receipt;
+      }
+      if (path !== '/v1/plans/p' || current === receipt.plan) throw new Error('Offline');
+      return current;
+    } });
+  await f.click('Apply to plan');
+  assert.equal(current.revision, 2);
+  assert.deepEqual(f.updates, []);
+  current = { ...current, revision: 3, minutes: 55 };
+  await f.click('Apply to plan');
+  const writes = f.calls.filter(c => c.method === 'POST');
+  assert.equal(writes[0].headers['Idempotency-Key'], writes[1].headers['Idempotency-Key']);
+  assert.deepEqual(f.updates, [current]);
+  assert.ok(f.find('Full body · 55 min · Revision 3 · 4 exercises'));
+  assert.ok(f.find('Applied · Revision 2'));
+  assert.ok(f.root.all().some(n => n.textContent?.includes('newer edits')));
+  assert.ok(!f.find('Undo'));
+  f.destroy();
+});
+test('a replay with no current plan stays retryable until the applied revision is confirmed', async () => {
+  const applied = { ...plan, minutes: 25, revision: 5 };
+  let writes = 0;
+  const f = await mount({ respond(path) {
+    if (path === '/v1/plans/p/edits') {
+      if (++writes === 1) throw new Error('Lost response');
+      return { changeId: 'edit', planId: plan.id, fromRevision: 4, toRevision: 5, plan: applied };
+    }
+    if (writes < 3) throw new Error('Offline');
+    return applied;
+  } });
+  await f.click('Apply to plan');
+  await f.click('Apply to plan');
+  assert.deepEqual(f.updates, []);
+  assert.ok(!f.find('Undo'));
+  await f.click('Apply to plan');
+  const keys = f.calls.filter(c => c.method === 'POST').map(c => c.headers['Idempotency-Key']);
+  assert.equal(new Set(keys).size, 1);
+  assert.deepEqual(f.updates, [applied]);
+  assert.ok(f.find('Undo'));
   f.destroy();
 });
 test('permission denial preserves typed draft and text sending', async () => {

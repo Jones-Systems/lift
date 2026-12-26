@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { assertAccountActive, assertPrincipalActive } from './lifecycle/guards.js';
 import type { Exercise } from './catalog.js';
 import { CUSTOM_EXERCISE_REF_ID, isCustomDocument } from './custom-exercises/schemas.js';
-import { catalogExercise, freezeSessionExercises, frozenDefinitions, frozenSessionReferences, isCustomId, logicalExerciseSql,
+import { catalogExercise, freezeSessionExercises, frozenDefinitions, frozenSessionReferences, isCustomId, isRetainedCustomItem, logicalExerciseSql,
   physicalExerciseId, retainCustomItem, retainedExerciseId, type CatalogExercise } from './custom-exercises/resolution.js';
 import { listCustomExercises, readCustomExercise } from './custom-exercises/service.js';
 import { DomainError, notFound, revision } from './errors.js';
@@ -192,7 +192,7 @@ export class Domain {
       const retained = retainedExerciseId(this.db, accountId, planId, item.id);
       if (retained !== undefined && retained !== id) throw new DomainError(409, 'item_identity_conflict');
       // Retiring a movement must not block edits to other items or let a removed item be added back.
-      if (exercise.retired && !(custom && previous.some(old => old.id === item.id && old.exerciseId === id)))
+      if (exercise.retired && !isRetainedCustomItem(previous, item.id, id))
         throw new DomainError(422, 'exercise_retired');
       if (retained !== undefined) continue;
       if (custom) retainCustomItem(this.db, accountId, planId, item.id, custom);

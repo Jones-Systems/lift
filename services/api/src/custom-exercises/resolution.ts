@@ -1,6 +1,7 @@
 import type { Exercise } from '../catalog.js';
 import { DomainError } from '../errors.js';
 import { assertAccountActive } from '../lifecycle/guards.js';
+import type { PlanItem } from '../schemas.js';
 import type { Sqlite } from '../storage.js';
 import { CUSTOM_EXERCISE_REF_ID, customExerciseId, exerciseReference, itemKind, sessionKind, sessionReferences,
   type CustomExercise, type ExerciseReference } from './schemas.js';
@@ -10,6 +11,10 @@ import { insertCustomDocument, readCustomExercise, storedCustom } from './servic
 export const logicalExerciseSql = `CASE WHEN o.exercise_id='${CUSTOM_EXERCISE_REF_ID}' THEN json_extract(o.target,'$.exerciseId') ELSE o.exercise_id END`;
 export const isCustomId = (id: string) => id.startsWith('cx_') && customExerciseId.safeParse(id).success;
 export const physicalExerciseId = (id: string) => isCustomId(id) ? CUSTOM_EXERCISE_REF_ID : id;
+
+export function isRetainedCustomItem(previous: readonly PlanItem[], itemId: string, exerciseId: string) {
+  return isCustomId(exerciseId) && previous.some(item => item.id === itemId && item.exerciseId === exerciseId);
+}
 
 export function catalogExercise(value: CustomExercise) {
   const { id, name, loadLabel, retired, movementPattern, muscleGroups, equipment, description, safetyNotes, revision } = value;

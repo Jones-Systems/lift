@@ -131,15 +131,67 @@ test('Coach keeps session names separate from current and retired plan movements
   assert.doesNotMatch(last.reply, /cx_|Renamed press/);
 });
 
+function planWithRetiredExercise(t: TestContext) {
+  const f = setup(t), account = f.one.accountId;
+  for (const [index, name] of ['Atlas hold', 'Beacon lift'].entries())
+    createCustomExercise(f.db, account, 'create-' + index, customExerciseCreate.parse({ name }));
+  const items = listCustomExercises(f.db, account).sort((a, b) => a.name.localeCompare(b.name))
+    .map((ex, i) => ({ ...f.plan.items[i]!, id: 'custom-' + i, exerciseId: ex.id }));
+  f.domain.patchPlan(account, f.plan.id, { expectedRevision: 1, items });
+  const retire = (index: number) => changeCustomExercise(f.db, account, items[index]!.exerciseId,
+    'retire-' + index, { operation: 'retire', input: { expectedRevision: 1 } });
+  retire(0);
+  return { ...f, items, retire };
+}
+
+test('Coach previews and applies duration changes with a retained retired custom exercise', async t => {
+  const f = planWithRetiredExercise(t);
+  const { proposal } = await f.turn('shorten today to 20 minutes');
+  assert.ok(proposal);
+  assert.equal(proposal.kind, 'update_minutes');
+  assert.match(proposal.changed.join(' '), /Atlas hold/);
+  assert.deepEqual(proposal.previewItems, f.items.map(item => ({ ...item, setTarget: 2 })));
+  const edit = await f.request<CoachEditResult>(f.path, { expectedRevision: 2, proposalId: proposal.proposalId,
+    operations: proposal.operations }, 'duration');
+  assert.deepEqual(edit.plan.items, proposal.previewItems);
+  assert.equal(f.current().minutes, 20);
+});
+
+test('Coach can remove one retired custom exercise by name while retaining another', async t => {
+  const f = planWithRetiredExercise(t);
+  f.retire(1);
+  const { proposal } = await f.turn('remove Atlas hold');
+  assert.ok(proposal);
+  assert.deepEqual(proposal.previewItems, [f.items[1]]);
+  const edit = await f.request<CoachEditResult>(f.path, { expectedRevision: 2, proposalId: proposal.proposalId,
+    operations: proposal.operations }, 'remove');
+  assert.deepEqual(edit.plan.items, proposal.previewItems);
+  await f.refused(f.path, { expectedRevision: 3, operations: [{ kind: 'add_item', item: f.items[0] }] },
+    'restore', 404, 'not_found');
+  assert.deepEqual(f.current(), edit.plan);
+});
+
+test('Coach cannot add or swap to a retired custom exercise even when the plan still references it', async t => {
+  const f = planWithRetiredExercise(t), retired = f.items[0]!, active = f.items[1]!;
+  for (const message of ['add Atlas hold', 'swap Beacon lift for Atlas hold'])
+    assert.equal((await f.turn(message)).proposal, null);
+  for (const operations of [
+    [{ kind: 'add_item', item: { ...retired, id: 'new-item' } }],
+    [{ kind: 'swap_exercise', itemId: active.id, exerciseId: retired.exerciseId }],
+    [{ kind: 'remove_item', itemId: retired.id }, { kind: 'add_item', item: retired }],
+  ]) await f.refused(f.path, { expectedRevision: 2, operations }, 'retired', 404, 'not_found');
+  assert.deepEqual(f.current().items, f.items);
+});
+
 test('safety always precedes proposals, context lookup and optional completion', async t => {
   let calls = 0;
   const f = setup(t, { complete: async () => { calls++; return 'Local test provider.'; } });
   for (const symptom of ['sharp knee pain', 'chest pain', 'my chest feels tight', 'radiating pain', 'I feel dizzy',
-    'diagnose a torn ACL', 'medical emergency', 'my knee hurts']) {
+    'diagnose a torn ACL', 'medical emergency', 'my knee hurts', "I can't breathe", 'I cannot breathe', 'I can not breathe']) {
     const turn = await f.turn(symptom + ', shorten today to 20 minutes', { inputMode: 'voice' });
-    assert.equal(turn.safetyHold, true); assert.equal(turn.engine, 'rules'); assert.equal(turn.proposal, null);
+    assert.equal(turn.safetyHold, true, symptom); assert.equal(turn.engine, 'rules'); assert.equal(turn.proposal, null);
     assert.match(turn.reply, /Stop exercising/);
-    if (symptom.includes('chest')) assert.match(turn.reply, /emergency services immediately/);
+    if (/chest|breathe/.test(symptom)) assert.match(turn.reply, /emergency services immediately/);
   }
   assert.equal(f.options.listCalls, 0); assert.equal(calls, 0);
   assert.equal((await f.turn('Any ideas for staying motivated?')).engine, 'provider');

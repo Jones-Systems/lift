@@ -134,7 +134,8 @@ const messages = {
 export function renderHeader(model, sync, ui) {
   const { changes, errors } = model, { status, conflict } = sync;
   const pending = status === 'saving';
-  const state = pending ? 'Syncing…' : conflict ? 'Review changes' : status === 'error' ? 'Sync failed' :
+  const state = model.resetting ? 'Resetting… Editing is paused' :
+    pending ? 'Syncing…' : conflict ? 'Review changes' : status === 'error' ? 'Sync failed' :
     model.dirty ? 'Unsaved changes' : model.saved.derived ? 'Form defaults' : 'Saved to your account';
   const problems = errors.map(({ path, message }) => {
     const name = path[0] === 'theme' ? 'Check color contrast in Theme & Style.' : messages[message] ?? message;

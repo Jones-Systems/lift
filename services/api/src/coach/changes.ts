@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { isRetainedCustomItem } from '../custom-exercises/resolution.js';
 import type { Domain } from '../domain.js';
 import { DomainError, notFound, revision } from '../errors.js';
 import type { CanonicalAccountWriter } from '../integration/account-modules/canonical-writer.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import { planFields, type PlanFields, type SavedPlan } from '../schemas.js';
 import { canonical, command } from '../storage.js';
-import { availableExercises, type CoachExercise, type ListExercises } from './context.js';
+import { catalog, type CoachExercise, type ListExercises } from './context.js';
 import { coachEditReceipt, type CoachEditRequest, type CoachEditResult, type CoachOperation, type EditablePlan } from './contracts.js';
 import { findChange, findProposal, saveChange } from './storage.js';
 
@@ -17,6 +18,12 @@ export type CoachBindings = Readonly<{
 
 /** The preview and write path share one transformation. The domain permanently binds item IDs to exercises. */
 export function previewEdit(plan: EditablePlan, operations: CoachOperation[], exercises: readonly CoachExercise[]): PlanFields {
+  const byExercise = new Map(exercises.map(exercise => [exercise.id, exercise]));
+  function requireExercise(exerciseId: string, retainedItemId?: string) {
+    const exercise = byExercise.get(exerciseId);
+    if (!exercise || (exercise.retired && (!retainedItemId || !isRetainedCustomItem(plan.items, retainedItemId, exerciseId))))
+      notFound();
+  }
   let minutes = plan.minutes, items = [...plan.items];
   for (const op of operations) {
     if (op.kind === 'update_minutes') {
@@ -30,6 +37,7 @@ export function previewEdit(plan: EditablePlan, operations: CoachOperation[], ex
       const position = op.position ?? items.length;
       if (position > items.length) throw new DomainError(422, 'invalid_item_position');
       if (items.some(item => item.id === op.item.id)) throw new DomainError(409, 'item_already_in_plan');
+      requireExercise(op.item.exerciseId);
       items.splice(position, 0, op.item);
     } else {
       const index = items.findIndex(item => item.id === op.itemId), item = items[index];
@@ -38,6 +46,7 @@ export function previewEdit(plan: EditablePlan, operations: CoachOperation[], ex
       else if (op.kind === 'swap_exercise') {
         if (item.exerciseId === op.exerciseId) throw new DomainError(422, 'coach_edit_noop');
         if (items.some(other => other.id === op.newItemId)) throw new DomainError(409, 'item_identity_conflict');
+        requireExercise(op.exerciseId);
         items[index] = { ...item, id: op.newItemId ?? randomUUID(), exerciseId: op.exerciseId, targetKg: 0 };
       } else {
         items[index] = { ...item, setTarget: op.setTarget ?? item.setTarget, repMin: op.repMin ?? item.repMin,
@@ -47,8 +56,7 @@ export function previewEdit(plan: EditablePlan, operations: CoachOperation[], ex
   }
   const result = planFields.safeParse({ name: plan.name, minutes, items });
   if (!result.success) throw new DomainError(422, 'invalid_plan_items');
-  const allowed = new Set(exercises.map(exercise => exercise.id));
-  if (items.some(item => !allowed.has(item.exerciseId))) notFound();
+  for (const item of items) requireExercise(item.exerciseId, item.id);
   if (minutes === plan.minutes && canonical(items) === canonical(plan.items)) throw new DomainError(422, 'coach_edit_noop');
   return result.data;
 }
@@ -73,7 +81,7 @@ export function createCoachChanges(bindings: CoachBindings) {
           const proposal = proposalId ? findProposal(db, accountId, planId, proposalId) : null;
           if (proposal && (proposal.expectedPlanRevision !== current.revision || canonical(proposal.operations) !== canonical(input.operations)))
             throw new DomainError(409, 'coach_proposal_mismatch');
-          next = previewEdit(current, input.operations, availableExercises(domain, accountId, bindings.listExercises));
+          next = previewEdit(current, input.operations, catalog(domain, accountId, bindings.listExercises));
           changeId = randomUUID();
           summary = input.reason ?? proposal?.summary ?? `Updated ${current.name}.`;
         } else {

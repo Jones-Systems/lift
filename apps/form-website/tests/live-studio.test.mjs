@@ -408,6 +408,72 @@ test('shell transport routes, reset, and in-flight edits preserve the right revi
   assert.equal(m.saved.revision, 9);
 });
 
+test('editing after a failed Reset invalidates Retry and preserves the new draft', async () => {
+  const m = model(), keys = [];
+  const sync = createStudioSync(m, { transport: {
+    async resetUiCustomization(body, { idempotencyKey }) {
+      keys.push(idempotencyKey);
+      if (keys.length === 1) throw new Error('Offline');
+      return { revision: 8, config: defaultUiConfig() };
+    },
+  } });
+  assert.equal(await sync.reset(), false);
+  assert.match(renderHeader(m, sync, {}), /data-act="retry"/);
+  assert.ok(m.updateTab(0, { label: 'Mine' }));
+  const retried = await sync.retry();
+  assert.equal(m.draft.navigation.items[0].label, 'Mine');
+  assert.ok(m.dirty && m.canUndo);
+  assert.equal(retried, false);
+  assert.equal(keys.length, 1);
+  assert.doesNotMatch(renderHeader(m, sync, {}), /data-act="retry"/);
+  assert.ok(await sync.reset());
+  assert.notEqual(keys[0], keys[1]);
+  assert.deepEqual(m.draft, defaultUiConfig());
+});
+
+test('a failed Reset can retry the same confirmation only while the draft is unchanged', async () => {
+  const m = model(), keys = [];
+  const sync = createStudioSync(m, { transport: {
+    async resetUiCustomization(body, { idempotencyKey }) {
+      keys.push(idempotencyKey);
+      throw new Error('Offline');
+    },
+  } });
+  m.applyTheme('berry');
+  assert.equal(await sync.reset(), false);
+  assert.equal(await sync.retry(), false);
+  assert.equal(keys.length, 2);
+  assert.equal(keys[0], keys[1]);
+  assert.ok(m.undo());
+  assert.ok(m.redo());
+  assert.equal(await sync.retry(), false);
+  assert.equal(keys.length, 2);
+  assert.equal(m.draft.theme.preset, 'berry');
+});
+
+test('an in-flight Reset locks edits and history until defaults replace the whole draft', async () => {
+  const m = model(), response = Promise.withResolvers();
+  const sync = createStudioSync(m, { transport: { resetUiCustomization: () => response.promise } });
+  m.applyTheme('berry');
+  m.updateTab(0, { label: 'Before' });
+  m.undo();
+  const pending = sync.reset();
+  const renamed = m.updateTab(0, { label: 'Mine' });
+  const snapshot = m.draft;
+  const undone = m.undo(), redone = m.redo();
+  const header = renderHeader(m, sync, {});
+  response.resolve({ revision: 8, config: defaultUiConfig() });
+  assert.ok(await pending);
+  assert.deepEqual(m.draft, defaultUiConfig());
+  assert.deepEqual(m.draft, m.saved.config);
+  assert.equal(m.dirty || m.canUndo || m.canRedo, false);
+  assert.equal(snapshot.theme.preset, 'berry');
+  assert.equal(snapshot.navigation.items[0].label, null);
+  assert.deepEqual([renamed, undone, redone], [false, false, false]);
+  assert.match(header, /Resetting/);
+  assert.ok(m.updateTab(0, { label: 'After' }));
+});
+
 test('a changed destination at the two-tab minimum can be reverted in one operation', () => {
   const envelope = saved();
   envelope.config.navigation.items = [tab('home'), tab('reports')];
