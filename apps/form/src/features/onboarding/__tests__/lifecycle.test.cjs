@@ -60,6 +60,8 @@ function harness(file) {
       if (name.endsWith('/shared/copy')) return { COPY: { stale: 'Stale' }, errorCopy: error => error.message,
         speechUnavailableCopy: () => 'Unavailable', movementWord: () => '' };
       if (name === './VoiceSheet') return { VoiceSheet: 'VoiceSheet' };
+      if (name.endsWith('/baseline/BaselineFlow')) return { BaselineFlow: 'BaselineFlow' };
+      if (name.endsWith('/baseline/store')) return { createBaselineStore: () => ({ load: async () => null }) };
       const target = resolve(path, '..', name);
       if (target === resolve(__dirname, '../../../api/client')) return { ApiError, formApi: null };
       return load(existsSync(target + '.ts') ? target + '.ts' : target + '.tsx');
@@ -207,7 +209,7 @@ test('unknown first-plan retry keeps its original payload and key without reread
       return { ...fields, id: 'created-plan' };
     },
   });
-  props.account.onboarding = { ...props.account.onboarding, step: 'review',
+  props.account.onboarding = { ...props.account.onboarding, step: 'review', answers: { injuryHistory: '' },
     preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
   props.firstPlan = (_account, catalog) => {
     generations++;
@@ -233,7 +235,7 @@ test('unknown completion retries the original revision and key despite edited pl
     account: async () => props.account,
     onboarding: async () => { assert.fail('An unresolved completion cannot be replaced by a draft PATCH'); },
   });
-  props.account.onboarding = { ...props.account.onboarding, step: 'review',
+  props.account.onboarding = { ...props.account.onboarding, step: 'review', answers: { injuryHistory: '' },
     preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
   h.render(props); h.id('a-build').props.onPress(); await settle(); h.render();
   const retry = h.id('a-onboarding-notice').props.action.onPress;
@@ -243,6 +245,11 @@ test('unknown completion retries the original revision and key despite edited pl
   assert.equal(calls.length, 2); assert.deepEqual(calls[1], calls[0]);
   assert.equal(h.id('a-onboarding-notice'), null);
 });
+
+/** An answered question resumes at the next one. Back returns to it. */
+function renderAnswered(h, props) {
+  h.render(props); h.find(node => node.type === 'Nav').props.onBack(); h.render();
+}
 
 function experienceProps(resources) {
   const props = onboardingProps(resources);
@@ -268,7 +275,7 @@ function textBoundaryFixture(destination) {
     return { ...props.account.onboarding, ...body, revision: 5 };
   } });
   props.speech = speechFixture({ acceptReview: review => { accepted.push(review); return { text: review.text }; } });
-  h.render(props);
+  renderAnswered(h, props);
   return { h, props, requests, accepted, async review(text) {
     h.id(destination.field).props.onMic(); h.render();
     const sheet = harness('VoiceSheet.tsx');
@@ -360,7 +367,7 @@ test('training context restoration honours draft precedence, explicit empty clea
     const h = harness('OnboardingFlow.tsx'); const props = experienceProps({});
     if (profile !== undefined) props.account.profile.trainingContext = profile;
     if (answer !== undefined) props.account.onboarding.answers.trainingContext = answer;
-    h.render(props);
+    renderAnswered(h, props);
     assert.equal(h.id('a-exp-notes').props.value, expected, label);
   }
 });
@@ -373,7 +380,7 @@ test('background Continue persists manual, voice, and cleared training context i
       return { ...base, ...patch, answers: { ...base.answers, ...patch.answers }, revision: base.revision + 1 };
     } });
     props.account.profile.trainingContext = 'Previous context';
-    h.render(props);
+    renderAnswered(h, props);
     if (method === 'voice') {
       h.id('a-exp-notes').props.onMic(); h.render();
       const voice = h.find(node => node.type === 'VoiceSheet');
@@ -399,7 +406,7 @@ test('unknown background save retries the original context before saving later l
     return { ...base, ...patch, answers: { ...base.answers, ...patch.answers }, revision: base.revision + 1 };
   } });
   props.account.onboarding.answers.trainingContext = 'Original context';
-  h.render(props); h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();
+  renderAnswered(h, props); h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();
   const retry = h.id('a-onboarding-notice').props.action.onPress;
   h.id('a-exp-notes').props.onChangeText('Edited context'); h.render();
   h.find(node => node.type === 'StepFooter').props.onPress(); await settle(); h.render();
@@ -417,7 +424,7 @@ function persistedPlanFixture(options = {}) {
   const h = harness('OnboardingFlow.tsx'), calls = [], delivered = [], done = [];
   let current = true, unauthorized = 0, accountReads = 0;
   const preferences = { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: ['dumbbells'] };
-  const answers = { name: 'Original', trainingBackground: 'returning', trainingContext: 'Swimming', goals: ['strength'] };
+  const answers = { name: 'Original', trainingBackground: 'returning', trainingContext: 'Swimming', injuryHistory: '', goals: ['strength'] };
   const account = { accountId: 'synthetic', profile: { revision: 3, ...answers }, preferences: { revision: 4, ...preferences },
     onboarding: { revision: 5, step: 'review', status: 'draft', answers, preferences } };
   const completed = { ...account.onboarding, revision: 6, status: 'completed' };
@@ -428,6 +435,7 @@ function persistedPlanFixture(options = {}) {
   const receipt = { plan, provenance: { schema: 'form.first-plan-provenance/v1', contextKey: 'context:one', selectedCandidateId: 'candidate',
     profileRevision: 4, preferencesRevision: 5, sources: [], candidates: [{ id: 'candidate', status: 'eligible', gapCodes: [] }] } };
   const api = { captureAuthContext: () => ({ isCurrent: () => current }), async request(path, method = 'GET', body, key) {
+    if (path === '/v1/plans') return { items: [] }; // Setup looks for a plan from another phone first.
     calls.push({ path, method, body, key });
     if (path === '/v1/me/onboarding/complete') return completed;
     if (path === '/v1/me') { accountReads++; return options.read ? options.read(fresh, accountReads) : fresh; }
@@ -480,11 +488,20 @@ test('async first plan holds at review for any changed confirmed account, revisi
   }
 });
 
-test('async unknown survives later definite 422, 401, and 501 rejections and retries only the original request', async () => {
-  for (const nextStatus of [422, 401, 501]) {
-    const f = persistedPlanFixture({ send: (receipt, attempt, h) => {
+// Answers that prove nothing about a lost request: given before the server looks it up, or without saying they are final,
+// as every refusal from an older server is.
+const notFinal = [[401, 'unauthenticated'], [401, 'account_session_invalid'], [403, 'account_epoch_changed'], [403, 'origin_not_allowed'],
+  [400, 'idempotency_key_required'], [404, 'not_found'], [413, 'body_too_large'], [422, 'invalid_request'], [429, 'rate_limited'],
+  [422, 'rejected'], [501, 'rejected'], [409, 'idempotency_mismatch'], [409, 'first_plan_sources_changed'], [409, 'first_plan_confirmation_stale'],
+  [422, 'first_plan_blocked'], [422, 'first_plan_infeasible'], [501, 'first_plan_unavailable'], [503, 'first_plan_preparation_unavailable'],
+  [409, 'stale_revision'], [422, 'onboarding_incomplete']];
+const final = (h, status, code) => new h.ApiError(status, code, 'Rejected', false, false, true);
+
+test('async unknown survives every refusal that is not final and retries only the original request', async () => {
+  for (const [status, code] of notFinal) {
+    const nextStatus = `${status} ${code}`, f = persistedPlanFixture({ send: (receipt, attempt, h) => {
       if (attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
-      if (attempt === 2) throw new h.ApiError(nextStatus, nextStatus === 501 ? 'first_plan_unavailable' : 'rejected', 'Rejected');
+      if (attempt === 2) throw new h.ApiError(status, code, 'Rejected');
       return receipt;
     } });
     f.start(); await settle(); f.h.render(); f.retry(); await settle(); f.h.render();
@@ -495,6 +512,47 @@ test('async unknown survives later definite 422, 401, and 501 rejections and ret
     assert.deepEqual(f.posts()[1], f.posts()[0], String(nextStatus)); assert.deepEqual(f.posts()[2], f.posts()[0], String(nextStatus));
     assert.ok(f.h.id('screen-onboarding-ready'), String(nextStatus)); assert.deepEqual(f.delivered, [f.fresh], String(nextStatus));
   }
+});
+
+test('async unknown ends on a final plan refusal, without sending the original request again', async () => {
+  for (const [status, code] of [[422, 'first_plan_blocked'], [422, 'first_plan_infeasible'], [503, 'first_plan_preparation_unavailable']]) {
+    const f = persistedPlanFixture({ send: (_receipt, attempt, h) => {
+      throw attempt === 1 ? new h.ApiError(0, 'network_error', 'Unknown', true) : final(h, status, code);
+    } });
+    f.start(); await settle(); f.h.render(); f.retry(); await settle(); f.h.render();
+    assert.ok(f.h.id('screen-onboarding-ready'), code); assert.match(f.h.id('a-onboarding-notice').props.text, /No plan was created/, code);
+    assert.equal(f.h.id('a-onboarding-notice').props.action, null, code); assert.deepEqual(f.delivered, [f.fresh], code);
+    assert.equal(f.posts().length, 2, code); assert.deepEqual(f.posts()[1], f.posts()[0], code);
+  }
+});
+
+test('details changed during a lost reply are shown for checking, then one new plan is built from exactly those', async () => {
+  for (const lost of [true, false]) {
+    const changed = fresh => ({ ...fresh, profile: { ...fresh.profile, revision: 5, name: 'Renamed', goals: ['independent'] } });
+    const f = persistedPlanFixture({ read: (fresh, n) => n === 1 ? fresh : changed(fresh), send: (receipt, attempt, h) => {
+      if (lost && attempt === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
+      if (attempt === (lost ? 2 : 1)) throw final(h, 409, 'first_plan_confirmation_stale');
+      return { ...receipt, provenance: { ...receipt.provenance, profileRevision: 5 } };
+    } });
+    f.start(); await settle(); await settle(); f.h.render(); if (lost) { f.retry(); await settle(); await settle(); f.h.render(); }
+    const sent = f.posts().length;
+    assert.ok(f.h.id('screen-onboarding-plan')); assert.equal(f.h.id('a-onboarding-notice').props.text, 'Stale'); assert.equal(f.h.id('a-onboarding-notice').props.action, null);
+    assert.equal(f.h.id('a-latest-goals').props.detail, 'Stay independent as I age'); assert.deepEqual(f.delivered, []);
+    f.h.id('a-build').props.onPress(); await settle(); f.h.render();
+    assert.equal(f.posts().length, sent + 1); assert.deepEqual(f.posts()[sent].body, { profileRevision: 5, preferencesRevision: 5, workouts: 'rotation-v1' });
+    assert.notEqual(f.posts()[sent].key, f.posts()[0].key); assert.ok(f.h.id('screen-onboarding-ready')); assert.equal(f.delivered[0].profile.name, 'Renamed');
+  }
+});
+
+test('details that change again before the build are shown again, and an unreadable account keeps the step usable', async () => {
+  const f = persistedPlanFixture({ read: (fresh, n) => {
+    if (n === 2) throw new Error('Synthetic read failure');
+    return { ...fresh, preferences: { ...fresh.preferences, revision: 4 + n, sessionMinutes: n === 1 ? 35 : 20 + n } };
+  }, send: (receipt, attempt, h) => { if (attempt === 1) throw final(h, 409, 'first_plan_confirmation_stale'); return receipt; } });
+  const build = async () => { f.h.id('a-build').props.onPress(); await settle(); await settle(); f.h.render(); };
+  f.start(); await settle(); await settle(); f.h.render(); assert.equal(f.h.id('a-latest-schedule'), null);
+  for (const minutes of [23, 24]) { await build(); assert.match(f.h.id('a-latest-schedule').props.detail, new RegExp(`${minutes} minutes`)); }
+  assert.equal(f.posts().length, 1);
 });
 
 test('malformed async success is unknown and cannot rotate the original command', async () => {
@@ -585,7 +643,7 @@ test('legacy unknown then definite rejection retains exact fields and key withou
       if (calls.length === 2) throw new h.ApiError(422, 'rejected', 'Rejected');
       return { ...fields, id: 'saved' };
     } });
-  props.account.onboarding = { ...props.account.onboarding, step: 'review', preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
+  props.account.onboarding = { ...props.account.onboarding, step: 'review', answers: { injuryHistory: '' }, preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
   props.firstPlan = () => { generations++; return { name: 'Legacy', minutes: 35, items: [] }; };
   h.render(props); h.id('a-build').props.onPress(); await settle(); h.render();
   h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
@@ -594,21 +652,38 @@ test('legacy unknown then definite rejection retains exact fields and key withou
   assert.equal(calls[1].fields, calls[0].fields); assert.equal(calls[2].key, calls[0].key);
 });
 
-test('unknown completion remains unresolved after a later definite rejection', async () => {
-  const h = harness('OnboardingFlow.tsx'), calls = []; let reads = 0;
-  const props = onboardingProps({ completeOnboarding: async (base, key) => {
-    calls.push({ base, key });
-    if (calls.length === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
-    if (calls.length === 2) throw new h.ApiError(422, 'onboarding_incomplete', 'Rejected');
-    return { ...base, status: 'completed' };
-  }, account: async () => { reads++; return props.account; } });
-  props.account.onboarding = { ...props.account.onboarding, step: 'review', preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
-  h.render(props); h.id('a-build').props.onPress(); await settle(); h.render();
-  h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
-  assert.ok(h.id('screen-onboarding-plan')); assert.equal(reads, 0);
-  h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
-  assert.equal(calls.length, 3); assert.deepEqual(calls[1], calls[0]); assert.deepEqual(calls[2], calls[0]);
-  assert.ok(h.id('screen-onboarding-ready'));
+test('unknown completion remains unresolved after every refusal that is not final', async () => {
+  for (const [status, code] of notFinal) {
+    const label = `${status} ${code}`, h = harness('OnboardingFlow.tsx'), calls = []; let reads = 0;
+    const props = onboardingProps({ completeOnboarding: async (base, key) => {
+      calls.push({ base, key });
+      if (calls.length === 1) throw new h.ApiError(0, 'network_error', 'Unknown', true);
+      if (calls.length === 2) throw new h.ApiError(status, code, 'Rejected');
+      return { ...base, status: 'completed' };
+    }, account: async () => { reads++; return props.account; } });
+    props.account.onboarding = { ...props.account.onboarding, step: 'review', answers: { injuryHistory: '' }, preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
+    h.render(props); h.id('a-build').props.onPress(); await settle(); h.render();
+    h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
+    assert.ok(h.id('screen-onboarding-plan'), label); assert.equal(reads, 0, label);
+    h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
+    assert.equal(calls.length, 3, label); assert.deepEqual(calls[1], calls[0], label); assert.deepEqual(calls[2], calls[0], label);
+    assert.ok(h.id('screen-onboarding-ready'), label);
+  }
+});
+
+test('unknown completion ends on a final refusal and leaves the step usable', async () => {
+  for (const [status, code, screen] of [[422, 'onboarding_incomplete', 'screen-onboarding-name'], [409, 'stale_revision', 'screen-onboarding-plan']]) {
+    const h = harness('OnboardingFlow.tsx'), calls = [];
+    const props = onboardingProps({ completeOnboarding: async (base, key) => {
+      calls.push({ base, key });
+      throw calls.length === 1 ? new h.ApiError(0, 'network_error', 'Unknown', true) : final(h, status, code);
+    }, account: async () => props.account });
+    props.account.onboarding = { ...props.account.onboarding, step: 'review', answers: { injuryHistory: '' }, preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [] } };
+    h.render(props); h.id('a-build').props.onPress(); await settle(); h.render();
+    h.id('a-onboarding-notice').props.action.onPress(); await settle(); h.render();
+    assert.ok(h.id(screen), code); assert.equal(h.id('a-onboarding-notice').props.action, null, code);
+    assert.equal(calls.length, 2, code); assert.deepEqual(calls[1], calls[0], code);
+  }
 });
 
 test('an unknown async retry remains single flight while its response is pending', async () => {

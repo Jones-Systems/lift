@@ -187,6 +187,10 @@ test('absent/mismatched capabilities, static reminders and separate body choices
     const value = settings(); value.capabilities.accountDeletion = accountDeletion; m.update({ ...c, settings: value });
     assert.equal(m.snapshot().facts.accountDeletion.available, available); assert.match(m.snapshot().facts.accountDeletion.description, description);
   }
+  for (const [offered, methods, expected] of [[true, ['emailPassword'], true], [true, ['apple'], false], [false, ['emailPassword'], false], [undefined, ['emailPassword'], false]]) {
+    const value = settings(); value.stagedAccountLifecycle = { export: offered }; value.identity.signInMethods = methods;
+    m.update({ ...c, settings: value }); assert.equal(m.snapshot().facts.accountExport, expected);
+  }
   const bodyCalls = [];
   m.update({ ...c, settings: settings(), sessionAction: async action => { calls.push(action); return { status: 'saved', value: null }; },
     bodyPrivacy: { status: 'ready', photos: { label: 'Photos', value: 'Not chosen' },

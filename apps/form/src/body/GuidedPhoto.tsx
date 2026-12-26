@@ -1,53 +1,95 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { CM_PER_IN } from '../features/onboarding/model';
 import { useAnnounce } from '../features/shared/announce';
+import { t } from '../features/shared/tokens';
 import {
-  ChoiceRow, Choices, Eyebrow, Gutter, Nav, Notice, PlainAction, Screen, Section, StepFooter, Subtitle, Title, Txt,
+  ChoiceRow, Choices, Eyebrow, Fields, Gutter, Nav, PlainAction, Screen, Section, Segmented, StepFooter, StepperField, Subtitle,
+  Title, Txt, WaitText,
 } from '../features/shared/ui';
+import { useTextScale } from '../variants/a/theme';
+import { CAMERA_LIMIT_MS, PHOTO_LIMIT_MS } from './capture';
 import type {
   CaptureChoiceSource, CaptureCloseReason, CapturePreview, CaptureView, PhotoAnalysisConsent, PhotoAnalysisResult,
   PhotoCaptureLifecycle, PhotoCapturePreviewRenderer,
 } from './capture';
+import type { HeightUnit, SavedHeight } from './capture/savedHeight';
+import { scan } from './capture/tokens';
+import { useAttached } from './capture/useAttached';
+import { useScreenReader } from './capture/useScreenReader';
+import { GuidedPhotoLive } from './GuidedPhotoLive';
 import type { PhotoBinding } from './qualifiedCapture';
+import { LENGTH_AVERAGES } from './scan/bodyScan';
 
 type Props = {
   lifecycle: PhotoCaptureLifecycle;
   Preview: PhotoBinding['Preview'];
+  Live: PhotoBinding['Live'];
+  /** The views this scan takes. Front only works too: screens, words, consent and analysis follow. */
+  views: readonly CaptureView[];
+  /** The height already in the profile, to fill in the optional field. */
+  savedHeight?: () => Promise<SavedHeight | null>;
   current(): boolean;
   decide(consent: PhotoAnalysisConsent | null): void;
   /** Hands the derived result to the host, which releases the camera lease and photos immediately. */
-  complete(result: PhotoAnalysisResult): void;
+  /** `unit` is the one the person saw their height in. */
+  complete(result: PhotoAnalysisResult, unit: HeightUnit): void;
   end(reason: CaptureCloseReason, issue?: string): void;
-  /** A retake keeps the session choices already made for this sign-in. */
+  /** A retake keeps the session choices already made for this sign-in, and the height typed for this scan. */
   consented?: boolean;
+  typedHeight?: TypedHeight | null;
+  onTypedHeight?(height: TypedHeight): void;
 };
 type Page =
   | { step: 'consent'; photos: boolean; derived: boolean }
   | { step: 'permission' }
-  | { step: 'capture'; view: CaptureView; failed?: boolean }
-  | { step: 'review'; preview: CapturePreview }
-  | { step: 'pair' }
+  | { step: 'live'; views: readonly CaptureView[]; again: boolean }
+  | { step: 'review'; previews: readonly CapturePreview[] }
   | { step: 'busy'; label: string };
+/** What the person set here themselves. Null centimetres means they left it out. */
+export type TypedHeight = Readonly<{ cm: number | null; unit: HeightUnit }>;
+type Height = TypedHeight & Readonly<{ edited: boolean }>;
 
-const unable = 'Guided photos couldn’t continue. You can still enter measurements.';
-const expired = 'This photo session ended. Start again to use new photos.';
+const unable = 'Body Scan couldn’t continue. You can still enter measurements.';
+const expired = 'This scan ended and its photos were released. Start again to take new ones.';
 const cameraBlocked = 'Camera access is unavailable. You can still enter measurements.';
 const permissionDenied = new Error('camera_unavailable');
 const sessionOnly = { choice: 'session_only', consentVersion: null } as const;
-const setup = {
-  front: 'Face the camera and raise both arms straight out to the sides at shoulder height. Keep your knees straight and your whole body in view.',
-  side: 'Turn 90° in the same spot so your side faces the camera. Keep the phone where it is and your whole body in view.',
-};
+/** The same range and starting point as the height in the profile. */
+const HEIGHT = { min: 50, max: 260, start: 170 } as const;
 
-export function GuidedPhoto({ lifecycle, Preview, current, decide, complete, end, consented = false }: Props) {
+function heightText({ cm, unit }: Height): string {
+  if (cm === null) return '—';
+  const inches = Math.round(cm / CM_PER_IN);
+  return unit === 'cm' ? String(Math.round(cm)) : `${Math.floor(inches / 12)}′ ${inches % 12}″`;
+}
+/** Too few people outside these heights were measured to say anything about their lengths. */
+function heightNote({ cm, unit }: Height): string {
+  const [low, high] = LENGTH_AVERAGES.heightCm;
+  if (cm === null || (cm >= low && cm <= high)) return 'Form needs it to estimate your arm span and leg length. It also shows how far back you’re standing.';
+  const [from, to] = [low, high].map(limit => heightText({ cm: limit, unit, edited: false }));
+  return `Form can estimate arm span and leg length only for heights from ${from} to ${to}${unit === 'cm' ? ' cm' : ''}. You’ll still get your proportions.`;
+}
+function stepped(height: Height, by: -1 | 1): Height {
+  const { cm, unit } = height;
+  const next = cm === null ? HEIGHT.start : unit === 'cm' ? Math.round(cm) + by : (Math.round(cm / CM_PER_IN) + by) * CM_PER_IN;
+  return { ...height, cm: Math.min(HEIGHT.max, Math.max(HEIGHT.min, next)), edited: true };
+}
+
+export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, current, decide, complete, end, consented = false,
+  typedHeight = null, onTypedHeight }: Props) {
   const [page, setPage] = useState<Page>({ step: 'consent', photos: consented, derived: consented });
   const latest = useRef(page);
-  const confirmed = useRef<Partial<Record<CaptureView, string>>>({});
-  const renderer = useRef<PhotoCapturePreviewRenderer | null>(null);
-  const [attached, setAttached] = useState<CapturePreview | null>(null);
+  const [height, setHeight] = useState<Height>(typedHeight ? { ...typedHeight, edited: true } : { cm: null, unit: 'cm', edited: false });
+  const [voice, setVoice] = useState(true);
+  const reader = useScreenReader();
+  const [attached, setAttached] = useState<ReadonlySet<string>>(new Set());
   const deadline = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const preview = page.step === 'review' ? page.preview : null;
-  useAnnounce(page.step === 'busy' ? page.label
-    : preview && attached === preview ? `The ${preview.view} photo is ready to check.` : null);
+  const photographed = useRef(false);
+  const { large } = useTextScale();
+  const both = views.length > 1, photos = both ? 'photos' : 'photo';
+  const ready = page.step === 'review' && page.previews.every(preview => attached.has(preview.previewId));
+  useAnnounce(page.step === 'busy' ? page.label : ready ? `Your ${photos} ${both ? 'are' : 'is'} ready to check.` : null);
   const source: CaptureChoiceSource = {
     ...lifecycle.identity.bodyFence, choices: { photos: sessionOnly, derived: sessionOnly },
   };
@@ -55,39 +97,34 @@ export function GuidedPhoto({ lifecycle, Preview, current, decide, complete, end
   useLayoutEffect(() => () => {
     if (deadline.current !== null) clearTimeout(deadline.current);
   }, []);
-
-  useLayoutEffect(() => {
-    if (!preview) return;
-    const display = renderer.current;
-    const scope = lifecycle.getScope();
+  const tellHeight = useRef(onTypedHeight);
+  tellHeight.current = onTypedHeight;
+  useEffect(() => { if (height.edited) tellHeight.current?.({ cm: height.cm, unit: height.unit }); }, [height]);
+  const readHeight = useRef(savedHeight);
+  useEffect(() => {
     let live = true;
-    const show = async () => {
-      if (!display?.show || !display.clear || !scope || !current()) throw new Error();
-      const receipt = await display.show(preview, scope);
-      if (!live) return;
-      if (!current() || receipt?.status !== 'attached' || receipt.previewId !== preview.previewId
-        || Object.keys(receipt).length !== 2) throw new Error();
-      setAttached(preview);
-    };
-    void show().catch(() => { if (live) end('error', unable); });
-    return () => {
-      live = false;
-      const clear = async () => { await display?.clear(); };
-      void clear().catch(() => end('error', unable));
-    };
-  }, [preview, lifecycle, current, end]);
+    void readHeight.current?.().then(saved => {
+      if (live && saved) setHeight(shown => shown.edited ? shown : { cm: saved.heightCm, unit: saved.unit, edited: false });
+    }, () => {});
+    return () => { live = false; };
+  }, []);
 
   function move(next: Page) {
     latest.current = next;
     setPage(next);
   }
+  function limit(ms: number) {
+    if (deadline.current !== null) clearTimeout(deadline.current);
+    deadline.current = setTimeout(() => end('revoke', expired), ms);
+  }
+  const fail = () => { if (current()) end('error', unable); else end('revoke', expired); };
 
   // Claim the displayed step synchronously, before any native call or a second tap.
   async function run(label: string, work: () => Promise<Page>) {
     if (latest.current !== page) return;
     if (!current()) { end('revoke', expired); return; }
     move({ step: 'busy', label });
-    setAttached(null);
+    setAttached(new Set());
     try {
       const next = await work();
       if (current()) move(next);
@@ -97,62 +134,60 @@ export function GuidedPhoto({ lifecycle, Preview, current, decide, complete, end
 
   function prepare(request: boolean) {
     if (request ? page.step !== 'permission' : page.step !== 'consent' || !page.photos || !page.derived) return;
-    void run('Checking camera access…', async () => {
-      const ready = await lifecycle.availability();
-      if (!ready.ready && ready.reason !== 'permission_required') throw new Error();
+    void run('Starting the camera…', async () => {
+      const readiness = await lifecycle.availability();
+      if (!readiness.ready && readiness.reason !== 'permission_required') throw new Error();
       const permission = request ? await lifecycle.requestPermission(source) : await lifecycle.permissionStatus(source);
       if (!request && permission.status === 'not_determined') return { step: 'permission' };
       if (permission.status !== 'granted') throw permissionDenied;
-      return { step: 'capture', view: 'front' };
+      // Bound the open camera from before the lease starts. The first photo replaces this with a shorter limit.
+      limit(CAMERA_LIMIT_MS);
+      await lifecycle.acquire(source);
+      return { step: 'live', views, again: false };
     });
   }
 
-  function take(view: CaptureView, retake: boolean) {
-    void run('Taking the ' + view + ' photo…', async () => {
-      delete confirmed.current[view];
-      decide(null);
-      if (retake) {
-        const result = await lifecycle.retake(view);
-        if (lifecycle.getState().previewInvalidation !== 'invalidated') throw new Error();
-        if (result.status === 'failed') return { step: 'capture', view, failed: true };
-      } else {
-        if (!lifecycle.getScope()) {
-          // Bound displayed content to the native lease, starting conservatively before acquisition.
-          deadline.current = setTimeout(() => end('revoke', expired), 60_000);
-          await lifecycle.acquire(source);
-        }
-        await lifecycle.capture(view);
-      }
-      return { step: 'review', preview: await lifecycle.preview(view) };
+  function beforePhoto() {
+    decide(null);
+    if (photographed.current) return;
+    photographed.current = true;
+    limit(PHOTO_LIMIT_MS);
+  }
+
+  function review() {
+    void run('Getting your photos ready…', async () => {
+      const previews: CapturePreview[] = [];
+      for (const view of views) previews.push(await lifecycle.preview(view));
+      return { step: 'review', previews };
     });
   }
 
-  function confirm() {
-    if (!preview || attached !== preview || latest.current !== page) return;
+  function retake(view: CaptureView) {
+    if (latest.current !== page) return;
     if (!current()) { end('revoke', expired); return; }
-    confirmed.current[preview.view] = preview.frameId;
-    const other = preview.view === 'front' ? 'side' : 'front';
-    move(confirmed.current[other] ? { step: 'pair' } : { step: 'capture', view: other });
-    setAttached(null);
+    move({ step: 'live', views: [view], again: true });
+    setAttached(new Set());
   }
 
-  function compare() {
-    if (page.step !== 'pair') return;
-    void run('Comparing the two views…', async () => {
+  /** The one decision to measure these photos. It names exactly the photos shown, and nothing else can supply it. */
+  function measure() {
+    if (page.step !== 'review' || !ready) return;
+    const shown = page.previews;
+    void run('Measuring your photos…', async () => {
       const { lease, frames } = lifecycle.getState();
-      const { front, side } = confirmed.current;
-      if (!front || !side || !lease?.operationId || frames.length !== 2
-        || !frames.every(frame => confirmed.current[frame.view] === frame.frameId)) throw new Error();
+      const front = shown.find(preview => preview.view === 'front'), side = shown.find(preview => preview.view === 'side');
+      if (!front || !!side !== views.includes('side') || !lease?.operationId || frames.length !== shown.length
+        || !frames.every(frame => shown.some(preview => preview.frameId === frame.frameId && preview.view === frame.view))) throw new Error();
       const consent: PhotoAnalysisConsent = {
         purpose: 'on_device_ratios_v1', decision: 'allow', leaseId: lease.leaseId,
-        operationId: lease.operationId, frontFrameId: front, sideFrameId: side,
+        operationId: lease.operationId, frontFrameId: front.frameId, sideFrameId: side?.frameId ?? null,
       };
       decide(consent);
-      const result = await lifecycle.analyze(consent);
+      const result = await lifecycle.analyze(consent, height.cm === null ? {} : { heightCm: height.cm });
       if (!current() || lifecycle.getState().analysis !== result) throw new Error();
       // The host ends this visit now, so the photos are released as soon as the numbers exist.
-      complete(result);
-      return { step: 'busy', label: 'Releasing photos…' };
+      complete(result, height.unit);
+      return { step: 'busy', label: 'Releasing your photos…' };
     });
   }
 
@@ -162,88 +197,117 @@ export function GuidedPhoto({ lifecycle, Preview, current, decide, complete, end
     return <StepFooter testID="photo-next" label={label} onPress={onPress} disabled={disabled}
       secondary="Cancel" onSecondary={cancel} />;
   }
-  function retake(view: CaptureView) {
-    return <PlainAction captureId={`photo-retake-${view}`} label={`Retake ${view} photo`}
-      chevron={null} onPress={() => take(view, true)} />;
-  }
 
   if (page.step === 'consent') {
-    const ready = page.photos && page.derived;
     return (
-      <Screen testID="photo-consent" nav={nav} footer={footer('Continue', () => prepare(false), !ready)}>
+      <Screen testID="photo-consent" nav={nav} footer={footer('Continue', () => prepare(false), !page.photos || !page.derived)}>
         <Gutter>
           <Title text="Body Scan" />
-          <Subtitle text="Two photos, front and side, give your proportion ranges. Review each photo before comparing them. Choose both options to continue, or return to Body for manual entry." />
+          <Subtitle text={both
+            ? 'Prop up your phone and follow the voice. Form takes a front and a side view for you, in about a minute.'
+            : 'Prop up your phone and follow the voice. Form takes a front view for you, in less than a minute.'} />
         </Gutter>
         <Section>
           <Choices multi>
-            <ChoiceRow multi testID="photo-choice-photos" title="Use photos for this scan only"
-              detail="Take a front and a side photo. They stay in memory on this phone and are never saved or uploaded." selected={page.photos}
+            <ChoiceRow multi testID="photo-choice-photos" title="Use the camera for this scan only"
+              detail="Form checks how you’re standing, then takes photos. They stay in memory on this phone and are never saved or uploaded." selected={page.photos}
               onPress={() => { if (latest.current === page) move({ ...page, photos: !page.photos }); }} />
             <ChoiceRow multi testID="photo-choice-derived" title="Show results on this screen"
-              detail="Proportion ranges are saved to your profile only if you tap Save afterwards." selected={page.derived}
+              detail="Your proportions, arm span, leg length and the height you enter are saved to your profile only if you tap Save afterwards." selected={page.derived}
               onPress={() => { if (latest.current === page) move({ ...page, derived: !page.derived }); }} />
           </Choices>
         </Section>
-        <Section tight>
-          <Txt role="body" tone="secondary">Photos are released from memory when the comparison finishes, when you leave, or when Form goes to the background. Form can’t verify what your phone may keep, including app previews.</Txt>
+        <Section>
+          <Eyebrow text="Before you start" />
+          <Txt role="body">Wear fitted clothes, or tuck in your top. Take off your shoes and tie up long hair. Find even light and at least 10 feet (3 m) of clear floor.</Txt>
+        </Section>
+        <Section>
+          <Eyebrow text="Your height (optional)" />
+          <View style={s.unit}><Segmented testID="photo-height-unit" label="Height unit" selected={height.unit}
+            items={[{ value: 'cm', label: 'cm' }, { value: 'ft-in', label: 'ft, in' }]}
+            onSelect={unit => setHeight(shown => ({ ...shown, unit }))} /></View>
+          <Fields>
+            <StepperField full testID="photo-height" label={height.unit === 'cm' ? 'Height, cm' : 'Height, ft in'}
+              value={heightText(height)} onStep={by => setHeight(shown => stepped(shown, by))} />
+          </Fields>
+          <Txt role="meta" tone="secondary" style={s.note}>{heightNote(height)}</Txt>
+          {height.cm === null ? null : <PlainAction captureId="photo-height-clear" label="Leave my height out" chevron={null}
+            onPress={() => setHeight(shown => ({ ...shown, cm: null, edited: true }))} />}
+        </Section>
+        <Section>
+          <Txt role="body" tone="secondary">Photos are released from memory when Form finishes measuring, when you leave this scan or the app, or after 3 minutes. Form can’t verify what your phone may keep, including app previews. To skip the camera, go back to Body and enter measurements yourself.</Txt>
         </Section>
       </Screen>
     );
   }
   if (page.step === 'permission') {
     return (
-      <Screen testID="photo-permission" nav={nav} footer={footer('Request camera access', () => prepare(true))}>
+      <Screen testID="photo-permission" nav={nav} footer={footer('Ask for camera access', () => prepare(true))}>
         <Gutter>
           <Title text="Allow camera access?" />
-          <Subtitle text="Your phone will ask for permission. You choose when to take each photo. Camera access alone won’t start a comparison." />
+          <Subtitle text={`Your phone will ask next. Nothing is photographed until you tap Start, and nothing is measured until you’ve checked the ${photos}.`} />
         </Gutter>
       </Screen>
     );
   }
-  if (page.step === 'busy') {
-    return <Screen nav={nav}><Gutter><Txt role="body">{page.label}</Txt></Gutter></Screen>;
-  }
-  if (page.step === 'capture') {
-    const { view } = page;
+  if (page.step === 'live') {
     return (
-      <Screen testID={`photo-capture-${view}`} nav={nav} footer={footer(`Take ${view} photo`, () => take(view, false))}>
-        <Gutter>
-          <Eyebrow text={view === 'front' ? 'Front view' : 'Side view'} />
-          <Title text={view === 'front' ? 'Face the camera' : 'Turn to the side'} />
-          <Subtitle text={setup[view]} />
-        </Gutter>
-        {page.failed ? <Section><Notice kind="error" announce text="That retake failed. Take a new photo of this view." /></Section> : null}
-        <Section><Txt role="body">Prop the phone upright at hip height, or have someone hold it level, about 2–3 m away. Use the rear camera at 1× with only you in the frame. Wear fitted clothes in even light.</Txt></Section>
-      </Screen>
+      <GuidedPhotoLive key={page.views.join()} lifecycle={lifecycle} Live={Live} views={page.views} heightCm={height.cm} again={page.again}
+        reader={reader} voice={voice} onVoice={setVoice} current={current} beforePhoto={beforePhoto} onDone={review} onKeep={review}
+        onCancel={cancel} fail={fail} />
     );
   }
   if (page.step === 'review') {
-    const { view } = page.preview;
-    const ready = attached === page.preview;
     return (
-      <Screen testID={`photo-review-${view}`} nav={nav} footer={footer(`Use ${view} photo`, confirm, !ready)}>
+      <Screen testID="photo-review" nav={nav} footer={footer('Use these photos', measure, !ready)}>
         <Gutter>
-          <Title text={`Check the ${view} photo`} />
-          <Subtitle text={ready ? setup[view] : 'Waiting for the preview…'} />
+          <Title text={`Check your ${photos}`} />
+          <Subtitle text={ready ? 'Is your whole body in view, with nothing in the way?' : 'Waiting for the preview…'} />
         </Gutter>
+        <Section>
+          <View style={[s.previews, (large || !both) && s.stacked]}>
+            {page.previews.map(preview => (
+              <View key={preview.previewId} style={large || !both ? null : s.preview}>
+                <PreviewTile preview={preview} alone={!both} Preview={Preview} lifecycle={lifecycle} current={current} fail={fail}
+                  onAttached={() => setAttached(shown => new Set(shown).add(preview.previewId))} />
+                {ready ? <PlainAction captureId={`photo-retake-${preview.view}`} label={both ? `Retake ${preview.view}` : 'Retake photo'} chevron={null}
+                  placement="centered" onPress={() => retake(preview.view)} /> : null}
+              </View>
+            ))}
+          </View>
+        </Section>
         <Section tight>
-          <Preview ref={renderer} style={{ width: '100%', aspectRatio: 1 }} accessible accessibilityLabel={`${view} photo preview`} />
-          {ready ? retake(view) : null}
+          <Txt role="body" tone="secondary">{both ? 'These are two' : 'This is one'} of the photos Form just took. If you continue, it finds points such as your shoulders, hips and ankles in all of them, on this phone. If a check fails, it shows what to fix instead of guessing.</Txt>
         </Section>
       </Screen>
     );
   }
-  if (page.step === 'pair') {
-    return (
-      <Screen testID="photo-pair" nav={nav} footer={footer('Compare these two photos', compare)}>
-        <Gutter>
-          <Title text="Compare these views?" />
-          <Subtitle text="If you agree, Form will find body landmarks in the two photos you confirmed, on this device. If any check fails, it shows how to retake instead of guessing." />
-        </Gutter>
-        <Section>{retake('front')}{retake('side')}</Section>
-      </Screen>
-    );
-  }
-  return <Screen nav={nav}><Gutter><Txt role="body">Releasing photos…</Txt></Gutter></Screen>;
+  return <Screen nav={nav}><Gutter><WaitText text={page.label} /></Gutter></Screen>;
 }
+
+function PreviewTile({ preview, alone, Preview, lifecycle, current, fail, onAttached }: {
+  preview: CapturePreview; alone: boolean; Preview: PhotoBinding['Preview']; lifecycle: PhotoCaptureLifecycle;
+  current(): boolean; fail(): void; onAttached(): void;
+}) {
+  const display = useRef<PhotoCapturePreviewRenderer | null>(null);
+  const attached = useAttached({ display, idKey: 'previewId', id: preview.previewId, current, fail,
+    show: async on => {
+      const scope = lifecycle.getScope();
+      if (!scope) throw new Error();
+      return on.show(preview, scope);
+    } });
+  const told = useRef(onAttached);
+  told.current = onAttached;
+  useEffect(() => { if (attached) told.current(); }, [attached]);
+  return <Preview ref={display} style={[s.tile, alone && s.alone]} accessible accessibilityLabel={`${preview.view === 'front' ? 'Front' : 'Side'} photo`} />;
+}
+
+const s = StyleSheet.create({
+  note: { marginTop: t.space.s12 },
+  unit: { marginTop: t.space.s8 },
+  previews: { flexDirection: 'row', gap: t.space.s12 },
+  stacked: { flexDirection: 'column', gap: t.space.s24 },
+  preview: { flex: 1 },
+  alone: { width: scan.preview.alone, alignSelf: 'center' },
+  tile: { width: '100%', aspectRatio: 1, borderRadius: scan.preview.radius, overflow: 'hidden' },
+});

@@ -4,20 +4,34 @@ import { useCallback, useRef, useState } from 'react';
 import { ApiError, commandKey } from '../../api/client';
 import type { SaveResult } from '../contract';
 
-export async function guardedSave<T>(run: () => Promise<T>, reload: () => Promise<T>): Promise<SaveResult<T>> {
+/** `saved` recognizes the change of `run` in the latest version, for when only its reply was lost. */
+export async function guardedSave<T>(run: () => Promise<T>, reload: () => Promise<T>, saved?: (latest: T) => boolean): Promise<SaveResult<T>> {
   try {
     return { status: 'saved', value: await run() };
   } catch (error) {
     if (error instanceof ApiError) {
       if (error.code === 'stale_revision') {
-        try { return { status: 'stale', latest: await reload() }; }
+        try {
+          const latest = await reload();
+          return saved?.(latest) ? { status: 'saved', value: latest } : { status: 'stale', latest };
+        }
         catch (reloadError) { return { status: 'failed', error: asApiError(reloadError) }; }
       }
-      if (error.effectUnknown) return { status: 'unknown', retry: () => guardedSave(run, reload) };
+      if (error.effectUnknown) return { status: 'unknown', retry: () => guardedSave(run, reload, saved) };
     }
     return { status: 'failed', error: asApiError(error) };
   }
 }
+
+export const equal = (left: unknown, right: unknown): boolean => {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && equal(a[key], b[key]));
+};
+/** Whether `saved` holds every supplied field. */
+export const suppliedMatches = (supplied: object, saved: object) => Object.entries(supplied).every(([key, value]) =>
+  value === undefined || Object.hasOwn(saved, key) && equal(value, (saved as Record<string, unknown>)[key]));
 
 export function asApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;

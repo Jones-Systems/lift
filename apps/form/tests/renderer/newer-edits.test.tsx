@@ -103,10 +103,10 @@ describe.each(['lose-request', 'lose-reply'] as const)('Try again after %s', rep
 
     f.replies.push(reply);
     await press('a-row-injury');
-    await fireEvent.press(screen.getByText('Knee')); await fireEvent.press(screen.getByText('Save changes'));
-    await fireEvent.press(screen.getByText('Neck'));
+    await fireEvent.press(screen.getByText('Knee')); await press('a-check-yes'); await fireEvent.press(screen.getByText('Save changes'));
+    await fireEvent.press(screen.getByText('Neck')); await press('a-check-no');
     await retry();
-    expect(JSON.parse(f.account.profile.injuryHistory)).toMatchObject({ areas: ['neck', 'knee'], worsening: null });
+    expect(JSON.parse(f.account.profile.injuryHistory)).toMatchObject({ areas: ['neck', 'knee'], worsening: 'no' });
     expect(f.account.profile.revision).toBe(6);
     shows('a-row-injury', 'Neck, knee');
   });

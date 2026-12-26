@@ -7,7 +7,8 @@ import type { ActivityLifecycleControl } from '../activity/types.js';
 import { createActivityIntegration } from '../activity/integration/index.js';
 import { createActivityCommunityReader, createActivityLifecycleAdapter, createActivityService } from '../activity/index.js';
 import { createCommunity, createCommunityLifecycleAdapter, createCommunityIntegration, type CommunityIntegrationDependencies, type CommunityDependencies, type AuthoritativeRestoreState, type CommunityIntegrationServices } from '../community/index.js';
-import { suppressionAuthority, hasLifecycleSchema } from './guards.js';
+import { boundSuppressionAuthority, suppressionAuthority, hasLifecycleSchema, prepareCached, subjectAccountActive } from './guards.js';
+import { CurrentSuppressionAuthority } from '../runtime-modules/currentness.js';
 import type { Sqlite } from '../storage.js';
 import type { AccountContext, AdultEligibility, LifecycleBindings } from './types.js';
 
@@ -32,8 +33,14 @@ export function createSourceRequestFactories(input: FactoryInput) { return compo
 export function createRuntimeRequestFactories(input: Omit<FactoryInput, 'configuration'> & Readonly<{owner: RuntimeOwner}>) {
   assertRuntimeOwner(input.owner); input.owner.assertComposition(input.db);
   const limiter = new CommunityLimiter(input.lifecycle);
-  const factories = composeFactories({...input, configuration: {mode:'source-only', activityProjection:'read-only', activityCommands:'owner-input',
-    communityModules:'b2-b4-b5', assertCommunityRateLimit:limiter.consume, communityExtension:{assertRateLimit:limiter.consume}}});
+  const factories = composeFactories({...input, configuration: {mode:'source-only',
+    ...(input.owner.configuration.activity === 'off' ? {} : {activityProjection:'read-only', activityCommands:'owner-input'}),
+    communityModules:'b2-b4-b5', assertCommunityRateLimit:limiter.consume, communityExtension:{
+      assertRateLimit:limiter.consume,
+      // Bind tenure for removal votes without enabling growth or friend sponsorship.
+      removalAccountCreatedAt: accountId => (prepareCached(input.db, 'SELECT created_at FROM form_accounts WHERE id=?')
+        .get(accountId) as { created_at: string } | undefined)?.created_at,
+    }}});
   return Object.freeze({...factories, limiter});
 }
 function composeFactories(input: FactoryInput) {
@@ -70,14 +77,18 @@ function composeFactories(input: FactoryInput) {
     const actor = Object.freeze({ ...context });
     lifecycle.assertActive(actor);
     if (requireInvitationLimiter && !configuration.assertCommunityRateLimit) throw new DomainError(503, 'community_limiter_unavailable');
-    const parent = { ...(configuration.assertCommunityRateLimit ? {assertRateLimit: configuration.assertCommunityRateLimit} : {}),
+    const closedAccounts = boundSuppressionAuthority(db);
+    const readGuard = closedAccounts instanceof CurrentSuppressionAuthority ? { aroundRead: <T>(read: () => T) => closedAccounts.aroundRead(read) } : {};
+    const parent = { ...readGuard,
+      subjectAccountActive: (accountId: string) => subjectAccountActive(db, actor, accountId),
+      ...(configuration.assertCommunityRateLimit ? {assertRateLimit: configuration.assertCommunityRateLimit} : {}),
       activityFor: (proof: Parameters<NonNullable<CommunityDependencies['activityFor']>>[0]) => activity ? createActivityCommunityReader({ service: activity, viewer: actor, lifecycle,
         trustedContext: request => { proof.assertAuthorized(request); return proof; },
       }) : { readDays: () => ({ status: 'unavailable' as const }) },
     };
     if (configuration.communityModules === 'b2-b4-b5') return createCommunityIntegration({ db, now, lifecycle,
       subjectEligibility: subjectEligibilityFor(actor), parent,
-      ...(configuration.communityExtension ? { extension: configuration.communityExtension } : {}),
+      extension: { ...configuration.communityExtension, ...readGuard },
       ...(configuration.communityBoard ? { board: configuration.communityBoard } : {}),
     }, actor);
     return { community: createCommunity({ db, now, lifecycle, subjectEligibility: subjectEligibilityFor(actor), ...parent }) };

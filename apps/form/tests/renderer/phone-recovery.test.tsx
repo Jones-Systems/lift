@@ -7,6 +7,7 @@ import { createPhoneSignInAttempt } from '../../src/api/phoneSignIn';
 import { FormResources } from '../../src/api/resources';
 import { FormTransport, type SessionStorage } from '../../src/api/transport';
 import { createAuthSession } from '../../src/integration/authSession';
+import { testHome } from './testHome';
 
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
@@ -94,7 +95,7 @@ async function mountPhone(options: {
       default: throw new Error(`Unexpected synthetic request: ${path}`);
     }
   });
-  const result = await render(<FormRuntime resources={new FormResources(api)} renderSettings={() => null} identity={{
+  const result = await render(<FormRuntime renderHome={testHome} resources={new FormResources(api)} renderSettings={() => null} identity={{
     phoneFactory: guard => {
       const attempt = createPhoneSignInAttempt(api, {
         isCurrentSession: guard.isCurrent,
@@ -215,7 +216,7 @@ test('a resend near expiry preserves the binding and leaves Verify available', a
   await submit('Send a new code');
   await screen.findByText('Send a new code in 0:30');
   await submit('Verify');
-  await screen.findByText('invalid_phone_code');
+  await screen.findByText('That code didn’t work. Check it and try again.');
   expect(f.verifies()).toHaveLength(1);
   expect(f.verifies()[0].body).toMatchObject({ challengeId, binding: f.challenges()[0].body.binding });
 });
@@ -238,7 +239,7 @@ test('an uncertain send replays exactly, then can start with a fresh binding aft
   await submit('Start over');
   expect(f.challenges()).toHaveLength(2);
   await submit('Text me a code');
-  await screen.findByText('phone_challenge_cooldown');
+  await screen.findByText(/^We texted this number less than 10 minutes ago/);
   expect(f.challenges()[2].body.binding).not.toBe(f.challenges()[0].body.binding);
   expect(f.challenges()[2].key).not.toBe(f.challenges()[0].key);
   await submit('Text me a code');
@@ -265,7 +266,7 @@ test('an uncertain Verify keeps the exact proof and wire key through a generic 4
 
   await enterCode('123456');
   await submit('Verify');
-  await screen.findByText('invalid_phone_code');
+  await screen.findByText('That code didn’t work. Check it and try again.');
   expect(f.verifies()).toEqual(Array(3).fill(f.verifies()[0]));
   await enterCode('654321');
   await submit('Verify');

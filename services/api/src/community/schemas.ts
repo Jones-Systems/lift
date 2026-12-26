@@ -32,7 +32,7 @@ export const activityDaySchema = z.strictObject({ localDate: date, timeZone: z.s
   planAdherence: z.enum(['met', 'not_met', 'pending', 'unknown', 'not_applicable']).optional(),
   workoutMinutes: z.number().finite().nonnegative().max(2880).optional(),
   exerciseCount: z.number().int().nonnegative().max(10000).optional(),
-  streakDays: z.number().int().nonnegative().max(100000).optional() });
+  streakDays: z.number().int().nonnegative().max(100000).optional(), streakSince: z.iso.datetime().optional() });
 export const activityResultSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('unavailable') }),
   z.strictObject({ status: z.literal('available'), days: z.array(activityDaySchema).max(31) }),

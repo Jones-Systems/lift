@@ -1,4 +1,5 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
+import { Dimensions, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { MC } from '../../../src/features/movement/copy';
 import { FormCheck, MovementCaptureFlow } from '../../../src/features/movement/MovementCaptureFlow';
@@ -99,6 +100,15 @@ test('post-clip: preview → tap the plate → progress → critique with bar pa
   expect(JSON.stringify(input)).not.toMatch(/file:|joints|poseFrames|uri/);
   expect(screen.getByTestId('movement-saved')).toBeTruthy();
   expect(screen.queryByTestId('movement-save')).toBeNull();
+});
+
+test('post-clip: the plate sizes wrap at normal text size, because all four are wider than a phone', async () => {
+  const window = Dimensions.get('window'), device = Dimensions.get('screen');
+  Dimensions.set({ window: { ...window, fontScale: 1 }, screen: { ...device, fontScale: 1 } });
+  try {
+    await openAnchorStep();
+    expect(StyleSheet.flatten(screen.getByTestId('movement-plate').props.style)).toMatchObject({ flexWrap: 'wrap', flexShrink: 1 });
+  } finally { Dimensions.set({ window, screen: device }); }
 });
 
 test('post-clip: Path only sends an unconfirmed anchor and the review withholds speed', async () => {

@@ -21,6 +21,7 @@ const C = {
   unreadable: 'Form couldn’t read your training details.',
   changed: 'Your details changed on another device. No plan was created. Check them again.',
   unknown: 'We couldn’t confirm your plan was saved. Check your connection, then try again. You won’t get two plans.',
+  conflict: 'We couldn’t confirm your plan was saved. Go back to Today and check your plans before you make another.',
   saved: 'Your plan is saved',
   savedDetail: 'Check the sets, reps and weights before you start.',
   openFailed: 'Your plan is saved, but Form couldn’t open it. Check your connection, then try again.',
@@ -28,7 +29,8 @@ const C = {
   openUnsupported: 'Your plan is saved, but this version of Form can’t open it.',
 } as const;
 
-function problemCopy({ snapshot, error }: ContextConfirmationResult): string {
+function problemCopy({ error, conflict }: ContextConfirmationResult): string {
+  if (conflict) return C.conflict;
   const gap = error ? firstPlanGap(error) : null;
   if (gap) return NO_PLAN[gap];
   if (error?.status === 409) return C.changed;
@@ -60,10 +62,11 @@ export function ContextReviewScreen({ ctx }: { ctx: ContextConfirmationSlotConte
   if (!ctx.isCurrentSession()) return null;
 
   const saving = status === 'pending', refused = !saving && !!result?.refused;
-  const unknown = status === 'unknown' && !refused || saving && result?.snapshot.status === 'unknown';
-  // The shell holds navigation until a started save has an answer, so no Back is offered then.
+  const conflict = !saving && !!result?.conflict;
+  const unknown = status === 'unknown' && !refused && !conflict || saving && result?.snapshot.status === 'unknown';
   const held = saving || unknown;
-  const nav = <Nav {...(held || opening ? {} : { back: 'Today', onBack: ctx.close })} />;
+  // The shell holds navigation until a started save has an answer, so no Back is offered then.
+  const nav = <Nav {...(opening || !confirmation.mayLeave() ? {} : { back: 'Today', onBack: ctx.close })} />;
   const recheck = () => follow(refused ? confirmation.startAnother() : confirmation.capture());
 
   if (receipt) {
@@ -111,8 +114,8 @@ export function ContextReviewScreen({ ctx }: { ctx: ContextConfirmationSlotConte
           <PrimaryAction label="Try again" captureId="a-context-retry" loading={saving} onPress={() => follow(confirmation.retry())} />
         </> : null}
         {!loading && !held && !review && result ? (
-          <Notice kind={result.error && (firstPlanGap(result.error) || result.error.status === 409) ? 'info' : 'error'} text={problemCopy(result)}
-            captureId="a-context-notice" announce action={{ label: 'Check again', captureId: 'a-context-recheck', onPress: recheck }} />
+          <Notice kind={!conflict && result.error && (firstPlanGap(result.error) || result.error.status === 409) ? 'info' : 'error'} text={problemCopy(result)}
+            captureId="a-context-notice" announce action={conflict ? null : { label: 'Check again', captureId: 'a-context-recheck', onPress: recheck }} />
         ) : null}
         {incomplete && !held ? <Notice kind="info" text={C.missing} captureId="a-context-missing" /> : null}
       </Section>

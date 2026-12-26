@@ -43,7 +43,7 @@ test('wrong provider, changed generation and missing connection reject checkpoin
   assert.throws(()=>h.healthKitCheckpoint({...binding(),connectionId:'missing'}).read(),/health_not_found/);
   const reader=h.healthKitCheckpoint(binding());
   h.service.disconnect(a,'disconnect',{connectionId:'hk',generation:1});
-  h.service.connectHealthKit(a,'reconnect',{connectionId:'hk',types:['steps'],consentVersion:'synthetic',retentionConsent:true});
+  h.service.connectHealthKit(a,'reconnect',{connectionId:'hk',types:['steps'],consentVersion:'apple-health-connect-v3',retentionConsent:true});
   assert.throws(()=>reader.read(),/health_connection_changed/);
 });
 test('all emitted metrics require consent for every native type',t=>{
@@ -138,18 +138,18 @@ test('an older phone build with one 31-day window keeps working, and its connect
   const h=fixture(t);
   assert.equal(read(h,0,31,Array.from({length:20},(_,day)=>daily(day)),'old-1').send().status,200);
   assert.equal(read(h,0,31,Array.from({length:11},(_,index)=>daily(20+index)),'old-2').send().status,200);
-  h.service.renewHealthKitConsent(a,'agree',{connectionId:'hk',generation:1,consentVersion:'next',retentionConsent:true});
+  h.service.renewHealthKitConsent(a,'agree',{connectionId:'hk',generation:1,consentVersion:'apple-health-connect-v3',retentionConsent:true});
   assert.equal(read(h,0,31,[daily(30,5,2)],'old-3').send().status,200);
   assert.equal(read(h,31,45,Array.from({length:14},(_,index)=>daily(31+index)),'new-1').send().status,200);
   assert.deepEqual(held(h),days(0,45));
 });
 test('agreeing to go on changes only the agreement, repeats safely, and needs a live connection of this account',t=>{
-  const h=fixture(t),route=createHealthRouter(h.service),input={connectionId:'hk',generation:1,consentVersion:'next',retentionConsent:true};
+  const h=fixture(t),route=createHealthRouter(h.service),input={connectionId:'hk',generation:1,consentVersion:'apple-health-connect-v3',retentionConsent:true};
   const agree=(ctx,key,body)=>route(ctx,{method:'POST',path:'/v1/health/connections/healthkit/consent',query:new URLSearchParams(),key,body});
   committed(h);const before=h.store.connection(a,'hk');
-  assert.deepEqual(agree(a,'agree',input),{status:200,body:{...before,consentVersion:'next'}});
+  assert.deepEqual(agree(a,'agree',input),{status:200,body:{...before,consentVersion:'apple-health-connect-v3'}});
   assert.deepEqual(agree(a,'agree',input).body,h.store.connection(a,'hk'));
-  assert.equal(h.store.connection(b,'hk').consentVersion,'synthetic');
+  assert.equal(h.store.connection(b,'hk').consentVersion,'apple-health-connect-v2');
   assert.equal(h.healthKitCheckpoint(binding()).read().cursor,'private-cursor');
   for(const [change,code] of [[{retentionConsent:false},'health_consent_required'],[{generation:2},'health_connection_changed'],
     [{connectionId:'missing'},'health_not_found'],[{consentVersion:''},'health_invalid_input'],[{types:['steps']},'health_invalid_input']])
@@ -157,4 +157,28 @@ test('agreeing to go on changes only the agreement, repeats safely, and needs a 
   h.service.disconnect(a,'disconnect',{connectionId:'hk',generation:1});
   assert.equal(agree(a,'after',{...input,generation:2}).body.code,'health_consent_required');
   assert.equal(h.store.connection(a,'hk').connected,false);
+});
+test('an unknown or ended agreement stops reading and saving at once, and agreeing again lets the same connection go on',t=>{
+  const h=fixture(t),agreement=version=>h.write(a,()=>h.store.putConnection(a,{...h.store.connection(a,'hk'),consentVersion:version}));
+  const page=(from,to,key)=>read(h,from,to,[daily(from)],key);
+  // The service's clock says 11 October 2026, day 283.
+  const next=page(280,294,'before');agreement('apple-health-connect-v9');
+  assert.deepEqual(next.send(),{status:409,body:{code:'health_agreement_required'}});
+  assert.throws(()=>h.service.authorizeImport(a,'healthkit','hk',1,at(294)),/health_agreement_required/);
+  agreement('apple-health-connect-v1');
+  assert.throws(()=>h.service.authorizeImport(a,'healthkit','hk',1,at(283)),/health_agreement_required/);
+  h.service.authorizeImport(a,'healthkit','hk',1,at(284));
+  assert.equal(next.send().status,200);assert.deepEqual(held(h),days(280,281));
+  const ended={...next.body,stream:JSON.stringify(['healthkit-v1','steps',at(252),at(283)]),fromCursor:null,pageId:'ended'};
+  assert.throws(()=>h.service.ingest(a,'ended',ended),/health_agreement_required/);
+  h.service.renewHealthKitConsent(a,'agree',{connectionId:'hk',generation:1,consentVersion:'apple-health-connect-v3',retentionConsent:true});
+  assert.equal(h.service.ingest(a,'ended',ended).accepted,0);
+});
+test('an account has one live Apple Health connection, whichever phone asks',t=>{
+  const h=fixture(t),connect=(id,key=id)=>h.service.connectHealthKit(a,key,{connectionId:id,types:['steps'],consentVersion:'apple-health-connect-v3',retentionConsent:true});
+  assert.throws(()=>connect('second'),/health_connection_exists/);assert.equal(h.store.connections(a).length,1);
+  h.service.disconnect(a,'disconnect',{connectionId:'hk',generation:1});
+  // Neither phone saw a connection; only the first to arrive gets one, and a repeat of it is the same one.
+  assert.equal(connect('second').connected,true);assert.throws(()=>connect('third'),/health_connection_exists/);
+  assert.equal(connect('second').connected,true);
 });

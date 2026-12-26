@@ -3,29 +3,46 @@ import type { Onboarding, Preferences, Profile } from '../../api/domain';
 
 export type OnboardingScreen =
   | 'name' | 'age' | 'body' | 'outcome-pain' | 'goals' | 'outcome-plans'
-  | 'experience' | 'injury' | 'injury-check' | 'injury-pause' | 'coach' | 'plan' | 'ready';
+  | 'experience' | 'injury' | 'injury-check' | 'injury-pause' | 'coach' | 'baseline' | 'plan' | 'ready';
 
 export const SCREEN_STEP: Record<OnboardingScreen, Onboarding['step']> = {
   name: 'name', age: 'measurements', body: 'measurements', 'outcome-pain': 'measurements',
   goals: 'goals', 'outcome-plans': 'goals', experience: 'background', injury: 'injuries',
-  'injury-check': 'injuries', 'injury-pause': 'injuries', coach: 'preferences', plan: 'preferences', ready: 'review',
+  'injury-check': 'injuries', 'injury-pause': 'injuries', coach: 'preferences', baseline: 'preferences', plan: 'preferences', ready: 'review',
 };
 
 export const QUESTION_NUMBER: Partial<Record<OnboardingScreen, number>> = {
   name: 1, age: 2, body: 3, goals: 4, experience: 5, injury: 6, 'injury-check': 6, 'injury-pause': 6, coach: 7, plan: 8,
 };
 
-/** Where a saved draft resumes. 'review' means the plan answers were saved but completion was not confirmed. */
-export function resumeScreen(step: Onboarding['step']): OnboardingScreen {
+type Draft = Pick<Onboarding, 'step' | 'answers' | 'preferences'>;
+
+/** The first question a saved draft has not answered. The server stores the step that was last saved, not the one on screen. */
+function resumeScreen({ step, answers, preferences }: Draft): OnboardingScreen {
   switch (step) {
-    case 'measurements': return 'age';
-    case 'goals': return 'goals';
-    case 'background': return 'experience';
-    case 'injuries': return 'injury';
-    case 'preferences': return 'coach';
-    case 'review': return 'plan';
-    default: return 'name';
+    case 'measurements': return preferences.heightUnit ? 'goals' : answers.age === undefined ? 'age' : 'body';
+    case 'goals': return answers.goals?.length ? 'experience' : 'goals';
+    case 'background': return answers.trainingBackground ? 'injury' : 'experience';
+    case 'injuries': return answers.injuryHistory === undefined ? 'injury' : afterInjury(parseInjury(answers.injuryHistory));
+    // 'review' means the plan answers were saved but completion was not confirmed.
+    case 'preferences': case 'review': return 'plan';
+    default: return answers.name?.trim() ? 'age' : 'name';
   }
+}
+
+/** A pause is shown again until the answer changes. */
+function afterInjury(injury: InjuryAnswer): OnboardingScreen {
+  if (!hasInjuryDetail(injury) || injury.worsening === 'no') return 'coach';
+  return injury.worsening === null ? 'injury-check' : 'injury-pause';
+}
+
+/** The screens up to where a saved draft resumes, so Back still reaches every earlier answer. */
+export function resumeStack(draft: Draft): OnboardingScreen[] {
+  const injury = parseInjury(draft.answers.injuryHistory);
+  const path: OnboardingScreen[] = ['name', 'age', 'body', 'outcome-pain', 'goals', 'outcome-plans', 'experience', 'injury',
+    ...(hasInjuryDetail(injury) ? ['injury-check' as const, ...(needsPause(injury) ? ['injury-pause' as const] : [])] : []), 'coach',
+    ...(needsPause(injury) ? [] : ['baseline' as const]), 'plan'];
+  return path.slice(0, path.indexOf(resumeScreen(draft)) + 1);
 }
 
 export const GOALS = [
@@ -112,6 +129,11 @@ export function parseInjury(history: string | undefined): InjuryAnswer {
 export function hasInjuryDetail(answer: InjuryAnswer): boolean {
   return answer.areas.length > 0 || answer.note.trim() !== '';
 }
+
+/** New, severe or worsening, or not sure: get it checked before training it. */
+export const needsPause = (answer: InjuryAnswer): boolean => answer.worsening === 'yes' || answer.worsening === 'unsure';
+export const pauseText = (areas: readonly InjuryArea[]): string =>
+  `New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${areasPhrase(areas) || 'sore area'}.`;
 
 /** "your knee and lower back" style phrase for areas, in chip order. */
 export function areasPhrase(areas: readonly InjuryArea[]): string {

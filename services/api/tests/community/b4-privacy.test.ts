@@ -3,7 +3,9 @@ import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { createCommunityExtensionLifecycleAdapter } from '../../src/community/extension-lifecycle.js';
 import { createCommunityExtensionRoutes } from '../../src/community/extension-routes.js';
-import { b4Fixture, syntheticCandidates } from './b4-fixture.js';
+import { allFalse, createCommunityRoutes, type AccountContext } from '../../src/community/index.js';
+import { actor, service } from './fixture.js';
+import { b4Fixture, syntheticPreferences, syntheticCandidates } from './b4-fixture.js';
 import { sundayPolicy } from '../../src/community/matching.js';
 test('independent per-group switches default off; age/client account fields are rejected', () => { const f = b4Fixture(); try { const profile = f.extension.readProfile(f.a, f.group.id); assert.equal(Object.values(profile.flags).some(Boolean), false);
  const input = { expectedRevision: 0, flags: { ...profile.flags, region: true }, sexDescription: null, region: 'US-NE', avatar: null, audiencePreviewAccepted: true };
@@ -135,4 +137,233 @@ test('safety reference quota permits existing replay and receipt capacity failur
  f.db.exec("CREATE TRIGGER synthetic_reference_failure BEFORE INSERT ON community_extension_receipts WHEN NEW.operation='safety_reference' BEGIN SELECT RAISE(ABORT, 'synthetic reference receipt failure'); END");
  assert.throws(() => f.extension.createSafetyReference(f.a, f.group.id, input, 'broken'), /synthetic reference receipt failure/);
  assert.equal((f.db.prepare('SELECT count(*) n FROM community_safety_references WHERE account_id=?').get(f.a.accountId) as { n: number }).n, 0);
+});
+
+function sharingGroup() {
+ const f = b4Fixture();
+ const { db, extension, group } = f;
+ db.prepare('DELETE FROM community_group_policy WHERE group_id=?').run(group.id);
+ const community = service(db, f.now, { extension, activity: {
+  readDays: ({ from, to }) => ({ status: 'available', days: [2, 3, 4, 5, 6].map(day => ({
+   localDate: '2026-10-0' + day, timeZone: 'UTC', revision: 1, workout: 'recorded' as const,
+   dayStartAt: '2026-10-0' + day + 'T00:00:00.000Z', dayEndAt: '2026-10-0' + (day + 1) + 'T00:00:00.000Z',
+  })).filter(day => day.localDate >= from && day.localDate <= to) }),
+ } });
+ const ids = new Map(f.people.map(person => [person.accountId, community.listGroups(person)[0]!.memberId]));
+ const member = (person: AccountContext) => ids.get(person.accountId)!;
+ const share = (person: AccountContext) => {
+  community.updateSharing(person, group.id, { expectedRevision: community.readSharing(person, group.id).revision,
+   flags: { ...allFalse(), workout: true } }, 'share');
+  extension.updateProfile(person, group.id, { expectedRevision: 0,
+   flags: { ...extension.readProfile(person, group.id).flags, region: true }, region: 'US-NE',
+   sexDescription: null, avatar: null, audiencePreviewAccepted: true }, 'profile');
+ };
+ const post = (person: AccountContext, text: string) => {
+  const row = extension.createPost(person, group.id, { kind: 'win', text, policyVersion: 'community-v1', audiencePreviewAccepted: true }, randomUUID());
+  extension.reviewPost(row.id, 1, 'publish'); return row.id;
+ };
+ const react = (person: AccountContext, postId: string) =>
+  extension.setReaction(person, group.id, postId, { active: true, reaction: 'cheer', expectedRevision: 0 }, randomUUID());
+ const days = (viewer: AccountContext, subject: AccountContext) => {
+  const summary = community.readSummary(viewer, group.id, { from: '2026-10-02', to: f.clock.value.slice(0, 10) });
+  assert.equal(summary.summaryStatus, 'available');
+  return summary.members.find(row => row.memberId === member(subject))?.days.map(day => day.localDate);
+ };
+ return { ...f, community, member, share, post, react, days };
+}
+
+test('owner and admin see the same neutral row for no sharing, a block or invalid age and keep only their removal powers', async t => {
+ const f = sharingGroup(); t.after(() => f.db.close());
+ const { a, b, c, outsider, community, extension, group, member } = f;
+ const admin = member(b), otherAdmin = member(f.people[4]!);
+ for (const id of [admin, otherAdmin]) community.updateRole(a, group.id, id, { role: 'admin', expectedRevision: 1 }, randomUUID());
+ const nobody = member(f.people[5]!), blocked = member(c), young = member(outsider);
+ f.share(c); f.share(outsider);
+ const p = f.post(c, 'Private win'), q = f.post(outsider, 'Another win');
+ f.clock.value = '2026-10-02T12:00:00.000Z';
+ assert.deepEqual(f.days(a, c), ['2026-10-02']);
+ for (const viewer of [a, b]) extension.blockMember(c, group.id, member(viewer), {}, randomUUID());
+ for (const age of [null, 17, 121]) {
+  f.db.prepare('UPDATE synthetic_accounts SET age=? WHERE id=?').run(age, outsider.accountId);
+  for (const viewer of [a, b]) {
+   const roster = community.readGroup(viewer, group.id).members;
+   assert.equal(roster.length, f.people.length);
+   for (const memberId of [blocked, young, nobody]) assert.deepEqual(roster.find(row => row.memberId === memberId),
+    { memberId, alias: 'Synthetic member', role: 'member', revision: 1, sharingLabel: 'Nothing shared with you' });
+   assert.deepEqual(extension.listPosts(viewer, group.id), []);
+   assert.equal(extension.rosterProfiles(viewer, group.id).some(row => [blocked, young].includes(row.memberId)), false);
+   for (const postId of [p, q]) assert.throws(() => f.react(viewer, postId), { code: 'community_not_found' });
+   for (const person of [c, outsider]) assert.equal(f.days(viewer, person), undefined);
+  }
+ }
+ const routes = createCommunityRoutes({ context: () => a, service: community });
+ const path = `/groups/${group.id}`;
+ const legacy = await (await routes.request(path)).json() as { members: Record<string, unknown>[] };
+ assert.deepEqual(legacy.members.find(row => row.memberId === blocked), { memberId: blocked, alias: 'Synthetic member', role: 'member', revision: 1 });
+ assert.deepEqual(await (await routes.request(path + '?presentation=1')).json(), community.readGroup(a, group.id));
+ const remove = (viewer: AccountContext, id: string) => {
+  const row = community.readGroup(viewer, group.id).members.find(m => m.memberId === id)!;
+  return community.removeMember(viewer, group.id, id, { expectedRevision: row.revision }, randomUUID());
+ };
+ assert.throws(() => remove(b, otherAdmin), { code: 'community_not_found' });
+ assert.deepEqual(remove(b, blocked), { removed: true }); assert.deepEqual(remove(a, young), { removed: true });
+ extension.blockMember(b, group.id, group.memberId, {}, 'block-owner');
+ assert.deepEqual(remove(a, admin), { removed: true });
+});
+
+test('manager roster requires an active account even behind a block or an unknown age', t => {
+ const f = sharingGroup(); t.after(() => f.db.close());
+ const { a, b, c, group, community, extension, member, db } = f;
+ community.updateRole(a, group.id, member(b), { role: 'admin', expectedRevision: 1 }, 'promote');
+ extension.blockMember(c, group.id, member(a), {}, 'block');
+ db.prepare('UPDATE synthetic_accounts SET age=NULL WHERE id=?').run(c.accountId);
+ for (const state of ['active', 'disabled', 'suppressed', 'missing']) {
+  if (state === 'missing') db.prepare('DELETE FROM synthetic_accounts WHERE id=?').run(c.accountId);
+  else db.prepare('UPDATE synthetic_accounts SET state=? WHERE id=?').run(state, c.accountId);
+  for (const viewer of [a, b]) {
+   const row = community.readGroup(viewer, group.id).members.find(m => m.memberId === member(c));
+   assert.equal(!!row, state === 'active', state);
+   if (row) assert.equal(row.sharingLabel, 'Nothing shared with you');
+  }
+ }
+});
+
+test('hidden member commands conceal role and reinvitation decisions before revisions, state or replay', t => {
+ const f = sharingGroup(); t.after(() => f.db.close());
+ const { a, b, c, group, community, extension, member, db } = f;
+ extension.blockMember(b, group.id, group.memberId, {}, 'block');
+ db.prepare('UPDATE synthetic_accounts SET age=17 WHERE id=?').run(c.accountId);
+ const hidden = { status: 404, code: 'community_not_found' };
+ for (const id of [member(b), member(c)]) {
+  const invite = (expectedRevision: number) => community.allowReinvite(a, group.id, id, { expectedRevision }, randomUUID());
+  for (const expectedRevision of [1, 99]) {
+   assert.throws(() => community.updateRole(a, group.id, id, { role: 'admin', expectedRevision }, randomUUID()), hidden);
+   assert.throws(() => invite(expectedRevision), hidden);
+  }
+  assert.deepEqual(community.removeMember(a, group.id, id, { expectedRevision: 1 }, randomUUID()), { removed: true });
+  assert.throws(() => invite(2), hidden);
+ }
+});
+
+test('hidden issuers have identical preview, join and cached promotion errors', t => {
+ for (const cause of ['block', 'age']) {
+  const f = sharingGroup(); t.after(() => f.db.close());
+  const { a, b, community, group } = f;
+  const promote = () => community.updateRole(a, group.id, f.member(b), { role: 'admin', expectedRevision: 1 }, 'promote');
+  promote();
+  const invite = community.issueInvitation(b, group.id, {}, 'invite'); assert.ok(invite.tokenAvailable);
+  if (cause === 'block') f.extension.blockMember(b, group.id, group.memberId, {}, 'block');
+  else f.db.prepare('UPDATE synthetic_accounts SET age=17 WHERE id=?').run(b.accountId);
+  const hidden = { status: 404, code: 'community_not_found' };
+  assert.throws(promote, hidden);
+  assert.throws(() => community.previewInvitation(a, { token: invite.token }), hidden);
+  assert.throws(() => community.joinInvitation(a, { token: invite.token, alias: 'Member', membershipDisclosureAccepted: true }, 'join'), hidden);
+ }
+});
+
+test('blocking clears only pair reactions and keeps pending invitations while preventing joins and matching', t => {
+ const f = sharingGroup(); t.after(() => f.db.close());
+ const { a, b, c, extension, group } = f;
+ const mine = f.post(a, 'One'), theirs = f.post(b, 'Two');
+ f.react(a, theirs); f.react(b, mine); f.react(c, mine);
+ const invitation = f.invite();
+ const other = f.community.createGroup(c, { name: 'Another group', alias: 'Third', membershipDisclosureAccepted: true }, 'other');
+ const invite = () => {
+  const value = f.community.issueInvitation(c, other.id, {}, randomUUID()); assert.ok(value.tokenAvailable);
+  return { token: value.token, alias: 'Member', membershipDisclosureAccepted: true };
+ };
+ f.community.joinInvitation(a, invite(), 'a-joins');
+ const thirdParty = invite();
+ const pending = () => f.db.prepare("SELECT * FROM community_invitations WHERE state='pending' ORDER BY id").all();
+ const before = pending();
+ extension.blockMember(b, group.id, group.memberId, {}, 'block');
+ assert.deepEqual(pending(), before);
+ assert.deepEqual(f.db.prepare('SELECT account_id FROM community_reactions WHERE active=1').all(), [{ account_id: c.accountId }]);
+ assert.throws(() => f.community.joinInvitation(b, thirdParty, 'denied'), { status: 404 });
+ assert.equal(f.community.joinInvitation(actor(f.db), { ...thirdParty, token: invitation.token }, 'allowed').groupId, group.id);
+ for (const person of [a, b, c, f.outsider]) extension.enroll(person, { expectedRevision: 0, preferences: syntheticPreferences() }, randomUUID());
+ const policy = sundayPolicy('2026-10-11'); f.clock.value = policy.cutoffAt;
+ const run = extension.freezeBatch(policy, 'accountability', 'en', randomUUID()); f.clock.value = policy.runAt;
+ assert.equal(extension.applyBatch(run.id).groupsCreated, 0);
+});
+
+test('unblocking preserves every post, sharing switch and profile and hides old content only between this pair', t => {
+ const f = sharingGroup(); t.after(() => f.db.close());
+ const { a, b, c, extension, group } = f;
+ f.share(a); f.share(b);
+ const mine = f.post(a, 'A win'), theirs = f.post(b, 'B win');
+ const rows = () => ['community_posts', 'community_share_settings', 'community_profile_shares'].map(table =>
+  f.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+ const before = rows();
+ const blocked = extension.blockMember(b, group.id, group.memberId, {}, 'block');
+ f.clock.value = '2026-10-03T12:00:00.000Z';
+ assert.deepEqual(extension.listPosts(a, group.id).map(p => p.id), [mine]);
+ assert.deepEqual(extension.listPosts(b, group.id).map(p => p.id), [theirs]);
+ assert.equal(f.days(a, b), undefined); assert.equal(f.days(b, a), undefined);
+ extension.unblock(b, blocked.id, { expectedRevision: blocked.revision }, 'unblock');
+ assert.deepEqual(rows(), before);
+ assert.deepEqual(extension.listPosts(a, group.id).map(p => p.id), [mine]);
+ assert.deepEqual(extension.listPosts(b, group.id).map(p => p.id), [theirs]);
+ assert.deepEqual(extension.listPosts(c, group.id).map(p => p.id).sort(), [mine, theirs].sort());
+ assert.equal(extension.rosterProfiles(a, group.id).find(row => row.memberId === f.member(b))?.profile.region, 'US-NE');
+ assert.throws(() => f.react(a, theirs), { code: 'community_not_found' });
+ assert.throws(() => extension.createSafetyReference(a, group.id, { kind: 'post', resourceId: theirs }, 'hidden'), { code: 'community_not_found' });
+ assert.deepEqual(f.days(a, b), []); assert.deepEqual(f.days(b, a), []);
+ assert.deepEqual(f.days(c, b), ['2026-10-02', '2026-10-03']);
+});
+
+test('latest unblock in either direction governs posts and complete local days across cycles and receipt replays', t => {
+ const f = sharingGroup(); t.after(() => f.db.close());
+ const { a, b, c, group, extension } = f;
+ f.share(a); f.share(b);
+ const cycle = (owner: AccountContext, subject: AccountContext, day: number) => {
+  const row = extension.blockMember(owner, group.id, f.member(subject), {}, randomUUID());
+  f.clock.value = `2026-10-0${day}T12:00:00.000Z`;
+  const key = randomUUID(), input = { expectedRevision: row.revision };
+  const result = extension.unblock(owner, row.id, input, key);
+  assert.equal(result.active, false);
+  assert.equal(f.db.prepare('SELECT unblocked_at FROM community_blocks WHERE id=?').pluck().get(row.id), f.clock.value);
+  return () => extension.unblock(owner, row.id, input, key);
+ };
+ f.post(b, 'Before'); const replay = cycle(a, b, 2);
+ const visible = () => extension.listPosts(a, group.id).map(p => p.text);
+ f.clock.value = '2026-10-03T11:00:00.000Z'; f.post(b, 'Between');
+ assert.deepEqual(visible(), ['Between']); assert.deepEqual(f.days(b, a), ['2026-10-03']);
+ cycle(a, b, 3); assert.deepEqual(visible(), []);
+ f.clock.value = '2026-10-04T11:00:00.000Z'; f.post(b, 'Between again');
+ assert.deepEqual(visible(), ['Between again']); assert.deepEqual(f.days(a, b), ['2026-10-04']);
+ cycle(b, a, 4);
+ f.clock.value = '2026-10-06T12:00:00.000Z'; f.post(b, 'After'); replay();
+ assert.deepEqual(visible(), ['After']); assert.deepEqual(f.days(a, b), ['2026-10-05', '2026-10-06']);
+ assert.deepEqual(f.days(b, a), ['2026-10-05', '2026-10-06']);
+ assert.equal(extension.listPosts(c, group.id).length, 4);
+ f.community.withdraw(b, group.id, {}, 'withdraw');
+ assert.deepEqual(f.days(a, b), []);
+});
+
+test('overlapping blocks apply across groups until both end and never reveal posts written during the block', t => {
+ const f = sharingGroup(); t.after(() => f.db.close());
+ const { a, b, group, community, extension } = f;
+ const other = community.createGroup(b, { name: 'Elsewhere', alias: 'Another alias', membershipDisclosureAccepted: true }, 'new-group');
+ const invitation = community.issueInvitation(b, other.id, {}, 'invite'); assert.ok(invitation.tokenAvailable);
+ const join = community.joinInvitation(a, { token: invitation.token, alias: 'Guest', membershipDisclosureAccepted: true }, 'join');
+ const left = extension.blockMember(a, group.id, f.member(b), {}, 'left');
+ const right = extension.blockMember(b, other.id, join.memberId, {}, 'right');
+ const post = (text: string) => {
+  const row = extension.createPost(b, other.id, { kind: 'win', text, policyVersion: 'community-v1', audiencePreviewAccepted: true }, randomUUID());
+  extension.reviewPost(row.id, 1, 'publish');
+ };
+ const visible = () => extension.listPosts(a, other.id).map(p => p.text);
+ extension.unblock(a, left.id, { expectedRevision: left.revision }, 'first');
+ f.clock.value = '2026-10-02T08:00:00.000Z'; post('During'); assert.deepEqual(visible(), []);
+ f.clock.value = '2026-10-02T09:00:00.000Z';
+ extension.unblock(b, right.id, { expectedRevision: right.revision }, 'last');
+ post('At cutoff'); assert.deepEqual(visible(), []);
+ f.clock.value = '2026-10-02T09:00:00.001Z'; post('After'); assert.deepEqual(visible(), ['After']);
+ const noChange = extension.unblock(b, right.id, { expectedRevision: right.revision + 1 }, 'already-inactive');
+ assert.equal(noChange.revision, right.revision + 1); assert.deepEqual(visible(), ['After']);
+ assert.throws(() => extension.unblock(b, right.id, { expectedRevision: right.revision }, 'already-inactive'), { code: 'idempotency_conflict' });
+ assert.equal(extension.listPosts(b, other.id).length, 3);
+ f.db.prepare("UPDATE community_blocks SET unblocked_at='invalid' WHERE id=?").run(right.id);
+ assert.throws(visible, { code: 'community_integrity_unavailable' });
 });

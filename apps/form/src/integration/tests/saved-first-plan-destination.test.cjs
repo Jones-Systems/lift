@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('./fixtures/transpile-cache.cjs');
+const { newerReply } = require('./fixtures/newer-server.cjs');
 const root = path.resolve(__dirname, '../..');
 const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX };
 function loader(mocks = {}) {
@@ -99,6 +100,18 @@ test('read failure and subsequent read-only retry preserve confirmed save and or
   assert.equal(reads(f).length, 2); assert.equal(creates(f).length, 1);
 });
 
+test('fields a newer server adds to the plans or beside them do not stop the saved plan from opening', async () => {
+  for (const source of [false, true]) {
+    const f = await fixture(source), plan = (source ? sourceReceipt : receipt)().plan;
+    f.read = () => newerReply({ items: [plan] });
+    assert.deepEqual(await f.destination.openSavedPlan(), { status: 'opened' }); assert.deepEqual(f.cache, [plan]);
+    const mine = await fixture(source); mine.read = () => ({ items: [plan], accountId: 'original' });
+    assert.deepEqual(await mine.destination.openSavedPlan(), { status: 'opened' });
+    const other = await fixture(source); other.read = () => ({ items: [plan], accountId: 'replacement' });
+    assert.deepEqual(await other.destination.openSavedPlan(), { status: 'unavailable', reason: 'invalid_readback' }); assert.deepEqual(other.cache, []);
+  }
+});
+
 test('missing changed archived and duplicate plans never adopt navigate or fall through to create mode', async () => {
   const cases = [
     ['plan_missing', () => ({ items: [] })],
@@ -118,9 +131,9 @@ test('missing changed archived and duplicate plans never adopt navigate or fall 
 
 test('invalid list or plan data is rejected without getters or normalization masking a changed plan', async () => {
   let getters = 0;
-  const cases = [null, {}, { items: [] , extra: true }, { items: [null] }, { items: Array(1) },
+  const cases = [null, {}, { items: [null] }, { items: Array(1) },
     { items: [{ ...receipt().plan, revision: NaN }] }, { items: [{ ...receipt().plan, name: ' Saved plan ' }] },
-    { items: [{ ...receipt().plan, items: [] }] }, { items: [{ ...receipt().plan, foreign: true }] }];
+    { items: [{ ...receipt().plan, items: [] }] }, { items: [{ ...receipt().plan, planId: 'other' }] }];
   const getter = {}; Object.defineProperty(getter, 'items', { enumerable: true, get() { getters++; return [receipt().plan]; } }); cases.push(getter);
   const cyclic = { items: [] }; cyclic.items.push(cyclic); cases.push(cyclic);
   const symbol = { items: [receipt().plan] }; symbol[Symbol('hidden')] = true; cases.push(symbol);
@@ -206,7 +219,7 @@ function shellHarness() {
     '../../api/client': { ApiError, commandKey: () => 'synthetic-shell' },
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return { dispose: async () => {} }; } },
-    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../onboarding/OnboardingFlow': names,
+    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../baseline/BaselineFlow': names, '../onboarding/OnboardingFlow': names,
     '../plans/PlansScreens': names, '../shared/commands': {}, '../shared/copy': { COPY: {}, errorCopy: error => error.message },
     '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names };
   const { FormAccountApp } = loader(mocks)('features/shell/FormAccountApp.tsx');
@@ -308,7 +321,6 @@ test('source whole-plan readback checks every field optional presence order and 
     ['invalid_readback', changed(p => { p.items[1].native.notes = undefined; })],
     ['invalid_readback', changed(p => { p.duration.minMinutes = 40; })],
     ['invalid_readback', () => ({ items: [sourceReceipt().plan, sourceReceipt().plan] })],
-    ['invalid_readback', () => ({ items: [sourceReceipt().plan], unknown: true })],
   ];
   for (const [reason, read] of cases) {
     const f = await fixture(true); f.read = read;

@@ -2,7 +2,8 @@ import { useLayoutEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { createAccountLifecycleController, type AccountLifecycleController, type LifecycleContext } from './controller';
 import type { DeletionReceipt } from './contracts';
-import { Gutter, Nav, PlainAction, PrimaryAction, Screen, Section, StatusLine, Subtitle, TextAnswer, Title, Txt } from '../features/shared/ui';
+import { AccountExportScreen } from './AccountExportScreen';
+import { Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, StatusLine, Subtitle, TextAnswer, Title, Txt } from '../features/shared/ui';
 
 export type AccountLifecycleScreenProps = { context: LifecycleContext; onBack(): void; backLabel?: string };
 export function AccountLifecycleScreen(props: AccountLifecycleScreenProps) {
@@ -15,6 +16,7 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
   const [, render] = useState(0);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [showExport, setShowExport] = useState(false);
   const clearInputs = () => { setPassword(''); setConfirmation(''); };
   useLayoutEffect(() => {
     const next = createAccountLifecycleController(context);
@@ -23,34 +25,31 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
       if (state === 'background') clearInputs();
     });
     clearInputs();
+    setShowExport(false);
     setController(next);
     void next.initialize();
     return () => { app.remove(); unsubscribe(); next.dispose(); };
   }, [context]);
   const state = controller?.snapshot();
   if (state?.phase === 'disposed') return null;
+  const exporter = controller?.exportBeforeDeletion();
+  if (showExport && exporter) {
+    return <AccountExportScreen source={exporter} backLabel="Delete account" onBack={() => setShowExport(false)} />;
+  }
   const pending = !state || state.phase === 'pending' || state.phase === 'loading';
   const deleted = state?.receipt?.complete === true;
   const blocked = pending || state?.phase === 'unknown' || state?.phase === 'disabled';
-  const showExport = !!context.deliverExport && !state?.canCheckStatus && !context.recoveryOnly;
   const back = () => { clearInputs(); onBack(); };
   const passwordField = <TextAnswer label="Account password" value={password} onChangeText={setPassword} secure maxLength={128}
     autoCapitalize="none" autoComplete="current-password" testID="lifecycle-password" />;
   const canConfirm = !blocked && state?.canConfirmDeletion && !!password && confirmation === 'DELETE';
   return <Screen testID="account-lifecycle" nav={<Nav back={backLabel} onBack={back} />}>
     <Gutter>
-      <Title text={context.recoveryOnly ? 'Deletion status' : showExport ? 'Your account data' : 'Delete account'} />
+      <Title text={context.recoveryOnly ? 'Deletion status' : 'Delete account'} />
       {deleted ? null : <Subtitle text="Deleting your account is permanent. You can’t undo it or sign back in." />}
       <StatusLine text="Deleting your account does not cancel a subscription. Cancel it where you bought it." />
       <StatusLine testID="lifecycle-status" text={state?.message || 'Checking account options…'} />
     </Gutter>
-    {showExport ? <Section>
-      <Txt role="sectionTitle">Export</Txt>
-      <Txt role="body">Exports include a manifest of missing or retained data. A complete copy of all data is not available.</Txt>
-      {!state?.exportAvailable ? <StatusLine text="Export delivery is unavailable on this connection or device." /> : passwordField}
-      <PrimaryAction label="Export available data" captureId="lifecycle-export" disabled={blocked || !state?.exportAvailable || !password}
-        onPress={() => { clearInputs(); void controller?.exportAccount(password); }} />
-    </Section> : null}
     {context.recoveryOnly ? null : <Section>
       <Txt role="sectionTitle">What is deleted</Txt>
       <Txt role="body">Your name, email address and password. Your profile, plans, workouts, body measurements, body scans, form checks, imported Apple Health data and other training data.</Txt>
@@ -64,11 +63,15 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
         onPress={() => { clearInputs(); void controller?.requestDeletion(); }} />
     </Section> : null}
     {state?.canConfirmDeletion ? <Section>
+      {exporter ? <PlainAction label="Export your data first" captureId="lifecycle-export"
+        onPress={() => { clearInputs(); setShowExport(true); }} /> : null}
       <Txt role="sectionTitle">Confirm deletion</Txt>
       <Txt role="body">Enter your password and type DELETE. We start deleting as soon as you confirm.</Txt>
       {passwordField}
       <TextAnswer label="Type DELETE to confirm" value={confirmation} onChangeText={setConfirmation} maxLength={6}
         autoCapitalize="characters" autoComplete="off" testID="lifecycle-confirmation" />
+      {/* The status line is at the top of the page, out of sight from this button. */}
+      {state.phase === 'error' ? <Notice kind="error" text={state.message} captureId="lifecycle-confirm-error" announce /> : null}
       <PrimaryAction label="Delete my account" captureId="lifecycle-confirm" disabled={!canConfirm}
         onPress={() => {
           if (!canConfirm) return;

@@ -2,10 +2,13 @@ import { BlockList, isIP } from 'node:net';
 import { isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 
+export const nonBlankSecret = z.string().regex(/\S/);
+export const authSecretConfiguration = nonBlankSecret.min(32);
 const clientId = z.string().trim().min(1).max(512);
-const clientSecret = z.string().min(1).max(8192);
+const clientSecret = nonBlankSecret.max(8192);
 export const socialProviderConfiguration = z.object({
   google: z.object({ clientId, clientSecret, disableSignUp: z.boolean().optional() }).strict().optional(),
+  facebook: z.object({ clientId, clientSecret, disableSignUp: z.boolean().optional() }).strict().optional(),
   apple: z.object({ clientId, clientSecret, appBundleIdentifier: clientId.optional(), disableSignUp: z.boolean().optional() }).strict().optional(),
 }).strict();
 

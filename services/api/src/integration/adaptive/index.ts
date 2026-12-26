@@ -21,6 +21,8 @@ export type { AdaptiveEvidence, AdaptivePort, AdaptivePreflight } from './eviden
 export { adaptiveApplyRequestSchema, adaptiveUndoRequestSchema, createAdaptiveChanges } from './changes.js';
 export { adaptiveRequestSchema };
 export const adaptiveDecisionRequestSchema = z.object({ request: adaptiveRequestSchema, decision: adaptiveDecisionSchema }).strict();
+/** No answer in a check-in supplies these. */
+const neverAnswered: ReadonlySet<string> = new Set(['confirmed_capture_required', 'capture_not_current']);
 type Selected = Extract<AdaptiveDecisionResult, { status: 'selected' }>;
 
 function readFeedback(domain: Domain, writer: CanonicalAccountWriter, actor: AccountContext,
@@ -108,6 +110,9 @@ export function createAdaptiveHost(domain: Domain, port: AdaptivePort = {}) {
       const evaluated = (reply: AdaptiveHold | R, snapshot: AdaptiveSnapshot) => ({ reply, snapshot, request });
       const block = (snapshot: AdaptiveSnapshot, gap: string) => {
         const response = proposeAdaptivePlan(request, snapshot);
+        // A request without answers asks whether a check-in can finish at all. Once there are answers, safety replies come first.
+        if (!request.turns.length && response.status === 'clarify' && !response.evidenceIds.length && neverAnswered.has(gap))
+          return evaluated(unavailable(gap), snapshot);
         if (response.status === 'clarify' && response.field === 'context')
           return evaluated(unavailable(gap, response.evidenceIds), snapshot);
         return evaluated(response.status === 'proposed' ? unavailable(gap) : response, snapshot);

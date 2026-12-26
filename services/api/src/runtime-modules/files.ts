@@ -1,4 +1,4 @@
-import { constants, closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { constants, closeSync, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -73,6 +73,30 @@ function assertCanonicalFileWithAncestors(path: string, uid: number, expected: F
 export function syncDirectory(path: string): void {
   const fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
   try { fsyncSync(fd); } finally { closeSync(fd); }
+}
+/** Gives a finished private file or folder its name in one step, and fails if anything already has that name. */
+export function publish(draft: string, destination: string): void {
+  // A folder can only take the place of an empty one. A file could replace another, so it gets its name as a second link.
+  if (lstatSync(draft).isDirectory()) renameSync(draft, destination); else { linkSync(draft, destination); unlinkSync(draft); }
+  syncDirectory(dirname(destination));
+}
+const unfinished = new Set<string>(), stopSignals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+function removeUnfinished(signal: NodeJS.Signals): void {
+  // The server stops in its own way and lets a running copy finish. An operator's command just ends, also when its terminal closes.
+  if (process.listenerCount(signal) > 1) return;
+  for (const room of unfinished) rmSync(room, { recursive: true, force: true });
+  process.off(signal, removeUnfinished); process.kill(process.pid, signal);
+}
+/** Works in a private folder that is gone afterwards, also when an operator stops the command. It can hold everyone's data. */
+export async function inPrivateFolder<T>(parent: string, work: (room: string) => Promise<T>): Promise<T> {
+  const room = mkdtempSync(join(parent, '.unfinished-'));
+  if (!unfinished.size) for (const signal of stopSignals) process.on(signal, removeUnfinished);
+  unfinished.add(room);
+  try { return await work(room); }
+  finally {
+    rmSync(room, { recursive: true, force: true }); unfinished.delete(room);
+    if (!unfinished.size) for (const signal of stopSignals) process.off(signal, removeUnfinished);
+  }
 }
 export function assertSeparate(authority: string, main: string): void {
   lexicalPath(authority); lexicalPath(main);

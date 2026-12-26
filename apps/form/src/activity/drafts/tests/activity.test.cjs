@@ -4,12 +4,13 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('../../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../../integration/tests/fixtures/newer-server.cjs');
 const activityRoot = path.resolve(__dirname, '../..');
 const cache = new Map();
 // Production modules compile in memory. No filesystem scratch, network or native runtime is created.
 function load(file) {
   const filename = path.resolve(activityRoot, file);
-  assert.ok(filename.startsWith(activityRoot + path.sep));
+  assert.ok(filename.startsWith(activityRoot + path.sep) || filename === path.resolve(activityRoot, '../api/replyFields.ts'));
   if (cache.has(filename)) return cache.get(filename).exports;
   const module = { exports: {} }; cache.set(filename, module);
   const compiled = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
@@ -397,6 +398,26 @@ test('explicit unknown missing-load resolution does not repeat prompts or change
   const reviewed = d.confirmUnknownMissingLoads(missing);
   assert.equal(reviewed.candidate.items[0].load.state, 'unknown'); assert.equal(reviewed.candidate.items[1].load.value, 0);
   assert.equal(reviewed.issues.filter(issue => issue.code === 'loadMissing' && !issue.resolution).length, 0);
+});
+test('a number written with commas, a leading point or minutes and seconds is read whole, never from its last digits', () => {
+  const item = text => { const result = parse(text); return { ...result.candidate.items[0], doubts: result.issues.filter(issue => issue.code === 'unitMissing').length }; };
+  const distance = (text, value, unit) => { const read = item(text); assert.deepEqual([read.distance, read.doubts], [{ value, unit }, 0], text); };
+  distance('I ran 1,500 meters in 8 minutes', 1500, 'm');
+  distance('I ran 2,000 meters in 9 minutes', 2000, 'm');
+  distance('I ran 10,000.5 meters in 50 minutes', 10000.5, 'm');
+  distance('I ran .5 miles in 5 minutes', 0.5, 'mi');
+  distance('I ran 5,2 km in 30 minutes', 5.2, 'km');
+  for (const [text, value] of [['Chest press 1,050 lb', 1050], ['Chest press 72,5 lb', 72.5]]) {
+    assert.deepEqual([item(text).load.value, item(text).doubts], [value, 0], text);
+  }
+  assert.equal(item('I ran 25:30 minutes').durationSeconds, 1530);
+  assert.equal(item('I ran 5 km at 5:30 min/km').pace.secondsPerUnit, 330);
+  assert.ok(parse('I ran 25:75 minutes').issues.some(issue => issue.code === 'invalidValue'));
+  const splits = item('I ran 9 minutes partial incremental splits 1,500 m 5 minutes, 1,000 m 4 minutes').splits;
+  assert.deepEqual(splits.map(split => [split.distance.value, split.durationSeconds]), [[1500, 300], [1000, 240]]);
+  // A list of counts is not one number: only what stands next to the unit is read, and the rest is asked about.
+  const counts = item('Chest press 3 sets of 10,8,6 reps 50 lb');
+  assert.deepEqual([counts.sets.map(set => set.repetitions), counts.doubts], [[6], 2]);
 });
 test('frozen capture provenance cannot be edited while the user changes a selected activity date', () => {
   const controller = new d.DraftController('account-generation-1', { createEntry: async () => {}, editEntry: async () => {} }, () => 'command-key-0001');
@@ -1422,6 +1443,8 @@ test('create and edit malformed or unrelated purported success retain the exact 
     ['missing field', value => { delete value.date; }],
     ['request-only revision', value => { value.expectedRevision = 7; }],
     ['unattested account field', value => { value.accountId = 'other-account'; }],
+    ['another load state', value => { value.items[0].load.value = 20; }],
+    ['another account in an item', value => { value.items[0].accountId = 'other-account'; }],
   ];
   for (const edit of [false, true]) for (const [name, corrupt] of [
     ...mutations,
@@ -1481,12 +1504,13 @@ test('valid server enrichment preserves all load states, reported counts, runnin
     normalized,
     { ...manual(context({ selectedDate: '1900-01-01' })), candidate: { ...manual(context({ selectedDate: '1900-01-01' })).candidate, kind: 'exerciseSnack' } },
   ];
-  for (const edit of [false, true]) for (const result of results) {
+  // A newer server may add fields anywhere. They are ignored, and never kept.
+  for (const edit of [false, true]) for (const send of [value => value, newerReply]) for (const result of results) {
     const fixture = deferredActivityReceipt(edit, result), saving = fixture.controller.save();
     const receipt = fixture.receipt();
     // JSON member order is not a semantic difference; catalog enrichment is not part of the submitted write.
     receipt.date = Object.fromEntries(Object.entries(receipt.date).reverse());
-    fixture.replies[0](receipt);
+    fixture.replies[0](send(receipt));
     const state = await saving;
     assert.equal(state.phase, 'saved'); assert.deepEqual(state.saved, receipt); assert.equal(fixture.keys(), 1);
     assert.deepEqual(state.saved.items.map(({ snapshot: _snapshot, ...input }) => input), d.draftToActivityWrite(result).items);

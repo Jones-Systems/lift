@@ -82,6 +82,40 @@ test('age can be withdrawn, and an empty name or no goals cannot be saved', asyn
   expect(f.writes).toHaveLength(1);
 });
 
+test('Work around asks again whether it is getting worse, and takes the answer back once the person has been seen', async () => {
+  const f = await openSettings();
+  const injury = (worsening: string | null, areas = ['knee']) => JSON.stringify({ format: 'form.injury.v1', areas, worsening, note: '' });
+  await press('a-row-injury');
+  expect(screen.queryByTestId('a-check-no')).toBeNull();
+  await fireEvent.press(screen.getByText('Knee'));
+  expect(screen.getByTestId('a-injuries-save')).toBeDisabled();
+  await press('a-check-yes');
+  expect(screen.getByTestId('a-injury-pause')).toHaveTextContent(/checked by a clinician.*load your knee.*once you’ve been seen/);
+  await press('a-injuries-save');
+  await press('a-row-injury');
+  expect(screen.getByTestId('a-check-yes')).toBeChecked();
+  await fireEvent.press(screen.getByText('Neck')); // An answer about the knee says nothing about the neck.
+  expect(screen.getByTestId('a-injuries-save')).toBeDisabled();
+  await fireEvent.press(screen.getByText('Neck'));
+  await press('a-check-no');
+  expect(screen.queryByTestId('a-injury-pause')).toBeNull();
+  await press('a-injuries-save');
+  closed('injuries');
+  await press('a-row-injury');
+  await fireEvent.press(screen.getAllByText('Knee').at(-1)!); // The row behind the sheet says Knee too.
+  await press('a-injuries-save');
+  expect(f.writes.map(write => write.body.injuryHistory)).toEqual([injury('yes'), injury('no'), injury(null, [])]);
+});
+
+test('Body weight only and equipment replace each other', async () => {
+  const f = await openSettings();
+  await press('a-row-equipment'); await press('a-equipment-bodyweight');
+  expect(screen.getByTestId('a-equipment-dumbbells')).not.toBeChecked();
+  await press('a-equipment-save');
+  await press('a-row-equipment'); await press('a-equipment-bands'); await press('a-equipment-save');
+  expect(f.writes.map(write => write.body.equipment)).toEqual([['bodyweight'], ['bands']]);
+});
+
 test('an edit made against an older answer loads the latest, keeps the edit and saves on confirmation', async () => {
   const f = await openSettings();
   await press('a-row-schedule');
@@ -109,6 +143,26 @@ test.each(['lose-request', 'lose-reply'] as const)('an unconfirmed save (%s) is 
   closed('age');
   shows('a-row-age', '41');
   expect(f.account.profile).toMatchObject({ age: 41, revision: 5 });
+});
+
+test.each(['lose-request', 'lose-reply'] as const)('a mode change whose answer was lost (%s) is not blamed on another device', async reply => {
+  const f = await openSettings();
+  f.replies.push(reply);
+  await press('a-mode-advanced');
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(screen.queryByText(/another device/)).toBeNull();
+  expect(screen.getByTestId('a-mode-advanced')).toBeChecked();
+  expect(f.account.preferences).toMatchObject({ appMode: 'advanced', revision: 8 });
+});
+
+test('a mode change whose answer was lost still says when another device changed the settings since', async () => {
+  const f = await openSettings();
+  f.replies.push('lose-reply');
+  await press('a-mode-advanced');
+  f.account.preferences = { ...f.account.preferences, sessionMinutes: 45, revision: 9 }; // another device
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(screen.getByText(/another device/)).toBeTruthy();
+  shows('a-row-schedule', '3 days · 45 min');
 });
 
 test('closing an unconfirmed save shows what the account really holds', async () => {
@@ -164,7 +218,7 @@ test('Body details, Work around and Coach style open and save on Settings, not o
 
   await press('a-row-injury');
   stillOnSettings();
-  await fireEvent.press(screen.getByText('Knee'));
+  await fireEvent.press(screen.getByText('Knee')); await press('a-check-no');
   await fireEvent.press(screen.getByText('Save changes'));
   expect(screen.queryByTestId('a-injury-close')).toBeNull();
   shows('a-row-injury', 'Knee');

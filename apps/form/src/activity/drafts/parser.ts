@@ -7,6 +7,12 @@ import type { CaptureContext, DraftExercise, DraftIssue, DraftIssueCode, DraftIt
 const numbers: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20 };
 const numeric = '(?:-?\\d+(?:\\.\\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)';
 const number = (text: string) => numbers[text.toLowerCase()] ?? Number(text);
+const measure = 'kg|kilograms?|lbs?|pounds?|miles?|mi|mph|kph|kilomet(?:er|re)s?|km|met(?:er|re)s?|m|hours?|hrs?|minutes?|mins?|seconds?|secs?';
+/** Writes "1,500" as 1500, "72,5 kg" as 72.5 and ".5" as 0.5, so that a number is never read from its last digits alone. */
+const plainNumbers = (text: string) => text
+  .replace(/(?:^|[^\d.,])\d{1,3}(?:,\d{3})+(?![\d,])/g, match => match.replace(/(\d),/g, '$1'))
+  .replace(new RegExp(`((?:^|[^\\d.,])\\d+),(\\d{1,2}\\s*(?:${measure})\\b)`, 'gi'), '$1.$2')
+  .replace(/(^|[^\w.,])\.(?=\d)/g, (_, before: string) => `${before}0.`);
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 function scanner(text: string) {
@@ -94,7 +100,8 @@ export function parseReviewedActivity(text: ReviewedSpeechText, context: Capture
   return result();
 
   function parseItem(clause: string, mentions: ReturnType<typeof findMentions>): void {
-    const itemIndex = candidate.items.length, path = `items.${itemIndex}`, itemScan = scanner(clause);
+    const itemIndex = candidate.items.length, path = `items.${itemIndex}`;
+    let itemScan = scanner(clause);
     let exercise: DraftExercise;
     const explicit = /\b(global|personal):([A-Za-z0-9:_-]+)(?:@([1-9]\d*))?\b/i.exec(clause);
     if (explicit) {
@@ -112,6 +119,7 @@ export function parseReviewedActivity(text: ReviewedSpeechText, context: Capture
       if (match) itemScan.remove(match.index, match[0].length);
       issue(mention ? 'customExercise' : 'exerciseMissing', `${path}.exercise`, mention ? 'Review and explicitly create or select this personal exercise before saving the activity.' : 'Select the exercise for this fragment.', mention || clause.trim());
     }
+    itemScan = scanner(plainNumbers(itemScan.remaining()));
     const item: DraftItem = { id: stableDraftId(context, 'item', itemIndex), exercise, load: { state: 'missing' } };
     const setField = (field: 'reportedSetCount' | 'durationSeconds', value: number) => {
       if (item[field] !== undefined && item[field] !== value) issue('metricConflict', `${path}.${field}`, 'Several values were reported for the same field. Select the intended value.');
@@ -172,7 +180,7 @@ export function parseReviewedActivity(text: ReviewedSpeechText, context: Capture
       if (values[field] !== undefined) issue('metricConflict', `${path}.${field}`, 'Several reported metrics need review.');
       else Object.assign(values, { [field]: value });
     };
-    metrics.take(/\b(\d+):(\d{2})\s*(?:(?:per|\/)\s*(mile|mi|km|kilomet(?:er|re))|(?:mile|mi|km|kilomet(?:er|re))\s+pace)\b/gi, match => {
+    metrics.take(/\b(\d+):(\d{2})\s*(?:(?:minutes?|mins?)?\s*(?:per|\/)\s*(mile|mi|km|kilomet(?:er|re))|(?:mile|mi|km|kilomet(?:er|re))\s+pace)\b/gi, match => {
       const unitText = match[3] ?? /(?:mile|mi|km|kilomet(?:er|re))/i.exec(match[0])?.[0] ?? '';
       if (Number(match[2]) >= 60) issue('invalidValue', `${path}.pace`, 'Pace seconds must be below sixty.', match[0]);
       assign('pace', { secondsPerUnit: Number(match[1]) * 60 + Number(match[2]), unit: /^(?:mi|mile)/i.test(unitText) ? 'mi' : 'km' });
@@ -182,6 +190,10 @@ export function parseReviewedActivity(text: ReviewedSpeechText, context: Capture
     metrics.take(new RegExp(`(${numeric})\\s*(mph|kph|km/h|mi/h|m/s|miles? per hour|kilomet(?:er|re)s? per hour|met(?:er|re)s? per second)\\b`, 'gi'), match => assign('speed', { value: number(match[1]), unit: /^(?:mph|mi)/i.test(match[2]) ? 'mi/h' : /^(?:kph|km|kilo)/i.test(match[2]) ? 'km/h' : 'm/s' }));
     metrics.take(new RegExp(`(${numeric})\\s*(miles?|mi|kilomet(?:er|re)s?|km|met(?:er|re)s?|m)\\b`, 'gi'), match => assign('distance', { value: number(match[1]), unit: /^(?:mi|mile)/i.test(match[2]) ? 'mi' : /^(?:km|kilo)/i.test(match[2]) ? 'km' : 'm' }));
     const durations: { value: number; unit: string }[] = [];
+    metrics.take(/\b(\d+):(\d{2})\s*(?:minutes?|mins?)\b/gi, match => {
+      if (Number(match[2]) >= 60) issue('invalidValue', `${path}.durationSeconds`, 'Seconds must be below sixty.', match[0]);
+      durations.push({ value: Number(match[1]) * 60 + Number(match[2]), unit: 'seconds' });
+    });
     metrics.take(new RegExp(`(${numeric})\\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b`, 'gi'), match => durations.push({ value: number(match[1]), unit: match[2].toLowerCase() }));
     if (durations.length) {
       const units = durations.map(value => value.unit[0]);

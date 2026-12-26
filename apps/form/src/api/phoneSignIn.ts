@@ -1,3 +1,4 @@
+import { replyFields } from './replyFields';
 import { ApiError, FormTransport, type AuthAttemptGuard } from './transport';
 import type { PhoneAuthPort, PhoneChallenge } from '../features/contract';
 
@@ -39,6 +40,7 @@ const invalid = (unknown = false) => new ApiError(unknown ? 502 : 422, 'invalid_
   'The phone challenge could not be confirmed.', unknown);
 
 type Kind = 'challenge' | 'resend' | 'verify';
+const challengeFields = ['challengeId', 'phoneNumber', 'status', 'expiresAt', 'resendAfter'], signedInFields = ['status', 'token', 'user'];
 type Intent = { kind: Kind; identity: string; payload: { phoneNumber: string; binding: string; challengeId?: string; code?: string }; key?: string };
 
 /** Root supplies the existing transport and a native cryptographic async 32-byte source. Construction is inert. */
@@ -73,10 +75,9 @@ export function createPhoneSignInAttempt(api: FormTransport, options: PhoneAttem
     return value;
   };
   const exactChallenge = (value: unknown, phone: string, previous?: PhoneChallenge): PhoneChallenge => {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) throw invalid(true);
-    const row = value as Record<string, unknown>;
-    if (Object.keys(row).sort().join(',') !== 'challengeId,expiresAt,phoneNumber,resendAfter,status'
-      || typeof row.challengeId !== 'string' || !uuidPattern.test(row.challengeId)
+    // A challenge still waits for its code, so it can't also hold what a finished sign-in does.
+    const row = replyFields(value, challengeFields, { others: [...signedInFields, 'verified'] });
+    if (!row || typeof row.challengeId !== 'string' || !uuidPattern.test(row.challengeId)
       || row.phoneNumber !== phone || row.status !== 'pending'
       || typeof row.expiresAt !== 'string' || typeof row.resendAfter !== 'string') throw invalid(true);
     const expires = Date.parse(row.expiresAt), resend = Date.parse(row.resendAfter), clock = timestamp();
@@ -113,13 +114,11 @@ export function createPhoneSignInAttempt(api: FormTransport, options: PhoneAttem
     const guard: AuthAttemptGuard = {
       isCurrent: () => !disposed && generation === epoch && (options.isCurrentSession?.() ?? true),
       validateResult: kind !== 'verify' ? undefined : (value: unknown) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-        const row = value as Record<string, unknown>;
-        if (Object.keys(row).sort().join(',') !== 'status,token,user' || row.status !== true || typeof row.token !== 'string' || !row.token.length
-          || !row.user || typeof row.user !== 'object' || Array.isArray(row.user)) return false;
-        const user = row.user as Record<string, unknown>;
-        return Object.keys(user).every(key => ['id', 'name', 'email', 'emailVerified', 'image', 'createdAt', 'updatedAt', 'phoneNumber', 'phoneNumberVerified'].includes(key))
-          && typeof user.id === 'string' && uuidPattern.test(user.id)
+        const row = replyFields(value, signedInFields, { others: challengeFields, asked: { phoneNumber } });
+        const user = replyFields(row?.user, ['id', 'email', 'phoneNumber', 'phoneNumberVerified'],
+          { optional: ['name', 'emailVerified', 'image', 'createdAt', 'updatedAt'] });
+        if (!row || !user || row.status !== true || typeof row.token !== 'string' || !row.token.length) return false;
+        return typeof user.id === 'string' && uuidPattern.test(user.id)
           && user.phoneNumber === phoneNumber && user.phoneNumberVerified === true
           && typeof user.email === 'string' && /^[a-f0-9]{64}@phone\.form\.invalid$/.test(user.email);
       },

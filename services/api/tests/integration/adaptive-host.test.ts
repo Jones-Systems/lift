@@ -112,6 +112,15 @@ function gap(result: AdaptiveProposal | AdaptiveDecisionResult, code: string) {
   assert.ok(result.codes.includes(code), result.codes.join(','));
 }
 
+test('a check with no answers yet reports a missing confirmation before anyone is asked, and never hides a stop', t => {
+  const { domain, other, request, host } = fixture(t);
+  const planId = domain.createPlan(other.accountId, usual.plan).id;
+  gap(host.propose(other, { ...request, planId, turns: [] }), 'confirmed_capture_required');
+  const stopped = host.propose(other, { ...request, planId, turns: [
+    { ...request.turns[0]!, facts: [{ id: 'check', kind: 'symptoms', value: 'severe_breathlessness' }] }] });
+  assert.equal(stopped.status, 'interrupt');
+});
+
 test('a current assessment supports explicit choices without changing the plan, sessions, or receipts', t => {
   const { db, domain, actor, plan, request, host, decision } = fixture(t);
   const before = db.prepare('SELECT total_changes() AS n').get();

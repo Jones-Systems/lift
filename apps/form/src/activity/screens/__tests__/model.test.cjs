@@ -30,6 +30,7 @@ test('civil dates format the date itself, with relative words only beside it', (
   assert.equal(m.relativeDayLabel('2026-10-09', '2026-10-09'), 'Today, Fri Oct 9');
   assert.equal(m.relativeDayLabel('2026-10-07', '2026-10-09'), 'Wed, Oct 7');
   assert.equal(m.relativeDayLabel('2026-03-01', '2026-03-02'), 'Yesterday, Sun Mar 1');
+  assert.equal(m.relativeDayLabel('2025-10-07', '2026-10-09'), 'Tue, Oct 7, 2025', 'a day from another year says so');
   assert.equal(m.formatCivilDate('2027-02-29'), '2027-02-29', 'an invalid civil date is shown raw, never shifted');
 });
 

@@ -32,6 +32,9 @@ runtime modules later.
 }
 ```
 
+The server refuses to start when a granted capability is not used by any entry in `operations`, when an operation's capability
+is given to nobody, or when `entitlements` names anything but `form_plus`, the only one it can grant.
+
 Every value is required and none has a default. `live_voice_ms` must be exactly 9,000,000 (150 minutes), the cap
 the ledger already enforces. One set of limits applies to every account that holds the capability.
 

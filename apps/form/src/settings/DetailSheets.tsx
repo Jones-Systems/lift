@@ -3,19 +3,27 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Preferences, Profile } from '../api/domain';
-import { BodySheet, CoachSheet, InjurySheet } from '../features/account/AccountScreens';
+import { BodySheet, CoachSheet } from '../features/account/AccountScreens';
 import type { SaveResult, SettingsSlotContext } from '../features/contract';
-import { GOALS, TEXT_LIMITS } from '../features/onboarding/model';
+import {
+  AREAS, GOALS, TEXT_LIMITS, hasInjuryDetail, needsPause, parseInjury, pauseText, serializeInjury, type InjuryAnswer, type InjuryArea,
+} from '../features/onboarding/model';
 import {
   QUESTION, ageAnswer, daysAnswer, equipmentAnswer, experienceAnswer, experienceNoteAnswer, goalsAnswer, minutesAnswer, nameAnswer,
+  worseningAnswer,
 } from '../features/onboarding/questions';
 import { useEditSheet } from '../features/shared/edits';
 import { t } from '../features/shared/tokens';
-import { PlainAction, PrimaryAction, Sheet, Txt } from '../features/shared/ui';
+import { ChipChoice, ChipSet, Notice, PlainAction, PrimaryAction, Sheet, TextAnswer, Txt } from '../features/shared/ui';
 
-type OwnDetail = 'name' | 'age' | 'experience' | 'goals' | 'schedule' | 'equipment';
-/** Body details, injuries and coach style reuse the Account page's own sheets. */
-export type Detail = OwnDetail | 'body' | 'injuries' | 'coach';
+type OwnDetail = 'name' | 'age' | 'experience' | 'goals' | 'schedule' | 'equipment' | 'injuries';
+/** Body details and coach style reuse the Account page's own sheets. */
+export type Detail = OwnDetail | 'body' | 'coach';
+
+const areasInOrder = (areas: readonly InjuryArea[]) => AREAS.filter((a) => areas.includes(a.key)).map((a) => a.key);
+const noted = (injury: InjuryAnswer): InjuryAnswer => ({
+  areas: areasInOrder(injury.areas), worsening: hasInjuryDetail(injury) ? injury.worsening : null, note: injury.note.trim(), skipped: false,
+});
 
 export function DetailSheets({ open, profile, preferences, onClose, saveProfile, savePreferences, reload }: {
   open: Detail | null; profile: Profile; preferences: Preferences; onClose: () => void;
@@ -73,8 +81,38 @@ export function DetailSheets({ open, profile, preferences, onClose, saveProfile,
     </DetailSheet>
     <BodySheet visible={open === 'body'} profile={profile} preferences={preferences} onClose={onClose}
       saveProfile={saveProfile} savePreferences={savePreferences} />
-    <InjurySheet visible={open === 'injuries'} profile={profile} onClose={onClose} save={saveProfile} />
+    <DetailSheet {...sheet('injuries', 'a-injury-close')} large title="Anything we should work around?" saved={profile}
+      view={({ injuryHistory }) => ({ injury: parseInjury(injuryHistory) })} clean={({ injury }) => ({ injury: noted(injury) })}
+      save={({ injury }) => saveProfile(injury ? { injuryHistory: serializeInjury(injury) } : {})}
+      valid={({ injury }) => !hasInjuryDetail(injury) || injury.worsening !== null}>
+      {({ injury }, change) => injuryFields(injury, parseInjury(profile.injuryHistory), (next) => change({ injury: next }))}
+    </DetailSheet>
     <CoachSheet visible={open === 'coach'} preferences={preferences} onClose={onClose} save={savePreferences} />
+  </>;
+}
+
+/** Onboarding asks the last question on its own page and promises it can be changed here once the person has been seen. */
+function injuryFields(injury: InjuryAnswer, saved: InjuryAnswer, change: (next: InjuryAnswer) => void) {
+  const setAreas = (areas: InjuryArea[]) => {
+    // An answer about other areas says nothing about these.
+    const unchanged = areasInOrder(areas).join() === areasInOrder(saved.areas).join();
+    change({ ...injury, areas, worsening: unchanged ? saved.worsening : null });
+  };
+  return <>
+    <Txt role="body" tone="secondary">Old injuries, sore spots or surgeries. This isn’t a diagnosis.</Txt>
+    <ChipSet>
+      {AREAS.map((a) => {
+        const on = injury.areas.includes(a.key);
+        return <ChipChoice key={a.key} label={a.label} selected={on}
+          onPress={() => setAreas(on ? injury.areas.filter((k) => k !== a.key) : [...injury.areas, a.key])} />;
+      })}
+    </ChipSet>
+    <TextAnswer label="Anything to add?" value={injury.note} onChangeText={(note) => change({ ...injury, note })} placeholder="Type it" multiline maxLength={3000} />
+    {hasInjuryDetail(injury) ? <View style={s.group}>
+      <Txt role="bodyStrong">{QUESTION.worsening}</Txt>
+      {worseningAnswer(injury.worsening, (worsening) => change({ ...injury, worsening }))}
+      {needsPause(injury) ? <Notice kind="warning" text={`${pauseText(injury.areas)} Update this once you’ve been seen.`} captureId="a-injury-pause" announce /> : null}
+    </View> : null}
   </>;
 }
 

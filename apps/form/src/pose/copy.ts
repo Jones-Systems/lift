@@ -180,6 +180,11 @@ export function signedDegText(value: number): string {
   return `${r > 0 ? '+' : r < 0 ? minus : ''}${Math.abs(r)}°`;
 }
 
+/** The lean expected, quoted only when every flagged rep went past it: each rep is graded against its own depth. */
+export function expectedLeanText(range: readonly [number, number] | null, maxDeg: number | undefined): string | null {
+  return range && maxDeg !== undefined && Math.round(range[0]) > Math.round(maxDeg) ? degText(maxDeg) : null;
+}
+
 export function secondsText(value: number): string {
   return `${value.toFixed(1)} s`;
 }
@@ -237,6 +242,12 @@ export type FindingFacts = {
   adapted?: boolean;
 };
 
+/** Which side of mid-foot the bar was on, from signed offsets (positive is in front). */
+function barSide(range: FindingFacts['range'], front: string): string {
+  if (!range || range[0] >= 0) return front;
+  return range[1] <= 0 ? 'behind' : 'away from';
+}
+
 const isPull = (exercise: ExerciseKind) => exercise === 'deadlift';
 const isPress = (exercise: ExerciseKind) => exercise === 'bench_press' || exercise === 'overhead_press';
 
@@ -263,7 +274,7 @@ export function passSentence(id: CheckId, f: FindingFacts): string {
       : `${every} started from the shoulders.`;
     case 'barPath': return f.exercise === 'bench_press' ? 'Bar path curved back over the shoulders on the way up.' : 'Bar finished over mid-foot.';
     case 'tempoConsistency': return 'Steady rhythm: lowering times stayed consistent across the set.';
-    case 'velocityLoss': return `Bar speed held up across the set${f.lossPct != null ? ` (${Math.round(f.lossPct)}% slower at most)` : ''}.`;
+    case 'velocityLoss': return `Bar speed held up to the last rep${f.lossPct != null ? ` (${Math.round(f.lossPct)}% slower than the fastest rep)` : ''}.`;
   }
 }
 
@@ -278,13 +289,13 @@ export function issueSentence(id: CheckId, severity: 'warn' | 'issue', f: Findin
     case 'torsoLean': return `Torso leaned further forward than expected at the bottom${r ? ` (${rangeText(r[0], r[1], 0, '°', true)}${f.extra ? `; up to ${f.extra} expected` : ''})` : ''} ${on}`;
     case 'hipsFirst': return isPull(f.exercise) ? `Hips rose before the bar left the floor ${on}` : `Hips rose faster than chest out of the bottom ${on}`;
     case 'heelLift': return `Heels came up ${on}`;
-    case 'barOverMidfoot': return `Bar drifted ${r && r[1] < 0 ? 'behind' : 'forward of'} mid-foot${f.extra ? ` (up to ${f.extra})` : ''} ${on}`;
+    case 'barOverMidfoot': return `Bar drifted ${barSide(r, 'forward of')} mid-foot${f.extra ? ` (up to ${f.extra})` : ''} ${on}`;
     case 'lockout': return `Didn’t fully finish the top of ${who}`;
     case 'hingeKnees': return `Knees bent a lot compared with the hips ${on}`;
     case 'pressDepth': return f.exercise === 'bench_press'
       ? `Bar stopped short of the chest ${on}${r ? ` (elbow angle ${rangeText(r[0], r[1], 0, '°', true)})` : ''}`
       : `Reps started above the shoulders ${on}`;
-    case 'barPath': return f.exercise === 'bench_press' ? `Bar drifted towards your feet on the way up ${on}` : `Bar finished in front of mid-foot${f.extra ? ` (${f.extra})` : ''} ${on}`;
+    case 'barPath': return f.exercise === 'bench_press' ? `Bar drifted towards your feet on the way up ${on}` : `Bar finished ${barSide(r, 'in front of')} mid-foot${f.extra ? ` (${f.extra})` : ''} ${on}`;
     case 'tempoConsistency': return 'Lowering speed varied a lot across the set';
     case 'velocityLoss': return `Bar speed dropped ${f.lossPct != null ? `${Math.round(f.lossPct)}% ` : ''}by the end of the set`;
   }
@@ -295,12 +306,13 @@ export function cueFor(id: CheckId, f: FindingFacts): string {
   const c = POSE_COPY.cues;
   switch (id) {
     case 'eccentricTempo': return f.tempo
-      ? `Control the lowering phase towards ${rangeText(f.tempo.min, f.tempo.max, 0, ' s')}.` : c.eccentricTempo;
+      ? `Control the lowering phase towards ${f.tempo.min}${dash}${f.tempo.max} s.` : c.eccentricTempo;
     case 'hipsFirst': return isPull(f.exercise) ? c.hipsFirstPull : c.hipsFirst;
     case 'lockout': return isPress(f.exercise) ? c.lockoutPress : c.lockout;
     case 'barOverMidfoot': return isPull(f.exercise) || f.exercise === 'rdl' ? c.barOverMidfootPull : c.barOverMidfoot;
     case 'pressDepth': return f.exercise === 'bench_press' ? c.pressDepthBench : c.pressDepthOverhead;
-    case 'barPath': return f.exercise === 'bench_press' ? c.barPathBench : c.barPathOverhead;
+    // Bringing the head through moves a bar that is in front; one behind mid-foot gets the general cue.
+    case 'barPath': return f.exercise === 'bench_press' ? c.barPathBench : f.range && f.range[0] < 0 ? c.barOverMidfoot : c.barPathOverhead;
     default: return c[id];
   }
 }

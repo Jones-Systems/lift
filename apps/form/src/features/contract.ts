@@ -40,7 +40,7 @@ export type FormAccountAppProps = {
   /** The transaction observer belongs to a signed-in account, across route changes. */
   wrapMembership?: (ctx: FeatureSlotContext, changed: (value: Entitlements) => void, children: ReactNode) => ReactNode;
   renderHealth?: (ctx: FeatureSlotContext) => ReactNode;
-  /** Home root (training leaf). Without it the v1 today.account-entry is shown, with no workout start. */
+  /** Home root (training leaf). FormRuntime requires it; without one the home is blank. */
   renderHome?: (ctx: HomeSlotContext) => ReactNode;
   /**
    * Optional Context consumer: retain one initial capture promise per admitted entry across rerenders/effect reattachment.
@@ -144,6 +144,8 @@ export type SettingsSlotContext = {
   openEdit?: (target: SettingsEditTarget) => void;
   /** Movement list for Settings → Training → Cues (DGR-016). */
   openCuesIndex?: () => void;
+  /** The starting check a person did in setup, or a new one. */
+  openBaseline?: () => void;
   /** Forwarded FormAccountAppProps.onOpenSystemSettings. */
   openSystemSettings?: () => void;
   /** Present only when root supplies renderBody (DGR-015). */
@@ -186,6 +188,9 @@ export type BodyPrivacySummary =
       /** True only when this build offers Body Scan, whose results a person can save and delete. */
       bodyScan?: boolean };
 
+/** The plans are still being read, or could not be: then `error` says why. */
+export type PlansUnread = { error: string | null; retry(): void };
+
 export type HomeSlotContext = {
   presentation?: PresentationPolicy;
   sessionGeneration: string;
@@ -198,11 +203,14 @@ export type HomeSlotContext = {
   resources: FormResources;
   plans: Plan[];
   activePlan: Plan | null;
+  /** Present until the account's plans have been read. Until then an empty list does not mean there are none. */
+  plansUnread?: PlansUnread;
   readonly storedPlans: readonly StoredPlan[];
   renderSourceTraining?: SourceTrainingRenderer;
   /** Register the persistent Home owner for selection only; disposal must unregister this exact owner. */
   registerSourceTraining?: (selectExactPlan: (plan: SourcePlan) => boolean) => () => void;
   exercises: Exercise[];
+  exerciseCatalogFailed?: boolean;
   entitlements: Entitlements | null;
   openAccount(): void;
   openPlans(): void;
@@ -211,6 +219,10 @@ export type HomeSlotContext = {
   savedFirstPlanDestination(saved: ContextConfirmationResult): SavedFirstPlanDestination | null;
   openContextConfirmation?: () => void;
   openCues(exerciseId: string, backLabel: string): void;
+  openCalendar?: () => void;
+  openCuesIndex?: () => void;
+  /** Rises after each cue save attempt, so a screen kept mounted underneath reads its cues again. */
+  cueEdits?: number;
   openSettings(): void;
   openBody?: () => void;
   openCommunity?: () => void;
@@ -247,6 +259,8 @@ export type FeatureSlotContext = {
   commandOwner?: CommandOwner;
   presentation?: PresentationPolicy;
   account: Account; appMode: AppMode; resources: FormResources; close(): void;
+  /** What the screen's back button names, when it was not opened from Settings. */
+  backLabel?: string;
   /** Memory-only identity for this sign-in, including a fresh sign-in of the same account. */
   sessionGeneration: string;
   voiceScope?: SharedVoiceScope;
