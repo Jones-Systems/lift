@@ -5,10 +5,10 @@ import { Still } from './Still';
 import type { StageProps } from './types';
 
 export const CAN_TURN = false;
-export function Stage({ act, top, bottom, light, label, children }: StageProps) {
+export function Stage({ act, top, bottom, light, glow, label, children }: StageProps) {
   return (
     <View style={s.fill} testID="on2-stage">
-      <View accessible accessibilityRole="image" accessibilityLabel={label} style={s.fill}><Still act={act} top={top} bottom={bottom} light={light} /></View>
+      <View accessible accessibilityRole="image" accessibilityLabel={label} style={s.fill}><Still act={act} top={top} bottom={bottom} light={light} glow={glow} /></View>
       {children}
     </View>
   );

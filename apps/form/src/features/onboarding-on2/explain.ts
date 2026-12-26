@@ -41,7 +41,7 @@ export const EXPLAIN: Readonly<Record<ExplainId, Explanation>> = {
     'It changes two things: how long you warm up, and how long you rest between sets. That’s our choice, to start gently. You can skip it and we’ll use the usual pace.'),
   noBody: ours('noBody', 'Why we don’t ask your weight',
     'Nothing in your first plan uses your height or your weight. So we don’t ask.'),
-  look: ours('look', 'Two ways to see Form',
+  look: ours('look', 'Two ways to see form',
     'Easier to see has bigger words, stronger contrast and calmer movement. Everything else is the same. You can switch any time.'),
   muscles: ours('muscles', 'What lights up',
     'The warm colour shows which muscles a move uses most. It’s a guide to where you may feel it. Turn the figure to see the back.'),

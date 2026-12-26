@@ -125,5 +125,5 @@ export const liftUp = {
   tempo: { first: 'lift', start: 0.3, out: 2.1, end: 0.6, back: 2.3 },
   pose: { knee: [[0, 104], [0.35, 68], [0.7, 26], [1, 6]], pelvis: [[0, 34], [0.35, 27], [0.7, 11], [1, 0]], lumbar: [[0, 14], [0.7, 2], [1, -6]], neck: [[0, -30], [0.6, -8], [1, -8]], retract: [-4, 5], elevate: [0, 3] },
   muscles: { primary: ['quads', 'gluteMax'], secondary: ['deltFront', 'adductors'], stabilizer: ['erectors', 'hams', 'abs', 'trapUpper'] },
-  cues: ['Squat down close to what you are lifting', 'Stand up tall with it', 'Lift it overhead with a smile'],
+  cues: ['Squat down close to what you are lifting', 'Stand up tall with it', 'Lift it overhead, elbows soft'],
 };

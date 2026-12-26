@@ -3,7 +3,7 @@
 // with honey and apricot sunlight. The lettering is Open Mat's.
 
 export const color = {
-  ink: '#193d38', soft: '#41605a', cream: '#fffdf8', veil: '#fffdf8d9', action: '#0b6957', actionPressed: '#084f42', onAction: '#ffffff',
+  ink: '#193d38', soft: '#33524c', cream: '#fffdf8', veil: '#fffdf8d9', action: '#0b6957', actionPressed: '#084f42', onAction: '#ffffff',
   chosen: '#0b6957', onChosen: '#ffffff', edge: '#193d3830', sun: '#f6c25c', sunSoft: '#ffe7c9', coral: '#e5753c', mist: '#e3f0ea', aqua: '#dcf1f2',
   care: '#a52e32', careSoft: '#fff0ee', scrim: '#193d384d', clear: '#00000000', shade: '#193d3826', path: '#193d3833',
   /** Easier to see: near black on white, with firm edges. */
@@ -38,4 +38,4 @@ export const size = {
 } as const;
 export const mark = { target: 48, dot: 20, dotOn: 28, stroke: 3, fill: '#fffdf8', line: '#a52e32', lineOn: '#a52e32' } as const;
 /** How this design moves: quick to answer, then a small bounce, as a body does when it lands. */
-export const motion = { pop: { friction: 5.5, tension: 150 }, step: { friction: 7.5, tension: 90 }, sheet: { friction: 10, tension: 80 }, bob: 5, squash: 0.05, hop: 12, stagger: 34, press: 0.96 } as const;
+export const motion = { pop: { friction: 8, tension: 140 }, step: { friction: 9, tension: 90 }, sheet: { friction: 10, tension: 80 }, bob: 3, squash: 0.02, hop: 7, stagger: 28, press: 0.96 } as const;

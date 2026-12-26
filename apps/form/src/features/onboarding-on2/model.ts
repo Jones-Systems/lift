@@ -136,7 +136,7 @@ export const PLACES: readonly { id: Place; title: string; detail: string; kit: r
 export const KIT: readonly { id: Kit; label: string; move: MoveId }[] = [
   { id: 'chair', label: 'Sturdy chair', move: 'sit-to-stand' },
   { id: 'dumbbells', label: 'Dumbbells', move: 'biceps-curl' },
-  { id: 'bands', label: 'Stretchy band', move: 'band-pull' },
+  { id: 'bands', label: 'Resistance band', move: 'band-pull' },
   { id: 'barbell', label: 'Barbell', move: 'romanian-deadlift' },
   { id: 'bench', label: 'Bench', move: 'bench-press' },
   { id: 'pullup', label: 'Pull-up bar', move: 'pull-up' },
@@ -555,13 +555,13 @@ const FOR: Readonly<Partial<Record<MoveId, string>>> = {
 };
 /** For moves that use something they told us they have. */
 const USES: Readonly<Partial<Record<MoveId, string>>> = {
-  'db-row': 'You have dumbbells, so there’s something good to pull.', 'db-press': 'You have dumbbells, so they go from your shoulders to the sky.',
-  'db-hinge': 'You have dumbbells, so they come along for the bend.', 'front-squat': 'You have dumbbells, so you hold them close and sit down.',
+  'db-row': 'You have dumbbells, so there’s something good to pull.', 'db-press': 'You have dumbbells, so you press them from your shoulders.',
+  'db-hinge': 'You have dumbbells, so you hold them for the bend.', 'front-squat': 'You have dumbbells, so you hold them close and sit down.',
   'biceps-curl': 'You have dumbbells, so your arms get a turn of their own.', 'lateral-raise': 'You have dumbbells, so your shoulders get a turn.',
   'bench-press': 'You have a bench and a barbell, so we begin with the empty bar.', 'overhead-press': 'You have a barbell, and empty is plenty to press with at first.',
   'bent-over-row': 'You have a barbell, so there’s something good to pull.', 'back-squat': 'You have a barbell, so it rests on your back for this one.',
-  deadlift: 'You have a barbell, so we pick it up, empty at first.', 'romanian-deadlift': 'You have a barbell, and it shows you a good bend.',
-  'band-pull': 'You have a band, so there’s something good to stretch.', 'pull-up': 'You have a bar to hang from, so your back gets its turn.',
+  deadlift: 'You have a barbell, so we pick it up, empty at first.', 'romanian-deadlift': 'You have a barbell, which is a good way to learn the hip bend.',
+  'band-pull': 'You have a band, so we use it for your upper back.', 'pull-up': 'You have a bar to hang from, so your back gets its turn.',
 };
 const lower = (move: MoveId) => { const name = moveName(move); return name.startsWith('Romanian') ? name : name.charAt(0).toLowerCase() + name.slice(1); };
 /** "your knee and hip", "another area". */
@@ -849,17 +849,17 @@ export type MentionKey = 'look' | 'outfit' | 'goal' | 'experience' | 'days' | 'm
 
 const SAY = {
   look: { standard: 'Bright and lively. Good to meet you.', easy: 'Bigger, bolder, calmer. Is that better?' },
-  outfit: { sun: 'Sunny side up. I like it.', sea: 'Cool and calm, like the sea.', berry: 'Berry. That’s a cheerful one.', leaf: 'Fresh as a leaf.' },
+  outfit: { sun: 'Warm gold. A good choice.', sea: 'Sea blue. Cool and calm.', berry: 'Berry. A good strong colour.', leaf: 'Leaf green. Easy on the eyes.' },
   goal: {
     everyday: 'Chairs, stairs, shopping. Let’s make them easy.', stronger: 'Stronger it is. We’ll build it up bit by bit.',
-    muscle: 'Good. Steady work, and a little more each time.', family: 'Up we go. They’ll love having you along.',
+    muscle: 'Good. Steady work, and a little more each time.', family: 'Lifting, carrying, up and down. Good.',
     steady: 'Steady on your feet. A good thing to work on.', joints: 'Slow and smooth, then. No rushing.',
   },
   experience: {
     new: 'Everyone starts here. I’ll show you each move.', returning: 'Welcome back. We’ll start light and see.',
     regular: 'Lovely. You’ll know some of these already.',
   },
-  place: { home: 'Home it is. A little floor is plenty.', gym: 'The gym. Lots to play with there.', away: 'Anywhere, then. You’re all you need.' },
+  place: { home: 'Home it is. A little floor is plenty.', gym: 'The gym. Plenty to work with there.', away: 'Anywhere, then. You’re all you need.' },
   worsening: { no: 'Thank you. I’ll go gently there.', yes: 'Thank you for telling me. That comes first.', unsure: 'Not sure is a good answer. We’ll be careful.' },
   ageBand: {
     under40: 'Thanks. A minute’s rest between sets, then.', '40s': 'Thanks. I’ll add a minute to your warm-up.',

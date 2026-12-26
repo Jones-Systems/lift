@@ -50,7 +50,7 @@ export function Steps({ text, role = 'title', center, testID }: { text: string; 
   return (
     <View accessible accessibilityRole="header" accessibilityLabel={text} aria-level={1} testID={testID} style={[s.words, center && s.wordsMid]}>
       {words.map((word, i) => (
-        <Animated.View key={`${word}${i}`} style={{ transform: [{ translateY: rise[i].interpolate({ inputRange: [0, 1], outputRange: [0, -motion.hop] }) }, { rotate: rise[i].interpolate({ inputRange: [0, 1], outputRange: ['0deg', i % 2 ? '4deg' : '-4deg'] }) }] }}>
+        <Animated.View key={`${word}${i}`} style={{ transform: [{ translateY: rise[i].interpolate({ inputRange: [0, 1], outputRange: [0, -motion.hop] }) }] }}>
           <Text allowFontScaling={!forced} maxFontSizeMultiplier={DISPLAY_CAP} style={[t, { color: skin.ink }]}>{i < words.length - 1 ? `${word}\u00a0` : word}</Text>
         </Animated.View>
       ))}

@@ -19,6 +19,8 @@ export type Playing = { move: Move; track: Track };
 export class Host {
   readonly row: Float32Array;
   now: Playing; t = 0; rep = 0; opacity = 1; gear = 1; settled = false;
+  /** Repeats finished since the start, and the number of the last one. A gesture hands over to standing easy as it ends, so these outlive `rep`. */
+  finished = 0; last = 0;
   /** Where the host looks, in radians to its own left and up. */ gaze = [0, 0]; private look = [0, 0];
   /** 0 to 1 while it breathes; a held bar would drift, so then it is 0. */ clock = 0;
   private readonly rest: Playing; private readonly body: Body; private readonly n: number; private readonly right: boolean[];
@@ -66,7 +68,7 @@ export class Host {
     if (still) this.t = move.still;
     else if (this.phase === 'play' && this.w > 0.72 && this.rep < this.limit) {
       this.t += dt / track.seconds;
-      if (this.t >= 1) { this.t -= 1; this.rep += 1; if (this.rep >= this.limit) { this.t = 0; if (move.kind === 'gesture' && move.id !== 'rest') this.play(this.rest); this.settled = true; } }
+      if (this.t >= 1) { this.t -= 1; this.rep += 1; this.finished += 1; this.last = this.rep; if (this.rep >= this.limit) { this.t = 0; if (move.kind === 'gesture' && move.id !== 'rest') this.play(this.rest); this.settled = true; } }
     }
     this.pose(still);
   }

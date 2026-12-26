@@ -13,11 +13,12 @@ export type StageProps = {
   /** Change it to make the host do the same thing again. */ cue?: number;
   /** False holds the start position. */ playing?: boolean;
   /** Stop after this many reps and stand easy. */ reps?: number;
+  /** How brisk the movement is; 1 is the pace it is taught at. */ pace?: number;
   /** Reduced motion: still poses, changed at once. */ still: boolean;
   /** Pixels of the page kept free above and below the host. The room itself always fills the page. */
   top: number; bottom: number;
   /** Moves the host sideways by this share of the width, to leave room for words beside it. */ side?: number;
-  light: LightId; outfit: OutfitId; easy: boolean;
+  light: LightId; outfit: OutfitId; easy: boolean; /** The sun opens out behind the host, once, for something finished. */ glow?: boolean;
   /** Degrees; the best side of the current movement when left out. */ yaw?: number;
   /** Change it to send the host once round on the turntable. */ spin?: number;
   /** Show which muscles do the work. */ muscles?: boolean;
@@ -25,6 +26,7 @@ export type StageProps = {
   /** Called on every drawn frame. Must be cheap. */ onBeat?: (beat: Beat) => void;
   onRep?: (rep: number) => void;
   /** Said once the person has turned the host. */ onTurn?: () => void;
+  /** Called when the 3D figure cannot be shown and the still picture takes over. */ onStill?: () => void;
   /** Movements likely to come next, worked out ahead of time. */ soon?: readonly MoveId[];
   /** What a screen reader says about the picture. */ label: string;
   children?: ReactNode;

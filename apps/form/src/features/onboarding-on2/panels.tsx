@@ -5,16 +5,15 @@ import { Icon } from '../shared/icons';
 import type { DayKey } from '../shared/controls/model';
 import * as M from './model';
 import { MOVES, type MoveId } from './moves';
-import { CAN_TURN } from './stage/Stage';
 import { OUTFITS as CLOTHES } from './stage/looks';
 import { color, motion, size, space } from './tokens';
 import { Choices, Pill, Quiet, Round, Row, Strip, T, useGrow, useKit, useSpring } from './ui';
 
 const native = Platform.OS !== 'web';
 export type PanelProps = {
-  answers: M.Answers; still: boolean;
+  answers: M.Answers; /** Nothing on the stage moves by itself. */ still: boolean; /** Places can be tapped on the host. */ spots: boolean;
   tell: (next: M.Answers, key: M.MentionKey | null) => void;
-  show: (act: MoveId, more?: { yaw?: number; reps?: number }) => void;
+  show: (act: MoveId, more?: { yaw?: number; reps?: number; pace?: number }) => void;
 };
 
 export function LookPanel({ answers, tell, show, onOutfit }: PanelProps & { onOutfit: () => void }) {
@@ -45,22 +44,28 @@ export function ExperiencePanel({ answers, tell, show }: PanelProps) {
   return <View style={s.stack}>{M.EXPERIENCES.map((e, i) => <View key={e.id} style={{ marginLeft: space.s20 * i, marginRight: space.s20 * (2 - i) }}><Pill label={e.title} detail={e.detail} on={answers.experience === e.id} onPress={() => { tell({ ...answers, experience: e.id }, 'experience'); show(e.move, { reps: 3 }); }} testID={`on2-experience-${e.id}`} /></View>)}</View>;
 }
 
-const ARC = [15, 7, 2, 0, 2, 7, 15], DAY_MS = 1250;
+const ARC = [15, 7, 2, 0, 2, 7, 15], REST_MS = 850, LONGEST_MS = 6000, PACE = 1.9, YAW = 34;
+/** One quick repeat of something like what they came for, standing on the same spot all week. */
+const DAY_MOVE: Readonly<Record<M.Goal, MoveId>> = { everyday: 'squat', stronger: 'front-squat', muscle: 'biceps-curl', family: 'lift-up', steady: 'calf-raise', joints: 'hinge' };
 /** The week as an arc of stepping stones. A small sun hops along it while the host lives each day: a rep, or a rest. */
-export function WeekPanel({ answers, tell, show, still }: PanelProps) {
+export function WeekPanel({ answers, tell, show, still, listen }: PanelProps & { /** Called when the host finishes a repeat. */ listen: { current: (() => void) | null } }) {
   const grow = useGrow()('small'), week = M.weekView(answers), [at, setAt] = useState<number | null>(null), hop = useRef(new Animated.Value(0)).current, latest = useRef({ answers, show });
   latest.current = { answers, show };
   const key = answers.days.join(), wide = grow > 1.5;
   useEffect(() => {
     if (still || wide) return undefined;
-    let day = 0; const step = () => {
-      if (day > 6) { setAt(null); latest.current.show('rest'); return; }
-      const now = M.weekView(latest.current.answers)[day]; setAt(day);
-      if (now.kind === 'strength') latest.current.show('squat', { reps: 1 }); else if (now.kind === 'walk') latest.current.show('rest');
-      Animated.spring(hop, { toValue: day, ...motion.step, useNativeDriver: native }).start(); day += 1; timer = setTimeout(step, DAY_MS);
+    let day = 0, timer: ReturnType<typeof setTimeout>;
+    const step = () => {
+      clearTimeout(timer); listen.current = null; const { answers: a, show: ask } = latest.current;
+      if (day > 6) { setAt(null); ask('rest', { yaw: YAW }); return; }
+      const kind = M.weekView(a)[day].kind, lively = kind !== 'rest'; setAt(day);
+      Animated.spring(hop, { toValue: day, ...motion.step, useNativeDriver: native }).start(); day += 1;
+      // A strength day or a walk lasts exactly as long as the host's repeat; a rest day passes quietly.
+      if (lively) { ask(kind === 'walk' ? 'march' : a.goal ? DAY_MOVE[a.goal] : 'squat', { reps: 1, pace: kind === 'walk' ? 1 : PACE, yaw: YAW }); listen.current = step; } else ask('rest', { yaw: YAW });
+      timer = setTimeout(step, lively ? LONGEST_MS : REST_MS);
     };
-    let timer = setTimeout(step, 700); return () => clearTimeout(timer);
-  }, [key, still, wide, hop]);
+    timer = setTimeout(step, 500); return () => { clearTimeout(timer); listen.current = null; };
+  }, [key, still, wide, hop, listen]);
   const [span, setSpan] = useState(0), cell = span / 7, advice = M.adviceFor(answers), all = [0, 1, 2, 3, 4, 5, 6];
   return (
     <>
@@ -106,13 +111,13 @@ export function KitPanel({ answers, tell, show }: PanelProps) {
 }
 
 const BEHIND: readonly M.InjuryArea[] = ['upper-back', 'lower-back'];
-export function CarePanel({ answers, tell, show, onBack }: PanelProps & { onBack: (back: boolean) => void }) {
+export function CarePanel({ answers, tell, show, spots, onBack }: PanelProps & { onBack: (back: boolean) => void }) {
   const { care } = answers, grow = useGrow()('strong');
   const chips = M.AREAS.map((a) => { const on = care.areas.includes(a.key); return <Pill key={a.key} many label={a.label} on={on} onPress={() => { tell(M.toggleArea(answers, a.key), 'care'); if (!on) onBack(BEHIND.includes(a.key)); }} testID={`on2-area-${a.key}`} />; });
   return (
     <>
       <Row middle><Pill label="Nothing right now" on={care.none} onPress={() => { tell(M.chooseNoCare(answers), 'care'); onBack(false); show('cheer'); }} testID="on2-area-none" /></Row>
-      {CAN_TURN && grow < 1.5 ? <Strip>{chips}</Strip> : <Row middle>{chips}</Row>}
+      {spots && grow < 1.5 ? <Strip>{chips}</Strip> : <Row middle>{chips}</Row>}
     </>
   );
 }
@@ -177,9 +182,9 @@ export const cues = (id: MoveId) => MOVES[id].cues;
 const s = StyleSheet.create({
   stack: { gap: space.s8 },
   swatchBox: { alignItems: 'center', minWidth: size.tap, gap: space.s6 }, swatch: { width: size.swatch, height: size.swatch, borderRadius: size.swatch / 2, borderWidth: size.ring, overflow: 'hidden' }, shirt: { height: '58%', borderBottomRightRadius: size.swatch / 3 },
-  week: { flexDirection: 'row', paddingTop: size.bead, paddingBottom: ARC[0] }, weekWrap: { flexWrap: 'wrap', gap: space.s8, justifyContent: 'center' }, day: { flex: 1, paddingHorizontal: space.s2 }, stone: { minHeight: size.tap, minWidth: 40, borderRadius: size.round, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s2 },
+  week: { flexDirection: 'row', paddingTop: size.bead + space.s8, paddingBottom: ARC[0] }, weekWrap: { flexWrap: 'wrap', gap: space.s8, justifyContent: 'center' }, day: { flex: 1, paddingHorizontal: space.s2 }, stone: { minHeight: size.tap, minWidth: 40, borderRadius: size.round, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s2 },
   stoneWide: { paddingHorizontal: space.s14 },
-  sun: { position: 'absolute', left: 0, top: -space.s4, width: size.bead, height: size.bead, borderRadius: size.bead / 2, backgroundColor: color.sun, borderWidth: size.ring, borderColor: color.coral },
+  sun: { position: 'absolute', left: 0, top: space.s4, width: size.bead, height: size.bead, borderRadius: size.bead / 2, backgroundColor: color.sun, borderWidth: size.ring, borderColor: color.coral },
   dial: { borderWidth: size.edgeEasy, overflow: 'hidden', justifyContent: 'flex-end' }, dialFill: { width: '100%' },
   weights: { gap: space.s8 }, pair: { minWidth: size.pair }, pairSmall: { minWidth: size.tap }, units: { marginLeft: space.s6 },
   moveHead: { flexDirection: 'row', alignItems: 'center', gap: space.s12 }, moveWords: { flex: 1, gap: space.s2 }, dots: { flexDirection: 'row', gap: space.s4 }, dot: { width: space.s12, height: space.s12, borderRadius: space.s6, backgroundColor: color.sun, borderWidth: size.edgeEasy, borderColor: color.coral },

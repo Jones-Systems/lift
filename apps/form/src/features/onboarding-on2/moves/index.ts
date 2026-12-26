@@ -13,7 +13,7 @@ import * as made from './exercises';
 import * as gestures from './gestures';
 
 export type MoveId =
-  | 'rest' | 'wave' | 'offer' | 'think' | 'heart' | 'stretch' | 'cheer'
+  | 'rest' | 'wave' | 'offer' | 'think' | 'heart' | 'stretch' | 'cheer' | 'march'
   | 'sit-to-stand' | 'squat' | 'front-squat' | 'hinge' | 'db-hinge' | 'lunge' | 'calf-raise' | 'db-press' | 'reach-press' | 'db-row' | 'band-pull' | 'lift-up'
   | 'back-squat' | 'bench-press' | 'bent-over-row' | 'biceps-curl' | 'deadlift' | 'lateral-raise' | 'overhead-press' | 'pull-up' | 'push-up' | 'romanian-deadlift';
 export type Move = {
@@ -22,7 +22,7 @@ export type Move = {
   kind: 'gesture' | 'exercise'; /** Take only this arm from the file; the rest of the body stays at rest. */ arm?: 'right';
   /** Degrees the figure is best seen from: 0 faces us, positive shows its left side. */ yaw: number;
   /** Rep position 0..1 of the most telling still pose. */ still: number;
-  /** Metres: draw a stool this high under it. */ seat?: number; /** Draw a band between the hands. */ band?: boolean;
+  /** Metres: draw a stool this high under it. */ seat?: number; /** Draw a band between the hands. */ band?: boolean; /** Draw an exercise ball between the hands. */ ball?: boolean;
   /** What is in the hands. */ gear: 'bodyweight' | 'dumbbells' | 'barbell' | 'band' | 'bar';
   /** Two or three short, friendly lines on how to do it. Gestures have none. */ cues: readonly string[];
 };
@@ -41,6 +41,7 @@ export const MOVES: Readonly<Record<MoveId, Move>> = {
   heart: gesture('heart', 'From the heart', gestures.heart, 8, { arm: 'right' }),
   stretch: gesture('stretch', 'Big stretch', gestures.stretch, 18),
   cheer: gesture('cheer', 'Hooray', gestures.cheer, 8),
+  march: gesture('march', 'Easy walk', gestures.march, 34, { still: 0.34 }),
   'sit-to-stand': exercise('sit-to-stand', made.sitToStand, 'bodyweight', 58, { seat: 0.45 }),
   squat: exercise('squat', made.squat, 'bodyweight', 48),
   'front-squat': exercise('front-squat', made.frontSquat, 'dumbbells', 40),
@@ -52,7 +53,7 @@ export const MOVES: Readonly<Record<MoveId, Move>> = {
   'reach-press': exercise('reach-press', made.reachPress, 'bodyweight', 22),
   'db-row': exercise('db-row', made.dbRow, 'dumbbells', 60),
   'band-pull': exercise('band-pull', made.bandPull, 'band', 20, { band: true }),
-  'lift-up': exercise('lift-up', made.liftUp, 'bodyweight', 42, { still: 0 }),
+  'lift-up': exercise('lift-up', made.liftUp, 'bodyweight', 42, { still: 0, ball: true }),
   'back-squat': exercise('back-squat', { ...backSquat, cues: ['Rest the bar across your upper back', 'Knees follow your toes', 'Whole foot stays on the floor'] }, 'barbell', 48, { file: backSquat }),
   'bench-press': exercise('bench-press', { ...benchPress, cues: ['Feet flat, shoulders snug on the bench', 'Lower the bar softly to your chest', 'Press it back up over your shoulders'] }, 'barbell', 62, { file: benchPress }),
   'bent-over-row': exercise('bent-over-row', { ...bentOverRow, cues: ['Lean over with a long back', 'Pull the bar to your belly', 'Lower it with control'] }, 'barbell', 60, { file: bentOverRow }),

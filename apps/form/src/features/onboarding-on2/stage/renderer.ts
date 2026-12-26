@@ -21,10 +21,10 @@ export type Shot = {
   row: Float32Array; track: Track; /** 0 hides the host, 1 shows it. */ opacity: number; /** 0 to 1: weights arrive once the hands are there. */ gear: number;
   /** Pixels, y down: where the feet stand, the middle of the host, and how many pixels a metre is. */
   floorY: number; midX: number; /** Metres: the depth it turns about. */ midZ: number; perMetre: number; yaw: number; pitch: number;
-  light: Light; outfit: Outfit; time: number; /** 0 to 1. */ muscles: number; ring: number; easy: number; blink: number;
+  light: Light; outfit: Outfit; time: number; /** 0 to 1. */ muscles: number; ring: number; easy: number; blink: number; /** 0 to 1: how far the sun behind the host has opened out. */ glow: number;
   spots: { at: readonly number[]; size: number; on: number }[];
   trails: { points: Float32Array; count: number }[]; trailOn: number;
-  seat: { at: readonly number[]; height: number } | null; band: boolean;
+  seat: { at: readonly number[]; height: number } | null; band: boolean; /** A leather exercise ball held between the palms. */ ball: boolean;
 };
 
 const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
@@ -66,7 +66,8 @@ void main(){
   // A little warmth in the cheeks, ears and nose, and a softly darker mouth.
   skin=mix(skin,skin*vec3(1.08,.80,.74),front*(.55*exp(-dot(f-vec2(.012,-.036),f-vec2(.012,-.036))/.00028)+.35*exp(-(vRest.x*vRest.x+pow(vRest.y-1.545,2.))/.00012)));
   float mx=abs(vRest.x), my=vRest.y-1.5085-3.*mx*mx, lip=front*exp(-pow(my/.0060,2.))*(1.-smoothstep(.016,.027,mx)); skin=mix(skin,skin*vec3(.93,.62,.58),lip*.7); float smile=front*exp(-pow((my-.0004)/.0011,2.))*(1.-smoothstep(.022,.029,mx)); skin=mix(skin,skin*vec3(.50,.28,.26),smile*.75);
-  vec3 base=mix(skin,uShorts,shorts); base=mix(base,uShirt,shirt); base=mix(base,uHair,hair);
+  vec3 base=mix(skin,uShorts,shorts); base=mix(base,uShirt,shirt); // The hair greys towards the temples.
+  vec3 locks=mix(uHair,max(uHair,vec3(.60,.57,.54)),.7*smoothstep(.052,.074,abs(vRest.x))*(1.-smoothstep(1.66,1.70,vRest.y))); base=mix(base,locks,hair);
   float cloth=max(shorts,shirt);
   { float rib=1.-smoothstep(.0,.006,abs(neck-SHIRT_ROUND-.010)); base*=1.-.10*rib*shirt; float hem=vArm<.5?abs(vRest.y-SHIRT_HEM-.012):abs(along()-SHIRT_SLEEVE+.05)*.27; base*=1.-.09*shirt*(1.-smoothstep(.001,.0028,hem)); base*=1.-.10*shorts*(1.-smoothstep(.001,.003,abs(vRest.y-HEM-.012))); }
   // Brows and eyes, calm and awake. The lid comes down over the iris and closes for a blink.
@@ -110,7 +111,7 @@ const VS_FULL = `#version 300 es
 precision highp float; out vec2 vP; void main(){ vP=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(vP*2.-1.,.99999,1.); }`;
 // The room: one seamless wall that curves into the floor, a low sun behind the host, and window light with a branch moving in it.
 const FS_ROOM = `#version 300 es
-precision highp float; in vec2 vP; uniform vec2 uSize; uniform vec3 uWall[2], uFloor[2], uSun, uShadeInk; uniform vec4 uDisc; uniform float uHorizon, uWindow, uTime; out vec4 col;
+precision highp float; in vec2 vP; uniform vec2 uSize; uniform vec3 uWall[2], uFloor[2], uSun, uShadeInk; uniform vec4 uDisc; uniform float uHorizon, uWindow, uTime, uGlow; out vec4 col;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 float leaf(vec2 p, vec2 at, float a, float l){ p-=at; float c=cos(a), s=sin(a); p=vec2(c*p.x+s*p.y,-s*p.x+c*p.y)/l; p.x=p.x*2.-1.; float w=.30*sqrt(max(0.,1.-p.x*p.x))*(1.-.32*p.x); return 1.-smoothstep(-.09,.11,abs(p.y)*1.-w+max(0.,abs(p.x)-.9)*2.); }
 /** A bough: a curved stem that ends in a leaf, with pairs of leaves along it, each moving a little by itself. */
@@ -120,6 +121,10 @@ void main(){
   vec3 wall=mix(uWall[1],uWall[0],smoothstep(0.,1.,up)), ground=mix(uFloor[0],uFloor[1],smoothstep(0.,.8,down)); float bend=smoothstep(26.*unit,-20.*unit,y-uHorizon); vec3 c=mix(wall,ground,bend);
   // Sun: a disc with a wide breath of light round it.
   float d=length(px-uDisc.xy)-uDisc.z; float disc=1.-smoothstep(-1.5*unit,2.5*unit,d); c=mix(c,uSun,uDisc.w*(disc*.92+.55*exp(-max(d,0.)/(95.*unit))*(1.-disc))*(1.-bend));
+  // Something finished: rays open out from the rim, long and short in turn, and one soft ring of light runs ahead of them.
+  if(uGlow>.001){ vec2 q=px-uDisc.xy; float a=atan(q.y,q.x)/6.28318*32.+.0, R=uDisc.z, r=length(q), side=abs(fract(a)-.5)/32.*6.28318*r, odd=mod(floor(a),2.), near=R*1.07, far=near+R*(odd>.5?.34:.2)*uGlow;
+    float ray=(1.-smoothstep(1.6*unit,3.*unit,side))*smoothstep(near-2.*unit,near+2.*unit,r)*(1.-smoothstep(far-2.*unit,far+2.*unit,r)), wave=exp(-pow((r-R*(1.+1.5*uGlow))/(16.*unit),2.))*(1.-uGlow);
+    c=mix(c,mix(uSun*vec3(1.,.93,.72),vec3(.93,.60,.24),.35),ray*smoothstep(0.,.25,uGlow)*(1.-bend)); c=mix(c,vec3(1.,.985,.93),wave*.8*(1.-bend)); }
   // Window light: four panes, leaning, with a branch swaying in front of them.
   if(uWindow>0.){ vec2 q=(px-vec2(uSize.x*.50,uHorizon))/unit/390.; q.x+=q.y*.42; vec2 g=(q-vec2(-.02,.62))/vec2(.40,.44); vec2 cell=abs(fract(g*vec2(1.,1.)+.5)-.5); float inside=(1.-smoothstep(.96,1.02,abs(g.x)))*(1.-smoothstep(.96,1.02,abs(g.y))); float bars=smoothstep(.025,.055,abs(g.x))*smoothstep(.022,.05,abs(abs(g.y)-.33));
     float leaves=max(bough(q,vec2(-.66,1.12),-.55,.66,.35,uTime),bough(q,vec2(.62,1.02),-2.75,.50,-.5,uTime+2.));
@@ -275,7 +280,7 @@ export class StageRenderer {
   private room(shot: Shot, W: number, H: number, scale: number): void {
     const gl = this.gl, p = this.program('room', VS_FULL, FS_ROOM), l = shot.light, wallAt = shot.floorY - shot.perMetre * 1.5 * Math.sin(shot.pitch), sun = Math.min(this.width * 0.40, shot.perMetre * 0.72);
     gl.useProgram(p.p); gl.uniform2f(p.u('uSize'), W, H); gl.uniform3fv(p.u('uWall'), [...rgb(l.wall[0]), ...rgb(l.wall[1])]); gl.uniform3fv(p.u('uFloor'), [...rgb(l.floor[0]), ...rgb(l.floor[1])]); gl.uniform3fv(p.u('uSun'), rgb(l.sun));
-    gl.uniform4f(p.u('uDisc'), shot.midX * scale, H - (shot.floorY - shot.perMetre * 1.12) * scale, sun * scale, 1); gl.uniform1f(p.u('uHorizon'), H - wallAt * scale); gl.uniform1f(p.u('uWindow'), l.window); gl.uniform1f(p.u('uTime'), shot.time);
+    gl.uniform4f(p.u('uDisc'), shot.midX * scale, H - (shot.floorY - shot.perMetre * 1.12) * scale, sun * scale, 1); gl.uniform1f(p.u('uHorizon'), H - wallAt * scale); gl.uniform1f(p.u('uWindow'), l.window); gl.uniform1f(p.u('uTime'), shot.time); gl.uniform1f(p.u('uGlow'), shot.glow);
     gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
   }
   private shadow(shot: Shot, L: number[]): M4 {
@@ -324,7 +329,8 @@ export class StageRenderer {
     if (gear < 0.02) { gl.disable(gl.BLEND); return; }
     blend(shot.opacity * gear);
     if (shot.band) { const { names } = this.body, hand = (S: string) => { const o = names.indexOf('m1' + S) * STRIDE + 4; return [row[o], row[o + 1], row[o + 2]]; }, a = hand('L'), b = hand('R'), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]), sag = Math.max(0, 0.5 - l) * 0.28;
-      for (let i = 0; i < 10; i += 1) { const at = (k: number) => [a[0] + d[0] * k, a[1] + d[1] * k - sag * 4 * k * (1 - k), a[2] + d[2] * k], s = at(i / 10), e = at((i + 1) / 10), v = [e[0] - s[0], e[1] - s[1], e[2] - s[2]], half = Math.hypot(v[0], v[1], v[2]) / 2; put(this.cyl, placeAlong([(s[0] + e[0]) / 2, (s[1] + e[1]) / 2, (s[2] + e[2]) / 2], v, [half * 1.04, 0.013 - 0.004 * Math.min(1, l), 0.009]), '#d8435a'); } }
+      for (let i = 0; i < 10; i += 1) { const at = (k: number) => [a[0] + d[0] * k, a[1] + d[1] * k - sag * 4 * k * (1 - k), a[2] + d[2] * k], s = at(i / 10), e = at((i + 1) / 10), v = [e[0] - s[0], e[1] - s[1], e[2] - s[2]], half = Math.hypot(v[0], v[1], v[2]) / 2; put(this.cyl, placeAlong([(s[0] + e[0]) / 2, (s[1] + e[1]) / 2, (s[2] + e[2]) / 2], v, [half * 1.04, 0.013 - 0.004 * Math.min(1, l), 0.009]), '#c4583f'); } }
+    if (shot.ball) { const { names } = this.body, hand = (S: string) => { const o = names.indexOf('m1' + S) * STRIDE + 4; return [row[o], row[o + 1], row[o + 2]]; }, a = hand('L'), b = hand('R'), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], r = Math.min(0.19, Math.max(0.1, Math.hypot(d[0], d[1], d[2]) / 2 - 0.035)) * grown, at = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; put(this.ball, placeAlong(at, X, [r, r, r]), '#9a5b3c'); put(this.ball, placeAlong(at, [0.5, 0.8, 0.2], [r * 0.045, r * 1.008, r * 1.008]), '#6e3c26'); }
     if (track.hasBar) {
       const y = row[x + 1], z = row[x + 2], bend = row[x + 23], drop = (at: number) => { const k = Math.max(0, Math.abs(at) - 0.18) / 0.52; return bend * k * k * (1.5 - 0.5 * Math.min(k, 1)); };
       const cuts = [-1.0, -0.66, -0.5, -0.34, -0.18, 0.18, 0.34, 0.5, 0.66, 1.0];

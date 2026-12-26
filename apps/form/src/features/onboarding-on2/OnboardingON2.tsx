@@ -16,11 +16,11 @@ import { CAN_TURN, Stage } from './stage/Stage';
 import { SPOT_IDS } from './stage/spots';
 import type { Beat, SpotId } from './stage/types';
 import type { LightId } from './stage/looks';
-import { Petals, Stones, TurnHint } from './flourish';
+import { Stones, TurnHint } from './flourish';
 import { size, space } from './tokens';
 import { Action, Credit, KitProvider, Pill, Quiet, Round, Steps, T, Walk, Why } from './ui';
 
-type Doing = { act: MoveId; cue: number; yaw?: number; reps?: number };
+type Doing = { act: MoveId; cue: number; yaw?: number; reps?: number; pace?: number };
 const LIGHT: Readonly<Record<M.StepId, LightId>> = { welcome: 'dawn', look: 'morning', goal: 'gold', experience: 'morning', week: 'noon', kit: 'gold', care: 'rose', about: 'morning', plan: 'dawn', try: 'gold', ready: 'dawn' };
 const SPOT_LABELS = Object.fromEntries(M.AREAS.filter((a) => a.key !== 'other').map((a) => [a.key, a.label])) as Record<SpotId, string>;
 const COUNT_WORD = ['', 'One', 'Two', 'Three'];
@@ -49,7 +49,7 @@ export function OnboardingON2({ state }: { state?: string }) {
   const [answers, setAnswers] = useState(first.answers), [step, setStep] = useState(first.step), [care, setCare] = useState(first.care);
   const [sheet, setSheet] = useState<SheetId | null>(first.sheet), [said, setSaid] = useState<M.MentionKey | null>(null), [nudge, setNudge] = useState<string | null>(null);
   const [trying, setTrying] = useState<TryStage>(first.trying), [rep, setRep] = useState(0), [picked, setPicked] = useState(0), [muscles, setMuscles] = useState(true), [started, setStarted] = useState(first.started);
-  const [turned, setTurned] = useState(false), [spin, setSpin] = useState(0), [back, setBack] = useState(false);
+  const [turned, setTurned] = useState(false), [live, setLive] = useState(CAN_TURN), [spin, setSpin] = useState(0), [back, setBack] = useState(false);
   const plan = useMemo(() => M.buildPlan(answers), [answers]);
   const [doing, setDoing] = useState<Doing>(() => ({ ...(first.trying === 'done' ? { act: 'cheer' } : opening(first.step, first.answers, M.buildPlan(first.answers))), cue: 0 }));
   const still = useReduceMotion(), easy = answers.look === 'easy', beat = useRef(new Animated.Value(0)).current, turn = useRef(new Animated.Value(0)).current, insets = useSafeAreaInsets();
@@ -57,7 +57,11 @@ export function OnboardingON2({ state }: { state?: string }) {
 
   /** At the largest text sizes only the question stays put; the rest scrolls above the button. */
   const large = (usePreviewTextScale() ?? window.fontScale) >= 1.5;
+  /** Only a moving host can count for the person. With a still picture or reduced motion they count with a tap. */
+  const counts = live && !still;
   const small = box.height < size.small || box.width < size.narrow;
+  /** Whoever waits for the host to finish a repeat. */
+  const listen = useRef<(() => void) | null>(null);
   const show = useCallback((act: MoveId, more: Partial<Doing> = {}) => setDoing((d) => ({ act, reps: 2, ...more, cue: d.cue + 1 })), []);
   const tell = useCallback((next: M.Answers, key: M.MentionKey | null) => { setAnswers(next); setSaid(key); setNudge(null); }, []);
   const go = useCallback((to: M.StepId, a: M.Answers = answers) => {
@@ -74,7 +78,7 @@ export function OnboardingON2({ state }: { state?: string }) {
   const today = DAY_KEYS[(new Date().getDay() + 6) % 7], next = M.nextDay(answers, answers.start.when === 'next' ? DAY_KEYS[(DAY_KEYS.indexOf(today) + 1) % 7] : today);
   const says = M.mention(answers), gate = M.ready(step, answers, care), move = plan.moves[Math.min(picked, plan.moves.length - 1)], firstMove = plan.moves[0];
   const why = (id: keyof typeof EXPLAIN) => () => setSheet({ kind: 'explain', id });
-  const panel: PanelProps = { answers, tell, show, still };
+  const panel: PanelProps = { answers, tell, show, still: !counts, spots: live };
 
   let title = '', lead = '', about: { label: string; id: keyof typeof EXPLAIN } | null = null, body: ReactNode = null, action: { label: string; go: () => void } = { label: 'Next', go: () => forward() }, second: ReactNode = null;
   switch (step) {
@@ -85,7 +89,7 @@ export function OnboardingON2({ state }: { state?: string }) {
     case 'look': title = 'How shall I look?'; lead = 'Pick what’s easiest on your eyes, and what I wear.'; about = { label: 'Two ways to see form', id: 'look' }; body = <LookPanel {...panel} onOutfit={() => setSpin((n) => n + 1)} />; break;
     case 'goal': title = 'What would you like to do more easily?'; lead = 'Tap one and I’ll show you.'; about = { label: 'What your answer changes', id: 'goal' }; body = <GoalPanel {...panel} />; break;
     case 'experience': title = 'Have you trained before?'; lead = 'There’s no wrong answer. We start from it.'; about = { label: 'Why we ask', id: 'experience' }; body = <ExperiencePanel {...panel} />; break;
-    case 'week': title = 'Which days suit you?'; lead = 'Watch me go through your week.'; about = { label: 'Why there are gaps', id: 'restDays' }; body = <WeekPanel {...panel} />; break;
+    case 'week': title = 'Which days suit you?'; lead = 'Watch me go through your week.'; about = { label: 'Why there are gaps', id: 'restDays' }; body = <WeekPanel {...panel} listen={listen} />; break;
     case 'kit': title = 'Where will you move, and with what?'; lead = 'Tap anything you have. I’ll try it out.'; about = { label: 'What if I have nothing?', id: 'kit' }; body = <KitPanel {...panel} />; break;
     case 'care':
       if (care === 'check') { title = M.CHECK_TITLE; lead = M.checkLead(answers.care.areas); body = <CheckPanel {...panel} />; second = <Quiet label={M.URGENT_LINK} tone="care" icon="shield-alert" onPress={() => setSheet({ kind: 'urgent' })} testID="on2-urgent" />; }
@@ -99,10 +103,10 @@ export function OnboardingON2({ state }: { state?: string }) {
       body = <PlanPanel plan={plan} picked={picked} onPick={(i) => { setPicked(i); show(plan.moves[i].move, { reps: 4 }); }} onHow={() => { setSheet({ kind: 'howto' }); show(move.move, { reps: 6 }); }} onSwap={() => setSheet({ kind: 'swap' })} onReasons={() => setSheet({ kind: 'reasons' })} />;
       action = { label: 'Try the first with me', go: () => forward() }; break;
     case 'try':
-      title = trying === 'before' ? `Shall we? ${firstMove.name}, three times` : trying === 'going' ? (rep ? `${COUNT_WORD[rep]}${rep < TRY_REPS ? '. And again' : '!'}` : 'Down we go, with me') : 'Your first three, done';
+      title = trying === 'before' ? `Shall we? ${firstMove.name}, three times` : trying === 'going' && !counts ? 'Three of these, at your own pace' : trying === 'going' ? (rep ? `${COUNT_WORD[rep]}${rep < TRY_REPS ? '. And again' : '!'}` : 'Move with me') : 'Your first three, done';
       lead = trying === 'done' ? 'That’s how all of it feels: small, steady, together.' : MOVES[firstMove.move].cues[Math.min(rep, MOVES[firstMove.move].cues.length - 1)] ?? 'In through your nose, slowly out.';
-      action = trying === 'before' ? { label: 'Do three with me', go: () => { setRep(0); setTrying('going'); show(firstMove.move, { reps: TRY_REPS }); } } : trying === 'going' ? { label: 'Stop here', go: () => { setTrying('before'); setRep(0); show(firstMove.move, { reps: undefined }); } } : { label: 'Lovely. What’s next?', go: () => forward() };
-      if (trying === 'before') second = <Quiet label="Not now" onPress={() => forward()} testID="on2-skip" />; else if (trying === 'done') second = <Quiet label="Three more" icon="rotate-ccw" onPress={() => { setRep(0); setTrying('going'); show(firstMove.move, { reps: TRY_REPS }); }} testID="on2-again" />;
+      action = trying === 'before' ? { label: 'Do three with me', go: () => { setRep(0); setTrying('going'); show(firstMove.move, { reps: TRY_REPS }); } } : trying === 'going' && !counts ? { label: rep + 1 < TRY_REPS ? `That’s ${COUNT_WORD[rep + 1].toLowerCase()}` : 'That’s three', go: () => { const n = rep + 1; setRep(n); if (n >= TRY_REPS) { setTrying('done'); show('cheer'); } } } : trying === 'going' ? { label: 'Stop here', go: () => { setTrying('before'); setRep(0); show(firstMove.move, { reps: undefined }); } } : { label: 'What’s next?', go: () => forward() };
+      if (trying === 'before' || (trying === 'going' && !counts)) second = <Quiet label="Not now" onPress={() => forward()} testID="on2-skip" />; else if (trying === 'done') second = <Quiet label="Three more" icon="rotate-ccw" onPress={() => { setRep(0); setTrying('going'); show(firstMove.move, { reps: TRY_REPS }); }} testID="on2-again" />;
       break;
     case 'ready':
       if (started) { title = 'Off we go'; lead = `${plan.name} opens here, with ${plan.warmup} minutes of warming up first. This preview stops before the workout.`; action = { label: 'Back to my plan', go: () => { setStarted(false); show('rest'); } }; break; }
@@ -122,15 +126,14 @@ export function OnboardingON2({ state }: { state?: string }) {
   const bottom = (sheet ? cover : foot) + (small ? space.s14 : space.s24), top = sheet ? space.s32 * 2 : head + space.s8 + (step === 'try' && trying !== 'before' ? size.stone + space.s14 : 0);
   const onBeat = useCallback((b: Beat) => { beat.setValue(b.move === 'rest' ? 0 : b.depth); turn.setValue(b.t); }, [beat, turn]);
   const spots = step === 'care' && care !== 'check' ? answers.care.areas.filter((k): k is SpotId => k !== 'other') : step === 'care' ? answers.care.areas.filter((k): k is SpotId => k !== 'other') : [];
-  const soon = useMemo<MoveId[]>(() => step === 'look' || step === 'goal' ? M.GOALS.map((g) => g.move) : step === 'experience' ? M.EXPERIENCES.map((e) => e.move) : step === 'week' || step === 'kit' ? [M.JUST_ME.move, ...M.KIT.map((k) => k.move)] : ['welcome', 'care'].includes(step) ? ['offer', 'think', 'rest'] : plan.moves.map((m) => m.move), [step, plan]);
+  const soon = useMemo<MoveId[]>(() => step === 'look' || step === 'goal' ? M.GOALS.map((g) => g.move) : step === 'experience' ? M.EXPERIENCES.map((e) => e.move) : step === 'week' || step === 'kit' ? ['march', M.JUST_ME.move, ...M.KIT.map((k) => k.move)] : ['welcome', 'care'].includes(step) ? ['offer', 'think', 'rest'] : plan.moves.map((m) => m.move), [step, plan]);
 
   return (
     <KitProvider easy={easy} still={still} beat={beat} small={small}>
       <View style={s.page} testID="screen-onboarding-on2" onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setBox((b) => (b.width === width && b.height === height ? b : { width, height })); }}>
-        <Stage act={doing.act} cue={doing.cue} reps={doing.reps} playing={!(step === 'try' && trying === 'before')} still={still} top={top} bottom={bottom} light={easy ? 'plain' : LIGHT[step]} outfit={answers.outfit} easy={easy} spin={spin}
+        <Stage act={doing.act} cue={doing.cue} reps={doing.reps} pace={doing.pace} playing={!(step === 'try' && trying === 'before')} still={still} top={top} bottom={bottom} light={easy ? 'plain' : LIGHT[step]} outfit={answers.outfit} glow={step === 'try' && trying === 'done'} easy={easy} spin={spin}
           yaw={step === 'care' && care === 'ask' ? (back ? 180 : 12) : doing.yaw} muscles={muscles && (step === 'plan' || step === 'try') && lying} spots={spots} onSpot={step === 'care' && care === 'ask' && !sheet ? (id) => { tell(M.toggleArea(answers, id), 'care'); } : undefined} spotLabels={SPOT_LABELS}
-          onBeat={onBeat} onRep={(n) => { if (going) { setRep(n); if (n >= TRY_REPS) { setTrying('done'); show('cheer'); } } }} onTurn={() => setTurned(true)} soon={soon} label={`Your guide. ${MOVES[doing.act].name}.`} />
-        {going || trying === 'done' ? <Petals on={trying === 'done'} still={still} top={top} bottom={bottom} /> : null}
+          onBeat={onBeat} onRep={(n) => { listen.current?.(); if (going) { setRep(n); if (n >= TRY_REPS) { setTrying('done'); show('cheer'); } } }} onTurn={() => setTurned(true)} onStill={() => setLive(false)} soon={soon} label={`Your guide. ${MOVES[doing.act].name}.`} />
         <View style={[s.over, { paddingTop: insets.top, paddingBottom: insets.bottom }]} pointerEvents="box-none"><View style={s.column} pointerEvents="box-none">
           <View style={[s.head, small && s.headSmall]} pointerEvents="box-none" onLayout={(e) => setHead(e.nativeEvent.layout.height + insets.top)}>
             <View style={s.bar} pointerEvents="box-none">
@@ -149,20 +152,20 @@ export function OnboardingON2({ state }: { state?: string }) {
             {sheet ? null : (
               <View style={s.aside} pointerEvents="box-none">
                 {about ? <Why about={about.label} onPress={why(about.id)} testID="on2-why" /> : null}
-                {step === 'care' && care === 'ask' && CAN_TURN ? <Round icon="rotate-ccw" label={back ? 'Turn me to the front' : 'Turn me to see my back'} on={back} onPress={() => setBack((b) => !b)} testID="on2-turn" /> : null}
-                {step !== 'plan' || !CAN_TURN ? null : large ? <Round icon="eye" label="Show the working muscles" on={muscles} onPress={() => setMuscles((m) => !m)} testID="on2-muscles" /> : <Pill many label="Muscles" say="Show the working muscles" on={muscles} onPress={() => setMuscles((m) => !m)} testID="on2-muscles" />}
-                {(step === 'plan' || step === 'try') && muscles && CAN_TURN && !going ? <Why about="What lights up" onPress={why('muscles')} testID="on2-why-muscles" /> : null}
+                {step === 'care' && care === 'ask' && live ? <Round icon="rotate-ccw" label={back ? 'Turn me to the front' : 'Turn me to see my back'} on={back} onPress={() => setBack((b) => !b)} testID="on2-turn" /> : null}
+                {step !== 'plan' || !live ? null : large ? <Round icon="eye" label="Show the working muscles" on={muscles} onPress={() => setMuscles((m) => !m)} testID="on2-muscles" /> : <Pill many label="Muscles" say="Show the working muscles" on={muscles} onPress={() => setMuscles((m) => !m)} testID="on2-muscles" />}
+                {(step === 'plan' || step === 'try') && muscles && live && !going ? <Why about="What lights up" onPress={why('muscles')} testID="on2-why-muscles" /> : null}
               </View>
             )}
-            {step === 'try' && trying !== 'before' && !sheet ? <Stones rep={trying === 'done' ? TRY_REPS : rep} total={TRY_REPS} turn={turn} still={still} /> : null}
-            {CAN_TURN && !turned && !sheet && !large && (step === 'welcome' || (step === 'plan' && !small)) ? <TurnHint still={still} /> : null}
-            {step === 'care' && care === 'ask' && CAN_TURN && !sheet && !large && !answers.care.areas.length ? <View style={s.hint} pointerEvents="none"><T role="small">Tap where it’s sore</T></View> : null}
+            {step === 'try' && trying !== 'before' && !sheet ? <Stones rep={trying === 'done' ? TRY_REPS : rep} total={TRY_REPS} turn={turn} still={!counts} /> : null}
+            {live && !turned && !sheet && !large && (step === 'welcome' || (step === 'plan' && !small)) ? <TurnHint still={still} /> : null}
+            {step === 'care' && care === 'ask' && live && !sheet && !large && !answers.care.areas.length ? <View style={s.hint} pointerEvents="none"><T role="small">Tap where it’s sore</T></View> : null}
           </View>
           {sheet ? null : (
             <View style={[s.foot, small && s.footSmall, { maxHeight: Math.max(size.minStage, box.height - head - (small || large ? size.minStageSmall : size.minStage)) }]} pointerEvents="box-none" onLayout={(e) => setFoot(e.nativeEvent.layout.height + insets.bottom)}>
               {body || large ? <ScrollView style={[s.scroll, more && SOFT_EDGE]} onContentSizeChange={(_, h) => setTall(h)} onLayout={(e) => setShown(e.nativeEvent.layout.height)} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>{large ? spoken : null}{body}{large ? second : null}</ScrollView> : null}
               <View style={beside ? s.beside : s.under}>
-                <View style={beside ? s.grow : null}><Action key={`${step}${care}${trying}`} label={action.label} waiting={!gate.ready} onPress={press} testID="on2-next" icon={going ? 'pause' : 'chevron-right'} /></View>
+                <View style={beside ? s.grow : null}><Action key={`${step}${care}${trying}`} label={action.label} waiting={!gate.ready} onPress={press} testID="on2-next" icon={going ? (counts ? 'pause' : 'check') : 'chevron-right'} /></View>
                 {large ? null : second}
               </View>
               <Credit />

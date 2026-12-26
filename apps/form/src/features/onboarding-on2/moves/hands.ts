@@ -1,11 +1,11 @@
 // What the host needs on top of the shared engine when its hands are empty. The engine always closes a hand round whatever
 // it holds, so with nothing to hold it makes a fist: here the hand is relaxed or open instead. And the rep gets an even
 // pace of its own. Everything else is the engine's.
-import type { Body, Side } from '../../shared/figure3d/body';
+import { SIDES, type Body, type Side } from '../../shared/figure3d/body';
 import { parseExercise, read } from '../../shared/figure3d/exercise';
 import { len, mul, rotate, slerp, sub, turn, type Vec } from '../../shared/figure3d/math';
 import { createClip, phaseAt, type Clip } from '../../shared/figure3d/motion';
-import { at, closeHand, type Bones, type Grasp } from '../../shared/figure3d/solve';
+import { at, closeHand, measure, solveArmAngles, solveHelpers, type Bones, type Grasp } from '../../shared/figure3d/solve';
 import { compileTrack, type Track } from '../../shared/figure3d/track';
 import type { Move, MoveId } from './index';
 
@@ -71,13 +71,47 @@ function evenly(clip: Clip): Clip {
   };
 }
 
+const other = (name: string): string => name.replace(/[LR]$/, (S) => (S === 'L' ? 'R' : 'L'));
+/** The same pose seen in a mirror. The engine's joints are even from side to side, so it fits the same body. */
+function mirrored(bones: Bones): Bones {
+  return Object.fromEntries(Object.entries(bones).map(([name, { r, p }]) => [other(name), { r: [r[0], -r[1], -r[2], r[3]], p: [-p[0], p[1], p[2]] }]));
+}
+/** Degrees each arm swings to either side, and how much the elbow bends with it. Forward goes further than back. */
+const SWING = { arm: 20, more: 4, bend: 12, fold: 8 };
+/** How gently the walk starts and ends: 0 keeps one even speed, 1 would come to a stop. */
+const SOFT = 0.4;
+/** A walk on the spot. `clip` is one step, from standing to the right knee raised. First the left knee rises, then the right. */
+function walking(body: Body, clip: Clip): Clip {
+  const { exercise: e, seconds } = clip, { rear } = e.feet, arms = e.hands, deg = 180 / Math.PI;
+  if (!rear || arms.mode !== 'free') return clip;
+  const over = read(rear.shift, 1), upward = (x: number): number => e.tempo.out * Math.min(x, 0.99999) / seconds;
+  // The engine paces the step by its load. The hips go sideways evenly with the joints, so they tell how far each moment is into the step.
+  const seen = Array.from({ length: STEPS + 1 }, (_, i): [number, number] => [clip.pose(upward(i / STEPS)).bones.pelvis.p[0] / over + i * 1e-7, i / STEPS]);
+  const hang = { elevation: read(arms.elevation, 0) / deg, plane: read(arms.plane, 0) / deg };
+  const out = Math.sin(hang.elevation) * Math.cos(hang.plane), ahead = Math.asin(Math.sin(hang.elevation) * Math.sin(hang.plane)) * deg;
+  return {
+    ...clip,
+    pose: (t) => {
+      const soft = 2 * Math.PI * t - SOFT * Math.sin(2 * Math.PI * t), sway = Math.sin(soft), share = Math.abs(sway), left = sway > 0;
+      const step = clip.pose(upward(read(seen, share))), bones = left ? mirrored(step.bones) : step.bones;
+      for (const S of SIDES) {
+        // The arm on the side of the raised knee goes back, the other one forward.
+        const s = (S === 'L') === left ? -share : share, a = (ahead + SWING.arm * s + SWING.more * s * s) / deg;
+        solveArmAngles(body, bones, S, { elevation: Math.atan2(Math.hypot(out, Math.sin(a)), Math.cos(a)) * deg, plane: Math.atan2(Math.sin(a), out) * deg, rotation: read(arms.rotation, 0), elbow: read(arms.bend, 0) + SWING.bend * s + SWING.fold * s * s, pronation: read(arms.pronation, 0) }, { retract: read(e.pose.retract, 0) - 4 * s, elevate: read(e.pose.elevate, 0) });
+      }
+      solveHelpers(body, bones);
+      return { ...step, bones, angles: { L: measure(body, bones, 'L'), R: measure(body, bones, 'R') }, com: left ? [-step.com[0], step.com[1], step.com[2]] : step.com, depth: share, phase: Math.cos(soft) * sway > 0 ? 'lift' : 'lower' };
+    },
+  };
+}
+
 /** The engine's clip, with hands and a pace that suit the move. Weights and bars are left to the engine. */
 export function clipOf(body: Body, move: Move): Clip {
   const parsed = parseExercise(move.file);
   if (!parsed.ok) throw new Error(`${move.id}: ${parsed.errors.join('; ')}`);
   const e = parsed.exercise, clip = createClip(body, e);
   if (e.hands.mode !== 'free' || e.load.kind !== 'none') return clip;
-  const paced = e.feet.rear ? clip : evenly(clip);
+  const paced = move.id === 'march' ? walking(body, clip) : e.feet.rear ? clip : evenly(clip);
   const shapes = SHAPES[move.id] ?? [EASY, EASY];
   const hands = (['L', 'R'] as const).map((S): [Side, [Grasp, Grasp]] => { const held = move.band && closeHand(body, S, 'grip', 0); return [S, held ? [held, held] : [shaped(body, S, shapes[0]), shaped(body, S, shapes[1])]]; });
   return { ...paced, pose: (t) => { const p = paced.pose(t); for (const [S, hand] of hands) put(body, p.bones, S, hand, p.depth); return p; } };

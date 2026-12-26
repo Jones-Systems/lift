@@ -28,11 +28,12 @@ export function Stage(props: StageProps) {
 
   useEffect(() => {
     const el = canvas.current; if (!el) return undefined;
+    const give = () => { if (!over) { setState('still'); latest.current.onStill?.(); } };
     let over = false, renderer: StageRenderer | null = null, stop = () => {};
     loadFigure().then((figure) => {
       if (over) return;
-      renderer = new StageRenderer(el, figure, theBody()); stop = run(el, renderer, latest, marks.current); setState('live');
-    }).catch(() => { if (!over) setState('still'); });
+      renderer = new StageRenderer(el, figure, theBody()); stop = run(el, renderer, latest, marks.current, give); setState('live');
+    }).catch(give);
     return () => { over = true; stop(); renderer?.dispose(); };
   }, []);
   // The next movements are worked out while nothing else happens, so a tap never waits for one.
@@ -63,15 +64,15 @@ export function Stage(props: StageProps) {
   );
 }
 
-function run(el: HTMLCanvasElement, renderer: StageRenderer, latest: { current: StageProps }, marks: Map<SpotId, HTMLElement>): () => void {
+function run(el: HTMLCanvasElement, renderer: StageRenderer, latest: { current: StageProps }, marks: Map<SpotId, HTMLElement>, giveUp: () => void): () => void {
   const first = latest.current, body = theBody(), host = new Host(body, playing('rest'));
   let act: MoveId = 'rest', cue: number | undefined = first.cue, last = 0, raf = 0, begun = false, scale = Math.min(2, window.devicePixelRatio || 1), slow = 0, seen = '';
-  let drag = 0, speed = 0, held = false, lastX = 0, moved = 0, told = false, rep = 0, nextBlink = 2.4, blinkAt = -1, clock = 0, muscles = 0, ring = 0, easy = first.easy ? 1 : 0, trailOn = 0, trailAge = 0, spin = first.spin;
+  let drag = 0, speed = 0, held = false, lastX = 0, moved = 0, told = false, rep = 0, nextBlink = 2.4, blinkAt = -1, clock = 0, muscles = 0, ring = 0, easy = first.easy ? 1 : 0, trailOn = 0, trailAge = 0, spin = first.spin, glow = 0;
   let lightFrom = LIGHTS[first.light], lightTo = lightFrom, lightT = 1, light = lightFrom;
   const now = { floorY: 0, midX: 0, midZ: 0, perMetre: 1, yaw: 0 }, spotOn = new Map<string, number>(), trails = [0, 1].map(() => ({ points: new Float32Array(TRAIL * 3), count: 0 }));
   const names = ['m1L', 'm1R'].map((n) => body.names.indexOf(n) * STRIDE + 4);
   const start = (p: StageProps, cut: boolean) => {
-    act = p.act; cue = p.cue; rep = 0; host.play(playing(act), cut, p.reps); drag = ((drag + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    act = p.act; cue = p.cue; host.play(playing(act), cut, p.reps); drag = ((drag + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
     if (!cut) speed = 0; if (host.now.track.exercise.root.mode !== 'stand') for (const t of trails) t.count = 0;
   };
 
@@ -81,8 +82,11 @@ function run(el: HTMLCanvasElement, renderer: StageRenderer, latest: { current: 
   const key = (e: KeyboardEvent) => { const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if (!by) return; e.preventDefault(); if (latest.current.still) drag += by * 0.4; else speed = by * 2.6; latest.current.onTurn?.(); };
   el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('keydown', key);
 
-  const frame = (ms: number) => {
-    raf = requestAnimationFrame(frame);
+  // Whatever goes wrong while drawing, the person keeps the page and a still picture.
+  const lost = () => { cancelAnimationFrame(raf); giveUp(); };
+  el.addEventListener('webglcontextlost', lost);
+  const frame = (ms: number) => { raf = requestAnimationFrame(frame); try { draw(ms); } catch { lost(); } };
+  const draw = (ms: number) => {
     const p = latest.current, gap = last ? (ms - last) / 1000 : 0, dt = Math.min(0.1, gap); last = ms;
     const W = el.clientWidth, H = el.clientHeight; if (W < 2 || H < 2) return;
     renderer.width = W; renderer.height = H; clock += dt;
@@ -95,8 +99,8 @@ function run(el: HTMLCanvasElement, renderer: StageRenderer, latest: { current: 
 
     const moving = p.playing !== false || host.now.move.kind === 'gesture';
     host.gaze[0] = Math.max(-0.75, Math.min(0.75, Math.atan2(Math.sin(now.yaw), Math.cos(now.yaw)))) * (host.now.move.kind === 'gesture' ? 0.9 : 0); host.gaze[1] = host.now.move.kind === 'gesture' ? 0.05 : 0;
-    const t0 = host.t; host.step(moving ? dt : 0, p.still); if (!moving && !p.still && t0 === host.t && host.t > 0) host.t = Math.max(0, host.t - dt / host.now.track.seconds);
-    if (host.rep !== rep) { rep = host.rep; if (rep) p.onRep?.(rep); }
+    const t0 = host.t; host.step(moving ? dt * (p.pace ?? 1) : 0, p.still); if (!moving && !p.still && t0 === host.t && host.t > 0) host.t = Math.max(0, host.t - dt / host.now.track.seconds);
+    if (host.finished !== rep) { rep = host.finished; p.onRep?.(host.last); }
 
     // Where the page leaves room, and how large the host may be there.
     const { move: m, track } = host.now, b = renderer.boundsOf(track), base = (p.yaw ?? m.yaw) * RAD, k = p.still || !begun ? 1 : 1 - Math.exp(-dt * SPRING);
@@ -110,20 +114,21 @@ function run(el: HTMLCanvasElement, renderer: StageRenderer, latest: { current: 
     if (clock > nextBlink) { blinkAt = clock; nextBlink = clock + 2.6 + Math.random() * 3.4; } const since = clock - blinkAt, blink = p.still || since > 0.2 ? 0 : Math.sin(Math.PI * since / 0.2);
     const toward = (v: number, to: number, rate = 5) => p.still ? to : v + (to - v) * (1 - Math.exp(-dt * rate));
     muscles = toward(muscles, p.muscles ? 1 : 0); ring = toward(ring, 1, 2); easy = toward(easy, p.easy ? 1 : 0); trailOn = toward(trailOn, !p.still && (m.kind === 'exercise' || m.id === 'wave' || m.id === 'cheer' || m.id === 'stretch') && track.exercise.root.mode === 'stand' ? 1 : 0, 4);
+    glow = p.still ? Number(!!p.glow) : p.glow ? Math.min(1, glow + dt / 1.5) : Math.max(0, glow - dt / 0.5); const opened = 1 - (1 - glow) ** 3;
     const lit: Shot['spots'] = []; for (const id of SPOT_IDS) { const v = toward(spotOn.get(id) ?? 0, p.spots?.includes(id) ? 1 : 0); spotOn.set(id, v); if (v > 0.01) for (const at of PLACES[id]) lit.push({ at: at.at, size: at.size, on: v * (p.still ? 0.9 : 0.82 + 0.18 * Math.sin(clock * 3)) }); }
     trailAge += dt; const push = trailAge > 0.024; if (push) trailAge = 0;
     trails.forEach((t, i) => { const o = names[i]; if (push || !t.count) { t.points.copyWithin(3, 0, (TRAIL - 1) * 3); t.count = Math.min(TRAIL, t.count + 1); } t.points[0] = host.row[o]; t.points[1] = host.row[o + 1]; t.points[2] = host.row[o + 2]; });
     let seat: Shot['seat'] = null; if (m.seat) { const rows = track.data, at = Math.floor(m.still * track.samples) * track.row + 4; seat = { at: [0, rows[at + 2] - 0.02], height: m.seat }; }
 
-    const key = p.still ? [p.act, p.cue, W, H, p.top, p.bottom, p.side, p.light, p.outfit, p.easy, p.muscles, p.spots?.join(), now.yaw.toFixed(3), scale].join('|') : '';
+    const key = p.still ? [p.act, p.cue, W, H, p.top, p.bottom, p.side, p.light, p.outfit, p.easy, p.muscles, p.glow, p.spots?.join(), now.yaw.toFixed(3), scale].join('|') : '';
     if (!p.still || key !== seen) {
-      seen = key; renderer.render({ row: host.row, track, opacity: host.opacity, gear: host.gear, ...now, pitch: PITCH, light, outfit: OUTFITS[p.outfit], time: p.still ? 3 : clock, muscles, ring, easy, blink, spots: lit, trails, trailOn, seat, band: !!m.band }, scale);
+      seen = key; renderer.render({ row: host.row, track, opacity: host.opacity, gear: host.gear, ...now, pitch: PITCH, light, outfit: OUTFITS[p.outfit], time: p.still ? 3 : clock, muscles, ring, easy, blink, glow: opened, spots: lit, trails, trailOn, seat, band: !!m.band, ball: !!m.ball }, scale);
       for (const [id, node] of marks) { const place = MARKS[id], at = renderer.project(place.bone, place.at), front = Math.cos(now.yaw) * place.at[2] + Math.sin(now.yaw) * place.at[0] > -0.03; node.style.transform = `translate(${(at.x - M.target / 2).toFixed(1)}px, ${(at.y - M.target / 2).toFixed(1)}px)`; node.style.opacity = front ? '1' : '0'; node.style.pointerEvents = front ? 'auto' : 'none'; }
     }
     p.onBeat?.({ t: host.t, depth: host.depth, rep: host.rep, move: m.id, yaw: now.yaw / RAD }); begun = true;
   };
   raf = requestAnimationFrame(frame);
-  return () => { cancelAnimationFrame(raf); el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('keydown', key); };
+  return () => { cancelAnimationFrame(raf); el.removeEventListener('webglcontextlost', lost); el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('keydown', key); };
 }
 
 const s = StyleSheet.create({

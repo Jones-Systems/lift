@@ -65,3 +65,20 @@ export const cheer = {
   pose: { knee: [30, 4], pelvis: [14, 0], lumbar: [6, -8], neck: [-6, -10], retract: [2, 6], elevate: [0, 6], wrist: [0, 14] },
   muscles: { primary: ['calves'], secondary: ['quads', 'deltSide'], stabilizer: ['gluteMax', 'trapUpper', 'abs'] },
 };
+
+/** When the foot goes up during a step: it leaves the floor softly and lands softly. The engine lifts a foot by how far it has gone back, so this only counts, over a tenth of a millimetre. */
+const footUp = Array.from({ length: 12 }, (_, i): [number, number] => { const d = i / 11, up = (1 - (1 - d * d) ** 1.5) ** 2; return [d, 0.0002 * (1 - Math.asin(up) / Math.PI)]; });
+
+/**
+ * One step of a walk on the spot: from standing to the right knee raised, the hips over the left foot. The other half of
+ * the walk is this step mirrored, and the arms swing against the legs; both are added in hands.ts, because the engine
+ * lifts only the right foot and moves both arms alike.
+ */
+export const march = {
+  ...base, id: 'on2-march', name: 'Easy walk',
+  hands: EASY_ARMS,
+  tempo: { first: 'lift', start: 0, out: 0.8, end: 0, back: 0.8 },
+  feet: { ...FEET, rear: { back: footUp, lift: 0.19, heel: [[0, 0], [0.25, 3], [0.5, 13], [0.75, 30], [1, 42]], shift: [0, 0.065] } },
+  pose: { knee: [[0, 6], [0.5, 6.6], [1, 8]], pelvis: 1.8, lumbar: 0, neck: 0, retract: 3, elevate: 0.5 },
+  muscles: { primary: ['hipflex'], secondary: ['calves', 'gluteMed'], stabilizer: ['quads', 'abs', 'obliques'] },
+};
