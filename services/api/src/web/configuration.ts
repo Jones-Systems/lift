@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { extname, isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
@@ -17,7 +18,8 @@ const types = new Map(Object.entries({
 const assetPath = /^(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
 const pagePath = /^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]*$/;
 const reserved = /^\/(?:api|v1|health)(?:\/|$)/;
-type Asset = { body: Blob; immutable: boolean };
+const revalidatable = new Set(['.js', '.mjs', '.css', '.svg', '.ttf', '.woff2', '.woff']);
+type Asset = { body: Blob; immutable: boolean; etag?: string };
 export type WebRootConfiguration = { lookup: (path: string) => Asset | undefined };
 
 function invalid(): never { throw new Error('invalid_live_web_root'); }
@@ -41,13 +43,16 @@ export function parseWebRootConfiguration(raw: unknown): WebRootConfiguration | 
   const data = manifest.parse(strictJson(read('live-manifest.json').toString('utf8'), 1024 * 1024));
   const files = new Map<string, Asset>(), routes = new Map<string, Asset>(), prefixes = new Map<string, Asset>();
   for (const name of data.files) {
-    const type = types.get(extname(name));
+    const ext = extname(name), type = types.get(ext);
     if (!type || !assetPath.test(name) || name.includes('..') || files.has('/' + name) || reserved.test('/' + name)
       || /(?:^|[/.])(?:src|source|backups?|bak|sqlite3?|db|map|ts|tsx)(?:[/.]|$)/i.test(name)) invalid();
-    files.set('/' + name, {
-      body: new Blob([read(name)], { type }),
-      immutable: !name.endsWith('.html') && /[.-][a-f0-9]{8,64}\.[^.]+$/i.test(name),
-    });
+    const bytes = read(name);
+    const immutable = ext !== '.html' && /[.-][a-f0-9]{8,64}\.[^.]+$/i.test(name);
+    const asset: Asset = { body: new Blob([bytes], { type }), immutable };
+    if (immutable || revalidatable.has(ext)) {
+      asset.etag = '"' + createHash('sha256').update(bytes).digest('base64url') + '"';
+    }
+    files.set('/' + name, asset);
   }
   for (const [route, target] of Object.entries(data.routes)) {
     const asset = files.get('/' + target);
