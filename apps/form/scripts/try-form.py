@@ -39,6 +39,7 @@ EMAILS = [f'test{number}@synthetic.invalid' for number in range(1, 11)]
 PASSWORD = 'Made-up-data-only-1'
 PHONE_BUNDLE = 'com.jonessystems.form.private.exp-10'
 LAUNCH_MARKER = '.launch-ready'
+LAUNCHER_ENTRY = Path('Form test server.app/Contents/MacOS/server')
 
 
 def run(command, *, cwd=None, env=None, log=None):
@@ -132,88 +133,101 @@ def stop_server(target):
         _stop_server(target)
 
 
-def _stop_server(target):
+def _stop_server(target, *, keep_active_pid=False):
     home = HOME / target
-    releases = home / 'api-releases'
+    releases = (home / 'api-releases').resolve()
     pid_file = home / 'server.pid'
     active_release_pid = pid_file.resolve() if pid_file.is_symlink() else None
     if (active_release_pid is not None and active_release_pid.name == pid_file.name
-            and active_release_pid.parent.parent == releases.resolve()):
+            and active_release_pid.parent.parent == releases):
         (active_release_pid.parent / LAUNCH_MARKER).unlink(missing_ok=True)
-        _stop_pid_file(active_release_pid, home)
-        pid_file.unlink(missing_ok=True)
+        _stop_pid_file(active_release_pid, home, keep_pid=keep_active_pid)
+        if not keep_active_pid:
+            pid_file.unlink(missing_ok=True)
     else:
-        _stop_pid_file(pid_file, home)
+        active_release_pid = None
+        _stop_pid_file(pid_file, home, keep_pid=keep_active_pid)
 
-    if not releases.is_dir():
-        return
-    installed = home / 'api'
-    installed_release = installed.resolve() if installed.is_symlink() else None
-    for release in releases.iterdir():
-        if release.is_symlink() or not release.is_dir():
-            continue
-        (release / LAUNCH_MARKER).unlink(missing_ok=True)
-        release_pid = release / 'server.pid'
-        if os.path.lexists(release_pid):
-            _stop_pid_file(release_pid, home)
-        if release.resolve() != installed_release and not os.path.lexists(release_pid):
-            shutil.rmtree(release)
+    if releases.is_dir():
+        for release in releases.iterdir():
+            if release.is_symlink() or not release.is_dir():
+                continue
+            release_pid = release / 'server.pid'
+            if release_pid != active_release_pid:
+                (release / LAUNCH_MARKER).unlink(missing_ok=True)
+                if os.path.lexists(release_pid):
+                    _stop_pid_file(release_pid, home)
+    return active_release_pid
 
 
-def command_matches_server(command, home, *, runtime=None):
+def command_matches_server(command, home, *, runtime=None, allow_launcher=False):
     command = command.strip()
+    resolved_home = home.resolve()
+    boundaries = re.compile(r'\s+(?=\S)')
+
+    def matches_script(script, entry, *, allow_legacy=False):
+        if not os.path.isabs(script):
+            return False
+        resolved_script = Path(os.path.realpath(script))
+        if runtime is not None:
+            return resolved_script == runtime.resolve() / entry
+        depth = len(entry.parts)
+        if resolved_script.parts[-depth:] != entry.parts:
+            return False
+        release = resolved_script.parents[depth - 1]
+        return (release.parent == resolved_home / 'api-releases'
+                or (allow_legacy and release == resolved_home / 'api'))
+
+    def has_program_prefix(path):
+        # An executable can take an argument whose path looks like part of its own name in ps.
+        return (any(os.path.isfile(path[:separator.start()]) for separator in boundaries.finditer(path))
+                and not os.path.isfile(path))
+
+    if allow_launcher and command.endswith(f'/{LAUNCHER_ENTRY}'):
+        words = command.split(maxsplit=1)
+        script = words[1] if len(words) == 2 and words[0] in ('/bin/sh', 'sh') else command
+        return matches_script(script, LAUNCHER_ENTRY) and not has_program_prefix(script)
+
     entry = Path('dist/src/cli.js')
     if not command.endswith(f'/{entry}'):
         return False
-
-    resolved_home = home.resolve()
-    expected = (resolved_home / 'api' if runtime is None else runtime.resolve()) / entry
     # ps leaves spaces in paths unquoted, so try each boundary between the two paths.
-    boundaries = re.compile(r'\s+(?=\S)')
     for separator in boundaries.finditer(command):
         executable = command[:separator.start()]
         script = command[separator.end():]
-        if not os.path.isabs(script):
+        if executable != 'node' and (not os.path.isabs(executable) or os.path.basename(executable) != 'node'
+                                     or has_program_prefix(executable)):
             continue
-        if executable != 'node':
-            if not os.path.isabs(executable) or os.path.basename(executable) != 'node':
-                continue
-            # A prefix that is itself a program can take a path ending in /node as an argument.
-            if (any(os.path.isfile(executable[:earlier.start()]) for earlier in boundaries.finditer(executable))
-                    and not os.path.isfile(executable)):
-                continue
-
-        resolved_script = Path(os.path.realpath(script))
-        if resolved_script == expected:
-            return True
-        if (runtime is None and resolved_script.parts[-3:] == entry.parts
-                and resolved_script.parents[2].parent == resolved_home / 'api-releases'):
+        if matches_script(script, entry, allow_legacy=True):
             return True
     return False
 
 
-def _stop_pid_file(pid_file, home):
+def _stop_pid_file(pid_file, home, *, keep_pid=False):
     try:
         pid = int(pid_file.read_text())
     except FileNotFoundError:
+        pass
+    else:
+        if pid <= 0:
+            raise SystemExit(f'Invalid test server PID in {pid_file}')
+        _stop_server_process(pid, home)
+    if not keep_pid:
         pid_file.unlink(missing_ok=True)
-        return
-    if pid <= 0:
-        raise SystemExit(f'Invalid test server PID in {pid_file}')
 
+
+def _stop_server_process(pid, home):
     process = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True)
     command = process.stdout.strip()
     if process.returncode != 0 or not command:
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
-            pid_file.unlink(missing_ok=True)
             return
         except PermissionError:
             pass
         raise SystemExit(f'Could not inspect test server {pid}')
-    if not command_matches_server(command, home):
-        pid_file.unlink(missing_ok=True)
+    if not command_matches_server(command, home, allow_launcher=True):
         return
 
     try:
@@ -227,7 +241,6 @@ def _stop_pid_file(pid_file, home):
                 break
             time.sleep(min(0.1, remaining))
     except ProcessLookupError:
-        pid_file.unlink(missing_ok=True)
         return
     except PermissionError:
         pass
@@ -246,8 +259,9 @@ def launcher(target, command, env, runtime):
     spares apps opened through macOS, which are never the session's children. Nothing starts this at login.
     """
     home = (HOME / target).resolve()
-    app = runtime / 'Form test server.app'
-    program = private(app / 'Contents/MacOS') / 'server'
+    app = runtime / LAUNCHER_ENTRY.parts[0]
+    program = runtime / LAUNCHER_ENTRY
+    private(program.parent)
     (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({
         'CFBundleIdentifier': f'com.jonessystems.form.try-server.{target}', 'CFBundleName': 'Form test server',
         'CFBundleExecutable': program.name, 'CFBundlePackageType': 'APPL', 'LSBackgroundOnly': True}))
@@ -268,37 +282,29 @@ exec /usr/bin/env -i {shlex.join([*settings, *map(str, command)])} </dev/null >{
     return app
 
 
-def promote_runtime(runtime, installed, backup):
-    next_api = backup.with_name('next-api')
-    next_pid = backup.with_name('next-server.pid')
-    next_api.symlink_to(runtime, target_is_directory=True)
-    next_pid.symlink_to(runtime / 'server.pid')
-    try:
-        if installed.is_symlink():
-            backup.symlink_to(installed.readlink(), target_is_directory=True)
-        elif os.path.lexists(installed):
-            installed.rename(backup)
-        os.replace(next_api, installed)
-        os.replace(next_pid, installed.with_name('server.pid'))
-    except BaseException:
-        # The PID swap commits the promotion, including when interrupted just after the syscall.
-        if next_pid.is_symlink():
-            if not next_api.is_symlink() and not backup.is_symlink():
-                installed.unlink()
-            if os.path.lexists(backup):
-                backup.rename(installed)
-        raise
+def prune_previous_runtimes(home, runtime, previous_release_pid):
+    # build/lift expects to recreate the legacy API directory with copytree.
+    installed = home / 'api'
+    if installed.is_symlink():
+        installed.unlink()
+    elif installed.is_dir():
+        shutil.rmtree(installed)
+
+    if previous_release_pid is not None:
+        previous_release_pid.unlink(missing_ok=True)
+    for older in runtime.parent.iterdir():
+        # A failed launch can leave an unconfirmed PID without an active link.
+        if (older != runtime and older.is_dir() and not older.is_symlink()
+                and not os.path.lexists(older / 'server.pid')):
+            shutil.rmtree(older)
 
 
 def start_server(target):
     listen, origin = address(target)
     sha = capture(['git', 'rev-parse', '--verify', 'HEAD'], cwd=ROOT)
     home = private(private(HOME) / target).resolve()
-    installed = home / 'api'
     active_pid = home / 'server.pid'
     staging = Path(tempfile.mkdtemp(prefix='api-build-', dir=home))
-    backup = staging / 'previous-api'
-    confirmed = False
     try:
         logs = Path(tempfile.mkdtemp(prefix=f'{sha[:12]}-', dir=private(home / 'logs')))
         source = staging / 'source'
@@ -313,11 +319,14 @@ def start_server(target):
             (api / name).rename(ready / name)
 
         with server_lock(home):
-            _stop_server(target)
+            # Keep the previous PID record until the replacement is confirmed and published.
+            previous_release_pid = _stop_server(target, keep_active_pid=True)
             if health(origin):
                 raise SystemExit(f'Another program already answers on {origin}')
             releases = private(home / 'api-releases').resolve()
             runtime = releases / logs.name
+            runtime_pid = runtime / 'server.pid'
+            next_pid = staging / 'next-server.pid'
             armed = runtime / LAUNCH_MARKER
             previous_sigterm = signal.signal(signal.SIGTERM, signal.SIG_IGN)
             try:
@@ -326,34 +335,25 @@ def start_server(target):
                     ready.rename(runtime)
                     armed.touch(mode=0o600)
                     launch_server(target, listen, origin, sha, runtime)
-                    # Ignore SIGTERM through both swaps and any restoration inside promotion.
                     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-                    promote_runtime(runtime, installed, backup)
-                    confirmed = True
+                    next_pid.symlink_to(runtime_pid)
+                    os.replace(next_pid, active_pid)
                 finally:
                     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-            except BaseException:
-                api_swapped = installed.is_symlink() and installed.readlink() == runtime
-                pid_swapped = active_pid.is_symlink() and active_pid.readlink() == runtime / 'server.pid'
-                confirmed = api_swapped and pid_swapped
-                if not confirmed:
-                    armed.unlink(missing_ok=True)
-                    _stop_pid_file(runtime / 'server.pid', home)
-                    if not api_swapped and runtime.is_dir():
-                        shutil.rmtree(runtime)
-                raise
             finally:
-                signal.signal(signal.SIGTERM, previous_sigterm)
-            for older in releases.iterdir():
-                # A failed launch can leave an unconfirmed PID without an active link.
-                if (older != runtime and older.is_dir() and not older.is_symlink()
-                        and not os.path.lexists(older / 'server.pid')):
-                    shutil.rmtree(older)
+                try:
+                    # The PID swap commits the promotion even if interrupted just after the syscall.
+                    if active_pid.is_symlink() and active_pid.readlink() == runtime_pid:
+                        prune_previous_runtimes(home, runtime, previous_release_pid)
+                    else:
+                        armed.unlink(missing_ok=True)
+                        _stop_pid_file(runtime_pid, home)
+                        if runtime.is_dir():
+                            shutil.rmtree(runtime)
+                finally:
+                    signal.signal(signal.SIGTERM, previous_sigterm)
     finally:
-        if confirmed or not os.path.lexists(backup):
-            shutil.rmtree(staging)
-        else:
-            print(f'Previous API install retained at {backup}', file=sys.stderr)
+        shutil.rmtree(staging)
     print(f'Test server is ready on {origin}\nCreate an account with test1@synthetic.invalid to '
           f'test10@synthetic.invalid and a password of 12 characters or more, such as {PASSWORD}')
 
