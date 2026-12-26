@@ -2,14 +2,14 @@
   "code": "T1",
   "title": "Quiet Editorial",
   "state": "draft",
-  "summary": "A small, sunlit magazine about moving, with cut-paper pictures, a serif voice and a sprig that grows a leaf for every set you log.",
+  "summary": "A calm, sunlit magazine about moving, with linocut pictures, a serif voice and a sprig that grows a leaf for every set you log.",
   "changes": [
-    "Every screen is laid out again as a magazine spread, with new type, colour and cut-paper pictures that move.",
+    "Every screen is laid out again as a magazine page, with new type, quieter colour and linocut pictures that move.",
     "Opening Workout names the workout and lists what is in it. Nothing starts until you press Start.",
     "While you train, the moving figure and its cue stay beside the set you are logging, and each set opens a leaf on the sprig.",
-    "Rest is a small landscape whose sun crosses the sky, and finishing presses your whole sprig in flower onto the page.",
-    "Plan rows open to show the figure, the steps, every set and swaps, and Edit workout edits the workout itself.",
-    "Progress is drawn in ink by week, month and lifetime with filters and snack minutes, and past workouts have their own History page."
+    "Rest is a landscape whose sun crosses the sky while you breathe, and finishing brings your whole sprig into flower.",
+    "Plan rows open to show the moving figure, the steps, every set and a swap, and Edit workout edits the workout itself.",
+    "Progress is drawn in ink by week, month and lifetime with filters and snack minutes, and past workouts have their own History page, week by week."
   ],
   "build": "cd apps/form && npm ci && npm run web  (Node 24; writes the static site to apps/form/dist, served from any folder)",
   "screens": [

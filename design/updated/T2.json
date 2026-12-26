@@ -2,13 +2,13 @@
   "code": "T2",
   "title": "Performance Lab",
   "state": "draft",
-  "summary": "A warm studio at night where the figure leaves a trail of light and every set you log lights another piece of the ring.",
+  "summary": "A calm, precise instrument in warm light, where the figure leaves a trail of light and every set you log lights another piece of the ring.",
   "changes": [
     "Every screen is rebuilt around one round instrument, with new type, softer colour and light that follows what you do.",
     "Opening Workout names the workout and lists what is in it. Nothing starts until you press Start.",
     "While you train, the figure moves inside a ring of your sets, with its cue, a timer and large round controls in view.",
-    "Rest is a pool of light whose pulse slows down with you, and finishing closes the ring and celebrates.",
-    "Plan items open to show the figure, the steps, every set and swaps, and Edit workout edits the workout itself.",
+    "Rest is a breathing pool of light, and at the finish one light runs round your completed ring.",
+    "Plan items open to show the moving figure, the steps, every set and a swap, and Edit workout edits the workout itself.",
     "Progress has bars you can slide across by week, month and lifetime, with filters and snack minutes, and past workouts have their own History screen."
   ],
   "build": "cd apps/form && npm ci && npm run web  (Node 24; writes the static site to apps/form/dist, served from any folder)",
