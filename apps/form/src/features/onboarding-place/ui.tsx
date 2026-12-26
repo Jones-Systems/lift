@@ -135,7 +135,7 @@ export function RisingFloor({ title, onClose, children, footer, testID }: { titl
   const veil = useAnimatedStyle(() => ({ opacity: up.value }));
   return (
     <View style={s.sheetLayer} testID={testID} accessibilityViewIsModal pointerEvents={full ? 'auto' : 'none'}>
-      <Reanimated.View style={[s.sheetLayer, veil]}><Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={close} style={[s.scrim, { backgroundColor: p.shadow }]} /></Reanimated.View>
+      <Reanimated.View style={[s.cover, veil]}><Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={close} style={[s.scrim, { backgroundColor: p.shadow }]} /></Reanimated.View>
       <Reanimated.View style={[s.sheet, s.column, { backgroundColor: groundOf(p, place) }, floor]}>
         <View style={s.sheetHead}>
           <Words role="title" accessibilityRole="header" style={s.fill}>{title}</Words>

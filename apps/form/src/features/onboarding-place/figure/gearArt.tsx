@@ -16,11 +16,11 @@ const dumbbell = (away: boolean): GearArt => ({
     const head = d(p.marigold);
     const low = mix(head, p.woodShade, 0.4);
     return <>
-      <Rect x={-9} y={-1.7} width={18} height={3.4} rx={1.7} fill={d(p.metalShade)} />
+      <Rect x={-8} y={-1.7} width={16} height={3.4} rx={1.7} fill={d(p.metalShade)} />
       {[-1, 1].map((side) => <G key={side}>
-        <Rect x={side < 0 ? -15.6 : 11} y={-4.6} width={4.6} height={9.2} rx={2.2} fill={low} />
-        <Rect x={side < 0 ? -12.6 : 7} y={-6.6} width={5.6} height={13.2} rx={2.6} fill={head} />
-        <Rect x={side < 0 ? -11.4 : 8.2} y={-5} width={1.7} height={6} rx={0.85} fill={d(p.sun)} opacity={0.6} />
+        <Rect x={side < 0 ? -14.2 : 10} y={-4.4} width={4.2} height={8.8} rx={2.2} fill={low} />
+        <Rect x={side < 0 ? -11.8 : 6.6} y={-6.6} width={5.2} height={13.2} rx={2.6} fill={head} />
+        <Rect x={side < 0 ? -10.6 : 7.8} y={-5} width={1.7} height={6} rx={0.85} fill={d(p.sun)} opacity={0.6} />
       </G>)}
     </>;
   },
@@ -30,12 +30,12 @@ const kettlebell = (away: boolean): GearArt => ({
   box: [-14, -6, 28, 34],
   draw: (p) => {
     const d = dim(p, away);
-    const body = d(mix(p.leafDeep, p.shadow, 0.1 * (1 - p.lamp)));
+    const body = d(mix(p.marigold, p.clay, 0.3));
     return <>
       <Path stroke={d(mix(p.metalShade, p.shadow, 0.25 * (1 - p.lamp)))} strokeWidth={3.8} strokeLinecap="round" strokeLinejoin="round" fill="none" d="M-6.6 9.6 C-9.4 2 -6.8 -1.4 0 -1.4 C6.8 -1.4 9.4 2 6.6 9.6" />
       <Path fill={body} d="M0 6 C8 6 12 11 12 16.4 C12 21 9.4 24 6.4 26 L-6.4 26 C-9.4 24 -12 21 -12 16.4 C-12 11 -8 6 0 6 Z" />
       <Path stroke={mix(body, p.sun, 0.4)} strokeWidth={2} strokeLinecap="round" fill="none" opacity={0.7} d="M4.6 9.6 Q8.8 11.6 9 15.6" />
-      <Circle cx={0} cy={16.6} r={4.2} fill={d(p.marigold)} opacity={0.92} />
+      <Circle cx={0} cy={16.6} r={4.2} fill={mix(body, p.sun, 0.6)} opacity={0.9} />
     </>;
   },
 });
@@ -118,16 +118,17 @@ const step = (up: number): GearArt => ({
     <Path stroke={p.sun} strokeWidth={1.4} strokeLinecap="round" opacity={0.4} d={`M-26 ${2 - up} L26 ${2 - up}`} />
   </>,
 });
-/** The end of a wall, seen edge-on; it fades into the room above. */
+/** A solid pillar at the end of a wall, seen edge-on, with a skirting board and a plain cap. */
 const wall: GearArt = {
-  box: [-1, -236, 22, 240],
+  box: [-4, -205, 30, 209],
   draw: (p, id) => <>
-    <Defs><LinearGradient id={id} x1={0} y1={-236} x2={0} y2={0} gradientUnits="userSpaceOnUse">
-      <Stop offset="0" stopColor={p.wallShade} stopOpacity={0} /><Stop offset="0.28" stopColor={p.wallShade} stopOpacity={1} /><Stop offset="1" stopColor={mix(p.wallShade, p.wood, 0.25)} stopOpacity={1} />
+    <Defs><LinearGradient id={id} x1={0} y1={0} x2={20} y2={0} gradientUnits="userSpaceOnUse">
+      <Stop offset="0" stopColor={mix(p.wallShade, p.wallLight, 0.6)} /><Stop offset="0.3" stopColor={mix(p.wallShade, p.wood, 0.12)} /><Stop offset="1" stopColor={mix(p.wallShade, p.wood, 0.42)} />
     </LinearGradient></Defs>
-    <Rect x={0} y={-236} width={18} height={236} fill={`url(#${id})`} />
-    <Rect x={0} y={-168} width={2.4} height={168} rx={1.2} fill={p.wallLight} opacity={0.75} />
-    <Rect x={-1} y={-13} width={20} height={13} rx={2} fill={mix(p.wood, p.wallLight, 0.35)} />
+    <Rect x={0} y={-198} width={20} height={198} fill={`url(#${id})`} />
+    <Rect x={-3} y={-204} width={26} height={9} rx={3.5} fill={mix(p.wood, p.wallLight, 0.3)} />
+    <Rect x={-1.6} y={-196} width={23} height={3.4} rx={1.7} fill={p.woodShade} opacity={0.35} />
+    <Rect x={-2} y={-14} width={24} height={14} rx={2.5} fill={mix(p.wood, p.wallLight, 0.3)} />
   </>,
 };
 const post: GearArt = {

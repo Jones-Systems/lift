@@ -17,12 +17,13 @@ export function Group({ depth = 1, children }: { depth?: number; children: React
 }
 
 /** A small drawing placed in world units inside a Group. `pivot` is the point it turns and grows around, 0..1. */
-export const Sprite = memo(function Sprite({ box, pivot = [0.5, 0.5], style, children }: {
-  box: Box; pivot?: readonly [number, number]; style?: SpriteStyle; children: (p: Palette) => ReactNode;
+export const Sprite = memo(function Sprite({ box, pivot = [0.5, 0.5], local = false, style, children }: {
+  /** `local` boxes count from their Holder's own zero instead of the world's. */
+  box: Box; local?: boolean; pivot?: readonly [number, number]; style?: SpriteStyle; children: (p: Palette) => ReactNode;
 }) {
   const { unit } = useStage();
   const place = {
-    left: (box.x - ORIGIN.x) * unit, top: box.y * unit, width: box.w * unit, height: box.h * unit,
+    left: (box.x - (local ? 0 : ORIGIN.x)) * unit, top: box.y * unit, width: box.w * unit, height: box.h * unit,
     transformOrigin: `${pivot[0] * 100}% ${pivot[1] * 100}%`,
   };
   return (

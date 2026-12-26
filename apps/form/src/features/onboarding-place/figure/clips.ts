@@ -70,6 +70,18 @@ function onBall(ball: number, turn: number): Foot {
   return [ball - (BALL[0] * c - BALL[1] * s), SOLE - BALL[1] + (BALL[0] * s + BALL[1] * c), turn];
 }
 
+/** When the hips have moved on, the heel peels off the floor and the leg follows; the ball of the foot stays. */
+function heelUp(hip: Point, foot: Foot): Foot {
+  const long = 89.4;
+  let next = foot;
+  for (let turn = foot[2]; turn < 70 && Math.hypot(next[0] - hip[0], next[1] - hip[1] + 2) > long; turn += 0.5) {
+    const flat = onBall(0, foot[2]);
+    const up = onBall(0, turn);
+    next = [foot[0] + up[0] - flat[0], foot[1] + up[1] - flat[1], turn];
+  }
+  return next;
+}
+
 /* ---------------- the movements ---------------- */
 
 type Script = {
@@ -114,7 +126,7 @@ function plank({ hands, up, ms, top, bottom, station }: { hands: number; up: num
       const hip: Point = [foot[0] + Math.cos(angle) * 92, foot[1] + Math.sin(angle) * 92];
       const palm: Hand = [hands, wrist, -90];
       return {
-        hip, pelvis: 90 - angle / RAD, neck: -8, feet: [foot, farFoot(foot, 4)], hands: [palm, farHand(palm, 4)],
+        hip, pelvis: 90 - angle / RAD, neck: -8, feet: [foot, farFoot(foot, -0.4, 2)], hands: [palm, farHand(palm, 4)],
         shadow: up ? [ball + 40, 120] : [(ball + hands) / 2, 176],
       };
     },
@@ -165,8 +177,8 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
         const hip: Point = [lerp(x - 37, x + 1, k), lerp(seat + 12, 97.7, k)];
         const pelvis = 4 * (1 - k) + 36 * lean;
         const from = shoulder(hip, pelvis, 2);
-        const a = lerp(lerp(33, 5, k), 74, lean);
-        const r = lerp(lerp(48, 63.4, k), 62.6, lean);
+        const a = lerp(lerp(32, 5, k), 74, lean);
+        const r = lerp(lerp(56.5, 63.4, k), 62.6, lean);
         return { hip, pelvis, spine: 2, neck: -0.5 * pelvis, feet: stood(x), hands: [reach(from, a, r), reach(from, a - 4, r)], shadow: [x - 16 + 12 * k, 96 - 16 * k] };
       },
     };
@@ -195,11 +207,11 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
     };
   },
 
-  'push-up': () => plank({ hands: 196, up: 0, ms: 3900, top: 63, bottom: 24 }),
+  'push-up': () => plank({ hands: 196, up: 0, ms: 3900, top: 63, bottom: 31 }),
   'raised-push-up': ({ support }) => {
     const bench = support === 'bench';
     const up = bench ? 45 : 47;
-    return plank({ hands: 178, up, ms: 3900, top: 62, bottom: 25, station: { kind: bench ? 'bench' : 'chair', x: bench ? 204 : 196, up, flip: true } });
+    return plank({ hands: 172, up, ms: 3900, top: 62.6, bottom: 31, station: { kind: bench ? 'bench' : 'chair', x: bench ? 206 : 199, up, flip: true } });
   },
 
   'wall-push-up': () => {
@@ -212,7 +224,7 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
         const lean = lerp(11, 24, k);
         const line = (d: number): Point => [x + Math.sin(lean * RAD) * d, SOLE + Math.cos(lean * RAD) * d];
         const palm: Hand = [wall - 5, 133, -178];
-        return { hip: line(91.4), pelvis: lean, neck: -6, feet: stood(x), hands: [palm, farHand(palm, 0, 3)], shadow: [x + 14, 84] };
+        return { hip: line(91.8), pelvis: lean, neck: -6, feet: stood(x), hands: [palm, farHand(palm, 0, 3)], shadow: [x + 14, 84] };
       },
     };
   },
@@ -226,8 +238,8 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const spine = -2 - 2 * Math.sin(Math.PI * k);
       const from = shoulder(hip, 0, spine);
       // Up past the face, not through it, then in over the shoulders.
-      const h: Hand = [from[0] + 25 + 3 * Math.sin(Math.PI * Math.min(1, k * 1.4)) - 21 * along(k, [[0.5, 0], [1, 1]]), from[1] + lerp(-3, 61, k), -176];
-      return { hip, pelvis: 0, spine, neck: 2 - 6 * k, feet: stood(x), hands: [h, farHand(h)], shadow: [x + 6, 78] };
+      const h: Hand = [from[0] + 25 + 3 * Math.sin(Math.PI * Math.min(1, k * 1.4)) - 26 * along(k, [[0.5, 0], [1, 1]]), from[1] + lerp(-3, 63, k), -176];
+      return { hip, pelvis: 0, spine, neck: 2 + k, feet: stood(x), hands: [h, farHand(h)], shadow: [x + 6, 78] };
     },
   }),
 
@@ -267,7 +279,7 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const hip: Point = [x + 1, 97.5];
       const spine = lerp(3, -5, k);
       const from = shoulder(hip, 0, spine);
-      const h: Hand = [...between([from[0] + 60, from[1] - 6], [from[0] - 1, from[1] - 27], k), -90];
+      const h: Hand = [...between([from[0] + 63, from[1] - 5], [from[0] + 5, from[1] - 30], k), -90];
       return { hip, pelvis: 0, spine, neck: lerp(-2, 3, k), feet: stood(x), hands: [h, farHand(h, 4, 3)], shadow: [x + 6, 78] };
     },
   }),
@@ -280,8 +292,8 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       pose: (u) => {
         const k = rep(u, 0.38, 0.52, 0.92);
         const foot = onBall(x + BALL[0], 36 * k);
-        const tips: Hand = [wall - 15, 134, -128];
-        return { hip: [lerp(x + 1, x + 6, k), foot[1] + 91.2], pelvis: 1, neck: -1, feet: [foot, farFoot(foot)], hands: [tips, farHand(tips, 0, 4)], shadow: [x + 8, 78 - 14 * k] };
+        const tips: Hand = [wall - 11.4, 134, -128];
+        return { hip: [lerp(x + 1, x + 6, k), foot[1] + 91.7], pelvis: 1, neck: -1, feet: [foot, farFoot(foot)], hands: [tips, farHand(tips, 0, 4)], shadow: [x + 8, 78 - 14 * k] };
       },
     };
   },
@@ -295,7 +307,7 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const hip: Point = [x + 1, 97.7];
       const from = shoulder(hip, 0, 0);
       const lifted = (k: number, [fx, up]: Foot): Foot => [...over([fx, up], [x + 34, 49], k, 5), 12 * k];
-      const swing = (f: number): Hand => reach(from, lerp(6, f > 0 ? 34 : -22, Math.abs(f)), lerp(63.2, 44, Math.abs(f)));
+      const swing = (f: number): Hand => reach(from, lerp(5, f > 0 ? 62 : 1, Math.abs(f)), lerp(63.2, f > 0 ? 46 : 54, Math.abs(f)));
       const [near, away] = stood(x);
       return { hip, pelvis: 0, neck: 0, feet: [lifted(a, near), lifted(b, away)], hands: [swing(b - a), swing(a - b)], shadow: [x + 6, 78 - 10 * Math.max(a, b)] };
     },
@@ -342,10 +354,10 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const pelvis = 80;
       const from = shoulder(hip, pelvis, 0);
       const palm: Point = [from[0] + 13, 4.5];
-      const arm = (k: number, base: Point): Hand => [...between(base, [from[0] + 61, from[1] + 2], k), lerp(-90, -92, k)];
-      const leg = (k: number, base: Point): Foot => [...between(base, [kx - 87, 57], k), lerp(154, 112, k)];
+      const arm = (k: number, base: Point): Hand => [...between(base, [from[0] + 63, from[1] + 1], k), lerp(-90, -92, k)];
+      const leg = (k: number, base: Point): Foot => [...between(base, [kx - 90.4, 56], k), lerp(154, 112, k)];
       return {
-        hip, pelvis, spine: 0, neck: -12,
+        hip, pelvis, spine: 0, neck: -22,
         feet: [leg(b, [kx - 43, 8.5]), leg(a, [kx - 39, 10.5])], hands: [arm(a, palm), arm(b, [palm[0] + 4, palm[1] + 2])],
         shadow: [kx + 12, 170],
       };
@@ -356,21 +368,26 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
     const x = 104;
     const top = 27;
     return {
-      ms: 6000, still: 0.24, station: { kind: 'step', x: x + 57, up: top },
+      ms: 6400, still: 0.22, station: { kind: 'step', x: x + 57, up: top },
       pose: (u) => {
-        const near = along(u, [[0.03, 0], [0.19, 1], [0.79, 1], [0.95, 0]]);
-        const second = along(u, [[0.28, 0], [0.45, 1], [0.55, 1], [0.72, 0]]);
-        // Weight moves over the step first, then the leg stands up.
-        const shift = along(u, [[0.05, 0], [0.4, 1], [0.58, 1], [0.86, 0]]);
-        const rise = along(u, [[0.18, 0], [0.45, 1], [0.55, 1], [0.8, 0]]);
-        const hip: Point = [lerp(x + 1, x + 48, shift), lerp(97.6, 97.6 + top, rise) - 3 * Math.sin(Math.PI * near) * (1 - rise)];
-        const pelvis = 17 * Math.sin(Math.PI * shift) ** 2 + 2;
+        const near = along(u, [[0.03, 0], [0.18, 1], [0.8, 1], [0.96, 0]]);
+        const second = along(u, [[0.3, 0], [0.48, 1], [0.56, 1], [0.75, 0]]);
+        // Weight moves over the step first, then the leg stands up; the way down is the same, slower.
+        const shift = along(u, [[0.06, 0], [0.4, 1], [0.58, 1], [0.86, 0]]);
+        const rise = along(u, [[0.2, 0], [0.44, 1], [0.56, 1], [0.83, 0]]);
+        const hip: Point = [lerp(x + 1, x + 48, shift), lerp(97.7, 97.7 + top, rise)];
+        const pelvis = 1 + 20 * Math.sin(Math.PI * shift) ** 2;
         const from = shoulder(hip, pelvis, 1);
-        const travel = (k: number, dx: number, up: number): Foot => [...over([x + dx, SOLE + up], [x + 47 + dx, top + SOLE + up], k, 15), 10 * Math.sin(Math.PI * k)];
-        const s = 16 * Math.sin(Math.PI * (near + second));
+        // Feet go up before they go forward, so the toes always clear the edge.
+        const travel = (k: number, dx: number, up: number): Foot => {
+          const high = along(k, [[0, 0], [0.62, 1], [1, 1]]);
+          const ahead = along(k, [[0.24, 0], [1, 1]]);
+          return [x + dx + 47 * ahead, SOLE + up + top * high + 9 * Math.sin(Math.PI * k), 14 * Math.sin(Math.PI * k)];
+        };
+        const s = 15 * Math.sin(Math.PI * near) - 15 * Math.sin(Math.PI * second);
         return {
-          hip, pelvis, spine: 1, neck: -0.5 * pelvis, feet: [travel(near, 0, 0), travel(second, 5, 2)],
-          hands: [reach(from, 9 - s, 62), reach(from, 9 + s, 62)], shadow: [lerp(x + 6, x + 34, shift), 82],
+          hip, pelvis, spine: 1, neck: -0.5 * pelvis, feet: [travel(near, 0, 0), heelUp(hip, travel(second, 5, 2))],
+          hands: [reach(from, 10 - s, 62), reach(from, 10 + s, 62)], shadow: [lerp(x + 6, x + 34, shift), 82],
         };
       },
     };
@@ -386,7 +403,7 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const spine = -5 * k - 1.5 * breath;
       const from = shoulder(hip, 0, spine);
       const bow = 7 * Math.sin(Math.PI * k);
-      return { hip, pelvis: 0, spine, neck: -7 * k, feet: stood(x), hands: [reach(from, lerp(4, 182, k), 63.5 - bow), reach(from, lerp(1, 168, k), 63.3 - bow)], shadow: [x + 6, 78] };
+      return { hip, pelvis: 0, spine, neck: 1 - 1 * k, feet: stood(x), hands: [reach(from, lerp(4, 184, k), 63.5 - bow), reach(from, lerp(1, 168, k), 63.3 - bow)], shadow: [x + 6, 78] };
     },
   }),
 };

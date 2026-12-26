@@ -64,7 +64,7 @@ function PlanRow({ move, n, a, open, onOpen, onSwap }: { move: PlannedMove; n: n
       </Pressable>
       {open ? (
         <View style={s.planOpen}>
-          <View style={[s.planFigure, { backgroundColor: mix(p.pebble, p.haze, 0.5), height: size.figureRow * 1.35 }]}>
+          <View style={[s.planFigure, { backgroundColor: mix(p.pebble, p.haze, 0.5), height: size.figureRow * 1.26 }]}>
             <PlaceFigure clip={move.clip} prop={move.prop} support={move.support} size={Math.min(width / L.world, 1) * size.figureRow} playing label={`${move.name}, shown from the side`} />
           </View>
           <Bullets items={move.cues} />

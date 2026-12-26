@@ -1,6 +1,8 @@
 // Where things stand in the view and how long they take. World units: x 0..390, y 0 at the far lake shore.
 export const FAR_LEFT = -350;
 export const FAR_RIGHT = 740;
+/** Every sheet covers at least this far either side of x 195: small phones pull the camera back to fit the words. */
+export const MIN_REACH = 350;
 
 /** The sun's place at each moment of the day (then below the hills), as [x, y]. */
 export const SUN: readonly (readonly [number, number])[] = [
@@ -51,6 +53,7 @@ export const amount = {
   sway: 1.3,
   kiteSway: 1.7,
   kiteTilt: 5,
+  flag: 7,
   peakRest: 0.7,
   veil: 0.5,
   rainFar: 0.4,

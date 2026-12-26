@@ -1,19 +1,21 @@
 // The land: far ranges, wooded hills, the lake and its shores, the meadow at our feet. Shapes are world units.
 import { memo, useMemo, type ReactNode } from 'react';
-import { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import { StyleSheet, View } from 'react-native';
+import Reanimated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { G, Path } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
 import { Group, Holder, Sprite, Wash, easeOut, spring, span, useIdle, usePresence } from './landscapeParts';
 import { curve, dot, glint, hand, heightAt, joinCrowns, land, oak, pine, range, tuft, walk, type Pt } from './landscapeShapes';
 import { along, level } from './landscapeSky';
-import { amount, BY_MOMENT, FAR_LEFT, FAR_RIGHT, SUN, time as T } from './landscapeTokens';
-import { Layer, useStage, type Box } from './stage';
+import { amount, BY_MOMENT, FAR_LEFT, FAR_RIGHT, MIN_REACH, SUN, time as T } from './landscapeTokens';
+import { TRAIL_EDGE, TRAIL_SHAPE } from './landscapeTrail';
+import { Layer, Timed, useStage, type Box } from './stage';
 
 /** How far the drawn sheets must reach on this screen: phones keep tight sheets, wide windows get wider ones. */
 export function useReach(): (y: number, h: number) => Box {
   const { width, unit } = useStage();
   return useMemo(() => {
-    const half = Math.min((FAR_RIGHT - FAR_LEFT) / 2, width / unit / 2 + 74);
+    const half = Math.min((FAR_RIGHT - FAR_LEFT) / 2, Math.max(MIN_REACH, width / unit / 2 + 150));
     return (y: number, h: number) => ({ x: 195 - half, y, w: half * 2, h });
   }, [width, unit]);
 }
@@ -272,6 +274,8 @@ const hill = (p: Palette) => (
     <Path d={hillPines} fill={mix(p.tree, p.hillNear, 0.1)} />
     <Wash d={land(HILL, 84)} top={mix(p.treeLight, p.hillNear, 0.35)} mid={[0.55, mix(p.hillNear, p.meadow, 0.28)]} bottom={mix(p.hillNear, p.meadow, 0.55)} />
     <Path d={hillFolds} fill={mix(p.meadow, p.sun, 0.25)} opacity={0.26} />
+    <Path d={TRAIL_EDGE} fill={mix(p.hillNear, p.tree, 0.35)} opacity={0.55} />
+    <Path d={TRAIL_SHAPE} fill={mix(p.path, p.sun, 0.2)} />
     <Path d={hillGrove.dark} fill={mix(p.tree, p.treeLight, 0.2)} />
     <Path d={hillGrove.light} fill={p.treeLight} opacity={0.7} />
     <Path d={hillBushes.dark} fill={mix(p.tree, p.treeLight, 0.3)} />
@@ -302,12 +306,10 @@ for (let x = -340; x < 735; x += 5 + grassHand() * 8) {
     if (kind < 0.4) blooms.flower += head; else if (kind < 0.72) blooms.gold += head; else blooms.white += head;
   }
 }
-const swells = curve([[-200, 74], [-40, 60], [120, 72], [300, 62], [470, 76], [640, 64], [640, 96], [300, 104], [-40, 96], [-200, 74]]);
 const meadow = (p: Palette) => (
   <>
     <Path d={grassBack} fill={mix(p.meadowDeep, p.treeLight, 0.4)} />
     <Wash d={land(EDGE, 130)} top={mix(p.meadow, p.sun, 0.34)} mid={[0.4, p.meadow]} bottom={p.meadow} />
-    <Path d={swells} fill={mix(p.meadow, p.sun, 0.3)} opacity={0.22} />
     <Path d={grassFront} fill={mix(p.meadowDeep, p.meadow, 0.25)} opacity={0.85} />
     {p.look === 'clear' ? null : (
       <>
@@ -323,7 +325,14 @@ export const FarLand = memo(function FarLand() {
 });
 export const Knoll = memo(function Knoll() { return <Sheet y={-134} h={214} depth={0.85}>{knoll}</Sheet>; });
 export const Hill = memo(function Hill() { return <Sheet y={-156} h={240} depth={1}>{hill}</Sheet>; });
-export const Meadow = memo(function Meadow() { return <Sheet y={22} h={108} depth={1}>{meadow}</Sheet>; });
+/** The quiet ground the questions sit on: plain colour from the meadow's edge to the bottom of the screen. */
+const Ground = memo(function Ground() {
+  const { cam, unit, height } = useStage();
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: cam.horizon.value + 100 * unit * cam.zoom.value }] }));
+  return <Reanimated.View pointerEvents="none" style={[g.ground, { height }, style]}><Timed>{(p) => <View style={[StyleSheet.absoluteFill, { backgroundColor: p.meadow }]} />}</Timed></Reanimated.View>;
+});
+const g = StyleSheet.create({ ground: { position: 'absolute', left: 0, right: 0, top: 0 } });
+export const Meadow = memo(function Meadow() { return <><Ground /><Sheet y={22} h={108} depth={1}>{meadow}</Sheet></>; });
 
 /* ---------------- close by, at the edges ---------------- */
 
@@ -351,18 +360,27 @@ const spray = (x0: number, dir: 1 | -1) => {
 const sprayArt = (q: ReturnType<typeof spray>, right: boolean) => (p: Palette) => (
   <>
     <Path d={q.stalks} stroke={mix(p.leafDeep, p.meadowDeep, 0.3)} strokeWidth={1.1} strokeLinecap="round" fill="none" />
-    <Path d={q.blades} fill={mix(p.leafDeep, p.meadowDeep, 0.25)} />
+    <Wash d={q.blades} top={mix(p.leafDeep, p.meadowDeep, 0.15)} mid={[0.4, mix(p.leafDeep, p.meadowDeep, 0.35)]} bottom={p.meadow} fadeBottom={0} />
     <Path d={q.heads} fill={right ? p.flower : mix(p.cloud, p.sun, 0.2)} /><Path d={q.buds} fill={p.marigold} />
   </>
 );
 const leftArt = sprayArt(spray(-10, 1), false);
 const rightArt = sprayArt(spray(400, -1), true);
+const CLOSE = 1.22;
+/** Grasses and flowers at the very edges of the screen, wherever the camera goes. */
 export const Close = memo(function Close() {
+  const { cam, width, unit } = useStage();
   const idle = useIdle(T.sway);
-  const left = useAnimatedStyle(() => ({ transform: [{ rotate: `${(idle.value - 0.5) * 2 * amount.sway}deg` }] }));
-  const right = useAnimatedStyle(() => ({ transform: [{ rotate: `${(0.5 - idle.value) * 1.6 * amount.sway}deg` }] }));
+  const left = useAnimatedStyle(() => {
+    const edge = 195 + (cam.x.value - 195) * CLOSE - width / 2 / unit / (1 + (cam.zoom.value - 1) * CLOSE);
+    return { transform: [{ translateX: edge * unit }, { rotate: `${(idle.value - 0.5) * 2 * amount.sway}deg` }] };
+  });
+  const right = useAnimatedStyle(() => {
+    const edge = (cam.x.value - 195) * CLOSE + width / 2 / unit / (1 + (cam.zoom.value - 1) * CLOSE) - 195;
+    return { transform: [{ translateX: edge * unit }, { rotate: `${(0.5 - idle.value) * 1.6 * amount.sway}deg` }] };
+  });
   return (
-    <Group depth={1.22}>
+    <Group depth={CLOSE}>
       <Sprite box={{ x: -44, y: 4, w: 84, h: 106 }} pivot={[0.3, 1]} style={left}>{leftArt}</Sprite>
       <Sprite box={{ x: 350, y: 4, w: 84, h: 106 }} pivot={[0.7, 1]} style={right}>{rightArt}</Sprite>
     </Group>

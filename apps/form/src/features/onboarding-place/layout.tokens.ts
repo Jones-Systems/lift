@@ -5,7 +5,7 @@ import { layout as L } from './tokens';
 export const size = {
   header: 60, tap: 48, back: 46, sun: 16, dot: 5, button: 58, footerPad: 10, minGap: 150, minGapShort: 118, minGapDense: 92, shortBelow: 700, narrowBelow: 350, veil: 34,
   info: 26, infoTap: 44, glyph: 38, glyphSmall: 32, gear: 62, gearSmall: 46, lantern: 40, lanternRow: 106, dialTick: 11, dial: 62,
-  sheetGrip: 44, figureRow: 150, arc: 9, beam: 54, fade: 16, placeArt: 46,
+  sheetGrip: 44, figureRow: 172, arc: 9, beam: 54, fade: 16, placeArt: 46,
 } as const;
 
 export const pebbles = [
@@ -82,6 +82,7 @@ export const s = StyleSheet.create({
   leftTap: { minHeight: size.infoTap, justifyContent: 'center', alignSelf: 'flex-start' },
   wrapLeft: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   sheetLayer: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', zIndex: 10 },
+  cover: { ...StyleSheet.absoluteFill },
   scrim: { ...StyleSheet.absoluteFill, opacity: 0.42 },
   sheet: { maxHeight: '88%', borderTopLeftRadius: 38, borderTopRightRadius: 30, paddingTop: 10 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: L.gutter, paddingRight: 12, paddingBottom: 4 },

@@ -3,8 +3,10 @@ import { memo, useEffect } from 'react';
 import { cancelAnimation, Easing, ReduceMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { Experience, GoalKey } from '../model';
 import { Close, FarLand, Hill, Knoll, Lake, Meadow, Mist, Mountains, Ripples } from './landscapeLand';
+import { Family, Independent, LessPain, Stronger } from './landscapeGoals';
 import { Clouds, Moon, RainFall, Rainbow, RainSky, Sky, Stars, Sun, useWeather } from './landscapeSky';
 import { time as T } from './landscapeTokens';
+import { Walker } from './landscapeTrail';
 import { useStage } from './stage';
 
 export type LandscapeProps = {
@@ -18,7 +20,7 @@ export type LandscapeProps = {
   rain: boolean;
 };
 
-export const Landscape = memo(function Landscape({ goals, moment, rain }: LandscapeProps) {
+export const Landscape = memo(function Landscape({ goals, trail, moment, rain }: LandscapeProps) {
   const { calm, light } = useStage();
   const few = light.to.look === 'clear';
   const day = useSharedValue(moment);
@@ -44,8 +46,13 @@ export const Landscape = memo(function Landscape({ goals, moment, rain }: Landsc
       <Ripples wet={wet} on={shown} />
       <Mist day={day} />
       <Knoll />
+      <Independent on={goals.includes('independent')} />
       <Hill />
       <Meadow />
+      <Walker trail={trail} />
+      <LessPain on={goals.includes('less-pain')} />
+      <Family on={goals.includes('keep-up-family')} />
+      <Stronger on={goals.includes('stronger')} />
       <RainFall wet={wet} on={shown} />
       <Close />
     </>

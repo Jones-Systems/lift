@@ -45,6 +45,10 @@ const flagBox: Box = { x: POLE, y: -35, w: 14, h: 10 };
 const flag = (p: Palette) => <><Path d={`M${POLE} -34C11 -36 14 -32.6 20 -33.4C18.4 -31.6 18.2 -30.4 19.6 -28.2C15 -27.6 12 -30 ${POLE} -27.6Z`} fill={p.marigold} /><Path d={`M${POLE} -30.6C12 -32.4 14.6 -29.8 18.6 -30.6L19.6 -28.2C15 -27.6 12 -30 ${POLE} -27.6Z`} fill={mix(p.marigold, p.coral, 0.45)} opacity={0.7} /></>;
 const underfoot = (p: Palette) => <Path d="M-8 0.2A8 1.9 0 0 1 8 0.2A8 1.9 0 0 1 -8 0.2Z" fill={p.shadow} opacity={0.2} />;
 
+const standing = (p: Palette) => <>{pole(p)}{body(p)}</>;
+const HIP = [0.45, 0.1] as const;
+const MAST = [0, 0.5] as const;
+
 export const Walker = memo(function Walker({ trail }: { trail: Experience | null }) {
   const { calm, unit } = useStage();
   const { t, shown } = usePresence(trail !== null, T.greet);
@@ -92,13 +96,12 @@ const WalkerArt = memo(function WalkerArt({ w, going }: { w: SharedValue<number>
   const far = useAnimatedStyle(() => ({ transform: [{ rotate: `${-Math.sin(w.value * 74) * 26 * going.value + 7}deg` }] }));
   const wave = useAnimatedStyle(() => ({ transform: [{ skewY: `${(wind.value - 0.5) * 2 * amount.flag}deg` }, { scaleX: 0.92 + wind.value * 0.1 }] }));
   return (
-    <Holder style={shift} around={[195, 0]}>
-      <Sprite box={off(figureBox)}>{under}</Sprite>
-      <Sprite box={off(legBox)} pivot={[0.45, 0.1]} style={far}>{farLegArt}</Sprite>
-      <Sprite box={off(legBox)} pivot={[0.45, 0.1]} style={near}>{nearLegArt}</Sprite>
-      <Sprite box={off(figureBox)}>{bodyArt}</Sprite>
-      <Sprite box={off(flagBox)} pivot={[0, 0.5]} style={wave}>{flagArt}</Sprite>
-    </Holder>
+    <>
+      <Sprite local box={figureBox}>{underfoot}</Sprite>
+      <Sprite local box={legBox} pivot={HIP} style={far}>{farLeg}</Sprite>
+      <Sprite local box={legBox} pivot={HIP} style={near}>{nearLeg}</Sprite>
+      <Sprite local box={figureBox}>{standing}</Sprite>
+      <Sprite local box={flagBox} pivot={MAST} style={wave}>{flag}</Sprite>
+    </>
   );
 });
-const shift = {};

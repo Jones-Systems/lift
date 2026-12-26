@@ -203,8 +203,9 @@ function Flow({ initialStep }: { initialStep?: string }) {
           <Gear place={place} gear={index >= 6 ? a.gear : NONE} areas={index >= 7 ? a.areas : NONE} mat={step.id === 'evening'} />
           <Person step={step.id} sub={sub} a={a} plan={plan} at={at} zoom={shot.roomZoom} />
           {place && !big ? <Veil height={headerHeight + (band?.top ?? 0) + size.veil} color={wallOf(p, place)} solid={headerHeight + (band?.top ?? 0)} /> : null}
-          <View style={{ height: insets.top }} />
+          <View style={big ? { paddingTop: insets.top, backgroundColor: wallOf(p, place) } : { paddingTop: insets.top }}>
           <Header index={index} onBack={index > 0 || sub ? back : null} look={look} onLook={() => setA((c) => ({ ...c, look: look === 'clear' ? 'soft' : 'clear' }))} />
+          </View>
           <ScrollView ref={scroll} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" testID="place-scroll">
             <View onLayout={measure('title')} style={big ? { backgroundColor: wallOf(p, place) } : undefined}>
               <Arrive key={`t-${screen}`} part="title" index={index}>
