@@ -10,7 +10,7 @@ import { ReportBlock, type ReportData } from './ReportBlock';
 import { WorkoutSchedule } from './Schedule';
 import type { PlansUnread } from '../contract';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
-import { FormCheckEntry } from '../movement/FormCheckEntry';
+import { FormCheckEntry, SessionCheckNotice } from '../movement/FormCheckEntry';
 import { MovementCapabilitiesSection } from '../movement/MovementCapabilitiesSection';
 import { mapExerciseKind } from '../movement/exerciseMapping';
 import type { MovementPorts } from '../movement/ports';
@@ -138,8 +138,9 @@ function FirstWorkoutScan({ start, dismiss }: ScanOffer) {
 }
 
 export function TodayScreen({ name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
-  entries, scan, exercises, short, onShorten, onRestore, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+  entries, scan, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
   scan?: ScanCandidate;
+  newerPlans?: number;
   resources?: FormResources; reportData?: ReportData; onOpenSession?(id: string): void; onOpenHistory?(): void;
   onCoach?(): void; onWorkout?(): void; onCalendar?(): void; onExercises?(): void;
   name: string; appMode: AppMode; activePlan: Plan | null; plansUnread?: PlansUnread; active: WorkoutSession | null; resumeFailed?: ResumeFailure | null;
@@ -203,6 +204,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
                 <SessionSummary title={activePlan.name} meta={short
                   ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, activePlan.items.length)]
                   : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />
+                {newerPlans ? <Txt role="meta" tone="secondary">{TC.newerPlans(newerPlans)}</Txt> : null}
                 {block === firstCard
                   ? <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
                   : <PrimaryAction label="Start" captureId="a-today-secondary" onPress={onStart} />}
@@ -275,7 +277,8 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
 /* ---------------- Workout start (tab root) ---------------- */
 
 export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, found = null, selectedId, start, onSelect, onStart, onRetryStart, onResume,
-  onOpenPlans, onRetryLoad, short, shortExpired, onRestore }: {
+  onOpenPlans, onRetryLoad, short, shortExpired, onRestore, newerPlans = 0 }: {
+  newerPlans?: number;
   appMode: AppMode; plans: Plan[]; plansUnread?: PlansUnread; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
   resumeFailed?: ResumeFailure | null;
   /** As on Today. */
@@ -291,7 +294,7 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
 }) {
   useClock();
   const advanced = appMode === 'advanced';
-  const selected = plans.find((p) => p.id === selectedId) ?? plans[0] ?? null;
+  const selected = selectedId === null ? plans[0] : plans.find((p) => p.id === selectedId);
   const shortened = short && short.planId === selected?.id ? short : null;
   // Start sends exactly the movements listed here.
   const begin = () => { if (selected) onStart(selected, shortened?.items.map((item) => item.id)); };
@@ -325,6 +328,8 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
         </Section>
       ) : (
         <Section>
+          {newerPlans ? <Txt role="meta" tone="secondary">{TC.newerPlans(newerPlans)}</Txt> : null}
+          {!selected ? <Notice kind="info" text={TC.choosePlan} announce /> : null}
           <Choices>
             {plans.map((p) => (
               <ChoiceRow key={p.id} title={p.name} detail={meta(p).join(' · ')} selected={selected?.id === p.id}
@@ -344,7 +349,7 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
           {startState?.status === 'unknown' ? (
             <Notice kind="warning" text={TC.writeUnknown} announce action={{ label: TC.tryAgain, onPress: onRetryStart }} />
           ) : null}
-          {startState?.status === 'failed' || startState?.status === 'conflict' ? (
+          {selected && selected.id === start?.payload.planId && (startState?.status === 'failed' || startState?.status === 'conflict') ? (
             <Notice kind="error" text={start?.payload.itemIds && startState.error.code === 'invalid_request' ? TC.shortRefused : trainingErrorCopy(startState.error, true)} announce />
           ) : null}
           {shortExpired ? <Notice kind="info" text={TC.shortExpired} announce /> : null}
@@ -529,6 +534,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
     <Screen testID="screen-session" nav={nav}>
       <Gutter>
         <Title text={x.planSnapshot.name} testID="a-session-title" />
+        {movement ? <SessionCheckNotice session={x} assessments={formChecks} /> : null}
         <MetaLine items={[sessionDate(x.startedAt), ...(minutes ? [`${minutes} min`] : []), x.status === 'completed' ? 'Completed' : TC.notFinished]} />
       </Gutter>
       {x.status === 'active' ? (
