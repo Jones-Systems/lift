@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { semanticIcon } from '../../shared/icons';
 import { haptic, springConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { useChoiceKeys, useFreshPress, useHeadingFocus } from '../friendly/access';
 import { APP_NAME, PLUS_NAME } from '../friendly/names';
 import { usePreviewScreen } from '../friendly/preview';
 import { friendly } from '../friendly/tokens';
@@ -75,6 +76,10 @@ export function Membership({ state }: { state: MembershipState }) {
   const [plan, setPlan] = useState<PlanId | null>(null);
   const [sheet, setSheet] = useState<SheetStep | null>(state === 'restore-none' ? 'none' : state === 'redeem' ? 'redeem' : null);
   const [leaving, setLeaving] = useState(false);
+  /** The sheet was opened from low on the page, so it comes up under the finger. */
+  const [low, setLow] = useState(false);
+  /** Times the plans were put away with their own button, which goes with them. */
+  const [stays, setStays] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reveal = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clear = useCallback(() => { if (timer.current) clearTimeout(timer.current); timer.current = null; }, []);
@@ -94,13 +99,21 @@ export function Membership({ state }: { state: MembershipState }) {
     setStatus('checking');
     timer.current = setTimeout(() => setStatus('active'), flow.member.checkMs);
   };
+  const covered = !!sheet && !leaving;
   const open = (step: SheetStep) => { clear(); setLeaving(false); setSheet(step); };
+  const openFrom = (step: SheetStep, below: boolean) => { setLow(below); open(step); };
   const restore = () => {
     open('running');
     timer.current = setTimeout(() => setSheet(active ? 'found' : 'none'), flow.member.checkMs);
   };
   const closeSheet = () => { clear(); setLeaving(true); };
   const sheetGone = () => { setSheet(null); setLeaving(false); };
+
+  // The second half of a double tap lands on whatever has just come up under it: the sheet, or the page as the sheet goes.
+  const fresh = useFreshPress(covered ? 'sheet' : 'page');
+  const freshSheet = useFreshPress(covered && low ? 'under the finger' : 'away');
+  // The button that was pressed goes with these changes, so reading and the keyboard carry on from the top of the page.
+  const heading = useHeadingFocus(`${active ? 'active' : 'open'}:${stays}`);
 
   const turnTo = (next: ViewId) => {
     if (next === view) return;
@@ -109,6 +122,7 @@ export function Membership({ state }: { state: MembershipState }) {
     if (next === 'plus') setPlans(true);
     setAbout(null);
   };
+  const stay = () => { turnTo('form'); setStays(stays + 1); };
   const show = (id: ExtraId) => {
     haptic('selection');
     if (about === id && mode === 'form') { setAbout(null); return; }
@@ -155,6 +169,12 @@ export function Membership({ state }: { state: MembershipState }) {
   const scrolling = useAnimatedStyle(() => ({ transform: [{ translateY: slide.value }] }));
   const shifting = useAnimatedStyle(() => ({ transform: [{ translateY: shift.value }] }));
   const settling = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, sunk(room.value) + lag.value) }] }));
+  /** Brings a slip that opened below the screen into view, without losing the piece it belongs to. */
+  const frame = useRef<View>(null);
+  const bring = (top: number, bottom: number) => frame.current?.measureInWindow((_x, y, _w, tall) => {
+    const over = Math.min(bottom + page.about.clear - y - tall, top - y - page.about.clear);
+    if (over > 0) scroll.current?.scrollTo({ y: scrolled.current + over, animated: !reduced });
+  });
   const revealEnd = () => {
     if (reveal.current) clearTimeout(reveal.current);
     reveal.current = setTimeout(() => scroll.current?.scrollToEnd({ animated: !reduced }), reduced ? 0 : page.good.revealMs);
@@ -166,12 +186,11 @@ export function Membership({ state }: { state: MembershipState }) {
   const label = up === ALL_UP ? `${BASE_LABEL}. A coach, a form review and a small group stand beside it.`
     : unsure ? 'A paper figure standing in a pop-up book. Three blank pieces of paper lie on the page around it.' : `${BASE_LABEL}.`;
 
-  const extras = <Extras about={about} onShow={show} heading={active ? `Included with ${PLUS_NAME}` : `${PLUS_NAME} adds`} still={mode === 'form'} />;
-  const already = <Already onPress={() => open('menu')} wide={stacked} />;
-  const covered = !!sheet && !leaving;
+  const extras = <Extras about={about} onShow={show} onSlip={bring} heading={active ? `Included with ${PLUS_NAME}` : `${PLUS_NAME} adds`} still={mode === 'form'} />;
+  const already = <Already onPress={fresh(() => openFrom('menu', stacked))} wide={stacked} />;
 
   return (
-    <View testID="membership" style={s.screen}>
+    <View ref={frame} testID="membership" style={s.screen}>
       <Reanimated.View style={[s.hills, { height: hills }, settling]} pointerEvents="none" {...HIDDEN}><PaperGround width={width} height={hills} /></Reanimated.View>
       <Reach gone={covered} style={s.flex}>
         <ScrollView ref={scroll} testID="membership-scroll" style={s.flex} scrollEventThrottle={16} onScroll={(event) => { scrolled.current = event.nativeEvent.contentOffset.y; }}>
@@ -180,7 +199,7 @@ export function Membership({ state }: { state: MembershipState }) {
             <View style={[s.head, { paddingHorizontal: gutter }]}>
               <View style={s.headRow}>
                 <View style={s.flex}>
-                  <T role="exerciseTitle" accessibilityRole="header" testID="membership-title">Membership</T>
+                  <View ref={heading}><T role="exerciseTitle" accessibilityRole="header" aria-level={1} testID="membership-title">Membership</T></View>
                   <View style={s.planRow} testID="membership-card" accessible accessibilityLabel={`${words.plan ? `You have ${words.plan}. ` : ''}${words.tag}. ${words.line}`}>
                     {words.plan ? <><T>You have</T><T role="bodyStrong" testID="membership-plan-name">{words.plan}</T></> : null}
                     <View style={[s.tag, active && s.tagActive]} testID="membership-status-tag"><T role="caption">{words.tag}</T></View>
@@ -188,7 +207,7 @@ export function Membership({ state }: { state: MembershipState }) {
                 </View>
                 {status === 'free' && !stacked ? already : null}
               </View>
-              <T role="meta" tone="secondary" accessibilityLiveRegion="polite" testID="membership-status-line">{words.line}</T>
+              <T role="meta" tone="secondary" aria-live="polite" testID="membership-status-line">{words.line}</T>
             </View>
 
             <View style={{ marginTop: lift }}>
@@ -204,7 +223,7 @@ export function Membership({ state }: { state: MembershipState }) {
                   <TurnPage view={view} onTurn={turnTo} />
                   {extras}
                   {plans ? (
-                    <PlusDetails plan={plan} leaving={!plus} still={state === 'plus'} onPlan={setPlan} onStay={() => turnTo('form')} onGone={() => setPlans(false)}
+                    <PlusDetails plan={plan} leaving={!plus} still={state === 'plus'} onPlan={setPlan} onStay={fresh(stay)} onGone={() => setPlans(false)}
                       onReveal={revealEnd} />
                   ) : null}
                   {/* The plans fold away over this spot, so it waits for them. */}
@@ -215,14 +234,14 @@ export function Membership({ state }: { state: MembershipState }) {
               {unsure ? (
                 <View style={s.block} testID="membership-unknown">
                   <View style={s.words}>
-                    <T role="sectionTitle" accessibilityRole="header">{'Your purchase isn’t confirmed\u00A0yet'}</T>
+                    <T role="sectionTitle" accessibilityRole="header" aria-level={2}>{'Your purchase isn’t confirmed\u00A0yet'}</T>
                     <T tone="secondary">Nothing new was charged. Check again without starting another purchase.</T>
                   </View>
                   <ActionButton label="Check again" icon={semanticIcon.retry} loading={status === 'checking'} accessibilityLabel="Check again. Check your membership again."
-                    testID="membership-retry" onPress={retry} />
-                  <QuietButton label="Restore purchases" disabled={status === 'checking'} testID="membership-unknown-restore" onPress={restore} />
+                    testID="membership-retry" onPress={fresh(retry)} />
+                  <QuietButton label="Restore purchases" disabled={status === 'checking'} testID="membership-unknown-restore" onPress={fresh(() => { setLow(true); restore(); })} />
                   <T role="meta" tone="secondary" testID="membership-plans-hidden">Plans are hidden until your status is confirmed, so a purchase can’t be started twice.</T>
-                  <QuietLink label="Redeem a code" testID="membership-unknown-redeem" disabled={status === 'checking'} onPress={() => open('redeem')} />
+                  <QuietLink label="Redeem a code" testID="membership-unknown-redeem" disabled={status === 'checking'} onPress={fresh(() => openFrom('redeem', true))} />
                 </View>
               ) : null}
 
@@ -232,7 +251,7 @@ export function Membership({ state }: { state: MembershipState }) {
                     {extras}
                     <T role="meta" tone="secondary">Billed by the App Store. You can change or cancel it in your Apple account settings.</T>
                     <QuietButton label="Manage in the App Store" icon="external-link" testID="membership-manage" />
-                    <QuietLink label="Restore or use a code" testID="membership-active-already" onPress={() => open('menu')} />
+                    <QuietLink label="Restore or use a code" testID="membership-active-already" onPress={fresh(() => openFrom('menu', true))} />
                   </View>
                 </Unfold>
               ) : null}
@@ -241,7 +260,7 @@ export function Membership({ state }: { state: MembershipState }) {
         </ScrollView>
       </Reach>
       {sheet ? (
-        <AlreadyMember step={sheet} member={active} leaving={leaving} onRestore={restore} onRedeem={() => open('redeem')} onClose={closeSheet} onGone={sheetGone} />
+        <AlreadyMember step={sheet} member={active} leaving={leaving} held={{ dim: fresh, actions: freshSheet }} onRestore={restore} onRedeem={() => open('redeem')} onClose={closeSheet} onGone={sheetGone} />
       ) : null}
     </View>
   );
@@ -268,6 +287,7 @@ const PAGES: readonly { id: ViewId; name: string; detail: string; label: string 
 function TurnPage({ view, onTurn }: { view: ViewId; onTurn: (view: ViewId) => void }) {
   const { large } = useFlowEnv();
   const reduced = useReduceMotion();
+  const keys = useChoiceKeys();
   const [width, setWidth] = useState(0);
   const side = useSharedValue(view === 'plus' ? 1 : 0);
   useEffect(() => { side.value = withSpring(view === 'plus' ? 1 : 0, springConfig('snappy', reduced)); }, [view, side, reduced]);
@@ -275,7 +295,7 @@ function TurnPage({ view, onTurn }: { view: ViewId; onTurn: (view: ViewId) => vo
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: side.value * half }] }));
   const sliding = !large && width > 0;
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="Show" style={[s.turn, large && s.column]} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+    <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel="Show" style={[s.turn, large && s.column]} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       {sliding ? <Reanimated.View style={[s.marker, { width: half }, slide]} pointerEvents="none" /> : null}
       {PAGES.map((item) => {
         const on = item.id === view;
@@ -297,7 +317,11 @@ function TurnPage({ view, onTurn }: { view: ViewId; onTurn: (view: ViewId) => vo
  * Three paper pieces in one row. On a narrow phone or at large text the row runs sideways instead of growing tall. The slip
  * underneath says one thing about the chosen piece and points up at it.
  */
-function Extras({ about, onShow, heading, still }: { about: ExtraId | null; onShow: (id: ExtraId) => void; heading: string; still: boolean }) {
+function Extras({ about, onShow, onSlip, heading, still }: {
+  about: ExtraId | null; onShow: (id: ExtraId) => void; heading: string; still: boolean;
+  /** A slip opened: where its piece starts and where it will end, in the window. */
+  onSlip: (top: number, bottom: number) => void;
+}) {
   const { stacked, large, height, gutter } = useFlowEnv();
   // On a short phone the book above already shows the drawings, so the pieces keep only their words.
   const bare = !large && height < page.scene.short;
@@ -307,6 +331,14 @@ function Extras({ about, onShow, heading, still }: { about: ExtraId | null; onSh
   const last = useRef<ExtraId | null>(null);
   const swapped = about !== null && last.current !== null && last.current !== about;
   useEffect(() => { last.current = about; }, [about]);
+  const block = useRef<View>(null);
+  const slip = useRef<View>(null);
+  const opened = useRef(onSlip);
+  opened.current = onSlip;
+  useEffect(() => {
+    if (!about) return;
+    slip.current?.measure((_x, _y, _w, tall) => block.current?.measureInWindow((_left, top, _wide, high) => opened.current(top, top + high + tall)));
+  }, [about]);
   const choose = (id: ExtraId) => {
     onShow(id);
     if (stacked) row.current?.scrollTo({ x: Math.max(0, (middles[id] ?? 0) - page.extras.sideKeep), animated: true });
@@ -330,17 +362,19 @@ function Extras({ about, onShow, heading, still }: { about: ExtraId | null; onSh
   return (
     <View style={s.extras} testID="membership-included">
       <View style={s.extrasHead}>
-        <T role="bodyStrong" accessibilityRole="header">{heading}</T>
+        <T role="bodyStrong" accessibilityRole="header" aria-level={2}>{heading}</T>
         <T role="caption" tone="secondary">{still ? 'Tap one to see it' : 'Tap one for more'}</T>
       </View>
       <View>
-        {stacked ? (
-          <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={[s.extraScroll, { marginHorizontal: -gutter }]}
-            contentContainerStyle={[s.extraRow, s.extraRowSide, { paddingHorizontal: gutter }]}>{pieces}</ScrollView>
-        ) : <View style={s.extraRow}>{pieces}</View>}
-        <View accessibilityLiveRegion="polite">
+        <View ref={block}>
+          {stacked ? (
+            <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={[s.extraScroll, { marginHorizontal: -gutter }]}
+              contentContainerStyle={[s.extraRow, s.extraRowSide, { paddingHorizontal: gutter }]}>{pieces}</ScrollView>
+          ) : <View style={s.extraRow}>{pieces}</View>}
+        </View>
+        <View aria-live="polite">
           <Fold open={about !== null}>{(live) => (about ? (
-            <View style={s.aboutRoom}>
+            <View ref={slip} style={s.aboutRoom}>
               <Unfold key={about} still={!swapped} style={[s.about, { backgroundColor: page.extraFill[about] }]}>
                 {stacked || middle === undefined ? null : <View style={[s.pointer, { backgroundColor: page.extraFill[about], left: middle }]} />}
                 <T role="meta" testID={live ? 'membership-extra-about' : undefined}>{EXTRAS[about].about}</T>

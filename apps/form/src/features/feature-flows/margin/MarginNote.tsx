@@ -1,24 +1,28 @@
 // Report a problem, “Show us where”: point at the part that went wrong, say what happened, see exactly what goes, send. One page of
 // morning light, one paper hill with the action on it and one ladybug stay in place while the steps change, so it feels like a
 // short walk and not a stack of forms. What happens after Send is in Outcome.tsx, earlier notes in SentNotes.tsx.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { BackHandler, Platform, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { motionEasing, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { useFreshPress, useHeadingFocus } from '../friendly/access';
 import { BugFlight, type BugPlace } from '../friendly/BugFlight';
 import { CREST_HEIGHT, crestPoint, Ground, stepProgress } from '../friendly/Ground';
 import { usePreviewScreen } from '../friendly/preview';
 import { friendly } from '../friendly/tokens';
-import { ActionButton, GradientFill, LinkAction, useFlowEnv } from '../kit';
+import { Icon } from '../../shared/icons';
+import { ActionButton, GradientFill, LinkAction, T, useFlowEnv, useLineGlyph } from '../kit';
 import { flow } from '../tokens';
 import { CheckStep } from './CheckStep';
-import { StepScene, type Rect } from './MiniScreen';
+import { Carry, PartPicture, StepScene, type Coming, type Rect } from './MiniScreen';
 import { EMPTY_NOTE, noteReady, SAMPLE_NOTE, type NoteDraft } from './noteModel';
 import { Outcome } from './Outcome';
 import { PointStep, type ReportSpot } from './PointStep';
 import { report } from './report-tokens';
+import { reveal } from './reveal';
+import type { Departure } from './SendOff';
 import { SentNotes } from './SentNotes';
 import { TellStep } from './TellStep';
 
@@ -39,44 +43,81 @@ const STEPS = ['entry', 'note', 'review'] as const;
 type Step = (typeof STEPS)[number];
 const isStep = (state: MarginState): state is Step => (STEPS as readonly string[]).includes(state);
 
+/** A note after it has left the page it was written on: on its way, or in the list of the person's own notes. */
+export type OwnNote = Readonly<{ id: string; note: NoteDraft; at: 'sent' | 'offline' | 'failed' }>;
+const SAMPLE: OwnNote = { id: 'today', note: SAMPLE_NOTE, at: 'sent' };
+
 export function MarginNote({ state }: { state: MarginState }) {
   const [at, setAt] = useState<MarginState>(state);
-  const [draft, setDraft] = useState<NoteDraft>(state === 'entry' ? EMPTY_NOTE : SAMPLE_NOTE);
+  const [draft, setDraft] = useState<NoteDraft>(state === 'note' || state === 'review' ? SAMPLE_NOTE : EMPTY_NOTE);
+  /** The note on its way or just answered, and how things stood when Send was pressed. */
+  const [mail, setMail] = useState<OwnNote>(SAMPLE);
+  const [departure, setDeparture] = useState<Departure | null>(null);
+  /** Notes sent or kept since the screen was opened, newest first. */
+  const [own, setOwn] = useState<readonly OwnNote[]>([]);
+  const count = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   usePreviewScreen(`margin-${at}`);
 
-  const send = () => {
+  const send = (note: OwnNote, from: Departure | null = null) => {
     if (timer.current) clearTimeout(timer.current);
+    setMail(note);
+    setDeparture(from);
+    setOwn((was) => was.filter((one) => one.id !== note.id));
     setAt('sending');
-    timer.current = setTimeout(() => setAt('sent'), flow.margin.sendMs);
+    timer.current = setTimeout(() => {
+      setOwn((was) => [{ ...note, at: 'sent' }, ...was]);
+      setAt('sent');
+    }, flow.margin.sendMs);
+  };
+  /** The page it was written on is empty from here on: the note is in the post, or in the list of notes. */
+  const sendDraft = (from: Departure | null) => {
+    count.current += 1;
+    send({ id: `new-${count.current}`, note: draft, at: 'sent' }, from);
+    setDraft(EMPTY_NOTE);
+  };
+  const keep = (why: 'offline' | 'failed') => {
+    setOwn((was) => [{ ...mail, at: why }, ...was.filter((one) => one.id !== mail.id)]);
+    setAt('notes');
   };
   const startOver = () => { setDraft(EMPTY_NOTE); setAt('entry'); };
 
-  if (at === 'notes') return <SentNotes onBack={() => setAt('entry')} onNew={startOver} />;
+  // A new screen often puts its button where the last one was, so the second half of a double tap must not press it unread.
+  const fresh = useFreshPress(at);
+  // An answer comes by itself: it is announced, and whatever is being read keeps its place.
+  const heading = useHeadingFocus(at === 'sent' ? 'sending' : at);
+
+  // A half-made note waits on the first screen while the others are looked at.
+  if (at === 'notes') return <SentNotes own={own} heading={heading} onBack={fresh(() => setAt('entry'))} onNew={fresh(startOver)} onSend={fresh((note: OwnNote) => send(note))} />;
   if (!isStep(at)) {
-    return <Outcome state={at} draft={draft} onRetry={send} onKeep={() => setAt('review')} onDone={startOver} onNotes={() => setAt('notes')} />;
+    return <Outcome state={at} draft={mail.note} departure={departure} heading={heading} onRetry={fresh(() => send(mail))}
+      onKeep={fresh(() => keep(at === 'offline' ? 'offline' : 'failed'))} onDone={fresh(startOver)} onNotes={fresh(() => setAt('notes'))} />;
   }
-  return <Walk step={at} onStep={setAt} draft={draft} onDraft={setDraft} onSend={send} onNotes={() => setAt('notes')} />;
+  return <Walk step={at} onStep={setAt} draft={draft} onDraft={setDraft} onSend={sendDraft} onNotes={() => setAt('notes')} fresh={fresh} heading={heading} />;
 }
 
 /* ---------------- the three steps ---------------- */
 
 /** The page, the hill and the ladybug that stay while the steps change on top of them. */
-function Walk({ step, onStep, draft, onDraft, onSend, onNotes }: {
-  step: Step; onStep: (step: Step) => void; draft: NoteDraft; onDraft: (draft: NoteDraft) => void; onSend: () => void; onNotes: () => void;
+function Walk({ step, onStep, draft, onDraft, onSend, onNotes, fresh, heading }: {
+  step: Step; onStep: (step: Step) => void; draft: NoteDraft; onDraft: (draft: NoteDraft) => void; onSend: (from: Departure | null) => void; onNotes: () => void;
+  fresh: ReturnType<typeof useFreshPress>; heading: RefObject<View | null>;
 }) {
   const env = useFlowEnv();
   const reduce = useReduceMotion();
   const index = STEPS.indexOf(step);
 
   // Until it is measured, the hill is a crest, one button and its foot.
-  const [groundTop, setGroundTop] = useState(env.height - CREST_HEIGHT - flow.button.minHeight - flow.dock.paddingBottom);
-  const [width, setWidth] = useState(env.width);
+  const [hillHeight, setHillHeight] = useState<number>(CREST_HEIGHT + flow.button.minHeight + flow.dock.paddingBottom);
+  const [page, setPage] = useState({ width: env.width, height: env.height });
+  const { width } = page;
+  // From two sizes: a browser reports a change of size, but not that the hill moved because the window did.
+  const groundTop = page.height - hillHeight;
   const floor = groundTop + report.hill.tuck;
 
   /** The step on its way out stays for a moment underneath the new one, then goes. */
-  const [visit, setVisit] = useState({ id: 0, dir: 1 as 1 | -1 });
+  const [visit, setVisit] = useState({ id: 0, dir: 1 as 1 | -1, clearAt: 0 });
   const [leaving, setLeaving] = useState<{ id: number; step: Step } | null>(null);
   useEffect(() => {
     if (!leaving) return undefined;
@@ -86,18 +127,39 @@ function Walk({ step, onStep, draft, onDraft, onSend, onNotes }: {
 
   const [spot, setSpot] = useState<BugPlace | null>(null);
   const [landed, setLanded] = useState(0);
+  const [head, setHead] = useState(0);
   const picture = useRef<Rect | null>(null);
-  const [from, setFrom] = useState<Rect | null>(null);
+  const letter = useRef<Rect | null>(null);
+  const [away, setAway] = useState(false);
+  const scroll = useRef(0);
+  const offset = useSharedValue(0);
+  const riding = !!spot && !away;
 
-  const go = useCallback((next: Step) => {
+  /**
+   * Between the steps the ladybug stays on the picture and is drawn as a part of it (see Carry). Its own layer takes over again at the
+   * same spot once the picture rests. `place`: this page opened with a part already picked, so it waits to be told where that is.
+   */
+  const [aboard, setAboard] = useState<'picture' | 'place' | null>(draft.part ? 'place' : null);
+  const [coming, setComing] = useState<Coming | null>(null);
+  const onRest = useCallback(() => { setAboard(null); setComing(null); }, []);
+  /** On its way to the part that was tapped. */
+  const landing = useRef(false);
+
+  const go = useCallback((next: Step, alone = false) => {
     const dir = STEPS.indexOf(next) > STEPS.indexOf(step) ? 1 : -1;
+    const was = picture.current && !alone ? { ...picture.current, y: picture.current.y - scroll.current } : null;
+    const rider = !reduce && riding && !landing.current && was ? spot.size : null;
+    setComing(was && { from: was, rider, onRest });
+    setAboard(rider ? 'picture' : null);
+    if (rider) { setSpot(null); offset.value = 0; }
     if (!reduce) setLeaving({ id: visit.id, step });
-    setFrom(picture.current && { ...picture.current, y: picture.current.y - scroll.current });
-    setVisit({ id: visit.id + 1, dir });
+    setVisit({ id: visit.id + 1, dir, clearAt: reduce ? 0 : Date.now() + report.motion.clearMs });
+    picture.current = null;
+    letter.current = null;
     scroll.current = 0;
     setAway(false);
     onStep(next);
-  }, [onStep, reduce, step, visit.id]);
+  }, [offset, onRest, onStep, reduce, riding, spot, step, visit.id]);
   const back = index > 0 ? () => go(STEPS[index - 1]) : null;
   const backRef = useRef(back);
   backRef.current = back;
@@ -108,23 +170,23 @@ function Walk({ step, onStep, draft, onDraft, onSend, onNotes }: {
   }, []);
 
   /* The ladybug stands on the chosen part and moves with the page; with nothing chosen, or its part scrolled out of sight, it waits on the hill. */
-  const onSpot = useCallback<ReportSpot>((next, rect) => { setSpot(next); picture.current = rect ?? (next && pointRect(next)); }, []);
-  const [away, setAway] = useState(false);
-  const scroll = useRef(0);
-  const offset = useSharedValue(0);
-  const riding = !!spot && !away;
+  const onSpot = useCallback<ReportSpot>((next, rect) => {
+    setSpot(next);
+    picture.current = rect ?? (next && pointRect(next));
+    if (next) setAboard((was) => (was === 'place' ? null : was));
+  }, []);
   useEffect(() => {
     offset.value = withTiming(riding ? scroll.current : 0, timingConfig(report.motion.settleMs, reduce, motionEasing.inOut));
     return () => cancelAnimation(offset);
   }, [offset, reduce, riding, visit.id]);
+  const outOfSight = useCallback((y: number) => !!spot && (spot.y - y > groundTop + CREST_HEIGHT / 2 || spot.y - y < report.hill.bug * 0.6), [groundTop, spot]);
+  useEffect(() => { setAway(outOfSight(scroll.current)); }, [outOfSight]);
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = event.nativeEvent.contentOffset.y;
     scroll.current = y;
-    if (!spot) return;
-    const seen = spot.y - y;
-    const hidden = seen > groundTop + CREST_HEIGHT / 2 || seen < report.hill.bug * 0.6;
+    const hidden = outOfSight(y);
     if (hidden !== away) setAway(hidden);
-    if (!hidden) offset.value = y;
+    if (spot && !hidden) offset.value = y;
   };
 
   const ground = (x: number) => groundTop + crestPoint(x / width, width).y;
@@ -134,72 +196,134 @@ function Walk({ step, onStep, draft, onDraft, onSend, onNotes }: {
   const walks = !riding && !wasRiding.current;
   useEffect(() => { wasRiding.current = riding; }, [riding, visit.id]);
 
+  const onLetter = useCallback((rect: Rect) => { letter.current = rect; }, []);
+  /** The letter and the ladybug go on from exactly where they are. */
+  const sendOff = () => onSend(letter.current && {
+    letter: { ...letter.current, y: letter.current.y - scroll.current },
+    bug: riding ? { ...spot, y: spot.y - scroll.current } : waiting,
+    hill: hillHeight,
+  });
+
   const ready = noteReady(draft);
-  const shared = { draft, onChange: onDraft, width, height: floor, landed };
+  /** Only a tap on another part sends it off on its own. */
+  const change = (next: NoteDraft) => {
+    if (step === 'entry' && next.part !== draft.part) landing.current = true;
+    onDraft(next);
+  };
+  const shared = { draft, onChange: change, width, height: floor, landed };
+  const toStart = fresh(() => go('entry'));
   const render = (which: Step, current: boolean): ReactNode => {
-    const props = { ...shared, onSpot: current ? onSpot : ignore };
-    if (which === 'entry') return <PointStep {...props} onNotes={onNotes} />;
-    if (which === 'note') return <TellStep {...props} from={from} onBack={() => go('entry')} onRepoint={() => go('entry')} />;
-    return <CheckStep {...props} from={from} onBack={() => go('note')} onRepoint={() => go('entry')} />;
+    const props = { ...shared, onSpot: current ? onSpot : ignore, onHead: current ? setHead : undefined, coming: current ? coming : null };
+    if (which === 'entry') return <PointStep {...props} onNotes={fresh(onNotes)} />;
+    if (which === 'note') return <TellStep {...props} onBack={toStart} onRepoint={toStart} />;
+    return <CheckStep {...props} onBack={fresh(() => go('note'))} onRepoint={toStart} onLetter={current ? onLetter : undefined} />;
   };
   const layers = [...(leaving ? [leaving] : []), { id: visit.id, step }];
 
   return (
-    <View style={s.page} testID={`margin-screen-${step}`} onLayout={(event) => { if (event.nativeEvent.layout.width > 0) setWidth(event.nativeEvent.layout.width); }}>
+    <View style={s.page} testID={`margin-screen-${step}`} 
+      onLayout={({ nativeEvent: { layout } }) => { if (layout.width > 0) setPage({ width: layout.width, height: layout.height }); }}>
       <Morning step={index} />
       <View style={s.steps}>
         {layers.map((layer) => (
-          <Layer key={layer.id} dir={visit.dir} leaving={layer.id !== visit.id} height={floor} onScroll={layer.id === visit.id ? onScroll : undefined}
+          <Layer key={layer.id} dir={visit.dir} clearAt={visit.clearAt} leaving={layer.id !== visit.id} heading={layer.id === visit.id ? heading : null} height={floor} onScroll={layer.id === visit.id ? onScroll : undefined}
             testID={layer.id === visit.id ? `margin-screen-${step}-scroll` : undefined}>
             {render(layer.step, layer.id === visit.id)}
           </Layer>
         ))}
       </View>
-      <Ground testID="margin-ground" step={index + 1} steps={STEPS.length} onLayout={(event) => setGroundTop(event.nativeEvent.layout.y)}>
+      <Ground testID="margin-ground" step={index + 1} steps={STEPS.length} onLayout={(event) => setHillHeight(event.nativeEvent.layout.height)}>
         {step === 'entry' ? (
           <View style={[s.actions, env.large && s.actionsStacked]}>
-            <ActionButton label="Next" testID="margin-start" onPress={() => go('note')} style={env.large ? null : s.main} />
+            <ActionButton key="next" label="Next" testID="margin-start" onPress={fresh(() => go('note'))} style={env.large ? null : s.main} />
             <LinkAction label="It’s somewhere else" tone="ink" testID="margin-somewhere-else" style={[s.elsewhere, env.large && s.elsewhereStacked]}
-              onPress={() => { if (draft.part) onDraft({ ...draft, part: null, phrase: null }); go('note'); }} />
+              onPress={fresh(() => { if (draft.part) onDraft({ ...draft, part: null, phrase: null }); go('note', true); })} />
           </View>
         ) : step === 'note' ? (
-          <ActionButton label="Check it over" testID="margin-to-review" disabled={!ready} reason="Pick what happened, or write a few words." onPress={() => go('review')} />
+          <>
+            <ActionButton key="check" label="Check it over" testID="margin-to-review" disabled={!ready} onPress={fresh(() => go('review'))} />
+            {ready ? null : <Hint testID="margin-to-review-reason">Pick what happened, or write a few words.</Hint>}
+          </>
         ) : (
-          <ActionButton label="Send" icon="send" testID="margin-send" onPress={onSend} />
+          <ActionButton key="send" label="Send" icon="send" testID="margin-send" onPress={fresh(sendOff)} />
         )}
       </Ground>
-      <BugFlight testID="margin-ladybug" place={riding ? spot : waiting} travel={walks ? 'walk' : 'fly'} ground={ground} scrollY={offset}
-        resting={step === 'note' && !draft.part ? 'search' : 'idle'} onLand={() => setLanded((n) => n + 1)} />
+      {aboard === 'picture' && step === 'entry' && coming && spot ? <PictureBack key={visit.id} coming={coming} to={spot} draft={draft} /> : null}
+      {aboard ? null : (
+        <BugFlight testID="margin-ladybug" place={riding ? spot : waiting} travel={walks ? 'walk' : 'fly'} ground={ground} scrollY={offset}
+          ceiling={Math.max(report.minCeiling, head - scroll.current)} resting={step === 'note' && !draft.part ? 'search' : 'idle'}
+          onLand={() => { landing.current = false; setLanded((n) => n + 1); }} />
+      )}
+    </View>
+  );
+}
+
+/** What the button still needs, in the hill's own readable tone. */
+function Hint({ children, testID }: { children: string; testID: string }) {
+  const glyph = useLineGlyph('inline', 'meta');
+  return (
+    <View style={s.hint}>
+      <View style={{ marginTop: glyph.top }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Icon name="info" size={glyph.size} color={friendly.color.secondary} /></View>
+      <T role="meta" testID={testID} style={s.hintWords}>{children}</T>
     </View>
   );
 }
 
 const ignore: ReportSpot = () => undefined;
-/** The part under the ladybug on the miniature is where the picture sets off from. */
-const pointRect = (spot: BugPlace): Rect => ({ x: spot.x - report.picture.fromWidth / 2, y: spot.y, w: report.picture.fromWidth, h: report.picture.fromWidth });
+const cut = report.picture;
+/** The part under the ladybug on the miniature is where the picture sets off from, with the ladybug already in its place on it. */
+const pointRect = (spot: BugPlace): Rect => ({
+  x: spot.x - cut.fromWidth * cut.bugX, y: spot.y - cut.bugY, w: cut.fromWidth, h: (cut.fromWidth * cut.height) / cut.width,
+});
+
+/** Back on step 1 the picture goes home into the miniature, and leaves the ladybug on the part it came from. */
+function PictureBack({ coming, to, draft }: { coming: Coming; to: BugPlace; draft: NoteDraft }) {
+  const gone = useSharedValue(0);
+  useEffect(() => {
+    gone.value = withDelay(report.motion.carryMs * 0.45, withTiming(1, { duration: report.motion.carryMs * 0.5 }));
+    return () => cancelAnimation(gone);
+  }, [gone]);
+  const fade = useAnimatedStyle(() => ({ opacity: 1 - gone.value }));
+  const at = pointRect(to);
+  return (
+    <View style={[s.home, { left: at.x, top: at.y }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Carry coming={coming} at={at} bug={to.size}>
+        <Reanimated.View style={fade}><PartPicture part={draft.part} width={at.w} height={at.h} k={(cut.artScale * at.w) / cut.width} /></Reanimated.View>
+      </Carry>
+    </View>
+  );
+}
 
 /** One step's page. On its way out it slips behind the hill the other way, out of reach at once. */
-function Layer({ dir, leaving, height, onScroll, testID, children }: {
-  dir: 1 | -1; leaving: boolean; height: number; onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; testID?: string; children: ReactNode;
+function Layer({ dir, leaving, clearAt, heading, height, onScroll, testID, children }: {
+  dir: 1 | -1; leaving: boolean; clearAt: number; heading: RefObject<View | null> | null; height: number; onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; testID?: string; children: ReactNode;
 }) {
   const reduce = useReduceMotion();
   const page = useRef<ScrollView>(null);
-  const showEnd = useCallback(() => page.current?.scrollToEnd({ animated: !reduce }), [reduce]);
-  const scene = useMemo(() => ({ dir, leaving, showEnd }), [dir, leaving, showEnd]);
+  const frame = useRef<View>(null);
+  const at = useRef(0);
+  const show = useCallback((piece: View | null) => reveal(piece, { page: frame, scroll: page, at: at.current, foot: report.hill.clear, animated: !reduce }), [reduce]);
+  const scene = useMemo(() => ({ dir, leaving, clearAt, show, heading }), [clearAt, dir, heading, leaving, show]);
   const out = useSharedValue(0);
   useEffect(() => {
     if (leaving) out.value = withTiming(1, timingConfig(report.motion.leaveMs, false));
     return () => cancelAnimation(out);
   }, [leaving, out]);
-  const slip = useAnimatedStyle(() => ({ opacity: 1 - out.value, transform: [{ translateX: -dir * out.value * report.motion.leaveTravel }] }));
+  const slip = useAnimatedStyle(() => {
+    // A tween's first frame can fall just before its start, where the easing overshoots backwards; it must never jump the other way.
+    const gone = Math.min(1, Math.max(0, out.value));
+    return { opacity: 1 - gone, transform: [{ translateX: -dir * gone * report.motion.leaveTravel }] };
+  });
   const gone = leaving ? { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true } : null;
   return (
     <Reanimated.View style={[s.layer, { height }, leaving && s.untouchable, slip]} {...gone}>
       <StepScene.Provider value={scene}>
-        <ScrollView ref={page} testID={testID} style={s.fill} onScroll={onScroll} scrollEventThrottle={16} keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
-          {children}
-        </ScrollView>
+        <View ref={frame} style={s.fill}>
+          <ScrollView ref={page} testID={testID} style={s.fill} scrollEventThrottle={16} keyboardShouldPersistTaps="handled"
+            onScroll={(event) => { at.current = event.nativeEvent.contentOffset.y; onScroll?.(event); }} automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
+            {children}
+          </ScrollView>
+        </View>
       </StepScene.Provider>
     </Reanimated.View>
   );
@@ -251,11 +375,14 @@ const s = StyleSheet.create({
   steps: { flex: 1 },
   layer: { position: 'absolute', top: 0, left: 0, right: 0 },
   untouchable: { pointerEvents: 'none' },
+  home: { position: 'absolute', pointerEvents: 'none' },
   actions: { flexDirection: 'row-reverse', alignItems: 'center', gap: report.gap },
   actionsStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 0 },
   main: { flex: 1 },
   elsewhere: { minHeight: friendly.target, alignSelf: 'center', flexShrink: 1 },
   elsewhereStacked: { paddingVertical: 0 },
+  hint: { flexDirection: 'row', alignItems: 'flex-start', gap: report.gapTight },
+  hintWords: { flex: 1, minWidth: 0, color: friendly.color.secondary },
 
   sky: { ...StyleSheet.absoluteFill, overflow: 'hidden', pointerEvents: 'none' },
   sun: { position: 'absolute', right: sky.sun.right, top: sky.sun.top },

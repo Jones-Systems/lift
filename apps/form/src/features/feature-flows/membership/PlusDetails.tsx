@@ -7,6 +7,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Icon, type IconName } from '../../shared/icons';
 import { haptic, motionEasing, springConfig, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { useChoiceKeys } from '../friendly/access';
 import { APP_NAME, PLUS_NAME } from '../friendly/names';
 import { friendly } from '../friendly/tokens';
 import { QuietButton, T, useFlowEnv, useGlyph, useLineGlyph } from '../kit';
@@ -180,12 +181,13 @@ export function PlusDetails({ plan, leaving, still, onPlan, onStay, onGone, onRe
   const chevron = useGlyph('inline');
   const info = useLineGlyph('inline', 'meta');
   const live = !leaving;
+  const keys = useChoiceKeys();
   const id = (name: string) => (live ? name : undefined);
   return (
     <MapFold leaving={leaving} still={still} onGone={onGone}>
       <View style={[s.upper, tight && s.tight]} testID={id('membership-plans')}>
-        <T role="bodyStrong" accessibilityRole="header">Choose a plan</T>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Choose a plan" style={[s.leaves, large && s.column]}>
+        <T role="bodyStrong" accessibilityRole="header" aria-level={2}>Choose a plan</T>
+        <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel="Choose a plan" style={[s.leaves, large && s.column]}>
           {PLANS.map((item) => <Leaf key={item.id} plan={item} on={item.id === plan} live={live} onChoose={() => onPlan(item.id)} />)}
         </View>
       </View>

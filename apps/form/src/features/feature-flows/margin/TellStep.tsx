@@ -1,6 +1,6 @@
 // Step 2, “What happened?”: a cut-out picture of the part that was picked, a few ready answers as paper pieces, and a speech bubble
 // for the person's own words. The note's name builds itself beside the picture as they choose.
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View, type LayoutRectangle } from 'react-native';
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
@@ -8,9 +8,10 @@ import { typeStyles } from '../../../variants/a/theme';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { useChoiceKeys } from '../friendly/access';
 import { friendly } from '../friendly/tokens';
 import { IconButton, T, useFlowEnv, useGlyph, useLineGlyph, useTextPoints } from '../kit';
-import { Carry, PartPicture, Settle, useNod, useTag, type Rect } from './MiniScreen';
+import { Carry, PartPicture, perchOn, Settle, StepScene, useNod, useTag, type Rect } from './MiniScreen';
 import { ANYWHERE_PHRASES, noteTitle, partOf, SCREEN_NAME } from './noteModel';
 import type { StepProps } from './PointStep';
 import { report } from './report-tokens';
@@ -21,14 +22,23 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: '
 const noOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
 /** Back, then the step's title. */
-export function StepHead({ title, onBack }: { title: string; onBack: () => void }) {
+export function StepHead({ title, onBack, onHead }: { title: string; onBack: () => void; onHead?: StepProps['onHead'] }) {
   const { stacked, width } = useFlowEnv();
   const tag = useTag();
+  const { heading } = useContext(StepScene);
+  // The title's own words are what counts, not the round button beside them.
+  const [top, setTop] = useState<number | null>(null);
+  const [end, setEnd] = useState<number | null>(null);
+  useEffect(() => { if (top !== null && end !== null) onHead?.(top + end); }, [end, onHead, top]);
   return (
-    <Settle style={s.head}>
-      <IconButton icon="chevron-left" label="Back" testID={tag('margin-back')} onPress={onBack} style={s.back} />
-      <T role={stacked || width < report.headWidth ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" style={s.title}>{title}</T>
-    </Settle>
+    <View onLayout={(event) => setTop(event.nativeEvent.layout.y)}>
+      <Settle style={s.head}>
+        <IconButton icon="chevron-left" label="Back" testID={tag('margin-back')} onPress={onBack} style={s.back} />
+        <View ref={heading} style={s.title} onLayout={(event) => setEnd(event.nativeEvent.layout.y + event.nativeEvent.layout.height)}>
+          <T role={stacked || width < report.headWidth ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{title}</T>
+        </View>
+      </Settle>
+    </View>
   );
 }
 
@@ -40,14 +50,8 @@ export function usePictureSize(p: typeof report.picture | typeof report.stamp = 
   return tight ? { width: p.widthTight, height: p.heightTight, k: p.artScaleTight } : { width: p.width, height: p.height, k: p.artScale };
 }
 
-/** The ladybug's place on a picture: on its top edge, towards the outer corner. */
-export const perchOn = (picture: Rect) => ({
-  x: picture.x + picture.w * report.picture.bugX, y: picture.y + report.picture.bugY, size: report.picture.bug, facing: 'left' as const,
-});
-
-export function TellStep({ draft, onChange, height, onSpot, landed, from, onBack, onRepoint }: StepProps & {
-  /** Where the picture was on the step before. */
-  from: Rect | null; onBack: () => void;
+export function TellStep({ draft, onChange, height, onSpot, onHead, landed, coming, onBack, onRepoint }: StepProps & {
+  onBack: () => void;
   /** Go back and pick another part. */
   onRepoint: () => void;
 }) {
@@ -62,6 +66,7 @@ export function TellStep({ draft, onChange, height, onSpot, landed, from, onBack
   const atX = at?.x ?? null;
   const atY = at?.y ?? null;
   const pointed = !!part;
+  const keys = useChoiceKeys();
   useEffect(() => {
     if (atX === null || atY === null) return;
     const picture = { x: atX, y: atY, w: size.width, h: size.height };
@@ -71,22 +76,22 @@ export function TellStep({ draft, onChange, height, onSpot, landed, from, onBack
 
   return (
     <View style={[s.step, { minHeight: height, paddingHorizontal: gutter, paddingTop: stacked ? report.topTight : report.top }, screen < report.shortScreen && s.stepShort]}>
-      <StepHead title="What happened?" onBack={onBack} />
+      <StepHead title="What happened?" onBack={onBack} onHead={onHead} />
 
-      <View style={s.about} onLayout={(event) => setRow(event.nativeEvent.layout)}>
-        <Carry from={from} at={at}>
+      <View style={[s.about, screen < report.shortScreen && s.aboutShort]} onLayout={(event) => setRow(event.nativeEvent.layout)}>
+        <Carry coming={coming} at={at}>
           <Pressable testID={tag('margin-change-part')} accessibilityRole="button" onPress={onRepoint}
             accessibilityLabel={part ? `${part.name}. Pick another part` : 'Somewhere else in the app. Show us where'}>
             <Reanimated.View style={[s.base, nod]}><PartPicture part={draft.part} width={size.width} height={size.height} k={size.k} /></Reanimated.View>
           </Pressable>
         </Carry>
-        <Settle index={1} style={s.aboutWords}>
+        <Settle index={2} style={s.aboutWords}>
           {large ? null : <T role="meta" tone="secondary">{part ? SCREEN_NAME : 'Somewhere else in the app'}</T>}
           <NoteName text={noteTitle(draft)} />
         </Settle>
       </View>
 
-      <View accessibilityRole="radiogroup" accessibilityLabel="What happened" style={s.phrases}>
+      <View ref={keys} accessibilityRole="radiogroup" accessibilityLabel="What happened" style={s.phrases}>
         {phrases.map(({ text, index }, order) => (
           <Settle key={text} index={order + 2} style={s.phraseSlot}>
             <PhrasePiece label={text} index={index} picked={draft.phrase === text}
@@ -97,7 +102,7 @@ export function TellStep({ draft, onChange, height, onSpot, landed, from, onBack
 
       <Settle index={4} style={s.wordsBlock}>
         <T role="bodyStrong">{draft.phrase ? 'Anything to add?' : 'Or in your own words'}</T>
-        <WordsBubble value={draft.words} onChangeText={(words) => onChange({ ...draft, words })} />
+        <WordsBubble value={draft.words} room={height} onChangeText={(words) => onChange({ ...draft, words })} />
         <PrivacyLine />
       </Settle>
     </View>
@@ -118,7 +123,7 @@ function NoteName({ text }: { text: string }) {
   return (
     <Reanimated.View style={[s.name, style]}>
       {text
-        ? <T role="sectionTitle" testID={tag('margin-note-title')} accessibilityLiveRegion="polite">{text}</T>
+        ? <T role="sectionTitle" testID={tag('margin-note-title')}>{text}</T>
         : <T role="sectionTitle" tone="secondary">Tell us a little</T>}
     </Reanimated.View>
   );
@@ -146,15 +151,27 @@ function PhrasePiece({ label, index, picked, onPress }: { label: string; index: 
 }
 
 /** A roomy speech bubble to write in. An unseen copy of the words gives it their height in any lettering, and it takes the room a tall screen spares. */
-function WordsBubble({ value, onChangeText }: { value: string; onChangeText: (text: string) => void }) {
+function WordsBubble({ value, room, onChangeText }: {
+  value: string; onChangeText: (text: string) => void;
+  /** The height of the page above the hill. */
+  room: number;
+}) {
   const tag = useTag();
+  const { show } = useContext(StepScene);
+  const box = useRef<View>(null);
   const [focused, setFocused] = useState(false);
   const { emulated } = useFlowEnv();
   const points = useTextPoints('body');
   const w = report.words;
   const placeholder = 'What did you expect to happen?';
+  useEffect(() => {
+    // Once the page has settled: a keyboard or a smaller window may just have taken some of its height.
+    if (!focused) return undefined;
+    const settled = setTimeout(() => show(box.current), report.words.showAfter);
+    return () => clearTimeout(settled);
+  }, [focused, room, show]);
   return (
-    <View style={[s.bubble, focused && s.bubbleFocused]}>
+    <View ref={box} style={[s.bubble, focused && s.bubbleFocused]}>
       <View {...hidden} style={s.measure}><T>{`${value || placeholder}\n`}</T></View>
       <TextInput testID={tag('margin-words')} value={value} onChangeText={onChangeText} multiline placeholder={placeholder}
         placeholderTextColor={friendly.color.secondary} accessibilityLabel="In your own words" allowFontScaling={!emulated} selectionColor={friendly.color.action}
@@ -186,8 +203,10 @@ const s = StyleSheet.create({
   back: { width: friendly.target, height: friendly.target, backgroundColor: friendly.color.white, boxShadow: friendly.shadow.paper },
   title: { flexShrink: 1 },
 
-  about: { marginTop: report.picture.rise, flexDirection: 'row', alignItems: 'center', gap: report.gapWide, zIndex: 2 },
-  aboutWords: { flex: 1, minWidth: 0, gap: report.hair },
+  // The picture keeps its place however many lines the words beside it take, or the ladybug on it would have to move.
+  about: { marginTop: report.picture.rise, flexDirection: 'row', alignItems: 'flex-start', gap: report.gapWide, zIndex: 2 },
+  aboutShort: { marginTop: report.picture.riseShort },
+  aboutWords: { flex: 1, minWidth: 0, alignSelf: 'center', gap: report.hair },
   base: { transformOrigin: 'bottom' },
   name: { transformOrigin: 'left' },
 

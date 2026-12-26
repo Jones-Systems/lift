@@ -1,17 +1,20 @@
 // A lively paper miniature of the screen someone came from, whose parts can be tapped, plus the pieces the later steps share: a
 // cut-out picture of one part, paper that settles from the way you are heading, and a nod from the base when a piece is touched.
 // It is drawn by us from the app's own colours and figure; it is never a capture of the person's screen.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, {
   cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 import { clipForMovement } from '../../shared/figure/exercises';
 import { Icon } from '../../shared/icons';
 import { PaperFigure } from '../../shared/illustration';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { Ladybug, LADYBUG_RATIO } from '../friendly/Ladybug';
+import { useChoiceKeys } from '../friendly/access';
 import { friendly } from '../friendly/tokens';
 import { GradientFill, T } from '../kit';
 import { flow } from '../tokens';
@@ -24,8 +27,26 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: '
 
 /* ---------------- shared by the steps ---------------- */
 
-/** Which way the person is heading (1 on, -1 back), whether this step is on its way out, and a way to bring its last lines into view. */
-export const StepScene = createContext<{ dir: 1 | -1; leaving: boolean; showEnd: () => void }>({ dir: 1, leaving: false, showEnd: () => undefined });
+/** What a step knows about the page it is on. */
+export const StepScene = createContext<Readonly<{
+  /** Which way the person is heading: 1 on, -1 back. */
+  dir: 1 | -1;
+  /** This step is on its way out. */
+  leaving: boolean;
+  /** When the words of the step before are out of the way, so that words never lie on words. */
+  clearAt: number;
+  /** Bring a piece of the step clear of the hill. */
+  show: (piece: View | null) => void;
+  /** Goes round the step's heading, where reading carries on after a change of step. */
+  heading: RefObject<View | null> | null;
+}>>({ dir: 1, leaving: false, clearAt: 0, show: () => undefined, heading: null });
+
+/** How long a piece that has just been laid down still has to wait for that. Everything can be tapped all the while. */
+export function useClear(): number {
+  const { clearAt } = useContext(StepScene);
+  const [wait] = useState(() => Math.max(0, clearAt - Date.now()));
+  return wait;
+}
 
 /** A step on its way out gives up its test ids, so an id always means the step that is showing. */
 export function useTag(): (id: string) => string | undefined {
@@ -33,19 +54,22 @@ export function useTag(): (id: string) => string | undefined {
   return (id) => (leaving ? undefined : id);
 }
 
-/** Paper laid down: it slides in from the way you are heading, a little lifted and turned, and settles. Readable all the way. */
+/** Paper laid down: it slides in from the way you are heading, a little lifted, and settles. */
 export function Settle({ index = 0, children, style }: { index?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const reduce = useReduceMotion();
   const { dir } = useContext(StepScene);
+  const wait = useClear();
   const laid = useSharedValue(reduce ? 1 : 0);
+  const seen = useSharedValue(reduce || !wait ? 1 : 0);
   useEffect(() => {
-    if (reduce) { laid.value = 1; return undefined; }
-    laid.value = withDelay(index * motion.step, withSpring(1, motion.lay));
-    return () => cancelAnimation(laid);
-  }, [index, laid, reduce]);
+    if (reduce) { laid.value = 1; seen.value = 1; return undefined; }
+    laid.value = withDelay(wait + index * motion.step, withSpring(1, motion.lay));
+    if (wait) seen.value = withDelay(wait + index * motion.wordsStep, withTiming(1, { duration: motion.wordsMs }));
+    return () => { cancelAnimation(laid); cancelAnimation(seen); seen.value = 1; };
+  }, [index, laid, reduce, seen, wait]);
   const lay = useAnimatedStyle(() => {
     const left = 1 - laid.value;
-    return { transform: [{ translateX: left * dir * motion.travel }, { translateY: -left * motion.lift }, { rotate: `${left * dir * motion.tilt}deg` }] };
+    return { opacity: seen.value, transform: [{ translateX: left * dir * motion.travel }, { translateY: -left * motion.lift }, { rotate: `${left * dir * motion.tilt}deg` }] };
   });
   return <Reanimated.View style={[style, lay]}>{children}</Reanimated.View>;
 }
@@ -67,26 +91,65 @@ export function useNod(count: number, angle: number = motion.nodAngle, active = 
 
 export type Rect = Readonly<{ x: number; y: number; w: number; h: number }>;
 
-/** Brings a picture along from where it was on the step before, so it is plainly the same piece of paper. */
-export function Carry({ from, at, children }: { from: Rect | null; at: Rect | null; children: ReactNode }) {
+/** The ladybug's place on a picture: on its top edge, towards the outer corner. */
+export const perchOn = (picture: Rect) => ({
+  x: picture.x + picture.w * report.picture.bugX, y: picture.y + report.picture.bugY, size: report.picture.bug, facing: 'left' as const,
+});
+
+/** The picture as the step before left it: where it was and, when the ladybug sat on it, how large the ladybug was. */
+export type Coming = Readonly<{ from: Rect; rider: number | null; onRest: () => void }>;
+
+/**
+ * Brings the picture along from where it was on the step before, so it is plainly the same piece of paper. It hangs from the ladybug's
+ * place on its edge, and the ladybug sits there all the way: the two are one piece until they come to rest.
+ */
+export function Carry({ coming, at, bug = report.picture.bug, children }: {
+  coming: Coming | null; at: Rect | null; children: ReactNode;
+  /** The ladybug's size where the picture comes to rest. */
+  bug?: number;
+}) {
   const reduce = useReduceMotion();
-  const travelling = !!from && !reduce;
+  // On the step that is leaving, the picture has already gone ahead.
+  const { leaving } = useContext(StepScene);
+  const travelling = !!coming && !reduce;
   const t = useSharedValue(travelling ? 0 : 1);
   const ready = at !== null;
+  const rest = useRef(coming?.onRest);
   useEffect(() => {
     if (!travelling || !ready) return undefined;
-    t.value = withSpring(1, motion.carry);
+    const done = () => rest.current?.();
+    t.value = withTiming(1, { duration: motion.carryMs, easing: Easing.bezier(0.35, 0, 0.2, 1) }, (finished) => { if (finished) scheduleOnRN(done); });
     return () => cancelAnimation(t);
   }, [ready, t, travelling]);
-  const dx = from && at ? from.x + from.w / 2 - at.x - at.w / 2 : 0;
-  const dy = from && at ? from.y + from.h / 2 - at.y - at.h / 2 : 0;
-  const scale = from && at ? from.w / at.w : 1;
-  const ride = useAnimatedStyle(() => {
-    const left = 1 - t.value;
-    return { transform: [{ translateX: dx * left }, { translateY: dy * left }, { scale: 1 + (scale - 1) * left }] };
-  });
+  const start = coming ? perchOn(coming.from) : null;
+  const end = at ? perchOn(at) : null;
+  const dx = start && end ? start.x - end.x : 0;
+  const dy = start && end ? start.y - end.y : 0;
+  const scale = coming && at ? coming.from.w / at.w : 1;
+  // From the middle of the picture to the ladybug's place on it.
+  const px = at ? at.w * (report.picture.bugX - 0.5) : 0;
+  const py = at ? report.picture.bugY - at.h / 2 : 0;
   // Unseen for the one frame before its place is known, so it never jumps.
-  return <Reanimated.View style={[s.carry, travelling && !ready ? s.unseen : null, ride]}>{children}</Reanimated.View>;
+  const seen = leaving || (travelling && !ready) ? 0 : 1;
+  const ride = useAnimatedStyle(() => ({ opacity: seen, transform: [{ translateX: dx * (1 - t.value) }, { translateY: dy * (1 - t.value) }] }));
+  const size = useAnimatedStyle(() => {
+    const small = (scale - 1) * (1 - t.value);
+    return { transform: [{ translateX: -px * small }, { translateY: -py * small }, { scale: 1 + small }] };
+  });
+  const rider = coming?.rider ?? null;
+  const high = bug * LADYBUG_RATIO;
+  const sits = useAnimatedStyle(() => {
+    const big = rider ? 1 + (rider / bug - 1) * (1 - t.value) : 1;
+    return { transform: [{ translateY: (high * (1 - big)) / 2 }, { scale: big }] };
+  });
+  return (
+    <Reanimated.View style={[s.carry, ride]}>
+      <Reanimated.View style={size}>{children}</Reanimated.View>
+      {rider && at ? (
+        <Reanimated.View {...hidden} style={[s.rider, { left: at.w * report.picture.bugX - bug / 2, top: report.picture.bugY - high }, sits]}><Ladybug size={bug} facing="left" /></Reanimated.View>
+      ) : null}
+    </Reanimated.View>
+  );
 }
 
 /* ---------------- the miniature ---------------- */
@@ -123,8 +186,9 @@ export function MiniScreen({ layout, selected, onSelect, landed }: {
 }) {
   const tag = useTag();
   const { k } = layout;
+  const keys = useChoiceKeys();
   return (
-    <View testID={tag('margin-mini')} accessibilityRole="radiogroup" accessibilityLabel={`${SCREEN_NAME}. Which part went wrong?`}
+    <View ref={keys} testID={tag('margin-mini')} accessibilityRole="radiogroup" accessibilityLabel={`${SCREEN_NAME}. Which part went wrong?`}
       style={[s.phone, { width: layout.width, height: layout.height, borderRadius: m.radius * k, borderWidth: m.rim * k, transform: [{ rotate: `${m.tilt}deg` }] }]}>
       <View style={[s.phoneInner, { left: -m.rim * k, top: -m.rim * k, width: layout.width, height: layout.height }]}>
         <View {...hidden} style={[s.miniTitle, { left: m.titleX * k, top: m.titleY * k, gap: m.titleGap }]}>
@@ -351,7 +415,7 @@ const s = StyleSheet.create({
   under: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
   over: { zIndex: 1 },
   carry: { zIndex: 2 },
-  unseen: { opacity: 0 },
+  rider: { position: 'absolute', pointerEvents: 'none' },
   soft: { color: friendly.color.secondary },
 
   phone: { backgroundColor: report.color.screen, borderColor: friendly.color.cut, borderCurve: 'continuous', boxShadow: friendly.shadow.lifted },

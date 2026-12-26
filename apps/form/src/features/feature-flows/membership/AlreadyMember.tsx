@@ -11,6 +11,7 @@ import { typeStyles } from '../../../variants/a/theme';
 import { semanticIcon } from '../../shared/icons';
 import { fadeTiming, motionEasing, springConfig, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { useFreshPress } from '../friendly/access';
 import { PLUS_NAME } from '../friendly/names';
 import { friendly } from '../friendly/tokens';
 import { ActionButton, IconButton, QuietButton, T, useFlowEnv } from '../kit';
@@ -20,6 +21,8 @@ import { TicketArt } from './paperArt';
 import { roomTiming } from './PopUpScene';
 import { RestingButton } from './PlusDetails';
 
+/** Keeps an action from being pressed by the second half of a double tap. */
+export type Held = (action: () => void) => () => void;
 export type SheetStep = 'menu' | 'running' | 'none' | 'found' | 'redeem';
 
 const TITLE: Record<SheetStep, string> = {
@@ -28,6 +31,13 @@ const TITLE: Record<SheetStep, string> = {
   none: 'We didn’t find a membership',
   found: 'Your membership is here',
   redeem: 'Redeem a code',
+};
+/** What each step says. One line that stays where it is, so a change is read out. */
+const LINE: Record<Exclude<SheetStep, 'redeem'>, string> = {
+  menu: 'Bring back a purchase made with this Apple account, or use a code.',
+  running: 'Looking for a purchase made with this Apple account…',
+  none: 'No active membership was found for this account.',
+  found: `${PLUS_NAME} is active on this account.`,
 };
 const HIDDEN = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true };
 
@@ -53,9 +63,10 @@ function useWebDialog(step: SheetStep, leaving: boolean, onClose: () => void) {
     if (Platform.OS !== 'web' || typeof document === 'undefined' || leaving) return undefined;
     const from = document.activeElement as { focus?: (options: { preventScroll: boolean }) => void } | null;
     const onKey = (event: { key: string }) => { if (event.key === 'Escape') close.current(); };
-    document.addEventListener('keydown', onKey);
+    // On its way down to the field: a text field keeps its keys to itself.
+    document.addEventListener('keydown', onKey, true);
     // The page behind can only be reached again once the sheet starts to leave, so the focus goes back a moment later.
-    return () => { document.removeEventListener('keydown', onKey); setTimeout(() => from?.focus?.({ preventScroll: true }), 0); };
+    return () => { document.removeEventListener('keydown', onKey, true); setTimeout(() => from?.focus?.({ preventScroll: true }), 0); };
   }, [leaving]);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -68,12 +79,14 @@ function useWebDialog(step: SheetStep, leaving: boolean, onClose: () => void) {
   return dialog;
 }
 
-export function AlreadyMember({ step, member, leaving, onRestore, onRedeem, onClose, onGone }: {
+export function AlreadyMember({ step, member, leaving, held, onRestore, onRedeem, onClose, onGone }: {
   step: SheetStep;
   /** form plus is already active, so the sheet doesn't ask. */
   member: boolean;
   /** On its way back down. The page behind it can already be used. */
   leaving: boolean;
+  /** Wraps what could come up under a finger that is still tapping the control that opened the sheet. */
+  held: { dim: Held; actions: Held };
   onRestore: () => void; onRedeem: () => void; onClose: () => void; onGone: () => void;
 }) {
   const { gutter } = useFlowEnv();
@@ -82,6 +95,7 @@ export function AlreadyMember({ step, member, leaving, onRestore, onRedeem, onCl
   const keyboard = useWebKeyboard();
   const close = () => { Keyboard.dismiss(); onClose(); };
   const dialog = useWebDialog(step, leaving, close);
+  const fresh = useFreshPress(step === 'redeem' ? 'code' : 'purchase');
   const title = step === 'menu' && member ? 'Restore or use a code' : TITLE[step];
 
   const down = useSharedValue(reduced ? 0 : 1);
@@ -113,17 +127,17 @@ export function AlreadyMember({ step, member, leaving, onRestore, onRedeem, onCl
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents={leaving ? 'none' : 'box-none'} style={[s.layer, { paddingBottom: keyboard }]}>
       <Reanimated.View style={[s.scrim, dimmed]}>
-        <Pressable testID="membership-sheet-scrim" accessible={false} tabIndex={-1} onPress={close} style={s.fill} {...HIDDEN} />
+        <Pressable testID="membership-sheet-scrim" accessible={false} tabIndex={-1} onPress={held.dim(close)} style={s.fill} {...HIDDEN} />
       </Reanimated.View>
       <Reanimated.View ref={dialog} role="dialog" aria-modal={!leaving} accessibilityViewIsModal={!leaving} accessibilityElementsHidden={leaving} aria-label={title} tabIndex={-1}
         onAccessibilityEscape={close} onLayout={measure} testID={leaving ? undefined : 'membership-sheet'} style={[s.sheet, rising]}>
         <View style={s.tail} />
         <View style={[s.head, { paddingHorizontal: gutter }]}>
-          <T role="sectionTitle" accessibilityRole="header" style={s.flex}>{title}</T>
+          <T role="sectionTitle" accessibilityRole="header" aria-level={2} style={s.flex}>{title}</T>
           <IconButton icon="x" label="Close" testID={leaving ? undefined : 'membership-sheet-close'} onPress={close} style={s.close} />
         </View>
         <ScrollView style={s.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.body, { paddingHorizontal: gutter, paddingBottom: page.sheet.paddingBottom + insets.bottom }]}>
-          {step === 'redeem' ? <Redeem onCancel={close} /> : <Restore step={step} onRestore={onRestore} onRedeem={onRedeem} onClose={close} />}
+          {step === 'redeem' ? <Redeem onCancel={held.actions(fresh(close))} /> : <Restore step={step} onRestore={held.actions(onRestore)} onRedeem={held.actions(onRedeem)} onClose={held.actions(close)} />}
         </ScrollView>
       </Reanimated.View>
     </KeyboardAvoidingView>
@@ -132,32 +146,26 @@ export function AlreadyMember({ step, member, leaving, onRestore, onRedeem, onCl
 
 /* ---------------- restore ---------------- */
 
+const STEP_ID = { menu: undefined, running: undefined, none: 'membership-restore-none', found: 'membership-restore-found' } as const;
+
 function Restore({ step, onRestore, onRedeem, onClose }: { step: Exclude<SheetStep, 'redeem'>; onRestore: () => void; onRedeem: () => void; onClose: () => void }) {
   const running = step === 'running';
-  if (step === 'found') {
-    return (
-      <View style={s.stack} testID="membership-restore-found">
-        <T accessibilityLiveRegion="polite" tone="secondary">{`${PLUS_NAME} is active on this account.`}</T>
-        <QuietButton label="Back to membership" testID="membership-restore-done" onPress={onClose} />
-      </View>
-    );
-  }
-  if (step === 'none') {
-    return (
-      <View style={s.stack} testID="membership-restore-none">
-        <T accessibilityLiveRegion="polite" tone="secondary">No active membership was found for this account.</T>
-        <QuietButton label="Check again" icon={semanticIcon.retry} testID="membership-restore-again" onPress={onRestore} />
-        <QuietButton label="Redeem a code" testID="membership-restore-redeem" onPress={onRedeem} />
-      </View>
-    );
-  }
   return (
-    <View style={s.stack}>
-      <T accessibilityLiveRegion="polite" tone="secondary" testID="membership-restore-line">
-        {running ? 'Looking for a purchase made with this Apple account…' : 'Bring back a purchase made with this Apple account, or use a code.'}
-      </T>
-      <ActionButton label="Restore purchases" loading={running} testID="membership-restore" onPress={onRestore} />
-      <QuietButton label="Redeem a code" testID="membership-open-redeem" disabled={running} onPress={onRedeem} />
+    <View style={s.stack} testID={STEP_ID[step]}>
+      <T aria-live="polite" tone="secondary" testID="membership-restore-line">{LINE[step]}</T>
+      {step === 'found' ? <QuietButton label="Back to membership" testID="membership-restore-done" onPress={onClose} /> : null}
+      {step === 'none' ? (
+        <>
+          <QuietButton label="Check again" icon={semanticIcon.retry} testID="membership-restore-again" onPress={onRestore} />
+          <QuietButton label="Redeem a code" testID="membership-restore-redeem" onPress={onRedeem} />
+        </>
+      ) : null}
+      {step === 'menu' || running ? (
+        <>
+          <ActionButton label="Restore purchases" loading={running} testID="membership-restore" onPress={onRestore} />
+          <QuietButton label="Redeem a code" testID="membership-open-redeem" disabled={running} onPress={onRedeem} />
+        </>
+      ) : null}
     </View>
   );
 }
@@ -171,6 +179,8 @@ function Redeem({ onCancel }: { onCancel: () => void }) {
   const reduced = useReduceMotion();
   const [code, setCode] = useState('');
   const [result, setResult] = useState(false);
+  /** The keyboard's Done was pressed too soon. */
+  const [early, setEarly] = useState(false);
   const [focused, setFocused] = useState(false);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const press = useSharedValue(1);
@@ -181,11 +191,15 @@ function Redeem({ onCancel }: { onCancel: () => void }) {
   const type = (text: string) => {
     setCode(text.toUpperCase());
     setResult(false);
+    setEarly(false);
     // Each letter lands with a small press on the paper.
     if (!reduced && text.length > code.length) {
       press.value = withSequence(withTiming(ticket.pressScale, timingConfig(ticket.pressMs, false)), withSpring(1, springConfig('lively', false)));
     }
   };
+  const submit = () => { if (ready) setResult(true); else setEarly(true); };
+  const says = result ? 'This is a preview, so no code was used.'
+    : !early ? null : count ? 'That code is too short. Codes have six characters or more.' : 'Enter the code from your invitation first.';
   const measure = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     if (width !== box.width || height !== box.height) setBox({ width, height });
@@ -202,37 +216,40 @@ function Redeem({ onCancel }: { onCancel: () => void }) {
 
   return (
     <View style={s.stack} testID="membership-redeem">
-      <Reanimated.View style={[s.ticket, pressed]} onLayout={measure}>
-        {box.width > 0 ? (
-          <View style={s.fill} pointerEvents="none" {...HIDDEN}>
-            <TicketArt width={box.width} height={box.height} stub={ticket.stub} notch={ticket.notch} radius={ticket.radius} tooth={ticket.tooth} sun={ticket.sun} />
+      <View>
+        <Reanimated.View style={[s.ticket, pressed]} onLayout={measure}>
+          {box.width > 0 ? (
+            <View style={s.fill} pointerEvents="none" {...HIDDEN}>
+              <TicketArt width={box.width} height={box.height} stub={ticket.stub} notch={ticket.notch} radius={ticket.radius} tooth={ticket.tooth} sun={ticket.sun} />
+            </View>
+          ) : null}
+          <View>
+            <T role="bodyStrong">Your code</T>
+            <T role="meta" tone="secondary">For example, FORM-1234</T>
           </View>
-        ) : null}
-        <View>
-          <T role="bodyStrong">Your code</T>
-          <T role="meta" tone="secondary">For example, FORM-1234</T>
+          {/* In its own view: on the web a bare input paints below the ticket drawn behind it. */}
+          <View>
+            <TextInput testID="membership-code" value={code} onChangeText={type}
+            accessibilityLabel="Your code" accessibilityHint="For example, FORM-1234." autoCapitalize="characters" autoCorrect={false} spellCheck={false} returnKeyType="done"
+            allowFontScaling={!emulated} maxFontSizeMultiplier={ticket.maxScale} selectionColor={t.color.action}
+            onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} blurOnSubmit={false} onSubmitEditing={submit}
+            style={[font, s.code, { fontSize: (font.fontSize ?? 0) * scale, lineHeight: undefined }, focused && s.codeFocused]} />
+          </View>
+          <View style={s.dots} {...HIDDEN}>
+            {Array.from({ length: ticket.need }, (_, index) => <Dot key={index} on={index < count} />)}
+          </View>
+        </Reanimated.View>
+        {/* Always here, so what it comes to say is read out. */}
+        <View aria-live="polite">
+          {says ? <View style={s.says}><T testID={result ? 'membership-code-result' : 'membership-code-early'} style={s.result}>{says}</T></View> : null}
         </View>
-        {/* In its own view: on the web a bare input paints below the ticket drawn behind it. */}
-        <View>
-          <TextInput testID="membership-code" value={code} onChangeText={type}
-          accessibilityLabel="Your code" accessibilityHint="For example, FORM-1234." autoCapitalize="characters" autoCorrect={false} spellCheck={false} returnKeyType="done"
-          allowFontScaling={!emulated} maxFontSizeMultiplier={ticket.maxScale} selectionColor={t.color.action}
-          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSubmitEditing={() => { if (ready) setResult(true); }}
-          style={[font, s.code, { fontSize: (font.fontSize ?? 0) * scale, lineHeight: undefined }, focused && s.codeFocused]} />
-        </View>
-        <View style={s.dots} {...HIDDEN}>
-          {Array.from({ length: ticket.need }, (_, index) => <Dot key={index} on={index < count} />)}
-        </View>
-      </Reanimated.View>
-      {result ? (
-        <T accessibilityLiveRegion="polite" testID="membership-code-result" style={s.result}>This is a preview, so no code was used.</T>
-      ) : null}
+      </View>
       <View style={[s.actions, large && s.column]}>
         {large ? send : null}
         <View style={large ? null : s.share}><QuietButton label="Cancel" testID="membership-redeem-cancel" onPress={onCancel} style={s.snug} /></View>
         {large ? null : send}
       </View>
-      {ready ? null : <T role="meta" tone="secondary" testID="membership-redeem-send-reason">{NEED}</T>}
+      {ready || early ? null : <T role="meta" tone="secondary" testID="membership-redeem-send-reason">{NEED}</T>}
     </View>
   );
 }
@@ -275,6 +292,7 @@ const s = StyleSheet.create({
   dots: { flexDirection: 'row', gap: ticket.dotGap, paddingTop: ticket.dotGap },
   dot: { width: ticket.dot, height: ticket.dot, borderRadius: friendly.radius.pill, backgroundColor: friendly.color.white },
   dotFill: { flex: 1, borderRadius: friendly.radius.pill, backgroundColor: friendly.color.leaf },
+  says: { paddingTop: page.sheet.gap },
   result: { padding: page.good.padding, borderRadius: page.good.radius, backgroundColor: friendly.color.hillFar, overflow: 'hidden' },
   actions: { flexDirection: 'row', gap: page.button.gap },
   share: { flex: 2, minWidth: 0 },

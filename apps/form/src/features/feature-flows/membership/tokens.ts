@@ -156,7 +156,7 @@ export const page = {
     group: { borderTopLeftRadius: 30, borderTopRightRadius: 30, borderBottomRightRadius: 20, borderBottomLeftRadius: 20 },
   },
   /** The slip under the extras, pointing at the one it describes. */
-  about: { padding: 14, radius: 20, pointer: 16, pointerTop: -7, gapTop: 10 },
+  about: { padding: 14, radius: 20, pointer: 16, pointerTop: -7, gapTop: 10, clear: 12 },
   extraFill: { coach: friendly.color.blueSoft, review: friendly.color.sunSoft, group: friendly.color.coralSoft },
   pay: {
     top: 4, gap: 10, tightGap: 8, actionsTop: 6, rowGap: 4, cardGap: 12, padding: 14, radius: 26, textGap: 4, mark: 26, markBorder: 2, markDot: 14, art: 44, artCompact: 34, artTop: -14, artRight: 6,
