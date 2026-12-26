@@ -19,6 +19,8 @@ export const measurementInput = z.object({ kind: z.enum(['waist', 'hips', 'chest
 export const measurementRange = z.object({ from: civilDate.optional(), to: civilDate.optional() }).strict()
   .refine(value => !value.from || !value.to || value.from <= value.to);
 export type ManualMeasurement = { id: string; kind: string; value: number; unit: 'cm' | 'kg'; originalUnit: string; measuredOn: string; note: string | null; provenance: 'manual_reported' };
+const selectMeasurements = `SELECT id,kind,value,unit,original_unit AS originalUnit,measured_on AS measuredOn,
+  note,'manual_reported' AS provenance FROM body_manual_measurements WHERE account_id=?`;
 
 export { manualMeasurementMigrationSql } from './manual-measurement-migration.js';
 export function createManualMeasurements(db: Sqlite, lifecycle: LifecycleBindings, now: () => Date = () => new Date(),
@@ -36,7 +38,7 @@ export function createManualMeasurements(db: Sqlite, lifecycle: LifecycleBinding
   const allTables = [...retainedTables, 'body_manual_receipts', 'body_manual_measurements'];
   const parse = <T>(schema: z.ZodType<T>, value: unknown): T => { const result = schema.safeParse(value); if (!result.success) throw new DomainError(422, 'body_invalid_input'); return result.data; };
   const read = (actor: AccountContext, id: string): ManualMeasurement => {
-    const row = db.prepare("SELECT id,kind,value,unit,original_unit AS originalUnit,measured_on AS measuredOn,note,'manual_reported' AS provenance FROM body_manual_measurements WHERE account_id=? AND id=?").get(actor.accountId, id) as ManualMeasurement | undefined;
+    const row = db.prepare(`${selectMeasurements} AND id=?`).get(actor.accountId, id) as ManualMeasurement | undefined;
     if (!row) throw new DomainError(404, 'body_measurement_not_found'); return row;
   };
   const command = <T>(actor: AccountContext, key: string, operation: string, input: unknown, effect: () => { id: string; result: T; afterReceipt?: () => void }, replay: (id: string) => T): T => lifecycle.withActiveWrite(actor, () => {
@@ -62,7 +64,10 @@ export function createManualMeasurements(db: Sqlite, lifecycle: LifecycleBinding
     },
     list(actor: AccountContext, raw: unknown = {}): { items: ManualMeasurement[] } {
       const range = parse(measurementRange, raw);
-      return lifecycle.withActiveWrite(actor, () => ({ items: (db.prepare('SELECT id FROM body_manual_measurements WHERE account_id=? AND measured_on>=? AND measured_on<=? ORDER BY measured_on,id LIMIT 10000').all(actor.accountId, range.from ?? '0000-01-01', range.to ?? '9999-12-31') as { id: string }[]).map(row => read(actor, row.id)) }));
+      return lifecycle.withActiveWrite(actor, () => ({
+        items: db.prepare(`${selectMeasurements} AND measured_on>=? AND measured_on<=? ORDER BY measured_on,id LIMIT 10000`)
+          .all(actor.accountId, range.from ?? '0000-01-01', range.to ?? '9999-12-31') as ManualMeasurement[],
+      }));
     },
     delete(actor: AccountContext, id: string, raw: unknown, key: string): { deleted: true } {
       parse(z.uuid(), id); parse(z.object({}).strict(), raw);
