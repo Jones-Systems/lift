@@ -45,7 +45,6 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
   if (ledger && configuration.accounting !== 'server_ledger') throw new DomainError(503, 'standard_coaching_server_ledger_required',
     'Usage limits are on, but the coaching configuration does not declare that it counts turns with the server ledger.');
   const codec = createStandardWireCodec(limits);
-  const canDeliver: NonNullable<ControllerBindings['canDeliver']> = result => { codec.encodeResult(result); return true; };
   return Object.freeze({ limits, deadlineMs,
     async run(scope: CoachingRequestScope, request: string, options?: Readonly<{ idempotencyKey?: string; readsDelivered?: boolean }>): Promise<StandardCoachingAnswer> {
       const signal = scope.signal, assertScopeCurrent = scope.assertCurrent.bind(scope);
@@ -84,7 +83,7 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
           // Preparation and controller must retain precisely the wire handler's frozen scope identity.
           const prepareCompletion = createGroundedCompletionPreparation({ ...bindings.grounding, scope: receivedScope });
           const controller = createStandardTurnController({ provider: bindings.provider, usage: bindings.usage, trusted: bindings.trusted,
-            ...(ledger ? { canDeliver } : {}),
+            ...(ledger ? { canDeliver: codec.canDeliver } : {}),
             ...(bindings.policy ? { policy: bindings.policy } : {}),
             ...(bindings.observeStages ? { observeStages: bindings.observeStages } : {}),
             ...(prepareCompletion ? { prepareCompletion } : {}),
