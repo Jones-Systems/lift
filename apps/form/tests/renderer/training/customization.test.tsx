@@ -2,9 +2,10 @@ import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { AppState, StyleSheet, type AppStateStatus } from 'react-native';
-import { act, cleanup, render, screen } from '@testing-library/react-native';
+import { act, cleanup, render, screen, within } from '@testing-library/react-native';
 import type { AppMode, Exercise, StoredPlan } from '../../../src/api/domain';
 import { FormResources } from '../../../src/api/resources';
+import { decodeSchedule } from '../../../src/api/schedule';
 import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../../src/api/transport';
 import type { NavigationItem, UiCustomizationConfig } from '../../../src/api/uiCustomization';
@@ -17,7 +18,7 @@ import { contrast } from '../../../src/features/shared/customization/resolver';
 import { themePresets } from '../../../src/features/shared/customization/tokens';
 import { FoundationProvider } from '../../../src/features/shared/foundation';
 import { t } from '../../../src/features/shared/tokens';
-import { ChoiceRow } from '../../../src/features/shared/ui';
+import { ChoiceRow, PlainAction } from '../../../src/features/shared/ui';
 import { FormAccountApp } from '../../../src/features/shell/FormAccountApp';
 import { WorkoutSchedule } from '../../../src/features/training/Schedule';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
@@ -110,6 +111,145 @@ const cues: FormResources['cues'] = async exerciseId => ({
   kept: ['steady', 'brace'], order: ['steady', 'brace'], primary: ['brace'], rejected: [], replacementRequested: [],
 });
 
+function accountTransport(backend: ReturnType<typeof server>, mode: AppMode, plans: StoredPlan[], schedule?: () => unknown) {
+  const baseURL = 'https://form.renderer.invalid';
+  return new FormTransport(baseURL, {
+    async load() { return JSON.stringify({ version: 1, baseURL, token: 'synthetic' }); }, async save() {}, async clear() {},
+  }, async (url, init) => {
+    const json = (value: unknown) => {
+      const text = JSON.stringify(value), response = new Response(text);
+      response.json = async () => JSON.parse(text);
+      return response;
+    };
+    switch (new URL(String(url)).pathname) {
+      case '/v1/me': return json({ ...account, preferences: { ...account.preferences, appMode: mode } });
+      case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [] });
+      case '/v1/me/settings': return json({ accountId: account.accountId });
+      case '/v1/capabilities': return json({});
+      case '/v1/plans': return json({ items: plans });
+      case '/v1/schedule': return schedule ? json(schedule()) : backend.fetcher(url, init);
+      default: return backend.fetcher(url, init);
+    }
+  });
+}
+
+async function openStarterCalendar({ derived = true, archiveB = false, single = false, hold = false, list = false, summary = false, unavailable = false } = {}) {
+  const week = ['A', 'B', 'C'].map((letter, index) => ({ ...plan, id: letter, name: `Full body ${letter}`,
+    archived: archiveB && letter === 'B', items: [{ ...plan.items[0]!, id: `starter-w${index + 1}of3-row` }] }));
+  const a = week[0]!;
+  const backend = server();
+  backend.other({ status: 'completed', completedAt: '2026-01-05T10:00:00.000Z', planId: a.id, planSnapshot: a,
+    occurrences: [{ ...backend.open.occurrences[0]!, itemId: a.items[0]!.id, target: a.items[0]! }] });
+  const release = hold ? backend.hold('GET /v1/history') : () => {};
+  const config = defaultUiConfig('basic');
+  config.navigation.items = [item('home'), item('calendar')];
+  if (summary) config.home.blocks.push({ id: 'summary', type: 'plan_summary', hidden: false, settings: { showMovements: true } });
+  if (list) config.home.blocks = [{ id: 'list', type: 'workout', hidden: false, settings: { viewMode: 'list', listDays: 14 } }];
+  // Older servers use revision zero for an unsaved week. Newer ones return a nonzero revision.
+  const answer = (sessions = false) => ({ revision: derived ? (list ? 0 : 1234567890) : 1, derived, zone: 'UTC', today: '2026-01-05',
+      template: [1, 3, 5].map(weekday => ({ weekday, planId: a.id })), changes: [],
+      days: ['02', '05', '07', '09', '12', '14'].map(day => ({ date: `2026-01-${day}`, planId: a.id, planName: a.name,
+        status: day === '05' ? 'done' : 'planned', ...(sessions ? { sessionId: `t:2026-01-${day}:${a.id}` } : {}) })) });
+  const api = accountTransport(backend, 'basic', single ? [a] : week, () => answer(true));
+  const resources = new FormResources(api);
+  const schedule: FormResources['schedule'] = async () => {
+    if (unavailable) throw new Error('Schedule unavailable');
+    return decodeSchedule(answer());
+  };
+  // Your week binds the shell's resources once more, so every binding keeps these answers.
+  const answered = (source: FormResources): FormResources => {
+    const bind = source.boundTo.bind(source);
+    return Object.assign(source, { boundTo: (current: () => boolean) => answered(bind(current)),
+      sourceTraining: async () => createSourceTrainingResources(api.request.bind(api), () => undefined),
+      uiCustomization: async () => saved(config), exercises: async () => ({ items: [exercise] }), schedule });
+  };
+  answered(resources);
+  await render(<FoundationProvider reduceMotion>
+    <FormAccountApp appMode="basic" resources={resources} renderHome={ctx => <TrainingSlot {...ctx} />}
+      renderSettings={ctx => <PlainAction label="Your week" onPress={ctx.openWeek!} />} />
+  </FoundationProvider>);
+  await settle();
+  return release;
+}
+
+const calendarNames = () => screen.queryAllByText(/^Full body [ABC]$/).map(node => node.props.children);
+
+test('after finishing A, Calendar starts with Today’s B and continues the starter week', async () => {
+  await openStarterCalendar();
+  expect(screen.getByText('Full body B')).toBeVisible();
+  await tab('Calendar');
+  expect(screen.getByText('done')).toBeVisible();
+  // Friday was missed and Monday is already done. Neither consumes the next turn.
+  expect(calendarNames()).toEqual(['Full body A', 'Full body A', 'Full body B', 'Full body C', 'Full body A', 'Full body B']);
+});
+
+test('a Calendar opened before history arrives waits for Today’s order and leaves archived workouts out', async () => {
+  const release = await openStarterCalendar({ archiveB: true, hold: true });
+  expect(calendarNames()).toEqual([]);
+  await tab('Calendar');
+  expect(screen.getByRole('progressbar', { name: 'Loading schedule' })).toBeVisible();
+  expect(calendarNames()).toEqual([]);
+  release(); await settle();
+  expect(calendarNames()).toEqual(['Full body A', 'Full body A', 'Full body C', 'Full body A', 'Full body C', 'Full body A']);
+  await tap('a-back');
+  expect(screen.getByText('Full body C')).toBeVisible();
+});
+
+test.each([{ derived: false }, { single: true }])('Calendar shows a saved schedule or a single plan without waiting for history (%j)', async options => {
+  const release = await openStarterCalendar({ ...options, hold: true });
+  await tab('Calendar');
+  expect(calendarNames()).toEqual(Array(6).fill('Full body A'));
+  release(); await settle();
+  expect(calendarNames()).toEqual(Array(6).fill('Full body A'));
+});
+
+const openWeek = async () => { await tap('a-account-entry'); await press('Your week'); await settle(); };
+const weekNames = () => ['02', '05', '07', '09', '12', '14'].flatMap(day => {
+  const row = screen.queryByTestId(`a-week-row-2026-01-${day}`);
+  return row ? within(row).queryAllByText(/^Full body [ABC]/).map(node => String(node.props.children).slice(0, 11)) : [];
+});
+
+test('after finishing A, Your week starts with Today’s B like Calendar', async () => {
+  await openStarterCalendar();
+  await openWeek();
+  expect(weekNames()).toEqual(['Full body A', 'Full body B', 'Full body C', 'Full body A', 'Full body B']);
+});
+
+test('Your week opened before history arrives waits for Today’s order', async () => {
+  const release = await openStarterCalendar({ hold: true });
+  await openWeek();
+  expect(screen.getByTestId('screen-your-week')).toBeVisible();
+  expect(weekNames()).toEqual([]);
+  release(); await settle();
+  expect(weekNames()).toEqual(['Full body A', 'Full body B', 'Full body C', 'Full body A', 'Full body B']);
+});
+
+test.each([{ derived: false }, { single: true }])('Your week shows a saved schedule or a single plan without waiting for history (%j)', async options => {
+  await openStarterCalendar({ ...options, hold: true });
+  await openWeek();
+  expect(weekNames()).toEqual(Array(5).fill('Full body A'));
+});
+
+test('a Home list uses the same starter rotation as Calendar', async () => {
+  await openStarterCalendar({ list: true });
+  expect(calendarNames()).toEqual(['Full body A', 'Full body A', 'Full body B', 'Full body C', 'Full body A', 'Full body B']);
+});
+
+test('a customized Home waits for the same order before showing the plan summary', async () => {
+  const release = await openStarterCalendar({ summary: true, hold: true });
+  expect(calendarNames()).toEqual([]);
+  release(); await settle();
+  expect(calendarNames()).toEqual(['Full body B', 'Full body B']);
+});
+
+test('an older server without schedules still shows the retry action and no invented dates', async () => {
+  await openStarterCalendar({ unavailable: true });
+  await tab('Calendar');
+  expect(screen.getByText('Your schedule is unavailable.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+  expect(calendarNames()).toEqual([]);
+});
+
 async function open(config: UiCustomizationConfig | null, storedPlans: StoredPlan[] = [plan], appMode: AppMode = 'basic',
   catalog = [exercise], backend = server()) {
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
@@ -173,24 +313,7 @@ for (const mode of ['basic', 'advanced'] as const) {
   test.each([true, false])(`${mode} keeps late constraints and the newer Plans retry warning with Show cues %s`, async showCues => {
     const config = defaultUiConfig(mode);
     config.workouts.session.showCues = showCues;
-    const backend = server(), baseURL = 'https://form.renderer.invalid';
-    const api = new FormTransport(baseURL, {
-      async load() { return JSON.stringify({ version: 1, baseURL, token: 'synthetic' }); }, async save() {}, async clear() {},
-    }, async (url, init) => {
-      const json = (value: unknown) => {
-        const text = JSON.stringify(value), response = new Response(text);
-        response.json = async () => JSON.parse(text);
-        return response;
-      };
-      switch (new URL(String(url)).pathname) {
-        case '/v1/me': return json({ ...account, preferences: { ...account.preferences, appMode: mode } });
-        case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [] });
-        case '/v1/me/settings': return json({ accountId: account.accountId });
-        case '/v1/capabilities': return json({});
-        case '/v1/plans': return json({ items: [plan] });
-        default: return backend.fetcher(url, init);
-      }
-    });
+    const backend = server(), api = accountTransport(backend, mode, [plan]);
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const late = { ...exercise, requiredConstraints: [{ id: 'pause', text: 'Pause at the top', required: true }] };

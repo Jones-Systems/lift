@@ -137,11 +137,12 @@ function FirstWorkoutScan({ start, dismiss }: ScanOffer) {
   </Section>;
 }
 
-export function TodayScreen({ name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
+export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
   entries, scan, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
   scan?: ScanCandidate;
   newerPlans?: number;
   resources?: FormResources; reportData?: ReportData; onOpenSession?(id: string): void; onOpenHistory?(): void;
+  rotation?: readonly Plan[] | null;
   onCoach?(): void; onWorkout?(): void; onCalendar?(): void; onExercises?(): void;
   name: string; appMode: AppMode; activePlan: Plan | null; plansUnread?: PlansUnread; active: WorkoutSession | null; resumeFailed?: ResumeFailure | null;
   /** What the workout in progress still has to save, and any workout that is not offered here. */
@@ -189,7 +190,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
       </>;
       case 'workout': {
         if (block.settings.viewMode !== 'today_card') return resources
-          ? <WorkoutSchedule resources={resources} settings={block.settings} onPlans={onCreatePlan} /> : null;
+          ? <WorkoutSchedule resources={resources} rotation={rotation} settings={block.settings} onPlans={onCreatePlan} /> : null;
         const primaryId = block === firstCard ? 'a-today-primary' : 'a-today-secondary';
         return (
           <Section>
@@ -201,14 +202,14 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
               </>
             ) : activePlan ? (
               <>
-                <SessionSummary title={activePlan.name} meta={short
+                {rotation === null ? <LoadingSkeleton /> : <SessionSummary title={activePlan.name} meta={short
                   ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, activePlan.items.length)]
-                  : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />
+                  : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />}
                 {newerPlans ? <Txt role="meta" tone="secondary">{TC.newerPlans(newerPlans)}</Txt> : null}
                 {block === firstCard
                   ? <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
                   : <PrimaryAction label="Start" captureId="a-today-secondary" onPress={onStart} />}
-                {short ? <ShortMovements short={short} exercises={exercises} onRestore={onRestore} captureId="a-today-restore" />
+                {rotation === null ? null : short ? <ShortMovements short={short} exercises={exercises} onRestore={onRestore} captureId="a-today-restore" />
                   : onShorten ? <PlainAction label={TC.shortOffer} captureId="a-today-short" chevron={null} placement="centered" onPress={onShorten} /> : null}
               </>
             ) : plansUnread ? <UnreadPlans {...plansUnread} /> : (
@@ -235,7 +236,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
         ) : null;
       case 'shortcuts': return shortcuts(block.settings.items);
       case 'plan_summary': return <Section>
-        {activePlan ? <>
+        {rotation === null ? <LoadingSkeleton /> : activePlan ? <>
           <Txt role="sectionTitle">{activePlan.name}</Txt>
           {block.settings.showMovements ? activePlan.items.map(item => <Txt key={item.id}>{exercises[item.exerciseId]?.name ?? 'Movement'}</Txt>) : null}
         </> : null}

@@ -20,7 +20,7 @@ import {
   activeFrom, commandStateFrom, mergeSession, newestOver, plural, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
-import { mayRotate, nextWorkout } from './progression';
+import { mayRotate, workoutRotation } from './progression';
 import { pendingSetStore } from './pendingSets';
 import { TC } from './copy';
 import { useShortSession } from './shortSession';
@@ -173,10 +173,21 @@ function TrainingHome(ctx: TrainingProps) {
   const startCommand = useRef<TrainingStartCommand | null>(null);
   const startFlight = useRef(false);
   const startKey = useCommandKey();
-  const legacyPages = legacyHistory(history);
-  const activePlan = legacyPages.status === 'ready' ? nextWorkout(ctx.plans, legacyPages.value.items) : ctx.activePlan;
+  const legacyPages = useMemo(() => legacyHistory(history), [history]);
   // The separate active-workout read may finish before we know which workout is due.
   const choosing = legacyPages.status === 'loading' && mayRotate(ctx.plans);
+  const rotation = useMemo(() => {
+    if (choosing || (!ctx.plans.length && ctx.plansUnread?.error === null)) return null;
+    return legacyPages.status === 'ready' ? workoutRotation(ctx.plans, legacyPages.value.items) : [];
+  }, [choosing, ctx.plansUnread?.error, legacyPages, ctx.plans]);
+  const activePlan = rotation?.[0] ?? ctx.activePlan;
+  // Home stays mounted under Calendar and Your week. Share the same history, including pages already read and late replies.
+  useEffect(() => {
+    const share = ctx.onRotation;
+    if (!share || !isCurrent()) return;
+    share(rotation);
+    return () => share(null);
+  }, [ctx.onRotation, isCurrent, rotation]);
   const shortSession = useShortSession(activePlan);
   const [shortExpired, setShortExpired] = useState(false);
   const lastShort = useRef(shortSession.short);
@@ -531,7 +542,7 @@ function TrainingHome(ctx: TrainingProps) {
     </>;
   } else if (tab === 'today') {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed} {...waitingProps}
-      resources={resources} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
+      resources={resources} rotation={rotation} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
       scan={ctx.openBodyScan && !scanDismissed ? { accountId: account.accountId, resources, isCurrentSession: isCurrent,
         start: ctx.openBodyScan, dismiss: () => setScanDismissed(true), emptyHistory } : undefined}
       onWorkout={() => selectTab('workout')} onExercises={ctx.openCuesIndex} onCalendar={ctx.openCalendar}

@@ -1,5 +1,6 @@
 // What to do next on each movement, and which starter workout comes next, from finished workouts only.
 // Pure: nothing is stored, no plan is changed and no weight is ever raised without the person choosing it.
+import type { Plan, Schedule } from '../../api/domain';
 export type LiftKind = 'weight' | 'band' | 'body';
 export type LiftSet = Readonly<{ reps: number; weightKg: number }>;
 export type LiftRecord = Readonly<{ date: string; sets: readonly LiftSet[] }>;
@@ -129,19 +130,19 @@ export function mayRotate(plans: readonly RotationPlan[]): boolean {
 }
 
 /**
- * The workout to offer: the one of the starter week finished longest ago, where finished means at least one confirmed set. A missed day never skips one,
+ * The starter week in turn order, longest ago first. Finished means at least one confirmed set. A missed day never skips one,
  * and a removed one is simply left out. When the most recently saved plan is not from a starter week, that plan is offered as before.
  */
-export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P | null {
+export function workoutRotation<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P[] {
   const first = plans[0];
-  if (!first) return null;
+  if (!first) return [];
   const together = plans.filter(plan => plan === first || savedTogether(first, plan))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     // Replacing every movement removes the place from the plan, but not from a workout already finished with it.
     .map(plan => ({ plan, known: starterPlace(plan.items)
       ?? history.flatMap(row => row.planId === plan.id && row.planSnapshot ? starterPlace(row.planSnapshot.items) ?? [] : [])[0] ?? null }));
   const of = together.findLast(row => row.known)?.known?.of;
-  if (!of) return first;
+  if (!of) return [first];
   // Two weeks saved in the same moment: only the newest one counts.
   const newest = together.filter(({ known }, i) => !known || (known.of === of && !together.some((other, j) => j > i && other.known?.of === of && other.known.place === known.place))).slice(-of);
   const week = newest.map(row => row.plan), known = newest.map(row => row.known);
@@ -150,7 +151,33 @@ export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history
   const finished = (plan: P) => history.reduce((latest, row) =>
     row.planId === plan.id && row.completedAt && row.sets.some(set => set.status === 'confirmed') ? Math.max(latest, Date.parse(row.completedAt)) : latest, 0);
   return week.map((plan, i) => ({ plan, at: finished(plan), place: known[i]?.place ?? free.shift() ?? of }))
-    .sort((a, b) => a.at - b.at || a.place - b.place)[0]!.plan;
+    .sort((a, b) => a.at - b.at || a.place - b.place).map(row => row.plan);
+}
+
+export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P | null {
+  return workoutRotation(plans, history)[0] ?? null;
+}
+
+/** Whether an unsaved week follows the starter rotation. A saved schedule keeps its own order. */
+export const followsRotation = (schedule: Pick<Schedule, 'derived'>, rotation: readonly unknown[] | null | undefined): boolean =>
+  schedule.derived && !!rotation && rotation.length > 1;
+
+/**
+ * The schedule with an unsaved week in turn order. Only open dates take a turn: the server still owns every date, status and session ID.
+ * Each weekday of the suggested template gets the first workout shown on it. Null means the order is still loading.
+ */
+export function inTurnOrder(schedule: Schedule, rotation: readonly Pick<Plan, 'id' | 'name'>[] | null | undefined): Schedule | null {
+  if (schedule.derived && rotation === null) return null;
+  if (!rotation || !followsRotation(schedule, rotation)) return schedule;
+  let turn = 0;
+  const first = new Map<number, string>();
+  const days = schedule.days.map(day => {
+    if (day.date < schedule.today || day.status !== 'planned') return day;
+    const plan = rotation[turn++ % rotation.length]!, weekday = new Date(`${day.date}T00:00:00Z`).getUTCDay() || 7;
+    if (!first.has(weekday)) first.set(weekday, plan.id);
+    return { ...day, planId: plan.id, planName: plan.name };
+  });
+  return { ...schedule, days, template: schedule.template.map(entry => ({ ...entry, planId: first.get(entry.weekday) ?? entry.planId })) };
 }
 
 /** One plain line for the workout screen. `load` formats kilograms in the person's unit. */

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { ApiError, commandKey } from '../../api/client';
-import type { Schedule, ScheduleChangeInput, ScheduleConflictChoice, ScheduleDay, ScheduleTemplateEntry, ScheduleTime, ScheduleWeekday } from '../../api/domain';
+import type { Plan, Schedule, ScheduleChangeInput, ScheduleConflictChoice, ScheduleDay, ScheduleTemplateEntry, ScheduleTime, ScheduleWeekday } from '../../api/domain';
 import { isNewerThanApp } from '../../api/replyFields';
 import type { FormResources } from '../../api/resources';
 import { createScheduleStore, type ScheduleStore } from '../../api/schedule';
@@ -11,17 +11,20 @@ import { LoadingSkeleton } from '../../variants/a/components';
 import { COPY, errorCopy, newerItemsCopy } from '../shared/copy';
 import { useTextScale } from '../../variants/a/theme';
 import { t } from '../shared/tokens';
+import { followsRotation, inTurnOrder } from '../training/progression';
 import {
   AccountRow, ChipChoice, ChipSet, ChoiceRow, Choices, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Section,
   Segmented, Sheet, StepperField, Title, Txt,
 } from '../shared/ui';
 import { addDays, deviceCivilToday, deviceZone, formatDay, formatTime, joinExact, mondayOf, sameTime, splitExact, type CivilDate } from './dates';
 import {
-  WEEKDAYS, WEEKS_LOADED, WEEKS_SHOWN, YW, addedBy, failureText, notAvailable, plannedOn, putBackFor, rangePreview, readWindow, short, weekSections, weeklyNow, weeklySummary,
+  WEEKDAYS, WEEKS_LOADED, WEEKS_SHOWN, YW, addedBy, failureText, keepsPlans, notAvailable, plannedOn, putBackFor, rangePreview, readWindow, short, weekSections, weeklyNow, weeklySummary,
   type WeekRow,
 } from './yourWeek';
 
 export type SchedulePlan = Readonly<{ id: string; name: string; archived: boolean }>;
+/** Today's workout order. Null means it is still loading. */
+type Rotation = readonly Pick<Plan, 'id' | 'name'>[] | null;
 type Banner = { kind: 'success' | 'error' | 'info'; text: string; undo?: { changeId: string; revision: number } } | null;
 type Open = { sheet: 'session'; day: ScheduleDay } | { sheet: 'add' | 'range' | 'weekly' } | null;
 /** One write as sent: a retry after an unconfirmed answer repeats it exactly, with the same key. */
@@ -30,7 +33,7 @@ export type WriteState = { status: 'idle' } | { status: 'saving' } | { status: '
 type SheetProps = { view: Schedule; state: WriteState; onClose: () => void; onRetry: () => void; onEdit: () => void };
 type Change = (change: ScheduleChangeInput, text: string) => void;
 
-export function YourWeekSlot({ resources, accountId, ...props }: { resources: FormResources; accountId: string; backLabel: string; onBack: () => void; onUnauthenticated: () => void }) {
+export function YourWeekSlot({ resources, accountId, ...props }: { resources: FormResources; accountId: string; rotation?: Rotation; backLabel: string; onBack: () => void; onUnauthenticated: () => void }) {
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const source = useMemo(() => {
@@ -40,10 +43,10 @@ export function YourWeekSlot({ resources, accountId, ...props }: { resources: Fo
   return <YourWeekScreen {...props} {...source} />;
 }
 
-export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthenticated }: {
+export function YourWeekScreen({ store, loadPlans, rotation, backLabel, onBack, onUnauthenticated }: {
   store: ScheduleStore; /** Every known plan, archived ones too, plus the IDs that require a newer app. */
   loadPlans: () => Promise<{ items: readonly SchedulePlan[]; newer?: readonly string[] }>;
-  backLabel: string; onBack: () => void; onUnauthenticated: () => void;
+  rotation?: Rotation; backLabel: string; onBack: () => void; onUnauthenticated: () => void;
 }) {
   // The week and the plans arrive together, so no sheet opens on a missing or older plan list.
   const [data, setData] = useState<{ view: Schedule; plans: readonly SchedulePlan[]; newer: number } | null>(null);
@@ -53,7 +56,8 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
   const [state, setState] = useState<WriteState>({ status: 'idle' });
   const [banner, setBanner] = useState<Banner>(null);
   const alive = useRef(true), reads = useRef(0), writing = useRef(false), held = useRef<Write | null>(null);
-  const view = data?.view ?? null;
+  // Until a schedule is saved, the week follows the same turn order as Today and Calendar.
+  const view = useMemo(() => data ? inTurnOrder(data.view, rotation) : null, [data, rotation]);
   const beside = useBeside();
   const leave = useRef(onUnauthenticated);
   leave.current = onUnauthenticated;
@@ -116,12 +120,24 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
   }, [load]);
 
   const change = useCallback((current: Schedule, input: ScheduleChangeInput, text: string) => {
-    const key = commandKey();
+    const key = commandKey(), orderKey = followsRotation(current, rotation) ? commandKey() : null;
+    let saved: { revision: number; effectiveFrom?: string } | null = null;
     void perform({ send: async () => {
-      const { revision, change } = await store.change(current, input, key);
+      let base: Pick<Schedule, 'revision' | 'zone'> = current, sent = input;
+      if (orderKey) {
+        // The first change stores the server's own suggestion, which repeats one workout. Save the order shown here first.
+        saved ??= await store.saveWeekly(current, current.template, current.today, orderKey);
+        // A weekly schedule cannot keep every later turn when days and workouts differ in number, and a day already trained
+        // on stays as it was. A day that comes out different has to be seen before it is changed.
+        if (!keepsPlans(current, input, saved.effectiveFrom ?? current.today)) throw new ApiError(409, 'stale_revision', YW.stale);
+        base = { revision: saved.revision, zone: current.zone };
+        // Session IDs contain the plan. An unsaved week has one open session per day, so its date is enough.
+        if ('sessionId' in input) { const { sessionId: _shown, ...dated } = input; sent = dated; }
+      }
+      const { revision, change } = await store.change(base, sent, key);
       return { kind: 'success', text, undo: { changeId: change.id, revision } };
     } });
-  }, [perform, store]);
+  }, [perform, store, rotation]);
   // Undo belongs to the week right after its change, whether or not that week could be read again.
   const undo = (last: { changeId: string; revision: number }) => {
     const key = commandKey();
@@ -187,7 +203,7 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
           </View>
         </Section>
       </> : null}
-      {sheet && open?.sheet === 'session' ? <SessionSheet {...sheet} day={open.day} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
+      {sheet && open?.sheet === 'session' ? <SessionSheet {...sheet} day={view?.days.find(day => day.sessionId === open.day.sessionId) ?? open.day} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
       {sheet && open?.sheet === 'add' ? <AddSheet {...sheet} plans={plans} newer={data!.newer} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
       {sheet && open?.sheet === 'range' ? <RangeSheet {...sheet} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
       {sheet && open?.sheet === 'weekly' ? <WeeklySheet {...sheet} plans={data!.plans} newer={data!.newer} onSave={saveWeekly} /> : null}

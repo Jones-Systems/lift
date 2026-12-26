@@ -77,4 +77,4 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/training/Schedule.tsx](../src/features/training/Schedule.tsx)
 - States: loading; current month; empty; unavailable with retry
 - Test ids: `screen-training-calendar`
-- Note: Back returns to the originating screen. View plans opens the plan list.
+- Note: Before a schedule is saved, upcoming dates follow Today’s starter rotation once workout history loads. For a three-workout week, finish A and check that the next dates show B, C, then A. A saved schedule keeps its own order. Back returns to the originating screen. View plans opens the plan list.

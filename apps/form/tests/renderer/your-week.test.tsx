@@ -23,7 +23,7 @@ beforeEach(() => { jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockRe
 afterEach(async () => { await cleanup(); });
 
 /** The real client over a synthetic server that checks revisions and replays keys, as the API does. */
-async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, hold?: Promise<void>, newer: string[] = []) {
+async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, hold?: Promise<void>, newer: string[] = [], rotation?: { id: string; name: string }[]) {
   const week = base(); edit(week);
   const writes: Write[] = [], replies: (ApiError | 'lose-reply' | 'garble' | { effectiveFrom: string })[] = [];
   const receipts = new Map<string, unknown>();
@@ -50,7 +50,7 @@ async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, ho
     if (reply === 'lose-reply') throw new ApiError(503, 'unavailable', 'lost', true);
     return receipt;
   }, () => true);
-  await render(<YourWeekScreen store={store} loadPlans={async () => { await hold; return { items: plans, newer }; }}
+  await render(<YourWeekScreen store={store} loadPlans={async () => { await hold; return { items: plans, newer }; }} rotation={rotation}
     backLabel="Settings" onBack={() => {}} onUnauthenticated={() => {}} />);
   if (!hold) await screen.findByTestId('a-week-row-2027-03-03');
   return { week, writes, replies, reads: () => reads, failReads: (error: ApiError | null) => { readFails = error; },
@@ -59,6 +59,81 @@ async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, ho
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); };
 const step = async (label: string, times = 1) => { for (let i = 0; i < times; i++) await fireEvent.press(screen.getByLabelText(`Increase ${label}`)); };
 const result = (text: string) => waitFor(() => expect(screen.getByTestId('a-week-result')).toHaveTextContent(text, { exact: false }));
+
+/** An unsaved week as the server suggests it: one plan on every training day. */
+const suggested = (week: Schedule) => Object.assign(week, { derived: true, revision: 987654321,
+  template: ([1, 3, 5] as const).map(weekday => ({ weekday, planId: 'upper' })),
+  days: ['01', '03', '05', '08', '10', '12'].map(day => session(`2027-03-${day}`, 'upper', day === '01' ? { status: 'done' } : {})) });
+const THREE = [{ id: 'lower', name: 'Lower' }, { id: 'core', name: 'Core' }, { id: 'upper', name: 'Upper' }];
+const rotating = (order = THREE) => open(suggested, [...PLANS, { id: 'core', name: 'Core', archived: false }], undefined, [], order);
+const ORDER = [{ weekday: 1, planId: 'upper' }, { weekday: 3, planId: 'lower' }, { weekday: 5, planId: 'core' }];
+
+test('the first change to an unsaved week saves the order shown, then changes that day', async () => {
+  const f = await rotating();
+  expect(screen.getByTestId('a-week-row-2027-03-01')).toHaveTextContent(/Upper · Done/);
+  expect(screen.getByTestId('a-week-row-2027-03-05')).toHaveTextContent(/Core/);
+  await press('a-week-row-2027-03-03');
+  await step('Day');
+  await press('a-week-move');
+  await result('Lower moved to Thu, Mar 4.');
+  expect(f.writes.map(({ method, body }) => ({ method, body }))).toEqual([
+    { method: 'PUT', body: { expectedRevision: 987654321, zone: 'America/New_York', effectiveFrom: '2027-03-03', template: ORDER } },
+    { method: 'POST', body: { expectedRevision: 987654322, zone: 'America/New_York', kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' } }]);
+  await press('a-week-undo');
+  await result('Change undone.');
+  expect(f.writes[2].path).toContain('expectedRevision=987654323');
+});
+
+test.each([0, 1])('a lost reply to write %i of a first change is confirmed with the same keys', async lost => {
+  const f = await rotating();
+  if (lost) f.replies.push({ effectiveFrom: '2027-03-03' });
+  f.replies.push('lose-reply');
+  await press('a-week-row-2027-03-03');
+  await press('a-week-skip');
+  await waitFor(() => expect(screen.getByTestId('a-week-unknown')).toBeVisible());
+  await press('a-week-retry');
+  await result('Lower skipped.');
+  expect(f.writes.map(write => write.method)).toEqual(lost ? ['PUT', 'POST', 'POST'] : ['PUT', 'PUT', 'POST']);
+  expect(f.writes[lost + 1].key).toBe(f.writes[lost].key);
+  expect(f.writes[0].key).not.toBe(f.writes[2].key);
+});
+
+test('a day the saved order would change is shown again before anything is moved', async () => {
+  // Two workouts over three days: next Wednesday shows Upper, but a weekly schedule repeats this Wednesday's Lower.
+  const f = await rotating([{ id: 'lower', name: 'Lower' }, { id: 'upper', name: 'Upper' }]);
+  expect(screen.getByTestId('a-week-row-2027-03-10')).toHaveTextContent(/Upper/);
+  await press('a-week-row-2027-03-10');
+  await press('a-week-skip');
+  await waitFor(() => expect(screen.getByTestId('a-week-failed')).toHaveTextContent('Your week changed. Check the day and try again.'));
+  expect(f.writes.map(write => write.method)).toEqual(['PUT']);
+});
+
+test('a day already trained on is shown again before it is changed', async () => {
+  const f = await rotating();
+  f.replies.push({ effectiveFrom: '2027-03-04' });
+  await press('a-week-row-2027-03-03');
+  await press('a-week-skip');
+  await waitFor(() => expect(screen.getByTestId('a-week-failed')).toHaveTextContent('Your week changed. Check the day and try again.'));
+  expect(f.writes.map(write => write.method)).toEqual(['PUT']);
+});
+
+test('the weekly sheet for an unsaved week starts from the order shown', async () => {
+  const f = await rotating();
+  await press('a-week-weekly');
+  await press('a-week-weekly-save');
+  await result('It starts Wed, Mar 3.');
+  expect(f.writes.map(write => write.body.template)).toEqual([ORDER]);
+});
+
+test('a saved week keeps its own order and sends one change', async () => {
+  const f = await open(undefined, PLANS, undefined, [], THREE);
+  expect(screen.getByTestId('a-week-row-2027-03-03')).toHaveTextContent(/Upper/);
+  await press('a-week-row-2027-03-03');
+  await press('a-week-skip');
+  await result('Upper skipped.');
+  expect(f.writes).toHaveLength(1);
+  expect(f.writes[0].body).toMatchObject({ kind: 'skip', sessionId: 't:2027-03-03:upper' });
+});
 
 test('one extra session is added to a day that already has one, and can be undone', async () => {
   const f = await open();

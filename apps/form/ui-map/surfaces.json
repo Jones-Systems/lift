@@ -1051,7 +1051,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/shell-navigation.md",
       "screen": true,
-      "notes": "Back returns to the originating screen. View plans opens the plan list."
+      "notes": "Before a schedule is saved, upcoming dates follow Today’s starter rotation once workout history loads. For a three-workout week, finish A and check that the next dates show B, C, then A. A saved schedule keeps its own order. Back returns to the originating screen. View plans opens the plan list."
     },
     {
       "id": "auth.sign-in",
@@ -2729,6 +2729,7 @@
         "recent workouts and strength reports in a saved layout",
         "pinned Resume when the workout card is hidden",
         "week, month or upcoming schedule",
+        "waiting for workout history before showing the next starter workout",
         "personal records report asks for an update when newer records could affect the total"
       ],
       "variants": {
@@ -6657,7 +6658,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "The week and its plans load together. Only a session that is still open can be edited. A retry repeats the unconfirmed request with the same key."
+      "notes": "The week and its plans load together. Before a schedule is saved, open days follow the same starter rotation as Today and Calendar once workout history loads. The first change saves that order, then changes the chosen day. A saved schedule keeps its own order. Only a session that is still open can be edited. A retry repeats the unconfirmed request with the same key."
     },
     {
       "id": "week.session",
