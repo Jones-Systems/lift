@@ -1,6 +1,1440 @@
-@import url('/assets/still-base.css');
-@import url('/assets/still-breath.css');
-@import url('/assets/still-line.css');
-@import url('/assets/still-session.css');
-@import url('/assets/still-body.css');
-@import url('/assets/still-reading.css');
+
+/* ---------- base ---------- */
+/* Still: one light travels from dawn to dusk, on one slow breath. */
+.variant-still{
+  /* Day light, from the top of the page to the bottom. */
+  --st-sky:#dfeceb;--st-fog:#eef3ee;--st-paper:#fcfbf5;--st-glow:#fffdf4;--st-dawn:#fdeedd;--st-peach:#f9dcc4;
+  --st-ink:#1b2b25;--st-muted:#4b5b54;--st-rule:#d3ded6;--st-mist:#e1eae3;
+  --st-evergreen:#21392f;--st-moss:#3a5a4b;--st-dusk:#1d3530;--st-dusk-2:#34524a;
+  /* Five petals of light. Shapes only; words beside them stay in ink. */
+  --st-sage:#a8c6b0;--st-water:#acd0d6;--st-gold:#f3cd83;--st-apricot:#f4b48c;--st-rose:#e6aca6;
+  --st-sage-soft:#dbe8dd;--st-water-soft:#ddecee;--st-gold-soft:#fbeccb;--st-apricot-soft:#fce3d3;--st-rose-soft:#f7e0dc;
+  --st-clay:#83482a;--st-clay-soft:#fce3d3;--st-slate:#2f5059;--st-slate-soft:#ddecee;
+  --st-display:'Instrument Serif','Iowan Old Style',Georgia,serif;
+  /* The breath: four in, six out. Shorter moves borrow its curve: they swell, then settle, and never bounce. */
+  --st-breath-in:cubic-bezier(.4,.05,.3,1);--st-breath-out:cubic-bezier(.35,0,.35,1);
+  --st-swell:cubic-bezier(.2,.85,.3,1.02);--st-settle:cubic-bezier(.22,.8,.25,1);
+  --v-bg:var(--st-fog);--v-surface:var(--st-paper);--v-soft:var(--st-mist);--v-softer:#f5f7f2;--v-ink:var(--st-ink);--v-secondary:var(--st-muted);--v-rule:var(--st-rule);--v-amber:var(--st-gold);--v-amber-deep:#7c9484;--v-link:var(--st-evergreen);--v-heading:var(--st-display);
+  --k-accent:var(--st-evergreen);--k-on-accent:var(--st-glow);--k-on:var(--st-evergreen);--k-on-text:var(--st-glow);
+  --k-kept:var(--st-moss);--k-kept-soft:var(--st-sage-soft);--k-trim:var(--st-clay);--k-trim-soft:var(--st-clay-soft);--k-why:var(--st-slate);--k-why-soft:var(--st-slate-soft);
+  --k-seg-prep:var(--st-water);--k-seg-main:var(--st-evergreen);--k-seg-main-2:#4d7462;--k-seg-main-3:var(--st-sage);--k-seg-extra:var(--st-apricot);--k-seg-finish:var(--st-gold);--k-phone-frame:var(--st-ink);--k-radius:26px;
+  overflow-x:clip;
+}
+.variant-still h1,.variant-still h2,.variant-still h3,.variant-still h4,.variant-still .v-logo{font-weight:400;letter-spacing:-.012em;line-height:1.04}
+.variant-still .v-logo{font-size:40px;letter-spacing:-.02em}
+.variant-still .v-header nav a[aria-current]{text-decoration-color:var(--st-moss)}
+.variant-still h3{font-size:30px}
+.variant-still h4{font-size:26px}
+.variant-still .v-button{background:var(--st-evergreen);color:var(--st-glow)}
+.variant-still .v-button:hover{background:var(--st-ink)}
+.variant-still .v-button.secondary{background:var(--st-mist);color:var(--st-ink)}
+.variant-still .v-button.secondary:hover{background:var(--st-rule)}
+.variant-still .v-eyebrow{text-transform:none;letter-spacing:0;font-size:16px;color:var(--st-moss)}
+.variant-still .v-detail-intro h1{font-size:clamp(52px,7vw,92px)}
+.variant-still .v-detail-card h2{font-size:32px}
+.variant-still .v-article h2,.variant-still .v-how-copy h2{font-size:36px}
+.variant-still .demo-view h3{font-size:34px}
+.variant-still .demo-session h4{font-size:28px}
+.variant-still :is(h2,h3,h4).k-title{font-size:clamp(32px,3.2vw,42px)}
+.variant-still .k-col :is(h2,h3,h4){font-size:27px}
+.variant-still .blk-min{font-size:30px}
+.variant-still .k-preview :is(h2,h3,h4).k-title{font-size:27px}
+.variant-still .k-blocks-compact .blk-min{font-size:19px}
+.variant-still .k-wheel-track li{font-size:28px}
+
+.st-page p{margin-top:0}
+.st-kicker{margin:0 0 14px;font-size:16px;font-weight:600;color:var(--st-moss)}
+.st-fine{margin:0;font-size:15px;line-height:1.5;color:var(--st-muted)}
+.st-link{display:inline-flex;align-items:center;min-height:48px;font-size:18px;font-weight:600;color:var(--st-evergreen);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
+.st-link:hover{text-decoration-thickness:2px}
+.st-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.st-page em{font-style:italic;color:var(--st-moss)}
+
+.variant-still .v-header{position:relative;z-index:5}
+
+/* ---------- breath ---------- */
+/* The breath. A pearl of light with a flower just beginning to open. Each in-breath opens one petal, and five make it whole.
+   The first screen is placed from two values: the petal's length (--l) and the pearl's centre (--cy). */
+.st-hero{
+  --l:clamp(184px,min(20.5vw,31svh),304px);--pearl:calc(var(--l)*.82);--cy:calc(var(--l)*1.03);--word:clamp(76px,min(10.6vw,17.4svh),158px);--n:0;--shut:.4;
+  position:relative;isolation:isolate;overflow-x:clip;color:var(--st-ink);
+}
+.st-hero[data-count="1"]{--n:1}.st-hero[data-count="2"]{--n:2}.st-hero[data-count="3"]{--n:3}.st-hero[data-count="4"]{--n:4}.st-hero[data-count="5"]{--n:5}
+.st-defs{position:absolute}
+
+/* Dawn over water. The sky runs up behind the header; the water ends in the page's own colour. */
+.st-dawn{--up:220px;--hy:calc(var(--up) + var(--cy) + var(--l)*.9);position:absolute;z-index:-1;inset:calc(var(--up)*-1) 0 -60px;overflow:hidden;
+  background:linear-gradient(180deg,#a9ccd2 0,#bbd8da calc(var(--hy)*.34),#d6e7e2 calc(var(--hy)*.6),#f6efdf calc(var(--hy)*.8),#fcdcc0 calc(var(--hy)*.98))}
+.st-dawn-warm{position:absolute;inset:0;background:radial-gradient(70% 60% at 50% 58%,rgb(255 190 138 / .75),rgb(255 212 168 / .45) 50%,rgb(255 226 196 / 0));opacity:calc(var(--n)*.13);transition:opacity 6s ease-in-out}
+.st-hills{position:absolute;left:0;top:calc(var(--hy) - var(--l)*.68);width:100%;max-width:none;height:calc(var(--l)*.72)}
+.st-water{position:absolute;left:-8%;right:-8%;top:var(--hy);bottom:0;border-radius:50% 50% 0 0/calc(var(--l)*.16) calc(var(--l)*.16) 0 0;
+  background:radial-gradient(calc(var(--l)*1.9) 74% at 50% 0,rgb(255 250 234 / .95),rgb(255 248 230 / 0)),linear-gradient(180deg,#f9e2cd 0,#eae7da 26%,#dde9e4 58%,var(--st-fog) 96%)}
+.st-water i{position:absolute;left:50%;top:10px;width:calc(var(--l)*1.7);height:18px;margin-left:calc(var(--l)*-.85);border-radius:50%;background:radial-gradient(closest-side,rgb(255 254 248 / .9),rgb(255 254 248 / 0))}
+.st-water i+i{top:32px;width:calc(var(--l)*1.1);margin-left:calc(var(--l)*-.62);opacity:.7}
+
+.st-stage{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:clamp(24px,4vw,56px);width:min(1200px,calc(100% - 80px));margin-inline:auto;padding-bottom:84px}
+.st-hero .st-hero-kicker{position:absolute;z-index:2;left:0;top:calc(var(--l)*.07);display:grid;gap:4px;margin:0;font-size:clamp(21px,1.75vw,25px);font-weight:400;line-height:1.3;color:var(--st-ink)}
+.st-hero-kicker strong{font-weight:600}
+.st-hero-kicker span{font-size:.86em}
+.st-hero h1{position:relative;z-index:2;grid-column:1/-1;display:grid;height:calc(var(--l)*2.04);margin:0;font-size:var(--word);line-height:.92;letter-spacing:-.025em;pointer-events:none}
+.st-hero h1>*{grid-area:1/1;white-space:nowrap;pointer-events:auto}
+.st-hero h1 span{align-self:start;justify-self:start;margin-top:calc(var(--cy) - var(--l)*.46)}
+.st-hero h1 em{align-self:end;justify-self:end;color:var(--st-evergreen)}
+
+/* The flower is drawn outward from the pearl's centre. */
+.st-flower,.st-lotus-bloom,.st-lotus-mirror{position:absolute;left:50%;top:var(--cy);width:0;height:0}
+.st-flower>*,.st-lotus-bloom>*,.st-lotus-mirror>*,.st-petal{position:absolute}
+.st-flower[data-live] .st-pearl{cursor:pointer}
+/* A shut petal is small enough to hide behind the pearl, so it grows out from the light rather than fading in. */
+.st-petals{isolation:isolate}
+.st-petal{--open:max(var(--soft,0),clamp(0,var(--n) - var(--i) + 1,1));--turn:calc((var(--i) - 1)*72deg);left:calc(var(--l)*-.4667);bottom:0;width:calc(var(--l)*.9333);height:var(--l);max-width:none;overflow:visible;transform-origin:50% 100%;pointer-events:none;
+  /* Two petals are partly open from the start (--soft), so the flower is there to see before the first breath. */
+  transform:rotate(calc(var(--turn) - 16deg*(1 - var(--open)))) scale(calc(.24 + .76*var(--open)),calc(var(--shut) + (1 - var(--shut))*var(--open)));
+  transition:transform calc(.8s + 3.2s*var(--open)) var(--st-breath-in)}
+.st-hero .st-petal:nth-child(1){--soft:.7}.st-hero .st-petal:nth-child(2){--soft:.55}
+.st-promise{left:calc(var(--l)*-1);top:calc(var(--l)*-1);width:calc(var(--l)*2);height:calc(var(--l)*2);max-width:none;overflow:visible;pointer-events:none;transition:opacity .8s}
+.st-promise use{fill-opacity:.32;stroke:var(--st-glow);stroke-width:1.5}
+
+.st-pearl,.st-halo,.st-ring{border-radius:50%;inset:calc(var(--pearl)/-2)}
+.st-halo{inset:calc(var(--l)*-1.5);background:radial-gradient(circle,rgb(255 253 244 / .95) 0,rgb(255 252 240 / .8) 28%,rgb(255 249 233 / .38) 46%,rgb(255 247 230 / 0) 68%);opacity:.8;pointer-events:none}
+.st-pearl{background:
+    radial-gradient(circle at 37% 25%,#fff 0,rgb(255 255 255 / 0) 34%),
+    radial-gradient(circle at 50% 122%,rgb(247 178 138 / .8) 0,rgb(250 206 176 / .42) 34%,rgb(252 220 196 / 0) 58%),
+    radial-gradient(circle at 42% -16%,rgb(168 208 214 / .62) 0,rgb(190 219 222 / .26) 34%,rgb(200 224 226 / 0) 54%),
+    radial-gradient(circle,#fffef8 0,#fffcf0 60%,#fdf4e4 100%);
+  box-shadow:inset 0 0 26px 4px rgb(255 255 255 / .75),0 0 0 1px rgb(255 255 255 / .7),0 0 54px 12px rgb(255 250 232 / .85),0 calc(var(--l)*.1) calc(var(--l)*.2) rgb(150 104 70 / .16)}
+.st-pearl>i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#fffefa 0,rgb(255 253 246 / .92) 62%,rgb(255 250 236 / .5) 100%);opacity:0}
+.st-ring{background:radial-gradient(circle closest-side,rgb(255 253 244 / 0) 80%,rgb(255 253 244 / .95) 94%,rgb(255 253 244 / 0) 100%);opacity:0;pointer-events:none}
+
+/* In for four: the light swells and brightens. Out for six: it eases, and one ring of it leaves. */
+.st-pearl,.st-halo,.st-pearl>i,.st-petals{transition:transform 6s var(--st-breath-out),opacity 6s var(--st-breath-out)}
+[data-phase=in] :is(.st-pearl,.st-halo,.st-pearl>i,.st-petals){transition-duration:4s;transition-timing-function:var(--st-breath-in)}
+[data-phase=in] .st-pearl{transform:scale(1.2)}
+[data-phase=in] .st-pearl>i{opacity:.4}
+[data-phase=in] .st-halo{transform:scale(1.14);opacity:1}
+[data-phase=in] .st-petals{transform:scale(1.045)}
+[data-phase=out] .st-ring{animation:st-release 6s cubic-bezier(.3,.35,.6,1) both}
+@keyframes st-release{0%{transform:scale(1.2);opacity:0}14%{opacity:.85}100%{transform:scale(3);opacity:0}}
+
+/* Words and count stay still in the light while it moves around them. */
+.st-say{position:absolute;z-index:3;left:50%;top:var(--cy);display:grid;justify-items:center;width:calc(var(--pearl)*.74);text-align:center;transform:translate(-50%,-50%);pointer-events:none}
+.st-say p{margin:0}
+.st-say-phase{font-family:var(--st-display);font-style:italic;font-size:clamp(22px,calc(var(--l)*.118),35px);line-height:1.05;color:var(--st-evergreen);text-wrap:balance}
+.st-say-number{font-family:var(--st-display);font-size:calc(var(--l)*.3);line-height:.98;color:var(--st-ink)}
+.st-say-number>b{display:block;font-weight:400}
+[data-phase=in] .st-say-number>b{animation:st-count-in .7s var(--st-settle)}
+[data-phase=out] .st-say-number>b{animation:st-count-out .7s var(--st-settle)}
+@keyframes st-count-in{from{transform:translateY(.07em)}}
+@keyframes st-count-out{from{transform:translateY(-.07em)}}
+.st-say .st-say-count{margin-top:4px;font-size:15px;line-height:1.3;color:var(--st-ink)}
+.st-say :empty{display:none}
+
+.st-act{position:relative;z-index:2;grid-column:2;grid-row:2;display:grid;justify-items:center;align-content:start;gap:12px;padding-top:24px;text-align:center}
+.st-hero .st-begin{min-width:282px;min-height:58px;box-shadow:0 14px 34px rgb(33 57 47 / .2)}
+/* The note and, after five breaths, the way on share one place, so nothing moves when they change over. */
+.st-after{display:grid;justify-items:center;align-items:start;min-height:50px;margin-inline:-20px}
+.st-after>*{grid-area:1/1}
+.st-after .st-fine{max-width:30ch;text-wrap:balance;color:var(--st-ink)}
+.st-hero .st-next{visibility:hidden;min-width:282px;min-height:50px;padding:12px 18px;white-space:nowrap}
+.st-hero[data-done] .st-next{visibility:visible;animation:st-arrive 1.2s var(--st-settle)}
+.st-hero[data-done] .st-after .st-fine{visibility:hidden}
+.st-hero[data-done] .st-begin{background:rgb(255 253 244 / .82);color:var(--st-ink);box-shadow:inset 0 0 0 1.5px rgb(58 90 75 / .4)}
+.st-hero[data-done] .st-begin:hover{background:var(--st-glow)}
+@keyframes st-arrive{from{transform:translateY(-10px) scale(.92)}}
+.st-reduced-note{display:none}
+.st-hero .st-lede{position:relative;z-index:2;grid-column:1;grid-row:2;max-width:22em;margin:0;padding-top:24px;font-size:clamp(18px,1.4vw,20px);line-height:1.5}
+
+/* Under "Then move.": the main lifts of today's example. The minutes stand above each stone, and the stone is as large as its minutes. */
+.st-today{--unit:5px;position:relative;z-index:2;grid-column:3;grid-row:2;container-type:inline-size;padding-top:24px}
+.st-hero .st-today-title{margin:0;font-size:clamp(18px,1.4vw,20px);font-weight:600;line-height:1.3;color:var(--st-ink)}
+.st-today ol{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(max-content,1fr);column-gap:10px;margin:6px 0 4px;padding:0;list-style:none}
+.st-today ol::before{content:'';position:absolute;z-index:-1;left:calc(var(--unit)*3);right:12%;top:calc(30px + var(--unit)*4);height:1.5px;border-radius:2px;background:linear-gradient(90deg,rgb(33 57 47 / .36),rgb(33 57 47 / .1))}
+.st-today li{display:grid;grid-template-rows:30px calc(var(--unit)*8) auto;align-items:center;font-size:16px;line-height:1.25;white-space:nowrap}
+.st-today-min{font-size:15px;line-height:1}
+.st-today-min b{font:400 28px/1 var(--st-display)}
+.st-today li i{width:calc(var(--m)*var(--unit));height:calc(var(--m)*var(--unit));border-radius:50%;background:linear-gradient(168deg,rgb(255 255 255 / .16),rgb(255 255 255 / 0) 46%,rgb(27 43 37 / .1)) var(--tint)}
+/* The same tint per part as the full session below. */
+.st-today li[data-part=squat]{--tint:var(--k-seg-main)}.st-today li[data-part=pull]{--tint:var(--k-seg-main-2)}.st-today li[data-part=push]{--tint:var(--k-seg-main-3)}.st-today li[data-part=carry]{--tint:var(--k-seg-finish)}
+@container (max-width:399.9px){.st-today li[data-part=carry]{display:none}}
+.st-hero .st-today-more{display:grid;margin:0}
+
+/* The first moment: the light rises a little, the outlines open, and the words make room for it. */
+.st-flower{animation:st-rise 2.4s var(--st-settle) both}
+.st-promise{animation:st-open 2.6s var(--st-settle) both}
+.st-hero .st-petal{animation:st-bud 3.2s var(--st-settle) backwards}
+.st-hero h1 span{animation:st-part 2.2s var(--st-settle) both;--from:18px}
+.st-hero h1 em{animation:st-part 2.2s var(--st-settle) both;--from:-18px}
+@keyframes st-rise{from{translate:0 calc(var(--l)*.2)}}
+@keyframes st-open{from{scale:.72;rotate:-30deg}}
+@keyframes st-bud{from{transform:rotate(calc(var(--turn) - 16deg)) scale(.24,var(--shut))}}
+@keyframes st-part{from{translate:var(--from) 0}}
+/* Between breaths the light is nearly still. It rests completely once it leaves the screen. */
+.st-hero .st-halo,.st-hero .st-pearl{animation:st-idle 10s 2.4s ease-in-out infinite}
+.st-hero:is([data-away],[data-phase=in],[data-phase=out]) :is(.st-halo,.st-pearl){animation-play-state:paused}
+@keyframes st-idle{50%{scale:1.03}}
+
+/* Five breaths: the flower turns a little and settles, "Then move." does, and today's stones each take one small breath. */
+[data-done] .st-petals{animation:st-lift 4.5s ease-in-out}
+[data-done] .st-promise{opacity:0}
+.st-hero[data-done] h1 em{animation:st-then-move 2.6s .4s ease-in-out}
+[data-done] .st-today li i{animation:st-swell-once 1.6s calc(.7s + var(--i)*.22s) var(--st-breath-out)}
+@keyframes st-swell-once{45%{transform:scale(1.16)}}
+@keyframes st-lift{45%{transform:scale(1.05) rotate(4deg)}}
+@keyframes st-then-move{45%{translate:14px 0}}
+
+@supports (animation-timeline:scroll()){
+  @media(prefers-reduced-motion:no-preference){
+    /* Scrolling on, the hills sink a little behind the water and the glints on it widen. */
+    .st-hills{animation:st-far linear both;animation-timeline:scroll(root);animation-range:0 900px}
+    .st-water i{animation:st-glint linear both;animation-timeline:scroll(root);animation-range:0 900px}
+  }
+}
+@keyframes st-far{to{transform:translateY(34px)}}
+@keyframes st-glint{to{transform:scaleX(1.5)}}
+
+@media(max-width:1000px){
+  /* "Be still." above the light, "Then move." below it: the breath sits between them. */
+  /* --room is what a phone's first screen has left for the headline and the light, once the header, the two
+     opening lines, the button and today's movements have their full height. */
+  .st-hero{--room:calc(100svh - 432px);--word:clamp(56px,min(23vw,var(--room)*.25),132px);--l:clamp(118px,min(48vw,var(--room)*.58),230px);--pearl:calc(var(--l)*.96);--shut:.46;--kick:calc(clamp(17px,4.85vw,24px)*2.5 + 18px);--cy:calc(var(--kick) + var(--word)*.86 + var(--pearl)*.52)}
+  .st-dawn{--hy:calc(var(--up) + var(--cy) + var(--l)*.98)}
+  .st-hills{top:calc(var(--hy) - var(--l)*.8);height:calc(var(--l)*.84)}
+  .st-water{background:radial-gradient(calc(var(--l)*1.6) 60% at 50% 0,rgb(255 250 234 / .95),rgb(255 248 230 / 0)),linear-gradient(180deg,#f9e2cd 0,#eae7da 22%,#dde9e4 50%,var(--st-fog) 94%)}
+  .st-stage{display:block;width:min(620px,calc(100% - 40px));padding-bottom:56px}
+  .st-hero .st-hero-kicker{top:4px;gap:1px;font-size:clamp(17px,4.85vw,24px);letter-spacing:-.012em}
+  .st-hero .st-petal:nth-child(1){--soft:.62}.st-hero .st-petal:nth-child(2){--soft:.5}
+  .st-hero-kicker span{font-size:.9em}
+  .st-hero h1{height:calc(var(--cy) + var(--pearl)*.54 + var(--word)*.86);line-height:.86}
+  .st-hero h1 span{margin-top:var(--kick)}
+  .st-hero .st-say{width:calc(var(--pearl)*.84)}
+  .st-hero .st-say-phase{font-size:clamp(20px,calc(var(--l)*.125),29px)}
+  .st-act{padding-top:14px;gap:8px}
+  .st-hero .st-begin{min-height:52px;padding-block:12px}
+  .st-after{align-items:center;margin:0}
+  .st-after .st-fine{max-width:none}
+  .st-today{--unit:3.6px;padding-top:8px}
+  .st-hero .st-today-title{font-size:clamp(16px,4.7vw,20px)}
+  .st-today ol{margin:2px 0}
+  .st-hero .st-today-more{margin-top:8px}
+  .st-hero .st-lede{max-width:28em;padding-top:20px;font-size:18px}
+}
+
+/* The narrowest phones give the first line two rows. */
+@media(max-width:351px){.st-hero{--room:calc(100svh - 462px);--kick:88px}.st-hero .st-hero-kicker{max-width:15em}}
+
+/* Dusk. The same light, low on the water, with its five petals open around it. */
+.st-closing{--l:clamp(150px,min(17vw,30svh),250px);--pearl:calc(var(--l)*.66);--dip:calc(var(--pearl)*.36);--ridge:clamp(150px,17vw,250px);--sea:clamp(240px,22vw,340px);--n:5;--shut:.31;
+  position:relative;isolation:isolate;overflow-x:clip;padding-top:clamp(190px,18vw,270px);text-align:center;color:var(--st-glow)}
+.st-dusk{--hy:calc(100% - var(--sea));position:absolute;z-index:-1;inset:0;overflow:hidden;
+  background:linear-gradient(180deg,#1d3530 var(--ridge),#213d3a calc(var(--hy)*.44),#365456 calc(var(--hy)*.64),#76726f calc(var(--hy)*.8),#d3967a calc(var(--hy)*.94),#fbc79d var(--hy))}
+.st-dusk>*{position:absolute;left:0;width:100%;max-width:none}
+.st-dusk-far{bottom:calc(var(--sea) - 14px);height:clamp(80px,10vw,150px)}
+.st-dusk .st-dusk-water{left:-8%;width:116%;bottom:0;height:var(--sea);border-radius:50% 50% 0 0/18px 18px 0 0;overflow:hidden;
+  background:radial-gradient(calc(var(--l)*1.9) 78% at 50% 0,rgb(255 222 184 / .95),rgb(250 196 154 / 0)),linear-gradient(180deg,#f0b48f 0,#c29c8b 14%,#878a89 31%,#5f7775 50%,#466761 70%,var(--st-dusk-2) 95%)}
+/* Rings the flower leaves on the water. The section then ends in the colour the footer's night hill starts from. */
+.st-dusk-water::after{content:'';position:absolute;inset:0;background:
+    radial-gradient(calc(var(--l)*1.2) calc(var(--l)*.42) at 50% 0,rgb(255 236 212 / 0) 90%,rgb(255 236 212 / .3) 96%,rgb(255 236 212 / 0) 100%),
+    radial-gradient(calc(var(--l)*2.5) calc(var(--l)*.9) at 50% 0,rgb(255 236 212 / 0) 91%,rgb(255 236 212 / .2) 96%,rgb(255 236 212 / 0) 100%),
+    radial-gradient(calc(var(--l)*3.3) calc(var(--l)*1.16) at 50% 0,rgb(255 236 212 / 0) 92%,rgb(255 236 212 / .11) 96%,rgb(255 236 212 / 0) 100%)}
+.st-dusk-ridges{top:-1px;height:calc(var(--ridge) + 1px);background:linear-gradient(var(--st-fog) 50%,transparent 50%)}
+.st-closing h2{margin:0 0 20px;font-size:clamp(56px,8.6vw,124px);line-height:.94;letter-spacing:-.02em}
+.st-closing h2 em{color:#fbdcc4}
+.st-closing .st-closing-words p{margin:0 auto 28px;font-size:19px}
+.st-closing .st-closing-go{background:var(--st-glow);color:var(--st-ink)}
+.st-closing .st-closing-go:hover{background:#fff}
+.st-once{position:absolute;z-index:3;left:50%;top:calc(var(--cy) + var(--dip) + var(--sea)*.42);min-height:52px;padding:13px 26px;border:0;border-radius:999px;background:rgb(29 53 48 / .86);color:var(--st-glow);font-size:17px;font-weight:600;white-space:nowrap;transform:translateX(-50%);transition:background-color .16s ease-out}
+.st-once:hover{background:var(--st-dusk)}
+.st-closing :focus-visible{outline-color:var(--st-glow)}
+
+.st-lotus{position:relative;height:calc(var(--l) + var(--dip) + var(--sea) + 34px);--cy:calc(var(--l) + 34px);color:var(--st-ink)}
+.st-lotus .st-petal{--turn:calc((var(--i) - 3)*39deg);z-index:min(var(--i) - 1,5 - var(--i));transition-duration:2.6s;transition-delay:calc(var(--i)*.24s)}
+.st-lotus .st-halo{background:radial-gradient(circle,rgb(255 226 190 / .9) 0,rgb(253 205 164 / .5) 26%,rgb(247 189 146 / .16) 46%,rgb(247 189 146 / 0) 64%)}
+.st-lotus-mirror{top:calc(var(--cy) + var(--dip));left:calc(50% - var(--l)*1.3);width:calc(var(--l)*2.6);height:calc(var(--l)*.9);overflow:hidden;opacity:.5;-webkit-mask-image:linear-gradient(#000,transparent 92%);mask-image:linear-gradient(#000,transparent 92%)}
+.st-lotus-flip{left:50%;top:0;width:0;height:0;transform:scaleY(-.72)}
+.st-lotus-flip>*{position:absolute;margin-top:calc(var(--dip)*-1)}
+.st-lotus-say{position:absolute;z-index:3;left:50%;top:var(--cy);width:max-content;margin:0;transform:translate(-50%,-50%);font-family:var(--st-display);font-style:italic;font-size:clamp(20px,calc(var(--l)*.11),28px)}
+/* Waiting below the screen the petals are simply shut; the bloom belongs to the moment they arrive. */
+.st-lotus[data-await] .st-petal{--open:0;transition:none}
+@media(max-width:860px){.st-closing h2 em{display:block}}
+
+/* Less motion: the words, the count and one petal a breath still arrive, each already in its place. */
+@media(prefers-reduced-motion:reduce){
+  [data-phase=in] :is(.st-pearl,.st-halo,.st-petals){transform:none}
+  [data-phase] .st-pearl>i{opacity:0}
+  .st-reduced-note{display:inline}
+}
+/* No script: nothing to begin, so the finished flower stands in the morning light and the way on is open. */
+@media(scripting:none){.st-hero{--n:5}.st-hero :is(.st-begin,.st-after .st-fine){display:none}.st-hero .st-next{visibility:visible}}
+
+/* ---------- line ---------- */
+/* ---- How a quieter session goes. Verb: travel. ----
+   One breath-shaped line crosses the page. A light rolls along it with the scroll and each stop acts out its word. */
+/* No background of its own: the hero's morning light runs on behind the heading and fades into the page. */
+.st-line{position:relative;padding-top:clamp(28px,3vw,48px);overflow-x:clip}
+.st-line-head{position:relative;z-index:1}
+.st-line-head h2{margin:0 0 12px;max-width:7em;font-size:clamp(46px,5.6vw,90px);line-height:.95;text-wrap:balance}
+.st-line-head p{margin:0;font-size:20px;color:var(--st-muted)}
+/* The stage is measured against a line 64% of the way down the screen: the light starts when its top edge
+   gets there and arrives when its bottom edge does. The script watches the same line. */
+.st-line-stage{position:relative;view-timeline:--st-line block;view-timeline-inset:auto 36%}
+.st-line-stage>svg{display:block;width:100%;height:auto;overflow:visible}
+:is(.st-line-track,.st-line-trail,.st-line-ribbon,.st-arrive-rim,.st-move-trail){fill:none}
+.st-line-track{stroke:#c3d6cd;stroke-width:2}
+.st-line-trail{stroke-width:3.5;stroke-linecap:round;stroke-dasharray:1 1}
+.st-line-ribbon{stroke:#fffdf4;stroke-width:92;opacity:.55}
+.st-line-ribbon-in{stroke-width:46;opacity:.8}
+.st-parts{position:absolute;inset:0;margin:0;padding:0;list-style:none}
+/* Each part hangs from one point on the line: --x and --y are where, in the drawing's own units. */
+.st-part{position:absolute;left:calc(var(--x)/var(--w)*100%);top:calc(var(--y)/var(--h)*100%);width:0;height:0}
+.st-part-mark{position:absolute;width:var(--mark);transform:translate(-50%,-50%)}
+.st-part-mark::before{content:"";position:absolute;left:50%;top:50%;width:calc(var(--mark)*2.1);aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,var(--halo),rgb(255 255 255 / 0));transform:translate(-50%,-50%);transition:scale 1.6s var(--st-settle),opacity 1.2s ease-out}
+.st-part-mark svg{position:relative;display:block;width:100%;overflow:visible;transition:scale 1.4s var(--st-settle)}
+/* Words lie over every part's glow, their neighbours' included. */
+.st-part-words{position:absolute;z-index:1;width:var(--words)}
+.st-part h3{margin:0 0 .16em;font-size:var(--size);line-height:.96}
+.st-part p{margin:0;font-size:clamp(17px,1.3vw,19px);line-height:1.45;color:var(--st-muted);text-wrap:pretty}
+.st-part-arrive{--halo:rgb(251 227 176 / .8)}.st-part-soften{--halo:rgb(196 224 229 / .85)}.st-part-move{--halo:rgb(200 224 207 / .9)}.st-part-rest{--halo:rgb(247 216 206 / .75)}
+/* Before the light gets there a mark is smaller and unlit. Words never wait. */
+.st-part[data-waiting] .st-part-mark::before{scale:.3;opacity:0}
+.st-part[data-waiting] .st-part-mark svg{scale:.8}
+
+.st-arrive-bowl{fill:rgb(255 253 244 / .85)}
+.st-arrive-rim{stroke:#d9b680;stroke-width:2;stroke-linecap:round}
+.st-part-soften svg{rotate:var(--tilt)}
+.st-soften-bead{translate:0 calc(var(--o)*var(--o)*var(--bend))}
+.st-part-rest .st-part-mark::before{width:calc(var(--mark)*1.7);aspect-ratio:2.4}
+.st-move-ring{fill:none;stroke:#bcd3c5;stroke-width:4}
+.st-move-ring-in{stroke:#c9dccf;stroke-width:3}
+.st-move-trail{stroke:#8fb39c;stroke-width:3;stroke-linecap:round}
+.st-arrive-bead{transform-origin:60px -4px}
+.st-move-orbit{transform-origin:90px 90px;rotate:38deg}
+.st-move-orbit-in{rotate:-20deg}
+.st-rest-pool{fill:#f3cfc4;opacity:.42;transform-origin:140px 42px}
+.st-rest-pool:first-child{opacity:.3}
+.st-rest-drop{transform-origin:140px 42px}
+
+@media(min-width:1000px){
+  .st-line{padding-bottom:clamp(20px,84px - 4vw,44px)}
+  .st-line-stage>.st-line-tall{display:none}
+  .st-line-head{margin-bottom:-13.4vw}
+  .st-part{--w:1440;--h:610}
+  .st-part-arrive{--x:196;--y:452;--mark:9vw;--size:clamp(40px,3.6vw,56px);--words:clamp(180px,16vw,250px)}
+  .st-part-soften{--x:488;--y:371;--tilt:-34deg;--bend:0px;--mark:12.4vw;--size:clamp(46px,4.4vw,70px);--words:clamp(200px,17.5vw,270px)}
+  .st-part-move{--x:806;--y:196;--mark:13vw;--size:clamp(68px,7.4vw,118px);--words:clamp(210px,18vw,290px)}
+  .st-part-rest{--x:1206;--y:474;--mark:20vw;--size:clamp(54px,5.4vw,86px);--words:clamp(200px,18.6vw,300px)}
+  .st-part-arrive .st-part-words{left:-5vw;bottom:5vw}
+  .st-part-soften .st-part-words{left:-5vw;top:5.4vw}
+  .st-part-move .st-part-words{left:-6.2vw;top:8vw}
+  .st-part-rest .st-part-words{left:-5vw;bottom:3.6vw}
+}
+@media(max-width:999px){
+  /* Kept in the page, at no size, because both drawings share its colours. */
+  .st-line-stage>.st-line-wide{position:absolute;width:0;height:0;overflow:hidden}
+  .st-line-stage{max-width:460px;margin-inline:auto}
+  .st-line-head{margin-bottom:26px}
+  .st-line-head h2{font-size:clamp(46px,8.6vw,80px)}
+  /* Everything on the ribbon is sized against the stage, which is the screen up to 460px. */
+  .st-part{--w:390;--h:870;--u:min(1vw,4.6px)}
+  .st-part-arrive{--x:82;--y:102;--mark:calc(var(--u)*24);--size:calc(var(--u)*13);--words:calc(var(--u)*56)}
+  .st-part-soften{--x:306;--y:316;--tilt:90deg;--bend:21px;--mark:calc(var(--u)*40);--size:calc(var(--u)*14.5);--words:calc(var(--u)*58)}
+  .st-part-move{--x:96;--y:532;--mark:calc(var(--u)*38);--size:calc(var(--u)*22);--words:calc(var(--u)*52)}
+  .st-part-rest{--x:180;--y:812;--mark:calc(var(--u)*66);--size:calc(var(--u)*17);--words:calc(var(--u)*66)}
+  .st-part p{font-size:clamp(17px,4.4vw,18px)}
+  .st-part-arrive .st-part-words{left:calc(var(--u)*17);top:calc(var(--u)*-13)}
+  .st-part-soften .st-part-words{right:calc(var(--u)*15.3);top:calc(var(--u)*-13)}
+  .st-part-move .st-part-words{left:calc(var(--u)*20.5);top:calc(var(--u)*-24)}
+  .st-part-move h3{margin-bottom:0}
+  .st-part-rest .st-part-words{left:calc(var(--u)*-41);bottom:calc(var(--u)*9)}
+}
+
+/* The light: with no script or no scroll timeline it rests at the end of the line, and the line is drawn. */
+:is(.st-line-light,.st-line-trail){--d0:.16;--d1:.252;--d2:.375;--d3:.524;--d4:.728}
+.st-line-light{offset-distance:calc(var(--d4)*100%);offset-rotate:0deg}
+.st-line-tall :is(.st-line-light,.st-line-trail){--d0:.176;--d1:.309;--d2:.4248;--d3:.5384;--d4:.7376}
+.st-line-trail{stroke-dashoffset:calc(1 - var(--d4))}
+@media(prefers-reduced-motion:no-preference){
+  @supports(animation-timeline:view()){
+    .st-line-light{animation:st-line-travel linear both;animation-timeline:--st-line;animation-range:entry-crossing 0% entry-crossing 100%}
+    .st-line-trail{animation:st-line-draw linear both;animation-timeline:--st-line;animation-range:entry-crossing 0% entry-crossing 100%}
+  }
+  /* Without scroll timelines the light makes the trip once, at the pace of a breath. */
+  @supports not (animation-timeline:view()){
+    .st-line-stage[data-await] .st-line-light{offset-distance:calc(var(--d0)*100%)}
+    .st-line-stage[data-await] .st-line-trail{stroke-dashoffset:calc(1 - var(--d0))}
+    .st-line-stage[data-here] .st-line-light{animation:st-line-travel 6s linear}
+    .st-line-stage[data-here] .st-line-trail{animation:st-line-draw 6s linear}
+  }
+}
+/* It slows into each stop and lingers there for a moment. */
+@keyframes st-line-travel{
+  0%{offset-distance:calc(var(--d0)*100%);animation-timing-function:ease-out}
+  12%,17%{offset-distance:calc(var(--d1)*100%);animation-timing-function:ease-in-out}
+  37%,42%{offset-distance:calc(var(--d2)*100%);animation-timing-function:ease-in-out}
+  62%,67%{offset-distance:calc(var(--d3)*100%);animation-timing-function:ease-in-out}
+  90%,100%{offset-distance:calc(var(--d4)*100%)}
+}
+@keyframes st-line-draw{
+  0%{stroke-dashoffset:calc(1 - var(--d0));animation-timing-function:ease-out}
+  12%,17%{stroke-dashoffset:calc(1 - var(--d1));animation-timing-function:ease-in-out}
+  37%,42%{stroke-dashoffset:calc(1 - var(--d2));animation-timing-function:ease-in-out}
+  62%,67%{stroke-dashoffset:calc(1 - var(--d3));animation-timing-function:ease-in-out}
+  90%,100%{stroke-dashoffset:calc(1 - var(--d4))}
+}
+/* Four words, four ways of moving. Each plays once when the light arrives, or when a mouse visits. */
+.st-part.is-moving .st-arrive-bead{animation:st-arrive-settle 2.6s cubic-bezier(.3,.1,.2,1)}
+.st-part.is-moving .st-soften-bead{animation:st-soften-ripple 1.9s ease-in-out calc(var(--i)*130ms)}
+.st-part.is-moving .st-move-orbit{animation:st-move-circle 4.6s cubic-bezier(.4,.05,.25,1)}
+.st-part.is-moving .st-move-orbit-in{animation:st-move-back 4.6s cubic-bezier(.4,.05,.25,1)}
+.st-part.is-moving .st-rest-drop{animation:st-rest-flatten 2.6s var(--st-settle)}
+.st-part.is-moving .st-rest-pool{animation:st-rest-spread 2.8s var(--st-settle) calc(.25s + var(--i)*.28s) backwards}
+@keyframes st-arrive-settle{from{transform:rotate(36deg)}}
+@keyframes st-soften-ripple{50%{transform:translateY(-11px)}}
+@keyframes st-move-circle{from{transform:rotate(-360deg)}}
+@keyframes st-move-back{from{transform:rotate(360deg)}}
+@keyframes st-rest-flatten{from{transform:translateY(-7px) scale(.6,1.1)}}
+@keyframes st-rest-spread{from{transform:scale(.35,.5)}}
+
+/* ---- The example week. Verb: wax. ----
+   Seven moons on a curved horizon; a moon's area is its minutes. --st-at is a day's distance from Thursday,
+   the crest. Every light uses the same two lines of arithmetic, so it can roll along the curve from any day to any other. */
+@property --st-at{syntax:'<number>';inherits:true;initial-value:0}
+.st-week{
+  --pitch:14.2vw;--depth:clamp(130px,14vw,250px);--drop:calc(var(--depth)*.0807);--max:clamp(118px,11.8vw,200px);--head:calc(var(--max) + 84px);
+  /* Square root of minutes out of fifty, so area follows time. */
+  --today:.837;
+  position:relative;display:grid;grid-template:'arc arc arc' auto 'title phone try' auto 'why phone try' 1fr/minmax(0,1fr) 326px minmax(0,1fr);column-gap:clamp(26px,4vw,60px);justify-content:center;overflow:clip;
+  padding-inline:max(40px,(100% - 1200px)/2);padding-bottom:64px;
+  background:
+    radial-gradient(58vw 420px at 50% calc(var(--head) + 60px),#fffaf0,rgb(255 250 240 / 0) 78%),
+    linear-gradient(#fbe3c8,#fbe3c8 calc(var(--head) + var(--depth)),#fbecd6 62%,#f3f0e4 84%,var(--st-fog));
+}
+.st-scope[data-minutes="50"] .st-week{--today:1}
+.st-scope[data-minutes="30"] .st-week{--today:.775}
+.st-scope[data-minutes="20"] .st-week{--today:.632}
+.st-scope[data-minutes="10"] .st-week{--today:.447}
+.st-week-arc{grid-area:arc;position:relative;margin-inline:calc(50% - 50vw);height:calc(var(--head) + var(--depth))}
+.st-week-sky{position:absolute;left:0;bottom:0;width:100%;height:var(--depth);overflow:visible}
+.st-week-air{fill:var(--st-paper)}
+.st-week-cool{opacity:0;transition:opacity 1.4s ease-in-out}
+.st-scope[data-mode=calm] .st-week-cool{opacity:1}
+.st-week-horizon{fill:none;stroke:#fffdf4;stroke-width:3;vector-effect:non-scaling-stroke}
+.st-moons,.st-week-days{position:absolute;left:0;top:var(--head);width:100%;height:0}
+.st-week-seat,.st-moon,.st-week-day,.st-week-pick{position:absolute;left:50%;top:0;translate:calc(var(--st-at)*var(--pitch)) calc(var(--st-at)*var(--st-at)*var(--drop))}
+/* A quiet day keeps an open seat on the horizon. */
+.st-week-seat{width:calc(var(--max)*.26);aspect-ratio:1;margin:calc(var(--max)*-.26) 0 0 calc(var(--max)*-.13);border:2px solid #c9b79c;border-radius:50%;background:rgb(255 253 244 / .7);transform-origin:50% 100%}
+.st-moon{--s:.837;width:var(--max);height:var(--max);margin:calc(var(--max)*-1) 0 0 calc(var(--max)*-.5);transition:--st-at 1.35s cubic-bezier(.45,.05,.2,1)}
+.st-moon-body{position:absolute;inset:0;scale:var(--s);transform-origin:50% 100%;transition:scale .9s var(--st-settle),opacity .3s ease-out}
+.st-moon-body::before{content:"";position:absolute;inset:-42%;border-radius:50%;background:radial-gradient(circle,rgb(255 240 205 / .9) 34%,rgb(253 226 180 / .4) 50%,rgb(253 226 180 / 0) 70%)}
+.st-moon-disc,.st-moon-disc i{position:absolute;inset:0;border-radius:50%}
+.st-moon-disc{overflow:hidden;background:radial-gradient(circle at 40% 34%,#fffaf0 0,#fbe8c4 42%,#f3cd93 80%,#e3b073 100%)}
+/* Faint seas on the moon: they turn a little as it moves, while the light on it stays put. */
+.st-moon-spots{rotate:calc(var(--st-at)*80deg);opacity:.62;background:radial-gradient(26% 20% at 66% 36%,rgb(222 158 92 / .3),transparent),radial-gradient(18% 25% at 52% 46%,rgb(222 158 92 / .22),transparent),radial-gradient(24% 17% at 38% 70%,rgb(222 158 92 / .26),transparent),radial-gradient(13% 11% at 74% 66%,rgb(222 158 92 / .24),transparent),radial-gradient(12% 15% at 25% 44%,rgb(222 158 92 / .16),transparent)}
+.st-moon-disc .st-moon-shade{inset:-8%;background:radial-gradient(circle,#f3e8d5 58%,rgb(243 232 213 / 0) 70%);translate:96% 8%}
+.st-moon-tint{opacity:0;transition:opacity .7s ease-out}
+.st-moon-mon{--st-at:-3;--s:.775}.st-moon-fri{--st-at:1;--s:.775}.st-moon-calm,.st-moon-strength,.st-moon-carry{--st-at:-1}
+.st-moon-strength{--s:var(--today)}
+.st-scope[data-mode=calm] .st-moon-strength{--st-at:0;--s:.837}
+.st-moon-carry{--s:.12}
+.st-scope[data-mode=strength][data-minutes="20"] .st-moon-carry{--st-at:1.42;--s:.34}
+.st-scope:not([data-mode=strength][data-minutes="20"]) .st-moon-carry .st-moon-body{opacity:0;transition-delay:.3s,.9s}
+/* The calm light waits behind Wednesday's strength light. As one rolls off, the other is uncovered, like the end of
+   an eclipse; going back, it is covered again before it goes out. */
+.st-moon-calm{--s:.3}
+.st-moon-calm .st-moon-body{opacity:0;transition:scale .7s var(--st-settle) .55s,opacity .3s ease-out .8s}
+.st-moon-calm .st-moon-body::before{background:radial-gradient(circle,#c3e4ea 32%,rgb(200 231 236 / .55) 50%,rgb(206 233 238 / 0) 70%)}
+.st-moon-calm .st-moon-disc{background:radial-gradient(circle at 40% 34%,#f7fbfa 0,#e0eeef 42%,#bcd9de 78%,#9cc4cb 100%)}
+.st-moon-calm .st-moon-shade{background:radial-gradient(circle,#dfeaea 58%,rgb(223 234 234 / 0) 70%);translate:14% 2%;transition:translate 1.6s cubic-bezier(.4,.05,.3,1)}
+.st-moon-calm .st-moon-spots{background:none}
+.st-scope[data-mode=calm] .st-moon-calm{--s:var(--today)}
+.st-scope[data-mode=calm] .st-moon-calm .st-moon-body{opacity:1;transition:scale .9s var(--st-settle) .1s,opacity 0s}
+.st-scope[data-mode=calm] .st-moon-calm .st-moon-shade{translate:96% 8%;transition-delay:.3s}
+.st-scope[data-equipment=gym] :is(.st-moon-strength,.st-moon-carry) .st-moon-tint{opacity:1;background:radial-gradient(circle at 36% 28%,#fdf3ef 0,#f8e2db 42%,#ecc5ba 78%,#dda99c 100%)}
+.st-scope[data-equipment=bodyweight] :is(.st-moon-strength,.st-moon-carry) .st-moon-tint{opacity:1;background:radial-gradient(circle at 36% 28%,#f5faf5 0,#e1ede3 42%,#c0d8c7 78%,#9dbfa8 100%)}
+.st-week-today{position:absolute;left:50%;top:var(--head);margin:0;font-size:16px;line-height:1;white-space:nowrap;color:var(--st-muted);translate:calc(-50% - var(--pitch)) calc(var(--drop) - var(--max)*var(--today) - 100% - 12px);transition:translate .9s var(--st-settle)}
+.st-scope[data-mode=calm] .st-week-today{transition-delay:.35s}
+.st-week-today strong{font-family:var(--st-display);font-size:30px;font-weight:400;color:var(--st-ink)}
+/* Each day is a tall button: its moon and its name together. The pale pill behind the name rolls to the chosen one. */
+.st-week-day{--up:calc(var(--max)*.92);display:grid;justify-items:center;align-content:start;gap:2px;width:min(var(--pitch),150px);margin:calc(var(--up)*-1) 0 0;padding:calc(var(--up) + 16px) 0 12px;transform:translateX(-50%);border:0;border-radius:999px;background:none;font-size:15px;line-height:1.25;color:#50584b}
+.st-week-day:focus-visible{outline-offset:-3px}
+/* The pill follows the focused day, so the ring goes round the pill where the browser can do that. */
+@supports selector(:has(a)){
+  .st-week-day:focus-visible{outline-color:transparent}
+  .st-week-arc:has(.st-week-day:focus-visible) .st-week-pick{outline:3px solid var(--st-evergreen);outline-offset:4px}
+}
+.st-week-day-name{font-family:var(--st-display);font-size:27px;line-height:1;color:var(--st-ink)}
+.st-week-day-what{white-space:nowrap}
+.st-week-pick{--st-at:var(--pick);width:var(--pill,132px);height:var(--pill-h,65px);margin:7px 0 0 calc(var(--pill,132px)/-2);border-radius:999px;background:var(--st-glow);box-shadow:0 0 0 1.5px var(--st-evergreen),0 10px 24px rgb(131 72 42 / .12);transition:--st-at .7s cubic-bezier(.4,.05,.2,1)}
+@media(hover:hover){.st-week-day:not([aria-selected=true]):hover .st-week-day-name{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}}
+
+/* The app screen for the chosen day. Its size never changes, whatever the day holds. */
+.st-week-phone{grid-area:phone;place-self:start center;width:100%;max-width:340px;margin-top:calc(96px - var(--depth));padding:9px;border-radius:46px;background:var(--st-evergreen);box-shadow:0 22px 44px rgb(131 72 42 / .17);z-index:1}
+.st-week-screen{display:flex;flex-direction:column;height:556px;overflow:hidden;border-radius:38px;background:#fffdf7;text-align:left}
+.st-day-sky{--moon:#fff8ea,#fbeac8,#f3d19a;--air:#fdf0dc;position:relative;flex:none;height:150px;padding:22px 20px 0;background:linear-gradient(var(--air),#fffdf7)}
+[data-kind=calm]>.st-day-sky{--moon:#f6fbfb,#e0eeef,#b5d5da;--air:#dcedf0}
+[data-kind=open]>.st-day-sky{--air:#e3eeee}
+.st-day-moon{position:absolute;right:-34px;top:-30px;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle at 38% 32%,var(--moon));transform:scale(var(--s));transform-origin:62% 45%}
+.st-day-sky>:not(i){position:relative;margin:0}
+.st-day-name{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--st-ink)}
+.st-day-name span{padding:3px 10px;border-radius:999px;background:var(--st-evergreen);color:var(--st-glow);font-size:14px;line-height:1.3;white-space:nowrap}
+.st-week .st-day-sky h3{max-width:6.2em;margin-top:12px;font-size:32px;line-height:1}
+.st-day-sky .st-day-min{position:absolute;right:20px;top:52px;font-size:15px;color:#50584b}
+.st-day-min strong{font-family:var(--st-display);font-size:44px;font-weight:400;line-height:1;color:var(--st-ink)}
+.st-day-list,.st-day-open{position:relative}
+.st-day-list{flex:1;display:flex;flex-direction:column;margin:0;padding:6px 20px 18px;list-style:none}
+.st-day-list li{flex:1 1 0;max-height:72px;display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:0;font-size:15px;line-height:1.25}
+.st-day-list li>i{justify-self:center;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 40% 34%,#f9e4ba,#efcb8d);transform:scale(var(--p))}
+[data-kind=calm] .st-day-list li>i{background:radial-gradient(circle at 40% 34%,#d6e8eb,#a3c8cf)}
+.st-day-list li[data-gone]>i{border:3px solid #c9b79c;background:none}
+.st-day-list li[data-arrived]>i{background:radial-gradient(circle at 40% 34%,#f4d5cc,#dfaa9d)}
+.st-day-list strong{display:block;font-size:17px;line-height:1.2;font-weight:600;color:var(--st-ink)}
+.st-day-list span span{color:var(--st-muted)}
+.st-day-list b{font-weight:400;color:var(--st-muted);white-space:nowrap}
+.st-day-sets{display:flex;gap:4px}
+.st-day-sets i{width:12px;height:12px;border:1.5px solid #d8a45c;border-radius:50%}
+/* An open day is the outline of a moon, with room in it. */
+.st-day-open{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:0 20px 24px;text-align:center}
+.st-day-open p{margin:0;font-size:16px;color:var(--st-muted)}
+.st-day-open p:first-child{display:grid;place-items:center;width:252px;aspect-ratio:1;padding:0 26px;border:2px solid #cfdcd3;border-radius:50%;background:radial-gradient(circle at 36% 28%,#fff 0,#fffdf7 40%,#f1f5ec);font-family:var(--st-display);font-size:29px;line-height:1.1;color:var(--st-ink);text-wrap:balance}
+/* A new day: its moon comes up and its rows light in turn. The words are there from the first frame. */
+[data-live] .st-day-moon{animation:st-week-rise 1s var(--st-settle)}
+[data-live] .st-day-list li>i{animation:st-week-pearl .6s var(--st-settle) calc(var(--i)*55ms) backwards}
+[data-live] .st-day-open p:first-child{animation:st-week-open 1s var(--st-settle)}
+[data-live] .st-day-sets i{animation:st-week-pearl .5s var(--st-settle) calc(var(--i)*55ms + .15s) backwards}
+@keyframes st-week-rise{from{transform:translate(14px,30px) scale(calc(var(--s)*.86));opacity:.2}}
+@keyframes st-week-open{from{transform:scale(.95)}}
+@keyframes st-week-pearl{from{transform:scale(calc(var(--p,1)*.7));opacity:0}}
+
+.st-week h2{grid-area:title;margin:40px 0 18px;max-width:3.3em;font-size:clamp(60px,6.7vw,98px);line-height:.92}
+.st-week-why p{margin:0 0 6px;max-width:25em;font-size:18px;text-wrap:pretty}
+.st-week-why{grid-area:why}
+.st-week-try{grid-area:try;margin-top:52px;display:grid;align-content:start;gap:22px}
+.st-week-controls{display:grid;justify-items:start;gap:16px}
+.st-week .k-field legend{font-size:16px;color:#4b5247}
+.st-week .k-seg{gap:6px;background:rgb(255 253 244 / .8)}
+.st-week .k-seg button{min-height:48px;font-size:17px}
+.st-week-note{display:grid}
+.st-week-note p{grid-area:1/1;margin:0;font-family:var(--st-display);font-size:clamp(25px,2.2vw,31px);line-height:1.15}
+.st-week-note span{display:block;text-wrap:balance}
+.st-week-note b{font-weight:inherit;white-space:nowrap}
+.st-week-note span+span{margin-top:.35em}
+.st-week-hold{visibility:hidden}
+.st-week .st-fine{color:#4b5247;text-wrap:balance}
+
+/* Waxing, once, as the week arrives: Monday first, then a slow beat apart. Their glow comes up with them. */
+.st-week-arc[data-await] .st-moon:not(.st-moon-calm) .st-moon-shade{translate:16% 2%}
+.st-week-arc[data-await] .st-moon:not(.st-moon-calm) .st-moon-body::before{transform:scale(.62)}
+.st-week-arc[data-await] .st-week-seat{transform:scale(.4)}
+.st-week-arc[data-here] .st-moon:not(.st-moon-calm) .st-moon-shade{animation:st-week-wax 2.1s cubic-bezier(.4,.05,.3,1) calc(var(--i)*260ms) backwards}
+.st-week-arc[data-here] .st-moon:not(.st-moon-calm) .st-moon-body::before{animation:st-week-glow 2.1s cubic-bezier(.4,.05,.3,1) calc(var(--i)*260ms) backwards}
+.st-week-arc[data-here] .st-week-seat{animation:st-week-seat .9s var(--st-settle) calc(var(--i)*260ms) backwards}
+@keyframes st-week-wax{from{translate:16% 2%}}
+@keyframes st-week-glow{from{transform:scale(.62)}}
+@keyframes st-week-seat{from{transform:scale(.4)}}
+@media(max-width:1199px){
+  .st-week{column-gap:26px}
+  .st-week .k-seg{flex-wrap:nowrap}.st-week .k-seg button{padding-inline:clamp(8px,1.6vw,14px);font-size:16px}
+}
+@media(max-width:999px){
+  .st-week-pick{--pill:122px}
+  .st-week{--pitch:13.7vw;--depth:clamp(76px,12vw,110px);--max:clamp(50px,15.6vw,120px);--head:calc(var(--max) + 66px);grid-template:'arc arc' auto 'title title' auto 'phone try' auto 'phone why' 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:32px;padding-inline:max(20px,(100% - 720px)/2);padding-bottom:56px}
+  .st-week h2{justify-self:center;max-width:4.7em;margin:calc(108px - var(--depth)) 0 24px;font-size:clamp(46px,14.6vw,88px);text-align:center}
+  .st-week-phone{margin-top:0}
+  .st-week-try{margin-top:20px}
+  .st-week-why{margin-top:28px}
+}
+@media(max-width:699px){
+  /* The choice and what it did sit right under the moons, so the light is seen to roll as the button is tapped. */
+  .st-week{--head:calc(var(--max) + 34px);grid-template:'arc' 'title' 'mode' 'minutes' 'note' 'phone' 'fine' 'why'/minmax(0,1fr);justify-items:center;text-align:center}
+  .st-week-try,.st-week-controls{display:contents}
+  .st-week-arc{justify-self:stretch}
+  .st-week-day{--up:calc(var(--max)*1.1);padding-top:calc(var(--up) + 14px)}
+  .st-week-day-name{font-size:21px}
+  .st-week-day-what{display:none}
+  .st-week h2{margin:calc(76px - var(--depth)) 0 14px}
+  .st-week-pick{--pill:min(13.2vw,58px);--pill-h:33px}
+  .st-week-today{font-size:15px;margin-top:6px}.st-week-today strong{font-size:22px}
+  .st-week-phone{max-width:400px;padding:7px;border-radius:38px}
+  .st-week-screen{height:432px;border-radius:31px}
+  .st-day-sky{height:122px;padding:16px 18px 0}
+  .st-day-sky .st-day-min{top:44px}
+  .st-day-moon{width:166px;height:166px}
+  .st-day-list li{flex-basis:auto;max-height:none}
+  .st-day-list:has(li:nth-child(8)) span span{display:none}
+  .st-day-open p:first-child{width:236px}
+  .st-week .k-field{grid-area:mode;width:100%;max-width:400px}
+  .st-week .k-field+.k-field{grid-area:minutes;margin-top:12px}
+  .st-week .k-field+.k-field legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+  .st-week .k-seg{display:flex}.st-week .k-seg button{flex:1 1 auto;font-size:17px}
+  .st-week-note{grid-area:note;align-items:center;max-width:300px;margin:14px 0 18px}
+  .st-week-note p{font-size:22px}
+  .st-week-note span+span{margin-top:.15em}
+  .st-week .st-fine{grid-area:fine;margin:22px 0 0}
+  .st-week-why{margin-top:22px}
+}
+/* The narrowest phones wrap a few details onto a second line, so the screen is a little taller there. */
+@media(max-width:359px){.st-week{--pitch:14.2vw}.st-week-screen{height:500px}.st-week .k-seg button{font-size:16px}}
+
+/* ---------- session ---------- */
+/* Today's session: a choice, a string of pearls and the app, all in step. The verb here is swell. */
+.st-s{position:relative;isolation:isolate;overflow:clip;padding-block:clamp(76px,7.4vw,112px) clamp(56px,7vw,96px);background:linear-gradient(var(--st-meet,#eaf1ec),var(--st-fog) 90px,var(--st-paper) 240px)} /* starts at the tone the hero ends on */
+.st-s::before{content:'';position:absolute;z-index:-1;inset:0 -30% auto;height:420px;border-radius:50% 50% 0 0 / 100% 100% 0 0;background:linear-gradient(var(--st-glow),var(--st-paper) 70%)}
+
+/* Pigments, not candy: each is a step deeper and greyer than the page's own light. A calmer day and a day
+   without equipment are lighter, a gym is cooler. Pearls, list and bar all read the same tokens. */
+.st-s{--k-seg-prep:#8db0b8;--k-seg-main:#2b443a;--k-seg-main-2:#587a6a;--k-seg-main-3:#93ae9c;--k-seg-extra:#d09a78;--k-seg-finish:#d3ae6a;--st-s-rose:#c39390;--st-s-soft:#455650}
+.st-scope[data-equipment=bodyweight] .st-s{--k-seg-main:#5f8372;--k-seg-main-2:#87a592;--k-seg-main-3:#b0c09c;--k-seg-finish:#d9c28b}
+.st-scope[data-equipment=gym] .st-s{--k-seg-main:#33505c;--k-seg-main-2:#577e89;--k-seg-main-3:#86aaa6;--k-seg-finish:#c9a068}
+.st-scope[data-mode=calm] .st-s{--k-seg-prep:#8db0b8;--k-seg-main:#93ae9c;--k-seg-main-2:#d3ae6a;--k-seg-main-3:var(--st-s-rose)}
+
+.st-s-scene{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto 1fr;gap:0 clamp(32px,4vw,56px)}
+.st-s-ask h2{margin:0 0 26px;font-size:clamp(40px,4.5vw,64px)}
+.st-s-ask h2 em{display:block;text-wrap:balance}
+.st-s-today{align-self:end;min-width:0;margin-top:30px}
+.st-s-phone{grid-column:2;grid-row:1 / span 2;position:relative;z-index:1}
+.st-s-reasons{grid-column:1 / -1;margin-top:26px}
+
+/* The choice: one long soft shape divided in four, with one generous curve outside and one small curve inside.
+   Colours change at once, so the words are never lost between two backgrounds. Only the mark swells. */
+.st-s-ways{--out:66px;--in:30px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.st-s-way{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:158px;padding:58px 18px 20px 24px;border:0;border-radius:var(--in);background:var(--soft);color:var(--st-ink);text-align:left;transition:scale .4s var(--st-settle)}
+.st-s-way:active{scale:.985;transition-duration:.1s}
+.st-s-way:first-child{border-radius:var(--out) var(--in) var(--in) var(--out)}
+.st-s-way:last-child{border-radius:var(--in) var(--out) var(--out) var(--in)}
+.st-s-way[data-way=whole]{--soft:#f6eddb}
+.st-s-way[data-way=short]{--soft:#f6e8dd}
+.st-s-way[data-way=calm]{--soft:#e3edee}
+.st-s-way[data-way=home]{--soft:#e2ebe3}
+.st-s-way strong{font:400 26px/1.08 var(--st-display);letter-spacing:-.005em;text-wrap:balance}
+.st-s-way span{margin-top:auto;font-size:16px;line-height:1.3;color:var(--st-s-soft)}
+/* An open ring to pick; the picked one fills. */
+.st-s-way i{position:absolute;left:24px;top:22px;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--st-moss);background:rgb(255 255 255 / .5)}
+.st-s-way i::after{content:'';position:absolute;inset:4px;border-radius:50%;background:var(--st-gold-soft);scale:0;transition:scale .6s var(--st-settle)}
+.st-s-way[aria-pressed=true]{background:var(--st-evergreen);color:var(--st-glow)}
+.st-s-way[aria-pressed=true] span{color:#d5e2da}
+.st-s-way[aria-pressed=true] i{border-color:var(--st-gold-soft);background:none}
+.st-s-way[aria-pressed=true] i::after{scale:1}
+@media(hover:hover){.st-s-way:not([aria-pressed=true]):hover i::after{scale:.6;background:var(--st-moss)}}
+
+/* Total, name and the minutes */
+.st-s-today-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:14px 24px}
+.st-s-today-head p{margin:0}
+.st-s-total{font-size:20px;color:var(--st-muted);white-space:nowrap}
+.st-s-total b{display:inline-block;min-width:.72em;font:400 clamp(92px,9vw,124px)/.74 var(--st-display);letter-spacing:-.045em;color:var(--st-ink);font-variant-numeric:lining-nums tabular-nums}
+.st-s-today-name p{font-size:16px;color:var(--st-muted)}
+.st-s-today-name h3{margin:2px 0 0;font-size:clamp(28px,2.6vw,36px)}
+.st-s-today-head .k-field{justify-self:end}
+.st-s-today-head .k-field legend{margin:0 0 6px 20px;font-size:16px;color:var(--st-muted)}
+.st-s-today-head .k-seg{flex-wrap:nowrap;gap:10px;padding:5px;border-radius:30px;background:var(--st-mist)}
+.st-s-today-head .k-seg button{min-height:48px;padding-inline:16px;font-size:17px;color:var(--st-s-soft)}
+.st-s-today-head .k-seg button[aria-pressed=true]{color:var(--st-glow)}
+
+/* The stage. One unit of the string is one percent of the stage, across and down. */
+.st-s-stage{--swell:0s;--glide:0s;--tinge:0s}
+/* Once the script is ready, sizes and places move like a slow breath and come to rest without passing their mark. */
+.st-s-stage[data-live]{--swell:1.15s cubic-bezier(.32,.3,.2,1);--glide:1.15s cubic-bezier(.32,.3,.2,1);--tinge:.9s ease-in-out}
+.st-s-stage{container:st-s-stage / inline-size;position:relative;margin-top:26px;color:#b4c9bc}
+.st-s-stage::before,.st-s-stage::after{content:'';position:absolute;z-index:-1;inset:-34% -18% -30%;pointer-events:none;transition:opacity 1.4s var(--st-breath-out)}
+.st-s-stage::before{background:radial-gradient(50% 50% at 42% 52%,#fbe9d8,rgb(252 240 226 / .7) 42%,rgb(252 240 226 / 0))}
+.st-s-stage::after{background:radial-gradient(50% 50% at 50% 52%,#dbe9ea,rgb(228 239 238 / .75) 45%,rgb(228 239 238 / 0));opacity:0}
+.st-scope[data-mode=calm] .st-s-stage::before{opacity:0}
+.st-scope[data-mode=calm] .st-s-stage::after{opacity:1}
+
+.st-s-pearls,.st-s-thread{
+  --full:13.58cqw;--wave:.92;--lead:calc(var(--full) / 2 + 46px);--drop:0px;
+  margin:0;padding:0;list-style:none;
+}
+.st-s-pearls{position:relative;isolation:isolate;height:calc(var(--lead) + 14cqw + 52px);color:var(--st-ink)}
+.st-scope[data-mode=calm] :is(.st-s-pearls,.st-s-thread){--wave:.5}
+.st-s-thread{position:absolute;left:0;top:var(--lead);width:100cqw;max-width:none;height:10cqw;overflow:visible;transform-origin:0 0;scale:1 var(--wave);transition:scale var(--glide)}
+.st-s-thread path{stroke-width:1.6px}
+.st-s-thread + .st-s-thread{display:none}
+
+.st-s-pearl{position:absolute;z-index:1;left:0;top:0;translate:calc(var(--x) * 1cqw) calc(var(--lead) + var(--y) * var(--wave) * 10cqw);transition:translate var(--glide)}
+.st-s-pearl[data-away]{translate:calc(var(--x) * 1cqw) calc(var(--lead) - 1cqw)}
+.st-s-pearl:is([data-gone],[data-fresh]){z-index:0}
+.st-s-pearl button{--r:calc(var(--full) * var(--s) * var(--grow,1) / 2);position:absolute;width:max(56px,calc(var(--full) * var(--s)));height:calc(var(--full) * var(--s) + 72px);translate:-50% -50%;padding:0;border:0;background:none}
+.st-s-ball{position:absolute;left:50%;top:50%;width:var(--full);height:var(--full);margin:calc(var(--full) / -2);border-radius:50%;scale:calc(var(--s) * var(--grow,1));transition:scale var(--swell)}
+/* A matte stone: one broad wash of light, a little pigment gathered at the edge, and a whisper of shadow. */
+.st-s-ball i{display:block;position:relative;width:100%;height:100%;border-radius:50%;background:
+  radial-gradient(circle at 36% 28%,rgb(255 255 255 / .17),transparent 64%),
+  radial-gradient(circle at 66% 78%,rgb(27 43 37 / .1),transparent 50%),
+  radial-gradient(closest-side,transparent 84%,rgb(27 43 37 / .1)) var(--tint);
+  box-shadow:0 12px 18px -14px rgb(47 72 62 / .3);transition:background-color var(--tinge)}
+.st-s [data-change=turn] .st-s-ball i{transition:background-color .08s linear calc(.32s + var(--i) * 60ms)}
+.st-s-min,.st-s-name{position:absolute;left:50%;top:50%;width:max-content;transition:translate var(--swell)}
+.st-s-name span{white-space:nowrap}
+.st-s-min{translate:-50% calc(-100% - var(--r) * 1.07 - 5px);font-size:15px;line-height:1.2;color:var(--st-s-soft);white-space:nowrap}
+.st-s-min b{font:400 36px/1 var(--st-display);color:var(--st-ink)}
+.st-s-name{max-width:92px;translate:-50% calc(var(--r) + 11px);font-size:16px;line-height:1.2;text-align:center;text-wrap:balance}
+
+/* The open pearl wears a ring; a pearl under the pointer takes a small breath. */
+.st-s-ball::after{content:'';position:absolute;inset:-7%;border-radius:50%;border:2px solid var(--st-moss);scale:.86;opacity:0;transition:scale .5s var(--st-settle),opacity .2s}
+.st-s-pearl button[aria-pressed=true] .st-s-ball::after{scale:1;opacity:1}
+.st-s-pearl button[aria-pressed=true] .st-s-name{font-weight:600}
+.st-s-pearl button:focus-visible{outline:0}
+.st-s-pearl button:focus-visible .st-s-ball{outline:3px solid var(--st-evergreen);outline-offset:8px}
+@media(hover:hover){.st-s-pearl button:hover .st-s-ball{scale:calc(var(--s) * 1.04)}}
+
+/* A new pearl's words wait a moment for it to leave its neighbour, so two names never sit on each other. */
+.st-s-pearl[data-fresh] :is(.st-s-min,.st-s-name){animation:st-s-words .45s .3s ease-out backwards}
+@keyframes st-s-words{from{opacity:0}}
+
+/* Moved to Friday: paler, off the string. Melting: the words go first, then the pearl. */
+.st-s-pearl[data-away] .st-s-ball i{opacity:.62;box-shadow:none}
+.st-s-pearl[data-away] .st-s-min{color:var(--st-clay);animation:st-s-words .5s .5s ease-out backwards}
+.st-s-pearl[data-away] button{animation:st-s-float 1.5s var(--st-breath-out)}
+@keyframes st-s-float{40%{transform:translateY(-3cqw)}}
+.st-s-pearl[data-gone] :is(.st-s-min,.st-s-name){visibility:hidden}
+.st-s-pearl[data-gone] .st-s-ball{transition:scale .8s var(--st-breath-out)}
+
+/* Arrival: seeds on the string, their words already in place, then each swells in turn. */
+.st-s-stage[data-await]{--grow:.3}
+.st-s-stage[data-arriving] :is(.st-s-ball,.st-s-min,.st-s-name){transition-delay:calc(var(--i) * 120ms)}
+
+/* One tint per part, shared by the pearl, the line below it and the bar in the phone. */
+.st-s :is([data-part=warmup],[data-part=cooldown],[data-part=settle],[data-part=rest],[data-id=warmup],[data-id=cooldown],[data-id=settle],[data-id=rest]){--tint:var(--k-seg-prep)}
+.st-s :is([data-part=squat],[data-part=spine],[data-id=squat],[data-id=spine]){--tint:var(--k-seg-main)}
+.st-s :is([data-part=pull],[data-part=hips],[data-id=pull],[data-id=hips]){--tint:var(--k-seg-main-2)}
+.st-s :is([data-part=push],[data-part=shoulders],[data-id=push],[data-id=shoulders]){--tint:var(--k-seg-main-3)}
+.st-s :is([data-part=single],[data-id=single]){--tint:var(--k-seg-extra)}
+.st-s :is([data-part=mobility],[data-id=mobility]){--tint:var(--st-s-rose)}
+.st-s :is([data-part=carry],[data-id=carry]){--tint:var(--k-seg-finish)}
+
+.st-page .st-s-about{min-height:48px;margin:18px 0 0;padding-left:26px;position:relative;font-size:17px;color:var(--st-muted);text-wrap:pretty}
+.st-s-about i{position:absolute;left:0;top:6px;width:14px;height:14px;border-radius:50%;background:var(--tint);transition:background-color .4s}
+.st-s-about strong{font-weight:600;color:var(--st-ink)}
+
+/* The phone shows the app: today's session fills the screen, with one line from Form. */
+.st-s-phone .k-phone{width:100%}
+.st-page .st-s-phone .k-phone-note{max-width:none;font-size:15px;color:var(--st-muted)}
+.st-s-phone .k-phone-screen{height:688px;border-width:9px;border-radius:52px;background:linear-gradient(var(--st-sky),var(--st-glow) 38%,var(--st-paper));box-shadow:0 36px 64px -28px rgb(33 57 47 / .3)}
+.st-s-phone .k-phone-top{background:none}
+.st-s-app-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:0 12px;padding:8px 20px 0}
+.st-s-app-head p{margin:0;font-size:15px;color:var(--st-muted)}
+.st-s-app-head .k-total strong{font-size:32px}
+.st-page .st-s-app-title{grid-column:1 / -1;font:400 28px/1.1 var(--st-display);color:var(--st-ink)}
+.st-s-app-head .k-bar{grid-column:1 / -1;height:14px;margin-top:12px;border-radius:7px;background:rgb(255 255 255 / .75)}
+.st-s-phone .bar-seg{border-radius:7px;background-color:var(--tint);box-shadow:none;background-clip:padding-box;border-right:2px solid transparent}
+.st-s-phone .bar-seg:is([data-change=absent],[data-change=moved],[data-change=free]){border:0}
+.st-s-phone .bar-seg[data-id=back]{background:repeating-linear-gradient(90deg,var(--st-clay) 0 2px,transparent 2px 8px) center/100% 2px no-repeat}
+
+.st-s-note{margin:14px 12px 0;padding:13px 16px;border-radius:24px;background:var(--st-dawn)}
+.st-s-note ol{margin:0;padding:0;list-style:none}
+/* Only the latest line is on the screen. Earlier ones stay for people who listen to the log. */
+.st-s-note li:not(:last-child),.st-s-note .bubble-who{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.st-s-note .bubble{max-width:none;animation:none}
+.st-s-note .bubble p{text-wrap:pretty;padding:0;border-radius:0;background:none;color:var(--st-ink);font-size:16px;line-height:1.4}
+.st-s-note .bubble:not(:first-child) p{animation:st-s-speak .6s var(--st-settle)}
+@keyframes st-s-speak{from{transform:translateX(-8px)}}
+/* The choice above already offers the other written replies, so the app keeps the two that follow a change. */
+.st-s-note [data-reply]{display:none;min-height:48px;padding:8px 0;border:0;background:none;font-size:16px;font-weight:600;color:var(--st-evergreen);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+.st-s-note :is([data-reply=why],[data-reply=undo]){display:inline-block}
+.st-s-note [data-reply]:hover{text-decoration-thickness:2px}
+.st-s-note [role=group]{display:flex;gap:26px;margin-bottom:-10px}
+
+.st-s-list{flex:1;display:grid;grid-auto-rows:minmax(0,1fr);align-items:center;margin:0;padding:10px 20px 18px;list-style:none}
+.st-s-list li{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:0 12px;padding-block:2px}
+.st-s-list i{grid-row:1 / span 2;justify-self:center;width:calc(var(--s) * 20px);height:calc(var(--s) * 20px);border-radius:50%;background:var(--tint)}
+.st-s-list[data-live] i{animation:st-s-seed .8s calc(var(--i) * 50ms) var(--st-settle) backwards}
+@keyframes st-s-seed{from{transform:scale(.25)}}
+.st-s-list strong{font-size:16px;font-weight:600;line-height:1.2}
+.st-s-list span{grid-column:2 / -1;font-size:15px;line-height:1.25;color:var(--st-muted)}
+.st-s-list small{grid-area:1 / 3;font-size:15px;line-height:1.2;color:var(--st-ink)}
+.st-s-list li:first-child{margin-inline:-6px;padding-inline:6px;border-radius:20px;background:rgb(255 255 255 / .8)}
+.st-s-list li[data-open] i{outline:2px solid var(--st-moss);outline-offset:3px}
+.st-s-list li[data-away] i{opacity:.6}
+.st-s-list li[data-away] span{color:var(--st-clay)}
+
+/* What stayed, what changed, and why: the same long soft shape, divided in three. */
+.st-s-reasons-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;margin-bottom:20px}
+.st-page .st-s-reasons .k-status{margin:0;font-size:16px;color:var(--st-muted)}
+.st-s-reasons .k-undo{flex:none;border:0;font-size:17px;background:var(--st-sage-soft)}
+.st-s-reasons .k-undo[aria-disabled=true]{background:var(--st-mist)}
+.st-s-reasons .k-ledger{--out:66px;--in:30px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.st-s-reasons .k-col{padding:26px 30px 32px;border-radius:var(--in);background:#e6eee7}
+.st-s-reasons .k-kept{padding-left:38px;border-radius:var(--out) var(--in) var(--in) var(--out)}
+.st-s-reasons .k-trimmed{background:#f7ebe1}
+.st-s-reasons .k-why{padding-right:38px;border-radius:var(--in) var(--out) var(--out) var(--in);background:#e6eff0}
+.st-s-reasons .k-col ul{gap:7px}
+.st-s-reasons .k-col li{padding:0;border:0;font-size:17px;line-height:1.45;animation:none}
+.st-s-reasons .k-col-icon{background:var(--st-glow)}
+.st-s-reasons .st-link{margin-top:20px}
+.st-s-reasons .k-col :is(h3,li){text-wrap:pretty}
+/* The whole session has nothing trimmed, so that part waits until there is something to say. */
+.st-scope[data-mode=strength][data-minutes="35"][data-equipment=dumbbells] .st-s .k-trimmed{display:none}
+@media(min-width:901px){.st-scope[data-mode=strength][data-minutes="35"][data-equipment=dumbbells] .st-s .k-ledger{grid-template-columns:3fr 2fr}}
+/* A narrow stage strings the session twice, so every pearl keeps its size and its words. */
+@container st-s-stage (max-width:639px){
+  .st-s-pearls,.st-s-thread{--full:max(17.8cqw,54px);--wave:.42;--lead:calc(var(--full) / 2 + 37px);--drop:calc(var(--full) + 74px)}
+  .st-s-pearls{height:calc(var(--lead) + var(--drop) + var(--full) / 2 + 4.2cqw + 32px)}
+  .st-s-thread + .st-s-thread{display:block;top:calc(var(--lead) + var(--drop))}
+  .st-s-pearl{translate:calc(var(--nx) * 1cqw) calc(var(--lead) + var(--row) * var(--drop) + var(--ny) * var(--wave) * 10cqw)}
+  .st-s-pearl[data-away]{translate:calc(var(--nx) * 1cqw) calc(var(--lead) + var(--drop) - 1cqw)}
+  .st-s-min{translate:-50% calc(-100% - var(--r) * 1.07 - 2px)}
+  .st-s-min b{font-size:28px}
+  .st-s-name{max-width:calc(var(--room) * 1cqw - 4px);translate:-50% calc(var(--r) * 1.07 + 4px);font-size:15px;line-height:1.15;text-wrap:wrap}
+}
+@media(min-width:901px){.st-s-thread + .st-s-thread{clip-path:inset(-12cqw -5cqw -12cqw -60cqw)}}
+/* Two by two, the same shape is divided the other way as well. */
+@media(max-width:1180px){
+  .st-s-ways{--out:46px;--in:24px;grid-template-columns:1fr 1fr;gap:8px}
+  .st-s-way:nth-child(1){border-radius:var(--out) var(--in) var(--in)}
+  .st-s-way:nth-child(2){border-radius:var(--in) var(--out) var(--in) var(--in)}
+  .st-s-way:nth-child(3){border-radius:var(--in) var(--in) var(--in) var(--out)}
+  .st-s-way:nth-child(4){border-radius:var(--in) var(--in) var(--out)}
+}
+@media(min-width:601px) and (max-width:1180px){
+  .st-s-way{min-height:104px;padding:18px 54px 16px 26px}
+  .st-s-way i{left:auto;right:22px;top:20px}
+  .st-s-ask h2{margin-bottom:20px}
+  .st-s-today-head .k-seg{gap:8px}
+  .st-s-today-head .k-seg button{padding-inline:11px}
+}
+@media(max-width:900px){
+  .st-s-scene{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  .st-s-phone{grid-column:auto;grid-row:auto;margin-top:14px}
+  .st-s-phone .k-phone{max-width:420px}
+  /* The pearls sit right above the app here, so the screen drops its frame and its own copy of the total. */
+  .st-s-phone .k-phone-top,.st-s-app-head{display:none}
+  .st-s-phone .k-phone-screen{height:auto;padding-bottom:6px;border:0;border-radius:40px;background:linear-gradient(var(--st-glow),var(--st-paper));box-shadow:0 22px 44px -24px rgb(33 57 47 / .28)}
+  .st-s-note{border-radius:28px}
+  .st-s-list{grid-auto-rows:auto;gap:5px;padding-top:12px}
+  .st-s-note .bubble p,.st-s-list strong{font-size:17px}
+  .st-s-reasons{margin-top:16px}
+
+  /* Each list reads as a sentence or two instead of a column of rows. */
+  .st-s-reasons .k-ledger{--out:42px;--in:22px;grid-template-columns:minmax(0,1fr);gap:6px}
+  .st-s-reasons .k-col{padding:13px 24px 16px}
+  .st-s-reasons .k-kept{border-radius:var(--out) var(--out) var(--in) var(--in)}
+  .st-s-reasons .k-why{border-radius:var(--in) var(--in) var(--out) var(--out)}
+  body .st-s-reasons .k-col h3{margin-bottom:5px;font-size:25px}
+  .st-s-reasons .k-col ul{display:block;text-wrap:pretty;font-size:17px;line-height:1.42}
+  .st-s-reasons .k-col li{display:inline;font-size:17px;line-height:1.42}
+  .st-s-reasons li::after{content:' '}
+  .st-s-reasons .k-kept li::after,.st-s-reasons .k-trimmed li:not(:only-child)::after{content:'. '}
+  .st-page .st-s-reasons .st-link{margin-top:8px}
+}
+/* On a tablet the app and the reasons share the row under the pearls. */
+@media(min-width:680px) and (max-width:900px){
+  .st-s-scene{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .st-s-ask,.st-s-today{grid-column:1 / -1}
+  .st-s-reasons{grid-column:auto;margin-top:14px}
+}
+@media(max-width:600px){
+  .st-s{--st-meet:var(--st-fog);padding-block:46px 28px}
+  .st-s::before{inset-inline:-70%;height:300px}
+  .st-s-ask h2{margin-bottom:16px;font-size:clamp(34px,9.6vw,42px)}
+  .st-s-way{min-height:104px;padding:15px 12px 14px 18px;gap:6px}
+  .st-s-way i{left:auto;right:16px;top:16px;width:20px;height:20px}
+  .st-s-way i::after{inset:3px}
+  .st-s-way strong{font-size:23px}
+  .st-s-today{margin-top:20px}
+  .st-s-today-head{grid-template-columns:auto minmax(0,1fr);gap:10px 14px}
+  .st-s-total b{font-size:78px}
+  .st-s-today-head .k-field{grid-column:1 / -1;justify-self:stretch}
+  .st-s-today-head .k-field legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+  .st-s-today-head .k-seg{display:flex}
+  .st-s-today-head .k-seg button{flex:1 1 auto;padding-inline:6px}
+  .st-s-stage{margin-top:18px}
+  .st-page .st-s-about{min-height:22px;margin-top:4px;line-height:1.4}
+  /* The pearls just above carry the minutes, so here each movement and its sets share one line. */
+  .st-s-list small{display:none}
+  .st-s-list li{min-height:30px}
+  .st-s-list [data-sets] span{grid-area:1 / 3}
+  .st-s-list [data-sets] i{grid-row:1}
+  .st-s-phone{margin-top:10px}
+  .st-page .st-s-phone .k-phone-note{margin-top:12px}
+  /* The app just above says what changed and has its own undo, so here the status is only read out. */
+  .st-s-reasons-foot{margin:0}.st-s-reasons .k-undo{display:none}
+  .st-page .st-s-reasons .k-status{position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip:rect(0,0,0,0)}
+}
+@media(max-width:359px){
+  .st-s-way{padding-inline:14px 4px}
+  .st-s-way span{font-size:15px}
+  .st-s-today-head{column-gap:10px}
+  .st-s-today-name h3{font-size:25px}
+  .st-s-reasons .k-col{padding-inline:20px}
+  .st-s-way strong{font-size:21px}
+  .st-s-way i{right:12px;top:12px;width:18px;height:18px}
+  .st-page .st-s-about{margin-top:12px;text-wrap:balance}
+  .st-s-note{margin-inline:8px;padding-inline:14px}
+  .st-s-note [role=group]{gap:18px}
+  .st-s-note [data-reply]{font-size:15px}
+  .st-s-list strong{font-size:16px}
+  .st-s-list li{column-gap:9px}
+}
+@media(forced-colors:active){.st-s-ball i,.st-s-about i,.st-s-list i{forced-color-adjust:none}.st-s-way i::after{background:Highlight}}
+
+/* ---------- body ---------- */
+/* Body part by body part: a figure of petals takes the pose, the part it names glows. */
+.st-body{position:relative;padding-block:72px 96px;background:radial-gradient(56% 58% at 50% 56%,var(--st-glow) 0,rgb(255 253 244 / .75) 34%,rgb(255 253 244 / 0) 72%),linear-gradient(var(--st-fog),var(--st-mist))}
+.st-body-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,440px) minmax(0,1fr);gap:0 28px;align-items:center}
+.st-body-head{grid-column:1/-1;text-wrap:balance;margin-bottom:8px;text-align:center}
+.st-body-head h2{margin:0 0 14px;font-size:clamp(46px,6.2vw,92px);line-height:.98}
+.st-body-head p{margin:0 auto;max-width:32em;font-size:20px;color:var(--st-muted)}
+.st-body>.st-body-grid>.st-fine{grid-column:1/-1;margin:14px auto 0;text-align:center}
+.st-body-side h3{margin:0 0 10px;padding-inline:22px;font-family:var(--v-body);font-size:17px;font-weight:600;letter-spacing:0;color:var(--st-moss)}
+.st-body-side ul{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.st-body-strength{text-align:right}.st-body-strength .st-bodypart{margin-left:auto}
+/* The six parts lean around the figure instead of standing in two columns. */
+.st-body-strength li:nth-child(2){margin-right:44px}.st-body-quiet li:nth-child(2){margin-left:44px}
+.st-bodypart{position:relative;display:block;width:fit-content;max-width:100%;min-height:76px;padding:14px 24px 15px;border:0;border-radius:40px;background:transparent;text-align:inherit;color:var(--st-ink);transition:background-color .3s ease-out}
+.st-bodypart :is(strong,span){display:block}
+.st-bodypart strong{font-family:var(--st-display);font-size:38px;font-weight:400;line-height:1.02}
+.st-bodypart span{font-size:18px;line-height:1.35;color:var(--st-muted)}
+.st-bodypart{--tint:var(--st-water-soft);--edge:#7fb2bb}
+.st-bodypart:is([data-bodypart=legs],[data-bodypart=hips]){--tint:var(--st-apricot-soft);--edge:#d9936c}.st-bodypart:is([data-bodypart=back],[data-bodypart=shoulders]){--tint:var(--st-gold-soft);--edge:#cf9f45}.st-bodypart[data-bodypart=chest]{--tint:var(--st-rose-soft);--edge:#cc8a83}
+.st-bodypart[aria-pressed=true]{background:var(--tint);box-shadow:inset 0 0 0 2px var(--edge)}
+@media(hover:hover){.st-bodypart:not([aria-pressed=true]):hover{background:rgb(255 253 244 / .8)}}
+.st-bodypart:active{background:var(--tint)}
+
+.st-body-grid{--lit:#f6ac7c}
+.st-body-grid:is([data-show=back],[data-show=shoulders]){--lit:#f5c266}.st-body-grid[data-show=chest]{--lit:#f0a79b}.st-body-grid[data-show=spine]{--lit:#a5dbe4}
+.st-figure{display:block;width:100%;height:auto;max-height:600px;margin-inline:auto;overflow:visible}
+.f-ground{fill:var(--st-moss);opacity:.14}
+.f-far{fill:#a9beb0}.f-legs{fill:var(--st-evergreen)}.f-top{fill:#5f8674}.f-sleeve{fill:#557b69}.f-skin{fill:#cda386}.f-hair{fill:#8d9791}.f-shoe{fill:#7c4a31}
+.f-weight{fill:var(--st-ink)}.f-weight-end{fill:var(--st-ink);stroke:#5b6a63;stroke-width:3}
+.f-prop{fill:none;stroke:#8a7a63;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .5s ease-out}
+.f-wall{stroke:#b9c7bd;stroke-width:6}
+[data-show=shoulders] .f-wall,[data-show=hips] .f-chair,[data-show=back] .f-bench{opacity:1}
+/* The dumbbell stands upright for the squat, lies level for the row and shows its end in the press. */
+.f-weight,.f-weight-end{opacity:0;transition:opacity .4s ease-out}
+:is([data-show=legs],[data-show=back]) .f-weight,[data-show=chest] .f-weight-end{opacity:1}
+[data-show=back] .f-weight{transform:rotate(90deg)}
+.f-sleeve-light{opacity:0;transition:opacity .4s ease-out}
+:is([data-show=chest],[data-show=shoulders]) .f-sleeve-light{opacity:1}
+
+@media(max-width:860px){
+  .st-body{padding-block:48px 64px}
+  .st-body-grid{grid-template-columns:1fr 1fr;gap:0 8px;align-items:start}
+  .st-body-head h2{font-size:clamp(42px,12.4vw,68px)}.st-body-head p{font-size:18px}
+  .st-body-figure{grid-column:1/-1;grid-row:2;margin-block:6px 10px}
+  .st-figure{width:auto;height:350px;max-width:100%}
+  .st-body-strength,.st-body-quiet{text-align:left}.st-body-strength .st-bodypart{margin-left:0}
+  .st-body-side ul{gap:8px}.st-body-side li:nth-child(2){margin-inline:0}
+  .st-body-side h3{padding-inline:14px;margin-bottom:4px}
+  .st-bodypart{display:flex;flex-direction:column;width:100%;min-height:86px;padding:11px 14px 12px;border-radius:26px}
+  .st-bodypart strong{font-size:27px}.st-bodypart span{font-size:16px}
+  .st-body-side h3{font-size:16px}
+}
+@media(forced-colors:active){.st-bodypart[aria-pressed=true]{outline:2px solid Highlight}}
+
+/* ---------- reading ---------- */
+/* Still, the later half of the day.
+   RIPPLE: the working example is still water, and marking a set sends a ring across it.
+   DRIFT: the reading is paper on that water. It comes in sideways, settles level, and rests. */
+.variant-still{
+  /* One light on these pages, and it means one thing: something you marked, or where you are. */
+  --st-light:#ecb65c;--st-light-edge:#8a5420;
+  --st-sun:linear-gradient(#fff2d2,#f7d899 46%,#f5bf98);
+  /* Every sheet is the same warm paper with the same wide curve. */
+  --st-sheet:#fffcf3;--st-curve:clamp(28px,3.1vw,44px);--st-shade:0 26px 50px -34px rgb(33 57 47 / .42);
+}
+
+/* ---------- The plates ---------- */
+.st-plate{display:block;width:100%;height:auto;overflow:visible;fill:none;stroke:var(--st-moss);stroke-width:1.35px;stroke-linecap:round;stroke-linejoin:round;--wash:var(--st-sage)}
+.st-whole{white-space:nowrap}
+.st-plate *{vector-effect:non-scaling-stroke}
+.st-plate[data-wash=water]{--wash:var(--st-water)}.st-plate[data-wash=gold]{--wash:var(--st-gold)}.st-plate[data-wash=apricot]{--wash:var(--st-apricot)}
+.st-wash{fill:var(--wash);stroke:none;opacity:.5}
+.st-plate-fine{stroke-width:.8px;opacity:.75}
+.st-paper-dot,.st-paper-fill{fill:var(--st-sheet)}.st-paper-fill{stroke:none}
+.st-route{stroke-width:2px;stroke-dasharray:1px 6px}
+
+/* ---------- The working example ---------- */
+.st-workspace,.st-journal,.variant-still main:not(:has(.st-page)){overflow-x:clip}
+.st-workspace{position:relative;padding-block:clamp(56px,8vw,104px) clamp(104px,10vw,146px);background:radial-gradient(60% 46% at 24% 50%,rgb(255 253 244 / .95),rgb(255 253 244 / 0) 70%),linear-gradient(var(--st-mist),var(--st-water-soft) 46%,#e9f0ea 76%,var(--st-dawn))}
+.st-workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);grid-template-rows:auto auto auto 1fr;gap:0 clamp(28px,4vw,64px);align-items:start}
+.st-workspace-grid>:not(#demo){grid-column:1}
+.st-workspace #demo{grid-column:2;grid-row:1/span 4;scroll-margin-top:24px}
+.st-try h2{margin:0 0 18px;font-size:clamp(46px,5.6vw,82px);line-height:.98}
+.st-try-lede{margin:0;max-width:27em;font-size:19px;color:var(--st-muted)}
+
+/* The pond: thin rings on still water, and a small light lying on it for each set that is marked. */
+.st-pond-place{--lamp:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:0 20px;margin:20px 0 0}
+.st-pond{position:relative;isolation:isolate;grid-column:1/-1;margin-inline:-20px}
+.st-pond svg{display:block;width:100%;height:auto;overflow:visible}
+@media(hover:hover){.st-pond:not([data-whole]){cursor:pointer}.st-pond:not([data-whole]):hover .st-pond-line{stroke:var(--st-moss)}}
+/* When every set is done the water keeps a low, even warmth. It lies under the rings and the words. */
+.st-pond::before{content:"";position:absolute;z-index:-1;inset:8% 6%;border-radius:50%;background:radial-gradient(closest-side,rgb(251 236 203 / .95),rgb(251 236 203 / 0));opacity:0;transform:scale(.7);transition:transform 2.4s var(--st-settle),opacity 1.6s ease-out}
+.st-pond[data-whole]::before{opacity:1;transform:none}
+.st-pond-words{position:absolute;left:50%;top:49%;display:grid;justify-items:center;margin:0;transform:translate(-50%,-50%);font-size:17px;line-height:1.2;color:var(--st-ink);white-space:nowrap;pointer-events:none}
+.st-pond-words strong{font-family:var(--st-display);font-weight:400;font-size:clamp(58px,5.4vw,78px);line-height:.88;font-variant-numeric:tabular-nums}
+.st-pond-line{fill:none;stroke:#8fb7bd;stroke-width:1.2px;vector-effect:non-scaling-stroke;transition:stroke .9s ease-out}
+.st-pond-orbit[data-done] .st-pond-line{stroke:#c98f3e}
+.st-pond-orbit{transform-box:view-box;transform-origin:280px 146px;transition:transform 1.1s var(--st-settle),opacity .7s ease-out}
+.st-pond-orbit[data-away]{opacity:0;transform:scale(1.1)}
+.st-pond[data-await] .st-pond-orbit{transform:scale(.84)}
+.st-pond[data-here] .st-pond-orbit{transition-duration:1.9s,.7s}
+.st-pond[data-here] .st-pond-orbit:nth-of-type(3){transition-delay:.1s,0s}.st-pond[data-here] .st-pond-orbit:nth-of-type(4){transition-delay:.2s,0s}.st-pond[data-here] .st-pond-orbit:nth-of-type(5){transition-delay:.3s,0s}
+.st-pond-rest{fill:var(--st-glow);stroke:#5f8a8e;stroke-width:1.2px;vector-effect:non-scaling-stroke;transform:scale(var(--lamp));transition:fill .3s ease-out}
+.st-pond-lamp[data-next] .st-pond-rest{fill:var(--st-moss);stroke:var(--st-moss)}
+.st-pond-light{opacity:0;transform:scale(calc(var(--lamp) * .3));transition:transform 1s var(--st-settle),opacity .16s ease-out}
+.st-pond-lamp[data-lit] .st-pond-light{opacity:1;transform:scale(var(--lamp))}
+.st-pond-light ellipse{fill:var(--st-light);stroke:var(--st-light-edge);stroke-width:1px;vector-effect:non-scaling-stroke}
+.st-pond-light .st-pond-glow{fill:var(--st-gold);stroke:none;opacity:.42}
+.st-pond-light path{fill:none;stroke:#b9833a;stroke-width:1px;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.st-pond-ring{fill:none;stroke:#c98f3e;stroke-width:1.6px;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center;pointer-events:none}
+.st-pond-hint{margin:0;font-size:17px;line-height:1.4;text-wrap:balance;color:var(--st-ink)}
+.st-pond+.st-pond-hint{grid-column:1/-1;max-width:32em;margin-top:8px;text-align:center}
+.st-pond-next{justify-self:end}
+.variant-still .st-pond-next[data-done]{background:none;transition:none;color:var(--st-evergreen);box-shadow:inset 0 0 0 1.5px #c98f3e;cursor:default;transform:none}
+/* Inside the workout, on a narrow screen, the rows are the buttons and the water only answers. */
+.variant-still .demo-view .st-pond-place,.st-workspace .demo-view .st-pond-place{margin:6px 0 10px}
+.variant-still .demo-view .st-pond{margin-inline:-8px}
+.variant-still .demo-view .st-pond-next,.variant-still .demo-view .st-pond-hint{display:none}
+
+/* A dial is a thin circle with an arc on it: minutes of an hour, or sets of a session. */
+.st-dial{display:block;width:100%;height:auto;overflow:visible}
+/* `--px` is one screen pixel in the dial's own units, so arcs keep their length and lines keep their weight. */
+.st-dial{--px:1.05}
+.st-dial circle{fill:none}
+.st-dial-track{stroke:rgb(58 90 75 / .3);stroke-width:calc(1.2px * var(--px))}
+.st-dial-arc{stroke:var(--st-moss);stroke-width:calc(3.5px * var(--px));transition:stroke-dashoffset 1.1s var(--st-settle),fill .9s ease-out}
+.st-demo-face{position:relative;display:grid;place-items:center}
+.st-demo-face>*{grid-area:1/1}
+
+/* The plan and the progress stay in view, and turn the panel when they are chosen. */
+.st-glimpses{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:20px;margin-top:32px}
+.st-glimpse{display:flex;flex-direction:column;align-items:stretch;padding:20px 22px;border:0;border-radius:var(--st-curve);background:var(--st-sheet);color:var(--st-ink);text-align:left;box-shadow:var(--st-shade);transition:box-shadow .3s ease-out}
+@media(hover:hover){.st-glimpse:hover{box-shadow:0 0 0 1.5px var(--st-sage),var(--st-shade)}}
+.st-glimpse[aria-current=true]{box-shadow:0 0 0 2px var(--st-moss),var(--st-shade)}
+.st-glimpse:focus-visible{outline-offset:5px}
+.st-glimpse-name{font-family:var(--st-display);font-size:29px;line-height:1.1}
+.st-glimpse-note{margin-top:12px;text-wrap:balance;font-size:16px;line-height:1.35;color:var(--st-muted)}
+.st-glimpse-art{display:grid;grid-template-columns:repeat(3,1fr);gap:0 12px;align-items:end;flex:1;min-height:112px;margin-top:10px}
+.st-glimpse-progress .st-glimpse-art{grid-template-columns:repeat(4,1fr);gap:0 4px}
+.st-glimpse-art>span{display:grid;justify-items:center}
+.st-glimpse-art b{font-family:var(--st-display);font-weight:400;font-size:26px;line-height:1.15;font-variant-numeric:tabular-nums}
+.st-glimpse-art small{margin-top:7px;font-size:15px;line-height:1.2;color:var(--st-muted);white-space:nowrap}
+.st-glimpse-plan .st-demo-face{width:min(100%,64px)}
+.st-stack{display:grid;gap:4px}
+.st-stack i{width:16px;height:16px;border-radius:50%;background:var(--st-moss)}
+/* Today is an open circle that the sets fill in. When they are all done it counts as a session. */
+.st-glimpse-now{width:24px}.st-glimpse-now .st-dial{--px:2.4}
+.variant-still .demo-plan-row .st-dial{--px:.55}.variant-still .demo-progress-stat .st-dial{--px:.7}
+.variant-still :is(.st-glimpse-now,.demo-progress-stat) .st-dial-arc{stroke:#c98f3e}
+.st-glimpse[data-whole] .st-dial-arc,.variant-still .demo-progress-stat[data-whole] .st-dial-arc{fill:var(--st-light);stroke:var(--st-light-edge);stroke-width:calc(1.4px * var(--px))}
+.st-glimpse[data-await] i{transform:scale(0)}
+.st-glimpse-plan[data-await] .st-dial-arc{stroke-dashoffset:60!important}
+.st-glimpse[data-here] i{transition:transform .8s var(--st-settle)}
+.st-glimpse[data-here] .st-glimpse-art>span:nth-child(2) :is(i,.st-dial-arc){transition-delay:.12s}.st-glimpse[data-here] .st-glimpse-art>span:nth-child(3) :is(i,.st-dial-arc){transition-delay:.24s}
+.st-workspace .st-try-more{display:flex;flex-wrap:wrap;gap:10px 32px;margin:26px 0 0}
+.st-try-more button{padding:0;border:0;background:none;font-weight:400;color:var(--st-muted)}
+
+/* The panel: one large sheet, not a dashboard. */
+.variant-still .demo-panel{position:relative;isolation:isolate;padding:24px clamp(18px,2.6vw,36px) 26px;border-radius:calc(var(--st-curve) + 6px);background:var(--st-sheet);box-shadow:0 34px 70px -34px rgb(33 57 47 / .36)}
+.st-demo-water{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none}
+.st-demo-ring{position:absolute;border:1.5px solid var(--st-water);border-radius:50%;pointer-events:none}
+.st-demo-ring-warm{border-color:#d9a55c}
+.variant-still .demo-top{padding-left:6px}
+.variant-still .demo-panel :is(.demo-caption,.demo-label){font-size:15px;line-height:1.4}
+.variant-still .demo-reset{min-width:64px;min-height:48px;padding-inline:12px;border-radius:999px;font-size:17px;text-underline-offset:5px;text-decoration-thickness:1px}
+.variant-still .demo-panel .demo-tabs{display:flex;flex-wrap:nowrap;gap:8px;margin:8px 0 28px;padding:0;border:0}
+.variant-still .demo-panel .demo-tabs button{flex:1 1 auto;min-width:0;min-height:50px;padding:8px 6px;border-radius:999px;background:var(--st-mist);font-size:17px;color:var(--st-ink);scroll-margin-block:80px 460px}
+.variant-still .demo-panel .demo-tabs button[aria-selected=true]{background:var(--st-evergreen);color:var(--st-glow)}
+@media(hover:hover){.variant-still .demo-panel .demo-tabs button:not([aria-selected=true]):hover{background:var(--st-sage-soft);box-shadow:inset 0 0 0 1.5px var(--st-moss)}}
+.variant-still .demo-view{padding-inline:6px}
+.variant-still .demo-view h3{margin:4px 0 8px;font-size:clamp(35px,3vw,43px)}
+.variant-still .demo-view p.v-muted{margin:0 0 18px;font-size:17px;line-height:1.5}
+.variant-still .demo-status{min-height:44px;margin:20px 6px 0;font-size:15px;line-height:1.45}
+.variant-still .demo-panel .v-button{min-height:52px;font-size:17px}
+
+/* Today. */
+.variant-still .demo-days{gap:14px;margin:8px 0 22px}
+.variant-still .demo-days button{min-width:76px;min-height:54px;padding:8px 18px;border:0;border-radius:999px;background:var(--st-mist);color:var(--st-ink);font-size:17px}
+.variant-still .demo-days button[aria-pressed=true]{background:var(--st-evergreen);color:var(--st-glow);font-weight:600}
+@media(hover:hover){.variant-still .demo-days button:not([aria-pressed=true]):hover{box-shadow:inset 0 0 0 1.5px var(--st-moss)}}
+.variant-still .demo-session{padding:26px 28px 28px;border-radius:32px;background:var(--st-water-soft)}
+.variant-still .demo-session h4{margin:6px 0 4px;font-size:35px}
+.variant-still .demo-session p{margin:0 0 8px;font-size:17px;color:var(--st-ink)}
+.variant-still .demo-session [data-demo-duration]{font-family:var(--st-display);font-size:44px;line-height:1}
+
+/* Workout: three small dots to a movement. A marked set is the one thing that is lit. */
+.variant-still .demo-list{display:grid;gap:12px}
+.variant-still .demo-exercise{position:relative;gap:16px;padding:6px 0 6px 12px;border:0}
+.variant-still .demo-exercise::before{content:"";position:absolute;z-index:-1;inset:0;border-radius:36px;background:var(--st-gold-soft);transform-origin:86% 50%;opacity:0}
+.variant-still .demo-exercise[data-done]::before{opacity:.75}
+.variant-still .demo-exercise strong{font-size:19px;line-height:1.25}
+.variant-still .demo-exercise span{font-size:16px}
+.variant-still .demo-log{display:flex;align-items:center;gap:12px;min-height:54px;padding:8px 20px 8px 18px;border:0;border-radius:999px;background:var(--st-glow);color:var(--st-evergreen);font-size:16px;font-weight:600;box-shadow:inset 0 0 0 1.5px rgb(58 90 75 / .5)}
+.variant-still .demo-exercise .demo-log span{color:inherit}
+@media(hover:hover){.variant-still .demo-log:not(:disabled):hover{box-shadow:inset 0 0 0 2px var(--st-moss);background:var(--st-mist)}}
+.variant-still .demo-log:not(:disabled):active{background:var(--st-sage-soft)}
+.variant-still .demo-log:disabled{background:none;color:var(--st-evergreen);box-shadow:none}
+.st-demo-log-words{min-width:7em;text-align:left;font-variant-numeric:tabular-nums}
+.st-demo-dots{display:inline-flex;gap:6px}
+.st-demo-dots i{width:13px;height:13px;border-radius:50%;box-shadow:inset 0 0 0 1.25px rgb(58 90 75 / .55)}
+.st-demo-dots i[data-lit]{background:var(--st-light);box-shadow:inset 0 0 0 1px var(--st-light-edge)}
+.variant-still .demo-summary{margin:20px 12px 16px;font-size:17px;color:var(--st-ink)}
+.variant-still .demo-summary strong{font-weight:600;font-variant-numeric:tabular-nums}
+/* At home the pond keeps the count, so the panel does not say it twice. */
+.st-workspace .demo-summary{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.st-workspace [data-demo-open-progress]{margin-top:22px}
+
+/* Plan: three days, each a dial of the hour. */
+.variant-still .demo-select-label{margin:0 0 22px;font-size:17px;color:var(--st-ink)}
+.variant-still .demo-select-label select{min-height:54px;padding:12px 18px;border:0;border-radius:20px;background:var(--st-glow);color:var(--st-ink);font-size:17px;box-shadow:inset 0 0 0 1.5px rgb(58 90 75 / .5)}
+.variant-still .demo-plan-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;margin:10px 0 22px}
+.variant-still .demo-plan-row{display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;border:0;text-align:center}
+.variant-still .demo-plan-row .st-demo-face{width:min(100%,124px);margin-bottom:10px}
+.variant-still .demo-plan-row strong{font-size:18px}
+.st-demo-min{display:grid;justify-items:center;font-size:16px;line-height:1.1;color:var(--st-muted)}
+.st-demo-min b{font-family:var(--st-display);font-weight:400;font-size:clamp(34px,3.4vw,46px);line-height:.95;color:var(--st-ink)}
+.st-demo-note{max-width:8em;font-size:15px;line-height:1.35;color:var(--st-muted)}
+
+/* Coach: one question and one written answer, set as a note. */
+.variant-still .demo-response{margin:4px 0 10px;padding:24px 28px 26px;border-radius:32px;background:var(--st-water-soft);font-size:18px;line-height:1.6}
+
+/* Progress: what was marked here, then three weeks grown from their table. */
+.variant-still .demo-progress-stat{gap:18px;padding:4px 0 16px}
+.variant-still .demo-progress-stat .st-demo-face{flex:none;width:92px;max-width:none}
+.variant-still .demo-progress-stat strong{font-weight:400;font-size:46px;line-height:1;font-variant-numeric:tabular-nums}
+.variant-still .demo-progress-stat>span:not(.st-demo-face){max-width:12em;font-size:17px;line-height:1.35;color:var(--st-ink)}
+.st-demo-weeks{margin:0 0 16px;padding:22px 16px 24px;border-radius:32px;background:var(--st-water-soft)}
+.variant-still .st-demo-weeks-title{margin:0 0 6px 10px;font-size:16px;color:var(--st-ink)}
+.st-demo-chart{display:grid;grid-template-columns:repeat(3,1fr)}
+.st-demo-week{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:158px;font-size:16px}
+.st-demo-week strong{font-family:var(--st-display);font-weight:400;font-size:36px;line-height:1.15}
+.st-demo-week .st-stack{gap:6px;margin:2px 0 12px}
+.st-demo-week .st-stack i{width:26px;height:26px;transform-origin:50% 100%}
+
+/* ---------- The journal ---------- */
+.st-journal{position:relative;padding-block:clamp(24px,3vw,44px) clamp(80px,9vw,130px);background:linear-gradient(var(--st-peach),var(--st-dawn) 24%,var(--st-fog) 88%)}
+/* The far shore: a slow curve instead of a seam. */
+.st-journal::before{content:"";position:absolute;left:-8%;right:-8%;top:-74px;height:150px;border-radius:50%;background:var(--st-peach);transform:rotate(-1.2deg)}
+.st-journal>*{position:relative}
+.st-journal-head{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:clamp(24px,3vw,44px)}
+.st-journal-head h2{margin:0;font-size:clamp(56px,7vw,104px);line-height:.95}
+.st-papers{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:28px 32px;margin:0;padding:0;list-style:none}
+.st-paper a{display:grid;height:100%;border-radius:var(--st-curve);background:var(--st-sheet);box-shadow:var(--st-shade);color:var(--st-ink);text-decoration:none}
+.st-paper h3{margin:0 0 12px;font-size:34px;line-height:1.06;text-wrap:balance}
+.st-paper p{margin:0;font-size:17px;line-height:1.5;color:var(--st-muted)}
+.st-paper:nth-child(1){grid-row:1/span 2}
+.st-paper:nth-child(1) a{align-content:space-between;gap:20px;padding:44px 48px 46px}
+.st-paper:nth-child(1) h3{max-width:10em;font-size:clamp(40px,4.3vw,60px);line-height:1}
+.st-paper:nth-child(1) p{max-width:30em;font-size:19px}
+.st-paper:nth-child(n+2) a{align-items:center;gap:24px;padding:34px 36px}
+.st-paper:nth-child(2) a{grid-template-columns:minmax(0,.78fr) minmax(0,1fr)}
+.st-paper:nth-child(3) a{grid-template-columns:minmax(0,1fr) minmax(0,.78fr)}
+.st-paper:nth-child(3) .st-paper-art{order:2}
+
+/* A hand on the paper stirs the plants on it. The words stay where they are. */
+.st-plate :is(.m1,.m2,.m3){transform-box:fill-box;transform-origin:50% 100%;transition:transform 1.6s var(--st-settle)}
+.variant-still :is(.st-paper,.v-detail-card):is(:hover,:focus-within) .m1{transform:rotate(1.8deg)}
+.variant-still :is(.st-paper,.v-detail-card):is(:hover,:focus-within) .m2{transform:rotate(-1.6deg)}
+.variant-still :is(.st-paper,.v-detail-card):is(:hover,:focus-within) .m3{transform:rotate(2.4deg)}
+.st-paper a:hover h3{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:.14em}
+.st-paper a:focus-visible{outline-offset:6px}
+
+/* Arriving: from one side, then level and still. The plants are the last thing to come to rest. */
+.st-paper:nth-child(2){--wait:.14s}.st-paper:nth-child(3){--wait:.28s}
+.variant-still :is(.st-paper,.v-detail-card)[data-here]{transition:transform 1.7s var(--st-settle) var(--wait,0s)}
+.variant-still :is(.st-paper,.v-detail-card)[data-await]{transform:translateX(-52px) rotate(-1.2deg)}
+.variant-still :is(.st-paper,.v-detail-card):nth-child(even)[data-await]{transform:translateX(52px) rotate(1.2deg)}
+.variant-still :is(.st-paper,.v-detail-card):nth-child(3n)[data-await]{transform:translateX(38px) rotate(-1deg)}
+.variant-still :is(.st-paper,.v-detail-card)[data-await] .m1{transform:rotate(-5deg)}
+.variant-still :is(.st-paper,.v-detail-card)[data-await] .m2{transform:rotate(4deg)}
+.variant-still :is(.st-paper,.v-detail-card)[data-await] .m3{transform:rotate(-6deg)}
+.variant-still :is(.st-paper,.v-detail-card)[data-here] :is(.m1,.m2,.m3){transition-duration:2.6s}
+
+/* ---------- Every page: the header and the footer ---------- */
+.variant-still .v-header .v-logo{min-height:48px;align-items:center}
+.variant-still .v-header .v-logo-dot{align-self:end;margin-bottom:13px}
+.variant-still .v-logo-dot{width:9px;height:9px;background:var(--st-light)}
+.variant-still .v-header nav a{position:relative;min-width:48px;min-height:48px;justify-content:center;padding-inline:2px;font-size:17px}
+.variant-still .v-header nav a:hover{text-decoration:none}
+/* Where you are is marked by the same small light, not a rule. */
+.variant-still .v-header nav a::after{content:"";position:absolute;left:50%;bottom:1px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--st-light);box-shadow:inset 0 0 0 1px var(--st-light-edge);transform:scale(0);transition:transform .5s var(--st-settle)}
+.variant-still .v-header nav a[aria-current]{font-weight:600;text-decoration:none}
+.variant-still .v-header nav a[aria-current]::after{transform:none}
+@media(hover:hover){.variant-still .v-header nav a:hover::after{transform:scale(.75)}.variant-still .v-header nav a[aria-current]:hover::after{transform:none}}
+/* Privacy and account belong to no tab. Their markup still names Home, so the mark is not drawn there. */
+.variant-still:has(section.v-article) .v-header nav a[aria-current]{font-weight:inherit}
+.variant-still:has(section.v-article) .v-header nav a[aria-current]:not(:hover)::after{transform:scale(0)}
+
+/* Night: the day ends in the footer, under the last hill. */
+.variant-still .v-footer{position:relative;margin-top:clamp(160px,15vw,210px);padding-top:30px;border:0;color:#e9f0e6}
+.variant-still .v-footer::before,.variant-still .v-footer::after{content:"";position:absolute;z-index:-1;left:calc(50% - 50vw);width:100vw;top:0;bottom:0;background:linear-gradient(var(--st-dusk-2),var(--st-dusk) 170px)}
+.variant-still .v-footer::after{top:-109px;bottom:auto;height:110px;background:var(--st-dusk-2);clip-path:ellipse(74% 100% at 42% 100%)}
+/* At home the closing scene has already gone dark, so the night simply goes on. */
+.variant-still:has(.st-closing) .v-footer{margin-top:0;padding-top:64px}
+.variant-still:has(.st-closing) .v-footer::after{content:none}
+.variant-still .v-footer .v-logo{min-height:48px;color:var(--st-glow)}
+.variant-still .v-footer-top{grid-template-columns:.9fr 1.35fr 1.2fr;gap:36px 56px;align-items:start}
+.variant-still .v-footer-top p{font-size:17px}
+.variant-still .v-footer-top p,.variant-still .v-footer .v-eyebrow,.variant-still .v-footer-bottom,.variant-still .v-footer .v-small{color:#d3e0d7}
+.variant-still .v-footer .v-eyebrow{margin-bottom:6px;color:var(--st-gold)}
+.variant-still .v-footer-top>div:first-child p{margin:10px 0 0}
+.variant-still .v-footer-top nav{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px}
+.variant-still .v-footer-top nav a{display:flex;align-items:center;min-height:48px;font-size:17px;line-height:1.25;text-decoration-color:rgb(233 240 230 / .45);text-decoration-thickness:1px}
+.variant-still .v-footer-top nav a:hover{text-decoration-color:var(--st-gold)}
+.variant-still .v-availability p{margin-bottom:12px}
+.variant-still .v-availability button{min-height:48px;margin-bottom:12px;padding:10px 20px;border:0;background:rgb(255 253 244 / .1);color:#e4ede4;font-size:16px}
+.variant-still .v-footer .v-small{font-size:15px}
+.variant-still .v-footer-bottom{margin-top:26px;padding:0 0 34px;border:0;font-size:15px}
+.variant-still .v-footer :is(a,button):focus-visible{outline-color:var(--st-gold)}
+
+/* ---------- The inner pages ---------- */
+/* Dawn behind the introduction: sky, a low sun, and the page itself as the hill in front of it. */
+.variant-still .v-detail-intro{position:relative;max-width:none;padding:clamp(36px,5vw,72px) 0 clamp(150px,15vw,205px)}
+.variant-still .v-detail-intro h1{max-width:11em;margin:10px 0 20px;font-size:clamp(54px,8vw,112px);line-height:.95}
+.variant-still .v-detail-intro .v-eyebrow{margin:0}
+.variant-still .v-detail-intro .v-muted{max-width:30em;margin:0;font-size:clamp(18px,1.5vw,21px);color:var(--st-ink)}
+.variant-still .v-detail-intro::before,.variant-still article.v-article::before{content:"";position:absolute;z-index:-3;left:calc(50% - 50vw);width:100vw;top:-160px;bottom:0;background:radial-gradient(46% 62% at 78% 92%,#fffaf0 0,var(--st-peach) 34%,rgb(249 220 196 / 0) 76%),linear-gradient(#cfe3e6,var(--st-sky) 34%,#f6eadc 88%)}
+.variant-still .v-detail-intro::after,.variant-still article.v-article::after{content:"";position:absolute;z-index:-2;right:7%;bottom:14px;width:clamp(150px,18vw,256px);aspect-ratio:1;border-radius:50%;background:var(--st-sun);box-shadow:0 0 0 24px rgb(255 253 244 / .28),0 0 90px 30px rgb(255 250 236 / .7);animation:st-reading-sunrise 2.6s var(--st-settle)}
+.variant-still .v-detail-intro+section{position:relative}
+.variant-still .v-detail-intro+section::before{content:"";position:absolute;z-index:-1;left:calc(50% - 62vw);width:124vw;top:-104px;height:220px;border-radius:50%;background:linear-gradient(#fbfaf0,var(--st-fog) 58%);transform:rotate(-1.4deg)}
+@keyframes st-reading-sunrise{from{transform:translateY(46%)}}
+
+/* Use cases and the journal: the same paper. Each plate keeps its own place, so nothing jumps when it is drawn. */
+.variant-still .v-detail-grid{grid-template-columns:repeat(12,minmax(0,1fr));gap:32px}
+.variant-still .v-detail-card{position:relative;padding:36px 40px 30px;border-radius:var(--st-curve);background:var(--st-sheet);box-shadow:var(--st-shade)}
+.variant-still .v-detail-card h2{margin:0 0 12px;font-size:clamp(32px,2.6vw,38px);line-height:1.05;text-wrap:balance}
+.variant-still .v-detail-card h2 a{display:inline;min-height:0;color:inherit;text-decoration:none}
+/* Every card repeats the page's own name. It stays for listeners only. */
+.variant-still .v-detail-card .v-eyebrow{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.variant-still .v-detail-card p{margin:0 0 8px;font-size:17px;line-height:1.5;color:var(--st-muted)}
+.variant-still .v-detail-card>a{min-height:48px;white-space:nowrap;font-size:17px;font-weight:600;text-underline-offset:5px;text-decoration-thickness:1px;text-decoration-color:var(--st-sage)}
+/* The whole sheet opens the page. The written links inside it still work on their own. */
+.variant-still .v-detail-card:has(h2 a) h2 a::after,.variant-still .v-detail-card:not(:has(h2 a))>a::after{content:"";position:absolute;inset:0;border-radius:var(--st-curve)}
+.variant-still .v-detail-card:has(h2 a)>a{position:relative;z-index:1}
+.variant-still .v-detail-card:hover :is(h2 a,h2:not(:has(a))){text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:.14em}
+/* Until a plate is drawn, or if it never is, a low sun in the same ink holds its place. */
+.variant-still .v-detail-card:not(:has(.st-card-art))::after{content:"";position:absolute;left:12%;top:44px;width:84px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 56% 58%,rgb(243 205 131 / .5) 68%,transparent 69%);box-shadow:inset 0 0 0 1.35px var(--st-moss);pointer-events:none}
+@media(min-width:1101px){.variant-still .v-detail-grid[aria-label] .v-detail-card:is(:nth-child(2),:nth-child(3),:nth-child(5),:nth-child(6))::after{top:calc(50% - 42px)}.variant-still .v-detail-grid[aria-label] .v-detail-card:is(:nth-child(3),:nth-child(6))::after{left:auto;right:12%}}
+.st-card-art{position:absolute;display:block;pointer-events:none}
+
+/* Three starting points. */
+.variant-still .v-detail-grid:not([aria-label]) .v-detail-card{grid-column:span 4;padding-top:calc(58% + 44px)}
+.variant-still .v-detail-grid:not([aria-label]) .st-card-art{left:11%;right:11%;top:32px}
+
+/* Seven articles: one leads, the rest sit around it at different sizes. */
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(1){display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;grid-column:1/span 6;grid-row:span 2;padding:calc(48% + 60px) 48px 38px}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(1) h2{max-width:10em;font-size:clamp(40px,4.3vw,60px);line-height:1}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(1) p:not(.v-eyebrow){max-width:30em;font-size:19px}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(1) .st-card-art{left:6%;right:6%;top:56px}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(2){grid-column:7/-1;padding:34px 34px 26px calc(38% + 40px)}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(2) .st-card-art{left:26px;width:38%;top:50%;translate:0 -50%}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(3){grid-column:7/-1;padding:34px calc(37% + 32px) 26px 38px}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(3) .st-card-art{right:24px;width:37%;top:50%;translate:0 -50%}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(4){grid-column:1/span 5;padding-top:calc(40% + 44px)}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(4) .st-card-art{left:34px;width:62%;top:28px}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(5){display:flex;flex-direction:column;justify-content:center;align-items:flex-start;grid-column:6/-1;padding:44px 48px 36px calc(40% + 48px)}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(5) .st-card-art{left:36px;width:40%;top:50%;translate:0 -50%}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:is(:nth-child(5),:nth-child(6)) h2{font-size:clamp(34px,3vw,42px)}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(6){display:flex;flex-direction:column;justify-content:center;align-items:flex-start;grid-column:1/span 7;padding:44px calc(40% + 44px) 36px 48px}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(6) .st-card-art{right:40px;width:38%;top:50%;translate:0 -50%}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(7){grid-column:8/-1;padding-top:calc(46% + 40px)}
+.variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(7) .st-card-art{left:36px;width:70%;top:28px}
+
+/* How it works: five steps along one stem. With scripts, each row opens its own tab beside it. */
+.variant-still .v-how{grid-template-columns:minmax(0,.86fr) minmax(0,1fr);gap:clamp(32px,5vw,76px)}
+.variant-still .v-how-copy{max-width:none}
+.variant-still .v-how-copy h2{margin:0 0 14px;font-size:clamp(36px,3.6vw,50px)}
+.variant-still .v-how-copy p{max-width:33em;margin:0 0 16px;font-size:18px}
+.variant-still .v-how-copy p>a:not(.v-button){display:inline-flex;align-items:center;min-height:48px;font-weight:600;text-underline-offset:5px;text-decoration-thickness:1px}
+.st-how-art{display:block;width:min(92%,470px);margin:34px auto 0}
+.variant-still .v-how-copy ol{position:relative;margin:18px 0 48px -14px;padding:0;list-style:none}
+/* The stem runs from each step to the next, however many lines a step takes. */
+.variant-still .v-how-copy li:not(:last-child)::after{content:"";position:absolute;z-index:-1;top:29px;left:calc(var(--along) + 9px);width:var(--on,12px);height:calc(100% + 6px);background:linear-gradient(to top right,transparent calc(50% - .9px),var(--st-moss) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .9px))}
+.variant-still .v-how-copy li:nth-child(2){--on:5px}
+.variant-still .v-how-copy li:is(:nth-child(3),:nth-child(4))::after{left:auto;right:calc(100% - var(--along) - 9px);transform:scaleX(-1)}.variant-still .v-how-copy li:nth-child(3){--on:5px}
+.variant-still .v-how-copy li{position:relative;isolation:isolate;min-height:74px;margin-bottom:6px;padding:11px 14px 13px 76px;border-radius:28px;font-size:18px;line-height:1.4;color:var(--st-muted)}
+.variant-still .v-how-copy li strong{display:block;font-family:var(--st-display);font-weight:400;font-size:30px;line-height:1.1;color:var(--st-ink)}
+.variant-still .v-how-copy li::before{content:"";position:absolute;left:var(--along);top:20px;width:18px;height:18px;border-radius:50%;background:var(--st-light);box-shadow:inset 0 0 0 1.25px var(--st-light-edge),0 0 0 5px var(--st-fog);transition:background-color .3s ease-out}
+.variant-still .v-how-copy li{--along:14px}.variant-still .v-how-copy li:is(:nth-child(2),:nth-child(4)){--along:26px}.variant-still .v-how-copy li:nth-child(3){--along:31px}
+.variant-still .v-how-copy li:has(.st-demo-step):not([data-open])::before{background:var(--st-sheet);box-shadow:inset 0 0 0 1.5px var(--st-moss),0 0 0 5px var(--st-fog)}
+.st-demo-step{position:absolute;inset:0;padding:0;border:0;border-radius:inherit;background:none}
+@media(hover:hover){.variant-still .v-how-copy li:has(.st-demo-step:hover) strong{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:.14em}}
+
+/* Privacy and account: a wide sheet in line with the introduction, headings beside their answers. */
+.variant-still section.v-article{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:0 clamp(28px,5vw,80px);max-width:none;margin-inline:auto;padding:clamp(40px,5vw,72px) clamp(24px,5.4vw,80px) clamp(36px,4vw,60px);border-radius:0;background:none;font-size:19px}
+.variant-still section.v-article::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:calc(var(--st-curve) + 6px);background:var(--st-sheet);box-shadow:var(--st-shade)}
+.variant-still section.v-article>*{grid-column:2;justify-self:start;max-width:34em}
+.variant-still section.v-article>h2{grid-column:1;margin:0 0 18px;font-size:clamp(34px,3.4vw,46px)}
+.variant-still section.v-article>p{margin:4px 0 18px}
+.variant-still section.v-article>*+h2,.variant-still section.v-article>*+h2+p{margin-top:34px}
+.variant-still section.v-article>.v-button{margin:0 0 14px}
+.variant-still section.v-article>p>a{display:inline-flex;align-items:center;min-height:48px}
+
+/* An article: a title in the morning light, then one quiet column with its contents alongside. */
+.variant-still article.v-article{position:relative;display:grid;grid-template-columns:minmax(230px,3.6fr) minmax(0,8fr);gap:0 clamp(32px,6vw,96px);max-width:none;padding:clamp(30px,4vw,60px) 0 0;border-radius:0;background:none;font-size:19px;line-height:1.62}
+.variant-still article.v-article::before{bottom:auto;height:760px;background:radial-gradient(40% 44% at 88% 40%,#fffaf0 0,rgb(249 220 196 / .85) 40%,rgb(249 220 196 / 0) 78%),linear-gradient(#cfe3e6,var(--st-sky) 26%,#f3ecdf 62%,var(--st-fog))}
+.variant-still article.v-article::after{right:0;bottom:auto;top:clamp(120px,15vw,215px);width:clamp(110px,13.5vw,196px)}
+.variant-still .v-article>*{grid-column:2;min-width:0;max-width:36em}
+.variant-still .v-article>:is(h1,.ed-kicker,.ed-lede){grid-column:1/-1}
+.variant-still .v-article .ed-kicker{margin:0;font-size:16px;font-weight:600;color:var(--st-moss)}
+.variant-still .v-article h1{max-width:10.4em;margin:12px 0 22px;font-size:clamp(46px,6.6vw,92px);line-height:.97}
+.variant-still .v-article .ed-lede{max-width:27em;margin:0 0 44px;font-size:clamp(20px,1.9vw,25px);line-height:1.45}
+.variant-still .v-article .ed-lede~p:not(:last-child){margin:0 0 4px;font-size:16px;color:var(--st-muted)}
+/* The contents list keeps its links and drops the dots between them. */
+.variant-still .v-article>nav{position:sticky;top:28px;grid-column:1;grid-row:4/span 14;max-width:none;align-self:start;display:grid;gap:8px;padding:18px 28px 20px;border-radius:var(--st-curve);background:var(--st-sheet);box-shadow:var(--st-shade);font-size:0}
+.variant-still .v-article>nav a{display:flex;align-items:center;min-height:48px;font-size:17px;line-height:1.3;color:var(--st-evergreen);text-decoration-thickness:1px;text-decoration-color:var(--st-sage)}
+.variant-still .v-article>section{padding-top:22px;scroll-margin-top:10px}
+.variant-still .v-article>section h2{margin:26px 0 14px;font-size:clamp(34px,3.1vw,42px)}
+.variant-still .v-article>section p{margin:0 0 18px}
+.variant-still .v-article>section :is(ul,ol){margin:0 0 20px;padding:0;list-style:none}
+.variant-still .v-article>section li{position:relative;margin-bottom:12px;padding-left:28px}
+.variant-still .v-article>section li::before{content:"";position:absolute;left:3px;top:.62em;width:8px;height:8px;border-radius:50%;background:var(--st-moss)}
+.variant-still .v-article>section:not([id]){max-width:40em;margin-top:34px;padding:12px 34px 16px;border-radius:var(--st-curve);background:var(--st-water-soft);font-size:17px}
+.variant-still .v-article>section:not([id]) li::before{top:1.15em}
+.variant-still .v-article>section:not([id]) h2{font-size:32px}
+.variant-still .v-article small{display:block;margin-top:4px;font-size:16px;color:var(--st-muted)}
+.variant-still .v-article>details{margin:20px 0;font-size:17px;color:var(--st-muted)}
+.variant-still .v-article>details summary{min-height:48px;padding:10px 6px;font-weight:600;color:var(--st-evergreen);cursor:pointer}
+.variant-still .v-article li>a{display:inline-block;padding-block:11px 10px}
+.variant-still .v-article>p:last-child a{display:inline-flex;align-items:center;min-height:48px;margin:0 6px 10px 0}
+@supports (animation-timeline:scroll()){
+  @media(prefers-reduced-motion:no-preference){
+    /* The sun sinks behind the hill as you read on. */
+    .variant-still .v-detail-intro::after,.variant-still article.v-article::after{animation:st-reading-sunrise 2.6s var(--st-settle),st-reading-sunset linear both;animation-timeline:auto,scroll();animation-range:normal,0 620px}
+  }
+}
+@keyframes st-reading-sunset{to{translate:0 150px}}
+
+/* ---------- Tablet and phone ---------- */
+@media(max-width:1180px){
+  .variant-still .demo-log{flex-direction:column;gap:7px;min-height:62px;padding:10px 20px 8px}
+  .st-demo-log-words{min-width:0}
+  .st-pond-place{grid-template-columns:minmax(0,1fr);gap:8px}
+  .st-pond-place>:not(.st-pond){justify-self:center}
+  .st-glimpse{padding:18px 16px}.st-glimpse-art{gap:0 8px}
+  .st-glimpses{gap:16px}
+}
+@media(min-width:901px) and (max-width:1180px),(max-width:430px){.st-glimpse-art small span{display:none}}
+@media(max-width:1100px){
+  .variant-still .demo-panel .demo-tabs{gap:6px}.variant-still .demo-panel .demo-tabs button{font-size:16px;padding-inline:4px}
+  .st-papers{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.st-paper:nth-child(1) a{padding:34px 34px 38px}
+  .st-paper:nth-child(n+2) a{gap:20px;padding:28px}
+  .st-paper:nth-child(2) a{grid-template-columns:minmax(0,.6fr) minmax(0,1fr)}.st-paper:nth-child(3) a{grid-template-columns:minmax(0,1fr) minmax(0,.6fr)}
+  .st-paper:nth-child(n+2) h3{font-size:30px}
+  .variant-still .v-detail-grid:not([aria-label]) .v-detail-card{padding-inline:30px 26px}
+  .variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(n){display:block;grid-column:span 6;grid-row:auto;padding:calc(46% + 40px) 36px 28px}
+  .variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(n) .st-card-art{left:36px;right:auto;top:30px;width:66%;translate:none}
+  .variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(1){grid-column:1/-1;padding:calc(38% + 50px) 48px 36px}
+  .variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(1) .st-card-art{left:48px;width:78%}
+  .variant-still .v-detail-grid[aria-label] .v-detail-card:nth-child(n+2) h2{font-size:32px}
+}
+@media(max-width:900px){
+  .st-workspace-grid{grid-template-columns:minmax(0,1fr)}
+  .st-workspace-grid>:not(#demo){grid-column:auto}
+  .st-workspace #demo{grid-column:auto;grid-row:auto;margin-top:32px}
+  .st-pond-place{max-width:560px;margin-inline:auto}
+  .st-workspace .demo-view .st-pond-place{margin-inline:auto}
+  .st-papers{grid-template-columns:minmax(0,1fr);gap:24px}
+  .st-paper:nth-child(1){grid-row:auto}
+  .variant-still .v-header{flex-wrap:nowrap;min-height:96px;padding:0}
+  .variant-still .v-header nav{order:0;width:auto;gap:0 24px;padding:0;border:0}
+  .variant-still .v-footer-top{grid-template-columns:1fr 1.7fr}
+  .variant-still .v-how{grid-template-columns:minmax(0,1fr)}
+  .st-how-art{display:none}
+  .variant-still .v-detail-grid{gap:24px}
+  .variant-still .v-detail-grid:not([aria-label]) .v-detail-card:nth-child(n){grid-column:span 6}
+  .variant-still .v-detail-grid:not([aria-label]) .v-detail-card:nth-child(1){grid-column:1/-1;padding:52px 44px 44px 46%}
+  .variant-still .v-detail-grid:not([aria-label]) .v-detail-card:nth-child(1) .st-card-art{left:36px;right:auto;width:38%;top:50%;translate:0 -50%}
+  /* The sun is small and low here: whole, clear of the words, and half behind the hill. */
+  .variant-still .v-detail-intro::after{right:6%;bottom:36px;width:116px;box-shadow:0 0 0 12px rgb(255 253 244 / .3),0 0 60px 20px rgb(255 250 236 / .7)}
+  .variant-still section.v-article{grid-template-columns:minmax(0,1fr)}
+  .variant-still section.v-article>:is(*,h2){grid-column:1}
+  .variant-still section.v-article>*+h2+p{margin-top:4px}
+  .variant-still article.v-article{grid-template-columns:minmax(0,1fr)}
+  .variant-still .v-article>:is(*,nav){grid-column:1}
+  .variant-still .v-article>nav{position:static;grid-row:auto;max-width:none;margin-top:20px}
+  /* On an article there is no hill, so the sun rests beside the line above the title. */
+  .variant-still article.v-article::after{top:20px;right:10px;width:46px;box-shadow:0 0 0 7px rgb(255 253 244 / .4),0 0 44px 14px rgb(255 250 236 / .7)}
+  .variant-still article.v-article::before{background:radial-gradient(56% 34% at 92% 30%,#fffaf0 0,rgb(249 220 196 / .8) 36%,rgb(249 220 196 / 0) 78%),linear-gradient(#cfe3e6,var(--st-sky) 26%,#f3ecdf 62%,var(--st-fog))}
+  .variant-still .v-article .ed-kicker{padding-right:84px}
+  .variant-still .v-article h1{margin-top:clamp(28px,5vw,40px)}
+}
+@media(max-width:700px){
+  .variant-still{--corner:clamp(80px,26vw,116px)}
+  /* The wordmark sits over the middle of its links, like a small sun over a level line. */
+  .variant-still .v-header{flex-wrap:wrap;justify-content:center;gap:10px 0;min-height:116px;padding:5px 0}
+  .variant-still .v-header .v-logo{font-size:38px}
+  .variant-still .v-header nav{width:100%;justify-content:space-between;gap:0}
+  .variant-still .v-header nav a{font-size:clamp(15px,4.5vw,17px)}
+
+  .st-plate{stroke-width:1.15px}
+  .st-try h2{font-size:min(58px,15vw)}.st-try-lede{font-size:18px}
+  .variant-still .demo-panel{margin-inline:-10px;padding:12px 14px 20px}
+  .variant-still .demo-top{padding-left:8px}
+  .variant-still .demo-panel .demo-tabs{gap:6px;margin-bottom:22px}
+  .variant-still .demo-panel .demo-tabs button{padding:8px 1px;font-size:clamp(15px,4.2vw,16px)}
+  .variant-still .demo-view{padding-inline:4px}
+  .variant-still .demo-session{padding:20px}
+  .variant-still .demo-exercise{padding-left:8px;gap:12px}
+  .variant-still .demo-log{min-width:128px;padding:10px 14px 8px}
+  .variant-still .demo-response{padding:22px}
+  .variant-still .demo-progress-stat .st-demo-face{width:80px}
+  .variant-still .demo-plan-list{gap:0 10px}
+  .st-pond-place{--lamp:1.55}
+  .st-pond-words{top:46%;font-size:16px}.st-pond-words strong{font-size:min(50px,13vw)}
+  .st-glimpses{grid-template-columns:minmax(0,1fr);gap:14px;margin:28px -10px 0}
+  .st-glimpse{display:grid;grid-template-columns:minmax(0,.62fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:4px 14px;padding:20px}
+  .st-glimpse-art{grid-column:2;grid-row:1/span 2;min-height:0;margin:0}
+  .st-glimpse-note{margin:0}
+
+  /* Papers: one tall, then two with the plate in a corner beside the title. */
+  .st-journal-head{flex-wrap:wrap;gap:4px 20px}
+  .st-papers{margin-inline:-6px;gap:18px}
+  .st-paper:nth-child(1) a{padding:28px 26px 30px}
+  .st-paper:nth-child(n+2) a{align-items:center;gap:14px 16px;padding:26px}
+  .st-paper:nth-child(n+2) .st-paper-words{display:contents}
+  .st-paper:nth-child(n+2) p{grid-column:1/-1;order:3}
+  .st-paper:nth-child(n+2) h3{margin:0;font-size:clamp(25px,7.2vw,29px)}
+  .st-paper:nth-child(2) a{grid-template-columns:var(--corner) minmax(0,1fr)}
+  .st-paper:nth-child(3) a{grid-template-columns:minmax(0,1fr) var(--corner)}
+
+  .variant-still .v-detail-intro{padding:30px 0 150px}
+  .variant-still .v-detail-intro::after{bottom:44px;width:84px}
+  .variant-still .v-detail-intro+section::before{top:-88px;height:180px}
+  .variant-still .v-detail-grid{grid-template-columns:minmax(0,1fr);gap:18px;width:calc(100% - 28px)}
+  .variant-still .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(n){grid-column:1;padding:26px 26px 18px}
+  .variant-still .v-detail-card:nth-child(n+2) h2{display:flex;align-items:center;min-height:calc(var(--corner) * .7);margin-bottom:14px;font-size:clamp(25px,7.2vw,29px);text-wrap:wrap}
+  .variant-still .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(n+2) .st-card-art{left:auto;right:26px;top:26px;width:var(--corner);translate:none}
+  .variant-still .v-detail-card:nth-child(n+2) h2{padding-right:calc(var(--corner) + 14px)}
+  .variant-still .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(2n+3) .st-card-art{left:26px;right:auto}
+  .variant-still .v-detail-card:nth-child(2n+3) h2{padding:0 0 0 calc(var(--corner) + 14px)}
+  .variant-still .v-detail-card:not(:has(.st-card-art)):nth-child(n+2)::after{left:auto;right:44px;top:34px;width:58px}.variant-still .v-detail-card:not(:has(.st-card-art)):nth-child(2n+3)::after{left:44px;right:auto}
+  .variant-still .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(1){padding:calc(46% + 40px) 26px 20px}
+  .variant-still .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(1) .st-card-art{left:26px;right:26px;top:28px;width:auto;translate:none}
+  .variant-still .v-detail-grid:not([aria-label]) .v-detail-card:nth-child(1){padding-top:calc(56% + 34px)}
+  .variant-still .v-detail-grid:not([aria-label]) .v-detail-card:nth-child(1) .st-card-art{left:12%;right:12%}
+  .variant-still section.v-article::after{inset:0 -6px}
+  .variant-still .v-how-copy ol{margin-inline:-14px -6px}
+
+  .variant-still article.v-article::before{height:620px}
+  .variant-still .v-article .ed-lede{margin-bottom:24px}
+
+  .variant-still :is(.st-paper,.v-detail-card)[data-await]{transform:translateX(-26px) rotate(-1deg)}
+  .variant-still :is(.st-paper,.v-detail-card):nth-child(even)[data-await]{transform:translateX(26px) rotate(1deg)}
+  .variant-still :is(.st-paper,.v-detail-card):nth-child(3n)[data-await]{transform:translateX(-22px) rotate(-.8deg)}
+
+  /* A short night: name, links in two columns, one note. */
+  .variant-still .v-footer{margin-top:130px;padding-top:0}
+  .variant-still:has(.st-closing) .v-footer{padding-top:40px}
+  .variant-still .v-footer-top{grid-template-columns:minmax(0,1fr);gap:18px}
+  .variant-still .v-footer-top>div:first-child{display:flex;align-items:center;gap:20px}
+  .variant-still .v-footer-top>div:first-child p{margin:0;font-size:16px;line-height:1.35}
+  .variant-still .v-footer-top nav{gap:6px 18px}
+  .variant-still .v-availability p{margin:0 0 12px;line-height:1.45}
+  .variant-still .v-availability .v-small{margin:0}
+  .variant-still .v-footer-bottom{gap:2px 16px;margin-top:18px;padding-bottom:24px}
+  .variant-still .v-footer-bottom p{line-height:1.45}
+}
+@media(max-width:430px){
+  .st-glimpse-art small{font-size:14px}
+  /* Small phones: the plate stands above, so a title has the whole width. */
+  .variant-still .v-detail-card:nth-child(n+2) h2{display:block;min-height:0;padding:132px 0 0}
+  .variant-still .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(n+2) .st-card-art{left:26px;right:auto;width:auto}
+  .variant-still .v-detail-card:nth-child(n+2) .st-card-art svg{width:auto;height:116px;max-width:100%}
+  .variant-still .v-detail-card:not(:has(.st-card-art)):nth-child(n+2)::after{left:28px;right:auto;top:40px;width:84px}
+}
+@media(max-width:359px){
+  .variant-still .demo-panel{padding-inline:9px}
+  .variant-still .demo-panel .demo-tabs{gap:5px}.variant-still .demo-panel .demo-tabs button{letter-spacing:-.015em}
+  .st-glimpse-plan .st-dial{--px:1.5}
+  .st-paper:nth-child(n+2) a{grid-template-columns:minmax(0,1fr)}
+  .st-paper:nth-child(n+2) .st-paper-art{order:-1;width:54%}
+}

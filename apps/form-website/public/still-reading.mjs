@@ -4,101 +4,152 @@ import {arrive, reduced} from './still-motion.mjs';
 
 /* ---------- Small scenes ---------- */
 
-// Drawn from pearls, paper and water. `m1` to `m3` are the pieces that drift when a card is touched.
-const lines = (x, y, widths, step = 18, stroke = 'var(--st-sage)', width = 5) => `<path d="${widths.map((w, i) => `M${x} ${y + i * step}h${w}`).join('')}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" fill="none"/>`;
-const hollow = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="var(--st-glow)" stroke="var(--st-moss)" stroke-width="2" stroke-dasharray="1 7" stroke-linecap="round"/>`;
-const sheet = (x, y, w, h, r = 22) => `<rect x="${x + 7}" y="${y + 12}" width="${w}" height="${h}" rx="${r}" fill="var(--st-ink)" opacity=".07"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="var(--st-glow)"/>`;
+// Plates from a plant book: one ink, and one flat wash printed a little off its lines.
+// `m1` to `m3` are the plants that sway when a card is touched. `st-plate-fine` marks lines too close for a small print.
+const at = value => Math.round(value * 10) / 10;
+const line = (points, close = '') => `M${points.map(([x, y]) => `${at(x)} ${at(y)}`).join('L')}${close}`;
+const ink = (d, fine) => `<path${fine ? ' class="st-plate-fine"' : ''} d="${d}"/>`;
+const washed = (d, x = 4, y = 5, turn = '') => `<path class="st-wash" transform="translate(${at(x)} ${at(y)})${turn}" d="${d}"/>`;
+const many = (count, draw) => Array.from({length: count}, (_, i) => draw(i, count > 1 ? i / (count - 1) : 0)).join('');
+const sway = (n, body) => `<g class="m${n}">${body}</g>`;
+
+/** A leaf from its stalk to its tip. `wide` is its half width as a share of its length. */
+function leaf(x, y, length, angle, wide = .2, veins = 0) {
+  const w = length * wide, L = length, turn = ` rotate(${at(angle)})`, shape = `M0 0C${at(L * .18)} ${at(-w * 1.5)} ${at(L * .66)} ${at(-w * 1.06)} ${at(L)} 0C${at(L * .66)} ${at(w * 1.06)} ${at(L * .18)} ${at(w * 1.5)} 0 0Z`;
+  // Each vein stops just short of the edge, wherever the edge is at that point.
+  const edge = share => { let t = 0; while (3 * (1 - t) ** 2 * t * .18 + 3 * (1 - t) * t * t * .66 + t ** 3 < share) t += .02; return w * (4.5 * (1 - t) ** 2 * t + 3.18 * (1 - t) * t * t); };
+  const ribs = many(veins, i => { const from = .1 + i * .7 / veins, to = from + .16, reach = edge(to) * .9; return [-1, 1].map(side => `M${at(L * from)} 0Q${at(L * (from + .09))} ${at(side * reach * .42)} ${at(L * to)} ${at(side * reach)}`).join(''); });
+  return `${washed(shape, x + 3, y + 4, turn)}<g transform="translate(${at(x)} ${at(y)})${turn}">${ink(shape)}${ink(`M0 0H${at(L * .88)}`, length < 40)}${veins ? ink(ribs, true) : ''}</g>`;
+}
+
+/** Points along a curve with one bend, with the direction it is heading in at each. */
+const bend = ([x0, y0], [x1, y1], [x2, y2]) => t => {
+  const u = 1 - t, dx = 2 * u * (x1 - x0) + 2 * t * (x2 - x1), dy = 2 * u * (y1 - y0) + 2 * t * (y2 - y1);
+  return [u * u * x0 + 2 * u * t * x1 + t * t * x2, u * u * y0 + 2 * u * t * y1 + t * t * y2, Math.atan2(dy, dx) * 180 / Math.PI];
+};
+const stem = (a, b, c) => ink(`M${a.join(' ')}Q${b.join(' ')} ${c.join(' ')}`);
+const soil = (x, y, width) => ink(many(4, i => `M${at(x + i * width * .07)} ${y + i * 6}h${at(width * (1 - i * .24))}`));
+
+/** A fern frond: pairs of leaflets that shorten towards the tip. */
+function frond(a, b, c, pairs, reach, from = .16, to = .97) {
+  const along = bend(a, b, c);
+  return stem(a, b, c) + many(pairs, (i, k) => { const t = from + (to - from) * k, [x, y, heading] = along(t), length = reach * (1 - k * .86) * (k < .14 ? .74 : 1); return leaf(x, y, length, heading - 64 + k * 22, .15) + leaf(x, y, length, heading + 64 - k * 22, .15); });
+}
+/** A fern still curled: a stalk that thins as it winds in on itself. */
+function curl(x, y, height, radius, turns = 1.9) {
+  const edge = side => Array.from({length: 47}, (_, i) => {
+    const k = i / 46, thick = side * (6.2 - 4.6 * k) * radius / 34;
+    if (k < .3) { const u = k / .3; return [x - Math.sin(u * Math.PI) * 7 + thick, y - height * u]; }
+    const u = (k - .3) / .7, turn = Math.PI + u * turns * 2 * Math.PI, r = radius * (1 - .84 * u);
+    return [x + radius + (r - thick) * Math.cos(turn), y - height + (r - thick) * Math.sin(turn)];
+  });
+  const outer = edge(-1), inner = edge(1), shape = line([...outer, ...inner.reverse()], 'Z');
+  inner.reverse();
+  return `${washed(shape)}${ink(shape)}${ink(outer.map((p, i) => i % 2 || i < 14 ? '' : line([p, inner[i]])).join(''), true)}`;
+}
+/** A closed, slightly uneven ring, as on a walking map. */
+const contour = (x, y, rx, ry, wobble) => line(Array.from({length: 56}, (_, i) => { const a = i / 56 * 2 * Math.PI, r = 1 + .13 * Math.sin(a * 2 + wobble) + .07 * Math.sin(a * 3 - wobble * 1.7); return [x + rx * r * Math.cos(a), y + ry * r * Math.sin(a)]; }), 'Z');
+/** A blossom from the side, half open. */
+const blossom = (x, y, size, angle) => leaf(x, y, size * .92, angle - 34, .27) + leaf(x, y, size * .92, angle + 34, .27) + leaf(x, y, size, angle, .3);
+
 const drawings = {
-  // A note that is signed and lit. The plan after it is still unwritten.
-  'a-clearance-note-is-not-a-training-program': (lit, pale) => [640, 310, `
-    <g class="m1"><g transform="rotate(-7 170 150)">${sheet(74, 30, 196, 236)}<path d="M104 74h92" stroke="var(--st-moss)" stroke-width="9" stroke-linecap="round"/>${lines(104, 112, [132, 118, 136, 84], 24)}</g>${lit(246, 226, 30)}<path d="m234 227 9 9 17-19" fill="none" stroke="var(--st-evergreen)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
-    <path d="M296 226C330 170 372 178 408 214S500 262 580 178" fill="none" stroke="var(--st-moss)" stroke-width="4" stroke-linecap="round" stroke-dasharray=".1 13"/>
-    <g class="m2">${hollow(342, 187, 15)}${hollow(418, 222, 20)}${hollow(500, 232, 26)}${hollow(580, 176, 34)}</g>
-    <g class="m3"><g transform="rotate(-32 450 90)"><rect x="386" y="80" width="112" height="20" rx="10" fill="var(--st-apricot)"/><path d="M392 80h-6l-26 10 26 10h6z" fill="var(--st-gold-soft)"/><path d="m368 87-8 3 8 3z" fill="var(--st-evergreen)"/></g></g>`],
-  // A full calendar, and movement slipping into the gaps.
-  'a-movement-week-that-fits': (lit, pale) => {
-    const busy = ['1101011', '0111010', '1010110'];
-    const at = (column, row) => [66 + column * 31, 92 + row * 35];
-    return [320, 220, `<g transform="rotate(-3 160 110)">${sheet(36, 32, 248, 164, 30)}<path d="M92 22v22M228 22v22" stroke="var(--st-moss)" stroke-width="8" stroke-linecap="round"/><path d="M62 62h34" stroke="var(--st-sage)" stroke-width="6" stroke-linecap="round"/>
-      ${busy.flatMap((row, y) => [...row].map((on, x) => { const [cx, cy] = at(x, y); return `<circle cx="${cx}" cy="${cy}" r="${on === '1' ? 11 : 5}" fill="var(--st-${on === '1' ? 'water' : 'mist'})"/>`; })).join('')}</g>
-      <g class="m1">${lit(125, 95, 15)}</g><g class="m2">${lit(222, 124, 15)}</g><g class="m3">${lit(100, 163, 15)}</g>`];
+  // Curled, opening, open. A fern is not hurried by being allowed to grow.
+  'a-clearance-note-is-not-a-training-program': () => [640, 300, 'sage', `
+    ${soil(62, 272, 236)}${soil(372, 276, 220)}${sway(1, curl(112, 272, 88, 25))}${sway(2, curl(236, 272, 140, 34, 1.6) + many(4, i => leaf(229 + (i % 2) * 9, 246 - i * 25, 26 - i * 2, i % 2 ? -24 : 204, .2)))}
+    ${sway(3, frond([452, 276], [452, 130], [566, 30], 14, 92, .15))}`],
+  // Seven days along one branch. Three of them flower.
+  'a-movement-week-that-fits': () => {
+    const along = bend([14, 180], [150, 162], [306, 74]);
+    return [320, 220, 'apricot', `${stem([14, 180], [150, 162], [306, 74])}${many(7, i => { const [x, y, heading] = along(.08 + i * .14), up = i % 2; return up ? sway(i % 3 + 1, stem([x, y], [x - 5, y - 18], [x + 3, y - 34]) + blossom(x + 3, y - 34, 40, -80)) : leaf(x, y, 54 - i * 2, heading + 58, .24, 4); })}${leaf(306, 74, 26, -36, .22)}`];
   },
-  // A folded map with a route that wanders and comes back. No scale, no finish line.
-  'a-routine-map-without-a-weight-promise': (lit, pale) => [320, 220, `
-    <path d="M42 64 118 40v132l-76 22zM202 62l78-22v134l-78 24z" fill="var(--st-water-soft)" stroke="var(--st-water-soft)" stroke-width="14" stroke-linejoin="round"/><path d="m118 40 84 22v136l-84-26z" fill="var(--st-glow)" stroke="var(--st-glow)" stroke-width="14" stroke-linejoin="round"/>
-    <g fill="none" stroke="var(--st-sage)" stroke-width="2"><ellipse cx="246" cy="112" rx="26" ry="34"/><ellipse cx="246" cy="112" rx="13" ry="19"/><path d="M48 92q30-26 62-14"/></g>
-    <path d="M70 158C70 104 128 90 148 122s-10 58 26 58 34-62 14-84-6-40 26-38 52 30 32 54" fill="none" stroke="var(--st-moss)" stroke-width="4" stroke-linecap="round" stroke-dasharray=".1 10"/>
-    <g class="m1">${lit(70, 160, 15)}</g><g class="m2">${pale(148, 124, 10)}${pale(190, 96, 10)}</g><g class="m3">${lit(246, 112, 11)}</g>`],
-  // A wide door, light on the floor and a level way in.
-  'ask-about-access-before-a-visit': (lit, pale) => [320, 220, `
-    <path d="M92 186v-76a68 68 0 0 1 136 0v76z" fill="var(--st-water)"/><path d="M112 186v-74a48 48 0 0 1 96 0v74z" fill="var(--st-glow)"/><path d="M112 186h96l66 26H46z" fill="var(--st-gold-soft)"/>
-    <g class="m2"><path d="M136 124q24-22 48 0" fill="none" stroke="var(--st-gold)" stroke-width="5" stroke-linecap="round"/><path d="M146 146h28" stroke="var(--st-sage)" stroke-width="5" stroke-linecap="round"/></g><g class="m1">${lit(74, 186, 20)}</g>`],
-  // Questions first, then the weight.
-  'before-your-first-strength-plan': (lit, pale) => [320, 220, `
-    <g class="m2"><path d="M96 166h128" stroke="var(--st-moss)" stroke-width="13" stroke-linecap="round"/>${pale(92, 166, 32)}${pale(228, 166, 32)}</g>
-    <g class="m1">${lit(160, 62, 34)}<text x="160" y="77" text-anchor="middle" font-family="var(--st-display)" font-size="46" font-style="italic" fill="var(--st-evergreen)">?</text></g><g class="m3">${hollow(84, 84, 19)}${hollow(238, 78, 23)}</g>`],
-  // Small print, made large enough to read.
-  'keep-your-discharge-instructions-readable': (lit, pale) => [320, 220, `
-    <g transform="rotate(5 130 110)">${sheet(52, 22, 148, 176)}${lines(74, 52, [88, 100, 70, 96, 82, 100, 60], 19, 'var(--st-sage)', 3)}</g>
-    <g class="m1"><path d="m232 160 34 34" stroke="var(--st-moss)" stroke-width="14" stroke-linecap="round"/><circle cx="194" cy="122" r="54" fill="var(--st-gold-soft)" stroke="var(--st-moss)" stroke-width="7"/>${lines(162, 108, [62, 46], 26, 'var(--st-evergreen)', 9)}</g>`],
-  // Seven days, some lit, none of them in a chain.
-  'review-your-week-without-chasing-a-streak': (lit, pale) => {
-    const spot = i => [160 + 104 * Math.cos((i / 7 - .25) * 2 * Math.PI), 112 + 72 * Math.sin((i / 7 - .25) * 2 * Math.PI)].map(Math.round);
-    const day = (i, on) => on ? lit(...spot(i), 20) : hollow(...spot(i), 16);
-    return [320, 220, `<ellipse cx="160" cy="116" rx="62" ry="34" fill="var(--st-water)" opacity=".55"/><ellipse cx="160" cy="116" rx="34" ry="17" fill="var(--st-glow)"/><g class="m1">${day(0, 1)}${day(3, 1)}</g><g class="m2">${day(1, 0)}${day(4, 0)}${day(6, 0)}</g><g class="m3">${day(2, 1)}${day(5, 1)}</g>`];
+  // High ground, low ground and a way round that suits the day.
+  'a-routine-map-without-a-weight-promise': () => [320, 220, 'water', `
+    ${washed(contour(106, 100, 40, 28, .6))}${washed(contour(238, 124, 26, 20, 2.2))}${sway(1, many(4, i => ink(contour(106 + i * 2, 100 + i * 2, 20 + i * 17, 13 + i * 13, .6 + i * .1), i % 2)))}${sway(2, many(3, i => ink(contour(238, 124, 12 + i * 13, 9 + i * 11, 2.2 + i * .1), i % 2)))}${ink(contour(166, 112, 142, 86, 1.1))}
+    <path class="st-route" d="M22 206C66 196 58 148 96 146S150 176 176 164S178 104 204 78S270 70 298 18"/><circle class="st-paper-dot" cx="22" cy="206" r="5"/><circle class="st-paper-dot" cx="298" cy="18" r="5"/>`],
+  // A wide garden arch and a level way in.
+  'ask-about-access-before-a-visit': () => {
+    const arch = r => `M${160 - r} 184V104a${r} ${r} 0 0 1 ${2 * r} 0V184`;
+    const ivy = many(9, i => { const a = Math.PI * (i - 3.4) * .115, [x, y, out] = i < 4 ? [82, 170 - i * 23, 180] : [160 - 78 * Math.cos(a), 104 - 78 * Math.sin(a), 180 + a * 180 / Math.PI]; return leaf(x, y, 25 - Math.max(0, i - 4) * 1.6, out + (i < 4 ? 32 : i % 2 ? 62 : -8), .3); });
+    return [320, 220, 'sage', `<path class="st-wash" d="M106 184V104a54 54 0 0 1 108 0V184l42 26H64z"/>${ink(arch(78) + arch(64) + 'M18 184H96M224 184H302')}${ink(arch(59), true)}${ink('M106 184 58 214M214 184l48 30')}${ink('M126 192h68M108 202h104M92 212h136', true)}${sway(1, ivy)}`];
   },
-  // A session on a moving week: big parts, small parts, one that floats to another day.
-  'everyday-strength': (lit, pale) => [320, 220, `
-    <path d="M24 170c44-44 84-40 124-8s92 34 148-20" fill="none" stroke="var(--st-moss)" stroke-width="4" stroke-linecap="round" stroke-dasharray=".1 11"/><g class="m2">${pale(66, 122, 24)}${pale(214, 146, 28)}</g><g class="m1">${lit(134, 114, 42)}</g><g class="m3">${lit(264, 62, 20)}${hollow(272, 132, 14)}</g>`],
-  // The same light over new ground.
-  'movement-after-weight-loss': (lit, pale) => [320, 220, `
-    <clipPath id="st-ground"><ellipse cx="160" cy="112" rx="138" ry="96"/></clipPath><g clip-path="url(#st-ground)"><path d="M0 0h320v220H0z" fill="var(--st-dawn)"/><g class="m1">${lit(206, 88, 32)}</g><path d="M0 150C70 84 130 96 190 122s90 14 130-8v106H0z" fill="var(--st-water)"/><g class="m2"><path d="M0 172c80-44 150-34 210-10s80 8 130-12v90H0z" fill="var(--st-sage)"/><path d="M118 214c-20-26 34-28 26-46s26-24 50-26" fill="none" stroke="var(--st-glow)" stroke-width="9" stroke-linecap="round"/></g></g>`],
-  // Stones across still water, at whatever pace the day allows.
-  'returning-to-movement': (lit, pale) => {
-    const stones = [[52, 184, 20], [104, 162, 25], [160, 146, 30], [220, 122, 35]];
-    return [320, 220, `${stones.map(([x, y, r]) => `<ellipse cx="${x}" cy="${y + 5}" rx="${r + 11}" ry="${(r + 11) * .4}" fill="none" stroke="var(--st-water)" stroke-width="2"/>`).join('')}${stones.map(([x, y, r], i) => `<ellipse class="${i % 2 ? 'm2' : 'm1'}" cx="${x}" cy="${y}" rx="${r}" ry="${r * .42}" fill="var(--st-${i % 2 ? 'sage' : 'moss'})"/>`).join('')}<g class="m3">${lit(262, 62, 28)}</g>`];
+  // A seed: roots first, then leaves.
+  'before-your-first-strength-plan': () => [320, 220, 'gold', `
+    ${ink('M44 118H146M176 118H276M62 125H140M184 125H252')}<path class="st-wash" transform="translate(4 5) rotate(-24 160 150)" d="M126 150a34 22 0 1 0 68 0a34 22 0 1 0 -68 0z"/><g transform="rotate(-24 160 150)">${ink('M126 150a34 22 0 1 0 68 0a34 22 0 1 0 -68 0z')}${ink(many(5, i => `M${134 + i * 3} ${140 + i * 6.4}Q160 ${136 + i * 7} ${186 - i * 3} ${140 + i * 6}`), true)}</g>${ink('M150 171C146 186 152 196 146 216M150 178C140 186 134 188 126 202M150 182C160 190 164 196 168 208')}
+    ${sway(1, stem([166, 129], [158, 98], [162, 66]) + leaf(161, 78, 76, -158, .24, 5) + leaf(162, 72, 78, -20, .24, 5) + leaf(162, 66, 34, -84, .24, 3))}`],
+  // One leaf, large enough to read every line of it.
+  'keep-your-discharge-instructions-readable': () => [320, 220, 'gold', `${sway(1, stem([26, 200], [50, 186], [70, 166]) + leaf(70, 166, 236, -32, .23, 10))}`],
+  // Seven stems, some in seed and some not. All of them are standing.
+  'review-your-week-without-chasing-a-streak': () => {
+    const stems = [[52, 88, 1], [88, 118, 0], [124, 50, 1], [160, 106, 0], [196, 64, 1], [232, 94, 1], [266, 128, 0]];
+    return [320, 220, 'water', `${soil(26, 196, 268)}${stems.map(([x, top, seed], i) => { const lean = (i - 3) * 4; return sway(i % 3 + 1, stem([x, 196], [x - lean * .2, (196 + top) / 2], [x + lean, top]) + (seed ? many(5, n => leaf(x + lean * (1 - n * .12), top + n * 9 + 6, 17, -118 + lean, .26) + leaf(x + lean * (1 - n * .12), top + n * 9 + 6, 17, -62 + lean, .26)) + leaf(x + lean, top + 4, 17, -90 + lean, .26) : leaf(x + lean * .4, (196 + top) / 2 + 14, 44, i % 2 ? -58 : -124, .12))); }).join('')}`];
+  },
+  // Bamboo: strong because it gives.
+  'everyday-strength': () => {
+    const culm = (x, lean, height, joints, w) => many(joints, i => { const px = n => x + lean * (n / joints) ** 2, py = n => 208 - n * height / joints, a = px(i), b = px(i + 1), top = py(i + 1) + 2.5, m = (a + b) / 2, mid = (py(i) + top) / 2, thin = w * (1 - i * .09), d = `M${at(a - thin)} ${at(py(i))}Q${at(m - thin + 1.5)} ${at(mid)} ${at(b - thin)} ${at(top)}H${at(b + thin)}Q${at(m + thin - 1.5)} ${at(mid)} ${at(a + thin)} ${at(py(i))}Z`; return washed(d, 3, 3) + ink(d) + ink(`M${at(a - thin * .4)} ${at(py(i) - 6)}L${at(b - thin * .4)} ${at(top + 8)}`, true); });
+    return [320, 220, 'sage', `${soil(60, 208, 190)}${sway(1, culm(112, 22, 150, 4, 7) + leaf(134, 58, 60, -150, .12) + leaf(134, 58, 66, -112, .12) + leaf(134, 58, 56, -72, .12) + leaf(118, 132, 54, 168, .12) + leaf(118, 132, 44, -164, .12))}${sway(2, culm(166, 58, 186, 5, 8) + leaf(224, 22, 64, 8, .12) + leaf(224, 22, 60, 38, .12) + leaf(203, 59, 72, 18, .12) + leaf(203, 59, 62, -10, .12) + leaf(187, 96, 60, 28, .12))}`];
+  },
+  // The same sun over new ground.
+  'movement-after-weight-loss': () => {
+    const ridge = (y, high, phase) => x => y - high * Math.sin(x / 320 * Math.PI * 1.5 + phase) - high * .25 * Math.sin(x / 47 + phase);
+    const hill = f => line(Array.from({length: 33}, (_, i) => [i * 10, f(i * 10)]));
+    const back = ridge(104, 18, .4), mid = ridge(136, 16, 2.4), near = ridge(172, 13, .2);
+    const hatch = (f, below, step) => many(Math.floor(320 / step), i => { const x = i * step + 5; const y = f(x) + 5, end = Math.min(below(x) - 4, y + 24); return end - y > 7 ? `M${at(x)} ${at(y)}q-2 ${at((end - y) / 2)} -7 ${at(end - y)}` : ''; });
+    return [320, 220, 'apricot', `${sway(1, '<circle class="st-wash" cx="214" cy="70" r="35"/><circle cx="209" cy="65" r="35"/>')}<path class="st-paper-fill" d="${hill(back)}V220H0Z"/>${ink(hill(back))}${ink(hatch(back, mid, 9), true)}<path class="st-paper-fill" d="${hill(mid)}V220H0Z"/>${ink(hill(mid))}${ink(hatch(mid, near, 11), true)}<path class="st-paper-fill" d="${hill(near)}V220H0Z"/>${ink(hill(near))}${many(3, i => leaf(66 + i * 15, mid(66 + i * 15) + 4, 34 + (i % 2) * 14, -90, .17, 3))}${ink('M36 190h70M150 196h96M64 206h130M226 208h44', true)}`];
+  },
+  // A winter branch with new growth on it.
+  'returning-to-movement': () => {
+    const bough = 'M8 176C70 168 112 150 172 140C214 133 236 136 262 126L268 142C240 152 216 150 178 158C120 170 76 188 12 198Z';
+    return [320, 220, 'sage', `${washed(bough)}${ink(bough)}<ellipse class="st-paper-dot" cx="265" cy="134" rx="4.5" ry="8.5" transform="rotate(-20 265 134)"/>${ink('M30 182Q90 172 132 158M52 188Q110 174 160 158M150 150Q200 140 236 140M186 152Q214 146 244 144M96 166q8 -5 16 -2t14 -5', true)}
+      ${sway(1, stem([150, 144], [140, 96], [164, 44]) + leaf(147, 118, 44, -158, .25, 4) + leaf(147, 100, 50, -28, .25, 4) + leaf(153, 74, 38, -146, .25, 3) + leaf(158, 58, 36, -34, .25, 3) + leaf(164, 44, 28, -72, .25, 2))}${sway(2, stem([222, 134], [220, 118], [230, 104]) + leaf(230, 104, 22, -58, .26) + leaf(224, 118, 18, -150, .26))}`];
   }
 };
 
-/** An inline scene for an article or a use case, or an empty string when there is none. */
+/** A drawing for an article or a use case, or an empty string when there is none. */
 export function scene(slug) {
   if (!Object.hasOwn(drawings, slug)) return '';
-  const id = `st-art-${slug.slice(0, 12)}`;
-  const bead = tone => (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id}-${tone})"/>`;
-  const [width, height, body] = drawings[slug](bead('lit'), bead('pale'));
-  const wash = (tone, stops) => `<radialGradient id="${id}-${tone}" cx=".36" cy=".3" r=".82">${stops.map(([at, colour]) => `<stop offset="${at}" stop-color="var(--st-${colour})"/>`).join('')}</radialGradient>`;
-  return `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false"><defs>${wash('lit', [[0, 'glow'], [.42, 'gold'], [1, 'apricot']])}${wash('pale', [[0, 'glow'], [.5, 'sage-soft'], [1, 'sage']])}</defs>${body.replace(/\s*\n\s*/g, '')}</svg>`;
+  const [width, height, tone, body] = drawings[slug]();
+  return `<svg class="st-plate" data-wash="${tone}" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false">${body.replace(/\s*\n\s*/g, '')}</svg>`;
 }
 
 /* ---------- The working example ---------- */
 
-const make = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; };
-const hidden = node => { node.setAttribute('aria-hidden', 'true'); return node; };
-const swell = 'cubic-bezier(.3,1.35,.5,1)', settle = 'cubic-bezier(.22,.8,.25,1)';
-/** Motion is the follow-through only: the state underneath has already changed. */
-const move = (node, frames, options) => { if (node && !reduced()) return node.animate(frames, {duration: 600, easing: settle, ...options}); };
+/** A thin dial. Its arc is `part` of `whole`: minutes of an hour, or sets of a session. */
+export const dial = (part, whole) => `<svg class="st-dial" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle class="st-dial-track" cx="32" cy="32" r="29"/><circle class="st-dial-arc" cx="32" cy="32" r="29" pathLength="${whole}" stroke-dasharray="${whole} ${whole}" stroke-dashoffset="${whole - part}" transform="rotate(-90 32 32)"/></svg>`;
+const setDial = (svg, part, whole) => {
+  const arc = svg.querySelector('.st-dial-arc');
+  for (const [key, value] of Object.entries({pathLength: whole, 'stroke-dasharray': `${whole} ${whole}`})) arc.setAttribute(key, value);
+  arc.style.strokeDashoffset = whole - part;
+};
 
-/** A ring of water that spreads from a point and is gone. */
-function ripple(layer, x, y, {size = 320, rings = 2, tone = ''} = {}) {
+const make = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; };
+const drawn = html => { const box = document.createElement('template'); box.innerHTML = html; return box.content.firstElementChild; };
+const hidden = node => { node.setAttribute('aria-hidden', 'true'); return node; };
+const settle = 'cubic-bezier(.22,.8,.25,1)', spread = 'cubic-bezier(.15,.6,.35,1)';
+const inWords = {9: 'nine', 12: 'twelve'};
+/** Motion is the follow-through only: the state underneath has already changed. */
+const move = (node, frames, options) => { if (node && !reduced()) return node.animate(frames, {duration: 700, easing: settle, ...options}); };
+
+/** A ring of water that spreads from a point in the panel and is gone. */
+function ripple(layer, x, y, {size = 320, rings = 1, tone = ''} = {}) {
   if (reduced() || !layer) return;
   for (let i = 0; i < rings; i++) {
     const ring = make('i', `st-demo-ring ${tone}`);
     Object.assign(ring.style, {left: `${x}px`, top: `${y}px`, width: `${size}px`, height: `${size}px`});
     layer.append(ring);
-    ring.animate([{transform: 'translate(-50%,-50%) scale(.06)', opacity: .9}, {opacity: .55, offset: .4}, {transform: 'translate(-50%,-50%) scale(1)', opacity: 0}], {duration: 1100 + i * 260, delay: i * 150, easing: 'cubic-bezier(.15,.6,.35,1)', fill: 'backwards'}).onfinish = () => ring.remove();
+    ring.animate([{transform: 'translate(-50%,-50%) scale(.06)', opacity: .8}, {opacity: .5, offset: .4}, {transform: 'translate(-50%,-50%) scale(1)', opacity: 0}], {duration: 1300 + i * 300, delay: i * 180, easing: spread, fill: 'backwards'}).onfinish = () => ring.remove();
   }
 }
 
-const pearls = (total, lit) => { const row = hidden(make('span', 'st-demo-pearls')); for (let n = 0; n < total; n++) { const pearl = make('i'); if (n < lit) pearl.dataset.lit = ''; row.append(pearl); } return row; };
-const watch = (node, callback, options = {childList: true}) => { callback(true); new MutationObserver(() => callback(false)).observe(node, options); };
+const dots = (total, lit) => { const row = hidden(make('span', 'st-demo-dots')); for (let n = 0; n < total; n++) { const dot = make('i'); if (n < lit) dot.dataset.lit = ''; row.append(dot); } return row; };
+const watch = (node, callback) => { callback(); new MutationObserver(callback).observe(node, {childList: true}); };
 
 function example(panel) {
   const find = selector => panel.querySelector(selector), all = selector => [...panel.querySelectorAll(selector)];
   const water = hidden(make('span', 'st-demo-water'));
   panel.prepend(water);
-  const inPanel = (node, options) => { const box = panel.getBoundingClientRect(), at = node.getBoundingClientRect(); ripple(water, at.left - box.left + at.width / 2, at.top - box.top + at.height / 2, options); };
+  const inPanel = (node, options) => { const box = panel.getBoundingClientRect(), spot = node.getBoundingClientRect(); ripple(water, spot.left - box.left + spot.width / 2, spot.top - box.top + spot.height / 2, options); };
 
-  // Home opens on the workout, so the pleasure of marking a set is there at first glance.
+  // Home opens on the workout, so the sets are there at first glance.
   const pond = lights(panel);
   if (pond && find('[data-demo-tab="today"]').getAttribute('aria-selected') === 'true') find('[data-demo-tab="workout"]').click();
 
@@ -108,9 +159,13 @@ function example(panel) {
     const control = event.target.closest('button');
     if (!control) return;
     if (control.matches('.demo-log')) { pressed = {index: all('.demo-log').indexOf(control), focused: document.activeElement === control}; return; }
-    const box = panel.getBoundingClientRect(), at = control.getBoundingClientRect();
-    ripple(water, (event.clientX || at.left + at.width / 2) - box.left, (event.clientY || at.top + at.height / 2) - box.top, {size: 260, rings: 1});
+    const box = panel.getBoundingClientRect(), spot = control.getBoundingClientRect();
+    ripple(water, (event.clientX || spot.left + spot.width / 2) - box.left, (event.clientY || spot.top + spot.height / 2) - box.top, {size: 240});
   }, true);
+
+  // The sample progress shows the sets marked here as one dial, filled by hand.
+  const stat = find('.demo-progress-stat strong'), today = drawn(dial(0, 12)), glimpse = document.querySelector('.st-glimpse-progress');
+  if (stat) { const face = make('span', 'st-demo-face'); stat.before(face); face.append(today, stat); }
 
   // Workout. The shared example draws these rows again after every tap, so they are dressed again each time.
   const list = find('[data-demo-exercises]');
@@ -118,78 +173,58 @@ function example(panel) {
   watch(list, () => {
     const rows = [...list.children], before = counts;
     counts = rows.map(row => Number(row.querySelector('button').textContent.match(/(\d)\s*\/\s*3/)?.[1] ?? 0));
-    const same = before.length === counts.length, total = counts.reduce((sum, n) => sum + n, 0);
+    const total = counts.reduce((sum, n) => sum + n, 0), goal = counts.length * 3, whole = total === goal;
     let fresh = null;
     rows.forEach((row, index) => {
-      const button = row.querySelector('button'), string = pearls(3, counts[index]);
+      const button = row.querySelector('button'), string = dots(3, counts[index]);
       button.replaceChildren(string, make('span', 'st-demo-log-words', button.textContent));
       row.toggleAttribute('data-done', counts[index] === 3);
-      if (same && counts[index] > before[index]) fresh = {row, index, pearl: string.children[counts[index] - 1], string};
+      if (before.length === counts.length && counts[index] > before[index]) fresh = {row, index, dot: string.children[counts[index] - 1]};
     });
-    const whole = total === counts.length * 3;
-    panel.toggleAttribute('data-whole', whole);
     pond?.show(counts, fresh && [fresh.index, counts[fresh.index] - 1]);
+    // In the progress: an arc for the sets so far, and one more session once they are all done.
+    for (const face of [today, glimpse?.querySelector('.st-dial')]) if (face) setDial(face, total, goal);
+    find('.demo-progress-stat')?.toggleAttribute('data-whole', whole);
+    if (glimpse) {
+      glimpse.toggleAttribute('data-whole', whole);
+      glimpse.querySelector('[data-glimpse-today]').textContent = whole ? '1' : '0';
+      glimpse.querySelector('[data-glimpse-note]').textContent = whole ? `All ${inWords[goal]} sets done today` : total ? `${total} of ${goal} sets so far today` : 'Made-up weeks, then today';
+    }
     if (pressed?.focused) (rows[pressed.index]?.querySelector('button:not(:disabled)') ?? rows.slice(pressed.index).concat(rows).map(row => row.querySelector('button:not(:disabled)')).find(Boolean) ?? find('[data-demo-open-progress]')).focus({preventScroll: true});
     pressed = null;
-    tally(total, Boolean(fresh));
     if (!fresh) return;
-    move(fresh.pearl, [{transform: 'scale(.35)'}, {transform: 'scale(1.32)', offset: .45}, {transform: 'scale(1)'}], {duration: 720, easing: settle});
-    inPanel(fresh.pearl, {size: whole ? 900 : counts[fresh.index] === 3 ? 520 : 300, rings: whole ? 4 : counts[fresh.index] === 3 ? 3 : 2, tone: 'st-demo-ring-warm'});
-    if (counts[fresh.index] === 3) {
-      [...fresh.string.children].forEach((pearl, i) => i < 2 && move(pearl, [{transform: 'none'}, {transform: 'translateY(-7px)', offset: .4}, {transform: 'none'}], {duration: 700, delay: 120 + i * 90}));
-      move(fresh.row, [{transform: 'scaleX(.55)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: 900, pseudoElement: '::before'});
-      move(fresh.row.querySelector('.demo-log'), [{transform: 'scale(1)'}, {transform: 'scale(1.045)', offset: .35}, {transform: 'scale(1)'}], {duration: 800});
-    }
-    if (whole) all('.st-demo-pearls i').forEach((pearl, i) => move(pearl, [{transform: 'none'}, {transform: 'translateY(-9px) scale(1.12)', offset: .4}, {transform: 'none'}], {duration: 900, delay: 260 + i * 60}));
+    move(fresh.dot, [{transform: 'scale(.3)'}, {transform: 'none'}], {duration: 620});
+    inPanel(fresh.dot, {size: counts[fresh.index] === 3 ? 460 : 260, rings: counts[fresh.index] === 3 ? 2 : 1, tone: 'st-demo-ring-warm'});
+    if (counts[fresh.index] === 3) move(fresh.row, [{transform: 'scaleX(.5)', opacity: 0}, {transform: 'none', opacity: 1}], {duration: 1000, pseudoElement: '::before'});
   });
 
-  // The count, under the workout, beside the sample progress and in the glimpse on the left.
-  function tally(total, grew) {
-    const today = document.querySelector('[data-glimpse-sets]');
-    if (today) { today.textContent = `${total} ${total === 1 ? 'set' : 'sets'} marked`; if (grew) move(today, [{transform: 'none'}, {transform: 'translateY(-4px) scale(1.08)', offset: .35}, {transform: 'none'}], {duration: 700}); }
-    for (const count of all('.demo-summary strong, .demo-progress-stat strong')) if (grew) move(count, [{transform: 'scale(1)'}, {transform: 'scale(1.28)', offset: .35}, {transform: 'scale(1)'}], {duration: 620, easing: swell});
-    const stat = find('.demo-progress-stat');
-    stat?.querySelector('.st-demo-strand')?.remove();
-    const strand = hidden(make('span', 'st-demo-strand'));
-    counts.forEach(count => strand.append(pearls(3, count)));
-    stat?.append(strand);
-  }
-
-  // Plan. Each day is a pearl whose area is its minutes.
-  const plan = find('[data-demo-plan-list]');
-  let minutes = 0;
+  // Plan. Each day is a dial of the hour, and its arc is the minutes. The glimpse beside the panel turns with it.
+  const plan = find('[data-demo-plan-list]'), faces = ['Monday', 'Wednesday', 'Friday'].map(() => drawn(dial(30, 60)));
   watch(plan, () => {
-    const was = minutes;
+    let minutes = 0;
     [...plan.children].forEach((row, index) => {
-      const [time, ...rest] = row.lastElementChild.textContent.split(' · ');
+      const [time, ...rest] = row.lastElementChild.textContent.split(' · '), face = make('span', 'st-demo-face');
       minutes = parseInt(time, 10);
-      const pearl = hidden(make('i', 'st-demo-pearl')), size = Math.sqrt(minutes / 45);
-      row.replaceChildren(make('span', 'st-demo-min', time), pearl, row.firstElementChild, make('span', 'st-demo-note', rest.join(' · ')));
-      swellTo(pearl, was, index);
-      if (was && was !== minutes) move(row.firstElementChild, [{transform: `translateY(${(size - Math.sqrt(was / 45)) * 100}px)`}, {transform: 'none'}], {duration: 700, delay: index * 90, fill: 'backwards'});
+      const words = make('span', 'st-demo-min'); words.append(make('b', '', String(minutes)), ' min');
+      face.append(faces[index], words);
+      row.replaceChildren(face, row.firstElementChild, make('span', 'st-demo-note', rest.join(' · ')));
     });
-    if (was && was !== minutes && !find('#sample-plan').hidden) inPanel(plan, {size: 620, rings: 2});
+    // The dials are kept from one drawing to the next, so an arc can travel from its old minutes to its new ones.
+    const turn = () => [...faces, ...document.querySelectorAll('.st-glimpse-plan .st-dial')].forEach(face => setDial(face, minutes, 60));
+    if (reduced()) turn(); else requestAnimationFrame(turn);
     for (const label of document.querySelectorAll('[data-glimpse-minutes]')) label.textContent = String(minutes);
-    document.querySelectorAll('.st-glimpse-plan i').forEach((pearl, index) => swellTo(pearl, was, index));
   });
 
-  /** Sets a plan pearl to its minutes, and lets it swell or shrink there from the minutes it had. */
-  function swellTo(pearl, was, index) {
-    const size = Math.sqrt(minutes / 45), from = Math.sqrt(was / 45) / size;
-    pearl.style.setProperty('--size', size.toFixed(3));
-    if (was && was !== minutes) move(pearl, [{transform: `scale(${from})`}, {transform: `scale(${1 + (1 - from) * .14})`, offset: .55}, {transform: 'scale(1)'}], {duration: 900, delay: index * 90, fill: 'backwards'});
-  }
-
-  // Coach. A new answer lands like a drop.
+  // Coach. A new answer slides into its place.
   const answer = find('[data-demo-response]');
-  find('[data-demo-question]').addEventListener('change', () => { move(answer, [{transform: 'translateX(14px) scale(.985)'}, {transform: 'none'}], {duration: 620}); inPanel(answer, {size: 560}); });
+  find('[data-demo-question]').addEventListener('change', () => move(answer, [{transform: 'translateX(14px)'}, {transform: 'none'}]));
 
-  // Progress. The table stays for anyone who listens to the page; the pearls are its picture.
+  // Progress. The table stays for anyone who listens to the page; the discs are its picture.
   const table = find('.demo-table');
   if (table) {
     const figure = make('div', 'st-demo-weeks'), columns = hidden(make('div', 'st-demo-chart'));
     for (const row of table.tBodies[0].rows) {
-      const column = make('div', 'st-demo-week'), value = Number(row.cells[1].textContent), stack = make('span', 'st-demo-stack');
+      const column = make('div', 'st-demo-week'), value = Number(row.cells[1].textContent), stack = make('span', 'st-stack');
       for (let n = 0; n < value; n++) stack.append(make('i'));
       column.append(make('strong', '', String(value)), stack, make('span', '', row.cells[0].textContent));
       columns.append(column);
@@ -199,85 +234,91 @@ function example(panel) {
     table.before(figure, listen); listen.append(table);
   }
   const grow = () => all('.st-demo-week').forEach((column, c) => {
-    const beads = [...column.querySelectorAll('i')].reverse();
-    beads.forEach((bead, n) => move(bead, [{transform: 'scale(0)'}, {transform: 'scale(1.16)', offset: .6}, {transform: 'scale(1)'}], {duration: 560, delay: c * 130 + n * 150, fill: 'backwards'}));
-    move(column.firstElementChild, [{transform: `translateY(${beads.length * 44}px)`}, {transform: 'none'}], {duration: 260 + beads.length * 150, delay: c * 130, fill: 'backwards', easing: 'cubic-bezier(.35,.1,.3,1)'});
+    const discs = [...column.querySelectorAll('i')].reverse();
+    discs.forEach((disc, n) => move(disc, [{transform: 'scale(0)'}, {transform: 'none'}], {duration: 520, delay: c * 130 + n * 150, fill: 'backwards'}));
+    move(column.firstElementChild, [{transform: `translateY(${discs.length * 32}px)`}, {transform: 'none'}], {duration: 260 + discs.length * 150, delay: c * 130, fill: 'backwards', easing: 'cubic-bezier(.35,.1,.3,1)'});
   });
 
   // A change of tab slips sideways, from the side you came from. The words are there at once.
-  const tabs = all('[data-demo-tab]').map(tab => tab.dataset.demoTab);
-  let open = tabs.findIndex(name => !find(`#sample-${name}`).hidden);
+  const tabs = all('[data-demo-tab]').map(tab => tab.dataset.demoTab), shown = () => tabs.findIndex(name => !find(`#sample-${name}`).hidden);
+  let open = shown();
   new MutationObserver(() => {
-    const next = tabs.findIndex(name => !find(`#sample-${name}`).hidden);
+    const next = shown();
     if (next === open) return;
-    move(find(`#sample-${tabs[next]}`), [{transform: `translateX(${next > open ? 26 : -26}px)`}, {transform: 'none'}], {duration: 520});
+    move(find(`#sample-${tabs[next]}`), [{transform: `translateX(${next > open ? 22 : -22}px)`}, {transform: 'none'}], {duration: 560});
     open = next; mark();
     if (tabs[next] === 'progress') grow();
-    if (tabs[next] === 'plan') all('.st-demo-pearl').forEach((pearl, i) => move(pearl, [{transform: 'scale(.7)'}, {transform: 'scale(1.05)', offset: .6}, {transform: 'scale(1)'}], {duration: 760, delay: i * 90, fill: 'backwards'}));
   }).observe(panel, {attributes: true, attributeFilter: ['hidden'], subtree: true});
 
   // A choice outside the panel turns the panel, and the ring shows where to look.
-  for (const jump of document.querySelectorAll('[data-demo-jump]')) jump.addEventListener('click', () => inPanel(find(`[data-demo-tab="${jump.dataset.demoJump}"]`), {size: 460}));
+  for (const jump of document.querySelectorAll('[data-demo-jump]')) jump.addEventListener('click', () => inPanel(find(`[data-demo-tab="${jump.dataset.demoJump}"]`), {size: 380}));
 
-  // On the "How it works" page the five steps are the same five tabs, so each pearl opens its own.
+  // On the "How it works" page the five steps are the same five tabs, so each step opens its own.
   const steps = [...document.querySelectorAll('.v-how-copy ol > li')].filter(step => step.querySelector('strong'));
   const nameOf = step => step.querySelector('strong').textContent.replace(':', '').trim().toLowerCase();
   for (const step of steps) {
     const tab = find(`[data-demo-tab="${nameOf(step)}"]`);
     if (!tab) continue;
-    const bead = make('button', 'st-demo-step');
-    bead.type = 'button'; bead.setAttribute('aria-label', `Show ${tab.textContent} in the example`);
-    bead.addEventListener('click', () => { tab.click(); inPanel(tab, {size: 420}); });
-    step.prepend(bead);
+    const button = make('button', 'st-demo-step');
+    button.type = 'button'; button.setAttribute('aria-label', `Show ${tab.textContent} in the example`);
+    button.addEventListener('click', () => { tab.click(); inPanel(tab, {size: 380}); });
+    step.prepend(button);
   }
   function mark() { for (const step of steps) step.toggleAttribute('data-open', nameOf(step) === tabs[open]); }
   mark();
 }
 
-/** The pond beside the example on the home page: one light for each sample set. */
+/** The pond on the home page: still water with one small light for each set you mark. */
 function lights(panel) {
   const pond = document.querySelector('[data-pond]');
   if (!pond) return null;
-  const svg = pond.querySelector('svg'), number = pond.querySelector('[data-pond-count]'), words = pond.querySelector('[data-pond-words]'), hint = document.querySelector('[data-pond-hint]');
-  const tap = make('button', 'st-pond-tap'), space = 'http://www.w3.org/2000/svg';
-  tap.type = 'button';
-  pond.append(tap);
+  const place = pond.parentElement, number = pond.querySelector('[data-pond-count]'), words = pond.querySelector('[data-pond-words]'), hint = place.querySelector('[data-pond-hint]');
+  const button = make('button', 'v-button st-pond-next'), space = 'http://www.w3.org/2000/svg';
+  button.type = 'button';
+  hint.before(button);
+
+  // On a narrow screen the pond sits in the workout itself, so a set marked in a row lights up in view.
+  const home = document.createComment('pond'), narrow = matchMedia('(max-width:900px)'), workout = panel.querySelector('[data-demo-exercises]');
+  place.before(home);
+  const settleIn = () => narrow.matches ? workout.before(place) : home.after(place);
+  narrow.addEventListener('change', settleIn); settleIn();
+
+  // The button and the water do the same thing. Once every set is done, neither does anything more.
   let whole = false;
-  tap.addEventListener('click', () => {
-    const workout = panel.querySelector('[data-demo-tab="workout"]');
-    if (whole) panel.querySelector('[data-demo-reset]').click();
-    if (workout.getAttribute('aria-selected') !== 'true') workout.click();
-    if (!whole) panel.querySelector('.demo-log:not(:disabled)')?.click();
-    else tap.focus({preventScroll: true});
-  });
-  function ring(lamp, scale, delay = 0) {
+  const next = () => {
+    if (whole) return;
+    const tab = panel.querySelector('[data-demo-tab="workout"]');
+    if (tab.getAttribute('aria-selected') !== 'true') tab.click();
+    panel.querySelector('.demo-log:not(:disabled)')?.click();
+  };
+  button.addEventListener('click', next); pond.addEventListener('click', next);
+
+  function ring(lamp, size, delay = 0) {
     if (reduced()) return;
     const {e, f} = lamp.transform.baseVal.consolidate().matrix, wave = document.createElementNS(space, 'ellipse');
-    for (const [key, value] of Object.entries({cx: e, cy: f + 6, rx: scale, ry: scale * .6, class: 'st-pond-ring'})) wave.setAttribute(key, value);
-    svg.querySelector('[data-rings]').append(wave);
-    wave.animate([{transform: 'scale(.08)', opacity: 1}, {transform: 'scale(1)', opacity: 0}], {duration: 1700, delay, easing: 'cubic-bezier(.15,.6,.35,1)', fill: 'backwards'}).onfinish = () => wave.remove();
+    for (const [key, value] of Object.entries({cx: e, cy: f, rx: size, ry: size * .5, class: 'st-pond-ring'})) wave.setAttribute(key, value);
+    pond.querySelector('[data-rings]').append(wave);
+    wave.animate([{transform: 'scale(.1)', opacity: .9}, {transform: 'none', opacity: 0}], {duration: 1900, delay, easing: spread, fill: 'backwards'}).onfinish = () => wave.remove();
   }
   return {show(counts, fresh) {
-    const total = counts.reduce((sum, n) => sum + n, 0), goal = counts.length * 3;
+    const total = counts.reduce((sum, n) => sum + n, 0), goal = counts.length * 3, row = counts.findIndex(count => count < 3);
+    const rows = [...pond.querySelectorAll('[data-orbit]')].map(orbit => ({orbit, lamps: [...orbit.querySelectorAll('.st-pond-lamp')]}));
     whole = total === goal;
-    number.textContent = String(total); words.textContent = `of ${goal} sample sets`;
+    number.textContent = String(total); words.textContent = whole ? 'sets, all done' : `of ${goal} sets`;
     pond.toggleAttribute('data-whole', whole);
-    for (const orbit of pond.querySelectorAll('[data-orbit]')) {
-      const row = Number(orbit.dataset.orbit);
-      orbit.toggleAttribute('data-away', row >= counts.length); orbit.toggleAttribute('data-done', counts[row] === 3);
-      orbit.querySelectorAll('.st-pond-lamp').forEach((lamp, n) => lamp.toggleAttribute('data-lit', n < (counts[row] ?? 0)));
-    }
-    const next = counts.findIndex(count => count < 3), waiting = next < 0 ? null : pond.querySelector(`[data-orbit="${next}"]`).querySelectorAll('.st-pond-lamp')[counts[next]];
-    for (const lamp of pond.querySelectorAll('.st-pond-lamp')) lamp.toggleAttribute('data-next', lamp === waiting);
-    const name = panel.querySelectorAll('.demo-exercise strong')[next]?.textContent;
-    hint.textContent = whole ? 'Every light is lit. Tap the water to start again.' : `Tap the water. Next is ${name?.toLowerCase()}, set ${counts[next] + 1} of 3.`;
-    tap.setAttribute('aria-label', whole ? 'Start the sample session again' : `Mark the next sample set: ${name}, set ${counts[next] + 1} of 3`);
+    rows.forEach(({orbit, lamps}, r) => {
+      orbit.toggleAttribute('data-away', r >= counts.length); orbit.toggleAttribute('data-done', counts[r] === 3);
+      lamps.forEach((lamp, n) => { lamp.toggleAttribute('data-lit', n < (counts[r] ?? 0)); lamp.toggleAttribute('data-next', r === row && n === counts[r]); });
+    });
+    const name = panel.querySelectorAll('.demo-exercise strong')[row]?.textContent;
+    button.textContent = whole ? `All ${inWords[goal]} sets done` : 'Mark the next set';
+    button.toggleAttribute('data-done', whole); button.setAttribute('aria-disabled', String(whole));
+    hint.textContent = whole ? 'Reset, in the example, starts it again.' : `${name}, set ${counts[row] + 1} of 3`;
     if (!fresh) return;
-    const lamp = pond.querySelector(`[data-orbit="${fresh[0]}"]`).querySelectorAll('.st-pond-lamp')[fresh[1]];
-    move(number, [{transform: 'scale(1)'}, {transform: 'scale(1.16)', offset: .35}, {transform: 'scale(1)'}], {duration: 700});
-    ring(lamp, 120); ring(lamp, 170, 200);
-    if (counts[fresh[0]] === 3) ring(lamp, 320, 380);
-    if (whole) pond.querySelectorAll('[data-orbit]:not([data-away]) .st-pond-lamp').forEach((each, i) => { ring(each, 90, 500 + i * 90); move(each.firstElementChild, [{transform: 'none'}, {transform: 'translateY(-10px)', offset: .4}, {transform: 'none'}], {duration: 1100, delay: 500 + i * 90}); });
+    const lamp = rows[fresh[0]].lamps[fresh[1]];
+    ring(lamp, 74); if (counts[fresh[0]] === 3) ring(lamp, 110, 260);
+    // All done: the lights answer one another, from the middle of the pond outwards.
+    if (whole) rows.slice(0, counts.length).forEach(({lamps}, r) => lamps.forEach((each, n) => ring(each, 46, 420 + r * 240 + n * 70)));
   }};
 }
 
@@ -286,6 +327,9 @@ function lights(panel) {
 /** Cards on the inner pages come from shared markup, so their scenes are added here. */
 function dressCards() {
   for (const card of document.querySelectorAll('.v-detail-card')) {
+    // A hyphenated word in a title stays in one piece.
+    const title = card.querySelector('h2 a');
+    title?.replaceChildren(...title.textContent.split(/(\S+-\S+)/).map(part => part.includes('-') ? make('span', 'st-whole', part) : part));
     const slug = card.querySelector('a[href]')?.getAttribute('href').split('/').filter(Boolean).at(-1) ?? '', art = scene(slug);
     if (!art) continue;
     const frame = hidden(make('span', 'st-card-art'));
