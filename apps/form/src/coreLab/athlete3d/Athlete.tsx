@@ -32,8 +32,11 @@ export function Athlete({ theme, move, size, width = size, playing, rounds = 0, 
           <AthleteMat.Provider value={false}><PaperFigure movement={flat} size={size} state={party ? 'celebrate' : 'still'} decorative={!label} label={label} /></AthleteMat.Provider>
         </MotionProvider>
       </Animated.View>
-      <Turntable move={move} edition={theme.id} playing={playing && !calm} rounds={rounds} calm={calm} metre={size * FIGURE_METRE} lift={size * FIGURE_FLOOR}
-        turnable facing={facing} onLive={setLive} label={label} />
+      {/* Raised arms reach well above the head. */}
+      <View style={[StyleSheet.absoluteFill, move === 'cheer' && { top: -size * 0.22 }]} pointerEvents="box-none">
+        <Turntable move={move} edition={theme.id} playing={playing && !calm} rounds={rounds} calm={calm} metre={size * FIGURE_METRE} lift={size * FIGURE_FLOOR}
+          turnable facing={facing} onLive={setLive} label={label} />
+      </View>
     </View>
   );
 }
