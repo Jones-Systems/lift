@@ -1,6 +1,7 @@
 import { buildSvgBarChart, displayedLoad, escape as h, formatWeight } from './charts.mjs'
 import { calendar, civil, historyPath, schedulePath, sessionList } from './calendar.mjs'
 import { catalog, exerciseName, frozenNames } from './exercises.mjs'
+import { drawChart, first, onSight } from '../motion/motion.mjs'
 
 const metrics = {
   volume:['Volume','volumeKg',0],confirmed_sets:['Confirmed sets','confirmedSets',1],
@@ -48,6 +49,10 @@ function metric(data,type,settings,ctx,width,records) {
       ${strength?' · An estimate, not a tested lift.':''}</small>`
 }
 
+/** A chart draws itself the first time it is seen today. Later visits, and wider or narrower windows, show it as it is. */
+function introduce(box,ctx,name) {
+  if (first('chart:'+name)) onSight(box,() => drawChart(box),{signal:ctx.signal})
+}
 async function adherence(node,ctx) {
   const today = civil(Date.now(),ctx.zone)
   const { days } = await ctx.get(schedulePath(today.slice(0,8)+'01',today,ctx.zone))
@@ -55,6 +60,7 @@ async function adherence(node,ctx) {
   const done = planned.filter(d => d.status==='done').length
   node.innerHTML = planned.length ? buildSvgBarChart([{label:'Done',value:100*done/planned.length}],
     {title:done+' of '+planned.length+' planned workouts this month',kind:'ring',unit:'%',hue:4}) : 'No planned workouts yet this month'
+  introduce(node,ctx,'adherence')
 }
 
 export function report(node,ctx,settings) {
@@ -81,14 +87,22 @@ export function report(node,ctx,settings) {
         }
         current = data
         draw()
-        if (exercise) box.querySelector('select')?.focus()
+        if (exercise) {
+          drawChart(box)
+          box.querySelector('select')?.focus()
+        } else introduce(box,ctx,type)
       })
     }
     box.onchange = e => load(e.target.value)
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(([entry]) => {
         const next = Math.round(entry.contentRect.width)
-        if (width!==next) { width = next; draw() }
+        if (width===next) return
+        width = next
+        // Cards often settle to their final width just after a chart starts drawing. Then it starts again at the new size.
+        const drawing = box.getAnimations?.({subtree:true}).length
+        draw()
+        if (drawing) drawChart(box)
       })
       observer.observe(box)
       ctx.signal.addEventListener('abort',() => observer.disconnect(),{once:true})

@@ -2,6 +2,7 @@ import { canonicalLoad, displayedLoad, escape as h } from './charts.mjs'
 import { sessionDetails, setLabel } from './calendar.mjs'
 import { constraints, cueEditor, customPath, exerciseName } from './exercises.mjs'
 import { dashboard } from './home.mjs'
+import { play } from '../motion/motion.mjs'
 
 const base = '/v1/workout-sessions'
 const path = session => base+'/'+encodeURIComponent(session.id)
@@ -189,12 +190,14 @@ function logger(root,ctx,session,library) {
     find('[data-pending]').onclick = onPending
     alert = find('[role=alert]')
   }
-  function drawRows() {
+  function drawRows(fresh) {
     if (session.status==='completed') {
       if (!requiredRevision) return summary()
     } else {
-      find('[data-sets]').innerHTML = requiredRevision ? '' : sets().map(s => `<div class="tr-row">${setLabel(s,unit)}
+      find('[data-sets]').innerHTML = requiredRevision ? '' : sets().map(s => `<div class="tr-row"${s.id===fresh?' data-fresh':''}>${setLabel(s,unit)}
         ${s.status==='voided' ? '' : `<button data-edit="${h(s.id)}">Edit</button><button data-void="${h(s.id)}">Remove</button>`}</div>`).join('')
+      // A set you confirm comes up out of the form you typed it in. It is already saved, and can be edited while it moves.
+      if (fresh) play(find('[data-fresh]'),[{transform:'translateY(100%)',opacity:.3},{transform:'none',opacity:1}],{ms:280,keep:true})
     }
     find('[data-pending]').innerHTML = pendingRows()
   }
@@ -299,7 +302,7 @@ function logger(root,ctx,session,library) {
     if (session.status!=='completed' && command[2].status==='confirmed') timer?.start()
     if (requiredRevision || !acceptSet(session,receipt)) return refresh(receipt.sessionRevision)
     if (!pending.size) alert.textContent = ''
-    drawRows()
+    drawRows(command[2].status==='confirmed' && receipt.set.id)
   }
   function onPending(e) {
     if ('check' in e.target.dataset) return refresh()

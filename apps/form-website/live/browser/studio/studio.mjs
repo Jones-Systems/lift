@@ -2,6 +2,8 @@ import { StudioModel, createFlow, mergeConflictingConfigs } from './model.mjs';
 import { renderPreview } from './preview.mjs';
 import { renderHeader, renderInspector, renderRail, renderToolbar } from './controls.mjs';
 import { screenRules } from './schema.mjs';
+import { webLooks } from './theme.mjs';
+import { wash } from '../motion/motion.mjs';
 
 const endpoint = '/v1/me/ui-customization';
 
@@ -309,7 +311,12 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
       case 'tab-move': model.moveTab(index, index + Number(val)); break;
       case 'tab-remove': model.removeTab(index); break;
       case 'add-tab': model.addTab(val); break;
-      case 'theme': model.applyTheme(val); break;
+      case 'theme': {
+        // The new light crosses the page from the theme that was pressed.
+        const { left, top, width, height } = target.getBoundingClientRect();
+        wash(() => { model.applyTheme(val); render(); }, { x: left + width / 2, y: top + height / 2, to: webLooks[val] ?? val });
+        return;
+      }
       case 'clear-color': model.updateTheme({ colors: { [val]: null } }); break;
       case 'fix': model.fixContrast(); break;
       case 'undo': model.undo(); break;

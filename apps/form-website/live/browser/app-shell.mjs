@@ -1,6 +1,7 @@
 import { api } from './transport.mjs';
 import { session, notifyTabs } from './session.mjs';
 import { billing, hasFormPlus } from './auth-billing.mjs';
+import { webLooks } from './studio/theme.mjs';
 
 const views = new Map();
 // Siblings may register at module evaluation or export mount<Name>View.
@@ -36,17 +37,7 @@ export function navigation(config) {
 let resolveTheme, renderIcon, destinations;
 export function applyTheme(root, theme = {}) {
   const colors = theme.colors ?? {};
-  const preset =
-    {
-      open_mat: 'daylight',
-      coral: 'terracotta',
-      lagoon: 'coastal',
-      big_sky: 'swiss',
-      meadow: 'citrus',
-      berry: 'sunrise',
-    }[theme.preset] ??
-    theme.preset ??
-    'daylight';
+  const preset = webLooks[theme.preset] ?? theme.preset ?? 'daylight';
   root.dataset.formTheme = preset;
   const values =
     resolveTheme && theme.preset
