@@ -11,7 +11,7 @@ import { clampAngles, contactPoint, JOINTS, RIG_BOX, RIG_PAINT_ORDER, RIG_PARTS,
 import { useReduceMotion } from '../shared/motionProvider';
 import { ez, ezFigure, ezOpacity, ezSize } from './easytokens';
 import { EzIcon } from './EzIcon';
-import { Say } from './Say';
+import { Say, useEasyScale } from './Say';
 
 type Held = 'cup' | 'one' | 'two' | 'none';
 /** What each demo shows: its clip, the key where the movement turns, a word for each half, and what is in the hands. */
@@ -193,6 +193,8 @@ export function HowTo({ move, mat, minHeight = ezSize.figureMin, field = ez.pape
 const WIDE_SPAN = 114;
 /** How far up a standing figure its word sits, as a share of its height. */
 const WORD_LEVEL = 0.72;
+/** Line height of the word, with a little over. */
+const WORD_ROOM = 1.3;
 const TOP = { top: ezSize.gap } as const;
 function MovingFigure({ move, width, height, mat, field }: { move: string; width: number; height: number; mat?: string; field: string }) {
   const demo = DEMOS[move] ?? DEMOS.squat;
@@ -201,8 +203,10 @@ function MovingFigure({ move, width, height, mat, field }: { move: string; width
   // The word stands beside the head. Lying down or bent over, there is no room beside it, so it goes above.
   const [left, right] = demo.span;
   const tall = RIG_BOX.height - demo.room;
-  const standing = right - left < WIDE_SPAN;
-  const wordAt = standing ? { bottom: tall * Math.min(height / tall, width / (right - left)) * WORD_LEVEL } : TOP;
+  const { size } = useEasyScale();
+  const level = tall * Math.min(height / tall, width / (right - left)) * WORD_LEVEL;
+  // Where the drawing is short and the text is set very large, a word at head height would lose its top.
+  const wordAt = right - left < WIDE_SPAN && level + size('heading') * WORD_ROOM < height ? { bottom: level } : TOP;
   const [playing, setPlaying] = useState(true);
   // One clock drives the body and the word, so they can never disagree.
   const clock = useSharedValue(0);
@@ -224,7 +228,7 @@ function MovingFigure({ move, width, height, mat, field }: { move: string; width
         <Reanimated.View style={[s.word, { backgroundColor: field }, first]}><Say role="heading">{demo.words[0]}</Say></Reanimated.View>
         <Reanimated.View style={[s.word, s.over, { backgroundColor: field }, second]}><Say role="heading">{demo.words[1]}</Say></Reanimated.View>
       </View>
-      <View style={[s.pause, standing ? s.pauseLow : s.pauseHigh]} pointerEvents="none"><EzIcon name={playing ? 'pause' : 'play'} size={ezSize.icon} /><Say role="label">{playing ? 'Pause' : 'Play'}</Say></View>
+      <View style={s.pause} pointerEvents="none"><EzIcon name={playing ? 'pause' : 'play'} size={ezSize.icon} /><Say role="label">{playing ? 'Pause' : 'Play'}</Say></View>
     </Pressable>
   );
 }
@@ -243,7 +247,6 @@ const s = StyleSheet.create({
   words: { position: 'absolute', left: 0, opacity: ezOpacity.on },
   word: { borderRadius: ezSize.capsule },
   over: { position: 'absolute', left: 0, top: 0 },
-  pauseLow: { left: 0, bottom: 0 },
-  pauseHigh: { right: 0, top: 0 },
-  pause: { position: 'absolute', minHeight: ezSize.target, flexDirection: 'row', alignItems: 'center', gap: ezSize.tight },
+  /** The same corner for every movement, clear of feet, mat and weights. */
+  pause: { position: 'absolute', right: 0, top: 0, minHeight: ezSize.target, flexDirection: 'row', alignItems: 'center', gap: ezSize.tight },
 });

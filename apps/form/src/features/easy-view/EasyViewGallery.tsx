@@ -87,7 +87,7 @@ function Phone({ approach, exercise, initial, onScreen }: { approach: Approach; 
 
 /** Open Mat today, opened on the same moment. It draws its own status bar and safe areas on web, so ours are set aside. */
 const STANDARD: Partial<Record<EasyScreen, { screen: ScreenId; state?: string }>> = {
-  today: { screen: 'today' }, workout: { screen: 'workout' }, count: { screen: 'workout' }, rest: { screen: 'workout', state: 'resting' }, finish: { screen: 'workout', state: 'finish-review' },
+  today: { screen: 'today' }, workout: { screen: 'workout' }, count: { screen: 'workout' }, rest: { screen: 'workout', state: 'resting' }, finish: { screen: 'workout', state: 'finish-all' },
   progress: { screen: 'progress' }, history: { screen: 'progress', state: 'history' },
 };
 function Standard({ screen, silent = false }: { screen: EasyScreen; silent?: boolean }) {
