@@ -18,16 +18,6 @@
 #app[data-density='spacious'] {
   --app-gap: var(--form-space-32);
 }
-#app[data-corners='sharp'] {
-  --form-radius-card: var(--form-space-4);
-  --form-radius-button: var(--form-space-4);
-  --form-radius-field: var(--form-space-4);
-}
-#app[data-corners='balanced'] {
-  --form-radius-card: var(--form-space-16);
-  --form-radius-button: var(--form-space-12);
-  --form-radius-field: var(--form-space-12);
-}
 #app a {
   color: var(--form-action-text, var(--form-action));
 }
