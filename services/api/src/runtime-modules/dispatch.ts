@@ -21,8 +21,10 @@ const parents = [
  ['POST',/^\/groups\/[^/]+\/(?:leave|close)$/], ['POST',/^\/groups\/[^/]+\/members\/[^/]+\/(?:remove|allow-reinvite)$/],
  ['PATCH',/^\/groups\/[^/]+\/members\/[^/]+\/role$/],
 ] as const;
-export function communityNamespace(path:string,method:string):CommunityNamespace|null {
+export function communityNamespace(path:string,method:string,ownershipTransfers=false):CommunityNamespace|null {
  if(path==='/board'||path.startsWith('/board/')) return 'board';
+ if(ownershipTransfers && ((method==='GET' && /^\/groups\/[^/]+\/ownership-offer$/.test(path)) ||
+    (method==='POST' && /^\/groups\/[^/]+\/ownership-offer(?:\/accept)?$/.test(path)))) return 'parent';
  if(extensions.some(([verb,pattern])=>verb===method&&pattern.test(path))) return 'extension';
  if(parents.some(([verb,pattern])=>verb===method&&pattern.test(path))) return 'parent';
  return null;

@@ -8,6 +8,7 @@ import { FormResources } from '../../../src/api/resources';
 import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../../src/api/transport';
 import type { NavigationItem, UiCustomizationConfig } from '../../../src/api/uiCustomization';
+import { decodeTrends } from '../../../src/api/trainingCodec';
 import { trendExercises, trendsAnswer } from '../../../src/features/progress/fixtures';
 import { civilToday, deviceZone, periodStart } from '../../../src/features/progress/model';
 import { defaultUiConfig } from '../../../src/features/shared/customization/defaults';
@@ -437,6 +438,17 @@ test('estimated strength labels the returned movement and the session cap, even 
       history: { status: 'loading' }, onLoadMore: jest.fn(), onRetry: jest.fn() }} />);
   expect(screen.getByText('Estimated strength · 38 kg')).toBeVisible();
   expect(screen.getByText('Supported row · Up to 12 most recent sessions')).toBeVisible();
+});
+
+test('a weekly report flags an incomplete personal record count when a newer record falls in the week', async () => {
+  const answer = trendsAnswer();
+  const trends = decodeTrends({ ...answer, records: { ...answer.records,
+    items: [{ ...answer.records.items[0], kind: 'most-reps', date: answer.today }] } });
+  await render(<ReportBlock settings={{ range: 'weekly', viewMode: 'compact', reportTypes: ['personal_records'], maxReports: 1 }}
+    weeks={ready(trends)} data={{ months: { status: 'loading' }, loadUnit: 'kg', exercises: trendExercises,
+      history: ready({ items: [], nextBefore: null }), onLoadMore: jest.fn(), onRetry: jest.fn() }} />);
+  expect(screen.getByText('Personal records · Update the app to see the total')).toBeTruthy();
+  expect(screen.queryByText('Personal records · 0')).toBeNull();
 });
 
 test('the 90-day window counts confirmed sets and completions on their own dates in the account zone', async () => {

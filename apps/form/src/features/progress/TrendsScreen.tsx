@@ -7,6 +7,7 @@ import { EmptyBlock, LoadingSkeleton, SummaryRow } from '../../variants/a/compon
 import { loadLabel, plural } from '../training/model';
 import { useAnnounce } from '../shared/announce';
 import { L, t } from '../shared/tokens';
+import { newerItemsCopy } from '../shared/copy';
 import { ChipChoice, ChipSet, Gutter, Nav, Notice, PlainAction, Screen, Section, Segmented, Spinner, Title, Txt } from '../shared/ui';
 import { LiftLine, PeriodBars, RangeBar } from './charts';
 import { TC } from '../training/copy';
@@ -48,7 +49,7 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
   const answer = trends.status === 'ready' ? trends.value : null;
   useAnnounce(!answer ? null
     : asked === 'range' && answer.series.bucket === bucket ? totalsText(answer.series, range)
-    : asked === 'records' && (!answer.records.hasMore || answer.records.items.length >= view.recordLimit) ? PC.recordsShown(recordRows(answer.records.items, loadUnit).length)
+    : asked === 'records' && (!answer.records.hasMore || answer.records.items.length + (answer.records.newer ?? 0) >= view.recordLimit) ? PC.recordsShown(recordRows(answer.records.items, loadUnit).length)
     : asked === 'lift' && answer.exercise?.exerciseId === view.exercise ? PC.liftShown(nameOf(answer.exercise!.exerciseId)) : null);
   const frame = (children: ReactNode) => (
     <Screen testID="screen-trends" nav={<Nav back="Progress" onBack={onBack} />}>
@@ -73,7 +74,7 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
   // Most-logged movements first; the chosen one always stays in view.
   const shownLifts = allLifts ? lifts : lifts.filter((id, i) => i < TOP_LIFTS || id === liftId);
   const metrics = lift ? liftMetrics(lift) : [], chosen = metrics.includes(liftMetric) ? liftMetric : metrics[0];
-  const rows = recordRows(page.items, loadUnit);
+  const rows = recordRows(page.items, loadUnit), newerRecords = page.newer ?? 0;
   const scale = groupScale(week), { min, max } = week.typicalRange, anyGroup = !!week.moreGroups || week.items.some(item => item.confirmedSets > 0);
 
   return frame(
@@ -84,7 +85,7 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
         : <Totals value={series} range={range} advanced={advanced} metric={metric} onMetric={setMetric} loadUnit={loadUnit} />}
       <Section>
         <Heading text="Records" />
-        {!rows.length ? <Txt role="body" tone="secondary">{PC.recordsEmpty}</Txt> : (
+        {!rows.length && !newerRecords ? <Txt role="body" tone="secondary">{PC.recordsEmpty}</Txt> : (
           <>
             <View>
               {rows.map((row, i) => {
@@ -103,7 +104,8 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
                 );
               })}
             </View>
-            {!page.hasMore ? null : page.items.length < view.recordLimit ? waiting(true, 'more records')
+            {newerRecords ? <Txt role="body" tone="secondary" testID="a-records-newer">{newerItemsCopy(newerRecords)}</Txt> : null}
+            {!page.hasMore ? null : page.items.length + newerRecords < view.recordLimit ? waiting(true, 'more records')
               : view.recordLimit >= MAX_RECORDS ? <Txt role="meta" tone="secondary">{PC.recordsLimit(rows.length)}</Txt>
                 : <PlainAction label="Show more" captureId="a-records-more" chevron="chevron-down" onPress={() => { setAsked('records'); view.showMoreRecords(); }} />}
             <Txt role="meta" tone="secondary">{PC.estimated(page.e1rm.maxReps)}</Txt>

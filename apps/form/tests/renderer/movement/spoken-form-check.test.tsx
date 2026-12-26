@@ -93,7 +93,7 @@ test('with several movements on one screen, each form check button names its mov
   const saved = fakeStore();
   const review = reviewFromInput(sampleInput('squat', 450, null), { captureMode: 'post_clip', exerciseLabel: 'Back squat' });
   const record = await saved.store.saveMovementAssessment(review.saveInput!, 'key');
-  const assessments = { status: 'ready', bySet: new Map([['set-1', record]]), byOccurrence: new Map(), reload() {}, added() {}, removed() {} };
+  const assessments = { status: 'ready', newer: [], bySet: new Map([['set-1', record]]), byOccurrence: new Map(), reload() {}, added() {}, removed() {} };
   await render(<FormCheckEntry ports={ports()} target={target} assessments={assessments as never} sets={[{ id: 'set-1', setNumber: 1 }]} />);
   expect(screen.getByTestId('form-check-start').props.accessibilityLabel).toBe(`${MC.entry}, Back squat`);
   expect(screen.getByTestId(`form-check-badge-${record.id}`).props.accessibilityLabel).toMatch(/^Form check, Back squat: Set 1 · /);

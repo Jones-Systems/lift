@@ -348,6 +348,8 @@ function TrainingHome(ctx: TrainingProps) {
     try { captured = freezePlan(plan); } catch { return; }
     if (captured.archived) return;
     if (itemIds && !shortSession.stillToday()) { setShortExpired(true); return; }
+    // Even the default row becomes an explicit choice once Start is pressed.
+    if (!isSourcePlan(captured)) setSelectedPlan(captured.id);
     const payload = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision, ...(itemIds ? { itemIds: Object.freeze([...itemIds]) } : {}) });
     const another = active.status === 'ready' && active.value !== null;
     void sendStart({ plan: captured, payload, another, key: startKey.keyFor({ ...payload, another }), state: { status: 'pending' } }, false);
@@ -516,13 +518,13 @@ function TrainingHome(ctx: TrainingProps) {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed} {...waitingProps}
       resources={resources} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
       onWorkout={() => selectTab('workout')} onExercises={ctx.openCuesIndex} onCalendar={ctx.openCalendar}
-      trends={trends.trends} onRetryTrends={trends.refresh} onSettings={ctx.openSettings} entries={entries}
+      newerPlans={ctx.newerPlans} trends={trends.trends} onRetryTrends={trends.refresh} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} exercises={exercises} {...shortProps}
       onShorten={!offer || waiting ? null : changeShort(shortSession.choose, `${TC.shortMinutes(offer.minutes)}, ${TC.shortCount(offer.items.length, ctx.activePlan!.items.length)}`)} />;
   } else if (tab === 'workout') {
     screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} plansUnread={ctx.plansUnread} exercises={exercises} active={activeRemote} resumeFailed={resumeFailed} found={found}
-      selectedId={selectedPlan} start={start} onSelect={id => { if (isCurrent()) setSelectedPlan(id); }}
+      newerPlans={ctx.newerPlans} selectedId={selectedPlan} start={start} onSelect={id => { if (isCurrent()) setSelectedPlan(id); }}
       onStart={startPlan} onRetryStart={retryStart} onResume={(x) => void resume(x)} onOpenPlans={ctx.openPlans}
       onRetryLoad={() => { void loadHistory(); ctx.plansUnread?.retry(); }}
       {...shortProps} {...waitingProps} shortExpired={shortExpired} />;

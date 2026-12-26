@@ -80,7 +80,8 @@ export function ReportBlock({ settings, weeks, data }: {
     workouts_completed: total('completedSessions'), confirmed_sets: total('confirmedSets'), repetitions: total('repetitions'),
     volume: volume === null ? null : loadLabel(volume, loadUnit),
     estimated_strength: best.length ? loadLabel(Math.max(...best), loadUnit) : null,
-    personal_records: records.hasMore && recordCount === records.items.length ? `${recordCount}+` : recordCount,
+    personal_records: records.newer ? 'Update the app to see the total'
+      : records.hasMore && recordCount === records.items.length ? `${recordCount}+` : recordCount,
     movement_balance: `${groups.items.filter(g => g.status === 'within').length} of ${groups.items.length} groups in range`,
     streak: plural(series.streak.weeks, 'week', 'weeks'),
   };
