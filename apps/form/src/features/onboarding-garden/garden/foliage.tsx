@@ -2,7 +2,7 @@
 import type { ReactElement } from 'react';
 import { Circle, G, Path } from 'react-native-svg';
 import type { FlowerKind, GardenPalette } from '../tokens';
-import { blob, noise, petal, place, str, type Shape } from './geom';
+import { blob, petal, place, str, type Shape } from './geom';
 import { tones } from './scenetokens';
 
 /** The upper half of a petal() shape, for the lighter side of a folded leaf. */
@@ -13,7 +13,7 @@ type LeafCut = Readonly<{ body: string; light: string; vein: string; tall: numbe
 const cut = (body: readonly Shape[], light: readonly Shape[], vein: readonly Shape[], tall: number): LeafCut => ({ body: str(...body.map(side)), light: str(...light.map(side)), vein: str(...vein.map(side)), tall });
 const vein = (len: number): Shape => [['M', 0, -4], ['L', 0, -len]];
 
-const heart = place(petal(88, 66, 0.36, 0.04, 0.35), { y: -12 }), oval = petal(100, 30, 0.5, 0.04, 0.3), strap = petal(100, 25, 0.42, 0.02, 0.6);
+const heart = place(petal(88, 66, 0.36, 0.04, 0.35), { y: -12 }), oval = petal(100, 30, 0.5, 0.04, 0.3), strap = petal(100, 28, 0.44, 0.02, 0.7);
 const blade = petal(100, 26, 0.5, 0.05, 0.4), stalk = petal(44, 7, 0.5, 1, 1);
 const lobes = [[14, 30], [32, 36], [52, 32]].flatMap(([y, l]) => [-1, 1].map(d => place(petal(l!, 17, 0.55, 0.15, 0.6), { rot: 52 * d, y: -y! })));
 const lead = place(petal(62, 38, 0.48, 0.05, 0.3), { y: -38 }), pair = [-56, 56].map(rot => place(petal(42, 26, 0.5, 0.05, 0.3), { rot, y: -34 }));
@@ -33,13 +33,13 @@ export function LeafArt({ kind, palette, fine }: { kind: FlowerKind; palette: Ga
 const seedLeaf = str(side(petal(64, 40, 0.62, 0.8, 0.25)));
 export const SeedLeafArt = ({ palette }: { palette: GardenPalette }) => <><Path d={seedLeaf} fill={palette.leafLight} /><Path d="M8 0L46 0" stroke={palette.leaf} strokeWidth={3} strokeLinecap="round" /></>;
 
-/** Roots 100 units deep, spreading either side of the stem. */
-export function RootArt({ seed, palette, fine }: { seed: number; palette: GardenPalette; fine: boolean }) {
-  const j = (k: number) => noise(seed * 9 + k) * 6;
-  const main = `M0 -4C${j(1)} 24 ${j(2) - 5} 44 ${j(3)} 98M0 2C-6 18 -20 24 ${-24 - j(4)} 62M0 0C7 16 18 26 ${23 + j(5)} 54`;
-  const thin = `M-1 32C-8 44 -11 54 ${-12 - j(6)} 84M1 38C9 48 10 58 ${12 + j(7)} 80M-16 30C-26 34 -34 40 ${-37 - j(8)} 44M15 26C26 30 33 36 ${36 + j(9)} 38`;
-  return <><Path d={main} stroke={palette.root} strokeWidth={4.4} strokeLinecap="round" fill="none" />{fine ? <Path d={thin} stroke={palette.root} strokeWidth={2.4} strokeLinecap="round" fill="none" /> : null}</>;
-}
+const rootSets = [
+  { w: 3, d: 'M0 -5C-1 4 1 11 0 19M0 -2C-4 6 -10 8 -15 16M0 -2C4 6 9 9 14 15' },
+  { w: 2.1, d: 'M-3 2C-12 5 -18 5 -26 11M3 2C12 5 19 6 27 10M-9 8C-14 13 -20 13 -23 18M8 8C13 12 19 14 22 18M-15 5C-20 5 -26 4 -31 5' },
+  { w: 1.5, d: 'M-20 7C-28 9 -33 10 -40 17M20 6C28 7 34 10 41 15M-26 11C-31 13 -33 17 -35 20M27 10C31 13 33 16 34 20M-6 12C-8 15 -7 18 -9 21M6 12C8 15 7 18 9 21M-30 5C-37 5 -41 8 -46 9M29 7C37 5 42 7 47 9' },
+] as const;
+/** Shallow roots, at most 22 deep. More experience adds finer strands that reach further to the sides. */
+export const RootArt = ({ set, palette, weight = 1 }: { set: 0 | 1 | 2; palette: GardenPalette; weight?: number }) => <Path d={rootSets[set].d} stroke={palette.root} strokeWidth={rootSets[set].w * weight} strokeLinecap="round" fill="none" />;
 
 const trefoil = [0, 120, 240].map(a => str(place(petal(13, 13, 0.62, 0.95, 0.2), { rot: a }))).join('');
 /** Low clover for a rest day: three stalks and, now and then, a blossom. About 46 wide, standing on y = 0. */
@@ -53,7 +53,7 @@ export function CloverArt({ seed, palette, fine }: { seed: number; palette: Gard
 }
 
 /** The freshly planted seed: a mound with two seed leaves. Stands on y = 0. */
-export const MoundArt = ({ palette }: { palette: GardenPalette }) => <><Path d="M-30 6C-24 -3 -13 -11 0 -11C13 -11 24 -3 30 6Z" fill={palette.earthLight} /><Path d="M-16 1Q-8 -5 2 -5" stroke={palette.pebble} strokeWidth={2.4} strokeLinecap="round" fill="none" /></>;
+export const MoundArt = ({ palette }: { palette: GardenPalette }) => <><Path d="M-30 6C-24 -3 -13 -11 0 -11C13 -11 24 -3 30 6Z" fill={palette.root} /><Path d="M-16 1Q-8 -5 2 -5" stroke={palette.earthDeep} strokeWidth={2.4} strokeLinecap="round" fill="none" /></>;
 export const SproutArt = ({ palette }: { palette: GardenPalette }) => <>
   <Path d="M0 4C-1 -6 2 -14 0 -25" stroke={palette.leaf} strokeWidth={4.2} strokeLinecap="round" fill="none" />
   <Path d={str(place(petal(23, 14, 0.6, 0.6, 0.25), { rot: -58, y: -24 }))} fill={palette.leafLight} />

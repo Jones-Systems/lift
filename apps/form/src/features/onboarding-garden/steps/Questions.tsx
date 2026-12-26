@@ -84,7 +84,7 @@ function GoalsEarth({ answers, update }: StepProps) {
             {column.map((goal, i) => {
               const order = answers.goals.indexOf(goal.id);
               return (
-                <Seed key={goal.id} kind="checkbox" index={i * 2 + c} title={goal.title} chosen={order !== -1} testID={`garden-goal-${goal.id}`}
+                <Seed key={goal.id} cornerTick kind="checkbox" index={i * 2 + c} title={goal.title} chosen={order !== -1} testID={`garden-goal-${goal.id}`}
                   mark={<FlowerMark kind={goal.flower} size={short ? L.seed.shortGlyph : L.seed.glyph} clear={clear} />}
                   onPress={() => { update({ goals: toggleGoal(answers.goals, goal.id) }); if (order === -1) setLast(goal.id); }} />
               );
@@ -160,7 +160,7 @@ export const week: StepView = {
 };
 
 function DayTag({ label, on, pressed, index, width }: { label: string; on: boolean; pressed: boolean; index: number; width: number }) {
-  const { color } = useGardenUi();
+  const { color, large } = useGardenUi();
   const [tl, tr, br, bl] = seedCorners[index % seedCorners.length];
   const half = 0.6;
   return (
@@ -169,7 +169,7 @@ function DayTag({ label, on, pressed, index, width }: { label: string; on: boole
       backgroundColor: on ? color.chosen : 'transparent', borderColor: on ? color.chosenEdge : color.onEarthSoft,
       transform: pressed ? [{ translateY: L.press.sink }] : [],
     }]}>
-      <Txt role="label" tone={on ? 'ink' : 'earth'} maxFontSizeMultiplier={1.15}>{label}</Txt>
+      <Txt role="label" tone={on ? 'ink' : 'earth'} maxFontSizeMultiplier={large ? 1.5 : 1.15}>{large ? label.slice(0, 2) : label}</Txt>
     </View>
   );
 }
@@ -182,16 +182,16 @@ export const place: StepView = {
 };
 
 function PlaceEarth({ answers, update }: StepProps) {
-  const { clear, short } = useGardenUi();
+  const { clear, short, large } = useGardenUi();
   const [last, setLast] = useState<{ part: Part; grew: string } | null>(null);
   const spot = PLACES.find((option) => option.id === answers.place);
   const said = last ?? (spot ? { part: PLACE_MARK[spot.id], grew: spot.grew } : null);
   return (
     <Stack>
       <Marked part={said?.part ?? 'home'}>{said?.grew ?? 'Your garden settles into the place you choose.'}</Marked>
-      <View style={s.pair} accessibilityRole="radiogroup">
+      <View style={large ? s.piled : s.pair} accessibilityRole="radiogroup">
         {PLACES.map((option, i) => (
-          <Seed key={option.id} centered index={i} style={s.fill} title={option.title} chosen={answers.place === option.id} testID={`garden-place-${option.id}`}
+          <Seed key={option.id} centered={!large} index={i} style={large ? undefined : s.fill} title={option.title} chosen={answers.place === option.id} testID={`garden-place-${option.id}`}
             mark={<PartMark part={PLACE_MARK[option.id]} size={short ? L.seed.shortGlyph : L.seed.glyph} clear={clear} />}
             onPress={() => { update({ place: option.id }); setLast({ part: PLACE_MARK[option.id], grew: option.grew }); }} />
         ))}
@@ -295,7 +295,7 @@ function CarePauseEarth({ answers }: StepProps) {
 
 export const body: StepView = {
   skippable: true,
-  Sky: ({ why }) => <Question title="Last one: a little about you" lead="Optional, and only what your plan uses." onWhy={() => why('body')} />,
+  Sky: ({ why }) => <Question title="Last one: about you" lead="Optional, and only what your plan uses." onWhy={() => why('body')} />,
   Earth: ({ answers, update }) => (
     <Stack>
       <Marked part="rain">
@@ -320,6 +320,7 @@ export const body: StepView = {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  piled: { gap: L.seed.gap },
   pair: { flexDirection: 'row', gap: L.seed.gap },
   columns: { flexDirection: 'row', gap: L.seed.gap },
   column: { flex: 1, gap: L.seed.gap },

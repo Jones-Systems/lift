@@ -101,13 +101,15 @@ export const Butterfly = memo(function Butterfly({ x, y, sort, scale = 1, across
   </Animated.View>;
 });
 
-/** The robin flies in and lands on the handle of a spade left in the soil. */
-export const Robin = memo(function Robin({ x, scale, wind, across, reduceMotion }: { x: number; scale: number; wind: Wind; across: number; reduceMotion: boolean }) {
-  const up = useSharedValue(reduceMotion ? 1 : 0), come = useSharedValue(reduceMotion ? 1 : 0);
+/** Where the robin lands: sideways and up from the perch's own spot. */
+const perches = { bench: [29, 49], stones: [-8, 17], spade: [2, 58] } as const;
+/** The robin flies in and lands on the bench end, a stone, or a spade left standing in the soil. */
+export const Robin = memo(function Robin({ x, perch, scale, wind, across, reduceMotion }: { x: number; perch: keyof typeof perches; scale: number; wind: Wind; across: number; reduceMotion: boolean }) {
+  const up = useSharedValue(reduceMotion ? 1 : 0), come = useSharedValue(reduceMotion ? 1 : 0), [dx, dy] = perches[perch], size = scale * 0.92;
   useEffect(() => { up.value = reduceMotion ? 1 : withSpring(1, { ...motion.leaf, ...never }); come.value = reduceMotion ? 1 : withTiming(1, { duration: 1150, easing: Easing.out(Easing.cubic), ...never }); }, [up, come, reduceMotion]);
-  const spade = useAnimatedStyle(() => ({ transform: [{ translateX: x }, { scale }, { rotate: '5deg' }, { scaleY: Math.max(0.001, up.value) }] }), [x, scale]);
-  const bird = useAnimatedStyle(() => { const c = come.value, land = c > 0.86 ? Math.sin(((c - 0.86) / 0.14) * Math.PI) : 0, bob = Math.abs(gust(wind, across, 0.3)); return { opacity: Math.min(1, c * 8), transform: [{ translateX: x + scale * 5 + (1 - c) * 170 }, { translateY: -61 * scale - (1 - c) * 90 - Math.abs(Math.sin(c * 13)) * 12 * (1 - c) + land * 3 - bob * 3 }, { rotate: `${(1 - c) * 24 - bob * 5}deg` }, { scaleX: scale * 1.12 }, { scaleY: scale * 1.12 * (1 - land * 0.12) }] }; }, [x, scale, wind, across]);
-  return <><Animated.View style={[point(0, 0), spade]}><Svg style={box(-14, -66)} width={28} height={82} viewBox="-14 -66 28 82"><SpadeArt /></Svg></Animated.View>
+  const spade = useAnimatedStyle(() => ({ transform: [{ translateX: x }, { scale: scale * 0.9 }, { rotate: '5deg' }, { scaleY: Math.max(0.001, up.value) }] }), [x, scale]);
+  const bird = useAnimatedStyle(() => { const c = come.value, land = c > 0.86 ? Math.sin(((c - 0.86) / 0.14) * Math.PI) : 0, bob = Math.abs(gust(wind, across, 0.3)); return { opacity: Math.min(1, c * 8), transform: [{ translateX: x + dx * scale * 0.88 + (1 - c) * 170 }, { translateY: -4 - dy * scale * 0.88 - (1 - c) * 90 - Math.abs(Math.sin(c * 13)) * 12 * (1 - c) + land * 3 - bob * 3 }, { rotate: `${(1 - c) * 24 - bob * 5}deg` }, { scaleX: size }, { scaleY: size * (1 - land * 0.12) }] }; }, [x, dx, dy, scale, size, wind, across]);
+  return <>{perch === 'spade' ? <Animated.View style={[point(0, 0), spade]}><Svg style={box(-14, -66)} width={28} height={82} viewBox="-14 -66 28 82"><SpadeArt /></Svg></Animated.View> : null}
     <Animated.View style={[point(0, 0), bird]}><Svg style={box(-22, -34)} width={50} height={38} viewBox="-22 -34 50 38"><RobinArt /></Svg></Animated.View></>;
 });
 

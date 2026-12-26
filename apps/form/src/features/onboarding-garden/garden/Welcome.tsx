@@ -1,11 +1,11 @@
 // The invitation: a generous border in full bloom, with large flowers leaning in from both edges. When the person's
 // own plot takes over, the border tucks itself down and the big flowers lean back out of the picture.
 import { memo, useEffect, useState } from 'react';
-import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
 import { palettes, type FlowerKind } from '../tokens';
 import { Butterfly } from './air';
-import { LeafArt, LowFlowerArt } from './foliage';
+import { LeafArt } from './foliage';
 import { noise } from './geom';
 import { HeadArt } from './heads';
 import { box, clamp, curveX, curveY, ease, point, tipTurn, type Curve } from './parts';
@@ -59,4 +59,3 @@ const Stand = memo(function Stand({ spec, i, width, bed, k, stage, clear, wind, 
     <Animated.View style={[point(curve.tip, -tall), nod]}><Svg style={box(-reach, -reach * 1.2)} width={reach * 2} height={reach * 2} viewBox={`${-reach} ${-reach * 1.2} ${reach * 2} ${reach * 2}`}><G transform={`scale(${size / 100})`}><HeadArt kind={kind} open={1} palette={palette} fine={!clear} /></G></Svg></Animated.View>
   </Animated.View>;
 });
-void LowFlowerArt; void withDelay; void withSpring;

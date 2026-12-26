@@ -1,7 +1,6 @@
 // Plain words for sets, days and people's own answers, worked out from the plan.
-import { buildWeek, dayCount, DAY_NAMES, planReason, type Answers, type Move, type Workout } from '../model';
+import { buildWeek, dayCount, DAY_NAMES, GOALS, planReason, type Answers, type Move, type Workout } from '../model';
 import type { FlowerKind } from '../tokens';
-import { GOALS } from '../model';
 
 const range = (values: readonly string[]): string => {
   const first = values[0] ?? '';
@@ -47,12 +46,12 @@ export function firstWithMoves(answers: Answers): FirstOne | null {
 /** What the look-ahead says at each stop. Only counts workouts; it never promises how a body will change. */
 export function aheadWords(answers: Answers, week: number): string {
   const done = dayCount(answers) * week;
-  const count = `${done} ${done === 1 ? 'workout' : 'workouts'}`;
-  if (week === 0) return 'Today, every bud is waiting. Roll the sun along to look ahead.';
-  if (week === 1) return `After week 1, if you do your ${count}: the first flowers open.`;
-  if (week === 2) return `After week 2, with ${count} done: wider flowers, and buds beside them.`;
-  if (week === 3) return `After week 3, with ${count} done: the ground starts to fill in.`;
-  return `After week 4, with ${count} done: a full bed. Miss one, and nothing wilts.`;
+  const after = `After ${done} ${done === 1 ? 'workout' : 'workouts'}:`;
+  if (week === 0) return 'Roll the sun along to see it grow.';
+  if (week === 1) return `${after} the first flowers open.`;
+  if (week === 2) return `${after} wider blooms, new buds.`;
+  if (week === 3) return `${after} the ground fills in.`;
+  return `${after} a full bed in bloom.`;
 }
 
 export const dayOf = (workout: Workout): string => DAY_NAMES[workout.day];

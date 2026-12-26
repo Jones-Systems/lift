@@ -66,28 +66,29 @@ const sunflower: HeadSpec = {
 };
 
 /* poppy: a papery cup of ruffled petals round a dark heart */
-const poppySideL = str(place(fan(60, 54), { rot: -35, x: -4 })), poppySideR = str(place(fan(60, 54), { rot: 35, x: 4 }));
-const poppyBack = str(place(fan(74, 55), {}));
-const poppyFront = str(fan(70, 37));
-const poppyFold = str(line(-3, -5, -10, -18, -17, -27), line(0, -6, -1, -18, 1, -30), line(3, -5, 11, -17, 19, -26));
-const poppySideFold = str(line(-9, -10, -22, -20, -31, -36), line(9, -10, 22, -20, 31, -36));
-const poppyStamen = [...Array(11)].map((_, i) => { const a = -Math.PI * (0.06 + 0.88 * (i / 10)); return [Math.cos(a) * 16.5, -31 + Math.sin(a) * 12] as const; });
+const poppySideL = str(place(fan(60, 53), { rot: -52, x: -3, y: -3 })), poppySideR = str(place(fan(60, 53), { rot: 52, x: 3, y: -3 }));
+const poppyBack = str(place(fan(76, 66), {}));
+const poppyBackFold = str(line(-13, -40, -17, -50, -20, -57), line(0, -42, 0, -52, 1, -60), line(13, -40, 17, -50, 20, -57));
+const poppyFront = str(fan(78, 27));
+const poppyFold = str(line(-4, -4, -12, -11, -22, -18), line(0, -5, -1, -12, 0, -20), line(4, -4, 13, -11, 24, -17));
+const poppySideFold = str(line(-12, -12, -26, -16, -38, -27), line(12, -12, 26, -16, 38, -27));
+const poppyStamen = [...Array(13)].map((_, i) => { const a = -Math.PI * (1.12 - 1.24 * (i / 12)); return [Math.cos(a) * 17, -31 + Math.sin(a) * 13] as const; });
 const poppy: HeadSpec = {
-  box: [-58, -64, 116, 76], above: 57, nod: 5,
+  box: [-58, -72, 116, 84], above: 66, nod: 5,
   layers: [
-    { id: 'back', pivot: [0, 0], poses: [[0, 0.12, 0.3], [0, 0.6, 1.0], [0, 1, 1]], draw: ink => <Path d={poppyBack} fill={ink.deep} /> },
-    { id: 'left', pivot: [0, 0], poses: [[30, 0.12, 0.3], [21, 0.74, 1.0], [0, 1, 1]], draw: ink => <Path d={poppySideL} fill={ink.main} /> },
-    { id: 'right', pivot: [0, 0], poses: [[-30, 0.12, 0.3], [-21, 0.74, 1.0], [0, 1, 1]], draw: ink => <Path d={poppySideR} fill={ink.main} /> },
+    { id: 'back', pivot: [0, 0], poses: [[0, 0.12, 0.3], [0, 0.56, 0.88], [0, 1, 1]], draw: ink => <><Path d={poppyBack} fill={ink.deep} />{ink.fine ? <Path d={poppyBackFold} stroke={ink.shade} strokeWidth={2.4} strokeLinecap="round" fill="none" opacity={0.7} /> : null}</> },
+    { id: 'left', pivot: [0, 0], poses: [[44, 0.12, 0.3], [34, 0.82, 1.06], [0, 1, 1]], draw: ink => <Path d={poppySideL} fill={ink.main} /> },
+    { id: 'right', pivot: [0, 0], poses: [[-44, 0.12, 0.3], [-34, 0.82, 1.06], [0, 1, 1]], draw: ink => <Path d={poppySideR} fill={ink.main} /> },
     {
-      id: 'heart', pivot: [0, -20], poses: [[0, 0.1, 0.1], [0, 0.4, 0.5], [0, 1, 1]], draw: ink => <>
-        {ink.fine ? <Path d={poppySideFold} stroke={ink.deep} strokeWidth={2.2} strokeLinecap="round" fill="none" /> : null}
-        <Path d={str(blob(0, -28, 21, 15))} fill={ink.heart} />
-        {poppyStamen.map(([x, y], i) => <Circle key={i} cx={x} cy={y} r={ink.fine ? 2 : 2.4} fill={tones.stamen} />)}
-        <Path d={str(blob(0, -30, 8, 8.5))} fill={tones.pod} /><Path d={str(blob(0, -36, 8.6, 3))} fill={tones.podDeep} />
+      id: 'heart', pivot: [0, -20], poses: [[0, 0.1, 0.1], [0, 0.3, 0.3], [0, 1, 1]], draw: ink => <>
+        {ink.fine ? <Path d={poppySideFold} stroke={ink.deep} strokeWidth={2.4} strokeLinecap="round" fill="none" /> : null}
+        <Path d={str(blob(0, -27, 23, 17))} fill={ink.heart} />
+        {poppyStamen.map(([x, y], i) => <Circle key={i} cx={x} cy={y} r={ink.fine ? 2.1 : 2.6} fill={tones.stamen} />)}
+        <Path d={str(blob(0, -28, 8.6, 9))} fill={tones.pod} /><Path d={str(blob(0, -35, 9.2, 3.4))} fill={tones.podDeep} />
       </>,
     },
     {
-      id: 'front', pivot: [0, 0], poses: [[0, 0.12, 0.3], [0, 0.62, 1.36], [0, 1, 1]], draw: ink => <>
+      id: 'front', pivot: [0, 0], poses: [[0, 0.12, 0.3], [0, 0.58, 1.9], [0, 1, 1]], draw: ink => <>
         <Path d={poppyFront} fill={ink.light} />{ink.fine ? <Path d={poppyFold} stroke={ink.main} strokeWidth={2.4} strokeLinecap="round" fill="none" /> : null}
       </>,
     },
@@ -124,10 +125,10 @@ const tulGreen = str([['M', 0, 1], ['C', -17, 0, -20, -14, -15, -30], ['Q', -8, 
 const tulip: HeadSpec = {
   box: [-46, -76, 92, 84], above: 69, nod: -4,
   layers: [
-    { id: 'back', pivot: [0, 0], poses: [[0, 0.5, 0.62], [0, 0.8, 0.98], [0, 1.18, 1.05]], draw: ink => <Path d={tulBack} fill={ink.shade} /> },
-    { id: 'left', pivot: [0, 0], poses: [[8, 0.5, 0.6], [5, 0.84, 0.98], [-7, 1.04, 1]], draw: ink => <Path d={tulL} fill={ink.deep} /> },
-    { id: 'right', pivot: [0, 0], poses: [[-8, 0.5, 0.6], [-5, 0.84, 0.98], [7, 1.04, 1]], draw: ink => <Path d={tulR} fill={ink.deep} /> },
-    { id: 'mid', pivot: [0, 0], poses: [[0, 0.6, 0.66], [0, 0.94, 1], [0, 1.02, 0.94]], draw: ink => <><Path d={tulMid} fill={ink.main} />{ink.fine ? <Path d={tulFlame} fill={ink.light} /> : null}</> },
+    { id: 'back', pivot: [0, 0], poses: [[0, 0.5, 0.62], [0, 0.8, 0.98], [0, 1.18, 1.05]], draw: ink => <Path d={tulBack} fill={ink.deep} /> },
+    { id: 'left', pivot: [0, 0], poses: [[8, 0.5, 0.6], [5, 0.84, 0.98], [-7, 1.04, 1]], draw: ink => <Path d={tulL} fill={ink.main} /> },
+    { id: 'right', pivot: [0, 0], poses: [[-8, 0.5, 0.6], [-5, 0.84, 0.98], [7, 1.04, 1]], draw: ink => <Path d={tulR} fill={ink.main} /> },
+    { id: 'mid', pivot: [0, 0], poses: [[0, 0.6, 0.66], [0, 0.94, 1], [0, 1.02, 0.94]], draw: ink => <><Path d={tulMid} fill={ink.light} /><Path d={tulFlame} fill={ink.heart} /></> },
     { id: 'green', pivot: [0, 0], poses: [[0, 0.72, 0.9], [0, 0.6, 0.12], [0, 0.4, 0.06]], draw: () => <Path d={tulGreen} fill={tones.budGreen} /> },
   ],
 };
@@ -156,10 +157,11 @@ function bells(id: string, pivot: readonly [number, number], hung: readonly Hung
   };
 }
 const bellTip = str(place(petal(12, 9, 0.5, 0.2), { x: 0, y: -92 }), place(petal(10, 8, 0.5, 0.2), { x: -4, y: -86, rot: -48 }), place(petal(10, 8, 0.5, 0.2), { x: 4, y: -84, rot: 48 }));
+const bellSpine = 'M-4.2 3C-3.4 -30 -1.6 -62 -1.3 -95L1.3 -95C2.6 -62 4.6 -30 4.2 3Z';
 const bellflower: HeadSpec = {
   box: [-46, -106, 92, 134], above: 104, nod: 2,
   layers: [
-    { id: 'spine', pivot: [0, 0], poses: [[0, 1, 0.9], [0, 1, 1], [0, 1, 1]], draw: ink => <><Path d={str(line(0, 2, 2, -46, 0, -94))} stroke={ink.stem} strokeWidth={4.6} strokeLinecap="round" fill="none" /><Path d={bellTip} fill={ink.deep} /></> },
+    { id: 'spine', pivot: [0, 0], poses: [[0, 1, 0.9], [0, 1, 1], [0, 1, 1]], draw: ink => <><Path d={bellSpine} fill={ink.stem} /><Path d={bellTip} fill={ink.deep} /></> },
     bells('up', [0, -74], [[-10, -74, 30, 0.6], [10, -80, -30, 0.54]], [[0, 0.5, 0.5], [0, 0.66, 0.66], [0, 1, 1]]),
     bells('mid', [0, -48], [[-13, -47, 26, 0.84], [13, -57, -27, 0.78]], [[0, 0.36, 0.36], [0, 0.72, 0.72], [0, 1, 1]]),
     bells('low', [0, -20], [[-16, -15, 22, 1], [16, -28, -23, 0.96]], [[0, 0.28, 0.28], [0, 0.98, 0.98], [0, 1.02, 1.02]]),

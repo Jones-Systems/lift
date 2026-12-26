@@ -40,15 +40,15 @@ export function useGardenUi(): Env {
 
 export type TextTone = 'ink' | 'soft' | 'earth' | 'earthSoft' | 'care' | 'act';
 
-export function Txt({ role = 'body', tone = 'ink', align, style, ...rest }: Omit<TextProps, 'role'> & { role?: TextRole; tone?: TextTone; align?: TextStyle['textAlign'] }) {
+export function Txt({ role = 'body', tone = 'ink', align, style, maxFontSizeMultiplier, ...rest }: Omit<TextProps, 'role'> & { role?: TextRole; tone?: TextTone; align?: TextStyle['textAlign'] }) {
   const { clear, color, scale, forced } = useGardenUi();
   const spec = T[role];
-  const wanted = spec.display ? Math.min(scale, displayScaleCap) : scale;
-  const k = forced ? wanted : 1;
+  const cap = maxFontSizeMultiplier ?? (spec.display ? displayScaleCap : undefined);
+  const k = forced ? (cap ? Math.min(scale, cap) : scale) : 1;
   const tones: Record<TextTone, string> = { ink: color.ink, soft: color.inkSoft, earth: color.onEarth, earthSoft: color.onEarthSoft, care: color.care, act: color.onAct };
   const face = font[clear && spec.face === 'regular' ? 'semibold' : spec.face];
   return (
-    <Text allowFontScaling={!forced} maxFontSizeMultiplier={spec.display ? displayScaleCap : undefined} {...rest}
+    <Text allowFontScaling={!forced} maxFontSizeMultiplier={cap} {...rest}
       style={[{
         fontFamily: face, color: tones[tone], textAlign: align, letterSpacing: spec.track,
         fontSize: (clear ? spec.clearSize : spec.size) * k, lineHeight: (clear ? spec.clearLine : spec.line) * k,
@@ -79,10 +79,12 @@ type SeedProps = {
   title: string; detail?: string; mark?: ReactNode; chosen: boolean; onPress: () => void; index?: number; testID?: string;
   /** One of several, or any number. */
   kind?: 'radio' | 'checkbox'; hint?: string; style?: StyleProp<ViewStyle>; compact?: boolean; centered?: boolean;
+  /** The tick sits on the edge, so choosing never makes the words wrap differently. */
+  cornerTick?: boolean;
 };
 
 /** An answer: a seed lying in the earth. Tapping presses it in; a chosen seed has split and sprouted. */
-export function Seed({ title, detail, mark, chosen, onPress, index = 0, testID, kind = 'radio', hint, style, compact, centered }: SeedProps) {
+export function Seed({ title, detail, mark, chosen, onPress, index = 0, testID, kind = 'radio', hint, style, compact, centered, cornerTick = centered }: SeedProps) {
   const { color, clear, reduceMotion, short } = useGardenUi();
   const pop = useSharedValue(chosen ? 1 : 0);
   const first = useRef(true);
@@ -103,12 +105,12 @@ export function Seed({ title, detail, mark, chosen, onPress, index = 0, testID, 
           borderWidth: chosen || clear ? L.seed.chosenEdge : L.seed.edge,
           transform: pressed ? [{ translateY: L.press.sink }, { scale: L.press.scale }] : [],
         }]}>
-        {mark ? <Reanimated.View style={markStyle}>{mark}</Reanimated.View> : null}
+        {mark ? <Reanimated.View pointerEvents="none" style={markStyle}>{mark}</Reanimated.View> : null}
         <View style={[centered ? s.seedTextCentered : s.shrink, !centered && !compact && s.fill]}>
           <Txt role="strong" align={centered ? 'center' : undefined}>{title}</Txt>
           {detail ? <Txt role="small" tone="soft" align={centered ? 'center' : undefined}>{detail}</Txt> : null}
         </View>
-        {chosen ? <View style={centered ? s.tickCorner : undefined}><Tick /></View> : null}
+        {chosen ? <View pointerEvents="none" style={cornerTick ? s.tickCorner : undefined}><Tick /></View> : null}
       </Pressable>
     </Settle>
   );

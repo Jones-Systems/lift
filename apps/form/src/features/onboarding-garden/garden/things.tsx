@@ -1,5 +1,5 @@
 // What the equipment becomes, and the visitors. Every drawing stands on y = 0 with its middle at x = 0.
-import { Circle, G, Path, Rect } from 'react-native-svg';
+import { Circle, G, Path } from 'react-native-svg';
 import type { GardenPalette } from '../tokens';
 import { blob, petal, place, str } from './geom';
 import { tones } from './scenetokens';
@@ -43,10 +43,11 @@ export const CaneArt = ({ tall }: { tall: number }) => <>
   <Path d={`M0 6L0 ${-tall}`} stroke={tones.caneDeep} strokeWidth={5.2} strokeLinecap="round" /><Path d={`M-0.7 5L-0.7 ${-tall}`} stroke={tones.cane} strokeWidth={3.2} strokeLinecap="round" />
   {[0.22, 0.5, 0.78].map(t => <Path key={t} d={`M-3 ${-tall * t}L3 ${-tall * t}`} stroke={tones.caneDeep} strokeWidth={2.2} strokeLinecap="round" />)}
 </>;
-/** A soft tie: a loop and two short ends. `reach` is the way to the stem, positive to the right. */
-export const TieArt = ({ reach }: { reach: number }) => <>
-  <Path d={`M${reach + Math.sign(reach) * 3} -1Q${reach / 2} -9 0 -3Q${reach / 2} 7 ${reach + Math.sign(reach) * 3} 2Z`} fill={tones.tie} />
-  <Path d="M0 0C-9 -9 -13 -2 -2 1C-9 6 -7 10 -5 12M0 0C3 5 2 9 4 13" stroke={tones.tieDeep} strokeWidth={2.8} strokeLinecap="round" fill="none" />
+/** A soft tie round a stem and its cane, `half` the way between them, with a small bow. */
+export const TieArt = ({ half }: { half: number }) => <>
+  <Path d={`M${-half - 3} -1.6Q0 3 ${half + 3} -1.6L${half + 3} 2.4Q0 7 ${-half - 3} 2.4Z`} fill={tones.tieDeep} />
+  <Path d="M-1 3C-4 8 -5 10 -4 14M1 3C4 7 5 10 6 13" stroke={tones.tieDeep} strokeWidth={2.4} strokeLinecap="round" fill="none" />
+  <Path d={str(place(petal(10, 8.4, 0.62, 0.6, 0.3), { rot: -76, y: 2 }), place(petal(10, 8.4, 0.62, 0.6, 0.3), { rot: 76, y: 2 }))} fill={tones.tie} /><Circle cx={0} cy={2.2} r={2.5} fill={tones.tieDeep} />
 </>;
 
 /** One butterfly wing, right side, hinged on x = 0. */
@@ -73,4 +74,3 @@ export const SpadeArt = () => <>
 
 export const PuddleArt = ({ big }: { big: boolean }) => { const w = big ? 34 : 24; return <><Path d={str(blob(0, 0, w, 5.4))} fill={tones.puddle} /><Path d={str(blob(-w * 0.2, -1.2, w * 0.45, 1.7))} fill={tones.puddleLight} /></>; };
 export const DewArt = ({ r }: { r: number }) => <><Circle r={r} fill={tones.dewShade} /><Circle cx={-r * 0.1} cy={-r * 0.12} r={r * 0.82} fill={tones.dew} /><Circle cx={-r * 0.3} cy={-r * 0.36} r={r * 0.24} fill={tones.daisy} /></>;
-export const Slab = ({ w, h, fill }: { w: number; h: number; fill: string }) => <Rect x={-w / 2} y={-h} width={w} height={h} fill={fill} />;

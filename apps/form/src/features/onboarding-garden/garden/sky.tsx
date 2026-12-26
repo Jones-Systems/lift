@@ -16,23 +16,30 @@ const Wash = memo(function Wash({ width, height, name, stops }: { width: number;
 
 export const Sky = memo(function Sky({ width, height, light, clear }: { width: number; height: number; light: SharedValue<number>; clear: boolean }) {
   const p = palettes[clear ? 'clear' : 'standard'], tall = Math.min(height, 720), key = clear ? 'clear' : 'standard';
-  const day = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, light.value)) }), [light]);
+  // Peach never mixes straight into blue: a cream morning lies between them, so the sky stays clean at every step.
+  const morning = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, light.value * 1.9 - 0.05)) }), [light]);
+  const day = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, light.value * 1.7 - 0.62)) }), [light]);
   return <>
     <Wash width={width} height={tall} name={`dawn-${key}`} stops={p.dawn} />
+    <Animated.View style={[area(0, 0, width, tall), morning]}><Wash width={width} height={tall} name={`morning-${key}`} stops={[tones.morning, p.sunHalo, p.day[2]]} /></Animated.View>
     <Animated.View style={[area(0, 0, width, tall), day]}><Wash width={width} height={tall} name={`day-${key}`} stops={p.day} /></Animated.View>
   </>;
 });
 
 const R = 58;
-/** Low and large behind the hills at first light, higher and brighter by day. */
-export const Sun = memo(function Sun({ width, light, ground, win, clear }: { width: number; light: SharedValue<number>; ground: SharedValue<number>; win: SharedValue<number>; clear: boolean }) {
+/**
+ * Low and large behind the hills at first light, higher by day, and always inside the free window: the top of the disc
+ * never reaches the words above it.
+ */
+export const Sun = memo(function Sun({ width, light, ground, win, middle, clear }: { width: number; light: SharedValue<number>; ground: SharedValue<number>; win: SharedValue<number>; middle: SharedValue<number>; clear: boolean }) {
   const p = palettes[clear ? 'clear' : 'standard'], reach = clear ? R + 6 : R * 2.5;
   const climb = useAnimatedStyle(() => {
-    const l = Math.min(1, Math.max(0, light.value)), low = ground.value - win.value * 0.5, high = Math.max(86, ground.value - win.value * 1.3);
-    return { transform: [{ translateX: width * (0.7 + 0.12 * l) }, { translateY: low + (high - low) * l }, { scale: 1.08 - 0.3 * l }] };
-  }, [width, light, ground, win]);
+    const l = Math.min(1, Math.max(0, light.value)), r = Math.min(R, Math.max(30, win.value * 0.235)) * (1.04 - 0.2 * l), m = middle.value;
+    const top = ground.value - win.value - 6 + r, low = Math.max(top, ground.value - win.value * 0.46), y = low + (top - low) * l;
+    return { transform: [{ translateX: width * (0.72 + 0.1 * l) * (1 - m) + width * 0.5 * m }, { translateY: y }, { scale: r / R }] };
+  }, [width, light, ground, win, middle]);
   return <Animated.View style={[point(0, 0), climb]}><Svg style={box(-reach, -reach)} width={reach * 2} height={reach * 2} viewBox={`${-reach} ${-reach} ${reach * 2} ${reach * 2}`}>
-    {clear ? null : <><Circle r={R * 2.4} fill={p.sunHalo} opacity={0.42} /><Circle r={R * 1.9} fill={p.sunHalo} opacity={0.55} /><Circle r={R * 1.42} fill={p.sunHalo} /></>}
+    {clear ? null : <><Circle r={R * 2.4} fill={p.sunHalo} opacity={0.3} /><Circle r={R * 1.88} fill={p.sunHalo} opacity={0.5} /><Circle r={R * 1.4} fill={p.sunHalo} /></>}
     <Circle r={R} fill={p.sun} />
   </Svg></Animated.View>;
 });
@@ -52,5 +59,5 @@ export const Clouds = memo(function Clouds({ width, ground, win, still }: { widt
 const Cloud = memo(function Cloud({ x, up, shape, way, drift, ground, win }: { x: number; up: number; shape: 0 | 1; way: number; drift: SharedValue<number>; ground: SharedValue<number>; win: SharedValue<number> }) {
   const { w, h, back, front } = shapes[shape];
   const move = useAnimatedStyle(() => ({ transform: [{ translateX: x + way * drift.value * scene.cloudDrift }, { translateY: ground.value - win.value * up }] }), [x, way, up, drift, ground, win]);
-  return <Animated.View style={[point(0, 0), move]}><Svg style={StyleSheet.absoluteFill} width={w} height={h} viewBox={`0 0 ${w} ${h}`}><Path d={back} fill={tones.cloudShade} opacity={0.75} /><Path d={front} fill={palettes.standard.cloud} opacity={0.95} /></Svg></Animated.View>;
+  return <Animated.View style={[point(0, 0), move]}><Svg style={StyleSheet.absoluteFill} width={w} height={h} viewBox={`0 0 ${w} ${h}`}><Path d={back} fill={tones.cloudShade} opacity={0.7} /><Path d={front} fill={palettes.standard.cloud} opacity={0.95} /></Svg></Animated.View>;
 });

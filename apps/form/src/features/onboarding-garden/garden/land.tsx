@@ -1,6 +1,6 @@
 // The ground: rolling hills, the turf along the soil line, and the honey-coloured earth below it.
 import { memo } from 'react';
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { palettes, type GardenPalette } from '../tokens';
 import { blob, noise, petal, place, str, type Shape } from './geom';
 import { box } from './parts';
@@ -55,7 +55,7 @@ export const Hills = memo(function Hills({ width, range, clear }: { width: numbe
     const ticks = [...Array(clear ? 0 : 22)].map((_, i) => { const x = w * (0.02 + (i / 22) * 0.98), h = heightAt(nearLine, x / w), yy = -h * (0.32 + 0.5 * Math.abs(noise(i + 3))); return `M${f(x - 3)} ${f(yy)}L${f(x - 4.6)} ${f(yy - 6)}M${f(x)} ${f(yy)}L${f(x)} ${f(yy - 8)}M${f(x + 3)} ${f(yy)}L${f(x + 4.6)} ${f(yy - 6)}`; }).join('');
     art = <>
       <Path d={hill(w, nearLine, floor)} fill={p.hillNear} />
-      {clear ? null : <><Path d={`${through([[0, y(0) + 16], [w * 0.3, y(w * 0.3) + 20], [w * 0.62, y(w * 0.62) + 14], [w, y(w) + 18]])}L${w} ${floor}L0 ${floor}Z`} fill={p.grass} opacity={0.2} /><Path d={ticks} stroke={p.grass} strokeWidth={2} strokeLinecap="round" opacity={0.55} /></>}
+      {clear ? null : <><Path d={`${through([[0, y(0) + 16], [w * 0.3, y(w * 0.3) + 20], [w * 0.62, y(w * 0.62) + 14], [w, y(w) + 18]])}L${w} ${floor}L0 ${floor}Z`} fill={p.grass} opacity={0.16} /><Path d={`M${w * 0.5} ${y(w * 0.5) + 1}C${w * 0.52} -34 ${w * 0.4} -26 ${w * 0.38} 8L${w * 0.62} 8C${w * 0.62} -24 ${w * 0.6} -36 ${w * 0.575} ${y(w * 0.575) + 1}Z`} fill={tones.path} opacity={0.85} /><Path d={ticks} stroke={p.grass} strokeWidth={2} strokeLinecap="round" opacity={0.55} /></>}
     </>;
   }
   return <Svg style={box(0, -top)} width={w} height={top + floor} viewBox={`0 ${-top} ${w} ${top + floor}`}>{art}</Svg>;
@@ -88,10 +88,10 @@ export const Earth = memo(function Earth({ width, depth, clear }: { width: numbe
     <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={p.earth} /><Stop offset={String(Math.min(0.9, 420 / depth))} stopColor={p.earthDeep} /><Stop offset="1" stopColor={p.earthDeep} /></LinearGradient></Defs>
     <Path d={`M0 0L${w} 0L${w} ${depth}L0 ${depth}Z`} fill={`url(#${id})`} />
     {clear ? null : <>
-      <Path d={`${seam(26, 2, 5)}L${w} 0L0 0Z`} fill={p.pebble} opacity={0.5} />
-      {[112, 238, 392, 566, 760, 980].filter(y => y < depth - 20).map((y, i) => <Path key={y} d={seam(y, i * 6 + 9, 8)} stroke={i % 2 ? p.pebble : p.earthLight} strokeWidth={i % 2 ? 5 : 11} strokeLinecap="round" fill="none" opacity={0.55} />)}
-      {pebbles.map(({ x, y, r, tilt }, i) => <Ellipse key={i} cx={x} cy={y} rx={r * 1.25} ry={r} rotation={tilt} originX={x} originY={y} fill={i % 3 ? p.pebble : p.earthLight} opacity={0.75} />)}
-      {([[0.12, 66, 20], [0.88, 58, -24], [0.62, 88, 8]] as const).map(([t, y, rot], i) => <G key={i} transform={`translate(${t * w} ${y}) rotate(${rot})`}><Path d={str(petal(15, 10, 0.4, 0.1, 0.5))} fill={p.root} /><Circle cx={0} cy={-6} r={1.4} fill={p.earthLight} /></G>)}
+      <Path d={`${seam(24, 2, 3)}L${w} 0L0 0Z`} fill={p.pebble} opacity={0.42} />
+      {[112, 238, 392, 566, 760, 980].filter(y => y < depth - 20).map((y, i) => <Path key={y} d={seam(y, i * 6 + 9, 8)} stroke={i % 2 ? p.pebble : p.earthLight} strokeWidth={i % 2 ? 4 : 11} strokeLinecap="round" fill="none" opacity={0.4} />)}
+      {pebbles.map(({ x, y, r, tilt }, i) => <Ellipse key={i} cx={x} cy={y} rx={r * 1.25} ry={r} rotation={tilt} originX={x} originY={y} fill={i % 3 ? p.pebble : p.earthLight} opacity={0.36} />)}
+      {([[0.09, 66, 24], [0.93, 58, -30], [0.6, 92, 12]] as const).map(([t, y, rot], i) => <G key={i} transform={`translate(${t * w} ${y}) rotate(${rot})`} opacity={0.5}><Path d={str(petal(15, 10, 0.4, 0.1, 0.5))} fill={p.root} /><Path d="M-1.4 -3Q-2.6 -7 -0.8 -11" stroke={p.earthLight} strokeWidth={1.4} strokeLinecap="round" fill="none" /></G>)}
     </>}
   </Svg>;
 });
