@@ -2,7 +2,6 @@
 // Adapted from design/form-figure-engine/view/looks.ts, which holds the muscle-chart looks for the same body.
 // Colours only read the pose, so nothing here can change a movement.
 import { bodyPalette as c, worldPalette, type WorldId } from '../tokens';
-import type { Shape } from './surface';
 
 /** The colour of a muscle in its quiet moments, half way, and at its hardest. */
 export type Ramp = readonly [string, string, string];
@@ -44,8 +43,6 @@ export type Look = {
 /** The body wears the same clothes in every colour world; only what is round it changes. */
 export const lookOf = (world: WorldId): Look => ({ ...worldPalette[world], ...c });
 
-/** Soft muscles and a slightly larger head: a friendly figure, still a body you can copy. */
-export const FRIENDLY: Shape = { definition: 0.5, mass: -0.05 };
 export const HEAD_SCALE = 1.12;
 
 /** The colours a look uses for a way of showing timing. */

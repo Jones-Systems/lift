@@ -10,8 +10,8 @@ import type { ScreenId } from '../../types';
 import { Icon } from '../a/art';
 import type { IconName } from '../a/assets/generatedicons';
 import { TABS } from '../a/frame';
-import { Txt, type TxtProps } from '../a/primitives';
-import { t, tabular, useTextScale } from '../a/theme';
+import { Txt as PlainTxt, type TxtProps } from '../a/primitives';
+import { t, tabular, TextScaleOverride, useTextScale } from '../a/theme';
 import { smallArt } from './body/stillAssets';
 import { moveInfo, type MoveId } from './moves';
 import { k, skin, worldPalette, type WorldId } from './tokens';
@@ -19,6 +19,12 @@ import { k, skin, worldPalette, type WorldId } from './tokens';
 /** From this text size up, things that sit side by side go under each other. */
 const ROOMY = 1.35;
 export const useRoomy = () => useTextScale().fontScale > ROOMY;
+
+/** Text that follows the reader's size, up to `maxFontSizeMultiplier` where it sits inside a shape, in the gallery's sizes as well as the phone's. */
+export function Txt({ maxFontSizeMultiplier: most, ...props }: TxtProps) {
+  const { fontScale } = useTextScale();
+  return typeof most === 'number' && fontScale > most ? <TextScaleOverride fontScale={most}><PlainTxt {...props} /></TextScaleOverride> : <PlainTxt {...props} maxFontSizeMultiplier={most ?? undefined} />;
+}
 
 /* ---------------- coming to life ---------------- */
 
@@ -316,7 +322,7 @@ const s = StyleSheet.create({
   hill: { height: k.hill, marginTop: -k.hill },
   lip: { borderRadius: k.radius, paddingBottom: k.lip }, face: { minHeight: k.button, borderRadius: k.radius, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.space.s8, paddingHorizontal: t.space.s20, paddingVertical: t.space.s8 },
   faceSmall: { minHeight: k.buttonSmall }, pushSmallHost: { alignSelf: 'flex-start' }, sunk: { transform: [{ translateY: k.lip }] }, pushLabel: { textAlign: 'center', flexShrink: 1 },
-  link: { minHeight: k.target, flexDirection: 'row', alignItems: 'center', gap: t.space.s4, alignSelf: 'flex-start' }, linkText: { color: skin.action, flexShrink: 1 },
+  link: { minHeight: k.target, flexDirection: 'row', alignItems: 'center', gap: t.space.s4, alignSelf: 'flex-start' }, linkText: { color: skin.action, flexShrink: 1, textAlign: 'center' },
   round: { width: k.play, height: k.play, borderRadius: k.radius, backgroundColor: skin.glass, alignItems: 'center', justifyContent: 'center' }, roundQuiet: { backgroundColor: skin.quiet },
   pill: { minHeight: k.play, paddingHorizontal: t.space.s16, borderRadius: k.radius, backgroundColor: skin.quiet, justifyContent: 'center' }, pillOn: { backgroundColor: skin.ink }, onInk: { color: skin.onAction },
   figurine: { alignItems: 'center', justifyContent: 'flex-end' }, spot: { position: 'absolute', bottom: 0 },

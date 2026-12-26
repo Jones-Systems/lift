@@ -8,8 +8,9 @@ import { MotionPlayer } from '../../../features/shared/figure3d/player';
 import { MOVE_LIST, moveInfo, muscleName, type MoveId } from '../moves';
 import { stage as G, sunset, type WorldId } from '../tokens';
 import { readFigure, type Figure, type FigureHeader } from './asset';
-import { FRIENDLY, lookOf, showOf, type Look } from './looks';
+import { lookOf, showOf, type Look } from './looks';
 import { FormRenderer, type View } from './renderer';
+import { FRIENDLY } from './surface';
 import { Tags } from './tags';
 import { levelsOf, readAt, TIMINGS, type Levels } from './timing';
 
@@ -24,6 +25,8 @@ export type StageOptions = {
 type Camera = { yaw: number; pitch: number; zoom: number; spin: number };
 export type Host = { el: HTMLElement; options: StageOptions; camera: Camera | null; goal: Camera['yaw'] | null; picture: HTMLCanvasElement | null; onLive?: () => void; onPhase?: (phase: string) => void; /** The first time a finger turns the body. */ onTurn?: () => void };
 
+/** Lifts done lying down or on the hands, where the space for names is above. */
+const LOW = ['push-up', 'bench-press'];
 const BREATH_MS = 8000, BREATH = 0.013;
 const TURN_PER_PIXEL = 0.011, TILT_PER_PIXEL = 0.007, MAX_ZOOM = 2.2;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -131,7 +134,7 @@ export class BodyEngine {
     if (L) for (const [i, row] of this.slots) r.level[i] = side && this.figure.labels[i].side !== side ? -1 : now(row);
     const base: View = { x: 0, y: 0, w: W, h: room, yaw: c.yaw, pitch: c.pitch, zoom: c.zoom }, view: View = { ...base, h: H, distance: r.fit(base) * H / room, rise: 0.5 - middle / H };
     r.render(f, [view]);
-    return this.tags.draw(view, { top: o.top + G.tagTop, bottom: H - o.bottom - G.tagBottom }, (g) => { const row = L?.muscles.indexOf(g) ?? -1; return row < 0 ? 0 : now(row); }, resting ? 0 : f.opacity);
+    return this.tags.draw(view, { top: o.top + G.tagTop, bottom: H - o.bottom - G.tagBottom, buttons: H - G.tagButtons, above: LOW.includes(f.track.id) }, (g) => { const row = L?.muscles.indexOf(g) ?? -1; return row < 0 ? 0 : now(row); }, resting ? 0 : f.opacity);
   }
 
   /** One finger turns the body sideways and still scrolls the page up and down; two fingers come closer. */

@@ -1,7 +1,7 @@
 // Name tags on the 3D body: soft pills that point to a working muscle, fill with its colour as it works and pop while it
 // really pushes. They read the same pose and camera the renderer drew, so a tag cannot point to where a muscle used to be.
 // Adapted from design/form-figure-engine/view/names.ts.
-import { tagStyle as S } from '../tokens';
+import { stage as G, tagStyle as S } from '../tokens';
 import type { Figure } from './asset';
 import { PUSHES } from './looks';
 import type { FormRenderer, View } from './renderer';
@@ -41,10 +41,11 @@ export class Tags {
   private look(v: View): void {
     const spots = this.tags.flatMap((t) => t.spots); if (!spots.length) return; this.turn += 1; if (this.turn % 6) return;
     const s = spots[this.turn / 6 % spots.length], at = this.renderer.project(s.vertex, v); if (at.facing < 0.08) return;
-    const front = this.renderer.pick(at.x, at.y, v, 6); s.covered = front >= 0 && this.renderer.project(front, v).depth < at.depth - 0.045;
+    const front = this.renderer.pick(at.x, at.y, v, 6, 0.024), own = front >= 0 && this.figure.label[front] === this.figure.label[s.vertex];
+    s.covered = front >= 0 && !own && this.renderer.project(front, v).depth < at.depth - 0.06;
   }
   /** `level` says how hard each group works now. Returns whether a tag is still sliding to its place. */
-  draw(v: View, box: { top: number; bottom: number }, level: (group: string) => number, opacity: number): boolean {
+  draw(v: View, box: { top: number; bottom: number; /** Where the buttons on the right begin. */ buttons: number; /** Keep the names above a body that lies low, clear of its face. */ above?: boolean }, level: (group: string) => number, opacity: number): boolean {
     this.layer.style.opacity = String(opacity); if (!this.tags.length) return false;
     this.look(v); let sliding = false; const mid = v.x + v.w / 2;
     const placed = this.tags.flatMap((tag) => {
@@ -56,11 +57,11 @@ export class Tags {
     });
     for (const right of [false, true]) {
       const col = placed.filter((p) => (p.x >= mid) === right).sort((a, b) => a.y - b.y); let low = box.top;
-      const ys = col.map((p) => { const y = Math.max(low, p.y - S.lift); low = y + S.step; return y; }), over = Math.max(0, low - S.step + S.high - box.bottom);
+      const ys = col.map((p) => { const y = box.above ? low : Math.max(low, p.y - S.lift); low = y + S.step; return y; }), over = Math.max(0, low - S.step + S.high - box.bottom), lifted = right ? Math.max(over, Math.min(low - S.step + S.high - box.buttons, (ys[0] ?? 0) - box.top)) : over;
       col.forEach(({ tag, x, y: py }, i) => {
-        const to = ys[i] - over, k = level(tag.group), push = k >= PUSHES; if (!tag.wide) tag.wide = tag.pill.offsetWidth;
+        const to = ys[i] - lifted, aside = right && to + S.high > box.buttons ? G.tagAside : 0, k = level(tag.group), push = k >= PUSHES; if (!tag.wide) tag.wide = tag.pill.offsetWidth;
         tag.y = tag.y === null ? to : tag.y + (to - tag.y) * 0.2; if (Math.abs(to - tag.y) > 0.3) sliding = true;
-        const left = right ? v.x + v.w - S.margin - tag.wide : v.x + S.margin, from = right ? left : left + tag.wide, cy = tag.y + S.high / 2, bend = right ? from - S.bend : from + S.bend;
+        const left = right ? v.x + v.w - S.margin - aside - tag.wide : v.x + S.margin, from = right ? left : left + tag.wide, cy = tag.y + S.high / 2, bend = right ? from - S.bend : from + S.bend;
         tag.pill.style.transform = `translate(${left.toFixed(1)}px,${tag.y.toFixed(1)}px) scale(${push ? S.pop : 1})`; tag.pill.style.color = push ? S.onColour : S.ink; tag.fill.style.transform = `scaleX(${push ? 1 : 0})`;
         tag.line.setAttribute('d', `M${from.toFixed(1)} ${cy.toFixed(1)}C${bend.toFixed(1)} ${cy.toFixed(1)} ${((bend + x) / 2).toFixed(1)} ${py.toFixed(1)} ${x.toFixed(1)} ${py.toFixed(1)}`); tag.dot.setAttribute('cx', x.toFixed(1)); tag.dot.setAttribute('cy', py.toFixed(1));
       });

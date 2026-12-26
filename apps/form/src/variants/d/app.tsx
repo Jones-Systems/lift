@@ -1,14 +1,13 @@
 // What every Open Mat 3D screen shares: the state and its actions, the size of the phone, and the box the 3D body stands in.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Txt } from '../a/primitives';
 import { t } from '../a/theme';
 import { Stage } from './body/Stage';
 import type { StageHandle, StageProps } from './body/stageProps';
 import type { Action, State } from './model';
 import { describeMove, moveInfo, type MoveId } from './moves';
 import { k, skin } from './tokens';
-import { Hill, RoundButton, useCalm, useRoomy } from './ui';
+import { Hill, RoundButton, useCalm, useRoomy, Txt } from './ui';
 
 export type Api = {
   state: State; act: (action: Action) => void; /** Closes the sheet on top with its exit motion, then runs `after`. */ closeSheet: (after?: () => void) => void;
@@ -35,7 +34,7 @@ let hasTurned = false;
 export function StageBox({ height, move, playback, mode, at, children, hill = true, controls = true, hint, top = 0, bottom = k.hill, style, ...stage }: {
   height: number; playback?: Playback; children?: ReactNode; hill?: boolean; /** Pause and turn buttons. */ controls?: boolean; /** Says once that the body can be turned. */ hint?: boolean; style?: StyleProp<ViewStyle>; mode?: StageProps['mode'];
 } & Omit<StageProps, 'reduceMotion' | 'label' | 'handle' | 'onLive' | 'onTurn' | 'mode'> & { label?: string }) {
-  const calm = useCalm(), [live, setLive] = useState(false), [turned, setTurned] = useState(hasTurned), handle = useRef<StageHandle | null>(null);
+  const calm = useCalm(), roomy = useRoomy(), [live, setLive] = useState(false), [turned, setTurned] = useState(hasTurned), handle = useRef<StageHandle | null>(null);
   const onTurn = useCallback(() => { hasTurned = true; setTurned(true); }, []);
   const [settled, setSettled] = useState(false);
   useEffect(() => { if (!live || !hint) return undefined; const id = setTimeout(() => setSettled(true), k.hintMs); return () => clearTimeout(id); }, [live, hint]);
@@ -43,7 +42,7 @@ export function StageBox({ height, move, playback, mode, at, children, hill = tr
     <View style={[{ height }, s.clip, style]}>
       <Stage {...stage} move={move} mode={mode ?? playback?.mode ?? 'play'} at={at ?? playback?.at} top={top} bottom={bottom} reduceMotion={calm} label={stage.label ?? describeMove(move)} handle={handle} onLive={setLive} onTurn={onTurn} />
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{children}</View>
-      {live && hint && !turned && !settled ? <View pointerEvents="none" style={s.hint}><Txt role="caption">Drag me to turn</Txt></View> : null}
+      {live && hint && !roomy && !turned && !settled ? <View pointerEvents="none" style={s.hint}><Txt role="caption">Drag me to turn</Txt></View> : null}
       {live && controls ? (
         <View pointerEvents="box-none" style={s.controls}>
           <RoundButton glyph="turn" label="Turn the figure" onPress={() => { onTurn(); handle.current?.turn(); }} testID="d-turn" />

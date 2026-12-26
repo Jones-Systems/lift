@@ -6,13 +6,12 @@ import { Icon } from '../a/art';
 import { Composer } from '../a/components';
 import { fixtures } from '../a/generatedfixtures';
 import { weekCounts } from '../a/model';
-import { Txt } from '../a/primitives';
 import { t, tabular } from '../a/theme';
 import { StageBox, useApi, usePlayback, useStageHeight } from './app';
 import { faceArt, standingArt } from './body/stillAssets';
 import { COMPOSER_LIMIT, CREW, currentMove, entriesIn, planMoves, planTotals, setsOf, setWord, shorthand, spoken, TROUBLE } from './model';
 import { k, skin, worldPalette } from './tokens';
-import { CountUp, Credit, Crew, DotLine, Figurine, Hill, Link, MoveRow, NoticePill, Pebble, Pill, Push, Rise, useCalm, useRoomy, useSeen } from './ui';
+import { CountUp, Credit, Crew, DotLine, Figurine, Hill, Link, MoveRow, NoticePill, Pebble, Pill, Push, Rise, useCalm, useRoomy, useSeen, Txt } from './ui';
 
 function Notice({ tab }: { tab: 'today' | 'plan' | 'coach' }) {
   const { state, act } = useApi(), n = state.notice; if (!n || n.tab !== tab) return null;
@@ -75,9 +74,9 @@ export function TodayScreen() {
         <Push label={n ? 'Keep going' : 'Let’s move'} onPress={() => act({ type: 'go', to: 'workout', now: Date.now() })} style={s.start} testID="d-start" />
         <Notice tab="today" />
         {state.plan === 'full' && !n ? <Link label="Only have 20 minutes?" onPress={() => act({ type: 'open-adjust', from: 'today' })} style={s.self} testID="d-short" /> : <View style={s.gap} />}
-        <Pressable testID="d-crew" accessibilityRole="button" accessibilityLabel={`${CREW.name}: ${CREW.moved} of ${CREW.of} moved this week`} onPress={() => act({ type: 'open-sheet', sheet: 'crew' })} style={({ pressed }) => [s.crew, pressed && s.pressed]}>
+        <Pressable testID="d-crew" accessibilityRole="button" accessibilityLabel={`${CREW.name}: ${CREW.moved} of ${CREW.of} moved this week`} onPress={() => act({ type: 'open-sheet', sheet: 'crew' })} style={({ pressed }) => [s.crew, roomy && s.crewRoomy, pressed && s.pressed]}>
           <Crew of={CREW.of} moved={CREW.moved} />
-          <View style={s.fill}><Txt role="bodyStrong">{CREW.name}</Txt><Txt role="meta" style={[tabular, s.soft]}>{`${CREW.moved} of ${CREW.of} moved this week`}</Txt></View>
+          <View style={roomy ? s.middle : s.fill}><Txt role="bodyStrong">{CREW.name}</Txt><Txt role="meta" style={[tabular, s.soft]}>{`${CREW.moved} of ${CREW.of} moved this week`}</Txt></View>
           <Icon name="chevron-right" size={k.iconSmall} color={skin.soft} />
         </Pressable>
         <Rise style={s.block}>
@@ -233,7 +232,7 @@ function Drop({ go, order, children }: { go: boolean; order: number; children: R
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, centre: { textAlign: 'center' }, soft: { color: skin.soft }, onAction: { color: skin.onAction }, pressed: { transform: [{ scale: k.pressed }] },
-  head: { paddingHorizontal: t.space.s16, alignItems: 'center' }, titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: t.space.s8 }, going: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 }, gap: { height: t.space.s14 }, crew: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space.s12, minHeight: k.record },
+  head: { paddingHorizontal: t.space.s16, alignItems: 'center' }, titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: t.space.s8 }, going: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12 }, gap: { height: t.space.s14 }, middle: { alignItems: 'center' }, crewRoomy: { flexDirection: 'column', gap: t.space.s4 }, crew: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: t.space.s12, minHeight: k.record },
   greeting: { alignItems: 'center', paddingHorizontal: k.gutter }, under: { backgroundColor: skin.panel, paddingHorizontal: k.gutter }, block: { marginTop: t.space.s24 }, self: { alignSelf: 'center' }, start: { marginTop: t.space.s14 }, notice: { marginTop: t.space.s12 },
   picks: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' },
   week: { flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch', marginTop: t.space.s4 }, day: { alignItems: 'center', gap: t.space.s4, minWidth: k.play },

@@ -2,12 +2,11 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { SheetSpec } from '../a/frame';
-import { Txt } from '../a/primitives';
 import { t, tabular } from '../a/theme';
 import type { Api } from './app';
 import { CREW, currentMove, entriesIn, entriesOf, load, PLAN, planMoves, planTotals, setsOf, setWord, shorthand, spoken, type Entry } from './model';
 import { k, skin } from './tokens';
-import { Credit, Crew, Figurine, MoveRow, Push, Rise, SetsLine } from './ui';
+import { Credit, Crew, Figurine, MoveRow, Push, Rise, SetsLine, Txt } from './ui';
 
 const Lines = ({ entries }: { entries: readonly Entry[] }) => <>{entries.map((e, i) => { const m = PLAN.find((x) => x.id === e.move)!; return <Rise key={e.move} order={i}><SetsLine move={e.move} name={m.name} kg={load(e.kg, m.each)} reps={e.reps} seed={i} /></Rise>; })}</>;
 

@@ -25,6 +25,13 @@ const NECK = [0, 1.485, 0.02];
 const MUSCLE_SLOTS = 96;
 
 const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
+/**
+ * How much lamplight reaches a point of the shadow map. The depths are compared here rather than by the graphics chip, because
+ * Safari on some iPhone chips answers "in shadow" for everything when the chip is asked.
+ */
+const LIT = `
+float open1(vec2 u, float z){ return step(z,texture(uSM,u).r); }
+float lit(vec3 q){ vec2 p=q.xy*SIDE-.5, f=fract(p), a=(floor(p)+.5)/SIDE; float e=1./SIDE; return mix(mix(open1(a,q.z),open1(a+vec2(e,0),q.z),f.x),mix(open1(a+vec2(0,e),q.z),open1(a+e,q.z),f.x),f.y); }`.replaceAll('SIDE', SHADOW.toFixed(1));
 const VS = `#version 300 es
 precision highp float; precision highp sampler2D;
 layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=5) in vec4 aExtra; layout(location=6) in vec2 aTint; layout(location=4) in float aFibre; layout(location=7) in float aMuscle;
@@ -56,9 +63,9 @@ void main(){
 }`.replace('MUSCLES', String(MUSCLE_SLOTS)).replaceAll('NECK', vec3(NECK)).replaceAll('HEAD', HEAD_SCALE.toFixed(3)).replaceAll('SWELL_AT', vec3(SWELL.at)).replaceAll('SWELL_SIZE', vec3(SWELL.size));
 // vRest is the body standing still, so clothes and face stay put as it moves.
 const FS_BODY = `#version 300 es
-precision highp float; precision highp sampler2DShadow;
+precision highp float; precision highp sampler2D;
 in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead, vFibre; in vec2 vTint; in float vLevel; in vec4 vShadow;
-uniform vec3 uEye, uL, uMain[3], uHelp[3], uSkin, uBlush, uHair, uFace, uTop, uTrim, uShorts, uSock, uShoe, uSole, uShade, uRim; uniform float uEven, uSolid; uniform sampler2DShadow uSM; out vec4 col;
+uniform vec3 uEye, uL, uMain[3], uHelp[3], uSkin, uBlush, uHair, uFace, uTop, uTrim, uShorts, uSock, uShoe, uSole, uShade, uRim; uniform float uEven, uSolid; uniform sampler2D uSM; out vec4 col;
 DRESS
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
 float into(float d){ float w=fwidth(d)*.8+.0004; return 1.-smoothstep(-w,w,d); }
@@ -69,7 +76,8 @@ vec3 tone(vec3 r[3]){ return mix(mix(r[0],r[1],clamp((vLevel-QUIET)/(MIDDLE-QUIE
 vec3 sheer(vec3 base, vec3 r[3]){ return mix(base,tone(r),mix(uSolid,1.,pow(clamp((vLevel-QUIET)/(PUSH-QUIET),0.,1.),1.4))); }
 /** Working muscles in one colour, helping muscles in the other. Where both meet, the working one wins. */
 vec3 paint(vec3 base, float k){ float w=fwidth(vTint.x)+fwidth(vTint.y)+.08; vec3 was=base; base=mix(base,sheer(was,uHelp),smoothstep(.5-w,.5+w,vTint.y)*k); return mix(base,sheer(was,uMain),smoothstep(.5-w,.5+w,vTint.x)*k); }
-float shade(){ vec3 q=vShadow.xyz*.5+.5; float s=0.; q.z-=.0014; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0016,q.z)); return s/9.; }
+${LIT}
+float shade(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0014; float s=lit(q); for(int k=0;k<4;k++) s+=lit(q+vec3(vec2(k%2==0?-1.:1.,k<2?-1.:1.)*.0015,0)); return s/5.; }
 void main(){
   vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(0.,.3,dot(N,uL)));
   bool trunk=vArm<.5||p.y>1.2; float shorts=edge(HEM,p.y)*(1.-edge(WAIST,p.y))*step(vArm,.5), dTop=trunk?tankAt(p):1., top=into(dTop), hair=vHead>.5?into(hairAt(p)):0., shoe=1.-edge(SHOE,p.y), sock=(1.-edge(SOCK,p.y))*(1.-shoe);
@@ -106,14 +114,14 @@ const VS_PROP = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; uniform mat4 uVP, uSVP, uM; out vec3 vNor, vPos; out vec4 vShadow;
 void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; mat3 m=mat3(uM); vNor=normalize(vec3(dot(m[0],m[0])>0.?m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))):aNor)); vShadow=uSVP*p; gl_Position=uVP*p; }`;
 const FS_PROP = `#version 300 es
-precision highp float; precision highp sampler2DShadow; in vec3 vNor, vPos; in vec4 vShadow; uniform vec3 uColor, uL, uEye; uniform float uFlat, uAlpha, uShadow; uniform sampler2DShadow uSM; out vec4 col;
-void main(){ vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=vShadow.xyz*.5+.5; float s=uShadow>0.?mix(1.,texture(uSM,vec3(q.xy,q.z-.002)),uShadow):1.; float d=clamp(dot(n,uL)*.6+.4,0.,1.)*mix(.6,1.,s); vec3 c=uColor*mix(.45+.85*d,1.,uFlat)+(1.-uFlat)*.35*pow(max(dot(n,normalize(uL+V)),0.),40.)*s; float rim=pow(1.-abs(dot(n,V)),3.); col=vec4(c,mix(min(1.,uAlpha+rim*.35),1.,step(.99,uAlpha))); }`;
+precision highp float; precision highp sampler2D; in vec3 vNor, vPos; in vec4 vShadow; uniform vec3 uColor, uL, uEye; uniform float uFlat, uAlpha, uShadow; uniform sampler2D uSM; out vec4 col;${LIT}
+void main(){ vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=vShadow.xyz*.5+.5; float s=uShadow>0.?mix(1.,lit(vec3(q.xy,q.z-.002)),uShadow):1.; float d=clamp(dot(n,uL)*.6+.4,0.,1.)*mix(.6,1.,s); vec3 c=uColor*mix(.45+.85*d,1.,uFlat)+(1.-uFlat)*.35*pow(max(dot(n,normalize(uL+V)),0.),40.)*s; float rim=pow(1.-abs(dot(n,V)),3.); col=vec4(c,mix(min(1.,uAlpha+rim*.35),1.,step(.99,uAlpha))); }`;
 const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow; void main(){ vec3 p=vec3(aPos.x*6.,0.,aPos.z*6.)*2.+vec3(uC.x,0.,uC.z); vP=p.xz-uC.xz; vShadow=uSVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.); }`;
 const FS_FLOOR = `#version 300 es
-precision highp float; precision highp sampler2DShadow; in vec2 vP; in vec4 vShadow; uniform sampler2DShadow uSM; uniform vec3 uInk; uniform float uShade; uniform vec4 uFeet[2]; uniform vec2 uMat; out vec4 col;
+precision highp float; precision highp sampler2D; in vec2 vP; in vec4 vShadow; uniform sampler2D uSM; uniform vec3 uInk; uniform float uShade; uniform vec4 uFeet[2]; uniform vec2 uMat; out vec4 col;${LIT}
 void main(){ float r=length(vP); vec2 m=abs(vP)-uMat+.07; float past=length(max(m,0.))+min(max(m.x,m.y),0.)-.07, a=(1.-smoothstep(0.,.16,past))*step(0.,past)*.5*uShade;
- { vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0026,q.z-.0008)); a=max(a,(1.-s/25.)*uShade*(1.-smoothstep(1.1,2.6,r))); }
+ { vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) s+=open1(q.xy+vec2(x,y)*.0026,q.z-.0008); a=max(a,(1.-s/25.)*uShade*(1.-smoothstep(1.1,2.6,r))); }
  for(int i=0;i<2;i++){ vec2 d=vP-uFeet[i].xy; float c=exp(-dot(d,d)*uFeet[i].w)*uFeet[i].z; a+=c*uShade*(1.-a); }
  col=vec4(uInk*a,a); }`;
 const VS_BG = `#version 300 es
@@ -196,7 +204,7 @@ export class FormRenderer {
     this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.body.names.length * 4, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     this.shadowTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.shadowFbo = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
   }
@@ -324,13 +332,13 @@ export class FormRenderer {
     const c = [0, 1, 3].map((r) => vp[r] * p[0] + vp[r + 4] * p[1] + vp[r + 8] * p[2] + vp[r + 12]), to = norm3([eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]]), m = norm3(n);
     return { x: view.x + (c[0] / c[2] * 0.5 + 0.5) * view.w, y: view.y + (0.5 - c[1] / c[2] * 0.5) * view.h, facing: m[0] * to[0] + m[1] * to[1] + m[2] * to[2], depth: c[2] };
   }
-  /** The nearest point of the body under a canvas position, or -1. A larger step looks at fewer points. */
-  pick(x: number, y: number, view: View, step = 1): number {
-    const { vp } = this.camera(view), p = [0, 0, 0], reach = 9 * Math.sqrt(step); let best = -1, near = Infinity;
+  /** The nearest point of the body under a canvas position, or -1. A larger step looks at fewer points. `within` is in metres on the body, so a small body is not searched too widely. */
+  pick(x: number, y: number, view: View, step = 1, within?: number): number {
+    const { vp } = this.camera(view), p = [0, 0, 0], metre = Math.hypot(vp[1], vp[5], vp[9]) * view.h / 2; let best = -1, near = Infinity;
     for (let v = 0; v < this.figure.count; v += step) {
       this.posed(v, p); const w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15];
       const dx = view.x + ((vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12]) / w * 0.5 + 0.5) * view.w - x, dy = view.y + (0.5 - (vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13]) / w * 0.5) * view.h - y, d = Math.hypot(dx, dy);
-      if (d < reach && w + d * 0.006 < near) { near = w + d * 0.006; best = v; }
+      if (d < (within === undefined ? 9 * Math.sqrt(step) : within * metre / w) && w + d * 0.006 < near) { near = w + d * 0.006; best = v; }
     }
     return best;
   }

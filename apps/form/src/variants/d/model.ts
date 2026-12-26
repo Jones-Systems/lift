@@ -65,7 +65,7 @@ export function launchState(screen: ScreenId, fixture?: string, now = Date.now()
   // Opening Workout never starts one: it shows what would start. `state=active` opens a workout under way.
   if (screen === 'workout' && fixture === 'active') s.session = newSession(now);
   if (fixture === 'in-progress') { s.logged = [{ move: 0, set: 1, reps: 10, kg: 40 }]; s.session = { ...newSession(now - FIXTURE_ELAPSED * MS_PER_SECOND), set: 2 }; }
-  if (screen === 'workout' && fixture === 'resting') { s.logged = [{ move: 0, set: 1, reps: 10, kg: 40 }]; s.session = { startedAt: now - FIXTURE_ELAPSED * MS_PER_SECOND, pausedAt: null, status: 'resting', move: 0, set: 2, restEndsAt: null, frozenRest: FIXTURE_REST_SECONDS }; }
+  if (screen === 'workout' && fixture === 'resting') { s.logged = [{ move: 0, set: 1, reps: 10, kg: 40 }]; s.session = { startedAt: now - FIXTURE_ELAPSED * MS_PER_SECOND, pausedAt: null, status: 'resting', move: 0, set: 2, restEndsAt: now + FIXTURE_REST_SECONDS * MS_PER_SECOND, frozenRest: null }; }
   if (screen === 'workout' && fixture === 'complete') { s.logged = everySet('full'); s.session = { ...newSession(now - FIXTURE_ELAPSED * 5 * MS_PER_SECOND), status: 'complete', move: PLAN.length - 1 }; }
   if (screen === 'progress' && fixture === 'saved') return reducer({ ...launchState('workout', 'complete', now), tab: 'workout' }, { type: 'save', now });
   if (screen === 'plan' && fixture === 'rest-day') s.selectedDay = 'thu';

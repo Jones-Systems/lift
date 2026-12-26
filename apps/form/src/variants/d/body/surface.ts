@@ -52,10 +52,12 @@ function growth(fig: Figure): Float32Array {
 function lift(fig: Figure, raise: Float32Array): Float32Array {
   const { base, indices: f } = fig, up = normals(base, f), pos = base.map((x, o) => x + up[o] * raise[(o / 3) | 0]);
   const turned = (i: number) => { const a = f[i] * 3, b = f[i + 1] * 3, c = f[i + 2] * 3; let d = 0; for (let k = 0; k < 3; k += 1) { const m = (k + 1) % 3, n = (k + 2) % 3; d += ((pos[b + m] - pos[a + m]) * (pos[c + n] - pos[a + n]) - (pos[b + n] - pos[a + n]) * (pos[c + m] - pos[a + m])) * (up[a + k] + up[b + k] + up[c + k]); } return d <= 0; };
-  for (let pass = 0; pass < 20; pass += 1) {
+  for (let pass = 0; pass < 40; pass += 1) {
     const over = new Map<number, number[]>();
     for (let i = 0; i < f.length; i += 3) if (turned(i)) for (let k = 0; k < 3; k += 1) over.set(f[i + k], [0, 0, 0, 0]);
     if (!over.size) break;
+    // Corners that will not settle go back towards the plain skin, where nothing is folded.
+    if (pass >= 20) { for (const v of over.keys()) for (let k = 0; k < 3; k += 1) pos[v * 3 + k] = (pos[v * 3 + k] + base[v * 3 + k]) / 2; continue; }
     for (let i = 0; i < f.length; i += 1) { const sum = over.get(f[i]); if (sum) for (const j of [i - (i % 3) + ((i + 1) % 3), i - (i % 3) + ((i + 2) % 3)]) { for (let k = 0; k < 3; k += 1) sum[k] += pos[f[j] * 3 + k]; sum[3] += 1; } }
     for (const [v, sum] of over) for (let k = 0; k < 3; k += 1) pos[v * 3 + k] = sum[k] / sum[3];
   }
@@ -102,7 +104,7 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
     let arm = 0, head = 0; for (let k = 0; k < 4; k += 1) { const w = fig.weights[v * 4 + k] / 255, b = fig.bones[v * 4 + k]; if (isArm[b]) arm += w; if (isHead[b]) head += w; }
     // Shorts lie over the muscles: they show the shape beneath but not the grooves.
     const y = base[v * 3 + 1], cloth = arm < 0.5 ? Math.min(1, Math.max(0, Math.min(y - HEM, WAIST - y) / 0.006 + 0.5)) : 0;
-    const x = base[v * 3], z = base[v * 3 + 2], top = y > 1.2 || arm < 0.5 ? Math.min(1, Math.max(0, -tankAt(x, y, z) / 0.006)) : 0, wear = Math.max(cloth, top);
+    const x = base[v * 3], z = base[v * 3 + 2], top = (arm < 0.5 ? 1 : step01(1.2, 1.23, y)) * Math.min(1, Math.max(0, -tankAt(x, y, z) / 0.006)), wear = Math.max(cloth, top);
     const hair = head > 0.5 ? step01(0, 0.018, -hairAt(x, y, z)) : 0, curl = Math.sin(x * 190) * Math.sin(y * 170 + 1) * Math.sin(z * 180 + 2);
     raise[v] = height[v] * shape.definition * (1 - wear * 0.6) + cloth * 0.005 + top * 0.004 + (grow ? grow[v] * shape.mass : 0) + hair * (0.017 + 0.006 * curl);
     extra.set([fig.ao[v], fig.edge[v], arm, head], v * 4);
@@ -112,3 +114,6 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
   for (let v = 1; v < pos.length; v += 3) pos[v] = Math.max(0, pos[v]);
   return { pos, nor: normals(pos, fig.indices), extra };
 }
+
+/** Soft muscles and a slightly larger head: a friendly figure, still a body you can copy. */
+export const FRIENDLY: Shape = { definition: 0.5, mass: -0.05 };

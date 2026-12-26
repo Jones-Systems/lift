@@ -4,13 +4,12 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { fixtures } from '../a/generatedfixtures';
 import { clock, remainingRest, restName } from '../a/model';
-import { Txt } from '../a/primitives';
 import { t, tabular } from '../a/theme';
 import { StageBox, useApi, usePlayback, useStageHeight } from './app';
 import { currentMove, elapsed, load, moveDone, planMoves, planTotals, setsOf, shorthand, spoken, type State } from './model';
 import { moveInfo } from './moves';
 import { k, skin } from './tokens';
-import { Credit, Figurine, Glyph, Link, MoveRow, Push, RepChips, Rise, RoundButton, Stepper, Trail, useRoomy, worldOf } from './ui';
+import { Credit, Figurine, Glyph, Link, MoveRow, Push, RepChips, Rise, RoundButton, Stepper, Trail, useRoomy, worldOf, Txt } from './ui';
 
 export const WorkoutScreen = () => (useApi().state.session ? <Going /> : <StartPage />);
 
@@ -130,7 +129,7 @@ const s = StyleSheet.create({
   timer: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8, backgroundColor: skin.glass, borderRadius: k.radius, paddingHorizontal: t.space.s14, minHeight: k.play },
   panel: { flex: 1, backgroundColor: skin.panel }, panelIn: { paddingHorizontal: k.gutter, paddingTop: t.space.s4 },
   foot: { backgroundColor: skin.panel, paddingHorizontal: k.gutter, paddingTop: t.space.s4, paddingBottom: t.space.s8 }, gapSmall: { marginBottom: t.space.s8 }, pressed: { transform: [{ scale: k.pressed }] }, setLine: { marginTop: t.space.s8, color: skin.soft },
-  steppers: { flexDirection: 'row', gap: t.space.s20, marginTop: t.space.s12, marginBottom: t.space.s16 }, steppersRoomy: { flexDirection: 'column', gap: t.space.s12 },
+  steppers: { flexDirection: 'row', gap: t.space.s20, marginTop: t.space.s12, marginBottom: t.space.s16 }, steppersRoomy: { gap: t.space.s8 },
   restRow: { flexDirection: 'row', alignItems: 'center', gap: t.space.s20, marginTop: t.space.s14 }, next: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12, marginBottom: t.space.s8 },
   pageRow: { flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: k.restPage }, page: { flex: 1, justifyContent: 'center' },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: t.space.s8, marginTop: t.space.s4 }, dot: { width: k.pageDot, height: k.pageDot, borderRadius: k.radius, backgroundColor: skin.quietLip }, dotOn: { backgroundColor: skin.ink, width: k.pageDot * 2 },

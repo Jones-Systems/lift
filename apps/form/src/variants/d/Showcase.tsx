@@ -1,14 +1,13 @@
 // The pieces of Open Mat 3D on one page, and the open question about it: how a muscle that works hard should stand out.
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Txt } from '../a/primitives';
 import { t } from '../a/theme';
 import { StageBox, useApi, usePlayback, useStageHeight } from './app';
 import { MUSCLE_SHOW, SHOWS } from './body/looks';
 import { MOVE_LIST } from './moves';
 import { PLAN } from './model';
 import { k, skin, worldPalette, type WorldId } from './tokens';
-import { Credit, Figurine, Pebble, Pill, Push, RepChips, SetsLine, Trail } from './ui';
+import { Credit, Figurine, Pebble, Pill, Push, RepChips, SetsLine, Trail, Txt } from './ui';
 
 const WORLDS: Record<WorldId, string> = { aqua: 'Legs', leaf: 'Hips', coral: 'Push', sun: 'Shoulders', sky: 'Pull' };
 

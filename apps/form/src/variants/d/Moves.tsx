@@ -3,13 +3,12 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { EXERCISE_FILES } from '../../features/shared/figure3d/exercises';
 import type { Exercise } from '../../features/shared/figure3d/exercise';
-import { Txt } from '../a/primitives';
 import { t } from '../a/theme';
 import { StageBox, useApi, usePlayback, useStageHeight } from './app';
 import { momentOf, TIMINGS } from './body/timing';
 import { cuesOf, MOVE_LIST, moveInfo, musclesOf, type MoveId } from './moves';
 import { k, skin } from './tokens';
-import { Credit, Figurine, Pill, Rise, RoundButton, useCalm } from './ui';
+import { Credit, Figurine, Pill, Rise, RoundButton, useCalm, Txt } from './ui';
 
 const PHASE: Record<string, string> = { start: 'Ready', lift: 'Lift', lower: 'Lower', end: 'Hold' };
 

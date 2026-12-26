@@ -1,11 +1,10 @@
 // The finish: the body lifts the bar overhead, paper flies, and what you did counts up. It waits for you, and every button works at once.
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Txt } from '../a/primitives';
 import { t } from '../a/theme';
 import { StageBox, useApi, usePlayback, useStageHeight } from './app';
 import { PLAN, planMoves, planTotals, type Party } from './model';
 import { k, skin } from './tokens';
-import { Confetti, CountUp, Credit, Figurine, Push, Rise, useCalm } from './ui';
+import { Confetti, CountUp, Credit, Figurine, Push, Rise, useCalm, Txt } from './ui';
 
 export function PartyView({ party }: { party: Party }) {
   const { act, top, bottom } = useApi(), calm = useCalm(), playback = usePlayback('overhead-press'), height = useStageHeight(k.stage.done), n = party.logged.length, whole = n >= planTotals(party.plan).sets;

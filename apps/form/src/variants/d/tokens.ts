@@ -36,7 +36,7 @@ export const skin = {
 
 /** Sizes and shapes this skin adds to Open Mat's own scale. */
 export const k = {
-  stage: { today: 0.5, workout: 0.5, moves: 0.47, progress: 0.4, plan: 0.3, done: 0.52, roomy: 0.34, least: 230 },
+  stage: { today: 0.5, workout: 0.5, moves: 0.47, progress: 0.4, plan: 0.3, done: 0.52, roomy: 0.42, least: 230 },
   hill: 30, hillLip: 2, head: 96,
   gutter: 22, target: 48, lip: 5, button: 58, buttonSmall: 46, radius: 30, blob: 26,
   pebble: 46, bubble: 52, thumb: 62, thumbArt: 78, thumbRow: 72, gridArt: 104, coach: 44,
@@ -50,7 +50,7 @@ export const stage = {
   worldMs: 460, disc: 0.4, discTall: 0.5,
   /** During a rest the disc shrinks to a sun beside the body and sinks from `sunTop` by `sunFall`, in shares of the room. */
   sunX: 0.27, sunTop: -0.3, sunFall: 0.66, /** How far below its middle the land starts. */ ground: 0.2, sunShrink: 0.62, /** How much the sun grows with a breath in. */ breath: 0.07,
-  tagTop: 6, tagBottom: 10,
+  tagTop: 6, tagBottom: 46, /** The turn and pause buttons stand here, up from the foot of the stage and in from the right. */ tagButtons: 144, tagAside: 56,
   layerCss: { position: 'absolute', inset: '0', overflow: 'hidden' },
   canvasCss: { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab' },
 } as const;

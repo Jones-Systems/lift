@@ -152,7 +152,7 @@ function screenName(route: Route, visible: ScreenId, overlay: string | null): st
 
 /** Tells a page that frames the gallery which screen shows: its name and nothing else, so it is safe for any parent. */
 export function announceScreen(screen: string) {
-  if (!IS_WEB || window.parent === window) return;
+  if (!IS_WEB || !window.parent || window.parent === window) return;
   window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
 }
 
