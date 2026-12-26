@@ -5,6 +5,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from
 import type { BodyScanStore } from '../api/bodyScans';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import type { AppMode } from '../api/domain';
+import { heightLabel } from '../features/onboarding/model';
 import { shortDate } from '../features/shared/copy';
 import { L, t } from '../features/shared/tokens';
 import {
@@ -17,6 +18,7 @@ import {
 import {
   BODY_COPY as C, CAPABILITY_TITLES, CHECKLIST_COPY, DRAFT_ERROR_COPY, INSTRUMENT_COPY, MEASURED_BY_COPY, UNAVAILABLE_COPY, sideLabel,
 } from './copy';
+import type { SavedHeight } from './capture/savedHeight';
 import { useGuidedPhoto, type SavedScanControls } from './GuidedPhotoSession';
 import { bodyScanStoreFor } from './scanStore';
 import { ScanRows } from './ScanResult';
@@ -449,11 +451,18 @@ function Limits({ nav }: PageProps) {
 
 /* ---------------- saved Body Scan: derived ranges only, explicit delete ---------------- */
 
+/** Said when the profile's height no longer matches the one a scan was scaled by. The lengths are never rescaled silently. */
+function heightChange(scanCm: number | undefined, profile: SavedHeight | null): string | null {
+  if (scanCm === undefined || !profile || profile.heightCm === null || Math.abs(profile.heightCm - scanCm) < 1) return null;
+  const [used, now] = [scanCm, profile.heightCm].map(cm => heightLabel(cm, profile.unit));
+  return used === now ? null : `This scan used a height of ${used}, but your profile says ${now}. Scan again to update these lengths.`;
+}
+
 function SavedScan({ controls }: { controls: SavedScanControls }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { saved, remove, reload } = controls;
+  const { saved, profileHeight, remove, reload } = controls;
   if (saved.status === 'error') {
     return <Section tight><Notice kind="info" announce captureId="body-saved-scan-error"
       text="Form couldn’t check for a saved Body Scan. Check your connection, then try again."
@@ -465,9 +474,11 @@ function SavedScan({ controls }: { controls: SavedScanControls }) {
     setDeleting(true); setFailed(false);
     void remove().then(ok => { setDeleting(false); setConfirming(false); setFailed(!ok); });
   };
+  const changed = heightChange(saved.scan.lengths?.heightCm, profileHeight);
   return (
     <>
       <ScanRows ranges={saved.scan.ranges} lengths={saved.scan.lengths} />
+      {changed ? <Section tight><Notice kind="info" captureId="body-saved-scan-height" text={changed} /></Section> : null}
       <Section tight>
         <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${shortDate(saved.scan.createdAt)} · ${saved.scan.lengths
           ? 'Estimated from your photos and your height, not tape measurements.' : 'Camera ratios, not tape measurements.'} No photos are kept.`}</Txt>
