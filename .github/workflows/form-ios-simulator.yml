@@ -43,6 +43,7 @@ on:
       - '!apps/form/scripts/*.test.cjs'
       - '!apps/form/scripts/*.test.py'
       - '!apps/form/e2e/**'
+      - '!apps/form/ui-map/**'
       - '!apps/form/**/*.md'
       - '.gitattributes'
       - '.github/workflows/form-ios-simulator.yml'

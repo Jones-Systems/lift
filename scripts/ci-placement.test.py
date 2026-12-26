@@ -85,6 +85,9 @@ class PlacementTests(unittest.TestCase):
                        "apps/form/scripts/ios_e2e.test.py",
                        "apps/form/e2e/journeys.json",
                        "apps/form/e2e/maestro/helpers/revoke-sessions.js",
+                       "apps/form/ui-map/surfaces.json",
+                       "apps/form/ui-map/render.cjs",
+                       "apps/form/ui-map/check.test.cjs",
                        "apps/form/README.md",
                        "apps/form/modules/form-speech/README.md",
                        "apps/form/src/features/shared/FOUNDATION.md"):
