@@ -1,32 +1,119 @@
-import { useState } from 'react';
+// The way into the first workout. An offer, then a clear look at what is in it, then a quiet ready. It opens like
+// hello did, now wearing the person's own colours. Nothing here ever starts by itself.
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { dayName } from '../model';
-import { makePlan } from '../plan';
+import { cancelAnimation, Easing, ReduceMotion, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { dayName, listWords } from '../model';
 import type { ScreenProps } from '../page';
 import { Person } from '../person';
-import { round, size, sp, white } from '../tokens';
-import { Button, Txt, useUi } from '../ui';
+import { makePlan } from '../plan';
+import { edge, field, round, sp, state, white } from '../tokens';
+import { Button, Pop, Tap, Txt, useUi } from '../ui';
+import { MoveFigure } from './laterMove';
+import { Out, Scene } from './openingScene';
+import { card } from './opening.tokens';
 
-export function FirstScreen({ answers, restart }: ScreenProps) {
+type Phase = 'offer' | 'confirm' | 'ready' | 'later';
+
+export function FirstScreen({ answers, go, restart, drive, setStage, scrollY }: ScreenProps) {
   const ui = useUi();
-  const insets = useSafeAreaInsets();
   const plan = makePlan(answers);
-  const [phase, setPhase] = useState<'offer' | 'confirm' | 'ready' | 'later'>('offer');
-  const figure = Math.min(ui.width * 0.72, (ui.height - 480) * 0.9);
-  const day = plan.days[0] ? dayName(plan.days[0]) : 'your first day';
+  const [phase, setPhase] = useState<Phase>('offer');
+  const [picked, setPicked] = useState(0);
+  const [shown, setShown] = useState(0);
+  const day = plan.days[picked] ? dayName(plan.days[picked]) : 'your first day';
+  const moved = answers.minute === 'done' || (answers.minute === 'some' && answers.reps > 0);
+  const worn = moved ? Math.max(1, answers.reps) : 3;
+  // Days in the order they will come round after the chosen one.
+  const after = [...plan.days.slice(picked + 1), ...plan.days.slice(0, picked)].map((d) => dayName(d));
+  const lead = plan.moves[0];
+  const peek = plan.moves[Math.min(shown, plan.moves.length - 1)];
+
+  const hail = useSharedValue(0);
+  const waving = phase === 'offer' || phase === 'later';
+  useEffect(() => {
+    if (ui.reduce) { drive.value = 1; return undefined; }
+    drive.value = withSpring(phase === 'ready' ? 0 : 1, { mass: 1, stiffness: 46, damping: 10, reduceMotion: ReduceMotion.Never });
+    if (!waving) { hail.value = withTiming(0, { duration: 200, reduceMotion: ReduceMotion.Never }); return undefined; }
+    hail.value = 0;
+    hail.value = withDelay(phase === 'offer' ? 900 : 200, withTiming(5, { duration: 2600, easing: Easing.linear, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never);
+    return () => { cancelAnimation(hail); cancelAnimation(drive); };
+  }, [drive, hail, phase, waving, ui.reduce]);
+  const turn = (to: Phase) => { scrollY.value = 0; setPhase(to); };
+
+  const words: Record<Phase, [string, string]> = {
+    offer: moved ? ['You’ve already begun', `${answers.minute === 'done' ? 'One minute down.' : 'Your first try is done.'} ${plan.name} is next, whenever you like.`] : ['Ready when you are', `${plan.name} is made for you. There’s no rush.`],
+    confirm: [plan.name, `${plan.minutes} minutes, ${plan.moves.length} movements. Nothing starts until you say so.`],
+    ready: ['Whenever you’re ready', 'Take a breath. Nothing is running.'],
+    later: [`See you ${day}`, `${plan.name} will be here. Come sooner if you feel like it.`],
+  };
+  const [title, line] = words[phase];
   return (
-    <View style={s.fill}>
-      <View style={s.top}><Txt role="hero" accessibilityRole="header">{phase === 'later' ? `See you ${day}` : phase === 'ready' ? 'Whenever you’re ready' : 'You’ve already begun'}</Txt>
-        <Txt role="lead">{phase === 'offer' ? `One minute down. ${plan.name} is waiting, today or on ${day}.` : phase === 'confirm' ? 'Here’s what’s in it. Nothing starts until you say so.' : phase === 'ready' ? 'Your workout would open here, paused on the first movement. This preview stops here.' : 'Your plan is on Today. One quiet place to begin.'}</Txt></View>
-      <View style={s.stage}>{figure > 80 ? <Person move="stand" size={figure} reduce={ui.reduce} /> : null}</View>
-      <View style={[s.foot, { paddingBottom: insets.bottom + sp.s16 }]}>
-        {phase === 'confirm' ? <View style={s.card} testID="on4-confirm"><Txt role="heading">{`${plan.name}, ${plan.minutes} minutes`}</Txt>{plan.moves.map((m) => <Txt key={m.id}>{`${m.name} · ${m.sets.length} × ${m.sets[0].reps}`}</Txt>)}</View> : null}
-        {phase === 'offer' ? <><Button label="Look at my first workout" icon="arrow-right" onPress={() => setPhase('confirm')} testID="on4-open-first" /><Button kind="soft" label={`I’ll start on ${day}`} onPress={() => setPhase('later')} testID="on4-first-later" /></> : null}
-        {phase === 'confirm' ? <><Button label={`Start ${plan.name}`} icon="play" onPress={() => setPhase('ready')} testID="on4-start-first" /><Button kind="quiet" label="Not yet" onPress={() => setPhase('offer')} testID="on4-not-yet" /></> : null}
-        {phase === 'ready' || phase === 'later' ? <Button kind="soft" label="Start over" icon="rotate-ccw" onPress={restart} testID="on4-restart" /> : null}
-      </View>
-    </View>
+    <Scene key={phase === 'confirm' ? 'list' : 'picture'} setStage={setStage} scrollY={scrollY} fit={phase !== 'confirm' ? undefined : ui.short ? 0.95 : 0.8}
+      top={<><Txt role="hero" accessibilityRole="header" accessibilityLiveRegion="polite">{title}</Txt><Txt role="lead">{line}</Txt></>}
+      figure={(size) => phase === 'confirm' ? (peek && size > card.move * 1.4 ? <MoveFigure key={peek.id} move={peek} size={size} reduce={ui.reduce} label={`How to do the ${peek.name.toLowerCase()}`} /> : null) : <Person move={phase === 'ready' ? lead?.figure ?? 'stand' : 'stand'} size={size} t={drive} reduce={ui.reduce} hail={hail} bands={worn} weight={phase === 'ready' && !!lead?.weighted} happy={phase === 'later'} label="The person waves from beside the chair" />}>
+      {phase === 'offer' ? (
+        <>
+          <Txt role="strong" align="center">Your first days</Txt>
+          <View style={s.days} accessibilityRole="radiogroup">
+            {plan.days.map((d, i) => {
+              const on = i === picked;
+              return (
+                <Pop key={d} index={i + 1}>
+                  <Tap role="radio" on={on} label={`Start on ${dayName(d)}`} onPress={() => setPicked(i)} testID={`on4-day-${d}`} style={[s.day, { backgroundColor: on ? field.marigold : white, borderColor: on ? ui.ink : state.line }]}>
+                    <Txt role="strong" align="center">{dayName(d).slice(0, 3)}</Txt>
+                  </Tap>
+                </Pop>
+              );
+            })}
+          </View>
+          <Button label="See my first workout" icon="arrow-right" onPress={() => turn('confirm')} testID="on4-open-first" />
+          {moved ? null : <Button kind="soft" label="Start smaller: one minute" onPress={() => go('minute')} testID="on4-first-minute" />}
+          <View style={s.center}><Out label={`I’ll start on ${day}`} onPress={() => turn('later')} testID="on4-first-later" /></View>
+        </>
+      ) : null}
+      {phase === 'confirm' ? (
+        <>
+          <View style={s.list} testID="on4-confirm" accessibilityRole="radiogroup">
+            {plan.moves.map((m, i) => (
+              <Pop key={m.id} index={i} style={ui.large ? s.whole : s.half}>
+                <Tap role="radio" on={i === shown} label={`${m.name}, ${m.sets.length} sets of ${m.sets[0].reps}, ${m.sets[0].load}`} hint="Shows the movement above" onPress={() => setShown(i)} testID={`on4-peek-${m.id}`}
+                  style={[s.move, { backgroundColor: i === shown ? field.marigold : white, borderColor: i === shown || ui.easier ? ui.ink : state.line }]}>
+                  {ui.width < 350 && !ui.large ? null : <MoveFigure move={m} size={card.move} reduce still />}
+                  <View style={s.fill}><Txt role="meta">{m.name}</Txt><Txt role="meta" tone="soft">{`${m.sets.length} × ${m.sets[0].reps}`}</Txt></View>
+                </Tap>
+              </Pop>
+            ))}
+          </View>
+          <Button label={`Start ${plan.name}`} icon="play" onPress={() => turn('ready')} testID="on4-start-first" />
+          <View style={s.center}><Out label="Not yet" onPress={() => turn('offer')} testID="on4-not-yet" /></View>
+        </>
+      ) : null}
+      {phase === 'ready' ? (
+        <>
+          {lead ? <><Txt role="meta" tone="soft" align="center">First up</Txt><Txt role="title" align="center">{lead.name}</Txt><Txt align="center">{lead.cues[0]}</Txt></> : null}
+          <Txt role="meta" tone="soft" align="center">Your workout would open here, waiting for your tap. This preview stops here.</Txt>
+          <View style={s.outs}><Out label="Back to the list" onPress={() => turn('confirm')} testID="on4-back-to-list" /><Out label="Start over" onPress={restart} testID="on4-restart" /></View>
+        </>
+      ) : null}
+      {phase === 'later' ? (
+        <>
+          <Txt align="center">{after.length ? `Then ${listWords(after)}.` : 'One day at a time.'}</Txt>
+          <Button kind="soft" label="Look at it now" onPress={() => turn('confirm')} testID="on4-open-later" />
+          <View style={s.center}><Out label="Start over" onPress={restart} testID="on4-restart" /></View>
+        </>
+      ) : null}
+    </Scene>
   );
 }
-const s = StyleSheet.create({ fill: { flex: 1 }, top: { paddingHorizontal: size.gutter, gap: sp.s4 }, stage: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' }, foot: { paddingHorizontal: size.gutter, gap: sp.s8 }, card: { backgroundColor: white, borderRadius: round.l, padding: sp.s20, gap: sp.s4 } });
+const s = StyleSheet.create({
+  fill: { flex: 1 },
+  center: { alignItems: 'center' },
+  days: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: sp.s8, marginBottom: sp.s4 },
+  day: { minWidth: card.day, minHeight: card.day, borderRadius: round.pill, borderWidth: edge.bold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s8 },
+  list: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8, marginBottom: sp.s8 },
+  half: { flexBasis: '46%', flexGrow: 1 },
+  whole: { width: '100%' },
+  move: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: sp.s6, borderRadius: round.m, borderWidth: edge.thin, paddingVertical: sp.s6, paddingHorizontal: sp.s8 },
+  outs: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' },
+});

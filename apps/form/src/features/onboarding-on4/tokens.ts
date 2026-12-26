@@ -54,3 +54,6 @@ export type Role = keyof typeof type;
 export const easy = { scale: 1.2, field: '#FFFEFA', ink: '#0C2A26', inkSoft: '#24463F', action: '#084F42', edge: 2.5 } as const;
 export const edge = { thin: 1.5, bold: 3 } as const;
 export const shadow = { lift: '0 10px 28px rgba(25, 61, 56, 0.16)', low: '0 3px 10px rgba(25, 61, 56, 0.12)' } as const;
+
+/** The phone every stripe is drawn for first. */
+export const phone = { width: 390, height: 844, safe: 0, large: false, short: false, scale: 1 } as const;

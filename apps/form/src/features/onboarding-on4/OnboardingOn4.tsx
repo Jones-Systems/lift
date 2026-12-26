@@ -60,6 +60,8 @@ function Flow({ start, answers, setAnswers }: { start: Step; answers: Answers; s
   const [trail, setTrail] = useState<readonly Step[]>([start]);
   const [reps, setReps] = useState(0);
   const step = trail[trail.length - 1];
+  const [stage, setStageState] = useState({ y: 140, height: ui.height * 0.42 });
+  const setStage = useCallback((y: number, height: number) => setStageState((s) => (Math.abs(s.y - y) < 1 && Math.abs(s.height - height) < 1 ? s : { y, height })), []);
   const drive = useSharedValue(0);
   const scrollY = useSharedValue(0);
   const latest = useRef(answers);
@@ -87,11 +89,11 @@ function Flow({ start, answers, setAnswers }: { start: Step; answers: Answers; s
   const full = FULL_BLEED.includes(step);
   const heroH = heroHeight(step, ui);
   const shape = useMemo<BandShape>(() => {
-    const base = bandsFor(step, answers, reps);
-    if (full) return base;
-    const place = (p: readonly number[]) => p.map((v, i) => (i % 2 ? (top + v * heroH) / ui.height : v));
-    return { ...base, thick: base.thick * (ui.short ? 0.72 : 1), points: place(base.points), lifted: base.lifted ? place(base.lifted) : undefined };
-  }, [step, answers, reps, full, heroH, top, ui.height, ui.short]);
+    const base = bandsFor(step, answers, reps, ui);
+    const y = full ? stage.y : 0, h = full ? stage.height : heroH;
+    const place = (p: readonly number[]) => p.map((v, i) => (i % 2 ? (top + y + v * h) / ui.height : v));
+    return { ...base, thick: base.thick * (full ? Math.min(1.15, Math.max(0.5, h / 320)) : ui.short ? 0.72 : 1), points: place(base.points), lifted: base.lifted ? place(base.lifted) : undefined };
+  }, [step, answers, reps, full, heroH, stage, top, ui]);
 
   const ride = useAnimatedStyle(() => ({ transform: [{ translateY: -scrollY.value }] }));
   const Screen = SCREENS[step];
@@ -104,7 +106,7 @@ function Flow({ start, answers, setAnswers }: { start: Step; answers: Answers; s
       <SheetHost>
         <Header step={step} answers={answers} back={step !== 'hello'} onBack={back} onLook={() => set({ look: answers.look === 'easy' ? 'standard' : 'easy' })} />
         <View key={step} style={s.fill} testID={`on4-${step}`}>
-          <Screen step={step} answers={answers} set={set} next={next} back={back} go={go} drive={drive} setReps={setReps} scrollY={scrollY} restart={restart} />
+          <Screen step={step} answers={answers} set={set} next={next} back={back} go={go} drive={drive} setReps={setReps} setStage={setStage} scrollY={scrollY} restart={restart} />
         </View>
       </SheetHost>
     </View>

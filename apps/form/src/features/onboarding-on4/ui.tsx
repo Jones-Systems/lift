@@ -8,17 +8,19 @@ import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
 import { action, easy, edge, ink, inkSoft, round, shadow, size, sp, state, type, white, type Role } from './tokens';
 
-export type Ui = Readonly<{ easier: boolean; reduce: boolean; large: boolean; scale: number; ink: string; action: string; soft: string; width: number; height: number; short: boolean }>;
+export type Ui = Readonly<{ easier: boolean; reduce: boolean; large: boolean; scale: number; ink: string; action: string; soft: string; width: number; height: number; short: boolean; /** Space the device keeps for itself above and below. */ safe: number }>;
 const UiContext = createContext<Ui | null>(null);
 
 export function UiProvider({ easier, width, height, children }: { easier: boolean; width: number; height: number; children: ReactNode }) {
   const reduce = useReduceMotion();
   const preview = usePreviewTextScale();
   const { fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const safe = insets.top + insets.bottom;
   const value = useMemo<Ui>(() => {
     const scale = (preview ?? Math.max(1, fontScale || 1)) * (easier ? easy.scale : 1);
-    return { easier, reduce, scale, large: scale >= 1.35, ink: easier ? easy.ink : ink, action: easier ? easy.action : action, soft: easier ? easy.inkSoft : inkSoft, width, height, short: height < 700 };
-  }, [easier, reduce, preview, fontScale, width, height]);
+    return { easier, reduce, scale, large: scale >= 1.35, ink: easier ? easy.ink : ink, action: easier ? easy.action : action, soft: easier ? easy.inkSoft : inkSoft, width, height, short: height < 700, safe };
+  }, [easier, reduce, preview, fontScale, width, height, safe]);
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>;
 }
 export function useUi(): Ui {
@@ -48,7 +50,7 @@ export function Tap({ onPress, testID, label, hint, style, children, role = 'but
     <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} disabled={disabled}
       accessibilityState={checkable ? { checked: !!on, disabled } : { disabled }} onPress={onPress}
       onPressIn={() => { if (!reduce) press.value = withTiming(1, { duration: 70, reduceMotion: ReduceMotion.Never }); }}
-      onPressOut={() => { if (!reduce) press.value = withSpring(0, { stiffness: 420, damping: 13, reduceMotion: ReduceMotion.Never }); }}>
+      onPressOut={() => { if (!reduce) press.value = withSpring(0, { stiffness: 420, damping: 13, mass: 1, reduceMotion: ReduceMotion.Never }); }}>
       <Reanimated.View style={[style, motion]}>{children}</Reanimated.View>
     </Pressable>
   );
@@ -107,7 +109,7 @@ function Sheet({ help, onClose }: { help: Help; onClose: () => void }) {
   const ui = useUi();
   const insets = useSafeAreaInsets();
   const rise = useSharedValue(ui.reduce ? 1 : 0);
-  useEffect(() => { if (!ui.reduce) rise.value = withSpring(1, { stiffness: 260, damping: 24, reduceMotion: ReduceMotion.Never }); }, [rise, ui.reduce]);
+  useEffect(() => { if (!ui.reduce) rise.value = withSpring(1, { stiffness: 260, damping: 24, mass: 1, reduceMotion: ReduceMotion.Never }); }, [rise, ui.reduce]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - rise.value) * 260 }] }));
   return (
     <View style={s.sheetWrap} accessibilityViewIsModal testID={help.testID ?? 'on4-sheet'}>
@@ -127,7 +129,7 @@ function Sheet({ help, onClose }: { help: Help; onClose: () => void }) {
 export function Pop({ index = 0, children, style, from = 18 }: { index?: number; children: ReactNode; style?: StyleProp<ViewStyle>; from?: number }) {
   const { reduce } = useUi();
   const v = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { if (!reduce) v.value = withDelay(index * 45, withSpring(1, { stiffness: 300, damping: 17, reduceMotion: ReduceMotion.Never }, undefined)); }, [index, reduce, v]);
+  useEffect(() => { if (!reduce) v.value = withDelay(index * 45, withSpring(1, { stiffness: 300, damping: 17, mass: 1, reduceMotion: ReduceMotion.Never }, undefined)); }, [index, reduce, v]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - v.value) * from }, { scale: 0.94 + v.value * 0.06 }] }));
   return <Reanimated.View style={[style, motion]}>{children}</Reanimated.View>;
 }

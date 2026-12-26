@@ -16,6 +16,8 @@ export type ScreenProps = {
   drive: SharedValue<number>;
   /** Repetitions finished, so the stripe can gain bands. */
   setReps: (reps: number) => void;
+  /** Full-bleed screens measure where their picture is (from below the header), so the stripe fits any text size. */
+  setStage: (y: number, height: number) => void;
   scrollY: SharedValue<number>;
   restart: () => void;
 };
@@ -23,6 +25,7 @@ export type ScreenProps = {
 /** Height of the picture area. Shorter on small phones and with large words, so the question stays in view. */
 export function heroHeight(step: Step, ui: Ui): number {
   const h = HERO[step] ?? 0;
+  if (typeof h === 'function') return Math.round(h(ui));
   return Math.round(h * (ui.large ? 0.72 : 1) * (ui.short ? 0.66 : 1));
 }
 export const FULL_BLEED: readonly Step[] = ['hello', 'minute', 'done', 'first'];
@@ -54,7 +57,7 @@ function Beads({ n, answers }: { n: number; answers: Answers }) {
       {QUESTIONS.map((q, i) => (
         <View key={q} style={[s.bead, i + 1 === n && s.beadNow, { backgroundColor: i + 1 === n ? ui.ink : i + 1 < n ? stripe[colors[i % colors.length]] : white, borderColor: ui.ink }]} />
       ))}
-      <Txt role="meta" style={s.count}>{`${n} of ${QUESTIONS.length}`}</Txt>
+      <Txt role="meta" numberOfLines={1} style={s.count}>{`${n} of ${QUESTIONS.length}`}</Txt>
     </View>
   );
 }
@@ -96,7 +99,7 @@ const s = StyleSheet.create({
   name: { paddingLeft: sp.s10 },
   middle: { flex: 1, alignItems: 'center' },
   easier: { minWidth: size.small, height: size.small, borderRadius: size.small / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s10 },
-  beads: { flexDirection: 'row', alignItems: 'center', gap: sp.s4 },
+  beads: { maxWidth: '100%', flexWrap: 'nowrap', flexDirection: 'row', alignItems: 'center', gap: sp.s4 },
   bead: { width: size.bead, height: size.bead, borderRadius: size.bead / 2, borderWidth: edge.thin },
   beadNow: { width: size.bead * 2 },
   count: { marginLeft: sp.s6 },

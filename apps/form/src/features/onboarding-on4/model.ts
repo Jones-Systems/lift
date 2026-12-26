@@ -83,9 +83,10 @@ export const MINUTE_CHOICES: readonly Minutes[] = [10, 20, 30, 45];
 export function toggle<T>(list: readonly T[], item: T): T[] {
   return list.includes(item) ? list.filter((v) => v !== item) : [...list, item];
 }
+/** A pick past the limit replaces the last one, so the goal that leads the plan stays. */
 export function toggleGoal(list: readonly Goal[], goal: Goal): Goal[] {
   if (list.includes(goal)) return list.filter((g) => g !== goal);
-  return list.length < MAX_GOALS ? [...list, goal] : [...list.slice(1), goal];
+  return list.length < MAX_GOALS ? [...list, goal] : [...list.slice(0, MAX_GOALS - 1), goal];
 }
 export function listWords(words: readonly string[]): string {
   return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
