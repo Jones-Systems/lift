@@ -150,6 +150,10 @@ test('phone unknown outcomes: no blind send/check retry after response loss or r
   assert.equal((f.restart().prepare('SELECT COUNT(*) AS count FROM "user"').get() as { count: number }).count, 0);
 }));
 
+test('Twilio refuses a blank API key secret before enabling phone sign-in', () => {
+  assert.throws(() => new TwilioVerify({ ...config, apiKeySecret: ' '.repeat(32) }), { name: 'ZodError' });
+});
+
 test('Twilio contract: exact endpoint/auth/body, managed approval and mismatched issuer rejection', async () => {
   let mismatch = false;
   const fetcher: typeof fetch = async (url, request) => {

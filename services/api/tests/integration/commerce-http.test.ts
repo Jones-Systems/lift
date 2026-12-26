@@ -52,8 +52,11 @@ function syntheticCommerce() {
       secret: name => name === 'TEST_KEY' ? key : name === 'TEST_SIGNATURE' ? signing : undefined,
       async fetch(url, init) {
         const path = url.slice('https://api.stripe.com/v1/'.length);
-        calls.push(path);
+        calls.push(init.method === 'DELETE' ? 'DELETE ' + path : path);
         assert.ok(url.startsWith('https://api.stripe.com/v1/'));
+        if (init.method === 'DELETE' && path === 'subscriptions/sub_http') {
+          return Response.json({ ...reads[path] as object, status: 'canceled' });
+        }
         if (init.method === 'POST' && path === 'checkout/sessions') {
           assert.ok(init.body instanceof URLSearchParams);
           const buyer = init.body.get('client_reference_id');
@@ -154,6 +157,7 @@ test('explicit standalone Sandbox checkout can dispatch without web commerce or 
 
 test('HTTP checkout blocks a second purchase and signed delivery grants only the buyer until suppression', async t => {
   t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected network request'));
+  t.mock.timers.enable({ apis: ['setInterval'] });
   const d = await deployment(t);
   await provision(d);
   const stripe = syntheticCommerce();
@@ -276,6 +280,14 @@ test('HTTP checkout blocks a second purchase and signed delivery grants only the
     server.lifecycle!.reconcileRestore();
     assert.deepEqual(server.db.prepare('SELECT account_id,reason,state FROM stripe_web_cancellations').all(),
       [{ account_id: accountId, reason: 'suppressed', state: 'pending_external' }]);
+    const beforeCancellation = stripe.calls.length;
+    t.mock.timers.tick(60_000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(stripe.calls.slice(beforeCancellation), ['account', 'subscriptions/sub_http', 'DELETE subscriptions/sub_http']);
+    assert.deepEqual(server.db.prepare('SELECT state FROM stripe_web_cancellations').all(), [{ state: 'canceled' }]);
+    t.mock.timers.tick(60_000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(stripe.calls.length, beforeCancellation + 3);
     await expectEligibility(server, other, true);
   } finally {
     await server.close(false);

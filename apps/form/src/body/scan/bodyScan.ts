@@ -159,7 +159,7 @@ const TOWARD_PHONE: Readonly<Record<string, number>> = Object.freeze({
 });
 
 export const RETAKE_GUIDANCE: Readonly<Record<ScanReason, string>> = Object.freeze({
-  capture_geometry: 'Use the rear camera at 1× zoom in portrait, then retake both photos.',
+  capture_geometry: 'Use the rear camera at 1× zoom in portrait, then retake the photos.',
   no_person: 'Stand in the middle of the frame so your whole body is visible.',
   multiple_people: 'Make sure only you are in the frame.',
   uncertain_person: 'Stand in the middle of the frame against a plain background.',

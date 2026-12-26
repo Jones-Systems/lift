@@ -74,6 +74,7 @@ function appLoader(h, subscriptions) {
     'expo-apple-authentication': { isAvailableAsync: unavailable, signInAsync: unavailable } };
   const leaves = new Map([
     ['features/shared/ui', names], ['features/shared/screenFocus', names], ['variants/a/components', names],
+    ['features/baseline/BaselineFlow', names],
   ]);
   function load(name) {
     let file = path.resolve(appRoot, name);

@@ -144,8 +144,9 @@ const clearDevice = (cancelReminders: CancelReminders = cancelNativeReminders): 
     import('../reminders/choices').then(reminders => reminders.createReminderChoices().clear(accountId)),
     cancelReminders(),
     import('../health/cleanup').then(health => health.clearHealthReading(accountId)),
+    import('../features/baseline/store').then(baseline => baseline.createBaselineStore().clear(accountId)),
   ]);
-  const left: DevicePart[] = (['times', 'reminders', 'health'] as const).filter((_, index) => rest[index]!.status === 'rejected');
+  const left: DevicePart[] = (['times', 'reminders', 'health', 'baseline'] as const).filter((_, index) => rest[index]!.status === 'rejected');
   if (sets.status === 'rejected') left.unshift('sets');
   else if (!sets.value) left.push('unlistedSets');
   if (left.length) throw new DeviceCleanupError(left);

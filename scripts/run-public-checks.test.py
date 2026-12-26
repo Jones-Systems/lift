@@ -46,6 +46,42 @@ class PublicChecksTests(unittest.TestCase):
         self.assertTrue(any("dist/tests/community/board/persistence-races.test.js" in c["argv"] for c in contract["commands"]))
         self.assertEqual(contract, checks.selection(ROOT, ["form208", "form196"]))
 
+    def test_web_groups_require_compiled_api_tests_and_live_sources_with_the_api_hook(self):
+        api = ["tests/ui-customization.test.ts", "tests/custom-exercises.test.ts", "tests/coach-local.test.ts",
+               "tests/credentials/social-web.test.ts", "tests/integration/persistent-test-commerce.test.ts",
+               "tests/integration/web-host.test.ts", "tests/integration/form-web-backend-e2e.test.ts"]
+        live = ["tests/live-auth.test.mjs", "tests/live-build.test.mjs", "tests/live-coach.test.mjs",
+                "tests/live-studio.test.mjs", "tests/live-workouts.test.mjs", "tests/voice/pcm-capture.test.mjs",
+                "tests/integration/live-journey.test.mjs"]
+        hook = "services/api/scripts/integration/source-hook.mjs"
+        resolver = "services/api/scripts/integration/source-resolution.mjs"
+        compiled = checks.selection(ROOT, ["web-api"])
+        self.assertEqual(compiled["groups"], ["api-compile", "web-api"])
+        _, backend = compiled["commands"]
+        self.assertEqual(backend["cwd"], "services/api")
+        self.assertEqual(backend["argv"], ["node", "--test", "--test-concurrency=1",
+                                           *["dist/" + path.removesuffix(".ts") + ".js" for path in api]])
+        self.assertEqual(backend["test_sources"], ["services/api/" + path for path in api])
+        website, = checks.selection(ROOT, ["web-live"])["commands"]
+        self.assertEqual(website["cwd"], "apps/form-website")
+        self.assertEqual(website["argv"], ["node", "--experimental-transform-types", "--import", "../../" + hook,
+                                           "--test", "--test-concurrency=1", *live])
+        self.assertEqual(website["test_sources"], ["apps/form-website/" + path for path in live] + [hook, resolver])
+        default = checks.selection(ROOT, [])["commands"]
+        for command in (backend, website):
+            self.assertEqual(default.count(command), 1)
+        for source in ["services/api/tsconfig.json", *backend["test_sources"], *website["test_sources"]]:
+            path = self.root / source
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        for command in (backend, website):
+            for source in command["test_sources"]:
+                path = self.root / source
+                path.unlink()
+                with self.assertRaisesRegex(FileNotFoundError, source):
+                    checks.selection(self.root, [command["group"]])
+                path.touch()
+
     def test_plan_revision_compiles_first_and_requires_both_fresh_modules(self):
         contract = checks.selection(ROOT, ["plan-revision"])
         self.assertEqual(contract["groups"], ["api-compile", "plan-revision"])
@@ -867,7 +903,7 @@ raise SystemExit(status)
             group, cwd = cmd["group"], cmd["cwd"]
             if group in ("runner-contract", "simulator-portable"):
                 self.assertEqual(deps[index], frozenset(), group)
-            elif group == "form104-139":
+            elif group in ("form104-139", "web-live"):
                 self.assertEqual(deps[index], frozenset({api_install}))
             elif group == "app-static":
                 expected = {app_install, api_install} if cmd["argv"] == ["npm", "run", "typecheck"] else {app_install}
@@ -878,7 +914,7 @@ raise SystemExit(status)
                 self.assertEqual(deps[index], frozenset({app_install, api_compile}))
             elif group in ("form208", "native-e2e-app", "lifecycle-wire-v2") and cwd == checks.APP and cmd["runner"] != "jest":
                 self.assertEqual(deps[index], frozenset({app_install, api_compile}), (group, cmd["argv"]))
-            elif group in ("lifecycle-runtime", "plan-revision", "grounding-synthetic", "cohort-report", "native-e2e-backend") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):
+            elif group in ("lifecycle-runtime", "plan-revision", "grounding-synthetic", "cohort-report", "native-e2e-backend", "web-api") or (group in ("form196", "form208", "lifecycle-wire-v2") and cwd == checks.API):
                 self.assertEqual(deps[index], frozenset({api_compile}), (group, cwd))
 
     def test_dag_runs_parallel_installs_and_zero_dep_checks_bounded_by_workers(self):

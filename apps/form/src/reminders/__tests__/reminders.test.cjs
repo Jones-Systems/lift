@@ -76,6 +76,21 @@ test('picked days and time are stored per account and only when valid', async ()
   assert.equal(await store.load('a'), null);
 });
 
+test('one account choosing times keeps the other account\'s on the same phone', async () => {
+  const storage = phoneStorage(), store = choices.createReminderChoices(storage);
+  const mine = { weekdays: [1, 3, 5, 7], hour: 19, minute: 0 }, theirs = { weekdays: [2], hour: 6, minute: 30 };
+  // Saved by an earlier version of Form, which kept one account's times.
+  storage.items.set(choices.REMINDER_CHOICE_KEY, JSON.stringify({ accountId: 'a', choice: mine }));
+  assert.deepEqual(await store.load('a'), mine);
+  await store.save('b', theirs);
+  assert.deepEqual([await store.load('a'), await store.load('b'), await store.load('c')], [mine, theirs, null]);
+  // Deleting one account takes its own times and no others.
+  await assert.rejects(choices.createReminderChoices({ ...storage, setItem: async () => {} }).clear('b'), /reminder_choice_not_cleared/);
+  await store.clear('b'); assert.deepEqual([await store.load('a'), await store.load('b')], [mine, null]);
+  assert.equal([...storage.items.values()].some(text => text.includes('"b"')), false);
+  await store.clear('a'); assert.equal(storage.items.size, 0);
+});
+
 test('an edit replaces the schedule, and turning off or signing out leaves nothing scheduled', async () => {
   const device = memory.createMemoryReminders({ permission: 'granted' });
   const store = choices.createReminderChoices(phoneStorage());

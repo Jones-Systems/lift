@@ -12,7 +12,7 @@ import { FoundationProvider } from '../../../src/features/shared/foundation';
 import { TC } from '../../../src/features/training/copy';
 import { KeptSets } from '../../../src/features/training/keptSets';
 import { pendingSetStore, type PendingEntry } from '../../../src/features/training/pendingSets';
-import { openApp, press, savedSet, server, settle, tab, tap } from '../support/trainingHome';
+import { openApp, press, savedSet, server, settle, tab, tap, workout } from '../support/trainingHome';
 
 jest.mock('expo-crypto', () => ({
   randomUUID: () => require('node:crypto').randomUUID(),
@@ -58,6 +58,16 @@ test('sets that were still waiting when another phone finished the workout stay 
   expect(sheet().getAllByText('Yours: 8 reps · 10 kg')).toHaveLength(2); expect(sheet().getAllByText(TC.keptSet)).toHaveLength(2);
   expect(sheet().queryByRole('button', { name: /^Try again/ })).toBeNull();
   expect(backend.open.sets).toHaveLength(1); expect(stored()[0]!.commands).toHaveLength(2);
+});
+
+test('they stay in sight when another phone has finished more workouts since than the first page of history holds', async () => {
+  const backend = server(); await leftover(backend, logTwo, async () => {});
+  backend.add(...Array.from({ length: 41 }, (_, i) => workout(`later-${i}`, `Later session ${i}`, finished)));
+  let pages = 0; const from = (lost: number) => { pages = 0; backend.failing = route => route === 'GET /v1/history' && ++pages === lost; };
+  from(3); await openApp(backend); expect(screen.queryByTestId('a-kept-open')).toBeNull(); // the signal drops on the way back
+  from(0); await tab('Progress'); expect(screen.getByText(KEPT('2 sets'))).toBeTruthy();
+  await tap('a-kept-open'); for (const _ of [1, 2]) { await inSheet('Discard, Dumbbell row, set 2'); await tap('a-kept-discard'); }
+  from(0); await openApp(backend); expect(screen.queryByTestId('a-kept-open')).toBeNull(); expect(pages).toBe(1); // nothing left to look for
 });
 
 test('they are shown after leaving the workout too, and not over a workout that is open', async () => {

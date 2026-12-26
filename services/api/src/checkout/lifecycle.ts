@@ -4,7 +4,7 @@ import { stripeWebTables } from './migration.js';
 type Table = (typeof stripeWebTables)[number];
 const shared = { owner: 'Purchases Stripe web subscriptions', disposition: 'retained',
   limits: 'Namespaced by provider, environment and Stripe account; references only, no card data, raw payloads or secrets.',
-  residual: 'Stripe-side Customer deletion and any unconfirmed cancellation remain pending_external; no retention deadline is claimed.',
+  residual: 'Stripe Customer deletion remains pending_external. Unconfirmed cancellations remain pending_external or unknown. No retention deadline is claimed.',
   evidence: 'checkout/migration.ts; checkout/service.ts#lifecycle' } as const;
 type Detail = Pick<LifecycleTableCoverage, 'attribution' | 'mechanism'> &
   Partial<Pick<LifecycleTableCoverage, 'owner' | 'limits' | 'residual' | 'evidence'>>;
@@ -26,7 +26,7 @@ const detail: Record<Table, Detail> = {
   stripe_web_disputes: { attribution: 'account_id via composite FK to the subscription',
     mechanism: 'Open disputes suspend access; won/lost are terminal; export references status; purge retains.' },
   stripe_web_cancellations: { attribution: 'account_id via composite FK to the subscription',
-    mechanism: 'Revocation and suppression record pending_external. Provider readback can confirm cancellation. Purge retains.' },
+    mechanism: 'Revocation and suppression queue cancellation. The sender records unknown before I/O and confirms only from a matching Stripe reply or readback. Purge retains.' },
   stripe_web_conflicts: { attribution: 'account_id of the existing owner; another account is never stored in this partition',
     mechanism: 'Held conflict facts reject update/delete; observe fails closed except dual_channel_conflict; purge retains.' },
 };

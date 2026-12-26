@@ -366,7 +366,7 @@ async function actualShellFixture() {
     'integration/presentationPolicy.ts': { resolvePresentationPolicy: () => ({}) },
     'integration/systemMotion.ts': { observeSystemMotion: () => noop }, 'settings/appMode.ts': { appModeFrom: () => 'basic' },
     'features/index.ts': { FormAccountApp: 'ActualShellEntry' },
-    'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names, 'features/cues/CuesScreen.tsx': names,
+    'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names, 'features/cues/CuesScreen.tsx': names, 'features/baseline/BaselineFlow.tsx': names,
     'features/onboarding/OnboardingFlow.tsx': names, 'features/plans/PlansScreens.tsx': names,
     'features/shared/copy.ts': { COPY: {}, errorCopy: error => error.message },
     'features/shared/tokens.ts': { t: tokens, L: tokens }, 'features/shared/ui.tsx': names,

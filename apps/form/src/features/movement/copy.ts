@@ -117,7 +117,7 @@ export const MC = {
   emptyBody: 'Run a form check from any Workout set with Check form, or start one here. Only the numbers you save appear in Progress.',
   emptyAction: 'Start a form check',
   latest: 'Latest',
-  vsBaseline: (delta: number) => `${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${Math.abs(Math.round(delta))} vs baseline`,
+  vsBaseline: (delta: number) => { const points = Math.round(delta); return `${points > 0 ? '+' : points < 0 ? '−' : '±'}${Math.abs(points)} vs baseline`; },
   baselineBuilding: 'Baseline builds after two comparable checks.',
   protocolChanged: (excluded: number) => `Your capture setup changed, so ${excluded === 1 ? '1 earlier check is' : `${excluded} earlier checks are`} shown but not compared.`,
   recurring: 'Recurring',

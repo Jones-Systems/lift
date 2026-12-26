@@ -93,6 +93,10 @@ test('staged lifecycle handlers use maintained password verification and separat
   assert.equal(status.status, 200); assert.equal(status.value.disabled, true); assert.equal(status.value.complete, false); deletionReply(status.value);
   assert.equal((await request('/v1/account-deletion/status', undefined, 'POST', { requestId }, undefined, { authorization: `DeletionReceipt ${randomBytes(32).toString('base64url')}` })).status, 401);
   assert.equal((await request('/api/auth/sign-in/email', undefined, 'POST', { email: 'one@synthetic.invalid', password })).status, 403);
+  // Only somebody who knows the password hears that the account is closed.
+  const guess = async (email: string) => { const { status, value } = await request('/api/auth/sign-in/email', undefined, 'POST', { email, password: 'not-the-password-123' }); return { status, value }; };
+  const unknown = await guess('nobody@synthetic.invalid'); assert.equal(unknown.status, 401);
+  assert.deepEqual(await guess('one@synthetic.invalid'), unknown);
 }));
 
 test('one grant reads a long health history to its end, in the session that asked and only while nothing changes', () => fixture(async (request, backend) => {

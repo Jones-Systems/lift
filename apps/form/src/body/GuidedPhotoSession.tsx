@@ -178,7 +178,7 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
   const complete = (from: Visit, result: PhotoAnalysisResult) => {
     if (owner.current !== from || !from.current()) return;
     setFinished({ session: from.session, accountId, result });
-    // Release the lease and both photos now; only the derived result remains.
+    // Release the lease and the photos now; only the derived result remains.
     finish('cancel');
   };
 

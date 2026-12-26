@@ -86,6 +86,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
             <AccountRow label="Email" value={methodValue('emailPassword', settings, capabilities)} />
             <AccountRow label="Apple" value={methodValue('apple', settings, capabilities)} />
             <AccountRow label="Google" value={methodValue('google', settings, capabilities)} />
+            {settings.identity.signInMethods.includes('facebook') ? <AccountRow label="Facebook" value="Connected" /> : null}
             <AccountRow label="Phone" value={methodValue('phone', settings, capabilities)} />
             <AccountRow label="Account deletion" value={settings.capabilities?.accountDeletion?.supported === true ? 'In Settings' : 'Unavailable'} testID="a-delete-status" last />
           </RowGroup>
@@ -109,7 +110,7 @@ export function AccountScreen({ account, settings, capabilities, entitlements, p
 function methodValue(method: SignInMethod, settings: AccountSettings, capabilities: Capabilities | null): string {
   if (settings.identity.signInMethods.includes(method)) return 'Connected';
   const status = method === 'emailPassword' ? capabilities?.authentication.emailPassword.status
-    : capabilities?.authentication[method].status;
+    : capabilities?.authentication[method]?.status;
   return status && status !== 'unconfigured' ? 'Not connected' : 'Not set up yet';
 }
 

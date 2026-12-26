@@ -399,6 +399,26 @@ test('explicit unknown missing-load resolution does not repeat prompts or change
   assert.equal(reviewed.candidate.items[0].load.state, 'unknown'); assert.equal(reviewed.candidate.items[1].load.value, 0);
   assert.equal(reviewed.issues.filter(issue => issue.code === 'loadMissing' && !issue.resolution).length, 0);
 });
+test('a number written with commas, a leading point or minutes and seconds is read whole, never from its last digits', () => {
+  const item = text => { const result = parse(text); return { ...result.candidate.items[0], doubts: result.issues.filter(issue => issue.code === 'unitMissing').length }; };
+  const distance = (text, value, unit) => { const read = item(text); assert.deepEqual([read.distance, read.doubts], [{ value, unit }, 0], text); };
+  distance('I ran 1,500 meters in 8 minutes', 1500, 'm');
+  distance('I ran 2,000 meters in 9 minutes', 2000, 'm');
+  distance('I ran 10,000.5 meters in 50 minutes', 10000.5, 'm');
+  distance('I ran .5 miles in 5 minutes', 0.5, 'mi');
+  distance('I ran 5,2 km in 30 minutes', 5.2, 'km');
+  for (const [text, value] of [['Chest press 1,050 lb', 1050], ['Chest press 72,5 lb', 72.5]]) {
+    assert.deepEqual([item(text).load.value, item(text).doubts], [value, 0], text);
+  }
+  assert.equal(item('I ran 25:30 minutes').durationSeconds, 1530);
+  assert.equal(item('I ran 5 km at 5:30 min/km').pace.secondsPerUnit, 330);
+  assert.ok(parse('I ran 25:75 minutes').issues.some(issue => issue.code === 'invalidValue'));
+  const splits = item('I ran 9 minutes partial incremental splits 1,500 m 5 minutes, 1,000 m 4 minutes').splits;
+  assert.deepEqual(splits.map(split => [split.distance.value, split.durationSeconds]), [[1500, 300], [1000, 240]]);
+  // A list of counts is not one number: only what stands next to the unit is read, and the rest is asked about.
+  const counts = item('Chest press 3 sets of 10,8,6 reps 50 lb');
+  assert.deepEqual([counts.sets.map(set => set.repetitions), counts.doubts], [[6], 2]);
+});
 test('frozen capture provenance cannot be edited while the user changes a selected activity date', () => {
   const controller = new d.DraftController('account-generation-1', { createEntry: async () => {}, editEntry: async () => {} }, () => 'command-key-0001');
   controller.beginManual(context(), chest);

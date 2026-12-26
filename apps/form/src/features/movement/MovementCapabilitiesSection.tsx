@@ -23,6 +23,17 @@ type State = { status: 'loading' } | { status: 'error' } | { status: 'absent' } 
 
 const RECENT_PER_LIFT = 3;
 
+const READ_CHECKS = 50;
+
+/** The newest checks can all be of other lifts, so a lift they leave short is read on its own. */
+async function recentChecks(store: NonNullable<MovementPorts['assessments']>, capabilities: MovementCapabilities, recent: readonly MovementAssessmentRecord[]) {
+  const short = recent.length < READ_CHECKS ? [] : capabilities.exercises.filter(exercise =>
+    recent.filter(r => r.exerciseKind === exercise.exerciseKind).length < Math.min(RECENT_PER_LIFT, exercise.assessmentCount));
+  const own = await Promise.all(short.map(exercise => store.listMovementAssessments({ exerciseKind: exercise.exerciseKind, limit: READ_CHECKS })));
+  const kinds = new Set(short.map(exercise => exercise.exerciseKind));
+  return [...recent.filter(r => !kinds.has(r.exerciseKind)), ...own.flat()];
+}
+
 function Delta({ cohort, testID }: { cohort: MovementCohort; testID: string }) {
   const trend = cohort.metrics.overallScore;
   if (trend.status !== 'trend' || trend.deltaFromBaseline === null) {
@@ -100,8 +111,9 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     if (!store) return;
     const v = ++version.current;
     setState(prev => (prev.status === 'ready' ? { ...prev, refreshFailed: false } : { status: 'loading' }));
-    Promise.all([store.getMovementCapabilities(), store.listMovementAssessments({ limit: 50 })])
-      .then(([capabilities, recent]) => { if (v === version.current) setState({ status: 'ready', value: { capabilities, recent }, refreshFailed: false }); })
+    Promise.all([store.getMovementCapabilities(), store.listMovementAssessments({ limit: READ_CHECKS })])
+      .then(async ([capabilities, newest]) => ({ capabilities, recent: await recentChecks(store, capabilities, newest) }))
+      .then(({ capabilities, recent }) => { if (v === version.current) setState({ status: 'ready', value: { capabilities, recent }, refreshFailed: false }); })
       .catch((error: unknown) => {
         if (v !== version.current) return;
         // This server doesn't keep form checks, so trying again can never help.

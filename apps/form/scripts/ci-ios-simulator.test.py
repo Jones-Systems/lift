@@ -903,6 +903,7 @@ class CacheTests(unittest.TestCase):
                 seen['has_cp_repos_dir'] = 'CP_REPOS_DIR' in env
             if command[:2] == ['pod', 'install']:
                 seen['expo_precompiled_flavor'] = env.get('EXPO_PRECOMPILED_FLAVOR')
+                log.touch()
                 (cwd.parent / 'package.json').write_text('{"scripts":{"ios":"expo run:ios"}}')
             if command[:3] == ['xcrun', 'simctl', 'boot']:
                 seen['simctl_boot'] = command
@@ -1259,6 +1260,8 @@ class CacheTests(unittest.TestCase):
                     return subprocess.CompletedProcess(command, 0, '', '')
 
                 def run(command, *, cwd, env, log, **kwargs):
+                    if command[:2] == ['pod', 'install']:
+                        log.touch()
                     if command[0] == 'xcodebuild':
                         order.append('xcodebuild')
                         self.assertNotIn('simctl-create', order, 'simulator must never overlap xcodebuild')
@@ -1343,6 +1346,49 @@ class CacheTests(unittest.TestCase):
         cmd = ci.simulator_boot_command('dev-123')
         self.assertEqual(cmd[:4], ['xcrun', 'simctl', 'boot', 'dev-123'])
         self.assertEqual(cmd[4:], ['--disabledJob=' + label for label in jobs])
+
+    def install_pods_with(self, *installs):
+        """Run install_pods over a stub pod that prints one line of `installs` per attempt."""
+        ios = self.parent / 'ios'
+        tools = self.parent / 'pod-tools'
+        ios.mkdir()
+        tools.mkdir()
+        (tools / 'lines').write_text(''.join(line + '\n' for line in installs))
+        pod = tools / 'pod'
+        # Like CocoaPods, it leaves Pods and Podfile.lock behind, and reports what it found there.
+        pod.write_text('#!/bin/sh\n'
+                       f'echo "$(ls | tr "\\n" " ")" >> "{tools}/found"\n'
+                       f'sed -n "$(wc -l < "{tools}/found" | tr -d " ")p" "{tools}/lines"\n'
+                       'mkdir -p Pods && touch Pods/generated Podfile.lock\n')
+        pod.chmod(0o755)
+        try:
+            with patch.dict(os.environ, {'PATH': f'{tools}:{os.environ["PATH"]}'}), \
+                 patch.object(ci.time, 'sleep') as sleep, redirect_stdout(io.StringIO()):
+                ci.install_pods(ios, gate=None, env=dict(os.environ), log=self.parent / 'pods.log')
+        finally:
+            self.pod_found = [line.split() for line in (tools / 'found').read_text().splitlines()]
+            self.pod_waits = [call.args[0] for call in sleep.call_args_list]
+        return ios
+
+    PODS_READY = '[ReactNativeDependencies] Building from source: false'
+    PODS_MISSED = '[ReactNativeDependencies] No prebuilt artifacts found, reverting to building from source.'
+
+    def test_pod_install_runs_once_when_the_ready_made_libraries_are_found(self):
+        self.install_pods_with(self.PODS_READY)
+        self.assertEqual(self.pod_found, [[]])
+        self.assertEqual(self.pod_waits, [])
+
+    def test_pod_install_starts_clean_again_after_a_missed_library(self):
+        ios = self.install_pods_with(self.PODS_MISSED, self.PODS_READY)
+        self.assertEqual(self.pod_found, [[], []])
+        self.assertEqual(self.pod_waits, [10])
+        self.assertTrue((ios / 'Podfile.lock').is_file())
+
+    def test_pod_install_stops_before_building_when_a_library_stays_missed(self):
+        with self.assertRaisesRegex(RuntimeError, 'could not reach its ready-made libraries on Maven after 3 tries'):
+            self.install_pods_with(*[self.PODS_MISSED] * 3)
+        self.assertEqual(self.pod_found, [[], [], []])
+        self.assertEqual(self.pod_waits, [10, 30])
 
     def test_react_native_tarball_cache_sync_copies_regular_tarballs_and_skips_symlinks(self):
         cache_rn = self.parent / 'cache-rn'
