@@ -91,6 +91,10 @@ export function parseEntitlements(value, account) {
     if (grant.source === 'promo') {
       if (!exactKeys(grant, ['id', 'entitlement', 'source', 'grantedAt', 'expiresAt', 'environment', 'active']) ||
           grant.environment !== 'zero_charge' || !timestamp(grant.expiresAt)) throw new Error('invalid_entitlements');
+    } else if (grant.source === 'preview') {
+      if (!exactKeys(grant, ['id', 'entitlement', 'source', 'grantedAt', 'expiresAt', 'environment', 'active']) ||
+          !accountUuid(grant.id) || !grant.active || grant.environment !== 'zero_charge' || grant.expiresAt !== null)
+        throw new Error('invalid_entitlements');
     } else if (grant.source === 'stripe') {
       if (!exactKeys(grant, ['id', 'entitlement', 'source', 'grantedAt', 'expiresAt', 'environment', 'active']) ||
           purchaseCapabilities.status !== 'configured_unverified' || grant.environment !== 'test' || !grant.active ||
