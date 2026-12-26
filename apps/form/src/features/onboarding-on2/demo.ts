@@ -5,7 +5,9 @@ import type { ExplainId } from './explain';
 
 export type SheetId = { kind: 'explain'; id: ExplainId } | { kind: 'howto' } | { kind: 'swap' } | { kind: 'reasons' } | { kind: 'urgent' } | { kind: 'confirm' } | { kind: 'account' };
 export type TryStage = 'before' | 'going' | 'done';
-export type Opening = { step: StepId; answers: Answers; care: CareStage; sheet: SheetId | null; trying: TryStage; started: boolean };
+/** After the plan: the first workout opens, or it waits for its day. */
+export type Ending = 'started' | 'later';
+export type Opening = { step: StepId; answers: Answers; care: CareStage; sheet: SheetId | null; trying: TryStage; end: Ending | null };
 
 const TOLD: readonly [StepId, Partial<Answers>][] = [
   ['goal', { goal: 'everyday' }], ['experience', { experience: 'returning' }],
@@ -18,8 +20,9 @@ export function openAt(state?: string): Opening {
   let answers = TOLD.reduce<Answers>((a, [id, told]) => (STEP_IDS.indexOf(id) <= at ? { ...a, ...told } : a), INITIAL_ANSWERS);
   if (more === 'empty') answers = TOLD.reduce<Answers>((a, [id, told]) => (STEP_IDS.indexOf(id) < at ? { ...a, ...told } : a), INITIAL_ANSWERS);
   if (more === 'easy') answers = { ...answers, look: 'easy' };
+  if (more === 'later') answers = { ...answers, start: { when: 'next', remind: 'morning' } };
   const care: CareStage = more === 'check' || more === 'pause' ? more : 'ask';
   if (step === 'care' && more === 'pause') answers = { ...answers, care: { ...answers.care, worsening: 'unsure' } };
   const sheet: SheetId | null = more === 'why' ? { kind: 'explain', id: (detail ?? 'movement') as ExplainId } : more === 'howto' || more === 'swap' || more === 'reasons' || more === 'urgent' || more === 'confirm' || more === 'account' ? { kind: more } : null;
-  return { step, answers, care, sheet, trying: more === 'going' || more === 'done' ? more : 'before', started: more === 'started' };
+  return { step, answers, care, sheet, trying: more === 'going' || more === 'done' ? more : 'before', end: more === 'started' || more === 'later' ? more : null };
 }

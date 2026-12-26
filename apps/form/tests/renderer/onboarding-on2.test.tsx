@@ -7,10 +7,11 @@ import { openAt } from '../../src/features/onboarding-on2/demo';
 import { MOVES, type MoveId } from '../../src/features/onboarding-on2/moves';
 import { OnboardingON2, TRY_REPS } from '../../src/features/onboarding-on2/OnboardingON2';
 import { CREDIT } from '../../src/features/onboarding-on2/stage/credit';
-import { LIGHTS } from '../../src/features/onboarding-on2/stage/looks';
+import { LIGHTS, OUTFITS } from '../../src/features/onboarding-on2/stage/looks';
 import { SPOT_IDS } from '../../src/features/onboarding-on2/stage/spots';
 import { Still } from '../../src/features/onboarding-on2/stage/Still';
-import { BACK_MARKS, FRONT_MARKS, STILLS } from '../../src/features/onboarding-on2/stage/stills';
+import { BACK_MARKS, FRONT_MARKS, GUIDES, STILLS } from '../../src/features/onboarding-on2/stage/stills';
+import { DAY_KEYS } from '../../src/features/shared/controls/model';
 import type { StageProps } from '../../src/features/onboarding-on2/stage/types';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 
@@ -60,9 +61,13 @@ const expectCredit = () => expect(screen.getAllByText(CREDIT.anatomy).length).to
 const rep = (n: number) => settle(async () => { stage().onRep?.(n); });
 const stones = (): string => screen.getByTestId('on2-stones').props.accessibilityLabel;
 const says = (): string => screen.getByTestId('on2-next').props.accessibilityLabel;
+/** The last count stands for a moment before the page goes on, so these tests move the clock themselves. */
+const pass = (ms: number) => settle(async () => { jest.advanceTimersByTime(ms); });
+const timed = (body: () => Promise<void>) => async () => { jest.useFakeTimers(); try { await body(); await screen.unmount(); } finally { jest.useRealTimers(); } };
+const MOMENT = 1000;
 
 describe('ON2, the moving body: the whole first run', () => {
-  test('goes from hello to the first workout by tapping, and starts only after the last yes', async () => {
+  test('goes from hello to the first workout by tapping, and starts only after the last yes', timed(async () => {
     await open();
     expect(screen.getByTestId('on2-wordmark')).toHaveTextContent('form');
     expect(has('on2-back')).toBe(false);
@@ -71,7 +76,7 @@ describe('ON2, the moving body: the whole first run', () => {
     for (const step of M.STEP_IDS) {
       expectStep(step); expectCredit();
       expect(stage().act in MOVES).toBe(true);
-      if (step === 'look') await answer('on2-outfit-sea', { ...answers, outfit: 'sea' });
+      if (step === 'look') await answer(`on2-outfit-${M.OUTFITS[1].id}`, { ...answers, outfit: M.OUTFITS[1].id });
       if (step === 'goal') await answer('on2-goal-family', { ...answers, goal: 'family' });
       if (step === 'experience') await answer('on2-experience-returning', { ...answers, experience: 'returning' });
       if (step === 'week') await answer('on2-day-sat', M.toggleDay(answers, 'sat'));
@@ -87,7 +92,7 @@ describe('ON2, the moving body: the whole first run', () => {
         expect(stage().playing).toBe(false); await next();
         expect(stage()).toMatchObject({ playing: true, act: M.buildPlan(answers).moves[0].move, reps: 3 });
         for (let n = 0; n < TRY_REPS; n += 1) await next();
-        expect(stage().act).toBe('cheer');
+        await pass(MOMENT); expect(stage().act).toBe('cheer');
       }
       if (step === 'ready') await answer('on2-when-today', { ...answers, start: { ...answers.start, when: 'today' } });
       expect(waiting()).toBe(false);
@@ -106,17 +111,35 @@ describe('ON2, the moving body: the whole first run', () => {
     expect(has('on2-confirm')).toBe(false); expect(has(SIGN.ready)).toBe(false);
     expect(line()).toHaveTextContent(plan.name, { exact: false }); expectCredit();
     await tap('on2-back'); expectStep('ready'); expect(checked('on2-when-today')).toBe(true);
-  });
+  }));
 
-  test('no other way out of the last step starts anything', async () => {
+  test('waiting for the next strength day ends in a goodbye that names it, and starts nothing', async () => {
     await open('ready');
-    await tap('on2-when-next'); await next();
-    expect(has('on2-account')).toBe(true); expect(has('on2-confirm')).toBe(false);
-    await tap('on2-sheet-close', 'on2-save'); expect(has('on2-account')).toBe(true);
-    await tap('on2-account-later'); expectStep('ready');
+    await tap('on2-when-next', 'on2-remind-none');
+    const { answers } = openAt('ready'), plan = M.buildPlan(answers), tomorrow = DAY_KEYS[new Date().getDay()], day = M.nextDay(answers, tomorrow)!;
+    const promise = says(); expect(promise).toContain(M.daysPhrase([day]));
+    await next();
+    expect(has('on2-confirm')).toBe(false); expect(has('on2-account')).toBe(false); expect(has(SIGN.ready)).toBe(false);
+    expect(title()).toBe(promise); expect(line()).toHaveTextContent(plan.name, { exact: false }); expect(stage().act).toBe('wave'); expectCredit();
+    const quiet = line().props.children;
+
+    // What was chosen about reminders shows here too, and going back keeps it.
+    await tap('on2-back'); expectStep('ready'); expect(checked('on2-when-next')).toBe(true); expect(checked('on2-remind-none')).toBe(true);
+    await tap('on2-remind-evening'); await next(); expect(line().props.children).not.toEqual(quiet);
+
+    // An account is only offered; the plan can be looked at again.
+    await tap('on2-save'); expect(has('on2-account')).toBe(true); await tap('on2-account-later');
+    expect(title()).toBe(promise); await next(); expectStep('plan'); expect(title()).toBe(plan.name);
   });
 
-  test('with a still picture the person counts the first three, one tap for each', async () => {
+  test('saving with an account starts nothing either', async () => {
+    await open('ready');
+    await tap('on2-save'); expect(has('on2-account')).toBe(true); expect(has('on2-confirm')).toBe(false);
+    await tap('on2-sheet-close'); expectStep('ready');
+    await tap('on2-save', 'on2-account-later'); expectStep('ready');
+  });
+
+  test('with a still picture the person counts the first three, one tap for each', timed(async () => {
     await open('try');
     expect(stage().playing).toBe(false); expect(has('on2-stones')).toBe(false); const before = says();
     await next();
@@ -127,22 +150,36 @@ describe('ON2, the moving body: the whole first run', () => {
       expect(words).not.toContain(says()); words.push(says());
       await next();
     }
-    expect(stones()).toBe(`${TRY_REPS} of ${TRY_REPS}`); expect(stage().act).toBe('cheer'); expect(words).not.toContain(says());
+    expect(stones()).toBe(`${TRY_REPS} of ${TRY_REPS}`); await pass(MOMENT);
+    expect(has('on2-stones')).toBe(false); expect(stage().act).toBe('cheer'); expect(words).not.toContain(says());
     await tap('on2-again'); expect(stones()).toBe(`0 of ${TRY_REPS}`);
     await next(); expect(stones()).toBe(`1 of ${TRY_REPS}`);
     await tap('on2-skip'); expectStep('ready');
     await tap('on2-back'); expect(says()).toBe(before);
     await tap('on2-skip'); expectStep('ready');
-  });
+  }));
 
-  test('so does someone who prefers less motion, wherever the figure could move', async () => {
+  test('the last count stands for a moment, and leaving in that moment is really leaving', timed(async () => {
+    await open('try'); const act = stage().act;
+    await next(); for (let n = 0; n < TRY_REPS; n += 1) await next();
+    const heading = title();
+    await pass(400); expect(stones()).toBe(`${TRY_REPS} of ${TRY_REPS}`); expect(stage().act).toBe(act); expect(title()).toBe(heading);
+    await next(); expect(stones()).toBe(`${TRY_REPS} of ${TRY_REPS}`); expectStep('try');
+    await pass(MOMENT); expect(stage().act).toBe('cheer'); expect(title()).not.toBe(heading); expect(has('on2-again')).toBe(true);
+
+    await tap('on2-again'); for (let n = 0; n < TRY_REPS; n += 1) await next();
+    await tap('on2-back'); expectStep('plan'); await pass(MOMENT);
+    expectStep('plan'); expect(stage().act).toBe(act);
+  }));
+
+  test('so does someone who prefers less motion, wherever the figure could move', timed(async () => {
     mockStage.moves = true;
     await open('try', true); await next();
     for (let n = 0; n < TRY_REPS; n += 1) { expect(stones()).toBe(`${n} of ${TRY_REPS}`); await next(); }
-    expect(stage().act).toBe('cheer'); await next(); expectStep('ready');
-  });
+    await pass(MOMENT); expect(stage().act).toBe('cheer'); await next(); expectStep('ready');
+  }));
 
-  test('a moving host counts by itself, only after a tap, and can be stopped', async () => {
+  test('a moving host counts by itself, only after a tap, and can be stopped', timed(async () => {
     mockStage.moves = true;
     await open('try');
     expect(stage().playing).toBe(false); await rep(1); expect(has('on2-stones')).toBe(false);
@@ -150,9 +187,9 @@ describe('ON2, the moving body: the whole first run', () => {
     await rep(1); expect(stones()).toBe(`1 of ${TRY_REPS}`);
     await next(); expect(stage().playing).toBe(false); expect(has('on2-stones')).toBe(false);
     await next(); for (let n = 1; n <= TRY_REPS; n += 1) { expect(stage().act).not.toBe('cheer'); await rep(n); }
-    expect(stage().act).toBe('cheer'); expect(stones()).toBe(`${TRY_REPS} of ${TRY_REPS}`);
+    await pass(MOMENT); expect(stage().act).toBe('cheer'); expect(has('on2-again')).toBe(true);
     await next(); expectStep('ready');
-  });
+  }));
 
   test('if the figure cannot be drawn after all, the page goes on with the still picture', async () => {
     mockStage.moves = true;
@@ -193,7 +230,7 @@ describe('ON2: asking', () => {
 
   // Each tap has to show: the host does something or looks different, or the line under the question answers.
   const TAPS: readonly { state: string; ids: readonly string[] }[] = [
-    { state: 'look', ids: ['on2-look-easy', 'on2-look-standard', ...M.OUTFITS.slice(1).map((o) => `on2-outfit-${o.id}`), 'on2-outfit-sun'] },
+    { state: 'look', ids: ['on2-look-easy', 'on2-look-standard', ...M.OUTFITS.slice(1).map((o) => `on2-outfit-${o.id}`), `on2-outfit-${M.OUTFITS[0].id}`] },
     { state: 'goal-empty', ids: M.GOALS.map((g) => `on2-goal-${g.id}`) },
     { state: 'experience-empty', ids: M.EXPERIENCES.map((e) => `on2-experience-${e.id}`) },
     { state: 'week', ids: ['on2-minutes-20', 'on2-minutes-45', 'on2-minutes-30'] },
@@ -224,6 +261,25 @@ describe('ON2: asking', () => {
     await tap('on2-unit-lb'); expect(screen.getByTestId('on2-pair')).toHaveTextContent(M.pairLabel(kg, 'lb'));
   });
 
+  test('every piece of equipment gets its own answer, coming and going', async () => {
+    await open('kit-empty'); await tap('on2-place-gym');
+    let answers = M.choosePlace(openAt('kit-empty').answers, 'gym'); const heard: string[] = [];
+    for (const { id } of [...M.KIT, ...M.KIT]) {
+      const had = answers.kit.includes(id); answers = M.toggleKit(answers, id);
+      await tap(`on2-kit-${id}`); expect(checked(`on2-kit-${id}`)).toBe(!had);
+      const words = M.kitLine(answers, id, !had); expect(line()).toHaveTextContent(words); heard.push(words);
+    }
+    expect(new Set(heard).size).toBe(M.KIT.length * 2);
+    await tap('on2-kit-none'); expect(line()).toHaveTextContent(M.kitLine(answers, 'me', true));
+  });
+
+  test('a reminder is offered only once there is something to be reminded of', async () => {
+    await open('ready-empty');
+    const reminders = () => M.REMINDERS.filter((r) => has(`on2-remind-${r.id}`)).length;
+    expect(reminders()).toBe(0); await next(); expect(reminders()).toBe(0);
+    await tap('on2-when-next'); expect(reminders()).toBe(M.REMINDERS.length); expect(waiting()).toBe(false);
+  });
+
   test('dumbbells are asked about only when there are some', async () => {
     await open('kit'); expect(checked('on2-kit-dumbbells')).toBe(true);
     await tap('on2-kit-none'); await next(); await tap('on2-area-none'); await next();
@@ -248,8 +304,9 @@ describe('ON2: asking', () => {
 
 describe('ON2: going back', () => {
   test('keeps every answer', async () => {
+    const outfit = M.OUTFITS[2].id;
     await open();
-    await next(); await tap('on2-look-easy', 'on2-outfit-leaf');
+    await next(); await tap('on2-look-easy', `on2-outfit-${outfit}`);
     await next(); await tap('on2-goal-steady');
     await next(); await tap('on2-experience-regular');
     await next(); await tap('on2-day-fri', 'on2-minutes-45');
@@ -266,8 +323,8 @@ describe('ON2: going back', () => {
     await tap('on2-place-gym'); expect(['bench', 'barbell'].map((k) => checked(`on2-kit-${k}`))).toEqual([false, true]); await tap('on2-place-home');
     await back(); expect(checked('on2-day-fri')).toBe(false); expect(checked('on2-day-mon')).toBe(true); expect(checked('on2-minutes-45')).toBe(true);
     await back(); expect(checked('on2-experience-regular')).toBe(true);
-    await back(); expect(checked('on2-goal-steady')).toBe(true); expect(stage()).toMatchObject({ easy: true, outfit: 'leaf', light: 'plain' });
-    await back(); expect(checked('on2-look-easy')).toBe(true); expect(checked('on2-outfit-leaf')).toBe(true);
+    await back(); expect(checked('on2-goal-steady')).toBe(true); expect(stage()).toMatchObject({ easy: true, outfit, light: 'plain' });
+    await back(); expect(checked('on2-look-easy')).toBe(true); expect(checked(`on2-outfit-${outfit}`)).toBe(true);
     await back(); expectStep('welcome');
 
     for (let i = 0; i < 6; i += 1) await next();
@@ -340,6 +397,21 @@ describe('ON2: care', () => {
     expect(title()).toBe(M.CHECK_TITLE); expect(checked('on2-check-no')).toBe(false); expect(waiting()).toBe(true);
   });
 
+  test('the check can be skipped too: the page moves on and the sore spots stay', async () => {
+    await open('care-empty');
+    await tap('on2-area-knee'); await next(); expect(title()).toBe(M.CHECK_TITLE);
+    await tap('on2-check-no', 'on2-skip'); expectStep('about');
+    await tap('on2-back'); expectStep('care'); expect(checked('on2-area-knee')).toBe(true); expect(stage().spots).toEqual(['knee']);
+
+    await tap('on2-area-hip'); await next(); expect(title()).toBe(M.CHECK_TITLE);
+    expect(M.CHECK_CHOICES.map((c) => checked(`on2-check-${c.id}`))).toEqual([false, false, false]); expect(waiting()).toBe(true);
+    await tap('on2-skip'); expectStep('about'); await tap('on2-age-50s'); await next();
+    const guarded = M.buildPlan({ ...openAt('about').answers, ageBand: '50s', dumbbellKg: null, care: { areas: ['knee', 'hip'], none: false, skipped: false, worsening: null } });
+    expect(title()).toBe(guarded.name); guarded.moves.forEach((move, i) => expect(within(screen.getByTestId(`on2-plan-${i}`)).getByText(move.name)).toBeTruthy());
+    await tap('on2-reasons-open'); expect(guarded.reasons.some((r) => r.from === 'care')).toBe(true);
+    for (const reason of guarded.reasons) expect(within(screen.getByTestId('on2-reasons')).getByText(reason.text)).toBeTruthy();
+  });
+
   test('skipping the care question keeps nothing about the body', async () => {
     await open('care-empty');
     await tap('on2-area-elbow-wrist', 'on2-skip'); expectStep('about');
@@ -368,7 +440,7 @@ describe('ON2: opening one screen', () => {
     ...(['goal', 'week', 'care', 'plan', 'ready'] as const).map((id) => [`${id}-easy`, id] as [string, M.StepId]),
     ['welcome-why-movement', 'welcome', 'on2-explain'], ['care-check', 'care'], ['care-pause', 'care'], ['care-urgent', 'care', 'on2-urgent-sheet'],
     ['plan-howto', 'plan', 'on2-howto'], ['plan-swap', 'plan', 'on2-swap'], ['plan-reasons', 'plan', 'on2-reasons'],
-    ['try-going', 'try'], ['try-done', 'try'], ['ready-confirm', 'ready', 'on2-confirm'], ['ready-account', 'ready', 'on2-account'], ['ready-started', 'ready'],
+    ['try-going', 'try'], ['try-done', 'try'], ['ready-confirm', 'ready', 'on2-confirm'], ['ready-account', 'ready', 'on2-account'], ['ready-started', 'ready'], ['ready-later', 'ready'],
   ];
   const visit = async (reduceMotion: boolean) => {
     for (const [state, step, sheet] of STATES) {
@@ -416,6 +488,24 @@ describe('ON2: the still pictures', () => {
       expect({ id, picture: !!still?.picture, shadow: !!still?.shadow, tall: still.tall > 0.5, wide: still.wide > 0.2 }).toEqual({ id, picture: true, shadow: true, tall: true, wide: true });
       await render(<Still act={id} top={200} bottom={300} light="dawn" />);
       expect(screen.getByTestId('on2-still', { includeHiddenElements: true }).props.source).toEqual(still.picture);
+      await screen.unmount();
+    }
+  });
+
+  test('a movement without a picture yet shows the guide standing easy', async () => {
+    await render(<Still act={'not-drawn-yet' as MoveId} top={200} bottom={300} light="dawn" />);
+    expect(screen.getByTestId('on2-still', { includeHiddenElements: true }).props.source).toEqual(STILLS.rest.picture);
+  });
+
+  test('every guide has a portrait of their own', () => {
+    expect(M.OUTFITS.map((o) => o.id).sort()).toEqual(Object.keys(OUTFITS).sort());
+    for (const { id } of M.OUTFITS) expect({ id, portrait: !!GUIDES[id] }).toEqual({ id, portrait: true });
+  });
+
+  test('the light opens for something finished in any motion setting', async () => {
+    for (const reduceMotion of [false, true]) {
+      await render(<MotionProvider reduceMotion={reduceMotion}><Still act="cheer" top={200} bottom={300} light="gold" glow /></MotionProvider>);
+      expect(screen.getByTestId('on2-still', { includeHiddenElements: true }).props.source).toEqual(STILLS.cheer.picture);
       await screen.unmount();
     }
   });

@@ -73,7 +73,7 @@ function useBob(on: boolean) {
   const live = on && !still;
   return {
     press: (down: boolean) => { if (!still) Animated.spring(press, { toValue: down ? motion.press : 1, ...motion.pop, useNativeDriver: native }).start(); },
-    style: { transform: [{ translateY: live ? beat.interpolate({ inputRange: [0, 1], outputRange: [-motion.bob / 2, motion.bob] }) : 0 }, { scale: press }, { scaleX: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] }) }, { scaleY: live ? beat.interpolate({ inputRange: [0, 1], outputRange: [1.03, 1 - motion.squash] }) : 1 }] },
+    style: { transform: [{ translateY: live ? beat.interpolate({ inputRange: [0, 1], outputRange: [-motion.bob / 2, motion.bob] }) : 0 }, { scale: press }, { scaleX: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1] }) }, { scaleY: live ? beat.interpolate({ inputRange: [0, 1], outputRange: [1.03, 1 - motion.squash] }) : 1 }] },
   };
 }
 
@@ -87,18 +87,18 @@ export function Pill(props: PillProps) {
     const slide = setTimeout(() => { const a = node.getBoundingClientRect(), b = strip.getBoundingClientRect(); (strip as unknown as ScrollView).scrollTo?.({ x: Math.max(0, strip.scrollLeft + a.left + a.width / 2 - b.left - b.width / 2), y: 0, animated: !still && before.current }); before.current = true; }, 60);
     return () => clearTimeout(slide);
   }, [on, still]);
-  return <View ref={at} style={[props.wide && s.wide, props.third && (grow > 1.5 ? s.wide : s.ofThree)]}><PillBody {...props} /></View>;
+  return <View ref={at} style={[s.within, props.wide && s.wide, props.third && (grow > 1.5 ? s.wide : s.ofThree)]}><PillBody {...props} /></View>;
 }
-function PillBody({ label, detail, on, onPress, many, icon, lead, testID, say }: PillProps) {
+function PillBody({ label, detail, on, onPress, many, icon, lead, third, testID, say }: PillProps) {
   const { skin, easy, small } = useKit(), bob = useBob(on), role = many ? 'checkbox' : 'radio';
   return (
-    <Animated.View style={bob.style}>
+    <Animated.View style={[s.within, bob.style]}>
       <Pressable testID={testID} accessibilityRole={role} accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={say ?? (detail ? `${label}. ${detail}` : label)} onPress={onPress} onPressIn={() => bob.press(true)} onPressOut={() => bob.press(false)}
-        style={[s.pill, small && s.pillSmall, { borderColor: on ? skin.chosen : skin.edge, borderWidth: easy ? size.edgeEasy : size.edge, backgroundColor: on ? skin.chosen : skin.veil }]}>
+        style={[s.pill, small && s.pillSmall, third && s.pillThird, { borderColor: on ? skin.chosen : skin.edge, borderWidth: easy ? size.edgeEasy : size.edge, backgroundColor: on ? skin.chosen : skin.veil }]}>
         {lead ?? null}
         {on && many ? <Icon name="check" size={size.iconS} color={color.onChosen} /> : icon ? <Icon name={icon} size={size.iconS} color={on ? color.onChosen : skin.action} /> : null}
-        <View style={detail ? s.pillWords : null}>
-          <T role="strong" tone={on ? 'light' : 'ink'}>{label}</T>
+        <View style={s.pillWords}>
+          <T role="strong" tone={on ? 'light' : 'ink'} center={!detail}>{label}</T>
           {detail && !small ? <T role="small" tone={on ? 'light' : 'soft'}>{detail}</T> : null}
         </View>
       </Pressable>
@@ -115,8 +115,8 @@ export function Action({ label, onPress, waiting, testID, icon = 'chevron-right'
         onPressIn={() => { setDown(true); bob.press(true); }} onPressOut={() => { setDown(false); bob.press(false); }}
         style={[s.action, waiting ? { backgroundColor: skin.veil, borderColor: easy ? skin.edge : color.path } : { backgroundColor: down ? skin.actionPressed : skin.action, borderColor: color.clear }]}>
         <T role="action" tone={waiting ? 'soft' : 'light'} style={s.shrink}>{label}</T>
-        <Animated.View style={[s.arrow, { backgroundColor: waiting ? color.clear : color.sun }, !waiting && !still && { transform: [{ translateX: beat.interpolate({ inputRange: [0, 1], outputRange: [0, space.s6] }) }] }]}>
-          <Icon name={icon} size={size.icon} color={waiting ? skin.soft : color.ink} />
+        <Animated.View style={[s.arrow, !waiting && !still && { transform: [{ translateX: beat.interpolate({ inputRange: [0, 1], outputRange: [0, space.s6] }) }] }]}>
+          <Icon name={icon} size={size.icon} color={waiting ? skin.soft : color.onAction} />
         </Animated.View>
       </Pressable>
     </Animated.View>
@@ -160,15 +160,10 @@ export function Round({ icon, label, onPress, on, testID }: { icon: IconName; la
   );
 }
 
-const PATH = 'M8 14C20 4 32 4 43 12S66 20 78 11S102 3 114 11S134 18 142 9';
-/** Points along PATH, worked out once by halving its curves. */
-const NODES: readonly (readonly [number, number])[] = (() => {
-  const curves = [[8, 14, 20, 4, 32, 4, 43, 12], [43, 12, 54, 20, 66, 20, 78, 11], [78, 11, 90, 2, 102, 3, 114, 11], [114, 11, 126, 19, 134, 18, 142, 9]], pts: [number, number][] = [];
-  for (const [a, b, c, d, e, f, g, h] of curves) for (let i = 0; i < 24; i += 1) { const t = i / 24, u = 1 - t; pts.push([u * u * u * a + 3 * u * u * t * c + 3 * u * t * t * e + t * t * t * g, u * u * u * b + 3 * u * u * t * d + 3 * u * t * t * f + t * t * t * h]); }
-  pts.push([142, 9]);
-  return Array.from({ length: 9 }, (_, i) => pts[Math.round(i / 8 * (pts.length - 1))]);
-})();
-/** How far along: a bead that walks a small path, one stone for each question. */
+const PATH = 'M8 11H142';
+/** Where the nine questions sit on it. */
+const NODES: readonly (readonly [number, number])[] = Array.from({ length: 9 }, (_, i) => [8 + i * 134 / 8, 11] as const);
+/** How far along: a marker that moves along a line, one point for each question. */
 export function Walk({ n, total, label }: { n: number; total: number; label: string }) {
   const { skin, beat, still } = useKit(), at = useSpring(n - 1, motion.step), all = NODES.map((_, i) => i);
   return (
@@ -236,18 +231,18 @@ export function Row({ children, gap = space.s8, middle, style }: { children: Rea
 }
 
 const s = StyleSheet.create({
-  center: { textAlign: 'center' }, words: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1 }, wordsMid: { justifyContent: 'center' }, shrink: { flexShrink: 1 }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, stretch: { alignSelf: 'stretch' }, wide: { flexGrow: 1 }, ofThree: { flexGrow: 1, flexBasis: '30%', minWidth: size.third },
-  pill: { minHeight: size.pill, borderRadius: size.pill / 2, paddingHorizontal: space.s14, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s6 }, pillSmall: { minHeight: size.stripRow, paddingVertical: space.s6, paddingHorizontal: space.s12 }, pillWords: { flexShrink: 1 },
-  action: { minHeight: size.action, borderRadius: size.action / 2, borderWidth: size.edge, paddingLeft: space.s24, paddingRight: space.s8, paddingVertical: space.s6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s12 },
+  center: { textAlign: 'center' }, words: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1 }, wordsMid: { justifyContent: 'center' }, shrink: { flexShrink: 1 }, within: { maxWidth: '100%' }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, stretch: { alignSelf: 'stretch' }, wide: { flexGrow: 1 }, ofThree: { flexGrow: 1, flexBasis: '30%', minWidth: size.third },
+  pill: { minHeight: size.pill, borderRadius: size.corner, paddingHorizontal: space.s14, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s6 }, pillSmall: { minHeight: size.stripRow, paddingVertical: space.s6, paddingHorizontal: space.s12 }, pillThird: { paddingHorizontal: space.s6 }, pillWords: { flexShrink: 1 },
+  action: { minHeight: size.action, borderRadius: size.corner, borderWidth: size.edge, paddingLeft: space.s24, paddingRight: space.s8, paddingVertical: space.s6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s12 },
   arrow: { width: size.pathH * 2, height: size.pathH * 2, borderRadius: size.pathH, alignItems: 'center', justifyContent: 'center' },
   quiet: { maxWidth: '100%', minHeight: size.tap, borderRadius: size.tap / 2, paddingHorizontal: space.s12, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s6 },
   why: { width: size.tap, height: size.tap, alignItems: 'center', justifyContent: 'center' }, whyDot: { borderRadius: size.round, alignItems: 'center', justifyContent: 'center' },
-  whySmall: { minWidth: size.mark, minHeight: size.mark },
+  whySmall: { flexShrink: 0, aspectRatio: 1, minWidth: size.mark, minHeight: size.mark },
   round: { width: size.tap, height: size.tap, borderRadius: size.tap / 2, borderWidth: size.edge, alignItems: 'center', justifyContent: 'center' },
   walk: { flexDirection: 'row', alignItems: 'center', gap: space.s10 }, path: { width: size.pathW, height: size.pathH },
   bead: { position: 'absolute', left: 0, top: 0, width: size.bead, height: size.bead, borderRadius: size.bead / 2, backgroundColor: color.sun, borderWidth: size.ring },
   over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' },
-  sheet: { maxHeight: '72%', borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, width: '100%', maxWidth: size.column + size.sheet * 2, alignSelf: 'center', boxShadow: `0 -10px 40px ${color.shade}` },
+  sheet: { maxHeight: size.sheetShare, borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, width: '100%', maxWidth: size.column + size.sheet * 2, alignSelf: 'center', boxShadow: `0 -10px 40px ${color.shade}` },
   sheetTop: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: space.s24, paddingRight: space.s14, paddingTop: space.s16 }, sheetTitle: { flex: 1 }, sheetScroll: { flexShrink: 1 },
   sheetBody: { paddingHorizontal: space.s24, paddingTop: space.s6, paddingBottom: space.s24, gap: space.s12 }, sheetFoot: { paddingHorizontal: size.gutter, paddingBottom: space.s12, paddingTop: space.s8, gap: space.s8 },
   rise: { rowGap: space.s10 }, strip: { flexGrow: 0, marginHorizontal: -size.gutter }, stripBody: { flexGrow: 1, justifyContent: 'center', gap: space.s6, paddingHorizontal: size.gutter, paddingVertical: space.s6 }, stripRows: { gap: space.s8 }, stripLine: { flexDirection: 'row', gap: space.s6 },

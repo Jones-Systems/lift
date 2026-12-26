@@ -1,6 +1,7 @@
 // Draws the host, what it holds and the warm room round it on one full-screen canvas. Adapted from the figure study's
 // WebGL2 renderer (same mesh, bones, lamp and shadow map), with four changes for this design: the host is dressed, the
 // room is part of the picture, the figure can fade over it, and hands leave a ribbon of light along their path.
+import { sunAt } from './frame';
 import type { Body } from '../../shared/figure3d/body';
 import { PLATE, STRIDE, type Track } from '../../shared/figure3d/track';
 import type { Figure } from './asset';
@@ -21,7 +22,7 @@ export type Shot = {
   row: Float32Array; track: Track; /** 0 hides the host, 1 shows it. */ opacity: number; /** 0 to 1: weights arrive once the hands are there. */ gear: number;
   /** Pixels, y down: where the feet stand, the middle of the host, and how many pixels a metre is. */
   floorY: number; midX: number; /** Metres: the depth it turns about. */ midZ: number; perMetre: number; yaw: number; pitch: number;
-  light: Light; outfit: Outfit; time: number; /** 0 to 1. */ muscles: number; ring: number; easy: number; blink: number; /** 0 to 1: how far the sun behind the host has opened out. */ glow: number;
+  light: Light; outfit: Outfit; time: number; /** 0 to 1. */ muscles: number; ring: number; easy: number; blink: number; /** 0 to 1: how far the sun behind the host has opened out. */ glow: number; /** 0 to 1: how glad the face is. */ glad: number;
   spots: { at: readonly number[]; size: number; on: number }[];
   trails: { points: Float32Array; count: number }[]; trailOn: number;
   seat: { at: readonly number[]; height: number } | null; band: boolean; /** A leather exercise ball held between the palms. */ ball: boolean;
@@ -31,13 +32,15 @@ const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
 const VS = `#version 300 es
 precision highp float; precision highp sampler2D;
 layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=5) in vec4 aExtra; layout(location=6) in vec2 aTint;
-uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform float uGrow;
+uniform float uGlad; uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform float uGrow;
 out vec3 vPos, vNor, vRest; out float vAo, vEdge, vArm, vHead; out vec2 vTint; out vec4 vShadow;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
 vec3 rot(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void main(){
   mat3x4 m=bone(aJi.x)*aJw.x+bone(aJi.y)*aJw.y+bone(aJi.z)*aJw.z+bone(aJi.w)*aJw.w; vTint=aTint; vec3 at=aPos+aNor*uGrow;
+  // Gladness lifts the corners of the mouth and the cheeks.
+  if(uGlad>.001&&aExtra.w>.5&&aPos.z>.06){ vec2 q=vec2(abs(aPos.x),aPos.y); float corner=exp(-dot((q-vec2(.027,1.510))/vec2(.011,.011),(q-vec2(.027,1.510))/vec2(.011,.011))), cheek=exp(-dot((q-vec2(.041,1.536))/vec2(.016,.016),(q-vec2(.041,1.536))/vec2(.016,.016))); at+=uGlad*vec3(sign(aPos.x)*(.0030*corner+.0010*cheek),.0052*corner+.0028*cheek,-.0014*corner+.0034*cheek); }
   vPos=vec4(at,1.)*m; vNor=normalize(vec4(aNor,0.)*m);
   { vec3 c=(vec3(abs(at.x),at.yz)-SWELL_AT)/SWELL_SIZE, push=uSwell[at.x>0.?0:1]; float g=exp(-dot(c,c)); vec3 slope=vec4(-2.*g*c/SWELL_SIZE*vec3(at.x>0.?1.:-1.,1.,1.),0.)*m;
     vPos+=push*g; vNor=normalize(vNor-slope*dot(push,vNor)/max(1.+dot(push,slope),.3)); }
@@ -52,7 +55,7 @@ void main(){
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead; in vec2 vTint; in vec4 vShadow;
-uniform vec3 uEye, uL, uSkin, uHair, uShirt, uShorts, uWork, uCare, uRim, uInk; uniform float uAlpha, uMuscles, uEasy, uBlink, uTime, uFlat; uniform vec4 uSpots[SPOTS]; uniform int uSpotCount; uniform float uSpotOn[SPOTS]; uniform sampler2DShadow uSM; out vec4 col;
+uniform vec3 uEye, uL, uSkin, uHair, uShirt, uShorts, uWork, uCare, uRim, uInk; uniform float uAlpha, uMuscles, uEasy, uBlink, uGlad, uTime, uFlat; uniform vec4 uSpots[SPOTS]; uniform int uSpotCount; uniform float uSpotOn[SPOTS]; uniform sampler2DShadow uSM; out vec4 col;
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
 float along(){ vec3 s=vec3(.176,1.338,-.005), a=vec3(.292,1.094,-.003)-s; return dot(vec3(abs(vRest.x),vRest.yz)-s,a)/dot(a,a); }
 float hairAt(){ float k=clamp((.120-vRest.z)/.17,0.,1.), side=min(1.,abs(vRest.x)/.075); return 1.640-.014*side*side-.110*k*k*(3.-2.*k)+.020*side*side*max(0.,1.-abs(vRest.z-.045)/.05)+.0022*sin(vRest.x*260.+vRest.z*90.); }
@@ -64,17 +67,19 @@ void main(){
   float over=vRest.y-hairAt(), top=smoothstep(1.60,1.65,vRest.y), hair=step(.6,vHead)*mix(smoothstep(-.002,.024,over)*.86+.14*step(0.,over),smoothstep(-.0015,.005,over),top);
   vec3 skin=uSkin; vec2 f=vec2(abs(vRest.x),vRest.y)-EYE2; float front=step(.5,vHead)*step(.1,vRest.z);
   // A little warmth in the cheeks, ears and nose, and a softly darker mouth.
-  skin=mix(skin,skin*vec3(1.08,.80,.74),front*(.55*exp(-dot(f-vec2(.012,-.036),f-vec2(.012,-.036))/.00028)+.35*exp(-(vRest.x*vRest.x+pow(vRest.y-1.545,2.))/.00012)));
-  float mx=abs(vRest.x), my=vRest.y-1.5085-3.*mx*mx, lip=front*exp(-pow(my/.0060,2.))*(1.-smoothstep(.016,.027,mx)); skin=mix(skin,skin*vec3(.93,.62,.58),lip*.7); float smile=front*exp(-pow((my-.0004)/.0011,2.))*(1.-smoothstep(.022,.029,mx)); skin=mix(skin,skin*vec3(.50,.28,.26),smile*.75);
+  skin=mix(skin,skin*vec3(1.04,.88,.84),front*(.30*exp(-dot(f-vec2(.012,-.036),f-vec2(.012,-.036))/.00028)+.22*exp(-(vRest.x*vRest.x+pow(vRest.y-1.545,2.))/.00012)));
+  float mx=abs(vRest.x), my=vRest.y-1.5088-mix(.5,1.5,uGlad)*mx*mx, lip=front*exp(-pow(my/.0060,2.))*(1.-smoothstep(.016,.027,mx)); skin=mix(skin,skin*vec3(.90,.70,.67),lip*.6); float smile=front*exp(-pow((my-.0004)/.0011,2.))*(1.-smoothstep(.014,.025,mx)); skin=mix(skin,skin*vec3(.55,.38,.35),smile*.62);
   vec3 base=mix(skin,uShorts,shorts); base=mix(base,uShirt,shirt); // The hair greys towards the temples.
   vec3 locks=mix(uHair,max(uHair,vec3(.60,.57,.54)),.7*smoothstep(.052,.074,abs(vRest.x))*(1.-smoothstep(1.66,1.70,vRest.y))); base=mix(base,locks,hair);
   float cloth=max(shorts,shirt);
   { float rib=1.-smoothstep(.0,.006,abs(neck-SHIRT_ROUND-.010)); base*=1.-.10*rib*shirt; float hem=vArm<.5?abs(vRest.y-SHIRT_HEM-.012):abs(along()-SHIRT_SLEEVE+.05)*.27; base*=1.-.09*shirt*(1.-smoothstep(.001,.0028,hem)); base*=1.-.10*shorts*(1.-smoothstep(.001,.003,abs(vRest.y-HEM-.012))); }
   // Brows and eyes, calm and awake. The lid comes down over the iris and closes for a blink.
   if(front>.5){
-    float w=.0016, brow=max(abs(f.y-.0215+13.*f.x*f.x-.05*f.x)-.0019*(1.-smoothstep(-.004,.016,f.x)*.6),abs(f.x-.001)-.0155); base=mix(base,mix(uHair,uSkin*.5,.25),(1.-smoothstep(-w,w,brow))*.8);
-    if(length(vec3(abs(vRest.x),vRest.yz)-EYE3)<EYE_R*1.02){ float r=length(f+vec2(.0004,.0018)), wi=fwidth(r)+.0004, d=f.y-mix(.0060,-.008,uBlink)+15.*f.x*f.x, wl=fwidth(d)+.0003;
-      vec3 e=mix(vec3(1.,.97,.93),uHair*.55,1.-smoothstep(.0074-wi,.0074+wi,r)); e=mix(e,vec3(1.),1.-smoothstep(.0012,.0022,length(f-vec2(-.0024,.0022)))); base=mix(e,skin,smoothstep(-wl,wl,d)); base=mix(base,uHair*.7,(1.-smoothstep(.0005,.0014+wl,abs(d)))*.8); } }
+    float w=.0016, brow=max(abs(f.y-.0215+13.*f.x*f.x-.05*f.x)-.0027*(1.-smoothstep(-.004,.016,f.x)*.55),abs(f.x-.001)-.0155); base=mix(base,mix(uHair,uSkin*.5,.25),(1.-smoothstep(-w,w,brow))*.72);
+    if(length(vec3(abs(vRest.x),vRest.yz)-EYE3)<EYE_R*1.02){ float r=length(f+vec2(.0004,.0018)), wi=fwidth(r)+.0004, d=f.y-mix(.0036-.0004*uGlad,-.008,uBlink)+15.*f.x*f.x, wl=fwidth(d)+.0003;
+      vec3 e=mix(vec3(.86,.81,.76)*(1.-.18*smoothstep(-.004,.004,f.y)),uHair*.5,1.-smoothstep(.0074-wi,.0074+wi,r)); e=mix(e,vec3(.95),.8*(1.-smoothstep(.0006,.0015,length(f-vec2(-.0020,.0008))))); base=mix(e,skin,smoothstep(-wl,wl,d)); base=mix(base,uHair*.45,(1.-smoothstep(.0006,.0016+wl,abs(d)))*.85);
+      // The lower lid comes up a little when the face is glad.
+      float u=-f.y-mix(.0066,.0052,uGlad)+9.*f.x*f.x, wu=fwidth(u)+.0004; base=mix(base,skin*.94,smoothstep(-wu,wu,u)); } }
   // Working muscles warm up from inside; through cloth they glow more softly.
   float work=clamp(vTint.x+.55*vTint.y,0.,1.)*uMuscles; base=mix(base,uWork,.84*mix(work,smoothstep(.12,.62,work)*.9,cloth));
   float care=0.; for(int i=0;i<uSpotCount;i++){ float d=length((vec3(abs(vRest.x),vRest.yz)-uSpots[i].xyz)); care=max(care,uSpotOn[i]*(1.-smoothstep(uSpots[i].w*.35,uSpots[i].w,d))); }
@@ -117,14 +122,11 @@ float leaf(vec2 p, vec2 at, float a, float l){ p-=at; float c=cos(a), s=sin(a); 
 /** A bough: a curved stem that ends in a leaf, with pairs of leaves along it, each moving a little by itself. */
 float bough(vec2 p, vec2 at, float a, float size, float bendy, float t){ float o=0.; vec2 last=at; for(int i=0;i<9;i++){ float k=float(i)/8., dir=a+bendy*k+.05*sin(t*.6+k*1.7)*k; vec2 j=last+size/8.*vec2(cos(dir),sin(dir)); vec2 e=j-last, q=p-last; float h=clamp(dot(q,e)/dot(e,e),0.,1.); o=max(o,1.-smoothstep(.002,.012,length(q-e*h)-.004*(1.-k))); float s=mod(float(i),2.)<.5?1.:-1., l=size*.30*(1.-.35*k)*(i==0?.7:1.); o=max(o,leaf(p,j,dir+s*(.85-.25*k)+.09*sin(t*.8+float(i)*1.9),l)); if(i>1) o=max(o,leaf(p,j,dir-s*(1.0-.3*k)+.08*sin(t*.7+float(i)),l*.72)); last=j; } return o; }
 void main(){
-  vec2 px=vP*uSize; float y=px.y, unit=uSize.x/390.; float up=clamp((y-uHorizon)/(uSize.y-uHorizon),0.,1.), down=clamp((uHorizon-y)/uHorizon,0.,1.);
+  vec2 px=vP*uSize; float y=px.y, unit=uSize.x/390.; float up=clamp((y-uHorizon)/(uSize.y-uHorizon),0.,1.), down=clamp((uHorizon-y)/max(uHorizon,1.),0.,1.);
   vec3 wall=mix(uWall[1],uWall[0],smoothstep(0.,1.,up)), ground=mix(uFloor[0],uFloor[1],smoothstep(0.,.8,down)); float bend=smoothstep(26.*unit,-20.*unit,y-uHorizon); vec3 c=mix(wall,ground,bend);
-  // Sun: a disc with a wide breath of light round it.
-  float d=length(px-uDisc.xy)-uDisc.z; float disc=1.-smoothstep(-1.5*unit,2.5*unit,d); c=mix(c,uSun,uDisc.w*(disc*.92+.55*exp(-max(d,0.)/(95.*unit))*(1.-disc))*(1.-bend));
-  // Something finished: rays open out from the rim, long and short in turn, and one soft ring of light runs ahead of them.
-  if(uGlow>.001){ vec2 q=px-uDisc.xy; float a=atan(q.y,q.x)/6.28318*32.+.0, R=uDisc.z, r=length(q), side=abs(fract(a)-.5)/32.*6.28318*r, odd=mod(floor(a),2.), near=R*1.07, far=near+R*(odd>.5?.34:.2)*uGlow;
-    float ray=(1.-smoothstep(1.6*unit,3.*unit,side))*smoothstep(near-2.*unit,near+2.*unit,r)*(1.-smoothstep(far-2.*unit,far+2.*unit,r)), wave=exp(-pow((r-R*(1.+1.5*uGlow))/(16.*unit),2.))*(1.-uGlow);
-    c=mix(c,mix(uSun*vec3(1.,.93,.72),vec3(.93,.60,.24),.35),ray*smoothstep(0.,.25,uGlow)*(1.-bend)); c=mix(c,vec3(1.,.985,.93),wave*.8*(1.-bend)); }
+  // The sun: light with no edge, densest behind the host. When something is finished it widens, and one soft ring runs out from it.
+  float r=length(px-uDisc.xy)/uDisc.z, wide=1.+.22*uGlow, disc=1.-smoothstep(.55*wide,1.25*wide,r); c=mix(c,uSun,uDisc.w*(disc*(.78+.2*uGlow)+.30*exp(-max(r-.55,0.)*1.6)*(1.-disc))*(1.-bend));
+  if(uGlow>.001){ float ring=exp(-pow((r-1.-1.1*uGlow)/.085,2.))*(1.-uGlow); c=mix(c,vec3(1.,.985,.94),ring*.6*(1.-bend)); }
   // Window light: four panes, leaning, with a branch swaying in front of them.
   if(uWindow>0.){ vec2 q=(px-vec2(uSize.x*.50,uHorizon))/unit/390.; q.x+=q.y*.42; vec2 g=(q-vec2(-.02,.62))/vec2(.40,.44); vec2 cell=abs(fract(g*vec2(1.,1.)+.5)-.5); float inside=(1.-smoothstep(.96,1.02,abs(g.x)))*(1.-smoothstep(.96,1.02,abs(g.y))); float bars=smoothstep(.025,.055,abs(g.x))*smoothstep(.022,.05,abs(abs(g.y)-.33));
     float leaves=max(bough(q,vec2(-.66,1.12),-.55,.66,.35,uTime),bough(q,vec2(.62,1.02),-2.75,.50,-.5,uTime+2.));
@@ -136,7 +138,7 @@ const VS_TRAIL = `#version 300 es
 precision highp float; layout(location=0) in vec4 aAt; layout(location=1) in vec4 aNext; uniform mat4 uVP; uniform vec2 uPx; out float vAge; out float vSide;
 void main(){ vec4 a=uVP*vec4(aAt.xyz,1.), b=uVP*vec4(aNext.xyz,1.); vec2 d=(b.xy/b.w-a.xy/a.w)*uPx; float l=length(d); vec2 n=l>1e-5?vec2(-d.y,d.x)/l:vec2(0.); vAge=abs(aAt.w)-1.; vSide=sign(aAt.w); float w=mix(9.,1.,vAge)*smoothstep(0.,2.5,l+vAge*2.5); a.xy+=n*w*vSide/uPx*a.w; gl_Position=a; }`;
 const FS_TRAIL = `#version 300 es
-precision highp float; in float vAge, vSide; uniform vec3 uColor; uniform float uAlpha; out vec4 col; void main(){ float f=1.-vAge; col=vec4(mix(uColor,vec3(1.,.95,.82),.35*f),uAlpha*f*f*.85*(1.-pow(abs(vSide),6.)*.6)); }`;
+precision highp float; in float vAge, vSide; uniform vec3 uColor; uniform float uAlpha; out vec4 col; void main(){ float f=1.-vAge; col=vec4(mix(uColor,vec3(1.,.95,.82),.35*f),uAlpha*f*f*.5*(1.-pow(abs(vSide),6.)*.6)); }`;
 
 export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -278,9 +280,9 @@ export class StageRenderer {
     gl.bindVertexArray(null);
   }
   private room(shot: Shot, W: number, H: number, scale: number): void {
-    const gl = this.gl, p = this.program('room', VS_FULL, FS_ROOM), l = shot.light, wallAt = shot.floorY - shot.perMetre * 1.5 * Math.sin(shot.pitch), sun = Math.min(this.width * 0.40, shot.perMetre * 0.72);
+    const gl = this.gl, p = this.program('room', VS_FULL, FS_ROOM), l = shot.light, wallAt = shot.floorY - shot.perMetre * 1.5 * Math.sin(shot.pitch), sun = sunAt(l, this.width, shot.perMetre, shot.floorY);
     gl.useProgram(p.p); gl.uniform2f(p.u('uSize'), W, H); gl.uniform3fv(p.u('uWall'), [...rgb(l.wall[0]), ...rgb(l.wall[1])]); gl.uniform3fv(p.u('uFloor'), [...rgb(l.floor[0]), ...rgb(l.floor[1])]); gl.uniform3fv(p.u('uSun'), rgb(l.sun));
-    gl.uniform4f(p.u('uDisc'), shot.midX * scale, H - (shot.floorY - shot.perMetre * 1.12) * scale, sun * scale, 1); gl.uniform1f(p.u('uHorizon'), H - wallAt * scale); gl.uniform1f(p.u('uWindow'), l.window); gl.uniform1f(p.u('uTime'), shot.time); gl.uniform1f(p.u('uGlow'), shot.glow);
+    gl.uniform4f(p.u('uDisc'), sun.x * scale, H - sun.y * scale, sun.r * scale, 1); gl.uniform1f(p.u('uHorizon'), H - wallAt * scale); gl.uniform1f(p.u('uWindow'), l.window); gl.uniform1f(p.u('uTime'), shot.time); gl.uniform1f(p.u('uGlow'), shot.glow);
     gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
   }
   private shadow(shot: Shot, L: number[]): M4 {
@@ -300,7 +302,7 @@ export class StageRenderer {
   private host(shot: Shot, vp: M4, svp: M4, L: number[], eye: number[], flat: number, grow = 0): void {
     const gl = this.gl, p = this.program('body', VS, FS_BODY), { outfit: o, light: l } = shot; gl.useProgram(p.p); gl.uniform1i(p.u('uSM'), 1); gl.uniform3fv(p.u('uEye'), eye); gl.uniform3fv(p.u('uL'), L);
     for (const [n, c] of [['uSkin', o.skin], ['uHair', o.hair], ['uShirt', o.shirt], ['uShorts', o.shorts], ['uWork', l.work], ['uCare', l.care], ['uRim', l.sun], ['uInk', l.shade]] as const) gl.uniform3fv(p.u(n), rgb(c));
-    for (const [n, x] of [['uAlpha', shot.opacity], ['uMuscles', shot.muscles], ['uEasy', shot.easy], ['uBlink', shot.blink], ['uTime', shot.time], ['uFlat', flat]] as const) gl.uniform1f(p.u(n), x);
+    for (const [n, x] of [['uAlpha', shot.opacity], ['uMuscles', shot.muscles], ['uEasy', shot.easy], ['uBlink', shot.blink], ['uGlad', shot.glad], ['uTime', shot.time], ['uFlat', flat]] as const) gl.uniform1f(p.u(n), x);
     const n = Math.min(MAX_SPOTS, shot.spots.length); gl.uniform1i(p.u('uSpotCount'), n);
     if (n) { gl.uniform4fv(p.u('uSpots'), shot.spots.slice(0, n).flatMap((s) => [...s.at, s.size])); gl.uniform1fv(p.u('uSpotOn'), shot.spots.slice(0, n).map((s) => s.on)); }
     this.drawBody(p, vp, svp, grow);
@@ -322,15 +324,21 @@ export class StageRenderer {
     const put = (m: Mesh, mat: M4, color: string) => { gl.uniform3fv(p.u('uColor'), rgb(color)); gl.uniformMatrix4fv(p.u('uM'), false, mat); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); };
     const X = [1, 0, 0], steel = '#6d5a55', dark = '#4a2a33', accent = outfit.shorts, grown = 0.6 + 0.4 * gear;
     blend(shot.opacity);
-    if (shot.seat) { const { at, height } = shot.seat; put(this.round, placeAlong([at[0], height - 0.045, at[1]], [0, 1, 0], [0.05, 0.2, 0.2]), '#ffe8c9'); put(this.cyl, placeAlong([at[0], (height - 0.09) / 2, at[1]], [0, 1, 0], [(height - 0.09) / 2, 0.165, 0.165]), accent); }
+    if (shot.seat) {
+      // A plain kitchen chair: a padded seat, four legs, two posts and a rail to lean on.
+      const { at, height: h } = shot.seat, wood = '#a8693f', leg = (x: number, z: number, top: number) => put(this.box, placeAlong([at[0] + x, top / 2, at[1] + z], X, [0.017, top / 2, 0.017]), wood);
+      put(this.box, placeAlong([at[0], h - 0.022, at[1]], X, [0.215, 0.022, 0.2]), accent); put(this.box, placeAlong([at[0], h - 0.058, at[1]], X, [0.2, 0.014, 0.185]), wood);
+      for (const x of [-0.185, 0.185]) { leg(x, 0.17, h - 0.05); leg(x, -0.185, h + 0.4); put(this.box, placeAlong([at[0] + x, h * 0.42, at[1]], X, [0.011, 0.014, 0.17]), wood); }
+      for (const y of [0.2, 0.36]) put(this.box, placeAlong([at[0], h + y, at[1] - 0.185], X, [0.2, 0.04, 0.012]), wood);
+    }
     if (track.bench) { const { height: h, from, to } = track.bench, c = (from + to) / 2, l = (to - from) / 2; put(this.box, placeAlong([0, h - 0.035, c], X, [0.14, 0.035, l + 0.09]), accent); for (const z of [from + 0.12, to - 0.05]) put(this.box, placeAlong([0, (h - 0.07) / 2, z], X, [0.03, (h - 0.07) / 2, 0.03]), dark); }
     if (track.hasFixedBar) { put(this.cyl, placeAlong([0, row[x + 16], row[x + 17]], X, [0.75, 0.016, 0.016]), dark); }
     if (outfit.bun) { const i = this.body.names.indexOf('head') * 16, P = this.palette, place = (q: number[]) => [0, 1, 2].map((r) => P[i + r * 4] * q[0] + P[i + r * 4 + 1] * q[1] + P[i + r * 4 + 2] * q[2] + P[i + r * 4 + 3]), at = place([0, 1.713, -0.012]), up = place([0, 1.813, -0.054]); put(this.ball, placeAlong(at, [up[0] - at[0], up[1] - at[1], up[2] - at[2]], [0.033, 0.041, 0.041]), outfit.hair); }
     if (gear < 0.02) { gl.disable(gl.BLEND); return; }
     blend(shot.opacity * gear);
     if (shot.band) { const { names } = this.body, hand = (S: string) => { const o = names.indexOf('m1' + S) * STRIDE + 4; return [row[o], row[o + 1], row[o + 2]]; }, a = hand('L'), b = hand('R'), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]), sag = Math.max(0, 0.5 - l) * 0.28;
-      for (let i = 0; i < 10; i += 1) { const at = (k: number) => [a[0] + d[0] * k, a[1] + d[1] * k - sag * 4 * k * (1 - k), a[2] + d[2] * k], s = at(i / 10), e = at((i + 1) / 10), v = [e[0] - s[0], e[1] - s[1], e[2] - s[2]], half = Math.hypot(v[0], v[1], v[2]) / 2; put(this.cyl, placeAlong([(s[0] + e[0]) / 2, (s[1] + e[1]) / 2, (s[2] + e[2]) / 2], v, [half * 1.04, 0.013 - 0.004 * Math.min(1, l), 0.009]), '#c4583f'); } }
-    if (shot.ball) { const { names } = this.body, hand = (S: string) => { const o = names.indexOf('m1' + S) * STRIDE + 4; return [row[o], row[o + 1], row[o + 2]]; }, a = hand('L'), b = hand('R'), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], r = Math.min(0.19, Math.max(0.1, Math.hypot(d[0], d[1], d[2]) / 2 - 0.035)) * grown, at = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; put(this.ball, placeAlong(at, X, [r, r, r]), '#9a5b3c'); put(this.ball, placeAlong(at, [0.5, 0.8, 0.2], [r * 0.045, r * 1.008, r * 1.008]), '#6e3c26'); }
+      for (let i = 0; i < 10; i += 1) { const at = (k: number) => [a[0] + d[0] * k, a[1] + d[1] * k - sag * 4 * k * (1 - k), a[2] + d[2] * k], s = at(i / 10), e = at((i + 1) / 10), v = [e[0] - s[0], e[1] - s[1], e[2] - s[2]], half = Math.hypot(v[0], v[1], v[2]) / 2; put(this.cyl, placeAlong([(s[0] + e[0]) / 2, (s[1] + e[1]) / 2, (s[2] + e[2]) / 2], v, [half * 1.04, 0.013 - 0.004 * Math.min(1, l), 0.009]), '#a9604a'); } }
+    if (shot.ball) { const { names } = this.body, hand = (S: string) => { const o = names.indexOf('m1' + S) * STRIDE + 4; return [row[o], row[o + 1], row[o + 2]]; }, a = hand('L'), b = hand('R'), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], r = Math.min(0.19, Math.max(0.1, Math.hypot(d[0], d[1], d[2]) / 2 - 0.035)) * grown, at = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; put(this.ball, placeAlong(at, X, [r, r, r]), '#7d5138'); put(this.ball, placeAlong(at, [0.5, 0.8, 0.2], [r * 0.045, r * 1.008, r * 1.008]), '#6e3c26'); }
     if (track.hasBar) {
       const y = row[x + 1], z = row[x + 2], bend = row[x + 23], drop = (at: number) => { const k = Math.max(0, Math.abs(at) - 0.18) / 0.52; return bend * k * k * (1.5 - 0.5 * Math.min(k, 1)); };
       const cuts = [-1.0, -0.66, -0.5, -0.34, -0.18, 0.18, 0.34, 0.5, 0.66, 1.0];

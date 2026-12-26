@@ -20,15 +20,18 @@ export function Explain({ item, ...base }: Base & { item: Explanation }) {
   );
 }
 
-/** Cues first, then every set as its own stone: they may differ, and later the person fills them in. */
+/** Cues first, then the sets: in one line when they are all the same, one by one when they differ. */
 export function HowTo({ move, plan, ...base }: Base & { move: M.PlanMove; plan: M.Plan }) {
   return (
     <Sheet {...base} title={move.name} testID="on2-howto">
+      <T tone="soft">{move.why}</T>
       {move.eased ? <T role="strong" tone="action">{move.eased}</T> : null}
       {cuesOf(move.move).map((cue, i) => <View key={cue} style={s.cue}><View style={s.stone}><T role="small">{i + 1}</T></View><T role="lead" style={s.grow}>{cue}</T></View>)}
-      <Row gap={space.s10} style={s.sets}>
-        {move.sets.map((set, i) => <View key={i} style={s.set}><T role="small" tone="soft">Set {i + 1}</T><T role="heading">{set.reps}</T><T role="small" tone="soft">{move.unit === 'slow breaths' ? 'slow breaths' : `${move.unit ?? 'times'}`}</T>{move.unit === 'slow breaths' ? null : <T role="small">{set.load}</T>}</View>)}
-      </Row>
+      {move.sets.every((set) => set.reps === move.sets[0].reps && set.load === move.sets[0].load) ? <T role="heading">{M.doseText(move)}</T> : (
+        <Row gap={space.s10} style={s.sets}>
+          {move.sets.map((set, i) => <View key={i} style={s.set}><T role="small" tone="soft">Set {i + 1}</T><T role="heading">{set.reps}</T><T role="small" tone="soft">{move.unit === 'slow breaths' ? 'slow breaths' : `${move.unit ?? 'times'}`}</T>{move.unit === 'slow breaths' ? null : <T role="small">{set.load}</T>}</View>)}
+        </Row>
+      )}
       <T role="body" tone="soft">Rest about {plan.restSeconds} seconds between sets. The next one waits until you say so.</T>
     </Sheet>
   );
@@ -38,7 +41,7 @@ export function Swap({ move, onPick, onLook, ...base }: Base & { move: M.PlanMov
   const [look, setLook] = useState<MoveId>(move.move), all = [move.move, ...move.swaps.filter((id) => id !== move.move)];
   return (
     <Sheet {...base} title="Something else instead?" testID="on2-swap" foot={<Action label={look === move.move ? `Keep the ${M.moveName(move.move).toLowerCase()}` : `Use the ${M.moveName(look).toLowerCase()}`} icon="check" onPress={() => { if (look !== move.move) onPick(look); base.onClose(); }} testID="on2-swap-use" />}>
-      <T role="body" tone="soft">Tap one and I’ll show you. These all fit what you have and what you told me.</T>
+      <T role="body" tone="soft">Tap one to see it. These all fit your equipment and your answers.</T>
       <Row>{all.map((id) => <Pill key={id} label={M.moveName(id)} on={look === id} onPress={() => { setLook(id); onLook(id); }} testID={`on2-swap-${id}`} />)}</Row>
     </Sheet>
   );
@@ -83,7 +86,7 @@ export function Account({ returning, ...base }: Base & { returning: boolean }) {
         <Quiet label="Continue with email" icon="mail" onPress={() => setChoice(returning ? 'Email sign-in would open here.' : 'Email sign-up would open here.')} testID="on2-email" />
         <T role="small" tone="soft" center>By continuing you agree to the Terms and Privacy Policy.</T>
       </View>}>
-      <T role="lead">{returning ? 'Sign in and your plan will be just where you left it.' : 'An account keeps your plan if you change phones. Until then, your answers stay on this phone.'}</T>
+      <T role="lead">{returning ? 'Sign in and your plan will be where you left it.' : 'An account keeps your plan if you change phones. Until then, your answers stay on this phone.'}</T>
       {choice ? <T role="strong" tone="action" live testID="on2-account-note">{`${choice} Preview only: nothing is created here.`}</T> : null}
       {returning ? null : <Quiet label="Not now" onPress={base.onClose} testID="on2-account-later" />}
     </Sheet>

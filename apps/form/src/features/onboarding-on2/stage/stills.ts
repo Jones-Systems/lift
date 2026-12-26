@@ -1,23 +1,27 @@
 // Still pictures of the host, drawn by the same renderer as the live figure: one per movement, at its most telling moment
-// and from its best side, in the sun outfit. All of them share one scale and one floor, so nothing jumps between them.
+// and from its best side, in the first outfit. All of them share one scale and one floor, so nothing jumps between them.
 import type { ImageSourcePropType } from 'react-native';
 import type { MoveId } from '../moves';
+import type { OutfitId } from './looks';
 import type { SpotId } from './types';
 
 export type StillPicture = { picture: ImageSourcePropType; /** The shadow by itself, tinted by the light of the room. */ shadow: ImageSourcePropType; /** Metres the whole movement needs, from Bounds in renderer.ts: height, and half the width as seen. */ tall: number; wide: number };
 /** Metres each picture shows above and below the floor line, and to either side of the middle. */
 export const FRAME = { up: 2.34, down: 0.14, gesture: 0.62, exercise: 0.96 } as const;
-export const SHADOW_FRAME = { left: -1, right: 2.6, up: 0.4, down: 0.15 } as const;
+export const SHADOW_FRAME = { from: -1, to: 2.6, up: 0.4, down: 0.15 } as const;
 
 export const STILLS: Readonly<Record<MoveId, StillPicture>> = {
   rest: { picture: require('./stills/rest.png'), shadow: require('./stills/rest-shadow.png'), tall: 1.734, wide: 0.403 },
-  wave: { picture: require('./stills/wave.png'), shadow: require('./stills/wave-shadow.png'), tall: 1.823, wide: 0.7 },
+  wave: { picture: require('./stills/wave.png'), shadow: require('./stills/wave-shadow.png'), tall: 1.834, wide: 0.648 },
   offer: { picture: require('./stills/offer.png'), shadow: require('./stills/offer-shadow.png'), tall: 1.734, wide: 0.738 },
   think: { picture: require('./stills/think.png'), shadow: require('./stills/think-shadow.png'), tall: 1.734, wide: 0.394 },
   heart: { picture: require('./stills/heart.png'), shadow: require('./stills/heart-shadow.png'), tall: 1.734, wide: 0.41 },
   stretch: { picture: require('./stills/stretch.png'), shadow: require('./stills/stretch-shadow.png'), tall: 2.289, wide: 0.747 },
   cheer: { picture: require('./stills/cheer.png'), shadow: require('./stills/cheer-shadow.png'), tall: 2.194, wide: 0.709 },
   march: { picture: require('./stills/march.png'), shadow: require('./stills/march-shadow.png'), tall: 1.734, wide: 0.592 },
+  sit: { picture: require('./stills/sit.png'), shadow: require('./stills/sit-shadow.png'), tall: 1.422, wide: 0.532 },
+  'shoulder-roll': { picture: require('./stills/shoulder-roll.png'), shadow: require('./stills/shoulder-roll-shadow.png'), tall: 1.733, wide: 0.574 },
+  proud: { picture: require('./stills/proud.png'), shadow: require('./stills/proud-shadow.png'), tall: 1.725, wide: 0.58 },
   'sit-to-stand': { picture: require('./stills/sit-to-stand.png'), shadow: require('./stills/sit-to-stand-shadow.png'), tall: 1.733, wide: 0.76 },
   squat: { picture: require('./stills/squat.png'), shadow: require('./stills/squat-shadow.png'), tall: 1.733, wide: 0.743 },
   'front-squat': { picture: require('./stills/front-squat.png'), shadow: require('./stills/front-squat-shadow.png'), tall: 1.735, wide: 0.517 },
@@ -30,6 +34,7 @@ export const STILLS: Readonly<Record<MoveId, StillPicture>> = {
   'db-row': { picture: require('./stills/db-row.png'), shadow: require('./stills/db-row-shadow.png'), tall: 1.487, wide: 0.586 },
   'band-pull': { picture: require('./stills/band-pull.png'), shadow: require('./stills/band-pull-shadow.png'), tall: 1.734, wide: 0.972 },
   'lift-up': { picture: require('./stills/lift-up.png'), shadow: require('./stills/lift-up-shadow.png'), tall: 2.261, wide: 0.644 },
+  balance: { picture: require('./stills/balance.png'), shadow: require('./stills/balance-shadow.png'), tall: 1.734, wide: 0.761 },
   'back-squat': { picture: require('./stills/back-squat.png'), shadow: require('./stills/back-squat-shadow.png'), tall: 1.724, wide: 0.797 },
   'bench-press': { picture: require('./stills/bench-press.png'), shadow: require('./stills/bench-press-shadow.png'), tall: 1.263, wide: 0.977 },
   'bent-over-row': { picture: require('./stills/bent-over-row.png'), shadow: require('./stills/bent-over-row-shadow.png'), tall: 1.348, wide: 0.802 },
@@ -43,6 +48,8 @@ export const STILLS: Readonly<Record<MoveId, StillPicture>> = {
 };
 /** Standing easy, seen from behind. */
 export const BACK: StillPicture = { picture: require('./stills/rest-back.png'), shadow: require('./stills/rest-back-shadow.png'), tall: 1.734, wide: 0.355 };
+/** Head and shoulders of every guide, 168 pixels square. */
+export const GUIDES: Readonly<Record<OutfitId, ImageSourcePropType>> = { pine: require('./stills/guide-pine.png'), slate: require('./stills/guide-slate.png'), clay: require('./stills/guide-clay.png'), ochre: require('./stills/guide-ochre.png') };
 
 type Marks = Partial<Record<SpotId, readonly (readonly [x: number, y: number, size: number])[]>>;
 /** Where the sore spots of spots.ts lie on the standing pictures, in metres from the middle of the floor line. */

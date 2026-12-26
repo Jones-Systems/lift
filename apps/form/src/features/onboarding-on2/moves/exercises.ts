@@ -56,11 +56,13 @@ export const dbHinge = {
   muscles: { ...HINGE, stabilizer: [...HINGE.stabilizer, 'forearm', 'trapMid'] }, cues: ['Push your hips back, knees soft', 'Weights stay close to your legs', 'Keep your back long'],
 };
 
+/** The feet under the hips, so the step back runs straight. */
+const HIP_WIDTH = 1;
 export const lunge = {
   ...base, id: 'on2-lunge', name: 'Reverse lunge', group: 'Lunge', hands: { mode: 'free', elevation: [8, 12], plane: [26, 40], rotation: -4, bend: [13, 26], pronation: 80 },
   tempo: { first: 'lower', start: 0.3, out: 2.2, end: 0.25, back: 1.9 },
   feet: {
-    width: 1, toeOut: 3,
+    width: HIP_WIDTH, toeOut: 3,
     rear: {
       back: [[0, 0], [0.12, 0.053], [0.25, 0.397], [0.37, 0.719], [0.48, 0.895], [0.58, 1.046], [0.75, 1.046], [1, 1.046]], lift: 0.05,
       heel: [[0, 0], [0.12, 22], [0.25, 58], [0.37, 75], [0.48, 75], [0.58, 73], [0.75, 64], [1, 56]],
@@ -110,9 +112,11 @@ export const dbRow = {
   cues: ['Lean over with a long back', 'Pull your elbows up past your ribs', 'Lower the weights with control'],
 };
 
+/** Degrees up from hanging, which is just under the shoulders. */
+const CHEST_HIGH = 86;
 export const bandPull = {
   ...base, id: 'on2-band-pull', name: 'Band pull-apart', group: 'Pull',
-  hands: { mode: 'free', elevation: 86, plane: [84, 6], rotation: [0, 0], bend: [10, 12], pronation: 90 },
+  hands: { mode: 'free', elevation: CHEST_HIGH, plane: [84, 6], rotation: [0, 0], bend: [10, 12], pronation: 90 },
   tempo: { first: 'lift', start: 0.3, out: 1.3, end: 0.4, back: 1.7 },
   pose: { knee: [12, 5], pelvis: 1.5, lumbar: [0, -2], neck: [2, -1], retract: [-6, 20], elevate: -2 },
   muscles: { primary: ['deltRear', 'rhomboids', 'trapMid'], secondary: ['cuff', 'trapLower'], stabilizer: ['triceps', 'forearm', 'abs'] },
@@ -126,4 +130,15 @@ export const liftUp = {
   pose: { knee: [[0, 104], [0.35, 68], [0.7, 26], [1, 6]], pelvis: [[0, 34], [0.35, 27], [0.7, 11], [1, 0]], lumbar: [[0, 14], [0.7, 2], [1, -6]], neck: [[0, -30], [0.6, -8], [1, -8]], retract: [-4, 5], elevate: [0, 3] },
   muscles: { primary: ['quads', 'gluteMax'], secondary: ['deltFront', 'adductors'], stabilizer: ['erectors', 'hams', 'abs', 'trapUpper'] },
   cues: ['Squat down close to what you are lifting', 'Stand up tall with it', 'Lift it overhead, elbows soft'],
+};
+
+/** Standing on one foot, then on the other. This file lifts the right foot, late, once the hips are over the left one. hands.ts lifts the left foot first and gives each side half the time. */
+export const balance = {
+  ...base, id: 'on2-balance', name: 'One-leg stand', group: 'Everyday',
+  hands: { mode: 'free', elevation: [[0, 8], [0.5, 24], [1, 34]], plane: [26, 16], rotation: [-4, 0], bend: [13, 16], pronation: [80, 96] },
+  tempo: { first: 'lift', start: 0.4, out: 2.8, end: 4, back: 2.8 },
+  feet: { ...FEET, rear: { back: [[0, 0.0002], [0.4, 0.0002], [0.5, 0.000198], [0.6, 0.00019], [0.7, 0.000175], [0.8, 0.000152], [0.9, 0.00012], [1, 0.0001]], lift: 0.15, heel: [[0, 0], [0.3, 4], [0.5, 13], [0.75, 24], [1, 30]], shift: [[0, 0], [0.5, 0.085], [1, 0.115]] } },
+  pose: { knee: [[0, 6], [1, 5]], pelvis: [2, 1], lumbar: [0, -1], neck: 0, retract: [3, 5], elevate: [0.5, 0] },
+  muscles: { primary: ['gluteMed'], secondary: ['calves', 'quads'], stabilizer: ['gluteMax', 'abs', 'obliques', 'shin'] },
+  cues: ['Stand beside a wall or a sturdy chair', 'Lift one foot a little and stand tall', 'Look straight ahead and breathe'],
 };

@@ -38,7 +38,7 @@ export function progress(step: StepId): Progress | null {
 /* ---------------- answers ---------------- */
 
 export type Look = 'standard' | 'easy';
-export type Outfit = 'sun' | 'sea' | 'berry' | 'leaf';
+export type Outfit = 'pine' | 'slate' | 'clay' | 'ochre';
 export type Goal = 'everyday' | 'stronger' | 'muscle' | 'family' | 'steady' | 'joints';
 export type Experience = 'new' | 'returning' | 'regular';
 export type Minutes = 20 | 30 | 45;
@@ -67,7 +67,7 @@ export type Answers = Readonly<{
   days: readonly DayKey[];
   minutes: Minutes;
   place: Place | null;
-  /** Empty means "just me". */
+  /** Empty means no equipment. */
   kit: readonly Kit[];
   /** The kit last chosen at each place, so going back and forth between places loses nothing. */
   kitAt: Readonly<Partial<Record<Place, readonly Kit[]>>>;
@@ -84,7 +84,7 @@ export type Answers = Readonly<{
 export type AnswerKey = keyof Answers;
 
 export const INITIAL_ANSWERS: Answers = {
-  look: 'standard', outfit: 'sun', goal: null, experience: null,
+  look: 'standard', outfit: 'pine', goal: null, experience: null,
   days: ['mon', 'wed', 'fri'], minutes: 30,
   place: null, kit: [], kitAt: {},
   care: { areas: [], none: false, skipped: false, worsening: null },
@@ -100,16 +100,16 @@ export const LOOKS: readonly { id: Look; title: string; detail: string }[] = [
 ];
 
 export const OUTFITS: readonly { id: Outfit; label: string }[] = [
-  { id: 'sun', label: 'Sun' }, { id: 'sea', label: 'Sea' }, { id: 'berry', label: 'Berry' }, { id: 'leaf', label: 'Leaf' },
+  { id: 'pine', label: 'Pine' }, { id: 'slate', label: 'Slate' }, { id: 'clay', label: 'Clay' }, { id: 'ochre', label: 'Ochre' },
 ];
 
 export const GOALS: readonly { id: Goal; title: string; detail: string; move: MoveId }[] = [
   { id: 'everyday', title: 'Everyday strength', detail: 'Chairs, stairs, shopping, and getting up off the floor.', move: 'sit-to-stand' },
-  { id: 'stronger', title: 'Get stronger', detail: 'Lift more, and feel sturdier doing it.', move: 'deadlift' },
+  { id: 'stronger', title: 'Get stronger', detail: 'Lift more, and feel sturdier doing it.', move: 'front-squat' },
   { id: 'muscle', title: 'Build muscle', detail: 'Look and feel more solid.', move: 'biceps-curl' },
   { id: 'family', title: 'Keep up with family', detail: 'Carry, lift, get down on the floor and back up.', move: 'lift-up' },
-  { id: 'steady', title: 'Stay independent', detail: 'Balance, stairs, getting up easily.', move: 'calf-raise' },
-  { id: 'joints', title: 'Look after my joints', detail: 'My back too. Slow, controlled moves that start small.', move: 'hinge' },
+  { id: 'steady', title: 'Stay independent', detail: 'Balance, stairs, getting up easily.', move: 'balance' },
+  { id: 'joints', title: 'Look after my joints', detail: 'My back too. Slow, controlled moves that start small.', move: 'shoulder-roll' },
 ];
 
 export const EXPERIENCES: readonly { id: Experience; title: string; detail: string; move: MoveId }[] = [
@@ -142,7 +142,7 @@ export const KIT: readonly { id: Kit; label: string; move: MoveId }[] = [
   { id: 'pullup', label: 'Pull-up bar', move: 'pull-up' },
 ];
 /** The empty kit, shown as a choice of its own. */
-export const JUST_ME = { label: 'Just me', move: 'push-up' as MoveId };
+export const JUST_ME = { label: 'No equipment', move: 'reach-press' as MoveId };
 
 export const AGES: readonly { id: AgeBand; label: string }[] = [
   { id: 'under40', label: 'Under 40' }, { id: '40s', label: '40s' }, { id: '50s', label: '50s' },
@@ -358,7 +358,9 @@ const FACTS: Readonly<Partial<Record<MoveId, Facts>>> = {
 const facts = (move: MoveId): Facts => FACTS[move]!;
 
 /** The plain name used all over the plan; the same words as in moves/index.ts, which the test checks. */
-export function moveName(move: MoveId): string { return FACTS[move]?.name ?? move; }
+export function moveName(move: MoveId): string { return FACTS[move]?.name ?? SHOWN[move] ?? move; }
+/** Moves the host shows for an answer, which no plan prescribes yet. */
+const SHOWN: Readonly<Partial<Record<MoveId, string>>> = { balance: 'One-leg stand', 'shoulder-roll': 'Shoulder circles' };
 
 /** Whether a move loads an area at all, by our own estimate. We cannot know what "something else" is, so only breathing is sure. */
 export function loadsArea(move: MoveId, area: InjuryArea): boolean {
@@ -621,7 +623,7 @@ function whyFor(move: MoveId, a: Answers): readonly [AnswerKey, string] {
   if (uses) return ['kit', uses];
   return a.kit.length
     ? ['minutes', `You have ${a.minutes} minutes, so there’s time for ${FOR[move]}.`]
-    : ['kit', `It’s just you today, which is plenty for ${FOR[move]}.`];
+    : ['kit', `You need no equipment for ${FOR[move]}.`];
 }
 
 /** The answer that brought a move in: care when it took another move's place, otherwise as above. */
@@ -696,7 +698,7 @@ function reasonsFor(moves: readonly Omit<PlanMove, 'swaps'>[], a: Answers): Reas
   if (a.goal) {
     const forGoal = moves.filter((m) => m.from === 'goal');
     const own = forGoal.find((m) => !m.eased) ?? forGoal[forGoal.length - 1];
-    say('goal', own ? `You ${WANT[a.goal]}, so the ${lower(own.move)} is in here for you.`
+    say('goal', own ? `You ${WANT[a.goal]}, so “${moveName(own.move)}” is in here for that.`
       : `You ${WANT[a.goal]}. We begin with the basics and build from there.`);
   }
   const areas = careAreas(a);
@@ -719,7 +721,7 @@ function reasonsFor(moves: readonly Omit<PlanMove, 'swaps'>[], a: Answers): Reas
   const gear = (['dumbbells', 'barbell', 'band', 'bar'] as const).find((g) => moves.some((m) => facts(m.move).gear === g));
   const named = gear && moves.find((m) => facts(m.move).gear === gear)!;
   if (named) say('kit', `You have ${{ dumbbells: 'dumbbells', barbell: 'a barbell', band: 'a band', bar: 'a pull-up bar' }[gear]}, so the ${lower(named.move)} uses ${gear === 'dumbbells' ? 'them' : 'it'}.`);
-  else say('kit', a.kit.length ? 'You have what you need already. Nothing here needs weights.' : 'You chose just you, so there’s nothing to fetch.');
+  else say('kit', a.kit.length ? 'You have what you need already. Nothing here needs weights.' : 'You chose no equipment, so there’s nothing to prepare.');
   if (a.ageBand && a.ageBand !== 'under40') {
     say('ageBand', `You’re ${AGE_WORDS[a.ageBand]}, so we chose a longer warm-up${PACE[a.ageBand].rest > 60 ? ' and longer rests' : ''} for week one.`);
   }
@@ -848,38 +850,54 @@ export function ready(step: StepId, answers: Answers, stage: CareStage = 'ask'):
 export type MentionKey = 'look' | 'outfit' | 'goal' | 'experience' | 'days' | 'minutes' | 'place' | 'kit' | 'care' | 'worsening' | 'ageBand' | 'dumbbellKg' | 'when' | 'remind';
 
 const SAY = {
-  look: { standard: 'Bright and lively. Good to meet you.', easy: 'Bigger, bolder, calmer. Is that better?' },
-  outfit: { sun: 'Warm gold. A good choice.', sea: 'Sea blue. Cool and calm.', berry: 'Berry. A good strong colour.', leaf: 'Leaf green. Easy on the eyes.' },
+  look: { standard: 'Standard text, with full movement.', easy: 'Larger text, stronger contrast, calmer movement.' },
+  outfit: { pine: 'This guide will show you every exercise.', slate: 'This guide will show you every exercise.', clay: 'This guide will show you every exercise.', ochre: 'This guide will show you every exercise.' },
   goal: {
-    everyday: 'Chairs, stairs, shopping. Let’s make them easy.', stronger: 'Stronger it is. We’ll build it up bit by bit.',
-    muscle: 'Good. Steady work, and a little more each time.', family: 'Lifting, carrying, up and down. Good.',
-    steady: 'Steady on your feet. A good thing to work on.', joints: 'Slow and smooth, then. No rushing.',
+    everyday: 'We’ll focus on standing up, stairs and carrying.', stronger: 'We’ll add weight gradually, as you’re ready.',
+    muscle: 'We’ll do steady sets, and a little more over time.', family: 'We’ll practise lifting, carrying and getting up.',
+    steady: 'We’ll work on balance and leg strength.', joints: 'We’ll use slow, controlled movements.',
   },
   experience: {
-    new: 'Everyone starts here. I’ll show you each move.', returning: 'Welcome back. We’ll start light and see.',
-    regular: 'Lovely. You’ll know some of these already.',
+    new: 'We’ll start simply and show every exercise.', returning: 'We’ll start light and build from there.',
+    regular: 'We’ll start with exercises you may know.',
   },
-  place: { home: 'Home it is. A little floor is plenty.', gym: 'The gym. Plenty to work with there.', away: 'Anywhere, then. You’re all you need.' },
-  worsening: { no: 'Thank you. I’ll go gently there.', yes: 'Thank you for telling me. That comes first.', unsure: 'Not sure is a good answer. We’ll be careful.' },
+  place: { home: 'Your plan will fit a small space at home.', gym: 'We ticked what most gyms have. Change it if needed.', away: 'Your plan will work anywhere.' },
+  worsening: { no: 'Thank you. We’ll go gently there.', yes: 'Thank you for telling us. That comes first.', unsure: 'That’s fine. We’ll be careful.' },
   ageBand: {
-    under40: 'Thanks. A minute’s rest between sets, then.', '40s': 'Thanks. I’ll add a minute to your warm-up.',
-    '50s': 'Thanks. A longer warm-up and longer rests.', '60s': 'Thanks. Two more warm-up minutes, longer rests.',
-    '70plus': 'Thanks. An unhurried warm-up and longer rests.',
+    under40: 'A minute’s rest between sets.', '40s': 'One extra minute of warm-up.',
+    '50s': 'A longer warm-up, and longer rests.', '60s': 'Two extra warm-up minutes, and longer rests.',
+    '70plus': 'An unhurried warm-up, and longer rests.',
   },
-  when: { today: 'Today. Press start whenever you’re ready.', next: 'I’ll be here when the day comes.' },
-  remind: { morning: 'A quiet nudge in the morning, then.', evening: 'A quiet nudge in the evening, then.', none: 'No nudges. You know where to find me.' },
-  minutes: { 20: 'Twenty minutes. Three moves, no rush.', 30: 'Half an hour. Four moves, no rush.', 45: 'Forty-five. Five moves, and room to breathe.' },
+  when: { today: 'You’ll see the whole workout before it starts.', next: 'Your plan will be ready that day.' },
+  remind: { morning: 'We’ll remind you in the morning.', evening: 'We’ll remind you in the evening.', none: 'No reminders. You can turn them on later.' },
+  minutes: { 20: 'Twenty minutes: three exercises.', 30: 'Thirty minutes: four exercises.', 45: 'Forty-five minutes: five exercises.' },
 } as const;
 
 function sayKit(a: Answers): string {
-  if (!a.kit.length) return 'Just you, then. That’s plenty.';
-  if (a.kit.includes('barbell') && a.experience !== 'regular') return 'The bar can wait a while. We’ll start without it.';
-  if (a.kit.includes('dumbbells')) return 'Dumbbells. We’ll put those to good use.';
-  if (a.kit.includes('bands')) return 'A band. Small to pack, good to pull.';
-  if (a.kit.includes('barbell')) return 'A barbell. We’ll begin with the empty bar.';
-  if (a.kit.includes('pullup')) return a.experience === 'regular' ? 'A bar to hang from. We’ll use it.' : 'The pull-up bar can wait until you’re ready.';
-  return 'A good solid seat. That’s all we need.';
+  if (!a.kit.length) return 'No equipment needed.';
+  if (a.kit.includes('barbell') && a.experience !== 'regular') return 'The barbell comes later. We start without it.';
+  if (a.kit.includes('dumbbells')) return 'We’ll include dumbbell exercises.';
+  if (a.kit.includes('bands')) return 'We’ll use the band for your upper back.';
+  if (a.kit.includes('barbell')) return 'We’ll begin with the empty bar.';
+  if (a.kit.includes('pullup')) return a.experience === 'regular' ? 'We’ll include the pull-up bar.' : 'The pull-up bar comes later.';
+  return 'We’ll use the chair for support and for sitting.';
 }
+
+/** What the host says about the very thing that was just tapped. */
+export function kitLine(a: Answers, id: Kit | 'me', on: boolean): string {
+  if (id === 'me') return SAY_KIT_NONE;
+  const { label } = KIT.find((k) => k.id === id)!;
+  if (!on) return `${label} removed from your plan.`;
+  switch (id) {
+    case 'chair': return 'We’ll use the chair for support and for sitting.';
+    case 'dumbbells': return 'We’ll include dumbbell exercises.';
+    case 'bands': return 'We’ll use the band for your upper back.';
+    case 'barbell': return a.experience === 'regular' ? 'We’ll begin with the empty bar.' : 'The barbell comes later. We start without it.';
+    case 'bench': return a.kit.includes('dumbbells') || a.kit.includes('barbell') ? 'We’ll use the bench for presses.' : 'The bench is there for later.';
+    case 'pullup': return a.experience === 'regular' ? 'We’ll include the pull-up bar.' : 'The pull-up bar comes later.';
+  }
+}
+const SAY_KIT_NONE = 'No equipment needed.';
 
 /** For each answer given so far, the one short sentence the host says back. Sixty characters at most. */
 export function mention(a: Answers): Partial<Record<MentionKey, string>> {
@@ -890,15 +908,15 @@ export function mention(a: Answers): Partial<Record<MentionKey, string>> {
     outfit: SAY.outfit[a.outfit],
     ...(a.goal ? { goal: SAY.goal[a.goal] } : {}),
     ...(a.experience ? { experience: SAY.experience[a.experience] } : {}),
-    days: a.days.length === 0 ? 'Which days suit you?' : a.days.length === 1 ? 'One day is a real start.'
-      : a.days.length > 4 ? 'That’s a busy week. Fewer is fine too.'
-        : `${a.days.length === 2 ? 'Two' : a.days.length === 3 ? 'Three' : 'Four'} days, ${adviceFor(a) ? 'and we’ll fit around them.' : 'with rest in between.'}`,
+    days: a.days.length === 0 ? 'Which days suit you?' : a.days.length === 1 ? 'One day a week is a good start.'
+      : a.days.length > 4 ? 'That’s a full week. Fewer days is fine too.'
+        : `${a.days.length === 2 ? 'Two' : a.days.length === 3 ? 'Three' : 'Four'} days, ${adviceFor(a) ? 'and we’ll plan around them.' : 'with rest in between.'}`,
     minutes: SAY.minutes[a.minutes],
     ...(a.place ? { place: SAY.place[a.place], kit: sayKit(a) } : {}),
-    ...(care.areas.length ? { care: one && one !== 'other area' ? `Got it. I’ll mind your ${one}.` : 'Got it. I’ll mind those.' }
-      : care.none ? { care: 'Good to hear. Tell me if that changes.' } : care.skipped ? { care: 'That’s fine. You can tell me any time.' } : {}),
+    ...(care.areas.length ? { care: one && one !== 'other area' ? `We’ll work around your ${one}.` : 'We’ll work around those.' }
+      : care.none ? { care: 'Good. You can change this at any time.' } : care.skipped ? { care: 'That’s fine. You can add this at any time.' } : {}),
     ...(care.areas.length && care.worsening ? { worsening: SAY.worsening[care.worsening] } : {}),
-    ...(a.ageBand ? { ageBand: SAY.ageBand[a.ageBand] } : a.ageSkipped ? { ageBand: 'That’s fine. We’ll keep the usual pace.' } : {}),
+    ...(a.ageBand ? { ageBand: SAY.ageBand[a.ageBand] } : a.ageSkipped ? { ageBand: 'That’s fine. We’ll use the usual pace.' } : {}),
     ...(asksDumbbells(a) && a.dumbbellKg !== null ? { dumbbellKg: `${pairLabel(a.dumbbellKg, a.unit)} each. ${
       a.dumbbellKg > HEAVY_OVERHEAD_KG && a.experience !== 'regular' ? 'We’ll keep those low to begin with.' : 'That’s where we’ll start.'}` } : {}),
     ...(start.when ? { when: SAY.when[start.when] } : {}),

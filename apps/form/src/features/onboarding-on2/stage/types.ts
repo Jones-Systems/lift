@@ -1,6 +1,7 @@
 // What a screen may ask of the stage. The web draws it in 3D (Stage.web.tsx); everywhere else a still picture stands in (Stage.tsx).
 import type { ReactNode } from 'react';
 import type { MoveId } from '../moves';
+import type { ShotKind } from './frame';
 import type { LightId, OutfitId } from './looks';
 
 /** Places on the body a person can point at. */
@@ -18,6 +19,7 @@ export type StageProps = {
   /** Pixels of the page kept free above and below the host. The room itself always fills the page. */
   top: number; bottom: number;
   /** Moves the host sideways by this share of the width, to leave room for words beside it. */ side?: number;
+  /** How near the camera stands. */ shot?: ShotKind;
   light: LightId; outfit: OutfitId; easy: boolean; /** The sun opens out behind the host, once, for something finished. */ glow?: boolean;
   /** Degrees; the best side of the current movement when left out. */ yaw?: number;
   /** Change it to send the host once round on the turntable. */ spin?: number;

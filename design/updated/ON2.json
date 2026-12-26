@@ -3,14 +3,14 @@
   "new": true,
   "title": "Onboarding: The moving body",
   "state": "draft",
-  "summary": "A friendly 3D figure greets you, answers every choice by moving, and does your first exercise with you.",
+  "summary": "A 3D figure guides the whole first run: it shows what each answer means by moving, then does the first exercise with you.",
   "changes": [
-    "One sunlit room and one host fill every screen, and you can drag to turn the host.",
-    "Every answer gets a movement: a goal, a weekday, a dumbbell or a sore spot is shown on the body.",
-    "Your chosen buttons dip and rise in time with the host.",
-    "You can point to a sore spot on the host, or use a list, and skipping is always fine.",
-    "The first plan gives its reasons, shows the working muscles and lets you swap any move.",
-    "You try three repeats together, and nothing starts until you have seen what is in the workout."
+    "One guide in one quiet, sunlit room stays on every screen, and you can drag to turn the figure.",
+    "Each answer is shown on the body: a goal as an exercise, your week day by day, your equipment in use, a sore spot marked.",
+    "The first plan gives its reasons, shows the working muscles, and lets you swap any exercise.",
+    "You try three repeats with the guide, which keeps count, and nothing starts until you have seen what is in the workout.",
+    "Sore spots, age and the safety check can each be skipped and say why they are asked.",
+    "Where 3D is not available, or motion is reduced, the same guide appears as still pictures."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -18,7 +18,7 @@
   },
   "screens": [
     {
-      "title": "Hello",
+      "title": "Welcome",
       "path": "?gallery=1&page=onboarding-on2&chrome=0&state=welcome"
     },
     {
@@ -26,7 +26,7 @@
       "path": "?gallery=1&page=onboarding-on2&chrome=0&state=welcome-why-movement"
     },
     {
-      "title": "Your look",
+      "title": "Display and guide",
       "path": "?gallery=1&page=onboarding-on2&chrome=0&state=look"
     },
     {
@@ -46,11 +46,11 @@
       "path": "?gallery=1&page=onboarding-on2&chrome=0&state=week"
     },
     {
-      "title": "Place and kit",
+      "title": "Place and equipment",
       "path": "?gallery=1&page=onboarding-on2&chrome=0&state=kit"
     },
     {
-      "title": "Take care of",
+      "title": "Anything to work around",
       "path": "?gallery=1&page=onboarding-on2&chrome=0&state=care"
     },
     {
@@ -86,16 +86,20 @@
       "path": "?gallery=1&page=onboarding-on2&chrome=0&state=try"
     },
     {
-      "title": "Moving together",
+      "title": "Follow along",
       "path": "?gallery=1&page=onboarding-on2&chrome=0&state=try-going"
     },
     {
-      "title": "Well done",
+      "title": "First three done",
       "path": "?gallery=1&page=onboarding-on2&chrome=0&state=try-done"
     },
     {
       "title": "Ready",
       "path": "?gallery=1&page=onboarding-on2&chrome=0&state=ready"
+    },
+    {
+      "title": "Another day",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=ready-later"
     },
     {
       "title": "Before anything starts",

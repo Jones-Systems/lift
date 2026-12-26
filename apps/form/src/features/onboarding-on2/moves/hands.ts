@@ -3,9 +3,9 @@
 // pace of its own. Everything else is the engine's.
 import { SIDES, type Body, type Side } from '../../shared/figure3d/body';
 import { parseExercise, read } from '../../shared/figure3d/exercise';
-import { len, mul, rotate, slerp, sub, turn, type Vec } from '../../shared/figure3d/math';
+import { add, len, mul, rotate, slerp, sub, turn, type Vec } from '../../shared/figure3d/math';
 import { createClip, phaseAt, type Clip } from '../../shared/figure3d/motion';
-import { at, closeHand, measure, solveArmAngles, solveHelpers, type Bones, type Grasp } from '../../shared/figure3d/solve';
+import { at, centreOfMass, closeHand, kneeDistance, measure, solveArmAngles, solveHelpers, solveLeg, type ArmAngles, type Bones, type Grasp } from '../../shared/figure3d/solve';
 import { compileTrack, type Track } from '../../shared/figure3d/track';
 import type { Move, MoveId } from './index';
 
@@ -16,7 +16,7 @@ const OPEN: Shape = { fingers: { i: [0, 6, 10], m: [3, 9, 14], r: [5, 13, 18], l
 const FLAT: Shape = { fingers: { i: [3, 11, 16], m: [5, 14, 20], r: [6, 16, 23], l: [8, 18, 26] }, thumb: [10, 4, 6], spread: 3 };
 const CHIN: Shape = { fingers: { i: [30, 62, 78], m: [54, 118, 150], r: [62, 130, 165], l: [66, 134, 168] }, thumb: [-8, 0, 0], spread: 0 };
 const FIST: Shape = { fingers: { i: [52, 116, 146], m: [56, 124, 156], r: [60, 128, 162], l: [62, 130, 164] }, thumb: [16, 6, 14], spread: 0 };
-/** Empty hands at the start and at the far end of a move. */
+/** Empty hands at the start and at the far end of a move, easy unless set. Only the right hand waves. */
 const SHAPES: Partial<Record<MoveId, readonly [Shape, Shape]>> = {
   wave: [OPEN, OPEN], offer: [EASY, OPEN], think: [CHIN, CHIN], heart: [FLAT, FLAT], stretch: [EASY, OPEN], cheer: [FIST, OPEN],
   'sit-to-stand': [EASY, FLAT], squat: [EASY, FLAT], hinge: [EASY, FLAT], 'reach-press': [EASY, OPEN], 'lift-up': [FLAT, OPEN],
@@ -51,14 +51,14 @@ const WATCHED: readonly (readonly [string, number])[] = [['pelvis', 1], ['head',
  * that only open, hardly move their centre of mass at first, so the joints would jump ahead of it. Here the pace is even
  * over all the eye can see: hips, head, knees, elbows and hands together.
  */
-function evenly(clip: Clip): Clip {
+function evenly(clip: Clip, watched = WATCHED): Clip {
   const { exercise: e, seconds } = clip, { start, out } = e.tempo;
   const outward = (x: number): number => (start + out * Math.min(x, 0.99999)) / seconds;
   const seen: [number, number][] = [];
   let far = 0, last = clip.pose(outward(0)).bones;
   for (let i = 0; i <= STEPS; i += 1) {
     const { bones } = clip.pose(outward(i / STEPS));
-    far += WATCHED.reduce((sum, [name, weight]) => sum + weight * len(sub(bones[name].p, last[name].p)), 1e-6);
+    far += watched.reduce((sum, [name, weight]) => sum + weight * len(sub(bones[name].p, last[name].p)), 1e-6);
     seen.push([far, i / STEPS]); last = bones;
   }
   for (const point of seen) point[0] = (point[0] - 1e-6) / (far - 1e-6);
@@ -105,15 +105,86 @@ function walking(body: Body, clip: Clip): Clip {
   };
 }
 
+/** One slow circle of both shoulders with the fingertips resting on them: up, back, down and round to the front. The elbows draw it. */
+const circling = (body: Body, clip: Clip): Clip => ({
+  ...clip,
+  pose: (t) => {
+    const p = clip.pose(0), a = 2 * Math.PI * t, up = Math.sin(a), back = -Math.cos(a);
+    for (const S of SIDES) {
+      solveArmAngles(body, p.bones, S, { elevation: 52 + 17 * up + 2 * back, plane: 48 - 24 * back, rotation: 36 + 3 * up + 19 * back, elbow: 142, pronation: 9, wrist: -56 }, { retract: 4 + 15 * back, elevate: 7 + 9 * up });
+    }
+    solveHelpers(body, p.bones);
+    return { ...p, angles: { L: measure(body, p.bones, 'L'), R: measure(body, p.bones, 'R') }, depth: (1 + back) / 2, phase: t % 1 < 0.5 ? 'lift' : 'lower' };
+  },
+});
+
+/** Once with the left leg and once with the right, each in half of the file's time. `clip` does it with the right. */
+const bothSides = (body: Body, clip: Clip): Clip => ({
+  ...clip,
+  pose: (t) => {
+    const p = clip.pose((2 * t) % 1);
+    if (t % 1 >= 0.5) return p;
+    const bones = mirrored(p.bones);
+    return { ...p, bones, angles: { L: measure(body, bones, 'L'), R: measure(body, bones, 'R') }, com: [-p.com[0], p.com[1], p.com[2]] };
+  },
+});
+
+const TRUNK = ['pelvis', 'L5', 'L4', 'L3', 'L2', 'L1', 'thorax', 'neckA', 'neckB', 'head'];
+/** Degrees, at the start and at the far end of the rep. Positive tips the head toward the figure's right. */
+type Lean = readonly [number, number];
+type Arms = readonly [ArmAngles, ArmAngles];
+/** Someone standing with their weight on the left leg: that hip rises, the shoulder above it drops, and the head tilts back. */
+type Stance = { /** Metres the hips move over the left foot. */ over: number; hips: Lean; chest: Lean; head: Lean; /** Where an arm does not follow the file. */ left?: Arms; right?: Arms };
+const between = (a: ArmAngles, b: ArmAngles, d: number): ArmAngles => Object.fromEntries((Object.keys(a) as (keyof ArmAngles)[]).map((k) => [k, a[k]! + (b[k]! - a[k]!) * d])) as ArmAngles;
+/** The file's move on the same two footprints, standing the way people do: on one leg more than the other. */
+const onOneHip = (stance: Stance) => (body: Body, clip: Clip): Clip => {
+  const { exercise: e } = clip, paced = evenly(clip), arms = e.hands;
+  if (arms.mode !== 'free') return paced;
+  return {
+    ...paced,
+    pose: (t) => {
+      const p = paced.pose(t), { bones, depth: d } = p, lean = ([a, b]: Lean): number => a + (b - a) * d;
+      const hips = lean(stance.hips), chest = lean(stance.chest), head = lean(stance.head), ankles = { L: bones.footL.p, R: bones.footR.p };
+      const roll = (i: number): number => (i <= 6 ? hips + (chest - hips) * i / 6 : chest + (head - chest) * (i - 6) / 3);
+      const upright = TRUNK.map((name) => bones[name].r), placed = add(bones.pelvis.p, [stance.over, 0, 0]);
+      const stand = (pelvis: Vec): void => TRUNK.forEach((name, i) => { bones[name] = { r: mul(turn(Z, roll(i)), upright[i]), p: i ? at(body, bones, TRUNK[i - 1], body.rest[name]) : pelvis }; });
+      stand(placed);
+      // The left leg stands nearly straight, which sets how high the hips are. The right one takes up the slack.
+      const hip = sub(at(body, bones, 'pelvis', body.leg.L.hip), ankles.L), reach = kneeDistance(body, 'L', 4);
+      stand(add(placed, [0, Math.sqrt(reach * reach - hip[0] * hip[0] - hip[2] * hip[2]) - hip[1], 0]));
+      for (const S of SIDES) {
+        solveLeg(body, bones, S, ankles[S], rotate(turn(Y, S === 'L' ? e.feet.toeOut : 2 - e.feet.toeOut), Z));
+        const own = S === 'L' ? stance.left : stance.right, bent = own ? between(own[0], own[1], d) : { elevation: read(arms.elevation, d), plane: read(arms.plane, d), rotation: read(arms.rotation, d), elbow: read(arms.bend, d), pronation: read(arms.pronation, d), wrist: read(e.pose.wrist, d) };
+        solveArmAngles(body, bones, S, bent, { retract: read(e.pose.retract, d), elevate: read(e.pose.elevate, d) });
+      }
+      solveHelpers(body, bones);
+      return { ...p, bones, angles: { L: measure(body, bones, 'L'), R: measure(body, bones, 'R') }, com: centreOfMass(body, bones) };
+    },
+  };
+};
+const arm = (elevation: number, plane: number, rotation: number, elbow: number, pronation: number, wrist: number): ArmAngles => ({ elevation, plane, rotation, elbow, pronation, wrist });
+
+/** How a few moves are led. The rest get an even pace. */
+const LED: Partial<Record<MoveId, (body: Body, clip: Clip) => Clip>> = {
+  wave: onOneHip({ over: 0.045, hips: [5, 5.6], chest: [-3, -3.8], head: [4, 6], left: [arm(12, 20, -4, 16, 84, 0), arm(13, 20, -4, 18, 84, 0)] }),
+  proud: onOneHip({
+    over: 0.05, hips: [5.5, 5.5], chest: [-2, -2.4], head: [1, 1.5],
+    left: [arm(47.4, -18.7, -57.4, 100.8, 63.9, 36.4), arm(46.8, -20.2, -53.9, 99.5, 63.5, 32.8)],
+    right: [arm(41.4, -19.7, -56.9, 91, 50.5, 25.3), arm(40.5, -21.8, -53.6, 89.1, 50.2, 22.5)],
+  }),
+  march: walking,
+  'shoulder-roll': circling,
+  balance: (body, clip) => bothSides(body, evenly(clip, [...WATCHED, ['tibR', 1]])),
+};
+
 /** The engine's clip, with hands and a pace that suit the move. Weights and bars are left to the engine. */
 export function clipOf(body: Body, move: Move): Clip {
   const parsed = parseExercise(move.file);
   if (!parsed.ok) throw new Error(`${move.id}: ${parsed.errors.join('; ')}`);
   const e = parsed.exercise, clip = createClip(body, e);
   if (e.hands.mode !== 'free' || e.load.kind !== 'none') return clip;
-  const paced = move.id === 'march' ? walking(body, clip) : e.feet.rear ? clip : evenly(clip);
-  const shapes = SHAPES[move.id] ?? [EASY, EASY];
-  const hands = (['L', 'R'] as const).map((S): [Side, [Grasp, Grasp]] => { const held = move.band && closeHand(body, S, 'grip', 0); return [S, held ? [held, held] : [shaped(body, S, shapes[0]), shaped(body, S, shapes[1])]]; });
+  const led = LED[move.id], paced = led ? led(body, clip) : e.feet.rear ? clip : evenly(clip);
+  const hands = (['L', 'R'] as const).map((S): [Side, [Grasp, Grasp]] => { const held = move.band && closeHand(body, S, 'grip', 0), shapes = (S === 'L' && move.id === 'wave' ? null : SHAPES[move.id]) ?? [EASY, EASY]; return [S, held ? [held, held] : [shaped(body, S, shapes[0]), shaped(body, S, shapes[1])]]; });
   return { ...paced, pose: (t) => { const p = paced.pose(t); for (const [S, hand] of hands) put(body, p.bones, S, hand, p.depth); return p; } };
 }
 

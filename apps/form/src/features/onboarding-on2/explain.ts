@@ -34,7 +34,7 @@ export const EXPLAIN: Readonly<Record<ExplainId, Explanation>> = {
   minutes: ours('minutes', 'How long is enough?',
     'Pick what you can really spare. Shorter sessions have fewer moves, not faster ones. The time includes your warm-up and your rests.'),
   kit: ours('kit', 'What if I have nothing?',
-    'Then your plan uses just you. We only choose moves you can do with what’s here. When you add something, your plan changes to use it.'),
+    'Then your plan uses your own body weight. We only choose moves you can do with what’s here. When you add something, your plan changes to use it.'),
   care: ours('care', 'Why we ask about sore spots',
     'So we can ease a move, or leave it out. We use it to shape your plan, and it isn’t a diagnosis. Skip it and we keep nothing, or change your answer any time.'),
   age: ours('age', 'Why we ask your age',

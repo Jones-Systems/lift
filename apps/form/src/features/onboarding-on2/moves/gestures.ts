@@ -1,8 +1,12 @@
 // The host's own body language, in the shared figure's movement format. The feet stay where they are in every one of
 // them, so the figure can flow from one gesture to the next, and into an exercise, without shuffling.
-export const FEET = { width: 1.35, toeOut: 10 };
+/** Between the feet, as a share of the hips. */
+const APART = 1.35;
+export const FEET = { width: APART, toeOut: 10 };
+/** Degrees a hanging arm stays clear of the body. */
+const CLEAR = 8;
 /** Arms hanging easily: soft elbows, palms toward the thighs. */
-export const EASY_ARMS = { mode: 'free', elevation: 8, plane: 26, rotation: -4, bend: 13, pronation: 80 };
+export const EASY_ARMS = { mode: 'free', elevation: CLEAR, plane: 26, rotation: -4, bend: 13, pronation: 80 };
 export const NO_LOAD = { kind: 'none', share: 0 };
 const base = { version: 2, group: 'Gesture', root: { mode: 'stand', over: 'balance' }, load: NO_LOAD, feet: FEET, cues: ['Easy does it'], targets: {}, sources: [] };
 /** The trunk of someone standing easy. Moves that lend only an arm keep it, so the arm fits the body it is lent to. */
@@ -81,4 +85,31 @@ export const march = {
   feet: { ...FEET, rear: { back: footUp, lift: 0.19, heel: [[0, 0], [0.25, 3], [0.5, 13], [0.75, 30], [1, 42]], shift: [0, 0.065] } },
   pose: { knee: [[0, 6], [0.5, 6.6], [1, 8]], pelvis: 1.8, lumbar: 0, neck: 0, retract: 3, elevate: 0.5 },
   muscles: { primary: ['hipflex'], secondary: ['calves', 'gluteMed'], stabilizer: ['quads', 'abs', 'obliques'] },
+};
+
+/** Sitting easy on a chair, the hands resting on the thighs, breathing slowly. */
+export const sit = {
+  ...base, id: 'on2-sit', name: 'Sitting easy', root: { mode: 'stand', over: [-0.36, -0.36] },
+  hands: { mode: 'free', elevation: [23.7, 22.8], plane: [50.5, 59.2], rotation: [-31.9, -28.9], bend: [50.3, 41.8], pronation: [149.8, 152.4] },
+  tempo: { first: 'lift', start: 0.1, out: 1.9, end: 0.1, back: 2.1 },
+  pose: { knee: 84, pelvis: [-3, -4], lumbar: [11, 8], neck: [-3, -1], retract: [1, 4], elevate: [0, 1.5], wrist: [24.7, 25.6] },
+  muscles: calm,
+};
+
+/** Standing for slow circles of the shoulders: hands.ts lays the fingertips on them and leads the elbows round. */
+export const shoulderRoll = {
+  ...base, id: 'on2-shoulder-roll', name: 'Shoulder circles',
+  hands: EASY_ARMS,
+  tempo: { first: 'lift', start: 0, out: 1.9, end: 0, back: 1.9 },
+  pose: { knee: 6, pelvis: 2, lumbar: 0, neck: 0, retract: 2, elevate: 0 },
+  muscles: { primary: ['trapUpper'], secondary: ['trapMid', 'rhomboids'], stabilizer: ['serratus', 'deltSide'] },
+};
+
+/** Standing tall, hands on the hips, chin a little up, breathing quietly. hands.ts puts the weight on one hip and fits each hand to its side. */
+export const proud = {
+  ...base, id: 'on2-proud', name: 'Standing proud',
+  hands: { mode: 'free', elevation: [44, 45], plane: -18, rotation: -48, bend: 92, pronation: 96 },
+  tempo: { first: 'lift', start: 0.2, out: 1.8, end: 0.1, back: 2.1 },
+  pose: { knee: 5, pelvis: [2, 1], lumbar: [-2, -4], neck: [-5, -7], retract: [8, 12], elevate: [0, 1.5], wrist: 0 },
+  muscles: calm,
 };

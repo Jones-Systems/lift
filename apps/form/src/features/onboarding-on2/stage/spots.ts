@@ -15,7 +15,7 @@ export const PLACES: Readonly<Record<SpotId, readonly Place[]>> = {
 export const SPOT_IDS = Object.keys(PLACES) as SpotId[];
 /** Which bone and point each tappable mark follows. Marks sit apart from each other, so shoulders and hips use one side each. */
 export const MARKS: Readonly<Record<SpotId, Place>> = {
-  neck: { bone: 'neckB', at: [0, 1.46, 0.02], size: 0 },
+  neck: { bone: 'neckB', at: [-0.062, 1.44, 0.0], size: 0 },
   shoulder: { bone: 'humL', at: [0.2, 1.35, 0.02], size: 0 },
   'upper-back': { bone: 'thorax', at: [-0.06, 1.27, -0.08], size: 0 },
   'lower-back': { bone: 'L3', at: [0.0, 1.03, -0.08], size: 0 },
