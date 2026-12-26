@@ -1,10 +1,12 @@
 import { metresPerFrameHeight } from './barPath';
 import { preSetIssueText } from './copy';
 import { checkClipSetup } from './liftReview';
+import type {
+  BarSample, Confidence, Film, FilmingCheckResult, Fix, FramingTarget, Reason, UnavailableFraming,
+} from './movementAssessment';
 import { EXERCISE_KINDS } from './types';
 import type {
-  BarSample, CameraView, Confidence, ExerciseKind, Film, FilmingCheckResult, Fix, FramingTarget, Joint, PreSetFrame, PreSetIssue,
-  PreSetMeasurement, PreSetSetup, PreSetUncertainty, Reason, UnavailableFraming,
+  CameraView, ExerciseKind, Joint, PreSetFrame, PreSetIssue, PreSetMeasurement, PreSetSetup, PreSetUncertainty,
 } from './types';
 
 type TargetNeeds = {

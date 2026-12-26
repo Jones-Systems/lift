@@ -2,6 +2,13 @@
 // Photos, clips and landmarks never leave the device; nothing in src/pose performs I/O, and no result
 // here comes from a language model: every number and sentence is computed from the landmarks by rules.
 
+import type { BarSample } from './movementAssessment';
+
+export type {
+  BarSample, Confidence, Film, FilmingCheckResult, Fix, FramingTarget, MeasurementFraming, Metric,
+  PreviewPoseEvent, PreviewSignals, Reason, UnavailableFraming, UnknownResult,
+} from './movementAssessment';
+
 export type Joint =
   | 'nose' | 'neck'
   | 'leftShoulder' | 'rightShoulder' | 'leftElbow' | 'rightElbow' | 'leftWrist' | 'rightWrist'
@@ -212,57 +219,6 @@ export type CaptureProtocol = { mode: 'offline' | 'live'; view: CameraView; nomi
 export type PlateCalibration =
   | { calibrated: true; plateDiameterMm: number; plateDiameterFrameHeight: number }
   | { calibrated: false };
-
-// Movement assessment preview -------------------------------------------------------------------
-
-export type Reason = WithheldReason | 'unknown_view' | 'ambiguous' | 'unsupported' | 'invalid_input' | 'identity_uncertain'
-  | 'missing_reference' | 'uncertain_contact' | 'not_comparable' | 'insufficient_evidence' | 'disabled' | 'safety_hold';
-export type Confidence = Exclude<ConfidenceLevel, 'low'>;
-export type UnknownResult = { status: 'not_sure'; confidence: 'low'; reason: Reason };
-export type BarSample = { source: 'tracked' | 'interpolated'; point: BarTrackPoint } | { source: 'occluded'; t: number };
-
-/** Detector capabilities. A supported signal can still be absent in individual frames. */
-export type PreviewSignals = { footPoints: boolean; supportPlane: boolean; plateTracker: boolean };
-export type PreviewPoseEvent = PreSetFrame & {
-  schema: 'movement.preview-pose/v1';
-  signals: PreviewSignals;
-  sessionId: string;
-  sequence: number;
-  /** An observation in one frame. Continuity across frames is part of Film instead. */
-  singleSubject: boolean | null;
-  actualFps: number;
-  view: CameraView | 'unknown';
-};
-export type Film = {
-  previewSignals?: PreviewSignals;
-  frames: readonly PoseFrame[];
-  bar: readonly BarSample[];
-  protocol: Omit<CaptureProtocol, 'view'> & { view: CameraView | 'unknown' };
-  calibration: PlateCalibration;
-  /** Direct evidence about the starting surface, independent of the joint detector. */
-  support: 'flat' | 'raised' | 'unknown';
-  singleSubject: boolean | null;
-};
-
-export type Fix = {
-  code: SetupIssue | 'joint_hidden' | 'foot_hidden' | 'plate_hidden' | 'unstable';
-  side?: 'left' | 'right';
-  joint?: Joint;
-  message: string;
-};
-
-export type Metric = 'kneeInteriorDeg' | 'trunkThighBendDeg' | 'pelvisThighFlexionDeg' | 'trunkLeanDeg' | 'flatFootShinDeg'
-  | 'armElevationDeg' | 'elbowInteriorDeg' | 'thighAboveLevelDeg' | 'hipDropCm' | 'kneeOffsetShins' | 'kneeDifferenceDeg'
-  | 'eccentricS' | 'pauseS' | 'concentricS' | 'driftShare' | 'meanConcentricMps' | 'midfootTurnShareHeight' | 'midfootMaxShareHeight';
-export type FramingTarget = Metric | 'reps' | 'ascent' | 'heel' | 'speed';
-export type UnavailableFraming =
-  | { target: FramingTarget; status: 'unavailable'; reason: Reason; fix?: Fix }
-  | { target: FramingTarget; status: 'not_sure'; reason: Reason };
-export type MeasurementFraming = UnavailableFraming | { target: FramingTarget; status: 'framed'; confidence: Confidence };
-export type FilmingCheckResult =
-  | (UnknownResult & { measurements: readonly UnavailableFraming[] })
-  | { status: 'ready'; confidence: Confidence; measurements: readonly MeasurementFraming[] }
-  | { status: 'not_ready'; fixes: readonly [Fix, ...Fix[]]; confidence: Confidence; measurements: readonly UnavailableFraming[] };
 
 /** Eccentric (lowering) duration the review compares against, in seconds; null means no target. */
 export type TempoTarget = { eccentricMinS: number; eccentricMaxS: number } | null;

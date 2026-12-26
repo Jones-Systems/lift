@@ -138,7 +138,7 @@ describe('whole-film movement recognition', () => {
     broken({ frames: f.frames.filter(s => s.t < 2 || s.t > 3), bar: [] });
     broken({ frames: f.frames.map((s, i) => i ? s : { ...s, aspectRatio: 0 }) });
     for (const rightKnee of [mark(1.2, 0), mark(NaN, 0), { ...mark(0.4, 0.5), confidence: 0.05 },
-      { ...mark(0.4, 0.5), source: 'inferred' }]) {
+      { ...mark(0.4, 0.5), source: 'inferred' as const }]) {
       broken({ frames: f.frames.map(s => ({ ...s, joints: { ...s.joints, rightKnee } })) });
     }
   });
