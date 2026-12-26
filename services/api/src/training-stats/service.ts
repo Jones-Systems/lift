@@ -1,3 +1,4 @@
+import { logicalExerciseSql } from '../custom-exercises/resolution.js';
 import type { Sqlite } from '../storage.js';
 import { DomainError } from '../errors.js';
 import { addCalendarDays, assertCivilDate, firstInstantOnOrAfter, isoWeekday } from '../activity/calendar.js';
@@ -106,18 +107,18 @@ const setsBetween = `workout_sessions w INDEXED BY workout_history CROSS JOIN pe
 export const instantOf = (date: string, zone: string): string => new Date(firstInstantOnOrAfter(date, zone)).toISOString();
 
 export function countSetsByExercise(db: Sqlite, accountId: string, from: string, to: string): { exerciseId: string; confirmedSets: number }[] {
-  return db.prepare(`SELECT o.exercise_id AS exerciseId,sum(x.n) AS confirmedSets FROM
+  return db.prepare(`SELECT ${logicalExerciseSql} AS exerciseId,sum(x.n) AS confirmedSets FROM
       (SELECT s.session_id,s.occurrence_id,count(*) AS n FROM ${setsBetween} GROUP BY s.session_id,s.occurrence_id) x
       CROSS JOIN session_occurrences o ON o.account_id=@accountId AND o.session_id=x.session_id AND o.id=x.occurrence_id
-    GROUP BY o.exercise_id ORDER BY o.exercise_id`).all({ accountId, from, to }) as { exerciseId: string; confirmedSets: number }[];
+    GROUP BY exerciseId ORDER BY exerciseId`).all({ accountId, from, to }) as { exerciseId: string; confirmedSets: number }[];
 }
 
 function readSessionSets(db: Sqlite, accountId: string, exerciseId: string, sessionId: string): ConfirmedSet[] {
   const { reps, isSource, practice } = setColumns(db);
-  const rows = db.prepare(`SELECT s.id AS setId,s.session_id AS sessionId,s.created_at AS createdAt,o.exercise_id AS exerciseId,
+  const rows = db.prepare(`SELECT s.id AS setId,s.session_id AS sessionId,s.created_at AS createdAt,${logicalExerciseSql} AS exerciseId,
       ${reps} AS reps,s.weight_kg AS weightKg,${isSource} AS source,${practice} AS practice
     FROM performed_sets s JOIN session_occurrences o ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
-    WHERE s.account_id=? AND s.status='confirmed' AND s.session_id=? AND o.exercise_id=? ORDER BY s.created_at,s.id`)
+    WHERE s.account_id=? AND s.status='confirmed' AND s.session_id=? AND ${logicalExerciseSql}=? ORDER BY s.created_at,s.id`)
     .all(accountId, sessionId, exerciseId) as (Omit<ConfirmedSet, 'source' | 'practice'> & { source: number; practice: number })[];
   return rows.map(row => ({ ...row, source: !!row.source, practice: !!row.practice }));
 }
@@ -141,10 +142,10 @@ function totalSets(sets: readonly ConfirmedSet[]): Metrics {
 export function readRecords(db: Sqlite, accountId: string, exerciseId: string | null = null): Omit<RecordEvent & { createdAt: string }, 'date'>[] {
   // The same Epley estimate as `estimateOneRepMax`, so equal lifts compare equal.
   const rounded = (value: string) => `CAST((${value})*100+0.5 AS INTEGER)/100.0`;
-  const rows = db.prepare(`WITH loaded AS (SELECT s.id AS setId,s.session_id AS sessionId,s.created_at AS createdAt,o.exercise_id AS exerciseId,s.reps,s.weight_kg AS weightKg,
+  const rows = db.prepare(`WITH loaded AS (SELECT s.id AS setId,s.session_id AS sessionId,s.created_at AS createdAt,${logicalExerciseSql} AS exerciseId,s.reps,s.weight_kg AS weightKg,
       CASE WHEN s.reps=1 THEN ${rounded('s.weight_kg')} WHEN s.reps BETWEEN 2 AND ${E1RM_MAX_REPS} THEN ${rounded('s.weight_kg*(1+s.reps/30.0)')} END AS e1rmKg
       FROM performed_sets s CROSS JOIN session_occurrences o ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
-      WHERE s.account_id=@accountId AND s.status='confirmed' AND s.weight_kg>0 AND s.reps IS NOT NULL AND (@exerciseId IS NULL OR o.exercise_id=@exerciseId)),
+      WHERE s.account_id=@accountId AND s.status='confirmed' AND s.weight_kg>0 AND s.reps IS NOT NULL AND (@exerciseId IS NULL OR ${logicalExerciseSql}=@exerciseId)),
     compared AS (SELECT *,max(weightKg) OVER earlier AS weightBefore,max(e1rmKg) OVER earlier AS e1rmBefore FROM loaded
       WINDOW earlier AS (PARTITION BY exerciseId ORDER BY createdAt,setId ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING))
     SELECT * FROM compared WHERE weightBefore IS NULL OR weightKg>weightBefore OR (e1rmKg IS NOT NULL AND (e1rmBefore IS NULL OR e1rmKg>e1rmBefore))
@@ -196,9 +197,9 @@ export function createTrainingStatsService(db: Sqlite, options: TrainingStatsOpt
     },
     /** Every movement with a confirmed set, most sets first. */
     exercises(accountId: string): { exerciseId: string; confirmedSets: number }[] {
-      return db.prepare(`SELECT o.exercise_id AS exerciseId,count(*) AS confirmedSets FROM performed_sets s
+      return db.prepare(`SELECT ${logicalExerciseSql} AS exerciseId,count(*) AS confirmedSets FROM performed_sets s
           JOIN session_occurrences o ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
-        WHERE s.account_id=? AND s.status='confirmed' GROUP BY o.exercise_id ORDER BY confirmedSets DESC,o.exercise_id`).all(accountId) as { exerciseId: string; confirmedSets: number }[];
+        WHERE s.account_id=? AND s.status='confirmed' GROUP BY exerciseId ORDER BY confirmedSets DESC,exerciseId`).all(accountId) as { exerciseId: string; confirmedSets: number }[];
     },
     exerciseSeries(accountId: string, exerciseId: string, query: { zone: string; limit: number }): ExerciseSeriesResponse {
       return read(() => {
@@ -208,7 +209,7 @@ export function createTrainingStatsService(db: Sqlite, options: TrainingStatsOpt
           ({ setId: set.setId, date: date(set.createdAt), weightKg: set.weightKg, reps: set.reps, isRecord: recordSets.has(`${kind}:${set.setId}`) });
         const sessions = db.prepare(`SELECT w.id,w.status,w.started_at AS startedAt FROM workout_sessions w WHERE w.account_id=? AND EXISTS (
             SELECT 1 FROM session_occurrences o JOIN performed_sets s ON s.account_id=o.account_id AND s.status='confirmed' AND s.session_id=o.session_id AND s.occurrence_id=o.id
-            WHERE o.account_id=w.account_id AND o.session_id=w.id AND o.exercise_id=?)
+            WHERE o.account_id=w.account_id AND o.session_id=w.id AND ${logicalExerciseSql}=?)
           ORDER BY w.started_at DESC,w.id DESC LIMIT ?`).all(accountId, exerciseId, query.limit) as { id: string; status: 'active' | 'completed'; startedAt: string }[];
         const items = sessions.reverse().map((session): ExerciseSeriesPoint => {
             const sets = readSessionSets(db, accountId, exerciseId, session.id);
