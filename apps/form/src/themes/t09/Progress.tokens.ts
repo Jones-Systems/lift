@@ -2,7 +2,7 @@
 import { StyleSheet } from 'react-native';
 import { c, round09, size09, sp } from './kit.tokens';
 
-export const chart09 = { plot: 190, plotCompact: 150, minBar: 10, barMax: 54, pebble: 15, pebbleGap: 3, minutesPlot: 150, snack: '#C98612' } as const;
+export const chart09 = { plot: 190, plotCompact: 150, minBar: 10, barMax: 54, minuteWide: 40, minutesPlot: 124, snack: '#C98612' } as const;
 
 export const ps = StyleSheet.create({
   content: { paddingBottom: sp.s32 },
@@ -10,14 +10,11 @@ export const ps = StyleSheet.create({
   // The total sits on a great blue hill that the chart grows out of.
   hill: { backgroundColor: c.blue, borderBottomLeftRadius: 56, borderBottomRightRadius: 56, paddingBottom: sp.s24 },
   hillClip: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderBottomLeftRadius: 56, borderBottomRightRadius: 56 },
-  discNext: { marginLeft: 4 },
   discLow: { marginLeft: 4, marginTop: 18 },
-  keyPebble: { width: 28, height: 15, marginTop: 0 },
-  keySnack: { width: 18, height: 18, marginTop: 0 },
-  snackSize: { width: 18, height: 18 },
+  keyMark: { width: 20, height: 14, borderRadius: 7 },
   weekday: { marginBottom: -4 },
-  hillSun: { position: 'absolute', width: 150, height: 150, borderRadius: 75, backgroundColor: c.sun, right: -52 },
-  hillSunSmall: { right: -78 },
+  // A disc of light around the Aa button, clear of the clock and the heading.
+  hillSun: { position: 'absolute', width: 84, height: 84, borderRadius: 42, backgroundColor: c.sun, right: 6 },
   range: { flexDirection: 'row', marginHorizontal: size09.gutter, backgroundColor: c.blueDeep, borderRadius: round09.pill, padding: sp.s4, minHeight: 60 },
   rangeThumb: { position: 'absolute', top: sp.s4, bottom: sp.s4, left: sp.s4, borderRadius: round09.pill, backgroundColor: c.white },
   rangeItem: { minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s4 },
@@ -31,8 +28,9 @@ export const ps = StyleSheet.create({
   minutes: { marginHorizontal: sp.s12, marginTop: sp.s24, borderRadius: 40, backgroundColor: c.white, paddingVertical: sp.s24 },
   column: { minHeight: 60, alignItems: 'center', justifyContent: 'flex-end' },
   key: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s20, paddingHorizontal: sp.s20, paddingTop: sp.s16 },
-  pebble: { borderRadius: 8, backgroundColor: c.blue, marginTop: chart09.pebbleGap },
-  snack: { borderRadius: 999, backgroundColor: chart09.snack, marginTop: chart09.pebbleGap },
+  minuteWork: { borderRadius: 8, backgroundColor: c.blue, transformOrigin: 'bottom' },
+  minuteTop: { borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  minuteSnack: { borderRadius: 5, borderTopLeftRadius: 14, borderTopRightRadius: 14, marginBottom: 3, backgroundColor: chart09.snack, transformOrigin: 'bottom' },
   suns: { flexDirection: 'row', justifyContent: 'center', marginTop: sp.s28 },
   sunDisc: { alignItems: 'center', justifyContent: 'center', padding: sp.s8 },
   // History
@@ -40,7 +38,7 @@ export const ps = StyleSheet.create({
   month: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: size09.gutter, paddingTop: sp.s24, paddingBottom: sp.s8, gap: sp.s12 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: sp.s16, paddingVertical: sp.s8, paddingHorizontal: size09.gutter, minHeight: 76 },
   dateDisc: { width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center' },
-  dateSnack: { width: 62, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  dateSnack: { minWidth: 62, paddingHorizontal: sp.s8, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   entryLarge: { flexDirection: 'column', alignItems: 'flex-start', gap: sp.s6, paddingVertical: sp.s12 },
   entryWords: { alignSelf: 'stretch' },
   dateWide: { borderRadius: 999, paddingHorizontal: sp.s16, paddingVertical: sp.s4 },

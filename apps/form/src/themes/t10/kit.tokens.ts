@@ -45,6 +45,7 @@ export const dissolve = (top: number, bottom: number) => ({
 
 export const k = StyleSheet.create({
   fill: { flex: 1 },
+  gone: { display: 'none' },
   keep: { flexShrink: 0 },
   app: { flex: 1, backgroundColor: g.night },
   row: { flexDirection: 'row', alignItems: 'center' },
@@ -55,6 +56,7 @@ export const k = StyleSheet.create({
   absolute: { position: 'absolute' },
   cover: { ...StyleSheet.absoluteFill },
   clip: { overflow: 'hidden' },
+  noticeEnd: { gap: sp.s8 },
   unclipped: { overflow: 'visible' },
   focus: { outlineColor: g.white, outlineWidth: 2, outlineOffset: 3, outlineStyle: 'solid' },
   btn: { minHeight: size10.button, borderRadius: 999, paddingHorizontal: sp.s28, paddingVertical: sp.s12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s10 },

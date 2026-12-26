@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import Reanimated, { useAnimatedProps, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
-import { buckets, compact, number, picture, RANGES, totals, type Bucket, type Range } from '../t09t10core/charts';
+import { about, buckets, compact, highlight, number, RANGES, totals, type Bucket, type Range } from '../t09t10core/charts';
 import { smooth } from '../t09t10core/curve';
 import type { Area } from '../t09t10core/data';
 import { useArrived, useStage } from '../t09t10core/stage';
@@ -31,10 +31,11 @@ export function ProgressScreen() {
     if (range !== 'week' || !list.length) return list;
     return [{ ...list[0], id: 'start', label: 'Start', long: 'the start of the week', kg: 0, current: false }, ...list.map((item) => ({ ...item, kg: (sum += item.kg) }))];
   }, [state.history, range, area]);
+  const standout = useMemo(() => highlight(buckets(state.history, range, area), range), [state.history, range, area]);
   const spent = useMemo(() => buckets(state.history, range), [state.history, range]);
   return (
     <ScrollView style={k.fill} contentContainerStyle={{ paddingTop: top + 8, paddingBottom: size10.dock + bottom + 32 }} showsVerticalScrollIndicator={false}>
-      <Ribbon key={`${range}:${area}`} list={lifted} range={range} color={area ? areaLight[area] : g.mint} />
+      <Ribbon key={`${range}:${area}`} list={lifted} standout={standout} plain={!!area} range={range} color={area ? areaLight[area] : g.mint} />
       <View style={ps.tabs} accessibilityRole="radiogroup" accessibilityLabel="Show">
         {RANGES.map((item) => <RangeTab key={item.id} label={item.label} on={item.id === range} onPress={() => setRange(item.id)} />)}
       </View>
@@ -55,6 +56,8 @@ export function ProgressScreen() {
   );
 }
 
+/** All three names share one size, set by the longest. */
+const LONGEST = Math.max(...RANGES.map((item) => item.label.length));
 function RangeTab({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   const { width } = useStage();
   const { of } = useScale10();
@@ -62,29 +65,33 @@ function RangeTab({ label, on, onPress }: { label: string; on: boolean; onPress:
   const line = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ scaleX: lit.value }] }));
   return (
     <Press role="radio" checked={on} label={label} onPress={onPress} style={ps.tab}>
-      <Txt role={on ? 'strong' : 'body'} color={on ? g.ink : g.soft} lines={1} style={{ fontSize: Math.min(type10.body.fontSize * of('body'), ((width / RANGES.length - 16) / label.length) * 1.7) }}>{label}</Txt>
+      <Txt role={on ? 'strong' : 'body'} color={on ? g.ink : g.soft} lines={1} style={{ fontSize: Math.min(type10.body.fontSize * of('body'), ((width / RANGES.length - 16) / LONGEST) * 1.7) }}>{label}</Txt>
       <Reanimated.View style={[ps.tabLine, line]} />
     </Press>
   );
 }
 
-function Ribbon({ list, range, color }: { list: readonly Bucket[]; range: Range; color: string }) {
+function Ribbon({ list, range, color, standout, plain }: { list: readonly Bucket[]; range: Range; color: string; standout: string; /** With a filter on, the workout count would not match the weight, so it is left out. */ plain: boolean }) {
   const { width, compact: small } = useStage();
   const { of } = useScale10();
   const [ref, arrived] = useArrived(0.2);
   const lit = useLight(arrived, 1500);
   const id = useSvgId();
   const [chosen, setChosen] = useState<string | null>(null);
+  const [tall, setTall] = useState(type10.body.lineHeight * of('body'));
   const plot = (small ? chart10.plotCompact : chart10.plot) * Math.min(1.35, of('label'));
   const most = Math.max(1, ...list.map((item) => item.kg));
   const step = (width - chart10.padX * 2) / Math.max(1, list.length - 1);
   const top = chart10.padTop * of('label');
-  const points = useMemo(() => list.map((item, index) => [chart10.padX + step * index, top + (1 - item.kg / most) * (plot - top - 16)] as const), [list, step, plot, most, top]);
-  const curve = useMemo(() => smooth(points, 0.8, true), [points]);
+  const points = useMemo(() => list.map((item, index) => [chart10.padX + step * index, top + (1 - item.kg / most) * (plot - top - chart10.padFoot)] as const), [list, step, plot, most, top]);
+  // The week or month still under way is drawn dashed, so an unfinished total never looks like a fall.
+  const open = range !== 'week' && points.length > 2;
+  const curve = useMemo(() => smooth(open ? points.slice(0, -1) : points, 0.8, true), [points, open]);
+  const ahead = open ? smooth(points.slice(-2), 0.8, true).d : null;
   const sum = range === 'week' ? list[list.length - 1]?.kg ?? 0 : totals(list).kg;
   const bucket = list.find((item) => item.id === chosen);
   const under = useAnimatedProps(() => ({ opacity: Math.max(0, lit.value * 1.6 - 0.6) }));
-  const last = points[points.length - 1];
+  const last = points[points.length - (open ? 2 : 1)];
   return (
     <View ref={ref}>
       <View style={ps.headline}>
@@ -92,13 +99,14 @@ function Ribbon({ list, range, color }: { list: readonly Bucket[]; range: Range;
         <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${number(bucket ? bucket.kg : sum)} kilograms lifted`}>
           <Txt role="number">{number(bucket ? bucket.kg : sum)}<Txt role="heading" color={g.soft}> kg lifted</Txt></Txt>
         </View>
-        <Txt color={g.soft}>{sum ? `${picture(bucket ? bucket.kg : sum)}.` : 'Your light starts with the first lift.'}</Txt>
+        <View style={{ minHeight: tall }} onLayout={(event) => setTall(Math.max(tall, event.nativeEvent.layout.height))}><Txt color={g.soft}>{bucket && !plain && range !== 'week' ? `${about(bucket)}${bucket.current ? ' so far' : ''}.` : `${standout}.`}</Txt></View>
       </View>
       <View style={[ps.chart, { height: plot }]}>
         <Svg width={width} height={plot} style={k.absolute} aria-hidden>
           <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0.42} /><Stop offset="1" stopColor={color} stopOpacity={0} /></LinearGradient></Defs>
           {points.length > 1 ? <APath d={`${curve.d} L${last[0]} ${plot} L${points[0][0]} ${plot} Z`} fill={`url(#${id})`} animatedProps={under} /> : null}
           {points.length > 1 ? <Thread curve={curve} lit={lit} color={color} width={4} track={g.clear} /> : null}
+          {ahead ? <Path d={ahead} fill="none" stroke={color} strokeWidth={3} strokeOpacity={0.65} strokeLinecap="round" strokeDasharray="2 9" /> : null}
           {points.map(([x, y], index) => (
             <Circle key={list[index].id} cx={x} cy={y} r={list[index].id === chosen ? 9 : chart10.dot} fill={list[index].id === chosen ? g.white : g.night} stroke={list[index].id === chosen ? color : g.white} strokeWidth={list[index].id === chosen ? 5 : 2.5} />
           ))}
@@ -109,7 +117,7 @@ function Ribbon({ list, range, color }: { list: readonly Bucket[]; range: Range;
           return (
             <View key={item.id} style={[ps.hit, { left: x - Math.max(26, step / 2), width: Math.max(52, step), height: plot }]}>
               <Press role="radio" checked={item.id === chosen} label={`${item.long}, ${number(item.kg)} kilograms`} ring={g.clear} radius={20} onPress={() => setChosen(item.id === chosen ? null : item.id)} style={ps.hitBody}>
-                <ValueLabel lit={lit} share={share} y={index === list.length - 1 && index > 0 && y - points[index - 1][1] > 36 && plot - y > 40 ? y + 14 : y - 18 - 18 * of('label')} strong={item.id === chosen || index === list.length - 1} text={item.kg ? compact(item.kg) : '0'} />
+                <ValueLabel lit={lit} share={share} y={under10(points, index) ? y + 12 : y - 18 - 18 * of('label')} strong={item.id === chosen || (!open && index === list.length - 1)} text={item.kg ? compact(item.kg) : '0'} />
               </Press>
             </View>
           );
@@ -118,13 +126,18 @@ function Ribbon({ list, range, color }: { list: readonly Bucket[]; range: Range;
       <View style={{ height: 24 * of('tab') }} aria-hidden>
         {list.map((item, index) => (
           <View key={item.id} style={[ps.valueLabel, { left: points[index][0] - chart10.label / 2, width: chart10.label }]}>
-            <Txt role="label" color={item.current ? g.ink : g.soft} lines={1} style={{ fontSize: Math.min(type10.label.fontSize * of('tab'), (step / Math.max(3, item.label.length)) * 1.75) }}>{item.current && range !== 'week' ? 'Now' : item.label}</Txt>
+            <Txt role="label" color={item.current ? g.ink : g.soft} lines={1} style={{ fontSize: Math.min(type10.label.fontSize * of('tab'), (step / Math.max(3, item.label.length)) * 1.75) }}>{item.current && range !== 'week' ? 'So far' : item.label}</Txt>
           </View>
         ))}
       </View>
     </View>
   );
 }
+/** At either end a steep line would run through a number above the point, so it goes below. */
+const under10 = (points: readonly (readonly [number, number])[], index: number) => {
+  const beside = index === 0 ? points[1] : index === points.length - 1 ? points[index - 1] : undefined;
+  return !!beside && points[index][1] - beside[1] > 24;
+};
 /** Each number brightens as the pulse passes its point. It is readable from the start. */
 function ValueLabel({ lit, share, y, strong, text }: { lit: SharedValue<number>; share: number; y: number; strong: boolean; text: string }) {
   const pass = useAnimatedStyle(() => {
@@ -167,7 +180,7 @@ function Orbit({ list, range }: { list: readonly Bucket[]; range: Range }) {
           return (
             <View key={item.id} accessible accessibilityLabel={`${item.long}: ${minutes} minutes, ${item.snackMinutes} from snacks`} style={[ps.valueLabel, { width: chart10.label, left: middle + Math.cos(angle) * far - chart10.label / 2, top: middle + Math.sin(angle) * far - 19 * of('tab') }]}>
               {minutes ? <Txt role="label" color={g.ink} lines={1} style={{ fontSize: type10.label.fontSize * of('tab'), lineHeight: 19 * of('tab') }}>{minutes}</Txt> : null}
-              <Txt role="label" color={g.soft} lines={1} style={{ fontSize: type10.tab.fontSize * of('tab'), lineHeight: 17 * of('tab') }}>{item.label}</Txt>
+              <Txt role="label" color={g.soft} lines={1} style={{ fontSize: type10.label.fontSize * of('tab'), lineHeight: 19 * of('tab') }}>{item.label}</Txt>
             </View>
           );
         })}

@@ -47,7 +47,7 @@ const list: readonly Exercise[] = [
     steps: ['Hold one dumbbell close to your chest.', 'Sit down slowly, chest tall.', 'Press the floor away to stand.'],
     swaps: ['squat', 'split-squat', 'glute-bridge'] },
   { id: 'floor-press', name: 'Dumbbell floor press', short: 'Press', area: 'Push', clip: exerciseClips['floor-press'], load: 'each',
-    cue: 'Lower until your elbows kiss the floor.', feel: 'Chest and arms',
+    cue: 'Lower until your elbows touch the floor.', feel: 'Chest and arms',
     steps: ['Lie back, knees bent, weights over your chest.', 'Lower with control.', 'Press up and breathe out.'],
     swaps: ['push-up', 'wall-push-up', 'overhead-press'] },
   { id: 'supported-row', name: 'One-arm dumbbell row', short: 'Row', area: 'Pull', clip: exerciseClips['supported-row'], load: 'one',
@@ -87,11 +87,11 @@ const list: readonly Exercise[] = [
     steps: ['Lie back, feet flat.', 'Lift your hips to a straight line.', 'Lower slowly.'],
     swaps: ['romanian-deadlift', 'squat'] },
   { id: 'dead-bug', name: 'Dead bug', short: 'Dead bug', area: 'Core', clip: exerciseClips['dead-bug'], load: 'none',
-    cue: 'Keep your back heavy on the floor.', feel: 'Deep tummy muscles',
+    cue: 'Keep your back heavy on the floor.', feel: 'Deep core muscles',
     steps: ['Lie back, arms up, knees bent.', 'Reach one arm and the opposite leg away.', 'Return and switch sides.'],
     swaps: ['forearm-plank', 'glute-bridge'] },
   { id: 'forearm-plank', name: 'Forearm plank', short: 'Plank', area: 'Core', clip: exerciseClips['forearm-plank'], load: 'none', timed: true,
-    cue: 'Long line, easy breath.', feel: 'Tummy and shoulders',
+    cue: 'Long line, easy breath.', feel: 'Core and shoulders',
     steps: ['Rest on your forearms and toes.', 'Make one long line.', 'Keep breathing.'],
     swaps: ['dead-bug', 'wall-push-up'] },
   { id: 'bicep-curl', name: 'Biceps curl', short: 'Curl', area: 'Pull', clip: exerciseClips['bicep-curl'], load: 'each',
@@ -143,7 +143,7 @@ export const WORKOUTS: readonly Workout[] = [
     item('c', 'glute-bridge', [12, 0], [12, 0]),
     item('d', 'forearm-plank', [20, 0], [30, 0]),
   ] },
-  { id: 'full2', name: 'Full-body strength', note: 'Same moves, a touch more weight.', dayId: '2026-10-14', minutes: 35, items: [
+  { id: 'full2', name: 'Full-body strength', note: 'Mostly the same moves, a touch more weight.', dayId: '2026-10-14', minutes: 35, items: [
     item('a', 'goblet-squat', [10, 12], [10, 14], [8, 14]),
     item('b', 'floor-press', [10, 8], [10, 9], [8, 9]),
     item('c', 'supported-row', [12, 10], [12, 12], [10, 12]),
@@ -152,7 +152,7 @@ export const WORKOUTS: readonly Workout[] = [
   { id: 'snack-legs', name: 'Two-minute legs', note: 'Quick, and no kit needed.', dayId: TODAY_ID, minutes: 2, snack: true, items: [
     item('a', 'squat', [10, 0]), item('b', 'calf-raise', [15, 0]),
   ] },
-  { id: 'snack-wall', name: 'Kitchen-wall reset', note: 'Shoulders and arms, three minutes.', dayId: TODAY_ID, minutes: 3, snack: true, items: [
+  { id: 'snack-wall', name: 'Three-minute wall workout', note: 'Arms, shoulders and an easy squat.', dayId: TODAY_ID, minutes: 3, snack: true, items: [
     item('a', 'wall-push-up', [10, 0], [10, 0]), item('b', 'squat', [8, 0]),
   ] },
 ];
@@ -166,9 +166,9 @@ export const UPCOMING: readonly { workoutId: string; when: string; day: string; 
 /** Nicknames only; nobody real. `done` counts this week's workouts, `goal` what each person set for themselves. */
 export const GROUP = {
   name: 'Morning group',
-  goal: 14,
+  goal: 15,
   people: [
-    { id: 'you', name: 'You', done: 2, goal: 3, note: '' },
+    { id: 'you', name: 'You', done: 1, goal: 4, note: '' },
     { id: 'maple', name: 'Maple', done: 3, goal: 3, note: 'Finished the week' },
     { id: 'robin', name: 'Robin', done: 1, goal: 2, note: 'Walked and lifted today' },
     { id: 'juniper', name: 'Juniper', done: 2, goal: 3, note: 'First push-up yesterday' },
@@ -241,5 +241,9 @@ export const PAUSE_OPENERS: readonly Opener[] = [
   { id: 'notworking', label: 'This isn’t working for me', offer: 'swap',
     reply: 'No problem at all. We can swap this move for one that suits you better, or make it lighter. Which sounds better?' },
 ];
+export const COACH_SORE: Pick<Opener, 'reply' | 'offer'> = { offer: 'swap',
+  reply: 'Thanks for telling me. Leave out anything that hurts today and keep the rest light. You can swap any move in your plan. If the pain is sharp, new or getting worse, please stop and check with a professional.' };
+export const COACH_NEXT: Pick<Opener, 'reply' | 'offer'> = { offer: 'swap',
+  reply: 'Friday is Push and pull, about 30 minutes. Sunday is Legs and balance, about 28. You can look through both in your plan.' };
 export const COACH_FALLBACK = 'I hear you. This preview keeps me to a few topics, but I can shorten today, swap a move or explain the plan.';
 export const COACH_HELLO = 'Hello, I’m your Form coach. What would help today?';

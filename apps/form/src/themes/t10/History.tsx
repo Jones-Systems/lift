@@ -17,7 +17,8 @@ const KINDS: readonly { id: Kind; label: string }[] = [{ id: 'all', label: 'Ever
 export function HistoryScreen() {
   const { state } = useDemo();
   const record = state.page === 'record' ? state.history.find((item) => item.id === state.recordId) : undefined;
-  return record ? <Record record={record} /> : <HistoryList />;
+  // The list stays where it was under an opened entry, so Back returns to the same filter, months and place.
+  return <><View style={record ? k.gone : k.fill}><HistoryList /></View>{record ? <Record key={record.id} record={record} /> : null}</>;
 }
 
 function HistoryList() {
@@ -130,7 +131,7 @@ function Record({ record }: { record: HistoryRecord }) {
               <View style={ps.beads}>
                 {item.sets.map((set, order) => (
                   <View key={order} accessible accessibilityLabel={`Set ${order + 1}: ${repsText(exercise, set.reps)}, ${kgText(exercise, set.kg)}`} style={[ps.bead, { backgroundColor: g.veil }]}>
-                    <Txt role="label">{set.kg ? `${set.reps} × ${set.kg} kg` : repsText(exercise, set.reps)}</Txt>
+                    <Txt role="label">{set.kg ? `${set.reps} × ${kgText(exercise, set.kg)}` : repsText(exercise, set.reps)}</Txt>
                   </View>
                 ))}
               </View>

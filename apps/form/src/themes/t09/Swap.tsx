@@ -64,11 +64,12 @@ function reason(from: Exercise, to: Exercise): string {
 }
 
 /** Good stand-ins for one move, shown moving, best first. */
-export function SwapList({ exerciseId, onPick }: { exerciseId: string; onPick: (id: string) => void }) {
+export function SwapList({ exerciseId, taken = [], onPick }: { exerciseId: string; /** Moves already in the workout, so nothing is offered twice. */ taken?: readonly string[]; onPick: (id: string) => void }) {
   const { width } = useStage();
   const { scale } = useScale09();
   const from = EXERCISES[exerciseId];
-  const [best, ...others] = from.swaps.map((id) => EXERCISES[id]);
+  const free = from.swaps.filter((id) => !taken.includes(id));
+  const [best, ...others] = (free.length ? free : from.swaps).map((id) => EXERCISES[id]);
   const inner = width - size09.gutter * 2;
   const sideBySide = others.length > 1 && scale < 1.15 && inner > 300;
   const otherWidth = sideBySide ? (inner - swapSize.gap) / 2 : inner;

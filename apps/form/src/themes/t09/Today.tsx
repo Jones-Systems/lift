@@ -7,7 +7,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-
 import { smooth } from '../t09t10core/curve';
 import { EXERCISES, GROUP, TODAY_ID, UPCOMING, WEEK, type Area, type Day, type HistoryRecord, type PlanItem, type Workout } from '../t09t10core/data';
 import { useArrived, useStage } from '../t09t10core/stage';
-import { elapsedSeconds, itemText, logKey, plural, repsText, sessionCounts, kgText, useDemo, useNow, workoutSets, type Session } from '../t09t10core/store';
+import { elapsedSeconds, isShort, itemText, logKey, plural, repsText, sessionCounts, kgText, useDemo, useNow, workoutSets, type Session } from '../t09t10core/store';
 import { AaButton, Btn, Bump, Closer, Figure, Icon, Press, Scene, Tick, Txt, useCloser, useScale09, useTopShade, type IconName } from './kit';
 import { areaTone, c, k, size09, spring09, type09, type Role09 } from './kit.tokens';
 import { Pose } from './Swap';
@@ -43,7 +43,7 @@ function Greeting({ done }: { done: boolean }) {
   return (
     <View style={s.greeting}>
       <View style={k.fill}>
-        <Txt role={narrow ? 'title' : 'hero'} heading>{done ? 'Well done today' : narrow && large ? 'Hello' : 'Good morning'}</Txt>
+        <Txt role={narrow ? 'title' : 'hero'} heading>{done ? 'Well done today' : large ? 'Hello' : 'Good morning'}</Txt>
         {large ? null : <Txt role="strong" color={c.soft}>Wednesday, October 7</Txt>}
       </View>
       <AaButton />
@@ -388,10 +388,9 @@ export function DaySun({ size, done }: { size: number; done: boolean }) {
 function ShortOnTime({ workout }: { workout: Workout }) {
   const { state, act } = useDemo();
   const { scale } = useScale09();
-  const short = workout.minutes <= 20;
-  // Only the change that shortened today can be put back; after another edit the workout itself is the place to change it.
-  const canReturn = short && !!state.undo && state.undo.full.minutes > 20;
-  const long = short ? state.undo?.full.minutes ?? 35 : workout.minutes;
+  const short = !!state.fullToday;
+  const long = state.fullToday?.minutes ?? workout.minutes;
+  if (!short && isShort(state)) return null;
   return (
     <View style={[s.choice, scale >= 1.4 && s.choiceStack]}>
       <View style={scale >= 1.4 ? undefined : k.fill}>
@@ -399,20 +398,20 @@ function ShortOnTime({ workout }: { workout: Workout }) {
         <Txt live>{short ? 'Three big moves today. The rest can wait.' : 'Make it 20 and keep the big moves.'}</Txt>
       </View>
       <View style={s.suns} accessibilityRole="radiogroup">
-        <TimeSun minutes={long} on={!short} disabled={short && !canReturn} onPress={() => { if (canReturn) act({ type: 'undo' }); }} testID="t09-long" />
-        <TimeSun minutes={20} on={short} onPress={() => act({ type: 'shorten' })} testID="t09-short" />
+        <TimeSun minutes={long} on={!short} onPress={() => act({ type: 'lengthen' })} testID="t09-long" />
+        <TimeSun minutes={short ? workout.minutes : 20} on={short} onPress={() => act({ type: 'shorten' })} testID="t09-short" />
       </View>
     </View>
   );
 }
-function TimeSun({ minutes, on, disabled, onPress, testID }: { minutes: number; on: boolean; disabled?: boolean; onPress: () => void; testID: string }) {
+function TimeSun({ minutes, on, onPress, testID }: { minutes: number; on: boolean; onPress: () => void; testID: string }) {
   const { narrow } = useStage();
   const { of } = useScale09();
   const size = (narrow ? choiceSize.small : choiceSize.big) * Math.min(1.25, of('title'));
   const near = useCloser(on);
   const swell = useAnimatedStyle(() => ({ transform: [{ scale: 0.9 + near.value * 0.1 }] }));
   return (
-    <Press role="radio" checked={on} disabled={disabled} label={`${minutes} minutes`} onPress={onPress} testID={testID}>
+    <Press role="radio" checked={on} label={`${minutes} minutes`} onPress={onPress} testID={testID}>
       <Reanimated.View style={[s.sunDisc, { width: size, height: size }, swell]}>
         <Svg width={size} height={size} style={k.absolute}><Circle cx={size / 2} cy={size / 2} r={size / 2 - 1} fill={on ? c.sun : c.sunWash} /></Svg>
         <Txt role="title" style={{ lineHeight: size * 0.29 }}>{minutes}</Txt>
@@ -433,7 +432,7 @@ function GroupSun({ done }: { done: boolean }) {
   const [cheers, setCheers] = useState<Record<string, number>>({});
   const [ref, arrived] = useArrived(0.2);
   const members = GROUP.people.map((person) => (person.id === 'you' ? { ...person, done: person.done + (done ? 1 : 0),
-    note: done ? 'That’s your week complete' : 'One more to go, and today is a good day for it' } : person));
+    note: done ? 'Another one done this week' : 'Today is a good day for the next one' } : person));
   const total = members.reduce((sum, person) => sum + person.done, 0);
   const chosen = members.find((person) => person.id === who) ?? members[0];
   // One beam per workout, kept together by person, so choosing a face brings that person's beams forward.
@@ -558,14 +557,16 @@ function Snacks() {
       <View style={[s.bites, stacked && s.bitesStack]}>
         {(['snack-legs', 'snack-wall'] as const).map((id, index) => {
           const snack = state.workouts[id];
+          const finished = state.history.some((record) => record.date === TODAY_ID && record.title === snack.name);
           return (
             <Closer key={id} from={0.8} lift={40} delay={index * 130} style={{ width: stacked ? width - size09.gutter * 2 : size, marginTop: stacked ? 0 : index * biteSize.drop }}>
-              <Press onPress={() => act({ type: 'choose', workoutId: id })} label={`${snack.name}, ${plural(snack.minutes, 'minute')}. ${snack.note}`} hint="Shows what is in it first" testID={`t09-${id}`} style={s.bite}>
+              <Press onPress={() => act({ type: 'choose', workoutId: id })} label={`${snack.name}, ${plural(snack.minutes, 'minute')}. ${finished ? 'Done today' : snack.note}`} hint="Shows what is in it first" testID={`t09-${id}`} style={s.bite}>
                 <View>
                   <Scene exerciseId={snack.items[0].exerciseId} width={size} height={size} radius={size / 2} />
                   <View style={[s.biteBadge, index ? s.biteRight : s.biteLeft, { width: badge, height: badge, borderRadius: badge / 2 }]}><Txt role="heading" color={c.sun} style={{ lineHeight: badge * 0.4 }}>{snack.minutes}</Txt><Txt role="label" color={c.white} style={{ lineHeight: badge * 0.28 }}>min</Txt></View>
                 </View>
                 <Txt role="heading" align="center">{snack.name}</Txt>
+                {finished ? <View style={[k.row, s.biteDone]}><Tick size={24} /><Txt role="strong" color={c.leafDeep}>Done today</Txt></View> : null}
               </Press>
             </Closer>
           );

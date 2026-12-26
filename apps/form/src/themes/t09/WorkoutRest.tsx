@@ -41,7 +41,7 @@ export function RestScreen({ session, layout, stage, ready, breath, phase }: {
   const more = (seconds: number) => act({ type: 'rest-more', seconds, now: Date.now() });
   const less = <SideBtn text={`−${REST_STEP}`} unit="sec" label={`${REST_STEP} seconds less rest`} onPress={() => more(-REST_STEP)} disabled={ready} testID="t09-rest-less" />;
   const extra = <SideBtn text={`+${REST_STEP}`} unit="sec" label={`${REST_STEP} seconds more rest`} onPress={() => more(REST_STEP)} testID="t09-rest-more" />;
-  const go = <Bump beat={ready ? 'ready' : 'resting'} style={k.fill}><View style={[ws.row, k.fill]}><MainBtn label={ready ? 'Let’s go' : 'I’m ready'} icon="play" onPress={() => act({ type: 'rest-done' })} testID="t09-rest-done" /></View></Bump>;
+  const go = <Bump beat={ready ? 'ready' : 'resting'} style={k.fill}><View style={[ws.row, k.fill]}><MainBtn label={ready ? `Start set ${set + 1}` : 'I’m ready'} icon="play" onPress={() => act({ type: 'rest-done' })} testID="t09-rest-done" /></View></Bump>;
   const info = (
     <>
       <View>
@@ -58,7 +58,7 @@ export function RestScreen({ session, layout, stage, ready, breath, phase }: {
           <Approach beat={next.id} height={figure.size} from={0.7}><Figure exerciseId={next.id} size={figure.size} /></Approach>
         </View>
         <View pointerEvents="none" style={[ws.restWords, { bottom: layout.compact || layout.flow ? -sp.s4 : -sp.s12, width: x - figure.width / 2 - size09.gutter }]}>
-          {ready ? <Closer from={0.8} lift={0}><Txt role="hero" heading live>All rested</Txt><Txt role="strong">Go when you like.</Txt></Closer> : <Clock session={session}>{layout.flow ? null : <Breath breath={breath} phase={phase} />}</Clock>}
+          {ready ? <Closer from={0.8} lift={0}><Txt role="hero" heading live>Rest done</Txt><Txt role="strong">No rush.</Txt></Closer> : <Clock session={session}>{layout.flow ? null : <Breath breath={breath} phase={phase} />}</Clock>}
         </View>
       </View>
       {layout.flow
@@ -93,7 +93,7 @@ function Breath({ breath, phase }: { breath: SharedValue<number>; phase: SharedV
   return (
     <View style={ws.breath}>
       <Reanimated.View style={[ws.breathRing, ring]} />
-      <Txt role="strong">{reduce ? 'Breathe slowly' : inward ? 'Breathe in…' : 'and out…'}</Txt>
+      <Txt role="strong">{reduce ? 'Breathe slowly' : inward ? 'Breathe in' : 'Breathe out'}</Txt>
     </View>
   );
 }
@@ -104,13 +104,13 @@ function LastSet({ session, last }: { session: Session; last: NonNullable<Sessio
   const { large } = useScale09();
   const exercise = EXERCISES[session.items[last.ex].exerciseId];
   return (
-    <Push tone="leaf" onPress={() => act({ type: 'goto', ex: last.ex, set: last.set })} label={`Set ${last.set + 1} of ${exercise.name.toLowerCase()} done: ${setText(exercise, last)}. Go back and change it`} face={[ws.lastSet, narrow && ws.lastSetNarrow]} testID="t09-rest-back">
+    <Push tone="cream" onPress={() => act({ type: 'goto', ex: last.ex, set: last.set })} label={`Set ${last.set + 1} of ${exercise.name.toLowerCase()} done: ${setText(exercise, last)}. Go back and change it`} face={[ws.lastSet, narrow && ws.lastSetNarrow]} testID="t09-rest-back">
       {large ? null : <Tick size={sp.s32} />}
       <View style={ws.grow}>
-        <Txt role="strong" color={c.leafDeep} live>{`Set ${last.set + 1} done`}</Txt>
-        <Txt role="label" color={c.leafDeep}>{brief(exercise, last, narrow)}</Txt>
+        <Txt role="strong" live>{`Set ${last.set + 1} done`}</Txt>
+        <Txt role="label" color={c.soft}>{brief(exercise, last, narrow)}</Txt>
       </View>
-      <View style={ws.change}><Icon name="undo-2" size={size09.iconSmall} color={c.leafDeep} /><Txt role="label" color={c.leafDeep}>Change</Txt></View>
+      <View style={ws.change}><Icon name="undo-2" size={size09.iconSmall} color={c.ink} /><Txt role="label">Change</Txt></View>
     </Push>
   );
 }

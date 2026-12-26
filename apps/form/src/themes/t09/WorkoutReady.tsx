@@ -9,11 +9,12 @@ import { useSheet } from '../t09t10core/sheet';
 import { useStage } from '../t09t10core/stage';
 import { itemText, plural, useDemo, workoutSets } from '../t09t10core/store';
 import { AaButton, Closer, Figure, Icon, Press, Txt, useCloser, useScale09, useTopShade, type IconName } from './kit';
-import { areaTone, c, k, round09, size09, sp } from './kit.tokens';
+import { c, k, round09, size09, sp } from './kit.tokens';
 import { Pose } from './Swap';
 import { MoveSheet } from './WorkoutMove';
 import { ActionRow, Approach, MainBtn, Push } from './WorkoutParts';
 import { fitFigure } from './WorkoutFit';
+import { SkyWash } from './WorkoutSky';
 import { restSky, w, ws } from './Workout.tokens';
 
 const CHOICES: readonly { id: string; when: string }[] = [
@@ -29,14 +30,14 @@ export function ReadyScreen() {
   const workout = state.workouts[state.chosenId];
   const edit = () => { act({ type: 'day', id: workout.dayId }); act({ type: 'tab', to: 'plan' }); };
   const beside = !compact && !large;
-  const { shade, onScroll } = useTopShade(c.blueWash);
+  const { shade, onScroll } = useTopShade(restSky.dawn.from);
   return (
     <View style={k.fill}>
       <ScrollView style={k.fill} onScroll={onScroll} scrollEventThrottle={32} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bar }}>
         <Dawn width={width} height={head} beat={workout.id} exerciseId={beside ? workout.items[0].exerciseId : null} />
         <View style={{ paddingTop: top + sp.s4, paddingBottom: sp.s24 }} onLayout={(event) => setHead(event.nativeEvent.layout.height)}>
           <View style={ws.readyHead}>
-            <View style={k.fill}><Txt role={narrow ? 'heading' : 'title'}>Ready when you are</Txt></View>
+            <View style={k.fill}><Txt role={narrow ? 'heading' : 'title'}>{narrow && large ? 'Ready?' : 'Ready when you are'}</Txt></View>
             <AaButton />
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ws.choices} accessibilityLabel="Choose a workout">
@@ -80,9 +81,10 @@ function Dawn({ width, height, beat, exerciseId }: { width: number; height: numb
   const figure = exerciseId ? fitFigure(exerciseId, width * 0.36, POSTER + sp.s10) : null;
   return (
     <View pointerEvents="none" style={[ws.dawn, { height: height + sp.s24 }]}>
+      <View style={ws.cover}><SkyWash {...restSky.dawn} /></View>
       <Rising key={beat} x={x} size={width * (exerciseId ? 0.4 : 0.3)} feet={feet} />
       <Svg width={width} height={height + sp.s24} viewBox={`0 0 ${width} ${height + sp.s24}`} style={k.absolute}>
-        <Ellipse cx={width * 0.12} cy={feet + w.hill * 0.9} rx={width * 0.6} ry={w.hill} fill={restSky.far} />
+        <Ellipse cx={width * 0.12} cy={feet + w.hill * 0.9} rx={width * 0.6} ry={w.hill} fill={c.white} opacity={0.6} />
         <Ellipse cx={x} cy={feet - sp.s8 + w.hill} rx={width * 1.3} ry={w.hill} fill={c.day} />
       </Svg>
       {exerciseId && figure ? <View style={[k.absolute, { left: x + figure.left, top: feet + figure.top }]}><Approach beat={beat} height={figure.size} from={0.7}><Figure exerciseId={exerciseId} size={figure.size} /></Approach></View> : null}
@@ -91,8 +93,14 @@ function Dawn({ width, height, beat, exerciseId }: { width: number; height: numb
 }
 function Rising({ x, size, feet }: { x: number; size: number; feet: number }) {
   const near = useCloser(true, 80);
-  const move = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - near.value) * size * 0.5 }, { scale: 0.7 + near.value * 0.3 }] }));
-  return <Reanimated.View style={[k.absolute, { width: size, height: size, borderRadius: size, left: x - size / 2, top: feet - size * 0.86, backgroundColor: c.sun }, move]} />;
+  const move = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - near.value) * size * 0.5 }, { scale: 0.8 + near.value * 0.2 }] }));
+  const round = { width: size, height: size, borderRadius: size / 2 };
+  return (
+    <Reanimated.View style={[k.absolute, round, { left: x - size / 2, top: feet - size * 0.86 }, move]}>
+      {[w.ringFar, w.ringNear].map((ring) => <View key={ring} style={[ws.cover, ws.sunLight, round, { transform: [{ scale: ring }] }]} />)}
+      <View style={[ws.cover, ws.sunPlain, round]} />
+    </Reanimated.View>
+  );
 }
 
 function Choice({ when, workout, on, onPress }: { when: string; workout: Workout; on: boolean; onPress: () => void }) {
@@ -122,8 +130,7 @@ function Road({ workout, slot, disc }: { workout: Workout; slot: number; disc: n
   return (
     <View style={{ height: slot * items.length }}>
       <Svg width={width} height={slot * (items.length + 0.3)} style={k.absolute} pointerEvents="none">
-        <Path d={road.d} fill="none" stroke={c.sunWash} strokeWidth={disc * 0.4} strokeLinecap="round" />
-        <Path d={road.d} fill="none" stroke={c.white} strokeWidth={sp.s4} strokeLinecap="round" strokeDasharray={[2, 16]} />
+        <Path d={road.d} fill="none" stroke={c.sun} strokeWidth={w.arc} strokeLinecap="round" />
       </Svg>
       {items.map((item, index) => <RoadStop key={item.key} item={item} index={index} x={road.points[index][0] - disc / 2} height={slot} disc={disc} />)}
     </View>
@@ -139,7 +146,7 @@ function RoadStop({ item, index, x, height, disc }: { item: PlanItem; index: num
     <Press sink={0.98} onPress={() => openSheet({ title: exercise.name, body: <MoveSheet exerciseId={exercise.id} item={item} /> })} label={`${index + 1}. ${exercise.name}. ${words}. Opens how to do it`} testID={`t09-stop-${index}`}
       style={[ws.stop, { height, paddingLeft: x }]}>
       <Closer delay={60 + index * 70} from={0.6} lift={sp.s10}>
-        <View style={[ws.stopDisc, { width: disc, height: disc, borderRadius: disc / 2, backgroundColor: areaTone[exercise.area].shape }]}><Pose exerciseId={exercise.id} size={disc * 1.04} /></View>
+        <View style={[ws.stopDisc, { width: disc, height: disc, borderRadius: disc / 2, backgroundColor: c.sunWash }]}><Pose exerciseId={exercise.id} size={disc * 1.04} /></View>
       </Closer>
       <View style={k.fill}>
         <Txt role={narrow ? 'strong' : 'heading'}>{exercise.name}</Txt>

@@ -2,7 +2,7 @@
 import { StyleSheet } from 'react-native';
 import { g, size10, sp } from './kit.tokens';
 
-export const chart10 = { plot: 210, plotCompact: 160, padTop: 34, padX: 30, dot: 5, label: 72, threadX: 92, halo: 56, orbit: 230, orbitCompact: 200, orbitMost: 390, edge: 86, minuteWide: 12 } as const;
+export const chart10 = { plot: 210, plotCompact: 160, padTop: 34, padFoot: 38, padX: 30, dot: 5, label: 72, threadX: 92, halo: 56, orbit: 230, orbitCompact: 200, orbitMost: 390, edge: 86, minuteWide: 12 } as const;
 
 export const ps = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingHorizontal: size10.gutter, minHeight: size10.target },

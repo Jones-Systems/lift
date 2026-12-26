@@ -44,7 +44,7 @@ function Shell() {
       <Sky lean={focused ? 0.5 + ((session.beat % 2) - 0.5) * 0.3 : TABS.findIndex((item) => item.id === tab) / 4} mood={mood} />
       <View style={[k.fill, focused || finishedId ? null : dissolve(top, bottom + size10.dock / 2)]}><Screen /></View>
       {focused || finishedId ? null : <Dock />}
-      <Notice10 bottom={bottom} />
+      <Notice10 />
       <PreviewChrome ink={g.white} />
     </View>
   );

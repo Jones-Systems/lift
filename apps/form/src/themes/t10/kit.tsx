@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, Text, View, type AccessibilityRole, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Reanimated, {
   Easing, runOnJS, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
@@ -93,13 +93,13 @@ export function RoundBtn({ icon, label, onPress, tint = g.veilStrong, ink = g.in
 /* ---------------- motion: light travels ---------------- */
 
 /** A beam that crosses once when the block is first seen. The block itself is already there and readable. */
-export function Beam({ children, delay = 0, color = g.white, strength = 0.28, radius = 28, style }: { children: ReactNode; delay?: number; color?: string; strength?: number; radius?: number; style?: StyleProp<ViewStyle> }) {
+export function Beam({ children, delay = 0, color = g.white, strength = 0.28, radius = 28, on = true, style }: { children: ReactNode; /** False keeps the light still, for something already read. */ on?: boolean; delay?: number; color?: string; strength?: number; radius?: number; style?: StyleProp<ViewStyle> }) {
   const [ref, arrived] = useArrived(0.3);
   const { reduce } = useStage();
   const id = useSvgId();
   const [width, setWidth] = useState(0);
   const x = useSharedValue(0);
-  useEffect(() => { if (arrived && !reduce && width) x.value = withDelay(delay, withTiming(1, { duration: time10.sweep, easing: Easing.inOut(Easing.quad) })); }, [arrived, reduce, width, delay, x]);
+  useEffect(() => { if (on && arrived && !reduce && width) x.value = withDelay(delay, withTiming(1, { duration: time10.sweep, easing: Easing.inOut(Easing.quad) })); }, [on, arrived, reduce, width, delay, x]);
   const move = useAnimatedStyle(() => ({ opacity: x.value > 0 && x.value < 1 ? 1 : 0, transform: [{ translateX: -width * 0.7 + x.value * width * 1.8 }] }));
   return (
     <View ref={ref} style={[k.clip, { borderRadius: radius }, style]} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
@@ -107,8 +107,10 @@ export function Beam({ children, delay = 0, color = g.white, strength = 0.28, ra
       {reduce ? null : (
         <Reanimated.View pointerEvents="none" style={[k.cover, { width: width * 0.6 }, move]}>
           <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 10 10">
-            <Defs><LinearGradient id={id} x1="0" x2="1" y1="0" y2="0"><Stop offset="0" stopColor={color} stopOpacity={0} /><Stop offset="0.6" stopColor={color} stopOpacity={strength} /><Stop offset="1" stopColor={color} stopOpacity={0} /></LinearGradient></Defs>
-            <Rect width={10} height={10} fill={`url(#${id})`} />
+            <Defs><LinearGradient id={id} x1="0" x2="1" y1="0" y2="0"><Stop offset="0" stopColor={color} stopOpacity={0} /><Stop offset="0.6" stopColor={color} stopOpacity={strength} /><Stop offset="1" stopColor={color} stopOpacity={0} /></LinearGradient>
+              <LinearGradient id={`${id}v`} x1="0" x2="0" y1="0" y2="1"><Stop offset="0" stopColor={g.white} stopOpacity={0} /><Stop offset="0.5" stopColor={g.white} stopOpacity={1} /><Stop offset="1" stopColor={g.white} stopOpacity={0} /></LinearGradient>
+              <Mask id={`${id}m`}><Rect width={10} height={10} fill={`url(#${id}v)`} /></Mask></Defs>
+            <Rect width={10} height={10} fill={`url(#${id})`} mask={`url(#${id}m)`} />
           </Svg>
         </Reanimated.View>
       )}
@@ -268,9 +270,13 @@ export function Figure({ exerciseId, size, playing = true, turnable = true, star
     const crown = reach(2, 0, -26, 0);
     const waist = joint(0, 0);
     // A dumbbell lies across the body, so it is seen end-on from the side and full length from the front. At the chest it hangs upright.
-    const dx = together ? 0 : 13 * sin;
-    const dy = together ? 12 : 13 * cos * 0.14;
+    const dx = together ? 0 : 15 * sin;
+    const dy = together ? 12 : 15 * cos * 0.12;
     const hands = loaded === 'none' ? [] : loaded === 'each' ? [a.hand, b.hand] : [a.hand];
+    // Each end is a steel plate: a full round seen end-on, a slim edge seen from the side.
+    const rx = together ? 8 : 2.6 + 5.4 * Math.abs(cos);
+    const ry = together ? 3.2 : 8;
+    const plate = (h: [number, number, number], end: 1 | -1) => `M${(h[0] + dx * end - rx).toFixed(1)} ${(h[1] + dy * end).toFixed(1)} a${rx.toFixed(1)} ${ry} 0 1 0 ${(rx * 2).toFixed(1)} 0 a${rx.toFixed(1)} ${ry} 0 1 0 ${(-rx * 2).toFixed(1)} 0 Z`;
     const at = (h: [number, number, number], end: 1 | -1) => `${(h[0] + dx * end).toFixed(1)} ${(h[1] + dy * end).toFixed(1)}`;
     return {
       backArm: back.arm, backLeg: back.leg, frontArm: front.arm, frontLeg: front.leg,
@@ -278,7 +284,8 @@ export function Figure({ exerciseId, size, playing = true, turnable = true, star
       neck: `M${s(waist)} L${s(neck)} L${s(crown)}`,
       head: [(neck[0] + crown[0]) / 2 + (crown[0] - neck[0]) * 0.08, (neck[1] + crown[1]) / 2 + (crown[1] - neck[1]) * 0.08],
       handles: hands.map((h) => `M${at(h, -1)} L${at(h, 1)}`).join(' ') || 'M-20 -20',
-      plates: hands.map((h) => `M${at(h, -1)} l0.1 0 M${at(h, 1)} l0.1 0`).join(' ') || 'M-20 -20',
+      plates: hands.map((h) => `${plate(h, -1)} ${plate(h, 1)}`).join(' ') || 'M-20 -20',
+      grips: hands.map((h) => `M${s(h)} l0.1 0`).join(' ') || 'M-20 -20',
     };
   });
   const all = useAnimatedProps(() => ({ d: `${body.value.backArm} ${body.value.backLeg} ${body.value.torso} ${body.value.frontArm} ${body.value.frontLeg}` }));
@@ -290,6 +297,7 @@ export function Figure({ exerciseId, size, playing = true, turnable = true, star
   const frontLeg = useAnimatedProps(() => ({ d: body.value.frontLeg }));
   const handles = useAnimatedProps(() => ({ d: body.value.handles }));
   const plates = useAnimatedProps(() => ({ d: body.value.plates }));
+  const grips = useAnimatedProps(() => ({ d: body.value.grips }));
   const head = useAnimatedProps(() => ({ cx: body.value.head[0], cy: body.value.head[1] }));
 
   const turn = Gesture.Pan().activeOffsetX([-8, 8]).failOffsetY([-14, 14])
@@ -329,7 +337,7 @@ export function Figure({ exerciseId, size, playing = true, turnable = true, star
         <ACircle animatedProps={head} r={13} fill="#FFF3E6" />
         <APath animatedProps={frontLeg} {...line} stroke={legs} strokeWidth={13.5} />
         <APath animatedProps={frontArm} {...line} stroke="#FFE3CF" strokeWidth={9.5} />
-        {loaded === 'none' ? null : <><APath animatedProps={handles} {...line} stroke="#8F9AC4" strokeWidth={5} /><APath animatedProps={plates} {...line} stroke={g.night} strokeWidth={18} /><APath animatedProps={plates} {...line} stroke={g.white} strokeWidth={14} /></>}
+        {loaded === 'none' ? null : <><APath animatedProps={handles} {...line} stroke="#8F9AC4" strokeWidth={5} /><APath animatedProps={grips} {...line} stroke="#FFE3CF" strokeWidth={10} /><APath animatedProps={plates} fill="#B4C1EA" stroke={g.night} strokeWidth={2.4} strokeLinejoin="round" /></>}
         {reduce || !playing ? null : <APath animatedProps={pulse} {...line} stroke={g.white} strokeOpacity={0.95} strokeWidth={3} strokeDasharray="46 700" />}
       </Svg>
     </View>
@@ -363,12 +371,11 @@ export function Sheet10({ title, open, onClose, onGone, children }: SheetFramePr
     </View>
   );
 }
-export function Notice10({ bottom }: { bottom: number }) {
+export function Notice10() {
   const { state, act } = useDemo();
   const { top } = useStage();
   const { large } = useScale10();
-  // Over the coach and the workout it sits at the top, so the text box and the main button stay free.
-  const place = state.tab === 'coach' || state.tab === 'workout' ? { top: top + 4 } : { bottom: bottom + size10.dock + 20 };
+  // Always at the top, so Start, the text box and the tabs stay free.
   const { notice } = state;
   useEffect(() => {
     if (!notice) return undefined;
@@ -377,11 +384,14 @@ export function Notice10({ bottom }: { bottom: number }) {
   }, [notice, act]);
   if (!notice) return null;
   return (
-    <View key={notice.id} style={[k.absolute, { left: 0, right: 0 }, place]}>
+    <View key={notice.id} style={[k.absolute, { left: 0, right: 0, top: top + 4 }]}>
       <Beam radius={32} color={g.mint} strength={0.4}>
         <View style={[k.notice, large && k.noticeTall]} accessibilityLiveRegion="polite">
           <View style={large ? null : k.fill}><Txt role="strong">{notice.text}</Txt></View>
-          {notice.undo ? <Btn small tone="mint" label="Undo" icon="undo-2" onPress={() => act({ type: 'undo' })} /> : <RoundBtn icon="x" label="Dismiss" onPress={() => act({ type: 'dismiss-notice' })} />}
+          <View style={[k.row, k.noticeEnd]}>
+            {notice.undo ? <Btn small tone="veil" label="Undo" onPress={() => act({ type: 'undo' })} testID="t10-undo" /> : notice.resume ? <Btn small tone="mint" label="Keep going" onPress={() => act({ type: 'tab', to: 'workout' })} /> : null}
+            <RoundBtn icon="x" label="Close" onPress={() => act({ type: 'dismiss-notice' })} />
+          </View>
         </View>
       </Beam>
     </View>

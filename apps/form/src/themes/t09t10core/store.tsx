@@ -6,7 +6,7 @@ import { AccessibilityInfo, Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import type { ScreenId } from '../../types';
 import {
-  COACH_FALLBACK, COACH_HELLO, EXERCISES, HISTORY, OPENERS, PAUSE_OPENERS, TODAY_ID, WORKOUTS,
+  COACH_FALLBACK, COACH_HELLO, COACH_NEXT, COACH_SORE, EXERCISES, HISTORY, OPENERS, PAUSE_OPENERS, TODAY_ID, WORKOUTS,
   type Exercise, type HistoryRecord, type LoggedSet, type Opener, type PlanItem, type SetPlan, type Workout,
 } from './data';
 
@@ -38,7 +38,7 @@ export type Session = {
   /** What was just logged, for the rest screen and announcements. */
   last: { ex: number; set: number } & LoggedSet | null;
 };
-export type Notice = { id: number; text: string; undo: boolean };
+export type Notice = { id: number; text: string; undo: boolean; /** Offers the way back to the workout under way. */ resume?: boolean };
 export type State = {
   tab: ScreenId;
   /** Second-level screens inside a tab. */
@@ -54,7 +54,10 @@ export type State = {
   finishedId: string | null;
   chat: Chat[];
   notice: Notice | null;
-  undo: Record<string, Workout> | null;
+  /** The one workout the last change touched, as it was before. */
+  undo: Workout | null;
+  /** Today's longer version, kept while today is shortened so it can always come back. */
+  fullToday: Workout | null;
   serial: number;
 };
 
@@ -84,6 +87,7 @@ export type Action =
   | { type: 'remove'; workoutId: string; key: string }
   | { type: 'add'; workoutId: string; exerciseId: string }
   | { type: 'shorten' }
+  | { type: 'lengthen' }
   | { type: 'undo' }
   | { type: 'dismiss-notice' }
   | { type: 'ask'; opener: Opener }
@@ -120,10 +124,21 @@ export function restLeft(session: Session, now: number): number {
   return Math.max(0, Math.ceil((session.restEndsAt - (session.pausedAt ?? now)) / 1000));
 }
 
+const SHORT = { minutes: 20, moves: 3, sets: 2 } as const;
+export const isShort = (state: State) => !!state.fullToday || state.workouts.full.minutes <= SHORT.minutes;
+/** Whether the coach's gentler swap is already in today's workout. */
+export const bridgeIn = (state: State) => state.workouts.full.items.some((entry) => entry.exerciseId === 'glute-bridge');
+export const squatKey = (state: State) => state.workouts.full.items.find((entry) => entry.exerciseId === 'goblet-squat')?.key;
+/** A workout with other sets in it takes a different time, so its minutes follow its sets. */
+function withItems(state: State, workout: Workout, items: PlanItem[]): State {
+  const first = WORKOUTS.find((entry) => entry.id === workout.id) ?? workout;
+  const pace = workout.id === 'full' && state.fullToday ? SHORT.minutes / (SHORT.moves * SHORT.sets) : first.minutes / totalSets(first.items);
+  return { ...state, workouts: { ...state.workouts, [workout.id]: { ...workout, items, minutes: Math.max(1, Math.round(totalSets(items) * pace)) } } };
+}
 function editItem(state: State, workoutId: string, key: string, change: (entry: PlanItem) => PlanItem): State {
   const workout = state.workouts[workoutId];
   if (!workout) return state;
-  return { ...state, workouts: { ...state.workouts, [workoutId]: { ...workout, items: workout.items.map((entry) => (entry.key === key ? change(entry) : entry)) } } };
+  return withItems(state, workout, workout.items.map((entry) => (entry.key === key ? change(entry) : entry)));
 }
 /** A swapped move keeps its set count and reps, and starts from a gentle weight that suits it. */
 function swapped(entry: PlanItem, exerciseId: string): PlanItem {
@@ -133,7 +148,7 @@ function swapped(entry: PlanItem, exerciseId: string): PlanItem {
   const kg = (set: SetPlan) => (to.load === 'none' ? 0 : set.kg || 6);
   return { ...entry, exerciseId, sets: entry.sets.map((set) => ({ reps: reps(set), kg: kg(set) })) };
 }
-const note = (state: State, text: string, undo: boolean): Pick<State, 'notice' | 'serial'> => ({ notice: { id: state.serial + 1, text, undo }, serial: state.serial + 1 });
+const note = (state: State, text: string, undo: boolean, resume = false): Pick<State, 'notice' | 'serial'> => ({ notice: { id: state.serial + 1, text, undo, resume }, serial: state.serial + 1 });
 
 export function newSession(workout: Workout, now: number): Session {
   const first = workout.items[0].sets[0];
@@ -145,16 +160,32 @@ export function newSession(workout: Workout, now: number): Session {
   };
 }
 
+/** Whole words only, most serious first, so "will" is never read as "ill" and an ordinary question never gets a warning. */
+const HEARD: readonly [RegExp, Pick<Opener, 'reply' | 'offer'>][] = [
+  [/\b(chest|dizzy|dizziness|faint|unwell|ill|sick|nausea|nauseous|breathless|short of breath|not feeling (well|good|right))\b/i, PAUSE_OPENERS[0]],
+  [/\bknees?\b/i, OPENERS[1]],
+  [/\b(pain|painful|sore|hurts?|hurting|aches?|aching|stiff|injur(y|ed))\b/i, COACH_SORE],
+  [/\b(tired|energy|exhausted|sleepy)\b/i, OPENERS[3]],
+  [/\b(short on time|(no|not much|less|little) time|busy|quick|quicker|shorter|\d+ ?min(ute)?s?)\b/i, OPENERS[0]],
+  [/\b(swap|change|too hard|too easy|not working|isn[’']t working)\b/i, PAUSE_OPENERS[1]],
+  [/\b(tomorrow|friday|sunday|next|week|plan)\b/i, COACH_NEXT],
+  [/\bwhy\b/i, OPENERS[2]],
+];
+export const listen = (text: string) => HEARD.find(([words]) => words.test(text))?.[1] ?? null;
+
 export function reducer(state: State, action: Action): State {
   const session = state.session;
   switch (action.type) {
     case 'tab':
-      return { ...state, tab: action.to, page: 'main', recordId: null, finishedId: action.to === 'workout' ? state.finishedId : null };
+      return { ...state, tab: action.to, page: 'main', recordId: null, finishedId: action.to === 'workout' ? state.finishedId : null,
+        notice: state.notice?.resume ? null : state.notice };
     case 'page':
       return { ...state, tab: 'progress', page: action.page, recordId: action.recordId ?? null };
     case 'day':
       return { ...state, dayId: action.id };
     case 'choose':
+      // One workout at a time: the one under way keeps its place, and the person is told why.
+      if (session && session.workoutId !== action.workoutId) return { ...state, ...note(state, 'Finish the workout under way first.', false, true) };
       return { ...state, tab: 'workout', page: 'main', chosenId: action.workoutId, finishedId: null };
     case 'start': {
       const workout = state.workouts[state.chosenId];
@@ -207,9 +238,14 @@ export function reducer(state: State, action: Action): State {
     case 'swap-now': {
       if (!session) return state;
       const entry = session.items[session.ex];
-      const items = session.items.map((other, index) => (index === session.ex ? swapped(entry, action.exerciseId) : other));
-      const log = Object.fromEntries(Object.entries(session.log).filter(([key]) => !key.startsWith(`${entry.key}:`)));
-      return { ...state, session: { ...place({ ...session, items, log }, session.ex, 0), phase: 'active', restEndsAt: null } };
+      const kept = entry.sets.flatMap((_, set) => session.log[logKey(entry, set)] ?? []);
+      const left = entry.sets.filter((_, set) => !(logKey(entry, set) in session.log));
+      const fresh = swapped({ ...entry, key: `${entry.key}s${state.serial + 1}`, sets: left.length ? left : entry.sets.slice(-1) }, action.exerciseId);
+      // Sets already done stay where they were; the new move takes over the sets still to come.
+      const before = kept.length ? [{ ...entry, sets: kept }] : [];
+      const items = [...session.items.slice(0, session.ex), ...before, fresh, ...session.items.slice(session.ex + 1)];
+      const log = { ...Object.fromEntries(Object.entries(session.log).filter(([key]) => !key.startsWith(`${entry.key}:`))), ...Object.fromEntries(kept.map((set, index) => [logKey(entry, index), set])) };
+      return { ...state, serial: state.serial + 1, session: { ...place({ ...session, items, log }, session.ex + before.length, 0), phase: 'active', restEndsAt: null } };
     }
     case 'finish': {
       if (!session) return state;
@@ -232,7 +268,7 @@ export function reducer(state: State, action: Action): State {
       return { ...state, session: null, tab: 'today', page: 'main' };
     case 'swap': {
       const next = editItem(state, action.workoutId, action.key, (entry) => swapped(entry, action.exerciseId));
-      return { ...next, undo: state.workouts, ...note(state, `Swapped in ${EXERCISES[action.exerciseId].name.toLowerCase()}.`, true) };
+      return { ...next, undo: state.workouts[action.workoutId], ...note(state, `Swapped in ${EXERCISES[action.exerciseId].name.toLowerCase()}.`, true) };
     }
     case 'edit-set':
       return editItem(state, action.workoutId, action.key, (entry) => ({ ...entry, sets: entry.sets.map((set, index) => (index !== action.index ? set
@@ -254,24 +290,39 @@ export function reducer(state: State, action: Action): State {
       const workout = state.workouts[action.workoutId];
       const gone = workout.items.find((entry) => entry.key === action.key);
       if (!gone || workout.items.length <= 1) return state;
-      return { ...state, undo: state.workouts, ...note(state, `${EXERCISES[gone.exerciseId].name} removed.`, true),
-        workouts: { ...state.workouts, [workout.id]: { ...workout, items: workout.items.filter((entry) => entry !== gone) } } };
+      return { ...withItems(state, workout, workout.items.filter((entry) => entry !== gone)), undo: workout, ...note(state, `${EXERCISES[gone.exerciseId].name} removed.`, true) };
     }
     case 'add': {
       const workout = state.workouts[action.workoutId];
       const exercise = EXERCISES[action.exerciseId];
       const set = { reps: exercise.timed ? 20 : 10, kg: exercise.load === 'none' ? 0 : 6 };
-      return { ...state, undo: state.workouts, ...note(state, `${exercise.name} added.`, true),
-        workouts: { ...state.workouts, [workout.id]: { ...workout, items: [...workout.items, { key: `n${state.serial + 1}`, exerciseId: exercise.id, sets: [set, { ...set }] }] } } };
+      const added = { key: `n${state.serial + 1}`, exerciseId: exercise.id, sets: [set, { ...set }] };
+      return { ...withItems(state, workout, [...workout.items, added]), undo: workout, ...note(state, `${exercise.name} added.`, true) };
     }
     case 'shorten': {
       const workout = state.workouts.full;
-      if (workout.minutes <= 20) return state;
-      return { ...state, undo: state.workouts, ...note(state, 'Today is now 20 minutes.', true),
-        workouts: { ...state.workouts, full: { ...workout, minutes: 20, items: workout.items.slice(0, 3).map((entry) => ({ ...entry, sets: entry.sets.slice(0, 2) })) } } };
+      if (isShort(state)) return state;
+      return { ...state, undo: workout, fullToday: workout, ...note(state, `Today is now ${SHORT.minutes} minutes.`, true),
+        workouts: { ...state.workouts, full: { ...workout, minutes: SHORT.minutes, items: workout.items.slice(0, SHORT.moves).map((entry) => ({ ...entry, sets: entry.sets.slice(0, SHORT.sets) })) } } };
+    }
+    case 'lengthen': {
+      const long = state.fullToday;
+      if (!long) return state;
+      // Swaps and weights changed while it was short stay; the sets and moves left out come back.
+      const now = state.workouts.full.items;
+      const items = long.items.map((entry) => {
+        const kept = now.find((other) => other.key === entry.key);
+        if (!kept) return entry;
+        const rest = entry.sets.slice(kept.sets.length);
+        return { ...kept, sets: [...kept.sets, ...(kept.exerciseId === entry.exerciseId ? rest : rest.map(() => ({ ...kept.sets[kept.sets.length - 1] })))] };
+      });
+      const added = now.filter((entry) => !long.items.some((other) => other.key === entry.key));
+      const back = withItems({ ...state, fullToday: null }, long, [...items, ...added]);
+      return { ...back, undo: null, ...note(state, `Today is back to ${back.workouts.full.minutes} minutes.`, false) };
     }
     case 'undo':
-      return state.undo ? { ...state, workouts: state.undo, undo: null, ...note(state, 'Put back the way it was.', false) } : state;
+      return state.undo ? { ...state, workouts: { ...state.workouts, [state.undo.id]: state.undo }, undo: null,
+        fullToday: state.undo === state.fullToday ? null : state.fullToday, ...note(state, 'Put back the way it was.', false) } : state;
     case 'dismiss-notice':
       return { ...state, notice: null };
     case 'ask':
@@ -280,9 +331,7 @@ export function reducer(state: State, action: Action): State {
     case 'say': {
       const text = action.text.trim();
       if (!text) return state;
-      const match = [...OPENERS, ...PAUSE_OPENERS].find((opener) => opener.label.toLowerCase() === text.toLowerCase())
-        ?? (/pain|dizzy|unwell|ill|sick/i.test(text) ? PAUSE_OPENERS[0] : /knee|sore|hurt/i.test(text) ? OPENERS[1] : /tired|energy/i.test(text) ? OPENERS[3]
-          : /short|minutes|time/i.test(text) ? OPENERS[0] : /why/i.test(text) ? OPENERS[2] : /swap|hard|working/i.test(text) ? PAUSE_OPENERS[1] : null);
+      const match = [...OPENERS, ...PAUSE_OPENERS].find((opener) => opener.label.toLowerCase() === text.toLowerCase()) ?? listen(text);
       return { ...state, serial: state.serial + 2, chat: [...state.chat, { id: state.serial + 1, who: 'you', text },
         { id: state.serial + 2, who: 'coach', text: match?.reply ?? COACH_FALLBACK, offer: match?.offer }] };
     }
@@ -297,7 +346,7 @@ export const PREVIEW_STATES = ['active', 'rest', 'pause', 'last', 'finish', 'his
 export function launch(tab: ScreenId, preview?: string): State {
   const base: State = {
     tab, page: 'main', recordId: null, dayId: TODAY_ID, chosenId: 'full', workouts: Object.fromEntries(WORKOUTS.map((workout) => [workout.id, workout])),
-    session: null, history: [...HISTORY], finishedId: null, chat: [{ id: 0, who: 'coach', text: COACH_HELLO }], notice: null, undo: null, serial: 0,
+    session: null, history: [...HISTORY], finishedId: null, chat: [{ id: 0, who: 'coach', text: COACH_HELLO }], notice: null, undo: null, fullToday: null, serial: 0,
   };
   const now = Date.now();
   const logSome = (state: State, count: number) => {

@@ -1,10 +1,10 @@
-// Rest: a warm orb to breathe with, a ring of light that empties with the time, ripples when you touch it and a heartbeat that
-// settles as you do. When time is up it says so and waits; nothing starts by itself.
+// Rest: a warm orb to breathe with, a ring of light that empties with the time, ripples when you touch it and a slow swell of
+// light that lifts and settles with each breath. When time is up it says so and waits; nothing starts by itself.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Circle, Defs, Path, RadialGradient, Stop, Svg } from 'react-native-svg';
+import { Circle, Defs, LinearGradient, Path, RadialGradient, Stop, Svg } from 'react-native-svg';
 import Reanimated, {
-  cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue,
+  cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { EXERCISES } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
@@ -24,6 +24,7 @@ export function RestBody({ session }: { session: Session }) {
   const { large } = useScale10();
   const left = useRestLeft(session);
   const ready = left === 0;
+  const breathing = useBreathing();
   const { last } = session;
   const entry = session.items[session.ex];
   const exercise = EXERCISES[entry.exerciseId];
@@ -39,7 +40,7 @@ export function RestBody({ session }: { session: Session }) {
   const line = (
     <View style={tight ? r.lineCompact : r.line} pointerEvents="box-none">
       <Press onPress={() => more(-15)} label="Fifteen seconds less" disabled={ready} style={[r.more, { opacity: ready ? 0.4 : 1 }]} testID="t10-rest-less"><Txt role="strong">−15 s</Txt></Press>
-      {tight ? null : <View style={r.heart}>{large ? null : <Heartbeat width={width - size10.gutter * 2 - 160} calm={ready ? 0 : Math.min(1, left / session.restTotal)} />}</View>}
+      {tight ? null : <View style={r.swell}>{large ? null : <Swell width={width - size10.gutter * 2 - rt.swellBeside} breath={breathing.breath} resting={!ready} />}</View>}
       <Press onPress={() => more(15)} label="Fifteen seconds more" style={r.more} testID="t10-rest-more"><Txt role="strong">+15 s</Txt></Press>
     </View>
   );
@@ -59,7 +60,7 @@ export function RestBody({ session }: { session: Session }) {
       <Room scroll={large}>
         {large ? null : logged}
         <View style={large ? r.orb : r.scene} onLayout={large ? undefined : (event) => setRoom(event.nativeEvent.layout)}>
-          <BreathingOrb session={session} left={left} size={size} />
+          <BreathingOrb session={session} left={left} size={size} breathing={breathing} />
           {tight ? line : null}
         </View>
         {tight ? null : line}
@@ -90,8 +91,9 @@ function useRestLeft(session: Session): number {
   return left;
 }
 
-/** Four seconds in, four seconds out. The word and the light always agree because one clock drives both. */
-function useBreathing(): { inhale: boolean; breath: SharedValue<number> } {
+type Breathing = { inhale: boolean; breath: SharedValue<number> };
+/** Four seconds in, four seconds out. The word, the orb and the swell always agree because one clock drives them all. */
+function useBreathing(): Breathing {
   const { reduce } = useStage();
   const [inhale, setInhale] = useState(true);
   const breath = useSharedValue(reduce ? 0.6 : 0);
@@ -104,10 +106,10 @@ function useBreathing(): { inhale: boolean; breath: SharedValue<number> } {
   return { inhale, breath };
 }
 
-function BreathingOrb({ session, left, size }: { session: Session; left: number; size: number }) {
+function BreathingOrb({ session, left, size, breathing }: { session: Session; left: number; size: number; breathing: Breathing }) {
   const { reduce, compact } = useStage();
   const { large } = useScale10();
-  const { inhale, breath } = useBreathing();
+  const { inhale, breath } = breathing;
   const id = useSvgId();
   const ready = left === 0;
   const box = size * rt.ring + rt.air;
@@ -186,39 +188,40 @@ function Ripple({ wave, size }: { wave: SharedValue<number>; size: number }) {
   return <Reanimated.View pointerEvents="none" style={[r.ripple, { width: size, height: size, borderRadius: size / 2 }, style]} />;
 }
 
-/** One quiet line between the two time buttons. Its beats soften as `calm` falls from 1 to 0. */
-function Heartbeat({ width, calm }: { width: number; calm: number }) {
-  const { reduce } = useStage();
-  const mid = rt.heart / 2;
+/** A slow swell of light between the two time buttons. It lifts as you breathe in and settles as you breathe out. */
+function Swell({ width, breath, resting }: { width: number; breath: SharedValue<number>; resting: boolean }) {
+  const id = useSvgId();
   const span = Math.max(60, width);
-  const beats = span > 150 ? 2 : 1;
-  const each = span / beats;
-  let d = `M0 ${mid}`;
-  for (let beat = 0; beat < beats; beat += 1) {
-    const x = beat * each + each * 0.34;
-    d += ` L${x} ${mid} l5 -5 l5 5 l4 0 l5 -20 l7 34 l5 -14 l5 0 l6 -6 l6 6`;
-  }
-  d += ` L${span} ${mid}`;
-  const length = span + beats * 62;
-  const tall = useSharedValue(calm);
-  const flow = useSharedValue(0);
-  useEffect(() => { tall.value = withTiming(calm, { duration: 900 }); }, [calm, tall]);
-  useEffect(() => {
-    if (reduce) return undefined;
-    flow.value = 0;
-    flow.value = withRepeat(withTiming(1, { duration: rt.beat * beats, easing: Easing.linear }), -1);
-    return () => cancelAnimation(flow);
-  }, [reduce, flow, beats]);
-  const soft = useAnimatedStyle(() => ({ transform: [{ scaleY: 0.12 + tall.value * 0.88 }] }));
-  const run = useAnimatedProps(() => ({ strokeDashoffset: 46 - flow.value * (length + 46) }));
-  const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+  const easy = useLight(resting, 1600);
+  const low = rt.swell - 10;
+  // One long hill. The strands behind it lift a little less and lean a little to the side, like water.
+  const strand = (share: number, lean: number) => () => {
+    'worklet';
+    const y = low - (low - 11) * share * (0.1 + 0.9 * breath.value) * (0.3 + 0.7 * easy.value);
+    const x = span * (0.5 + lean);
+    return { d: `M0 ${low} C${x * 0.42} ${low} ${x * 0.5} ${y} ${x} ${y} S${x + (span - x) * 0.58} ${low} ${span} ${low}` };
+  };
+  const front = useAnimatedProps(strand(1, 0));
+  const second = useAnimatedProps(strand(0.66, -0.13));
+  const third = useAnimatedProps(strand(0.42, 0.15));
+  const crest = useAnimatedProps(() => ({ cy: low - (low - 11) * (0.1 + 0.9 * breath.value) * (0.3 + 0.7 * easy.value) }));
+  const line = { fill: 'none', stroke: `url(#${id})`, strokeLinecap: 'round' } as const;
   return (
-    <Reanimated.View style={soft} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Svg width={span} height={rt.heart}>
-        <Path d={d} {...line} stroke={warm.mid} strokeOpacity={0.34} strokeWidth={2.5} />
-        {reduce ? null : <APath d={d} {...line} stroke={warm.ring} strokeWidth={3.5} strokeDasharray={`46 ${length + 60}`} animatedProps={run} />}
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Svg width={span} height={rt.swell}>
+        <Defs>
+          <LinearGradient id={id} x1={0} x2={span} y1={0} y2={0} gradientUnits="userSpaceOnUse">
+            {[0, 0.22, 0.5, 0.78, 1].map((offset) => <Stop key={offset} offset={offset} stopColor={offset === 0.5 ? warm.ring : warm.mid} stopOpacity={offset === 0 || offset === 1 ? 0 : 1} />)}
+          </LinearGradient>
+        </Defs>
+        <APath {...line} strokeWidth={2} strokeOpacity={0.3} animatedProps={third} />
+        <APath {...line} strokeWidth={2} strokeOpacity={0.45} animatedProps={second} />
+        <APath {...line} strokeWidth={10} strokeOpacity={0.16} animatedProps={front} />
+        <APath {...line} strokeWidth={3} animatedProps={front} />
+        <ACircle cx={span / 2} r={rt.head * 1.4} fill={warm.ring} fillOpacity={0.24} animatedProps={crest} />
+        <ACircle cx={span / 2} r={rt.head * 0.62} fill={g.white} animatedProps={crest} />
       </Svg>
-    </Reanimated.View>
+    </View>
   );
 }
 
@@ -237,7 +240,7 @@ export function AllSetBody({ session }: { session: Session }) {
           <Txt role="strong">{lights.length === 1 ? 'set done' : 'sets done'}</Txt>
         </View>
         <Txt role="title" align="center" heading live>That’s every set.</Txt>
-        <Txt color={g.soft} align="center">Take a breath, then finish when you’re ready.</Txt>
+        <Txt color={g.soft} align="center">Take a breath before you finish.</Txt>
       </View>
     </Room>
   );

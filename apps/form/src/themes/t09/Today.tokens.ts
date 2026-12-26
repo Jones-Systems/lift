@@ -84,6 +84,7 @@ export const s = StyleSheet.create({
   biteLeft: { left: -4 },
   biteRight: { right: -4 },
   biteBadge: { position: 'absolute', bottom: 2, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
+  biteDone: { gap: sp.s6 },
   sectionHead: { paddingHorizontal: sp.s20, gap: sp.s2 },
   /* next */
   next: { marginHorizontal: sp.s16, marginTop: sp.s12, flexDirection: 'row', alignItems: 'center', gap: sp.s12, borderRadius: 999, paddingRight: sp.s20 },

@@ -19,6 +19,7 @@ export const p = StyleSheet.create({
   dayWords: { flex: 1, gap: sp.s2, paddingRight: sp.s4 },
   dayFigure: { alignItems: 'center', justifyContent: 'flex-end' },
   daySun: { position: 'absolute', borderRadius: 999 },
+  underWay: { paddingHorizontal: sp.s28, paddingTop: sp.s12 },
   dayButtons: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: sp.s10, marginTop: -36, paddingHorizontal: sp.s10 },
   /* rows */
   rows: { paddingHorizontal: planSize.side, paddingTop: sp.s24, gap: planSize.rowGap },

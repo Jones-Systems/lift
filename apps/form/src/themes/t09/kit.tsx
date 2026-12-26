@@ -266,12 +266,11 @@ export function Sheet09({ title, open, onClose, onGone, children }: SheetFramePr
     </View>
   );
 }
-export function Notice09({ bottom }: { bottom: number }) {
+export function Notice09() {
   const { state, act } = useDemo();
   const { top } = useStage();
   const { large } = useScale09();
-  // Over the coach and the workout it sits at the top, so the text box and the main button stay free.
-  const place = state.tab === 'coach' || state.tab === 'workout' ? { top: top + 4 } : { bottom: bottom + 92 };
+  // Always at the top, so Start, the text box and the tabs stay free.
   const { notice } = state;
   useEffect(() => {
     if (!notice) return undefined;
@@ -280,10 +279,13 @@ export function Notice09({ bottom }: { bottom: number }) {
   }, [notice, act]);
   if (!notice) return null;
   return (
-    <Closer key={notice.id} style={[k.absolute, { left: 0, right: 0 }, place]}>
+    <Closer key={notice.id} style={[k.absolute, { left: 0, right: 0, top: top + 4 }]}>
       <View style={[k.notice, large && k.noticeTall]} accessibilityLiveRegion="polite">
         <View style={large ? null : k.fill}><Txt role="strong" color={c.white}>{notice.text}</Txt></View>
-        {notice.undo ? <Btn small tone="sun" label="Undo" icon="undo-2" onPress={() => act({ type: 'undo' })} /> : <RoundBtn icon="x" label="Dismiss" tint={c.ink} ink={c.white} onPress={() => act({ type: 'dismiss-notice' })} />}
+        <View style={[k.row, k.noticeEnd]}>
+          {notice.undo ? <Btn small tone="sun" label="Undo" onPress={() => act({ type: 'undo' })} testID="t09-undo" /> : notice.resume ? <Btn small tone="sun" label="Keep going" onPress={() => act({ type: 'tab', to: 'workout' })} /> : null}
+          <RoundBtn icon="x" label="Close" tint={c.ink} ink={c.white} onPress={() => act({ type: 'dismiss-notice' })} />
+        </View>
       </View>
     </Closer>
   );

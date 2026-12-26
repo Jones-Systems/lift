@@ -27,7 +27,7 @@ export function PauseBody({ session }: { session: Session }) {
     { id: 'unwell', icon: 'heart', label: 'I’m not feeling well', color: g.rose, onPress: () => openSheet({ title: 'Let’s look after you', body: <Unwell /> }) },
     { id: 'notworking', icon: 'repeat', label: 'This isn’t working for me', color: g.gold, onPress: () => openSheet({ title: 'Let’s change it', body: <NotWorking /> }) },
     { id: 'coach', icon: 'message-circle', label: 'Ask the coach', color: g.violet, onPress: () => openSheet({ title: 'Ask the coach', body: <CoachPanel openers={PAUSE_OPENERS} /> }) },
-    ...(done ? [{ id: 'finish', icon: 'circle-check' as const, label: 'Finish here and save', note: compact ? `${plural(done, 'set')} so far` : `${plural(done, 'set')} so far, and every one counts`, color: g.mint, onPress: () => act({ type: 'finish', now: Date.now() }) }] : []),
+    ...(done ? [{ id: 'finish', icon: 'circle-check' as const, label: 'Finish here and save', note: `${plural(done, 'set')} so far`, color: g.mint, onPress: () => act({ type: 'finish', now: Date.now() }) }] : []),
     { id: 'leave', icon: 'log-out', label: 'Leave without saving', color: g.soft, onPress: () => openSheet({ title: 'Leave without saving?', body: <Leave /> }) },
   ];
   return (
@@ -129,7 +129,7 @@ function NotWorking() {
         <Btn tone="ember" icon="sun" label={heavy ? `Go lighter: ${kgText(exercise, lighter)}` : `Do a little less: ${repsText(exercise, lighter)}`} onPress={ease} testID="t10-lighter" />
       )}
       <View><Txt role="heading" heading>Or swap it for…</Txt>
-        {logged ? <Txt role="label" color={g.soft}>The new move starts from set 1, so the {logged === 1 ? 'set' : plural(logged, 'set')} you logged here won’t be kept.</Txt> : null}
+        {logged ? <Txt role="label" color={g.soft}>The {logged === 1 ? 'set' : plural(logged, 'set')} you did here {logged === 1 ? 'stays' : 'stay'} in your workout. The new move takes over from there.</Txt> : null}
       </View>
       <SwapList exerciseId={exercise.id} onPick={(id) => { act({ type: 'swap-now', exerciseId: id }); back(); }} />
     </View>

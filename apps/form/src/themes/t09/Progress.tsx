@@ -1,24 +1,22 @@
-// T9 Progress: a blue hill of weight lifted whose bars swell toward you, then minutes as pebbles you could count, with the
-// amber ones for exercise snacks among them. Recent entries live on their own History screen.
+// T9 Progress: a blue hill of weight lifted whose bars swell toward you, then minutes as columns that grow the same way,
+// with exercise snacks as an amber top. Recent entries live on their own History screen.
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { buckets, compact, number, picture, RANGES, totals, type Bucket, type Range } from '../t09t10core/charts';
+import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import { about, buckets, compact, highlight, number, RANGES, totals, type Bucket, type Range } from '../t09t10core/charts';
 import type { Area } from '../t09t10core/data';
 import { useArrived, useStage } from '../t09t10core/stage';
 import { plural, useDemo } from '../t09t10core/store';
 import { AaButton, Btn, Bump, Closer, Press, Txt, useCloser, useScale09, useTopShade } from './kit';
-import { areaTone, c, k, spring09, type09, sp } from './kit.tokens';
+import { areaTone, c, k, size09, spring09, type09, sp } from './kit.tokens';
 import { chart09, ps } from './Progress.tokens';
 
 const FILTERS: readonly { id: Area | null; label: string }[] = [{ id: null, label: 'Everything' }, { id: 'Legs', label: 'Legs' }, { id: 'Push', label: 'Push' }, { id: 'Pull', label: 'Pull' }];
 const SPAN: Record<Range, string> = { week: 'this week', month: 'in five weeks', lifetime: 'since April' };
-/** Minutes one pebble stands for, so a column always stays countable. */
-const PEBBLE: Record<Range, number> = { week: 5, month: 15, lifetime: 60 };
 
 export function ProgressScreen() {
   const { state, act } = useDemo();
-  const { top, compact: small } = useStage();
+  const { top } = useStage();
   const [range, setRange] = useState<Range>('month');
   const [area, setArea] = useState<Area | null>(null);
   const lifted = useMemo(() => buckets(state.history, range, area), [state.history, range, area]);
@@ -29,12 +27,12 @@ export function ProgressScreen() {
     <View style={k.fill}>
     <ScrollView style={k.fill} contentContainerStyle={ps.content} showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={32}>
       <View style={[ps.hill, { paddingTop: top + 8 }]}>
-        <View style={ps.hillClip} pointerEvents="none"><View style={[ps.hillSun, { top: top - 46 }, small && ps.hillSunSmall]} /></View>
+        <View style={ps.hillClip} pointerEvents="none"><View style={[ps.hillSun, { top: top - 6 }]} /></View>
         <View style={ps.head}>
           <View style={k.fill}><Txt role="title" heading color={c.white}>What you’ve lifted</Txt></View>
           <AaButton />
         </View>
-        <Weight key={`${range}:${area}`} list={lifted} range={range} />
+        <Weight key={`${range}:${area}`} list={lifted} range={range} area={area} />
         <RangeSwitch range={range} onChange={setRange} />
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={ps.chips} style={{ marginTop: sp.s16, flexGrow: 0 }} accessibilityRole="radiogroup" accessibilityLabel="Weight lifted with">
@@ -48,11 +46,10 @@ export function ProgressScreen() {
           );
         })}
       </ScrollView>
-      <Minutes key={range} list={spent} range={range} />
+      <Minutes key={range} list={spent} />
       <View style={ps.suns}>
-        <Closer from={0.6} delay={0}><Disc size={124} color={c.sunWash} value={String(all.workouts)} words={all.workouts === 1 ? 'workout' : 'workouts'} /></Closer>
-        <Closer from={0.6} delay={90} style={ps.discLow}><Disc size={112} color={c.blueWash} value={String(all.snacks)} words={all.snacks === 1 ? 'snack' : 'snacks'} /></Closer>
-        <Closer from={0.6} delay={180} style={ps.discNext}><Disc size={124} color={c.sunWash} value={compact(all.minutes)} words="minutes" /></Closer>
+        <Closer from={0.6}><Disc size={132} color={c.sunWash} value={String(all.workouts)} words={all.workouts === 1 ? 'workout' : 'workouts'} /></Closer>
+        <Closer from={0.6} delay={90} style={ps.discLow}><Disc size={116} color={c.blueWash} value={String(all.snacks)} words={all.snacks === 1 ? 'snack' : 'snacks'} /></Closer>
       </View>
       <View style={[k.gutter, { marginTop: sp.s24 }]}>
         <Btn tone="white" label="See your history" icon="list" iconEnd="chevron-right" onPress={() => act({ type: 'page', page: 'history' })} testID="t09-history" />
@@ -64,11 +61,12 @@ export function ProgressScreen() {
 }
 
 function Disc({ size, color, value, words }: { size: number; color: string; value: string; words: string }) {
-  const { scale } = useScale09();
-  const wide = size * Math.min(1.4, scale);
+  const { scale, of } = useScale09();
+  const { width } = useStage();
+  const wide = Math.min(size * Math.min(1.4, scale), (width - size09.gutter * 2) / 2);
   return (
     <View accessible accessibilityLabel={`${value} ${words}`} style={[ps.sunDisc, { width: wide, height: wide, borderRadius: wide / 2, backgroundColor: color }]}>
-      <Txt role="title">{value}</Txt><Txt role="label">{words}</Txt>
+      <Txt role="title">{value}</Txt><Txt role="label" lines={1} style={{ fontSize: Math.min(type09.label.fontSize * of('label'), wide / 6) }}>{words}</Txt>
     </View>
   );
 }
@@ -79,6 +77,7 @@ function RangeSwitch({ range, onChange }: { range: Range; onChange: (range: Rang
   const { of } = useScale09();
   const cell = Math.max(0, (wide - 8) / RANGES.length);
   const index = RANGES.findIndex((item) => item.id === range);
+  const longest = Math.max(...RANGES.map((item) => item.label.length));
   const at = useSharedValue(index);
   useEffect(() => { at.value = reduce ? index : withSpring(index, spring09.closer); }, [index, reduce, at]);
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: at.value * cell }] }));
@@ -88,7 +87,7 @@ function RangeSwitch({ range, onChange }: { range: Range; onChange: (range: Rang
       {RANGES.map((item) => (
         <View key={item.id} style={k.fill}>
           <Press role="radio" checked={item.id === range} label={item.label} onPress={() => onChange(item.id)} style={ps.rangeItem} testID={`t09-range-${item.id}`}>
-            <Txt role="strong" lines={1} color={item.id === range ? c.ink : c.white} style={cell ? { fontSize: Math.min(type09.strong.fontSize * of('strong'), (cell / item.label.length) * 1.6) } : null}>{item.label}</Txt>
+            <Txt role="strong" lines={1} color={item.id === range ? c.ink : c.white} style={cell ? { fontSize: Math.min(type09.strong.fontSize * of('strong'), (cell / longest) * 1.6) } : null}>{item.label}</Txt>
           </Press>
         </View>
       ))}
@@ -96,11 +95,12 @@ function RangeSwitch({ range, onChange }: { range: Range; onChange: (range: Rang
   );
 }
 
-function Weight({ list, range }: { list: readonly Bucket[]; range: Range }) {
+function Weight({ list, range, area }: { list: readonly Bucket[]; range: Range; area: Area | null }) {
   const { compact: small, width } = useStage();
   const { of } = useScale09();
   const [ref, arrived] = useArrived(0.2);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [tall, setTall] = useState(type09.body.lineHeight * 2 * of('body'));
   const sum = totals(list).kg;
   const bucket = list.find((item) => item.id === chosen);
   const shown = bucket ? bucket.kg : sum;
@@ -113,19 +113,22 @@ function Weight({ list, range }: { list: readonly Bucket[]; range: Range }) {
         <Bump beat={chosen ?? 'all'} style={{ alignSelf: 'flex-start', transformOrigin: 'left' }}>
           <Txt color={c.white} role="number">{number(shown)}<Txt role="heading" color={c.white}> kg</Txt></Txt>
         </Bump>
-        <Txt role="body" color={c.white}>{bucket ? bucket.long : `${SPAN[range]}. ${picture(sum)}.`}</Txt>
+        {/* Two lines are always kept, so choosing a bar never moves the chart from under the finger. */}
+        <View style={{ minHeight: tall }} onLayout={(event) => setTall(Math.max(tall, event.nativeEvent.layout.height))}>
+          <Txt role="body" color={c.white}>{bucket ? `${bucket.long}${bucket.current && range !== 'week' ? ', so far' : ''}.${area ? '' : ` ${about(bucket)}.`}` : `${SPAN[range]}. ${highlight(list, range)}.`}</Txt>
+        </View>
       </View>
       <View style={ps.bars} accessibilityRole="radiogroup" accessibilityLabel="Weight lifted, choose a bar for its total">
         {list.map((item, index) => (
-          <Bar key={item.id} item={item} index={index} arrived={arrived} width={slot} plot={plot} height={item.kg ? Math.max(chart09.minBar, (item.kg / most) * (plot - 34 * of('label'))) : 0}
+          <Bar key={item.id} item={item} name={item.current && range !== 'week' ? 'So far' : item.label} index={index} arrived={arrived} width={slot} plot={plot} height={item.kg ? Math.max(chart09.minBar, (item.kg / most) * (plot - 34 * of('label'))) : 0}
             on={item.id === chosen} dim={!!chosen && item.id !== chosen} onPress={() => setChosen(item.id === chosen ? null : item.id)} />
         ))}
       </View>
     </View>
   );
 }
-function Bar({ item, index, arrived, width, height, plot, on, dim, onPress }: {
-  item: Bucket; index: number; arrived: boolean; width: number; height: number; plot: number; on: boolean; dim: boolean; onPress: () => void;
+function Bar({ item, name, index, arrived, width, height, plot, on, dim, onPress }: {
+  item: Bucket; name: string; index: number; arrived: boolean; width: number; height: number; plot: number; on: boolean; dim: boolean; onPress: () => void;
 }) {
   const { reduce } = useStage();
   const grow = useSharedValue(reduce ? 1 : 0);
@@ -142,57 +145,62 @@ function Bar({ item, index, arrived, width, height, plot, on, dim, onPress }: {
         {item.kg
           ? <Reanimated.View style={[ps.bar, { width: wide, height, marginTop: sp.s4, backgroundColor: on || (item.current && !dim) ? c.sun : dim ? '#7F9BE6' : c.sky }, rise]} />
           : <View style={[ps.emptyDot, { opacity: item.future ? 0.6 : 1 }]} />}
-        <Txt role="label" color={c.white} lines={1} align="center" style={{ marginTop: sp.s6, fontSize: Math.min(type09.label.fontSize * of('tab'), (width / Math.max(3, item.label.length)) * 1.6) }}>{item.label}</Txt>
+        <Txt role="label" color={c.white} lines={1} align="center" style={{ marginTop: sp.s6, fontSize: Math.min(type09.label.fontSize * of('tab'), (width / Math.max(3, name.length)) * 1.6) }}>{name}</Txt>
       </Press>
     </View>
   );
 }
 
-function Minutes({ list, range }: { list: readonly Bucket[]; range: Range }) {
+function Minutes({ list }: { list: readonly Bucket[] }) {
   const [ref, arrived] = useArrived(0.3);
   const { width } = useStage();
-  const { of } = useScale09();
-  const per = PEBBLE[range];
   const sum = totals(list);
   const slot = (width - 24 - 24) / list.length;
-  const wide = Math.min(38, slot - 8);
+  const most = Math.max(1, ...list.map((item) => item.workoutMinutes + item.snackMinutes));
   return (
     <Closer>
       <View ref={ref} style={ps.minutes}>
         <View style={{ paddingHorizontal: sp.s20 }}>
           <Txt role="heading" heading>{number(sum.minutes)} minutes moving</Txt>
-          <Txt color={c.soft}>{sum.snacks ? `${sum.snackMinutes} of them came from quick snacks. They all count.` : 'Short exercise snacks count here too.'}</Txt>
+          <Txt color={c.soft}>{sum.snacks ? `${sum.snackMinutes} of them came from exercise snacks.` : 'Exercise snacks count here too.'}</Txt>
         </View>
-        <View style={[k.row, { alignItems: 'flex-end', paddingHorizontal: sp.s12, marginTop: sp.s12 }]}>
-          {list.map((item, column) => {
-            const pebbles = Math.max(item.workoutMinutes ? 1 : 0, Math.round(item.workoutMinutes / per));
-            const snacks = Math.min(4, item.snacks && Math.max(1, Math.round(item.snackMinutes / per)));
-            const minutes = item.workoutMinutes + item.snackMinutes;
-            return (
-              <View key={item.id} accessible accessibilityLabel={`${item.long}: ${minutes} minutes, ${item.snackMinutes} from snacks`} style={[ps.column, { width: slot }]}>
-                <Txt role="label" lines={1} style={{ fontSize: Math.min(type09.label.fontSize * of('label'), (slot / Math.max(3, String(minutes).length)) * 1.6) }}>{minutes ? String(minutes) : ''}</Txt>
-                {Array.from({ length: snacks }, (_, index) => <Pebble key={`s${index}`} snack wide={wide} on={arrived} delay={column * 50 + (pebbles + snacks - index) * 38} />)}
-                {Array.from({ length: pebbles }, (_, index) => <Pebble key={index} wide={wide} on={arrived} delay={column * 50 + (pebbles - index) * 38} />)}
-                {minutes ? null : <View style={[ps.emptyDot, { borderColor: c.line, marginBottom: sp.s2 }]} />}
-                <Txt role="label" color={item.current ? c.ink : c.soft} lines={1} style={{ marginTop: sp.s6, fontSize: Math.min(type09.label.fontSize * of('tab'), (slot / Math.max(3, item.label.length)) * 1.6) }}>{item.label}</Txt>
-              </View>
-            );
-          })}
+        <View style={[k.row, { alignItems: 'flex-end', paddingHorizontal: sp.s12, marginTop: sp.s16 }]}>
+          {list.map((item, index) => <MinuteColumn key={item.id} item={item} index={index} arrived={arrived} width={slot} most={most} />)}
         </View>
         <View style={ps.key}>
-          <View style={[k.row, { gap: sp.s8 }]}><View style={[ps.pebble, ps.keyPebble]} /><Txt role="label">Workouts, {per} min each</Txt></View>
-          <View style={[k.row, { gap: sp.s8 }]}><View style={[ps.snack, ps.keySnack]} /><Txt role="label">Snacks</Txt></View>
+          <View style={[k.row, { gap: sp.s8 }]}><View style={[ps.keyMark, { backgroundColor: c.blue }]} /><Txt role="label">Workouts</Txt></View>
+          <View style={[k.row, { gap: sp.s8 }]}><View style={[ps.keyMark, { backgroundColor: chart09.snack }]} /><Txt role="label">Snacks</Txt></View>
         </View>
       </View>
     </Closer>
   );
 }
-/** Drops into place from just above, bottom of the pile first. */
-function Pebble({ wide, on, delay, snack }: { wide: number; on: boolean; delay: number; snack?: boolean }) {
+/** The workout part swells up first and carries its number; the snack part settles on top of it. */
+function MinuteColumn({ item, index, arrived, width, most }: { item: Bucket; index: number; arrived: boolean; width: number; most: number }) {
   const { reduce } = useStage();
-  const land = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { if (on) land.value = reduce ? withTiming(1, { duration: 0 }) : withDelay(delay, withSpring(1, spring09.closer)); }, [on, delay, reduce, land]);
-  const move = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - land.value) * -26 }, { scale: Math.max(0, land.value) }] }));
-  return <Reanimated.View style={[snack ? ps.snack : ps.pebble, snack ? ps.snackSize : { width: wide, height: chart09.pebble }, move]} />;
+  const { of } = useScale09();
+  const minutes = item.workoutMinutes + item.snackMinutes;
+  const tall = (value: number) => (value / most) * chart09.minutesPlot;
+  const workout = item.workoutMinutes ? Math.max(8, tall(item.workoutMinutes)) : 0;
+  const snack = item.snackMinutes ? Math.max(10, tall(item.snackMinutes)) : 0;
+  const wide = Math.min(chart09.minuteWide, width - 10);
+  const grow = useSharedValue(reduce ? 1 : 0);
+  const top = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => {
+    if (!arrived) return;
+    grow.value = reduce ? 1 : withDelay(index * 55, withSpring(1, spring09.settle));
+    top.value = reduce ? 1 : withDelay(index * 55 + 260, withSpring(1, spring09.closer));
+  }, [arrived, reduce, index, grow, top]);
+  const body = useAnimatedStyle(() => ({ transform: [{ scaleY: Math.max(0.02, grow.value) }] }));
+  const cap = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - grow.value) * workout }, { scale: top.value }] }));
+  const ride = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - grow.value) * workout + (1 - top.value) * snack }] }));
+  return (
+    <View accessible accessibilityLabel={`${item.long}: ${minutes} minutes, ${item.snackMinutes} from snacks`} style={[ps.column, { width }]}>
+      {minutes ? <Reanimated.View style={ride}><Txt role="label" lines={1} style={{ fontSize: Math.min(type09.label.fontSize * of('label'), (width / Math.max(3, String(minutes).length)) * 1.6) }}>{minutes}</Txt></Reanimated.View> : <View style={[ps.emptyDot, { borderColor: c.line, marginBottom: sp.s2 }]} />}
+      {snack ? <Reanimated.View style={[ps.minuteSnack, { width: wide, height: snack }, cap]} /> : null}
+      {workout ? <Reanimated.View style={[ps.minuteWork, { width: wide, height: workout }, !snack && ps.minuteTop, body]} /> : null}
+      <Txt role="label" color={item.current ? c.ink : c.soft} lines={1} style={{ marginTop: sp.s6, fontSize: Math.min(type09.label.fontSize * of('tab'), (width / Math.max(3, item.label.length)) * 1.6) }}>{item.label}</Txt>
+    </View>
+  );
 }
 export const countWords = (workouts: number, snacks: number) => [plural(workouts, 'workout'), ...(snacks ? [plural(snacks, 'snack')] : [])].join(', ');

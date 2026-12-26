@@ -5,7 +5,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } 
 import { useStage } from '../t09t10core/stage';
 import { Icon, Txt, useScale09, type IconName } from './kit';
 import { c, k, round09, size09, spring09 } from './kit.tokens';
-import { lipTone, w, ws, type LipTone } from './Workout.tokens';
+import { calm09, lipTone, w, ws, type LipTone } from './Workout.tokens';
 
 /** Anything raised on its lip: arrows, steppers, choices. It goes down when pushed, whatever is inside it. */
 export function Push({ tone = 'white', radius = round09.pill, lip = size09.lip, onPress, onHold, onRelease, label, hint, selected, disabled, style, face, children, testID }: {
@@ -60,7 +60,7 @@ export function Approach({ beat, height, from = 0.6, children }: { beat: string;
   useEffect(() => {
     if (reduce) { near.value = 1; return; }
     near.value = 0;
-    near.value = withSpring(1, spring09.closer);
+    near.value = withSpring(1, calm09);
   }, [beat, reduce, near]);
   const move = useAnimatedStyle(() => { const scale = from + (1 - from) * near.value; return { transform: [{ translateY: ((1 - scale) * height) / 2 }, { scale }] }; });
   return <Reanimated.View style={move}>{children}</Reanimated.View>;

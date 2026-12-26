@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'rea
 import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { OPENERS, type Opener } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
-import { useDemo, type Chat } from '../t09t10core/store';
+import { bridgeIn, isShort, squatKey, useDemo, type Chat } from '../t09t10core/store';
 import { Beam, Btn, ease, Halo, Icon, Press, RoundBtn, Txt, useBreath, useScale10 } from './kit';
 import { g, k, size10, type10, sp } from './kit.tokens';
 import { coach10, cs } from './Coach.tokens';
@@ -60,28 +60,26 @@ export function CoachPanel({ openers }: { openers: readonly Opener[] }) {
 function Thread({ recent }: { recent?: boolean }) {
   const { state } = useDemo();
   const chat = recent ? state.chat.slice(-2) : state.chat;
-  return <View style={{ gap: sp.s20 }} accessibilityLiveRegion="polite">{chat.map((message) => <Message key={message.id} message={message} />)}</View>;
+  return <View style={{ gap: sp.s20 }} accessibilityLiveRegion="polite">{chat.map((message, index) => <Message key={message.id} message={message} newest={index === chat.length - 1} />)}</View>;
 }
-function Message({ message }: { message: Chat }) {
+function Message({ message, newest }: { message: Chat; newest: boolean }) {
   const { state, act } = useDemo();
   if (message.who === 'you') return <View style={cs.you}><Txt>{message.text}</Txt></View>;
   const { offer } = message;
-  const done = offer === 'short' && state.workouts.full.minutes <= 20;
+  const done = offer === 'short' ? isShort(state) && `Today is ${state.workouts.full.minutes} minutes` : offer === 'gentle' && bridgeIn(state) && 'Glute bridge is in';
+  const squat = squatKey(state);
   return (
-    <Beam radius={12} style={cs.coach} color={g.violet} strength={0.35}>
-      <Txt role="heading" style={{ fontFamily: type10.body.fontFamily }}>{message.text}</Txt>
+    <View style={cs.coach}>
+      <Beam radius={12} color={g.violet} strength={0.35} on={newest}><Txt role="heading" style={{ fontFamily: type10.body.fontFamily }}>{message.text}</Txt></Beam>
       {offer && !state.session ? (
         <View style={{ marginTop: sp.s12, alignItems: 'flex-start' }}>
-          {done ? <View style={[k.row, { gap: sp.s8 }]}><Icon name="check" size={size10.icon} color={g.mint} /><Txt role="strong" color={g.mint}>Today is 20 minutes</Txt></View> : offer === 'short' ? <Btn small tone="violet" label="Make today 20 minutes" onPress={() => act({ type: 'shorten' })} />
+          {done ? <View style={[k.row, { gap: sp.s8 }]}><Icon name="check" size={size10.icon} color={g.mint} /><Txt role="strong" color={g.mint}>{done}</Txt></View> : offer === 'short' ? <Btn small tone="violet" label="Make today 20 minutes" onPress={() => act({ type: 'shorten' })} />
             : offer === 'snack' ? <Btn small tone="violet" label="Show me the two minutes" onPress={() => act({ type: 'choose', workoutId: 'snack-legs' })} />
-              : offer === 'gentle' ? <Btn small tone="violet" label="Swap in a glute bridge" onPress={() => {
-                const squat = state.workouts.full.items.find((item) => item.exerciseId === 'goblet-squat');
-                if (squat) act({ type: 'swap', workoutId: 'full', key: squat.key, exerciseId: 'glute-bridge' });
-              }} />
+              : offer === 'gentle' && squat ? <Btn small tone="violet" label="Swap in a glute bridge" onPress={() => act({ type: 'swap', workoutId: 'full', key: squat, exerciseId: 'glute-bridge' })} />
                 : <Btn small tone="violet" label="Open the plan" onPress={() => act({ type: 'tab', to: 'plan' })} />}
         </View>
       ) : null}
-    </Beam>
+    </View>
   );
 }
 function Openers({ openers, inline, center }: { openers: readonly Opener[]; inline?: boolean; center?: boolean }) {

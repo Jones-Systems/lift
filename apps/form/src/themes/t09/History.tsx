@@ -17,7 +17,8 @@ const MONTHS_AT_FIRST = 2;
 export function HistoryScreen() {
   const { state } = useDemo();
   const record = state.page === 'record' ? state.history.find((item) => item.id === state.recordId) : undefined;
-  return record ? <Record record={record} /> : <HistoryList />;
+  // The list stays where it was under an opened entry, so Back returns to the same filter, months and place.
+  return <><View style={record ? k.gone : k.fill}><HistoryList /></View>{record ? <Record key={record.id} record={record} /> : null}</>;
 }
 
 function HistoryList() {
@@ -127,7 +128,7 @@ function Record({ record }: { record: HistoryRecord }) {
                   <View style={[k.wrap, { gap: sp.s6, marginTop: sp.s6 }]}>
                     {item.sets.map((set, at) => (
                       <View key={at} accessible accessibilityLabel={`Set ${at + 1}: ${repsText(exercise, set.reps)}, ${kgText(exercise, set.kg)}`} style={[ps.setToken, { backgroundColor: tone.wash }]}>
-                        <Txt role="label" color={tone.deep}>{set.kg ? `${set.reps} × ${set.kg} kg` : repsText(exercise, set.reps)}</Txt>
+                        <Txt role="label" color={tone.deep}>{set.kg ? `${set.reps} × ${kgText(exercise, set.kg)}` : repsText(exercise, set.reps)}</Txt>
                       </View>
                     ))}
                   </View>

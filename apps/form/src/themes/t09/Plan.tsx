@@ -114,19 +114,20 @@ function DayWorkout({ workout, when, isToday, onEdit, scrollTo }: {
       <View style={p.dayButtons}>
         {running ? <Btn small label="Keep going" icon="play" onPress={() => act({ type: 'tab', to: 'workout' })} testID="t09-plan-start" />
           : <Btn small tone={isToday ? 'blue' : 'ink'} label={isToday ? 'Start' : 'Start early'} icon="play" onPress={() => act({ type: 'choose', workoutId: workout.id })} hint="Shows what is in it first" testID="t09-plan-start" />}
-        <Btn small tone="white" label="Edit workout" icon={narrow ? undefined : 'pencil'} onPress={onEdit} testID="t09-edit" />
+        {running ? null : <Btn small tone="white" label="Edit workout" icon={narrow ? undefined : 'pencil'} onPress={onEdit} testID="t09-edit" />}
       </View>
+      {running ? <View style={p.underWay}><Txt align="center">This one is under way. Change sets or swap a move as you go.</Txt></View> : null}
       <View style={p.rows}>
         {workout.items.map((entry, index) => (
           <View key={entry.key} ref={(node) => { rows.current[entry.key] = node; }}>
-            <MoveRow entry={entry} index={index} workoutId={workout.id} open={openKey === entry.key} onToggle={() => toggle(entry.key)} />
+            <MoveRow entry={entry} index={index} workoutId={workout.id} open={openKey === entry.key} onToggle={() => toggle(entry.key)} locked={running} />
           </View>
         ))}
       </View>
     </View>
   );
 }
-function MoveRow({ entry, index, workoutId, open, onToggle }: { entry: PlanItem; index: number; workoutId: string; open: boolean; onToggle: () => void }) {
+function MoveRow({ entry, index, workoutId, open, onToggle, locked }: { entry: PlanItem; index: number; workoutId: string; open: boolean; onToggle: () => void; locked: boolean }) {
   const { narrow } = useStage();
   const { scale } = useScale09();
   const exercise = EXERCISES[entry.exerciseId];
@@ -134,7 +135,7 @@ function MoveRow({ entry, index, workoutId, open, onToggle }: { entry: PlanItem;
   // Rows sway along a soft curve, like beads on a string, instead of standing in a hard column.
   const sway = narrow ? planSize.swaySmall : planSize.sway;
   const shift = Math.round((sway / 2) * (1 + Math.sin(index * 1.25 - 1.57)));
-  if (open) return <OpenMove entry={entry} workoutId={workoutId} onClose={onToggle} />;
+  if (open) return <OpenMove entry={entry} workoutId={workoutId} onClose={onToggle} locked={locked} />;
   const large = scale >= planSize.largeFrom;
   // A range such as 8–10 stays on one line.
   const [sets, reps, weight] = itemText(entry).replace(/–/g, '\u2060–\u2060').split(' · ');
@@ -154,7 +155,7 @@ function MoveRow({ entry, index, workoutId, open, onToggle }: { entry: PlanItem;
 }
 
 /** One move, close up: moving, with its cue, three steps, where it is felt and each set side by side. */
-function OpenMove({ entry, workoutId, onClose }: { entry: PlanItem; workoutId: string; onClose: () => void }) {
+function OpenMove({ entry, workoutId, onClose, locked }: { entry: PlanItem; workoutId: string; onClose: () => void; locked: boolean }) {
   const { width, compact } = useStage();
   const swap = useSwapSheet(workoutId);
   const { scale } = useScale09();
@@ -189,7 +190,7 @@ function OpenMove({ entry, workoutId, onClose }: { entry: PlanItem; workoutId: s
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={p.sets} accessibilityRole="list" accessibilityLabel={`${plural(entry.sets.length, 'set')}`}>
           {entry.sets.map((set, index) => <SetToken key={index} set={set} index={index} entry={entry} />)}
         </ScrollView>
-        <View style={p.swap}><Btn small tone="sun" icon="repeat" label="Swap this move" onPress={() => swap(entry)} testID="t09-swap" /></View>
+        {locked ? null : <View style={p.swap}><Btn small tone="sun" icon="repeat" label="Swap this move" onPress={() => swap(entry)} testID="t09-swap" /></View>}
       </View>
     </Closer>
   );
@@ -229,11 +230,12 @@ function SetToken({ entry, set, index }: { entry: PlanItem; set: SetPlan; index:
 /** Opens the stand-ins for a move; picking one swaps it in and closes the sheet. */
 function useSwapSheet(workoutId: string) {
   const { openSheet, closeSheet } = useSheet();
-  const { act } = useDemo();
+  const { state, act } = useDemo();
+  const items = state.workouts[workoutId].items;
   return useCallback((entry: PlanItem) => openSheet({
     title: `Instead of ${EXERCISES[entry.exerciseId].name.toLowerCase()}`,
-    body: <SwapList exerciseId={entry.exerciseId} onPick={(exerciseId) => { act({ type: 'swap', workoutId, key: entry.key, exerciseId }); closeSheet(); }} />,
-  }), [openSheet, closeSheet, act, workoutId]);
+    body: <SwapList exerciseId={entry.exerciseId} taken={items.map((item) => item.exerciseId)} onPick={(exerciseId) => { act({ type: 'swap', workoutId, key: entry.key, exerciseId }); closeSheet(); }} />,
+  }), [openSheet, closeSheet, act, workoutId, items]);
 }
 
 /* ---------------- editing the workout ---------------- */

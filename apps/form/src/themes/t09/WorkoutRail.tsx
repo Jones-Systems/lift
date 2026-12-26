@@ -1,5 +1,5 @@
 // The road through the workout. A big round mark for every exercise with its sets as small steps after it. Nothing on the
-// road changes place: the exercise you are on, and its steps, simply come closer.
+// road changes place: the exercise you are on, and its steps, simply come closer. Only that one carries its colour.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -104,7 +104,7 @@ function Mark({ exerciseId, place, size, height, now, done, total, label, onPres
   const all = done === total;
   const [was] = useState(all);
   useEffect(() => {
-    if (done > count.current && !reduce) hop.value = withDelay(LAND_MS, withSequence(withTiming(-9, { duration: 120 }), withSpring(0, spring09.closer)));
+    if (done > count.current && !reduce) hop.value = withDelay(LAND_MS, withSequence(withTiming(-5, { duration: 120 }), withSpring(0, spring09.closer)));
     count.current = done;
   }, [done, reduce, hop]);
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: hop.value }, { scale: FAR.mark + (1 - FAR.mark) * near.value }] }));
@@ -113,7 +113,7 @@ function Mark({ exerciseId, place, size, height, now, done, total, label, onPres
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: now }} aria-current={now ? 'step' : undefined}
       style={[ws.railMark, { left: place.x - w.markSlot / 2, top: 0, width: w.markSlot, height }]}>
       <Reanimated.View style={[{ width: size, height: size, top: place.y - height / 2 }, k.center, move]}>
-        <View style={[ws.railFace, { width: size, height: size, borderRadius: size / 2, backgroundColor: areaTone[EXERCISES[exerciseId].area].shape, borderWidth: sp.s2, borderColor: c.white }]}>
+        <View style={[ws.railFace, { width: size, height: size, borderRadius: size / 2, backgroundColor: now ? areaTone[EXERCISES[exerciseId].area].shape : c.white }]}>
           <Pose exerciseId={exerciseId} size={size * 0.86} />
         </View>
         <View style={k.absolute}><Tick size={size} on={all} delay={reduce || was ? 0 : LAND_MS + 160} /></View>

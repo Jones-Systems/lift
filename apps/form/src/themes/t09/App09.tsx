@@ -33,7 +33,6 @@ export default function App09({ initialScreen = 'today', initialState, onScreenC
 
 function Shell() {
   const { state } = useDemo();
-  const { bottom } = useStage();
   const { tab, page, session } = state;
   // During a workout the whole screen belongs to the workout; its own Back button leaves it running.
   const focused = tab === 'workout' && !!session;
@@ -41,10 +40,10 @@ function Shell() {
     : page === 'main' ? ProgressScreen : HistoryScreen;
   return (
     <View style={k.app} testID="t09-app">
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={tab === 'progress' && page === 'main' ? 'light-content' : 'dark-content'} />
       <View style={k.fill}><Screen /></View>
       {focused || state.finishedId ? null : <TabBar />}
-      <Notice09 bottom={bottom} />
+      <Notice09 />
       <PreviewChrome ink={tab === 'progress' && page === 'main' ? c.white : c.ink} />
     </View>
   );

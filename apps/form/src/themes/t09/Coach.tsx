@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { OPENERS, type Opener } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
-import { useDemo, type Chat } from '../t09t10core/store';
+import { bridgeIn, isShort, squatKey, useDemo, type Chat } from '../t09t10core/store';
 import { AaButton, Btn, Closer, Figure, Press, RoundBtn, Tick, Txt, useScale09 } from './kit';
 import { c, k, type09, sp } from './kit.tokens';
 import { cs } from './Coach.tokens';
@@ -15,13 +15,14 @@ export function CoachScreen() {
   const scroller = useRef<ScrollView>(null);
   const count = state.chat.length;
   const fresh = count === 1;
-  useEffect(() => { if (count > 1) requestAnimationFrame(() => scroller.current?.scrollToEnd({ animated: true })); }, [count]);
+  const { scale } = useScale09();
+  useEffect(() => { if (count > 1) requestAnimationFrame(() => scroller.current?.scrollToEnd({ animated: true })); }, [count, scale]);
   return (
     <KeyboardAvoidingView style={k.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={[cs.top, { paddingTop: top + 8, minHeight: top + (compact ? 84 : 150) }]}>
-        {large ? null : <View style={cs.coachArt} pointerEvents="none" aria-hidden><Figure exerciseId="bicep-curl" size={compact ? 120 : 176} playing={false} shirt={c.coralDeep} /></View>}
-        <View style={k.between}><View style={k.fill}><Txt role="hero" heading>Coach</Txt></View><AaButton /></View>
-        {compact ? null : <Txt role="body" style={{ maxWidth: large ? undefined : 190 }}>Let’s make today fit you.</Txt>}
+      <View style={[cs.top, { paddingTop: top + 8, minHeight: top + (compact || !fresh ? 84 : 150) }, !fresh && cs.topTalking]}>
+        {large || !fresh ? null : <View style={cs.coachArt} pointerEvents="none" aria-hidden><Figure exerciseId="bicep-curl" size={compact ? 120 : 176} playing={false} shirt={c.coralDeep} /></View>}
+        <View style={k.between}><View style={k.fill}><Txt role={fresh ? 'hero' : 'title'} heading>Coach</Txt></View><AaButton /></View>
+        {compact || !fresh ? null : <Txt role="body" style={{ maxWidth: large ? undefined : 190 }}>Let’s make today fit you.</Txt>}
       </View>
       <ScrollView ref={scroller} style={k.fill} contentContainerStyle={cs.thread} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"><Thread />
         {fresh ? <View style={{ marginTop: sp.s8, gap: sp.s10 }}><Txt role="label" color={c.soft}>People often start with</Txt><Openers openers={OPENERS} inline /></View> : null}
@@ -52,19 +53,17 @@ function Bubble({ message }: { message: Chat }) {
   const you = message.who === 'you';
   const { offer } = message;
   const busy = !!state.session;
-  const done = offer === 'short' && state.workouts.full.minutes <= 20;
+  const done = offer === 'short' ? isShort(state) && `Today is ${state.workouts.full.minutes} minutes` : offer === 'gentle' && bridgeIn(state) && 'Glute bridge is in';
+  const squat = squatKey(state);
   return (
     <Closer from={0.7} lift={10} delay={you ? 0 : 160}>
       <View style={[cs.bubble, you ? cs.you : cs.coach]}>
         <Txt color={you ? c.white : c.ink}>{message.text}</Txt>
         {offer && !busy ? (
           <View style={{ marginTop: sp.s12 }}>
-            {done ? <View style={[k.row, { gap: sp.s8 }]}><Tick size={28} /><Txt role="strong">Today is 20 minutes</Txt></View> : offer === 'short' ? <Btn small tone="sun" label="Make today 20 minutes" onPress={() => act({ type: 'shorten' })} />
+            {done ? <View style={[k.row, { gap: sp.s8 }]}><Tick size={28} /><Txt role="strong">{done}</Txt></View> : offer === 'short' ? <Btn small tone="sun" label="Make today 20 minutes" onPress={() => act({ type: 'shorten' })} />
               : offer === 'snack' ? <Btn small tone="sun" label="Show me the two minutes" onPress={() => act({ type: 'choose', workoutId: 'snack-legs' })} />
-                : offer === 'gentle' ? <Btn small tone="sun" label="Swap in a glute bridge" onPress={() => {
-                  const squat = state.workouts.full.items.find((item) => item.exerciseId === 'goblet-squat');
-                  if (squat) act({ type: 'swap', workoutId: 'full', key: squat.key, exerciseId: 'glute-bridge' });
-                }} />
+                : offer === 'gentle' && squat ? <Btn small tone="sun" label="Swap in a glute bridge" onPress={() => act({ type: 'swap', workoutId: 'full', key: squat, exerciseId: 'glute-bridge' })} />
                   : <Btn small tone="sun" label="Open the plan" onPress={() => act({ type: 'tab', to: 'plan' })} />}
           </View>
         ) : null}

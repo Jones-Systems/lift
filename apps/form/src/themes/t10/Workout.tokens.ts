@@ -6,7 +6,7 @@ import { g, glow, size10, sp } from './kit.tokens';
 export const jt = {
   height: 78, heightCompact: 58, swing: 9, swingCompact: 6, pad: 27, tail: 21, touch: 52,
   orb: 13.5, orbCompact: 12.5, now: 18, nowCompact: 15.5, clear: 4.5, beadStep: 7.5, nowClear: 9, nowStep: 26, nowStepCompact: 23,
-  bead: 2.8, beadLit: 4.2, openRing: 6.5, openDone: 7.5, here: 4.6, hereRing: 8.5, hereGlow: 14, thread: 2.6, end: 20, check: 17,
+  bead: 2.8, beadLit: 4.2, openRing: 6.5, openDone: 7.5, here: 4.6, hereRing: 8.5, hereGlow: 14, thread: 2.6, end: 20, check: 17, stepBox: 46, orbBox: 74,
 } as const;
 /** Arc dials. Angles are degrees, clockwise from three o'clock. */
 export const dt = {

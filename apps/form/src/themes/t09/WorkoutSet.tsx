@@ -5,7 +5,7 @@ import { ScrollView, View } from 'react-native';
 import { EXERCISES, type Exercise } from '../t09t10core/data';
 import { useSheet } from '../t09t10core/sheet';
 import { useStage } from '../t09t10core/stage';
-import { kgText, logKey, repsText, sessionCounts, setText, useDemo, type Session } from '../t09t10core/store';
+import { kgText, logKey, repsText, setText, useDemo, type Session } from '../t09t10core/store';
 import { Bump, Figure, Icon, Scene, Tick, Txt, useScale09, type IconName } from './kit';
 import { areaTone, c, k, round09, size09, sp, type09 } from './kit.tokens';
 import { ActionRow, Approach, MainBtn, Push, SideBtn } from './WorkoutParts';
@@ -20,10 +20,9 @@ export function SetScreen({ session, layout, stage }: { session: Session; layout
   const exercise = EXERCISES[entry.exerciseId];
   const logged = log[logKey(entry, set)];
   const same = !!logged && logged.reps === draft.reps && logged.kg === draft.kg;
-  const { done, total } = sessionCounts(session);
   const firstSet = ex === 0 && set === 0;
   const lastSet = ex === items.length - 1 && set === entry.sets.length - 1;
-  const main = !logged ? 'Done, log set' : !same ? 'Save change' : done === total ? 'All good' : 'Looks good';
+  const main = !logged ? 'Done, log set' : !same ? 'Save change' : 'Continue';
   const save = <MainBtn label={main} icon={layout.width >= 370 ? 'check' : undefined} testID="t09-log" onPress={() => act({ type: 'log', now: Date.now() })}
     a11y={logged ? `${main}. Set ${set + 1} is logged` : `Done, log set ${set + 1}: ${setText(exercise, draft)}`} />;
   const back = () => act({ type: 'step', delta: -1 });
@@ -96,7 +95,7 @@ function SceneRow({ session, exercise, wrap }: { session: Session; exercise: Exe
       <Bump beat={`${ex}:${set}`} style={ws.shrink}>
         <View style={[ws.setPill, done && ws.setPillDone]}>
           {done ? <Tick size={size09.iconSmall} color={c.leafDeep} /> : null}
-          <Txt role={wrap ? 'button' : 'strong'} color={c.white} live>{`Set ${set + 1} of ${entry.sets.length}${done ? ', done' : ''}`}</Txt>
+          <Txt role={wrap ? 'button' : 'strong'} color={c.white} live>{done && narrow ? `Set ${set + 1} done` : `Set ${set + 1} of ${entry.sets.length}${done ? ', done' : ''}`}</Txt>
         </View>
       </Bump>
       <Push onPress={() => openSheet({ title: exercise.name, body: <MoveSheet exerciseId={exercise.id} /> })} face={ws.howTo} label={`How to do the ${exercise.name.toLowerCase()}`} testID="t09-howto">
@@ -114,7 +113,10 @@ function Words({ exercise, width, below, tight }: { exercise: Exercise; width?: 
   const longest = below && tight ? exercise.name.length : Math.max(...exercise.name.split(' ').map((word) => word.length));
   const fits = (role: 'hero' | 'title') => !width || longest * type09[role].fontSize * of(role) * LETTER <= width;
   const role = !tight && fits('hero') ? 'hero' : fits('title') ? 'title' : 'heading';
-  return <><Txt role={role} heading>{exercise.name}</Txt><Txt style={{ paddingTop: tight ? 0 : sp.s4 }}>{exercise.cue}</Txt></>;
+  // A name like "Wall push-up" breaks before "push-up", never at its hyphen.
+  const oneLine = !width || exercise.name.length * type09[role].fontSize * of(role) * LETTER <= width;
+  const name = oneLine ? exercise.name : exercise.name.replace(/ (?=\S+-\S+$)/, '\n');
+  return <><Txt role={role} heading>{name}</Txt><Txt style={{ paddingTop: tight ? 0 : sp.s4 }}>{exercise.cue}</Txt></>;
 }
 
 /* ---------------- steppers ---------------- */

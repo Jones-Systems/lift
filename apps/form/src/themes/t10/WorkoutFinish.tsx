@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import Reanimated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import { number, picture } from '../t09t10core/charts';
+import { number, sinceLast } from '../t09t10core/charts';
 import { smooth, type Curve, type Point } from '../t09t10core/curve';
 import { EXERCISES, GROUP, recordKg, recordSets, WEEK, type HistoryRecord } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
@@ -16,7 +16,6 @@ import { beat, cheer, curtains, f, ft, night, silk } from './WorkoutFinish.token
 
 const APath = Reanimated.createAnimatedComponent(Path);
 const ACircle = Reanimated.createAnimatedComponent(Circle);
-const AG = Reanimated.createAnimatedComponent(G);
 
 export function FinishBody({ record }: { record: HistoryRecord }) {
   const { state, act } = useDemo();
@@ -25,7 +24,8 @@ export function FinishBody({ record }: { record: HistoryRecord }) {
   const stage = Math.round(height * (large ? ft.stageLarge : compact ? ft.stageCompact : ft.stage));
   const sets = recordSets(record);
   const kg = recordKg(record);
-  const week = state.history.filter((item) => item.date >= WEEK[0].id).length;
+  const week = state.history.filter((item) => item.date >= WEEK[0].id && !item.snack).length;
+  const since = record.snack ? null : sinceLast(record, state.history);
   const goal = GROUP.people[0].goal;
   const warm = record.snack ? 'A few minutes well spent. It all counts.'
     : week >= goal ? `${week} of ${goal} this week. Your week is complete.` : `${week} of ${goal} this week. Good going.`;
@@ -42,7 +42,7 @@ export function FinishBody({ record }: { record: HistoryRecord }) {
         <Stat to={sets} unit={sets === 1 ? 'set' : 'sets'} color={g.violet} />
         {kg ? <Stat to={kg} unit="kg lifted" color={g.gold} /> : <Stat to={reps} unit="reps" color={g.gold} />}
       </View>
-      {kg ? <Txt color={g.gold}>{picture(kg)}</Txt> : null}
+      {since ? <Txt color={g.gold}>{since}</Txt> : null}
     </>
   );
   const home = <Btn small tone="clear" label="Back to today" onPress={() => act({ type: 'leave-finish', to: 'today' })} testID="t10-back-today" />;
@@ -56,18 +56,22 @@ export function FinishBody({ record }: { record: HistoryRecord }) {
   return <View style={k.fill}><Night /><Sky record={record} height={stage} top={top} /><View style={[k.fill, k.gutter, f.body]}>{body}</View>{foot}</View>;
 }
 
-/** Counts up in a few calm steps. The full number is what assistive tech hears. */
+/** Counts up by the clock, so it is always there within a second. The full number is what assistive tech hears. */
 function Stat({ to, unit, color }: { to: number; unit: string; color: string }) {
   const { reduce, compact } = useStage();
   const { of } = useScale10();
-  const [step, setStep] = useState(0);
+  const [walked, setWalked] = useState(0);
   useEffect(() => {
     if (reduce) return undefined;
-    let at = 0;
-    const timer = setInterval(() => { at += 1; setStep(at); if (at >= ft.count) clearInterval(timer); }, ft.countEvery);
+    const from = Date.now();
+    const timer = setInterval(() => {
+      const next = Math.min(1, (Date.now() - from) / ft.countFor);
+      setWalked(next);
+      if (next === 1) clearInterval(timer);
+    }, ft.countEvery);
     return () => clearInterval(timer);
   }, [reduce]);
-  const share = reduce ? 1 : 1 - (1 - step / ft.count) ** 3;
+  const share = reduce ? 1 : 1 - (1 - walked) ** 3;
   const size = (compact ? ft.statNumberCompact : ft.statNumber) * of('number');
   return (
     <View style={f.stat} accessible accessibilityLabel={`${number(to)} ${unit}`}>
@@ -90,12 +94,11 @@ function archOf(record: HistoryRecord, width: number, height: number, top: numbe
     return [center[0] + Math.cos(angle) * wide, center[1] + Math.sin(angle) * tall];
   }), 1);
   const places = colors.map((_, order): Point => arch.at(total > 1 ? order / (total - 1) : 0.5));
-  const thread = smooth(places, 1);
   const lights = places.map((to, order): Light => {
     const share = total > 1 ? order / (total - 1) : 0;
     return { to, color: colors[order], from: [(width * (order + 0.5)) / total, height - 12], delay: share * beat.stagger, wake: beat.thread + share * beat.threadFor };
   });
-  return { lights, thread };
+  return { lights, thread: arch };
 }
 
 function Sky({ record, height, top }: { record: HistoryRecord; height: number; top: number }) {
@@ -124,7 +127,7 @@ function Sky({ record, height, top }: { record: HistoryRecord; height: number; t
     <Pressable onPress={again} accessibilityRole="button" accessibilityLabel={`Your workout as ${plural(lights.length, 'light')} on one thread, one for every set`} accessibilityHint="Touch to watch it again" style={[f.stage, { height }]} testID="t10-sky">
       {curtains.map((curtain, index) => <Curtain key={curtain.color} index={index} t={t} width={width} height={height} />)}
       <Reanimated.View pointerEvents="none" style={[k.absolute, { left: center[0] - glow / 2, top: center[1] - glow / 2 }, warmth]}><Halo size={glow} color={g.mint} opacity={0.26} /></Reanimated.View>
-      {thread.length ? (
+      {lights.length > 1 ? (
         <View pointerEvents="none" style={k.cover}>
           <Svg width={width} height={height}>
             <Defs>
@@ -171,43 +174,32 @@ function SetLight({ light, width, t }: { light: Light; width: number; t: SharedV
   );
 }
 
-/** One curtain of the aurora. A thread of light runs along its hem and the curtain opens slowly above it, then hangs still. */
+/** One curtain of the aurora: soft light standing on a slow wave. It opens over a few seconds, then hangs still. */
 function Curtain({ index, t, width, height }: { index: number; t: SharedValue<number>; width: number; height: number }) {
   const { color, left, width: share, top, tall, sway, phase, folds, strength } = curtains[index];
   const id = useSvgId();
   const wide = share * width;
   const high = tall * height;
-  const hem = (u: number) => height * (top + Math.sin(u * Math.PI * 2 * folds + phase) * sway);
-  const thread = useMemo(() => smooth(Array.from({ length: silk.points }, (_, point): Point => { const u = point / (silk.points - 1); return [u * wide, hem(u)]; }), 1), [wide, hem]);
   const start = beat.aurora + index * beat.auroraNext;
   const rise = useAnimatedStyle(() => {
     const u = Math.min(1, Math.max(0, (t.value - start) / beat.auroraFor));
     const open = u * u * (3 - 2 * u);
-    return { opacity: open, transform: [{ translateY: (1 - open) * high * 0.3 }] };
+    return { opacity: open, transform: [{ translateX: (1 - open) * (index % 2 ? 26 : -26) }, { translateY: (1 - open) * high * 0.3 }] };
   });
-  const run = useAnimatedProps(() => { const u = Math.min(1, Math.max(0, (t.value - start) / beat.auroraFor)); return { strokeDashoffset: thread.length * (1 - u * u * (3 - 2 * u)), opacity: u > 0 ? 1 : 0 }; });
-  const box = [k.absolute, { left: left * width, top: 0, width: wide, height }];
   return (
-    <>
-      <Reanimated.View pointerEvents="none" style={[box, rise]}>
-        <Svg width={wide} height={height}>
-          <Defs><RadialGradient id={id} cx="0.5" cy="0.5" r="0.5" fx="0.5" fy="0.8"><Stop offset="0" stopColor={color} stopOpacity={1} /><Stop offset="0.35" stopColor={color} stopOpacity={0.5} /><Stop offset="0.7" stopColor={color} stopOpacity={0.14} /><Stop offset="1" stopColor={color} stopOpacity={0} /></RadialGradient></Defs>
-          {Array.from({ length: silk.lights }, (_, light) => {
-            const u = silk.wide + ((1 - silk.wide * 2) * light) / (silk.lights - 1);
-            // Folds nearer to you are taller and brighter.
-            const near = 0.5 + 0.5 * Math.sin(u * Math.PI * 2 * folds * 1.7 + phase * 2) ** 2;
-            const ry = (high * (0.7 + near * 0.3)) / 2;
-            return <Ellipse key={light} cx={u * wide} cy={hem(u) - ry * 0.62} rx={wide * silk.wide} ry={ry} fill={`url(#${id})`} opacity={strength * near} />;
-          })}
-        </Svg>
-      </Reanimated.View>
-      <View pointerEvents="none" style={box}>
-        <Svg width={wide} height={height}>
-          <Defs><LinearGradient id={`${id}h`} x1={0} x2={wide} y1={0} y2={0} gradientUnits="userSpaceOnUse">{[0, 0.2, 0.38, 0.55, 0.75, 1].map((offset, stop) => <Stop key={offset} offset={offset} stopColor={color} stopOpacity={stop === 0 || offset === 1 ? 0 : 0.35 + 0.65 * Math.sin(stop * 2 + phase) ** 2} />)}</LinearGradient></Defs>
-          {[silk.hemGlow, silk.hem].map((thick) => <APath key={thick} d={thread.d} fill="none" stroke={`url(#${id}h)`} strokeOpacity={thick === silk.hem ? 0.7 : 0.12} strokeWidth={thick} strokeLinecap="round" strokeDasharray={`${thread.length} ${thread.length + 20}`} animatedProps={run} />)}
-        </Svg>
-      </View>
-    </>
+    <Reanimated.View pointerEvents="none" style={[k.absolute, { left: left * width, top: 0, width: wide, height }, rise]}>
+      <Svg width={wide} height={height}>
+        <Defs><RadialGradient id={id} cx="0.5" cy="0.5" r="0.5" fx="0.5" fy="0.8"><Stop offset="0" stopColor={color} stopOpacity={1} /><Stop offset="0.35" stopColor={color} stopOpacity={0.5} /><Stop offset="0.7" stopColor={color} stopOpacity={0.14} /><Stop offset="1" stopColor={color} stopOpacity={0} /></RadialGradient></Defs>
+        {Array.from({ length: silk.lights }, (_, light) => {
+          const u = silk.wide + ((1 - silk.wide * 2) * light) / (silk.lights - 1);
+          const hem = height * (top + Math.sin(u * Math.PI * 2 * folds + phase) * sway);
+          // Folds nearer to you are taller and brighter.
+          const near = 0.5 + 0.5 * Math.sin(u * Math.PI * 2 * folds * 1.7 + phase * 2) ** 2;
+          const ry = (high * (0.7 + near * 0.3)) / 2;
+          return <Ellipse key={light} cx={u * wide} cy={hem - ry * 0.62} rx={wide * silk.wide} ry={ry} fill={`url(#${id})`} opacity={strength * near} />;
+        })}
+      </Svg>
+    </Reanimated.View>
   );
 }
 
@@ -241,8 +233,6 @@ function Cheer({ size, t }: { size: number; t: SharedValue<number> }) {
   };
   const left = useAnimatedProps(limb(-1));
   const right = useAnimatedProps(limb(1));
-  // A small lift on the light, held.
-  const rise = useAnimatedProps(() => { const u = Math.min(1, Math.max(0, (t.value - beat.arms) / beat.armsFor)); return { y: -5 * u * u * (3 - 2 * u) }; });
   const ground = useAnimatedProps(() => { const u = Math.min(1, Math.max(0, (t.value - beat.arms) / 0.5)); return { r: 58 + u * 34, opacity: 0.4 + u * 0.6 }; });
   const line = { strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' } as const;
   const legs = 'M92 124 L87 154 L84 186 L76 190 M108 124 L113 154 L116 186 L124 190';
@@ -252,20 +242,18 @@ function Cheer({ size, t }: { size: number; t: SharedValue<number> }) {
       <Defs><RadialGradient id={id} cx="0.5" cy="0.5" r="0.5"><Stop offset="0" stopColor={g.gold} stopOpacity={0.75} /><Stop offset="1" stopColor={g.gold} stopOpacity={0} /></RadialGradient></Defs>
       <G transform="translate(0 144) scale(1 0.24)"><ACircle cx={100} cy={192} fill={`url(#${id})`} animatedProps={ground} /></G>
       <Ellipse cx={100} cy={190} rx={62} ry={11} fill="none" stroke={g.gold} strokeOpacity={0.4} strokeWidth={1.4} />
-      <AG animatedProps={rise}>
-        {[46, 36, 27, 20].map((wide) => (
-          <G key={wide} opacity={0.07}>
-            <Path d={`${legs} ${torso}`} {...line} stroke={g.mint} strokeWidth={wide} />
-            <APath animatedProps={left} {...line} stroke={g.mint} strokeWidth={wide * 0.9} />
-            <APath animatedProps={right} {...line} stroke={g.mint} strokeWidth={wide * 0.9} />
-          </G>
-        ))}
-        <Path d={legs} {...line} stroke={g.violet} strokeWidth={13.5} />
-        <Path d={torso} fill={g.mint} stroke={g.mint} strokeWidth={13} strokeLinejoin="round" />
-        <APath animatedProps={left} {...line} stroke={cheer.skin} strokeWidth={10} />
-        <APath animatedProps={right} {...line} stroke={cheer.skin} strokeWidth={10} />
-        <Circle cx={100} cy={52} r={13.5} fill={cheer.head} />
-      </AG>
+      {[46, 36, 27, 20].map((wide) => (
+        <G key={wide} opacity={0.07}>
+          <Path d={`${legs} ${torso}`} {...line} stroke={g.mint} strokeWidth={wide} />
+          <APath animatedProps={left} {...line} stroke={g.mint} strokeWidth={wide * 0.9} />
+          <APath animatedProps={right} {...line} stroke={g.mint} strokeWidth={wide * 0.9} />
+        </G>
+      ))}
+      <Path d={legs} {...line} stroke={g.violet} strokeWidth={13.5} />
+      <Path d={torso} fill={g.mint} stroke={g.mint} strokeWidth={13} strokeLinejoin="round" />
+      <APath animatedProps={left} {...line} stroke={cheer.skin} strokeWidth={10} />
+      <APath animatedProps={right} {...line} stroke={cheer.skin} strokeWidth={10} />
+      <Circle cx={100} cy={52} r={13.5} fill={cheer.head} />
     </Svg>
   );
 }

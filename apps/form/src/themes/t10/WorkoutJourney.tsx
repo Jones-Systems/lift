@@ -2,12 +2,12 @@
 // The exercise you are on opens out, so its steps read at a glance: ticked is done, white is now, a hollow ring is to come.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Circle, Defs, G, Path, RadialGradient, Stop, Svg } from 'react-native-svg';
+import { Circle, Defs, Path, RadialGradient, Stop, Svg } from 'react-native-svg';
 import Reanimated, {
   Easing, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { smooth, type Point } from '../t09t10core/curve';
-import { AREAS, EXERCISES, type PlanItem } from '../t09t10core/data';
+import { EXERCISES, type PlanItem } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
 import { logKey, plural, useDemo, type Session } from '../t09t10core/store';
 import { Icon, Press, Txt, useLight, useSvgId } from './kit';
@@ -62,7 +62,6 @@ export function journeyMap(items: readonly PlanItem[], view: number, compact: bo
 export function Journey({ session, view, onScroll }: { session: Session; view: number; onScroll: (x: number) => void }) {
   const { act } = useDemo();
   const { compact, reduce } = useStage();
-  const id = useSvgId();
   const { items, ex, set, beat, last, phase } = session;
   const full = phase === 'done';
   const done = (entry: PlanItem, index: number) => logKey(entry, index) in session.log;
@@ -103,35 +102,28 @@ export function Journey({ session, view, onScroll }: { session: Session; view: n
   const beadAt = items.map((_, index) => items.length + items.slice(0, index).reduce((sum, entry) => sum + entry.sets.length, 0));
   const threadAt = items.length + items.reduce((sum, entry) => sum + entry.sets.length, 0);
   const end = map.flat.length / 2 - 1;
+  const drawn = useDrawn(spots, threadAt, lit);
+  const small = compact ? jt.orbCompact : jt.orb;
+  const big = compact ? jt.nowCompact : jt.now;
   return (
     <ScrollView ref={scroller} horizontal scrollEnabled={overflow} showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
       onScroll={(event) => onScroll(event.nativeEvent.contentOffset.x)} style={{ height: map.height, flexGrow: 0 }} accessibilityLabel="Your workout so far">
       <View style={{ width: map.width, height: map.height }}>
-        <Svg width={map.width} height={map.height}>
-          <Defs>
-            {AREAS.map((area) => (
-              <RadialGradient key={area} id={`${id}${area}`} cx="0.38" cy="0.34" r="0.7"><Stop offset="0" stopColor={g.white} /><Stop offset="0.5" stopColor={areaLight[area]} /><Stop offset="1" stopColor={areaLight[area]} stopOpacity={0.82} /></RadialGradient>
-            ))}
-            {AREAS.map((area) => (
-              <RadialGradient key={area} id={`${id}${area}glow`} cx="0.5" cy="0.5" r="0.5"><Stop offset="0.3" stopColor={areaLight[area]} stopOpacity={0.6} /><Stop offset="1" stopColor={areaLight[area]} stopOpacity={0} /></RadialGradient>
-            ))}
-          </Defs>
-          <Trail spots={spots} first={threadAt} lit={lit} marker={!shown.full}>
-            {items.map((entry, index) => {
-              const { area } = EXERCISES[entry.exerciseId];
-              const now = index === shown.ex && !shown.full;
-              return (
-                <G key={entry.key}>
-                  {entry.sets.map((_, order) => (
-                    <Step key={order} spots={spots} at={beadAt[index] + order} color={areaLight[area]} open={now} lit={done(entry, order)} wait={last?.ex === index && last.set === order ? flight.arrive : 0} />
-                  ))}
-                  <Orb spots={spots} at={index} now={now} done={entry.sets.every((_, order) => done(entry, order))} fill={`url(#${id}${area})`} glow={`url(#${id}${area}glow)`} color={areaLight[area]}
-                    size={compact ? jt.orbCompact : jt.orb} big={compact ? jt.nowCompact : jt.now} />
-                </G>
-              );
-            })}
-          </Trail>
-        </Svg>
+        <Trail drawn={drawn} width={map.width} height={map.height} />
+        {items.map((entry, index) => {
+          const color = areaLight[EXERCISES[entry.exerciseId].area];
+          return entry.sets.map((_, order) => (
+            <Rider key={`${entry.key}${order}`} spots={spots} at={beadAt[index] + order} size={jt.stepBox}>
+              <Step color={color} open={index === shown.ex && !shown.full} lit={done(entry, order)} wait={last?.ex === index && last.set === order ? flight.arrive : 0} />
+            </Rider>
+          ));
+        })}
+        {items.map((entry, index) => (
+          <Rider key={entry.key} spots={spots} at={index} size={jt.orbBox}>
+            <Orb now={index === shown.ex && !shown.full} done={entry.sets.every((_, order) => done(entry, order))} color={areaLight[EXERCISES[entry.exerciseId].area]} size={small} big={big} />
+          </Rider>
+        ))}
+        {shown.full ? null : <Here drawn={drawn} />}
         <Rider spots={spots} at={end} size={jt.end}><Icon name="circle-check" size={jt.end} color={shown.full ? g.gold : tint.bead} /></Rider>
         {items.map((entry, index) => {
           const exercise = EXERCISES[entry.exerciseId];
@@ -140,7 +132,7 @@ export function Journey({ session, view, onScroll }: { session: Session; view: n
           const now = index === shown.ex && !shown.full;
           const open = entry.sets.findIndex((_, order) => !done(entry, order));
           return (
-            <Rider key={entry.key} spots={spots} at={index} size={jt.touch}>
+            <Rider key={entry.key} spots={spots} at={index} size={jt.touch} touch>
               <Press selected={now} label={`Exercise ${index + 1} of ${items.length}, ${exercise.name}, ${count} of ${plural(entry.sets.length, 'set')} logged`} testID={`t10-journey-${index}`}
                 onPress={() => act({ type: 'goto', ex: index, set: Math.max(0, open) })} style={w.orbTouch}>
                 {complete && !now ? <Icon name="check" size={jt.check} color={tint.onMint} /> : <Txt role="strong" color={now || complete ? tint.onMint : g.ink} style={w.orbNumber}>{index + 1}</Txt>}
@@ -154,16 +146,17 @@ export function Journey({ session, view, onScroll }: { session: Session; view: n
 }
 
 type Spots = Readonly<SharedValue<number[]>>;
+type Drawn = Readonly<SharedValue<{ track: string; light: string; x: number; y: number }>>;
 
-/** Something that sits on the thread and rides with it when the thread opens out. */
-function Rider({ spots, at, size, children }: { spots: Spots; at: number; size: number; children: React.ReactNode }) {
+/** Something that sits on the thread and rides with it when the thread opens out. Only its place moves, so it stays cheap. */
+function Rider({ spots, at, size, touch, children }: { spots: Spots; at: number; size: number; touch?: boolean; children: React.ReactNode }) {
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: spots.value[at * 2] - size / 2 }, { translateY: spots.value[at * 2 + 1] - size / 2 }] }));
-  return <Reanimated.View pointerEvents="box-none" style={[w.rider, { width: size, height: size }, style]}>{children}</Reanimated.View>;
+  return <Reanimated.View pointerEvents={touch ? 'box-none' : 'none'} style={[w.rider, { width: size, height: size }, style]}>{children}</Reanimated.View>;
 }
 
-/** The thread itself: faint all the way, lit up to where you are, with the bright "now" light at the head of it. */
-function Trail({ spots, first, lit, marker, children }: { spots: Spots; first: number; lit: SharedValue<number>; marker: boolean; children: React.ReactNode }) {
-  const drawn = useDerivedValue(() => {
+/** The thread as it lies now, the part of it that is lit, and where the light has got to. */
+function useDrawn(spots: Spots, first: number, lit: SharedValue<number>): Drawn {
+  return useDerivedValue(() => {
     const all = spots.value;
     const last = all.length / 2 - 1;
     const step = (i: number) => Math.sqrt((all[i * 2 + 2] - all[i * 2]) ** 2 + (all[i * 2 + 3] - all[i * 2 + 1]) ** 2);
@@ -189,65 +182,78 @@ function Trail({ spots, first, lit, marker, children }: { spots: Spots; first: n
     }
     return { track, light, x, y };
   });
+}
+
+/** The thread itself: faint all the way, lit up to where you are. */
+function Trail({ drawn, width, height }: { drawn: Drawn; width: number; height: number }) {
   const track = useAnimatedProps(() => ({ d: drawn.value.track }));
   const light = useAnimatedProps(() => ({ d: drawn.value.light }));
-  const head = useAnimatedProps(() => ({ cx: drawn.value.x, cy: drawn.value.y }));
   const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
   return (
-    <G>
+    <Svg width={width} height={height}>
       <APath animatedProps={track} {...line} stroke={g.faint} strokeOpacity={0.6} strokeWidth={jt.thread} />
       <APath animatedProps={light} {...line} stroke={g.mint} strokeOpacity={0.2} strokeWidth={jt.thread * 3.4} />
       <APath animatedProps={light} {...line} stroke={g.mint} strokeWidth={jt.thread} />
-      {children}
-      {marker ? <G>
-        <ACircle animatedProps={head} r={jt.hereGlow} fill={g.white} fillOpacity={0.16} />
-        <ACircle animatedProps={head} r={jt.hereRing} fill={tint.sky} stroke={g.white} strokeWidth={2} />
-        <ACircle animatedProps={head} r={jt.here} fill={g.white} />
-      </G> : null}
-    </G>
+    </Svg>
+  );
+}
+
+/** The bright "now" light at the head of the thread. */
+function Here({ drawn }: { drawn: Drawn }) {
+  const size = jt.hereGlow * 2;
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: drawn.value.x - size / 2 }, { translateY: drawn.value.y - size / 2 }] }));
+  return (
+    <Reanimated.View pointerEvents="none" style={[w.rider, { width: size, height: size }, style]}>
+      <Svg width={size} height={size}>
+        <Circle cx={size / 2} cy={size / 2} r={jt.hereGlow} fill={g.white} fillOpacity={0.16} />
+        <Circle cx={size / 2} cy={size / 2} r={jt.hereRing} fill={tint.sky} stroke={g.white} strokeWidth={2} />
+        <Circle cx={size / 2} cy={size / 2} r={jt.here} fill={g.white} />
+      </Svg>
+    </Reanimated.View>
   );
 }
 
 /** One set. Small while its exercise is closed; opened out it is a hollow ring to do, then a filled light with a tick. */
-function Step({ spots, at, color, open, lit, wait }: { spots: Spots; at: number; color: string; open: boolean; lit: boolean; wait: number }) {
+function Step({ color, open, lit, wait }: { color: string; open: boolean; lit: boolean; wait: number }) {
   const light = useLight(lit, time10.ignite, wait);
   const near = useLight(open, time10.travel);
-  // Each of these reads the spots itself: a shared value hidden inside a helper would not count as an input, and would go stale.
-  const seat = useAnimatedProps(() => ({ cx: spots.value[at * 2], cy: spots.value[at * 2 + 1], r: jt.bead + near.value * (jt.openRing - jt.bead), fillOpacity: 1 - near.value, strokeOpacity: near.value }));
-  const under = useAnimatedProps(() => ({ cx: spots.value[at * 2], cy: spots.value[at * 2 + 1], r: near.value * jt.openRing }));
-  const core = useAnimatedProps(() => ({ cx: spots.value[at * 2], cy: spots.value[at * 2 + 1], r: light.value * (jt.beadLit + near.value * (jt.openDone - jt.beadLit)) }));
-  const halo = useAnimatedProps(() => ({ cx: spots.value[at * 2], cy: spots.value[at * 2 + 1], r: 3 + light.value * (6 + near.value * 5), opacity: light.value * 0.3 }));
-  const flash = useAnimatedProps(() => ({ cx: spots.value[at * 2], cy: spots.value[at * 2 + 1], r: 4 + light.value * 18, opacity: light.value * (1 - light.value) * 2.6 }));
-  const tick = useAnimatedProps(() => {
-    const x = spots.value[at * 2];
-    const y = spots.value[at * 2 + 1];
-    return { d: `M${x - 3.4} ${y + 0.2} L${x - 1} ${y + 2.7} L${x + 3.6} ${y - 2.6}`, opacity: light.value * near.value };
-  });
+  const seat = useAnimatedProps(() => ({ r: jt.bead + near.value * (jt.openRing - jt.bead), fillOpacity: 1 - near.value, strokeOpacity: near.value }));
+  const under = useAnimatedProps(() => ({ r: near.value * jt.openRing }));
+  const core = useAnimatedProps(() => ({ r: light.value * (jt.beadLit + near.value * (jt.openDone - jt.beadLit)) }));
+  const halo = useAnimatedProps(() => ({ r: 3 + light.value * (6 + near.value * 5), opacity: light.value * 0.3 }));
+  const flash = useAnimatedProps(() => ({ r: 4 + light.value * 18, opacity: light.value * (1 - light.value) * 2.6 }));
+  const tick = useAnimatedProps(() => ({ opacity: light.value * near.value }));
+  const c = jt.stepBox / 2;
   return (
-    <G>
-      <ACircle animatedProps={under} fill={tint.sky} />
-      <ACircle animatedProps={seat} fill={tint.bead} stroke={tint.ring} strokeWidth={2} />
-      <ACircle animatedProps={flash} fill={color} />
-      <ACircle animatedProps={halo} fill={color} />
-      <ACircle animatedProps={core} fill={color} />
-      <APath animatedProps={tick} fill="none" stroke={tint.onMint} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-    </G>
+    <Svg width={jt.stepBox} height={jt.stepBox}>
+      <ACircle cx={c} cy={c} animatedProps={under} fill={tint.sky} />
+      <ACircle cx={c} cy={c} animatedProps={seat} fill={tint.bead} stroke={tint.ring} strokeWidth={2} />
+      <ACircle cx={c} cy={c} animatedProps={flash} fill={color} />
+      <ACircle cx={c} cy={c} animatedProps={halo} fill={color} />
+      <ACircle cx={c} cy={c} animatedProps={core} fill={color} />
+      <APath d={`M${c - 3.4} ${c + 0.2} L${c - 1} ${c + 2.7} L${c + 3.6} ${c - 2.6}`} animatedProps={tick} fill="none" stroke={tint.onMint} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
   );
 }
 
-function Orb({ spots, at, now, done, fill, glow, color, size, big }: { spots: Spots; at: number; now: boolean; done: boolean; fill: string; glow: string; color: string; size: number; big: number }) {
+function Orb({ now, done, color, size, big }: { now: boolean; done: boolean; color: string; size: number; big: number }) {
+  const id = useSvgId();
   const near = useLight(now, time10.travel);
   const light = useLight(now || done, time10.ignite);
-  const place = (all: number[], r: number, opacity = 1) => { 'worklet'; return { cx: all[at * 2], cy: all[at * 2 + 1], r, opacity }; };
-  const body = useAnimatedProps(() => place(spots.value, size + near.value * (big - size)));
-  const bright = useAnimatedProps(() => place(spots.value, size + near.value * (big - size), light.value * (0.84 + near.value * 0.16)));
-  const halo = useAnimatedProps(() => place(spots.value, size + 6 + near.value * 12, 0.25 + light.value * 0.2 + near.value * 0.55));
+  const body = useAnimatedProps(() => ({ r: size + near.value * (big - size) }));
+  const bright = useAnimatedProps(() => ({ r: size + near.value * (big - size), opacity: light.value * (0.84 + near.value * 0.16) }));
+  const halo = useAnimatedProps(() => ({ r: size + 6 + near.value * 12, opacity: 0.25 + light.value * 0.2 + near.value * 0.55 }));
+  const c = jt.orbBox / 2;
   return (
-    <G>
-      <ACircle fill={glow} animatedProps={halo} />
-      <ACircle fill={tint.orbOff} animatedProps={body} />
-      <ACircle fill={color} fillOpacity={0.14} animatedProps={body} />
-      <ACircle fill={fill} animatedProps={bright} />
-    </G>
+    <Svg width={jt.orbBox} height={jt.orbBox}>
+      <Defs>
+        <RadialGradient id={id} cx="0.38" cy="0.34" r="0.7"><Stop offset="0" stopColor={g.white} /><Stop offset="0.5" stopColor={color} /><Stop offset="1" stopColor={color} stopOpacity={0.82} /></RadialGradient>
+        <RadialGradient id={`${id}glow`} cx="0.5" cy="0.5" r="0.5"><Stop offset="0.3" stopColor={color} stopOpacity={0.6} /><Stop offset="1" stopColor={color} stopOpacity={0} /></RadialGradient>
+      </Defs>
+      <ACircle cx={c} cy={c} fill={`url(#${id}glow)`} animatedProps={halo} />
+      <ACircle cx={c} cy={c} fill={tint.orbOff} animatedProps={body} />
+      <ACircle cx={c} cy={c} fill={color} fillOpacity={0.14} animatedProps={body} />
+      <ACircle cx={c} cy={c} fill={`url(#${id})`} animatedProps={bright} />
+    </Svg>
   );
 }
