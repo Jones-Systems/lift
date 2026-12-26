@@ -673,7 +673,7 @@ function liveFixture(t) {
   const media = [], requests = [], states = [], speech = deferred(), offered = deferred();
   const microphone = { enabled: false }, track = { enabled: true, stop() { this.enabled = false; } };
   const channel = { close() { media.push('channel closed'); } };
-  let invalidate, authChanged, valid = true, waiting, failSpeech = false;
+  let invalidate, authChanged, valid = true, waiting, failSpeech = false, finalStatus;
   const clock = { now: 0, speaking: false };
   const connection = {
     addTrack(value) { assert.equal(value, microphone); },
@@ -695,7 +695,10 @@ function liveFixture(t) {
       const request = JSON.parse(raw);
       requests.push(request);
       if (request.action === 'start') return JSON.stringify({ sdp: 'synthetic-answer', remainingMs: 3600000 });
-      if (request.action === 'stop') return JSON.stringify({ ...status, state: 'closed', remainingMs: 0 });
+      if (request.action === 'stop') {
+        const final = await finalStatus?.promise;
+        return JSON.stringify({ ...status, state: 'closed', remainingMs: 0, ...final });
+      }
       if (request.action === 'resume') {
         assert.equal(request.warningId, status.warning.id);
         status.warning = null; status.revision++;
@@ -744,6 +747,7 @@ function liveFixture(t) {
   return { ...shared, host, media, requests, states, speech, message, start, connected, microphone, track, captured, clock, connection,
     invalidate: reason => invalidate(reason), changeAuth() { valid = false; authChanged(); },
     failSpeech() { failSpeech = true; },
+    delayStop() { return finalStatus = deferred(); },
     async update(change) { Object.assign(status, change); status.revision++; waiting.resolve(); await turn(); },
     async dropControl() { waiting.reject(new Error('offline')); await turn(); },
   };
@@ -806,6 +810,22 @@ test('hour closure releases media without stopping or hiding a safety message', 
   assert.equal(f.host.snapshot().safetyReply, warning.reply);
   assert.equal(f.host.snapshot().speech, 'finished');
   assert.equal(await f.host.resume(), false);
+});
+
+test('late warning after the hour survives local release and an immediate restart attempt', async t => {
+  const f = liveFixture(t);
+  await f.connected();
+  const final = f.delayStop();
+  await f.update({ state: 'ending', remainingMs: 0 });
+  assert.ok(f.media.includes('released'));
+  assert.equal((await f.start()).status, 'denied');
+  final.resolve({ warning });
+  await turn();
+  assert.equal(f.host.snapshot().phase, 'ended');
+  assert.equal(f.host.snapshot().safetyReply, warning.reply);
+  assert.deepEqual(f.media.at(-1), ['speech', warning.reply]);
+  assert.equal((await f.start()).status, 'denied');
+  assert.equal(f.requests.filter(x => x.action === 'start').length, 1);
 });
 
 test('failed fixed speech stays readable and cannot silently unmute the model', async t => {

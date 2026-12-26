@@ -61,6 +61,7 @@ export function createLiveHost(scope: Scope, config: LiveConfiguration, createSe
   let resume = async () => false;
   let interrupt = () => {};
   let attemptNumber = 0;
+  let awaitingStop = false;
   const host = createRealtimeHostController({
     account: scope.account, isCurrent: current,
     subscribeInvalidation(listener) {
@@ -69,7 +70,7 @@ export function createLiveHost(scope: Scope, config: LiveConfiguration, createSe
       return { remove() { account.remove(); audio.remove(); } };
     },
     async prepareNewAttempt({ intentKey: operationId }) {
-      if (!native.ready() || state.speech === 'speaking') return { kind: 'denied' };
+      if (!native.ready() || awaitingStop || state.speech === 'speaking') return { kind: 'denied' };
       const number = ++attemptNumber;
       let peer: ReturnType<typeof openLivePeer> | undefined;
       let stopped = false, dispatched = false, started = false, terminal = false, waitForQuiet = false;
@@ -200,9 +201,13 @@ export function createLiveHost(scope: Scope, config: LiveConfiguration, createSe
         async requestServerStop() {
           if (terminal) return 'confirmed';
           if (!dispatched || !auth.isCurrent()) return 'unknown';
-          const result = status(await exchange({ action: 'stop' }, 3000, new AbortController().signal));
-          if (result.warning) speak(result.warning);
-          return result.state === 'closed' ? 'confirmed' : 'unknown';
+          // Local release is independent. Don't let a new attempt hide an in-flight final warning.
+          awaitingStop = true;
+          try {
+            const result = status(await exchange({ action: 'stop' }, 3000, new AbortController().signal));
+            if (result.warning) speak(result.warning);
+            return result.state === 'closed' ? 'confirmed' : 'unknown';
+          } finally { awaitingStop = false; }
         },
       };
       const attempt = createRealtimeController({ account: scope.account, availability: { available: true }, createSession, connector });
