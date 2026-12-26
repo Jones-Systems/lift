@@ -23,6 +23,8 @@
     { "title": "Pause", "path": "?journey=tempo&sample=week&screen=pause" },
     { "title": "Finish", "path": "?journey=tempo&sample=week&screen=finish" },
     { "title": "Progress", "path": "?journey=tempo&sample=week&screen=progress" },
+    { "title": "History", "path": "?journey=tempo&sample=week&screen=history" },
+    { "title": "Coach", "path": "?journey=tempo&sample=week&screen=coach" },
     { "title": "Movement snack", "path": "?journey=tempo&sample=week&screen=snack" },
     { "title": "Settings", "path": "?journey=tempo&sample=week&screen=settings" }
   ]

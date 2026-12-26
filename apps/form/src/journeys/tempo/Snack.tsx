@@ -14,7 +14,7 @@ import { Sheet } from './Sheet';
 import { snackMenu, useExtras } from './store';
 import { color, s, spring } from './tokens';
 import { snackArt, snackKit as t, tone } from './today.tokens';
-import { Snap } from './todayBand';
+import { chosenState, Snap } from './todayBand';
 import { Quiet } from './todayHero';
 import { Action, T } from './ui';
 
@@ -68,7 +68,7 @@ function Pick({ item, on, choose }: { item: Item; on: boolean; choose(): void })
   const at = useSharedValue(on ? 1 : 0);
   useEffect(() => { at.value = quiet ? Number(on) : withSpring(Number(on), spring.snap); }, [at, on, quiet]);
   const moving = useAnimatedStyle(() => ({ transform: [{ translateY: -5 * at.value }, { scale: 1 + 0.1 * at.value }] }));
-  return <Squeeze accessibilityRole="button" accessibilityLabel={`${item.name}, ${item.minutes} minutes`} accessibilityState={{ selected: on }} onPress={choose} style={t.pick}>
+  return <Squeeze accessibilityRole="button" accessibilityLabel={`${item.name}, ${item.minutes} minutes`} {...chosenState(on)} onPress={choose} style={t.pick}>
     <Animated.View style={[t.pickDisc, on && t.pickOn, moving]}>
       <Image accessible={false} source={portraits[item.movement]} resizeMode="contain" style={t.pickPicture} />
     </Animated.View>

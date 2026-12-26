@@ -35,11 +35,11 @@ function Stepper({ label, value, suffix, min, max, by, change }: {
 
 const describe = (set: SetTarget, unit: Unit) => `${set.reps} reps, ${loadText(set.kg, unit)}`;
 /** Every set of one exercise, sideways. Tapping one opens its reps and weight right below. */
-export function PlanSets({ move, targets, unit, logged, chosen, choose, change, add, remove, fixed }: {
+export function PlanSets({ move, targets, unit, logged, chosen, choose, change, add, remove, fixed, drawer }: {
   move: Move; targets: SetTarget[]; unit: Unit; logged: Entry[]; chosen: number | null; choose(index: number | null): void;
   change(targets: SetTarget[]): void; add?: () => void; remove?: (index: number) => void;
   /** Why the numbers cannot change here, if they cannot. */
-  fixed?: string;
+  fixed?: string; drawer?: React.RefObject<View | null>;
 }) {
   const { large } = useLayout();
   const target = chosen === null ? undefined : targets[chosen];
@@ -73,7 +73,7 @@ export function PlanSets({ move, targets, unit, logged, chosen, choose, change, 
         <View style={p.addMark}><Icon name="plus" tint={color.action} /></View><T kind="small" style={s.accent}>Set</T>
       </Squeeze>}
     </ScrollView>
-    {target && !fixed && <Unroll key={chosen}>
+    {target && !fixed && <Unroll key={chosen}><View ref={drawer} collapsable={false}>
       <View style={[p.steppers, large && p.steppersLarge]}>
         <Stepper label="reps" suffix="reps" value={target.reps} min={1} max={step.repMax} by={1} change={reps => patch({ reps })} />
         {target.kg === null ? <View style={p.still}><T style={s.muted}>Bodyweight</T></View>
@@ -84,6 +84,6 @@ export function PlanSets({ move, targets, unit, logged, chosen, choose, change, 
         {!same && <Action kind="chip" icon="check" label="Same for all sets" onPress={() => change(targets.map(() => target))} />}
         {remove && <Action kind="chip" icon="trash" label={'Remove set ' + (chosen! + 1)} onPress={() => remove(chosen!)} />}
       </View>}
-    </Unroll>}
+    </View></Unroll>}
   </View>;
 }

@@ -10,6 +10,7 @@ import { Progress } from './Progress';
 import { Receipt } from './Receipt';
 import { useScreenName } from './report';
 import { Settings } from './Settings';
+import { FinishReview, SetsPage } from './Sets';
 import { SetupScreen, type SetupState } from './Setup';
 import { SnackSheet } from './Snack';
 import { Stage, type StageApi } from './stage';
@@ -60,7 +61,7 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
     if (opening === 'start') setStarting(true);
     if (opening === 'snack') setSnacking(true);
   }, [opening, j]);
-  useScreenName(page === 'receipt' ? 'finish' : page === 'plan' && editing ? 'edit' : page);
+  useScreenName(page === 'receipt' ? 'finish' : page === 'finish' ? 'review' : page === 'plan' && editing ? 'edit' : page);
 
   const layout = {
     width: width - left - right,
@@ -79,6 +80,8 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
     : page === 'today' ? <Today j={j} />
       : page === 'workout' ? <Workout j={j} />
         : page === 'receipt' ? <Receipt j={j} />
+          : page === 'finish' ? <FinishReview j={j} />
+          : page === 'sets' ? <SetsPage j={j} />
           : !own ? children
             : page === 'plan' ? <Plan j={j} />
               : page === 'progress' ? <Progress j={j} />

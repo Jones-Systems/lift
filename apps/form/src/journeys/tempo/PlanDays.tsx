@@ -5,9 +5,9 @@ import { civil, dayText, shift, timeText } from '../dates';
 import type { Journey } from '../model';
 import { routineFor } from '../sample/routine';
 import { Icon } from './Icon';
-import { Arrive, Squeeze } from './motion';
+import { Squeeze } from './motion';
 import { planMotion, planStyle as p, ring, upcoming } from './plan.tokens';
-import { Pulled } from './PlanMotion';
+import { Pulled, Toss } from './PlanMotion';
 import { band, color, pigments, s } from './tokens';
 import { T, useLayout } from './ui';
 
@@ -66,7 +66,7 @@ export function PlanDays({ days, chosen, choose }: { days: PlanDay[]; chosen: st
       const before = days[index - 1];
       let rests = 0;
       while (before && shift(before.date, rests + 1) < day.date) rests++;
-      return <Arrive key={day.date} index={index} style={p.dayPair}>
+      return <Toss key={day.date} index={index} style={p.dayPair}>
         {index > 0 && <View aria-hidden style={[p.between, large && p.betweenLarge]}>
           {Array.from({ length: Math.min(rests, 4) }, (_, i) => <View key={i} style={p.restMark} />)}
         </View>}
@@ -84,7 +84,7 @@ export function PlanDays({ days, chosen, choose }: { days: PlanDay[]; chosen: st
             <T kind="small" style={s.muted}>{day.minutes} min</T>
           </View>
         </Squeeze>
-      </Arrive>;
+      </Toss>;
     })}
   </ScrollView>;
 }

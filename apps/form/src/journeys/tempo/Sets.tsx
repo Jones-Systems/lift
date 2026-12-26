@@ -9,7 +9,7 @@ import { Arrive, Squeeze, useCount } from './motion';
 import { Picture } from './Rest';
 import { planText, targetsFor, useExtras } from './store';
 import { color, s } from './tokens';
-import { setLine, setsOf, WorkoutClock } from './Track';
+import { setLine, setsOf, shortLine, WorkoutClock } from './Track';
 import { Action, CircleButton, Page, T, useLayout } from './ui';
 import { w } from './workout.tokens';
 
@@ -130,7 +130,7 @@ export function SetsPage({ j }: { j: Journey }) {
               <Pressable accessibilityRole="button" accessibilityLabel={`Set ${n + 1}, ${setLine(entry, move, unit)}`} accessibilityHint="Change this set."
                 accessibilityState={{ disabled: data.locked }} onPress={() => act(() => { run.edit(entry); close(); })}
                 style={({ pressed }) => [w.loggedText, pressed && s.pressed]}>
-                <T kind="small">Set {n + 1}</T><T kind="label" style={s.tabular}>{setLine(entry, move, unit)}</T>
+                <T kind="small">Set {n + 1}</T><T kind="label" style={s.tabular}>{shortLine(entry, move, unit)}</T>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={'Remove ' + move.name + ' set ' + (n + 1)} accessibilityState={{ disabled: data.locked }}
                 onPress={() => act(() => setRemoving(removing === entry.id ? undefined : entry.id))}

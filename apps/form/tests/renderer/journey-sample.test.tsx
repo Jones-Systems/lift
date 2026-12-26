@@ -349,38 +349,54 @@ for (const variant of ['harbor', 'tempo'] as const) {
     expect(moved.changes).toHaveLength(1);
     expect(moved.open).toEqual(paused);
   });
-
-  test(variant + ' demo transport slows, steps key poses and replays, and the cue card marks and changes the active cue', async () => {
-    const harbor = variant === 'harbor';
-    const noun = harbor ? 'demonstration' : 'movement';
-    await render(<MotionProvider reduceMotion={false}><Journeys launch={{ variant, scenario: 'fresh', local: true }} /></MotionProvider>);
-    await press(harbor ? 'Preview my plan' : 'Quick plan');
-    await press('Start now');
-    expect(await screen.findByLabelText('Pause ' + noun)).toBeTruthy();
-    const key = (name: string) => screen.getByRole('button', { name });
-    expect(key('Half speed').props.accessibilityState.selected).toBe(false);
-    await fireEvent.press(key('Half speed'));
-    expect(key('Half speed').props.accessibilityState.selected).toBe(true);
-    await fireEvent.press(key('Next key pose'));
-    expect(key('Next key pose').props.accessibilityValue.text).toBe('Start, 1 of 4');
-    expect(screen.getByLabelText('Play ' + noun)).toBeTruthy();
-    await fireEvent.press(key('Next key pose'));
-    expect(key('Next key pose').props.accessibilityValue.text).toBe('Middle, 2 of 4');
-    await fireEvent.press(key('Replay ' + noun));
-    expect(screen.getByLabelText('Pause ' + noun)).toBeTruthy();
-    expect(key('Next key pose').props.accessibilityValue?.text).toBeUndefined();
-    expect(key('Half speed').props.accessibilityState.selected).toBe(true);
-
-    await press('Cue · 1 of 3. Sit back as if you’re finding a chair.');
-    await fireEvent.press(await screen.findByText('Keep your heels on the floor.'));
-    await press('Back to workout');
-    expect(await screen.findByLabelText('Your cue · 2 of 3. Keep your heels on the floor.')).toBeTruthy();
-  });
 }
+
+test('harbor demo transport slows, steps key poses and replays, and the cue card marks and changes the active cue', async () => {
+  const noun = 'demonstration';
+  await render(<MotionProvider reduceMotion={false}><Journeys launch={{ variant: 'harbor', scenario: 'fresh', local: true }} /></MotionProvider>);
+  await press('Preview my plan');
+  await press('Start now');
+  expect(await screen.findByLabelText('Pause ' + noun)).toBeTruthy();
+  const key = (name: string) => screen.getByRole('button', { name });
+  expect(key('Half speed').props.accessibilityState.selected).toBe(false);
+  await fireEvent.press(key('Half speed'));
+  expect(key('Half speed').props.accessibilityState.selected).toBe(true);
+  await fireEvent.press(key('Next key pose'));
+  expect(key('Next key pose').props.accessibilityValue.text).toBe('Start, 1 of 4');
+  expect(screen.getByLabelText('Play ' + noun)).toBeTruthy();
+  await fireEvent.press(key('Next key pose'));
+  expect(key('Next key pose').props.accessibilityValue.text).toBe('Middle, 2 of 4');
+  await fireEvent.press(key('Replay ' + noun));
+  expect(screen.getByLabelText('Pause ' + noun)).toBeTruthy();
+  expect(key('Next key pose').props.accessibilityValue?.text).toBeUndefined();
+  expect(key('Half speed').props.accessibilityState.selected).toBe(true);
+
+  await press('Cue · 1 of 3. Sit back as if you’re finding a chair.');
+  await fireEvent.press(await screen.findByText('Keep your heels on the floor.'));
+  await press('Back to workout');
+  expect(await screen.findByLabelText('Your cue · 2 of 3. Keep your heels on the floor.')).toBeTruthy();
+});
+
+test('tempo keeps the turning figure in view, pauses it, has no speed control, and the cue marks and changes the active cue', async () => {
+  await render(<MotionProvider reduceMotion={false}><Journeys launch={{ variant: 'tempo', scenario: 'fresh', local: true }} /></MotionProvider>);
+  await press('Quick plan');
+  await press('Start now');
+  expect(await screen.findByLabelText(/^Goblet squat figure\. Drag sideways to turn it/)).toBeTruthy();
+  expect(screen.queryByLabelText(/speed/i)).toBeNull();
+  await press('Pause movement');
+  expect(await screen.findByLabelText('Play movement')).toBeTruthy();
+  await press('Cue · 1 of 3. Sit back as if you’re finding a chair.');
+  await fireEvent.press(await screen.findByText('Keep your heels on the floor.'));
+  await press('Back to workout');
+  expect(await screen.findByLabelText('Your cue · 2 of 3. Keep your heels on the floor.')).toBeTruthy();
+});
 
 test('tempo names a personal record and pace only against earlier saved workouts', async () => {
   await render(local('tempo', 'week'));
+  // Starting always asks first, and nothing is running until it is confirmed.
   await press('Start workout');
+  expect(screen.queryByLabelText('Log set 1')).toBeNull();
+  await press('Start now');
   await press('Weight · One dumbbell');
   await fireEvent.press(screen.getByRole('button', { name: 'Enter exact value' }));
   await fireEvent.changeText(screen.getByLabelText('Exact Weight · One dumbbell, lb'), '50');

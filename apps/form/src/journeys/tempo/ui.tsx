@@ -69,7 +69,7 @@ export function Action({ label, onPress, icon, kind = 'primary', reason, hint, t
   const tint = reason ? color.muted : primary ? color.surface : kind === 'lime' ? color.ink : color.action;
   return <View style={style}>
     <Squeeze accessibilityRole="button" accessibilityLabel={label} accessibilityHint={reason || hint}
-      accessibilityState={{ disabled: !!reason }} disabled={Platform.OS !== 'web' && !!reason} testID={testID}
+      accessibilityState={{ disabled: !!reason }} aria-disabled={!!reason} disabled={Platform.OS !== 'web' && !!reason} testID={testID}
       {...(Platform.OS === 'web' && reason ? { 'aria-describedby': reasonId, tabIndex: 0 as const } : {})}
       onPress={() => { if (!reason) onPress(); }}
       style={[s.button, kind === 'lime' ? kit.lime : s[kind], !!reason && s.disabled]}>
@@ -81,7 +81,7 @@ export function Action({ label, onPress, icon, kind = 'primary', reason, hint, t
 }
 
 export function CircleButton({ label, onPress, icon, reason }: Pick<ActionProps, 'label' | 'onPress' | 'reason'> & { icon: SymbolName }) {
-  return <Squeeze accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!reason }}
+  return <Squeeze accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!reason }} aria-disabled={!!reason}
     accessibilityHint={reason} disabled={Platform.OS !== 'web' && !!reason} onPress={() => { if (!reason) onPress(); }}
     style={[s.circle, !!reason && s.disabled]}>
     <Icon name={icon} tint={reason ? color.muted : color.ink} />
@@ -118,7 +118,7 @@ export function Tabs({ j }: { j: Journey }) {
       {!large && bar > 0 && <TabMarker index={tabs.findIndex(([tab]) => tab === j.tab)} width={(bar - 12) / tabs.length} />}
       {tabs.map(([tab, label]) => {
         const active = j.tab === tab;
-        return <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }}
+        return <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }} aria-selected={active}
           onPress={() => j.select(tab)} style={({ pressed }) => [s.navTab, large && s.navTabLarge, active && (large || !bar) && s.tint, pressed && s.pressed]}>
           <Icon name={tab} size={24} tint={active ? color.action : color.muted} />
           <T kind="tab" style={[s.centered, active ? s.accent : s.muted]}>{label}</T>

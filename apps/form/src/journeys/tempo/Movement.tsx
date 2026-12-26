@@ -92,13 +92,15 @@ function floorOf(movement: Movement, width: number, height: number) {
 }
 
 /** Each logged set drops one more loop around the athlete; the newest one lands and settles. */
-function Loops({ part, at, count, floor }: { part: 'back' | 'front'; at: { value: number }; count: number; floor: ReturnType<typeof floorOf> }) {
+function Loops({ part, at, count, floor, top }: {
+  part: 'back' | 'front'; at: { value: number }; count: number; floor: ReturnType<typeof floorOf>; top: number;
+}) {
   const { x, y, rx, ry, band } = floor;
   const pad = 6, tall = ry * 2 + band + pad * 2;
   const newest = useAnimatedStyle(() => ({ transform: [
     { translateY: (1 - at.value) * -sizes.floor.drop }, { scaleX: 1 + (1 - at.value) * 0.12 }] }));
   return <>{Array.from({ length: Math.min(4, count) + 1 }, (_, i) => {
-    const place = { left: x - rx - pad, top: y - ry - band * (0.35 + i * 0.94) - pad, width: (rx + pad) * 2, height: tall };
+    const place = { left: x - rx - pad, top: top + y - ry - band * (0.35 + i * 0.94) - pad, width: (rx + pad) * 2, height: tall };
     return <Animated.View key={i} pointerEvents="none" aria-hidden style={[w.loopBox, place, i > 0 && i === count && newest]}>
       <Svg width={place.width} height={tall} viewBox={`${-rx - pad} ${-ry - pad} ${place.width} ${tall}`}>
         <Ring tone={i ? 'lime' : 'ice'} rx={rx} ry={ry} band={band} part={part} />
@@ -130,8 +132,10 @@ export function FigureStage({ j, move, loops = 0, howTo = true, style }: {
     at.value = withSpring(1, spring.stretch);
   }, [at, loops, quiet]);
   const { movement } = move;
-  const floor = useMemo(() => movement && box.width > 0 && box.height > 0 ? floorOf(movement, box.width, box.height - sizes.floor.below) : null,
-    [movement, box.width, box.height]);
+  // Wide movements reach the corners, so they start below the buttons there. A short screen has its button at the foot.
+  const top = howTo && !short && movement && wide.has(movement) ? sizes.floor.clear : 0;
+  const floor = useMemo(() => movement && box.width > 0 && box.height > 0 ? floorOf(movement, box.width, box.height - sizes.floor.below - top) : null,
+    [movement, box.width, box.height, top]);
   const watch = (event: GestureResponderEvent, begin: boolean) => {
     const x = event.nativeEvent.pageX;
     if (begin) from.current = x;
@@ -143,24 +147,26 @@ export function FigureStage({ j, move, loops = 0, howTo = true, style }: {
     <Steps steps={move.steps} />
     <Action kind="chip" label={'Full guide for ' + move.name} style={s.start} onPress={guide} />
   </View>;
+  const how = howTo && <View style={[w.corner, short ? w.bottomLeft : w.topLeft]}>
+    <Squeeze accessibilityRole="button" accessibilityLabel="How to" accessibilityState={{ expanded: open }}
+      onPress={() => setOpen(value => !value)} style={[w.key, w.keyWide, open && w.keyOn]}>
+      <T kind="small" style={s.accent}>How to</T><Icon name={open ? 'up' : 'down'} size={16} tint={color.action} />
+    </Squeeze>
+  </View>;
   return <View style={w.stageBox}>
-    {howTo && <View style={[w.corner, w.topLeft]}>
-      <Squeeze accessibilityRole="button" accessibilityLabel="How to" accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(value => !value)} style={[w.key, w.keyWide, open && w.keyOn]}>
-        <T kind="small" style={s.accent}>How to</T><Icon name={open ? 'up' : 'down'} size={16} tint={color.action} />
-      </Squeeze>
-    </View>}
+    {!short && how}
     <View style={[w.corner, w.topRight]}>
       <Pressable accessibilityRole="button" accessibilityLabel={'Full guide for ' + move.name} onPress={guide}
         style={({ pressed }) => [w.key, pressed && s.pressed]}><Icon name="info" size={22} tint={color.action} /></Pressable>
     </View>
-    {open && <View style={w.stepsUnder}><Steps steps={move.steps} /></View>}
+    {open && !short && <View style={w.stepsUnder}><Steps steps={move.steps} /></View>}
     <View testID="stage" style={[w.stage, short && w.stageShort, style]}
       onLayout={({ nativeEvent: { layout } }) => measure({ width: layout.width, height: layout.height })}
       onStartShouldSetResponderCapture={event => watch(event, true)} onMoveShouldSetResponderCapture={event => watch(event, false)}>
-      {floor && <Loops part="back" at={at} count={loops} floor={floor} />}
-      <Figure movement={movement} name={move.name} playing={demo.playing} phase={demo.phase} style={w.athlete} />
-      {floor && <Loops part="front" at={at} count={loops} floor={floor} />}
+      {floor && <Loops part="back" at={at} count={loops} floor={floor} top={top} />}
+      <Figure movement={movement} name={move.name} playing={demo.playing} phase={demo.phase} style={[w.athlete, { top }]} />
+      {floor && <Loops part="front" at={at} count={loops} floor={floor} top={top} />}
+      {short && how}
       <View style={[w.corner, w.bottomRight]}>
         {quiet ? <Pressable accessibilityRole="button" accessibilityLabel="Next key pose" accessibilityValue={{ text: demo.poseText }}
           onPress={demo.step} style={({ pressed }) => [w.key, w.keyWide, pressed && s.pressed]}>
@@ -170,11 +176,12 @@ export function FigureStage({ j, move, loops = 0, howTo = true, style }: {
           <Icon name={demo.held ? 'play' : 'pause'} size={18} />
         </Pressable>}
       </View>
-      {hint && !open && <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={[w.corner, wide.has(movement) ? w.hintOver : w.hintSide]}>
+      {hint && !open && !short && <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        style={[w.corner, wide.has(movement) ? w.hintUnder : w.hintSide]}>
         <View style={w.hint}><Icon name="turn" size={18} tint={color.action} /><T kind="small">Drag to turn</T></View>
       </View>}
     </View>
+    {open && short && <View style={w.stepsBelow}><Steps steps={move.steps} /><Constraints move={move} /></View>}
   </View>;
 }
 
@@ -199,11 +206,10 @@ export function Cue({ j, move, cue }: { j: Journey; move: Move; cue: string }) {
     {options.map((option, i) => <View key={option} style={[w.dot, i === index && w.dotOn]} />)}
   </View>;
   return <Squeeze testID="cue" accessibilityRole="button" accessibilityLabel={(chosen ? 'Your cue' : 'Cue') + place + '. ' + cue}
-    accessibilityHint="Choose which cue shows first." onPress={() => j.go('cues', { guide: move })} style={w.cue}>
+    accessibilityHint="Choose which cue shows first." onPress={() => j.go('cues', { guide: move })} hitSlop={sizes.reach} style={[w.cue, short && w.cueShort]}>
     <View style={w.cueRow}>
-      <View style={w.cueMark}><Icon name="cue" size={20} tint={color.action} /></View>
+      <View style={[w.cueMark, short && w.cueMarkShort]}><Icon name="cue" size={short ? 18 : 20} tint={color.action} /></View>
       <T kind="label" style={[s.fill, s.accent, !short && { fontSize: words.cue.fontSize * scale, lineHeight: words.cue.lineHeight * scale }]}>{cue}</T>
-      {short && dots}
     </View>
     {!short && dots && <View style={w.cueHead}>
       <T kind="caption" style={s.muted}>{(chosen ? 'Your cue' : 'Cue') + place}</T>{dots}
@@ -211,8 +217,11 @@ export function Cue({ j, move, cue }: { j: Journey; move: Move; cue: string }) {
   </Squeeze>;
 }
 
+/** Short screens fold the general comfort note into How to. Notes someone's coach requires always stay in view. */
+export const foldsNote = (j: Journey, move: Move, short: boolean) => short && !!move.movement && !j.data.account;
+
 export function Constraints({ move }: { move: Move }) {
-  return <View style={w.constraint}>
+  return <View style={[w.constraint, useShort() && w.constraintShort]}>
     {/* Whole sentences share a line when they fit and take one each when they do not. */}
     {move.constraints.flatMap(text => text.split(/(?<=[.!?]) /)).map(text => <T key={text} kind="caption" style={[s.centered, s.muted]}>{text}</T>)}
   </View>;

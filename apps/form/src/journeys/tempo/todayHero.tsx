@@ -1,5 +1,5 @@
-import React, { useEffect, type ReactNode } from 'react';
-import { Image, View } from 'react-native';
+import React, { useEffect, useId, useState, type ReactNode } from 'react';
+import { Image, Platform, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useReduceMotion } from '../../features/shared/motionProvider';
@@ -15,7 +15,7 @@ import { Figure } from './Figure';
 import { Icon, type SymbolName } from './Icon';
 import { Pop, Squeeze } from './motion';
 import { useStage } from './stage';
-import { color, pull, s, spring } from './tokens';
+import { color, kit, pull, s, spring } from './tokens';
 import { heroShape, todayKit as t, tone } from './today.tokens';
 import { Snap } from './todayBand';
 import { Action, pending, T, useLayout } from './ui';
@@ -62,10 +62,32 @@ function nameFace(name: string, column: number, scale: number) {
 export function Quiet({ label, icon, ink = color.ink, onPress, reason, testID }: {
   label: string; icon?: SymbolName; ink?: string; onPress(): void; reason?: string; testID?: string;
 }) {
-  return <Squeeze accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!reason }} accessibilityHint={reason}
+  return <Squeeze accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!reason }} aria-disabled={!!reason} accessibilityHint={reason}
     testID={testID} onPress={() => { if (!reason) onPress(); }} style={t.quiet}>
     {icon && <Icon name={icon} size={18} tint={ink} />}<T kind="label" style={{ color: ink }}>{label}</T>
   </Squeeze>;
+}
+
+/** The hero's main button. A reason that clears at once never flashes; one that lasts is written in the band's own ink. */
+function Go({ label, onPress, reason, live }: { label: string; onPress(): void; reason?: string; live?: boolean }) {
+  const [lasting, last] = useState(false);
+  const id = useId();
+  const waiting = !!reason;
+  useEffect(() => {
+    if (!waiting) { last(false); return; }
+    const timer = setTimeout(() => last(true), heroShape.patience);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  const shut = waiting && lasting, ink = shut ? color.muted : live ? color.ink : color.surface;
+  return <View style={t.heroAction}>
+    <Squeeze accessibilityRole="button" accessibilityLabel={label} accessibilityHint={reason} accessibilityState={{ disabled: waiting }} aria-disabled={waiting}
+      disabled={Platform.OS !== 'web' && waiting} testID="primary" {...(Platform.OS === 'web' && waiting ? { 'aria-describedby': id, tabIndex: 0 as const } : {})}
+      onPress={() => { if (!reason) onPress(); }} style={[s.button, live ? kit.lime : s.primary, shut && s.disabled]}>
+      <Icon name="play" size={20} tint={ink} />
+      <T kind="action" style={[s.shrink, s.centered, { color: ink }]}>{label}</T>
+    </Squeeze>
+    {shut && <T kind="small" nativeID={id} style={[s.centered, s.top8, live ? t.onGreen : t.onSun]}>{reason}</T>}
+  </View>;
 }
 
 /** The open workout at a glance: one big mark per exercise, its sets as slanted steps after it. */
@@ -130,11 +152,11 @@ export function Hero({ j, plan }: { j: Journey; plan: Routine }) {
         </View>
       </View>
       <Steps session={session} now={next} />
-      <Action icon="play" kind="lime" label="Resume workout" testID="primary" onPress={j.begin} reason={reason} style={t.heroAction} />
+      <Go live label="Resume workout" onPress={j.begin} reason={reason} />
       <View style={t.heroLinks}>
         <View style={t.quiet}><T kind="label" style={t.onGreen}>{session.sets.length} of {count(total, 'set')} logged</T></View>
         {sample ? <Quiet label="Need a hand?" icon="coach" ink={tone.onGreen} onPress={() => stage.coach('not-working')} />
-          : <Quiet label="See workout" onPress={() => j.select('plan')} />}
+          : <Quiet label="See workout" ink={tone.onGreen} onPress={() => j.select('plan')} />}
       </View>
     </>, true);
   }
@@ -155,8 +177,8 @@ export function Hero({ j, plan }: { j: Journey; plan: Routine }) {
       </View>
     </View>
     {saved ? <Action icon="check" label="View workout" onPress={() => sample ? stage.history(saved.id) : j.go('detail', { session: saved })} style={t.heroAction} />
-      : <Action icon="play" label="Start workout" testID="primary" onPress={stage.start} reason={reason} style={t.heroAction} />}
-    {!!undo && <T kind="detail" accessibilityLiveRegion="polite" style={[s.centered, s.muted, s.top8]}>Plan updated for today.</T>}
+      : <Go label="Start workout" onPress={stage.start} reason={reason} />}
+    {!!undo && <T kind="detail" accessibilityLiveRegion="polite" style={[s.centered, t.onSun, s.top8]}>Plan updated for today.</T>}
     <View style={t.heroLinks}>
       {saved ? <Quiet icon="play" label="Start workout" testID="primary" reason={reason} onPress={stage.start} />
         : <Quiet label="See workout" onPress={() => j.select('plan')} />}

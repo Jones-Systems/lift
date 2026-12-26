@@ -125,7 +125,7 @@ export const planMotion = {
   /** A chosen day's band is pulled taller and a little narrower. */
   tall: 1.13, thin: 0.95, slack: 0.9,
   /** The list settles before the page scrolls to an opened row. */
-  beat: 60, hold: 220, slip: 8, lift: 1.03, away: 150, dayStep: 100, unroll: 0.72, tilt: -7, gone: 340,
+  beat: 60, dock: 112, dockLarge: 176, hold: 220, slip: 8, lift: 1.03, away: 190, dayStep: 100, unroll: 0.72, tilt: -7, gone: 190,
 } as const;
 /** The band around a day, drawn in its own small canvas. */
 export const ring = { width: 72, height: 92, x: 7, y: 7, w: 58, h: 78, r: 29, band: 11, rim: 1.4 } as const;

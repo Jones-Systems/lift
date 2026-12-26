@@ -1,6 +1,6 @@
 import { Platform, StyleSheet } from 'react-native';
 import type { Direction } from '../port';
-import { d, fonts, palettes } from '../shared/tokens';
+import { d, faceFor, fonts, palettes } from '../shared/tokens';
 
 export const decorativeBands = 2;
 
@@ -12,17 +12,17 @@ function styles(variant: Direction) {
     page: { flex: 1, backgroundColor: p.paper },
     content: { width: '100%', maxWidth: 600, alignSelf: 'center', paddingHorizontal: p.inset,
       paddingTop: d.top, paddingBottom: 36, gap: 24 },
-    title: { fontFamily: display, fontSize: harbor ? 46 : 42, lineHeight: 50, letterSpacing: harbor ? -1.65 : -1.9 },
+    title: { fontFamily: display, fontSize: harbor ? 46 : 42, lineHeight: 50, letterSpacing: harbor ? -1.65 : -0.7 },
     hero: { gap: 12, paddingHorizontal: harbor ? 0 : 18, paddingVertical: harbor ? 0 : 18,
       backgroundColor: harbor ? p.paper : p.tint, borderRadius: p.radius, borderCurve: 'continuous' },
     art: { width: 108, height: 84 },
     sunrise: { width: 96, height: 96, borderTopLeftRadius: 48, borderTopRightRadius: 48, borderBottomLeftRadius: 12,
       borderBottomRightRadius: 12 },
     cue: { fontFamily: display, fontSize: harbor ? 29 : 26, lineHeight: harbor ? 36 : 32,
-      letterSpacing: harbor ? -0.7 : -0.85 },
+      letterSpacing: harbor ? -0.7 : -0.3 },
     section: { fontFamily: display, fontSize: harbor ? 26 : 23, lineHeight: 32, letterSpacing: p.subtitleSpacing },
     accent: { width: 26, height: 7, backgroundColor: p.pop, transform: [{ skewX: '-22deg' }] },
-    label: { fontFamily: harbor ? fonts.strong : fonts.bold },
+    label: { fontFamily: harbor ? fonts.strong : faceFor(variant, fonts.bold) },
     foot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
     guide: { alignSelf: 'flex-start' },
     divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: p.rule },

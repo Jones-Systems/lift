@@ -11,7 +11,7 @@ import { useStage } from './stage';
 import { useExtras } from './store';
 import { color, s, spring } from './tokens';
 import { tone, weekBand } from './today.tokens';
-import { Rider, Stretch, usePluck } from './todayBand';
+import { chosenState, Rider, Stretch, usePluck } from './todayBand';
 import { Quiet } from './todayHero';
 import { CircleButton, Page, T, useLayout } from './ui';
 
@@ -29,7 +29,7 @@ function Toggle({ label, detail, icon, value, onChange }: {
   const moving = useAnimatedStyle(() => ({ transform: [{ translateX: knob.travel * (head.value + tail.value) / 2 },
     { scaleX: 1 + Math.abs(head.value - tail.value) * knob.stretch }] }));
   const filled = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, head.value)) }));
-  return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={detail} accessibilityState={{ checked: value }}
+  return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={detail} accessibilityState={{ checked: value }} aria-checked={value}
     onPress={() => onChange(!value)} style={({ pressed }) => [t.toggle, pressed && s.pressed]}>
     <View style={[t.icon, value && t.iconOn]}>{icon ? <Icon name={icon} size={22} /> : <T kind="action" maxFontSizeMultiplier={1}>Aa</T>}</View>
     <View style={t.toggleText}>
@@ -56,7 +56,7 @@ function RestStops({ value, choose }: { value: number; choose(seconds: number): 
     </Svg>
     <View style={t.stops}>{rests.map((seconds, i) => {
       const chosen = i === on;
-      return <Pressable key={seconds} accessibilityRole="button" accessibilityLabel={seconds + ' s'} accessibilityState={{ selected: chosen }}
+      return <Pressable key={seconds} accessibilityRole="button" accessibilityLabel={seconds + ' s'} {...chosenState(chosen)}
         onPress={() => choose(seconds)} style={t.stop}>
         <Rider pluck={pluck} x={at(i)} style={t.stopBox}>
           <View style={chosen && t.stopOn}><T kind={chosen ? 'action' : 'label'} maxFontSizeMultiplier={1.2} style={chosen && s.white}>{seconds} s</T></View>
@@ -94,7 +94,7 @@ export function Settings({ j }: { j: Journey }) {
     <Arrive style={t.units}>
       {units.map(([unit, label]) => {
         const on = prefs.unit === unit;
-        return <Squeeze key={unit} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }}
+        return <Squeeze key={unit} accessibilityRole="button" accessibilityLabel={label} {...chosenState(on)}
           onPress={() => updatePrefs({ unit })} style={[t.unit, on && t.unitOn]}>
           <T kind="title" style={on ? null : s.muted}>{unit}</T>
           <T kind="small" style={on ? null : s.muted}>{label}</T>
@@ -112,7 +112,7 @@ export function Settings({ j }: { j: Journey }) {
       <Toggle label="Spoken cues" icon="cue" detail="Hear your pinned reminder as a set begins." value={prefs.speak} onChange={speak => updatePrefs({ speak })} />
       {prefs.speak && <View style={t.rates}>{[0.75, 1, 1.25].map(rate => {
         const on = prefs.rate === rate;
-        return <Squeeze key={rate} accessibilityRole="button" accessibilityLabel={rate + '×'} accessibilityHint="Speaking speed" accessibilityState={{ selected: on }}
+        return <Squeeze key={rate} accessibilityRole="button" accessibilityLabel={rate + '×'} accessibilityHint="Speaking speed" {...chosenState(on)}
           onPress={() => updatePrefs({ rate })} style={[t.rate, on && t.rateOn]}><T kind="label" style={on && s.white}>{rate}×</T></Squeeze>;
       })}</View>}
       <Toggle label="Larger text" detail="Give text and controls more room." value={prefs.largeText} onChange={largeText => updatePrefs({ largeText })} />
@@ -132,7 +132,7 @@ export function Settings({ j }: { j: Journey }) {
         : stage.temporary ? 'A temporary preview. Closing this view clears your sample changes.'
           : 'Sample workouts stay on this device, separate from your account and the other design.'}</T>
       {asking ? <View style={t.resetBox}>
-        <Squeeze accessibilityRole="button" accessibilityLabel="Reset this sample" accessibilityState={{ disabled: data.locked }} onPress={wipe} style={t.danger}>
+        <Squeeze accessibilityRole="button" accessibilityLabel="Reset this sample" accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked} onPress={wipe} style={t.danger}>
           <T kind="action" style={t.dangerInk}>Reset this sample</T>
         </Squeeze>
         <Quiet label="Keep changes" ink={color.action} onPress={() => ask(false)} />

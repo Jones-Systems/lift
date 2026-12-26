@@ -66,16 +66,16 @@ function Weight({ j, body, today }: { j: Journey; body: BodyLog; today: string }
           accent={color.action} ink={color.ink} surface={color.field} />
       </View>
       <Pop mark={checked}><Action kind="secondary" label={checked ? 'Update today' : 'Save check-in'}
-        reason={undefined} hint={unchanged ? 'Change the weight first.' : undefined}
+        hint={unchanged ? 'Change the weight first.' : undefined}
         onPress={() => {
-          if (unchanged) return;
+          if (unchanged) return j.notify('Already saved for today. Change the weight to update it.');
           body.log(kgFromDisplay(value, unit));
           setDraft(null);
           pick(undefined);
           j.notify('Body weight saved for today.');
         }} /></Pop>
     </View>
-    <T kind="small" style={[s.muted, s.top12]}>Weight moves from day to day. The line shows the slower story.{j.data.sample ? ' Kept on this device with your sample.' : ''}</T>
+    <T kind="detail" style={[s.muted, s.top12]}>Weight moves from day to day. The line shows the slower story.{j.data.sample ? ' Kept on this device with your sample.' : ''}</T>
   </View>;
 }
 /** Body weight over time, with today's check-in right below it. */

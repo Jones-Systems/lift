@@ -9,6 +9,7 @@ import { FormTransport } from '../../src/api/transport';
 import { AccountHome } from '../../src/journeys/account';
 import type { Direction } from '../../src/journeys/port';
 
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
   randomUUID: () => require('node:crypto').randomUUID(),
@@ -207,9 +208,12 @@ test('an empty account workout remains resumable by ID after choosing and starti
 
 test('a restored legacy plan opens the account workout with its editable weight and reps', async () => {
   const f = await mount('tempo', 'legacy');
+  // Tempo names the workout and asks before any session is created.
   await press('Start workout');
+  expect(f.starts).toEqual([]);
+  await press('Start now');
   expect(await screen.findByTestId('tempo-workout')).toBeTruthy();
-  expect(screen.getByText('Form · ' + legacy.name)).toBeTruthy();
+  expect(screen.getByText('form · ' + legacy.name)).toBeTruthy();
   expect(screen.getByRole('adjustable', { name: /Weight/ }).props.accessibilityValue.text).toBe('12 kg');
   expect(screen.getByRole('adjustable', { name: 'Reps' }).props.accessibilityValue.now).toBe(6);
   await press('Increase Reps');
@@ -224,6 +228,7 @@ test('a restored legacy plan opens the account workout with its editable weight 
 test('a rejected workout session returns to Journey sign-in and drops the authenticated plan', async () => {
   const f = await mount('tempo', 'expired');
   await press('Start workout');
+  await press('Start now');
   expect(await screen.findByTestId('screen-sign-in')).toBeTruthy();
   expect(screen.getByTestId('intake-try')).toBeTruthy();
   expect(screen.queryByText(legacy.name)).toBeNull();

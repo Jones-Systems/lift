@@ -10,6 +10,7 @@ export const coachStyle = StyleSheet.create({
   head: { ...row, justifyContent: 'space-between', gap: 8, paddingTop: 6, minHeight: 56 },
   hello: { gap: 8, paddingTop: 18, paddingBottom: 6 },
   helloSmall: { paddingTop: 10 },
+  bowing: { position: 'absolute', top: 0, left: 0, right: 0 },
   art: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0, maxHeight: 260, marginTop: 4 },
   thread: { paddingTop: 16, gap: 14 },
   /** Both sides lean the same way, like Tempo's own marks. */
@@ -44,8 +45,8 @@ export const coachStyle = StyleSheet.create({
 export const ideaTints = [color.limeSoft, color.tint, color.peachSoft, color.ice];
 export const coachMotion = {
   /** A short beat, so a reply feels considered but never keeps anyone waiting. */
-  beat: 700, calm: 250, lean: -14, rest: -4, start: 0.35, launch: 74, squash: 0.3,
-  pluck: { stiffness: 320, damping: 6.5, mass: 0.7 }, sway: 0.55, drop: 2.4, artRoom: 110,
+  beat: 700, calm: 250, lean: -14, rest: -4, reach: 11, start: 0.35, launch: 74, squash: 0.3,
+  pluck: { stiffness: 320, damping: 6.5, mass: 0.7 }, sway: 0.55, drop: 2.4, artRoom: 72, bow: 180, rise: 46, shrink: 0.18,
 } as const;
 /** The elastic band across the top of the writing area. */
 export const string = { width: 390, height: 26, mid: 11, sag: 6, weight: 7, edge: 1.5 } as const;

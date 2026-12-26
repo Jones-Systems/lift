@@ -10,7 +10,8 @@ const words = (text: string) => text.toLowerCase().split(/[^a-z]+/).filter(word 
 /** Movements that could stand in, with the ones that work the same area first. */
 export function alternatives(catalog: Guide[], plan: Routine, setup: Setup, move?: Move) {
   const area = new Set(words(move?.focus ?? ''));
-  const near = (guide: Guide) => words(guide.focus).filter(word => area.has(word)).length;
+  const main = words(move?.focus ?? '')[0];
+  const near = (guide: Guide) => words(guide.focus).filter(word => area.has(word)).length + Number(words(guide.focus)[0] === main);
   return catalog.filter(guide => guide.movement && guide.id !== 'forearm-plank' && (setup.gear === 'dumbbells' || !weighted(guide.movement))
     && !plan.moves.some(item => item.id === guide.id)).sort((a, b) => near(b) - near(a));
 }

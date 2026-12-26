@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { dayText, shift } from '../dates';
@@ -59,13 +59,15 @@ export function History({ j }: { j: Journey }) {
   }, [filter, rows, snacks]);
 
   // Bring the workout someone came for into view, wherever it sits.
+  const { height } = useWindowDimensions();
   const scroll = useRef<ScrollView>(null);
   const places = useRef<{ month?: number; entry?: number; done?: boolean }>({});
   const reach = () => {
     const { month, entry, done } = places.current;
     if (done || month === undefined || entry === undefined) return;
     places.current.done = true;
-    if (month + entry > 260) scroll.current?.scrollTo({ y: month + entry - 120, animated: !j.quiet });
+    // Leave the top of the page alone when the workout is already in sight.
+    if (month + entry > height / 2) scroll.current?.scrollTo({ y: month + entry - height / 5, animated: !j.quiet });
   };
   useEffect(() => {
     const at = focus ? months.findIndex(([, items]) => items.some(item => item.id === focus)) : -1;

@@ -1,5 +1,5 @@
 import { kgFromDisplay } from '../../features/training/model';
-import { civil, dayText, minutes, monday } from '../dates';
+import { civil, dayText, minutes, monday, shift, weekday } from '../dates';
 import type { Journey } from '../model';
 import type { Entry, Guide, Move, Session, Unit } from '../port';
 import { count } from '../progress/records';
@@ -13,7 +13,7 @@ export type Reply = { text: string; actions?: CoachAction[] };
 type Memory = { targets: Record<string, SetTarget[]>; snacks: Snack[]; favourites: string[] };
 
 const list = (items: string[]) => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
-const today = (j: Journey) => j.data.schedule?.value?.today ?? civil();
+export const today = (j: Journey) => j.data.schedule?.value?.today ?? civil();
 export const openWorkout = (j: Journey) => j.data.active ?? j.data.paused;
 const spoken = (iso: string, now: string) => iso === now ? 'today' : dayText(iso, { weekday: 'long' }) + (iso > now ? '' : ', ' + dayText(iso, { month: 'long', day: 'numeric' }));
 
@@ -119,7 +119,9 @@ const rules: Rule[] = [
   }],
   [/(stop|finish|end|quit) (early|now|here|it|this|today)|can i (stop|finish|leave)/, (_, j) => {
     const session = openWorkout(j);
-    return session ? { text: `Of course. You’ve logged ${count(session.sets.length, 'set')}, and ${session.sets.length ? 'every one counts' : 'that’s fine too'}. Finish now, or leave it open and come back later.`, actions: ['resume'] }
+    if (session && !session.sets.length) return { text: 'Of course. Nothing is logged yet, so just leave it. It will be here if you want it later.', actions: ['resume'] };
+    if (j.data.paused) return { text: `You already have. ${count(j.data.paused.sets.length, 'set')} saved, and every one counts. Come back whenever you like, or resume it and tap Finish.`, actions: ['resume'] };
+    return session ? { text: `Of course. You’ve logged ${count(session.sets.length, 'set')}, and every one counts. Finish now, or leave it open and come back later.`, actions: ['resume'] }
       : { text: 'Nothing is running right now, so you’re free to go. Start whenever you like, and stop whenever you like. Partial workouts count too.' };
   }],
   [/short|quick|busy|no time|hurry|\b(5|five|10|ten) ?min/, (_, j) => openWorkout(j)
@@ -145,7 +147,8 @@ const rules: Rule[] = [
     const best = session.routine.moves.map(item => ({ item, sets: setsOf(session, item.id) })).filter(row => row.sets.length).slice(0, 4);
     return { text: `${session.routine.name}, ${when}. ${count(session.sets.length, 'set')} in ${Math.max(1, minutes(session))} minutes:\n${best.map(({ item, sets }) => `${item.name}, ${lifted(sets, prefs.unit)}`).join('\n')}`, actions: ['progress'] };
   }],
-  [/stronger|progress|improv|getting better|how did i do|am i (doing|getting)/, progressReply],
+  [/stronger|progress|improv|getting better|how did i do|how am i doing|am i (doing (well|ok|good|fine)|getting)/, progressReply],
+  [/what|when|anything|am i|do i|is (it|there)|\bon\b|^\w+\W*$/, dayReply],
   [/week|minutes|how often|streak|what.?s next|next workout|tomorrow/, (_, j, memory) => {
     const { completed, target, minutes: worked } = j.week;
     const from = monday(today(j)), snacks = memory.snacks.filter(snack => snack.day >= from);
@@ -155,19 +158,34 @@ const rules: Rule[] = [
   }],
   [/\beat(ing)?\b|food|protein|diet|lose weight|calorie|supplement|medic|blood pressure|pregnan|diabet/, () => ({
     text: 'That’s a question for a doctor or dietitian, who can look at the whole of you. I only know your training here. If something in your health has changed, check with them before a harder workout.' })],
-  [/how (do|should|to)|show me|form\b|technique|am i doing|this exercise|cue/, technique],
   [/warm.?up|stretch|before i start/, (_, j) => {
     const move = nextMove(j);
     return { text: `Walk around or march on the spot for a couple of minutes until you feel warm. ${move ? `Then do a few easy ${move.name} reps${'kg' in move && move.kg ? ' with no weight' : ''} before your first set.` : ''}`.trim(), actions: ['guide'] };
   }],
+  [/how (do|should|to)|show me|\bform\b|technique|am i doing (it|this|them|that)|this exercise|\bcue/, technique],
   [/snack|kettle|little something|something small/, () => ({ text: 'Movement snacks are great for days like that. Two or three minutes of calf raises or wall push-ups still count, and you’ll find them on Today.' })],
   [/where was i|resume|carry on|continue/, (_, j, memory) => status(j, memory)],
-  [/today|plan|workout|on for|what.?s in|train|start/, (_, j, memory) => status(j, memory)],
+  [/today|\bplan(s|ned)?\b|workout|on for|what.?s in|train|start/, (_, j, memory) => status(j, memory)],
   [/what can you|who are you|are you (real|a person|human|a robot|ai\b)/, () => ({
     text: 'I’m a sample coach, not a person. I read your plan, your week and your logged sets on this device, and answer from those.' })],
   [/thank|great|awesome|perfect|cheers|nice one/, () => ({ text: 'Any time. You’re the one doing the work. I’m here whenever you want to talk it through.' })],
   [/^(hi|hey|hello|yo|morning|good (morning|afternoon|evening))\b/, (_, j) => ({ text: `Hello${j.data.name ? ', ' + j.data.name : ''}. What would help today? Ask about your workout, your week or any exercise.` })],
 ];
+
+const dayNames = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+/** The date someone names: tomorrow, or the next Wednesday. */
+function named(ask: string, now: string): string | undefined {
+  if (/tomorrow/.test(ask)) return shift(now, 1);
+  const day = dayNames.findIndex(name => ask.includes(name)) + 1;
+  return day ? shift(now, (day - weekday(now) + 7) % 7 || 7) : undefined;
+}
+function dayReply(ask: string, j: Journey): Reply {
+  const now = today(j), date = named(ask, now)!;
+  const day = j.data.schedule?.value?.days.find(item => item.date === date);
+  const when = date === shift(now, 1) ? 'Tomorrow' : dayText(date, { weekday: 'long' });
+  return day?.status === 'planned' ? { text: `${day.planName} is on for ${when.toLowerCase() === 'tomorrow' ? 'tomorrow' : when}${j.data.plan ? `, about ${j.data.plan.minutes} minutes` : ''}. You can move it on Plan if another day suits you better.` }
+    : { text: `${when} is open, so rest up or train if you feel like it. ${upNext(j)}`.trim() };
+}
 
 function technique(ask: string, j: Journey): Reply {
   const move = meant(ask, j) ?? nextMove(j);
@@ -176,9 +194,9 @@ function technique(ask: string, j: Journey): Reply {
 }
 
 function swapReply(ask: string, j: Journey): Reply {
-  if (openWorkout(j)) return { text: 'Your exercises stay put while a workout is open. Skip this one and carry on with the others, or stop here. Before the next one you can swap anything you like.', actions: ['guide', 'resume'] };
-  const plan = j.data.plan;
+  const plan = openWorkout(j)?.routine ?? j.data.plan;
   const move = plan?.moves.find(item => item.id === meant(ask, j)?.id);
+  if (openWorkout(j)) return { text: `${move?.name ?? 'This exercise'} stays put while a workout is open. You can skip it and carry on with the others, or stop here. Before your next workout, swap anything you like.`, actions: move ? ['guide', 'resume'] : ['resume'] };
   const area = move?.focus.split(' ')[0];
   const near = move ? j.data.catalog.filter(guide => guide.id !== 'forearm-plank' && guide.focus.split(' ')[0] === area && !plan?.moves.some(item => item.id === guide.id)).slice(0, 2) : [];
   return { actions: ['swap'], text: move ? `Let’s trade ${move.name}. ${near.length ? `${list(near.map(guide => guide.name))} would work the same area.` : 'There are plenty of others to choose from.'} Open it on Plan and tap Swap. Only today changes.`
@@ -188,9 +206,12 @@ function swapReply(ask: string, j: Journey): Reply {
 function progressReply(ask: string, j: Journey, memory: Memory): Reply {
   const { history, prefs, plan } = j.data;
   if (history.length < 2) return { text: 'It’s early days. After a couple of workouts I can show you how your lifts are changing.' };
-  const wanted = meant(ask, j)?.id;
+  const named = meant(ask, j), wanted = named?.id;
+  const other = named ? undefined : ask.match(/(?:stronger|progress|better|improv\w*) (?:at|on|with|in|for) (?:my |the )?([a-z][a-z -]*)/)?.[1].trim();
   const ids = [...wanted ? [wanted] : [], ...memory.favourites, ...plan?.moves.map(move => move.id) ?? []];
   const heaviest = (session: Session, id: string) => Math.max(0, ...setsOf(session, id).map(set => set.kg ?? 0));
+  const unlogged = named && !history.some(session => heaviest(session, named.id) > 0) ? `There’s no weight logged for ${named.name} yet, so I can’t compare it. Here’s one I can.`
+    : other && !/^(general|this|that|it|training|everything|all)$/.test(other) ? `I don’t have ${other} in your log. Here’s one I can compare.` : '';
   for (const id of ids) {
     const held = history.filter(session => heaviest(session, id) > 0);
     const first = held[held.length - 1], last = held[0], name = j.data.catalog.find(guide => guide.id === id)?.name;
@@ -198,8 +219,8 @@ function progressReply(ask: string, j: Journey, memory: Memory): Reply {
     const from = heaviest(first, id), to = heaviest(last, id);
     const since = dayText(civil(first.completedAt, j.data.schedule?.value?.zone), { month: 'long', day: 'numeric' });
     return { actions: ['progress'], text: to > from
-      ? `Yes, you are. ${name} has gone from ${loadText(from, prefs.unit)} to ${loadText(to, prefs.unit)} since ${since}. That’s ${displayNumber(Math.round(shownLoad(to, prefs.unit) - shownLoad(from, prefs.unit)))} ${prefs.unit} more, over ${count(held.length, 'workout')}.`
-      : `You’ve kept ${name} steady at ${loadText(to, prefs.unit)} across ${count(held.length, 'workout')} since ${since}. Holding on is progress too. If it feels easy, try one more rep before more weight.` };
+      ? `${unlogged || (/^am i|stronger|better|improv/.test(ask) ? 'Yes, you are.' : 'You’re doing well.')} ${name} has gone from ${loadText(from, prefs.unit)} to ${loadText(to, prefs.unit)} since ${since}. That’s ${displayNumber(Math.round(shownLoad(to, prefs.unit) - shownLoad(from, prefs.unit)))} ${prefs.unit} more, over ${count(held.length, 'workout')}.`
+      : `${unlogged} You’ve kept ${name} steady at ${loadText(to, prefs.unit)} across ${count(held.length, 'workout')} since ${since}. Holding on is progress too. If it feels easy, try one more rep before more weight.`.trim() };
   }
   return { text: `You’ve done ${count(history.length, 'workout')} so far. Keep showing up, and Progress will tell the story.`, actions: ['progress'] };
 }
@@ -220,7 +241,7 @@ function status(j: Journey, memory: Memory): Reply {
 
 export function answer(ask: string, j: Journey, memory: Memory): Reply {
   const said = ask.toLowerCase().replace(/[’‘]/g, '\'').trim();
-  const rule = rules.find(([match]) => match.test(said));
+  const rule = rules.find(([match, reply]) => match.test(said) && (reply !== dayReply || named(said, today(j))));
   if (rule) return rule[1](said, j, memory);
   if (meant(said, j)) return technique(said, j);
   return { text: 'I’m not sure about that one, and I’d rather say so than guess. I know your plan, your week, your progress and how each exercise works. Try asking it another way, or pick one of the ideas below.' };

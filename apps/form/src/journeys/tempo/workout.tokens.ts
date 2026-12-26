@@ -26,16 +26,17 @@ export const sizes = {
   loop: { width: 360, height: 296, x: 162, y: 104, band: 52, middle: 122 },
   edge: 44, bow: 11,
   /** The loop around the athlete's feet, in metres. */
-  floor: { radius: 0.52, spare: 0.14, flat: 0.2, band: 0.085, thin: 9, max: 0.46, below: 18, drop: 150 },
+  floor: { radius: 0.52, spare: 0.14, flat: 0.2, band: 0.085, thin: 9, max: 0.46, below: 18, drop: 150, clear: 40 },
   swipe: 16, travel: 44, reach: { top: 6, bottom: 6, left: 3, right: 3 },
 };
 /** Two sizes between the shared steps: a cue that usually fits one line, and a rest clock that fits inside the band. */
 export const words = { cue: { fontSize: 19, lineHeight: 25 }, clock: { fontSize: 68, lineHeight: 74 }, clockShort: { fontSize: 50, lineHeight: 56 } };
-export const beat = { inhale: 4000, exhale: 5200, quarter: 250, line: 13, last: 10, second: 1000, retreat: 300 };
+export const beat = { inhale: 4000, exhale: 5200, quarter: 250, line: 13, last: 10, second: 1000, retreat: 280 };
 
 export const w = StyleSheet.create({
   shell: { flex: 1, overflow: 'hidden', backgroundColor: color.surface },
   top: { paddingHorizontal: 22, zIndex: 2 },
+  below: { flex: 1 },
   bar: { ...row, justifyContent: 'space-between', minHeight: 60, gap: 8 },
   barShort: { minHeight: 50 },
   clock: { alignItems: 'center', flexShrink: 1 },
@@ -58,10 +59,13 @@ export const w = StyleSheet.create({
 
   name: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginTop: 6 },
   nameText: { flexShrink: 1, paddingTop: 2 },
-  nameShort: { marginTop: 0 },
+  nameShort: { marginTop: 0, minHeight: 34 },
+  finishShort: { marginTop: -5, marginBottom: -8 },
   cue: { minHeight: 48, justifyContent: 'center', paddingVertical: 2, gap: 2 },
+  cueShort: { minHeight: 30, paddingVertical: 0 },
   cueRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  cueMark: { marginTop: 5 },
+  cueMark: { marginTop: 3 },
+  cueMarkShort: { marginTop: 3 },
   cueHead: { ...row, gap: 8 },
   dots: { ...row, gap: 4 },
   dot: { width: 6, height: 6, ...round, backgroundColor: color.rule },
@@ -69,23 +73,26 @@ export const w = StyleSheet.create({
 
   stageBox: { flexGrow: 1 },
   stage: { flexGrow: 1, flexBasis: 190, minHeight: 190, maxHeight: 400, marginHorizontal: -22, marginBottom: 2 },
-  stageShort: { flexBasis: 120, minHeight: 120 },
+  stageShort: { flexBasis: 176, minHeight: 176 },
   practice: { flexBasis: 228, minHeight: 228, maxHeight: 304 },
   athlete: { ...all, bottom: 18 },
   loopBox: { position: 'absolute' },
   corner: { position: 'absolute', zIndex: 4 },
   topLeft: { top: 4, left: 0 },
   topRight: { top: 4, right: 0 },
+  bottomLeft: { bottom: 6, left: 22 },
   bottomRight: { bottom: 4, right: 22 },
   hintSide: { top: 58, left: 22 },
-  hintOver: { top: 9, left: 0, right: 0, alignItems: 'center' },
+  hintUnder: { bottom: 0, left: 0, right: 0, alignItems: 'center' },
   hint: { ...row, gap: 6, ...round, paddingHorizontal: 12, paddingVertical: 6,
     backgroundColor: color.surface, boxShadow: '0 2px 10px 0 #0F3D331F' },
   key: { ...row, ...center, ...round, minWidth: 44, minHeight: 44, gap: 6, backgroundColor: color.surface,
     boxShadow: '0 2px 10px 0 #0F3D331F' },
   keyWide: { paddingHorizontal: 14 },
   keyOn: { backgroundColor: color.tint, boxShadow: 'none' },
+  constraintShort: { paddingTop: 0, paddingBottom: 2 },
   steps: { gap: 10, paddingVertical: 10 },
+  stepsBelow: { gap: 8, paddingTop: 8, paddingBottom: 4 },
   stepsUnder: { paddingTop: 48 },
   stepRow: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   stepNumber: { ...center, ...soft, width: 30, height: 30, borderRadius: 10, transform: [{ skewX: '-13deg' }], backgroundColor: color.tint },
@@ -93,6 +100,8 @@ export const w = StyleSheet.create({
 
   chips: { marginHorizontal: -22, flexGrow: 0 },
   chipRow: { flexDirection: 'row', alignItems: 'stretch', flexGrow: 1, gap: 8, paddingHorizontal: 22, paddingVertical: 7 },
+  chipRowShort: { paddingVertical: 5 },
+  chipShort: { minHeight: 48, paddingVertical: 4 },
   chip: { flexGrow: 1, flexBasis: 0, minWidth: 96, minHeight: 54, ...soft, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7,
     justifyContent: 'center', backgroundColor: color.field },
   chipDone: { backgroundColor: color.done },
@@ -109,6 +118,7 @@ export const w = StyleSheet.create({
   wellShort: { paddingTop: 6, paddingBottom: 2 },
   body: { ...soft, borderRadius: 24, ...center, gap: 4, paddingHorizontal: 10, backgroundColor: color.tint },
   last: { ...row, justifyContent: 'center', gap: 6, paddingTop: 8, paddingBottom: 2 },
+  lastShort: { paddingTop: 5, paddingBottom: 0 },
   foot: { gap: 2 },
 
   pill: { alignSelf: 'center', marginTop: 4, ...row, ...round, gap: 8, minHeight: 48, paddingLeft: 12, paddingRight: 18, backgroundColor: field.rest },
@@ -163,8 +173,8 @@ export const w = StyleSheet.create({
   ask: { gap: 10, ...soft, borderRadius: 24, padding: 18, marginTop: 4, backgroundColor: color.tint },
   centre: { alignSelf: 'center', marginTop: 4 },
   loggedSets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  loggedSet: { ...row, flexGrow: 1, flexBasis: 150, ...soft, borderRadius: 22, paddingLeft: 16, minHeight: 58, backgroundColor: color.done },
-  loggedText: { flex: 1, minHeight: 58, justifyContent: 'center' },
+  loggedSet: { ...row, flexGrow: 1, flexBasis: 150, ...soft, borderRadius: 22, paddingLeft: 16, paddingRight: 2, minHeight: 58, backgroundColor: color.done },
+  loggedText: { flex: 1, minHeight: 58, justifyContent: 'center', paddingVertical: 6 },
   cheer: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },
   cheerArt: { flexGrow: 1, flexBasis: 170, minHeight: 170, maxHeight: 330, alignSelf: 'stretch' },
   cheerBurst: { top: 150, left: '50%' },

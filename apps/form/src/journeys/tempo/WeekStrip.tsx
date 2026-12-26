@@ -42,7 +42,7 @@ function DayMark({ day, status, chosen, pluck, x, top, order, select }: {
     : [t.dot, status === 'planned' && t.planned, status === 'missed' && t.missed, chosen && t.chosen];
   const ink = day.today ? s.white : status === 'planned' ? s.accent : status === 'done' ? null : s.muted;
   return <Pressable accessibilityRole="button" accessibilityLabel={`${dayText(day.iso)}. ${spoken[status]}`}
-    accessibilityHint={chosen ? 'Closes the detail for this day.' : 'Shows this day here.'} accessibilityState={{ selected: chosen || day.today, expanded: chosen }}
+    accessibilityHint={chosen ? 'Closes the detail for this day.' : 'Shows this day here.'} accessibilityState={{ selected: chosen || day.today, expanded: chosen }} aria-expanded={chosen}
     onPress={select} style={[t.day, { height: top + w.height }]}>
     <T kind="caption" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[t.dayName, large && t.dayLarge, day.today ? s.accent : s.muted]}>{day.name}</T>
     <Rider pluck={pluck} x={x} style={[t.markBox, { height: (top + w.base) * 2 }]}>
@@ -153,7 +153,7 @@ export function WeekStrip({ j }: { j: Journey }) {
       <Squeeze accessibilityRole="button" accessibilityLabel={`View week, ${label}. ${summary}`} onPress={open} style={t.footWeek}>
         {target > 0 && <View style={t.art} testID="bands">
           <Bands days={target} done={completed} quiet={j.quiet} />
-          <Burst mark={target > 0 && completed >= target ? 'full' : null} count={10} reach={50} style={t.artBurst} />
+          <Burst mark={completed >= target && days[now]?.done ? 'full' : null} count={10} reach={50} style={t.artBurst} />
         </View>}
         <View style={s.shrink}>
           <T kind="label">{summary}</T>

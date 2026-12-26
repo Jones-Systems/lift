@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Path } from 'react-native-svg';
 import { useReduceMotion } from '../../features/shared/motionProvider';
@@ -8,6 +8,8 @@ import { todayKit, weekBand } from './today.tokens';
 
 const unfoldFallback = 200;
 export const Strand = Animated.createAnimatedComponent(Path);
+/** The web build only reads aria state, so a chosen button says so there too. */
+export const chosenState = (on: boolean) => ({ accessibilityState: { selected: on }, ...(Platform.OS === 'web' ? { 'aria-pressed': on } : {}) });
 /** Where a band is held (`x`) and how far it is pulled up there (`lift`). */
 export type Pluck = { x: SharedValue<number>; lift: SharedValue<number>; spread: number };
 

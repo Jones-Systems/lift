@@ -23,7 +23,7 @@ export function setLine(entry: Pick<Entry, 'reps' | 'kg' | 'reported'>, move: Mo
   return entry.kg === null ? 'Weight not set · ' + reps : loadText(entry.kg, unit) + ' × ' + reps;
 }
 /** The same set in the width of a chip. */
-function shortLine(entry: Pick<Entry, 'reps' | 'kg' | 'reported'>, move: Move, unit: Unit) {
+export function shortLine(entry: Pick<Entry, 'reps' | 'kg' | 'reported'>, move: Move, unit: Unit) {
   if (move.kind.startsWith('source-') || entry.reps === null) return entry.reps === null ? 'Practice' : count(entry.reps, 'rep');
   return move.kind === 'weighted' && entry.kg !== null ? loadText(entry.kg, unit).replace(' ', '\u00a0') + '\u00a0×\u00a0' + entry.reps : count(entry.reps, 'rep');
 }
@@ -70,7 +70,7 @@ function Step({ done, now, tight, fresh, onPlace }: { done: boolean; now: boolea
     if (fresh && !quiet) at.value = withSequence(withTiming(2.1, { duration: 90 }), withSpring(1, spring.snap));
   }, [at, fresh, quiet]);
   const snap = useAnimatedStyle(() => ({ transform: [{ scaleY: at.value }, { scaleX: 1 / Math.sqrt(Math.max(0.4, at.value)) }] }));
-  return <Animated.View style={!quiet && snap} onLayout={({ nativeEvent: { layout } }) => { if (fresh) onPlace(layout.x + layout.width / 2); }}>
+  return <Animated.View style={!quiet && snap} onLayout={({ nativeEvent: { layout } }) => onPlace(layout.x + layout.width / 2)}>
     <View style={[w.step, { width: tight ? sizes.stepTight : sizes.step, height: tight ? sizes.tileTight * 0.6 : sizes.tile * 0.6 },
       now && w.stepNow, done && w.stepDone]} />
   </Animated.View>;
@@ -86,15 +86,19 @@ export function Track({ run, landed }: { run: Training; landed: string | null })
   const { width, scale } = useLayout();
   const short = useShort();
   const scroll = useRef<ScrollView>(null);
-  const [spot, setSpot] = useState(0);
+  const along = useRef(0);
+  const spots = useRef<Record<string, number>>({});
   const total = moves.reduce((n, move) => n + move.sets, 0);
   const need = sizes.tileNow + (moves.length - 1) * sizes.tile + total * (sizes.step + sizes.gap) + moves.length * sizes.gap;
   const tight = need > width - 48;
   const place = index * (sizes.tileTight + sizes.gapTight) + moves.slice(0, index).reduce((n, move) => n + move.sets, 0) * (sizes.stepTight + sizes.gapTight);
   useEffect(() => { if (tight) scroll.current?.scrollTo({ x: Math.max(0, place - width / 3), animated: true }); }, [tight, place, width]);
   const side = tight ? sizes.tileTight : sizes.tile, sideNow = tight ? sizes.tileNowTight : sizes.tileNow;
+  const at = session.sets.find(set => set.id === landed);
+  const from = at ? moves.findIndex(move => move.key === at.key) : -1;
+  const spot = at && from >= 0 ? spots.current[from + '/' + setsOf(session, moves[from]).indexOf(at)] : undefined;
   return <View style={w.track}>
-    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={s.fit} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={scroll} scrollEventThrottle={32} onScroll={({ nativeEvent }) => { along.current = nativeEvent.contentOffset.x; }} horizontal showsHorizontalScrollIndicator={false} style={s.fit} keyboardShouldPersistTaps="handled"
       contentContainerStyle={[w.trackRow, short && w.trackRowShort, tight && w.trackRowTight]}>
       {moves.map((move, i) => {
         const sets = setsOf(session, move), now = i === index && (needsSet || !!editing);
@@ -116,11 +120,11 @@ export function Track({ run, landed }: { run: Training; landed: string | null })
             </Pop>
           </Squeeze>
           {Array.from({ length: move.sets }, (_, n) => <Step key={n} tight={tight} done={n < sets.length}
-            now={i === index && needsSet && !editing && n === sets.length} fresh={!!landed && sets[n]?.id === landed} onPlace={setSpot} />)}
+            now={i === index && needsSet && !editing && n === sets.length} fresh={!!landed && sets[n]?.id === landed} onPlace={x => { spots.current[i + '/' + n] = x; }} />)}
         </React.Fragment>;
       })}
     </ScrollView>
-    <Burst mark={spot > 0 ? landed : null} count={16} reach={scale > 1 ? 130 : 112} style={[w.landing, { left: spot }]} />
+    {spot !== undefined && <Burst mark={landed} count={16} reach={scale > 1 ? 130 : 112} style={[w.landing, { left: spot - along.current }]} />}
   </View>;
 }
 
@@ -131,7 +135,9 @@ export function SetChips({ j, run, numbers }: { j: Journey; run: Training; numbe
   const targets = targetsFor(move, useExtras());
   const sets = setsOf(session, move);
   const source = move.kind.startsWith('source-');
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={w.chips} contentContainerStyle={w.chipRow} keyboardShouldPersistTaps="handled">
+  const short = useShort();
+  const chip = [w.chip, short && w.chipShort];
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={w.chips} contentContainerStyle={[w.chipRow, short && w.chipRowShort]} keyboardShouldPersistTaps="handled">
     {Array.from({ length: Math.max(move.sets, sets.length) }, (_, i) => {
       const entry = sets[i];
       const now = editing ? entry?.id === editing.id : needsSet && i === sets.length;
@@ -142,16 +148,16 @@ export function SetChips({ j, run, numbers }: { j: Journey; run: Training; numbe
         <T kind="small" style={now ? s.accent : entry ? undefined : s.muted}>{now && editing ? 'Editing' : 'Set ' + (i + 1)}</T>
       </View>;
       const body = <T kind="label" numberOfLines={1} style={[s.tabular, !now && !entry && s.muted]}>{line}</T>;
-      if (!entry || now) return <Nudge key={i + (now ? 'now' : '')} mark={line} style={[w.chip, now && w.chipNow]}>
+      if (!entry || now) return <Nudge key={i + (now ? 'now' : '')} mark={line} style={[chip, now && w.chipNow]}>
         <View accessible accessibilityLabel={`Set ${i + 1}, ${now ? 'now' : 'planned'}, ${line}`}>{head}{body}</View>
       </Nudge>;
       return <Squeeze key={entry.id} accessibilityRole="button" accessibilityHint="Change this set."
-        accessibilityLabel={`Set ${i + 1}, logged ${setLine(entry, move, unit)}`} onPress={() => run.edit(entry)} style={[w.chip, w.chipDone]}>
+        accessibilityLabel={`Set ${i + 1}, logged ${setLine(entry, move, unit)}`} onPress={() => run.edit(entry)} style={[chip, w.chipDone]}>
         {head}{body}
       </Squeeze>;
     })}
     <Pressable accessibilityRole="button" accessibilityLabel="Sets" accessibilityHint="View and edit all sets." testID="set"
-      onPress={() => j.go('sets')} style={({ pressed }) => [w.chip, w.chipAll, pressed && s.pressed]}>
+      onPress={() => j.go('sets')} style={({ pressed }) => [chip, w.chipAll, pressed && s.pressed]}>
       <Icon name="sliders" size={18} tint={color.action} /><T kind="small" style={s.accent}>Sets</T>
     </Pressable>
   </ScrollView>;

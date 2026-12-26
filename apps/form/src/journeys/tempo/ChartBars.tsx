@@ -52,6 +52,9 @@ export function ChartBars({ columns, inks, seen, picked, onPick, height = chart.
   const room = height - chart.cap * scale;
   const tall = (value: number) => value > 0 ? Math.max(chart.low, value / peak * room) : 0;
   const wide = columns.length <= 5 ? chart.wideBar : chart.bar;
+  // Larger text keeps a full column for longer words and lets the row scroll sideways.
+  const long = Math.max(...columns.map(column => Math.max(column.label.length, column.text.length)));
+  const least = (long > 4 ? chart.column : chart.slimColumn) * scale;
   const marks = <View testID={testID} style={[p.plot, large && { minWidth: '100%' }]}>
     {columns.map((column, index) => {
       const main = tall(column.main), snack = tall(column.snack), total = main + snack;
@@ -59,7 +62,7 @@ export function ChartBars({ columns, inks, seen, picked, onPick, height = chart.
       const look = on || column.now;
       return <Squeeze key={column.key} accessibilityRole={onPick ? 'button' : 'image'} accessibilityLabel={column.spoken}
         accessibilityState={onPick ? { selected: on } : undefined} disabled={!onPick}
-        onPress={() => onPick?.(on ? undefined : column.key)} style={[p.column, large && p.columnWide]}>
+        onPress={() => onPick?.(on ? undefined : column.key)} style={[p.column, large && [p.columnWide, { minWidth: least }]]}>
         <View style={[p.stand, { height }]}>
           {total > 0 ? <Slant height={total} top={snack} index={index} seen={seen} width={wide} tint={inks.main} topTint={inks.snack}
             faint={!!picked && !on} rider={<T kind="small" style={[p.number, { color: inks.text }]}>{column.text}</T>} />

@@ -29,7 +29,7 @@ export function CelebrateFeel({ session }: { session: string }) {
   const { feel, setFeel } = useExtras();
   const { large } = useLayout();
   const chosen = feelings.find(item => item.id === feel[session]);
-  return <View style={r.block}>
+  return <View style={r.feel}>
     <T kind="sub" accessibilityRole="header">How did that feel?</T>
     <View style={[r.faces, large && s.wrap]}>
       {feelings.map(item => {

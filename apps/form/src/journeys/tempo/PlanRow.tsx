@@ -19,7 +19,7 @@ export const closed: Panel = { set: null, swap: false, steps: false };
 
 type Props = {
   move: Move; index: number; targets: SetTarget[]; unit: Unit; logged: Entry[]; open: boolean; toggle(): void;
-  panel: Panel; show(patch: Partial<Panel>): void; fixed?: string; options: Guide[];
+  panel: Panel; drawer: React.RefObject<View | null>; show(patch: Partial<Panel>): void; fixed?: string; options: Guide[];
   change(targets: SetTarget[]): void; sets(count: number, without?: number): void; swap(guide: Guide): void; guide(): void;
 };
 export function PlanRow(props: Props) {
@@ -45,7 +45,7 @@ export function PlanRow(props: Props) {
   </>;
 }
 
-function Details({ move, targets, unit, logged, panel, show, fixed, options, change, sets, swap, guide, tint }: Props & { tint: string }) {
+function Details({ move, targets, unit, logged, panel, drawer, show, fixed, options, change, sets, swap, guide, tint }: Props & { tint: string }) {
   const { large, width } = useLayout();
   const wide = large || width < 350 || long.includes(move.id);
   return <>
@@ -61,19 +61,19 @@ function Details({ move, targets, unit, logged, panel, show, fixed, options, cha
         </View>
       </View>
     </Exchange>
-    <PlanSets move={move} targets={targets} unit={unit} logged={logged} fixed={fixed} chosen={panel.set}
-      choose={set => show({ set })} change={change} add={() => sets(targets.length + 1)}
+    <PlanSets move={move} targets={targets} unit={unit} logged={logged} fixed={fixed} chosen={panel.set} drawer={panel.swap ? undefined : drawer}
+      choose={set => show({ set, swap: false })} change={change} add={() => sets(targets.length + 1)}
       remove={targets.length > 1 ? i => { show({ set: null }); sets(targets.length - 1, i); } : undefined} />
     <View style={p.links}>
       {!fixed && <Action kind="chip" icon={panel.swap ? 'up' : 'swap'} label="Swap" hint={'Shows other exercises to do instead of ' + move.name + '.'}
-        onPress={() => show({ swap: !panel.swap })} />}
+        onPress={() => show({ swap: !panel.swap, set: null })} />}
       <Action kind="chip" icon="info" label="Full guide" onPress={guide} />
     </View>
-    {panel.swap && !fixed && <Unroll style={p.how}>
+    {panel.swap && !fixed && <Unroll style={p.how}><View ref={drawer} collapsable={false}>
       <View style={s.spread}><T kind="label">Swap for</T>
         <Action kind="link" label={'Keep ' + move.name.toLowerCase()} onPress={() => show({ swap: false })} /></View>
       <Picker guides={options} verb="Swap in" pick={swap} />
-    </Unroll>}
+    </View></Unroll>}
     <View style={p.how}>
       {move.steps.slice(0, panel.steps ? undefined : 1).map((step, i) => <View key={step} style={p.step}>
         <T kind="sub" style={[s.accent, p.stepMark]}>{i + 1}</T><T style={s.shrink}>{step}</T>

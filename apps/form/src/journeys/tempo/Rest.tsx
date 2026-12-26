@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, PanResponder, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Ellipse, G, Path } from 'react-native-svg';
 import { kgFromDisplay } from '../../features/training/model';
@@ -21,6 +21,19 @@ import { Action, Page, pending, T, useLayout } from './ui';
 import { beat, field, sizes, w, words } from './workout.tokens';
 
 const Edge = Animated.createAnimatedComponent(Path);
+/** The colour itself, with a top edge that bows by however much it is being pulled. */
+function Fabric({ tint, bow }: { tint: string; bow: SharedValue<number> }) {
+  const edge = useAnimatedProps(() => ({ d: `M0 44V33Q200 ${33 - bow.value * 22} 400 33V44Z` }));
+  return <>
+    <View style={[w.fieldFill, { backgroundColor: tint }]} />
+    <View pointerEvents="none" style={w.edge}>
+      <Svg width="100%" height="100%" viewBox="0 0 400 44" preserveAspectRatio="none">
+        <Edge animatedProps={edge} d={`M0 44V33Q200 ${33 - 22} 400 33V44Z`} fill={tint} />
+      </Svg>
+    </View>
+  </>;
+}
+
 /**
  * A field of colour pulled up from the button that was pressed. Its top edge is elastic: it bows
  * upward, swings back and settles. Everything on it travels with it, so nothing waits to be read.
@@ -36,14 +49,8 @@ export function Field({ tint, children, footer }: { tint: string; children: Reac
     bow.value = withDelay(110, withSequence(withTiming(-1.4, { duration: 130 }), withSpring(1, spring.snap)));
   }, [at, bow, quiet]);
   const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - at.value) * height * 0.5 }] }));
-  const edge = useAnimatedProps(() => ({ d: `M0 44V33Q200 ${33 - bow.value * 22} 400 33V44Z` }));
   return <Animated.View style={[w.field, !quiet && rise]}>
-    <View style={[w.fieldFill, { backgroundColor: tint }]} />
-    <View pointerEvents="none" style={w.edge}>
-      <Svg width="100%" height="100%" viewBox="0 0 400 44" preserveAspectRatio="none">
-        <Edge animatedProps={edge} d={`M0 44V33Q200 ${33 - 22} 400 33V44Z`} fill={tint} />
-      </Svg>
-    </View>
+    <Fabric tint={tint} bow={bow} />
     <ScrollView testID="tempo-workout" style={s.scroll} contentContainerStyle={w.fieldBody} showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior="never" keyboardShouldPersistTaps="handled">
       {children}
@@ -55,15 +62,16 @@ export function Field({ tint, children, footer }: { tint: string; children: Reac
 /** When rest ends the field lets go and drops away. It only decorates: the next set is already usable under it. */
 export function Retreat() {
   const { height } = useWindowDimensions();
-  const at = useSharedValue(0);
+  const at = useSharedValue(0), bow = useSharedValue(1);
   const [gone, go] = useState(false);
   useEffect(() => {
     at.value = withTiming(1, { duration: beat.retreat, easing: Easing.in(Easing.quad) });
+    bow.value = withTiming(3.4, { duration: beat.retreat });
     const end = setTimeout(() => go(true), beat.retreat);
     return () => clearTimeout(end);
-  }, [at]);
+  }, [at, bow]);
   const drop = useAnimatedStyle(() => ({ transform: [{ translateY: at.value * height }] }));
-  return gone ? null : <Animated.View pointerEvents="none" aria-hidden style={[w.retreat, { backgroundColor: field.rest }, drop]} />;
+  return gone ? null : <Animated.View pointerEvents="none" aria-hidden style={[w.retreat, drop]}><Fabric tint={field.rest} bow={bow} /></Animated.View>;
 }
 
 /** Breathing in pulls the band wide, breathing out lets it go. The words and the band share one beat. */
@@ -219,7 +227,7 @@ export function RestView({ j, run, rest, next, back, ahead }: {
         <View style={w.cardFill} />
         <Picture move={run.move} size={width < 380 ? 0.8 : 1} />
         <View style={s.fill}>
-          <T kind="small" style={w.onFieldSoft}>Next · set {run.number} of {run.move.sets}</T>
+          <T kind="small" style={w.onFieldSoft}>Set {run.number} of {run.move.sets}</T>
           <T kind="label" style={w.onField}>{run.move.name}</T>
           <T kind="small" style={w.onField}>{setLine(next, run.move, unit)}</T>
         </View>
@@ -240,6 +248,7 @@ export function RestPill({ rest, onPress }: { rest: Rest | null; onPress(): void
 
 /** The set just done, open to a correction. Saving here leaves the rest running. */
 export function LookBack({ j, run, entry, move, close }: { j: Journey; run: Training; entry: Entry; move: Move; close(): void }) {
+  const short = useShort();
   const { unit } = j.data.prefs;
   const reason = pending(j.data);
   const start = entry.kg === null ? null : shownLoad(entry.kg, unit);
@@ -257,10 +266,10 @@ export function LookBack({ j, run, entry, move, close }: { j: Journey; run: Trai
       : <Action label={run.rest ? 'Back to rest' : 'On to the next set'} testID="primary" onPress={close} />}>
     <RestPill rest={run.rest} onPress={close} />
     <Arrive from="left" style={s.grow}>
-      <T kind="title" accessibilityRole="header" testID="heading" style={[s.centered, s.top8]}>{move.name}</T>
+      <T kind={short ? 'sub' : 'title'} accessibilityRole="header" testID="heading" style={[s.centered, s.top8]}>{move.name}</T>
       <T style={[s.centered, s.muted]}>Set {place} of {move.sets}, done</T>
       <FigureStage j={j} move={move} loops={place} howTo={false} />
-      <T kind="value" style={[s.centered, s.top8]}>{setLine({ ...entry, reps, kg: load === null ? entry.kg : kgFromDisplay(load, unit) }, move, unit)}</T>
+      {!short && <T kind="value" style={[s.centered, s.top8]}>{setLine({ ...entry, reps, kg: load === null ? entry.kg : kgFromDisplay(load, unit) }, move, unit)}</T>}
     </Arrive>
     {!source && <Fields move={move} unit={unit} weight={load} reps={reps} changeLoad={setLoad} changeReps={setReps} reason={reason} />}
     <Action label="Remove this set" kind="link" onPress={remove} reason={reason} />

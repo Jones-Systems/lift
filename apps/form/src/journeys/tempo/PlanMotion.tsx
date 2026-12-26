@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { interpolate, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { planMotion } from './plan.tokens';
 import { pull, spring } from './tokens';
@@ -36,6 +36,15 @@ export function Unroll({ children, style }: { children: ReactNode; style?: Style
   return <Animated.View style={[style, !quiet && moving]}>{children}</Animated.View>;
 }
 
+/** Things in a sideways row are tossed in one after another, including the one still half off the edge. */
+export function Toss({ children, index = 0, style }: { children: ReactNode; index?: number; style?: StyleProp<ViewStyle> }) {
+  const quiet = useReduceMotion();
+  const at = useSharedValue(quiet ? 1 : 0);
+  useEffect(() => { at.value = quiet ? 1 : withDelay(Math.min(index, 5) * pull.stagger, withSpring(1, spring.settle)); }, [at, index, quiet]);
+  const moving = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - at.value) * pull.row }, { skewX: `${(1 - at.value) * pull.lean}deg` }] }));
+  return <Animated.View style={[style, !quiet && moving]}>{children}</Animated.View>;
+}
+
 /** A day's band: pulled taller when it is chosen, slack when it is not. */
 export function Pulled({ on, children, style }: { on: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const quiet = useReduceMotion();
@@ -56,8 +65,8 @@ function Leaving({ children, done, style }: { children: ReactNode; done(): void;
     const gone = setTimeout(() => finish.current(), planMotion.gone);
     return () => clearTimeout(gone);
   }, [at]);
-  const moving = useAnimatedStyle(() => ({ opacity: interpolate(at.value, [0, 0.4, 1], [1, 0.9, 0]), transform: [
-    { translateX: -planMotion.away * at.value * at.value }, { skewX: `${-planMotion.tilt * at.value}deg` },
+  const moving = useAnimatedStyle(() => ({ opacity: interpolate(at.value, [0, 0.3, 0.8], [1, 0.8, 0], 'clamp'), transform: [
+    { translateX: -planMotion.away * at.value }, { skewX: `${-planMotion.tilt * at.value}deg` },
     { scaleX: 1 + 0.25 * at.value }] }));
   return <Animated.View pointerEvents="none" aria-hidden style={[style, StyleSheet.absoluteFill, moving]}>{children}</Animated.View>;
 }

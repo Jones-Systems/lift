@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../features/shared/motion';
@@ -12,7 +12,7 @@ import { SourceFields } from '../shared/SourceFields';
 import { shownLoad } from '../weight';
 import { Bands } from './Bands';
 import { Icon } from './Icon';
-import { Constraints, Cue, Fields, FigureStage, useShort } from './Movement';
+import { Constraints, Cue, Fields, FigureStage, foldsNote, useShort } from './Movement';
 import { Arrive, Burst, Squeeze } from './motion';
 import { PauseSheet } from './Pause';
 import { useScreenName } from './report';
@@ -70,11 +70,12 @@ function usePlanned(j: Journey, run: Training | null) {
   return { numbers, lighten: (value: number) => setAsk({ slot, load: value }) };
 }
 
-function Heading({ j, move, finish }: { j: Journey; move: Move; finish?: boolean }) {
+function Heading({ j, move, finish, children }: { j: Journey; move: Move; finish?: boolean; children?: ReactNode }) {
   const short = useShort();
   return <View style={[w.name, short && w.nameShort]}>
-    <T testID="heading" accessibilityRole="header" kind={short ? 'sub' : 'title'} style={w.nameText}>{move.name}</T>
-    {finish && <Action label="Finish" kind="link" onPress={() => j.go('finish')} reason={pending(j.data)} />}
+    <T testID="heading" accessibilityRole="header" kind={short ? 'sub' : 'value'} style={w.nameText}>{move.name}</T>
+    {finish && <Action label="Finish" kind="link" style={short && w.finishShort} onPress={() => j.go('finish')} reason={pending(j.data)} />}
+    {children}
   </View>;
 }
 
@@ -85,24 +86,26 @@ function LogSet({ j, run, numbers }: { j: Journey; run: Training; numbers: Numbe
   const source = move.kind.startsWith('source-');
   const invalid = move.kind === 'weighted' && draft.kg == null ? 'Choose a weight before logging this set.' : 'Check the set details before saving.';
   const last = lastTime(j, run);
+  const short = useShort();
   const done = setsOf(run.session, move).length;
+  const cancel = editing && <Action label="Cancel edit" kind="link" style={short && w.finishShort} onPress={run.cancelEdit} reason={reason} />;
   return <Page id="tempo-workout" footer={<View style={w.foot}>
     <Action testID="primary" icon="check" label={editing ? 'Save changes' : `Log set ${run.number}`} reason={reason ?? (!run.canSave ? invalid : undefined)}
       onPress={() => { haptic('medium'); run.save(); }} />
-    {editing && <Action label="Cancel edit" kind="link" onPress={run.cancelEdit} reason={reason} />}
+    {!short && cancel}
   </View>}>
     <BlockReminder j={j} />
     <Arrive key={move.key} style={s.grow}>
-      <Heading j={j} move={move} finish={!editing} />
+      <Heading j={j} move={move} finish={!editing}>{short && cancel}</Heading>
       {!!run.cue && <Cue j={j} move={move} cue={run.cue} />}
       <FigureStage j={j} move={move} loops={done} />
-      <Constraints move={move} />
+      {!foldsNote(j, move, short) && <Constraints move={move} />}
     </Arrive>
     <SetChips j={j} run={run} numbers={numbers} />
     {source ? <View style={s.endSpace}><SourceFields j={j} /></View>
-      : <Fields key={move.key} move={move} unit={j.data.prefs.unit} reason={reason} weight={draft.kg == null ? null : run.load} reps={run.reps}
+      : <Fields key={'fields-' + move.key} move={move} unit={j.data.prefs.unit} reason={reason} weight={draft.kg == null ? null : run.load} reps={run.reps}
           changeLoad={run.changeLoad} changeReps={run.changeReps} />}
-    {!!last && !editing && <View style={w.last}>
+    {!!last && !editing && <View style={[w.last, short && w.lastShort]}>
       <Icon name="history" size={16} tint={color.muted} /><T kind="detail" style={[s.muted, s.shrink]}>{last}</T>
     </View>}
   </Page>;
@@ -111,6 +114,7 @@ function LogSet({ j, run, numbers }: { j: Journey; run: Training; numbers: Numbe
 /** The next set, ready to look at while rest keeps counting in the pill. */
 function LookAhead({ j, run, numbers, close }: { j: Journey; run: Training; numbers: Numbers; close(): void }) {
   const { move, rest, number } = run;
+  const short = useShort();
   if (!rest) return null;
   return <Page id="tempo-workout" footer={<Action testID="primary" icon="play" label={`Start set ${number} now`} onPress={rest.skip} reason={pending(j.data)} />}>
     <RestPill rest={rest} onPress={close} />
@@ -118,7 +122,7 @@ function LookAhead({ j, run, numbers, close }: { j: Journey; run: Training; numb
       <Heading j={j} move={move} />
       {!!run.cue && <Cue j={j} move={move} cue={run.cue} />}
       <FigureStage j={j} move={move} loops={setsOf(run.session, move).length} />
-      <Constraints move={move} />
+      {!foldsNote(j, move, short) && <Constraints move={move} />}
       <View style={w.planned}>
         <T kind="sub" style={s.accent}>Set {number} of {move.sets}</T><T kind="sub">{setLine(numbers, move, j.data.prefs.unit)}</T>
       </View>
@@ -220,7 +224,7 @@ export function Workout({ j }: { j: Journey }) {
       </View>
       <Track run={run} landed={seen.current.landed} />
     </View>
-    <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}>
+    <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><View style={w.below}>
       {editing ? <LogSet key="log" j={j} run={run} numbers={numbers} />
         : behind && behindMove ? <LookBack key={behind.id} j={j} run={run} entry={behind} move={behindMove} close={close} />
           : !needsSet ? <Done j={j} run={run} />
@@ -229,7 +233,7 @@ export function Workout({ j }: { j: Journey }) {
                   back={() => setLook({ at: 'back', id: rest.entry.id })} ahead={() => setLook({ at: 'ahead' })} />
                 : <LogSet key="log" j={j} run={run} numbers={numbers} />}
       {drops > 0 && !rest && <Retreat key={drops} />}
-    </SafeAreaInsetsContext.Provider>
+    </View></SafeAreaInsetsContext.Provider>
     <PauseSheet j={j} run={run} open={pausing} onClose={carryOn} lighten={lighten}
       load={run.move.kind === 'weighted' && numbers.kg !== null ? shownLoad(numbers.kg, j.data.prefs.unit) : null} />
   </View>;

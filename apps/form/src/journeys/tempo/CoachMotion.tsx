@@ -1,10 +1,33 @@
-import React, { useEffect, useRef, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, interpolate, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { coachMotion as m, coachStyle as c, string } from './coach.tokens';
 import { color, spring } from './tokens';
+
+/** Tall messages lean less, so their words always stay on the band. */
+const leanFor = (height: number) => Math.max(m.rest, -Math.atan(m.reach / Math.max(1, height)) * 180 / Math.PI);
+export function Lean({ style }: { style: StyleProp<ViewStyle> }) {
+  const [height, measure] = useState(0);
+  return <View style={[style, { transform: [{ skewX: `${leanFor(height)}deg` }] }]} onLayout={event => measure(event.nativeEvent.layout.height)} />;
+}
+
+/** Art that loses its room lets go upwards and fades, rather than blinking out. */
+export function Bow({ children, gone, size, done }: { children: ReactNode; gone: boolean; size?: number; done(): void }) {
+  const quiet = useReduceMotion();
+  const at = useSharedValue(0);
+  const finish = useRef(done);
+  finish.current = done;
+  useEffect(() => {
+    at.value = gone && !quiet ? withTiming(1, { duration: m.bow }) : 0;
+    if (!gone) return;
+    const end = setTimeout(() => finish.current(), quiet ? 0 : m.bow);
+    return () => clearTimeout(end);
+  }, [at, gone, quiet]);
+  const moving = useAnimatedStyle(() => ({ opacity: 1 - at.value, transform: [{ translateY: -m.rise * at.value }, { scale: 1 - at.value * m.shrink }] }));
+  return <Animated.View pointerEvents="none" style={[gone ? c.bowing : c.fill, size !== undefined && { height: size }, moving]}>{children}</Animated.View>;
+}
 
 /** Your words are flung off the band below. */
 export function Fling({ children, fresh, style }: { children: ReactNode; fresh: boolean; style?: StyleProp<ViewStyle> }) {
@@ -20,10 +43,12 @@ export function Release({ children, fresh, style, back }: { children: ReactNode;
   const quiet = useReduceMotion();
   const at = useSharedValue(fresh && !quiet ? 0 : 1);
   useEffect(() => { at.value = quiet ? 1 : withSpring(1, spring.snap); }, [at, quiet]);
+  const [height, measure] = useState(0);
+  const rest = leanFor(height);
   const band = useAnimatedStyle(() => ({ transform: [{ scaleX: interpolate(at.value, [0, 1], [m.start, 1]) },
-    { skewX: `${interpolate(at.value, [0, 1], [m.lean, m.rest])}deg` }] }));
+    { skewX: `${interpolate(at.value, [0, 1], [m.lean, rest])}deg` }] }), [rest]);
   const words = useAnimatedStyle(() => ({ transform: [{ translateX: (at.value - 1) * -m.lean }] }));
-  return <View style={style}>
+  return <View style={style} onLayout={event => measure(event.nativeEvent.layout.height)}>
     <Animated.View style={[back, band]} />
     <Animated.View style={!quiet && words}>{children}</Animated.View>
   </View>;

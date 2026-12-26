@@ -1,9 +1,7 @@
 import { Platform, StyleSheet } from 'react-native';
 import type { Direction } from '../../port';
-import { fonts, palettes as shared } from '../../shared/tokens';
+import { faceFor, fonts, palettes as shared } from '../../shared/tokens';
 
-const text = (fontFamily: string, fontSize: number, lineHeight: number, letterSpacing: number) =>
-  ({ fontFamily, fontSize, lineHeight, letterSpacing });
 const { book: regular, medium, strong: semibold, bold, heavy } = fonts;
 const serif = Platform.OS === 'android' ? 'serif' : fonts.serif;
 function palette(variant: Direction) {
@@ -17,7 +15,7 @@ export const palettes = {
     ...palette('harbor'), edge: '#70867E', distant: '#9EC6B3', near: '#659082', sea: '#D4E9E2',
   },
   tempo: {
-    ...palette('tempo'), edge: '#74819C', near: '#244AFF', sea: '#DBE5FF',
+    ...palette('tempo'), edge: '#6F867D', near: '#0F7D66', sea: '#D5ECEA',
   },
 };
 export const white = shared.harbor.white;
@@ -30,6 +28,8 @@ function styles(variant: Direction) {
   const c = palettes[variant];
   const edge = shared[variant].inset;
   const control = harbor ? 16 : 12;
+  const text = (family: string, fontSize: number, lineHeight: number, letterSpacing: number) =>
+    ({ fontFamily: faceFor(variant, family), fontSize, lineHeight, letterSpacing: harbor ? letterSpacing : letterSpacing / 3 });
   const curve = shared[variant].buttonRadius;
   return StyleSheet.create({
     page: { flex: 1, backgroundColor: c.canvas },

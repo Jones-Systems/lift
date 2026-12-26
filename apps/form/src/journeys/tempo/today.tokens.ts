@@ -23,7 +23,7 @@ export const lanes = {
   height: 93, runner: 74, runnerHeight: 44, gap: 6, start: 34, finish: 22, anchor: 9, strand: 9, sag: 0.55, hop: -9, wait: 70,
 } as const;
 
-export const heroShape = { headroom: 34, nudge: 0.2, figure: { most: 250, part: 0.65, across: 0.82 }, frontTurn: -3.2, backTurn: 2.6, slide: 60, head: 116, column: 0.57,
+export const heroShape = { headroom: 34, nudge: 0.2, figure: { most: 250, part: 0.65, across: 0.82 }, frontTurn: -3.2, backTurn: 2.6, slide: 60, patience: 350, head: 116, column: 0.57,
   name: { most: 64, least: 32, line: 1.02, letter: 0.66, tight: -0.022 } } as const;
 
 export const todayKit = StyleSheet.create({
@@ -72,7 +72,6 @@ export const todayKit = StyleSheet.create({
   heroFlat: { right: -26, bottom: 8 },
   // The trainer stands in front of a low sun, so a green shirt stays clear of the green band.
   sun: { ...round, position: 'absolute', right: -46, bottom: 2, width: 188, height: 188, backgroundColor: color.done },
-  meta: { ...row, flexWrap: 'wrap', columnGap: 14, rowGap: 2, marginTop: 4 },
   heroAction: { marginTop: 12 },
   heroLinks: { ...row, flexWrap: 'wrap', justifyContent: 'space-around', minHeight: 44, marginTop: 1, marginBottom: 20 },
   quiet: { ...row, ...round, justifyContent: 'center', minHeight: 44, paddingHorizontal: 8, gap: 7 },

@@ -1,14 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useReduceMotion } from '../../features/shared/motionProvider';
+import { dayText } from '../dates';
 import type { Journey } from '../model';
 import type { Routine } from '../port';
 import { Bands } from './Bands';
 import { coachMotion, coachStyle as c, ideaTints } from './coach.tokens';
-import { Beats, Fling, PluckedBand, Release } from './CoachMotion';
+import { Beats, Bow, Fling, Lean, PluckedBand, Release } from './CoachMotion';
 import { Icon, type SymbolName } from './Icon';
 import { Arrive, Squeeze } from './motion';
-import { answer, greeting, helpFor, lighter, lighterDone, mentioned, nextDay, openers, openWorkout } from './replies';
+import { Toss } from './PlanMotion';
+import { answer, greeting, helpFor, lighter, lighterDone, mentioned, nextDay, openers, openWorkout, today } from './replies';
 import { useStage } from './stage';
 import { targetsFor, useExtras, type CoachAction, type Message } from './store';
 import { color, s, type } from './tokens';
@@ -21,20 +23,20 @@ function useButtons(j: Journey, made: (undo: () => void) => void) {
   const { active, paused, plan, sample, prefs } = j.data;
   return (message: Message): Button[] => (message.actions ?? []).flatMap((action: CoachAction): Button[] => {
     if (action === 'resume') return active ? [
-      { label: 'Finish here', icon: 'check', run: () => j.go('finish') }, { label: 'Leave it for later', icon: 'clock', run: j.leave }]
-      : paused ? [{ label: 'Resume workout', icon: 'play', run: j.begin }] : [];
+      ...active.sets.length ? [{ label: 'Finish here', icon: 'check' as const, run: () => j.go('finish') }] : [], { label: 'Leave it for later', icon: 'clock', run: j.leave }]
+      : paused && message.text !== helpFor('unwell').reply.text ? [{ label: 'Resume workout', icon: 'play', run: j.begin }] : [];
     if (action === 'guide') {
       const guide = mentioned(message.text, j);
       return guide ? [{ label: 'Show me ' + guide.name.toLowerCase(), icon: 'play', run: () => j.go('guide', { guide }) }] : [];
     }
     if (action === 'progress') return active ? [] : [{ label: 'See my progress', icon: 'progress', run: () => j.select('progress') }];
     if (openWorkout(j) || !sample || !plan) return [];
-    const day = nextDay(j);
+    const day = nextDay(j), soon = (date: string) => date === today(j);
     switch (action) {
       case 'swap': return [{ label: 'Edit today’s workout', icon: 'swap', run: stage.edit }];
       case 'shorter': return plan.minutes > 5 ? [{ label: 'Shorten to 5 min', icon: 'short', run: () => j.go('shorten') }] : [];
-      case 'move-day': return day ? [{ label: 'Move my workout', icon: 'plan', run: () => j.go('reschedule', { date: day.date }) }] : [];
-      case 'rest-day': return day ? [{ label: 'Take a rest day', icon: 'heart', run: () => j.go('week', { date: day.date }) }] : [];
+      case 'move-day': return day ? [{ label: soon(day.date) ? 'Move my workout' : `Move ${dayText(day.date, { weekday: 'long' })}’s workout`, icon: 'plan', run: () => j.go('reschedule', { date: day.date }) }] : [];
+      case 'rest-day': return day ? [{ label: soon(day.date) ? 'Take a rest day' : `Make ${dayText(day.date, { weekday: 'long' })} a rest day`, icon: 'heart', run: () => j.go('week', { date: day.date }) }] : [];
       case 'lighter': {
         const changes = lighter(j, extras);
         return changes.length ? [{ label: 'Make today lighter', icon: 'down', run() {
@@ -48,10 +50,9 @@ function useButtons(j: Journey, made: (undo: () => void) => void) {
   });
 }
 
-const lean = { transform: [{ skewX: `${coachMotion.rest}deg` }] };
 function Said({ message, fresh, buttons }: { message: Message; fresh: boolean; buttons: Button[] }) {
   if (message.from === 'you') return <Fling fresh={fresh} style={c.you}>
-    <View style={[c.back, c.youBack, lean]} />
+    <Lean style={[c.back, c.youBack]} />
     <View style={c.words} accessible accessibilityLabel={'You said, ' + message.text}><T style={s.white}>{message.text}</T></View>
   </Fling>;
   return <View>
@@ -69,12 +70,12 @@ function Ideas({ ideas, ask, deep }: { ideas: string[]; ask(text: string): void;
   return <ScrollView horizontal style={s.fit} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" testID="ideas"
     contentContainerStyle={[c.ideas, deep && c.ideasDeep]} accessibilityLabel="Ideas to ask">
     {rows.map((row, r) => <View key={r} style={[c.ideaRow, r > 0 && c.ideaShift]}>
-      {row.map((idea, i) => <Arrive key={idea} index={i + r}>
+      {row.map((idea, i) => <Toss key={idea} index={i + r}>
         <Squeeze accessibilityRole="button" accessibilityLabel={idea} onPress={() => ask(idea)} style={c.idea}>
           <View style={[c.ideaBack, { backgroundColor: ideaTints[(i + r * 2) % ideaTints.length] }]} />
           <T kind="label">{idea}</T>
         </Squeeze>
-      </Arrive>)}
+      </Toss>)}
     </View>)}
   </ScrollView>;
 }
@@ -101,8 +102,11 @@ function Write({ send }: { send(text: string): void }) {
 /** The bands keep whatever room the conversation leaves, and bow out when it needs it all. */
 function Art({ j }: { j: Journey }) {
   const [room, measure] = useState(0);
+  const fits = room > coachMotion.artRoom;
+  const [size, keep] = useState(0);
+  useEffect(() => { if (fits) keep(room); }, [fits, room]);
   return <View style={c.art} onLayout={event => measure(event.nativeEvent.layout.height)}>
-    {room > coachMotion.artRoom && <Bands days={Math.max(1, j.week.target)} quiet={j.quiet} />}
+    {(fits || size > 0) && <Bow gone={!fits} size={fits ? undefined : size} done={() => keep(0)}><Bands days={Math.max(1, j.week.target)} quiet={j.quiet} /></Bow>}
   </View>;
 }
 
@@ -183,7 +187,7 @@ export function CoachPage({ j }: { j: Journey }) {
           {chat.map(message => <Said key={message.id} message={message} fresh={!opened.current.has(message.id)}
             buttons={message === last && !waiting ? [...buttons(message), ...put] : []} />)}
           {waiting && <View style={c.coach} accessible accessibilityLiveRegion="polite" accessibilityLabel="Coach is writing">
-            <View style={[c.back, c.coachBack, lean]} />
+            <Lean style={[c.back, c.coachBack]} />
             <View style={c.thinking}><Beats /></View>
           </View>}
         </View>}

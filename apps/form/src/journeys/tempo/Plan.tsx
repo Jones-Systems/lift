@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, type ScrollView } from 'react-native';
+import { useWindowDimensions, View, type ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { dayText } from '../dates';
 import type { Journey } from '../model';
@@ -85,6 +86,22 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [stage.editing]);
 
+  // Something that opens under the thumb scrolls just far enough to be seen whole.
+  const drawer = useRef<View>(null);
+  const { height } = useWindowDimensions(), { top } = useSafeAreaInsets();
+  const { set, swap } = panel;
+  useEffect(() => {
+    if (set === null && !swap) return;
+    const settle = setTimeout(() => {
+      const node = drawer.current;
+      if (node && page.current) node.measureLayout(page.current, (_x, y, _w, tall) => node.measureInWindow((_wx, wy) => {
+        const below = wy + tall - height + (large ? planMotion.dockLarge : planMotion.dock);
+        if (below > 0) scroll.current?.scrollTo({ y: y - wy + top + below, animated: !quiet });
+      }));
+    }, planMotion.beat);
+    return () => clearTimeout(settle);
+  }, [set, swap]);
+
   const toggle = (key: string) => { changes.clear(); setPanel(closed); setOpen(open === key ? null : key); };
   const logged = (key: string): Entry[] => day.today ? paused?.sets.filter(entry => entry.key === key) ?? [] : [];
   const options = (key?: string) => alternatives(data.catalog, plan, sample.setup, plan.moves.find(move => move.key === key));
@@ -145,7 +162,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
               <View ref={node => { rows.current[move.key] = node; }} collapsable={false}>
                 <PlanRow move={move} index={index} unit={prefs.unit} logged={logged(move.key)} fixed={fixed}
                   targets={targetsFor(move, day.today ? extras : { targets: {} })}
-                  open={open === move.key} toggle={() => toggle(move.key)} panel={panel} show={patch => setPanel({ ...panel, ...patch })}
+                  open={open === move.key} toggle={() => toggle(move.key)} panel={panel} drawer={drawer} show={patch => setPanel({ ...panel, ...patch })}
                   options={open === move.key ? options(move.key) : []} change={targets => extras.setTargets(move, targets)}
                   sets={(n, without) => changes.sets(move, n, without)}
                   swap={guide => { setPanel(closed); changes.swap(move, guide); }} guide={() => j.go('guide', { guide: move })} />

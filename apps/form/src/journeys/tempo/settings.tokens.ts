@@ -10,7 +10,6 @@ export const knob = { travel: 26, stretch: 0.35 } as const;
 
 export const settingsKit = StyleSheet.create({
   bar: { ...row, gap: 12, minHeight: 60, marginBottom: 4 },
-  title: { marginBottom: 2 },
   section: { marginTop: 22, gap: 6 },
   units: { flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 4 },
   unit: { ...center, flexGrow: 1, flexBasis: 0, minWidth: 130, minHeight: 84, borderRadius: 42, borderCurve: 'continuous', backgroundColor: color.neutral, paddingHorizontal: 12, paddingVertical: 10 },
@@ -19,7 +18,7 @@ export const settingsKit = StyleSheet.create({
   stops: { flexDirection: 'row' },
   stop: { flex: 1, minWidth: 0, alignItems: 'center', height: restBand.height },
   stopBox: { position: 'absolute', top: 0, left: 0, right: 0, height: restBand.base * 2, ...center },
-  stopOn: { ...round, ...center, width: restBand.mark, height: restBand.mark, backgroundColor: color.action },
+  stopOn: { ...round, ...center, minWidth: restBand.mark, paddingHorizontal: 7, height: restBand.mark, backgroundColor: color.action },
   toggle: { ...row, minHeight: 66, gap: 14, paddingVertical: 8 },
   toggleText: { flex: 1, minWidth: 0 },
   icon: { ...round, ...center, width: 46, height: 46, backgroundColor: color.tint },
