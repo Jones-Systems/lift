@@ -42,8 +42,10 @@ export const movementCaptureProtocolSchema = z.object({
 
 export const movementSummarySchema = z.object({
   repCount: z.number().int().min(1).max(movementAssessmentLimits.reps),
+  totalRepCount: z.number().int().min(movementAssessmentLimits.reps + 1).max(Number.MAX_SAFE_INTEGER).optional(),
   validFrameRatio: fraction,
   avgBottomKneeAngleDeg: nullable(0, 180),
+  avgBottomElbowAngleDeg: nullable(0, 180).optional(),
   avgBottomThighAngleDeg: nullable(-180, 180),
   avgTorsoLeanDeg: nullable(-180, 180),
   avgEccentricSec: nullable(0, 60),
@@ -57,6 +59,7 @@ export const movementSummarySchema = z.object({
 export const movementRepSchema = z.object({
   repIndex: z.number().int().min(1).max(movementAssessmentLimits.reps),
   bottomKneeAngleDeg: nullable(0, 180),
+  bottomElbowAngleDeg: nullable(0, 180).optional(),
   bottomThighAngleDeg: nullable(-180, 180),
   torsoLeanDeg: nullable(-180, 180),
   eccentricSec: nullable(0, 60),
@@ -115,6 +118,13 @@ export const movementAssessmentInputSchema = z.object({
     issue(UNCALIBRATED_METRIC_MESSAGE);
   }
   if (input.setRevision !== undefined && input.setId === undefined) issue('A set revision requires its set.');
+  if (input.summary.totalRepCount !== undefined && input.summary.repCount !== movementAssessmentLimits.reps) {
+    issue('Only a set with the full window of counted reps can report a larger total.');
+  }
+  if (input.exerciseKind !== 'bench_press' && input.exerciseKind !== 'overhead_press' &&
+    (input.summary.avgBottomElbowAngleDeg != null || input.reps.some(rep => rep.bottomElbowAngleDeg != null))) {
+    issue('Only a press has a bottom elbow angle.');
+  }
   const indexes = input.reps.map(rep => rep.repIndex);
   if (new Set(indexes).size !== indexes.length || input.reps.length > input.summary.repCount ||
     indexes.some(index => index > input.summary.repCount)) issue('Rep records must be unique and within the rep count.');

@@ -67,7 +67,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: After analyzing, a live set or the sample set
 - Reachable: Shipped
 - Source: [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx)
-- States: result; could not judge; saving; a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads; saved; save failed; deleted
+- States: result; could not judge; rep table shows the first 50 and the full count for a longer set; saving; a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads; saved; save failed; deleted
 - Test ids: `movement-review` `movement-review-title` `movement-badge-mode` `movement-badge-calibration` `movement-badge-bodyscan` `movement-badge-sample` `movement-review-summary` `movement-abstained` `movement-replay` `movement-readout` `movement-readout-drift` `movement-readout-speed` `movement-table` `movement-row-*` `movement-critique` `movement-issue-*` `movement-saved` `movement-save-blocked` `movement-save` `movement-save-unknown` `movement-save-failed` `movement-retake` `movement-deleted`
 
 ## Saved form check
@@ -76,6 +76,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: A saved-check badge on a workout or session movement; Progress > Movement capabilities > a recent check
 - Reachable: Shipped
 - Source: [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx)
+- States: default; measured elbow angles on bench and overhead presses; first 50 reps and full count for longer sets saved with the total
 - Test ids: `movement-saved-review` `movement-close`
 
 ## Delete saved check confirmation

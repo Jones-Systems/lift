@@ -74,12 +74,12 @@ test('save, list, get, delete and capabilities use the exact contract, paths and
     if (method === 'POST') return saved();
     if (method === 'DELETE') return { deleted: true, id };
     if (url.startsWith('/v1/movement-assessments/capabilities')) return capabilities();
-    if (url === `/v1/movement-assessments/${id}`) return saved();
+    if (url === `/v1/movement-assessments/${id}?include=review`) return saved();
     return { items: [saved(), saved({ id: 'second' })] };
   });
   const value = input();
   assert.equal((await f.store.saveMovementAssessment(value, 'intent-1')).id, id);
-  assert.deepEqual(f.calls[0], ['/v1/movement-assessments', 'POST', value, 'intent-1']);
+  assert.deepEqual(f.calls[0], ['/v1/movement-assessments?include=review', 'POST', value, 'intent-1']);
   assert.equal((await f.store.listMovementAssessments()).items.length, 2);
   assert.equal((await f.store.listMovementAssessments({ exerciseKind: 'squat', workoutSessionId: 'session-1', limit: 10 })).items.length, 2);
   assert.equal((await f.store.getMovementAssessment(id)).captureProtocol.protocolFingerprint, 'side-30-plate-450-v1');
@@ -87,11 +87,55 @@ test('save, list, get, delete and capabilities use the exact contract, paths and
   assert.equal((await f.store.getMovementCapabilities({ exerciseKind: 'squat' })).exercises[0].cohorts[0].metrics.overallScore.latest, 78);
   await f.store.getMovementCapabilities();
   assert.deepEqual(f.calls.slice(1).map(call => call.slice(0, 2)), [
-    ['/v1/movement-assessments', 'GET'],
-    ['/v1/movement-assessments?exerciseKind=squat&workoutSessionId=session-1&limit=10', 'GET'],
-    [`/v1/movement-assessments/${id}`, 'GET'], [`/v1/movement-assessments/${id}`, 'DELETE'],
+    ['/v1/movement-assessments?include=review', 'GET'],
+    ['/v1/movement-assessments?exerciseKind=squat&workoutSessionId=session-1&limit=10&include=review', 'GET'],
+    [`/v1/movement-assessments/${id}?include=review`, 'GET'], [`/v1/movement-assessments/${id}`, 'DELETE'],
     ['/v1/movement-assessments/capabilities?exerciseKind=squat', 'GET'], ['/v1/movement-assessments/capabilities', 'GET']]);
   assert.equal(f.calls[4][3], 'intent-2');
+});
+
+test('reopening a press retains the full count and both angles, and all three must match the save receipt', async () => {
+  const press = input({ exerciseKind: 'overhead_press', summary: { ...input().summary, repCount: 50,
+    totalRepCount: 53, avgBottomElbowAngleDeg: 90 }, reps: [rep(1, { bottomElbowAngleDeg: 0 }), rep(50, { bottomElbowAngleDeg: 180 })] });
+  const result = saved(press);
+  const f = fixture(async () => result);
+  assert.deepEqual(await f.store.saveMovementAssessment(press, 'press'), result);
+  assert.deepEqual(await f.store.getMovementAssessment(id), result);
+  for (const change of [{ summary: { ...press.summary, totalRepCount: 52 } }, { summary: { ...press.summary, avgBottomElbowAngleDeg: 89 } },
+    { reps: [rep(1), press.reps[1]] }]) {
+    const other = fixture(async () => ({ ...result, ...change }));
+    await assert.rejects(other.store.saveMovementAssessment(press, 'press'), { code: 'invalid_response' });
+    await assert.rejects(other.store.deleteMovementAssessment(id, 'delete'), { code: 'invalid_response' });
+    assert.equal(other.calls.length, 1);
+  }
+});
+
+test('null angles are omitted, invalid angles and inconsistent counts are refused', async () => {
+  const press = input({ exerciseKind: 'bench_press' });
+  const nullable = { ...press, summary: { ...press.summary, avgBottomElbowAngleDeg: null },
+    reps: [rep(1, { bottomElbowAngleDeg: null }), press.reps[1]] };
+  assert.deepEqual(decodeMovementAssessment(saved(nullable)), saved(press));
+  const f = fixture(async () => saved(press));
+  await f.store.saveMovementAssessment(nullable, 'nulls');
+  assert.deepEqual(f.calls[0][2], press);
+  for (const angle of [-0.01, 180.01, '90', Infinity, NaN]) {
+    assert.throws(() => decodeMovementAssessment(saved({ ...press, reps: [rep(1, { bottomElbowAngleDeg: angle })] })), { code: 'invalid_response' });
+    assert.throws(() => decodeMovementAssessment(saved({ ...press, summary: { ...press.summary, avgBottomElbowAngleDeg: angle } })), { code: 'invalid_response' });
+  }
+  for (const [repCount, totalRepCount] of [[49, 51], [50, 50], [50, 51.5], [50, null], [50, '52'], [50, Number.MAX_SAFE_INTEGER + 1]]) {
+    assert.throws(() => decodeMovementAssessment(saved({ summary: { ...press.summary, repCount, totalRepCount } })), { code: 'invalid_response' });
+  }
+});
+
+test('an older server refusing the review query can still list and open saved checks', async () => {
+  const f = fixture(async url => {
+    if (url.includes('include=')) throw new ApiError(422, 'movement_assessment_invalid_input', 'Refused.');
+    return url.endsWith(id) ? saved() : { items: [saved()] };
+  });
+  assert.deepEqual((await f.store.listMovementAssessments({ limit: 1 })).items, [saved()]);
+  assert.deepEqual(await f.store.getMovementAssessment(id), saved());
+  assert.deepEqual(f.calls.map(call => call[0]), ['/v1/movement-assessments?limit=1&include=review', '/v1/movement-assessments?limit=1',
+    `/v1/movement-assessments/${id}?include=review`, `/v1/movement-assessments/${id}`]);
 });
 
 test('the shape of the clip is saved, and a server that does not know it yet still saves the check', async () => {
@@ -109,8 +153,8 @@ test('the shape of the clip is saved, and a server that does not know it yet sti
   const record = await older.store.saveMovementAssessment(input({ captureProtocol: landscape }), 'intent-2');
   assert.equal(Object.hasOwn(record.captureProtocol, 'aspectRatio'), false);
   assert.deepEqual(older.calls, [
-    ['/v1/movement-assessments', 'POST', input({ captureProtocol: landscape }), 'intent-2'],
-    ['/v1/movement-assessments', 'POST', input(), 'intent-2']]);
+    ['/v1/movement-assessments?include=review', 'POST', input({ captureProtocol: landscape }), 'intent-2'],
+    ['/v1/movement-assessments?include=review', 'POST', input(), 'intent-2']]);
 
   // Nothing else is sent twice: a check that is refused anyway, one without the shape, or an unknown result.
   for (const [captureProtocol, error, calls] of [[landscape, refused(), 2], [calibrated, refused(), 1],
@@ -377,7 +421,7 @@ test('a clean read authorizes the replacement check but never a stale confirmati
 for (const method of ['get', 'save']) {
   test(`an unreadable ${method} response immediately restricts an earlier check`, async () => {
     const f = fixture(async (path, verb) => verb === 'DELETE' ? { id, deleted: true }
-      : path.endsWith('/movement-assessments') && verb === 'GET' ? { items: [saved()] } : saved({ schemaVersion: 2 }));
+      : path.endsWith('/movement-assessments?include=review') && verb === 'GET' ? { items: [saved()] } : saved({ schemaVersion: 2 }));
     const [original] = (await f.store.listMovementAssessments()).items;
     await assert.rejects(method === 'get' ? f.store.getMovementAssessment(id) : f.store.saveMovementAssessment(input(), 'save'),
       { code: 'invalid_response' });

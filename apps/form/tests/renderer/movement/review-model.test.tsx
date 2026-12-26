@@ -5,11 +5,12 @@ import { MC } from '../../../src/features/movement/copy';
 import { MovementCapabilitiesSection } from '../../../src/features/movement/MovementCapabilitiesSection';
 import { angleText, MovementReviewView } from '../../../src/features/movement/MovementReviewView';
 import {
-  assessmentFingerprint, coreProportions, nativeProportions, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleClipFor, sampleInput,
+  assessmentFingerprint, badgeText, coreProportions, nativeProportions, reviewFromInput, reviewFromLiveSummary, reviewFromRecord, sampleClipFor, sampleInput,
 } from '../../../src/features/movement/review';
 import { toLiftSetInput } from '../../../src/native/movementVision';
 import { EXERCISE_KINDS, POSE_COPY, findProhibitedClaims, withheldSentence, type ExerciseKind } from '../../../src/pose';
 import { collectStrings } from '../../../src/pose/copy';
+import { generateClip, MOVEMENTS } from '../../../src/pose/fixtures';
 import { CLIP, SAVED_PROPORTIONS, calibrationFor, clipResult, emptySummary, fakeStore, liveRep, ports, record } from './harness';
 
 const FINGERPRINT = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,95}$/;
@@ -148,6 +149,45 @@ describe('derived-only, calibration-honest payloads', () => {
 });
 
 describe('other review sources', () => {
+  test.each(['bench_press', 'overhead_press'] as const)('%s keeps measured elbow angles and their average after saving', async exercise => {
+    const fresh = reviewFromInput(sampleInput(exercise, null, null), { captureMode: 'post_clip' });
+    const angles = fresh.reps.map(rep => rep.elbowAngleDeg!);
+    expect(angles.length).toBeGreaterThan(0);
+    expect(angles.every(Number.isFinite)).toBe(true);
+    const store = fakeStore().store;
+    const saved = await store.saveMovementAssessment(fresh.saveInput!, 'angles');
+    const reopened = reviewFromRecord(await store.getMovementAssessment(saved.id));
+    expect(reopened.reps.map(rep => rep.elbowAngleDeg)).toEqual(angles.map(angle => Math.round(angle * 10) / 10));
+    expect(reopened.savedRecord!.summary.avgBottomElbowAngleDeg).toBeCloseTo(angles.reduce((a, b) => a + b) / angles.length, 1);
+    await render(<MovementReviewView review={reopened} store={store} />);
+    const angle = angleText(fresh.reps[0]!, 'press');
+    expect(within(screen.getByTestId('movement-row-1')).getByText(angle)).toBeTruthy();
+    expect(screen.getByTestId('movement-readout').props.accessibilityLabel).toContain(angle);
+    await cleanup();
+  });
+
+  test('a filmed set keeps its full count and shows how many rows are available before and after reopening', async () => {
+    const clip = generateClip(MOVEMENTS.squat, { reps: 53, fps: 15 });
+    const fresh = reviewFromInput({ exercise: 'squat', frames: clip.frames, bar: clip.bar ?? null,
+      protocol: { mode: 'offline', view: 'side', nominalFps: 15 } }, { captureMode: 'post_clip' });
+    expect(fresh.reps).toHaveLength(53);
+    const input = fresh.saveInput!;
+    expect(input.summary).toMatchObject({ repCount: 50, totalRepCount: 53 });
+    expect(input.reps.map(r => r.repIndex)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    expect(input.barPathSummary!.every(point => point.repIndex <= 50)).toBe(true);
+    const saved = record('long', input), reopened = reviewFromRecord(saved);
+    expect(reopened.reps).toHaveLength(50);
+    expect(reopened.summary).toBe('53 reps');
+    expect(badgeText(saved)).toContain('53 reps');
+    for (const review of [fresh, reopened]) {
+      await render(<MovementReviewView review={review} store={null} />);
+      expect(screen.getByText('Showing the first 50 of 53')).toBeTruthy();
+      expect(screen.getByTestId('movement-row-50')).toBeTruthy();
+      expect(screen.queryByTestId('movement-row-51')).toBeNull();
+      await cleanup();
+    }
+  });
+
   test('a saved clip is redrawn in the shape it was filmed in, and one saved before shapes were kept stays upright', () => {
     for (const [exercise, shape] of [['bench_press', 16 / 9], ['squat', 9 / 16]] as const) {
       const fresh = reviewFromInput(toLiftSetInput(clipResult(CLIP, exercise, true) as never, null), { captureMode: 'post_clip' });
@@ -191,6 +231,28 @@ const liveOnly = (exercise: ExerciseKind, calibration: unknown, reps: unknown[],
 describe('a live set with no replay recording', () => {
   const uncalibrated = calibrationFor(null, false);
   const two = [liveRep(0), liveRep(1, { reachedTargetZone: false })];
+
+  test('only measured presses keep elbow angles and exactly 50 reps need no disclosure', async () => {
+    const reps = Array.from({ length: 50 }, (_, i) => liveRep(i, { minElbowDeg: i === 0 ? null : 84 }));
+    for (const exercise of ['squat', 'deadlift', 'bench_press'] as const) {
+      const input = reviewFromLiveSummary(liveOnly(exercise, uncalibrated, reps), { proportionAdjusted: false }).saveInput!;
+      const saved = record('exact', input);
+      expect(input.summary.repCount).toBe(50);
+      expect(input.summary).not.toHaveProperty('totalRepCount');
+      expect(input.reps[0]).not.toHaveProperty('bottomElbowAngleDeg');
+      if (exercise === 'bench_press') {
+        expect(saved.summary.avgBottomElbowAngleDeg).toBe(84);
+        expect(reviewFromRecord(saved).reps[0]!.elbowAngleDeg).toBeNull();
+        await render(<MovementReviewView review={reviewFromRecord(saved)} store={null} />);
+        expect(screen.queryByText(/Showing the first/)).toBeNull();
+        await cleanup();
+      } else {
+        expect(input.summary).not.toHaveProperty('avgBottomElbowAngleDeg');
+        expect(input.reps.some(r => 'bottomElbowAngleDeg' in r)).toBe(false);
+        expect(reviewFromRecord(saved).reps.every(r => r.elbowAngleDeg === null)).toBe(true);
+      }
+    }
+  });
 
   test('with completed reps it saves directly as a live assessment: derived numbers only, nothing from the camera', () => {
     const review = reviewFromLiveSummary(liveOnly('squat', uncalibrated, two), {

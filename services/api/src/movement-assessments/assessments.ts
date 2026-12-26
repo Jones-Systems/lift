@@ -97,6 +97,9 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
           ? 'movement_assessment_uncalibrated_metric' : 'movement_assessment_invalid_input');
       }
       const input = parsed.data;
+      // Treat a missing measurement and an explicit null alike in both the receipt and the stored JSON.
+      if (input.summary.avgBottomElbowAngleDeg === null) delete input.summary.avgBottomElbowAngleDeg;
+      for (const rep of input.reps) if (rep.bottomElbowAngleDeg === null) delete rep.bottomElbowAngleDeg;
       key(rawKey);
       const stored = JSON.stringify(input);
       if (stored.length > movementAssessmentLimits.recordBytes) throw new DomainError(422, 'movement_assessment_invalid_input');

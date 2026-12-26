@@ -10200,6 +10200,7 @@
       "states": [
         "result",
         "could not judge",
+        "rep table shows the first 50 and the full count for a longer set",
         "saving",
         "a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads",
         "saved",
@@ -10242,7 +10243,9 @@
         "Progress > Movement capabilities > a recent check"
       ],
       "states": [
-        "default"
+        "default",
+        "measured elbow angles on bench and overhead presses",
+        "first 50 reps and full count for longer sets saved with the total"
       ],
       "variants": {
         "appMode": "n/a",

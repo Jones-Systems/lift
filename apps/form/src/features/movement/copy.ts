@@ -72,6 +72,7 @@ export const MC = {
   targetDepth: 'Target depth',
   inZone: 'In target zone',
   breakdown: 'Rep by rep',
+  repWindow: (shown: number, total: number) => `Showing the first ${shown} of ${total}`,
   wentWell: 'What went well',
   issues: 'Form issues and cues',
   noIssues: 'Nothing to flag in this set.',

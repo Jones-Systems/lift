@@ -11,6 +11,7 @@ import { movementAssessmentInputSchema, MOVEMENT_ASSESSMENT_SCHEMA_VERSION } fro
 import { buildMovementCapabilities, trendOf, type RollupRow } from '../../src/movement-assessments/capabilities.js';
 import { containsMedia } from '../../src/movement-assessments/media-guard.js';
 import { copyMigratedTemplate } from '../template-db.js';
+import { decodeMovementAssessment as decodeInstalled } from './installed-app-decoder.js';
 
 const baseURL = 'http://127.0.0.1:47835';
 const emails = ['movement-one@synthetic.invalid', 'movement-two@synthetic.invalid'];
@@ -174,18 +175,85 @@ test('save, read, list, filter and delete round-trip with idempotent keys', () =
   assert.equal((f.backend.db.prepare('SELECT count(*) AS n FROM movement_assessments').get() as { n: number }).n, 2);
 }));
 
+test('the installed app can read newer checks and its save and delete replies stay exact', () => fixture(async f => {
+  const token = await f.signup(emails[0]!);
+  const legacy = assessment({ exerciseKind: 'bench_press' });
+  const oldSave = await save(f, token, legacy, 'original');
+  const { id, accountId, createdAt, ...echo } = oldSave.body;
+  assert.ok(id && accountId && createdAt);
+  assert.deepEqual(echo, legacy);
+  assert.deepEqual(decodeInstalled(oldSave.body), oldSave.body);
+  assert.deepEqual((await save(f, token, legacy, 'original')).body, oldSave.body);
+
+  const detailed = { ...legacy, captureProtocol: calibrated({ aspectRatio: 1.7778 }),
+    summary: { ...legacy.summary, repCount: 50, totalRepCount: 53, avgBottomElbowAngleDeg: 90 },
+    reps: Array.from({ length: 50 }, (_, i) => rep(i + 1, { bottomElbowAngleDeg: i % 2 ? 180 : 0 })),
+    critique: { ...legacy.critique, strengths: Array(8).fill('Steady') } };
+  const command = { method: 'POST', token, body: detailed, key: 'long-press' };
+  const saved = await f.request(`${path}?include=review`, command);
+  assert.equal(saved.status, 201);
+  const { id: newId, createdAt: newDate } = saved.body;
+  assert.deepEqual(saved.body, { ...detailed, id: newId, accountId, createdAt: newDate });
+  assert.throws(() => decodeInstalled(saved.body), { code: 'invalid_response' });
+  const expected = { ...legacy, id: newId, createdAt: newDate, accountId, summary: { ...legacy.summary, repCount: 50 },
+    reps: Array.from({ length: 50 }, (_, i) => rep(i + 1)), critique: detailed.critique };
+  assert.throws(() => decodeInstalled({ ...expected, summary: detailed.summary }), { code: 'invalid_response' });
+  assert.throws(() => decodeInstalled({ ...expected, reps: detailed.reps }), { code: 'invalid_response' });
+  const replay = await f.request(path, command);
+  assert.equal(replay.status, 201);
+  assert.deepEqual(replay.body, expected);
+  const read = await f.request(`${path}/${newId}`, { token });
+  assert.deepEqual(read.body, expected);
+  assert.deepEqual(decodeInstalled(read.body), expected);
+  const list = await f.request(path, { token });
+  assert.deepEqual(list.body, { items: [expected, oldSave.body] });
+  assert.deepEqual(list.body.items.map(decodeInstalled), list.body.items);
+  assert.deepEqual((await f.request(`${path}/${newId}?include=review`, { token })).body, saved.body);
+  assert.deepEqual((await f.request(`${path}?include=review&limit=1`, { token })).body, { items: [saved.body] });
+  assert.deepEqual((await f.request(`${path}?include=review`, command)).body, saved.body);
+  assert.equal((await f.request(path, { ...command, body: { ...detailed, summary: { ...detailed.summary, totalRepCount: 54 } } })).status, 409);
+  assert.deepEqual((await f.request(`${path}/${id}`, { method: 'DELETE', token, key: 'remove' })).body, { deleted: true, id });
+}));
+
+test('elbow angles are optional, nulls are absent in storage and on the wire, and review opt-in is exact', () => fixture(async f => {
+  const token = await f.signup(emails[0]!);
+  const body = assessment({ exerciseKind: 'overhead_press', summary: { ...assessment().summary, avgBottomElbowAngleDeg: null },
+    reps: [rep(1, { bottomElbowAngleDeg: null }), rep(2, { status: 'warn' })] });
+  const post = { method: 'POST', token, body, key: 'nulls' };
+  for (const query of ['include=other', 'include=review&include=review', 'include=review&x=1']) {
+    assert.equal((await f.request(`${path}?${query}`, post)).status, 422);
+    assert.equal((await f.request(`${path}?${query}`, { token })).status, 422);
+  }
+  const saved = await f.request(`${path}?include=review`, post);
+  assert.equal(saved.status, 201);
+  assert.deepEqual(decodeInstalled(saved.body), saved.body);
+  const row = f.backend.db.prepare('SELECT assessment FROM movement_assessments WHERE id=?').get(saved.body.id) as { assessment: string };
+  assert.deepEqual(JSON.parse(row.assessment), assessment({ exerciseKind: 'overhead_press' }));
+  assert.deepEqual((await f.request(path, { ...post, body: JSON.parse(row.assessment) })).body, saved.body);
+  assert.equal((await f.request(`${path}/${saved.body.id}?include=other`, { token })).status, 422);
+  const measured = { ...body, summary: { ...body.summary, avgBottomElbowAngleDeg: 82.5 },
+    reps: [rep(1, { bottomElbowAngleDeg: 80 }), rep(2, { bottomElbowAngleDeg: 85 })] };
+  const legacyReply = await save(f, token, measured);
+  assert.equal(legacyReply.status, 201);
+  assert.deepEqual(decodeInstalled(legacyReply.body), legacyReply.body);
+  const reopened = await f.request(`${path}/${legacyReply.body.id}?include=review`, { token });
+  assert.deepEqual(reopened.body, { ...legacyReply.body, ...measured });
+}));
+
 test('the shape of the clip is optional, comes back as saved and never splits a comparison', () => fixture(async f => {
   const token = await f.signup(emails[0]!);
   const older = await save(f, token, assessment({ exerciseKind: 'bench_press' }));
   assert.equal(older.status, 201);
   assert.equal(Object.hasOwn(older.body.captureProtocol, 'aspectRatio'), false);
   const landscape = assessment({ exerciseKind: 'bench_press', captureProtocol: calibrated({ aspectRatio: 1.7778 }) });
-  const saved = await save(f, token, landscape, 'landscape');
+  const command = { method: 'POST', token, body: landscape, key: 'landscape' };
+  const saved = await f.request(`${path}?include=review`, command);
   assert.equal(saved.status, 201);
   assert.equal(saved.body.captureProtocol.aspectRatio, 1.7778);
-  assert.deepEqual((await save(f, token, landscape, 'landscape')).body, saved.body);
-  assert.deepEqual((await f.request(`${path}/${saved.body.id}`, { token })).body, saved.body);
-  assert.deepEqual((await f.request(path, { token })).body.items, [saved.body, older.body]);
+  assert.deepEqual((await f.request(`${path}?include=review`, command)).body, saved.body);
+  assert.deepEqual((await f.request(`${path}/${saved.body.id}?include=review`, { token })).body, saved.body);
+  assert.deepEqual((await f.request(`${path}?include=review`, { token })).body.items, [saved.body, older.body]);
+  assert.deepEqual(decodeInstalled((await f.request(`${path}/${saved.body.id}`, { token })).body).captureProtocol, calibrated());
   const [bench] = (await f.request(`${path}/capabilities`, { token })).body.exercises;
   assert.equal(bench.comparability.status, 'single_protocol');
   assert.equal(bench.cohorts[0].assessmentCount, 2);
@@ -432,6 +500,26 @@ test('lifecycle compositions hold movement persistence until erasure is qualifie
   }
   assert.deepEqual(tables(f), []);
 }, { lifecycle: { ledger } }));
+
+test('press angles, detailed reps, total count and strengths have separate bounds', () => {
+  const valid = assessment({ exerciseKind: 'overhead_press' });
+  const summary = { ...valid.summary, repCount: 50, totalRepCount: 51 };
+  const accepts = (fields: Record<string, unknown>) => movementAssessmentInputSchema.safeParse({ ...valid, ...fields }).success;
+  for (const angle of [0, 180, 93.5, null, -0.1, 180.1, Infinity, NaN, '90']) {
+    const allowed = angle === null || (typeof angle === 'number' && angle >= 0 && angle <= 180);
+    assert.equal(accepts({ summary: { ...summary, avgBottomElbowAngleDeg: angle } }), allowed, String(angle));
+    assert.equal(accepts({ reps: [rep(1, { bottomElbowAngleDeg: angle })] }), allowed, String(angle));
+  }
+  for (const totalRepCount of [49, 50, 51.5, Number.MAX_SAFE_INTEGER + 1, '53', null]) {
+    assert.equal(accepts({ summary: { ...summary, totalRepCount } }), false, String(totalRepCount));
+  }
+  assert.equal(accepts({ summary: { ...summary, repCount: 49 } }), false);
+  assert.equal(accepts({ summary: { ...summary, repCount: 51 } }), false);
+  assert.equal(accepts({ summary, reps: [rep(51)] }), false);
+  assert.equal(accepts({ exerciseKind: 'deadlift', reps: [rep(1, { bottomElbowAngleDeg: 90 })] }), false);
+  assert.equal(accepts({ exerciseKind: 'squat', summary: { ...summary, avgBottomElbowAngleDeg: 90 } }), false);
+  assert.equal(accepts({ critique: { ...valid.critique, strengths: Array(9).fill('Steady') } }), false);
+});
 
 test('the schema accepts only the versioned derived contract', () => {
   assert.equal(movementAssessmentInputSchema.safeParse(assessment()).success, true);
