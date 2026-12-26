@@ -535,11 +535,11 @@ body.variant-guided .v-header nav a:hover::after,body.variant-guided .v-header n
 
 /* The areas stand in a loose curve beside the figure, each as long as its words. */
 .guided-body-areas{position:relative;display:grid;justify-items:start;gap:6px;padding-top:4px}
-.guided-body-areas button{position:relative;display:grid;gap:1px;min-height:56px;padding:5px 18px 7px;border:0;border-radius:29px;background:#fff;color:var(--v-ink);text-align:left;font-size:1rem;line-height:1.25;box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--day-deep) 64%,#fff),0 3px 10px #14262e12;touch-action:manipulation;transition:background-color .2s,color .2s,box-shadow .2s}
+.guided-body-areas button{position:relative;display:grid;gap:1px;min-height:56px;padding:5px 18px 7px;border:0;border-radius:29px;background:#fff;color:var(--v-ink);text-align:left;font-size:1rem;line-height:1.25;box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--day-deep) 64%,#fff),0 3px 10px #14262e12;touch-action:manipulation}
 .guided-body-areas strong{font-family:var(--v-heading);font-weight:700;font-size:1.25rem;line-height:1.2;letter-spacing:-.02em}
-.guided-body-areas svg{position:absolute;right:16px;top:7px;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
+.guided-body-areas svg{position:absolute;right:16px;top:7px;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:18;stroke-dashoffset:18.5}
 .guided-body-areas [aria-pressed=true]{background:var(--day-deep);color:#fff;box-shadow:0 1px 2px #14262e2e}
-.guided-body-areas [aria-pressed=true] svg{visibility:visible}
+.guided-body-areas [aria-pressed=true] svg{stroke-dashoffset:0;transition:stroke-dashoffset .3s var(--g-ease)}
 .guided-page .guided-body-areas button:focus-visible{outline-offset:2px}
 /* Without scripts the areas are a plain list to read, with the one in the picture marked. */
 html:not(.has-interactions) .guided-body-areas [aria-pressed=false]{background:none;box-shadow:none;pointer-events:none}
@@ -580,12 +580,17 @@ html:not(.has-interactions) .guided-body-areas [aria-pressed=false]{background:n
 }
 @media(forced-colors:active){.guided-body-areas button{border:2px solid ButtonText}.guided-body-areas [aria-pressed=true]{border-color:Highlight;outline:2px solid Highlight}}
 /* The way: one path through a calm landscape, the working example, something to read, a last wide view. */
+/* One moving value for a hill and everything that stands on it, so the two can never drift apart. */
+@property --g-rise{syntax:"<number>";inherits:true;initial-value:1}
+@property --g-part{syntax:"<number>";inherits:true;initial-value:1}
 body.variant-guided{--g-bell:polygon(0% 100%,1.5% 99.5%,3% 98.5%,4.4% 97.1%,5.7% 95.3%,6.9% 93.2%,8.1% 90.7%,9.3% 87.9%,10.4% 84.8%,11.4% 81.4%,12.5% 77.8%,13.5% 74%,14.5% 70.1%,15.5% 66%,16.6% 61.8%,17.6% 57.5%,18.7% 53.2%,19.8% 48.9%,20.9% 44.5%,22% 40.2%,23.3% 36%,24.5% 31.9%,25.9% 27.9%,27.3% 24%,28.8% 20.3%,30.4% 16.8%,32.1% 13.6%,33.9% 10.7%,35.8% 8%,37.8% 5.7%,40% 3.7%,42.2% 2.1%,44.7% 1%,47.3% 0.2%,50% 0%,52.7% 0.2%,55.3% 1%,57.8% 2.1%,60% 3.7%,62.2% 5.7%,64.2% 8%,66.1% 10.7%,67.9% 13.6%,69.6% 16.8%,71.2% 20.3%,72.7% 24%,74.1% 27.9%,75.5% 31.9%,76.7% 36%,78% 40.2%,79.1% 44.5%,80.2% 48.9%,81.3% 53.2%,82.4% 57.5%,83.4% 61.8%,84.5% 66%,85.5% 70.1%,86.5% 74%,87.5% 77.8%,88.6% 81.4%,89.6% 84.8%,90.7% 87.9%,91.9% 90.7%,93.1% 93.2%,94.3% 95.3%,95.6% 97.1%,97% 98.5%,98.5% 99.5%,100% 100%);--g-land-1:#dfeae6;--g-land-2:#d3e3de;--g-land-3:#c8dcd7;--g-ground:#0f3e46;--g-on-ground:#e4edeb;--g-lift:0 1px 2px #14262e14,0 12px 32px #14262e14}
 .guided-y-way{position:relative;overflow:clip;isolation:isolate}
 .guided-y-defs{position:absolute;width:0;height:0}
 .guided-y-way .guided-y-hump,.guided-y-cover .guided-y-hump,.guided-y-dusk .guided-y-hump{transform-box:fill-box;transform-origin:50% 100%;transition:transform .9s var(--g-spring) var(--d,0s)}
-.guided-y-scene .guided-y-hump{--d:0s!important}
-.guided-y-riding{transition:transform .9s var(--g-spring)}
+.guided-y-scene{--g-rise:1;transition:--g-rise .9s var(--g-spring)}
+.guided-y-scene.guided-y-wait{--g-rise:0}
+.guided-y-scene .guided-y-hump{transform:scaleY(calc(.6 + .4*var(--g-rise)));transition:none}
+.guided-y-riding{transform:translateY(calc(var(--up)*.4px*(1 - var(--g-rise))))}
 .guided-y-contour{fill:none;stroke:#fff;stroke-opacity:.42;stroke-width:1.5;vector-effect:non-scaling-stroke}
 .guided-y-mark{fill:#fff;stroke:var(--day-deep);stroke-width:4}
 .guided-y-idea{position:relative;margin-top:-1px;background:var(--v-bg)}
@@ -610,17 +615,17 @@ body.variant-guided{--g-bell:polygon(0% 100%,1.5% 99.5%,3% 98.5%,4.4% 97.1%,5.7%
 .guided-y-land-copy h3{font-size:clamp(1.75rem,2.9vw,2.5rem);margin-bottom:10px}
 .guided-y-land-copy p{font-size:clamp(1.125rem,1.45vw,1.3125rem);text-wrap:pretty}
 .guided-y-scene{position:absolute;bottom:0;height:auto;max-width:none;overflow:visible;clip-path:inset(-60% -30% 0)}
-.guided-y-scene text,.guided-y-cover text{font-family:var(--v-heading);font-size:1.5rem;font-weight:700;fill:#14262e;letter-spacing:-.02em}
+/* Labels in the drawings are measured in the drawing's own units, so they stay on their hills. */
+.guided-y-scene text,.guided-y-cover text{--label:24;font:700 calc(var(--label)*1px)/1 var(--v-heading);fill:#14262e;letter-spacing:-.02em}
 .guided-y-scene .guided-y-note-soft{font-family:var(--v-body);font-weight:400;letter-spacing:0}
-.guided-y-scene .guided-y-note-big{font-size:2.125rem}
+.guided-y-scene .guided-y-note-big{--label:34}
 .guided-y-grass{position:absolute;bottom:calc(var(--crest)*.38);width:clamp(40px,4.6vw,70px);height:auto;overflow:visible}
 .guided-y-grass path{fill:none;stroke:var(--g-teal);stroke-width:2.4;stroke-linecap:round}
 .guided-y-onward{display:flex;flex-wrap:wrap;align-items:center;gap:2px 34px;margin-top:12px}
 .guided-y-onward .guided-link{color:var(--v-ink);font-size:1.125rem}
 .guided-y-idea .guided-link,.guided-y-reading .guided-link{min-height:48px}
 /* Waiting poses: only ever taken below the window, and only by drawn hills. Words never wait. */
-.guided-y-wait .guided-y-hump{transform:scaleY(.6)}
-.guided-y-wait .guided-y-riding{transform:translateY(calc(var(--up)*.4px))}
+.guided-y-wait:not(.guided-y-scene) .guided-y-hump{transform:scaleY(.6)}
 .guided-y-wait,.guided-y-wait *{transition:none!important}
 /* You, and the way you came. */
 .guided-y-trail{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
@@ -650,7 +655,7 @@ body.variant-guided{--g-bell:polygon(0% 100%,1.5% 99.5%,3% 98.5%,4.4% 97.1%,5.7%
   .guided-y-land-day .guided-y-grass{display:none}
 }
 @media(max-width:560px){
-  .guided-y-scene text{font-size:2.1875rem}.guided-y-scene .guided-y-note-big{font-size:2.625rem}.guided-y-scene-change text{font-size:2.5rem}.guided-y-scene-thread text{font-size:3.0625rem}
+  .guided-y-scene text{--label:35}.guided-y-scene .guided-y-note-big{--label:42}.guided-y-scene-change text{--label:40}.guided-y-scene-thread text{--label:49}
   .guided-y-scene .guided-y-mark{r:11px;stroke-width:6}.guided-y-way-up{stroke-width:6}
 }
 
@@ -659,10 +664,10 @@ body.variant-guided{--g-bell:polygon(0% 100%,1.5% 99.5%,3% 98.5%,4.4% 97.1%,5.7%
 .guided-y-rim{position:absolute;inset:auto 0 -1px;z-index:-1;width:100%;height:clamp(46px,6.6vw,104px);max-width:none}
 .guided-y-demo-intro .guided-lede{color:var(--v-ink);margin-top:18px;max-width:26em}
 .guided-y-demo-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
-.guided-y-glance{align-self:start;padding:clamp(20px,2vw,28px);border-radius:28px;background:#fff;box-shadow:var(--g-lift)}
+.guided-y-glance{container-type:inline-size;font-size:1.125rem;align-self:start;padding:clamp(20px,2vw,28px);border-radius:28px;background:#fff;box-shadow:var(--g-lift)}
 .guided-y-glance h3{font-size:1.375rem;line-height:1.2;letter-spacing:-.02em}
 .guided-y-views{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:18px clamp(8px,2vw,34px);margin-top:14px}
-.guided-y-views h4{margin:0;font:700 18px/1.3 var(--v-heading);letter-spacing:-.02em}
+.guided-y-views h4{margin:0;font:700 1.125rem/1.3 var(--v-heading);letter-spacing:-.02em}
 .guided-page .guided-y-views p{font-size:1rem;color:var(--v-secondary)}
 @media(min-width:1000px){
   .guided-y-demo-grid{grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto 1fr;gap:30px clamp(40px,5vw,80px)}
@@ -672,14 +677,20 @@ body.variant-guided{--g-bell:polygon(0% 100%,1.5% 99.5%,3% 98.5%,4.4% 97.1%,5.7%
 /* Hills with their numbers above them. --v is the share of the tallest one. */
 .guided-page .guided-y-hills{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));--tall:84px;--hue:var(--g-teal);padding-inline:5%}
 .guided-page .guided-y-hills-back{--hue:var(--g-lake)}
-.guided-y-hills li{position:relative;display:grid;justify-items:center;text-align:center;min-width:0}
-.guided-y-hills b{padding-bottom:5px;font:700 clamp(26px,2.2vw,32px)/1 var(--v-heading);letter-spacing:-.04em;transform:translateY(calc((1 - var(--v)*var(--grow,1))*var(--tall)));transition:transform .8s var(--g-spring) var(--d)}
-.guided-y-hills i{width:126%;height:var(--tall);clip-path:var(--g-bell);background:linear-gradient(rgb(255 255 255/.4),transparent 75%),var(--hue);transform-origin:50% 100%;transform:scaleY(calc(var(--v)*var(--grow,1)));transition:transform .8s var(--g-spring) var(--d)}
+.guided-y-hills li{--g-part:calc(var(--v)*var(--grow,1));transition:--g-part .8s var(--g-spring) var(--d);position:relative;display:grid;justify-items:center;text-align:center;min-width:0}
+.guided-y-hills b{padding-bottom:5px;font:700 clamp(1.625rem,2.2vw,2rem)/1 var(--v-heading);letter-spacing:-.04em;transform:translateY(calc((1 - var(--g-part))*var(--tall)))}
+.guided-y-hills i{width:126%;height:var(--tall);clip-path:var(--g-bell);background:linear-gradient(rgb(255 255 255/.4),transparent 75%),var(--hue);transform-origin:50% 100%;transform:scaleY(var(--g-part))}
 .guided-y-hills>li>span{position:relative;font-size:1rem;padding-top:8px;white-space:nowrap}
 .guided-y-hills.guided-y-wait{--grow:.4}
+@container (max-width:23em){.guided-y-views{grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:10px}.guided-page .guided-y-views .guided-y-hills{padding-inline:0}}
+@container (max-width:16em){.guided-y-views{grid-template-columns:minmax(0,1fr)}}
 /* The example itself. */
 body.variant-guided .demo-panel{position:relative;background:#fff;border-radius:clamp(26px,2.8vw,38px);padding:clamp(20px,2.6vw,36px);box-shadow:var(--g-lift);overflow:hidden}
-.guided-page .demo-panel .demo-top{position:absolute;z-index:1;right:clamp(8px,2vw,24px);top:calc(clamp(20px,2.6vw,36px) + 74px);display:block}
+/* On this page the reset shares the line above the title, however many lines the tabs need. */
+.guided-page .demo-panel{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}
+.guided-page .demo-panel .demo-tabs{grid-row:1}
+.guided-page .demo-panel .demo-view{grid-area:2/1}
+.guided-page .demo-panel .demo-top{grid-area:2/1;place-self:start end;z-index:1;display:block;margin:14px -12px 0 0}
 .guided-page .demo-panel :is(.demo-top,.demo-view)>.demo-caption{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 body.variant-guided .demo-panel .v-eyebrow{display:flex;align-items:center;min-height:48px;text-transform:none;letter-spacing:0;font-size:1rem;font-weight:400}
 body.variant-guided .demo-panel :is(h3,h4){font-family:var(--v-heading);letter-spacing:-.035em;line-height:1.08}
@@ -695,7 +706,7 @@ body.variant-guided .demo-panel .demo-tabs button:not([aria-selected=true]):hove
 body.variant-guided .demo-view{padding-top:14px}
 /* Today: three days, each a small hill. The chosen one stands taller. */
 body.variant-guided .demo-days{gap:12px;align-items:end;margin:20px 0 0;padding:0 clamp(8px,2vw,24px);min-height:88px}
-body.variant-guided .demo-days button{position:relative;isolation:isolate;border:0;background:none;padding:34px 0 12px;width:clamp(76px,24%,128px);min-height:78px;font:700 18px/1.2 var(--v-heading);border-radius:40px 40px 0 0;letter-spacing:-.02em}
+body.variant-guided .demo-days button{position:relative;isolation:isolate;border:0;background:none;padding:34px 0 12px;width:clamp(76px,24%,128px);min-height:78px;font:700 1.125rem/1.2 var(--v-heading);border-radius:40px 40px 0 0;letter-spacing:-.02em}
 body.variant-guided .demo-days button::before{content:"";position:absolute;z-index:-1;inset:-6px -14% 0;clip-path:var(--g-bell);background:var(--g-teal-pale);transform-origin:50% 100%;transform:scaleY(.72);transition:transform .5s var(--g-spring),background-color .2s}
 body.variant-guided .demo-days button[aria-pressed=true]::before{background:var(--g-teal);transform:scaleY(1.06)}
 body.variant-guided .demo-session{border-radius:24px;padding:clamp(20px,2.4vw,30px);background:var(--g-teal-pale)}
@@ -710,19 +721,19 @@ body.variant-guided .demo-select-label select{min-height:56px;border:2px solid #
 body.variant-guided .demo-plan-list{--m:30;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:0;min-height:226px;border-radius:24px;padding:16px 5% 14px;background:var(--g-teal-pale);overflow:hidden}
 body.variant-guided .demo-plan-row{display:grid;gap:0;justify-items:center;border:0;padding:0;text-align:center}
 body.variant-guided .demo-plan-row span{order:-1;font-size:1rem;line-height:1.25;padding:0 4px 8px;color:var(--v-ink)}
-body.variant-guided .demo-plan-row strong{font:700 18px/1.1 var(--v-heading);padding-top:12px}
+body.variant-guided .demo-plan-row strong{font:700 1.125rem/1.1 var(--v-heading);padding-top:12px}
 body.variant-guided .demo-plan-row::before{content:"";width:126%;height:128px;clip-path:var(--g-bell);background:linear-gradient(rgb(255 255 255/.4),transparent 75%),var(--g-teal);transform-origin:50% 100%;transform:scaleY(calc(var(--m)/45));animation:guided-y-plan .7s var(--g-spring) backwards}
 @keyframes guided-y-plan{from{transform:scaleY(calc(var(--m0,16)/45))}}
 /* Workout: marking a set raises its own hill beside the running count. */
 body.variant-guided .demo-list{display:grid;gap:8px;margin-top:18px}
 body.variant-guided .demo-exercise{border:0;padding:12px 12px 12px 20px;border-radius:24px;background:var(--v-softer)}
-body.variant-guided .demo-exercise strong{font:700 19px/1.2 var(--v-heading);letter-spacing:-.02em}
+body.variant-guided .demo-exercise strong{font:700 1.1875rem/1.2 var(--v-heading);letter-spacing:-.02em}
 body.variant-guided .demo-exercise span{font-size:1rem;color:var(--v-secondary)}
 body.variant-guided .demo-log{min-height:52px;min-width:148px;padding:8px 18px;border:0;border-radius:999px;background:var(--v-link);color:#fff;font-size:1.0625rem;font-weight:600}
 body.variant-guided .demo-log:active{background:var(--v-ink)}
 body.variant-guided .demo-log:disabled{background:var(--g-teal-pale);color:var(--v-link)}
 body.variant-guided .demo-view>p.demo-summary{font-size:1.125rem;margin:14px 0 18px;color:var(--v-ink)}
-body.variant-guided .demo-summary strong{font:700 30px/1 var(--v-heading)}
+body.variant-guided .demo-summary strong{font:700 1.875rem/1 var(--v-heading)}
 .guided-y-tally{display:flex;align-items:end;gap:clamp(5px,1.4vw,14px);height:64px;margin-top:20px;border-bottom:4px solid var(--v-soft)}
 .guided-y-tally b{flex:1;display:flex;align-items:end}
 .guided-y-tally i{flex:1;height:48px;margin-inline:clamp(-9px,-.7vw,-5px);clip-path:var(--g-bell);background:#b9cacd;transform-origin:50% 100%;transform:scaleY(.18);transition:transform .7s var(--g-spring),background-color .2s}
@@ -738,14 +749,11 @@ body.variant-guided .demo-table{font-size:1.125rem}
 body.variant-guided .demo-table :is(th,td){padding:12px 0;border-bottom:0}
 .guided-page .demo-table.guided-y-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .guided-y-weeks{border-radius:24px;background:var(--g-lake-pale);padding:18px 16px 14px;overflow:hidden}
-.guided-page .guided-y-weeks>p{font:700 18px/1.2 var(--v-heading);padding:0 6px 8px}
-.guided-y-weeks .guided-y-hills i{animation:guided-y-swell .8s var(--g-spring) var(--d) backwards}
-.guided-y-weeks .guided-y-hills b{animation:guided-y-lift .8s var(--g-spring) var(--d) backwards}
-@keyframes guided-y-swell{from{transform:scaleY(.4)}}
-@keyframes guided-y-lift{from{transform:translateY(calc((1 - var(--v)*.4)*var(--tall)))}}
+.guided-page .guided-y-weeks>p{font:700 1.125rem/1.2 var(--v-heading);padding:0 6px 8px}
+.guided-y-weeks .guided-y-hills li{animation:guided-y-swell .8s var(--g-spring) var(--d) backwards}
+@keyframes guided-y-swell{from{--g-part:calc(var(--v)*.4)}}
 @media(max-width:600px){
   body.variant-guided .demo-panel{margin-inline:-6px;padding:14px 14px 20px}
-  .guided-page .demo-panel .demo-top{top:86px;right:2px}
   body.variant-guided .demo-panel .demo-tabs{gap:0;padding:4px;flex-wrap:wrap}
   body.variant-guided .demo-panel .demo-tabs button{font-size:1rem;padding:6px 4px;letter-spacing:-.015em}
   body.variant-guided .demo-exercise{padding:10px 10px 10px 16px;border-radius:20px}
@@ -771,8 +779,8 @@ body.variant-guided .demo-table :is(th,td){padding:12px 0;border-bottom:0}
   .guided-y-card-wide .guided-y-cover{height:auto;aspect-ratio:2.1}
   .guided-y-card:not(.guided-y-card-wide) .guided-y-cover{height:104px}
 }
-@media(max-width:560px){.guided-y-views{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}.guided-page .guided-y-views .guided-y-hills{padding-inline:0}.guided-y-card-copy{padding:18px 22px 24px}}
-@media(max-width:374px){.guided-y-views{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.guided-y-card-copy{padding:18px 22px 24px}}
+@media(max-width:374px){.guided-y-scene-day text{--label:37}.guided-y-cover text{--label:28}}
 @media(min-width:640px) and (max-width:899px){.guided-y-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.guided-y-card-wide{grid-column:1/-1}.guided-y-card:not(.guided-y-card-wide) .guided-y-cover{height:150px}}
 @media(min-width:900px){
   .guided-y-cards{grid-template-columns:minmax(0,7fr) minmax(0,5fr);grid-template-rows:auto 1fr;gap:26px 30px}
@@ -800,7 +808,7 @@ body.variant-guided .v-footer-top p{font-size:1.0625rem}
 body.variant-guided .v-footer-top nav{display:grid;grid-template-columns:1fr 1fr;gap:2px 24px;align-content:start}
 body.variant-guided .v-footer-top nav a{min-height:48px;display:flex;align-items:center;font-size:1.125rem;line-height:1.25;text-decoration-color:#86aeb0;text-decoration-thickness:1.5px;text-underline-offset:6px}
 body.variant-guided .v-footer-top nav a:hover{text-decoration-color:var(--g-ball)}
-body.variant-guided .v-footer .v-eyebrow{text-transform:none;letter-spacing:-.02em;font:700 21px/1.2 var(--v-heading);color:#fff}
+body.variant-guided .v-footer .v-eyebrow{text-transform:none;letter-spacing:-.02em;font:700 1.3125rem/1.2 var(--v-heading);color:#fff}
 body.variant-guided .v-footer .v-small{font-size:1rem}
 body.variant-guided .v-availability button{min-height:48px;border:1.5px dashed #86aeb0;color:var(--g-on-ground);font-size:1rem;padding:8px 20px}
 body.variant-guided .v-footer-bottom{border:0;margin-top:20px;padding:14px 0 28px;font-size:1rem}
@@ -868,7 +876,7 @@ body.variant-guided .v-how-copy li{position:relative;padding:0 0 18px 46px;font-
 body.variant-guided .v-how-copy li::before{content:"";position:absolute;left:4px;top:3px;width:20px;height:20px;box-sizing:border-box;border-radius:50%;border:4px solid var(--hue-deep);background:#fff}
 body.variant-guided .v-how-copy li:first-child::before{border:0;background:var(--g-ball);box-shadow:0 2px 4px #14262e47}
 body.variant-guided .v-how-copy li:not(:last-child)::after{content:"";position:absolute;left:12px;top:23px;bottom:-3px;width:4px;background:var(--hue-deep)}
-body.variant-guided .v-how-copy li strong{display:block;font:700 21px/1.25 var(--v-heading);letter-spacing:-.02em}
+body.variant-guided .v-how-copy li strong{display:block;font:700 1.3125rem/1.25 var(--v-heading);letter-spacing:-.02em}
 @media(min-width:901px) and (min-height:860px){body.variant-guided .v-how:not(:has(ol)) .v-how-copy,body.variant-guided .v-how:has(ol) .demo-panel{position:sticky;top:24px;align-self:start}}
 @media(max-width:900px){body.variant-guided .v-how{grid-template-columns:minmax(0,1fr)}}
 /* Long reads: one sheet lying on the same landscape. */
@@ -910,4 +918,4 @@ body.variant-guided:not(:has(.guided-page)) .v-footer::before{content:"";positio
 @media(prefers-reduced-motion:no-preference){@supports(animation-timeline:view()){
   body.variant-guided .v-detail-card::after,body.variant-guided:not(:has(.guided-page)) .v-footer::before{animation:guided-y-settle linear backwards;animation-timeline:view();animation-range:entry 0% cover 34%}
 }}
-@media print{body.variant-guided *,body.variant-guided *::before,body.variant-guided *::after{animation:none!important}.guided-y-wait,.guided-y-wait *{transform:none!important}.guided-y-trail{display:none}}
+@media print{body.variant-guided *,body.variant-guided *::before,body.variant-guided *::after{animation:none!important}.guided-y-wait{--g-rise:1!important;--grow:1!important}.guided-y-wait .guided-y-hump{transform:none!important}.guided-y-trail{display:none}}
