@@ -186,7 +186,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     const words = text.trim();
     if (!words) return;
     if (/^undo\b|put (it|that|them) back/i.test(words) && undoable) { setDraft(''); undo(); return; }
-    think(readRequest(words, latest.current.page), words, false);
+    think(readRequest(words, latest.current.page, latest.current), words, false);
   }, [think, undo, undoable]);
   const choose = useCallback((id: IntentId) => { const intent = intentById(id); think(intent, intent.say, false); }, [think]);
   const open = useCallback((line?: string, openers?: readonly IntentId[]) => {
