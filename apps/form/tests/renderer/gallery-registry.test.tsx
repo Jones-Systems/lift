@@ -45,13 +45,14 @@ describe('gallery page registry', () => {
     expect(parseRoute('http://localhost/?gallery=1&page=body-assessment').page).toBe('body-assessment');
   });
 
-  test('registers the three feature preview pages after Body assessment, in order', () => {
+  test('registers the three feature preview pages and the Progress charts page after Body assessment, in order', () => {
     const ids = galleryPages.map((page) => page.id);
-    expect(ids.slice(ids.indexOf('body-assessment') + 1)).toEqual(['activity-voice', 'membership-health', 'community-feedback']);
+    expect(ids.slice(ids.indexOf('body-assessment') + 1)).toEqual(['activity-voice', 'membership-health', 'community-feedback', 'progress-charts']);
     expect(findGalleryPage(' Activity-Voice ')).toMatchObject({ id: 'activity-voice', title: 'Activity and voice' });
     expect(findGalleryPage('membership-health')?.description).toMatch(/placeholder plan.*Apple Health/);
     expect(findGalleryPage('community-feedback')?.description).toMatch(/invented group.*request board.*bug report/);
-    for (const id of ['activity-voice', 'membership-health', 'community-feedback']) {
+    expect(findGalleryPage('progress-charts')?.description).toMatch(/Three Progress designs.*History.*invented/);
+    for (const id of ['activity-voice', 'membership-health', 'community-feedback', 'progress-charts']) {
       expect(parseRoute(`http://localhost/?gallery=1&page=${id}`).page).toBe(id);
     }
   });
@@ -126,7 +127,8 @@ describe('the parity contract every lane page meets', () => {
       }
     }
     expect(globalThis.fetch).not.toHaveBeenCalled();
-  });
+    // Every page, four times over: the work grows with each page added, so it gets more than the default five seconds.
+  }, 20_000);
 
   test('the lane pages expose <id>-gallery as their root', async () => {
     for (const id of ['shell-schedule', 'workout-delight', 'onboarding-v3', 'body-assessment', 'activity-voice', 'membership-health', 'community-feedback']) {
