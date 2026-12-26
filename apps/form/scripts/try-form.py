@@ -105,7 +105,7 @@ def allow_sigterm():
 
 @contextlib.contextmanager
 def defer_sigint():
-    """Let Popen return the child handle before delivering Ctrl-C."""
+    """Let the caller record a resource for cleanup before delivering Ctrl-C."""
     if threading.current_thread() is not threading.main_thread():
         yield
         return
@@ -545,8 +545,9 @@ def start_server(target):
                             shutil.rmtree(runtime)
 
                 try:
-                    ready.rename(runtime)
-                    runtime_installed = True
+                    with defer_sigint():
+                        ready.rename(runtime)
+                        runtime_installed = True
                     armed.touch(mode=0o600)
                     with allow_sigterm():
                         launch_server(target, listen, origin, sha, runtime_alias)

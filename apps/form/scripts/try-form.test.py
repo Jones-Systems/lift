@@ -525,6 +525,29 @@ class ServerTest(unittest.TestCase):
         launch.assert_not_called()
         stop.assert_not_called()
 
+    def test_sigint_after_runtime_rename_cleans_the_unpublished_release(self):
+        signal = form.signal
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
+        releases = self.home / 'api-releases'
+        rename = Path.rename
+
+        def interrupt_rename(source, destination):
+            renamed = rename(source, destination)
+            if destination.parent == releases:
+                signal.raise_signal(signal.SIGINT)
+            return renamed
+
+        with mock.patch.object(Path, 'rename', autospec=True, side_effect=interrupt_rename), \
+                mock.patch.object(form, 'health', return_value=None), \
+                mock.patch.object(form, 'launch_server') as launch, \
+                self.assertRaises(KeyboardInterrupt):
+            form.start_server('sim')
+
+        self.assert_build_cleaned()
+        self.assertEqual(list(releases.iterdir()), [])
+        launch.assert_not_called()
+
     def test_sigterm_during_build_cleans_staging_and_restores_the_handler(self):
         previous = self.previous_install()
         prior_handler = mock.Mock(side_effect=AssertionError('build did not handle SIGTERM'))
