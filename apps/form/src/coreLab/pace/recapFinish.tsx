@@ -12,45 +12,9 @@ import { Strider, strideLength } from './recapStrider';
 import { SetTrack, trackFor, type TrackSet } from './SetTrack';
 
 const ease = Easing.out(Easing.quad);
-const clockwork = Easing.linear;
 
 /** When the athlete reaches the ribbon, from the same easing the run uses. */
 const reaches = (share: number) => r.time.run * (1 - Math.sqrt(1 - share));
-
-/* ---------- paper confetti ---------- */
-
-type Scrap = { kind: 'pill' | 'dot' | 'step'; color: string; x: number; y: number; high: number; turn: number; late: number; drift: number };
-/** Fixed scatter, so the pieces come to rest in the same tidy places every time. */
-const toss = (seed: number) => { const n = Math.sin(seed * 127.1 + 11.7) * 43758.5453; return n - Math.floor(n); };
-
-function scrapsFor(sets: readonly TrackSet[], width: number, height: number, ground: number, count: number): Scrap[] {
-  const colors = [...new Set(sets.map(set => set.color)), laneOf(3).fill, laneOf(4).fill, p.theme.action];
-  return Array.from({ length: count }, (_, i) => ({
-    kind: (['pill', 'dot', 'pill', 'step'] as const)[i % 4], color: colors[i % colors.length],
-    x: width * (0.04 + 0.92 * ((i + toss(i)) / count)),
-    // Most land on the home straight and a few skip on past it.
-    y: ground + (toss(i + 40) - 0.42) * height * 0.15,
-    high: height * (0.42 + toss(i + 80) * 0.5), turn: (toss(i + 120) - 0.5) * 900, late: toss(i + 160) * 0.1, drift: (toss(i + 200) - 0.5) * 30,
-  }));
-}
-
-function Confetto({ scrap, clock, from }: { scrap: Scrap; clock: SharedValue<number>; from: [number, number] }) {
-  const [wide, tall] = r.piece[scrap.kind];
-  const motion = useAnimatedStyle(() => {
-    const t = Math.min(1, Math.max(0, (clock.value - scrap.late) / (1 - scrap.late)));
-    const out = 1 - (1 - t) * (1 - t);
-    const fall = t * t * (3 - 2 * t);
-    return {
-      opacity: clock.value > scrap.late ? 1 : 0,
-      transform: [
-        { translateX: from[0] + (scrap.x - from[0]) * out + Math.sin(t * 9) * scrap.drift * (1 - t) },
-        { translateY: from[1] + (scrap.y - from[1]) * fall - 4 * scrap.high * t * (1 - t) * (1 - t * 0.35) },
-        { rotate: `${scrap.turn * out}deg` }, { scaleY: 1 - 0.7 * Math.abs(Math.sin(t * 13)) * (1 - t) },
-      ],
-    };
-  });
-  return <Animated.View style={[s.scrap, { width: wide, height: tall, borderRadius: tall, backgroundColor: scrap.color }, motion]} />;
-}
 
 /* ---------- the ribbon ---------- */
 
@@ -77,8 +41,8 @@ function Tail({ x, y, long, held, broken, wave }: { x: number; y: number; long: 
 /* ---------- the scene ---------- */
 
 /**
- * The finish line. Set lanes draw round the bend, the athlete jogs the home straight and breaks the ribbon, and paper
- * confetti settles on the track. It plays once. When still, or opened later, everything is already in place.
+ * The finish line. Set lanes draw round the bend, the athlete jogs the home straight and breaks the ribbon, and
+ * the sun brightens behind them. It plays once. When still, or opened later, everything is already in place.
  */
 export function Finish({ sets, width, height, mood, planned }: {
   sets: readonly TrackSet[]; width: number; height: number; planned: number;
@@ -103,7 +67,7 @@ export function Finish({ sets, width, height, mood, planned }: {
   const cheer = useSharedValue(play || mood === 'calm' || waiting ? 0 : 1);
   const hop = useSharedValue(0);
   const broken = useSharedValue(play || waiting ? 0 : 1);
-  const burst = useSharedValue(play ? 0 : 1);
+  const glow = useSharedValue(0);
   const sun = useSharedValue(play ? 0 : 1);
   const [count, setCount] = useState(play ? undefined : done);
 
@@ -117,14 +81,12 @@ export function Finish({ sets, width, height, mood, planned }: {
     ran.value = withTiming(1, run(r.time.run, ease));
     pace.value = withDelay(r.time.run - 330, withTiming(0, run(330)));
     sun.value = withDelay(150, withSpring(1, { ...stride, stiffness: 70, damping: 14 }));
-    broken.value = withDelay(contact, withSpring(1, { ...stride, stiffness: 60, damping: 5 }));
+    broken.value = withDelay(contact, withSpring(1, { ...stride, stiffness: 60, damping: 9 }));
     cheer.value = withDelay(contact + 60, withSpring(1, stride));
-    burst.value = withDelay(contact, withTiming(1, run(r.time.burst, clockwork)));
-    // Two happy hops once the athlete has stopped.
-    const up = withTiming(1, run(170));
-    const down = withTiming(0, run(200, Easing.in(Easing.quad)));
-    hop.value = withDelay(r.time.run - 60, withSequence(up, down, withTiming(0.7, run(150)), withTiming(0, run(170, Easing.in(Easing.quad)))));
-    return () => { [ran, pace, sun, broken, cheer, burst, hop].forEach(cancelAnimation); };
+    glow.value = withDelay(contact, withSequence(withTiming(1, run(420)), withTiming(0, run(1100, Easing.inOut(Easing.quad)))));
+    // One light hop as the athlete comes to a stop.
+    hop.value = withDelay(r.time.run - 60, withSequence(withTiming(0.6, run(170)), withTiming(0, run(200, Easing.in(Easing.quad)))));
+    return () => { [ran, pace, sun, broken, cheer, glow, hop].forEach(cancelAnimation); };
     // The run plays once for the size it opened at.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -139,17 +101,16 @@ export function Finish({ sets, width, height, mood, planned }: {
 
   const again = () => {
     if (still || !celebrate) return;
-    hop.value = withSequence(withTiming(1, run(170)), withTiming(0, run(200, Easing.in(Easing.quad))));
+    hop.value = withSequence(withTiming(0.6, run(170)), withTiming(0, run(200, Easing.in(Easing.quad))));
     cheer.value = withSequence(withTiming(0.55, run(120)), withSpring(1, stride));
-    burst.value = 0;
-    burst.value = withTiming(1, run(r.time.burst, clockwork));
+    glow.value = withSequence(withTiming(1, run(420)), withTiming(0, run(1100, Easing.inOut(Easing.quad))));
   };
 
   const x = useDerivedValue(() => r.athlete.start + (finish - r.athlete.start) * ran.value);
   const phase = useDerivedValue(() => (x.value - finish) / (figure * strideLength.jog));
   const running = useAnimatedStyle(() => ({ transform: [{ translateX: x.value - figure / 2 }] }));
   const rising = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - sun.value) * height * 0.4 }, { scale: 0.7 + 0.3 * sun.value }] }));
-  const scraps = useMemo(() => scrapsFor(sets, width, height, ground, play ? 30 : 12), [sets, width, height, ground, play]);
+  const glowing = useAnimatedStyle(() => ({ transform: [{ scale: 1 + glow.value * 0.3 }] }));
   const drive = useMemo(() => ({ phase, pace, cheer, hop }), [phase, pace, cheer, hop]);
 
   const near = { x: line - r.post.slant / 2, foot: height - 4 };
@@ -169,7 +130,8 @@ export function Finish({ sets, width, height, mood, planned }: {
   return (
     <Tap role={celebrate && !still ? 'button' : 'none'} label={celebrate && !still ? 'Cheer again' : undefined} give={1} onPress={again} style={{ width, height }}>
       <Animated.View style={[s.sun, { left: finish - size / 2, top: height * r.sun.top - size / 2 }, rising]}>
-        <Svg width={size} height={size} viewBox="0 0 100 100"><Circle cx={50} cy={50} r={50} fill={p.color.sunBed} /><Circle cx={50} cy={50} r={37} fill={p.color.sun} /></Svg>
+        <Animated.View style={[StyleSheet.absoluteFill, glowing]}><Svg width={size} height={size} viewBox="0 0 100 100"><Circle cx={50} cy={50} r={50} fill={p.color.sunBed} /></Svg></Animated.View>
+        <Svg width={size} height={size} viewBox="0 0 100 100"><Circle cx={50} cy={50} r={37} fill={p.color.sun} /></Svg>
       </Animated.View>
       <View style={StyleSheet.absoluteFill}>
         <SetTrack sets={sets} track={track} drawn={mood === 'calm'} />
@@ -200,11 +162,6 @@ export function Finish({ sets, width, height, mood, planned }: {
       </Animated.View>
       <Tail x={near.x} y={near.foot - chest} long={span / 2 + 4} held={tilt} wave={82} broken={broken} />
       <Post x={near.x} foot={near.foot} tall={tall} near />
-      {(mood === 'finish' || mood === 'happy') && (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          {scraps.map((scrap, i) => <Confetto key={i} scrap={scrap} clock={burst} from={[line, near.foot - chest - 10]} />)}
-        </View>
-      )}
     </Tap>
   );
 }
@@ -218,5 +175,4 @@ const s = StyleSheet.create({
   knob: { width: r.post.knob, height: r.post.knob, borderRadius: r.post.knob, backgroundColor: p.color.sun, marginTop: -r.post.knob / 2 },
   nearKnob: { backgroundColor: p.theme.action },
   tail: { position: 'absolute', transformOrigin: 'left center' },
-  scrap: { position: 'absolute', left: 0, top: 0 },
 });

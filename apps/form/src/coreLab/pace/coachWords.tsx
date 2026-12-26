@@ -17,7 +17,7 @@ export type Reply = {
 };
 
 const say = {
-  time: 'I’m short on time today', knees: 'My knees are grumpy', hard: 'This feels too hard', food: 'What should I eat before?',
+  time: 'I’m short on time today', knees: 'My knees are sore', hard: 'This feels too hard', food: 'What should I eat before?',
   missed: 'I missed a few days', unwell: 'I don’t feel well', wrong: 'This isn’t working for me', this: 'Show me how to do this one',
   easy: 'It’s too easy', bored: 'I’d like a change', cannot: 'I can’t do it today', back: 'My back is sore', shoulders: 'My shoulders are sore', tired: 'I’m tired today',
 };
@@ -57,7 +57,7 @@ const fuller: Offer = {
   make: plan => plan.moves.slice(0, 2).reduce((next, move) => edit.addSet(next, move.id), plan),
 };
 const swapOne = (id: string, to: string, name: string, profile: Profile): Offer => ({
-  button: `Swap in ${name.toLowerCase()}`, done: `${name} is in. Have fun with it.`, make: plan => edit.swap(plan, id, to, profile.unit),
+  button: `Swap in ${name.toLowerCase()}`, done: `${name} is in.`, make: plan => edit.swap(plan, id, to, profile.unit),
 });
 
 /** Trades every exercise that leans on a sore spot for one that does not. */
@@ -69,7 +69,7 @@ function kinder(part: 'knees' | 'back' | 'shoulders', { plan, profile }: Around)
     const other = swapsFor(next, move.id, careful)[0];
     return other ? edit.swap(next, move.id, other.id, profile.unit) : next;
   }, from);
-  return plan.moves.some(move => !fine.has(move.id)) ? { button: `Be kind to my ${part}`, done: `Done. Nothing here leans on your ${part}.`, make } : undefined;
+  return plan.moves.some(move => !fine.has(move.id)) ? { button: `Go easy on my ${part}`, done: `Done. Nothing here leans on your ${part}.`, make } : undefined;
 }
 
 /* ---------- answers ---------- */

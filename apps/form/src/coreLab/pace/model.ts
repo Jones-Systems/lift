@@ -255,7 +255,7 @@ export function bars(history: readonly PaceSession[], span: Span, now: number, m
   });
 }
 
-/** What the next set starts from: the set just before it when the person changed it, otherwise the plan. */
+/** What the next set starts from: the plan for that set. The open workout carries a changed weight forward itself. */
 export function draftFor(move: PaceMove, done: readonly Entry[]): Entry {
   const target = move.targets[Math.min(done.length, move.targets.length - 1)];
   return { moveId: move.id, reps: target.reps, kg: move.weighted ? target.kg : 0 };

@@ -23,8 +23,8 @@ import { previewText, useTextScale } from './textSize';
  * Motion every piece is simply in its final place.
  */
 
-/** One bouncy settle shared by every stride and hop. */
-export const stride = { stiffness: 210, damping: 17, mass: 0.9, reduceMotion: ReduceMotion.Never } as const;
+/** One light settle shared by every stride and hop. */
+export const stride = { stiffness: 210, damping: 23, mass: 0.9, reduceMotion: ReduceMotion.Never } as const;
 /** A calmer settle for large surfaces such as sheets. */
 export const settle = { stiffness: 240, damping: 27, mass: 1, reduceMotion: ReduceMotion.Never } as const;
 export const run = (duration: number, easing = Easing.out(Easing.cubic)) =>
@@ -99,7 +99,7 @@ export function Stride({ children, index = 0, from = 'left', far = 26, play = tr
   }, [away, index, seen, still]);
   const motion = useAnimatedStyle(() => {
     const x = from === 'below' ? 0 : (from === 'left' ? -far : far) * away.value;
-    return { transform: [{ translateX: x }, { translateY: from === 'below' ? far * away.value : 0 }, { rotate: `${from === 'below' ? 0 : x * 0.06}deg` }] };
+    return { transform: [{ translateX: x }, { translateY: from === 'below' ? far * away.value : 0 }] };
   });
   return <View ref={ref} collapsable={false} style={style} testID={testID}><Animated.View style={motion}>{children}</Animated.View></View>;
 }
@@ -116,7 +116,7 @@ export function Hop({ beat, height = 12, children, style }: { beat: unknown; hei
     lift.value = withSequence(withTiming(1, run(130)), withSpring(0, stride));
   }, [beat, lift, still]);
   const motion = useAnimatedStyle(() => ({
-    transform: [{ translateY: -height * lift.value }, { scaleX: 1 - lift.value * 0.05 }, { scaleY: 1 + lift.value * 0.08 }],
+    transform: [{ translateY: -height * 0.6 * lift.value }],
   }));
   return <Animated.View style={[style, motion]}>{children}</Animated.View>;
 }

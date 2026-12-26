@@ -1,58 +1,33 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
-  cancelAnimation, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
+  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { p } from './kit';
-import { run, stride, useStill } from './motion';
+import { run, settle, useStill } from './motion';
 import { c } from './coach.tokens';
 
-const Eye = Animated.createAnimatedComponent(Ellipse);
-
-/** The coach is a friendly paper whistle. It tips and toots once whenever `beat` changes, and blinks now and then. */
+/** The coach's mark: a whistle on a pale disc. It tips once, a little, when a reply arrives. */
 export function Whistle({ size, beat = 0 }: { size: number; beat?: number }) {
   const still = useStill();
   const tip = useSharedValue(0);
-  const lid = useSharedValue(1);
+  const first = useRef(beat);
   useEffect(() => {
-    if (still) { tip.value = 0; return; }
-    tip.value = withSequence(withTiming(1, run(150)), withSpring(0, { ...stride, damping: 9 }));
+    if (still || first.current === beat) { tip.value = 0; return; }
+    first.current = beat;
+    tip.value = withSequence(withTiming(1, run(160)), withSpring(0, settle));
     return () => cancelAnimation(tip);
   }, [beat, still, tip]);
-  useEffect(() => {
-    if (still) { lid.value = 1; return; }
-    lid.value = withRepeat(withSequence(withDelay(3400, withTiming(0.1, run(80))), withTiming(1, run(130))), -1);
-    return () => cancelAnimation(lid);
-  }, [lid, still]);
-  const body = useAnimatedStyle(() => ({ transform: [{ rotate: `${-6 - tip.value * 13}deg` }, { translateY: tip.value * -size * 0.05 }] }));
-  const toot = useAnimatedStyle(() => ({
-    opacity: still ? 1 : Math.min(1, Math.abs(tip.value) * 1.8),
-    transform: [{ translateY: (1 - Math.min(1, Math.abs(tip.value))) * size * 0.06 }, { scale: still ? 1 : 0.8 + Math.min(1, Math.abs(tip.value)) * 0.3 }],
-  }));
-  const blink = useAnimatedProps(() => ({ ry: 4.6 * lid.value }));
-  const high = size * c.whistle.share;
+  const body = useAnimatedStyle(() => ({ transform: [{ rotate: `${-10 - tip.value * 8}deg` }] }));
   return (
-    <View style={{ width: size, height: high }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Animated.View style={[StyleSheet.absoluteFill, toot]}>
-        <Svg width={size} height={high} viewBox="0 0 120 103">
-          <Path d="M72 20 68 7M86 17l3-13M100 21l9-10" stroke={p.color.coral} strokeWidth={5} strokeLinecap="round" />
-        </Svg>
-      </Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, body]}>
-        <Svg width={size} height={high} viewBox="0 0 120 103">
-          {/* The cord, then the body cut from two sheets with the lower one showing along the edge. */}
-          <Path d="M22 48C2 40 2 74 14 86S34 104 30 94" fill="none" stroke={p.color.skyDeep} strokeWidth={5} strokeLinecap="round" />
-          <Path d="M50 32H106Q113 32 113 39V51Q113 58 106 58H85A36 36 0 1 1 50 32Z" fill={p.color.coral} transform="translate(2 5)" />
-          <Path d="M50 30H106Q113 30 113 37V49Q113 56 106 56H85A36 36 0 1 1 50 30Z" fill={p.color.sun} />
-          <Path d="M72 30H88L83 42H76Z" fill={p.theme.ink} />
-          <Circle cx={21} cy={49} r={7} fill={p.theme.paper} stroke={p.color.skyDeep} strokeWidth={4} />
-          <Circle cx={50} cy={66} r={24} fill={p.color.sunBed} />
-          <Eye cx={42} cy={62} rx={3.600} animatedProps={blink} fill={p.theme.ink} />
-          <Eye cx={59} cy={62} rx={3.600} animatedProps={blink} fill={p.theme.ink} />
-          <Path d="M42 72Q50.500 81 59 72" fill="none" stroke={p.theme.ink} strokeWidth={3.600} strokeLinecap="round" />
-          <Circle cx={35} cy={71} r={4} fill={p.color.coral} opacity={0.6} />
-          <Circle cx={66} cy={71} r={4} fill={p.color.coral} opacity={0.6} />
+    <View style={[s.mark, { width: size, height: size, borderRadius: size / 2 }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Animated.View style={body}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Path d="M27 52C14 46 13 62 20 70S32 84 30 78" fill="none" stroke={p.color.coral} strokeWidth={3.500} strokeLinecap="round" />
+          <Path d="M46 36H80Q84 36 84 40V48Q84 52 80 52H66A21 21 0 1 1 46 36Z" fill={p.theme.action} />
+          <Path d="M60 36H70L67 43H62Z" fill={p.color.sunBed} />
+          <Circle cx={46} cy={57} r={10} fill="none" stroke={p.color.sunBed} strokeWidth={3} />
         </Svg>
       </Animated.View>
     </View>
@@ -81,4 +56,7 @@ function Footfall({ index }: { index: number }) {
 /** Someone is on their way: three footfalls in turn. */
 export const Footfalls = () => <View style={s.steps}>{[0, 1, 2].map(i => <Footfall key={i} index={i} />)}</View>;
 
-const s = StyleSheet.create({ steps: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs, minHeight: p.size.touch - p.space.ml } });
+const s = StyleSheet.create({
+  mark: { backgroundColor: p.color.sunBed, overflow: 'hidden' },
+  steps: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs, minHeight: p.size.touch - p.space.ml },
+});

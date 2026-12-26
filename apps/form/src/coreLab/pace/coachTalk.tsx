@@ -11,8 +11,8 @@ import { c } from './coach.tokens';
 
 export type Message = {
   id: number;
-  /** Set for something the person said, with the lane colour it keeps. */
-  you?: { text: string; tone: number };
+  /** Set for something the person said. */
+  you?: { text: string };
   reply?: Reply;
   /** The coach is still on the way with this one. */
   waiting?: boolean;
@@ -21,10 +21,10 @@ export type Message = {
 };
 
 /** The person's words come in along a lane from the right edge of the page. */
-export function Yours({ text, tone }: { text: string; tone: number }) {
+export function Yours({ text }: { text: string }) {
   return (
     <Stride from="right" far={90} style={s.yours}>
-      <View style={[s.lane, s.fromRight, { backgroundColor: laneOf(tone).bed }]} accessible accessibilityLabel={`You said: ${text}`}><Txt>{text}</Txt></View>
+      <View style={[s.lane, s.fromRight]} accessible accessibilityLabel={`You said: ${text}`}><Txt>{text}</Txt></View>
     </Stride>
   );
 }
@@ -92,7 +92,7 @@ function Change({ offer, used, use, undo }: { offer: Offer; used?: Message['used
           {rows.map(row => {
             const tone = laneOf(row.index);
             return (
-              <Hop key={row.id} beat={done} height={row.index % 2 ? 6 : 10} style={s.whole}>
+              <Hop key={row.id} beat={done} height={6} style={s.whole}>
                 <View accessible accessibilityLabel={`${row.name}, ${row.words}${row.was ? `, was ${row.was}` : ''}${row.fresh ? ', new' : ''}`}
                   style={[s.bit, { backgroundColor: row.out ? p.color.clear : tone.bed }]}>
                   <View style={[s.dot, { backgroundColor: row.out ? p.theme.line : tone.fill }]} />
@@ -119,13 +119,11 @@ function Change({ offer, used, use, undo }: { offer: Offer; used?: Message['used
 }
 
 /** Something to say, ready to tap. */
-export function Suggestion({ text, tone, onPress, lane }: { text: string; tone: number; onPress(): void; /** Runs off the right edge. */ lane?: boolean }) {
+export function Suggestion({ text, onPress, pictured }: { text: string; onPress(): void; pictured?: boolean }) {
   return (
-    <Tap label={text} hint="Asks the coach" feel="selection" onPress={onPress} give={lane ? 0.985 : 0.95} testID="coach-chip"
-      style={[s.chip, lane && s.laneChip, { backgroundColor: laneOf(tone).bed }]}>
-      {lane && <View pointerEvents="none" style={[s.past, { backgroundColor: laneOf(tone).bed }]} />}
+    <Tap label={text} hint="Asks the coach" feel="selection" onPress={onPress} testID="coach-chip" style={s.chip}>
+      {pictured && <Icon name={pictureFor(text)} size={p.size.iconS} color={p.theme.action} />}
       <Txt role="strong" style={s.shrink}>{text}</Txt>
-      {lane && <Icon name={pictureFor(text)} size={p.size.iconS} color={laneOf(tone).deep} />}
     </Tap>
   );
 }
@@ -135,7 +133,7 @@ const s = StyleSheet.create({
   theirs: { alignSelf: 'flex-start', maxWidth: `${c.say.wide}%` as const, marginLeft: -p.space.l - c.say.spare },
   lane: { paddingVertical: p.space.m, paddingHorizontal: p.space.l, gap: p.space.s },
   // Both reach past the page edge, so a lane never comes loose from it while it settles.
-  fromRight: { paddingRight: p.space.l + c.say.spare, borderTopLeftRadius: c.say.bend, borderBottomLeftRadius: c.say.bend },
+  fromRight: { backgroundColor: p.theme.soft, paddingRight: p.space.l + c.say.spare, borderTopLeftRadius: c.say.bend, borderBottomLeftRadius: c.say.bend },
   fromLeft: { backgroundColor: p.color.sunBed, borderTopRightRadius: c.say.bend, borderBottomRightRadius: c.say.bend, paddingLeft: p.space.l + c.say.spare, paddingRight: p.space.xl },
   answer: { gap: p.space.m },
   start: { alignSelf: 'flex-start', maxWidth: '100%' },
@@ -157,7 +155,5 @@ const s = StyleSheet.create({
   strong: { fontFamily: p.theme.bold },
   done: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: p.space.s },
   said: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: p.space.s },
-  chip: { minHeight: p.size.touch, borderRadius: p.radius.xl, paddingHorizontal: p.space.ml, paddingVertical: p.space.s, flexDirection: 'row', alignItems: 'center', gap: p.space.s },
-  laneChip: { minHeight: p.size.button, justifyContent: 'space-between', borderTopRightRadius: 0, borderBottomRightRadius: 0, marginRight: -p.space.l, paddingLeft: p.space.xl, paddingRight: p.space.xl },
-  past: { position: 'absolute', top: 0, bottom: 0, right: -c.say.spare, width: c.say.spare + p.space.m },
+  chip: { backgroundColor: p.theme.soft, minHeight: p.size.touch, borderRadius: p.radius.xl, paddingHorizontal: p.space.ml, paddingVertical: p.space.s, flexDirection: 'row', alignItems: 'center', gap: p.space.s },
 });

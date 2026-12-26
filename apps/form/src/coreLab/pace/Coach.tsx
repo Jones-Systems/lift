@@ -14,7 +14,7 @@ import { c } from './coach.tokens';
 /** The conversation outlives a visit to another tab. It starts afresh in a new walkthrough, and when asked from inside a workout. */
 const kept: { from: number; workout: boolean; messages: Message[] } = { from: 0, workout: false, messages: [] };
 
-/** A kind paper whistle to talk to. The text box is always there, and suggestions follow the conversation. */
+/** Someone to talk to. The text box is always there, and suggestions follow the conversation. */
 export function Coach() {
   const app = usePace();
   const { profile, plan, active, focus, now } = app;
@@ -37,12 +37,12 @@ export function Coach() {
     return () => clearTimeout(timer);
   }, [waiting]);
 
-  const send = (text: string, tone = messages.length + 1) => {
+  const send = (text: string) => {
     const words = text.trim();
     if (!words) return;
     haptic('selection');
     const id = messages.length;
-    setMessages(old => [...old.map(message => ({ ...message, waiting: false })), { id, you: { text: words, tone } }, { id: id + 1, reply: answer(words, around), waiting: !still }]);
+    setMessages(old => [...old.map(message => ({ ...message, waiting: false })), { id, you: { text: words } }, { id: id + 1, reply: answer(words, around), waiting: !still }]);
   };
   const change = (id: number, used: Message['used']) => setMessages(old => old.map(message => message.id === id ? { ...message, used } : message));
   const use = (id: number, offer: Offer) => {
@@ -95,7 +95,7 @@ export function Coach() {
       </LapScroll>
       {!!next.length && !waiting && (
         <ScrollView key={last?.id} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={s.strip} contentContainerStyle={s.chips}>
-          {next.map((text, i) => <Stride key={text} index={i} from="right" far={50}><Suggestion text={text} tone={messages.length + i + 1} onPress={() => send(text, messages.length + i + 1)} /></Stride>)}
+          {next.map((text, i) => <Stride key={text} index={i} from="right" far={50}><Suggestion text={text} onPress={() => send(text)} /></Stride>)}
         </ScrollView>
       )}
       <Box send={send} />
@@ -105,8 +105,8 @@ export function Coach() {
 
 const Sample = ({ center }: { center?: boolean }) => <Txt role="small" center={center} color={p.theme.muted}>Sample replies in this preview</Txt>;
 
-/** Before anything is said: a hello, and things people often say, each on its own lane. */
-function Hello({ around, send }: { around: Around; send(text: string, tone: number): void }) {
+/** Before anything is said: a hello, and things people often say. */
+function Hello({ around, send }: { around: Around; send(text: string): void }) {
   const large = useLarge();
   const name = around.profile.name.trim();
   const roomy = useWindowDimensions().height >= c.short;
@@ -121,8 +121,8 @@ function Hello({ around, send }: { around: Around; send(text: string, tone: numb
       </View>
       <View style={s.lanes}>
         {openers(around).slice(0, roomy ? 6 : 5).map((text, i) => (
-          <Stride key={text} index={i} from="right" far={80} style={{ marginLeft: i * c.open.step }}>
-            <Suggestion lane text={text} tone={i} onPress={() => send(text, i)} />
+          <Stride key={text} index={i} from="right" far={40}>
+            <Suggestion pictured text={text} onPress={() => send(text)} />
           </Stride>
         ))}
       </View>
@@ -166,7 +166,7 @@ const s = StyleSheet.create({
   hello: { flexDirection: 'row', alignItems: 'center', gap: p.space.ml, marginBottom: p.space.s },
   stack: { flexDirection: 'column', alignItems: 'flex-start' },
   greeting: { flex: 1, gap: p.space.xs },
-  lanes: { gap: p.space.s },
+  lanes: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
   strip: { flexGrow: 0 },
   chips: { paddingHorizontal: p.space.l, paddingVertical: p.space.xs, gap: p.space.s },
   dock: { flexDirection: 'row', alignItems: 'flex-end', gap: p.space.s, paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m },

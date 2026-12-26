@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { PaperFigure } from '../../features/shared/illustration';
 import { Counter, run, useSeen, useStill } from './motion';
 import { p, Txt, useLarge } from './kit';
 import { totalWeight } from './model';
@@ -31,7 +30,7 @@ function ridge(points: [number, number][]) {
   return { length, xs: walk.map(([x]) => x), ys: walk.map(([, y]) => y), steps: gone.map(at => at / (length || 1)), d: 'M' + walk.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') };
 }
 
-/** Everything lifted so far, as a lane that climbs a hill month by month with the athlete running up it. */
+/** Everything lifted so far, as a lane that climbs a hill month by month with a marker that travels to today. */
 export function ChartHill({ months, kg, unit, since }: { months: readonly { label: string; name: string; kg: number }[]; kg: number; unit: 'lb' | 'kg'; since: string }) {
   const still = useStill();
   const large = useLarge();
@@ -46,20 +45,11 @@ export function ChartHill({ months, kg, unit, since }: { months: readonly { labe
   }, [kg, months, width]);
   const gone = useSharedValue(still ? 1 : 0);
   useEffect(() => { if (still) gone.value = 1; else if (seen) gone.value = withDelay(150, withTiming(1, run(1900, Easing.inOut(Easing.cubic)))); }, [gone, seen, still]);
-  // The cheer waits for the top.
-  const [arrived, setArrived] = useState(still);
-  useEffect(() => {
-    if (!seen || arrived) return;
-    const timer = setTimeout(() => setArrived(true), 1950);
-    return () => clearTimeout(timer);
-  }, [arrived, seen]);
   const { length, xs, ys, steps, d } = track;
   const drawn = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - gone.value), strokeOpacity: gone.value < 0.004 ? 0 : 1 }));
-  const runner = useAnimatedStyle(() => {
-    // Footfalls all the way up, easing off as the athlete reaches the top.
-    const bounce = gone.value > 0.99 ? 0 : Math.abs(Math.sin(gone.value * Math.PI * 9)) * 9;
-    return { transform: [{ translateX: interpolate(gone.value, steps, xs) - h.runner / 2 }, { translateY: interpolate(gone.value, steps, ys) - h.lane / 2 - bounce - h.runner * 226 / 240 }] };
-  });
+  const marker = useAnimatedStyle(() => ({
+    transform: [{ translateX: interpolate(gone.value, steps, xs) - h.bead / 2 }, { translateY: interpolate(gone.value, steps, ys) - h.bead / 2 }],
+  }));
   const end = xs.length - 1;
   return (
     <View style={s.hill} onLayout={event => setWidth(Math.round(event.nativeEvent.layout.width))}>
@@ -78,9 +68,7 @@ export function ChartHill({ months, kg, unit, since }: { months: readonly { labe
           <Drawn d={d} fill="none" stroke={p.color.mint} strokeWidth={h.lane} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={[length, length + h.lane * 2]} animatedProps={drawn} />
           {months.length > 1 && months.map((month, i) => <Circle key={month.name} cx={xs[i * 14]} cy={ys[i * 14]} r={3} fill={p.color.mintDeep} />)}
         </Svg>
-        <Animated.View pointerEvents="none" style={[s.runner, runner]}>
-          <PaperFigure decorative movement="stand" size={h.runner} state={arrived ? 'celebrate' : 'still'} />
-        </Animated.View>
+        <Animated.View pointerEvents="none" style={[s.bead, marker]} />
         {months.length > 1 && <View style={s.marks} pointerEvents="none">
           <Txt role="small" color={p.color.mintDeep}>{months[0].label}</Txt>
           <Txt role="small" color={p.color.mintDeep}>{months[months.length - 1].label}</Txt>
@@ -95,6 +83,6 @@ const s = StyleSheet.create({
   hill: { marginHorizontal: -p.space.l, overflow: 'hidden' },
   words: { paddingHorizontal: p.space.l },
   over: { marginBottom: -h.top + p.space.l, zIndex: 1 },
-  runner: { position: 'absolute', left: 0, top: 0 },
+  bead: { position: 'absolute', left: 0, top: 0, width: h.bead, height: h.bead, borderRadius: h.bead / 2, backgroundColor: p.theme.card, borderWidth: h.lane / 2, borderColor: p.color.mintDeep },
   marks: { position: 'absolute', left: p.space.l, right: p.space.l, bottom: p.space.s, flexDirection: 'row', justifyContent: 'space-between' },
 });

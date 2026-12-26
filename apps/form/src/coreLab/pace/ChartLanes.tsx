@@ -1,85 +1,44 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../../features/shared/icons';
-import { PaperFigure } from '../../features/shared/illustration';
 import { p, Txt, useTextScale } from './kit';
-import { run, settle, stride, Tap, useStill } from './motion';
+import { run, settle, Tap, useStill } from './motion';
 import type { Column, Exercise } from './progressData';
 import { g } from './progress.tokens';
 import { previewText } from './textSize';
 
 const c = g.chart;
 const Drawn = Animated.createAnimatedComponent(Path);
-const hopMs = 190;
 
-/** Bar heights move from wherever they were. A bar gives a little when the athlete lands on it. */
-function useTop(target: number, delay: number, landed = false) {
+/** Bar heights move from wherever they were. */
+function useTop(target: number, delay: number) {
   const still = useStill();
   const top = useSharedValue(still ? target : 0);
-  const was = useRef({ landed, target });
-  useEffect(() => {
-    const arrived = landed && !was.current.landed && was.current.target === target;
-    was.current = { landed, target };
-    if (still) top.value = target;
-    else if (arrived && target > 8) top.value = withDelay(hopMs * 2 - 30, withSequence(withTiming(target - 5, run(80)), withSpring(target, stride)));
-    else top.value = withDelay(delay, withTiming(target, run(650)));
-  }, [delay, landed, still, target, top]);
+  useEffect(() => { top.value = still ? target : withDelay(delay, withTiming(target, run(650))); }, [delay, still, target, top]);
   return top;
 }
 
 /** One lane, drawn upward from the start line. It starts under the line, so its height is exact at any size. */
-function Rise({ x, high, target, color, delay, landed }: { x: number; high: number; target: number; color: string; delay: number; landed: boolean }) {
-  const top = useTop(target, delay, landed);
+function Rise({ x, high, target, color, delay }: { x: number; high: number; target: number; color: string; delay: number }) {
+  const top = useTop(target, delay);
   const drawn = useAnimatedProps(() => ({ strokeDashoffset: high - top.value, strokeOpacity: top.value < 0.5 ? 0 : 1 }));
   return <Drawn d={`M${x} ${high + c.lane / 2}V${c.lane / 2}`} fill="none" stroke={color} strokeWidth={c.lane} strokeLinecap="round"
     strokeDasharray={[high, high + c.lane * 2]} animatedProps={drawn} />;
 }
 
-/** The number that rides on a bar. Over the chosen bar it sits above the athlete. */
-function Value({ text, left, wide, target, delay, chosen, hidden, headroom }: {
-  text: string; left: number; wide: number; target: number; delay: number; chosen: boolean; hidden: boolean; headroom: number;
+/** The number that rides on a bar. The chosen one is larger. */
+function Value({ text, left, wide, target, delay, chosen, hidden }: {
+  text: string; left: number; wide: number; target: number; delay: number; chosen: boolean; hidden: boolean;
 }) {
-  const still = useStill();
-  const top = useTop(target, delay, chosen);
-  const raised = useSharedValue(chosen ? 1 : 0);
-  useEffect(() => { raised.value = still ? Number(chosen) : withDelay(chosen ? 60 : 150, withTiming(Number(chosen), run(hopMs * 2 - 60))); }, [chosen, raised, still]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: -top.value - raised.value * headroom }] }));
+  const top = useTop(target, delay);
+  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: -top.value }] }));
   if (hidden) return null;
   const size = (chosen ? c.chosenValue : c.value) * previewText;
   return (
     <Animated.View pointerEvents="none" style={[s.value, { left: left - wide / 2, width: wide }, motion]}>
       <Text maxFontSizeMultiplier={1.4} numberOfLines={1} style={[s.number, { fontSize: size, lineHeight: size * 1.3, color: chosen ? p.theme.ink : p.theme.muted }]}>{text}</Text>
-    </Animated.View>
-  );
-}
-
-/** The athlete stands on the chosen bar and jumps to the next one. */
-function Runner({ x, top, delay, cheer }: { x: number; top: number; delay: number; cheer: boolean }) {
-  const still = useStill();
-  const at = useSharedValue(x);
-  const ground = useSharedValue(still ? top : 0);
-  const jump = useSharedValue(0);
-  const squash = useSharedValue(0);
-  const last = useRef(x);
-  useEffect(() => {
-    const moved = last.current !== x;
-    last.current = x;
-    if (still) { at.value = x; ground.value = top; return; }
-    if (!moved) { ground.value = withDelay(delay, withTiming(top, run(650))); return; }
-    at.value = withTiming(x, run(hopMs * 2, Easing.inOut(Easing.quad)));
-    ground.value = withTiming(top, run(hopMs * 2, Easing.inOut(Easing.quad)));
-    jump.value = withSequence(withTiming(1, run(hopMs, Easing.out(Easing.quad))), withTiming(0, run(hopMs, Easing.in(Easing.quad))));
-    squash.value = withDelay(hopMs * 2, withSequence(withTiming(1, run(70)), withSpring(0, stride)));
-  }, [at, delay, ground, jump, squash, still, top, x]);
-  const motion = useAnimatedStyle(() => ({
-    transform: [{ translateX: at.value - c.runner / 2 }, { translateY: -ground.value - jump.value * 34 },
-      { translateY: squash.value * 3 }, { scaleY: 1 - squash.value * 0.07 }, { scaleX: 1 + squash.value * 0.05 }],
-  }));
-  return (
-    <Animated.View pointerEvents="none" style={[s.runner, motion]}>
-      <PaperFigure decorative movement="stand" size={c.runner} state={cheer ? 'celebrate' : 'still'} />
     </Animated.View>
   );
 }
@@ -101,7 +60,7 @@ function Sunrise({ high }: { high: number }) {
 
 /**
  * Lanes that rise from the start line, one for each day, week or month, with their numbers above them.
- * The parts of a bar are exercises in their lane colours. Tap a bar and the athlete hops over to it.
+ * The parts of a bar are exercises in their lane colours. Tap a bar to read it.
  */
 export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }: {
   columns: readonly Column[]; exercises: readonly Exercise[]; chosen: number; onChoose(index: number): void;
@@ -122,8 +81,7 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
   // Typefaces differ, so the room each number needs comes from the drawn width of its own figures.
   const [figure, setFigure] = useState(c.value * scale * 0.62);
   const wide = (index: number) => [...say(columns[index].amount)].reduce((sum, mark) => sum + (/\d/.test(mark) ? figure : figure * 0.5), 0) * (index === chosen ? c.chosenValue / c.value : 1) + 2;
-  const headroom = c.runner * 0.88;
-  const level = (index: number) => height(columns[index].amount) + (index === chosen ? headroom : 0);
+  const level = (index: number) => height(columns[index].amount);
   // When the numbers can't all fit, the chosen, best and current bars keep theirs first. A tap shows any other.
   const kept: number[] = [];
   for (const index of [chosen, best, columns.findIndex(column => column.current), ...columns.keys()]) {
@@ -134,8 +92,8 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
   const axis = Math.min(1.3, scale);
   const body = (
     <View style={{ width }}>
-      <View style={{ height: high + headroom + c.chosenValue * scale * 1.35 }}>
-        <Sunrise high={high + headroom} />
+      <View style={{ height: high + c.chosenValue * scale * 1.35 }}>
+        <Sunrise high={high + c.sunRoom} />
         <Svg width={width} height={high} style={s.lanes}>
           {columns.map((column, i) => {
             const tops = exercises.map((_, k) => column.parts.slice(0, k + 1).reduce((sum, part) => sum + part, 0));
@@ -143,7 +101,7 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
               // An exercise with nothing here waits just inside the lane in front, ready to grow when it is chosen.
               const target = Math.max(0, height(tops[k]) - (column.parts[k] ? 0 : 3));
               const above = column.parts.slice(k + 1).some(part => part > 0);
-              const lane = { x: x(i), high, delay: delay(i), landed: i === chosen };
+              const lane = { x: x(i), high, delay: delay(i) };
               return [
                 <Rise key={`${i}-${exercises[k].id}-gap`} {...lane} color={p.theme.paper} target={above && column.parts[k] ? target + c.gap : Math.max(0, target - 3)} />,
                 <Rise key={`${i}-${exercises[k].id}`} {...lane} color={exercises[k].fill} target={target} />,
@@ -152,12 +110,11 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
           })}
         </Svg>
         {columns.map((column, i) => !column.amount && !column.later && i !== chosen && (
-          <View key={i} pointerEvents="none" style={[s.print, { left: x(i) - c.print / 2 }]}><Icon name="footprints" size={c.print} color={p.theme.muted} /></View>
+          <View key={i} pointerEvents="none" style={[s.none, { left: x(i) - c.none / 2 }]} />
         ))}
-        <Runner x={x(chosen)} top={height(columns[chosen]?.amount ?? 0)} delay={delay(chosen)} cheer={columns[chosen]?.amount === peak && columns.length > 1} />
         {columns.map((column, i) => (
           <Value key={i} text={say(column.amount)} left={x(i)} wide={Math.max(slot, wide(i) + 10)} target={height(column.amount)} delay={delay(i)}
-            chosen={i === chosen} hidden={!kept.includes(i)} headroom={headroom} />
+            chosen={i === chosen} hidden={!kept.includes(i)} />
         ))}
       </View>
       <View pointerEvents="none" style={s.ground}>
@@ -223,8 +180,7 @@ const s = StyleSheet.create({
   sky: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   sun: { position: 'absolute', right: c.sunRight, bottom: -c.sunDrop, backgroundColor: p.color.sunBed },
   lanes: { position: 'absolute', left: 0, bottom: 0 },
-  print: { position: 'absolute', bottom: p.space.xxs },
-  runner: { position: 'absolute', left: 0, bottom: -c.runner * 14 / 240, transformOrigin: 'bottom' },
+  none: { position: 'absolute', bottom: p.space.xs, width: c.none, height: c.none, borderRadius: c.none / 2, backgroundColor: p.theme.line },
   value: { position: 'absolute', bottom: p.space.xxs, alignItems: 'center' },
   number: { fontFamily: p.font.figure, textAlign: 'center' },
   ground: { height: c.ground, backgroundColor: p.theme.soft },

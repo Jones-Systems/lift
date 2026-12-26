@@ -12,11 +12,10 @@ export const r = {
   post: { width: 6, tall: 0.44, slant: 20, knob: 14 },
   ribbon: { width: 9 },
   sun: { share: 0.3, top: 0.36 },
-  piece: { pill: [15, 6], dot: [8, 8], step: [7, 11] },
   count: { size: 46, small: 36 },
   disc: { sizes: [118, 108, 124], rise: [6, 0, 10], lap: -7, figure: 34 },
   step: { width: 104, height: 66, rise: 5 },
   row: { height: 60, bead: 12 },
-  time: { run: 1500, lane: 720, lanes: 620, burst: 1900, first: 820, next: 110, beat: 95 },
+  time: { run: 1500, lane: 720, lanes: 620, first: 820, next: 110, beat: 95 },
   color: { shadow: '#193d381f', post: p.color.denim, discs: [p.color.coralBed, p.color.skyBed, p.color.lilacBed] },
 } as const;
