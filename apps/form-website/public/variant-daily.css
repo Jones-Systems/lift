@@ -105,6 +105,24 @@ main>.variant-daily{background:linear-gradient(var(--day))}
 .is-held [data-day-sun] .daily-sun-ring{r:29px}
 .is-movable [data-day-sun]:focus-visible .daily-sun-ring{r:25px;stroke:#15171a;stroke-width:3px}
 
+/* The same day in the app: four screens under one arc, lit in turn. */
+.daily-app{padding-block:26px 104px}
+.daily-app-head{display:grid;grid-template-columns:1fr 1.2fr;gap:0 clamp(40px,7vw,104px);align-items:end}
+.daily-app-head h2{margin:0;font-size:clamp(36px,4.3vw,62px);font-weight:500;letter-spacing:-.045em;line-height:1.02}
+.daily-app-head p{max-width:26rem;margin:0}
+.daily-app-sky{--arc:128px;position:relative;margin-top:44px;padding-top:calc(var(--arc) + 24px)}
+.daily-app-arc{position:absolute;left:0;top:24px;width:100%;height:var(--arc);overflow:visible}
+.daily-app-arc path{fill:none;stroke:#15171a;stroke-opacity:.34;stroke-width:1.5;stroke-dasharray:2 8;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.daily-app-sky>.daily-sun{will-change:transform;position:absolute;left:-15px;top:calc(var(--arc) + 9px);width:30px;height:30px;box-shadow:0 0 0 8px #e3a03a2e}
+.daily-app-sky ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(20px,3vw,44px);margin:0;padding:0;list-style:none}
+.daily-app-sky li:is(:nth-child(2),:nth-child(3)){margin-top:-64px}
+.daily-app-sky li p{margin:22px 0 0;font-size:16px;line-height:1.45;color:#545a61}
+.daily-app-sky li b{display:block;font-family:"Schibsted Grotesk",sans-serif;font-size:21px;font-weight:500;letter-spacing:-.02em;color:#15171a}
+.daily-phone{position:relative;overflow:hidden;aspect-ratio:536/1165;border:6px solid #1b1d1c;border-radius:clamp(26px,2.9vw,40px);background:#fdfcf7;box-shadow:0 1px 2px #6b3f0a1f,0 30px 54px -22px #6b3f0a66}
+.daily-phone img{display:block;width:100%;height:100%;object-fit:cover}
+.daily-phone::after{content:"";position:absolute;inset:0;background:#22302b;opacity:0;transition:opacity .7s ease-out}
+.daily-app-sky[data-day] li:not([data-lit]) .daily-phone::after{opacity:.46}
+
 /* Midday, plan: the session is laid down in the order it is done, and what changed is written under it. */
 .daily-band{padding-block:70px 84px}
 .daily-band .k-seg{background:#fff}
@@ -288,4 +306,12 @@ body.variant-daily:has(.v-header nav a[href$="journal/"][aria-current]){--hour:1
   .variant-daily .v-detail-intro::after{right:auto;left:calc(50% - 16px);bottom:4px;width:32px;height:32px;box-shadow:0 0 0 8px #e3a03a2e}
   .variant-daily .v-detail-card{display:block;padding:24px 0}
   .variant-daily .v-detail-card h2{margin-bottom:10px}
+  .daily-app{padding-block:8px 60px}
+  .daily-app-head{grid-template-columns:1fr;gap:14px}
+  .daily-app-sky{--arc:34px;margin-top:20px;padding-top:calc(var(--arc) + 40px)}
+  .daily-app-sky>.daily-sun{width:22px;height:22px;left:-11px;top:calc(var(--arc) + 13px)}
+  .daily-app-sky ol{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:min(64vw,250px);gap:20px;margin-inline:-20px;padding:0 20px 30px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:20px;scrollbar-width:none}
+  .daily-app-sky li{scroll-snap-align:start}
+  .daily-app-sky li:is(:nth-child(2),:nth-child(3)){margin-top:0}
+  .daily-phone{border-width:5px;border-radius:34px;box-shadow:0 14px 26px -16px #6b3f0a80}
 }

@@ -26,6 +26,15 @@ const daysAddUp = `<figure class="daily-fortnight" data-fortnight><ol>${fortnigh
   return `<li style="--n:${index}"${day ? ` data-day="${when}" data-note="${day[2]}"` : ' class="is-off"'}><svg viewBox="0 0 60 38" aria-hidden="true" focusable="false"><path d="M6 32A24 24 0 0 1 54 32"${day ? ' fill="#fff8e8"' : ' fill="none"'} stroke="#15171a" stroke-opacity=".34" stroke-width=".7" stroke-dasharray=".8 2.4" stroke-linecap="round"/><path d="M1 32h58" stroke="#15171a" stroke-opacity=".34" stroke-width=".6"/>${day ? `<g class="daily-mini" style="--to:${day[0]}deg">${day[2] ? `<circle cx="6" cy="32" r="${size(day[1]) + 2.6}" fill="#e3a03a" fill-opacity=".28"/>` : ''}<circle cx="6" cy="32" r="${size(day[1])}" fill="#e3a03a"/></g>` : ''}</svg><span class="daily-day-name" aria-hidden="true">${name.slice(0, 3)}</span><span class="daily-sr-only">${day ? `${when}.${day[2] ? ` Note: ${day[2]}` : ''}` : `${name}, day off`}</span></li>`;
 }).join('')}</ol><figcaption><p class="daily-day-note" data-day-note>Nine sessions, five days off, four notes.</p><p class="daily-small" data-day-help>Two fictional weeks. A bigger sun is a longer session, and a glow means a note was left.</p></figcaption></figure>`;
 
+// Four screens of the app in the order a session meets them. The sun passes over and each one lights up.
+const screens = [
+  ['today', 'Before', 'Today’s workout is ready, with the time it takes.', 'The Today screen: full-body strength, 20 minutes, three movements and seven sets, with a Start workout button.'],
+  ['workout', 'During', 'One movement and one set in front of you.', 'The workout screen: a picture of the movement, the set you are on and a button to log it.'],
+  ['finish', 'After', 'What you did is saved, in plain numbers.', 'The finish screen: workout saved, with sets, reps, weight lifted and active time.'],
+  ['progress', 'Later', 'The week as a picture you can read at a glance.', 'The Progress screen: this week’s weight lifted, shown as a beam of light for each day trained.'],
+];
+const appRow = `<section class="daily-app v-container" aria-labelledby="daily-app-title"><div class="daily-app-head"><h2 id="daily-app-title">The same day,<br>in the app.</h2><p>One session from open to finish, then the week it belongs to. These are draft screens with example data, and they will keep changing.</p></div><div class="daily-app-sky" data-app-row><svg class="daily-app-arc" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10Q50 -10 100 10"/></svg><i class="daily-sun" aria-hidden="true"></i><ol role="list" aria-label="Four screens of the app">${screens.map(([name, when, text, alt]) => `<li><div class="daily-phone"><img src="/assets/daily-app-${name}.webp" width="536" height="1165" loading="lazy" decoding="async" alt="${alt}"></div><p><b>${when}</b> ${text}</p></li>`).join('')}</ol></div></section>`;
+
 export function renderVariant({ demo, articles }) {
   articles=articles.map(item=>({...item,href:escapeHtml(safeHref(item.href)),title:escapeHtml(item.title),description:escapeHtml(item.description)}));
   return `<div class="variant-daily">
@@ -48,6 +57,7 @@ export function renderVariant({ demo, articles }) {
     <section class="daily-today v-container" id="daily-today" aria-labelledby="daily-today-title">
       <div class="daily-today-body"><div class="daily-today-copy"><p class="v-eyebrow">01 / Today</p><h2 id="daily-today-title">Begin where<br>you are.</h2><p class="daily-section-lead">Some days you have an hour.<br>Some days you have twenty minutes.</p><p>Form is being built around that reality: your time, your equipment and how you’re feeling. A place to bring the day into focus before you begin.</p><a class="daily-text-link" href="/variations/daily/use-cases/">Find your kind of day <span aria-hidden="true">→</span></a></div><figure class="daily-arc-figure" data-day-figure><div class="daily-arc-stage">${dayArc}<p class="daily-readout"><strong data-day-time>8:15 am</strong><span>35 minutes <span data-day-phrase>before the day gets going</span></span></p></div><figcaption class="daily-small" data-day-hint>An illustration of one fictional day.</figcaption></figure></div>
     </section>
+    ${appRow}
     <section class="daily-band" id="daily-plan" aria-labelledby="daily-plan-title" ${kit.scope()}><div class="v-container">
       <div class="daily-plan-top">
         <div class="daily-section-copy"><p class="v-eyebrow">02 / Plan</p><h2 id="daily-plan-title">A direction.<br>Room to adjust.</h2><p>A useful plan gives the week a shape. Change the time or the equipment for Wednesday’s example and see what stays, what goes and why.</p></div>

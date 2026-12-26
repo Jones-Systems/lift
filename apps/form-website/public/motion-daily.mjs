@@ -164,6 +164,23 @@ $$('[data-fortnight]').forEach(openDays);
 /* Later chapters come to life once, each in its own way; the stylesheet holds the poses. */
 onArrive($$('.daily-plan-sheet .k-timeline, .daily-plan-sheet .k-ledger, [data-log], .daily-coach-band .k-chat, [data-fortnight], .daily-article, .v-detail-card'));
 
+/* Four app screens stand under the day's arc. Each lights up as the sun reaches it, and stays lit. */
+const row = $('[data-app-row]');
+if (row) {
+  const sun = row.querySelector('.daily-sun'), phones = [...row.querySelectorAll('li')], list = row.querySelector('ol');
+  let width = 1, height = 1;
+  const measure = () => { width = row.clientWidth; height = parseFloat(getComputedStyle(row).getPropertyValue('--arc')); };
+  measure(); new ResizeObserver(measure).observe(row);
+  const light = share => phones.forEach((phone, index) => { if (share >= (index + .32) / phones.length) phone.dataset.lit = ''; });
+  if (calm()) light(1); else row.dataset.day = '';
+  follow(row, p => {
+    const x = mix(.03, .97, p);
+    sun.style.transform = `translate(${(x * width).toFixed(1)}px,${(-height * (1 - (2 * x - 1) ** 2)).toFixed(1)}px)`;
+    // On a phone the row is swiped sideways, so its screens light together as they arrive.
+    light(calm() || list.scrollWidth > list.clientWidth + 4 ? (p > .06 ? 1 : 0) : x);
+  }, {measure: (rect, tall) => travel(rect, tall, {enter: .8, leave: .98})});
+}
+
 /* The last stretch of the page is the evening. */
 const dusk = $('[data-dusk]'), sunset = $('.daily-dusk .daily-orbit');
 if (sunset) follow(dusk, p => sunset.style.setProperty('--p', p.toFixed(4)), {measure: (rect, height) => travel(rect, height, {enter: .85, leave: 1.02})});

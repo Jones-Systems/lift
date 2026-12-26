@@ -3,7 +3,7 @@ import {readFile, lstat, realpath} from 'node:fs/promises';
 import {resolve, join, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.ttf':'font/ttf'};
+const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.ttf':'font/ttf','.webp':'image/webp'};
 export async function createStaticServer({root,host,port}) {
   const directory = await realpath(root);
   const server = createServer(async (request,response) => {
