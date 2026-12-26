@@ -170,6 +170,7 @@
   .sw-l-answer{grid-template-columns:1fr}
   .sw-l-answer li{font-size:17px}
   .sw-l-why li:first-child{font-size:27px;text-indent:-.3em}
+  .sw-l-ribbon{grid-column:1/-1}.sw-adapt .k-reset{justify-self:start}
   .sw-l-small{padding:28px 0 104px}
   .sw-l-edge{width:120px;right:14px;bottom:36px}
 }

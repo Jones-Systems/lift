@@ -38,6 +38,6 @@
   .sw-body-app .sw-phone{width:276px}
   .sw-body>.v-container>.sw-fine{margin-top:18px}
 }
-.sw-app-chips .is-just{animation:sw-filled .5s cubic-bezier(.3,1.6,.5,1)}
-@keyframes sw-filled{from{scale:.6}}
 @media(min-width:1001px){.sw-body-field{margin-top:-112px}.sw-body .sw-section-head{max-width:min(760px,100% - 330px)}}
+/* The sun's place is measured by the script, so without one it stays away from the words. */
+.sw-body-sun:not([style]){display:none}

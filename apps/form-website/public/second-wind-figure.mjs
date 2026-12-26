@@ -33,6 +33,10 @@ export const MOVES = {
   row: {box: '10 74 220 164', anchor: FOOT, at: [96, 220], hold: 'near', ms: 1900, start: [64, 3, -22, 67, 4, 0, 74, 6, 0, 82, 30, 12, 82, 30, 12], end: [62, 2, -20, -18, 98, 0, 74, 6, 0, 80, 30, 12, 80, 30, 12]},
   press: {box: '10 104 220 134', anchor: {part: 0, offset: [-12, 0]}, at: [128, 212], hold: 'both', ms: 2100, start: [-90, 0, 8, 90, 4, 0, 86, 4, 0, 48, 104, -34, 40, 100, -30], end: [-90, 0, 8, 14, 78, 0, 10, 80, 0, 48, 104, -34, 40, 100, -30]},
   carry: {anchor: FOOT, at: [104, 220], hold: 'near', ms: 1500, walk: true, start: [2, 0, -2, 2, 2, 0, -16, 12, 0, 20, 6, -13, -18, 14, 16], end: [2, 0, -2, 3, 2, 0, 18, 12, 0, -18, 14, 16, 20, 6, -13]},
+  // Lying on the back, one arm and the opposite leg reach away and come home again.
+  deadbug: {box: '0 104 230 134', anchor: {part: 0, offset: [-12, 0]}, at: [128, 221], ms: 2600, start: [-90, 0, 4, 90, 4, 0, 86, 4, 0, 90, 90, 0, 86, 88, 0], end: [-90, 0, 4, 90, 4, 0, 158, 4, 0, 18, 12, 0, 86, 88, 0]},
+  // Hands on hips, head up: the end of a session.
+  proud: {anchor: FOOT, at: [104, 220], ms: 2400, start: [0, -2, -10, -44, 92, 0, -40, 90, 0, 2, 0, 2, -5, 0, 5], end: [0, -4, -16, -46, 94, 0, -42, 92, 0, 2, 0, 2, -5, 0, 5]},
   stand: {anchor: FOOT, at: [104, 220], ms: 1200, start: [0, 0, 0, 4, 2, 0, -3, 2, 0, 0, 0, 0, 0, 0, 0], end: [0, 0, 0, 4, 2, 0, -3, 2, 0, 0, 0, 0, 0, 0, 0]}
 };
 
@@ -42,6 +46,8 @@ const PLACES = {
   row: [[1, -6, -40, 6.5, 19], [3, -1, -38, 5, 12]],
   press: [[1, 5, -46, 7, 11], [3, 1, -36, 5.5, 14]],
   carry: [[4, 0, -4, 4, 13], [1, 7, -22, 4.5, 14]],
+  deadbug: [[1, 6, -22, 6, 15], [0, 6, 0, 5, 6]],
+  proud: [],
   stand: []
 };
 
@@ -80,7 +86,8 @@ const PEOPLE = {
   press: {hair: SHORT, tint: '#c9c2c4', skin: ['#d9a883', '#bd8c69'], shirt: ['#5b2a4e', '#47203d'], sleeve: ['#7a4069']},
   carry: {hair: BOB, tint: '#7d4a2c', skin: ['#c98d63', '#ad7550'], shirt: ['#7a4069', '#5b2a4e'], sleeve: ['#9a6089']}
 };
-PEOPLE.stand = PEOPLE.squat;
+PEOPLE.stand = PEOPLE.proud = PEOPLE.squat;
+PEOPLE.deadbug = PEOPLE.press;
 const bell = (x, y, size) => `<g><rect x="${x - size}" y="${y - 3}" width="${size * 2}" height="6" rx="3" fill="#a8949f"/><rect x="${x - size}" y="${y - 9}" width="9" height="18" rx="4" fill="#3a1731"/><rect x="${x + size - 9}" y="${y - 9}" width="9" height="18" rx="4" fill="#3a1731"/></g>`;
 const held = {
   goblet: {5: `<rect x="-9" y="12" width="18" height="12" rx="4" fill="#3a1731"/><rect x="-4" y="22" width="8" height="10" rx="3" fill="#a8949f"/><rect x="-9" y="30" width="18" height="12" rx="4" fill="#3a1731"/>`},

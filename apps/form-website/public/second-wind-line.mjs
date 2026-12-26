@@ -326,6 +326,7 @@ export function start() {
     measure();
     arriveLines();
     // The button that was pressed gives way to the sentence it said, so keyboard focus moves on to Undo.
+    const short = session.minutes === 20;
     if (shortcut.hidden && pressed) undo.focus({preventScroll: true});
     pressed = false;
     if (still) { settle(); return; }
@@ -352,6 +353,8 @@ export function start() {
       piece.from = piece.m;
     }
     breathe(); gust(1.1);
+    // Loose leaves are kept for the one big change: the day that got short.
+    if (!short) return wake();
     const [x, y] = [cloth.offsetLeft + width * .1, line.offsetTop + line.offsetHeight * .5];
     scatter(x, y, {count: mode === 'p' ? 4 : 6, reach: Math.min(700, width * .7), host: yard});
     wake();

@@ -3,7 +3,7 @@
 import {BASE} from './session-model.mjs';
 import {calm, gust, watch} from './second-wind-breeze.mjs';
 import {play} from './second-wind-figure.mjs';
-import {screens, show} from './second-wind-app.mjs';
+import {confirming, screens, show} from './second-wind-app.mjs';
 
 export function start() {
   const section = document.querySelector('[data-sw-body]'), device = section.querySelector('.sw-phone');
@@ -29,16 +29,9 @@ export function start() {
     button.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') play(button.querySelector('.sw-figure'), 1); });
     watch(button, () => setTimeout(() => play(button.querySelector('.sw-figure'), 2), calm() ? 0 : 160 + index * 260), {threshold: .4});
   }
-  // Confirming a set on the phone works: the next mark fills and the person does one repetition.
-  device.addEventListener('click', event => {
-    const button = event.target.closest('[data-app-set]');
-    if (!button) return;
-    const chips = [...device.querySelectorAll('.sw-app:not(.is-leaving) .sw-app-chips span')], filled = chips.filter(chip => chip.classList.contains('is-done')).length;
-    if (filled === chips.length) { choose(buttons[(buttons.findIndex(item => item.dataset.bodyPart === move) + 1) % buttons.length]); device.querySelector('.sw-app:not(.is-leaving) [data-app-set]').focus({preventScroll: true}); return; }
-    done = filled + 1;
-    chips[filled].className = 'is-done is-just'; if (chips[filled + 1]) chips[filled + 1].className = 'is-next';
-    button.textContent = done === chips.length ? 'Next movement' : `Confirm set ${done + 1}`;
-    play(device.querySelector('.sw-app:not(.is-leaving) .sw-figure'), 1);
+  confirming(device, {
+    set: count => { done = count; },
+    next: () => { choose(buttons[(buttons.findIndex(item => item.dataset.bodyPart === move) + 1) % buttons.length]); device.querySelector('.sw-app:not(.is-leaving) [data-app-set]').focus({preventScroll: true}); }
   });
   // The minutes chosen on the washing line carry on down here.
   document.addEventListener('sw:session', ({detail}) => {

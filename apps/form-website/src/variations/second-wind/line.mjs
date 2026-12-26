@@ -43,7 +43,7 @@ const marks = {
 export const line = () => `<section class="sw-adapt" id="adapt" aria-labelledby="sw-adapt-title" ${kit.scope()}>
       ${cloudbank}
       <div class="sw-l-air v-container">
-        <header class="sw-l-air-head"><h2 id="sw-adapt-title" data-arrive>Short on time? <br>Watch the plan change.</h2><p data-arrive>Say you only have 20, and see what is kept, what is trimmed and why. The longer the cloth, the more minutes it gets.</p></header>
+        <header class="sw-l-air-head"><h2 id="sw-adapt-title" data-arrive>Short on time? <br>Watch the plan change.</h2><p data-arrive>Say you only have 20 minutes, and see what is kept, what is trimmed and why. The longer the cloth, the more minutes it gets.</p></header>
         <div class="sw-l-ask">
           <div class="sw-l-ask-first"><div class="sw-l-ask-time">${kit.shortcut()}<p class="sw-l-said" aria-hidden="true">“I only have 20 minutes today”</p></div>${kit.undo({label: 'Undo the last change'})}</div>
           <div class="sw-l-ask-more">${kit.minutes({legend: 'Time today'}).replace(' data-view="minute-options"', '')}${kit.equipment({legend: 'Equipment'})}</div>

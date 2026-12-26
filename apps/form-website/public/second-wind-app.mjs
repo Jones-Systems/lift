@@ -64,6 +64,24 @@ export const screens = {
 /** A phone holding one screen. The label says what the picture shows; it is a picture, so nothing in it takes focus. */
 export const phone = (html, {label = 'Example app screen'} = {}) => `<div class="sw-phone" role="group" aria-label="${esc(label)}"><div class="sw-phone-glass" data-sw-glass>${html}</div></div>`;
 
+/**
+ * Makes the live "Confirm set" button of a workout screen work: the next mark fills and the person
+ * does one repetition. Calls set(done, all) after each one and next() when the movement is finished.
+ */
+export function confirming(device, {set = () => {}, next = () => {}} = {}) {
+  device.addEventListener('click', event => {
+    const button = event.target.closest('[data-app-set]');
+    if (!button) return;
+    const screen = button.closest('.sw-app'), marks = [...screen.querySelectorAll('.sw-app-chips span')], filled = marks.filter(mark => mark.classList.contains('is-done')).length;
+    if (filled === marks.length) { next(); return; }
+    marks[filled].className = 'is-done is-just';
+    if (marks[filled + 1]) marks[filled + 1].className = 'is-next';
+    button.textContent = filled + 1 === marks.length ? 'Next movement' : `Confirm set ${filled + 2}`;
+    play(screen.querySelector('.sw-figure'), 1);
+    set(filled + 1, marks.length);
+  });
+}
+
 /** Puts a new screen on a phone at once. The old one is blown off to the right like a sheet of paper. */
 export function show(device, html, {move = true} = {}) {
   const glass = device.querySelector('[data-sw-glass]');

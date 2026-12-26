@@ -1,6 +1,6 @@
 /* The Form app on a phone. Sizes follow the phone's own width, so it scales as one piece. */
 .sw-phone{container-type:inline-size;position:relative;width:min(100%,320px);margin-inline:auto;aspect-ratio:300/640;border-radius:15.4%/7.2%;background:var(--sw-plum-deep);box-shadow:0 26px 50px rgb(58 23 49/.24),inset 0 0 0 1px rgb(255 255 255/.12)}
-.sw-phone-glass{position:absolute;inset:1.55% 3.2%;overflow:hidden;border-radius:12.6%/6.2%;background:var(--sw-cream);color:var(--sw-ink);font-size:max(13.5px,5.1cqi);line-height:1.35}
+.sw-phone-glass{position:absolute;inset:1.55% 3.2%;overflow:hidden;border-radius:12.6%/6.2%;background:var(--sw-cream);color:var(--sw-ink);font-size:max(15px,5.4cqi);line-height:1.3}
 .sw-app{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--sw-cream)}
 .sw-app.is-leaving{z-index:2;border-radius:18px;box-shadow:0 10px 30px rgb(58 23 49/.2);will-change:transform}
 .sw-app-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:2.6cqi;padding:7cqi 5.4cqi 2cqi;overflow:hidden}
@@ -29,12 +29,12 @@
 .sw-app-week .is-calm i{background:#a9c4b6}
 .sw-phone .sw-app-note{padding:2.6cqi 4cqi;border-radius:5cqi 5cqi 5cqi 1cqi;background:var(--sw-euc-soft);color:var(--sw-euc)}
 .sw-app-pieces{display:grid;gap:1.8cqi;margin:0;padding:0;list-style:none}
-.sw-app-pieces li{position:relative;display:grid;grid-template-columns:9cqi minmax(0,1fr);align-items:center;gap:2cqi;min-height:12cqi;padding:0 3cqi}
-.sw-app-pieces i{position:absolute;inset:0 auto 0 0;width:calc(22% + 78%*var(--long));border-radius:2cqi 6cqi 6cqi 2cqi;background:var(--sw-sand);transform-origin:0 50%}
+.sw-app-pieces li{position:relative;display:grid;grid-template-columns:9cqi minmax(0,1fr);align-items:center;gap:2cqi;min-height:12cqi;padding:0 4cqi 0 3cqi;width:fit-content;max-width:100%;min-width:calc(40% + 60%*var(--long))}
+.sw-app-pieces i{position:absolute;inset:0;border-radius:2cqi 6cqi 6cqi 2cqi;background:var(--sw-sand);transform-origin:0 50%}
 .sw-app-pieces b,.sw-app-pieces span{position:relative}
 .sw-app-pieces b{font-family:var(--sw-display);font-size:max(15px,6cqi);font-weight:400}
 .sw-app-pieces span{line-height:1.15;font-weight:600}
-.sw-app-pieces small{display:block;font-size:max(13px,4.7cqi);font-weight:400;color:var(--sw-muted)}
+.sw-app-pieces small{display:block;font-size:max(14px,5cqi);font-weight:400;color:var(--sw-muted)}
 .sw-app-pieces :is([data-id=squat],[data-id=spine]) i{background:#e6cbdc}.sw-app-pieces :is([data-id=pull],[data-id=hips]) i{background:#efdce8}.sw-app-pieces :is([data-id=push],[data-id=shoulders]) i{background:var(--sw-plum-soft)}
 .sw-app-pieces [data-id=carry] i{background:var(--sw-honey-soft)}
 .sw-app-pieces :is([data-id=single],[data-id=mobility]) i{background:var(--sw-euc-soft)}
@@ -59,13 +59,12 @@
 .sw-app-chart i{width:14cqi;border-radius:0 9cqi 3cqi 9cqi;background:linear-gradient(200deg,var(--sw-euc-mid),var(--sw-euc));transform-origin:50% 100%}
 .sw-app-chart small{font-size:inherit;color:var(--sw-muted)}
 .sw-app-letter{display:grid;gap:3.4cqi;margin:3cqi 0 auto;padding:8cqi 6cqi;border-radius:2cqi 9cqi 9cqi 9cqi;background:var(--sw-paper);box-shadow:0 12px 26px rgb(74 31 63/.12);rotate:-1.5deg}
-.sw-app-tabs{display:grid;grid-template-columns:repeat(5,1fr);padding:2cqi 2cqi 4cqi;background:var(--sw-paper);color:var(--sw-muted);font-size:max(10.5px,4cqi);text-align:center}
+.sw-app-tabs{display:grid;grid-template-columns:repeat(5,1fr);padding:2cqi 4cqi 4cqi;background:var(--sw-paper);color:var(--sw-muted);font-size:max(13px,4.6cqi);text-align:center}
 .sw-app-tabs span{display:grid;justify-items:center;gap:.4cqi}
+.sw-app-tabs{align-items:start;white-space:nowrap}.sw-app-tabs span:not(.is-on){font-size:0}
 .sw-app-tabs svg{width:11cqi;height:7.4cqi;padding:1cqi;border-radius:99px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .sw-app-tabs .is-on{color:var(--sw-plum);font-weight:600}
 .sw-app-tabs .is-on svg{background:var(--sw-plum-soft)}
-/* On a very small picture the tab names would touch, so only the chosen one is written out. */
-@container (max-width:225px){.sw-app-tabs span:not(.is-on){font-size:0}.sw-app-tabs{align-items:start}}
 @media(prefers-reduced-motion:no-preference){
   .is-fresh .sw-app-pieces i{animation:sw-app-grow .7s cubic-bezier(.2,1.3,.4,1) both}
   .is-fresh .sw-app-pieces li:nth-child(2) i{animation-delay:.05s}.is-fresh .sw-app-pieces li:nth-child(3) i{animation-delay:.1s}.is-fresh .sw-app-pieces li:nth-child(4) i{animation-delay:.15s}.is-fresh .sw-app-pieces li:nth-child(n+5) i{animation-delay:.2s}
@@ -74,3 +73,11 @@
 }
 @keyframes sw-app-grow{from{transform:scaleX(.05)}}
 @keyframes sw-app-sprout{from{transform:scaleY(.05)}}
+.sw-app-chips .is-just{animation:sw-filled .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes sw-filled{from{scale:.6}}
+/* A small picture of the app says fewer things, so each can stay large enough to read. */
+@container (max-width:245px){
+  .sw-app-pieces li:not(.is-moved) small{display:none}
+  .sw-app-pieces li{min-height:10.5cqi}
+  .sw-app-chart{gap:2cqi}
+}
