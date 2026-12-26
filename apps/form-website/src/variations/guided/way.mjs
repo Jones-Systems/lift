@@ -27,13 +27,13 @@ const ticks = Array.from({length: 7}, (_, index) => {
 }).join('');
 const rays = Array.from({length: 9}, (_, index) => `<path d="M0-88V-112" transform="rotate(${index * 40})"/>`).join('');
 const dayScene = art('guided-y-scene guided-y-scene-day', '0 0 640 380', `
-  <g class="guided-y-pop" style="--d:.24s"><g transform="translate(494 170)" stroke="#ff9270" stroke-width="11" stroke-linecap="round"><circle r="66" fill="#ff9270" stroke="none"/>${rays}</g></g>
+  <g class="guided-y-pop" style="--d:.24s;--sink:118px"><g transform="translate(494 170)" stroke="#ff9270" stroke-width="11" stroke-linecap="round"><circle r="66" fill="#ff9270" stroke="none"/>${rays}</g></g>
   ${hill(74, 260, 138, 380, '#93aef7', 'style="--d:.16s"')}
   <g class="guided-y-hump"><path d="${dome(290, 452, 250, 380)}" fill="var(--day)"/><path d="${ticks}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
     <g class="guided-y-hand"><path d="M290 372V246" stroke="#14262e" stroke-width="10" stroke-linecap="round"/></g></g>
-  <g class="guided-y-pop" style="--d:.34s"><path d="M196 178V72" stroke="#14262e" stroke-width="7" stroke-linecap="round"/><path d="M200 76C226 62 240 90 272 74V124C240 140 226 112 200 126Z" fill="#9c3413"/></g>
+  <g class="guided-y-pop" style="--d:.34s;--sink:118px"><path d="M196 178V72" stroke="#14262e" stroke-width="7" stroke-linecap="round"/><path d="M200 76C226 62 240 90 272 74V124C240 140 226 112 200 126Z" fill="#9c3413"/></g>
   ${hill(530, 300, 112, 380, '#7ecb74', 'style="--d:.1s"')}
-  <g class="guided-y-pop" style="--d:.42s" stroke="#14262e" stroke-linecap="round"><path d="M492 252H568" stroke-width="9"/><path d="M496 230V274M564 230V274" stroke-width="17"/><path d="M478 240V264M582 240V264" stroke-width="13"/></g>`, 'data-spring');
+  <g class="guided-y-pop" style="--d:.42s;--sink:66px" stroke="#14262e" stroke-linecap="round"><path d="M492 252H568" stroke-width="9"/><path d="M496 230V274M564 230V274" stroke-width="17"/><path d="M478 240V264M582 240V264" stroke-width="13"/></g>`, 'data-spring');
 
 const changeScene = art('guided-y-scene guided-y-scene-change', '0 0 640 380', `
   ${hill(560, 290, 104, 380, '#7ecb74', 'style="--d:.2s"')}
@@ -41,8 +41,8 @@ const changeScene = art('guided-y-scene guided-y-scene-change', '0 0 640 380', `
   <g class="guided-y-hump guided-y-shrink"><path d="${bell(206, 440, 180, 380)}Z" fill="#93aef7"/></g>
   <text x="206" y="124" text-anchor="middle" class="guided-y-art-small">35 min</text>
   <text x="206" y="288" text-anchor="middle" class="guided-y-art-big">20 min</text>
-  <g class="guided-y-pop" style="--d:.38s"><path d="M486 380V214" stroke="#14262e" stroke-width="10" stroke-linecap="round"/><path d="M364 116Q364 94 386 94H594Q608 94 616 104L634 138Q642 152 634 166L616 200Q608 210 594 210H386Q364 210 364 188Z" fill="#fff"/><text x="386" y="140" class="guided-y-art-small">Why?</text><text x="386" y="180" class="guided-y-art-mid">Less time today</text></g>
-  <g class="guided-y-pop" style="--d:.56s"><circle cx="560" cy="296" r="34" fill="#14262e"/><path d="M547 283L536 295L548 306M538 295H562A13 13 0 0 1 562 320H552" transform="translate(6 -4)" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>`, 'data-spring');
+  <g class="guided-y-pop guided-y-lean" style="--d:.38s"><path d="M486 380V214" stroke="#14262e" stroke-width="10" stroke-linecap="round"/><path d="M364 116Q364 94 386 94H594Q608 94 616 104L634 138Q642 152 634 166L616 200Q608 210 594 210H386Q364 210 364 188Z" fill="#fff"/><text x="386" y="140" class="guided-y-art-small">Why?</text><text x="386" y="180" class="guided-y-art-mid">Less time today</text></g>
+  <g class="guided-y-pop" style="--d:.56s;--sink:30px"><circle cx="560" cy="296" r="34" fill="#14262e"/><path d="M547 283L536 295L548 306M538 295H562A13 13 0 0 1 562 320H552" transform="translate(6 -4)" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>`, 'data-spring');
 
 const days = [[106, 250, 112, '#ff9270'], [262, 270, 172, '#93aef7'], [410, 220, 92, '#fff4da'], [560, 290, 206, '#7ecb74'], [716, 240, 128, '#ff9270']];
 const tops = days.map(([middle, , height]) => [middle, 330 - height]);

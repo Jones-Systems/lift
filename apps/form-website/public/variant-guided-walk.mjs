@@ -193,20 +193,23 @@ function start(section) {
     if (after.short !== was.short) hop('carry', 46);
     was = after; day.innerHTML = dayLine(now);
   }
-  new MutationObserver(() => {
-    const next = read(), now = session(), words = told(now), changed = next !== shown;
-    // The shared script has just written the full lists. Keep the ones this scene needs.
-    shapes.forEach((shape, index) => {
-      const lines = words[['kept', 'trimmed', 'why'][index]], list = shape.querySelector('ul'), before = shape.dataset.said ?? '';
-      list.innerHTML = lines.map(line => `<li>${line}</li>`).join('');
-      shape.dataset.said = lines.join();
+  // The shared script writes the full lists. Keep the lines this scene needs, whichever script ran first.
+  function tell(now, changed) {
+    const words = told(now);
+    for (const shape of shapes) {
+      const lines = words[shape.dataset.walkPart].map(line => `<li>${line}</li>`).join(''), before = shape.dataset.said;
+      shape.querySelector('ul').innerHTML = lines; shape.dataset.said = lines;
       shape.classList.remove('is-popping');
-      if (changed && before !== lines.join()) { void shape.offsetWidth; shape.classList.add('is-popping'); }
-    });
+      if (changed && before !== lines) { void shape.offsetWidth; shape.classList.add('is-popping'); }
+    }
     shapes[1].querySelector('h3').textContent = words.label;
-    if (!changed) return;
-    shown = next; react(now); rebuild();
+  }
+  new MutationObserver(() => {
+    const next = read(), now = session(), changed = next !== shown;
+    tell(now, changed);
+    if (changed) { shown = next; react(now); rebuild(); }
   }).observe(scope, {attributes: true, attributeFilter: ['data-mode', 'data-minutes', 'data-equipment']});
+  tell(session());
 
   const minutes = section.querySelector('[data-view=minute-options]');
   keepFocus(minutes, 'data-set-minutes'); keepFocus(list, 'data-stone');

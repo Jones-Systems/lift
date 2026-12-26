@@ -95,19 +95,23 @@ function way(stage) {
       scene.at = at[begins[scene.run] + Math.max(0, index)];
     }
   }
-  function draw(amount) {
+  function draw(amount, asleep) {
     const {length, x, y, rolled, flat} = find(amount);
     done.forEach((path, index) => { path.style.strokeDashoffset = Math.max(0, long[index] - Math.max(0, length - starts[index])); });
     ball.style.translate = `${x.toFixed(1)}px ${(y - (radius + 1) * flat).toFixed(1)}px`;
     body.style.rotate = `${(rolled / radius).toFixed(3)}rad`;
-    for (const scene of scenes) if (!scene.reached && length >= scene.at) { wake(scene); if (scene.element.matches('.guided-y-scene')) hop(ball, radius * 1.5); }
+    if (!asleep) for (const scene of scenes) if (!scene.reached && length >= scene.at) { wake(scene); if (scene.element.matches('.guided-y-scene')) hop(ball, radius * 1.5); }
   }
   measure();
   if (!find) return trail.remove();
   stage.classList.add('is-live');
+  // Until the visitor comes near, the path lies there finished.
+  let near = false;
+  const rest = () => near || draw(1, true);
+  rest();
   for (const scene of scenes) onArrive([scene.element], (_, moving) => { if (!moving) wake(scene); }, element => { if (!scene.reached) element.classList.add(waiting); });
-  line = follow(stage, draw, {settle: 130, measure: (rect, height) => calm() ? 1 : (height * .74 - rect.top - first) / (last - first + height * .08)});
-  remeasure(stage, () => { measure(); line.refresh(); });
+  line = follow(stage, amount => { near = true; draw(amount); }, {settle: 130, measure: (rect, height) => calm() ? 1 : (height * .74 - rect.top - first) / (last - first + height * .08)});
+  remeasure(stage, () => { measure(); rest(); line.refresh(); });
   onCalmChange(() => calm() && scenes.forEach(wake));
   return () => hop(ball, 34);
 }
@@ -156,7 +160,7 @@ function example(panel, cheer) {
       clearTimeout(timer); timer = setTimeout(() => plan.style.removeProperty('--m0'), 1200);
     }).observe(plan, {childList: true});
   }
-  if (answer) new MutationObserver(() => play(answer, [{transform: 'scale(.93,.8) rotate(-2deg)'}, {transform: 'none'}], 460)).observe(answer, {childList: true});
+  if (answer) new MutationObserver(() => play(answer, [{transform: 'rotate(-2.4deg) scale(.97)'}, {transform: 'none'}], 460)).observe(answer, {childList: true});
   if (table?.tBodies[0]) {
     // The table stays for screen readers. The same three numbers stand here as hills.
     const weeks = make('div', 'guided-y-weeks'), rows = [...table.tBodies[0].rows].map(row => [...row.cells].map(cell => cell.textContent)), most = Math.max(1, ...rows.map(row => Number(row[1])));
@@ -172,18 +176,21 @@ function example(panel, cheer) {
   }
 }
 
-/** The ball comes over the last hill and stops as the full stop of the last heading. */
+/** The ball comes over the last hill and stops as the full stop of the last heading. Where there is
+    no room beside the heading it is already there, and gives one hop. */
 function closing(section) {
   const stop = $('[data-stop]', section), slope = $('[data-crest]', section);
   if (!stop || !slope) return;
   const body = stop.firstElementChild;
-  let find, end, all, radius;
+  let find, end, all, radius, wide;
   function measure() {
     stop.style.transform = '';
-    const box = section.getBoundingClientRect(), place = stop.getBoundingClientRect(), size = place.width, home = [place.left - box.left + size / 2, place.top - box.top + size / 2], room = box.width - home[0], wide = box.width >= 900;
-    const points = wide ? trace(slope, section, 50).filter(([x]) => x < box.width + 60).reverse().map(([x, y]) => [x, y - size / 2]) : [[box.width + 40, home[1] - 18]];
+    wide = section.clientWidth >= 900;
+    if (!wide) { find = () => ({x: 0, y: 0, rolled: 0}); all = 0; radius = 1; end = .45; return; }
+    const box = section.getBoundingClientRect(), place = stop.getBoundingClientRect(), size = place.width, home = [place.left - box.left + size / 2, place.top - box.top + size / 2], room = box.width - home[0];
+    const points = trace(slope, section, 50).filter(([x]) => x < box.width + 60).reverse().map(([x, y]) => [x, y - size / 2]);
     const jump = (x, high) => { const from = points.at(-1); for (let index = 1; index <= 24; index += 1) { const t = index / 24; points.push([mix(from[0], x, t), mix(from[1], home[1], t) - high * 4 * t * (1 - t)]); } };
-    jump(home[0] + room * (wide ? .22 : .5), wide ? 120 : 16); jump(home[0] + size * 1.4, wide ? 46 : 14);
+    jump(home[0] + room * .22, 120); jump(home[0] + size * 1.4, 46);
     find = route([...points, home].map(([x, y]) => [x - home[0], y - home[1]]), 1).spot;
     all = find(1).rolled; radius = size / 2;
     // Arrive while there is still page left to scroll, however tall the window is.
@@ -196,10 +203,11 @@ function closing(section) {
     body.style.rotate = home ? '' : `${((rolled - all) / radius).toFixed(3)}rad`;
   }, {settle: 150, measure: (rect, height) => calm() ? 1 : (height * .88 - rect.top) / (height * (.88 - end))});
   remeasure(section, () => { measure(); line.refresh(); });
+  onArrive([stop], (_, moving) => { if (moving && !wide) hop(stop, 26); });
 }
 
 const stage = $('[data-way]'), panel = $('.guided-page .demo-panel'), last = $('.guided-y-close');
 const cheer = stage && way(stage);
 if (panel) example(panel, () => cheer?.());
 if (last) closing(last);
-onArrive($$('.guided-y-board,.guided-y-card,.guided-y-dusk'), element => element.classList.remove(waiting), element => element.classList.add(waiting));
+onArrive($$('.guided-y-board,.guided-y-board .guided-y-hills,.guided-y-card,.guided-y-dusk'), element => element.classList.remove(waiting), element => element.classList.add(waiting));
