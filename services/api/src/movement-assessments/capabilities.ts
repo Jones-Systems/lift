@@ -92,6 +92,7 @@ function measured(row: RollupRow, code: string): boolean {
     case 'velocity_loss': return row.summary.velocityLossPct !== null;
     case 'bar_over_midfoot': case 'bar_path': return barPathEfficiency !== null;
     case 'eccentric_tempo': case 'tempo_consistency': return tempoControl !== null;
+    case 'heel_lift': return false; // Saved assessments carry no evidence of heel visibility.
     default: return depthConsistency !== null && romScore !== null;
   }
 }
