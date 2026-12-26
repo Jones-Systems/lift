@@ -1,0 +1,61 @@
+{
+  "code": "T7",
+  "title": "Motion Color",
+  "state": "draft",
+  "summary": "Every movement has its own colour, and the colour moves with you.",
+  "changes": [
+    "Early draft: Today is ready to look at; the other screens are being built.",
+    "Today shows your plan, the week and your group on the first screen.",
+    "The figure now moves and leaves coloured echoes of itself."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&direction=a&screen=today&theme=07"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&direction=a&screen=plan&theme=07"
+    },
+    {
+      "title": "Workout, before you start",
+      "path": "?gallery=1&direction=a&screen=workout&theme=07"
+    },
+    {
+      "title": "During a set",
+      "path": "?gallery=1&direction=a&screen=workout&theme=07&state=active"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&direction=a&screen=workout&theme=07&state=resting"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&direction=a&screen=workout&theme=07&state=paused"
+    },
+    {
+      "title": "Finished",
+      "path": "?gallery=1&direction=a&screen=workout&theme=07&state=finished"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&direction=a&screen=progress&theme=07"
+    },
+    {
+      "title": "History",
+      "path": "?gallery=1&direction=a&screen=progress&theme=07&state=history"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&direction=a&screen=coach&theme=07"
+    },
+    {
+      "title": "Today, mid-workout",
+      "path": "?gallery=1&direction=a&screen=today&theme=07&state=active"
+    }
+  ]
+}

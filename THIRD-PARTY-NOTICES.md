@@ -3,7 +3,9 @@
 The copied native app retains its [upstream MIT notice](apps/form/UPSTREAM-LICENSE).
 Native font files retain adjacent OFL license files and their
 [manifest](apps/form/assets/fonts/manifest.json). Website font files retain their
-adjacent OFL notices in `apps/form-website/public/`.
+adjacent OFL notices in `apps/form-website/public/`. The Lexend, Fraunces and
+Caveat files used by themes 07 and 08 keep their OFL licenses beside them in
+`apps/form/assets/theme-fonts/`.
 
 Generated icons retain the [Lucide and Feather notices](design/form-onboarding/v1/assets/icons/LUCIDE-LICENSE.txt).
 Dependency licenses remain with their respective packages. Existing licenses

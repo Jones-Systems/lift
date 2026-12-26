@@ -1,4 +1,5 @@
 import { useFonts } from 'expo-font';
+import { themeFonts } from './themes/core/fonts';
 
 const fonts = {
   Bricolage700: require('../assets/fonts/Bricolage700.ttf'),
@@ -19,6 +20,7 @@ const fonts = {
   IBMPlexMono_400Regular: require('../assets/fonts/IBMPlexMono_400Regular.ttf'),
   IBMPlexMono_500Medium: require('../assets/fonts/IBMPlexMono_500Medium.ttf'),
   IBMPlexMono_600SemiBold: require('../assets/fonts/IBMPlexMono_600SemiBold.ttf'),
+  ...themeFonts,
 };
 
 export function useFormFonts(): boolean {

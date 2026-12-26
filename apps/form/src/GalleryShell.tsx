@@ -3,6 +3,7 @@ import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PREVIEW_TEXT_SCALE, type PreviewText } from './gallery/GalleryPreview';
 import { galleryPages, GalleryPageView, galleryReachable } from './gallery/registry';
+import { ThemedApp } from './themes';
 import type { DirectionId, ScreenId, VariantProps } from './types';
 import VariantA from './variants/a';
 import { TextScaleOverride } from './variants/a/theme';
@@ -155,7 +156,7 @@ function GalleryShellContent() {
   if (!route) return <View style={styles.fill} />;
   if (route.page !== undefined) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
   if (!route.direction) return <Hub onOpen={open} />;
-  const Variant = VARIANTS[route.direction];
+  const Variant = route.direction === 'a' && !route.showcase && ThemedApp ? ThemedApp : VARIANTS[route.direction];
   const scale = webTextScale();
   const screen = (
     <Variant

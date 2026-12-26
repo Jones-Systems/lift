@@ -1,0 +1,61 @@
+{
+  "code": "T8",
+  "title": "Training Journal",
+  "state": "draft",
+  "summary": "A notebook that draws itself as you train.",
+  "changes": [
+    "Early draft: the new screens are still being drawn.",
+    "The journal is becoming a sketchbook with handwriting and watercolour, not a ledger of ruled rows.",
+    "Opening the Workout tab will no longer start a workout."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&direction=a&screen=today&theme=08"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&direction=a&screen=plan&theme=08"
+    },
+    {
+      "title": "Workout, before you start",
+      "path": "?gallery=1&direction=a&screen=workout&theme=08"
+    },
+    {
+      "title": "During a set",
+      "path": "?gallery=1&direction=a&screen=workout&theme=08&state=active"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&direction=a&screen=workout&theme=08&state=resting"
+    },
+    {
+      "title": "Paused",
+      "path": "?gallery=1&direction=a&screen=workout&theme=08&state=paused"
+    },
+    {
+      "title": "Finished",
+      "path": "?gallery=1&direction=a&screen=workout&theme=08&state=finished"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&direction=a&screen=progress&theme=08"
+    },
+    {
+      "title": "History",
+      "path": "?gallery=1&direction=a&screen=progress&theme=08&state=history"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&direction=a&screen=coach&theme=08"
+    },
+    {
+      "title": "Today, mid-workout",
+      "path": "?gallery=1&direction=a&screen=today&theme=08&state=active"
+    }
+  ]
+}
