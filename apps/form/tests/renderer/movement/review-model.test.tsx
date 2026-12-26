@@ -322,8 +322,8 @@ test('fifty newer checks of another lift do not hide this lift’s range score o
   }));
   // The server answers with the newest first and never more than the limit.
   const all = store.listMovementAssessments.getMockImplementation()!;
-  store.listMovementAssessments.mockImplementation(async filters => [...await all(filters)]
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, (filters as { limit?: number } | undefined)?.limit ?? 50));
+  store.listMovementAssessments.mockImplementation(async filters => ({ items: [...(await all(filters)).items]
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, (filters as { limit?: number } | undefined)?.limit ?? 50) }));
   await render(<MovementCapabilitiesSection ports={ports({ assessments: store })} />);
   await act(async () => {});
   expect(screen.getByTestId('movement-recent-a-1')).toBeTruthy();
