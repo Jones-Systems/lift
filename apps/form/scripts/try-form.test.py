@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import plistlib
 import subprocess
+import tarfile
 import tempfile
 import types
 import unittest
@@ -31,6 +32,34 @@ ALLOWED = {'application-identifier': f'{MOCK_TEAM}.{BUNDLE}', 'get-task-allow': 
 def profile(**changes):
     return {'Entitlements': ALLOWED, 'ProvisionedDevices': ['made-up'], 'DeveloperCertificates': [CERTIFICATE],
             'ExpirationDate': NOW + datetime.timedelta(days=9), **changes}
+
+
+class BuildTest(unittest.TestCase):
+    def test_every_build_starts_with_its_own_empty_temporary_folder(self):
+        with tempfile.TemporaryDirectory() as root:
+            home = Path(root)
+            stale = home / 'sim/tmp/metro-cache'
+            stale.mkdir(parents=True)
+            folders = []
+
+            def run(command, *, cwd=None, env=None, log=None):
+                if command[:2] == ['git', 'archive']:
+                    tarfile.open(command[4], 'w').close()
+                    (home / 'sim/source/apps/form/ios/Form.xcworkspace').mkdir(parents=True)
+                    return
+                folders.append(env['TMPDIR'])
+                self.assertEqual(list(Path(env['TMPDIR']).iterdir()), [])
+                if 'xcodebuild' in command:
+                    built = home / 'sim/DerivedData/Build/Products/Release-iphonesimulator/Form.app'
+                    built.mkdir(parents=True)
+                    (built / 'main.jsbundle').touch()
+            with mock.patch.object(form, 'HOME', home), mock.patch.object(form, 'capture', return_value=''), \
+                    mock.patch.object(form, 'run', run), mock.patch.object(form.shutil, 'which', return_value='/made-up'), \
+                    mock.patch.dict(form.os.environ, {'TMPDIR': '/shared'}):
+                form.native_build('sim', sdk='iphonesimulator', destination='made-up', env={}, settings=[])
+                self.assertEqual(set(folders), {str(home / 'sim/tmp')})
+                form.discard_build('sim')
+            self.assertFalse(stale.parent.exists())
 
 
 class ProfileTest(unittest.TestCase):
