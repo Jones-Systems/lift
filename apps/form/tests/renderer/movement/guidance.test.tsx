@@ -8,8 +8,13 @@ import {
 import {
   consider, createMovementGuidance, suggest, type MovementGuidanceContext, type MovementGuidanceReview,
 } from '../../../src/features/movement/guidance/guidance';
+import { MovementVisionBridge } from '../../../src/native/movementVision';
 import { collectStrings, findProhibitedClaims } from '../../../src/pose/copy';
-import type { FilmFinding, Observation } from '../../../src/pose/movementAssessment';
+import { checkFilming } from '../../../src/pose/filming';
+import { generateClip, MOVEMENTS } from '../../../src/pose/fixtures';
+import type { Film, FilmFinding, Observation, PreviewPoseEvent } from '../../../src/pose/movementAssessment';
+import { movementRecognitionEnabled, recognize } from '../../../src/pose/recognition';
+import { CLIP, fakeNative } from './harness';
 
 // Invented reviewed rule. No production rule is made eligible by these fixtures.
 const rule: GuidanceRule = {
@@ -84,6 +89,55 @@ const original = film({ kind: 'heel', lifted: true, onsetDeg: { low: 19, value: 
 const trial = film({ kind: 'comparison', change: 'raised_heels', deeper: true }, true);
 const engine = createMovementGuidance([rule]);
 const limit = engine.consider([original], context);
+
+test('a generated preview with an unknown view stays uncertain through filming and recognition, with guidance disabled', async () => {
+  const clip = generateClip(MOVEMENTS.squat, { fps: 5, reps: 1 });
+  const fake = fakeNative();
+  let receipt: { ageSec: number; event: PreviewPoseEvent } | undefined;
+  const bridge = new MovementVisionBridge({ module: {
+    ...fake.native,
+    getCapabilities: () => ({ ...fake.native.getCapabilities(), posePreview: true }),
+    newPosePreviewId: () => CLIP,
+    startPosePreview: async sessionId => ({ sessionId }),
+    stopPosePreview: async () => {},
+    takePosePreview: () => receipt,
+  } });
+  const port = bridge.getPosePreviewPort(new AbortController().signal);
+  if (!port) throw new Error('The synthetic native module did not expose preview');
+  const events: PreviewPoseEvent[] = [];
+  const { sessionId } = await port.startPosePreview({ exerciseKind: 'squat', requiredView: 'side' }, event => events.push(event));
+  try {
+    clip.frames.forEach((frame, index) => {
+      const point = clip.bar?.[index];
+      receipt = { ageSec: 0, event: {
+        schema: 'movement.preview-pose/v1', sessionId, sequence: index + 1, frame,
+        bar: point ? { source: 'tracked', point } : null, view: 'unknown', actualFps: 5,
+        signals: { footPoints: true, supportPlane: false, plateTracker: true }, singleSubject: true,
+      } };
+      fake.emit('onPreviewPose', { sessionId });
+    });
+  } finally {
+    await port.stopPosePreview(sessionId);
+  }
+  expect(events.map(event => event.frame.t)).toEqual(clip.frames.map(frame => frame.t));
+  const first = events[0]!;
+  const input: Film = {
+    frames: events.map(event => event.frame),
+    bar: events.flatMap(event => event.bar === null ? [] : [event.bar]),
+    previewSignals: first.signals, protocol: { mode: 'live', view: first.view, nominalFps: first.actualFps },
+    calibration: { calibrated: false }, support: 'unknown',
+    singleSubject: true, // The generator supplied one subject for the entire clip.
+  };
+  const unknown = { status: 'not_sure', confidence: 'low', reason: 'unknown_view' } as const;
+  expect(checkFilming(input, 'squat', 'side', ['reps'])).toEqual({
+    ...unknown, measurements: [{ target: 'reps', status: 'not_sure', reason: 'unknown_view' }],
+  });
+  const recognition = recognize(input);
+  expect(recognition).toEqual(unknown);
+  expect(consider([], { ...context, review: { ...review, recognition },
+    movementRecognitionEnabled, movementGuidanceEnabled: false,
+  })).toEqual({ status: 'withheld', confidence: 'low', reason: 'disabled' });
+});
 
 function expectBothWithheld(contextPatch: Partial<MovementGuidanceContext>, reason?: string) {
   const current = { ...context, ...contextPatch };

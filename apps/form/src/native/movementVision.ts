@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { AppState, Platform } from 'react-native';
 import type { ViewProps } from 'react-native';
 import type { LiftSetInput } from '../pose/liftReview';
+import type { BarSample, PreviewPort, PreviewPoseEvent } from '../pose/movementAssessment';
 import { PLATE_DIAMETER_MM_RANGE } from '../pose/thresholds';
 import { FOOT_JOINTS, JOINTS } from '../pose/types';
 import type { BarTrackPoint, BodyProportionsInput, CameraView, Joint, PlateCalibration, PoseFrame } from '../pose/types';
@@ -157,26 +158,8 @@ export type LiveSessionFinished = {
 };
 export type LivePlateAnchored = { sessionId: string; calibration: MovementPlateCalibration };
 
-export type PreviewSignals = { footPoints: boolean; supportPlane: boolean; plateTracker: boolean };
-export type PreviewBarSample = { source: 'tracked' | 'interpolated'; point: BarTrackPoint }
-  | { source: 'occluded'; t: number };
-export type PreviewPoseEvent = {
-  schema: 'movement.preview-pose/v1';
-  signals: PreviewSignals;
-  sessionId: string;
-  sequence: number;
-  frame: PoseFrame;
-  bar: PreviewBarSample | null;
-  /** Detector evidence in this frame. It does not establish identity across frames. */
-  singleSubject: boolean | null;
-  actualFps: number;
-  view: CameraView | 'unknown';
-};
-type PreviewOptions = { exerciseKind: MovementExerciseKind; requiredView: CameraView };
-export type PreviewPort = {
-  startPosePreview(options: PreviewOptions, onPreviewPose: (event: PreviewPoseEvent) => void): Promise<{ sessionId: string }>;
-  stopPosePreview(sessionId: string): Promise<void>;
-};
+export type { BarSample as PreviewBarSample, PreviewPort, PreviewPoseEvent, PreviewSignals } from '../pose/movementAssessment';
+type PreviewOptions = Parameters<PreviewPort['startPosePreview']>[0];
 type ScopedPreviewPort = PreviewPort & {
   /** Recent consecutive observations, oldest first. An expired or closed session returns no evidence. */
   recentPreviewPoses(sessionId: string): readonly PreviewPoseEvent[];
@@ -401,7 +384,7 @@ const unitInterval = (value: unknown): value is number => isFiniteNumber(value) 
 const isCameraView = (value: unknown): value is CameraView => value === 'side' || value === 'front' || value === 'oblique';
 const matchingSession = (value: unknown, id: string) => isRecord(value) && value.sessionId === id;
 
-function parsePreviewBar(value: unknown, t: number): PreviewBarSample | null | undefined {
+function parsePreviewBar(value: unknown, t: number): BarSample | null | undefined {
   if (value === null) return null;
   if (!isRecord(value)) return undefined;
   if (value.source === 'occluded' && value.t === t) return Object.freeze({ source: value.source, t });
@@ -433,6 +416,7 @@ function parsePreviewPose(value: unknown, sessionId: string): PreviewPoseEvent |
   const bar = parsePreviewBar(value.bar, frame.t);
   if (bar === undefined || (bar !== null && !signals.plateTracker)) return null;
   return Object.freeze({
+    // The subject observation applies only to this frame.
     schema: value.schema, sessionId, sequence, actualFps, view, singleSubject, bar,
     signals: Object.freeze({ footPoints: signals.footPoints, supportPlane: signals.supportPlane, plateTracker: signals.plateTracker }),
     frame: Object.freeze({ t: frame.t, aspectRatio: frame.aspectRatio, joints: Object.freeze(joints) }),
