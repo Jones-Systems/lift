@@ -884,6 +884,22 @@ class JourneyContractTests(unittest.TestCase):
                             self.assertIn('    text: "Confirm set"\n', cmd)
                             self.assertNotIn('retryTapIfNoChange: true', cmd)
 
+    def test_settings_centers_privacy_clear_of_the_status_bar_before_tapping(self):
+        flow = (REPO / 'apps/form/e2e/maestro/06-settings.yaml').read_text()
+        commands = re.split(r'(?m)^- ', flow)[1:]
+        tap = 'tapOn:\n    id: a-row-privacy\n'
+        self.assertEqual(commands.count(tap), 1)
+        index = commands.index(tap)
+        find, center = commands[index - 2:index]
+        for scroll, direction in ((center, 'UP'), (find, 'DOWN')):
+            self.assertTrue(scroll.startswith('scrollUntilVisible:\n    element:\n      id: a-row-privacy\n'))
+            self.assertIn(f'    direction: {direction}\n', scroll)
+        self.assertIn('    centerElement: true\n', center)
+        self.assertEqual(commands[index + 1:index + 3], [
+            'extendedWaitUntil:\n    visible:\n      id: screen-settings-privacy\n    timeout: 30000\n',
+            'assertVisible:\n    id: a-privacy-title\n',
+        ])
+
     def test_single_contract_names_order_and_screenshots(self):
         contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')
         flows = REPO / 'apps/form/e2e/maestro'

@@ -48,6 +48,8 @@ name: 06-settings
 - assertVisible:
     id: a-unit-load-${E2E_EXPECTED_LOAD_UNIT}
     text: "radio button, checked"
+# iOS can report Privacy as visible behind the status bar. Find it going down,
+# then check the top edge with UP because Maestro centers in the scroll direction.
 - scrollUntilVisible:
     element:
       id: a-row-privacy
@@ -55,6 +57,13 @@ name: 06-settings
     speed: 85
     timeout: 20000
     centerElement: false
+- scrollUntilVisible:
+    element:
+      id: a-row-privacy
+    direction: UP
+    speed: 85
+    timeout: 20000
+    centerElement: true
 - tapOn:
     id: a-row-privacy
 - extendedWaitUntil:
