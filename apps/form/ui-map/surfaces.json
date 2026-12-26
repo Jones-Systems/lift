@@ -2695,6 +2695,7 @@
       "states": [
         "no plan",
         "plan ready",
+        "readable plan alongside newer plans",
         "workout in progress",
         "advanced week summary",
         "shortened session",
@@ -2704,7 +2705,8 @@
         "a set was refused",
         "ordered or hidden sections",
         "pinned Resume when the workout card is hidden",
-        "week, month or upcoming schedule"
+        "week, month or upcoming schedule",
+        "personal records report asks for an update when newer records could affect the total"
       ],
       "variants": {
         "appMode": "supported",
@@ -2981,6 +2983,8 @@
         "load error",
         "no plans",
         "plans",
+        "newer plans omitted",
+        "choose again when the selected plan disappears",
         "resume available",
         "start pending",
         "start unknown",
@@ -3512,6 +3516,10 @@
           "file": "apps/form/src/features/plans/PlansScreens.tsx"
         },
         {
+          "testID": "a-plans-newer",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
           "testID": "a-plan-create",
           "file": "apps/form/src/features/plans/PlansScreens.tsx"
         },
@@ -3546,6 +3554,7 @@
       "states": [
         "empty",
         "list",
+        "a plan newer than this app",
         "load error"
       ],
       "variants": {
@@ -3616,7 +3625,13 @@
         "banner (stale, unknown, failed)",
         "advanced detail",
         "leaving with unsaved changes",
-        "merged with another phone’s changes"
+        "merged with another phone’s changes",
+        "draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan, even if exercises fail to load",
+        "highest confirmed revision survives a delayed list or save reply",
+        "saving one plan leaves another plan unavailable if a refresh shows it is incompatible, archived or missing",
+        "Plans reflects the readback after discarding the draft",
+        "unconfirmed edit after a reply for another plan",
+        "Done stays disabled after an unverified save reply. Try again reuses the original creation key or edit revision"
       ],
       "variants": {
         "appMode": "supported",
@@ -3706,7 +3721,8 @@
         "Plan edit > Back with unsaved changes"
       ],
       "states": [
-        "default"
+        "default",
+        "Save disabled for an unavailable plan, with Keep editing and Discard still available"
       ],
       "variants": {
         "appMode": "n/a",
@@ -3899,6 +3915,7 @@
         "opening",
         "open failed",
         "plan changed since",
+        "verified plan opens even if a different plan needs a newer app",
         "cannot open in this version"
       ],
       "variants": {
@@ -4141,7 +4158,8 @@
         "stale",
         "advanced",
         "ordered or hidden sections",
-        "weekly, monthly or rolling 90-day reports"
+        "weekly, monthly or rolling 90-day reports",
+        "personal records report asks for an update when newer records could affect the total"
       ],
       "variants": {
         "appMode": "supported",
@@ -4215,6 +4233,10 @@
           "file": "apps/form/src/features/progress/TrendsScreen.tsx"
         },
         {
+          "testID": "a-records-newer",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
           "testID": "a-trends-lift-*",
           "file": "apps/form/src/features/progress/TrendsScreen.tsx"
         },
@@ -4257,6 +4279,7 @@
         "empty",
         "week, month, year or all time",
         "stale",
+        "a record newer than this app",
         "advanced (one movement, chart choice)"
       ],
       "variants": {
@@ -5981,7 +6004,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets."
+      "notes": "Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets. The plan count includes non-archived plans in newer formats."
     },
     {
       "id": "account.access",
@@ -9729,7 +9752,10 @@
         "Session detail, under a movement"
       ],
       "states": [
-        "default"
+        "default",
+        "a newer check under its movement",
+        "one notice by the workout title for newer checks without a matching movement or set",
+        "conflicting saved checks have no badge and offer Try again"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9775,6 +9801,10 @@
         {
           "testID": "movement-capabilities-stale",
           "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
+        },
+        {
+          "testID": "movement-capabilities-newer",
+          "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
         }
       ],
       "entryPoints": [
@@ -9782,7 +9812,10 @@
       ],
       "states": [
         "default",
-        "stale after a failed refresh"
+        "stale after a failed refresh",
+        "a lift or check newer than this app",
+        "conflicting checks hidden until a clean refresh, with Try again",
+        "newly unreadable checks hidden and Delete confirmation closed even when another check is malformed or duplicated, or scores fail to refresh"
       ],
       "variants": {
         "appMode": "n/a",
@@ -10188,6 +10221,7 @@
         "result",
         "could not judge",
         "saving",
+        "a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads",
         "saved",
         "save failed",
         "deleted"
@@ -10274,7 +10308,9 @@
         "Check form: review > Delete, once saved"
       ],
       "states": [
-        "default"
+        "default",
+        "confirmation withdrawn if a refresh finds conflicting or unreadable checks",
+        "only the verified check can be deleted after a clean refresh"
       ],
       "variants": {
         "appMode": "n/a",

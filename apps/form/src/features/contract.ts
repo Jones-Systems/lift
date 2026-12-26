@@ -208,6 +208,8 @@ export type HomeSlotContext = {
   activePlan: Plan | null;
   /** Present until the account's plans have been read. Until then an empty list does not mean there are none. */
   plansUnread?: PlansUnread;
+  /** Non-archived plans omitted from this list because they require a newer app. */
+  newerPlans?: number;
   readonly storedPlans: readonly StoredPlan[];
   renderSourceTraining?: SourceTrainingRenderer;
   /** Register the persistent Home owner for selection only; disposal must unregister this exact owner. */
