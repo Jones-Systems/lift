@@ -308,3 +308,23 @@ test('clip results map to the pose core input with calibration as a share of fra
   assert.deepEqual(bridge.toCoreCalibration({ ...calibrated, referenceHeight: null }), { calibrated: false });
   assert.throws(() => bridge.toLiftSetInput({ ...result, poseFrames: null }), { code: 'invalid_argument' });
 });
+
+// The bridge doubles above cannot exercise the native tracker. Run its generated camera frames on macOS.
+if (process.platform === 'darwin') test('plate tracking follows motion and refuses a replacement sleeve', () => {
+  const { spawnSync } = require('node:child_process');
+  const { mkdtempSync, rmSync } = require('node:fs');
+  const { tmpdir } = require('node:os');
+  const moduleRoot = join(__dirname, '../../../modules/form-movement-vision');
+  const scratch = mkdtempSync(join(tmpdir(), 'plate-tracker-'));
+  try {
+    const binary = join(scratch, 'tracker');
+    const built = spawnSync('xcrun', ['swiftc', '-O', '-j1', '-num-threads', '1', '-o', binary,
+      join(moduleRoot, 'ios/MovementTypes.swift'), join(moduleRoot, 'ios/PlateTracker.swift'),
+      join(moduleRoot, 'tests/main.swift')], { encoding: 'utf8', timeout: 120_000 });
+    assert.equal(built.status, 0, built.stderr);
+    const result = spawnSync(binary, [], { encoding: 'utf8', timeout: 30_000 });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});

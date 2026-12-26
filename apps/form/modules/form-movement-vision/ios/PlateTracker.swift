@@ -157,28 +157,162 @@ enum PlateLocator {
   }
 }
 
-/// Tracks the tapped plate frame to frame with VNTrackObjectRequest, smooths it with a constant-velocity
-/// Kalman filter, rejects implausible jumps and marks unseen frames occluded. Use from one serial queue.
-final class PlateTracker {
-  static let minimumConfidence: Float = 0.3
-  static let maximumGapSec = 0.5
+/// The two camera paths supply 420f. Address the luma plane in display coordinates without
+/// rotating a frame or retaining the camera buffer beyond the read lock.
+private struct PlateLuma {
+  let pixels: UnsafePointer<UInt8>
+  let width: Int, height: Int
+  let dx: Int, dy: Int
 
+  static func read<T>(_ buffer: CVPixelBuffer, _ orientation: CGImagePropertyOrientation,
+    _ body: (PlateLuma) -> T?) -> T? {
+    guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+      CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
+    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+    guard let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0) else { return nil }
+    let w = CVPixelBufferGetWidthOfPlane(buffer, 0), h = CVPixelBufferGetHeightOfPlane(buffer, 0)
+    let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+    guard w > 0, h > 0, stride >= w else { return nil }
+    let last = (h - 1) * stride, right = w - 1
+    let origin: Int, dx: Int, dy: Int
+    switch orientation {
+    case .up: (origin, dx, dy) = (0, 1, stride)
+    case .upMirrored: (origin, dx, dy) = (right, -1, stride)
+    case .down: (origin, dx, dy) = (last + right, -1, -stride)
+    case .downMirrored: (origin, dx, dy) = (last, 1, -stride)
+    case .right: (origin, dx, dy) = (last, -stride, 1)
+    case .left: (origin, dx, dy) = (right, stride, -1)
+    case .leftMirrored: (origin, dx, dy) = (0, stride, 1)
+    case .rightMirrored: (origin, dx, dy) = (last + right, -stride, -1)
+    @unknown default: return nil
+    }
+    let size = MovementOrientation.uprightSize(width: w, height: h, orientation: orientation)
+    return body(PlateLuma(pixels: UnsafePointer(base.assumingMemoryBound(to: UInt8.self) + origin),
+      width: Int(size.width), height: Int(size.height), dx: dx, dy: dy))
+  }
+}
+
+/// Match the sleeve inside the rim. A larger box can contain stationary rack or floor edges.
+/// Keep the tap unchanged for recovery, even when the plate turns during a continuous track.
+private struct PlatePatch {
+  private static let minimumVariance = 36.0
+  private let step: Int
+  private let samples: [(x: Int, y: Int)]
+  private let allowedX: Range<Int>, allowedY: Range<Int>
+  private let seed: [Double]
+  private var recent: [Double]
+
+  init?(_ image: PlateLuma, center: CGPoint, rim: CGFloat?) {
+    let x = min(Int(center.x.rounded()), image.width - 1)
+    let y = min(Int(center.y.rounded()), image.height - 1)
+    let edge = min(x, y, image.width - 1 - x, image.height - 1 - y)
+    // Leave room for movement near a border. A cropped sleeve still has useful texture
+    // on its visible side. Never use this approximate patch size for calibration.
+    let limit = Double(min(image.width, image.height)) / 6
+    let radius = min(rim ?? limit, limit)
+    let step = max(1, Int(min(radius, max(radius / 2, Double(edge) * 0.65)) / 10))
+    var samples = [(x: Int, y: Int)]()
+    for j in -10...10 {
+      for i in -10...10 where i * i + j * j <= 100 {
+        let u = i * step, v = j * step
+        if (0..<image.width).contains(x + u), (0..<image.height).contains(y + v) {
+          samples.append((u, v))
+        }
+      }
+    }
+    guard samples.count >= 120,
+      let left = samples.map(\.x).min(), let right = samples.map(\.x).max(),
+      let top = samples.map(\.y).min(), let bottom = samples.map(\.y).max() else { return nil }
+    // Check the entire footprint once per candidate, before any pointer access.
+    allowedX = -left..<(image.width - right)
+    allowedY = -top..<(image.height - bottom)
+    self.step = step
+    self.samples = samples
+    let values = samples.map { Double(image.pixels[(x + $0.x) * image.dx + (y + $0.y) * image.dy]) }
+    guard let patch = Self.normalized(values) else { return nil }
+    seed = patch
+    recent = patch
+  }
+
+  // Zero mean, unit length for normalized cross-correlation. Reject flat regions
+  // (less than six luma levels of standard deviation) before dividing.
+  private static func normalized(_ values: [Double]) -> [Double]? {
+    let n = Double(values.count)
+    let mean = values.reduce(0, +) / n
+    let centered = values.map { $0 - mean }
+    let energy = centered.reduce(0) { $0 + $1 * $1 }
+    guard energy > Self.minimumVariance * n else { return nil }
+    return centered.map { $0 / sqrt(energy) }
+  }
+
+  mutating func match(_ image: PlateLuma, near prediction: CGPoint, recovering: Bool, fast: Bool)
+    -> (point: CGPoint, confidence: Double)? {
+    let offsets = samples.map { $0.x * image.dx + $0.y * image.dy }
+    let template = recovering ? seed : recent
+    let n = Double(template.count)
+    let minimum = recovering ? 0.8 : 0.65
+    let margin = recovering ? 0.05 : 0.02
+    var peaks = [(x: Int, y: Int, score: Double)]()
+    var best = 0.0
+    var bx = Int(prediction.x.rounded()), by = Int(prediction.y.rounded())
+    func search(_ radius: Int, _ spacing: Int) {
+      let cx = bx, cy = by
+      for j in -radius...radius {
+        let y = cy + j * spacing
+        guard allowedY.contains(y) else { continue }
+        for i in -radius...radius {
+          let x = cx + i * spacing
+          guard allowedX.contains(x) else { continue }
+          let p = image.pixels + x * image.dx + y * image.dy
+          var sum = 0.0, squares = 0.0, dot = 0.0
+          for k in offsets.indices {
+            let value = Double(p[offsets[k]])
+            sum += value
+            squares += value * value
+            dot += template[k] * value
+          }
+          let energy = squares - sum * sum / n
+          guard energy > Self.minimumVariance * n else { continue }
+          let score = dot / sqrt(energy)
+          if score >= minimum - margin { peaks.append((x, y, score)) }
+          if score > best { best = score; bx = x; by = y }
+        }
+      }
+    }
+    // The coarse search stays bounded at camera resolutions. Refine down to one pixel.
+    search(fast ? 8 : 12, step)
+    var spacing = step
+    while spacing > 1 {
+      spacing = (spacing + 1) / 2
+      search(2, spacing)
+    }
+    // A second, similarly strong match away from this peak makes identity ambiguous.
+    guard best >= minimum, !peaks.contains(where: {
+      $0.score >= best - margin && max(abs($0.x - bx), abs($0.y - by)) > 4 * step
+    }) else { return nil }
+    // Refresh only a well-matched changing view. Never learn a marginal match or overwrite the seed.
+    if recovering || (0.75..<0.9).contains(best) {
+      let p = image.pixels + bx * image.dx + by * image.dy
+      if let patch = Self.normalized(offsets.map({ Double(p[$0]) })) { recent = patch }
+    }
+    return (CGPoint(x: bx, y: by), min(1, best))
+  }
+}
+
+/// Track the tapped plate in upright pixels on one serial queue. Bound the search with
+/// the motion model: a prediction is never evidence that the sleeve is visible.
+final class PlateTracker {
+  static let maximumGapSec = 0.5
   private let anchor: PlateAnchor
   private(set) var calibration = PlateCalibration.none
   private(set) var started = false
-  var trackingLevel: VNRequestTrackingLevel {
-    didSet { request?.trackingLevel = trackingLevel }
-  }
-
-  private var sequence = VNSequenceRequestHandler()
-  private var request: VNTrackObjectRequest?
-  private var seedSize = CGSize.zero
+  var trackingLevel: VNRequestTrackingLevel
+  private var patch: PlatePatch?
   private var filter: BarKalmanFilter?
   private var imageSize = CGSize.zero
   private var lastTimestamp = 0.0
   private var lastAcceptedTimestamp = 0.0
-  private var lastRejected: CGPoint?
-  private var rejectedStreak = 0
+  private var recovering = false
 
   init(anchor: PlateAnchor, trackingLevel: VNRequestTrackingLevel) {
     self.anchor = anchor
@@ -196,8 +330,10 @@ final class PlateTracker {
       .intersection(CGRect(origin: .zero, size: imageSize))
     let normalizedBox = CGRect(x: box.minX / imageSize.width, y: box.minY / imageSize.height,
       width: box.width / imageSize.width, height: box.height / imageSize.height)
-    seedSize = normalizedBox.size
-    seed(at: estimate.center)
+    patch = PlateLuma.read(pixelBuffer, orientation) {
+      PlatePatch($0, center: estimate.center, rim: estimate.method == .contour ? estimate.radius : nil)
+    }
+    recovering = false
     filter = BarKalmanFilter(center: estimate.center, scale: Double(max(imageSize.width, imageSize.height)))
     let measured = estimate.method == .contour
     let pixelsPerMeter = anchor.diameterMm.flatMap { measured ? Double(side) / ($0 / 1000) : nil }
@@ -206,92 +342,48 @@ final class PlateTracker {
     started = true
     lastTimestamp = timestampSec
     lastAcceptedTimestamp = timestampSec
+    guard patch != nil else { return .occluded(timestampSec) }
     return BarTrackPoint(timestampSec: timestampSec, x: Double(estimate.center.x / imageSize.width),
       y: Double(estimate.center.y / imageSize.height), confidence: measured ? 1 : 0.5, source: .tracked)
   }
 
   func track(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double) -> BarTrackPoint {
-    guard started, var filter else { return .occluded(timestampSec) }
-    let dt = min(max(timestampSec - lastTimestamp, 1.0 / 240), 0.5)
+    guard started, var filter, timestampSec.isFinite, timestampSec > lastTimestamp else {
+      recovering = true
+      return .occluded(timestampSec)
+    }
+    let dt = min(max(timestampSec - lastTimestamp, 1.0 / 240), Self.maximumGapSec)
     lastTimestamp = timestampSec
     filter.predict(dt: dt)
     defer { self.filter = filter }
 
-    var measurement: (point: CGPoint, confidence: Double)?
-    if let request {
-      do {
-        try sequence.perform([request], on: pixelBuffer, orientation: orientation)
-        if let observation = request.results?.first as? VNDetectedObjectObservation {
-          request.inputObservation = observation
-          if observation.confidence >= Self.minimumConfidence {
-            // Vision boxes use a lower-left origin.
-            let box = observation.boundingBox
-            measurement = (CGPoint(x: box.midX * imageSize.width, y: (1 - box.midY) * imageSize.height),
-              Double(observation.confidence))
-          }
-        }
-      } catch {
-        self.request = nil
-      }
-    }
-
+    let elapsed = timestampSec - lastAcceptedTimestamp
     let scale = Double(max(imageSize.width, imageSize.height))
-    if let measurement {
-      let sigma = scale * 0.004 * (1 + 2 * (1 - measurement.confidence))
-      let variance = sigma * sigma
-      let predicted = filter.position
-      let jump = hypot(Double(measurement.point.x - predicted.x), Double(measurement.point.y - predicted.y))
-      // A barbell moves under ~2 frame heights per second; Vision trackers jump to look-alike plates faster.
-      let maxStep = scale * (2.0 * dt + 0.02)
-      if filter.mahalanobis(measurement.point, measurementVariance: variance) <= 16, jump <= maxStep {
-        filter.update(measurement.point, measurementVariance: variance)
-        rejectedStreak = 0
-        lastRejected = nil
-        lastAcceptedTimestamp = timestampSec
-        return point(filter.position, timestampSec, measurement.confidence)
-      }
-      // Re-lock only on a consistent run of rejected measurements, never on one spike.
-      if let previous = lastRejected,
-        hypot(Double(measurement.point.x - previous.x), Double(measurement.point.y - previous.y)) <= maxStep {
-        rejectedStreak += 1
-      } else {
-        rejectedStreak = 1
-      }
-      lastRejected = measurement.point
-      if rejectedStreak >= 4 {
-        filter = BarKalmanFilter(center: measurement.point, scale: scale)
-        rejectedStreak = 0
-        lastRejected = nil
-        lastAcceptedTimestamp = timestampSec
-        return point(measurement.point, timestampSec, measurement.confidence * 0.5)
-      }
+    let variance = pow(scale * 0.001, 2)
+    // A long loss requires another tap. A dropped frame must also confirm the original view.
+    recovering = recovering || dt > 0.1
+    guard elapsed <= Self.maximumGapSec, var candidate = patch,
+      let match = PlateLuma.read(pixelBuffer, orientation, { image -> (point: CGPoint, confidence: Double)? in
+        guard CGSize(width: image.width, height: image.height) == imageSize else { return nil }
+        return candidate.match(image, near: filter.position, recovering: recovering, fast: trackingLevel == .fast)
+      }),
+      (!recovering || filter.mahalanobis(match.point, measurementVariance: variance) <= 16),
+      hypot(match.point.x - filter.position.x, match.point.y - filter.position.y) <= scale * (2 * dt + 0.02)
+    else {
+      recovering = true
+      filter.coast(within: imageSize)
+      return .occluded(timestampSec)
     }
-
-    filter.coast(within: imageSize)
-    // After a sustained loss, re-seed Vision at the last filtered position with the original box size.
-    if timestampSec - lastAcceptedTimestamp >= 0.6 || request == nil {
-      seed(at: filter.position)
-      lastAcceptedTimestamp = timestampSec
-    }
-    return .occluded(timestampSec)
+    patch = candidate
+    filter.update(match.point, measurementVariance: variance)
+    recovering = false
+    lastAcceptedTimestamp = timestampSec
+    return point(filter.position, timestampSec, match.confidence)
   }
 
-  /// Releases Vision tracker state.
   func finish() {
-    request = nil
-    sequence = VNSequenceRequestHandler()
-  }
-
-  private func seed(at center: CGPoint) {
-    let width = seedSize.width, height = seedSize.height
-    let x = min(max(center.x / imageSize.width - width / 2, 0), max(1 - width, 0))
-    let yTop = min(max(center.y / imageSize.height - height / 2, 0), max(1 - height, 0))
-    let box = CGRect(x: x, y: 1 - yTop - height, width: width, height: height)
-    let next = VNTrackObjectRequest(detectedObjectObservation: VNDetectedObjectObservation(boundingBox: box))
-    next.trackingLevel = trackingLevel
-    // A fresh handler drops any previous tracker so Vision's tracker limit is never reached.
-    sequence = VNSequenceRequestHandler()
-    request = next
+    patch = nil
+    filter = nil
   }
 
   private func point(_ position: CGPoint, _ timestampSec: Double, _ confidence: Double) -> BarTrackPoint {
