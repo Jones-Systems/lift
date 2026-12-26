@@ -16,7 +16,7 @@ export const onboardingLayout = {
    * The landscape. `sky` is how far it is drawn above the ground line; `horizon` is where the far mountains stand in the
    * water; `bury` is how much of the front hill hides behind the sheet's rounded corners.
    */
-  scene: { sky: 470, horizon: 34, water: 30, bury: 34, spare: 260, sun: 156, glow: 600, birds: { width: 96, height: 34, up: 168, upCompact: 128, glide: 46 }, cloudUp: 150, cloudDrop: 2, peakSink: 20, compactSink: 34 },
+  scene: { sky: 470, horizon: 34, water: 30, bury: 34, spare: 260, sun: 156, glow: 600, birds: { width: 96, height: 34, up: 168, upCompact: 128, glide: 46 }, cloudUp: 150, cloudDrop: 2, peakSink: 20, compactSink: 44 },
   /** How far each layer slides per step, far to near: walking makes the near hills pass faster. */
   walk: { clouds: 3, peaks: 6, mid: 13, near: 25, front: 40 },
   /** Open picture between the words and the sheet: question steps, the same on a short window or at large text, and figure steps. */

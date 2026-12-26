@@ -42,10 +42,10 @@ function Page({ state }: { state?: string }) {
       contentContainerStyle={[s.content, { paddingBottom: insets.bottom + space.s48 }]}>
       <arrivals.Provider>
       <View style={s.intro}>
-        <Overline>{`Shared controls · ${skin.name}`}</Overline>
-        <CText role="display" accessibilityRole="header">Precision workout controls</CText>
+        <Overline>{`Workout controls · ${skin.name}`}</Overline>
+        <CText role="display" accessibilityRole="header">Between sets</CText>
         <CText role="body" tone="secondary">
-          The controls you use between sets, all working. Try them out; nothing here is saved.
+          The parts of the app you touch while you train. Try them all; nothing here is saved.
         </CText>
       </View>
       <WeightSection openWheel={state === 'wheel'} />
@@ -79,8 +79,8 @@ function WeightSection({ openWheel }: { openWheel: boolean }) {
   const [reps, setReps] = useState(10);
   const [wheel, setWheel] = useState(openWheel);
   return (
-    <Section index="01" title="Weight wheel and quick ±" testID="controls-weight"
-      hint="Tap the weight to dial it: 20 → 50 lb is one flick. ± changes by 5 lb. Arrow keys and VoiceOver swipes step by 2.5 lb.">
+    <Section index="01" title="Reps and weight" testID="controls-weight"
+      hint="Tap the weight to dial it: 20 to 50 lb is one flick. The buttons change it by 5 lb.">
       <View style={[s.fields, large && s.fieldsLarge]}>
         <RepsField value={reps} onChange={setReps} testID="controls-reps" />
         <WeightField value={weight} unit="lb" onChange={setWeight} exercise="Goblet squat" previous={20} testID="controls-weight-field" />
@@ -96,8 +96,8 @@ function CueSection() {
   const cues = cuesFor('Goblet squat');
   const [primary, setPrimary] = useState(cues[0].id);
   return (
-    <Section index="02" title="Primary cue" testID="controls-cue"
-      hint="One cue leads the set and carries the indicator. Basic shows just that cue; Advanced lists the options with why.">
+    <Section index="02" title="One thing to think about" testID="controls-cue"
+      hint="One cue leads the set. Change it whenever another one helps more.">
       <CueSelector cues={cues} primaryId={primary} onChange={setPrimary} testID="controls-cue-selector" />
     </Section>
   );
@@ -118,8 +118,8 @@ function RetrySection({ initial }: { initial: SaveStatus }) {
     }, 650);
   };
   return (
-    <Section index="03" title="Inline toast and Retry beside the action" testID="controls-retry"
-      hint="The first save fails on purpose. The message sits above the buttons, Retry sits beside Save, and the entry stays put.">
+    <Section index="03" title="If a save doesn’t go through" testID="controls-retry"
+      hint="The first save fails on purpose, so you can see it. Your numbers stay put, and Retry is right there.">
       <ActionWithRetry
         label={status === 'saved' ? 'Save again' : 'Save set 2'}
         status={status}
@@ -145,8 +145,8 @@ function RescheduleSection({ open }: { open: boolean }) {
   const [visible, setVisible] = useState(open);
   const item = flow.item;
   return (
-    <Section index="04" title="Reschedule" testID="controls-reschedule"
-      hint="Pick a day, then any time, a part of the day or an exact time. Thursday at 7:30 shows a clash and the next free start.">
+    <Section index="04" title="Move a session" testID="controls-reschedule"
+      hint="Pick a day, then a time or just a part of the day. Try Thursday at 7:30 to see a clash.">
       {flow.status}
       <View style={[s.week, { borderColor: skin.color.line, borderRadius: skin.radius.card, backgroundColor: skin.color.surface }]}>
         {DAY_KEYS.map((day) => {
@@ -179,8 +179,8 @@ function RescheduleSection({ open }: { open: boolean }) {
 function CelebrationSection() {
   const [note, setNote] = useState<string | null>(null);
   return (
-    <Section index="05" title="Celebration and paired actions" testID="controls-celebration"
-      hint="One calm moment: the figure's finish pose (still under Reduce Motion), plain numbers, and two equal next steps.">
+    <Section index="05" title="When you finish" testID="controls-celebration"
+      hint="One happy moment, your numbers, and two places to go next.">
       <WorkoutCelebration detail="Full-body strength, all 15 sets. Steady work today." sets={15} minutes={34} volume={6150} previousVolume={5800} unit="lb"
         onViewWorkout={() => setNote('Opens the recorded workout.')} onThisWeek={() => setNote('Opens this week’s plan.')} testID="controls-celebrate" />
       {note ? <CText role="meta" tone="secondary" accessibilityLiveRegion="polite">{note}</CText> : null}
@@ -190,8 +190,8 @@ function CelebrationSection() {
 
 function LedgerSection() {
   return (
-    <Section index="06" title="Progress ledger" testID="controls-ledger"
-      hint="Total weight lifted per workout, month, year and all time; heaviest-set and bodyweight trends in Advanced; history is date-first.">
+    <Section index="06" title="What you’ve lifted" testID="controls-ledger"
+      hint="Your total for each workout, month and year, with every session below it.">
       <ProgressLedger today={TODAY} unit="lb" testID="controls-ledger-view" />
     </Section>
   );

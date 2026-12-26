@@ -772,7 +772,7 @@ function AccountHandoff({ answers, onStartOver }: { answers: Answers; onStartOve
       <View testID="onboarding-plan-card" style={[s.planCard, { backgroundColor: skin.color.surface, borderColor: skin.color.line, borderRadius: skin.radius.card }]}>
         <View style={s.planRows}>
         <PlanRow index={2} icon="target" label="Goal" value={goal} />
-        <PlanRow index={3} icon="calendar-days" label="Week" value={`${days} · ${answers.minutes} min`} after={large ? null : <PlanWeek week={weekRibbon(answers.days)} />} />
+        <PlanRow index={3} icon="calendar-days" label="Week" value={`${days} · ${answers.minutes}\u00a0min`} after={large ? null : <PlanWeek week={weekRibbon(answers.days)} />} />
         <PlanRow index={4} icon="dumbbell" label="First workout" value={`${plan.kept} movements, adapted to you`} />
         <PlanRow index={5} icon="bell" label="Reminder" value={REMINDERS.find((r) => r.id === answers.reminder)?.title ?? 'None'} last />
         </View>
