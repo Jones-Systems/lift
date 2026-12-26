@@ -1,0 +1,15 @@
+{
+  "code": "J1",
+  "new": true,
+  "title": "The long road",
+  "state": "draft",
+  "summary": "Paused early: the people are roughed in, but the page itself is not built yet, so there is nothing to open.",
+  "changes": [
+    "The four main people can be drawn in code: the hiking couple, the basketball player and the dancer.",
+    "Each one ages from young to older while keeping the same shape, clothes and hair.",
+    "Each has first movements for the story, such as a jump shot, a leap, a hike and a rest.",
+    "Still to come: the landscape, the scrolling page, the words, the still pictures and the closing sections."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/site (output folder: apps/form-website/build/site)",
+  "screens": []
+}
