@@ -1,53 +1,35 @@
-import { computePlanDiff } from './diff.mjs';
+import { planView } from './plan.mjs';
 import { createCoachSpeech } from './speech.mjs';
 
 const suggestions = {
-  shorter_today: 'Shorten today to 20 min', swap_movement: 'Swap an exercise',
+  shorter_today: 'Shorten today', swap_movement: 'Swap an exercise',
   explain_plan: 'Explain my plan', log_help: 'Help me log',
 };
 const undoConflict = 'Your plan changed after this, so Undo would overwrite newer edits. Open the plan to change it back.';
-const retired = 'Undo would restore a retired exercise. Open the plan and choose an active replacement instead.';
+const retired = 'That exercise is retired or unavailable. Choose an active replacement in your plan.';
+const unavailable = 'This plan or exercise is unavailable. Open plans to check it.';
 const stale = 'Your plan changed after Coach suggested this. Ask for a new comparison.';
-function showDiff(card, plan, proposal, el, names) {
-  const name = item => item.exerciseName ?? names.get(item.exerciseId) ?? item.exerciseId;
-  const describe = item => [name(item), item.setTarget + ' sets',
-    item.repMin + '–' + item.repMax + ' reps', item.targetKg + ' kg'].join(' · ');
-  const diff = computePlanDiff(plan, proposal);
-  card.append(el('h3', 'Changed'));
-  if (diff.minutesDelta) card.append(el('p', plan.minutes + ' → ' + (plan.minutes + diff.minutesDelta) + ' minutes'));
-  for (const { before, after, fields } of diff.changed) {
-    const tags = [];
-    if (fields.includes('setTarget')) tags.push(after.setTarget < before.setTarget ? 'Fewer sets' : 'More sets');
-    if (fields.some(key => key.startsWith('rep'))) tags.push('Reps');
-    if (fields.includes('targetKg')) tags.push('Load');
-    if (fields.includes('exerciseId')) tags.push('Swapped');
-    const row = el('p', tags.join(' · '));
-    row.append(el('del', 'Was ' + describe(before)), el('ins', 'Now ' + describe(after)));
-    card.append(row);
-  }
-  for (const item of diff.removed) card.append(el('p', 'Removed · ' + describe(item)));
-  for (const item of diff.added) card.append(el('p', 'Added · ' + describe(item)));
-  for (const { item, from, to } of diff.reordered)
-    card.append(el('p', 'Moved · ' + name(item) + ' · ' + (from + 1) + ' → ' + (to + 1)));
-  card.append(el('h3', 'Kept'), el('p', diff.kept.map(name).join(', ') || 'None'),
-    el('h3', 'Why'), el('p', proposal.why));
-}
+const inProgress = 'Finish the workout on this plan, then return to Coach to make changes.';
 
 export function mountCoachView(container, {
-  transport, uiConfig, capabilities, plans = [], exercises = [], selectedPlanId, onPlanUpdated,
-  micOwner, account, workoutInProgress = false, signal: parentSignal,
+  api, transport = api, uiConfig, capabilities, plans, exercises, selectedPlanId, onPlanUpdated,
+  micOwner, account, preferences = account?.preferences, workoutInProgress, signal: parentSignal, navigate,
 }) {
   const doc = container.ownerDocument, page = doc.defaultView;
   const lifecycle = new AbortController(), { signal } = lifecycle;
   const config = uiConfig?.coach ?? {};
-  const names = new Map(exercises.map(exercise => [exercise.id, exercise.name]));
-  const byId = new Map(plans.filter(plan => !plan.archived && !plan.schema).map(plan => [plan.id, plan]));
+  const zone = preferences?.zone ?? page?.Intl?.DateTimeFormat().resolvedOptions().timeZone;
+  const names = new Map(), byId = new Map();
+  const view = planView(el, names, preferences?.loadUnit === 'lb' ? 'lb' : 'kg');
   const changes = new Map(), notices = new Map(), keys = new Map(), dismissed = new Set();
   let turns = [], before, busy = false, loading = false, voiceState = 'idle', mode = 'text';
+  let activePlanId, loadingPlan = false, planError = false;
   function request(path, options = {}) {
     signal.throwIfAborted();
     const init = { method: 'GET', ...options, signal };
-    return typeof transport === 'function' ? transport(path, init) : transport.request(path, init);
+    if (typeof transport === 'function') return transport(path, init);
+    if (transport.request) return transport.request(path, init);
+    return init.method === 'GET' ? transport.get(path, init) : transport.post(path, init.body, init);
   }
   function el(tag, text = '', className = '') {
     const node = doc.createElement(tag);
@@ -63,95 +45,240 @@ export function mountCoachView(container, {
   }
   const root = el('section', '', 'fc-coach');
   root.dataset.density = config.density ?? 'theme';
-  const selector = el('select'), banner = el('p', '', 'fc-meta');
+  const header = el('header', '', 'fc-heading');
+  header.append(el('h1', 'Coach'), el('p', 'Rule-based plan assistant · No AI provider connected', 'fc-meta'));
+  const switcher = el('div', '', 'fc-switch');
+  const planTab = button('Plan', () => show('plan')), talkTab = button('Talk', () => show('talk'));
+  switcher.append(planTab, talkTab);
+  function revealReply() {
+    conversation.scrollTop = conversation.scrollHeight;
+    const last = guide.firstElementChild ?? thread.lastElementChild;
+    if (!last) return;
+    // A long reply can exceed the phone panel. Keep its first instruction in view.
+    const offset = last.getBoundingClientRect().top - conversation.getBoundingClientRect().top;
+    if (offset < 0) conversation.scrollTop += offset;
+  }
+  function show(panel) {
+    root.dataset.panel = panel;
+    planTab.setAttribute('aria-pressed', String(panel === 'plan'));
+    talkTab.setAttribute('aria-pressed', String(panel === 'talk'));
+    if (panel === 'talk') revealReply();
+    else workspace.scrollTop = 0;
+  }
+  const workspace = el('section', '', 'fc-plan'), selector = el('select');
   selector.setAttribute('aria-label', 'Plan for Coach');
-  for (const plan of [{ id: '', name: 'No plan selected' }, ...byId.values()]) {
-    const option = el('option', plan.name);
-    option.value = plan.id;
-    selector.append(option);
-  }
-  selector.value = byId.has(selectedPlanId) ? selectedPlanId : '';
-  function context() {
-    const plan = byId.get(selector.value);
-    banner.hidden = !plan || config.showPlanBanner === false;
-    banner.textContent = plan ? [plan.name, plan.minutes + ' min', 'Revision ' + plan.revision,
-      plan.items.length + (plan.items.length === 1 ? ' exercise' : ' exercises')].join(' · ') : '';
-  }
-  selector.onchange = context;
-  context();
-  const thread = el('div', '', 'fc-thread'), dock = el('div', '', 'fc-dock');
-  const status = el('p', '', 'fc-meta');
+  const current = el('div', '', 'fc-current'), review = el('div', '', 'fc-review');
+  const conversation = el('section', '', 'fc-conversation'), thread = el('div', '', 'fc-thread');
+  conversation.setAttribute('aria-label', 'Conversation');
+  const banner = el('p', '', 'fc-meta');
+  const guide = el('div', '', 'fc-guide'), chips = el('div', '', 'fc-chips');
+  const dock = el('div', '', 'fc-dock'), status = el('p', '', 'fc-meta');
   status.setAttribute('role', 'status');
   const input = el('textarea');
   input.placeholder = 'Ask Coach';
   input.setAttribute('aria-label', 'Message or editable voice transcript');
   input.maxLength = 2000;
-  const send = button('Send', submit, 'fc-primary');
+  input.rows = 1;
+  const send = button('Send', () => submit(), 'fc-primary');
   const more = button('Earlier messages', history);
   more.hidden = true;
-  const column = el('div', '', 'fc-column'), rail = el('div', '', 'fc-rail');
-  const wide = page?.matchMedia?.('(min-width: 1080px)');
-  wide?.addEventListener('change', render, { signal });
-  column.append(selector, banner, more, thread, dock);
-  root.append(column, rail);
+  workspace.append(selector, review, current);
+  conversation.append(el('h2', 'Conversation'), banner, more, thread, guide);
+  root.append(header, switcher, workspace, conversation, chips, dock);
   container.replaceChildren(root);
+  show('plan');
+
+  function selectPlans(items, catalog, session) {
+    activePlanId = session?.planId;
+    if (session !== undefined) workoutInProgress = Boolean(session);
+    names.clear();
+    for (const exercise of catalog) names.set(exercise.id, exercise.name);
+    byId.clear();
+    selector.replaceChildren();
+    for (const plan of items) {
+      if (plan.archived || plan.schema) continue;
+      byId.set(plan.id, plan);
+      const option = el('option', plan.name);
+      option.value = plan.id;
+      selector.append(option);
+    }
+    selector.value = [selectedPlanId, activePlanId, byId.keys().next().value].find(id => byId.has(id)) ?? '';
+    selector.hidden = byId.size < 2;
+  }
+  async function loadPlans() {
+    loadingPlan = true;
+    planError = false;
+    controls();
+    render();
+    try {
+      // The shell usually supplies these reads. Standalone mounts need the same route lifetime.
+      const [saved, catalog, active] = await Promise.all([
+        plans ?? request('/v1/plans').then(result => result.items),
+        exercises?.length ? exercises : request('/v1/exercises').then(result => result.items),
+        workoutInProgress === false ? null : request('/v1/workout-sessions/active').then(result => result.session ?? null),
+      ]);
+      if (signal.aborted) return;
+      selectPlans(saved, catalog, active);
+    } catch {
+      if (!signal.aborted) planError = true;
+    } finally {
+      if (!signal.aborted) { loadingPlan = false; controls(); render(); }
+    }
+  }
+  selector.onchange = () => { guide.replaceChildren(); render(); show('plan'); };
+  function blocked(id) { return workoutInProgress && (!activePlanId || activePlanId === id); }
+  function renderPlan() {
+    current.replaceChildren();
+    banner.textContent = '';
+    if (loadingPlan) { current.append(el('p', 'Loading your plan…')); return; }
+    if (planError) { current.append(el('p', 'Your plan could not load.'), button('Retry plan', loadPlans)); return; }
+    const plan = byId.get(selector.value);
+    if (!plan) {
+      current.append(el('h2', 'No editable plans yet'), el('p', 'Create a plan to preview changes here.'));
+      if (navigate) current.append(button('Open plans', () => navigate('plans')));
+      return;
+    }
+    if (config.showPlanBanner !== false) banner.textContent = 'Using ' + plan.name;
+    current.append(el('h2', plan.name), el('p', plan.minutes + ' min · ' + plan.items.length +
+      (plan.items.length === 1 ? ' exercise' : ' exercises'), 'fc-meta'));
+    if (blocked(plan.id)) current.append(el('strong', 'Workout in progress'));
+    current.append(view.list(plan.items));
+  }
+  function renderCard(p, change) {
+    const plan = byId.get(p.planId), card = el('aside', '', 'fc-card');
+    card.tabIndex = -1;
+    review.append(card);
+    card.append(el('h2', change ? (change.undoneAt ? 'Change undone' : 'Change applied') : 'Review this change'));
+    if (change?.undoneAt) return;
+    const notice = notices.get(p.proposalId);
+    const conflict = plan.revision !== (change ? change.toRevision : p.expectedPlanRevision);
+    if (conflict || [undoConflict, retired, unavailable, stale].includes(notice)) {
+      card.append(el('p', notice ?? (change ? undoConflict : stale)));
+      if (navigate) card.append(button('Open plans', () => navigate('plans')));
+      return;
+    }
+    if (!change) view.compare(card, plan, p);
+    const action = button(change ? 'Undo' : 'Use this change', () => edit(p, change), 'fc-primary');
+    action.disabled = busy || blocked(plan.id);
+    if (blocked(plan.id) || notice === inProgress) {
+      card.append(el('p', inProgress));
+      if (navigate) card.append(button('Open workout', () => navigate('workouts')));
+    } else if (notice) card.append(el('p', notice));
+    const actions = el('div', '', 'fc-actions');
+    actions.append(action);
+    function decline(ask) {
+      if (busy) return;
+      dismissed.add(p.proposalId);
+      render();
+      status.textContent = 'Plan unchanged.';
+      if (ask) show('talk');
+      input.focus();
+    }
+    if (!change) actions.append(button('Keep my plan', () => decline(false)),
+      button('Ask for something else', () => decline(true), 'fc-quiet'));
+    card.append(actions);
+  }
+
+  function pill(label, action) {
+    const node = button(label, () => { if (!send.disabled) return action(); }, 'pill');
+    node.disabled = send.disabled;
+    return node;
+  }
+  function step(title, options) {
+    const list = el('div', '', 'fc-chips');
+    list.append(...options);
+    guide.replaceChildren(el('h3', title), list, button('Cancel', () => {
+      guide.replaceChildren(); input.focus();
+    }, 'fc-quiet'));
+    show('talk');
+    options[0]?.focus({ preventScroll: true });
+  }
+  function reasons(plan, item) {
+    step('Why swap ' + view.name(item) + '?', ['No equipment', 'Too hard', 'It hurts', 'Want a change'].map(reason =>
+      pill(reason, () => submit({ planId: plan.id, itemId: item.id,
+        message: reason === 'It hurts' ? reason : 'Swap this exercise — ' + reason }))));
+  }
+  function choose(choice) {
+    const plan = byId.get(choice.planId ?? selector.value);
+    if (plan && selector.value !== plan.id) {
+      selector.value = plan.id;
+      render();
+    }
+    if (choice.message === 'Swap an exercise' && plan) {
+      return step('Which exercise in ' + plan.name + '?', plan.items.map(item =>
+        pill(view.name(item), () => reasons(plan, item))));
+    }
+    if (choice.message === 'Swap this exercise') {
+      const item = plan?.items.find(item => item.id === choice.itemId);
+      if (item) return reasons(plan, item);
+    }
+    return submit(choice);
+  }
 
   function render() {
+    renderPlan();
     thread.replaceChildren();
-    rail.replaceChildren();
-    const latest = turns.findLast(turn => turn.safetyHold || turn.proposal);
-    if (!turns.length && !loading) thread.append(el('p', 'Ask Coach to shorten a workout, swap a movement or explain your plan.'));
+    review.replaceChildren();
+    const latest = turns.findLast(turn => turn.safetyHold || turn.proposal ||
+      turn.reply.startsWith('For ordinary muscle soreness after training,'));
+    if (!turns.length && !loading) thread.append(el('p', 'What would you like to change or understand about your plan?'));
     for (const turn of turns) {
       const user = el('div', '', 'fc-user');
-      user.append(el('strong', turn.inputMode === 'voice' ? 'You · Voice' : 'You'), el('p', turn.message));
+      const swapId = turn.message.match(/^Swap it for (\S+)$/)?.[1];
+      const message = names.has(swapId) ? 'Swap it for ' + names.get(swapId) : turn.message;
+      user.append(el('strong', turn.inputMode === 'voice' ? 'You · Voice' : 'You'), el('p', message));
       thread.append(user);
       if (turn.safetyHold) {
         const alert = el('aside', '', 'fc-alert');
-        alert.setAttribute('role', 'alert');
-        alert.append(el('h2', 'Safety hold'), el('p', turn.reply));
+        // The rules API has one hold flag. Only its immediate emergency instruction is urgent.
+        if (turn === turns.at(-1) && turn.reply.startsWith('Stop exercising now and call your local emergency services immediately.'))
+          alert.setAttribute('role', 'alert');
+        alert.append(el('h3', 'Plan changes paused'), el('p', turn.reply));
         thread.append(alert);
         continue;
       }
-      thread.append(el('strong', 'Coach'), el('p', turn.reply));
+      const reply = el('div', '', 'fc-reply');
+      const choices = turn.choices ?? [];
+      const bullets = choices.map(choice => '\n• ' + choice.label).join('');
+      const text = bullets && turn.reply.endsWith(bullets) ? turn.reply.slice(0, -bullets.length) : turn.reply;
+      reply.append(el('strong', 'Coach'), el('p', text));
+      if (choices.length) {
+        const list = el('div', '', 'fc-chips');
+        for (const choice of choices) list.append(pill(choice.label, () => choose(choice)));
+        reply.append(list);
+      }
+      if (turn === turns.at(-1) && navigate && /^help me log\b/i.test(turn.message))
+        reply.append(pill(workoutInProgress ? 'Resume workout' : 'Open workout', () => navigate('workouts')));
+      thread.append(reply);
       const p = turn.proposal;
       if (!p) continue;
       if (dismissed.has(p.proposalId)) { thread.append(el('p', 'Plan unchanged')); continue; }
       const change = changes.get(p.proposalId);
       if (turn !== latest) {
         thread.append(el('small', change ? (change.undoneAt ? 'Undone' : 'Applied') : 'Replaced'));
-        continue;
+      } else if (!loadingPlan && !planError) {
+        if (!byId.has(p.planId)) thread.append(el('p', 'This plan is unavailable.'));
+        else {
+          if (selector.value === p.planId) renderCard(p, change);
+          reply.append(pill(change ? 'View plan' : 'Review change', () => {
+            selector.value = p.planId;
+            render();
+            show('plan');
+            review.querySelector('button')?.focus();
+          }));
+        }
       }
-      const plan = byId.get(p.planId), card = el('aside', '', 'fc-card');
-      (wide?.matches ? rail : thread).append(card);
-      card.append(el('h2', plan?.name ?? p.planName));
-      const notice = notices.get(p.proposalId);
-      if (notice) card.append(el('p', notice));
-      if (!plan) { card.append(el('p', 'This plan is unavailable.')); continue; }
-      if (change?.undoneAt) { card.append(el('p', 'Undone · Revision ' + (change.restoredRevision ?? change.toRevision + 1))); continue; }
-      if (change) {
-        card.append(el('p', 'Applied · Revision ' + change.toRevision));
-        if (plan.revision !== change.toRevision) { card.append(el('p', undoConflict)); continue; }
-      } else {
-        if (plan.revision !== p.expectedPlanRevision) { card.append(el('p', stale)); continue; }
-        showDiff(card, plan, p, el, names);
-      }
-      if ([undoConflict, retired, stale].includes(notice)) continue;
-      const action = button(change ? 'Undo' : 'Apply to plan', () => edit(p, change), 'fc-primary');
-      action.disabled = busy || workoutInProgress;
-      if (workoutInProgress) card.append(el('p', 'Finish your workout first, then apply this.'));
-      card.append(action);
-      if (!change) card.append(button('Ask for something else', () => input.focus()),
-        button('Keep my plan', () => { dismissed.add(p.proposalId); render(); input.focus(); }));
     }
   }
   function controls() {
-    send.disabled = busy || loading || voiceState !== 'idle';
-    selector.disabled = busy;
+    send.disabled = busy || loading || loadingPlan || voiceState !== 'idle';
+    selector.disabled = busy || loadingPlan;
+    for (const node of root.querySelectorAll?.('.pill') ?? []) node.disabled = send.disabled;
     talk.disabled = hands.disabled = busy || voiceState === 'upload';
     more.disabled = loading || busy;
   }
   async function edit(p, change) {
-    if (busy || signal.aborted || workoutInProgress) return;
+    if (busy || loading || signal.aborted || blocked(p.planId)) return;
     const id = p.proposalId, planPath = '/v1/plans/' + encodeURIComponent(p.planId);
     const path = planPath + '/edits' +
       (change ? '/' + encodeURIComponent(change.changeId) + '/undo' : '');
@@ -174,10 +301,10 @@ export function mountCoachView(container, {
         throw new Error('Plan revision unavailable');
       keys.delete(attempt);
       notices.delete(id);
-      changes.set(id, { ...receipt, undoneAt: Boolean(change), restoredRevision: change && receipt.toRevision });
+      changes.set(id, { ...receipt, undoneAt: Boolean(change) });
       byId.set(p.planId, current);
-      context();
-      status.textContent = current.revision > receipt.toRevision ? 'Save confirmed. Showing newer revision ' + current.revision + '.' :
+      renderPlan();
+      status.textContent = current.revision > receipt.toRevision ? 'Save confirmed. Showing the latest plan.' :
         current.name + (change ? ' restored.' : ' is updated.');
       try { await onPlanUpdated?.(current); }
       catch { if (!signal.aborted) status.textContent += ' Refresh to see it elsewhere.'; }
@@ -196,7 +323,7 @@ export function mountCoachView(container, {
           if (receipt && current.id === p.planId && current.revision >= body.expectedRevision + 1) {
             changes.set(id, receipt);
             byId.set(p.planId, current);
-            context();
+            renderPlan();
             notices.delete(id);
             keys.delete(attempt);
             status.textContent = 'Save confirmed.';
@@ -206,10 +333,19 @@ export function mountCoachView(container, {
         } catch { /* Keep the original key for a user-initiated retry. */ }
         if (signal.aborted) return;
       }
-      const message = change && error.status === 422 && error.code === 'exercise_retired' ? retired :
-        error.code === 'workout_in_progress' ? 'Finish your workout first, then apply this.' :
+      const message = error.code === 'exercise_retired' ? retired :
+        error.status === 404 ? unavailable :
+        error.code === 'workout_in_progress' ? inProgress :
         error.status === 409 || error.code === 'plan_changed_since_coach_edit' ? (change ? undoConflict : stale) :
           'Could not confirm the save. Try the same action again.';
+      if (message === inProgress) { workoutInProgress = true; activePlanId = p.planId; }
+      if (message === stale || message === undoConflict) {
+        try {
+          const fresh = await request(planPath);
+          if (signal.aborted) return;
+          if (fresh.id === p.planId && fresh.revision > body.expectedRevision) byId.set(fresh.id, fresh);
+        } catch { /* Keep the conflict visible even if the refresh fails. */ }
+      }
       notices.set(id, message);
       status.textContent = message;
     } finally {
@@ -222,9 +358,11 @@ export function mountCoachView(container, {
     }
   }
   async function history() {
-    if (loading || signal.aborted) return;
+    if (loading || busy || signal.aborted) return;
+    const initial = !before;
     loading = true;
     controls();
+    for (const node of review.querySelectorAll?.('button') ?? []) node.disabled = true;
     status.textContent = 'Loading messages…';
     try {
       const result = await request('/v1/coach/history?limit=20' + (before ? '&before=' + encodeURIComponent(before) : ''));
@@ -241,34 +379,57 @@ export function mountCoachView(container, {
       more.textContent = 'Retry history';
       status.textContent = 'Messages could not load. You can still type.';
     } finally {
-      if (!signal.aborted) { loading = false; controls(); render(); }
+      if (!signal.aborted) {
+        loading = false;
+        controls();
+        render();
+        if (initial) revealReply();
+        else conversation.scrollTop = 0;
+      }
     }
   }
-  async function submit() {
-    const message = input.value.trim();
-    if (!message || send.disabled || signal.aborted) return;
-    if (message.length > 2000) { status.textContent = 'Shorten your message to 2,000 characters.'; return; }
+  async function submit(choice) {
+    const draft = choice?.message ?? input.value.trim();
+    if (!draft || send.disabled || signal.aborted) return;
+    if (draft.length > 2000) { status.textContent = 'Shorten your message to 2,000 characters.'; return; }
+    const today = /^(?:shorten today|make today shorter)[.!?]*$/i.test(draft);
+    const body = { message: today ? 'Shorten today' : draft, inputMode: choice ? 'text' : mode };
+    // Let the schedule choose today's plan, even when another plan is on screen.
+    const planId = choice?.planId ?? selector.value;
+    if (!today && planId) body.planId = planId;
+    if (choice?.itemId) body.itemId = choice.itemId;
+    if (zone) body.zone = zone;
     speech.silence();
     busy = true;
     controls();
+    show('talk');
     status.textContent = 'Sending…';
-    const body = { message, inputMode: mode };
-    if (selector.value) body.planId = selector.value;
     let turn;
     try {
       turn = await request('/v1/coach/turn', { method: 'POST', body });
-    } catch {
+    } catch (error) {
       if (signal.aborted) return;
-      status.textContent = 'Could not confirm your message. Check history before sending again.';
+      status.textContent = error.status === 404 ? 'That plan or exercise is no longer available. Reopen Coach to refresh your plans.' :
+        'Could not confirm your message. Check history before sending again.';
       return;
     } finally { if (!signal.aborted) { busy = false; controls(); } }
     if (signal.aborted) return;
     turns.push(turn);
-    if (input.value.trim() === message) { input.value = ''; mode = 'text'; }
+    guide.replaceChildren();
+    if (!choice && input.value.trim() === draft) { input.value = ''; mode = 'text'; }
+    const compare = !turn.safetyHold && turn.proposal && byId.has(turn.proposal.planId);
+    if (compare) selector.value = turn.proposal.planId;
     render();
-    status.textContent = 'Coach replied.';
+    status.textContent = compare ? 'Review the change in Plan.' : 'Coach replied.';
     if (read.checked) speech.speak(turn.reply);
-    thread.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
+    show(compare ? 'plan' : 'talk');
+    if (compare) {
+      revealReply();
+      review.firstElementChild?.focus({ preventScroll: true });
+    } else if (choice) {
+      const reply = thread.lastElementChild;
+      if (reply) { reply.tabIndex = -1; reply.focus({ preventScroll: true }); }
+    }
   }
   input.onkeydown = event => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); }
@@ -276,17 +437,15 @@ export function mountCoachView(container, {
   const compose = el('div', '', 'fc-compose');
   compose.append(input, send);
   dock.append(compose);
-  if (config.showQuickChips !== false) {
-    const chips = el('div', '', 'fc-chips');
-    for (const key of config.quickChips ?? Object.keys(suggestions)) {
-      const label = Object.hasOwn(suggestions, key) ? suggestions[key] : key;
-      chips.append(button(label, () => { input.value = label; input.oninput(); mode = 'text'; input.focus(); }));
-    }
-    dock.append(chips);
+  function prompts(keys) {
+    return keys.filter(key => Object.hasOwn(suggestions, key)).map(key =>
+      pill(suggestions[key], () => choose({ message: suggestions[key] })));
   }
+  if (config.showQuickChips !== false) chips.append(...prompts(config.quickChips ?? Object.keys(suggestions)));
+  else chips.append(pill('Plan actions', () => step('What would you like to do?', prompts(Object.keys(suggestions)))));
 
   const voice = el('div', '', 'fc-voice'), disclosure = el('div', '', 'fc-disclosure');
-  const talk = button('Talk', () => toggle(false)), hands = button('Hands-free', () => toggle(true));
+  const talk = button('Speak', () => toggle(false)), hands = button('Hands-free', () => toggle(true));
   const meter = el('span', '', 'fc-meter'), timer = el('span'), read = el('input'), label = el('label');
   const stopReading = button('Stop reading', () => speech.silence());
   meter.setAttribute('role', 'meter');
@@ -298,7 +457,8 @@ export function mountCoachView(container, {
   timer.setAttribute('role', 'timer');
   stopReading.hidden = disclosure.hidden = timer.hidden = meter.hidden = true;
   read.type = 'checkbox';
-  label.append(read, el('span', 'Speak Coach replies'));
+  label.append(read, el('span', 'Read replies'));
+  talk.dataset.recording = 'false';
   let consent = false, free = false, clock, prefix, resultCount = 0, skip = 0, lastLevel = 0;
   input.oninput = () => {
     prefix = input.value;
@@ -326,7 +486,7 @@ export function mountCoachView(container, {
       clearInterval(clock);
       voiceState = state;
       const listening = state === 'listening', recording = listening || state === 'asking';
-      talk.textContent = recording ? 'Stop' : 'Talk';
+      talk.textContent = recording ? 'Stop' : 'Speak';
       talk.dataset.recording = String(recording);
       hands.setAttribute('aria-pressed', String(free && recording));
       timer.hidden = meter.hidden = !listening;
@@ -384,9 +544,10 @@ export function mountCoachView(container, {
     if (event.key === 'Escape') { disclosure.hidden = true; speech.interrupt(); }
   }, { signal });
   read.onchange = () => { if (!read.checked) speech.silence(); };
-  if (speech.available) voice.append(talk, hands, meter, timer);
-  else voice.append(el('span', 'Voice isn’t available in this browser. You can type instead.'));
+  if (speech.available) voice.append(hands, meter, timer);
+  else voice.append(el('span', speech.unavailableReason));
   if (speech.playback) voice.append(label, stopReading);
+  if (speech.available) voice.append(talk);
   dock.append(voice, disclosure, status);
   const destroy = () => {
     if (signal.aborted) return;
@@ -398,8 +559,10 @@ export function mountCoachView(container, {
   for (const event of ['logout', 'accountchange', 'sessionexpired']) page?.addEventListener(event, destroy, { signal });
   if (parentSignal?.aborted) { destroy(); return { destroy }; }
   parentSignal?.addEventListener('abort', destroy, { once: true, signal });
+  if (api && (!plans || !exercises?.length || workoutInProgress !== false)) loadPlans();
+  else selectPlans(plans ?? [], exercises ?? []);
   history();
+  render();
   if (config.inputDefault === 'voice' && speech.available) talk.focus();
-  else input.focus();
   return { destroy };
 }
