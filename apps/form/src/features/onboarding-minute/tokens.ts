@@ -97,11 +97,10 @@ export const layout = {
   kettleSink: 5,
   word: 44, wordSmall: 38, wordGap: 7, wordPad: 13,
   option: 56, optionTall: 62, tile: 98, tileTall: 168, goalArt: 58, placeArt: 84, disc: 72, mug: 58, flame: 40,
-  /** The little bubbles an answer lets go of: size, where along the button it starts, and how late it sets off. */
-  fizz: [[24, 0.5, 0], [13, 0.34, 0.1], [17, 0.64, 0.17], [9, 0.45, 0.24], [12, 0.58, 0.32]] as const, fizzGlint: 0.28,
+  fizzGlint: 0.28,
   helpDot: 26, bubble: 11, bubbleOn: 17,
   button: 62, face: 40,
-  rowArt: 68, openArt: 216, sheetArt: 52,
+  stop: 104, stopArt: 88, hill: 34, openArt: 216, sheetArt: 52,
   kettleBase: 300, tagWidth: 132,
   padMin: 214, tileShort: 104, goalShort: 58, placeShort: 52, heroCrop: 1.7,
   sheetMax: '86%',
@@ -111,7 +110,6 @@ export const layout = {
 export const motion = {
   bubble: { stiffness: 260, damping: 19, mass: 0.9 },
   settle: { stiffness: 170, damping: 20, mass: 1 },
-  flightMs: 560,
   quickMs: 160,
   warmMs: 900,
   calmMs: 140,

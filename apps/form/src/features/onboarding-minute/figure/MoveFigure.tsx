@@ -1,4 +1,4 @@
-// The little exerciser: one warm person, seventeen exercises. Each limb is its own small drawing in a view that
+// The exerciser: one capable person, seventeen exercises. Each limb is its own small drawing in a view that
 // is only ever moved and turned, so a frame never redraws a path. Seen from the side; she cannot be turned round.
 import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
@@ -23,6 +23,8 @@ export type MoveFigureProps = {
   ground?: boolean;
   /** What she uses, when the exercise allows a choice: a towel in place of the band, a kettlebell in place of a dumbbell. */
   tool?: Tool;
+  /** Swaps the kitchen for the park: a fence, a bench or a tree in place of the counter, chair or wall. */
+  outdoors?: boolean;
   /** Holds one moment of the loop, 0..1. For looking at the drawings. */
   moment?: number;
 };
@@ -31,7 +33,7 @@ export type MoveFigureProps = {
 const RUN = 2000;
 const TURN = Math.PI * 2;
 
-export function MoveFigure({ art: move, size, playing, still, ground = true, tool, moment }: MoveFigureProps) {
+export function MoveFigure({ art: move, size, playing, still, ground = true, tool, outdoors = false, moment }: MoveFigureProps) {
   const scene = SCENES[move === 'seated-pull' && tool === 'towel' ? 'towel-pull' : move];
   const { clip } = scene;
   const [left, span, below] = scene.view;
@@ -62,7 +64,7 @@ export function MoveFigure({ art: move, size, playing, still, ground = true, too
     let bob = 0, breath = 0, blink = 0;
     if (amount > 0) {
       const before = samplePose(clip, t - 0.035);
-      bob = Math.max(-16, Math.min(16, (before[1] - pose[1]) * 1.6 + (before[3] - pose[3]) * 0.7)) * amount;
+      bob = Math.max(-3, Math.min(3, (before[1] - pose[1]) * 0.3 + (before[3] - pose[3]) * 0.2)) * amount;
       breath = Math.sin(t * clip.breaths * TURN) * amount;
       const beat = (t * clip.ms) / 3700;
       const lid = Math.abs((beat - Math.floor(beat)) * 3700 - 1500) / 90;
@@ -75,6 +77,8 @@ export function MoveFigure({ art: move, size, playing, still, ground = true, too
   const weight = !load ? null : load.tool === 'kettlebell' ? art.kettlebell : load.hold === 'front' ? art.dumbbellEnd : art.dumbbell;
   const strap = scene.tether && tether[scene.tether];
   const both = scene.tether === 'band';
+  const props = (outdoors && scene.outdoors) || scene.props;
+  const mug = props === scene.props ? scene.mug : undefined;
   const place = { solved, scale, left, floor: span - below };
   const part = (id: Part) => <Piece key={id} {...place} art={art[id]} index={PARTS.indexOf(id)} squash={id === 'eye'} />;
   const held = (slot: number, drawing: Art) => <Piece {...place} art={drawing} index={HELD + slot} />;
@@ -83,10 +87,10 @@ export function MoveFigure({ art: move, size, playing, still, ground = true, too
 
   return (
     <View style={{ width: size, height: size, pointerEvents: 'none' }} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Backdrop view={scene.view} size={size} cuts={ground ? [...scene.floor, ...scene.props] : scene.props} />
+      <Backdrop view={scene.view} size={size} cuts={ground ? [...scene.floor, ...props] : props} />
       {clip.walk > 0 && ground ? <Walkway clock={clock} live={live} moment={moment} still={clip.stillAt} walk={clip.walk} left={left} floor={span - below} scale={scale} /> : null}
-      {scene.mug ? steam.curls.map((curl) => (
-        <Curl key={curl.x} clock={clock} live={live} at={curl.at} ms={clip.ms} x={(scene.mug![0] + curl.x - left) * scale} y={(span - below - scene.mug![1]) * scale} scale={scale} />
+      {mug ? steam.curls.map((curl) => (
+        <Curl key={curl.x} clock={clock} live={live} at={curl.at} ms={clip.ms} x={(mug[0] + curl.x - left) * scale} y={(span - below - mug[1]) * scale} scale={scale} />
       )) : null}
       {part('upperArmFar')}{part('foreArmFar')}
       {load?.hold === 'pair' && weight ? held(1, weight) : null}

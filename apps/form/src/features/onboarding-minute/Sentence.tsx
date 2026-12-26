@@ -3,9 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { depths, fizz } from './flowtokens';
 import { wordFor, type Draft, type Field } from './model';
-import { color, layout, motion, radius, space, stroke } from './tokens';
-import { Pop, T, Tap, useLook } from './ui';
+import { color, layout, radius, space, stroke } from './tokens';
+import { Bubble, Pop, T, Tap, useLook } from './ui';
 
 export type Part = string | Field;
 const FIELD: Record<Field, string> = {
@@ -68,18 +69,18 @@ export function FlightLayer({ children, style }: { children: ReactNode; style?: 
   );
 }
 
-/** An answer lets go of a few small bubbles. They set off one after another, sway as they rise, and pop at the word. */
+/** An answer lets go of a few small bubbles. They set off one after another and are gone at the word. */
 function Fizz({ flight, onLand }: { flight: Flight; onLand: (id: number) => void }) {
   const go = useSharedValue(0);
   useEffect(() => {
-    go.value = withTiming(1, { duration: motion.flightMs, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (done) => { if (done) runOnJS(onLand)(flight.id); });
+    go.value = withTiming(1, { duration: fizz.ms, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (done) => { if (done) runOnJS(onLand)(flight.id); });
     return () => cancelAnimation(go);
   }, [flight.id, go, onLand]);
-  return <>{layout.fizz.map((_, i) => <OneBubble key={i} index={i} go={go} flight={flight} />)}</>;
+  return <>{fizz.bubbles.map((_, i) => <OneBubble key={i} index={i} go={go} flight={flight} />)}</>;
 }
 
 function OneBubble({ index, go, flight }: { index: number; go: SharedValue<number>; flight: Flight }) {
-  const [size, along, late] = layout.fizz[index];
+  const [size, along, late] = fizz.bubbles[index];
   const from = { x: flight.from.x + flight.from.width * along - size / 2, y: flight.from.y + flight.from.height * 0.3 - size / 2 };
   const dx = flight.to.x + flight.to.width * (0.2 + along * 0.6) - size / 2 - from.x;
   const dy = flight.to.y + flight.to.height * 0.62 - size / 2 - from.y;
@@ -91,8 +92,8 @@ function OneBubble({ index, go, flight }: { index: number; go: SharedValue<numbe
     return {
       opacity: p === 0 ? 0 : Math.min(1, p * 12) * (1 - pop),
       transform: [
-        { translateX: dx * up * up + Math.sin(p * 9 + index * 2) * 9 * (1 - p) }, { translateY: dy * up },
-        { scale: 0.45 + 0.55 * Math.min(1, p * 3) + pop * 0.7 },
+        { translateX: dx * up * up + Math.sin(p * 6 + index * 2) * fizz.sway * (1 - p) }, { translateY: dy * up },
+        { scale: 0.45 + 0.55 * Math.min(1, p * 3) + pop * fizz.grow },
       ],
     };
   });
@@ -117,7 +118,7 @@ export function Sentence({ draft, parts, active, onPick, small, onPicture, testI
       {parts.flatMap((part, i) => {
         if (isField(part)) {
           const after = parts[i + 1];
-          return [<Word key={part} field={part} draft={draft} active={active === part} onPick={onPick} small={small} onPicture={onPicture}
+          return [<Word key={part} field={part} order={parts.slice(0, i).filter(isField).length} draft={draft} active={active === part} onPick={onPick} small={small} onPicture={onPicture}
             tail={after && !isField(after) && /^[.,]/.test(after) ? after[0] : undefined} />];
         }
         const text = i > 0 && isField(parts[i - 1]) ? part.replace(/^[.,]\s*/, '') : part;
@@ -127,8 +128,8 @@ export function Sentence({ draft, parts, active, onPick, small, onPicture, testI
   );
 }
 
-function Word({ field, draft, active, onPick, small, onPicture, tail }: {
-  field: Field; draft: Draft; active: boolean; onPick: (field: Field) => void; small?: boolean; onPicture?: boolean; tail?: string;
+function Word({ field, order, draft, active, onPick, small, onPicture, tail }: {
+  field: Field; order: number; draft: Draft; active: boolean; onPick: (field: Field) => void; small?: boolean; onPicture?: boolean; tail?: string;
 }) {
   const look = useLook();
   const { slot } = useFlight();
@@ -136,25 +137,28 @@ function Word({ field, draft, active, onPick, small, onPicture, tail }: {
   const told = !!draft.told[field];
   const height = small ? layout.wordSmall : layout.word;
   return (
-    <Pop when={word} style={s.wordWrap}>
-      <View ref={(node) => { slot(field, node); }} collapsable={false} style={s.shrink}>
-        <Tap testID={`minute-word-${field}`} accessibilityRole="button" accessibilityState={{ expanded: active }} hitSlop={space.s4}
-          accessibilityLabel={`${FIELD[field]}: ${word}. ${told ? 'You told us.' : 'Our guess.'}`} accessibilityHint="Changes this answer"
-          onPress={() => onPick(field)}
-          style={[s.word, { minHeight: height, borderColor: look.ink },
-            told ? { backgroundColor: look.easy ? look.creamDeep : onPicture ? color.cream : color.sky[0][0], borderStyle: 'solid', borderColor: look.easy ? look.ink : color.clear }
-              : { backgroundColor: onPicture ? color.wash : color.clear },
-            active && { backgroundColor: look.ink, borderColor: look.ink, borderStyle: 'solid' }]}>
-          <T role={small ? 'sentenceSmall' : 'sentence'} tint={active ? color.onInk : look.ink} style={s.wordText}>{word}</T>
-        </Tap>
-      </View>
-      {tail ? <T role={small ? 'sentenceSmall' : 'sentence'} style={s.tail}>{tail}</T> : null}
-    </Pop>
+    <Bubble order={order} depth={depths.words[order % depths.words.length]} style={s.most}>
+      <Pop when={word} style={s.wordWrap}>
+        <View ref={(node) => { slot(field, node); }} collapsable={false} style={s.shrink}>
+          <Tap testID={`minute-word-${field}`} accessibilityRole="button" accessibilityState={{ expanded: active }} hitSlop={space.s4}
+            accessibilityLabel={`${FIELD[field]}: ${word}. ${told ? 'You told us.' : 'Our guess.'}`} accessibilityHint="Changes this answer"
+            onPress={() => onPick(field)}
+            style={[s.word, { minHeight: height, borderColor: look.ink },
+              told ? { backgroundColor: look.easy ? look.creamDeep : onPicture ? color.cream : color.sky[0][0], borderStyle: 'solid', borderColor: look.easy ? look.ink : color.clear }
+                : { backgroundColor: onPicture ? color.wash : color.clear },
+              active && { backgroundColor: look.ink, borderColor: look.ink, borderStyle: 'solid' }]}>
+            <T role={small ? 'sentenceSmall' : 'sentence'} tint={active ? color.onInk : look.ink} style={s.wordText}>{word}</T>
+          </Tap>
+        </View>
+        {tail ? <T role={small ? 'sentenceSmall' : 'sentence'} style={s.tail}>{tail}</T> : null}
+      </Pop>
+    </Bubble>
   );
 }
 
 const s = StyleSheet.create({
   sentence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: layout.wordGap, rowGap: space.s4 },
+  most: { maxWidth: '100%' },
   wordWrap: { maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-end' },
   shrink: { flexShrink: 1 },
   tail: { marginLeft: space.s2 },

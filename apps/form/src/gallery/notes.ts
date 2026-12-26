@@ -67,7 +67,7 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
       'The paper tag shows the first workout so far; the kettle heats with each answer.',
       'Reminders, body measurements, coach style and an account wait until they matter.',
     ],
-    tryThis: ['Tap a goal, then “Looks right” twice: a plan in four taps.', 'On the plan, tap “a sturdy chair” and add dumbbells.', 'Go easy on knees, then answer “Not sure”.'],
+    tryThis: ['Tap a goal, “Looks right” twice, then skip: a plan in four taps.', 'On the plan, tap “a sturdy chair” and add dumbbells.', 'Go easy on knees, then answer “Not sure”.'],
   },
   'workout-controls': {
     title: 'Workout controls',

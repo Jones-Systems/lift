@@ -54,7 +54,7 @@ export function Kettle({ size, heat, still, nudge = 0 }: KettleProps) {
     if (still || !(warmer || told)) return;
     squash.value = withSequence(
       withTiming(1, { duration: 110, easing: Easing.out(Easing.quad), ...NEVER }),
-      withSpring(0, { stiffness: 230, damping: 9, mass: 0.9, ...NEVER }),
+      withSpring(0, { stiffness: 230, damping: 17, mass: 0.9, ...NEVER }),
     );
     const puff = extra[seen.current.turn % 2];
     puff.value = 0;
@@ -81,8 +81,10 @@ export function Kettle({ size, heat, still, nudge = 0 }: KettleProps) {
   const [, by, , bh] = BODY_FRAME;
   const reach = (by + bh - KETTLE_BOX.height / 2) * scale;
   const body = useAnimatedStyle(() => {
-    const sy = 1 - 0.075 * squash.value;
-    return { transform: [{ translateY: reach * (1 - sy) }, { scaleX: 1 + 0.05 * squash.value }, { scaleY: sy }] };
+    // Held to its range, so a slow frame can never stretch the kettle.
+    const give = Math.min(Math.max(squash.value, -0.3), 1);
+    const sy = 1 - 0.05 * give;
+    return { transform: [{ translateY: reach * (1 - sy) }, { scaleX: 1 + 0.03 * give }, { scaleY: sy }] };
   });
   const lid = useAnimatedStyle(() => ({ transform: [{ translateY: (lidY.value * 20 - Math.abs(lidTilt.value) * 0.7 - squash.value * 2) * scale }, { rotate: `${lidTilt.value * 1.7}deg` }] }));
   const ring = useAnimatedStyle(() => ({ opacity: interpolate(level.value, HEATS, RING) }));
@@ -196,7 +198,7 @@ export function BoiledScene({ width, still }: { width: number; still: boolean })
       withDelay(480, withTiming(0, { duration: 620, easing: Easing.inOut(Easing.cubic), ...NEVER })),
     ));
     fall.value = withDelay(800, withSequence(withTiming(1, { duration: 200, easing: Easing.in(Easing.quad), ...NEVER }), withDelay(380, withTiming(2, { duration: 180, easing: Easing.in(Easing.quad), ...NEVER }))));
-    squash.value = withDelay(1950, withSequence(withTiming(1, { duration: 90, ...NEVER }), withSpring(0, { stiffness: 230, damping: 10, mass: 0.9, ...NEVER })));
+    squash.value = withDelay(1950, withSequence(withTiming(1, { duration: 90, ...NEVER }), withSpring(0, { stiffness: 230, damping: 18, mass: 0.9, ...NEVER })));
     const timer = setTimeout(() => setFilled(true), 940);
     return () => { clearTimeout(timer); cancelAnimation(lift); cancelAnimation(fall); cancelAnimation(squash); };
   }, [still, lift, fall, squash]);

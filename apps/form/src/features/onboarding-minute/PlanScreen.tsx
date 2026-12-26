@@ -1,13 +1,14 @@
 // The honest first plan. The same sentence returns as the list of what the plan assumed: dashed words are still
 // guesses, and tapping any word changes it right here while the workout underneath remakes itself.
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../shared/icons';
 import { Counter, LookSwitch } from './Counter';
 import { MoveFigure } from './figure/MoveFigure';
 import {
-  areaPhrase, buildPlan, countLabel, doseLabel, LATER, loadLabel, needsCare, onFloor, stepLoad, tell, toolFor, upcoming,
+  areaPhrase, buildPlan, countLabel, doseLabel, inSentence, LATER, loadLabel, needsCare, onFloor, stepLoad, tell, toolFor, upcoming, warmUp,
   type Answers, type Draft, type Edits, type Field, type Kit, type LoadUnit, type Move, type PlannedMove, type SetPlan, type Weekday, type Worsening,
 } from './model';
 import { OptionPad } from './Options';
@@ -23,20 +24,25 @@ const WHOLE: readonly Part[] = [
   'I’d\u00a0like', 'goal', '. I’ve\u00a0done', 'experience', '. I\u00a0can spare', 'minutes', ',', 'days', 'a week. I’ll\u00a0train', 'place', 'with', 'kit', '. Please go easy on', 'ease', '.',
 ];
 const FIELDS: readonly Field[] = ['goal', 'experience', 'minutes', 'days', 'place', 'kit', 'ease'];
-const BLOB = [color.sky[0][1], color.blueSoft, color.sky[0][2], color.leafSoft] as const;
+const BLOB = [color.sky[0][1], color.blueSoft, color.sky[0][2], color.cream] as const;
 
-export function PlanScreen({ draft, edits, setEdits, unit, setUnit, seconds, width, onTell, onWorsening, onExplain, onUrgent, onBack, onStart, initialField, initialMove }: {
-  draft: Draft; edits: Edits; setEdits: (edits: Edits) => void; unit: LoadUnit; setUnit: (unit: LoadUnit) => void; seconds: number | null; width: number;
+export function PlanScreen({ draft, edits, setEdits, unit, setUnit, firstDay, seconds, width, onTell, onWorsening, onExplain, onUrgent, onBack, onStart, initialField, initialMove }: {
+  draft: Draft; edits: Edits; setEdits: (edits: Edits) => void; unit: LoadUnit; setUnit: (unit: LoadUnit) => void; firstDay: number; seconds: number | null; width: number;
   onTell: <F extends Field>(field: F, value: Answers[F]) => void; onWorsening: (value: Worsening) => void;
   onExplain: (topic: Explain) => void; onUrgent: () => void; onBack: () => void; onStart: () => void;
   initialField: Field | null; initialMove: number | null;
 }) {
   const look = useLook();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const [field, setField] = useState<Field | null>(initialField);
   const [hero, setHero] = useState<number>(layout.openArt);
+  const scroll = useRef<ScrollView | null>(null);
+  const spot = useRef({ sentence: 0, moves: 0, view: 0 });
+  const [day, setDay] = useState(0);
   const [later, setLater] = useState(false);
   const plan = buildPlan(draft.answers, edits);
+  const out = draft.answers.place === 'out';
   const [open, setOpen] = useState<string | null>(initialMove === null ? null : plan.moves[initialMove]?.move.id ?? null);
   const guesses = FIELDS.filter((f) => !draft.told[f]).length;
   const change = useChange(plan.moves, plan.minutes);
@@ -48,17 +54,34 @@ export function PlanScreen({ draft, edits, setEdits, unit, setUnit, seconds, wid
 
   // The picture shares its row with the headline, so the assumptions and the first moves share the first screen.
   const heroWidth = Math.min(width, layout.maxWidth) * (look.large ? 0.9 : 0.56);
-  const days = upcoming(draft.answers.days, new Date().getDay() as Weekday, 0);
+  const shown = Math.min(day, draft.answers.days - 1);
+  const days = upcoming(draft.answers.days, new Date().getDay() as Weekday, firstDay);
+  const warm = warmUp(draft.answers);
+
+  // The tray takes the bottom of the screen, so the word being changed is brought into what is left above it.
+  const pick = (f: Field) => setField((now) => (now === f ? null : f));
+  const reach = () => {
+    if (!field) return;
+    const word = hero + (spot.current.sentence * 0.78 * FIELDS.indexOf(field)) / FIELDS.length;
+    scroll.current?.scrollTo({ y: Math.max(0, word - spot.current.view * 0.3), animated: !look.still });
+  };
+  const done = () => {
+    setField(null);
+    if (change.fresh.length) scroll.current?.scrollTo({ y: Math.max(0, spot.current.moves - space.s24), animated: !look.still });
+  };
   return (
     <View style={[s.fill, { backgroundColor: look.cream }]} testID="minute-plan">
-      <ScrollView style={s.fill} contentContainerStyle={{ paddingBottom: space.s32 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} style={s.fill} contentContainerStyle={{ paddingBottom: space.s32 }} showsVerticalScrollIndicator={false}
+        onLayout={(e) => { spot.current.view = e.nativeEvent.layout.height; reach(); }}>
         <View onLayout={(e) => setHero(e.nativeEvent.layout.height)}>
           {/* Drawn taller than its frame and cropped by it, so the headline has sky behind it and never the hills. */}
           <View style={[StyleSheet.absoluteFill, s.crop]}><Sky stage={3} width={width} height={hero * layout.heroCrop} still={look.still} plain={look.easy} /></View>
           <View style={s.curve}><Counter width={width}><View /></Counter></View>
           <View style={[s.top, { paddingTop: insets.top + space.s8 }]}>
             <RoundButton icon="arrow-left" label="Back" onPress={onBack} testID="minute-back" />
-            <View style={s.fill} />
+            <View style={s.dots} accessible accessibilityLabel="All four steps done">
+              {[0, 1, 2, 3].map((i) => <Rise key={i} order={i} from={space.s8}><View style={[s.dot, { backgroundColor: look.ink }]} /></Rise>)}
+            </View>
             <LookSwitch />
           </View>
           <View style={[s.hero, look.large && s.heroStack]}>
@@ -70,8 +93,9 @@ export function PlanScreen({ draft, edits, setEdits, unit, setUnit, seconds, wid
           </View>
         </View>
 
+        <View onLayout={(e) => { spot.current.sentence = e.nativeEvent.layout.height; }}>
         <Rise order={0} style={s.block}>
-          <Sentence testID="minute-assumptions" draft={draft} parts={WHOLE} active={field} small onPick={(f) => setField((now) => (now === f ? null : f))} />
+          <Sentence testID="minute-assumptions" draft={draft} parts={WHOLE} active={field} small onPick={pick} />
           <View style={s.note}>
             <T role="small" soft style={s.shrink}>
               {guesses ? `${guesses === 1 ? 'One dashed word is a guess' : `The ${guesses} dashed words are guesses`}. Tap any word to change it.` : 'All in your own words. Tap any to change it.'}
@@ -79,14 +103,7 @@ export function PlanScreen({ draft, edits, setEdits, unit, setUnit, seconds, wid
             <HelpDot topic={GUESSES} onOpen={onExplain} />
           </View>
         </Rise>
-
-        {field ? (
-          <Rise from={space.s14} replay={field} style={[s.editor, { backgroundColor: look.easy ? look.cream : color.white, borderColor: look.edge }]}>
-            <OptionPad field={field} draft={draft} onTell={change1} onWorsening={onWorsening} onExplain={onExplain} />
-            {change.text ? <Pop when={change.text}><T role="smallStrong" tint={color.leaf} accessibilityLiveRegion="polite">{change.text}</T></Pop> : null}
-            <QuietButton label="Done" icon="check" filled onPress={() => setField(null)} testID="minute-edit-done" />
-          </Rise>
-        ) : null}
+        </View>
 
         {needsCare(draft.answers) ? <View style={s.block}><CareNote answers={draft.answers} onUrgent={onUrgent} /></View> : null}
 
@@ -96,28 +113,46 @@ export function PlanScreen({ draft, edits, setEdits, unit, setUnit, seconds, wid
             <Pop when={plan.minutes}><T role="option" tint={look.easy ? look.ink : color.action}>{`about ${plan.minutes} min`}</T></Pop>
           </View>
           <T role="body" soft>{plan.reason}</T>
+          {plan.gentle ? <Pop when={plan.gentle}><T role="bodyStrong" tint={look.easy ? look.ink : color.leaf}>{plan.gentle}</T></Pop> : null}
+          {plan.shorter ? <T role="body" soft>{plan.shorter}</T> : null}
         </Rise>
-        <View style={s.moves}>
-          {plan.moves.map((p, i) => (
-            <Rise key={p.move.id} order={i + 1}>
-              <MoveRow planned={p} kit={draft.answers.kit} blob={BLOB[i % BLOB.length]} open={open === p.move.id} fresh={change.fresh.includes(p.move.id)} unit={unit} setUnit={setUnit}
-                onToggle={() => setOpen((now) => (now === p.move.id ? null : p.move.id))} onSets={(sets) => setSets(p.move, sets)}
-                onSwap={(to) => swap(p, to)} onExplain={onExplain} />
-            </Rise>
-          ))}
+
+        {/* The moves are stops along a path through the hills, not rows in a list. */}
+        <View onLayout={(e) => { spot.current.moves = e.nativeEvent.layout.y; }}>
+          <Hill width={width} from={look.cream} to={look.easy ? look.cream : color.leafSoft} />
+          <View style={[s.moves, { backgroundColor: look.easy ? look.cream : color.leafSoft }]}>
+            <View style={s.warm}>
+              <View style={[s.start, { backgroundColor: look.easy ? look.ink : color.white }]} />
+              <T role="body" style={s.fill}><T role="bodyStrong">{`${warm.name}, `}</T>{`${warm.minutes} minutes`}</T>
+            </View>
+            {plan.moves.map((p, i) => (
+              <Rise key={p.move.id} order={i + 1}>
+                <MoveRow planned={p} kit={draft.answers.kit} out={out} index={i} last={i === plan.moves.length - 1} open={open === p.move.id} fresh={change.fresh.includes(p.move.id)} unit={unit} setUnit={setUnit}
+                  onToggle={() => setOpen((now) => (now === p.move.id ? null : p.move.id))} onSets={(sets) => setSets(p.move, sets)}
+                  onSwap={(to) => swap(p, to)} onExplain={onExplain} />
+              </Rise>
+            ))}
+          </View>
+          <Hill width={width} from={look.easy ? look.cream : color.leafSoft} to={look.cream} />
         </View>
 
         <View style={s.block}>
           <T role="question" accessibilityRole="header">Coming up</T>
-          <View style={s.week}>
+          <View style={s.week} accessibilityRole="tablist">
             {days.map((d, i) => (
-              <View key={d.offset} style={s.day}>
-                <Mug size={layout.mug} full={i === 0} still={look.still} />
-                <T role="smallStrong" center>{d.label}</T>
-              </View>
+              <Tap key={d.offset} testID={`minute-day-${i}`} accessibilityRole="tab" accessibilityState={{ selected: shown === i }} accessibilityLabel={`${d.label}, workout ${plan.second && i % 2 ? 'two' : 'one'}`}
+                onPress={() => setDay(i)} style={s.day}>
+                <Mug size={Math.min(layout.mug + space.s8, (Math.min(width, layout.maxWidth) - layout.gutter * 2) / days.length - space.s6)} full={i === shown} still={look.still} />
+              </Tap>
             ))}
           </View>
-          <T role="body" soft>{days.length === 1 ? 'One workout a week, whenever suits.' : 'The same workout each time to begin with, so it gets familiar. We change it as you go.'}</T>
+          <View style={[s.shelf, { backgroundColor: look.easy ? look.ink : color.wood }]} />
+          <View style={s.week}>
+            {days.map((d, i) => <View key={d.offset} style={s.day}><T role={i === shown ? 'smallStrong' : 'small'} center>{days.length > 4 ? d.label.slice(0, d.offset > 1 ? 3 : 8) : d.label}</T></View>)}
+          </View>
+          <Pop when={shown}><T role="body"><T role="bodyStrong">{`Workout ${plan.second && shown % 2 ? 'two' : 'one'}: `}</T>{listOf(plan.second && shown % 2 ? plan.second : plan.moves.map((m) => m.move))}</T></Pop>
+          <T role="body" soft>{days.length === 1 ? 'One workout a week, on whichever day suits.'
+            : plan.second ? 'Two workouts that take turns. We change them as you go.' : 'The same workout each time to begin with, so it gets familiar. We change it as you go.'}</T>
         </View>
 
         <View style={s.block}>
@@ -134,9 +169,41 @@ export function PlanScreen({ draft, edits, setEdits, unit, setUnit, seconds, wid
           <T role="small" soft>General fitness guidance, not medical advice. If something hurts, stop and swap it.</T>
         </View>
       </ScrollView>
-      <View style={[s.foot, { backgroundColor: look.cream, paddingBottom: insets.bottom + space.s14 }]}>
-        <MainButton label="See workout one" hint="Shows what’s in it. Nothing starts yet." onPress={onStart} testID="minute-see-workout" />
-      </View>
+      {field ? (
+        <Rise from={space.s32} style={[s.tray, { backgroundColor: look.easy ? look.cream : color.white, borderColor: look.edge, paddingBottom: insets.bottom + space.s12 }]}>
+          <ScrollView style={{ maxHeight: windowHeight * (windowHeight < layout.shortWindow ? 0.44 : 0.5) }} contentContainerStyle={s.trayBody} showsVerticalScrollIndicator={false}>
+            <OptionPad key={field} field={field} draft={draft} onTell={change1} onWorsening={onWorsening} onExplain={onExplain} short={windowHeight < layout.shortWindow && !look.large} />
+          </ScrollView>
+          <View style={s.trayFoot}>
+            <Pop when={change.text} style={s.fill}>
+              <T role="smallStrong" tint={look.easy ? look.ink : color.leaf} accessibilityLiveRegion="polite">{change.text || `${plan.moves.length} moves, about ${plan.minutes} min`}</T>
+            </Pop>
+            <QuietButton label="Done" icon="check" filled onPress={done} testID="minute-edit-done" />
+          </View>
+        </Rise>
+      ) : (
+        <View style={[s.foot, { backgroundColor: look.cream, paddingBottom: insets.bottom + space.s14 }]}>
+          <MainButton label={look.large ? 'See workout' : 'See workout one'} hint="Shows what’s in it. Nothing starts yet." onPress={onStart} testID="minute-see-workout" />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const listOf = (moves: readonly Move[]) => {
+  const names = moves.map((m, i) => (i ? inSentence(m) : m.name));
+  return `${names.slice(0, -1).join(', ')}${names.length > 1 ? ' and ' : ''}${names[names.length - 1]}.`;
+};
+
+/** A soft change of ground: the hills begin, or the counter comes back. */
+function Hill({ width, from, to }: { width: number; from: string; to: string }) {
+  const h = layout.hill;
+  if (from === to) return <View style={{ height: space.s12 }} />;
+  return (
+    <View style={{ backgroundColor: from }}>
+      <Svg width={width} height={h} viewBox={`0 0 100 ${h}`} preserveAspectRatio="none">
+        <Path d={`M0 ${h * 0.55} C14 ${h * 0.05} 30 ${h * 0.1} 46 ${h * 0.42} C62 ${h * 0.75} 82 ${h * 0.7} 100 ${h * 0.2} L100 ${h + 1} L0 ${h + 1} Z`} fill={to} />
+      </Svg>
     </View>
   );
 }
@@ -152,8 +219,8 @@ function useChange(moves: readonly PlannedMove[], minutes: number) {
       const had = now.current.moves.map((m) => m.move), has = next.moves.map((m) => m.move);
       const added = has.filter((m) => !had.some((h) => h.id === m.id)), gone = had.filter((m) => !has.some((h) => h.id === m.id));
       const bits = [
-        added.length ? `Added ${added.map((m) => m.name.toLowerCase()).join(', ')}.` : '',
-        gone.length ? `Took out ${gone.map((m) => m.name.toLowerCase()).join(', ')}.` : '',
+        added.length ? `Added ${added.map(inSentence).join(', ')}.` : '',
+        gone.length ? `Took out ${gone.map(inSentence).join(', ')}.` : '',
         next.minutes !== now.current.minutes ? `Now about ${next.minutes} minutes.` : '',
       ].filter(Boolean);
       setState({ text: bits.length ? bits.join(' ') : 'Noted. The moves still suit you, so they stay.', fresh: added.map((m) => m.id) });
@@ -163,40 +230,49 @@ function useChange(moves: readonly PlannedMove[], minutes: number) {
 
 /* ---------------- one movement ---------------- */
 
-function MoveRow({ planned, kit, blob, open, fresh, unit, setUnit, onToggle, onSets, onSwap, onExplain }: {
-  planned: PlannedMove; kit: readonly Kit[]; blob: string; open: boolean; fresh: boolean; unit: LoadUnit; setUnit: (unit: LoadUnit) => void;
+function MoveRow({ planned, kit, out, index: at, last, open, fresh, unit, setUnit, onToggle, onSets, onSwap, onExplain }: {
+  planned: PlannedMove; kit: readonly Kit[]; out: boolean; index: number; last: boolean; open: boolean; fresh: boolean; unit: LoadUnit; setUnit: (unit: LoadUnit) => void;
   onToggle: () => void; onSets: (sets: readonly SetPlan[]) => void; onSwap: (move: Move) => void; onExplain: (topic: Explain) => void;
 }) {
   const look = useLook();
   const { move, sets } = planned;
   const tool = toolFor(move, kit);
-  const [pickSet, setPickSet] = useState(0);
+  const blob = BLOB[at % BLOB.length];
+  const right = at % 2 === 1 && !look.large;
+  /** Which set is being adjusted. None until one is tapped: the numbers are there to read first. */
+  const [pickSet, setPickSet] = useState<number | null>(null);
   const [swapping, setSwapping] = useState(false);
-  const index = Math.min(pickSet, sets.length - 1);
-  const set = sets[index];
+  const index = pickSet === null ? null : Math.min(pickSet, sets.length - 1);
+  const set = index === null ? null : sets[index];
   const step = move.unit === 'steps' ? 5 : move.unit === 'seconds' ? 5 : 1;
   const update = (patch: Partial<SetPlan>) => onSets(sets.map((x, i) => (i === index ? { ...x, ...patch } : x)));
   return (
-    <View testID={`minute-move-${move.id}`} style={[s.move, open && { backgroundColor: look.easy ? look.cream : color.white }, look.easy && { borderWidth: stroke.thin, borderColor: look.edge }]}>
+    <View testID={`minute-move-${move.id}`} style={[s.move, open && { backgroundColor: look.easy ? look.cream : color.white }, look.easy && [s.outlined, { borderColor: look.edge }]]}>
+      {open || look.easy || look.large ? null : <Trail right={right} first={at === 0} last={last} />}
       <Tap accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}. ${doseLabel(planned, unit)}`}
-        accessibilityHint={open ? 'Closes the details' : 'Shows how to do it, every set, and swaps'} onPress={onToggle} style={s.moveHead} testID={`minute-move-${move.id}-toggle`}>
+        accessibilityHint={open ? 'Closes the details' : 'Shows how to do it, every set, and swaps'} onPress={onToggle} style={[s.moveHead, right && !open && s.moveRight]} testID={`minute-move-${move.id}-toggle`}>
         {open ? null : (
-          <View style={[s.blob, { backgroundColor: blob }]}><MoveFigure art={move.art} size={layout.rowArt} playing={false} still={look.still} ground={onFloor(move)} tool={tool} /></View>
+          <View style={s.stop}>
+            <Stone shape={at} fill={look.easy ? look.creamDeep : blob} />
+            <MoveFigure art={move.art} size={layout.stopArt} playing={false} still={look.still} ground={onFloor(move)} tool={tool} outdoors={out} />
+          </View>
         )}
         <View style={s.fill}>
           <View style={s.row}>
             <T role={open ? 'title' : 'option'} style={s.shrink}>{move.name}</T>
             {fresh ? <View style={s.fresh}><T role="smallStrong" tint={color.white}>New</T></View> : null}
           </View>
-          <T role="body" soft>{doseLabel(planned, unit)}</T>
+          {move.plain && !open && planned.feel === 'light' ? <T role="body">{move.plain}</T> : null}
+          {(look.large ? doseLabel(planned, unit).split(' · ') : [doseLabel(planned, unit)]).map((line) => <T key={line} role="body" soft>{line}</T>)}
         </View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="nav" color={look.ink} />
       </Tap>
       {open ? (
         <Rise from={space.s14} style={s.detail}>
           <View style={[s.openArt, { backgroundColor: blob }]}>
-            <MoveFigure art={move.art} size={layout.openArt} playing={!look.still} still={look.still} tool={tool} />
+            <MoveFigure art={move.art} size={layout.openArt} playing={!look.still} still={look.still} tool={tool} outdoors={out} />
           </View>
+          {move.plain ? <T role="body">{`${move.plain}.`}</T> : null}
           <T role="bodyStrong">{move.setup}</T>
           {move.cues.map((cue, i) => (
             <View key={cue} style={s.cue}>
@@ -210,16 +286,17 @@ function MoveRow({ planned, kit, blob, open, fresh, unit, setUnit, onToggle, onS
             <T role="question" accessibilityRole="header">Your sets</T>
             {move.unit ? null : <HelpDot topic={REPS} onOpen={onExplain} />}
           </View>
+          {set ? null : <T role="small" soft>Tap a set to change it.</T>}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sets}>
             {sets.map((x, i) => {
               const on = i === index;
               return (
-                <Tap key={i} testID={`minute-set-${i}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setPickSet(i)}
-                  accessibilityLabel={`Set ${i + 1}: ${countLabel(move, x)}${move.weighted ? `, ${x.load === null ? 'light' : loadLabel(x.load, unit)}` : ', bodyweight'}`}
+                <Tap key={i} testID={`minute-set-${i}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setPickSet((now) => (now === i ? null : i))}
+                  accessibilityLabel={`Set ${i + 1}: ${countLabel(move, x)}${move.weighted ? `, ${x.load === null ? planned.feel : loadLabel(x.load, unit)}` : ', bodyweight'}`}
                   style={[s.set, { backgroundColor: on ? look.ink : look.creamDeep }]}>
                   <T role="small" tint={on ? color.onInk : look.inkSoft}>{`Set ${i + 1}`}</T>
                   <Pop when={x.count}><T role="question" tint={on ? color.onInk : look.ink}>{String(x.count)}</T></Pop>
-                  <T role="small" tint={on ? color.onInk : look.inkSoft}>{move.weighted ? (x.load === null ? 'light' : loadLabel(x.load, unit)) : move.unit ?? 'reps'}</T>
+                  <T role="small" tint={on ? color.onInk : look.inkSoft}>{move.weighted ? (x.load === null ? (planned.feel === 'light' ? 'light' : 'you pick') : loadLabel(x.load, unit)) : move.unit ?? 'reps'}</T>
                 </Tap>
               );
             })}
@@ -230,28 +307,32 @@ function MoveRow({ planned, kit, blob, open, fresh, unit, setUnit, onToggle, onS
               </Tap>
             ) : null}
           </ScrollView>
-          <Stepper label={move.unit === 'steps' ? 'Steps' : move.unit === 'seconds' ? 'Seconds' : 'Reps'} value={String(set.count)} testID="minute-count"
-            onStep={(by) => update({ count: Math.min(60, Math.max(step === 1 ? 1 : step, set.count + by * step)) })} />
-          {move.weighted ? (
-            <>
-              <Stepper label="Weight" value={set.load === null ? 'Light' : loadLabel(set.load, unit)} testID="minute-load" onStep={(by) => update({ load: stepLoad(set.load, by, unit) })} />
-              <View style={s.row}>
-                <T role="small" soft style={s.fill}>“Light” means the easiest one you have. You choose on the day.</T>
-                <Tap testID="minute-unit" accessibilityRole="button" accessibilityLabel={`Weights in ${unit === 'kg' ? 'kilograms' : 'pounds'}. Switch`} onPress={() => setUnit(unit === 'kg' ? 'lb' : 'kg')}
-                  style={[s.unit, { backgroundColor: look.creamDeep }]}><T role="smallStrong">{unit === 'kg' ? 'Use lb' : 'Use kg'}</T></Tap>
-              </View>
-            </>
+          {set ? (
+            <Rise from={space.s8} style={s.adjust}>
+              <Stepper label={move.unit === 'steps' ? 'Steps' : move.unit === 'seconds' ? 'Seconds' : 'Reps'} value={String(set.count)} testID="minute-count"
+                onStep={(by) => update({ count: Math.min(60, Math.max(step === 1 ? 1 : step, set.count + by * step)) })} />
+              {move.weighted ? (
+                <>
+                  <Stepper label="Weight" value={set.load === null ? (planned.feel === 'light' ? 'Light' : 'You pick') : loadLabel(set.load, unit)} testID="minute-load" onStep={(by) => update({ load: stepLoad(set.load, by, unit) })} />
+                  <View style={s.row}>
+                    <T role="small" soft style={s.fill}>{planned.feel === 'light' ? '“Light” means the easiest one you have. You choose on the day.' : 'Pick one that makes the last two take real effort, and still feels steady.'}</T>
+                    <Tap testID="minute-unit" accessibilityRole="button" accessibilityLabel={`Weights in ${unit === 'kg' ? 'kilograms' : 'pounds'}. Switch`} onPress={() => setUnit(unit === 'kg' ? 'lb' : 'kg')}
+                      style={[s.unit, { backgroundColor: look.creamDeep }]}><T role="smallStrong">{unit === 'kg' ? 'Use lb' : 'Use kg'}</T></Tap>
+                  </View>
+                </>
+              ) : null}
+              {sets.length > 1 ? <QuietButton label={`Remove set ${(index ?? 0) + 1}`} onPress={() => { onSets(sets.filter((_, i) => i !== index)); setPickSet(null); }} testID="minute-set-remove" /> : null}
+            </Rise>
           ) : null}
           <View style={s.actions}>
             {planned.swaps.length ? <QuietButton label="Swap this move" icon="refresh-cw" filled onPress={() => setSwapping((v) => !v)} testID="minute-swap" /> : null}
-            {sets.length > 1 ? <QuietButton label={`Remove set ${index + 1}`} onPress={() => onSets(sets.filter((_, i) => i !== index))} testID="minute-set-remove" /> : null}
           </View>
           {swapping && planned.swaps.length ? (
             <Rise from={space.s8} style={s.swaps}>
               {planned.swaps.map((m) => (
                 <Tap key={m.id} testID={`minute-swap-${m.id}`} accessibilityRole="button" accessibilityLabel={`Swap to ${m.name}. Good for ${m.gives}`} onPress={() => onSwap(m)}
                   style={[s.swapRow, { backgroundColor: look.creamDeep }]}>
-                  <MoveFigure art={m.art} size={layout.sheetArt} playing={false} still={look.still} ground={onFloor(m)} tool={toolFor(m, kit)} />
+                  <MoveFigure art={m.art} size={layout.sheetArt} playing={false} still={look.still} ground={onFloor(m)} tool={toolFor(m, kit)} outdoors={out} />
                   <View style={s.fill}><T role="option">{m.name}</T><T role="small" soft>{`Good for ${m.gives}`}</T></View>
                 </Tap>
               ))}
@@ -259,6 +340,29 @@ function MoveRow({ planned, kit, blob, open, fresh, unit, setUnit, onToggle, onS
           ) : null}
         </Rise>
       ) : null}
+    </View>
+  );
+}
+
+/** The ground under each stop. Three hand-cut shapes, so no two neighbours match. */
+const STONES = [
+  'M10 30 C16 8 44 2 66 8 C90 14 98 36 92 58 C86 84 62 98 38 92 C12 86 2 58 10 30 Z',
+  'M20 14 C40 0 74 6 88 26 C102 48 92 78 70 90 C48 100 18 92 8 68 C0 46 4 26 20 14 Z',
+  'M6 48 C4 22 28 4 52 6 C80 8 98 28 94 54 C92 80 74 94 50 94 C24 94 8 74 6 48 Z',
+] as const;
+function Stone({ shape, fill }: { shape: number; fill: string }) {
+  return <Svg style={StyleSheet.absoluteFill} width={layout.stop} height={layout.stop} viewBox="0 0 100 100"><Path d={STONES[shape % STONES.length]} fill={fill} /></Svg>;
+}
+
+/** The dotted path between stops. Each row draws in from its top edge and out through its bottom edge, whatever its height. */
+function Trail({ right, first, last }: { right: boolean; first: boolean; last: boolean }) {
+  const x = right ? 86 : 14;
+  return (
+    <View style={[StyleSheet.absoluteFill, s.trail]}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={s.spill}>
+        {first ? null : <Path d={`M50 0 C${right ? 66 : 34} 3 ${x} 8 ${x} 40`} fill="none" stroke={color.white} strokeWidth={6} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+        {last ? null : <Path d={`M${x} 60 C${x} 92 ${right ? 66 : 34} 97 50 100`} fill="none" stroke={color.white} strokeWidth={6} strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+      </Svg>
     </View>
   );
 }
@@ -314,11 +418,23 @@ const s = StyleSheet.create({
   block: { paddingHorizontal: layout.gutter, paddingTop: space.s12, gap: space.s6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s8, flexWrap: 'wrap', justifyContent: 'flex-start' },
   note: { flexDirection: 'row', alignItems: 'center' },
-  editor: { marginHorizontal: space.s12, marginTop: space.s4, padding: space.s14, gap: space.s12, borderRadius: radius.sheet, borderWidth: stroke.thin },
-  moves: { paddingHorizontal: space.s12, paddingTop: space.s10, gap: space.s4 },
+  tray: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderWidth: stroke.thin, borderBottomWidth: 0, paddingTop: space.s14 },
+  trayBody: { paddingHorizontal: layout.gutter, paddingBottom: space.s8 },
+  trayFoot: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: layout.gutter, paddingTop: space.s8 },
+  dots: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s6 },
+  dot: { width: layout.bubble, height: layout.bubble, borderRadius: radius.pill },
+  warm: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s8, paddingBottom: space.s6 },
+  start: { width: space.s14, height: space.s14, borderRadius: radius.pill },
+  stop: { width: layout.stop, height: layout.stop, alignItems: 'center', justifyContent: 'center' },
+  moveRight: { flexDirection: 'row-reverse' },
+  outlined: { borderWidth: stroke.thin, marginBottom: space.s8 },
+  spill: { overflow: 'visible' },
+  trail: { pointerEvents: 'none' },
+  adjust: { gap: space.s12 },
+  shelf: { height: space.s6, borderRadius: radius.pill, marginTop: -space.s6 },
+  moves: { paddingHorizontal: space.s12 },
   move: { borderRadius: radius.sheet, padding: space.s8 },
   moveHead: { flexDirection: 'row', alignItems: 'center', gap: space.s14, minHeight: target.comfy, paddingRight: space.s8 },
-  blob: { width: layout.rowArt, height: layout.rowArt, borderRadius: radius.tile + space.s4, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   fresh: { backgroundColor: color.leaf, borderRadius: radius.pill, paddingHorizontal: space.s8 },
   detail: { gap: space.s12, paddingHorizontal: space.s8, paddingTop: space.s8, paddingBottom: space.s12 },
   openArt: { alignItems: 'center', borderRadius: radius.sheet, paddingVertical: space.s4, overflow: 'hidden' },
@@ -334,8 +450,8 @@ const s = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s4 },
   swaps: { gap: space.s8 },
   swapRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12, borderRadius: radius.tile, padding: space.s8, minHeight: target.comfy },
-  week: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s12, paddingVertical: space.s4 },
-  day: { alignItems: 'center', gap: space.s4 },
+  week: { flexDirection: 'row' },
+  day: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   laterHead: { flexDirection: 'row', alignItems: 'center', minHeight: target.min },
   laterRow: { flexDirection: 'row', gap: space.s12, paddingBottom: space.s6 },
   laterDot: { width: space.s12, height: space.s12, borderRadius: radius.pill, marginTop: space.s6 },

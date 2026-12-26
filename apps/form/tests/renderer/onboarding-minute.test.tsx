@@ -80,6 +80,27 @@ describe('Ready in a minute: the plan', () => {
     expect(stepLoad(1, -1, 'kg')).toBeNull();
   });
 
+  test('experience, place and sore spots each change the plan in a way that can be seen', () => {
+    const gym = { goal: 'muscle', minutes: 45, days: 5, place: 'gym', kit: ['dumbbells', 'bench'] } as const;
+    const regular = buildPlan(answers({ ...gym, experience: 'regular' }));
+    expect(regular.moves.map((m) => m.move.id)).toContain('floor-press');
+    expect(regular.moves[0].sets.map((x) => x.count)).toEqual([12, 12, 12]);
+    expect(doseLabel(regular.moves[0])).toBe('3 sets of 12 · challenging');
+    expect(regular.second?.length).toBe(regular.moves.length);
+    const fresh = buildPlan(answers({ ...gym, experience: 'new' }));
+    expect(fresh.moves[0].move.weighted).toBe(false);
+    expect(fresh.moves[0].sets.map((x) => x.count)).toEqual([8, 8]);
+    expect(fresh.second).toBeNull();
+    expect(fresh.shorter).toContain('45 minutes');
+
+    const outside = buildPlan(answers({ place: 'out', kit: ['bench'] }));
+    expect(outside.moves.map((m) => `${m.move.name} ${m.move.setup}`).join(' ')).not.toMatch(/counter/i);
+    const wrists = buildPlan(answers({ ...gym, experience: 'regular', ease: ['wrists'], worsening: 'no' }));
+    expect(wrists.moves.some((m) => m.move.weighted)).toBe(false);
+    expect(wrists.gentle).toMatch(/^Easy on your wrists/);
+    expect(buildPlan(answers({ kit: [], ease: ['knees'], worsening: 'no' })).moves[0].why).toMatch(/^Easy on your knees/);
+  });
+
   test('a swap that no longer fits the answers falls back to one that does', () => {
     const plan = buildPlan(answers({ kit: [] }), { ...NO_EDITS, swaps: { legs: 'goblet-squat' } });
     expect(plan.moves[0].move.needs).toEqual([]);
@@ -154,8 +175,20 @@ describe('Ready in a minute: the flow', () => {
     expect(screen.getByTestId('minute-start-sheet')).toBeTruthy();
     expect(screen.getByText('Workout one: Everyday strength')).toBeTruthy();
     expect(screen.getByTestId('minute-start').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByText('Easy warm-up')).toBeTruthy();
     await press('minute-adult');
     await press('minute-start');
     expect(screen.getByTestId('minute-first-move')).toBeTruthy();
+  });
+
+  test('putting it off keeps the chosen day on the plan', async () => {
+    await render(<OnboardingMinute initialScreen="plan" />);
+    expect(screen.getByLabelText('Today, workout one')).toBeTruthy();
+    await press('minute-see-workout');
+    await press('minute-later-start');
+    expect(screen.getByText('See you tomorrow.')).toBeTruthy();
+    await press('minute-open-plan');
+    expect(screen.getByLabelText('Tomorrow, workout one')).toBeTruthy();
+    expect(screen.queryByLabelText('Today, workout one')).toBeNull();
   });
 });

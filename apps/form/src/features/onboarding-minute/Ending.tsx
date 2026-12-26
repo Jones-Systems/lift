@@ -29,7 +29,7 @@ export function FirstMove({ plan, answers, unit, width, height, onBack, onExplai
           <T role="hero" accessibilityRole="header">{first.move.name}</T>
           <T>Watch one first. There’s no clock running.</T>
         </View>
-        <View style={s.stage}><MoveFigure art={first.move.art} size={art} playing={!look.still} still={look.still} tool={toolFor(first.move, answers.kit)} /></View>
+        <View style={s.stage}><MoveFigure art={first.move.art} size={art} playing={!look.still} still={look.still} tool={toolFor(first.move, answers.kit)} outdoors={answers.place === 'out'} /></View>
         <Counter width={width}>
           <Rise style={s.pad}>
             <T role="bodyStrong">{first.move.setup}</T>
@@ -44,12 +44,11 @@ export function FirstMove({ plan, answers, unit, width, height, onBack, onExplai
   );
 }
 
-export function Ending({ plan, answers, width, height, onBack, onOpenPlan }: {
-  plan: Plan; answers: Answers; width: number; height: number; onBack: () => void; onOpenPlan: () => void;
+export function Ending({ plan, day: first, setDay: setFirst, width, height, onBack, onOpenPlan }: {
+  plan: Plan; day: number; setDay: (day: number) => void; width: number; height: number; onBack: () => void; onOpenPlan: () => void;
 }) {
   const look = useLook();
   const insets = useSafeAreaInsets();
-  const [first, setFirst] = useState(1);
   const [note, setNote] = useState<string | null>(null);
   const today = new Date().getDay() as Weekday;
   const choices = [0, 1, 2].map((offset) => upcoming(1, today, offset)[0]);

@@ -1,19 +1,26 @@
 // The cream counter everything stands on, and the switch between the standard and the easier look.
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { fit } from './flowtokens';
 import { color, layout, radius, space, target } from './tokens';
 import { T, Tap, useLook } from './ui';
 
-/** Changes the whole app on the spot, so the choice can be seen rather than imagined. */
-export function LookSwitch() {
+/**
+ * Changes the whole app on the spot, so the choice can be seen rather than imagined. `named` says what it is in full,
+ * once, on the first screen; after that a short word is enough.
+ */
+export function LookSwitch({ named }: { named?: boolean }) {
   const look = useLook();
+  const { width } = useWindowDimensions();
+  const tight = width < layout.narrow || look.large;
+  const label = look.easy ? 'On' : named ? (tight ? 'Easier\nto see' : 'Easier to see') : 'Bigger';
   return (
     <Tap testID="minute-look" accessibilityRole="switch" accessibilityState={{ checked: look.easy }} accessibilityLabel="Easier to see"
       accessibilityHint="Bigger words, stronger contrast and a plain background" onPress={() => look.setEasy(!look.easy)}
       style={[s.look, { backgroundColor: look.easy ? look.ink : look.cream }]}>
-      <T role="option" tint={look.easy ? color.onInk : look.ink}>Aa</T>
-      <T role="smallStrong" tint={look.easy ? color.onInk : look.ink}>{look.easy ? 'On' : 'Bigger'}</T>
+      <T role="option" most={fit.barCap} tint={look.easy ? color.onInk : look.ink}>Aa</T>
+      <T role="smallStrong" most={fit.barCap} tint={look.easy ? color.onInk : look.ink}>{label}</T>
     </Tap>
   );
 }

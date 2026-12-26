@@ -6,11 +6,11 @@
   "summary": "A sentence about you is already filled in with sensible guesses; you fix what is wrong with one thumb while a kettle warms, and get an honest first plan before it boils.",
   "changes": [
     "The first question is on the welcome picture, so your very first tap is already an answer.",
-    "Every answer sits by your thumb, rises into the sentence above, warms the kettle and updates a small tag showing your first workout.",
-    "Dashed words are our guesses and solid words are yours, and the same sentence returns on the plan so you can change any of it in place.",
-    "Each move opens to show how to do it, every set, the reason for it and other moves you could swap in.",
-    "Sore spots are asked about kindly, can be skipped, and anything new or getting worse is left out of the plan until you have been seen.",
-    "Workout one is named and listed before you start it, and an account, reminders and measurements wait until they matter."
+    "Each answer sends a few bubbles up from your thumb into a sentence about you, warms the kettle and updates a small tag showing your first workout.",
+    "Dashed words are our guesses and solid words are yours, and the same sentence returns on the plan, where tapping a word opens its choices right by your thumb.",
+    "The plan is a path through the hills; each stop opens to show how to do the move, every set, why it was chosen and what you could swap in.",
+    "The plan visibly listens: sore spots, experience, place and equipment each change the moves, and it says what it left out and why.",
+    "Workout one is named and listed, warm-up included, before you start it, and an account, reminders and measurements wait until they matter."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",

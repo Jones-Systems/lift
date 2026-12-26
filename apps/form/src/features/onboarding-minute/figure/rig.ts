@@ -1,4 +1,4 @@
-// The rig behind the little exerciser. A pose is where things ARE (hips, planted feet, hands on the counter)
+// The rig behind the exerciser. A pose is where things ARE (hips, planted feet, hands on the counter)
 // and limbs are solved to fit, so a planted foot or hand cannot slide however the poses are blended.
 // World units: x to the right, height up from the floor. Angles in degrees; every solved part is drawn y-down.
 import { bone, foot } from './tokens';
@@ -165,9 +165,9 @@ export type Part = (typeof PARTS)[number];
 export const FIELDS = 4;
 export const at = (part: Part): number => PARTS.indexOf(part) * FIELDS;
 
-const EYE = [11.4, 28] as const;
-const BUN = [-6.4, 43.6] as const;
-const BUN_TILT = -24;
+const EYE = [10, 23] as const;
+const BUN = [-6.6, 31.6] as const;
+const BUN_TILT = -44;
 /** Far limbs sit a touch ahead, so there are always two of everything. */
 const FAR_HIP = 1.6;
 const FAR_SHOULDER = 2.4;
@@ -250,7 +250,7 @@ export function solveHeld(f: readonly number[], upright: boolean, tetherLength: 
   const lean = f[TRUNK + 2] * RAD;
   // Held close, the weight stands upright against the chest just below the hands.
   const load = upright
-    ? [f[HAND] + 2 - 4 * Math.sin(lean), f[HAND + 1] - 10, f[TRUNK + 2] * 0.4 + 90, 1]
+    ? [f[HAND] + 1.6 - 3 * Math.sin(lean), f[HAND + 1] - 10, f[TRUNK + 2] * 0.4 + 90, 1]
     : [f[HAND], f[HAND + 1], 0, 1];
   const pull = (shoe: number, hand: number): number[] => {
     const r = f[shoe + 2] * RAD;
