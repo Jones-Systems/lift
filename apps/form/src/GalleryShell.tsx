@@ -154,8 +154,11 @@ function GalleryShellContent() {
   const [shell, setShell] = useState<ShellParams>(initialShellParams);
   const [notice, setNotice] = useState(() => !previewNoticeDismissed());
   const [capture] = useState(captureAddress);
+  // The screen a direction is on now. `route.screen` is only where it opened.
+  const [visibleScreen, setVisibleScreen] = useState<ScreenId>(route?.screen ?? 'today');
 
   const show = useCallback((next: Route) => {
+    setVisibleScreen(next.screen);
     setRoute(next);
     setMount((value) => value + 1);
   }, []);
@@ -201,14 +204,17 @@ function GalleryShellContent() {
       setShell(next);
       if (IS_WEB) replaceShellParams(next);
       // Pages read their choices from the address when they mount, so a remount applies the new text size or detail.
-      setMount((value) => value + 1);
+      // A direction takes them live, and a remount would send the reviewer back to the screen it opened on.
+      if (route?.page !== undefined) setMount((value) => value + 1);
     },
-    [shell],
+    [route, shell],
   );
 
   const onScreenChange = useCallback(
     (screen: string) => {
-      if (!IS_WEB || !route?.direction || !isScreenId(screen)) return;
+      if (!route?.direction || !isScreenId(screen)) return;
+      setVisibleScreen(screen);
+      if (!IS_WEB) return;
       // Keep reload and share links on the visible screen without remounting the variant.
       window.history.replaceState(null, '', withShellParams(routeQuery({ ...route, screen, state: undefined }), shell));
     },
@@ -218,13 +224,13 @@ function GalleryShellContent() {
   const navigate = useCallback(
     (destination: GalleryDestination) => {
       if (destination.kind === 'page') open({ ...HUB, page: destination.page });
-      else open({ direction: destination.direction, screen: route?.direction ? route.screen : 'today', showcase: false });
+      else open({ direction: destination.direction, screen: route?.direction ? visibleScreen : 'today', showcase: false });
     },
-    [open, route],
+    [open, route, visibleScreen],
   );
 
   if (!route) return <View style={styles.fill} />;
-  const content = renderRoute(route, mount, shell, open, onScreenChange);
+  const content = renderRoute(route, visibleScreen, mount, shell, open, onScreenChange);
   if (capture || !IS_WEB) return content;
   const current = route.page !== undefined ? (galleryPages.some((page) => page.id === route.page) ? route.page : null) : route.direction;
   return (
@@ -239,7 +245,7 @@ function GalleryShellContent() {
   );
 }
 
-function renderRoute(route: Route, mount: number, shell: ShellParams, open: (route: Route) => void, onScreenChange: (screen: string) => void) {
+function renderRoute(route: Route, visibleScreen: ScreenId, mount: number, shell: ShellParams, open: (route: Route) => void, onScreenChange: (screen: string) => void) {
   if (route.page !== undefined) {
     return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
   }
@@ -254,13 +260,13 @@ function renderRoute(route: Route, mount: number, shell: ShellParams, open: (rou
         <View style={styles.directionControls}>
           <GalleryToggle testID="gallery-direction-view" label="View" value={route.showcase ? 'system' : 'app'}
             options={[{ value: 'app', label: 'App' }, { value: 'system', label: 'Design system' }]}
-            onChange={(view) => open({ direction, screen: route.screen, showcase: view === 'system' })} />
+            onChange={(view) => open({ direction, screen: visibleScreen, showcase: view === 'system' })} />
         </View>
       ) : null}
       <View testID="gallery-direction-frame" style={IS_WEB ? styles.phone : styles.fill}>
         <TextScaleOverride fontScale={shell.text === 'standard' ? null : PREVIEW_TEXT_SCALE[shell.text]}>
           <Variant
-            key={`${direction}:${route.screen}:${route.showcase ? 'showcase' : 'app'}:${shell.text}:${mount}`}
+            key={`${direction}:${route.screen}:${route.showcase ? 'showcase' : 'app'}:${mount}`}
             initialScreen={route.screen}
             initialState={route.state}
             showcase={route.showcase}

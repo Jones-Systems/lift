@@ -199,6 +199,25 @@ describe('the web viewport', () => {
     expect(routeQuery({ direction: null, screen: 'today', showcase: false })).toBe('');
   });
 
+  test('changing detail, text size or direction stays on the screen the reviewer is on', async () => {
+    const { GalleryShell, pushState, replaceState } = loadWebShell('?gallery=1&direction=a&screen=today');
+    await render(<GalleryShell />);
+    await settle();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Progress' }));
+    await settle();
+    expect(replaceState).toHaveBeenLastCalledWith(null, '', '?gallery=1&direction=a&screen=progress');
+
+    for (const choice of ['gallery-bar-detail-advanced', 'gallery-bar-text-ax2', 'gallery-bar-detail-basic']) {
+      await fireEvent.press(screen.getByTestId(choice));
+      await settle();
+      expect(screen.getByRole('tab', { name: 'Progress' }).props.accessibilityState).toMatchObject({ selected: true });
+    }
+
+    await fireEvent.press(screen.getByTestId('gallery-bar-b'));
+    await settle();
+    expect(pushState).toHaveBeenLastCalledWith(null, '', '?gallery=1&direction=b&screen=progress&text=ax2');
+  });
+
   test('the bar switches directions and pages instantly, carrying gallery=1 and the shell toggles', async () => {
     const { GalleryShell, pushState, replaceState } = loadWebShell('?gallery=1&direction=a&screen=today');
     await render(<GalleryShell />);
