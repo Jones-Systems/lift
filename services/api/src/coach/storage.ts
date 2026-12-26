@@ -6,7 +6,7 @@ import { coachChange, coachTurn, type CoachChange, type CoachHistory, type Coach
 
 export const coachOwnedTables = Object.freeze(['coach_turns', 'coach_plan_edits'] as const);
 // Undo is another event. The join below projects undoneAt without rewriting the original edit.
-const schema = `
+export const coachSchemaSql = `
 CREATE TABLE IF NOT EXISTS coach_turns (
   seq INTEGER PRIMARY KEY, account_id TEXT NOT NULL REFERENCES form_accounts(id),
   turn_id TEXT NOT NULL, proposal_id TEXT, data TEXT NOT NULL CHECK(json_valid(data) AND length(data)<=131072),
@@ -46,7 +46,7 @@ function readChange(row: unknown): CoachChange {
 }
 
 export function saveTurn(db: Sqlite, accountId: string, turn: CoachTurn) {
-  db.exec(schema);
+  db.exec(coachSchemaSql);
   db.prepare('INSERT INTO coach_turns(account_id,turn_id,proposal_id,data) VALUES(?,?,?,?)')
     .run(accountId, turn.turnId, turn.proposal?.proposalId ?? null, JSON.stringify(turn));
 }
@@ -60,7 +60,7 @@ export function findProposal(db: Sqlite, accountId: string, planId: string, prop
 }
 
 export function saveChange(db: Sqlite, accountId: string, change: CoachChange, action: 'apply' | 'undo') {
-  db.exec(schema);
+  db.exec(coachSchemaSql);
   db.prepare(`INSERT INTO coach_plan_edits(account_id,change_id,plan_id,proposal_id,from_revision,to_revision,summary,created_at,action)
     VALUES(?,?,?,?,?,?,?,?,?)`).run(accountId, change.changeId, change.planId, change.proposalId,
       change.fromRevision, change.toRevision, change.summary, change.createdAt, action);

@@ -1,7 +1,7 @@
 import type { Env, Hono } from 'hono';
 import type { WebRootConfiguration } from './configuration.js';
 
-const policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const policy = "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 export function mountLiveWebHost<E extends Env>(app: Hono<E>, config: WebRootConfiguration | undefined) {
   if (!config) return;

@@ -1,5 +1,7 @@
 services/api/tests/access-matrix.test.ts
+services/api/tests/coach-local.test.ts
 services/api/tests/cues-primary.test.ts
+services/api/tests/custom-exercises.test.ts
 services/api/tests/error-log.test.ts
 services/api/tests/kill-and-restart.test.ts
 services/api/tests/native-settings-smoke.test.mjs
@@ -14,3 +16,4 @@ services/api/tests/source-prescription.test.ts
 services/api/tests/source-reported-load-migration.test.ts
 services/api/tests/source-reported-load.test.ts
 services/api/tests/start-if-none-active.test.ts
+services/api/tests/ui-customization.test.ts

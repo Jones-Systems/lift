@@ -19,7 +19,8 @@ function fixture(t: TestContext) {
 test('manifest-only GET and HEAD, CSP, cache and microphone boundaries', async t => {
   const { root, manifest, write } = fixture(t);
   manifest(['index.html', 'app.html', 'main-abcdef12.js'], {
-    '/': 'index.html', '/blog': 'index.html', '/app/*': 'app.html', '/studio/*': 'app.html', '/coach/*': 'app.html',
+    '/': 'index.html', '/blog': 'index.html', '/app': 'app.html', '/app/*': 'app.html',
+    '/studio': 'app.html', '/studio/*': 'app.html', '/coach/*': 'app.html',
   });
   const app = new Hono();
   mountLiveWebHost(app, parseWebRootConfiguration(root));
@@ -28,12 +29,12 @@ test('manifest-only GET and HEAD, CSP, cache and microphone boundaries', async t
     app.get(path, c => c.text('api'));
   }
   for (const path of ['/api/test', '/health', '/v1/me']) assert.equal(await (await app.request(path)).text(), 'api');
-  for (const path of ['/', '/blog', '/app/settings', '/coach/new', '/studio/record']) {
+  for (const path of ['/', '/blog', '/app', '/app/', '/app/settings', '/coach/new', '/studio', '/studio/', '/studio/record']) {
     const response = await app.request(path);
     const live = path !== '/' && path !== '/blog';
     assert.equal(await response.text(), live ? 'live' : 'home');
     assert.equal(response.headers.get('Permissions-Policy'), 'camera=(), microphone=(' + (live ? 'self' : '') + '), geolocation=()');
-    assert.equal(response.headers.get('Content-Security-Policy'), "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    assert.equal(response.headers.get('Content-Security-Policy'), "default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
@@ -45,6 +46,21 @@ test('manifest-only GET and HEAD, CSP, cache and microphone boundaries', async t
   for (const path of ['/private.html', '/live-manifest.json', '/app/data.sqlite', '/app/.env', '/app/..%2Fprivate.html', '/other'])
     assert.equal((await app.request(path)).status, 404);
   for (const method of ['POST', 'PUT', 'DELETE']) assert.equal((await app.request('/', { method })).status, 404);
+});
+
+test('listed fonts and license notices have their own MIME types and the manifest stays private', async t => {
+  const { root, manifest, write } = fixture(t);
+  const files = { 'heading.ttf': 'font/ttf', 'body.woff2': 'font/woff2', 'OFL.txt': 'text/plain; charset=utf-8' };
+  for (const name of Object.keys(files)) write(name, name);
+  manifest(Object.keys(files));
+  const app = new Hono();
+  mountLiveWebHost(app, parseWebRootConfiguration(root));
+  for (const [name, type] of Object.entries(files)) {
+    const response = await app.request('/' + name);
+    assert.equal(response.headers.get('Content-Type'), type);
+    assert.equal(await response.text(), name);
+  }
+  assert.equal((await app.request('/live-manifest.json')).status, 404);
 });
 
 test('invalid roots, traversal, links, sensitive files and undeclared targets fail at startup', t => {
