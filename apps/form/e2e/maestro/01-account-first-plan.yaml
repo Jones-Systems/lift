@@ -137,6 +137,12 @@ name: 01-account-first-plan
     id: a-continue
 - extendedWaitUntil:
     visible:
+      id: screen-baseline-start
+    timeout: 30000
+- tapOn:
+    id: a-skip
+- extendedWaitUntil:
+    visible:
       id: screen-onboarding-plan
     timeout: 30000
 - tapOn:

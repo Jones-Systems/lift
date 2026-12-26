@@ -245,6 +245,7 @@
         "activity": "activity.screen",
         "context-confirmation": "plans.context-review",
         "feature-requests": "feature-board.lane",
+        "baseline": "onboarding.baseline",
         "calendar": "shell.calendar"
       },
       "excluded": []
@@ -314,7 +315,8 @@
         "injury-pause": "onboarding.injury-pause",
         "coach": "onboarding.coach",
         "plan": "onboarding.plan",
-        "ready": "onboarding.ready"
+        "ready": "onboarding.ready",
+        "baseline": "onboarding.baseline"
       },
       "excluded": []
     },
@@ -325,7 +327,8 @@
         "foundation": "gallery.foundation-page",
         "figure": "gallery.figure-page",
         "cues": "gallery.cues-page",
-        "trends": "gallery.trends-page"
+        "trends": "gallery.trends-page",
+        "baseline": "gallery.baseline-page"
       },
       "excluded": []
     },
@@ -461,7 +464,9 @@
         "apps/form/src/features/cues/CuesGallery.tsx": "gallery.cues-page",
         "apps/form/src/features/progress/TrendsGallery.tsx": "gallery.trends-page",
         "apps/form/src/features/progress/TrendsScreen.tsx": "progress.trends",
-        "apps/form/src/health/HealthScreen.tsx": "health.screen"
+        "apps/form/src/health/HealthScreen.tsx": "health.screen",
+        "apps/form/src/features/baseline/BaselineFlow.tsx": "onboarding.baseline",
+        "apps/form/src/features/baseline/BaselineGallery.tsx": "gallery.baseline-page"
       },
       "excluded": []
     },
@@ -706,6 +711,9 @@
         "apps/form/src/health/HealthScreen.tsx": [
           "health.screen",
           "health.disconnect-sheet"
+        ],
+        "apps/form/src/features/baseline/BaselineFlow.tsx": [
+          "onboarding.baseline"
         ],
         "apps/form/src/features/training/Schedule.tsx": [
           "shell.calendar"
@@ -2187,6 +2195,97 @@
       "screen": true
     },
     {
+      "id": "onboarding.baseline",
+      "kind": "surface",
+      "title": "Onboarding: starting check (optional)",
+      "area": "onboarding",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/baseline/BaselineFlow.tsx",
+          "symbol": "export function BaselineFlow"
+        },
+        {
+          "path": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
+          "symbol": "if (screen === 'baseline')"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'baseline':"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-baseline-*",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-captions",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-way-*",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-begin",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-stop",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-add-one",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-amount",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-unwell",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-note-*",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-easier",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-delete-notes",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Continue from coach style, unless an injury needs checking first",
+        "Settings > Starting check"
+      ],
+      "states": [
+        "loading",
+        "start",
+        "setup",
+        "timer or counter",
+        "answers",
+        "feeling unwell",
+        "stopped by a warning sign",
+        "notes",
+        "camera asked or refused",
+        "notes not saved"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/onboarding.md",
+      "screen": true
+    },
+    {
       "id": "onboarding.plan",
       "kind": "surface",
       "title": "Onboarding: first plan",
@@ -2209,7 +2308,7 @@
         }
       ],
       "entryPoints": [
-        "Continue from coach style"
+        "Continue from the starting check, or from coach style when an injury needs checking first"
       ],
       "states": [
         "default",
@@ -5224,6 +5323,10 @@
           "file": "apps/form/src/settings/SettingsScreen.tsx"
         },
         {
+          "testID": "a-row-baseline",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
           "testID": "a-row-cues",
           "file": "apps/form/src/settings/SettingsScreen.tsx"
         },
@@ -8042,6 +8145,42 @@
         "motion demos",
         "figure",
         "icons"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "screen": true
+    },
+    {
+      "id": "gallery.baseline-page",
+      "kind": "surface",
+      "title": "Starting check gallery page",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/baseline/BaselineGallery.tsx",
+          "symbol": "export function BaselineGallery"
+        },
+        {
+          "path": "apps/form/src/gallery/registry.tsx",
+          "symbol": "id: 'baseline'"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=baseline`"
+      ],
+      "states": [
+        "start",
+        "notes",
+        "pain",
+        "warning"
       ],
       "variants": {
         "appMode": "n/a",
