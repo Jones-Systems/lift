@@ -229,7 +229,7 @@ const listed = (words: readonly string[]) => (words.length > 1 ? `${words.slice(
 function kitWords(a: Answers, moves: readonly PlanMove[]): string {
   const own = a.kit.filter((item): item is Exclude<Kit, 'chair'> => item !== 'chair');
   const used = own.filter((item) => moves.some((move) => move.tool === item));
-  if (used.length) return `Your ${listed(used.map((item) => TOOL_WORD[item]))} where ${used.length > 1 || used[0] === 'dumbbells' || used[0] === 'machines' ? 'they help' : 'it helps'}${moves.some((move) => move.tool === 'none') ? ', bodyweight for the rest' : ''}.`;
+  if (used.length) return `${a.place === 'gym' ? 'The' : 'Your'} ${listed(used.map((item) => TOOL_WORD[item]))} where ${used.length > 1 || used[0] === 'dumbbells' || used[0] === 'machines' ? 'they help' : 'it helps'}${moves.some((move) => move.tool === 'none') ? ', bodyweight for the rest' : ''}.`;
   if (!own.length) return 'All bodyweight. No kit to buy.';
   return a.areas.length ? `All bodyweight. Your ${listed(own.map((item) => TOOL_WORD[item]))} can wait until nothing is sore.` : `All bodyweight to begin with. Swap brings your ${listed(own.map((item) => TOOL_WORD[item]))} in.`;
 }
@@ -241,7 +241,7 @@ function reasons(a: Answers, moves: readonly PlanMove[], resting: readonly SlotI
     const chosen = GOALS.filter((g) => a.goals.includes(g.id)).map((g) => g.title);
     const leads = moves.filter((move) => move.focus);
     out.push({
-      id: 'goal', said: chosen.join(' and '),
+      id: 'goal', said: chosen.join('” and “'),
       so: !leads.length ? `Its move is resting for now. ${first.name} goes first instead.`
         : leads.length > 1 ? `${leads[0].name} and ${leads[1].name.toLowerCase()} come first.`
         : `${first.name} comes first. ${a.goals.includes('strong') && first.sets.some((set) => set.kg !== null) ? 'It’s a move you can add weight to.' : suits(a, first)}`,

@@ -1,4 +1,5 @@
-// Pictures for the reasons people come: a staircase, the shopping, a racket, an armchair, a dumbbell, a compass.
+// Pictures for the reasons people come: a staircase, the shopping, a racket, an armchair, a dumbbell, a compass. Their
+// outlines are in middle tones, so they hold on a pale tile, on a dark green chosen one and on a gold one.
 import type { ArtPalette } from '../tokens';
 import { steel } from './arttokens';
 import { At, Cord, Cut, Mark } from './pen';
@@ -28,8 +29,8 @@ export function Stairs({ a }: Draw) {
         <Mark d="M49 140 H56 V170 H49 Z M84 116 H91 V146 H84 Z M119 92 H126 V122 H119 Z M154 68 H161 V98 H154 Z M188 98 L62 190 H200 V98 Z" color={a.wood} />
       </Cut>
       {STEPS.map((i) => <Cut key={i} d={block(9 + 35 * i, 159 - 24 * i, i === 4 ? 41 : 42, 6, 1.5)} fill={a.woodDeep} />)}
-      <Mark d={STEPS.map((i) => `M${29 + 35 * i} ${159 - 24 * i} V${105 - 24 * i}`).join(' ')} color={a.plumDeep} thick={3.4} />
-      <Cord d="M18 113 L180 2" color={a.plumDeep} thick={7} />
+      <Mark d={STEPS.map((i) => `M${29 + 35 * i} ${159 - 24 * i} V${105 - 24 * i}`).join(' ')} color={a.leaf} thick={3.4} />
+      <Cord d="M18 113 L180 2" color={a.leaf} thick={7} />
     </At>
   );
 }
@@ -65,15 +66,15 @@ export function Racket({ a }: Draw) {
   return (
     <>
       <At x={86} y={82} turn={-40}>
-        <Cord d="M-25 20 Q-9 36 -3 62 M25 20 Q9 36 3 62" color={a.plumDeep} thick={6} />
+        <Cord d="M-25 20 Q-9 36 -3 62 M25 20 Q9 36 3 62" color={a.tomato} thick={6} />
         <Cut bare d={round(0, -30, 40, 52)} fill={a.cream}>
           <Mark d={`${[-32, -24, -16, -8, 0, 8, 16, 24, 32].map((x) => `M${x} -90 V30`).join(' ')} ${[-74, -64, -54, -44, -34, -24, -14, -4, 6, 16].map((y) => `M-46 ${y} H46`).join(' ')}`} color={steel.deep} thick={1.3} />
         </Cut>
-        <Cord d={round(0, -30, 41, 53)} color={a.plumDeep} thick={7} />
+        <Cord d={round(0, -30, 41, 53)} color={a.tomato} thick={7} />
         <Cut d={block(-7, 56, 14, 80, 3)} fill={a.woodDeep}>
           <Mark d="M-12 74 L12 66 M-12 84 L12 76 M-12 94 L12 86 M-12 104 L12 96 M-12 114 L12 106 M-12 124 L12 116" color={a.wood} thick={2} />
         </Cut>
-        <Cut d={block(-9, 132, 18, 6, 2)} fill={a.plumDeep} />
+        <Cut d={block(-9, 132, 18, 6, 2)} fill={a.tomato} />
       </At>
       <Cut d={round(54, 166, 21)} fill={a.sun}>
         <Mark d="M64 142 Q82 170 50 192 H82 V142 Z" color={a.sunDeep} />
@@ -88,17 +89,18 @@ export function Armchair({ a }: Draw) {
     <>
       <Cut d={snip([[40, 162], [50, 162], [45, 192], [40, 192]], 1.5)} fill={a.woodDeep} />
       <Cut d={snip([[150, 162], [160, 162], [160, 192], [155, 192]], 1.5)} fill={a.woodDeep} />
-      <Cut d={snip([[52, 20, 16], [148, 20, 16], [156, 132], [44, 132]], 8)} fill={a.plumDeep}>
+      <Cut d={snip([[52, 20, 16], [148, 20, 16], [156, 132], [44, 132]], 8)} fill={a.sky}>
+        <Mark d="M36 106 H164 V140 H36 Z" color={a.shade} />
         <Mark d="M130 10 H166 V140 H138 Q142 70 130 10 Z" color={a.shade} />
-        <Mark d="M84 14 Q80 70 81 132 M116 14 Q120 70 119 132" color={a.plum} thick={1.8} />
+        <Mark d="M84 14 Q80 70 81 132 M116 14 Q120 70 119 132" color={a.skyDeep} thick={1.6} />
       </Cut>
-      <Cut d={block(34, 140, 132, 25, 4)} fill={a.plumDeep}><Mark d="M20 157 H180 V172 H20 Z" color={a.shade} /></Cut>
-      <Cut d={snip([[42, 118], [158, 118], [159, 142], [41, 142]], 6)} fill={a.plum}><Mark d="M30 136 H170 V150 H30 Z" color={a.plumDeep} /></Cut>
+      <Cut d={block(34, 140, 132, 25, 4)} fill={a.sky}><Mark d="M20 157 H180 V172 H20 Z" color={a.shade} /></Cut>
+      <Cut d={snip([[42, 118], [158, 118], [159, 142], [41, 142]], 6)} fill={a.sky}><Mark d="M30 136 H170 V150 H30 Z" color={a.skyDeep} /></Cut>
       <Cut d="M80 78 Q102 73 128 78 Q126 98 129 117 Q104 121 79 117 Q82 98 80 78 Z" fill={a.creamDeep}>
         <Mark d="M88 60 V130 M96 60 V130 M104 60 V130 M112 60 V130 M120 60 V130" color={a.tomatoDeep} thick={1.5} />
       </Cut>
-      <Cut d={snip([[16, 88, 9], [44, 87, 9], [46, 168], [21, 168]], 5)} fill={a.plum}><Mark d="M38 80 H54 V176 H36 Q41 124 38 80 Z" color={a.plumDeep} /></Cut>
-      <Cut d={snip([[156, 87, 9], [184, 88, 9], [179, 168], [154, 168]], 5)} fill={a.plum}><Mark d="M174 80 H192 V176 H171 Q177 124 174 80 Z" color={a.plumDeep} /></Cut>
+      <Cut d={snip([[16, 88, 9], [44, 87, 9], [46, 168], [21, 168]], 5)} fill={a.sky}><Mark d="M38 80 H54 V176 H36 Q41 124 38 80 Z" color={a.skyDeep} /></Cut>
+      <Cut d={snip([[156, 87, 9], [184, 88, 9], [179, 168], [154, 168]], 5)} fill={a.sky}><Mark d="M174 80 H192 V176 H171 Q177 124 174 80 Z" color={a.skyDeep} /></Cut>
       <Cut d={snip([[14, 89, 8], [46, 87, 8], [46, 132], [18, 134]], 2)} fill={a.cream}>
         <Mark d="M8 119 L54 116 M8 124 L54 121" color={a.tomatoDeep} thick={1.8} />
       </Cut>
@@ -116,9 +118,9 @@ export function Dumbbell({ a }: Draw) {
         const at = (x: number, w: number) => (side < 0 ? -x - w : x);
         return [
           <Cut key="ring" d={block(at(40, 7), -13, 7, 26, 2)} fill={steel.light} />,
-          <Cut key="big" d={block(at(47, 14), -62, 14, 124, 3)} fill={a.plumDeep}><Mark d={`M${at(47, 14) + 3} -70 V70 M${at(47, 14) + 11} -70 V70`} color={a.plum} thick={1.6} /></Cut>,
-          <Cut key="mid" d={block(at(62, 12), -46, 12, 92, 3)} fill={a.skyDeep}><Mark d={`M${at(62, 12) + 3} -70 V70 M${at(62, 12) + 9} -70 V70`} color={a.sky} thick={1.4} /></Cut>,
-          <Cut key="low" d={block(at(75, 6), -30, 6, 60, 2)} fill={a.tomatoDeep} />,
+          <Cut key="big" d={block(at(47, 14), -62, 14, 124, 3)} fill={a.sky}><Mark d={`M${at(47, 14) + 3} -70 V70 M${at(47, 14) + 11} -70 V70`} color={a.skyDeep} thick={1.6} /></Cut>,
+          <Cut key="mid" d={block(at(62, 12), -46, 12, 92, 3)} fill={a.tomato}><Mark d={`M${at(62, 12) + 3} -70 V70 M${at(62, 12) + 9} -70 V70`} color={a.tomatoDeep} thick={1.4} /></Cut>,
+          <Cut key="low" d={block(at(75, 6), -30, 6, 60, 2)} fill={steel.main} />,
           <Cut key="nut" d={block(at(82, 7), -11, 7, 22, 2)} fill={steel.light} />,
         ];
       })}

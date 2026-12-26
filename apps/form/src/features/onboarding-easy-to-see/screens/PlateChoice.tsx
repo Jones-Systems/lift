@@ -48,7 +48,7 @@ export function PlateChoice({ plates, title, detail, on, onPress, testID }: { pl
   const size = P.plateSize * (look.roomy ? P.plateRoomy : look.small ? P.plateSmall : 1);
   const ink = on ? c.onChosen : c.ink;
   // The biggest words get the whole width beside the plates, so the tick moves under them.
-  const hub = <Hub on={on} size={P.hub} hole="transparent" />;
+  const hub = <Hub on={on} size={P.hub} hole="transparent" loose={look.roomy} />;
   return (
     <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${title}. ${detail}`} onPress={onPress}
       style={({ pressed }) => [s.row, { minHeight: size, transform: [{ scale: pressed ? 0.985 : 1 }] }]}>

@@ -14,7 +14,7 @@ export const pick = {
   restPile: 78, restWide: 158, restSink: -4, restName: 0.72, restLead: 1.18, blankets: 44,
   notice: 26,
   /** You: the kit-bag tag, the dumbbell with a label, and body weight. */
-  tagTall: 128, strap: 20, tagCut: 24, tagEye: 25, tagLeft: 48, tagInset: 15, tagPad: 14, lineTall: 54, lineEdge: 1.5,
+  tagTall: 128, strap: 20, tagCut: 24, tagEye: 24, tagLeft: 44, tagInset: 14, tagPad: 10, lineTall: 54, lineEdge: 1.5,
   headTall: 134, bevel: 16, handle: 22, cap: 11, show: 15, stampPad: 8, stampRadius: 6, stampEdge: 2, numberSpace: 0.6, stampMin: 84, stampTuck: -14,
   /** An unchosen end in evening light: lighter than any page, dark enough for the words on it. */
   dusk: '#2C4A50',

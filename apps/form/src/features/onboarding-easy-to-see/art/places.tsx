@@ -41,7 +41,7 @@ export function House({ a }: Draw) {
 export function Gym({ a }: Draw) {
   return (
     <>
-      <Cut d={block(14, 52, 172, 138, 1)} fill={a.plumDeep}><Mark d="M172 50 H190 V192 H172 Z" color={a.shade} /></Cut>
+      <Cut d={block(14, 52, 172, 138, 1)} fill={a.sky}><Mark d="M172 50 H190 V192 H172 Z" color={a.shade} /></Cut>
       <Cut d={block(10, 46, 180, 8, 1)} fill={a.creamDeep} />
       <Mark d="M82 72 H118" color={a.creamDeep} thick={3} />
       <Mark d="M84 64 V80 M89 61 V83 M111 61 V83 M116 64 V80" color={a.creamDeep} thick={3.4} />
