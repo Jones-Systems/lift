@@ -3,7 +3,7 @@ import { FULL_BODY, MOVEMENTS, replyFor, SNACKS, UPCOMING } from '../../src/vari
 import {
   elapsedSeconds, initialState, isLogged, itemSummary, loggedCount, lookingAhead, positions, reducer, restLeft, setCount, weightText, type Action, type State,
 } from '../../src/variants/lab/model';
-import { byMonth, gains, HISTORY, series, snackEntry, totalsOf, usual, workoutEntry } from '../../src/variants/lab/progress';
+import { byMonth, gains, HISTORY, series, shares, snackEntry, totalsOf, usual, workoutEntry } from '../../src/variants/lab/progress';
 import { themeApp } from '../../src/variants/lab/themeApp';
 import { movementClips } from '../../src/features/shared/figure/exercises';
 
@@ -50,10 +50,13 @@ describe('a workout', () => {
     const s = run(started(), { type: 'log', now: T }, { type: 'browse', by: -1 });
     expect(s.session?.phase).toBe('rest');
     expect(isLogged(s.session!, s.session!.at)).toBe(true);
-    const fixed = run(s, { type: 'goto', at: { item: 0, set: 0 } }, { type: 'set-draft', draft: { reps: 7 } }, { type: 'log', now: T + 120_000 });
+    // Going to a set during a rest only looks at it. Changing it is a choice of its own.
+    expect(run(s, { type: 'goto', at: { item: 0, set: 0 } }).session?.phase).toBe('rest');
+    const fixed = run(s, { type: 'start-here' }, { type: 'set-draft', draft: { reps: 7 } }, { type: 'log', now: T + 120_000 });
     expect(fixed.session?.logged['0:0']).toEqual({ reps: 7, kg: 12 });
     expect(loggedCount(fixed.session!)).toBe(1);
     expect(fixed.session?.phase).toBe('work');
+    expect(run(s, { type: 'start-here' }, { type: 'log', now: T + 5000 }).session?.phase).toBe('rest');
     expect(run(started(), { type: 'browse', by: -1 }).session?.at).toEqual({ item: 0, set: 0 });
   });
 
@@ -223,6 +226,12 @@ describe('progress', () => {
     const p = (value: number, current: boolean) => ({ key: `${value}`, label: '', long: '', value, snack: 0, current });
     expect(usual([p(100, false), p(200, false), p(10, true)])).toBe(150);
     expect(usual([p(10, true)])).toBe(0);
+  });
+
+  test('shares of the body always add up to 100', () => {
+    const part = shares(HISTORY.filter((e) => e.ago < 56));
+    expect(Object.values(part).reduce((n, x) => n + x, 0)).toBe(100);
+    expect(Object.values(shares([])).every((x) => x === 0)).toBe(true);
   });
 
   test('getting stronger only claims weights that really went up', () => {

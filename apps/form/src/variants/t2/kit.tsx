@@ -1,7 +1,7 @@
 // Performance Lab's hand: Lexend, round controls that give under the thumb, numbers that roll, and arrivals with momentum.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Pressable, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
-import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '../../features/shared/icons';
 import { useApp } from '../lab/app';
 import { useDevice } from '../lab/device';
@@ -27,19 +27,19 @@ export function Txt({ kind = 'body', tone = c.ink, center, style, ...rest }: Txt
 }
 
 /** A number whose digits roll like an odometer when it changes. Reads as one plain value to assistive tech. */
-export function Roll({ value, kind = 'number', tone = c.ink, label }: { value: string; kind?: Kind; tone?: string; label?: string }) {
+export function Roll({ value, kind = 'number', tone = c.ink, label, clock }: { value: string; kind?: Kind; tone?: string; label?: string; /** For a running time: each step lands exactly, with no swing. */ clock?: boolean }) {
   const chars = value.split('');
   return (
     <View accessible accessibilityRole="text" accessibilityLabel={label ?? value} style={kit.rollRow}>
       {chars.map((char, i) => (/\d/.test(char)
-        ? <RollDigit key={`d${chars.length - i}`} digit={Number(char)} kind={kind} tone={tone} order={chars.length - 1 - i} />
+        ? <RollDigit key={`d${chars.length - i}`} digit={Number(char)} kind={kind} tone={tone} order={chars.length - 1 - i} clock={clock} />
         : <Txt key={`c${chars.length - i}`} kind={kind} tone={tone} aria-hidden>{char}</Txt>))}
     </View>
   );
 }
 /** The last 0 lets 9 roll on to 0, so a clock ticking from 1:00 to 0:59 moves one step and never flashes a wrong time. */
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0] as const;
-function RollDigit({ digit, kind, tone, order }: { digit: number; kind: Kind; tone: string; order: number }) {
+function RollDigit({ digit, kind, tone, order, clock }: { digit: number; kind: Kind; tone: string; order: number; clock?: boolean }) {
   const { reduceMotion } = useApp();
   const height = useTypeOf(kind).lineHeight as number;
   // `turns` counts on past 9 and below 0, always the short way round.
@@ -48,8 +48,8 @@ function RollDigit({ digit, kind, tone, order }: { digit: number; kind: Kind; to
   useEffect(() => {
     const step = (((digit - turns.current) % 10) + 15) % 10 - 5;
     turns.current += step;
-    at.value = reduceMotion ? turns.current : withDelay(order * 25, withSpring(turns.current, spring('swing')));
-  }, [digit, reduceMotion, order, at]);
+    at.value = reduceMotion ? turns.current : clock ? withTiming(turns.current, { duration: move.tick, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never }) : withDelay(order * 25, withSpring(turns.current, spring('swing')));
+  }, [digit, reduceMotion, order, at, clock]);
   const strip = useAnimatedStyle(() => ({ transform: [{ translateY: -(((at.value % 10) + 10) % 10) * height }] }));
   return (
     <View aria-hidden style={[kit.rollDigit, { height }]}>

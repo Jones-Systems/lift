@@ -7,9 +7,9 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } f
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from '../../features/shared/icons';
 import { useApp } from '../lab/app';
-import { movement, type SetSpec } from '../lab/data';
+import { movement } from '../lab/data';
 import { useDevice } from '../lab/device';
-import { setText } from '../lab/model';
+import { setRuns, setText } from '../lab/model';
 import { byMonth, dayLabel, dayOfMonth, hoursText, weekdayOf, weekOf, whole, type Entry } from '../lab/progress';
 import { RevealScroll, useReveal } from '../lab/reveal';
 import { Unfold } from './art';
@@ -128,16 +128,6 @@ function Workout({ entry, first, open, onToggle }: { entry: Entry; first: boolea
   );
 }
 
-/** Matching sets in a row are said once. */
-function runs(sets: readonly SetSpec[]): { set: SetSpec; times: number }[] {
-  const out: { set: SetSpec; times: number }[] = [];
-  for (const set of sets) {
-    const last = out.at(-1);
-    if (last && last.set.reps === set.reps && last.set.kg === set.kg) last.times += 1; else out.push({ set, times: 1 });
-  }
-  return out;
-}
-
 function Inside({ entry }: { entry: Entry }) {
   const { large } = useDevice();
   return (
@@ -148,7 +138,7 @@ function Inside({ entry }: { entry: Entry }) {
           <Figure move={m.move} size={74} mode="still" weight={m.sets.some((s) => s.kg > 0)} />
           <View style={large ? history.moveWordsLarge : history.moveWords}>
             <Txt kind="strong">{movement(m.move).name}</Txt>
-            <View style={history.sets}>{runs(m.sets).map(({ set, times }, n) => <View key={n} style={history.set}><Txt kind="small" accessibilityLabel={`${count(times, 'set')}: ${setText(m.move, set)}`}>{times > 1 ? <Txt kind="smallStrong">{`${times} sets  `}</Txt> : null}{setText(m.move, set)}</Txt></View>)}</View>
+            <View style={history.sets}>{setRuns(m.sets).map(({ set, times }, n) => <View key={n} style={history.set}><Txt kind="small" accessibilityLabel={`${count(times, 'set')}: ${setText(m.move, set)}`}>{times > 1 ? <Txt kind="smallStrong">{`${times} sets  `}</Txt> : null}{setText(m.move, set)}</Txt></View>)}</View>
           </View>
         </View>
       ))}

@@ -66,6 +66,7 @@ export type Action =
   | { type: 'set-draft'; draft: Partial<SetSpec> }
   | { type: 'log'; now: number }
   | { type: 'browse'; by: -1 | 1 }
+  /** Look at a set. During a rest this only looks; `start-here` begins it. */
   | { type: 'goto'; at: Cursor }
   | { type: 'rest-add'; seconds: number; now: number }
   /** Rest is over: the next set, wherever you were looking. */
@@ -145,6 +146,15 @@ export function itemSummary(it: PlanItem): { sets: string; reps: string; weight:
     reps: `${range(it.sets.map((set) => set.reps))} ${m.timed ? 'seconds' : 'reps'}`,
     weight: Math.max(...kg) === 0 ? 'Bodyweight' : `${kg.includes(0) ? `Bodyweight to ${Math.max(...kg)}` : range(kg)} kg${m.each ? ' each' : ''}`,
   };
+}
+/** Matching sets in a row are said once. */
+export function setRuns(sets: readonly SetSpec[]): { set: SetSpec; times: number }[] {
+  const out: { set: SetSpec; times: number }[] = [];
+  for (const set of sets) {
+    const last = out.at(-1);
+    if (last && last.set.reps === set.reps && last.set.kg === set.kg) last.times += 1; else out.push({ set, times: 1 });
+  }
+  return out;
 }
 /** What was recorded, in plan order, ready for a history entry. */
 export function loggedMoves(session: Session): LoggedMove[] {
@@ -286,7 +296,7 @@ export function reducer(s: State, a: Action): State {
       const at = live && live.phase !== 'done' ? neighbour(live, a.by) : null;
       return live && at ? { ...s, session: { ...live, at, draft: draftAt(live, at) } } : s;
     }
-    case 'goto': return live?.items[a.at.item]?.sets[a.at.set] ? { ...s, session: { ...live, phase: 'work', at: a.at, draft: draftAt(live, a.at) } } : s;
+    case 'goto': return live?.items[a.at.item]?.sets[a.at.set] ? { ...s, session: { ...live, phase: live.phase === 'rest' ? 'rest' : 'work', at: a.at, draft: draftAt(live, a.at) } } : s;
     case 'rest-add': {
       if (!live?.rest) return s;
       const from = live.pausedAt ?? a.now;
@@ -298,7 +308,8 @@ export function reducer(s: State, a: Action): State {
       const at = live.phase === 'rest' ? live.rest.next : live.at;
       return { ...s, session: { ...live, phase: 'work', rest: null, at, draft: live.phase === 'rest' ? draftAt(live, at) : live.draft } };
     }
-    case 'start-here': return live?.phase === 'rest' ? { ...s, session: { ...live, phase: 'work', rest: null } } : s;
+    // Changing a recorded set borrows a moment of the rest and goes back to it; beginning a new one ends it.
+    case 'start-here': return live?.phase === 'rest' ? { ...s, session: { ...live, phase: 'work', rest: isLogged(live, live.at) ? live.rest : null } } : s;
     case 'pause': return live && live.pausedAt === null ? { ...s, session: { ...live, pausedAt: a.now } } : s;
     case 'resume': {
       if (!live || live.pausedAt === null) return s;

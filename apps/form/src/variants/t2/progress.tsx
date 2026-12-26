@@ -1,14 +1,15 @@
-// Progress is something you play: slide between weight and minutes, drag along the light, tap a bubble to see one part of
+// Progress is read by hand: slide between weight and minutes, drag along the light, tap a dial to see one part of
 // the body. The big number rolls to match whatever your thumb is on.
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View, type LayoutChangeEvent } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Reanimated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Svg, { Circle } from 'react-native-svg';
 import { Icon } from '../../features/shared/icons';
 import { useApp } from '../lab/app';
 import { AREAS, movement } from '../lab/data';
 import { useDevice } from '../lab/device';
-import { gains, hoursText, RANGES, series, totalsOf, whole, type Filter, type Metric } from '../lab/progress';
-import { RevealScroll } from '../lab/reveal';
+import { gains, hoursText, RANGES, series, shares, whole, type Filter, type Metric } from '../lab/progress';
+import { RevealScroll, useReveal } from '../lab/reveal';
 import { Capsules } from './capsules';
 import { Figure } from './figure';
 import { Give, Primary, Quiet, Roll, spring, Swing, Txt } from './kit';
@@ -18,9 +19,7 @@ import { c } from './tokens';
 
 const METRICS: readonly { id: Metric; label: string }[] = [{ id: 'kg', label: 'Weight' }, { id: 'min', label: 'Minutes' }];
 const BUBBLES: readonly Filter[] = ['All', ...AREAS.filter((a) => a !== 'Core')];
-const TONES: Readonly<Record<string, { wash: string; ink: string }>> = {
-  All: { wash: c.limeWash, ink: c.lime }, Legs: { wash: c.aquaWash, ink: c.aqua }, Push: { wash: c.peachWash, ink: c.peach }, Pull: { wash: c.lilacWash, ink: c.lilac },
-};
+const TONES: Readonly<Record<Filter, string>> = { All: c.lime, Legs: c.aqua, Push: c.peach, Pull: c.lilac, Core: c.lime };
 
 export function Progress() {
   const { state, act, reduceMotion } = useApp();
@@ -56,7 +55,7 @@ export function Progress() {
       {metric === 'kg' ? <Bubbles filter={filter} /> : (
         <View style={progress.legend}>
           <View style={progress.legendItem}><View style={progress.key} /><Txt>Workouts</Txt></View>
-          <View style={progress.legendItem}><View style={progress.keySnack} /><Txt>Snacks, a dot for every 2 min</Txt></View>
+          <View style={progress.legendItem}><View style={progress.keySnack} /><Txt>Snacks</Txt></View>
         </View>
       )}
       <Stronger large={large} />
@@ -97,28 +96,45 @@ export function Slider<T extends string>({ label, options, value, onPick, testID
   );
 }
 
-/** Which part of the body, sized by its share of everything lifted in the last eight weeks. */
+/** Which part of the body: four small dials, each with an arc as long as its share of the last eight weeks. */
 function Bubbles({ filter }: { filter: Filter }) {
   const { state, act } = useApp();
   const { large } = useDevice();
-  const recent = useMemo(() => state.history.filter((e) => e.ago < 56), [state.history]);
-  const all = Math.max(1, totalsOf(recent).kg);
+  const share = useMemo(() => shares(state.history.filter((e) => e.ago < 56)), [state.history]);
+  const size = bars.dial * (large ? 1.4 : 1);
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel="Which part of the body" style={[progress.bubbles, large && progress.bubblesLarge]}>
       {BUBBLES.map((f, i) => {
-        const share = f === 'All' ? 0.45 : totalsOf(recent, f).kg / all;
-        const size = (bars.bubbleMin + (bars.bubbleMax - bars.bubbleMin) * Math.min(1, share * 1.6)) * (large ? 1.35 : 1);
+        const part = f === 'All' ? 100 : share[f];
         const on = f === filter;
-        const tone = TONES[f];
         return (
           <Swing key={f} order={i} from="below">
-            <Give label={f === 'All' ? 'Whole body' : `${f}, ${Math.round(share * 100)} percent`} selected={on} testID={`t2-filter-${f}`} onPress={() => act({ type: 'filter', filter: f })} style={[progress.bubble, { width: size, height: size, borderRadius: size / 2, backgroundColor: on ? tone.ink : tone.wash }]}>
-              <Txt kind="smallStrong" tone={on ? c.onLime : tone.ink} maxFontSizeMultiplier={1.4}>{f === 'All' ? 'Whole' : f}</Txt>
-              <Txt kind="small" tone={on ? c.onLime : c.ink} maxFontSizeMultiplier={1.4}>{f === 'All' ? 'body' : `${Math.round(share * 100)}%`}</Txt>
+            <Give label={f === 'All' ? 'Whole body' : `${f}, ${part} percent`} selected={on} testID={`t2-filter-${f}`} onPress={() => act({ type: 'filter', filter: f })} style={[progress.bubble, on && progress.bubbleOn, { width: size, height: size, borderRadius: size / 2 }]}>
+              <Share size={size} part={part} tone={TONES[f]} />
+              <Txt kind="smallStrong" tone={on ? c.onLime : c.ink} maxFontSizeMultiplier={1.4}>{f === 'All' ? 'Whole' : f}</Txt>
+              <Txt kind="small" tone={on ? c.onLime : c.soft} maxFontSizeMultiplier={1.4}>{f === 'All' ? 'body' : `${part}%`}</Txt>
             </Give>
           </Swing>
         );
       })}
+    </View>
+  );
+}
+const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
+function Share({ size, part, tone }: { size: number; part: number; tone: string }) {
+  const { reduceMotion } = useApp();
+  const { ref, shown } = useReveal();
+  const r = size / 2 - bars.dialArc / 2;
+  const round = 2 * Math.PI * r;
+  const p = useSharedValue(reduceMotion ? part : 0);
+  useEffect(() => { if (shown) p.value = reduceMotion ? part : withDelay(180, withSpring(part, spring('float'))); }, [shown, reduceMotion, part, p]);
+  const arc = useAnimatedProps(() => ({ strokeDashoffset: round * (1 - Math.min(100, p.value) / 100) }));
+  return (
+    <View ref={ref} pointerEvents="none" aria-hidden style={progress.arc}>
+      <Svg width={size} height={size}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={bars.dialRest} strokeWidth={bars.dialArc} fill="none" />
+        <AnimatedCircle animatedProps={arc} cx={size / 2} cy={size / 2} r={r} stroke={tone} strokeWidth={bars.dialArc} fill="none" strokeDasharray={[round, round]} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      </Svg>
     </View>
   );
 }
@@ -150,7 +166,7 @@ function Empty() {
   return (
     <RevealScroll reduceMotion={reduceMotion} contentContainerStyle={progress.empty}>
       <View style={progress.emptyStage}><Breath size={260} tone={c.lime} style={progress.glow} /><Figure move="squat" size={200} /></View>
-      <Txt kind="title" center accessibilityRole="header">One workout lights this up</Txt>
+      <Txt kind="title" center accessibilityRole="header">Your progress starts with one workout</Txt>
       <Txt center tone={c.soft}>Even five minutes counts. Your first bar will be waiting here.</Txt>
       <Primary label="See today’s workout" onPress={() => act({ type: 'go', to: 'workout' })} />
     </RevealScroll>

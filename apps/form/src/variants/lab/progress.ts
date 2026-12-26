@@ -147,6 +147,17 @@ export function series(entries: readonly Entry[], range: RangeId, metric: Metric
   return months.map((m) => { value += m.value; snack += m.snack; return { ...m, value, snack, long: m.current ? 'So far' : `By the end of ${m.long}` }; });
 }
 
+/** Whole percentages of the weight lifted per area. They always add up to 100. */
+export function shares(entries: readonly Entry[]): Record<Area, number> {
+  const kg = AREAS.map((area) => totalsOf(entries, area).kg);
+  const all = kg.reduce((n, x) => n + x, 0);
+  const exact = kg.map((x) => (all > 0 ? (x / all) * 100 : 0));
+  const out = exact.map(Math.floor);
+  const spare = all > 0 ? 100 - out.reduce((n, x) => n + x, 0) : 0;
+  exact.map((x, i) => ({ i, rest: x - Math.floor(x) })).sort((a, b) => b.rest - a.rest).slice(0, spare).forEach(({ i }) => { out[i] += 1; });
+  return Object.fromEntries(AREAS.map((area, i) => [area, out[i]])) as Record<Area, number>;
+}
+
 /** Entries grouped by month, newest first, with a total per month: what History shows. */
 export function byMonth(entries: readonly Entry[]): { month: string; entries: Entry[]; totals: Totals }[] {
   const groups = new Map<string, Entry[]>();

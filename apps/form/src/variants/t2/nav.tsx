@@ -42,7 +42,7 @@ export function TabBar() {
         <Reanimated.View pointerEvents="none" style={[shell.blob, blob]} />
         {TABS.map((tab) => {
           const on = tab.id === current;
-          const tone = on ? c.onLime : c.soft;
+          const tone = on ? c.lime : c.soft;
           return (
             <Pressable key={tab.id} testID={`t2-tab-${tab.id}`} accessibilityRole="tab" accessibilityLabel={tab.label} aria-selected={on} onPress={() => act({ type: 'go', to: tab.id })} style={[shell.tab, { width: size }]}>
               <Icon name={tab.icon} size={23} color={tone} />
@@ -57,10 +57,10 @@ export function TabBar() {
 
 /** Long enough to read, and longer when there is something to press. */
 const noticeMs = (undo: boolean) => (undo ? 5000 : 3500);
-/** A short note about what just changed, with a way back. It drops in from the top, away from the controls. */
+/** A short note about what just changed, with a way back. It rises just above the dock, and only Undo takes a tap. */
 export function Notice() {
   const { state, act, reduceMotion } = useApp();
-  const { top } = useDevice();
+  const { bottom } = useDevice();
   const { notice } = state;
   const y = useSharedValue(1);
   useEffect(() => {
@@ -70,10 +70,11 @@ export function Notice() {
     const timer = setTimeout(() => act({ type: 'dismiss-notice' }), noticeMs(notice.undo));
     return () => clearTimeout(timer);
   }, [notice, reduceMotion, act, y]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * -120 }] }));
-  if (!notice || state.finished) return null;
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * 90 }] }));
+  // In a workout the page already shows the change, and nothing may cover the numbers.
+  if (!notice || state.finished || (state.screen === 'workout' && state.session)) return null;
   return (
-    <Reanimated.View pointerEvents="box-none" accessibilityLiveRegion="polite" style={[shell.notice, { top: top + 6 }, style]}>
+    <Reanimated.View pointerEvents="box-none" accessibilityLiveRegion="polite" style={[shell.notice, { bottom: Math.max(bottom, dock.lift) + dock.above }, style]}>
       <Txt kind="strong" tone={c.night} pointerEvents="none" style={shell.noticeText}>{notice.text}</Txt>
       {notice.undo ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Undo" onPress={() => act({ type: 'undo-edit' })} style={shell.noticeAction}><Txt kind="strong" tone={c.lime}>Undo</Txt></Pressable>
