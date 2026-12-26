@@ -1,3 +1,4 @@
+apps/form/src/native/__tests__/facebookSignIn.test.cjs
 apps/form/src/native/__tests__/googleSignIn.test.cjs
 apps/form/src/native/__tests__/healthKit.test.cjs
 apps/form/src/native/__tests__/healthKitQuery.test.cjs
