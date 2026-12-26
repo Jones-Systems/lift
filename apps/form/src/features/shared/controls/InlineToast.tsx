@@ -3,12 +3,14 @@
 // indicator with the safe-area inset added) instead of floating over content. ActionWithRetry keeps the primary
 // action and its Retry side by side on one row, with the failure and the kept value stated directly above them:
 // the saved value is never cleared or replaced by an error.
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Arrive } from '../arrive';
 import { Icon, type IconName } from '../icons';
 import { motionDistance, motionEasing } from '../motion';
+import { useShake } from '../motionFeedback';
 import { ControlButton, CText, IconButton, useControls, type Tone } from './skin';
 import { controlLayout as L, controlMotion, hairline, space } from './tokens';
 
@@ -32,6 +34,13 @@ export function InlineToast({ tone, title, body, action, onDismiss, dock, testID
   const { skin, reduceMotion, large } = useControls();
   const insets = useSafeAreaInsets();
   const enter = useSharedValue(0);
+  const { style: shaken, shake } = useShake();
+  const told = useRef<string | null>(null);
+  useEffect(() => {
+    // One shake per failure, after the words are readable; a success or a note never shakes.
+    if (tone === 'error' && told.current !== title) shake();
+    told.current = title;
+  }, [tone, title, shake]);
   useEffect(() => {
     enter.value = 0;
     enter.value = withTiming(1, { duration: reduceMotion ? controlMotion.reduced : controlMotion.confirm, easing: motionEasing.out });
@@ -58,7 +67,7 @@ export function InlineToast({ tone, title, body, action, onDismiss, dock, testID
         marginBottom: dock === 'bottom' ? insets.bottom : undefined,
       }, motion, style]}
     >
-      <View style={s.icon}><Icon name={TONE_ICON[tone]} size="notice" color={palette.icon} /></View>
+      <Reanimated.View style={[s.icon, shaken]}><Arrive key={`${tone}:${title}`} from={tone === 'success' ? 'stamp' : 'pop'}><Icon name={TONE_ICON[tone]} size="notice" color={palette.icon} /></Arrive></Reanimated.View>
       <View style={[s.main, large && s.mainLarge]}>
         <View style={large ? s.copyLarge : s.copy}>
           <CText role="bodyStrong" tone={palette.fg}>{title}</CText>

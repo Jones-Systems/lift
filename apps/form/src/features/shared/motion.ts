@@ -54,6 +54,19 @@ export const motionDistance = {
   tab: 8,
   valueTick: 6,
   shake: 6,
+  /** A paper card laid down on arrival. */
+  card: 26,
+  /** Sideways travel between steps, so forward and back feel like walking a path. */
+  step: 36,
+  /** The arrow's one nudge when a blocked action becomes available. */
+  nudge: 5,
+} as const;
+
+/** Degrees a card is tilted by when it starts to land. Alternates left and right down a list. */
+export const motionTilt = {
+  card: 1.6,
+  /** One reminder-style wiggle of a card. */
+  wiggle: 1.1,
 } as const;
 
 /** Press feedback scales: buttons, rows and cards (cards/rows move less because they are larger). */
@@ -63,6 +76,10 @@ export const motionScale = {
   card: 0.98,
   pop: 0.6,
   enterCard: 0.98,
+  /** A tag pressed onto its card: starts larger and lands. */
+  stamp: 1.5,
+  /** How far a tapped chip gives before it springs back. */
+  give: 0.94,
 } as const;
 
 /** Tween easings (Reanimated easing functions). Springs below are preferred for position/size. */
@@ -75,6 +92,8 @@ export const motionEasing = {
   sheet: Easing.bezier(0.32, 0.72, 0, 1),
   /** Only for progress tied to a clock (rest timer drain) and indeterminate spinners. */
   linear: Easing.linear,
+  /** Plain JS ease-out for counting on the JS thread (0..1 in, 0..1 out). */
+  settle: (part: number) => 1 - (1 - part) ** 4,
 } as const;
 
 type SpringPhysics = { stiffness: number; damping: number; mass: number };
@@ -98,6 +117,8 @@ export const motionSpring = {
   page: { stiffness: 340, damping: 36, mass: 1 },
   /** Sheet rise and settle. */
   sheet: { stiffness: 300, damping: 32, mass: 1 },
+  /** A light paper card landing: one soft overshoot, still in under half a second. */
+  land: { stiffness: 230, damping: 21, mass: 1 },
   /** Shared-element (continuity) morph. */
   morph: { stiffness: 280, damping: 32, mass: 1 },
 } as const satisfies Record<string, SpringPhysics>;

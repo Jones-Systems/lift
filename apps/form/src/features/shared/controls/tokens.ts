@@ -245,5 +245,5 @@ export const controlMotion = {
   sheet: t.motion.sheet,
   reduced: t.motion.reduced,
   /** Sheet entrance travel in points (small amplitude; Reduce Motion fades instead). */
-  sheetRise: 40,
+  sheetRise: 120,
 } as const;

@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { OnboardingV4 } from '../../src/features/onboarding-v4/OnboardingV4';
+import { HELP } from '../../src/features/onboarding-v4/Help';
 import {
-  adaptFirstWorkout, BEAT_IDS, beatReady, INITIAL_ANSWERS, toggleEquipment, weekAdvice, weekRibbon, weeklyMinutes, type Answers,
+  cottage, flag, frontRidge, frontTufts, heightAt, midFirs, midRidge, nearFirs, nearRidge, peakLit, peakShade, ridgeFill, ridgeLine,
+} from '../../src/features/onboarding-v4/terrain';
+import {
+  adaptFirstWorkout, BEAT_IDS, beatReady, EASE_AREAS, EQUIPMENT, GOALS, INITIAL_ANSWERS, toggleEquipment, weekAdvice, weekRibbon, weeklyMinutes, type Answers,
 } from '../../src/features/onboarding-v4/model';
 
 const answers = (patch: Partial<Answers>): Answers => ({ ...INITIAL_ANSWERS, goal: 'everyday', start: 'returning', reminder: 'morning', ...patch });
@@ -108,5 +112,65 @@ describe('onboarding V4 flow', () => {
     expect(screen.getByTestId('onboarding-apple')).toBeTruthy();
     expect(screen.getByTestId('onboarding-later')).toBeTruthy();
     expect(screen.queryByTestId('onboarding-continue')).toBeNull();
+  });
+
+  test('every step after the welcome has a question mark that explains it, and closes again', async () => {
+    const view = await render(<OnboardingV4 initialBeat="welcome" />);
+    expect(screen.getByTestId('onboarding-wordmark')).toHaveTextContent('form', { exact: true });
+    for (const beat of BEAT_IDS.slice(1)) {
+      await view.rerender(<OnboardingV4 key={beat} initialBeat={beat} />);
+      const topic = beat as Exclude<(typeof BEAT_IDS)[number], 'welcome'>;
+      expect(screen.getByTestId(`onboarding-help-${topic}`).props.accessibilityLabel).toBe(`Help: ${HELP[topic].title}`);
+    }
+    await fireEvent.press(screen.getByTestId('onboarding-help-account'));
+    expect(screen.getByText(HELP.account.body[0])).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('onboarding-help-account-done'));
+    expect(screen.queryByText(HELP.account.body[0])).toBeNull();
+  });
+
+  test('a choice says what it changes only once it is picked', async () => {
+    await render(<OnboardingV4 initialBeat="goal" />);
+    const { means } = GOALS[0];
+    expect(screen.queryByText(means)).toBeNull();
+    await fireEvent.press(screen.getByTestId('onboarding-goal-everyday'));
+    expect(screen.getByText(means)).toBeTruthy();
+    expect(screen.getByTestId('onboarding-goal-everyday').props.accessibilityLabel).toContain(means);
+  });
+
+  test('the reminder step shows the very message the chosen plan would send', async () => {
+    await render(<OnboardingV4 initialBeat="rhythm" />);
+    expect(screen.getByText('Monday · 7:30 AM')).toBeTruthy();
+    expect(screen.getByText('Starting with box squat to a bench. Ready when you are.')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('onboarding-reminder-none'));
+    expect(screen.queryByText('Monday · 7:30 AM')).toBeNull();
+    expect(screen.getByText('Monday · on Today, whenever you open it')).toBeTruthy();
+  });
+
+  test('names each step for the page that hosts the preview', async () => {
+    const onScreen = jest.fn();
+    await render(<OnboardingV4 initialBeat="week" onScreen={onScreen} />);
+    await fireEvent.press(screen.getByTestId('onboarding-continue'));
+    await fireEvent.press(screen.getByTestId('onboarding-back'));
+    expect(onScreen.mock.calls).toEqual([['Your week'], ['Movements'], ['Your week']]);
+  });
+
+  test('large text trades the drawings for room and keeps every control', async () => {
+    windowAt(390, 844, 2);
+    const view = await render(<OnboardingV4 initialBeat="body" />);
+    expect(screen.queryByTestId('onboarding-body-map')).toBeNull();
+    for (const area of [...EASE_AREAS.map((a) => a.id), 'none']) expect(screen.getByTestId(`onboarding-ease-${area}`)).toBeTruthy();
+    await view.rerender(<OnboardingV4 key="equipment" initialBeat="equipment" />);
+    for (const item of EQUIPMENT) expect(screen.getByTestId(`onboarding-equipment-${item.id}`)).toBeTruthy();
+  });
+});
+
+describe('onboarding V4 landscape', () => {
+  test('every layer is a finite drawing, and the cottage and flag stand on the near hill', () => {
+    const drawings = [frontTufts, midFirs, nearFirs, peakLit, peakShade, ...[frontRidge, midRidge, nearRidge].flatMap((ridge) => [ridgeLine(ridge), ridgeFill(ridge, 30)])];
+    for (const path of drawings) {
+      expect(path.startsWith('M')).toBe(true);
+      expect(path).not.toMatch(/NaN|Infinity|undefined/);
+    }
+    for (const place of [cottage, flag]) expect(place.y).toBe(heightAt(nearRidge, place.x));
   });
 });

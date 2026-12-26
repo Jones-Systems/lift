@@ -49,14 +49,15 @@ export const DIRECTION_NOTES: Readonly<Record<DirectionId, DesignerNote>> = {
 export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
   'onboarding-v4': {
     title: 'Onboarding V4',
-    intent: 'Twelve warm beats for people 30–75. Every answer visibly changes the plan; the account is asked for last.',
+    intent: 'Twelve warm beats for people 30–75, as one walk through a paper landscape towards the morning. Every answer visibly changes the plan; the account is asked for last.',
     changed: [
-      'Live week ribbon: tap days, see strength, walk and rest redraw with plain advice.',
-      'Movement stage with the paper athlete (tap to pause; still under Reduced motion).',
-      'First workout adapts to equipment, time and areas to go easy on, with Kept / Trimmed and Why.',
-      'A real three-rep practice set ends in one calm celebration.',
+      'One picture fills the top of every step. Going forward walks through it: near hills pass quickly, the sun climbs, the light clears.',
+      'Paper drawings beside the choices, equipment you pick up, and the figure glowing where to go easy.',
+      'The week is a skyline: strength days stand tall, walks lower, and the days around a tap re-plan themselves.',
+      'Question marks open a short, plain explanation. Movements say what they help with.',
+      'Practice: each rep lifts the sun, and the third brings its rays out.',
     ],
-    tryThis: ['Equipment: choose “Just my body” and watch the peek.', 'Time: 20 minutes trims two movements.', 'Step 10: tap three reps.'],
+    tryThis: ['Go forward and back and watch the hills.', 'Equipment: choose “Just my body” and watch the plan below.', 'Step 10: tap three reps.'],
   },
   'workout-controls': {
     title: 'Workout controls',

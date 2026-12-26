@@ -1,15 +1,15 @@
 // Bottom sheet for the precision controls (weight wheel, reschedule). A scrim, a grabber, a title row with a
 // 44 pt close target, a scrolling body and a footer that always clears the home indicator. Entrance is a short
-// ease-out rise; Reduce Motion fades only. The sheet never covers the status bar area: it stops `topReserve`
+// spring up from below; Reduce Motion fades only. The sheet never covers the status bar area: it stops `topReserve`
 // below the top safe area, and its body scrolls at large text sizes instead of clipping. At large text the subtitle
 // scrolls with the body, and on short windows (below `stickyFooterMinHeight`) the footer does too, so the choices
 // keep most of the sheet instead of a tall pinned header and footer.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../icons';
-import { motionEasing } from '../motion';
+import { motionEasing, springConfig } from '../motion';
 import { light } from '../tokens';
 import { CText, useControls } from './skin';
 import { controlLayout as L, controlMotion, hairline, space } from './tokens';
@@ -42,10 +42,13 @@ function SheetBody({ title, subtitle, onClose, footer, testID, children }: Omit<
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const progress = useSharedValue(0);
+  const shade = useSharedValue(0);
   useEffect(() => {
-    progress.value = withTiming(1, { duration: reduceMotion ? controlMotion.reduced : controlMotion.sheet, easing: motionEasing.out });
-  }, [progress, reduceMotion]);
-  const scrim = useAnimatedStyle(() => ({ opacity: progress.value }));
+    const fade = { duration: reduceMotion ? controlMotion.reduced : controlMotion.sheet, easing: motionEasing.out };
+    shade.value = withTiming(1, fade);
+    progress.value = reduceMotion ? withTiming(1, fade) : withSpring(1, springConfig('sheet', false));
+  }, [progress, shade, reduceMotion]);
+  const scrim = useAnimatedStyle(() => ({ opacity: shade.value }));
   const panel = useAnimatedStyle(() => ({
     opacity: reduceMotion ? progress.value : 1,
     transform: [{ translateY: reduceMotion ? 0 : (1 - progress.value) * controlMotion.sheetRise }],

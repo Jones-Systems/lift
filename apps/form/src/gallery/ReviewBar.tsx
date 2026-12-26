@@ -41,10 +41,12 @@ export type ReviewBarProps = {
   onDirection: (direction: DirectionId) => void;
   onPreview: (patch: Partial<PreviewEnvironment>) => void;
   onHub: () => void;
+  /** Shows the screen alone: no bar, no notice, no button to bring them back. */
+  bare?: boolean;
   children: ReactNode;
 };
 
-export function ReviewFrame({ direction, pageTitle, preview, note, inspector, onDirection, onPreview, onHub, children }: ReviewBarProps) {
+export function ReviewFrame({ direction, pageTitle, preview, note, inspector, onDirection, onPreview, onHub, bare = false, children }: ReviewBarProps) {
   const [drawer, setDrawer] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(readDismissed);
@@ -54,6 +56,7 @@ export function ReviewFrame({ direction, pageTitle, preview, note, inspector, on
   const tiny = width < L.tinyBelow;
   const noticeText = tiny ? 'Preview only · nothing is sent.' : narrow ? 'Preview only · fictional data, nothing sent.' : 'Preview only · fictional data, nothing is saved or sent.';
 
+  if (bare) return <View style={s.fill}>{children}</View>;
   if (hidden) {
     return (
       <View style={s.fill}>

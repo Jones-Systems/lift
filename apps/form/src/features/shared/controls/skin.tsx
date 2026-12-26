@@ -1,12 +1,14 @@
 // Control environment: the direction skin, large-text layout, Reduce Motion and Experience mode, plus the two
 // primitives every control is built from (CText and ControlButton). A direction mounts ControlSkinProvider once
 // at its root; outside a provider the controls use Open Mat and the system settings.
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions,
   type PressableStateCallbackType, type StyleProp, type TextProps, type TextStyle, type ViewStyle,
 } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '../icons';
+import { motionDistance, motionDuration, springConfig, timingConfig } from '../motion';
 import { useReduceMotion } from '../motionProvider';
 import { usePreviewEnvironment, usePreviewTextScale, type ExperienceMode } from '../previewEnvironment';
 import { t } from '../tokens';
@@ -98,6 +100,21 @@ export type ControlButtonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
+/** The trailing arrow leans forward once when a blocked action becomes available: the button saying "ready". */
+function WakingArrow({ ready, children }: { ready: boolean; children: ReactNode }) {
+  const { reduceMotion } = useControls();
+  const x = useSharedValue(0);
+  const was = useRef(ready);
+  useEffect(() => {
+    const woke = ready && !was.current;
+    was.current = ready;
+    if (!woke || reduceMotion) return;
+    x.value = withSequence(withTiming(motionDistance.nudge, timingConfig(motionDuration.quick, false)), withSpring(0, springConfig('bouncy', false)));
+  }, [ready, reduceMotion, x]);
+  const animated = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  return <Reanimated.View style={animated}>{children}</Reanimated.View>;
+}
+
 /** Skin-aware button. Pressed is an instant colour change (no scale), focus shows a 2 pt ring on web and keyboards. */
 export function ControlButton({
   label, onPress, kind = 'primary', icon, trailingIcon, disabled, disabledReason, busy, testID, accessibilityLabel,
@@ -111,7 +128,7 @@ export function ControlButton({
       {busy ? <ActivityIndicator color={palette.fg} size="small" /> : null}
       {!busy && icon && !trailingIcon ? <Icon name={icon} size={iconPoints.inline + space.s2} color={palette.fg} /> : null}
       <CText role="button" style={[s.buttonLabel, { color: palette.fg }]} numberOfLines={2}>{label}</CText>
-      {!busy && icon && trailingIcon ? <Icon name={icon} size={iconPoints.inline + space.s2} color={palette.fg} /> : null}
+      {!busy && icon && trailingIcon ? <WakingArrow ready={!inactive}><Icon name={icon} size={iconPoints.inline + space.s2} color={palette.fg} /></WakingArrow> : null}
     </>
   );
   return (

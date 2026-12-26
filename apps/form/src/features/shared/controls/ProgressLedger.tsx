@@ -5,7 +5,9 @@
 // history list is the table view of the same data.
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Arrive, Swap } from '../arrive';
 import { Icon } from '../icons';
+import { motionDuration } from '../motion';
 import { bodyweightHistory, ledgerHistory } from './fixtures';
 import {
   bodyweightTrend, dateParts, inRange, formatDay, formatNumber, formatVolume, formatWeight, groupDigits, heaviestSetTrend, ledgerSummary, monthLabel, monthKey,
@@ -59,7 +61,9 @@ export function ProgressLedger({ today, unit, history, bodyweight, initialRange 
       <View style={s.headline} accessible accessibilityLabel={`Total lifted, ${RANGE_LABELS[range]}: ${formatVolume(summary.totalVolume, unit)} across ${summary.workouts} workouts.`}>
         <Overline>{`Total lifted · ${rangeInline(range)}`}</Overline>
         {/* The number leads and the unit stays quiet, the same pairing as the weight wheel's readout. */}
-        <CText role="stat" testID={`${testID}-total`}>{groupDigits(summary.totalVolume)}<CText role="title" tone="secondary">{` ${unit}`}</CText></CText>
+        <Swap value={summary.totalVolume} order={summary.totalVolume}>
+          {(total) => <CText role="stat" testID={total === summary.totalVolume ? `${testID}-total` : undefined}>{groupDigits(total)}<CText role="title" tone="secondary">{` ${unit}`}</CText></CText>}
+        </Swap>
         <CText role="meta" tone="secondary">
           {summary.workouts
             ? `${summary.workouts} workouts · about ${formatVolume(summary.averageVolume, unit)} each`
@@ -83,7 +87,7 @@ export function ProgressLedger({ today, unit, history, bodyweight, initialRange 
         <View style={s.section}>
           <Overline>{`Heaviest set · ${rangeInline(range)}`}</Overline>
           <View style={s.heaviest}>
-            <CText role="title">{`${summary.heaviest.reps} × ${formatWeight(summary.heaviest.weight, unit)}`}</CText>
+            <Swap value={`${summary.heaviest.reps} × ${formatWeight(summary.heaviest.weight, unit)}`} order={summary.heaviest.weight}>{(text) => <CText role="title">{text}</CText>}</Swap>
             <CText role="meta" tone="secondary">{`${summary.heaviest.exercise} · ${formatDay(summary.heaviest.date)}`}</CText>
           </View>
         </View>
@@ -96,8 +100,10 @@ export function ProgressLedger({ today, unit, history, bodyweight, initialRange 
       {showHistory ? <View style={s.section}>
         <Overline>History</Overline>
         {inRangeList.slice(0, shown).map((workout, index) => (
-          <HistoryRow key={workout.id} workout={workout} unit={unit} last={index === Math.min(shown, inRangeList.length) - 1}
-            onPress={onOpenWorkout ? () => onOpenWorkout(workout.id) : undefined} testID={`${testID}-history-${index}`} />
+          <Arrive key={workout.id} index={index % 10}>
+            <HistoryRow workout={workout} unit={unit} last={index === Math.min(shown, inRangeList.length) - 1}
+              onPress={onOpenWorkout ? () => onOpenWorkout(workout.id) : undefined} testID={`${testID}-history-${index}`} />
+          </Arrive>
         ))}
         {inRangeList.length > shown ? (
           <ControlButton kind="quiet" compact label={`Show ${Math.min(10, inRangeList.length - shown)} more`} icon="chevron-down" trailingIcon
@@ -118,7 +124,7 @@ function LedgerRow({ label, sub, value, last, testID }: { label: string; sub: st
         <CText role="bodyStrong">{label}</CText>
         <CText role="meta" tone="secondary">{sub}</CText>
       </View>
-      <CText role="number" align={large ? 'left' : 'right'} style={s.ledgerValue}>{value}</CText>
+      <Swap value={value} style={s.ledgerValue}>{(text) => <CText role="number" align={large ? 'left' : 'right'}>{text}</CText>}</Swap>
     </View>
   );
 }
@@ -163,8 +169,8 @@ function BarStrip({ bars, height, testID, summary }: { bars: readonly Bar[]; hei
   return (
     <View style={s.chart}>
       <View style={s.chartHead} accessibilityLiveRegion="polite">
-        <CText role="number">{picked ? picked.detail : '—'}</CText>
-        <CText role="caption" tone="secondary">{picked ? picked.label : ''}</CText>
+        <Swap value={picked ? picked.detail : '—'} order={picked?.value}>{(text) => <CText role="number">{text}</CText>}</Swap>
+        <Swap value={picked ? picked.label : ''} order={focus}>{(text) => <CText role="caption" tone="secondary" align="right">{text}</CText>}</Swap>
       </View>
       <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={summary}
         style={[s.strip, { height, borderBottomColor: skin.color.controlBorder }]}>
@@ -172,7 +178,8 @@ function BarStrip({ bars, height, testID, summary }: { bars: readonly Bar[]; hei
           const h = Math.max(L.ledger.barThickness / 2, Math.round((bar.value / max) * (height - space.s4)));
           return (
             <Pressable key={bar.key} onPress={() => setSelected(index)} style={s.barHit} accessibilityElementsHidden importantForAccessibility="no">
-              <View style={[s.bar, {
+              {/* Oldest to newest, each bar grows from the baseline; a new range or exercise grows its own bars. */}
+              <Arrive from="grow" delay={(index / bars.length) * motionDuration.base} style={[s.bar, {
                 height: h,
                 backgroundColor: index === focus ? skin.color.ink : skin.color.chart,
                 borderTopLeftRadius: space.s4,
@@ -257,14 +264,14 @@ function MonthTotals({ all, unit, testID }: { all: readonly LoggedWorkout[]; uni
   return (
     <View style={s.section} testID={testID}>
       <Overline>By month</Overline>
-      {months.map((month) => (
+      {months.map((month, index) => (
         <View key={month.key} style={s.monthRow} accessible accessibilityLabel={`${month.label}: ${formatVolume(month.volume, unit)}, ${month.workouts} workouts`}>
           <View style={s.monthHead}>
             <CText role="bodyStrong">{month.label}</CText>
             <CText role="number">{formatVolume(month.volume, unit)}</CText>
           </View>
           <View style={[s.track, { backgroundColor: skin.color.chartMuted, borderRadius: space.s4 }]}>
-            <View style={[s.fillBar, { width: `${Math.round((month.volume / max) * 100)}%`, backgroundColor: skin.color.chart, borderRadius: space.s4 }]} />
+            <Arrive from="draw" index={index} style={[s.fillBar, { width: `${Math.round((month.volume / max) * 100)}%`, backgroundColor: skin.color.chart, borderRadius: space.s4 }]} />
           </View>
           <CText role="caption" tone="secondary">{`${month.workouts} workouts`}</CText>
         </View>

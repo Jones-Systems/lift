@@ -4,6 +4,8 @@
 import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Arrive, Swap, useArriveScroll } from '../arrive';
+import { Highlight } from '../motionFeedback';
 import { ActionWithRetry, type SaveStatus } from './InlineToast';
 import { CueSelector } from './CueSelector';
 import { cuesFor, rescheduleWeek } from './fixtures';
@@ -34,14 +36,16 @@ export function WorkoutControlsGallery({ direction, state }: WorkoutControlsGall
 function Page({ state }: { state?: string }) {
   const { skin } = useControls();
   const insets = useSafeAreaInsets();
+  const arrivals = useArriveScroll();
   return (
-    <ScrollView testID="workout-controls-page" style={{ backgroundColor: skin.color.canvas }}
+    <ScrollView testID="workout-controls-page" style={{ backgroundColor: skin.color.canvas }} {...arrivals.scrollProps}
       contentContainerStyle={[s.content, { paddingBottom: insets.bottom + space.s48 }]}>
+      <arrivals.Provider>
       <View style={s.intro}>
         <Overline>{`Shared controls · ${skin.name}`}</Overline>
         <CText role="display" accessibilityRole="header">Precision workout controls</CText>
         <CText role="body" tone="secondary">
-          The same components every direction uses. Switch Direction, Experience, Text and Motion in the bar above; nothing here is saved.
+          The controls you use between sets, all working. Try them out; nothing here is saved.
         </CText>
       </View>
       <WeightSection openWheel={state === 'wheel'} />
@@ -50,6 +54,7 @@ function Page({ state }: { state?: string }) {
       <RescheduleSection open={state === 'reschedule'} />
       <CelebrationSection />
       <LedgerSection />
+      </arrivals.Provider>
     </ScrollView>
   );
 }
@@ -58,11 +63,11 @@ function Section({ index, title, hint, children, testID }: { index: string; titl
   const { skin } = useControls();
   return (
     <View testID={testID} style={[s.section, { borderTopColor: skin.color.line }]}>
-      <View style={s.sectionHead}>
+      <Arrive style={s.sectionHead}>
         <CText role="overline" tone="action">{index}</CText>
         <CText role="title" accessibilityRole="header">{title}</CText>
         <CText role="meta" tone="secondary">{hint}</CText>
-      </View>
+      </Arrive>
       {children}
     </View>
   );
@@ -80,7 +85,7 @@ function WeightSection({ openWheel }: { openWheel: boolean }) {
         <RepsField value={reps} onChange={setReps} testID="controls-reps" />
         <WeightField value={weight} unit="lb" onChange={setWeight} exercise="Goblet squat" previous={20} testID="controls-weight-field" />
       </View>
-      <CText role="meta" tone="secondary">{`Draft set: ${reps} reps × ${formatWeight(weight, 'lb')}`}</CText>
+      <Swap value={`Draft set: ${reps} reps × ${formatWeight(weight, 'lb')}`} order={reps * weight}>{(text) => <CText role="meta" tone="secondary">{text}</CText>}</Swap>
       <WeightWheelSheet visible={wheel} unit="lb" value={weight} exercise="Goblet squat" previous={20}
         onClose={() => setWheel(false)} onCommit={(next) => { setWeight(next); setWheel(false); }} testID="controls-wheel-preview" />
     </Section>
@@ -150,11 +155,14 @@ function RescheduleSection({ open }: { open: boolean }) {
             <View key={day} style={[s.weekRow, { borderBottomColor: skin.color.line, borderBottomWidth: day === 'sun' ? 0 : hairline }]}>
               <CText role="caption" tone="secondary" style={s.weekDay}>{`${DAY_NAMES[day].slice(0, 3)} ${DATES[day]}`}</CText>
               <View style={s.weekItems}>
-                {items.length ? items.map((entry) => (
-                  <CText key={entry.id} role={entry.id === 'strength-fri' ? 'bodyStrong' : 'meta'} tone={entry.id === 'strength-fri' ? 'action' : 'ink'}>
-                    {`${entry.title} · ${describeTime(entry.time)}`}
-                  </CText>
-                )) : <CText role="meta" tone="secondary">Rest</CText>}
+                {items.length ? items.map((entry) => {
+                  const ours = entry.id === 'strength-fri';
+                  const line = <CText role={ours ? 'bodyStrong' : 'meta'} tone={ours ? 'action' : 'ink'}>{`${entry.title} · ${describeTime(entry.time)}`}</CText>;
+                  // The moved session drops into its new day and stays lit for a moment, so the eye finds it.
+                  return ours
+                    ? <Arrive key={`${entry.id}:${day}`} from="card"><Highlight trigger={flow.ack} style={{ borderRadius: skin.radius.small }}>{line}</Highlight></Arrive>
+                    : <View key={entry.id}>{line}</View>;
+                }) : <CText role="meta" tone="secondary">Rest</CText>}
               </View>
             </View>
           );

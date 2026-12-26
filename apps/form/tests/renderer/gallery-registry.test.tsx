@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Platform, Text } from 'react-native';
-import { GalleryShell, parseRoute, routeQuery } from '../../src/GalleryShell';
+import { announceScreen, GalleryShell, parseRoute, routeQuery } from '../../src/GalleryShell';
 import { DIRECTION_NOTES } from '../../src/gallery/notes';
 import { findGalleryPage, galleryPages, GalleryPageView, galleryReachable } from '../../src/gallery/registry';
 import { ReviewFrame } from '../../src/gallery/ReviewBar';
@@ -99,6 +99,45 @@ describe('review gallery routes and preview controls', () => {
     expect(screen.getByTestId('canvas')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('review-show'));
     expect(screen.getByTestId('review-bar')).toBeTruthy();
+  });
+});
+
+describe('a design shown on its own', () => {
+  test('chrome=0 survives navigation and leaves the review bar, its notice and its way back out', async () => {
+    const url = 'http://localhost/?gallery=1&page=onboarding-v4&state=week&chrome=0';
+    expect(parseRoute(url).bare).toBe(true);
+    expect(routeQuery(parseRoute(url))).toBe('?gallery=1&page=onboarding-v4&state=week&chrome=0');
+    expect(parseRoute('http://localhost/?gallery=1&page=onboarding-v4').bare).toBeUndefined();
+    expect(parseRoute('http://localhost/?gallery=1&page=onboarding-v4&chrome=1').bare).toBeUndefined();
+
+    await render(
+      <ReviewFrame bare direction="a" preview={DEFAULT_PREVIEW} note={DIRECTION_NOTES.a} inspector={[]} onDirection={() => {}} onPreview={() => {}} onHub={() => {}}>
+        <Text testID="canvas">Canvas</Text>
+      </ReviewFrame>,
+    );
+    expect(screen.getByTestId('canvas')).toBeTruthy();
+    for (const id of ['review-bar', 'review-preview-notice', 'review-show']) expect(screen.queryByTestId(id)).toBeNull();
+  });
+
+  test('the screen name is sent to a framing page and to nobody else', () => {
+    const host = globalThis as unknown as { window: Record<string, unknown> };
+    const parent = Object.getOwnPropertyDescriptor(host.window, 'parent');
+    const postMessage = jest.fn();
+    const frameIn = (value: unknown) => Object.defineProperty(host.window, 'parent', { value, configurable: true, writable: true });
+    try {
+      frameIn({ postMessage });
+      announceScreen('Goal');
+      expect(postMessage).not.toHaveBeenCalled();
+      setOs('web');
+      announceScreen('Goal');
+      expect(postMessage).toHaveBeenCalledWith({ type: 'form-preview:screen', screen: 'Goal' }, '*');
+      frameIn(host.window);
+      announceScreen('Welcome');
+      expect(postMessage).toHaveBeenCalledTimes(1);
+    } finally {
+      if (parent) Object.defineProperty(host.window, 'parent', parent);
+      else delete host.window.parent;
+    }
   });
 });
 

@@ -1,10 +1,12 @@
 // The one bold moment after a saved workout: the paper figure's celebrate pose (still under Reduce Motion), a
 // calm headline, what was recorded in plain numbers, the total lifted against last time, and the matching
 // "View workout" / "This week" pair. No confetti, medals or streak pressure.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Arrive, CountUp, useHasBeenSeen } from '../arrive';
 import { Icon } from '../icons';
 import { PaperFigure, type FigureMovement } from '../illustration';
+import { motionDuration } from '../motion';
 import { formatNumber, formatVolume, type WeightUnit } from './model';
 import { PairedActions } from './PairedActions';
 import { CText, useControls } from './skin';
@@ -28,6 +30,9 @@ export function WorkoutCelebration({
   title = 'Workout saved.', detail, sets, minutes, volume, previousVolume, unit, movement = 'squat', onViewWorkout, onThisWeek, testID = 'workout-celebration',
 }: WorkoutCelebrationProps) {
   const { skin, reduceMotion, large } = useControls();
+  // The figure throws its arms up when someone is there to see it, not while the card waits below the fold.
+  const stage = useRef<View>(null);
+  const seen = useHasBeenSeen(stage);
   const [width, setWidth] = useState<number | null>(null);
   // In a narrow card the figure becomes a banner above the words, so the headline never squeezes into a column.
   const stacked = large || (width !== null && width < L.celebration.rowMinWidth);
@@ -36,22 +41,22 @@ export function WorkoutCelebration({
     <View testID={testID} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
       style={[s.card, { borderRadius: skin.radius.card, backgroundColor: skin.color.surface, borderColor: skin.color.line }]}>
       <View style={[s.top, stacked && s.topLarge]}>
-        <View style={[s.figure, stacked && s.figureBanner, { backgroundColor: skin.color.atmosphere, borderRadius: skin.radius.card }]}>
-          <PaperFigure movement={movement} state={reduceMotion ? 'still' : 'celebrate'} size={stacked ? L.celebration.figureCompact : L.celebration.figure} decorative />
+        <View ref={stage} style={[s.figure, stacked && s.figureBanner, { backgroundColor: skin.color.atmosphere, borderRadius: skin.radius.card }]}>
+          <PaperFigure movement={movement} state={reduceMotion || !seen ? 'still' : 'celebrate'} size={stacked ? L.celebration.figureCompact : L.celebration.figure} decorative />
         </View>
         <View style={s.copy} accessibilityLiveRegion="polite">
-          <View style={[s.badge, { backgroundColor: skin.color.successSurface, borderRadius: skin.radius.small }]}>
+          <Arrive from="stamp" style={[s.badge, { backgroundColor: skin.color.successSurface, borderRadius: skin.radius.small }]}>
             <Icon name="circle-check" size="inline" color={skin.color.success} />
             <CText role="caption" tone="success">Recorded</CText>
-          </View>
+          </Arrive>
           <CText role="title" accessibilityRole="header">{title}</CText>
           <CText role="body" tone="secondary">{detail}</CText>
         </View>
       </View>
       <View style={[s.stats, large && s.statsLarge, { borderColor: skin.color.line }]}>
-        <Stat label="Sets" value={String(sets)} />
-        <Stat label="Minutes" value={String(minutes)} />
-        <Stat label="Lifted" value={formatVolume(volume, unit)}
+        <Stat label="Sets" amount={sets} format={whole} />
+        <Stat label="Minutes" amount={minutes} format={whole} />
+        <Stat label="Lifted" amount={volume} format={(n) => formatVolume(Math.round(n), unit)}
           note={change === null ? undefined : change === 0 ? 'Same as last time' : `${change > 0 ? '+' : '−'}${formatNumber(Math.abs(change))} ${unit} vs last time`}
           noteTone={change !== null && change > 0 ? 'success' : 'secondary'} />
       </View>
@@ -63,12 +68,18 @@ export function WorkoutCelebration({
   );
 }
 
-function Stat({ label, value, note, noteTone = 'success' }: { label: string; value: string; note?: string; noteTone?: 'success' | 'secondary' }) {
+const whole = (n: number) => String(Math.round(n));
+
+/** The numbers count up the first time they are on screen; the spoken label is always the real total. */
+function Stat({ label, amount, format, note, noteTone = 'success' }: {
+  label: string; amount: number; format: (n: number) => string; note?: string; noteTone?: 'success' | 'secondary';
+}) {
+  const value = format(amount);
   return (
     <View style={s.stat} accessible accessibilityLabel={`${label}: ${value}${note ? `, ${note}` : ''}`}>
       <CText role="caption" tone="secondary">{label}</CText>
-      <CText role="number">{value}</CText>
-      {note ? <CText role="caption" tone={noteTone}>{note}</CText> : null}
+      <CountUp value={amount}>{(n) => <CText role="number">{format(n)}</CText>}</CountUp>
+      {note ? <Arrive delay={motionDuration.base}><CText role="caption" tone={noteTone}>{note}</CText></Arrive> : null}
     </View>
   );
 }
