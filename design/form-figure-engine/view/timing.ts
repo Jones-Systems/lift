@@ -1,10 +1,12 @@
-// When each muscle works hardest in a rep: a trial for six lifts, kept in the viewer until a way of showing it is chosen.
+// When each muscle works hardest in a rep: a trial for all 12 lifts, kept in the viewer until a way of showing it is chosen.
 // A level says how hard a muscle works compared with its own hardest moment in the same rep. One muscle's level says nothing
 // about another's. `basis` says where each curve comes from, and the page repeats it.
 import type { Exercise } from '../../../apps/form/src/features/shared/figure3d/exercise';
 import { phaseAt } from '../../../apps/form/src/features/shared/figure3d/track';
 
-/** [how high the load is, 0 at the bottom of its travel and 1 at the top; level 0 to 1]. */
+/** [how high the load is, 0 at the bottom of its travel and 1 at the top; level 0 to 1]. A single point is one average for the whole
+ * half: it says nothing about where in the half the muscle peaks or whether it holds, so neither is ever claimed. When a muscle has
+ * nothing but averages its busier half is drawn at 0.8, which is what the curves recorded through a whole lift come to on average. */
 type Curve = readonly (readonly [number, number])[];
 /** A muscle that is missing from a half has no usable study there. It keeps a middle strength and makes no claim. */
 type Half = Record<string, Curve>;
@@ -147,12 +149,95 @@ export const TIMINGS: Record<string, Timing> = {
       quads: [[0, 1], [0.1, 0.79], [0.2, 0.56], [0.32, 0.34], [0.44, 0.29], [0.6, 0.2], [0.78, 0.09]],
       gluteMax: [[0, 1], [0.1, 0.71], [0.2, 0.44], [0.32, 0.2], [0.44, 0.16], [0.6, 0.11], [0.78, 0.08]],
       hams: [[0, 1], [0.1, 0.81], [0.2, 0.64], [0.32, 0.49], [0.44, 0.42], [0.6, 0.41], [0.78, 0.5]],
-      gluteMed: [[0, 0.88], [1, 0.88]],
+      gluteMed: [[0.5, 0.88]],
     },
     basis: { quads: 'calculated', gluteMax: 'calculated', hams: 'calculated', gluteMed: 'calculated' }, from: 'The front leg only. From the leverage and computer models of a split squat with a barbell, not a recorded reverse lunge.',
     view: [1.9, 0.12, 1.15, 0.06], moments: [['Lowering', 'lower', 0.5], ['Out of the bottom', 'lift', 0.05], ['Half way', 'lift', 0.5], ['Near the top', 'lift', 0.85]],
     sources: [{ title: 'Song and others 2023, split squat step length', url: 'https://doi.org/10.3389/fbioe.2023.1277493' }, { title: 'Schellenberg and others 2017, muscle forces in split squats', url: 'https://doi.org/10.1186/s13102-017-0077-x' }, { title: 'Jaeggi and others 2024, muscle forces in split squats', url: 'https://doi.org/10.3390/jfmk9020068' }, { title: 'Escamilla and others 2025, muscle activity in forward lunges', url: 'https://doi.org/10.3390/jfmk10010042' }],
     says: { lift: 'Quads, glutes and hamstrings drive you out of the bottom, then ease.', lower: 'The bottom is the hardest part.' },
+  },
+  // 14 men at 80% of their maximum. The study gives ten moments with the bend of the knee at each, and the knee gives the height. Quads: the two
+  // outer heads. The third, which also crosses the hip, is busiest around the turn. Inner thigh: models of its largest muscle that disagree on
+  // where the peak lies, and one recording of a smaller one that hardly changes.
+  'back-squat': {
+    lift: {
+      quads: [[0, 0.84], [0.1, 0.89], [0.21, 1], [0.45, 0.92], [0.74, 0.66], [0.94, 0.59]],
+      gluteMax: [[0, 0.5], [0.1, 0.59], [0.21, 0.83], [0.45, 1], [0.74, 0.74], [0.94, 0.5]],
+      erectors: [[0, 0.89], [0.1, 1], [0.21, 0.96], [0.45, 0.81], [0.74, 0.56], [0.94, 0.51]],
+    },
+    lower: {
+      quads: [[0, 0.84], [0.16, 0.79], [0.37, 0.75], [0.63, 0.74], [0.86, 0.61], [0.98, 0.6]],
+      gluteMax: [[0, 0.5], [0.16, 0.43], [0.63, 0.43], [0.86, 0.39], [0.98, 0.43]],
+      erectors: [[0, 0.89], [0.16, 0.77], [0.37, 0.67], [0.63, 0.6], [0.86, 0.53], [0.98, 0.53]],
+    },
+    basis: { quads: 'measured', gluteMax: 'measured', erectors: 'measured' }, from: '14 men at 80% of their maximum, and 18 people with a heavier weight who agree on the order.',
+    view: [2.2, 0.2, 1.05, 0.02], moments: [['Lowering', 'lower', 0.5], ['Out of the bottom', 'lift', 0.12], ['Half way', 'lift', 0.48], ['Near the top', 'lift', 0.9]],
+    sources: [{ title: 'Yavuz and Erdag 2017, back squat at 80 to 100% of maximum', url: 'https://doi.org/10.1155/2017/9084725' }, { title: 'Larsen and others 2021, back squat with different bar and foot positions', url: 'https://doi.org/10.3389/fspor.2021.719013' }],
+    says: { lift: 'Quads and low back drive you out of the bottom, then glutes around half way.', lower: 'Quads and low back build as you go down.' },
+  },
+  // Hamstrings: 11 men, one head only. The study draws the angle of the hip above the muscle, so both are read at the same moment and the hip
+  // gives the height. Glutes and back: one average for each half, so they are only ever shown as busier up than down. Inner thigh: no study.
+  'romanian-deadlift': {
+    lift: { hams: [[0, 0.77], [0.1, 0.96], [0.21, 1], [0.4, 0.96], [0.62, 0.88], [0.8, 0.78], [0.9, 0.67], [1, 0.45]], gluteMax: [[0.5, 0.8]], erectors: [[0.5, 0.8]] },
+    lower: { hams: [[0, 0.77], [0.1, 0.62], [0.27, 0.53], [0.6, 0.5], [0.9, 0.45], [1, 0.42]], gluteMax: [[0.5, 0.64]], erectors: [[0.5, 0.59]] },
+    basis: { hams: 'measured', gluteMax: 'measured', erectors: 'measured' }, from: '11 men for the hamstrings, 10 bodybuilders for the rest. Glutes and back have one average up and one down, so no peak is shown.',
+    view: [2.36, 0.18, 1, 0.03], moments: [['Lowering', 'lower', 0.5], ['Out of the bottom', 'lift', 0.15], ['Half way', 'lift', 0.5], ['Near the top', 'lift', 0.95]],
+    sources: [{ title: 'Li and Liu 2023, hamstrings in the Romanian deadlift', url: 'https://doi.org/10.1016/j.jelekin.2023.102812' }, { title: 'Coratella and others 2022, Romanian and other deadlifts', url: 'https://doi.org/10.3390/ijerph19031903' }],
+    says: { lift: 'Hamstrings are busiest just after the turn, then ease towards the top.', lower: 'Hamstrings do about half as much on the way down, until you near the bottom.' },
+  },
+  // Eight trained men, thirds by the bend of the elbow. The first two thirds are over by half way up, so the last covers the whole upper half and no
+  // study can say what the squeeze at the top adds. Rear delt: one average for each half of a seated row. Rhomboids: never recorded on their own in a row.
+  'bent-over-row': {
+    lift: { lats: [[0.05, 0.58], [0.26, 1], [0.68, 0.98]], trapMid: [[0.05, 1], [0.26, 0.94], [0.68, 0.83]], deltRear: [[0.5, 0.8]], biceps: [[0.05, 0.78], [0.26, 1], [0.68, 0.92]], trapLower: [[0.05, 1], [0.26, 0.89], [0.68, 0.73]] },
+    lower: { lats: [[0.05, 0.33], [0.26, 0.35], [0.68, 0.6], [1, 0.79]], trapMid: [[0.05, 0.46], [0.26, 0.46], [0.68, 0.63], [1, 0.73]], deltRear: [[0.5, 0.32]], biceps: [[0.05, 0.33], [0.26, 0.44], [0.68, 0.7], [1, 0.81]], trapLower: [[0.05, 0.79], [0.26, 0.43], [0.68, 0.49], [1, 0.61]] },
+    basis: { lats: 'measured', trapMid: 'measured', biceps: 'measured', trapLower: 'measured', deltRear: 'estimated' }, from: 'Eight trained men. Rear delt comes from a seated row, with one average up and one down.',
+    view: [2.3, 0.42, 1.2, 0.02], moments: [['Off the hang', 'lift', 0.06], ['Half way', 'lift', 0.5], ['At the belly', 'lift', 0.97], ['Lowering', 'lower', 0.5]],
+    sources: [{ title: 'Handa and others 2005, rows and pulldowns', url: 'https://doi.org/10.7600/jspfsm.54.159' }, { title: 'Padovan and others 2026, narrow and wide seated row', url: 'https://doi.org/10.5114/jhk/209550' }],
+    says: { lift: 'Middle and lower traps first. Lats and biceps soon join.', lower: 'All work less on the way down. Lower traps pick up near the bottom.' },
+  },
+  // Biceps: 22 trained men, thirds by the bend of the elbow, with a light weight and slowly. The weight is hardest to hold half way up, yet the biceps
+  // are busiest above that, where they are short. Forearm: the muscle on its thumb side only, bending the arm with no weight. Its lowering is
+  // the biceps' shape at the share it kept in a curl where the palm turns.
+  'biceps-curl': {
+    lift: { biceps: [[0.18, 0.57], [0.53, 0.72], [0.84, 1]], forearm: [[0, 0.57], [0.18, 0.7], [0.53, 0.89], [0.84, 1]] },
+    lower: { biceps: [[0.18, 0.45], [0.53, 0.5], [0.84, 0.58], [1, 0.79]], forearm: [[0.18, 0.37], [0.53, 0.41], [0.84, 0.47], [1, 0.74]] },
+    basis: { biceps: 'measured', forearm: 'estimated' }, from: '22 trained men curling a light weight slowly. Forearm is the thumb side only, from bending the arm without a weight.',
+    view: [0.7, 0.12, 1.45, -0.14], moments: [['Off the thighs', 'lift', 0.1], ['Half way', 'lift', 0.5], ['Near the top', 'lift', 0.9], ['Lowering', 'lower', 0.5]],
+    sources: [{ title: 'Oliveira and others 2009, three dumbbell curls', url: 'https://www.jssm.org/volume08/iss1/cap/jssm-08-24.pdf' }, { title: 'Kleiber and others 2015, biceps and forearm by elbow angle', url: 'https://doi.org/10.3389/fphys.2015.00215' }, { title: 'Marcolin and others 2018, biceps and forearm in three curls', url: 'https://doi.org/10.7717/peerj.5165' }],
+    says: { lift: 'Both build as the weight comes up. The top third is hardest on the biceps.', lower: 'Both do about half as much on the way down.' },
+  },
+  // Ten people raising a light dumbbell at a slant in front, straight arm, thumb out, on past shoulder height. Its arcs either side of the top of this
+  // lift place the last point. The cuff is the mean of two of its muscles. Front delt: 13 men raising the bare arm, with the lowering set to the
+  // share a group kept in a lateral raise. Close to this lift but not this lift, so all of it is marked as estimated.
+  'lateral-raise': {
+    lift: {
+      deltSide: [[0.04, 0.28], [0.41, 0.51], [0.82, 0.84], [1, 1]],
+      deltFront: [[0.04, 0.6], [0.41, 0.79], [0.82, 0.95], [1, 1]],
+      trapUpper: [[0.04, 0.56], [0.41, 0.8], [0.82, 0.97], [1, 1]],
+      serratus: [[0.04, 0.4], [0.41, 0.69], [0.82, 0.97], [1, 1]],
+      cuff: [[0.04, 0.48], [0.41, 0.77], [0.82, 0.98], [1, 1]],
+    },
+    lower: {
+      deltSide: [[0.04, 0.15], [0.41, 0.31], [0.82, 0.49], [1, 0.82]],
+      deltFront: [[0.04, 0.51], [0.41, 0.72], [0.82, 0.83], [1, 0.84]],
+      trapUpper: [[0.04, 0.19], [0.41, 0.39], [0.82, 0.53], [1, 0.82]],
+      serratus: [[0.04, 0.08], [0.41, 0.23], [0.82, 0.48], [1, 0.82]],
+      cuff: [[0.04, 0.25], [0.41, 0.45], [0.82, 0.6], [1, 0.82]],
+    },
+    basis: { deltSide: 'estimated', deltFront: 'estimated', trapUpper: 'estimated', serratus: 'estimated', cuff: 'estimated' }, from: 'Ten people raising light dumbbells at a slant in front and past shoulder height. Front delt comes from raising the bare arm.',
+    view: [2.2, 0.16, 1.4, -0.1], moments: [['Off the sides', 'lift', 0.08], ['Half way', 'lift', 0.5], ['Shoulder height', 'lift', 0.97], ['Lowering', 'lower', 0.5]],
+    sources: [{ title: 'Sciascia and others 2012, shoulder muscles in four exercises', url: 'https://doi.org/10.1155/2012/783824' }, { title: 'Schwartz and others 2017, raising and lowering the arm', url: 'https://doi.org/10.1016/j.jelekin.2017.08.005' }, { title: 'Coratella and others 2020, lateral raise variations', url: 'https://doi.org/10.3390/ijerph17176015' }],
+    says: { lift: 'All of them build together. Shoulder height is the hardest part.', lower: 'All ease on the way down. The front delt eases least.' },
+  },
+  // 18 people rising on both feet with no extra weight: the mean of the two calf muscles, one of which eases a little before the top while the other still
+  // builds. The study goes by time. A smooth rise and its one drawn ankle place the same moments differently, so each point sits between the two.
+  // Lowering: a drawing of one person, and one group with no clear difference. That is not enough for a claim.
+  'calf-raise': {
+    lift: { calves: [[0.04, 0.55], [0.27, 0.87], [0.5, 0.96], [0.72, 1], [0.9, 0.92]] }, lower: {},
+    basis: { calves: 'measured' }, from: '18 people using only their own weight, and only the way up.',
+    view: [2.5, 0.08, 1.6, 0.4], moments: [['Off the floor', 'lift', 0.05], ['Half way', 'lift', 0.5], ['At the top', 'lift', 0.97], ['Lowering', 'lower', 0.5]],
+    sources: [{ title: 'Takasaki and others 2025, calf muscles through a heel raise', url: 'https://doi.org/10.1589/rika.40.68' }],
+    says: { lift: 'Calves build fast and stay on to the top.', lower: 'We found no good study of the way down.' },
   },
 };
 
@@ -180,7 +265,7 @@ const at = (c: Curve | undefined, h: number): number => {
   return c[c.length - 1][1];
 };
 const holds = (t: Timing, half: 'lift' | 'lower', m: string): boolean => {
-  const c = t[half][m]; if (!c) return false;
+  const c = t[half][m]; if (!c || c.length < 2) return false;
   // How far through the half, from its own start: lowering begins at the top.
   const order = c.map(([h, v]) => [half === 'lift' ? h : 1 - h, v]).sort((a, b) => a[0] - b[0]), i = order.findIndex((p) => p[1] >= BUSY);
   return i >= 0 && order[i][0] <= 1 / 3 && order.slice(i).every((p) => p[1] >= BUSY);

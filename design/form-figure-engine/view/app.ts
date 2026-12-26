@@ -64,9 +64,10 @@ async function load(): Promise<Figure> {
   // One strip per muscle, in step with the slider above it, in the very colours the figure wears. Height says the same, so colour is never
   // needed to read it. A dotted line is where nobody has measured the muscle.
   const strips = (e: Exercise) => {
-    const timing = TIMINGS[e.id], box = $('strips'); box.hidden = !timing; $('moments').hidden = !timing || !calm; $('later').hidden = !!timing; $('shows').hidden = !timing; $('timed').hidden = !timing || show === 'flat'; paintKey(); if (!timing) return;
+    const timing = TIMINGS[e.id], box = $('strips'); box.hidden = !timing; $('moments').hidden = !timing || !calm; $('shows').hidden = !timing; $('timed').hidden = !timing || show === 'flat'; paintKey(); if (!timing) return;
     const shown = [...e.muscles.primary, ...e.muscles.secondary], row = (word: string, list: string[]) => list.length ? `<span><b>${word}</b> ${list.map((m) => MUSCLE[m]).join(', ')}</span>` : '';
-    $('proof').innerHTML = BASIS.map(([b, word]) => row(word, shown.filter((m) => timing.basis[m] === b))).join('') + row('Not known', shown.filter((m) => !timing.basis[m])) + `<em>${timing.from}</em>`;
+    // A single average for a whole half is measured or estimated like the rest, but it cannot show a peak, so it is named apart.
+    $('proof').innerHTML = BASIS.map(([b, word]) => [false, true].map((average) => row(average ? `${word}, average only` : word, shown.filter((m) => timing.basis[m] === b && (timing.lift[m].length < 2) === average))).join('')).join('') + row('Not known', shown.filter((m) => !timing.basis[m])) + `<em>${timing.from}</em>`;
     const l = levelsOf(e, timing), scale = scaleOf(look, show), X = (i: number) => (i / STEPS * 1000).toFixed(1), Y = (v: number) => (19 - v * 18).toFixed(1), runs = (yes: (i: number) => boolean) => { const o: [number, number][] = []; for (let i = 0; i < STEPS; i += 1) if (yes(i)) { let j = i; while (j < STEPS && yes(j)) j += 1; o.push([i, j]); i = j; } return o; };
     box.innerHTML = l.muscles.map((m, k) => {
       const main = e.muscles.primary.includes(m), line = [...l.level[k], l.level[k][0]].map((v, i) => `${X(i)} ${Y(v)}`), stops = Array.from({ length: STEPS / 4 + 1 }, (_, i) => `<stop offset="${(i * 4 / STEPS).toFixed(4)}" stop-color="${toneAt(main ? scale.main : scale.help, l.level[k][i * 4 % STEPS])}"/>`).join('');
@@ -143,7 +144,7 @@ async function load(): Promise<Figure> {
     const tag = $('now'), up = !!levels?.up[step], through = levels && show !== 'flat' ? levels.steady[up ? 'lift' : 'lower'] : []; names.lead = on; names.busy = through;
     // Playing: one sentence for the whole half, since a list that changes with every muscle cannot be read in time. Standing still: exactly what is at its peak here.
     tag.hidden = !levels || show === 'flat'; const helps = f.track?.exercise.muscles.secondary ?? [], chip = (m: string) => `<span class="${show !== 'heat' && helps.includes(m) ? 'help' : 'main'}">${MUSCLE[m]}</span>`, words = f.track && TIMINGS[f.track.exercise.id]?.says[up ? 'lift' : 'lower'];
-    const say = `<p>${words}</p>` + (through.length ? `<small>Busy to the ${up ? 'top' : 'bottom'}: ${through.map((m) => MUSCLE[m]).join(', ')}</small>` : '') + (player.playing ? '' : `<p class="here">${on.length ? `<b>Peak here</b>${on.map(chip).join('')}` : '<b>None at its peak here</b>'}</p>`);
+    const say = `<p>${words}</p>` + (through.length ? `<small>Busy to the ${up ? 'top' : 'bottom'}: ${through.map((m) => MUSCLE[m]).join(', ')}</small>` : '') + (player.playing || !levels?.known.some((r) => r[step]) ? '' : `<p class="here">${on.length ? `<b>Peak here</b>${on.map(chip).join('')}` : '<b>None at its peak here</b>'}</p>`);
     if (tag.dataset.say !== say) { tag.dataset.say = say; tag.innerHTML = say; } tag.style.opacity = String(f.opacity);
     for (const row of $('strips').querySelectorAll<HTMLElement>('[data-m]')) row.toggleAttribute('data-on', on.includes(row.dataset.m!)); $('strips').style.setProperty('--at', String(f.t));
     renderer.render(f, vs); if (names.draw(vs, named)) dirty = true;

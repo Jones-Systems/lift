@@ -24,10 +24,10 @@ Authority effect: none
 Today the figure marks main muscles orange-red and helping muscles blue, and the colours never change. This plan makes them show
 *when* each muscle works hardest, so a person can see that a deadlift starts with the quads and moves to the glutes.
 
-**Status: a plan and a moving proof, in its third round.** Nothing here is in the app. The proof is six lifts in the study viewer: bench
-press, deadlift, push-up, overhead press, pull-up and reverse lunge. The owner turned down the first outline and glow, liked the deeper
+**Status: a plan and a moving proof, now for all 12 lifts.** Nothing here is in the app; the proof is in the study viewer. The owner turned down the first outline and glow, liked the deeper
 colour best, found the muscle lines far too strong and the bar too bendy, and agreed that each muscle is compared only with itself. The
-owner also asked for a wider search on the last four lifts, which this plan had left plain. That search found enough for all four.
+owner also asked for a wider search. Of the 50 main and helping muscles in the 12 lifts, 25 are measured, 7 worked out, 13 estimated and 5 not
+known. Two of the measured ones have only an average for each half.
 
 What we would promise: *a typical pattern from studies, each muscle against its own busiest moment.* We would not promise
 force, a ranking between muscles, or a reading of the person holding the phone.
@@ -64,6 +64,10 @@ Under the strips the page sorts the muscles into four words, then says in one li
 - **Worked out:** from the weight, the leverage and computer models.
 - **Estimated:** pieced together from related movements, or from one person.
 - **Not known:** we found no usable study, so there is no claim.
+
+Some studies give only one average for the way up and one for the way down. That muscle is marked "average only". It is drawn as busier one
+way than the other, at 0.8 for its busier half, and is never named as at its peak or as holding. 0.8 is what the curves recorded through a
+whole lift come to on average.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#dec.meaning.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.common-claims.001" -->
@@ -82,7 +86,14 @@ Under the strips the page sorts the muscles into four words, then says in one li
 | Pull-up: the bottom does little for the lats | **Mostly right.** At the hang the lats are at a third of their peak. They pass 80% about a third of the way up and stay there. |
 | Pull-up: the biceps finish the rep | **Studies disagree.** On a bar the biceps peaked late, about three quarters of the way up, close to the lats [14]. On a climbing hold [27], in a model [28] and in a pulldown [34] they were busier lower down. We hold them near their peak until all agree that they ease. |
 | Lunge: hardest at the bottom | **Right** for the front leg's quads, glutes and hamstrings. The side glutes work the whole way. |
-| Every lift has a clear order | **No.** The deadlift and squat do, and the row mildly. In a pull-up only the lower traps stand apart, by starting first. In a push-up or a lunge the muscles work together. |
+| Squat: quads out of the bottom, then glutes | **Right.** Quads and low back are busiest in the lower half, glutes around half way. All ease near the top. |
+| Squat: squeeze the glutes at the top | **Not supported** for an ordinary rep. Near the top they are at half of their peak. |
+| Romanian deadlift: hamstrings work hardest at the stretch | **Partly.** They are busiest just after the turn, about a fifth of the way up, and stay near that to past half way. |
+| Row: squeeze the shoulder blades at the top | **Not supported** as a peak. The middle and lower traps are busiest off the hang. The upper half was recorded as one piece, so what a held squeeze adds is not known. |
+| Curl: hardest half way up | **Partly.** The weight is hardest to hold there, but the biceps are busiest in the top third. |
+| Lateral raise: the top is hardest | **Right.** All five muscles build to shoulder height together. |
+| Calf raise: the top is hardest | **Partly.** One calf muscle builds to the top, the other eases a little before it. |
+| Every lift has a clear order | **No.** The deadlift and squat do, and the row mildly. In a curl or a lateral raise everything builds together. In a pull-up only the lower traps stand apart, by starting first. In a push-up or a lunge the muscles work together. |
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.common-claims.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.lifts.001" -->
@@ -90,7 +101,7 @@ Under the strips the page sorts the muscles into four words, then says in one li
 
 Height runs from 0 at the bottom to 1 at the top, going up and coming down. `.4:1` means level 1 at height 0.4. **M** measured,
 **C** calculated, **E** estimated. "Holds" means busy to the end, with no peak of its own. "Plain" means no usable study, so no
-claim. Main muscles are in bold. The full curves of the first six lifts in the list below are in [`view/timing.ts`](view/timing.ts).
+claim. Main muscles are in bold. The full curves are in [`view/timing.ts`](view/timing.ts).
 
 | Lift | Muscle | Up | Down | Basis | Source and limit |
 |---|---|---|---|---|---|
@@ -122,30 +133,34 @@ claim. Main muscles are in bold. The full curves of the first six lifts in the l
 | | Hamstrings | 1, .72 at .2, .51 at .44, .6 | .5, .42 at .44, 1 | C | [30], [31]. Lowering scaled by [32] |
 | | Side glutes | .71, .85 at .24, 1; holds | .88 | C | One model [31]. Lowering is one average [32] |
 | | Inner thigh | Plain | Plain | | One of its muscles, one average [32] |
-| **Back squat** | **Quads** | .1:.89, .3:1, .5:.92, .7:.67, .9:.59 | .6 at the top rising to .79 | M | [6], 80% of maximum |
-| | **Glutes** | .1:.59, .3:.83, .5:1, .7:.74, .9:.5 | about .42 | M | [6]. Hip effort peaks lower than this |
-| | Spinal erectors | .1:1, .3:.96, .5:.81, .7:.56, .9:.51 | .53 rising to .77 | M | [6] |
-| | Inner thigh | Plain | Plain | | Only models, which disagree |
-| **Romanian deadlift** | **Hamstrings** | 0:.76, .25:1, .5:.86, .75:.62, 1:.42 | .45 rising to .76 | M | [7], one head only |
-| | **Glutes** | 1; holds | .82 | M | [8], one average for each half |
-| | Spinal erectors | 1; holds | .76 | M | [8], one average for each half |
+| **Back squat** | **Quads** | .1:.89, .21:1, .45:.92, .74:.66, .94:.59 | .6 at the top rising to .84 | M | [6], the two outer heads. The bend of the knee gives the height |
+| | **Glutes** | .1:.59, .21:.83, .45:1, .74:.74, .94:.5 | about .42 | M | [6]. Hip effort peaks lower than this |
+| | Spinal erectors | .1:1, .21:.96, .45:.81, .74:.56, .94:.51 | .53 rising to .89 | M | [6] |
+| | Inner thigh | Plain | Plain | | Models of its largest muscle disagree on the peak [36], [37]. A smaller one hardly changes [35] |
+| **Romanian deadlift** | **Hamstrings** | 0:.77, .21:1, .62:.88, .9:.67, 1:.45 | .42 rising to .77 | M | [7], one head only. The bend of the hip gives the height |
+| | **Glutes** | .8, average only | .64 | M | [8] |
+| | Spinal erectors | .8, average only | .59 | M | [8] |
 | | Inner thigh | Plain | Plain | | No study |
-| **Bent-over row** | **Lats** | .17:.58, .5:1, .83:.98 | .17:.33, .5:.35, .83:.6 | M | [9], 8 people, thirds |
-| | **Middle traps** | .17:1, .5:.93, .83:.83; holds | .46 to .63 | M | [9]. No peak at the squeeze |
-| | **Rhomboids** | Plain | Plain | | Never measured in a row |
-| | Biceps | .17:.78, .5:1, .83:.91 | .33 to .7 | M | [9] |
-| | Lower traps | .17:1, .5:.89, .83:.73 | .43 to .79 | M | [9] |
-| | Rear shoulder | Plain | Plain | | No study within the rep |
-| **Biceps curl** | **Biceps** | .17:.57, .5:.72, .83:1 | .17:.44, .5:.49, .83:.58 | M | [10], light weight. Gravity alone would put the peak half way |
-| | Forearm | Plain | Plain | | One average only, with other grips |
-| **Calf raise** | **Calves** | 0:.55, .2:.87, .4:.96, .6:1, .8:.92 | Plain | M | [11], body weight only |
-| **Lateral raise** | **Side shoulder** | 0:.21, .25:.51, .5:.81, .75:.98, 1:1 | .63 of the way up | C, E | Weight and leverage; lowering scaled by [12] |
-| | Front shoulder | 1; holds | .86 | M | [12], one average for each half |
-| | Upper traps | 1; holds | .48 | M | [12], one average for each half |
-| | Serratus, rotator cuff | Plain | Plain | | No curve for this range |
+| **Bent-over row** | **Lats** | .05:.58, .26:1, .68:.98; holds | .79 falling to .33 | M | [9], 8 people, thirds by the bend of the elbow |
+| | **Middle traps** | .05:1, .26:.94, .68:.83; holds | .73 falling to .46 | M | [9]. No peak at the squeeze |
+| | **Rhomboids** | Plain | Plain | | Never recorded on their own in a row |
+| | Biceps | .05:.78, .26:1, .68:.92; holds | .81 falling to .33 | M | [9] |
+| | Lower traps | .05:1, .26:.89, .68:.73 | .61, .43 at .26, .79 | M | [9] |
+| | Rear shoulder | .8, average only | .32 | E | A seated row [38] |
+| **Biceps curl** | **Biceps** | .18:.57, .53:.72, .84:1 | .58 falling to .45 | M | [10], light weight. Gravity alone would put the peak half way |
+| | Forearm | 0:.57, .18:.7, .53:.89, .84:1 | .47 falling to .37 | E | The thumb-side muscle, bending the arm with no weight [39]. Lowering scaled by [40] |
+| **Lateral raise** | **Side shoulder** | .04:.28, .41:.51, .82:.84, 1:1 | .49 at .82, .31 at .41, .15 | E | Light dumbbells at a slant in front, past shoulder height [41]. Leverage also rises to the top, but sooner |
+| | Front shoulder | .04:.6, .41:.79, .82:.95, 1:1 | .84 falling to .51 | E | Raising the bare arm [42]. Lowering scaled by [12] |
+| | Upper traps | .04:.56, .41:.8, .82:.97, 1:1 | .53 at .82, .39 at .41, .19 | E | [41] |
+| | Serratus | .04:.4, .41:.69, .82:.97, 1:1 | .48 at .82, .23 at .41, .08 | E | [41] |
+| | Rotator cuff | .04:.48, .41:.77, .82:.98, 1:1 | .6 at .82, .45 at .41, .25 | E | [41], the mean of two of its four muscles |
+| **Calf raise** | **Calves** | .04:.55, .27:.87, .5:.96, .72:1, .9:.92; holds | Plain | M | [11], body weight only, the mean of two muscles |
 
-The last six lifts can have timing too. **Their numbers were checked against our digitised study data, but not yet on the figure.** Each
-needs the same work the first six had.
+Where lifting and lowering meet at a turn, the last point is set between the two so that the colour does not jump. Those joins are ours, not the studies'.
+
+**Still not known after a second search:** the rhomboids in the pull-up and the row, and the inner thigh in the squat, the Romanian deadlift and the
+reverse lunge. For the rhomboids there is one model that swings up and down, and no recording. For the inner thigh there are averages
+and models of single muscles that disagree. The calf raise has no usable study of the way down, and the deadlift none for the inner thigh.
 
 Main and helping lists stay as they are. Three deserve a separate look: the forearm and middle traps in the pull-up, and the rear
 shoulder in the lateral raise.
@@ -164,15 +179,17 @@ say which muscle does the work.
 - Sharing joint effort between muscles by formula puts the glutes, hamstrings and inner thigh all highest off the floor. The
   studies do not.
 
-**Three exceptions,** each worked out once, stored, and labelled "Worked out" on the page:
+**Two exceptions,** each worked out once, stored, and labelled "Worked out" on the page:
 
-- **Lateral raise, side shoulder.** One dumbbell loads one joint and no study disagrees.
 - **Overhead press, shoulders and triceps.** We found no recording of these muscles through a whole press. The effort at the joints has been
   measured, sideways push included.
 - **Reverse lunge, front leg.** We found no recording through the rep here either. Joint effort and two models agree that the bottom is hardest.
 
 When a study and a calculation disagree, show the study. Never average the two. Write the disagreement down and lock it with a test.
 When two studies disagree on direction, make no claim.
+
+The lateral raise shows why a study comes first. Its side shoulder was worked out from leverage until a recording of a very similar raise
+turned up. Both rise to the top, but the recording rises later, and it covers three helping muscles that leverage cannot.
 
 **Different bodies.** No curves are stored per body. The body-fit work owns the body and the solved rep. Timing follows the load's
 height, so it moves with them. Later, a landmark such as "bar passes the knees" can be found in the person's own rep and the curve
@@ -201,6 +218,7 @@ timing?: Partial<Record<(typeof MUSCLES)[number], { lift?: TimingHalf; lower?: T
 - **Size:** about 0.7 KB for the bench press and 0.9 KB for the deadlift.
 - **`parseExercise` rejects** a muscle that is not main or helping in that file, an unknown field, a level outside 0 to 1, `measured`
   without a source, a source that is not in the list, and a muscle whose highest point is not 1.
+- **One average for a half** is written as a single point. A muscle with nothing but averages has its busier half at 0.8 instead of 1.
 - **What a view reads:** a new engine file, `timing.ts`, with nothing imported from outside. It works the rep out once and fills one
   array per frame with a level for each muscle. The same moment always gives the same answer, so playing and
   dragging the slider agree. `track.ts`, `motion.ts` and the player do not change.
@@ -267,11 +285,16 @@ against its own highest third:
 | Bench press, triceps | .86, 1, .85 | .91, 1, .85 | [17] |
 | Bench press, front shoulder | 1, .85, .48 | 1, .96, .77 | [17] |
 | Deadlift, glutes | .93, 1, .57 | .92, 1, .89 | [4], up only |
+| Squat, quads | .9, 1, .83 | 1, .97, .8 | [35], three stretches up to .78 |
+| Squat, glutes | .63, .96, 1 | .35, .76, 1 | [35], the same |
 
-For the four later lifts only the order can be compared, and it agrees. In a push-up the front shoulder peaks before the chest [13]. On a bar the
-lower traps peak early, the biceps and lats later [14]. In a reverse lunge most people's peaks fall on the way up [16].
+For the other lifts only the order, or how much a muscle keeps while lowering, can be compared, and it agrees. In a push-up the front shoulder peaks before the chest [13]. On a bar the
+lower traps peak early, the biceps and lats later [14]. In a reverse lunge most people's peaks fall on the way up [16]. The outer
+hamstring keeps 0.56 of its work while lowering a Romanian deadlift [8], ours 0.61. In a lateral raise the side shoulder keeps 0.63 and the upper
+traps 0.48 [12], ours 0.62 and 0.52. **In the row we keep more on the way down than a seated row does** [38]: lats 0.55 against 0.39, biceps
+0.63 against 0.4. The order is the same, with lats keeping least and lower traps most.
 
-The highest third agrees in all four of the table. **The glutes differ most in the top third of the deadlift.** The figure follows the only
+The highest third agrees in five of the six. The squat's quads peak a little higher up than in the held-out study, which used a heavier weight. **The glutes differ most in the top third of the deadlift.** The figure follows the only
 continuous trace; averages over thirds fall less.
 
 **The people looking.** The curves can be right and the picture still misread.
@@ -309,12 +332,11 @@ These pass marks are our choice. No study has tested moving muscle cues on a tur
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.task-plan.001" -->
 ## Parallelization And Task Plan
 
-1. **Plan and moving proof for six lifts.** Done here. **The owner looks and picks.**
+1. **Plan and moving proof for all 12 lifts.** Done here. **The owner looks and picks.**
 2. **Five people on a phone,** with the chosen look. Fix what they miss.
-3. **Engine:** the type, the checks, the new file and tests. Move the six lifts' curves into their exercise files.
+3. **Engine:** the type, the checks, the new file and tests. Move the curves into their exercise files.
 4. **Test with 16 beginners.** Go on only if it passes.
-5. **The last six lifts,** in order of evidence: squat, row, curl, Romanian deadlift, calf raise, lateral raise.
-6. **The app's own renderer.**
+5. **The app's own renderer.**
 
 Leave out: pulsing, numbers on screen, ranking muscles, physics in every frame, separate curves for each head of a muscle, curves
 per body, and made-up orders for the muscles marked "Not known".
@@ -327,7 +349,7 @@ Open. Each has a recommendation.
 
 1. **Which look?** Deeper, with the sentence and strips.
 2. **Are "worked out" and "estimated" curves good enough to show people?** Yes, with the label. The other choice is to show only what was
-   measured, which leaves the overhead press and reverse lunge plain.
+   measured, which leaves the overhead press, reverse lunge and lateral raise plain, and 20 of the 45 known muscles.
 
 Settled: each muscle is compared only with itself.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#dec.owner-choices.001" -->
@@ -347,11 +369,13 @@ Doubts that still stand:
 - **Most curves come from 8 to 35 trained lifters, mostly young men, with heavy weights.** Beginners, women, older people and light
   weights may differ.
 - **One spot on the skin stands for a whole muscle.** The parts of the chest, quads and calves do not all peak together.
-- **The four later lifts rest on less.** The push-up comes from five men, the pull-up from climbers on a hold, the press from seated lifting, and the
+- **Some lifts rest on less.** The lateral raise comes from a very similar raise with 2 kg, the calf raise from body weight and the curl from a light
+  weight. The push-up comes from five men, the pull-up from climbers on a hold, the press from seated lifting, and the
   lunge from split squats. One study of the standing press found the shoulders as active on the way down as up [33],
   and with no weight at all the front shoulder gets steadily busier up to the top [23]. If a better study
   turns up, only numbers change.
-- **Some studies report time, not height.** Placing them on our figure can be off by a tenth to a fifth near the top.
+- **Some studies report time, not height.** Placing them on our figure can be off by a tenth to a fifth near the top. The squat and Romanian deadlift no
+  longer depend on that, because their studies also give the joint angles.
 - **Lowering has been studied far less than lifting.**
 
 Sources:
@@ -388,7 +412,15 @@ Sources:
 [31] [Jaeggi and others 2024](https://doi.org/10.3390/jfmk9020068) ·
 [32] [Escamilla and others 2025](https://doi.org/10.3390/jfmk10010042) ·
 [33] [An and others 2025](https://e-kjab.org/archive/detail/304) ·
-[34] [Pugh 2003](https://ufdcimages.uflib.ufl.edu/uf/e0/00/07/72/00001/pugh_g.pdf)
+[34] [Pugh 2003](https://ufdcimages.uflib.ufl.edu/uf/e0/00/07/72/00001/pugh_g.pdf) ·
+[35] [Larsen and others 2021](https://doi.org/10.3389/fspor.2021.719013) ·
+[36] [Vigotsky and Bryanton 2016](https://andrewvigotsky.com/abstracts/Vigotsky_2016_ASB_squat_model.pdf) ·
+[37] [Pürzel and others 2025](https://doi.org/10.1111/sms.70058) ·
+[38] [Padovan and others 2026](https://doi.org/10.5114/jhk/209550) ·
+[39] [Kleiber and others 2015](https://doi.org/10.3389/fphys.2015.00215) ·
+[40] [Marcolin and others 2018](https://doi.org/10.7717/peerj.5165) ·
+[41] [Sciascia and others 2012](https://doi.org/10.1155/2012/783824) ·
+[42] [Schwartz and others 2017](https://doi.org/10.1016/j.jelekin.2017.08.005)
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.research-decision-basis.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.stop-recovery-delivery.001" -->
