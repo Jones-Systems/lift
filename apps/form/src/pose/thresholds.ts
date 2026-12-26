@@ -39,6 +39,19 @@ export const MIN_CLIP_SECONDS = 1;
 /** A clip is cut off when joints touch the frame edge in more than this share of frames. */
 export const MAX_EDGE_FRAME_SHARE = 0.1;
 
+/** Provisional pre-set gates pending filming evidence and specification review. */
+export const PRE_SET = Object.freeze({
+  windowS: 1,
+  minSpanS: 0.6,
+  maxGapS: 0.2,
+  readyTimeShare: 0.75,
+  issueTimeShare: 0.65,
+  nearShoulderConfidenceGap: 0.08,
+  minObservedJoints: 3,
+  maxFrameSpan: 0.88,
+  minChainFrameHeight: Object.freeze({ squat: 0.3, hinge: 0.3, press: 0.12 }),
+});
+
 /** Rep finding on the smoothed signal, as shares of its full travel. */
 export const REP_SMOOTHING_FRAMES = 3;
 export const REP_MIN_TRAVEL_SHARE_OF_TORSO = 0.25;

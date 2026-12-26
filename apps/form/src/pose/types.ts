@@ -17,7 +17,11 @@ export const JOINTS: readonly Joint[] = Object.freeze([
 export const FOOT_JOINTS: readonly Joint[] = Object.freeze(['leftHeel', 'rightHeel', 'leftToe', 'rightToe']);
 
 /** x and y are 0..1 of the image width and height, origin top left. confidence is 0..1. */
-export type Landmark = { x: number; y: number; confidence: number };
+export type Landmark = {
+  x: number; y: number; confidence: number;
+  /** Omitted for raw detector output. Mark any point filled in by the caller. */
+  source?: 'observed' | 'inferred' | 'interpolated';
+};
 
 /**
  * One analysed image or video frame. t is seconds from the clip start (0 for a still).
@@ -154,6 +158,25 @@ export const EXERCISE_KINDS: readonly ExerciseKind[] = Object.freeze(
 export type ReviewLift = Extract<ExerciseKind, 'squat' | 'rdl' | 'deadlift'>;
 
 export type CameraView = 'side' | 'front' | 'oblique';
+
+/** Raw pose and plate observations from the same camera frame. Omit bar when no detector ran. */
+export type PreSetFrame = PoseFrame & {
+  bar?: (Omit<BarTrackPoint, 't'> & { source: 'tracked' })
+    | { source: 'interpolated' | 'occluded' | 'pose_proxy' };
+};
+
+export type PreSetBodyPart = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'foot';
+export type PreSetIssue =
+  | { code: 'joint_not_seen' | 'body_cut_off'; part: PreSetBodyPart; side: 'left' | 'right' }
+  | { code: 'wrong_angle'; view: CameraView }
+  | { code: 'too_close' | 'too_far' | 'bar_not_seen' | 'bar_cut_off' };
+
+export type PreSetSetup =
+  | { status: 'ready' | 'cant_tell'; reasons: readonly [] }
+  | { status: 'not_ready'; reasons: readonly [PreSetIssue, ...PreSetIssue[]] };
+
+/** All currently reviewed lifts default to a side view. */
+export type PreSetSetupOptions = { view?: CameraView };
 
 /**
  * How the clip was captured. 'offline' is a finished clip analysed after the set; 'live' is camera

@@ -7,7 +7,7 @@ import { PoseUnavailableError } from './types';
 
 export * from './types';
 export {
-  POSE_COPY, PROHIBITED_CLAIM_TERMS, describeRatio, findProhibitedClaims, withConfidence as confidenceSentence, withheldSentence,
+  POSE_COPY, PROHIBITED_CLAIM_TERMS, describeRatio, findProhibitedClaims, preSetIssueText, withConfidence as confidenceSentence, withheldSentence,
 } from './copy';
 export { checkStill, estimateProportions, rangeHalfShare } from './proportions';
 export { SUGGESTION_RULES, suggestVariations } from './suggestions';

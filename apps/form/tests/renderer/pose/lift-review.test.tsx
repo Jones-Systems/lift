@@ -1,15 +1,214 @@
 import { describe, expect, test } from '@jest/globals';
 import {
   FIXTURE_CLIPS, LIFT_CHECKS, analyzeLiftSet, checkClipSetup, createLiveLiftSession, findReps, type ExerciseKind,
-  type FixtureClipId, type LiftSetAnalysis, type PoseFrame, type ReviewLift,
+  preSetIssueText, type FixtureClipId, type Joint, type Landmark, type LiftSetAnalysis, type PoseFrame, type PreSetFrame, type ReviewLift,
 } from '../../../src/pose';
 import {
-  MOVEMENTS, generateClip, hackSquatMovement, overheadPressMovement, squatMovement, type GeneratedClip,
+  LONG_THIGH_FIGURE, MOVEMENTS, SAMPLE_FIGURE, frontStill, generateClip, hackSquatMovement, overheadPressMovement, squatMovement,
+  type FigureModel, type GeneratedClip,
 } from '../../../src/pose/fixtures';
 
 const statuses = (review: LiftSetAnalysis) => Object.fromEntries(review.checks.map(c => [c.id, c.status]));
 const analyse = (exercise: ExerciseKind, clip: GeneratedClip, extra: object = {}) =>
   analyzeLiftSet({ exercise, frames: clip.frames, bar: clip.bar, ...extra });
+
+describe('pre-set clip setup', () => {
+  const ready = { status: 'ready', reasons: [] };
+  const unknown = { status: 'cant_tell', reasons: [] };
+  const movements = {
+    squat: MOVEMENTS.squat, hack_squat: MOVEMENTS.hackSquat, rdl: MOVEMENTS.hinge,
+    deadlift: MOVEMENTS.deadlift, bench_press: MOVEMENTS.bench, overhead_press: MOVEMENTS.overheadPress,
+  } satisfies Record<ExerciseKind, (typeof MOVEMENTS)['squat']>;
+
+  function preSetFrames(exercise: ExerciseKind = 'deadlift', model?: FigureModel): PreSetFrame[] {
+    const clip = generateClip(movements[exercise], { fps: 30, reps: 0, ...(model ? { model } : {}) });
+    return clip.frames.map((frame, index) => {
+      const bar = clip.bar?.[index];
+      return {
+        ...frame,
+        // A profile where the far shoulder is clear enough to estimate the view.
+        joints: { ...frame.joints, leftShoulder: { ...frame.joints.leftShoulder!, confidence: 0.6 } },
+        ...(bar ? { bar: { ...bar, source: 'tracked' as const } } : {}),
+      };
+    });
+  }
+
+  const edit = (frame: PreSetFrame, joint: Joint, next?: Partial<Landmark>): PreSetFrame => {
+    const joints = { ...frame.joints };
+    if (next) joints[joint] = { ...joints[joint]!, ...next };
+    else delete joints[joint];
+    return { ...frame, joints };
+  };
+
+  const check = (frames: PreSetFrame[], exercise: ExerciseKind = 'deadlift') => checkClipSetup(frames, exercise, {});
+
+  test.each(Object.keys(movements) as ExerciseKind[])('%s can be ready from a stable view of its own required points', exercise => {
+    expect(check(preSetFrames(exercise), exercise)).toEqual(ready);
+  });
+
+  test.each([LONG_THIGH_FIGURE, { ...SAMPLE_FIGURE, torso: 0.34, thigh: 0.21, shin: 0.22 }])(
+    'a different segment ratio stays ready in a clear profile', model => {
+      expect(check(preSetFrames('deadlift', model))).toEqual(ready);
+    },
+  );
+
+  test('the far leg cannot stand in for a hidden near hip, knee or ankle', () => {
+    const frames = preSetFrames().map(frame => {
+      for (const joint of ['leftHip', 'leftKnee', 'leftAnkle'] as const) frame = edit(frame, joint, { confidence: 0.85 });
+      return edit(edit(edit(frame, 'rightHip'), 'rightKnee'), 'rightAnkle');
+    });
+    expect(check(frames)).toEqual({ status: 'not_ready', reasons: [
+      { code: 'joint_not_seen', part: 'hip', side: 'right' },
+      { code: 'joint_not_seen', part: 'knee', side: 'right' },
+      { code: 'joint_not_seen', part: 'ankle', side: 'right' },
+    ] });
+  });
+
+  test('a reflected camera view keeps the warning and swaps the anatomical side', () => {
+    const frames = preSetFrames().map(frame => edit(frame, 'rightKnee'));
+    const mirrored = frames.map(frame => ({
+      ...frame,
+      joints: Object.fromEntries(Object.entries(frame.joints).map(([name, joint]) => [
+        name.replace(/^(left|right)/, side => side === 'left' ? 'right' : 'left'), { ...joint, x: 1 - joint.x },
+      ])),
+      bar: frame.bar?.source === 'tracked' ? { ...frame.bar, x: 1 - frame.bar.x } : frame.bar,
+    }));
+    const issue = { code: 'joint_not_seen', part: 'knee' } as const;
+    expect(check(frames)).toEqual({ status: 'not_ready', reasons: [{ ...issue, side: 'right' }] });
+    expect(check(mirrored)).toEqual({ status: 'not_ready', reasons: [{ ...issue, side: 'left' }] });
+  });
+
+  test('a side view tolerates far leg occlusion but a front view needs both legs', () => {
+    expect(check(preSetFrames().map(frame => edit(edit(frame, 'leftKnee'), 'leftAnkle')))).toEqual(ready);
+    const still = frontStill();
+    const front = preSetFrames().map(frame => ({ ...still, t: frame.t, bar: frame.bar, joints: {
+      ...still.joints,
+      leftHeel: { ...still.joints.leftAnkle!, y: 0.82 }, leftToe: { ...still.joints.leftAnkle!, y: 0.85 },
+      rightHeel: { ...still.joints.rightAnkle!, y: 0.82 }, rightToe: { ...still.joints.rightAnkle!, y: 0.85 },
+    } }));
+    expect(checkClipSetup(front, 'deadlift', { view: 'front' })).toEqual(ready);
+    expect(checkClipSetup(front.map(frame => edit(frame, 'leftKnee')), 'deadlift', { view: 'front' }))
+      .toEqual({ status: 'not_ready', reasons: [{ code: 'joint_not_seen', part: 'knee', side: 'left' }] });
+    expect(check(front)).toEqual({ status: 'not_ready', reasons: [{ code: 'wrong_angle', view: 'side' }] });
+    expect(checkClipSetup(preSetFrames(), 'deadlift', { view: 'front' }))
+      .toEqual({ status: 'not_ready', reasons: [{ code: 'wrong_angle', view: 'front' }] });
+  });
+
+  test('intermediate width or an unseen comparison shoulder cannot verify the angle', () => {
+    const frames = preSetFrames('squat');
+    const intermediate = frames.map(frame => edit(frame, 'leftShoulder', { x: frame.joints.rightShoulder!.x + 0.15 }));
+    expect(check(intermediate, 'squat')).toEqual(unknown);
+    expect(checkClipSetup(intermediate, 'squat', { view: 'oblique' })).toEqual(unknown);
+    expect(check(frames.map(frame => edit(frame, 'leftShoulder')), 'squat')).toEqual(unknown);
+  });
+
+  test('points at the edge are reported ahead of occlusion, with the part and side', () => {
+    const frames = preSetFrames().map(frame => ({
+      ...edit(edit(frame, 'rightKnee'), 'rightHeel', { y: 0.999 }),
+      bar: { source: 'tracked' as const, x: 0.99, y: 1.01, confidence: 0.95 },
+    }));
+    const expected = [
+      { code: 'body_cut_off', part: 'foot', side: 'right' }, { code: 'bar_cut_off' },
+      { code: 'joint_not_seen', part: 'knee', side: 'right' },
+    ] as const;
+    expect(check(frames)).toEqual({ status: 'not_ready', reasons: expected });
+    expect(expected.map(preSetIssueText)).toEqual([
+      'Bring your right foot inside the frame.', 'Bring the bar or weight plate inside the frame.',
+      'Move the camera so it can see your right knee.',
+    ]);
+  });
+
+  test('zoom cues come from measured framing', () => {
+    const frames = preSetFrames('squat');
+    const close = frames.map(frame => edit(edit(frame, 'rightAnkle', { y: 0.96 }), 'rightShoulder', { y: 0.04 }));
+    // Keep the shoulder pair aligned when moving both closer to the top of the frame.
+    expect(check(close.map(frame => edit(frame, 'leftShoulder', { y: 0.04 })), 'squat'))
+      .toEqual({ status: 'not_ready', reasons: [{ code: 'too_close' }] });
+    const far = frames.map(frame => ({
+      ...frame,
+      joints: Object.fromEntries(Object.entries(frame.joints).map(([name, joint]) => [name, {
+        ...joint, x: 0.4 + joint.x * 0.3, y: 0.4 + joint.y * 0.3,
+      }])),
+    }));
+    expect(check(far, 'squat')).toEqual({ status: 'not_ready', reasons: [{ code: 'too_far' }] });
+  });
+
+  test('presses need the arm chain, and overhead alignment also needs the foot', () => {
+    expect(check(preSetFrames('bench_press').map(frame => edit(frame, 'rightKnee')), 'bench_press')).toEqual(ready);
+    expect(check(preSetFrames('bench_press').map(frame => edit(frame, 'rightWrist')), 'bench_press'))
+      .toEqual({ status: 'not_ready', reasons: [{ code: 'joint_not_seen', part: 'wrist', side: 'right' }] });
+    expect(check(preSetFrames('overhead_press').map(frame => edit(frame, 'rightToe', { source: 'inferred' })), 'overhead_press'))
+      .toEqual({ status: 'not_ready', reasons: [{ code: 'joint_not_seen', part: 'foot', side: 'right' }] });
+  });
+
+  test('an ankle alone cannot clear foot visibility', () => {
+    const frames = preSetFrames();
+    expect(check(frames.map(frame => edit(edit(frame, 'rightHeel'), 'rightToe')))).toEqual(unknown);
+    expect(check(frames.map(frame => edit(frame, 'rightToe')))).toEqual(unknown);
+    expect(check(frames.map(frame => edit(frame, 'rightHeel', { confidence: 0.49 })))).toEqual(unknown);
+    expect(check(frames.map(frame => edit(frame, 'rightHeel', { source: 'interpolated' }))))
+      .toEqual({ status: 'not_ready', reasons: [{ code: 'joint_not_seen', part: 'foot', side: 'right' }] });
+  });
+
+  test('low confidence is unknown and inferred or interpolated landmarks are unseen', () => {
+    const frames = preSetFrames();
+    expect(check(frames.map(frame => edit(frame, 'rightKnee', { confidence: 0.49 })))).toEqual(unknown);
+    expect(check(frames.map(frame => edit(frame, 'rightKnee', { x: Number.NaN })))).toEqual(unknown);
+    for (const source of ['inferred', 'interpolated'] as const) {
+      expect(check(frames.map(frame => edit(frame, 'rightKnee', { source, confidence: 1 }))))
+        .toEqual({ status: 'not_ready', reasons: [{ code: 'joint_not_seen', part: 'knee', side: 'right' }] });
+    }
+    expect(check(frames.map(frame => ({ ...frame, joints: {} })))).toEqual(unknown);
+  });
+
+  test('bar observations distinguish occlusion and interpolation from no reliable measurement', () => {
+    const frames = preSetFrames();
+    for (const source of ['occluded', 'interpolated'] as const) {
+      expect(check(frames.map(frame => ({ ...frame, bar: { source } }))))
+        .toEqual({ status: 'not_ready', reasons: [{ code: 'bar_not_seen' }] });
+    }
+    expect(check(frames.map(frame => ({ ...frame, bar: undefined })))).toEqual(unknown);
+    expect(check(frames.map(frame => ({ ...frame, bar: { source: 'pose_proxy' } })))).toEqual(unknown);
+    expect(check(frames.map(frame => ({ ...frame, bar: { source: 'tracked', confidence: 0.1, x: 0.5, y: 0.7 } }))))
+      .toEqual(unknown);
+    expect(check(preSetFrames('hack_squat'), 'hack_squat')).toEqual(ready);
+  });
+
+  test('brief drops and single occlusions do not flip a stable verdict', () => {
+    const frames = preSetFrames();
+    const thinned = frames.filter((_, i) => i % 3 !== 1);
+    expect(check(thinned)).toEqual(ready);
+    expect(check(thinned.map((frame, i) => i === thinned.length - 1 ? edit(frame, 'rightKnee') : frame))).toEqual(ready);
+    const mostlyHidden = thinned.map((frame, i) => i === thinned.length - 1 ? frame : edit(frame, 'rightKnee'));
+    expect(check(mostlyHidden)).toEqual({ status: 'not_ready', reasons: [{ code: 'joint_not_seen', part: 'knee', side: 'right' }] });
+  });
+
+  test('a burst of closely timed observations cannot outvote a longer clear view', () => {
+    const frame = preSetFrames()[0]!;
+    const clear = Array.from({ length: 10 }, (_, i) => ({ ...frame, t: i * 0.1 }));
+    const burst = Array.from({ length: 20 }, (_, i) => ({ ...edit(frame, 'rightKnee'), t: 0.905 + i * 0.005 }));
+    expect(check([...clear, ...burst])).toEqual(ready);
+  });
+
+  test('a short or stale window cannot report ready', () => {
+    const frames = preSetFrames();
+    expect(check([])).toEqual(unknown);
+    expect(check(frames.slice(-5))).toEqual(unknown);
+    expect(check([...frames, { ...frames.at(-1)!, t: 2 }])).toEqual(unknown);
+    expect(check([...frames, { ...frames.at(-1)!, t: 1.235, aspectRatio: 0 }])).toEqual(unknown);
+    expect(check([...frames, { ...frames.at(-1)!, t: 1.235, aspectRatio: 1 }])).toEqual(unknown);
+  });
+
+  test('separately visible joints do not substitute for time when the whole setup is clear', () => {
+    const frames = preSetFrames().map(frame => {
+      if (frame.t > 0.3 && frame.t < 0.5) return edit(frame, 'rightKnee');
+      if (frame.t > 0.85 && frame.t < 1.05) return edit(frame, 'rightAnkle');
+      return frame;
+    });
+    expect(check(frames)).toEqual(unknown);
+  });
+});
+
 /** Every check passes except the named ones (velocity loss is withheld without a confirmed plate). */
 const onlyFlagged = (review: LiftSetAnalysis, flagged: Record<string, string>) => {
   const expected = Object.fromEntries(review.checks.map(c => [c.id, flagged[c.id] ?? (c.id === 'velocityLoss' ? 'withheld' : 'pass')]));
