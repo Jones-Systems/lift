@@ -7,7 +7,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-
 import Svg, { Path, Rect } from 'react-native-svg';
 import type { ScreenId, VariantProps } from '../../types';
 import { readyWorkout } from '../core/model';
-import { useChrome, useFormApp, type Chrome, type FormApp } from '../core/useFormApp';
+import { useChrome, useFormApp, useThemeText, type Chrome, type FormApp } from '../core/useFormApp';
 import { Calm, Glyph, Pill, rememberTouch, ShellContext, springOf, Squash, Txt, useCalm, type GlyphName, type Shell } from './kit';
 import { c, hueOf, layer, radius, shadow, sp, type, type Hue } from './tokens';
 import { Coach } from './Coach';
@@ -57,7 +57,8 @@ export default function MotionColor(props: VariantProps) {
 function Nav({ app, shown, blob, inset }: { app: FormApp; shown: boolean; blob: Hue; inset: number }) {
   const calm = useCalm();
   const { width: screen } = useWindowDimensions();
-  const width = Math.min(screen, 402) - sp[24];
+  const { large } = useThemeText();
+  const width = Math.min(screen, 402) - (large ? sp[8] : sp[24]);
   const cell = (width - sp[12]) / TABS.length;
   const index = Math.max(0, TABS.findIndex((tab) => tab.id === app.state.tab));
   const left = useSharedValue(index * cell);

@@ -87,6 +87,6 @@ const s = StyleSheet.create({
   helpLarge: { flexDirection: 'column' },
   card: { minHeight: sp[104], justifyContent: 'space-between', gap: sp[8], padding: sp[18], borderRadius: radius.card },
   share: { flexGrow: 1 },
-  quiet: { minHeight: sp[52], justifyContent: 'center', paddingHorizontal: sp[16], paddingVertical: sp[10] },
+  quiet: { minHeight: sp[52], justifyContent: 'center', paddingHorizontal: sp[12], paddingVertical: sp[10] },
   patch: { ...StyleSheet.absoluteFill, borderRadius: radius.card, backgroundColor: c.white, opacity: fade.faint },
 });

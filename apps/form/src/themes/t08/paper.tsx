@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
+import { ariaState } from '../core/aria';
 import { useInView } from '../core/inview';
 import { Tap, Txt, useBox, useGrow, useMotion } from './base';
 import { Doodle, type DoodleName } from './doodles';
@@ -160,7 +161,7 @@ export function BrushButton({ label, onPress, variant = 'primary', icon, iconEnd
   const mark = icon ? <Doodle name={icon} size={iconSize * grow} color={words} /> : null;
   const fill = disabled ? c.dot : variant === 'primary' ? c.brush : paint[tone].wash;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={accessibilityHint} accessibilityState={{ disabled, selected, expanded }}
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityHint={accessibilityHint} accessibilityState={{ disabled, selected, expanded }} {...ariaState('button', { disabled, selected, expanded })}
       disabled={disabled} onPress={onPress} onPressIn={() => press(true)} onPressOut={() => press(false)} onLayout={onLayout}
       style={[styles.button, loaded ? styles.loaded : variant === 'quiet' ? styles.quiet : styles.icon, loaded && !box.w ? { backgroundColor: fill, borderRadius: sp[8] } : null, style]}>
       {loaded && box.w ? (

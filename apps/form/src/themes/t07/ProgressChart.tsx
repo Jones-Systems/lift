@@ -61,7 +61,7 @@ function layOut({ points, order, metric, range, tall, pick }: ChartProps, step: 
 }
 
 export function Chart(props: ChartProps) {
-  const { points, order, metric, range, pick, tall, width, ink, ground, colours, chosen, onChoose, say, empty } = props;
+  const { points, order, range, tall, width, ink, ground, colours, chosen, onChoose, say, empty } = props;
   const calm = useCalm();
   const { large } = useThemeText();
   const step = Math.max(width / points.length, large ? sp[96] : STEP[range]);

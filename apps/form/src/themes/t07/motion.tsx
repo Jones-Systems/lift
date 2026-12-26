@@ -4,6 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, View, type AccessibilityRole, ty
 import Reanimated, {
   Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type WithSpringConfig,
 } from 'react-native-reanimated';
+import { ariaState } from '../core/aria';
 import { useInView } from '../core/inview';
 import { useThemeText } from '../core/useFormApp';
 import { c, fade, sp, spring, time, type, type TypeRole } from './tokens';
@@ -73,7 +74,7 @@ export function Squash({ onPress, label, hint, role = 'button', state, disabled,
   const shape = useAnimatedStyle(() => ({ transform: [{ scaleX: 1 + down.value * give * 0.5 }, { scaleY: 1 - down.value * give }] }));
   return (
     <Reanimated.View style={[shape, StyleSheet.flatten(style)?.flex !== undefined ? s.grow : null]}>
-      <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled, ...state }}
+      <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled, ...state }} {...ariaState(role, { disabled, ...state })}
         disabled={disabled} onPress={onPress}
         onPressIn={() => { down.value = calm ? 0 : withTiming(1, { duration: 70, reduceMotion: ReduceMotion.Never }); }}
         onPressOut={() => { down.value = calm ? 0 : withSpring(0, springOf('bounce')); }}
@@ -97,7 +98,7 @@ function keyboardFocus(event: { target?: unknown }): boolean {
  * Slides or grows into its place with momentum when it first comes into view. Always fully visible: only position and
  * size move. `from` is where it swings in from; `order` staggers neighbours.
  */
-export function Swing({ children, from = 'left', order = 0, style, distance = sp[28] }: {
+export function Swing({ children, from = 'left', order = 0, style, distance = from === 'right' ? sp[18] : sp[28] }: {
   children: ReactNode; from?: 'left' | 'right' | 'below' | 'grow'; order?: number; style?: StyleProp<ViewStyle>; distance?: number;
 }) {
   const calm = useCalm();
@@ -149,7 +150,8 @@ export function Flood({ color, origin, style, children }: { color: string; origi
     // Only a colour change floods.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [color]);
-  const reach = Math.hypot(size.width, size.height);
+  // Far enough to cover the furthest corner, even from a touch outside the field.
+  const reach = over ? Math.hypot(Math.max(Math.abs(over.x), Math.abs(size.width - over.x)), Math.max(Math.abs(over.y), Math.abs(size.height - over.y))) : 0;
   const circle = useAnimatedStyle(() => ({ transform: [{ scale: grow.value }] }));
   return (
     <View ref={box} onLayout={(e) => setSize(e.nativeEvent.layout)} style={[s.flood, style, { backgroundColor: under }]}>

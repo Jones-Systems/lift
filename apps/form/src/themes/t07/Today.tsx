@@ -94,7 +94,7 @@ function Planned({ app, workout }: { app: FormApp; workout: PlannedWorkout }) {
           <Txt role="strong" color={tone.on} style={s.shownName}>{EXERCISES[shown.exerciseId].name}</Txt>
         </View>
       </Field>
-      <View style={s.start}><Pill wide icon="play" label="Start workout" hint="Shows what is in it first" onPress={() => app.act({ type: 'ready', id: workout.id })} /></View>
+      <View style={[s.start, large && s.startLarge]}><Pill wide icon="play" label="Start workout" hint="Shows what is in it first" onPress={() => app.act({ type: 'ready', id: workout.id })} /></View>
     </>
   );
 }
@@ -108,9 +108,9 @@ function Live({ app, session }: { app: FormApp; session: Session }) {
     <>
       <Field app={app} tone={tone}>
         <View style={[s.hero, large && s.heroLarge]}>
-          <View style={[s.words, large && s.wordsLarge]}>
+          <View style={[s.words, s.wordsLive, large && s.wordsLarge]}>
             <Txt role="body" color={tone.on}>{`${session.title}${paused ? ', paused' : session.phase === 'rest' ? ', resting' : ''}`}</Txt>
-            <Txt role="number" color={tone.on} header>{`Set ${session.at.set + 1} of ${item.sets.length}`}</Txt>
+            <Txt role="title" color={tone.on} header>{`Set ${session.at.set + 1} of ${item.sets.length}`}</Txt>
             <Txt role="lead" color={tone.on}>{EXERCISES[item.exerciseId].name}</Txt>
           </View>
           {large ? null : <Mover id={item.exerciseId} hue={tone} size={sp[180]} playing={!paused} style={s.moverLive} />}
@@ -120,7 +120,7 @@ function Live({ app, session }: { app: FormApp; session: Session }) {
           <Txt role="body" color={tone.on}>{`${setsDone(session)} of ${workoutSets(session.items)} sets done, ${elapsedClock(elapsedMs(session, app.now))} so far`}</Txt>
         </View>
       </Field>
-      <View style={s.start}><Pill wide icon="play" label={paused ? 'Carry on' : 'Back to my workout'} hint={`${EXERCISES[item.exerciseId].name}, ${currentSet(session).reps} reps next`}
+      <View style={[s.start, large && s.startLarge]}><Pill wide icon="play" label={paused ? 'Carry on' : 'Back to workout'} hint={`${EXERCISES[item.exerciseId].name}, ${currentSet(session).reps} reps next`}
         onPress={() => app.act(paused ? { type: 'resume', now: Date.now() } : { type: 'tab', to: 'workout' })} /></View>
     </>
   );
@@ -232,9 +232,10 @@ const s = StyleSheet.create({
   hero: { minHeight: sp[220], justifyContent: 'center', paddingLeft: sp[24] },
   heroLarge: { minHeight: sp[120], paddingRight: sp[24], paddingTop: sp[12] },
   words: { zIndex: 1, maxWidth: share.words, gap: sp[6] },
+  wordsLive: { marginBottom: sp[48] },
   wordsLarge: { maxWidth: share.full },
   mover: { position: 'absolute', right: -sp[16], top: -sp[18] },
-  moverLive: { position: 'absolute', right: -sp[8], top: sp[8] },
+  moverLive: { position: 'absolute', right: -sp[8], top: sp[24] },
   balls: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: sp[14], paddingBottom: CURVE + sp[2] },
   ballTarget: { width: sp[48], height: sp[48], marginRight: -sp[8], alignItems: 'center', justifyContent: 'center' },
   ball: { width: sp[24], height: sp[24], borderRadius: sp[12], borderWidth: sp[3], borderColor: c.white },
@@ -242,6 +243,7 @@ const s = StyleSheet.create({
   shownName: { flex: 1, paddingLeft: sp[16] },
   liveTrack: { paddingHorizontal: sp[20], paddingBottom: CURVE + sp[12], gap: sp[4] },
   curve: { position: 'absolute', bottom: -sp[1], left: 0 },
+  startLarge: { paddingHorizontal: sp[24] },
   start: { marginTop: -CURVE, paddingHorizontal: sp[48] },
   section: { paddingHorizontal: sp[24], paddingTop: sp[24], gap: sp[14] },
   groupHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: sp[8] },

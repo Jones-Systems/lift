@@ -1,6 +1,7 @@
 // The two things every part of the journal needs: whether to move, and text that respects the reader's size.
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { Pressable, Text, type LayoutChangeEvent, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
+import { ariaState } from '../core/aria';
 import { useThemeText } from '../core/useFormApp';
 import { c, size, type, type TypeRole, type TypeSpec } from './tokens';
 
@@ -39,7 +40,7 @@ export type TapProps = Omit<PressableProps, 'style'> & { style?: StyleProp<ViewS
 /** A plain touch area of at least 48 by 48 that dips a little while pressed. */
 export function Tap({ style, accessibilityRole = 'button', ...rest }: TapProps) {
   return (
-    <Pressable accessibilityRole={accessibilityRole} {...rest}
+    <Pressable accessibilityRole={accessibilityRole} {...ariaState(accessibilityRole, rest.accessibilityState)} {...rest}
       style={({ pressed }) => [{ minHeight: size.target, minWidth: size.target, transform: [{ scale: pressed ? 0.97 : 1 }] }, style]} />
   );
 }

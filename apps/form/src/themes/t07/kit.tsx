@@ -2,6 +2,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, createContext, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { useThemeText } from '../core/useFormApp';
 import { InViewScroll } from '../core/inview';
 import { EXERCISES, type ExerciseId } from '../core/library';
 import { Glyph, type GlyphName } from './glyphs';
@@ -21,12 +22,13 @@ export function Pill({ label, onPress, tone = 'ink', icon, trailing, wide, disab
   disabled?: boolean; hint?: string; small?: boolean; style?: StyleProp<ViewStyle>; testID?: string; hue?: Hue;
 }) {
   const fill = tone === 'ink' ? c.ink : tone === 'white' ? c.white : tone === 'hue' ? hue?.base ?? c.mist : tone === 'soft' ? hue?.wash ?? c.mist : c.clear;
+  const { large } = useThemeText();
   const ink = tone === 'ink' ? c.white : tone === 'hue' ? hue?.on ?? c.ink : tone === 'clear' && hue ? hue.on : c.ink;
   return (
     <View style={[wide ? s.wide : s.hug, style]}>
       <Squash label={label} hint={hint} onPress={onPress} disabled={disabled} testID={testID}
-        style={[s.pill, small && s.pillSmall, { backgroundColor: fill }, tone === 'white' && s.lift]}>
-        {icon ? <Glyph name={icon} size={small ? 20 : 24} color={ink} /> : null}
+        style={[s.pill, small && s.pillSmall, large && s.pillLarge, { backgroundColor: fill }, tone === 'white' && s.lift]}>
+        {icon && !(large && wide) ? <Glyph name={icon} size={small ? 20 : 24} color={ink} /> : null}
         <Txt role={small ? 'strong' : 'button'} color={ink} align="center" style={s.pillText}>{label}</Txt>
         {trailing ? <Glyph name={trailing} size={small ? 20 : 24} color={ink} /> : null}
       </Squash>
@@ -192,6 +194,7 @@ const s = StyleSheet.create({
   shrink: { flexShrink: 1 },
   wide: { alignSelf: 'stretch' },
   hug: { alignSelf: 'flex-start' },
+  pillLarge: { paddingHorizontal: sp[18] },
   pill: { minHeight: sp[60], paddingHorizontal: sp[28], paddingVertical: sp[14], borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[10] },
   pillSmall: { minHeight: sp[48], paddingHorizontal: sp[20], paddingVertical: sp[10], gap: sp[8] },
   pillText: { flexShrink: 1 },

@@ -325,6 +325,12 @@ const note = (text: string, undo: PlannedWorkout[] | null = null) => ({ id: (not
 
 const patchWorkout = (state: State, id: string, patch: (items: PlanItem[]) => PlanItem[]): PlannedWorkout[] =>
   state.plan.map((workout) => (workout.id === id ? { ...workout, items: patch(workout.items) } : workout));
+/** A key no other movement on the page has, even after some were removed. */
+function freshKey(items: readonly PlanItem[], base: string): string {
+  let n = items.length;
+  while (items.some((i) => i.key === `${base}-${n}`)) n += 1;
+  return `${base}-${n}`;
+}
 const patchItem = (state: State, id: string, key: string, patch: (planItem: PlanItem) => PlanItem) =>
   patchWorkout(state, id, (items) => items.map((i) => (i.key === key ? patch(i) : i)));
 const patchSession = (state: State, patch: Partial<Session>): State => (state.session ? { ...state, session: { ...state.session, ...patch } } : state);
@@ -451,7 +457,7 @@ export function reducer(state: State, action: Action): State {
     }
     case 'plan-add': {
       const { exerciseId } = action;
-      return { ...state, plan: patchWorkout(state, action.workoutId, (items) => [...items, { key: `${action.workoutId}-add-${items.length}-${exerciseId}`, exerciseId, sets: swapped(exerciseId, 2) }]), notice: note(`Added ${EXERCISES[exerciseId].name.toLowerCase()}.`, state.plan) };
+      return { ...state, plan: patchWorkout(state, action.workoutId, (items) => [...items, { key: freshKey(items, `${action.workoutId}-${exerciseId}`), exerciseId, sets: swapped(exerciseId, 2) }]), notice: note(`Added ${EXERCISES[exerciseId].name.toLowerCase()}.`, state.plan) };
     }
     case 'undo':
       return state.notice?.undo ? { ...state, plan: state.notice.undo, notice: null } : state;

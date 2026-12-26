@@ -51,11 +51,12 @@ export function Progress({ app }: { app: FormApp }) {
   useShellLook({ status: tone.on, blob: metric === 'minutes' ? hue.sun : move ? hueOf(move) : hue.tangerine });
 
   const total = point ? point.value : chartTotal(points);
-  const words = tell({ history, metric, range, pick, points, point, total, app });
+  const quiet = (p: ChartPoint) => empty(app, p, range, nameOf(metric, pick), (everything.find((candidate) => candidate.id === p.id)?.value ?? 0) > 0);
+  const words = tell({ history, metric, range, pick, points, point, total, quiet });
   const inBar = point && point.value > 0 ? point.id : null;
   const make = partsOf(inBar ? everything.filter((candidate) => candidate.id === inBar) : everything);
   const say = (p: ChartPoint) => {
-    if (p.value === 0) return `${p.longLabel}. ${emptyWords(app, p)}`;
+    if (p.value === 0) return `${p.longLabel}. ${quiet(p).line}`;
     const parts = p.parts.map((part) => `${partName(part.key)} ${metricText(metric, part.value)}`).join(', ');
     return `${p.longLabel}, ${metricText(metric, p.value)}. ${parts}.`;
   };
@@ -118,12 +119,21 @@ const planFor = (app: FormApp, point: ChartPoint) => plannedOn(app.state, Number
 const partName = (key: string) => (key === 'workouts' ? 'Workouts' : key === 'snacks' ? 'Exercise snacks' : EXERCISES[key as ExerciseId].short);
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-function emptyWords(app: FormApp, point: ChartPoint): string {
-  const plan = point.id.startsWith('d') ? planFor(app, point) : null;
-  if (plan) return point.current ? `${plan.title} is ready when you are.` : `${plan.title} is planned.`;
-  if (point.current) return 'Still open. Anything you do lands here.';
-  if (point.future) return 'Nothing planned. Rest or play, up to you.';
-  return point.snacks ? `${count(point.snacks, 'exercise snack')}, no weight needed.` : 'A rest day. That’s when you get stronger.';
+/** With one kind showing, its name is the title; the range is already lit up under the chart. */
+const nameOf = (metric: Metric, pick: Pick) => (pick === 'all' ? '' : metric === 'weight' ? EXERCISES[pick as ExerciseId].name : pick === 'snacks' ? 'Exercise snacks' : 'Workouts');
+
+const SPAN: Record<Range, string> = { week: 'day', month: 'week', lifetime: 'month' };
+/** A place with nothing in it, said kindly. `busy`: other things did happen then. */
+function empty(app: FormApp, point: ChartPoint, range: Range, what: string, busy: boolean): { none: string; line: string } {
+  const plan = range === 'week' ? planFor(app, point) : null;
+  if (plan && !busy) return { none: point.current ? 'Ready' : 'Still to come', line: point.current ? `${plan.title} is ready when you are.` : `${plan.title} is planned.` };
+  if (point.future) return { none: 'Still to come', line: 'Nothing planned. Rest or play, up to you.' };
+  if (what && (busy || range !== 'week')) {
+    return point.current ? { none: 'Not yet', line: `Still time for ${what.toLowerCase()} ${range === 'week' ? 'today' : `this ${SPAN[range]}`}.` } : { none: 'Time off', line: `${what} had this ${SPAN[range]} off.` };
+  }
+  if (point.current) return { none: 'Open', line: 'Anything you do lands here.' };
+  if (point.snacks) return { none: 'Light day', line: `${count(point.snacks, 'exercise snack')}, no weight needed.` };
+  return range === 'week' ? { none: 'Rest day', line: 'That’s when you get stronger.' } : { none: 'Time off', line: `You took this ${SPAN[range]} off. Rest counts too.` };
 }
 
 function filterItems(metric: Metric, order: readonly ExerciseId[], make: readonly { key: string; value: number }[], nothing: string): FilterItem[] {
@@ -145,11 +155,11 @@ const AGO: Record<Range, { title: string; days: number; before: string }> = {
 const hours = (minutes: number) => (minutes >= 120 ? `That’s about ${Math.round(minutes / 60)} hours of moving.` : '');
 
 /** The title and the two friendly facts beside a total, all worked out from the history. */
-function tell({ history, metric, range, pick, points, point, total, app }: {
-  history: readonly HistoryEntry[]; metric: Metric; range: Range; pick: Pick; points: readonly ChartPoint[]; point: ChartPoint | null; total: number; app: FormApp;
+function tell({ history, metric, range, pick, points, point, total, quiet }: {
+  history: readonly HistoryEntry[]; metric: Metric; range: Range; pick: Pick; points: readonly ChartPoint[]; point: ChartPoint | null; total: number;
+  quiet: (point: ChartPoint) => { none: string; line: string };
 }): { title: string; none: string; lines: string[] } {
-  // With one movement showing, its name is the title; the range is already lit up under the chart.
-  const what = metric === 'weight' && pick !== 'all' ? EXERCISES[pick as ExerciseId].name : pick === 'snacks' ? 'Exercise snacks' : pick === 'workouts' ? 'Workouts' : '';
+  const what = nameOf(metric, pick);
   const like = metric === 'weight' ? (total >= 60 ? `More than ${weightLike(total)}.` : '') : hours(total);
   const change = (now: number, then: number, before: string, soFar: boolean) => {
     if (then <= 0) return '';
@@ -159,7 +169,7 @@ function tell({ history, metric, range, pick, points, point, total, app }: {
     return soFar ? `${metricText(metric, -gap)} to go to match ${before}.` : `${metricText(metric, -gap)} less than ${before}. Some weeks are lighter.`;
   };
   if (point) {
-    if (!point.value) return { title: point.longLabel, none: point.future ? 'Still to come' : point.current ? 'Open' : point.id.startsWith('d') ? 'Rest day' : 'A quiet one', lines: [emptyWords(app, point)] };
+    if (!point.value) return { title: point.longLabel, none: quiet(point).none, lines: [quiet(point).line] };
     const i = points.indexOf(point);
     const before = range === 'week' ? null : points[i - 1];
     const did = [point.workouts ? count(point.workouts, 'workout') : '', point.snacks ? count(point.snacks, 'snack') : ''].filter(Boolean).join(' and ');
@@ -168,7 +178,7 @@ function tell({ history, metric, range, pick, points, point, total, app }: {
   }
   if (!total) {
     const last = history.find((entry) => (pick === 'snacks' ? entry.kind === 'snack' : entry.items.some((item) => item.exerciseId === pick)));
-    return { title: what || AGO[range].title, none: 'Not yet', lines: [last ? `Last time was ${relativeDate(last.day).toLowerCase() === 'today' ? 'today' : relativeDate(last.day)}.` : 'It will show up here the first time you do it.'] };
+    return { title: what || AGO[range].title, none: 'Not yet', lines: [last ? `Last time was ${last.day > -7 ? relativeDate(last.day).toLowerCase() : relativeDate(last.day)}.` : 'It will show up here the first time you do it.'] };
   }
   if (range === 'lifetime') {
     const first = dateOf(history.reduce((min, entry) => Math.min(min, entry.day), 0));

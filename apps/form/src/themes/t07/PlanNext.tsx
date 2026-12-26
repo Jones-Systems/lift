@@ -7,8 +7,10 @@ import { useInView } from '../core/inview';
 import { EXERCISES } from '../core/library';
 import { upcoming, workoutMinutes, type PlannedWorkout } from '../core/model';
 import type { FormApp } from '../core/useFormApp';
-import { Glyph, Mover, springOf, Squash, Swing, Txt, useCalm } from './kit';
+import { Glyph, Mover, springOf, Squash, Txt, useCalm } from './kit';
 import { hueOf, radius, sp, time } from './tokens';
+
+const SETTLE_MS = 450;
 
 /** `Tomorrow`, `Friday`, `Monday next week`. */
 export function dayWords(day: number): string {
@@ -36,10 +38,20 @@ export function ComingUp({ app, onPick }: { app: FormApp; onPick: (day: number) 
 function Shape({ workout, order, selected, onPress }: { workout: PlannedWorkout; order: number; selected: boolean; onPress: () => void }) {
   const [first, ...rest] = workout.items;
   const lead = hueOf(first.exerciseId);
-  const { ref, onLayout, seen } = useInView();
+  const calm = useCalm();
+  const { ref, onLayout: look, seen } = useInView();
+  // Bands folding away above can bring this into view without any scrolling, so look again once they have settled.
+  useEffect(() => {
+    if (seen) return undefined;
+    const timer = setTimeout(look, SETTLE_MS);
+    return () => clearTimeout(timer);
+  });
+  const at = useSharedValue(calm ? 1 : 0);
+  useEffect(() => { if (seen) at.value = calm ? 1 : withDelay(order * time.stagger, withSpring(1, springOf('swing'))); }, [seen, calm, order, at]);
+  const swing = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - at.value) * sp[28] }, { rotate: `${(1 - at.value) * 3}deg` }] }));
   const names = workout.items.map((item) => EXERCISES[item.exerciseId].name).join(', ');
   return (
-    <View ref={ref} onLayout={onLayout}><Swing from="right" order={order}>
+    <View ref={ref} onLayout={look}><Reanimated.View style={swing}>
       <Squash give={0.04} state={{ selected }} onPress={onPress} hint="Shows it above" style={[s.shape, { backgroundColor: lead.base }]}
         label={`${workout.title}, ${longDate(workout.day)}. ${sizeWords(workout.items)}: ${names}`}>
         <View style={s.lead}>
@@ -60,7 +72,7 @@ function Shape({ workout, order, selected, onPress }: { workout: PlannedWorkout;
           );
         })}
       </Squash>
-    </Swing></View>
+    </Reanimated.View></View>
   );
 }
 
