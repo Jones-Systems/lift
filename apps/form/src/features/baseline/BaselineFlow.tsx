@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AppState, StyleSheet, View } from 'react-native';
 import type { Profile } from '../../api/domain';
 import { MovementCaptureFlow } from '../movement/MovementCaptureFlow';
+import { MC } from '../movement/copy';
 import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import type { MovementReview } from '../movement/review';
 import { AREAS, areasPhrase, needsPause, pauseText, type InjuryAnswer } from '../onboarding/model';
@@ -27,7 +28,7 @@ import { GuideReader, deviceVoice, type GuideVoice, type ReaderState } from './v
 type Page =
   | { name: 'loading' | 'start' | 'unwell' | 'stopped' | 'review' }
   | { name: 'setup' | 'do'; step: StepId }
-  | { name: 'after'; step: StepId; result: StepResult; /** Opened from the notes, so saving goes back there. */ edit?: boolean };
+  | { name: 'after'; step: StepId; result: StepResult; camera?: true; /** Opened from the notes, so saving goes back there. */ edit?: boolean };
 /** What the person decided. `injury` is set when the injury question has to come next. */
 export type BaselineChoice = { injury: InjuryAnswer | null; background: 'regular' | 'returning' | null };
 
@@ -216,15 +217,13 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
     if (answer === 'granted') { reader?.stop(); setFilming(true); }
     else setMessage('The camera isn’t allowed, so count this set yourself. Everything else works the same.');
   };
-  /** Takes only the count, and closes before Form Check can show its scores. A sample set is not this person's. */
   const reviewed = (id: StepId, review: MovementReview) => {
     if (review.sample) return;
     setFilming(false);
-    if (!current()) return;
-    if (review.exercise === 'squat' && review.captureMode === 'live' && review.source !== 'saved'
-      && review.status === 'reviewed' && review.reps.length > 0 && review.reps.every((rep) => rep.status !== 'withheld'))
-      after(id, { amount: amountFor(stepOf(protocol, id), review.reps.length), source: 'camera' });
-    else setMessage('The camera couldn’t see that set clearly enough to count it. Count it yourself instead.');
+    if (!current() || barred || ended) return;
+    if (review.exercise !== 'squat' || review.captureMode !== 'live' || review.source === 'saved') return;
+    // The native live count is internal. The starting check asks the person for a count after Stop.
+    show({ name: 'after', step: id, result: emptyResult(wayFor(id)), camera: true });
   };
 
   const input = planInput(baseline, background, injury);
@@ -374,11 +373,11 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
             {step.camera && cameraWorks ? (asking ? (
               <Panel testID="a-camera-ask" style={s.lines}>
                 <Txt role="bodyStrong">Use the camera for this set?</Txt>
-                <Txt role="body">It counts squats from the side. The video is only used on this phone, and Form doesn’t save or send it. You’ll check the count.</Txt>
+                <Txt role="body">Film from the side. You’ll enter your reps after you stop. Form doesn’t save or send a video.</Txt>
                 <OutlineAction label="Use the camera" testID="a-camera-allow" onPress={() => void allowCamera()} />
                 <PlainAction label="Count myself" captureId="a-camera-decline" chevron={null} onPress={() => setAsking(false)} />
               </Panel>
-            ) : <PlainAction label="Count with the camera instead" captureId="a-camera" onPress={() => { setMessage(null); setAsking(true); }} />) : null}
+            ) : <PlainAction label="Use the camera instead" captureId="a-camera" onPress={() => { setMessage(null); setAsking(true); }} />) : null}
             {notWell}
           </Section>
         </>
@@ -437,6 +436,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
     case 'after': {
       const step = stepOf(protocol, page.step);
       const { result } = page;
+      const answerAmount = result.source === 'camera' ? null : result.amount;
       const put = (change: Partial<StepResult>) => {
         const next = { ...result, ...change };
         setPage({ ...page, result: next });
@@ -458,10 +458,10 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
             {result.interrupted ? <Notice kind="info" text={result.amount === null
               ? 'You left the app before there was a time to save.' : `You left the app after ${amountText('hold', result.amount)}, so this time may be short.`}
               captureId="a-interrupted" announce action={again ? { label: 'Start again', onPress: () => setup(step.id) } : null} /> : null}
-            {result.source === 'camera' ? <Notice kind="info" text={`The camera counted ${result.amount}. Change it if that’s not right.`} captureId="a-camera-count" announce /> : null}
             <Fields>
-              <StepperField full label={step.kind === 'hold' ? 'Seconds held' : 'How many'} testID="a-amount" value={result.amount === null ? '—' : String(result.amount)}
-                onStep={(d) => { const amount = amountFor(step, (result.amount ?? 0) + d); put({ amount, source: amount === null ? null : 'typed' }); }} />
+              <StepperField full label={step.kind === 'hold' ? 'Seconds held' : (page.camera || result.source === 'camera') && answerAmount === null && clear ? MC.countPrompt : 'How many'}
+                testID="a-amount" value={answerAmount === null ? '—' : String(answerAmount)}
+                onStep={(d) => { const amount = amountFor(step, (answerAmount ?? 0) + d); put({ amount, source: amount === null ? null : 'typed' }); }} />
             </Fields>
             <View style={s.group}>
               <Txt role="bodyStrong">What did you feel?</Txt>

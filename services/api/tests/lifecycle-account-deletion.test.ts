@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import fs, { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -67,7 +67,7 @@ function mentions(db: Sqlite, ...needles: string[]): Record<string, unknown[]> {
 }
 
 async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?: boolean; healthExport?: boolean; communityDeletion?: boolean; server?: Partial<ServerConfig> } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'form-account-deletion-')); chmodSync(root, 0o700);
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'form-account-deletion-')); chmodSync(root, 0o700);
   let dbPath = join(root, 'data', 'main.sqlite'); const ledgerPath = join(root, 'ledger', 'closed-accounts.sqlite');
   mkdirSync(join(root, 'data'), { mode: 0o700 });
   const events: Event[] = [];
@@ -217,19 +217,26 @@ test('with the setting on, an account deletes itself completely and leaves every
   assert.deepEqual((await f.ok(f.request('/v1/plans', again.token))).items, []);
 });
 
-test('a saved review stays out of staged export and does not block another account from deleting itself', async t => {
+test('staged export includes an unscored review, withholds a legacy review and keeps account deletion isolated', async t => {
   const f = await fixture(t, { server: { publicStagedLifecycleEnabled: true } });
   const one = await f.join(first), two = await f.join(second);
   const review = await f.ok(f.request('/v1/movement-assessments?include=review', one.token, 'POST',
     { ...formCheck, exerciseKind: 'bench_press', reps: [{ ...rep(1), bottomElbowAngleDeg: 95 }, rep(2)] }, 'press'));
+  const unscored = await f.ok(f.request('/v1/movement-assessments?include=unscored', one.token, 'POST',
+    { schemaVersion: 2, kind: 'unscored', exerciseKind: 'bench_press', captureMode: 'post_clip', confirmedRepCount: 5 }, 'unscored-press'));
+  const documentKind = `movement-review/v2/${unscored.id}`;
   const { grant } = await f.ok(f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_export', password }));
   const file = await f.ok(f.request('/v1/me/account-export', one.token, 'POST', { grant }));
   assert.ok(file.manifest.omissions.some((entry: { category: string }) => entry.category === 'movementAssessments'));
+  assert.deepEqual(file.records.find((entry: { value: { kind?: string } }) => entry.value.kind === documentKind),
+    { category: 'documents', value: { kind: documentKind, revision: 1, data: unscored } });
   assert.doesNotMatch(JSON.stringify(file), /bottomElbowAngleDeg|review_json/);
   assert.equal((await f.erase(two)).confirmed.value.complete, true);
   assert.deepEqual(await f.ok(f.request(`/v1/movement-assessments/${review.id}?include=review`, one.token)), review);
+  assert.deepEqual(await f.ok(f.request(`/v1/movement-assessments/${unscored.id}?include=unscored`, one.token)), unscored);
   assert.equal((await f.erase(one)).confirmed.value.complete, true);
   assertErased(f, one);
+  assert.equal(f.db.prepare('SELECT kind FROM documents WHERE kind=?').get(documentKind), undefined);
 });
 
 const crashes = [

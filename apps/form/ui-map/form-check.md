@@ -12,7 +12,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Active workout, under a movement; Session detail, under a movement
 - Reachable: Shipped
 - Source: [features/movement/FormCheckEntry.tsx](../src/features/movement/FormCheckEntry.tsx)
-- States: default; a newer check under its movement; one notice by the workout title for newer checks without a matching movement or set; conflicting saved checks have no badge and offer Try again
+- States: default; neutral Saved check badge under its movement; one notice by the workout title for newer checks without a matching movement or set; conflicting saved checks have no badge and offer Try again
 - Test ids: `a-form-check` `a-session-form-check-*`
 
 ## Movement capabilities section
@@ -21,7 +21,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Progress, below the stats
 - Reachable: Shipped
 - Source: [features/movement/MovementCapabilitiesSection.tsx](../src/features/movement/MovementCapabilitiesSection.tsx)
-- States: default; stale after a failed refresh; a lift or check newer than this app; conflicting checks hidden until a clean refresh, with Try again; newly unreadable checks hidden and Delete confirmation closed even when another check is malformed or duplicated, or scores fail to refresh
+- States: dated checks and count for each lift; recorded setup changed; stale after a failed refresh; a lift or check newer than this app; conflicting checks hidden until a clean refresh, with Try again; newly unreadable checks hidden and Delete confirmation closed even when another check is malformed or duplicated, or history fails to refresh
 - Test ids: `movement-capabilities` `movement-capabilities-start` `movement-capabilities-empty` `movement-capabilities-error` `movement-recent-*` `movement-capabilities-stale` `movement-capabilities-newer`
 - Note: Not shown while Progress itself is loading or has failed.
 
@@ -30,9 +30,9 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Map id: `movement.setup`
 - How you get there: Workout or session detail > Check form; Progress > Movement capabilities > start a check
 - Reachable: Shipped
-- Source: [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx), [features/movement/BarPathOverlaySvg.tsx](../src/features/movement/BarPathOverlaySvg.tsx)
+- Source: [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx)
 - States: ready; unavailable (sample set only); notice
-- Test ids: `movement-flow` `movement-close` `movement-setup` `movement-mode` `movement-exercise-*` `movement-plate` `movement-plate-custom` `movement-bodyscan-status` `movement-unavailable` `movement-unavailable-notice` `movement-sample` `movement-choose-video` `movement-clip-unavailable` `movement-open-live` `movement-live-unavailable` `movement-notice`
+- Test ids: `movement-flow` `movement-close` `movement-setup` `movement-mode` `movement-exercise-*` `movement-plate` `movement-plate-custom` `movement-unavailable` `movement-unavailable-notice` `movement-sample` `movement-choose-video` `movement-clip-unavailable` `movement-open-live` `movement-live-unavailable` `movement-notice`
 - Note: Real video and live checks need the iPhone vision module; without it only a sample set is offered.
 
 ## Check form: mark the plate
@@ -58,17 +58,18 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Setup > live check
 - Reachable: Shipped
 - Source: [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx)
-- Test ids: `movement-live` `movement-camera` `movement-live-anchor` `movement-live-start` `movement-live-stop` `movement-live-record` `movement-hud` `movement-hud-phase` `movement-hud-reps` `movement-hud-depth` `movement-hud-tempo` `movement-hud-thermal` `movement-hud-fps`
+- States: camera ready; camera running with thermal and processing frame-rate facts; camera interrupted
+- Test ids: `movement-live` `movement-camera` `movement-live-anchor` `movement-live-start` `movement-live-stop` `movement-live-record` `movement-hud` `movement-hud-phase` `movement-hud-thermal` `movement-hud-fps`
 - Note: Real video and live checks need the iPhone vision module; without it only a sample set is offered.
 
 ## Check form: review
 
 - Map id: `movement.review`
-- How you get there: After analyzing, a live set or the sample set
+- How you get there: After analyzing an imported or recorded live clip, after a summary-only live check or from the sample set
 - Reachable: Shipped
 - Source: [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx)
-- States: result; could not judge; rep table shows the first 50 and the full count for a longer set; saving; a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads; saved; save failed; deleted
-- Test ids: `movement-review` `movement-review-title` `movement-badge-mode` `movement-badge-calibration` `movement-badge-bodyscan` `movement-badge-sample` `movement-review-summary` `movement-abstained` `movement-replay` `movement-readout` `movement-readout-drift` `movement-readout-speed` `movement-table` `movement-row-*` `movement-critique` `movement-issue-*` `movement-saved` `movement-save-blocked` `movement-save` `movement-save-unknown` `movement-save-failed` `movement-retake` `movement-deleted`
+- States: unscored; editable estimate from a clip, or manual count prompt; confirmed count; a specific visibility limit when observed; saving; a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads; saved without a score; save failed, uncertain, or unavailable; deleted
+- Test ids: `movement-review` `movement-review-title` `movement-badge-sample` `movement-review-summary` `movement-visibility` `movement-estimated-reps` `movement-confirmed-reps` `movement-rep-count` `movement-confirm-reps` `movement-save-prompt` `movement-save-unsupported` `movement-saved` `movement-save-blocked` `movement-save` `movement-save-unknown` `movement-save-failed` `movement-retake` `movement-deleted`
 
 ## Saved form check
 
@@ -76,7 +77,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: A saved-check badge on a workout or session movement; Progress > Movement capabilities > a recent check
 - Reachable: Shipped
 - Source: [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx)
-- States: default; measured elbow angles on bench and overhead presses; first 50 reps and full count for longer sets saved with the total
+- States: selected lift and date; confirmed count on a versioned unscored check when provided; delete action
 - Test ids: `movement-saved-review` `movement-close`
 
 ## Delete saved check confirmation

@@ -480,7 +480,12 @@
       "source": "apps/form/src",
       "extractor": "every non-test `.tsx` file under apps/form/src must be a sourceAnchors path of some surface or listed in excluded with a reason",
       "mapped": {},
-      "excluded": []
+      "excluded": [
+        {
+          "name": "apps/form/src/features/movement/BarPathOverlaySvg.tsx",
+          "reason": "Bar path renderer is withheld from product surfaces."
+        }
+      ]
     },
     "movementSteps": {
       "source": "apps/form/src/features/movement/MovementCaptureFlow.tsx",
@@ -2309,6 +2314,7 @@
         "follow-up pending before a first plan",
         "notes",
         "camera asked or refused",
+        "manual count after stopping the camera",
         "notes not saved"
       ],
       "variants": {
@@ -10285,7 +10291,7 @@
       ],
       "states": [
         "default",
-        "a newer check under its movement",
+        "neutral Saved check badge under its movement",
         "one notice by the workout title for newer checks without a matching movement or set",
         "conflicting saved checks have no badge and offer Try again"
       ],
@@ -10343,11 +10349,12 @@
         "Tab Progress, below the stats"
       ],
       "states": [
-        "default",
+        "dated checks and count for each lift",
+        "recorded setup changed",
         "stale after a failed refresh",
         "a lift or check newer than this app",
         "conflicting checks hidden until a clean refresh, with Try again",
-        "newly unreadable checks hidden and Delete confirmation closed even when another check is malformed or duplicated, or scores fail to refresh"
+        "newly unreadable checks hidden and Delete confirmation closed even when another check is malformed or duplicated, or history fails to refresh"
       ],
       "variants": {
         "appMode": "n/a",
@@ -10368,10 +10375,6 @@
         {
           "path": "apps/form/src/features/movement/MovementCaptureFlow.tsx",
           "symbol": "{ name: 'setup' }"
-        },
-        {
-          "path": "apps/form/src/features/movement/BarPathOverlaySvg.tsx",
-          "symbol": "BarPathOverlay"
         },
         {
           "path": "apps/form/src/features/movement/MovementCaptureFlow.tsx",
@@ -10405,10 +10408,6 @@
         },
         {
           "testID": "movement-plate-custom",
-          "file": "apps/form/src/features/movement/MovementCaptureFlow.tsx"
-        },
-        {
-          "testID": "movement-bodyscan-status",
           "file": "apps/form/src/features/movement/MovementCaptureFlow.tsx"
         },
         {
@@ -10604,18 +10603,6 @@
           "file": "apps/form/src/features/movement/MovementCaptureFlow.tsx"
         },
         {
-          "testID": "movement-hud-reps",
-          "file": "apps/form/src/features/movement/MovementCaptureFlow.tsx"
-        },
-        {
-          "testID": "movement-hud-depth",
-          "file": "apps/form/src/features/movement/MovementCaptureFlow.tsx"
-        },
-        {
-          "testID": "movement-hud-tempo",
-          "file": "apps/form/src/features/movement/MovementCaptureFlow.tsx"
-        },
-        {
           "testID": "movement-hud-thermal",
           "file": "apps/form/src/features/movement/MovementCaptureFlow.tsx"
         },
@@ -10628,7 +10615,9 @@
         "Setup > live check"
       ],
       "states": [
-        "default"
+        "camera ready",
+        "camera running with thermal and processing frame-rate facts",
+        "camera interrupted"
       ],
       "variants": {
         "appMode": "n/a",
@@ -10662,18 +10651,6 @@
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
         {
-          "testID": "movement-badge-mode",
-          "file": "apps/form/src/features/movement/MovementReviewView.tsx"
-        },
-        {
-          "testID": "movement-badge-calibration",
-          "file": "apps/form/src/features/movement/MovementReviewView.tsx"
-        },
-        {
-          "testID": "movement-badge-bodyscan",
-          "file": "apps/form/src/features/movement/MovementReviewView.tsx"
-        },
-        {
           "testID": "movement-badge-sample",
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
@@ -10682,39 +10659,31 @@
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
         {
-          "testID": "movement-abstained",
+          "testID": "movement-visibility",
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
         {
-          "testID": "movement-replay",
+          "testID": "movement-estimated-reps",
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
         {
-          "testID": "movement-readout",
+          "testID": "movement-confirmed-reps",
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
         {
-          "testID": "movement-readout-drift",
+          "testID": "movement-rep-count",
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
         {
-          "testID": "movement-readout-speed",
+          "testID": "movement-confirm-reps",
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
         {
-          "testID": "movement-table",
+          "testID": "movement-save-prompt",
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
         {
-          "testID": "movement-row-*",
-          "file": "apps/form/src/features/movement/MovementReviewView.tsx"
-        },
-        {
-          "testID": "movement-critique",
-          "file": "apps/form/src/features/movement/MovementReviewView.tsx"
-        },
-        {
-          "testID": "movement-issue-*",
+          "testID": "movement-save-unsupported",
           "file": "apps/form/src/features/movement/MovementReviewView.tsx"
         },
         {
@@ -10747,16 +10716,17 @@
         }
       ],
       "entryPoints": [
-        "After analyzing, a live set or the sample set"
+        "After analyzing an imported or recorded live clip, after a summary-only live check or from the sample set"
       ],
       "states": [
-        "result",
-        "could not judge",
-        "rep table shows the first 50 and the full count for a longer set",
+        "unscored",
+        "editable estimate from a clip, or manual count prompt",
+        "confirmed count",
+        "a specific visibility limit when observed",
         "saving",
         "a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads",
-        "saved",
-        "save failed",
+        "saved without a score",
+        "save failed, uncertain, or unavailable",
         "deleted"
       ],
       "variants": {
@@ -10795,9 +10765,9 @@
         "Progress > Movement capabilities > a recent check"
       ],
       "states": [
-        "default",
-        "measured elbow angles on bench and overhead presses",
-        "first 50 reps and full count for longer sets saved with the total"
+        "selected lift and date",
+        "confirmed count on a versioned unscored check when provided",
+        "delete action"
       ],
       "variants": {
         "appMode": "n/a",

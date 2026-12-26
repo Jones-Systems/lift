@@ -102,9 +102,10 @@ public final class FormMovementVisionModule: Module {
     View(LiveMovementCameraView.self) {
       Events("onPlateAnchored")
       Prop("anchorOnTap") { (view: LiveMovementCameraView, value: Bool?) in view.anchorOnTap = value ?? true }
-      Prop("showSkeleton") { (view: LiveMovementCameraView, value: Bool?) in view.hud.showSkeleton = value ?? true }
-      Prop("showGuides") { (view: LiveMovementCameraView, value: Bool?) in view.hud.showGuides = value ?? true }
-      Prop("showBarPath") { (view: LiveMovementCameraView, value: Bool?) in view.hud.showBarPath = value ?? true }
+      Prop("showSkeleton") { (view: LiveMovementCameraView, value: Bool?) in view.hud.showSkeleton = value == true }
+      Prop("showGuides") { (view: LiveMovementCameraView, value: Bool?) in view.hud.showGuides = value == true }
+      Prop("showBarPath") { (view: LiveMovementCameraView, value: Bool?) in view.hud.showBarPath = value == true }
+      Prop("showTargetZone") { (view: LiveMovementCameraView, value: Bool?) in view.hud.showTargetZone = value == true }
       Prop("plateDiameterMm") { (view: LiveMovementCameraView, value: Double?) in
         view.plateDiameterMm = value.flatMap { PlateAnchor.diameterRange.contains($0) ? $0 : nil }
       }

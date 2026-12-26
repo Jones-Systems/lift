@@ -204,25 +204,42 @@ const film = async (review: MovementReview | null) => { await act(async () => { 
 test('the camera is asked for only on side-on squats, and refusing it leaves counting by hand', async () => {
   await mount({ saved: notes, camera: cameraPorts('denied') }); await press('a-note-squat-front'); expect(has('a-camera')).toBe(false);
   await press('a-back'); await press('a-note-squat-side'); expect(mockCamera).toBeNull();
-  await press('a-camera'); expect(screen.getByText(/doesn’t save or send it/)).toBeTruthy(); expect(mockCamera).toBeNull();
+  await press('a-camera'); expect(screen.getByText(/doesn’t save or send a video/)).toBeTruthy(); expect(mockCamera).toBeNull();
   await press('a-camera-allow'); await act(async () => undefined);
   expect(screen.getByText(/The camera isn’t allowed, so count this set yourself/)).toBeTruthy(); expect(mockCamera).toBeNull();
   await press('a-begin'); await press('a-add-one'); await press('a-stop'); expect(amount()).toBe('How many, 1');
   await cleanup(); await mount({ saved: notes, camera: cameraPorts('granted', false) }); await press('a-note-squat-side'); expect(has('a-camera')).toBe(false);
 });
 
-test('a camera count is checked by the person, and an unclear or sample one is never used', async () => {
+test('the starting check asks for a manual count after Stop and never credits the native count', async () => {
   const { writes } = await mount({ saved: notes, camera: cameraPorts('granted') }); await press('a-note-squat-side');
   const open = async () => { mockCamera = null; await press('a-camera'); await press('a-camera-allow'); await act(async () => undefined); expect(mockCamera!.ports).toMatchObject({ assessments: null, bodyScans: null }); };
   await open(); await film(null); expect(has('screen-baseline-setup')).toBe(true);
   await open(); await film(seen(['pass'], { sample: true })); expect(has('screen-baseline-setup')).toBe(true); expect(screen.queryByText(/The camera/)).toBeNull(); await film(null);
-  for (const unclear of [seen([]), seen(['pass', 'withheld']), seen(['pass'], { status: 'abstained' }),
-    seen(['pass'], { captureMode: 'post_clip' }), seen(['pass'], { exercise: 'deadlift' }), seen(['pass'], { source: 'saved' })]) {
-    await open(); await film(unclear); expect(screen.getByText(/couldn’t see that set clearly enough/)).toBeTruthy();
+  for (const invalid of [seen(['pass'], { captureMode: 'post_clip' }), seen(['pass'], { exercise: 'deadlift' }), seen(['pass'], { source: 'saved' })]) {
+    await open(); await film(invalid); expect(has('screen-baseline-setup')).toBe(true);
   }
+  await open(); await film(seen([]));
+  expect(amount()).toBe('How many reps did you complete?, —');
+  await press('a-continue');
+  expect(writes.at(-1)!.steps['squat-side']).toMatchObject({ amount: null, source: null });
+  await cleanup();
+  const edited = await mount({ saved: notes, camera: cameraPorts('granted') }); await press('a-note-squat-side');
   await open(); await film(seen(['pass', 'warn', 'pass']));
-  expect(screen.getByText('The camera counted 3. Change it if that’s not right.')).toBeTruthy(); expect(writes).toEqual([]);
-  await press('a-continue'); expect(writes.at(-1)!.steps['squat-side']).toMatchObject({ amount: 3, source: 'camera', sensation: null, effort: null, pain: null });
+  expect(amount()).toBe('How many reps did you complete?, —');
+  expect(screen.queryByText(/camera counted/)).toBeNull();
+  await fireEvent.press(within(screen.getByTestId('a-amount')).getByRole('button', { name: /Increase/ }));
+  await press('a-continue'); expect(edited.writes.at(-1)!.steps['squat-side']).toMatchObject({ amount: 1, source: 'typed', sensation: null, effort: null, pain: null });
+});
+
+test('older starting notes with a camera count open without repeating its unconfirmed amount', async () => {
+  const old = withStep(notes, 'squat-side', { ...emptyResult('to-chair'), amount: 3, source: 'camera' }, DAY);
+  const { writes } = await mount({ saved: old });
+  expect(screen.getByText('No confirmed count')).toBeTruthy();
+  expect(screen.queryByText('3 times')).toBeNull();
+  await press('a-note-squat-side');
+  expect(amount()).toBe('How many reps did you complete?, —');
+  expect(writes).toEqual([]);
 });
 
 test('another account or session never receives these notes, and a failed save can be tried again', async () => {

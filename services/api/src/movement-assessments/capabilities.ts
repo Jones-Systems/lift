@@ -1,4 +1,5 @@
 import { MOVEMENT_CAPABILITIES_SCHEMA, type MovementAssessmentInput, type MovementExerciseKind } from './schemas.js';
+import { movementClaimApproved } from './approvedClaims.js';
 
 // Longitudinal Movement Capabilities. Assessments are only ever compared inside one cohort: the same exercise captured
 // under the same protocol fingerprint. A change of camera view, tracker, plate calibration or frame rate starts a new
@@ -11,6 +12,8 @@ export interface RollupRow {
   summary: MovementAssessmentInput['summary'];
   capability: MovementAssessmentInput['capability'];
   critique: MovementAssessmentInput['critique'];
+  /** Legacy clients and stored v1 records provide no qualified measurement revision. */
+  measurementRevision?: number;
 }
 
 export type TrendStatus = 'no_data' | 'insufficient_history' | 'trend';
@@ -64,12 +67,14 @@ const velocityDef: Def = { id: 'meanConcentricVelocityMs', polarity: 'neutral', 
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+const noTrend = (): MetricTrend => ({ status: 'no_data', sampleCount: 0, latest: null, baseline: null,
+  deltaFromBaseline: null, recentDelta: null, direction: null, assessment: null });
 
 /** Rows are oldest first. The baseline never includes the latest value; recent compares the newest window to the one before it. */
 export function trendOf(rows: readonly RollupRow[], def: Def): MetricTrend {
   const values = rows.map(def.read).filter((value): value is number => value !== null);
   const n = values.length;
-  if (n === 0) return { status: 'no_data', sampleCount: 0, latest: null, baseline: null, deltaFromBaseline: null, recentDelta: null, direction: null, assessment: null };
+  if (n === 0) return noTrend();
   const latest = values[n - 1]!;
   if (n === 1) return { status: 'insufficient_history', sampleCount: 1, latest: round(latest), baseline: null, deltaFromBaseline: null, recentDelta: null, direction: null, assessment: null };
   const baseline = mean(values.slice(0, Math.min(3, n - 1)));
@@ -125,7 +130,10 @@ function faultsOf(rows: readonly RollupRow[]): CohortCapability['faults'] {
 
 function cohortOf(rows: readonly RollupRow[], isCurrent: boolean): CohortCapability {
   const first = rows[0]!, latest = rows[rows.length - 1]!, protocol = latest.captureProtocol;
-  const metrics = Object.fromEntries(trendMetrics.map(def => [def.id, trendOf(rows, def)])) as CohortCapability['metrics'];
+  const revision = latest.measurementRevision;
+  const canCompare = revision !== undefined && movementClaimApproved(`trends@${revision}`)
+    && rows.every(row => row.measurementRevision === revision);
+  const metrics = Object.fromEntries(trendMetrics.map(def => [def.id, canCompare ? trendOf(rows, def) : noTrend()])) as CohortCapability['metrics'];
   return {
     protocolFingerprint: protocol.protocolFingerprint, isCurrent,
     cameraView: protocol.cameraView, trackerMode: protocol.trackerMode, plateCalibrated: protocol.plateCalibrated,
@@ -135,8 +143,8 @@ function cohortOf(rows: readonly RollupRow[], isCurrent: boolean): CohortCapabil
     firstAt: first.createdAt, lastAt: latest.createdAt, latestAssessmentId: latest.id,
     metrics,
     // Physical velocity only exists under a calibrated plate; an uncalibrated cohort never reports a velocity trend.
-    velocity: protocol.plateCalibrated ? trendOf(rows, velocityDef) : { status: 'uncalibrated', sampleCount: 0 },
-    faults: faultsOf(rows),
+    velocity: protocol.plateCalibrated ? (canCompare ? trendOf(rows, velocityDef) : noTrend()) : { status: 'uncalibrated', sampleCount: 0 },
+    faults: canCompare ? faultsOf(rows) : { counts: { recurring: 0, resolved: 0, new: 0 }, recurring: [], resolved: [], new: [] },
   };
 }
 

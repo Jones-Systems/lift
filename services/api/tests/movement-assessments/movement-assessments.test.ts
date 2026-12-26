@@ -10,6 +10,7 @@ import { lifecycleMigration } from '../../src/lifecycle/migration.js';
 import { movementAssessmentInputSchema, MOVEMENT_ASSESSMENT_SCHEMA_VERSION } from '../../src/movement-assessments/schemas.js';
 import { buildMovementCapabilities, trendOf, type RollupRow } from '../../src/movement-assessments/capabilities.js';
 import { containsMedia } from '../../src/movement-assessments/media-guard.js';
+import { buildAccountExport } from '../../src/lifecycle/export.js';
 import { copyMigratedTemplate } from '../template-db.js';
 import { decodeMovementAssessment as decodeInstalled } from './installed-app-decoder.js';
 
@@ -456,7 +457,7 @@ test('malformed assessments are refused as invalid input', () => fixture(async f
   assert.equal((await save(f, token, assessment({ barPathSummary: Array.from({ length: 120 }, () => ({ x: 0.5, y: 0.5, phase: 'concentric', repIndex: 1 })) }))).status, 201);
 }));
 
-test('capabilities roll comparable sessions into trends, faults and calibrated velocity', () => fixture(async f => {
+test('capabilities retain history facts and withhold legacy comparisons, faults and calibrated velocity', () => fixture(async f => {
   const token = await f.signup(emails[0]!);
   const scores = [60, 64, 70, 78];
   const faults = [['knee_cave', 'heel_rise'], ['knee_cave'], ['knee_cave', 'torso_lean'], ['torso_lean', 'bar_drift']];
@@ -484,25 +485,14 @@ test('capabilities roll comparable sessions into trends, faults and calibrated v
   assert.equal(cohort.assessmentCount, 4);
   assert.deepEqual(cohort.captureModes, { post_clip: 4, live: 0 });
 
-  assert.deepEqual(cohort.metrics.overallScore, { status: 'trend', sampleCount: 4, latest: 78, baseline: 64.667,
-    deltaFromBaseline: 13.333, recentDelta: 12, direction: 'up', assessment: 'improving' });
-  assert.equal(cohort.metrics.depthConsistency.latest, 76);
-  assert.equal(cohort.metrics.depthConsistency.assessment, 'improving');
-  assert.equal(cohort.metrics.tempoControl.assessment, 'steady');
-  assert.equal(cohort.metrics.barPathEfficiency.status, 'no_data');
-  assert.equal(cohort.metrics.avgEccentricSec.direction, 'up');
-  assert.equal(cohort.metrics.avgEccentricSec.assessment, 'unrated');
-  assert.equal(cohort.metrics.maxHorizontalDriftPct.direction, 'down');
-  assert.equal(cohort.metrics.maxHorizontalDriftPct.assessment, 'improving');
-  assert.equal(cohort.velocity.status, 'trend');
-  assert.equal(cohort.velocity.latest, 0.58);
-  assert.equal(cohort.velocity.assessment, 'unrated');
-
-  assert.deepEqual(cohort.faults.counts, { recurring: 1, resolved: 1, new: 1 });
-  assert.deepEqual(cohort.faults.recurring.map((fault: { code: string }) => fault.code), ['torso_lean']);
-  assert.deepEqual(cohort.faults.resolved.map((fault: { code: string }) => fault.code), ['heel_rise']);
-  assert.deepEqual(cohort.faults.new.map((fault: { code: string }) => fault.code), ['bar_drift']);
-  assert.equal(cohort.faults.recurring[0].occurrences, 2);
+  const unavailable = { status: 'no_data', sampleCount: 0, latest: null, baseline: null,
+    deltaFromBaseline: null, recentDelta: null, direction: null, assessment: null };
+  assert.deepEqual(Object.keys(cohort.metrics).sort(), [
+    'avgEccentricSec', 'barPathEfficiency', 'depthConsistency', 'maxHorizontalDriftPct', 'overallScore', 'tempoControl',
+  ]);
+  for (const metric of Object.values(cohort.metrics)) assert.deepEqual(metric, unavailable);
+  assert.deepEqual(cohort.velocity, unavailable);
+  assert.deepEqual(cohort.faults, { counts: { recurring: 0, resolved: 0, new: 0 }, recurring: [], resolved: [], new: [] });
 
   // The exercise filter scopes the rollup; another account sees nothing.
   assert.equal((await f.request(`${path}/capabilities?exerciseKind=deadlift`, { token })).body.exercises.length, 0);
@@ -518,15 +508,14 @@ test('a fault the newest checks could not measure is never reported as resolved'
   };
   const faults = (rows: RollupRow[]) => buildMovementCapabilities(rows, new Date('2026-12-15T12:00:00Z'), 500, false).exercises[0]!.cohorts[0]!.faults;
   const old = ['depth', 'eccentric_tempo', 'bar_over_midfoot', 'velocity_loss'];
-  const codes = (list: { code: string }[]) => list.map(fault => fault.code);
-  // Two newer checks measured the other faults. Depth and range scores alone cannot resolve a heel fault.
-  assert.deepEqual(codes(faults([row(1, [...old, 'heel_lift']), row(2, []), row(3, [])]).resolved), [...old].sort());
-  // Two newer checks where the legs and the bar were hidden: nothing was measured, so nothing is resolved.
   const hidden = { depthConsistency: null, romScore: null, barPathEfficiency: null };
-  assert.deepEqual(codes(faults([row(1, old), row(2, [], hidden, null), row(3, [], hidden, null)]).resolved), ['eccentric_tempo']);
-  // One unmeasured check among the newest two is enough to hold the claim back.
-  assert.deepEqual(codes(faults([row(1, old), row(2, []), row(3, [], { romScore: null })]).resolved), ['bar_over_midfoot', 'eccentric_tempo', 'velocity_loss']);
-  assert.deepEqual(faults([row(1, old), row(2, [], hidden, null), row(3, [], hidden, null)]).counts, { recurring: 0, resolved: 1, new: 0 });
+  for (const rows of [
+    [row(1, [...old, 'heel_lift']), row(2, []), row(3, [])],
+    [row(1, old), row(2, [], hidden, null), row(3, [], hidden, null)],
+    [row(1, old), row(2, []), row(3, [], { romScore: null })],
+  ]) {
+    assert.deepEqual(faults(rows), { counts: { recurring: 0, resolved: 0, new: 0 }, recurring: [], resolved: [], new: [] });
+  }
 });
 
 test('a protocol change is reported as a separate cohort, never compared with the old one', () => fixture(async f => {
@@ -548,18 +537,18 @@ test('a protocol change is reported as a separate cohort, never compared with th
   assert.deepEqual(squat.cohorts.map((cohort: { protocolFingerprint: string; isCurrent: boolean }) => [cohort.protocolFingerprint, cohort.isCurrent]),
     [['side-30-pose-v1', true], ['side-30-plate-450-v1', false]]);
   const [current, previous] = squat.cohorts;
-  // Each cohort trends only against itself: 90 -> 92 and 50 -> 55, never 55 -> 90.
-  assert.equal(current.metrics.overallScore.latest, 92);
-  assert.equal(current.metrics.overallScore.baseline, 90);
-  assert.equal(current.metrics.overallScore.deltaFromBaseline, 2);
-  assert.equal(previous.metrics.overallScore.latest, 55);
-  assert.equal(previous.metrics.overallScore.baseline, 50);
-  // Velocity exists only for the calibrated cohort.
+  assert.equal(current.metrics.overallScore.status, 'no_data');
+  assert.equal(current.metrics.overallScore.latest, null);
+  assert.equal(previous.metrics.overallScore.baseline, null);
+  assert.equal(previous.metrics.overallScore.recentDelta, null);
   assert.deepEqual(current.velocity, { status: 'uncalibrated', sampleCount: 0 });
-  assert.equal(previous.velocity.status, 'trend');
+  assert.equal(previous.velocity.status, 'no_data');
   const deadlift = rollup.body.exercises.find((item: { exerciseKind: string }) => item.exerciseKind === 'deadlift');
   assert.equal(deadlift.comparability.status, 'single_protocol');
-  assert.equal(deadlift.cohorts[0].metrics.overallScore.status, 'insufficient_history');
+  assert.equal(deadlift.cohorts[0].metrics.overallScore.status, 'no_data');
+  const mixed = await f.request(`${path}/capabilities?include=unscored`, { token });
+  assert.equal(mixed.body.exercises.find((item: { exerciseKind: string }) => item.exerciseKind === 'squat').protocolChanged, true);
+  assert.equal(mixed.body.exercises.find((item: { exerciseKind: string }) => item.exerciseKind === 'deadlift').protocolChanged, false);
 }));
 
 test('lifecycle compositions hold movement persistence until erasure is qualified', () => fixture(async f => {
@@ -641,3 +630,107 @@ test('the rollup is empty-safe and orders the exercise with the newest assessmen
   assert.deepEqual(mixed.exercises.map(item => item.exerciseKind), ['squat', 'deadlift']);
   assert.equal(mixed.window.truncated, true);
 });
+
+const unscored = (confirmedRepCount: number | null = null) =>
+  ({ schemaVersion: 2, kind: 'unscored', exerciseKind: 'squat', captureMode: 'live', confirmedRepCount });
+
+test('negotiated unscored saves are exact and idempotent, with an optional confirmed count', () => fixture(async f => {
+  const token = await f.signup(emails[0]!);
+  const target = `${path}?include=unscored`;
+  for (const count of [null, 8, Number.MAX_SAFE_INTEGER]) {
+    const input = unscored(count);
+    const args = { method: 'POST', token, key: `unscored-${count}`, body: input };
+    const saved = await f.request(target, args);
+    assert.equal(saved.status, 201);
+    const { id, accountId, createdAt, ...result } = saved.body;
+    assert.deepEqual(result, input);
+    assert.ok(id && accountId && createdAt);
+    assert.deepEqual(await f.request(target, args), saved);
+    assert.equal((await f.request(target, { ...args, body: unscored(6) })).status, 409);
+    assert.deepEqual((await f.request(`${path}/${id}?include=unscored`, { token })).body, saved.body);
+    assert.equal((await f.request(`${path}/${id}`, { token })).status, 404);
+    assert.equal((await f.request(`${path}/${id}?include=review`, { token })).status, 404);
+    assert.equal((await f.request(`${path}/${id}`, { token, method: 'DELETE', key: 'legacy-delete' })).status, 404);
+  }
+  for (const score of [0, -1, 2.5, '3', 2 ** 53, undefined]) {
+    assert.equal((await f.request(target, { method: 'POST', token, key: 'bad-count', body: { ...unscored(), confirmedRepCount: score } })).status, 422);
+  }
+  for (const field of [{ overallScore: 0 }, { reps: [] }, { status: 'pass' }, { video: 'x' }, { cue: 'old cue' }, { accountId: 'other' }]) {
+    assert.equal((await f.request(target, { method: 'POST', token, key: 'bad-field', body: { ...unscored(), ...field } })).status, 422);
+  }
+  assert.equal((await save(f, token, unscored())).status, 422);
+  assert.equal((await f.request(target, { method: 'POST', token, key: 'no-v1', body: assessment() })).status, 422);
+  assert.equal((await f.request(`${path}/capabilities?include=unscored`, { token })).body.unscoredSave, true);
+}));
+
+test('unscored documents stay out of installed and rolled-back reads before pagination and remain in export and deletion', () => fixture(async f => {
+  const token = await f.signup(emails[0]!), other = await f.signup(emails[1]!);
+  const legacy = await save(f, token, assessment());
+  assert.equal(legacy.status, 201);
+  const before = f.backend.db.prepare('SELECT assessment FROM movement_assessments WHERE id=?').get(legacy.body.id);
+  const added = await f.request(`${path}?include=unscored`, { method: 'POST', token, key: 'new', body: unscored(4) });
+  assert.equal(added.status, 201);
+  for (const suffix of ['', '&include=review']) {
+    const page = await f.request(`${path}?limit=1${suffix}`, { token });
+    assert.deepEqual(page.body.items, [legacy.body]);
+    assert.deepEqual(decodeInstalled(page.body.items[0]), legacy.body);
+  }
+  const db = f.backend.db, account = added.body.accountId;
+  // The pre-v2 binary queries the assessment table without a format predicate.
+  assert.deepEqual(db.prepare('SELECT id FROM movement_assessments WHERE account_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1')
+    .get(account), { id: legacy.body.id });
+  assert.deepEqual((await f.request(`${path}?include=unscored&limit=1`, { token })).body.items, [added.body]);
+  assert.deepEqual((await f.request(`${path}?include=unscored&limit=2`, { token })).body.items, [added.body, legacy.body]);
+  assert.deepEqual((await f.request(`${path}?include=unscored`, { token: other })).body.items, []);
+  const legacyCapabilities = await f.request(`${path}/capabilities`, { token });
+  assert.equal(legacyCapabilities.body.window.assessmentCount, 1);
+  assert.equal(legacyCapabilities.body.exercises[0].cohorts[0].metrics.overallScore.latest, null);
+  const history = await f.request(`${path}/capabilities?include=unscored`, { token });
+  assert.deepEqual(history.body.exercises, [{ exerciseKind: 'squat', assessmentCount: 2, latestAt: added.body.createdAt, protocolChanged: false }]);
+  const owner = db.prepare('SELECT id AS accountId,auth_user_id AS authUserId FROM form_accounts WHERE id=?').get(account) as
+    { accountId: string; authUserId: string };
+  const exportCheck = () => JSON.parse(buildAccountExport(db, { ...owner, sessionId: 'synthetic', epoch: 0 }, () => {}).json)
+    .records.filter((row: { category: string; value: { kind?: string } }) => row.category === 'documents' && row.value.kind?.startsWith('movement-review/v2/'));
+  assert.deepEqual(exportCheck(), [{ category: 'documents', value: { kind: `movement-review/v2/${added.body.id}`, revision: 1, data: added.body } }]);
+  const detail = `${path}/${added.body.id}?include=unscored`;
+  const remove = { method: 'DELETE', token, key: 'remove' };
+  assert.equal((await f.request(detail, { ...remove, token: other })).status, 404);
+  assert.equal((await f.request(detail, remove)).status, 200);
+  assert.equal((await f.request(detail, remove)).status, 200);
+  assert.equal((await f.request(detail, { token })).status, 404);
+  assert.equal((await f.request(`${path}?include=unscored`, { method: 'POST', token, key: 'new', body: unscored(4) })).status, 404);
+  assert.deepEqual(exportCheck(), []);
+  assert.deepEqual(db.prepare('SELECT assessment FROM movement_assessments WHERE id=?').get(legacy.body.id), before);
+}));
+
+test('unscored saves validate linked workouts and set revisions without logging a workout rep', () => fixture(async f => {
+  const token = await f.signup(emails[0]!), other = await f.signup(emails[1]!);
+  const post = (url: string, key: string, body: unknown, owner = token, method = 'POST') =>
+    f.request(url, { method, key, token: owner, body });
+  const plan = await post('/v1/plans', 'plan', { name: 'Synthetic routine', minutes: 30,
+    items: [{ id: 'squat', exerciseId: 'goblet-squat', setTarget: 3, repMin: 8, repMax: 10, targetKg: 12 }] });
+  assert.equal(plan.status, 201);
+  const started = await post('/v1/workout-sessions', 'start', { planId: plan.body.id, expectedPlanRevision: plan.body.revision });
+  assert.equal(started.status, 201);
+  const session = started.body, occurrenceId = session.occurrences[0].id;
+  const workout = `/v1/workout-sessions/${session.id}`;
+  const logged = await post(`${workout}/sets`, 'log', { occurrenceId, setNumber: 1, expectedRevision: session.revision,
+    reps: 8, weightKg: 12, status: 'confirmed' });
+  assert.equal(logged.status, 201);
+  const set = logged.body.set;
+  const edited = await post(`${workout}/sets/${set.id}`, 'edit', { expectedRevision: set.revision,
+    reps: 9, weightKg: 12, status: 'confirmed' }, token, 'PATCH');
+  assert.equal(edited.status, 200);
+  const target = `${path}?include=unscored`;
+  const input = { ...unscored(6), workoutSessionId: session.id, exerciseOccurrenceId: occurrenceId, setId: set.id, setRevision: set.revision };
+  assert.equal((await post(target, 'other', input, other)).status, 422);
+  for (const change of [{ workoutSessionId: 'missing' }, { exerciseOccurrenceId: 'wrong' }, { setId: 'missing' }, { setRevision: 999 }]) {
+    assert.equal((await post(target, 'validate', { ...input, ...change })).status, 422);
+  }
+  const kept = await post(target, 'linked', input);
+  assert.equal(kept.status, 201);
+  assert.deepEqual((await f.request(`${target}&workoutSessionId=${session.id}`, { token })).body.items, [kept.body]);
+  assert.equal(kept.body.setRevision, set.revision);
+  assert.equal(kept.body.confirmedRepCount, 6);
+  assert.equal((await f.request(workout, { token })).body.sets[0].reps, 9);
+}));

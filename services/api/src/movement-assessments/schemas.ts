@@ -137,6 +137,21 @@ export const movementAssessmentInputSchema = z.object({
 export type MovementAssessmentInput = z.infer<typeof movementAssessmentInputSchema>;
 export type MovementAssessmentRecord = MovementAssessmentInput & { id: string; accountId: string; createdAt: string };
 
+export const unscoredReviewSchema = z.object({
+  schemaVersion: z.literal(2), kind: z.literal('unscored'),
+  exerciseKind: z.enum(movementExerciseKinds), captureMode: z.enum(['post_clip', 'live']),
+  workoutSessionId: identifier.optional(), exerciseOccurrenceId: identifier.optional(),
+  setId: identifier.optional(), setRevision: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  confirmedRepCount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable(),
+}).strict().refine(input => input.setRevision === undefined || input.setId !== undefined);
+
+export const unscoredReviewRecordSchema = unscoredReviewSchema.safeExtend({
+  id: z.uuid(), accountId: z.uuid(), createdAt: z.iso.datetime(),
+}).strict();
+export type UnscoredReviewV2 = z.infer<typeof unscoredReviewSchema>;
+export type UnscoredReviewRecord = z.infer<typeof unscoredReviewRecordSchema>;
+export const MOVEMENT_HISTORY_SCHEMA = 'form.movement-history/v2' as const;
+
 export const movementListQuerySchema = z.object({
   exerciseKind: z.enum(movementExerciseKinds).optional(),
   workoutSessionId: identifier.optional(),

@@ -117,7 +117,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in 
 | Check form: mark the plate | Setup > choose a video | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
 | Check form: analyzing | Mark the plate > analyze | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
 | Check form: live camera | Setup > live check | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
-| Check form: review | After analyzing, a live set or the sample set | [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx) | Shipped |
+| Check form: review | After analyzing an imported or recorded live clip, after a summary-only live check or from the sample set | [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx) | Shipped |
 | Saved form check | A saved-check badge on a workout or session movement; Progress > Movement capabilities > a recent check | [features/movement/MovementCaptureFlow.tsx](../src/features/movement/MovementCaptureFlow.tsx) | Shipped |
 | Delete saved check confirmation | Saved form check > Delete; Check form: review > Delete, once saved | [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx) | Shipped |
 

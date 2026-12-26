@@ -603,15 +603,22 @@ test('saved blocks keep their order and size, including unavailable and empty fo
     type:'report',settings:{viewMode,range:'weekly',reportTypes:['volume'],maxReports:1}
   }))
   blocks.splice(1,0,{type:'totals',hidden:true},{type:'form_checks'})
-  for (const status of [501,200]) {
+  const legacy = {schemaVersion:1,capability:{overallScore:79},critique:{strengths:['Old coaching']}};
+  const unscored = {schemaVersion:2,kind:'unscored',confirmedRepCount:5};
+  for (const [status,items,label] of [[501,[],/unavailable/],[200,[],/No form checks/],
+    [200,[legacy,unscored],/Recent form checks · 2/],[422,[legacy],/Recent form checks · 1/]]) {
+    const paths = [];
     await training.renderBlocks(root,blocks,{signal:new AbortController().signal,api:{get:async path => {
-      assert.equal(path,'/v1/movement-assessments')
+      paths.push(path)
       if (status===501) throw Object.assign(new Error(),{status})
-      return {items:[]}
+      if (status===422 && paths.length===1) throw Object.assign(new Error(),{status,code:'movement_assessment_invalid_input'})
+      return {items}
     }}})
+    assert.deepEqual(paths,status===422 ? ['/v1/movement-assessments?include=unscored','/v1/movement-assessments'] : ['/v1/movement-assessments?include=unscored'])
     const slots = root.children[0].children
     assert.deepEqual(slots.map(node => node.dataset.block),['report','form_checks','report','report'])
-    assert.match(slots[1].innerHTML,status===501 ? /unavailable/ : /No form checks/)
+    assert.match(slots[1].innerHTML,label)
+    assert.doesNotMatch(slots[1].innerHTML,/79|Old coaching|5 reps/)
     for (const [i,size] of [[0,'compact'],[2,'cards'],[3,'chart']])
       assert.ok(slots[i].innerHTML.includes('tr-'+size))
   }

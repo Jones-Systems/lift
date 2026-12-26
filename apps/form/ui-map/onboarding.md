@@ -117,7 +117,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Continue from coach style, unless an injury needs checking first; Settings > Starting check
 - Reachable: Shipped
 - Source: [features/baseline/BaselineFlow.tsx](../src/features/baseline/BaselineFlow.tsx), [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
-- States: loading; start; setup; timer or counter; answers; feeling unwell; stopped by a warning sign; ended for today with or without notes; follow-up pending before a first plan; notes; camera asked or refused; notes not saved
+- States: loading; start; setup; timer or counter; answers; feeling unwell; stopped by a warning sign; ended for today with or without notes; follow-up pending before a first plan; notes; camera asked or refused; manual count after stopping the camera; notes not saved
 - Test ids: `screen-baseline-*` `a-captions` `a-way-*` `a-begin` `a-stop` `a-add-one` `a-amount` `a-unwell` `a-note-*` `a-easier` `a-delete-notes`
 
 ## Onboarding: first plan
