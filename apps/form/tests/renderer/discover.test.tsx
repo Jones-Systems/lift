@@ -1,0 +1,83 @@
+import 'react-native-gesture-handler/jestSetup';
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { DiscoverRoot } from '../../src/discover';
+import { articles } from '../../src/discover/data/articles.generated';
+import { clips } from '../../src/discover/figure/clips';
+import { movementById, movements, searchMovements } from '../../src/discover/data/movements';
+import { notes } from '../../src/discover/data/notes';
+
+afterEach(async () => { await cleanup(); });
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
+// The people need a graphics context. Their poses and data are checked below.
+jest.mock('../../src/discover/figure/Mover', () => ({ Mover: () => null }));
+
+// The renderer never answers a position question, and a note opens beside the mark that was pressed.
+const native: { default: { measureInWindow: jest.Mock } } = jest.requireActual('@react-native/jest-preset/jest/MockNativeMethods');
+beforeEach(() => {
+  native.default.measureInWindow.mockImplementation(((answer: (x: number, y: number, w: number, h: number) => void) => answer(100, 200, 48, 48)) as never);
+});
+
+const open = (query: string) => render(<DiscoverRoot query={new URLSearchParams('calm=1&keep=0&' + query)} />);
+
+describe('movement data', () => {
+  it('gives every movement a pose, a cue, a care note and matching neighbours', () => {
+    expect(new Set(movements.map(m => m.id)).size).toBe(movements.length);
+    for (const item of movements) {
+      expect(clips[item.id]).toBeDefined();
+      expect(item.cues.length).toBeGreaterThan(0);
+      expect(item.care).toBeTruthy();
+      if (item.easier) expect(movementById[item.easier.id].harder?.id).toBe(item.id);
+      if (item.harder) expect(movementById[item.harder.id].easier?.id).toBe(item.id);
+    }
+  });
+  it('finds movements by everyday words and by what someone has', () => {
+    expect(searchMovements(movements, { query: 'chair' })[0].id).toBe('sit-to-stand');
+    expect(searchMovements(movements, { gear: 'none' }).every(m => m.gear.length === 0)).toBe(true);
+  });
+  it('points every question mark at something that exists', () => {
+    for (const note of Object.values(notes)) {
+      const route = 'link' in note ? note.link?.route : undefined;
+      if (route?.screen === 'movement') expect(movementById[route.id ?? '']).toBeDefined();
+      if (route?.screen === 'article') expect(articles.some(a => a.slug === route.id)).toBe(true);
+    }
+  });
+});
+
+describe('the rest of the app', () => {
+  it('opens the library from More', async () => {
+    await open('screen=today');
+    await fireEvent.press(screen.getByTestId('more'));
+    await fireEvent.press(screen.getByLabelText(/^Library/));
+    expect(screen.getByTestId('screen-library')).toBeTruthy();
+    expect(screen.queryByTestId('more-menu')).toBeNull();
+  });
+  it('explains a word and leads to its article', async () => {
+    await open('screen=today');
+    await fireEvent.press(screen.getByTestId('ask-plan'));
+    await act(async () => { await Promise.resolve(); });
+    const link = notes.plan.link;
+    expect(link).toBeDefined();
+    await fireEvent.press(screen.getByLabelText(link!.label));
+    expect(screen.getByTestId('screen-' + link!.route.screen)).toBeTruthy();
+  });
+  it('never starts a workout from the Workout tab without asking first', async () => {
+    await open('screen=today');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Workout' }));
+    expect(screen.queryByText('Start Full body?')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Look it over and start'));
+    expect(screen.getByText('Start Full body?')).toBeTruthy();
+    for (const name of ['Goblet squat', 'One-arm row', 'Wall push-up', 'Dead bug']) expect(screen.getByText(name)).toBeTruthy();
+  });
+  it('swaps a movement and puts it back', async () => {
+    await open('screen=workout');
+    await fireEvent.press(screen.getByLabelText(/^One-arm row/));
+    await fireEvent.press(screen.getByLabelText('Harder: Bent-over row'));
+    expect(screen.getByLabelText(/^Bent-over row/)).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Undo'));
+    expect(screen.getByLabelText(/^One-arm row/)).toBeTruthy();
+  });
+});

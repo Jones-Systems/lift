@@ -1,6 +1,6 @@
 import type { Clip } from '../../journeys/athlete/contract';
 import { camera } from '../../journeys/athlete/render/space';
-import { effort, type Turn } from './figure';
+import type { Turn } from './figure';
 import { createStage, type Figure } from './gl';
 
 /**
@@ -8,7 +8,7 @@ import { createStage, type Figure } from './gl';
  * Browsers allow only a handful of WebGL contexts, so one per tile would fail partway down the library.
  */
 export type Seat = {
-  canvas: HTMLCanvasElement; pen: CanvasRenderingContext2D; figure: Figure; clip: Clip;
+  effort: (phase: number) => number; canvas: HTMLCanvasElement; pen: CanvasRenderingContext2D; figure: Figure; clip: Clip;
   phase: number; playing: boolean; warm: number; warmNow: number; heat: [number, number, number]; turn?: Turn; hero: boolean;
   onBeat?: (amount: number) => void;
   visible: boolean; stale: boolean; last: number;
@@ -62,7 +62,7 @@ function frame(now: number) {
     if (seat.playing) seat.phase = (seat.phase + passed / seat.clip.durationMs) % 1;
     seat.warmNow = warming ? seat.warmNow + (seat.warm - seat.warmNow) * 0.16 : seat.warm;
     paint(seat);
-    seat.onBeat?.(effort(seat.phase));
+    seat.onBeat?.(seat.effort(seat.phase));
   }
   if (busy) wake();
 }

@@ -16,7 +16,7 @@ export function Sheet({ title, children, foot, onClose }: { title: string; child
   const value = useUnfold(true);
   const close = onClose ?? nav.close;
   return <View style={h.cover} accessibilityViewIsModal>
-    <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={[h.cover, { backgroundColor: skin.veil }]} />
+    <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={[h.behind, { backgroundColor: skin.veil }]} />
     <View pointerEvents="box-none" style={h.dock}>
       <Animated.View style={[h.sheet, { backgroundColor: skin.page }, fold(value, 'bottom')]}>
         <View style={[h.sheetBody, g.between]}>

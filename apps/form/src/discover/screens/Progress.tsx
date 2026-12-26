@@ -1,15 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, View } from 'react-native';
 import { Ask } from '../ask/Ask';
+import { movementById } from '../data/movements';
 import { bars, samplePast, short, type Bar, type Measure, type Span } from '../data/past';
+import type { Family } from '../contract';
 import { useNav } from '../nav';
 import { Chip, TextLink } from '../paper/controls';
 import { Cutout } from '../paper/Cutout';
-import { native, Tap } from '../paper/motion';
+import { Tap } from '../paper/motion';
+import { families, familyName, familyShape } from '../paper/shapes';
 import { useCalm, useSkin, Words } from '../theme';
 import { Page } from './Page';
 import { g } from './page.tokens';
-import { chart, h } from './home.tokens';
+import { areaSize, chart, h } from './home.tokens';
 
 const past = samplePast();
 
@@ -37,6 +40,29 @@ function Column({ bar, top, i, on, press }: { bar: Bar; top: number; i: number; 
   </Tap>;
 }
 
+/** One body area. Its paper is as big as the share of the work it did, and it opens those movements. */
+function Area({ family, count, most, open }: { family: Family; count: number; most: number; open(): void }) {
+  const skin = useSkin();
+  const calm = useCalm();
+  const size = areaSize(count, most);
+  const grow = useRef(new Animated.Value(size)).current;
+  useEffect(() => {
+    if (calm) { grow.setValue(size); return; }
+    const move = Animated.spring(grow, { toValue: size, stiffness: 170, damping: 14, useNativeDriver: false, isInteraction: false });
+    move.start();
+    return () => move.stop();
+  }, [calm, grow, size]);
+  return <Tap label={`${familyName[family]}: ${count} ${count === 1 ? 'time' : 'times'}. See these movements`} onPress={open} style={h.area}>
+    <View style={h.areaInner}>
+      <View style={h.areaArt}>
+        <Animated.View style={{ width: grow, height: grow }}><Cutout shape={familyShape[family]} color={count ? skin.papers[family].sheet : skin.papers[family].pale} style={g.paper} /></Animated.View>
+        <View style={h.areaCount}><Words as="label" color={skin.papers[family].deep}>{count}</Words></View>
+      </View>
+      <Words as="small" center>{familyName[family]}</Words>
+    </View>
+  </Tap>;
+}
+
 export function ProgressScreen() {
   const nav = useNav();
   const [what, setWhat] = useState<Measure>('weight');
@@ -45,6 +71,12 @@ export function ProgressScreen() {
   const [picked, pick] = useState<string | null>(null);
   const chosen = list.find(bar => bar.key === picked) ?? list[list.length - 1];
   const top = Math.max(...list.map(bar => bar.value), 1);
+  const counts = useMemo(() => {
+    const seen: Record<Family, number> = { legs: 0, hips: 0, chest: 0, back: 0, arms: 0, middle: 0 };
+    for (const row of chosen.rows) for (const id of row.moves) seen[movementById[id].family]++;
+    return seen;
+  }, [chosen]);
+  const most = Math.max(1, ...Object.values(counts));
   return <Page title="Progress">
     <View style={g.wrap}>
       <Chip label="Weight lifted" selected={what === 'weight'} onPress={() => setWhat('weight')} />
@@ -59,6 +91,8 @@ export function ProgressScreen() {
       {([['weeks', 'Weeks'], ['months', 'Months'], ['all', 'All time']] as const).map(([key, label]) =>
         <Chip key={key} label={label} selected={span === key} onPress={() => { setSpan(key); pick(null); }} />)}
     </View>
+    <View style={g.block}><Words as="heading">What you worked</Words></View>
+    <View style={h.areas}>{families.map(family => <Area key={family} family={family} count={counts[family]} most={most} open={() => nav.go({ screen: 'library', family })} />)}</View>
     <TextLink icon="history" label="See every workout" onPress={() => nav.go({ screen: 'history' })} />
   </Page>;
 }

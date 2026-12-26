@@ -6,8 +6,8 @@ import { camera } from '../../journeys/athlete/render/space';
 import { still } from '../../journeys/athlete/render/still';
 import { Surface } from '../../journeys/athlete/render/Surface';
 import { useSkin } from '../theme';
-import { clipFor, stillPhase } from './clips';
-import { effort, figureFor, rgb } from './figure';
+import { clipFor, effortOf, stillPhase, turnLimits } from './clips';
+import { figureFor, rgb } from './figure';
 import { createStage } from './gl';
 import type { MoverProps } from './mover.contract';
 
@@ -64,6 +64,7 @@ function Live({ item, playing, turn, warm = 0, beat, resting, w, h, fail }: Move
     const clip = clipFor(item.id);
     const figure = figureFor(item, skin);
     const heat = rgb(skin.heat);
+    if (turn) turn.limits = turnLimits[item.id];
     let request = 0, last = 0;
     if (!playing) clock.current.phase = resting;
     const draw = (now?: number) => {
@@ -76,7 +77,7 @@ function Live({ item, playing, turn, warm = 0, beat, resting, w, h, fail }: Move
         stage.draw(figure, clip.pose(c.phase), camera(clip, w / h, turn?.value ?? 0), context.gl.drawingBufferWidth, context.gl.drawingBufferHeight, c.warm, heat);
         context.present();
       } catch { broken.current(); return; }
-      beat?.setValue(effort(c.phase));
+      beat?.setValue(effortOf(item.id, c.phase));
       if (playing || warming) request = requestAnimationFrame(draw);
     };
     const turned = () => { if (!request) request = requestAnimationFrame(draw); };

@@ -4,7 +4,7 @@ import { pngUri } from '../../journeys/athlete/render/png';
 import { camera } from '../../journeys/athlete/render/space';
 import { still } from '../../journeys/athlete/render/still';
 import { useSkin } from '../theme';
-import { clipFor, stillPhase } from './clips';
+import { clipFor, effortOf, stillPhase, turnLimits } from './clips';
 import { figureFor, rgb } from './figure';
 import type { MoverProps } from './mover.contract';
 import { canDraw, take, wake, type Seat } from './studio.web';
@@ -31,10 +31,11 @@ export function Mover(props: MoverProps) {
     const pen = node.getContext('2d');
     if (!pen) return;
     const next: Seat = {
-      canvas: node, pen, figure, clip, phase: resting, playing: false, warm, warmNow: warm, heat: rgb(skin.heat), turn, hero,
+      effort: at => effortOf(item.id, at), canvas: node, pen, figure, clip, phase: resting, playing: false, warm, warmNow: warm, heat: rgb(skin.heat), turn, hero,
       visible: false, stale: true, last: 0,
     };
     seat.current = next;
+    if (turn) turn.limits = turnLimits[item.id];
     const leave = take(next);
     const size = new ResizeObserver(() => {
       const density = Math.min(hero ? 2.5 : 2, window.devicePixelRatio || 1);

@@ -80,13 +80,13 @@ export function neutral(pose: Pose, forearmPitch: number): Pose {
 export function sitToStand(rise: number): Pose {
   // Nose over toes first, then up. On the way down the same path brings the hips back to the seat.
   const up = ease(rise, 0.24, 1);
-  const lean = ease(rise, 0, 0.42) * (1 - ease(rise, 0.45, 1));
+  const lean = ease(rise, 0, 0.5) * (1 - ease(rise, 0.42, 1));
   const pelvis: Point = [-0.385 * (1 - up), mix(0.585, tall[1], up), 0];
-  const pitch = 3 + 39 * lean;
+  const pitch = 3 + 45 * lean;
   const pose = athlete(pelvis, pitch, (side, hip, shoulder) => ({
     ...stance(hip, side, 0.15, 0, 8),
     ...reach(shoulder,
-      hanging(side, mix(16, 5, up) + 40 * lean, 7), hanging(side, mix(70, 16, up) + 12 * lean, 1)),
+      hanging(side, mix(16, 5, up) + 36 * lean, 7), hanging(side, mix(70, 16, up) + 12 * lean, 1)),
   }), 2 + 17 * lean);
   const seat = 0.45;
   pose.support = { center: [-0.4, seat / 2, 0], size: [0.44, seat, 0.48] };
@@ -113,9 +113,9 @@ export function reverseLunge(depth: number): Pose {
 export function stepUp(rise: number): Pose {
   const step = 0.2, spot = 0.2;
   // One foot stays on the step the whole time. The other follows it up, then goes back first.
-  const up = ease(rise, 0.1, 1);
+  const up = ease(rise, 0.12, 1);
   const lean = Math.sin(Math.PI * ease(rise, 0, 0.85));
-  const pelvis: Point = [mix(-0.09, spot, ease(rise, 0, 0.8)), mix(0.905, step + tall[1], up), 0];
+  const pelvis: Point = [mix(-0.09, spot, ease(rise, 0, 0.8)), mix(0.898, step + tall[1], up), 0];
   const pitch = 4 + 17 * lean;
   const pose = athlete(pelvis, pitch, (side, hip, shoulder) => {
     const swing = -side * 22 * (1 - ease(rise, 0.15, 0.95));
@@ -125,9 +125,9 @@ export function stepUp(rise: number): Pose {
       const lift = (p: Point) => offset(p, 0, step);
       return { knee: lift(floor.knee), ankle: lift(floor.ankle), toe: lift(floor.toe), ...arms };
     }
-    const clear = ease(rise, 0.26, 0.6);
+    const clear = ease(rise, 0.22, 0.6);
     const forward = ease(rise, 0.4, 0.98);
-    const ankle: Point = [mix(-0.21, spot, forward), 0.078 + step * clear + 0.07 * Math.sin(Math.PI * ease(rise, 0.26, 1)), -0.115];
+    const ankle: Point = [mix(-0.21, spot, forward), 0.078 + step * clear + 0.07 * Math.sin(Math.PI * ease(rise, 0.22, 1)), -0.115];
     const heel = 26 * ease(rise, 0.12, 0.42) * (1 - ease(rise, 0.45, 0.9));
     const toe = along(ankle, direction(105.55 + heel), foot);
     // Roll up through the toes before the foot leaves the floor.
@@ -204,7 +204,7 @@ export function sideLegLift(lift: number): Pose {
 
 // ------------------------------------------------------------------ balance and carrying
 
-function step(lift: number, side: Side, height: number, arms: (s: Side, shoulder: Point) => Arm): Pose {
+function onTheSpot(lift: number, side: Side, height: number, arms: (s: Side, shoulder: Point) => Arm): Pose {
   // Lean the hips over the foot that stays down, the way anyone does without thinking.
   const pelvis: Point = [0, tall[1] - 0.004, -side * 0.034 * lift];
   return athlete(pelvis, 1, (s, hip, shoulder) => {
@@ -217,7 +217,7 @@ function step(lift: number, side: Side, height: number, arms: (s: Side, shoulder
 }
 
 export function march(lift: number, side: Side): Pose {
-  return step(lift, side, 82, (s, shoulder) => {
+  return onTheSpot(lift, side, 82, (s, shoulder) => {
     // The opposite arm comes forward.
     const swing = s === side ? -26 * lift : 30 * lift;
     return reach(shoulder, hanging(s, swing, 11), hanging(s, 62 + swing * 0.8, -3));
@@ -225,7 +225,7 @@ export function march(lift: number, side: Side): Pose {
 }
 
 export function carry(lift: number, side: Side): Pose {
-  const pose = step(lift, side, 52, (s, shoulder) => {
+  const pose = onTheSpot(lift, side, 52, (s, shoulder) => {
     if (s === 1) return reach(shoulder, direction(172, 78), direction(177, 60));
     const swing = s === side ? -12 * lift : 14 * lift;
     return reach(shoulder, hanging(s, 3 + swing, 8), hanging(s, 20 + swing * 1.3, 2));
@@ -265,16 +265,14 @@ export function tricepsKickback(extension: number): Pose {
 }
 
 export function overheadTriceps(press: number): Pose {
-  let hands = 0;
   const pose = athlete(tall, 1, (side, hip, shoulder) => {
     const elbow = offset(shoulder, 0.045, 0.285);
     const arc = along(elbow, direction(mix(-124, -5, press)), mix(0.29, 0.315, press));
     const grip: Point = [arc[0], arc[1], side * 0.062];
-    hands = grip[1];
     return { ...stance(hip, side, 0.146), ...hold(shoulder, grip, [0.55, 1, side * 0.5]) };
   }, 0);
   // Both palms sit under the top end and the weight hangs straight down from them.
-  pose.weights = [{ center: [pose.right.grip[0], hands - 0.097, 0], axis: [0, 1, 0] }];
+  pose.weights = [{ center: offset(pose.right.grip, 0, -0.097, -pose.right.grip[2]), axis: [0, 1, 0] }];
   return pose;
 }
 

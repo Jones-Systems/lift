@@ -53,38 +53,43 @@ export const clips: Record<string, Clip> = {
   'floor-press': regrip(shared['floor-press'], [-1]),
   'overhead-press': regrip(shared['overhead-press'], [-1]),
   // Legs
-  'sit-to-stand': clip(4300, 30, 2.02, [-0.1, 0.86, 0], 'lift', sitToStand),
-  'wall-sit': clip(5600, 42, 1.72, [-0.2, 0.84, 0], 'steady', wallSit),
-  'step-up': clip(4300, 24, 2.2, [0.1, 1, 0], 'lift', stepUp),
-  'reverse-lunge': clip(5200, 24, 2.02, [-0.02, 0.85, 0], 'steady', reverseLunge),
-  'single-leg-calf-raise': clip(3200, 28, 2.12, [0.03, 0.92, 0], 'lift', singleLegCalfRaise),
+  'sit-to-stand': clip(4600, 30, 2.02, [0.02, 0.87, 0], 'lift', sitToStand),
+  'wall-sit': clip(5600, 42, 1.9, [-0.27, 0.88, 0], 'steady', wallSit),
+  'step-up': clip(4300, 24, 2.14, [0.2, 0.96, 0], 'lift', stepUp),
+  'reverse-lunge': clip(5200, 24, 2.0, [-0.07, 0.86, 0], 'steady', reverseLunge),
+  'single-leg-calf-raise': clip(3200, 28, 2.08, [0.02, 0.91, 0], 'lift', singleLegCalfRaise),
   // Hips
-  'hip-hinge': clip(3900, 22, 2.04, [0.06, 0.87, 0], 'lower', hipHinge),
-  'single-leg-deadlift': clip(4700, 16, 2.04, [0, 0.86, 0], 'lower', singleLegDeadlift),
-  'single-leg-bridge': clip(3900, 18, 1.81, [-0.08, 0.36, 0], 'lift', singleLegBridge),
-  'side-leg-lift': clip(3500, 62, 2.02, [0, 0.86, 0.08], 'lift', sideLegLift),
+  'hip-hinge': clip(3900, 22, 2.02, [0.08, 0.87, 0], 'lower', hipHinge),
+  'single-leg-deadlift': clip(4700, 16, 2.0, [-0.12, 0.86, 0], 'lower', singleLegDeadlift),
+  'single-leg-bridge': clip(3900, 18, 1.81, [0.02, 0.44, 0], 'lift', singleLegBridge),
+  'side-leg-lift': clip(3500, 62, 2.02, [-0.04, 0.87, 0.08], 'lift', sideLegLift),
   // Chest
-  'incline-push-up': clip(3400, 18, 1.98, [-0.2, 0.5, 0], 'lower', inclinePushUp),
-  'knee-push-up': clip(3400, 20, 1.8, [-0.14, 0.36, 0], 'lower', kneePushUp),
+  'incline-push-up': clip(3400, 18, 1.96, [-0.1, 0.55, 0], 'lower', inclinePushUp),
+  'knee-push-up': clip(3400, 20, 1.9, [-0.22, 0.34, 0], 'lower', kneePushUp),
   // Back
-  'bent-over-row': clip(3500, 26, 1.9, [0, 0.74, 0], 'lift', bentOverRow),
-  'reverse-fly': clip(3700, 52, 1.9, [0, 0.76, 0], 'lift', reverseFly),
-  'back-lift': clip(4000, 24, 2.1, [-0.08, 0.22, 0], 'lift', backLift),
+  'bent-over-row': clip(3500, 26, 1.7, [0.08, 0.66, 0], 'lift', bentOverRow),
+  'reverse-fly': clip(3700, 52, 1.7, [0.2, 0.66, 0], 'lift', reverseFly),
+  'back-lift': clip(4000, 34, 1.8, [-0.13, 0.19, 0], 'lift', backLift),
   // Shoulders and arms
-  'hammer-curl': clip(3400, 32, 2.04, [0.09, 0.87, 0], 'lift', hammerCurl),
-  'side-raise': clip(3700, 60, 2.04, [0.02, 0.88, 0], 'lift', sideRaise),
-  'triceps-kickback': clip(3400, 20, 1.9, [-0.04, 0.74, 0], 'lift', tricepsKickback),
-  'overhead-triceps': clip(3700, 48, 2.42, [0, 1.07, 0], 'lift', overheadTriceps),
+  'hammer-curl': clip(3400, 32, 2.04, [0.16, 0.87, 0], 'lift', hammerCurl),
+  'side-raise': clip(3700, 60, 2.04, [0, 0.87, 0], 'lift', sideRaise),
+  'triceps-kickback': clip(3400, 20, 1.7, [0, 0.68, 0], 'lift', tricepsKickback),
+  'overhead-triceps': clip(3700, 34, 2.36, [0, 1.04, 0], 'lift', overheadTriceps),
   // Middle
-  'standing-march': swap(4200, 30, 2.04, [0.06, 0.88, 0], march),
-  'suitcase-carry': swap(3800, 34, 2.04, [0.05, 0.88, 0], carry),
-  'bird-dog': swap(8200, 20, 2.1, [0, 0.42, 0], birdDog),
-  'knee-plank': clip(4600, 20, 1.9, [-0.3, 0.3, 0], 'steady', kneePlank),
+  'standing-march': swap(4200, 30, 2.02, [0.16, 0.87, 0], march),
+  'suitcase-carry': swap(3800, 34, 2.02, [0.12, 0.87, 0], carry),
+  'bird-dog': swap(8200, 28, 2.1, [-0.12, 0.34, 0], birdDog),
+  'knee-plank': clip(4600, 26, 1.9, [-0.27, 0.23, 0], 'steady', kneePlank),
 };
 
 export function clipFor(id: string): Clip {
   return clips[id] ?? clips['bodyweight-squat'];
 }
+
+/** How far each way a figure can turn before its wall hides it, in degrees. Anything not listed turns freely. */
+export const turnLimits: Record<string, [least: number, most: number]> = {
+  'wall-push-up': [-160, 15], 'wall-sit': [-40, 130],
+};
 
 const swaps = new Set(['standing-march', 'suitcase-carry', 'bird-dog']);
 /** How far into the effort a phase is, 0 to 1, for anything that moves along. Movements that swap sides peak twice. */
@@ -95,5 +100,5 @@ export const effortOf = (id: string, phase: number) =>
 export const stillPhase: Record<string, number> = {
   ...Object.fromEntries(Object.keys(clips).map(id => [id, swaps.has(id) ? 0.25 : 0.5])),
   // Halfway tells more than either end when an end is simply standing up or lying down.
-  'sit-to-stand': 0.2, 'step-up': 0.18, 'bicep-curl': 0.3, 'hammer-curl': 0.28, 'overhead-triceps': 0.17,
+  'sit-to-stand': 0.2, 'step-up': 0.18, 'bicep-curl': 0.3, 'hammer-curl': 0.28, 'overhead-triceps': 0.19,
 };

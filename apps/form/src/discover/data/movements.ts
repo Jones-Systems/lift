@@ -166,7 +166,7 @@ const list: Item[] = [
   },
   {
     id: 'dumbbell-hinge', name: 'Dumbbell deadlift', family: 'hips', level: 2, gear: ['dumbbells'],
-    everyday: 'Lifting the shopping bags off the floor.',
+    everyday: 'Lifting two bags of groceries off the floor.',
     main: ['back-thighs', 'glutes'], also: ['upper-back', 'middle'],
     steps: [
       'Stand tall with the weights close to your thighs. Keep a little bend in your knees.',
@@ -355,7 +355,7 @@ const list: Item[] = [
       'Pause for a breath, then lower gently.',
     ],
     cues: ['Small and smooth is plenty.', 'Reach your hands toward your feet.', 'Keep your neck long.'],
-    care: 'Keep the lift small. A folded towel under your forehead is cosy. Stop if you feel pain.',
+    care: 'Keep the lift small. A folded towel under your forehead is cozy. Stop if you feel pain.',
     loadLabel: body, start: { sets: 2, reps: 8 },
     harder: { id: 'reverse-fly', how: 'Stand, tip forward and lift light weights out wide.' },
     words: ['back extension', 'superman', 'cobra', 'posture', 'face down', 'lying down', 'lower back', 'prone'],
@@ -379,7 +379,7 @@ const list: Item[] = [
   // Shoulders and arms
   {
     id: 'overhead-press', name: 'Overhead press', family: 'arms', level: 2, gear: ['dumbbells'],
-    everyday: 'Putting a suitcase in the overhead locker.',
+    everyday: 'Lifting a suitcase into the overhead bin.',
     main: ['shoulders', 'back-arms'], also: ['middle', 'upper-back'],
     steps: [
       'Stand with a dumbbell by each shoulder. Keep your wrists over your elbows.',
@@ -451,7 +451,7 @@ const list: Item[] = [
   },
   {
     id: 'overhead-triceps', name: 'Overhead triceps press', family: 'arms', level: 2, gear: ['dumbbells'],
-    everyday: 'Pulling a jumper over your head, in slow motion.',
+    everyday: 'Pulling a sweater over your head, in slow motion.',
     main: ['back-arms'], also: ['shoulders', 'middle'],
     steps: [
       'Stand tall and hold one dumbbell overhead with both hands.',
@@ -591,7 +591,7 @@ const gearWords: Record<Gear, string[]> = {
   step: ['step', 'stairs', 'stair', 'box'],
 };
 const noGear = ['bodyweight', 'body weight', 'no equipment', 'no weights', 'nothing', 'anywhere', 'home'];
-const levelWords = { 1: ['gentle', 'easy', 'beginner', 'light'], 2: ['steady', 'medium'], 3: ['hard', 'advanced', 'tough'] };
+const levelWords = { 1: ['gentle', 'easy', 'beginner', 'light'], 2: ['steady', 'medium'], 3: ['strong', 'hard', 'advanced', 'tough'] };
 /** Words that carry no meaning here, so "something for my knees" still finds knees. */
 const filler = new Set((
   'a an and any at can do exercise exercises find for get good help how i in is it me movement movements ' +
@@ -630,19 +630,20 @@ function edits(a: string, b: string, limit: number) {
   return last[b.length];
 }
 
-const typo = 0.5;
-/** 1 for the same word, less for a beginning or a small typo, 0 for no match. */
-function likeness(asked: string, word: string) {
+/** 1 for the same word, a little less for another form of it or its beginning, 0 for no match. */
+function sameWord(asked: string, word: string) {
   if (asked === word) return 1;
-  const a = stem(asked), b = stem(word);
-  if (a === b) return 0.95;
+  if (stem(asked) === stem(word)) return 0.95;
   if (word.startsWith(asked)) return asked.length > 2 ? 0.85 : 0.6;
+  return 0;
+}
+/** For words nothing here has: a small slip still finds what was meant. */
+function nearlySameWord(asked: string, word: string) {
   const limit = asked.length >= 8 ? 2 : asked.length >= 4 ? 1 : 0;
-  if (!limit) return 0;
   // The first letter is rarely the wrong one, so insist on it for short words.
-  if (asked.length < 6 && asked[0] !== word[0]) return 0;
-  const wrong = Math.min(edits(asked, word, limit), edits(a, b, limit));
-  return wrong > limit ? 0 : typo / wrong;
+  if (!limit || (asked.length < 6 && asked[0] !== word[0])) return 0;
+  const wrong = Math.min(edits(asked, word, limit), edits(stem(asked), stem(word), limit));
+  return wrong > limit ? 0 : 0.5 / wrong;
 }
 
 type Entry = { phrase: string; words: string[]; /** For the whole phrase. */ weight: number; /** For one word of it. */ each: number };
@@ -676,7 +677,7 @@ function entriesOf(item: MovementItem) {
 export type SearchOptions = {
   query?: string;
   family?: Family | null;
-  /** What someone has. Anything needing more is left out. 'none' or an empty list of gear is bodyweight. */
+  /** What someone has. Anything needing more is left out. 'none' means bodyweight only. */
   gear?: (Gear | 'none')[] | Gear | 'none' | null;
   level?: 1 | 2 | 3 | null;
   /** Keep only these ids. */
@@ -702,22 +703,30 @@ export function searchMovements(items: MovementItem[], options: SearchOptions = 
   const meaningful = typed.filter(word => !filler.has(word));
   const asked = meaningful.length ? meaningful : typed;
   const phrases = [...new Set([typed.join(' '), asked.join(' ')])];
-  // Guess at a typo only when nothing in the library has the word as it was typed.
-  const guess = asked.map(word => !items.some(item =>
-    entriesOf(item).some(e => e.words.some(w => likeness(word, w) > typo))));
+  // Weigh each different word in the library once. Look for slips only when nothing matches as typed.
+  const vocabulary = new Set(items.flatMap(item => entriesOf(item).flatMap(e => e.words)));
+  const weigh = (typedWord: string, how: (asked: string, word: string) => number) => {
+    const found = new Map<string, number>();
+    for (const word of vocabulary) {
+      const like = how(typedWord, word);
+      if (like) found.set(word, like);
+    }
+    return found;
+  };
+  const likeness = asked.map(word => {
+    const exact = weigh(word, sameWord);
+    return exact.size ? exact : weigh(word, nearlySameWord);
+  });
 
   const scored = kept.map((item, order) => {
     const entries = entriesOf(item);
     let score = 0, found = 0;
-    asked.forEach((word, i) => {
+    for (const like of likeness) {
       let best = 0;
-      for (const e of entries) for (const w of e.words) {
-        const like = likeness(word, w);
-        if (like > typo || guess[i]) best = Math.max(best, like * e.each);
-      }
+      for (const e of entries) for (const word of e.words) best = Math.max(best, (like.get(word) ?? 0) * e.each);
       if (best >= 1) found++;
       score += best / asked.length;
-    });
+    }
     // Whole phrases such as "stand up" or "upper back" mean more than their separate words, and a
     // body area on its own means that whole area.
     for (const e of entries) for (const phrase of phrases) {

@@ -81,15 +81,15 @@ export function backLift(lift: number): Pose {
 
 const hipsOverKnees: Point = [-0.27, kneeHeight + thigh, 0];
 export function birdDog(reached: number, side: Side): Pose {
-  // The named side's arm goes forward and the other leg goes back.
+  // The named side's leg goes back and the other arm goes forward.
   const pitch = 80;
   const shoulders = along(hipsOverKnees, direction(pitch), trunk);
   return athlete(hipsOverKnees, pitch, (s, hip, shoulder) => {
     const down = flatHand(shoulder, [shoulders[0] + 0.095, palmHeight, s * 0.2], [-1, 0, s * 0.5]);
     const kneel = kneeling(offset(hip, 0, -thigh));
-    const arm = s === side
+    const arm = s === -side
       ? liftArm(shoulder, down, direction(82, s * 3), direction(80, s * -2), direction(84), reached) : down;
-    const leg = s === -side
+    const leg = s === side
       ? liftLeg(hip, kneel, direction(-93), direction(-91), direction(-155), reached,
         ease(reached, 0.3, 1)) : kneel;
     return { ...arm, ...leg };

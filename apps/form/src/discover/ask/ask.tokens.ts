@@ -2,6 +2,7 @@ import { StyleSheet } from 'react-native';
 export const a = StyleSheet.create({
   fill: { flex: 1 },
   cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 30 },
+  behind: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   /* A 26 point mark inside a 44 point target. Negative margins keep it from pushing words apart. */
   target: { width: 44, height: 44, marginVertical: -10, marginHorizontal: -7 },
   targetInner: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

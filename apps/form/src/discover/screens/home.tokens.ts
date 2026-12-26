@@ -30,6 +30,7 @@ export const h = StyleSheet.create({
   set: { minWidth: 92, minHeight: 66, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8 },
   /* sheets */
   cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 20 },
+  behind: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   dock: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 38, borderTopRightRadius: 26, paddingTop: 20, maxHeight: '92%' },
   sheetBody: { paddingHorizontal: 22, gap: 14 },
@@ -39,19 +40,25 @@ export const h = StyleSheet.create({
   bubble: { borderTopLeftRadius: 26, borderTopRightRadius: 26, borderBottomRightRadius: 26, borderBottomLeftRadius: 8, paddingHorizontal: 18, paddingVertical: 13, alignSelf: 'flex-start', maxWidth: '94%' },
   mine: { borderBottomLeftRadius: 26, borderBottomRightRadius: 8, alignSelf: 'flex-end' },
   field: { minHeight: 56, borderRadius: 28, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 5 },
-  input: { flex: 1, minHeight: 56, outlineWidth: 0 },
+  input: { flex: 1, minHeight: 56, outlineStyle: 'none' as 'solid' },
   opener: { borderRadius: 24, minHeight: 48, justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 10 },
   hit: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12 },
   hitArt: { width: 60, height: 60, alignItems: 'center', justifyContent: 'center' },
   shrink: { flex: 1 },
   /* progress */
-  chart: { height: 250, flexDirection: 'row', alignItems: 'flex-end', marginTop: 8 },
-  column: { flex: 1 }, columnInner: { height: 250, justifyContent: 'flex-end', alignItems: 'center', gap: 4 },
+  chart: { height: 212, flexDirection: 'row', alignItems: 'flex-end', marginTop: 8 },
+  column: { flex: 1 }, columnInner: { height: 212, justifyContent: 'flex-end', alignItems: 'center', gap: 4 },
   bar: { width: '74%', maxWidth: 46, transformOrigin: 'bottom' },
+  areas: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 },
+  area: { width: '33.33%' }, areaInner: { alignItems: 'center', gap: 2 },
+  areaArt: { height: 88, width: 100, alignItems: 'center', justifyContent: 'center' },
+  areaCount: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
   /* history */
   past: { minHeight: 82, flexDirection: 'row', alignItems: 'center', gap: 14 },
   date: { width: 58, height: 60, alignItems: 'center', justifyContent: 'center' },
   pastArts: { flexDirection: 'row' }, pastArt: { width: 34, height: 34, marginLeft: -8 },
   snack: { borderRadius: 12, paddingHorizontal: 9, paddingVertical: 2 },
 });
-export const chart = { height: 186 };
+export const chart = { height: 150 };
+/** Area, not width, follows the count, so twice the work looks like twice the paper. */
+export const areaSize = (count: number, most: number) => count ? Math.max(40, 86 * Math.sqrt(count / most)) : 34;

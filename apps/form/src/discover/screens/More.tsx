@@ -42,6 +42,7 @@ export function More() {
   const { bottom } = useSafeAreaInsets();
   const value = useUnfold(true);
   const [query, setQuery] = useState('');
+  const [typing, setTyping] = useState(false);
   const beats = useRef([new Animated.Value(0), new Animated.Value(0)]).current;
   const found = lookup(query);
   const p = skin.papers;
@@ -60,9 +61,9 @@ export function More() {
       <Animated.View style={fold(value, 'bottom')}>
         <Torn edge="crest" color={skin.page} style={m.sheet} />
         <ScrollView keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={m.body}>
-          <View style={[m.field, { backgroundColor: skin.quiet }]}>
+          <View style={[m.field, m.ring, { backgroundColor: skin.quiet, borderColor: typing ? skin.action : skin.quiet }]}>
             <Icon name="search" color={skin.soft} size={22} />
-            <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Find anything" placeholder="Find anything" placeholderTextColor={skin.soft}
+            <TextInput value={query} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onChangeText={setQuery} accessibilityLabel="Find anything" placeholder="Find anything" placeholderTextColor={skin.soft}
               autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { if (found[0]) go(found[0].route); }}
               style={[m.input, { color: skin.ink, fontFamily: skin.book, fontSize: type.body.size * scale }]} />
             {!!query && <Round label="Clear" icon="close" size={20} onPress={() => setQuery('')} />}
@@ -80,7 +81,7 @@ export function More() {
             {!found.length && <Words soft>Nothing by that name yet. Try a body part, like “back”, or something you have, like “chair”.</Words>}
           </View> : <>
             <Animated.View style={[m.pair, fold(value, 'bottom', 0.25, 1)]}>
-              <Big side="left" label="Movements" about={`${movements.length} to look through`} color={skin.sun} ink={skin.ink} shape="sun" onPress={() => go({ screen: 'library' })}>
+              <Big side="left" label="Library" about={`${movements.length} movements`} color={skin.sun} ink={skin.ink} shape="sun" onPress={() => go({ screen: 'library' })}>
                 <View style={m.people} pointerEvents="none">
                   <View style={[m.person, m.one]}><Mover item={movementById['goblet-squat']} playing={!calm} beat={beats[0]} label="" /></View>
                   <View style={[m.person, m.two]}><Mover item={movementById['overhead-press']} playing={!calm} beat={beats[1]} label="" /></View>
@@ -88,14 +89,18 @@ export function More() {
               </Big>
               <Big side="right" label="Learn" about={`${articles.length} good reads`} color={p.back.sheet} ink={p.back.deep} shape="shell" onPress={() => go({ screen: 'learn' })}>
                 <View style={m.books} pointerEvents="none">
-                  <Cutout flat shape="dot" color={skin.sunPale} style={m.sun} />
-                  <Cutout shape="leaf" color={p.middle.sheet} style={m.leafA} turn={-28} />
-                  <Cutout shape="leaf" color={p.hips.sheet} style={m.leafB} turn={24} />
+                  <Cutout flat shape="leaf" color={p.middle.sheet} style={m.sprout} turn={-16} />
+                  <Cutout flat shape="leaf" color={p.legs.sheet} style={m.sproutTwo} turn={26} />
+                  <Cutout shape="page" color={skin.page} style={m.pageLeft} turn={5} />
+                  <Cutout shape="page" color={skin.page} style={m.pageRight} turn={-5} />
+                  <Cutout flat shape="pill" color={p.hips.sheet} style={m.lineA} turn={5} />
+                  <Cutout flat shape="pill" color={p.back.sheet} style={m.lineB} turn={5} />
+                  <Cutout flat shape="pill" color={p.back.sheet} style={m.lineC} turn={-5} />
                 </View>
               </Big>
             </Animated.View>
-            <View style={m.small}>
-              {small.map(item => <Tap key={item.label} label={item.label === 'Favourites' ? `Favourites, ${host.favourites.length} saved` : item.label} onPress={item.press} style={m.item}>
+            <View style={[m.small, scale > 1.2 && m.smallWrap]}>
+              {small.map(item => <Tap key={item.label} label={item.label === 'Favourites' ? `Favourites, ${host.favourites.length} saved` : item.label} onPress={item.press} style={scale > 1.2 ? m.itemWide : m.item}>
                 <View style={m.itemInner}>
                   <View style={m.mark}><Cutout shape={item.shape} color={item.color} style={m.cover} /><Icon name={item.icon} color={skin.ink} size={27} fill={item.fill} /></View>
                   <Words as="small" bold center>{item.label}</Words>

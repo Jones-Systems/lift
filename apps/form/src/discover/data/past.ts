@@ -24,7 +24,7 @@ export function samplePast(today = civil()): Past[] {
   return rows;
 }
 
-export type Bar = { key: string; label: string; value: number; full: string };
+export type Bar = { key: string; label: string; value: number; full: string; /** The sessions it counts. */ rows: Past[] };
 export type Span = 'weeks' | 'months' | 'all';
 export type Measure = 'weight' | 'minutes';
 const total = (rows: Past[], what: Measure) => rows.reduce((sum, r) => sum + r[what], 0);
@@ -33,16 +33,20 @@ const total = (rows: Past[], what: Measure) => rows.reduce((sum, r) => sum + r[w
 export function bars(past: Past[], span: Span, what: Measure, today = civil()): Bar[] {
   if (span === 'weeks') return Array.from({ length: 6 }, (_, i) => {
     const from = shift(monday(today), (i - 5) * 7), to = shift(from, 6);
-    return { key: from, label: i === 5 ? 'Now' : dayText(from, { month: 'numeric', day: 'numeric' }), value: total(past.filter(r => r.date >= from && r.date <= to), what),
+    const rows = past.filter(r => r.date >= from && r.date <= to);
+    return { rows, key: from, label: i === 5 ? 'Now' : dayText(from, { month: 'numeric', day: 'numeric' }), value: total(rows, what),
       full: i === 5 ? 'This week' : 'Week of ' + dayText(from, { month: 'long', day: 'numeric' }) };
   });
   const months = [...new Set(past.map(r => r.date.slice(0, 7)))].sort().slice(-6);
   let sum = 0;
+  const sofar: Past[] = [];
   return months.map(month => {
-    const value = total(past.filter(r => r.date.startsWith(month)), what);
+    const rows = past.filter(r => r.date.startsWith(month));
+    const value = total(rows, what);
+    sofar.push(...rows);
     sum += value;
     const name = dayText(month + '-01', { month: 'long' });
-    return { key: month, label: name.slice(0, 3), value: span === 'all' ? sum : value, full: span === 'all' ? 'Up to the end of ' + name : name };
+    return { rows: span === 'all' ? [...sofar] : rows, key: month, label: name.slice(0, 3), value: span === 'all' ? sum : value, full: span === 'all' ? 'Up to the end of ' + name : name };
   });
 }
 export const short = (n: number) => n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'k' : String(n);
