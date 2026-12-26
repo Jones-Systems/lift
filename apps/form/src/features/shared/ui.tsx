@@ -51,7 +51,8 @@ function ScreenFrame({ nav, children, footer, testID, onTouchStart }: ScreenProp
   const [footerHeight, setFooterHeight] = useState(0);
   return (
     <KeyboardAvoidingView testID={testID} onTouchStart={onTouchStart} style={[s.fill, paper]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={[s.fill, paper]} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
+      {/* The status bar handles taps above the safe area, even when Back scrolls underneath it. */}
+      <ScrollView style={[s.fill, paper, { marginTop: insets.top }]} contentContainerStyle={[s.page, { paddingTop: L.frame.navGap }]}
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
         {children}

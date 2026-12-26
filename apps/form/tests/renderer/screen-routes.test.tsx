@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { Account, Entitlements } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
@@ -30,8 +31,8 @@ const active: Access = { grants: [grant], active: ['form_plus'] };
 beforeEach(() => { jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false); });
 afterEach(async () => { await cleanup(); });
 
-async function openApp({ membership = false, purchases = 'configured_unverified', preview, initialAccess }: {
-  membership?: boolean; purchases?: 'unconfigured' | 'configured_unverified';
+async function openApp({ top = 0, membership = false, purchases = 'configured_unverified', preview, initialAccess }: {
+  top?: number; membership?: boolean; purchases?: 'unconfigured' | 'configured_unverified';
   preview?: () => Response; initialAccess?: Access;
 } = {}) {
   const account: Account = {
@@ -77,8 +78,10 @@ async function openApp({ membership = false, purchases = 'configured_unverified'
       default: throw new Error(`Unexpected synthetic request: ${String(url)}`);
     }
   });
-  await render(<FormRuntime resources={new FormResources(api)} renderSettings={ctx => <SettingsSlot {...ctx} />}
-    {...(preview ? membershipSlots(null) : { renderMembership: membership ? renderMembership : undefined })} renderHome={testHome} />);
+  await render(<SafeAreaInsetsContext.Provider value={{ top, left: 0, right: 0, bottom: 0 }}>
+    <FormRuntime resources={new FormResources(api)} renderSettings={ctx => <SettingsSlot {...ctx} />}
+      {...(preview ? membershipSlots(null) : { renderMembership: membership ? renderMembership : undefined })} renderHome={testHome} />
+  </SafeAreaInsetsContext.Provider>);
   return server;
 }
 
@@ -172,6 +175,21 @@ test('leaving a payment step fences its pending reply, even after reopening it',
   await back('Today');
   await press('a-account-entry');
   expect(screen.getByTestId('a-row-access')).toHaveTextContent(/Not active$/);
+});
+
+test('Back stays below the status bar while scrolling and one press returns to the previous page', async () => {
+  await openSettings({ top: 62 });
+  await press('a-row-access');
+  await screen.findByTestId('screen-access');
+  for (const to of ['Settings', 'Today']) {
+    // Padding on the content scrolls away. The viewport itself must start below the clock.
+    let list = screen.getByLabelText(`Back to ${to}`).parent;
+    while (list && list.type !== 'RCTScrollView') list = list.parent;
+    expect(StyleSheet.flatten(list!.props.style as object)).toMatchObject({ marginTop: 62 });
+    await back(to);
+  }
+  expect(screen.queryByTestId('screen-settings')).toBeNull();
+  expect(screen.getByTestId('screen-today')).toBeTruthy();
 });
 
 test('Form access names Settings when it was opened from Settings', async () => {

@@ -1,6 +1,7 @@
 import { CUSTOM_EXERCISE_REF_ID } from '../custom-exercises/schemas.js';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
+import { builtInExerciseKind } from '../catalog.js';
 import { DomainError, notFound, revision } from '../errors.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import { canonical, hash, type CommandResult } from '../storage.js';
@@ -201,7 +202,7 @@ export class ActivityService {
     }
     const row = this.deps.db.prepare('SELECT data,retired FROM exercises WHERE id=?').get(ref.id) as Row & { retired: number };
     if (row.retired) throw new DomainError(422, 'exercise_retired');
-    const kind = this.deps.globalExerciseKind?.(ref.id) ?? (['goblet-squat', 'floor-press', 'supported-row', 'dumbbell-hinge', 'calf-raise'].includes(ref.id) ? 'resistance' : null);
+    const kind = this.deps.globalExerciseKind?.(ref.id) ?? builtInExerciseKind(ref.id);
     if (!kind) throw new DomainError(503, 'activity_global_exercise_mapping_required');
     const data = JSON.parse(row.data) as { name: string; description?: string; movement?: string; loadLabel?: string; cues?: unknown[] };
     return s.exerciseSnapshot.parse({ ref, name: data.name, description: data.description ?? '', movement: data.movement ?? null,

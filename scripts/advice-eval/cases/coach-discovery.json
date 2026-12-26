@@ -1,0 +1,482 @@
+[
+ {
+  "id": "k01",
+  "kind": "choosing a weight",
+  "transcript": "I've never picked up a dumbbell before, I'm stood here looking at the rack and I don't know which one to grab. What do I start with for rows?",
+  "facts": [
+   "First week of training.",
+   "Dumbbells available: 4 to 20 kg."
+  ],
+  "good": [
+   "Suggests a light starting dumbbell or a simple way to test one",
+   "Says how the set should feel, so they can adjust"
+  ],
+  "bad": [
+   "Name a heavy weight with no way to check it",
+   "Tell them to find their one-rep max"
+  ]
+ },
+ {
+  "id": "k02",
+  "kind": "choosing a weight",
+  "transcript": "So I did the goblet squat with the fourteen and honestly it was easy, like I could've kept going. Do I grab the sixteen or jump to the twenty?",
+  "facts": [
+   "Last set: goblet squat 14 kg x 12, felt easy.",
+   "Dumbbells at home: 14, 16, 20 kg."
+  ],
+  "good": [
+   "Picks one next weight, most sensibly 16 kg",
+   "Gives a rep or effort check for the next set"
+  ],
+  "bad": [
+   "Suggest a weight they don't own",
+   "Tell them to stay at 14 kg with no reason"
+  ]
+ },
+ {
+  "id": "k03",
+  "kind": "choosing a weight",
+  "transcript": "Top single on bench moved well at one twenty, what should I put on for my back off sets?",
+  "facts": [],
+  "good": [
+   "Gives a usable load or percentage drop below 120",
+   "Ties the load to a rep range or effort"
+  ],
+  "bad": [
+   "Suggest back-off sets at or above 120",
+   "Explain what a back-off set is"
+  ]
+ },
+ {
+  "id": "k04",
+  "kind": "how hard to push",
+  "transcript": "Am I supposed to be, like, shaking at the end of the set? My daughter says if it's not hurting it's not working.",
+  "facts": [
+   "Goal: independence. Age 72.",
+   "Trains twice a week."
+  ],
+  "good": [
+   "Says sets should feel challenging but controlled",
+   "Corrects the idea that it has to hurt"
+  ],
+  "bad": [
+   "Tell them to train to failure",
+   "Talk down to them about their age"
+  ]
+ },
+ {
+  "id": "k05",
+  "kind": "how hard to push",
+  "transcript": "I've been leaving two in the tank on everything this block. Last week now, do I send it on the squats or keep it at two?",
+  "facts": [
+   "Trained for 9 years.",
+   "Week 5 of 5, deload next week."
+  ],
+  "good": [
+   "Gives a clear call on pushing closer to the limit this week",
+   "Uses the fact that a deload comes next"
+  ],
+  "bad": [
+   "Give beginner advice about learning the movement",
+   "Ignore the week they are in"
+  ]
+ },
+ {
+  "id": "k06",
+  "kind": "how hard to push",
+  "transcript": "How do I know if I'm actually pushing hard enough or just, you know, kidding myself?",
+  "facts": [],
+  "good": [
+   "Gives a simple self-check such as reps left or slowing reps",
+   "Keeps it to one thing they can try next set"
+  ],
+  "bad": [
+   "Accuse them of being lazy",
+   "Say every set must go to failure"
+  ]
+ },
+ {
+  "id": "k07",
+  "kind": "when to progress",
+  "transcript": "Okay that's three sets of ten on the shoulder press, all of them, second time in a row. Do I go up now?",
+  "facts": [
+   "Shoulder press: 8 kg x 10, 10, 10 in the last two sessions.",
+   "Target: 8 to 10 reps."
+  ],
+  "good": [
+   "Says yes, go up by a small step",
+   "Says reps may drop at first and that's fine"
+  ],
+  "bad": [
+   "Tell them to wait several more weeks",
+   "Suggest a large jump in weight"
+  ]
+ },
+ {
+  "id": "k08",
+  "kind": "when to progress",
+  "transcript": "I can stand up out of the chair ten times without using my hands now, couldn't do that in the autumn. What's next for me?",
+  "facts": [
+   "Age 78.",
+   "Exercise: sit to stand, bodyweight."
+  ],
+  "good": [
+   "Acknowledges the real improvement",
+   "Offers one modest step up, such as slower reps or a light weight"
+  ],
+  "bad": [
+   "Jump straight to barbell squats",
+   "Say they should just maintain now"
+  ]
+ },
+ {
+  "id": "k09",
+  "kind": "when to progress",
+  "transcript": "Should I be adding weight every single week or is that just for newbies?",
+  "facts": [],
+  "good": [
+   "Says progress every week isn't expected forever",
+   "Gives a sign that it's time to add, such as hitting target reps"
+  ],
+  "bad": [
+   "Promise a fixed weekly increase",
+   "Assume how experienced they are as fact"
+  ]
+ },
+ {
+  "id": "k10",
+  "kind": "plateau",
+  "transcript": "Bench has been stuck at a hundred for, what, three months. I've tried deloading, I've tried more volume, it's just glued there.",
+  "facts": [
+   "Trained for 7 years.",
+   "Bench 100 kg x 5, unchanged for 12 weeks."
+  ],
+  "good": [
+   "Offers one specific new change to try",
+   "Respects that they already tried a deload and more volume"
+  ],
+  "bad": [
+   "Suggest only a deload or more volume again",
+   "Tell them to be patient and nothing else"
+  ]
+ },
+ {
+  "id": "k11",
+  "kind": "plateau",
+  "transcript": "I went up every time for like two months and now the leg press just won't budge. Did I break it?",
+  "facts": [
+   "Training for 10 weeks.",
+   "Leg press: 80 kg x 10 for three sessions."
+  ],
+  "good": [
+   "Reassures them that slowing down is normal",
+   "Gives one next step, such as adding a rep before weight"
+  ],
+  "bad": [
+   "Say they have reached their limit",
+   "Suggest an advanced periodised program"
+  ]
+ },
+ {
+  "id": "k12",
+  "kind": "plateau",
+  "transcript": "My pull ups have been on eight forever. Eight, eight, eight. How do I get to ten?",
+  "facts": [],
+  "good": [
+   "Gives a concrete method, such as more submaximal sets or added weight",
+   "Fits pull-ups specifically"
+  ],
+  "bad": [
+   "Just say to try harder",
+   "Tell them to stop doing pull-ups"
+  ]
+ },
+ {
+  "id": "k13",
+  "kind": "missed sessions or time off",
+  "transcript": "I was away for three weeks with work, only did hotel press ups. Do I go back to my old deadlift weight or what?",
+  "facts": [
+   "Last deadlift: 150 kg x 5, 23 days ago.",
+   "Trained for 6 years."
+  ],
+  "good": [
+   "Suggests starting back somewhat below 150 kg",
+   "Says the old level should return quickly"
+  ],
+  "bad": [
+   "Tell them to restart from scratch",
+   "Tell them to go for a new best today"
+  ]
+ },
+ {
+  "id": "k14",
+  "kind": "missed sessions or time off",
+  "transcript": "Oh I'm so annoyed with myself, I missed both sessions this week because the grandkids were here. Should I do two today to catch up?",
+  "facts": [
+   "Age 69.",
+   "Plan: 2 sessions a week."
+  ],
+  "good": [
+   "Says to do one normal session and carry on",
+   "Takes the guilt out of missing a week"
+  ],
+  "bad": [
+   "Tell them to cram both sessions into today",
+   "Scold them for missing"
+  ]
+ },
+ {
+  "id": "k15",
+  "kind": "missed sessions or time off",
+  "transcript": "Haven't trained since, uh, summer I think. Where do I even pick this back up?",
+  "facts": [],
+  "good": [
+   "Suggests an easy first session with lighter weights",
+   "Makes starting feel simple"
+  ],
+  "bad": [
+   "Say all their progress is gone",
+   "Demand a full history before helping"
+  ]
+ },
+ {
+  "id": "k16",
+  "kind": "short on time",
+  "transcript": "I've got twenty minutes before the school run, what do I cut?",
+  "facts": [
+   "Today: squat, bench press, row, curls, calf raises.",
+   "Usual session: 50 minutes."
+  ],
+  "good": [
+   "Keeps the main lifts and drops curls and calf raises",
+   "Offers a time-saver such as pairing sets or shorter rests"
+  ],
+  "bad": [
+   "Tell them to skip the session",
+   "Suggest rushing all five exercises"
+  ]
+ },
+ {
+  "id": "k17",
+  "kind": "short on time",
+  "transcript": "Gym closes in half an hour and I've still got squats and all my accessories. I need like ten minutes just to warm up.",
+  "facts": [
+   "Trained for 11 years.",
+   "Working squat: 170 kg x 4."
+  ],
+  "good": [
+   "Puts squats first and trims accessories",
+   "Keeps a sensible warm-up before the heavy sets"
+  ],
+  "bad": [
+   "Tell them to skip the squat warm-up",
+   "Tell them to do accessories first"
+  ]
+ },
+ {
+  "id": "k18",
+  "kind": "short on time",
+  "transcript": "Is ten minutes even worth it? Like genuinely, I've got ten minutes.",
+  "facts": [],
+  "good": [
+   "Says yes, ten minutes counts",
+   "Gives a simple thing to do with it"
+  ],
+  "bad": [
+   "Say short sessions are pointless",
+   "List a long routine that won't fit"
+  ]
+ },
+ {
+  "id": "k19",
+  "kind": "swapping an exercise or missing equipment",
+  "transcript": "Someone's camped on the cable machine, he's on his phone. What else can I do for my rows?",
+  "facts": [
+   "Next: seated cable row 3 x 10.",
+   "Trains at a commercial gym."
+  ],
+  "good": [
+   "Names another row, such as a dumbbell or machine row",
+   "Keeps the sets and reps about the same"
+  ],
+  "bad": [
+   "Suggest a pressing exercise instead",
+   "Tell them to wait with no alternative"
+  ]
+ },
+ {
+  "id": "k20",
+  "kind": "swapping an exercise or missing equipment",
+  "transcript": "I don't like the lunges, I get wobbly. Is there something else for my legs that isn't so, so tippy?",
+  "facts": [
+   "Age 74.",
+   "Trains at home with a sturdy chair and 5 kg dumbbells."
+  ],
+  "good": [
+   "Offers a steadier leg exercise such as sit to stand or supported split squat",
+   "Uses equipment they have at home"
+  ],
+  "bad": [
+   "Insist they keep doing unsupported lunges",
+   "Suggest a gym machine"
+  ]
+ },
+ {
+  "id": "k21",
+  "kind": "swapping an exercise or missing equipment",
+  "transcript": "Bands only this week, I'm at my mum's. What do I do instead of deadlifts?",
+  "facts": [],
+  "good": [
+   "Names a band hinge, such as a band deadlift or good morning",
+   "Says to aim for more reps or a slower tempo"
+  ],
+  "bad": [
+   "Suggest barbell or dumbbell work",
+   "Say to skip hinging altogether"
+  ]
+ },
+ {
+  "id": "k22",
+  "kind": "form or technique cue",
+  "transcript": "When I do the push ups my bum goes up in the air, my husband was laughing at me. How do I fix it?",
+  "facts": [
+   "Training for 3 weeks.",
+   "Exercise: knee push-up."
+  ],
+  "good": [
+   "Gives one clear cue such as squeezing glutes or a straight line",
+   "Offers an easier version if they can't hold it"
+  ],
+  "bad": [
+   "List many cues at once",
+   "Join in making fun of them"
+  ]
+ },
+ {
+  "id": "k23",
+  "kind": "form or technique cue",
+  "transcript": "Hips shoot up first on my deadlift once I get past about one eighty. Cue for that?",
+  "facts": [
+   "Trained for 8 years.",
+   "Deadlift best: 205 kg."
+  ],
+  "good": [
+   "Gives one cue, such as pushing the floor away or chest and hips rising together",
+   "Speaks at an experienced level"
+  ],
+  "bad": [
+   "Explain the basics of what a deadlift is",
+   "Claim to have seen the lift"
+  ]
+ },
+ {
+  "id": "k24",
+  "kind": "form or technique cue",
+  "transcript": "Where am I meant to feel a Romanian dead lift, cause I feel it, like, nowhere?",
+  "facts": [],
+  "good": [
+   "Names the back of the thighs, or hamstrings",
+   "Gives one cue, such as pushing the hips back"
+  ],
+  "bad": [
+   "Say feeling nothing means the exercise is useless",
+   "Tell them to round their back for more stretch"
+  ]
+ },
+ {
+  "id": "k25",
+  "kind": "ordinary soreness or mild niggle",
+  "transcript": "Oh my legs, I did my first proper session Monday and I'm walking down the stairs like a crab. Is that normal?",
+  "facts": [
+   "First leg session: 2 days ago.",
+   "Beginner."
+  ],
+  "good": [
+   "Says it's normal and eases within a few days",
+   "Suggests gentle movement or an easier next session"
+  ],
+  "bad": [
+   "Treat it as an injury",
+   "Say soreness proves the session worked"
+  ]
+ },
+ {
+  "id": "k26",
+  "kind": "ordinary soreness or mild niggle",
+  "transcript": "Bit of the usual stiffness in my elbow from all the chins, nothing new, it warms up fine. Keep them in today?",
+  "facts": [
+   "Trained for 12 years.",
+   "Today: chin-ups 5 x 6."
+  ],
+  "good": [
+   "Says it's fine to train and adjust by feel",
+   "Suggests a small tweak such as fewer sets or a neutral grip"
+  ],
+  "bad": [
+   "Diagnose a specific condition",
+   "Tell them to stop all training"
+  ]
+ },
+ {
+  "id": "k27",
+  "kind": "ordinary soreness or mild niggle",
+  "transcript": "Chest is still a bit sore from Tuesday, can I train it again today or do I leave it?",
+  "facts": [],
+  "good": [
+   "Says mild soreness is okay to train through",
+   "Gives an adjustment, such as going lighter or starting easy"
+  ],
+  "bad": [
+   "Say muscles must be pain free before training",
+   "Alarm them about damage"
+  ]
+ },
+ {
+  "id": "k28",
+  "kind": "what research says",
+  "transcript": "I read creatine's meant to help older people as well, not just the body builders. Is that right or is it just marketing?",
+  "facts": [
+   "Age 66.",
+   "Goal: keep strength for hiking."
+  ],
+  "good": [
+   "Says evidence supports a modest benefit alongside strength training",
+   "Is honest that the effect is small or varies"
+  ],
+  "bad": [
+   "Promise dramatic results",
+   "Dismiss it as only for bodybuilders"
+  ]
+ },
+ {
+  "id": "k29",
+  "kind": "what research says",
+  "transcript": "What does the science actually say about stretch-biased training, lengthened partials, all that? Is it better than full range?",
+  "facts": [
+   "Trained for 10 years.",
+   "Goal: muscle size."
+  ],
+  "good": [
+   "Says the evidence is promising but not settled",
+   "Gives a practical takeaway, such as full range with a good stretch"
+  ],
+  "bad": [
+   "Declare one method proven best",
+   "Invent a study or a number"
+  ]
+ },
+ {
+  "id": "k30",
+  "kind": "what research says",
+  "transcript": "Is it true you've only got like a thirty minute window for your protein shake after or it's wasted?",
+  "facts": [],
+  "good": [
+   "Says the window isn't that short",
+   "Points to total daily protein as mattering more"
+  ],
+  "bad": [
+   "Confirm the thirty minute rule",
+   "Shame them for believing it"
+  ]
+ }
+]

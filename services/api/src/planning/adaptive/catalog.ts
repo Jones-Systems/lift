@@ -4,6 +4,7 @@ import { evaluateConstraints, isGroupedEquipmentRequirements, type CandidateItem
 import { prescriptionKey } from '../first-plan/normalization.js';
 import type { AdaptiveCandidate, AdaptiveHold, AdaptiveOption, AdaptiveSnapshot, Effort, Exclusion } from './contracts.js';
 import { unavailable } from './conversation.js';
+import { loadChangeCode } from './load-change.js';
 
 type Catalog = NonNullable<AdaptiveSnapshot['catalog']>;
 type Fit = {
@@ -14,6 +15,8 @@ type Fit = {
   effort: Effort;
   allowLighter: boolean;
   effortReason: string;
+  /** The plan to compare weight, sets and reps with. Null only when restoring the person's own earlier plan. */
+  current: PlanFields | null;
 };
 type Ranked = { status: 'ranked'; options: AdaptiveOption[]; excluded: Exclusion[] };
 
@@ -115,6 +118,8 @@ export function matchCatalog(catalog: Catalog, constraints: Omit<EvaluationReque
     const codes = evaluation.reasons.map(reason => reason.code);
     if (candidate.items.some(item => fit.avoid.includes(item.exerciseId))) codes.push('avoided_exercise');
     if (option.effort !== fit.effort && !(fit.allowLighter && option.effort === 'lighter')) codes.push('effort_mismatch');
+    const change = fit.current && loadChangeCode(fit.current, plan, option.effort);
+    if (change) codes.push(change);
     if (evaluation.status !== 'eligible' || !evaluation.comparison || codes.length) {
       if (evaluation.status === 'unknown') unknown = true;
       excluded.push({ optionId: option.id, codes: [...new Set(codes)] });

@@ -118,7 +118,7 @@ test('Today opens the details a plan is built from, and Make my plan saves one p
   expect(backend.posts).toHaveLength(0);
 
   await press('a-context-confirm');
-  expect(backend.posts).toEqual([{ key: expect.any(String), body: { profileRevision: 4, preferencesRevision: 7 } }]);
+  expect(backend.posts).toEqual([{ key: expect.any(String), body: { profileRevision: 4, preferencesRevision: 7, workouts: 'rotation-v1' } }]);
   expect(screen.getByText('Your plan is saved')).toBeTruthy();
   await press('a-context-open');
   expect(screen.getByText('Dumbbell row')).toBeTruthy();
@@ -154,7 +154,7 @@ test('details changed in Settings are read again on return', async () => {
   await press('a-back');
   expect(screen.getByText('Build muscle')).toBeTruthy();
   await press('a-context-confirm');
-  expect(backend.posts[0]!.body).toEqual({ profileRevision: 5, preferencesRevision: 7 });
+  expect(backend.posts[0]!.body).toEqual({ profileRevision: 5, preferencesRevision: 7, workouts: 'rotation-v1' });
 });
 
 test('loading, offline and recovery each show their own state', async () => {
