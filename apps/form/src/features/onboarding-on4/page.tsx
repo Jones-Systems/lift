@@ -1,15 +1,14 @@
 // The frame every ON4 screen shares: a slim header, a picture area where the stripe lives, the content and one
 // clear button. The stripe itself is drawn once, behind everything, by the flow.
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedScrollHandler, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { QUESTIONS, questionNumber, STEP_NAMES, type Answers, type Step } from './model';
-import { edge, size, sp, state, white } from './tokens';
+import { goalColors, HERO } from './bandShapes';
+import { edge, size, sp, state, stripe, white } from './tokens';
 import { Button, Tap, Txt, useUi, type Ui } from './ui';
-import { goalColors } from './bandShapes';
-import { stripe } from './tokens';
 
 export type ScreenProps = {
   step: Step; answers: Answers; set: (patch: Partial<Answers>) => void; next: (patch?: Partial<Answers>) => void; back: () => void; go: (step: Step) => void;
@@ -23,8 +22,7 @@ export type ScreenProps = {
 
 /** Height of the picture area. Shorter on small phones and with large words, so the question stays in view. */
 export function heroHeight(step: Step, ui: Ui): number {
-  const base: Partial<Record<Step, number>> = { want: 150, before: 210, week: 230, kit: 180, care: 250, 'care-check': 150, 'care-pause': 150, body: 230, look: 120, plan: 230, save: 220 };
-  const h = base[step] ?? 0;
+  const h = HERO[step] ?? 0;
   return Math.round(h * (ui.large ? 0.72 : 1) * (ui.short ? 0.66 : 1));
 }
 export const FULL_BLEED: readonly Step[] = ['hello', 'minute', 'done', 'first'];
@@ -34,7 +32,7 @@ export function Header({ step, answers, onBack, onLook, back = true }: { step: S
   const n = questionNumber(step);
   return (
     <View style={s.header}>
-      {back ? <Tap label="Back" onPress={onBack} testID="on4-back" style={s.round}><Icon name="arrow-left" color={ui.ink} /></Tap> : <View style={s.round} />}
+      {back ? <Tap label="Back" onPress={onBack} testID="on4-back" style={s.round}><Icon name="arrow-left" color={ui.ink} /></Tap> : <Txt role="wordmark" style={s.name} testID="on4-wordmark">form</Txt>}
       <View style={s.middle} accessible={n > 0} accessibilityRole={n > 0 ? 'progressbar' : undefined}
         accessibilityLabel={n > 0 ? `Question ${n} of ${QUESTIONS.length}, ${STEP_NAMES[step]}` : undefined} accessibilityValue={n > 0 ? { min: 0, max: QUESTIONS.length, now: n } : undefined}>
         {n > 0 ? <Beads n={n} answers={answers} /> : null}
@@ -83,18 +81,19 @@ export function Page({ hero, heroH, children, footer, scrollY, testID }: { hero?
 export function NextBar({ label = 'Next', note, onNext, skip, onSkip }: { label?: string; note?: string | null; onNext: () => void; skip?: string; onSkip?: () => void }) {
   return (
     <View style={s.next}>
-      {note ? <Txt role="meta" align="center" accessibilityLiveRegion="polite" testID="on4-note">{note}</Txt> : null}
-      {note ? null : <Button label={label} icon="arrow-right" onPress={onNext} testID="on4-next" />}
+      {/* Until there is an answer the button's place says, kindly, what is needed. Nothing jumps when it arrives. */}
+      {note ? <View style={s.waiting}><Txt role="button" align="center" accessibilityLiveRegion="polite" testID="on4-note">{note}</Txt></View>
+        : <Button label={label} icon="arrow-right" onPress={onNext} testID="on4-next" />}
       {skip && onSkip ? <Button kind="quiet" label={skip} onPress={onSkip} testID="on4-skip" /> : null}
     </View>
   );
 }
-export { ScrollView };
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
   header: { minHeight: size.header, paddingHorizontal: sp.s12, flexDirection: 'row', alignItems: 'center', gap: sp.s8 },
   round: { width: size.small, height: size.small, alignItems: 'center', justifyContent: 'center' },
+  name: { paddingLeft: sp.s10 },
   middle: { flex: 1, alignItems: 'center' },
   easier: { minWidth: size.small, height: size.small, borderRadius: size.small / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s10 },
   beads: { flexDirection: 'row', alignItems: 'center', gap: sp.s4 },
@@ -106,4 +105,5 @@ const s = StyleSheet.create({
   footer: { paddingHorizontal: size.gutter, paddingTop: sp.s8, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
   footerInline: { paddingTop: sp.s4 },
   next: { gap: sp.s4 },
+  waiting: { minHeight: size.button, borderRadius: size.button / 2, paddingHorizontal: sp.s20, paddingVertical: sp.s12, alignItems: 'center', justifyContent: 'center', backgroundColor: state.veil },
 });

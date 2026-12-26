@@ -1,42 +1,47 @@
 // ON4 "Move first, ask later": one bold stripe on sunny full-bleed colour. The stripe is made during the first
 // minute and every answer afterwards reshapes it. All visual literals for this design live here.
-export const ink = '#35163F';
-export const inkSoft = '#5A3866';
+// Colour family: pine ink and green action, paper and aqua, sunny golds, ember and denim. Lettering: Bricolage
+// headlines over Atkinson Next, always through `type`, so one edit changes every headline.
+export const ink = '#193D38';
+export const inkSoft = '#3E5A52';
+export const action = '#0B6957';
 export const white = '#FFFFFF';
-export const paper = '#FFF8EA';
+export const paper = '#FFFEFA';
 
 /** Background colour of each screen. Ink and inkSoft both pass 4.5:1 on every one. */
 export const field = {
-  marigold: '#FFC94D', apricot: '#FFB98A', peach: '#FFE0CC', lilac: '#DDD0FF', mint: '#BDEBDB',
-  butter: '#FFE48F', blush: '#FFD6DF', sky: '#CBE6FF', cream: '#FFF3DC',
+  marigold: '#FFCE5B', glow: '#FFC98A', peach: '#FFE7C9', aqua: '#D3EFF1', mint: '#CFEBDC',
+  butter: '#FFE9A8', dawn: '#FFDDC6', mist: '#D6EEEF', cream: '#FFF3D9', paper: '#FFFCF3',
 } as const;
 export type Field = keyof typeof field;
 
 /** Stripe colours. Graphics only, never text. */
 export const stripe = {
-  tomato: '#F2542D', teal: '#0E9594', pink: '#FF7FA6', violet: '#7B4FE0', blue: '#3A93F5', sun: '#FFB000', cream: '#FFF3DC',
+  ember: '#F0643A', pine: '#0F7A65', apricot: '#F8A06E', denim: '#345E78', lagoon: '#5FB8AE', gold: '#F6B638', cream: '#FFF8E4',
 } as const;
 
 export const person = {
-  skin: '#C98058', skinFar: '#AE6A46', cheek: '#E58F70', hair: '#F4EEF6', hairShade: '#D9CDE0', top: '#FFFFFF', topFar: '#E9DDEE',
-  legs: '#35163F', legsFar: '#55305F', shoe: '#F2542D', shoeFar: '#C8401F', sole: '#FFF3DC', iron: '#35163F',
-  chair: '#0E9594', chairDark: '#0A7473', seat: '#FFF3DC',
+  skin: '#C97B52', skinFar: '#AD6541', cheek: '#E48C68', hair: '#F6F1E4', hairShade: '#D8CFBC', top: '#FFFDF6', topFar: '#E8E0CC',
+  legs: '#345E78', legsFar: '#274A60', shoe: '#F0643A', shoeFar: '#C54C27', sole: '#FFF8E4', iron: '#193D38',
+  chair: '#0F7A65', chairDark: '#0A5B4C', seat: '#FFF3D9',
 } as const;
 
-export const state = { good: '#0B6B5C', goodSoft: '#D5F3E8', care: '#8C2F12', careSoft: '#FFE3D3', scrim: 'rgba(53, 22, 63, 0.46)', veil: 'rgba(255, 255, 255, 0.72)', line: 'rgba(53, 22, 63, 0.16)', clear: 'transparent' } as const;
+export const state = { good: '#0B6957', goodSoft: '#E6F1EC', care: '#8A3A1C', careSoft: '#FFE7D9', scrim: 'rgba(25, 61, 56, 0.46)', veil: 'rgba(255, 254, 250, 0.74)', line: 'rgba(25, 61, 56, 0.16)', clear: 'transparent' } as const;
 
 export const sp = { s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s16: 16, s20: 20, s24: 24, s28: 28, s32: 32, s40: 40, s48: 48, s56: 56, s64: 64, s72: 72, s88: 88 } as const;
 export const round = { s: 14, m: 22, l: 32, pill: 999 } as const;
 export const size = { gutter: 22, header: 56, button: 60, small: 48, dot: 44, dotFace: 26, option: 60, maxWidth: 560, bead: 10, s76: 76 } as const;
 
-export const font = { display: 'SchibstedGrotesk_900Black', heavy: 'SchibstedGrotesk_800ExtraBold', body: 'AtkinsonNext400', strong: 'AtkinsonNext600', bold: 'AtkinsonNext700' } as const;
+export const font = { display: 'Bricolage700', body: 'AtkinsonNext400', strong: 'AtkinsonNext600', bold: 'AtkinsonNext700' } as const;
 
 /** Roles: [size, line height, family, letter spacing, largest text scale]. */
 export const type = {
-  hero: [46, 46, font.display, -1.4, 1.35],
-  title: [32, 35, font.display, -0.8, 1.45],
-  number: [64, 64, font.display, -2, 1.3],
-  heading: [21, 26, font.heavy, -0.2, 1.7],
+  hero: [44, 47, font.display, -0.9, 1.35],
+  title: [32, 37, font.display, -0.4, 1.45],
+  number: [60, 64, font.display, -1, 1.3],
+  heading: [22, 27, font.display, -0.2, 1.7],
+  /** The name, casually: always lowercase. */
+  wordmark: [26, 31, font.display, -0.4, 1.3],
   lead: [18, 26, font.body, 0, 2],
   body: [17, 24, font.body, 0, 2],
   strong: [17, 23, font.bold, 0, 2],
@@ -46,6 +51,6 @@ export const type = {
 export type Role = keyof typeof type;
 
 /** "Easier to see": larger words, stronger edges, a plain pale field and quieter stripes. */
-export const easy = { scale: 1.2, field: '#FFFDF7', ink: '#1E0A26', inkSoft: '#3B2145', edge: 2.5 } as const;
+export const easy = { scale: 1.2, field: '#FFFEFA', ink: '#0C2A26', inkSoft: '#24463F', action: '#084F42', edge: 2.5 } as const;
 export const edge = { thin: 1.5, bold: 3 } as const;
-export const shadow = { lift: '0 10px 28px rgba(53, 22, 63, 0.16)', low: '0 3px 10px rgba(53, 22, 63, 0.12)' } as const;
+export const shadow = { lift: '0 10px 28px rgba(25, 61, 56, 0.16)', low: '0 3px 10px rgba(25, 61, 56, 0.12)' } as const;

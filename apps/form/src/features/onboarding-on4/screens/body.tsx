@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { firstWeight, fromKg, hasWeights, restFor, toKg } from '../model';
+import { firstWeight, fromKg, hasWeights, restFor, toKg } from '../plan';
 import { heroHeight, NextBar, Page, type ScreenProps } from '../page';
 import { round, size, sp, white } from '../tokens';
 import { Pill, Tap, Txt, useUi, Why } from '../ui';

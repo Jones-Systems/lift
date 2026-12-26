@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { dayName, makePlan } from '../model';
+import { dayName } from '../model';
+import { makePlan } from '../plan';
 import type { ScreenProps } from '../page';
 import { Person } from '../person';
 import { round, size, sp, white } from '../tokens';

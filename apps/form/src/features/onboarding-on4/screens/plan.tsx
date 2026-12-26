@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { dayName, makePlan, type PlanMove } from '../model';
+import { dayName } from '../model';
+import { makePlan, type PlanMove } from '../plan';
 import { heroHeight, NextBar, Page, type ScreenProps } from '../page';
 import { Person } from '../person';
 import { round, sp, white } from '../tokens';

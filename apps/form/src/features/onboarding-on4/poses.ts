@@ -1,6 +1,6 @@
 // Poses for the ON4 person: hips, lean, hands and feet as points; elbows and knees are solved, so limbs keep
 // their length however poses are blended. Original, hand-authored; no motion capture or third-party data.
-import type { FigureMove } from './model';
+import type { FigureMove } from './plan';
 
 export const BOX = { w: 300, h: 330, ground: 304 } as const;
 export const BONES = { thigh: 62, shin: 62, torso: 86, upper: 42, fore: 42 } as const;

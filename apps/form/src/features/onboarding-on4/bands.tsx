@@ -9,7 +9,7 @@ import { POINTS, type BandShape } from './bandShapes';
 import { stripe } from './tokens';
 
 const APath = Reanimated.createAnimatedComponent(Path);
-const SAMPLES = 44;
+const SAMPLES = 52;
 export const MAX_BANDS = 5;
 
 /** Catmull-Rom through the control points, then offset sideways, as one polyline path. */
@@ -17,6 +17,7 @@ function linePath(points: readonly number[], w: number, h: number, offset: numbe
   'worklet';
   const n = points.length / 2;
   let d = '';
+  let px = 0, py = 0;
   const last = Math.max(2, Math.floor(SAMPLES * reveal));
   for (let i = 0; i <= last; i += 1) {
     const u = Math.min(n - 1.0001, (i / SAMPLES) * (n - 1));
@@ -31,7 +32,13 @@ function linePath(points: readonly number[], w: number, h: number, offset: numbe
     const tx = (points[a * 2] * g0 + points[b * 2] * g1 + points[c * 2] * g2 + points[e * 2] * g3) * w;
     const ty = (points[a * 2 + 1] * g0 + points[b * 2 + 1] * g1 + points[c * 2 + 1] * g2 + points[e * 2 + 1] * g3) * h;
     const len = Math.sqrt(tx * tx + ty * ty) || 1;
-    d += `${i === 0 ? 'M' : 'L'}${(x - (ty / len) * offset).toFixed(1)} ${(y + (tx / len) * offset).toFixed(1)}`;
+    const ox = x - (ty / len) * offset, oy = y + (tx / len) * offset;
+    // Curve through the midpoints of neighbouring samples: round everywhere with few points.
+    if (i === 0) d = `M${ox.toFixed(1)} ${oy.toFixed(1)}`;
+    else if (i === last) d += `Q${px.toFixed(1)} ${py.toFixed(1)} ${ox.toFixed(1)} ${oy.toFixed(1)}`;
+    else if (i === 1) d += `L${((px + ox) / 2).toFixed(1)} ${((py + oy) / 2).toFixed(1)}`;
+    else d += `Q${px.toFixed(1)} ${py.toFixed(1)} ${((px + ox) / 2).toFixed(1)} ${((py + oy) / 2).toFixed(1)}`;
+    px = ox; py = oy;
   }
   return d;
 }

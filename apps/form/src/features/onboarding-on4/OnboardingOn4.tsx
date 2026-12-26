@@ -30,8 +30,8 @@ const SCREENS: Record<Step, ComponentType<ScreenProps>> = {
   'care-check': CareCheckScreen, 'care-pause': CarePauseScreen, body: BodyScreen, look: LookScreen, plan: PlanScreen, save: SaveScreen, first: FirstScreen,
 };
 const FIELDS: Record<Step, Field> = {
-  hello: 'marigold', minute: 'marigold', done: 'apricot', want: 'peach', before: 'lilac', week: 'mint', kit: 'butter', care: 'blush', 'care-check': 'blush', 'care-pause': 'blush',
-  body: 'sky', look: 'cream', plan: 'cream', save: 'lilac', first: 'marigold',
+  hello: 'marigold', minute: 'marigold', done: 'glow', want: 'cream', before: 'aqua', week: 'mint', kit: 'butter', care: 'dawn', 'care-check': 'dawn', 'care-pause': 'dawn',
+  body: 'mist', look: 'cream', plan: 'paper', save: 'aqua', first: 'marigold',
 };
 
 export function OnboardingOn4({ initialStep }: { initialStep?: string }) {

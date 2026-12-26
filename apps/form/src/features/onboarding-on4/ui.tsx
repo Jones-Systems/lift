@@ -6,9 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../shared/icons';
 import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
-import { easy, edge, ink, inkSoft, round, shadow, size, sp, state, type, white, type Role } from './tokens';
+import { action, easy, edge, ink, inkSoft, round, shadow, size, sp, state, type, white, type Role } from './tokens';
 
-export type Ui = Readonly<{ easier: boolean; reduce: boolean; large: boolean; scale: number; ink: string; soft: string; width: number; height: number; short: boolean }>;
+export type Ui = Readonly<{ easier: boolean; reduce: boolean; large: boolean; scale: number; ink: string; action: string; soft: string; width: number; height: number; short: boolean }>;
 const UiContext = createContext<Ui | null>(null);
 
 export function UiProvider({ easier, width, height, children }: { easier: boolean; width: number; height: number; children: ReactNode }) {
@@ -17,7 +17,7 @@ export function UiProvider({ easier, width, height, children }: { easier: boolea
   const { fontScale } = useWindowDimensions();
   const value = useMemo<Ui>(() => {
     const scale = (preview ?? Math.max(1, fontScale || 1)) * (easier ? easy.scale : 1);
-    return { easier, reduce, scale, large: scale >= 1.35, ink: easier ? easy.ink : ink, soft: easier ? easy.inkSoft : inkSoft, width, height, short: height < 700 };
+    return { easier, reduce, scale, large: scale >= 1.35, ink: easier ? easy.ink : ink, action: easier ? easy.action : action, soft: easier ? easy.inkSoft : inkSoft, width, height, short: height < 700 };
   }, [easier, reduce, preview, fontScale, width, height]);
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>;
 }
@@ -59,7 +59,7 @@ export function Button({ label, onPress, icon, kind = 'solid', testID, disabled,
   const solid = kind === 'solid';
   return (
     <Tap label={label} onPress={onPress} testID={testID} disabled={disabled}
-      style={[s.button, kind === 'quiet' && s.quiet, { backgroundColor: solid ? ui.ink : kind === 'soft' ? white : state.clear, borderColor: kind === 'soft' ? ui.ink : state.clear, borderWidth: kind === 'soft' ? (ui.easier ? easy.edge : edge.thin) : 0 }, solid && s.low, style]}>
+      style={[s.button, kind === 'quiet' && s.quiet, { backgroundColor: solid ? ui.action : kind === 'soft' ? white : state.clear, borderColor: kind === 'soft' ? ui.ink : state.clear, borderWidth: kind === 'soft' ? (ui.easier ? easy.edge : edge.thin) : 0 }, solid && s.low, style]}>
       <Txt role={kind === 'quiet' ? 'strong' : 'button'} tone={solid ? 'white' : 'ink'} align="center" style={[s.shrink, kind === 'quiet' && s.underline]}>{label}</Txt>
       {icon ? <Icon name={icon} size={22} color={solid ? white : ui.ink} /> : null}
     </Tap>
@@ -70,7 +70,7 @@ export function Pill({ label, on, onPress, testID, role = 'checkbox', color, ico
   const ui = useUi();
   return (
     <Tap role={role} on={on} label={label} onPress={onPress} testID={testID}
-      style={[s.pill, { backgroundColor: on ? ui.ink : color ?? white, borderColor: ui.ink, borderWidth: ui.easier ? easy.edge : on ? edge.thin : 0 }, style]}>
+      style={[s.pill, { backgroundColor: on ? ui.action : color ?? white, borderColor: ui.ink, borderWidth: ui.easier ? easy.edge : on ? edge.thin : 0 }, style]}>
       {on ? <Icon name="check" size={18} color={white} /> : icon ? <Icon name={icon} size={18} color={ui.ink} /> : null}
       <Txt role="strong" tone={on ? 'white' : 'ink'} align="center" style={s.shrink}>{label}</Txt>
     </Tap>
@@ -98,7 +98,7 @@ export function Why({ label, title, children, testID }: { label: string; title: 
   const ui = useUi();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={() => open({ title, body: children })} style={s.dot}>
-      <View style={[s.dotFace, { backgroundColor: ui.ink }]}><Text allowFontScaling={false} style={s.dotMark}>?</Text></View>
+      <View style={[s.dotFace, { backgroundColor: ui.ink }]}><Txt role="strong" tone="white">?</Txt></View>
     </Pressable>
   );
 }
@@ -143,7 +143,6 @@ const s = StyleSheet.create({
   pill: { minHeight: size.small, borderRadius: round.pill, paddingHorizontal: sp.s16, paddingVertical: sp.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6 },
   dot: { width: size.dot, height: size.dot, alignItems: 'center', justifyContent: 'center' },
   dotFace: { width: size.dotFace, height: size.dotFace, borderRadius: size.dotFace / 2, alignItems: 'center', justifyContent: 'center' },
-  dotMark: { color: white, fontFamily: type.strong[2], fontSize: type.body[0], lineHeight: type.body[1] },
   sheetWrap: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end' },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: state.scrim },
   sheet: { backgroundColor: white, borderTopLeftRadius: round.l, borderTopRightRadius: round.l, paddingTop: sp.s16, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },

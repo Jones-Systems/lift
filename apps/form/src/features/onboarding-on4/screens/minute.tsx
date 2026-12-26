@@ -87,7 +87,7 @@ function Clock({ seconds }: { seconds: number }) {
     <View style={s.clock} accessible accessibilityLabel={`${left} seconds left`}>
       <Svg width={size.s76} height={size.s76} style={StyleSheet.absoluteFill}>
         <Circle cx={38} cy={38} r={r} stroke={white} strokeWidth={8} fill={state.veil} />
-        <Circle cx={38} cy={38} r={r} stroke={stripe.tomato} strokeWidth={8} fill="none" strokeLinecap="round" strokeDasharray={[around, around]} strokeDashoffset={around * (1 - seconds / MINUTE_SECONDS)} transform="rotate(-90 38 38)" />
+        <Circle cx={38} cy={38} r={r} stroke={stripe.ember} strokeWidth={8} fill="none" strokeLinecap="round" strokeDasharray={[around, around]} strokeDashoffset={around * (1 - seconds / MINUTE_SECONDS)} transform="rotate(-90 38 38)" />
       </Svg>
       <Txt role="heading" testID="on4-clock">{String(left)}</Txt>
     </View>

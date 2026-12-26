@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 import Reanimated, { cancelAnimation, ReduceMotion, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
-import type { FigureMove } from './model';
+import type { FigureMove } from './plan';
 import { BONES, BOX, CLIPS, joint, poseAt } from './poses';
 import { person as c } from './tokens';
 import { softEase } from './ui';

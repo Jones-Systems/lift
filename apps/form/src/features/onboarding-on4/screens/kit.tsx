@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
-import { KITS, makePlan, toggle, type Place } from '../model';
+import { KITS, toggle, type Place } from '../model';
+import { makePlan } from '../plan';
 import { heroHeight, NextBar, Page, type ScreenProps } from '../page';
 import { sp } from '../tokens';
 import { Pill, Txt, useUi } from '../ui';
