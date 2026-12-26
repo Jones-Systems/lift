@@ -29,13 +29,13 @@ export function buildSvgBarChart(points, { title = 'Volume', unit = 'kg', hue = 
       mark = `<text x="${w/2}" y="${32*i+20}">Not shown</text>`
     } else if (ring) {
       mark = `<circle cx="56" cy="56" r="46" stroke="#e3e8e6" fill="none" stroke-width="12"/>
-        <circle cx="56" cy="56" r="46" pathLength="100" stroke="${color}" stroke-dasharray="${value} 100" transform="rotate(-90 56 56)" stroke-width="12" fill="none"/>
-        <text x="56" y="61">${Math.round(value)}%</text>`
+        <circle data-ring="${value} 100" cx="56" cy="56" r="46" pathLength="100" stroke="${color}" stroke-dasharray="${value} 100" transform="rotate(-90 56 56)" stroke-width="12" fill="none"/>
+        <text data-count="${Math.round(value)}" x="56" y="61">${Math.round(value)}%</text>`
     } else if (horizontal) {
       const scale = (w - 118) / max, top = 32 * i + 8
       mark = `<text text-anchor="start" x="0" y="${top + 14}">${period}</text>
-        <rect x="${94 + 10 * scale}" y="${top}" width="${10 * scale}" height="20" fill="#e3e8e6"/>
-        <rect x="94" y="${top + 5}" width="${value * scale}" height="10" fill="${color}"/>
+        <rect data-unroll x="${94 + 10 * scale}" y="${top}" width="${10 * scale}" height="20" fill="#e3e8e6"/>
+        <rect data-grow="x" x="94" y="${top + 5}" width="${value * scale}" height="10" fill="${color}"/>
         <text x="${w - 10}" y="${top + 14}">${value}</text>`
     } else {
       const prev = points[i - 1]?.value
@@ -44,10 +44,10 @@ export function buildSvgBarChart(points, { title = 'Volume', unit = 'kg', hue = 
       mark = missing ? `<text x="${x}" y="190">–</text>`
         : kind === 'line' ? `${Number.isFinite(prev) ? `<path d="M${x-step} ${196-prev/max*166} L${x} ${y}" fill="none" stroke="${color}" stroke-width="3" ${dash}/>` : ''}
           <circle cx="${x}" cy="${y}" r="5" fill="${color}"/>`
-        : `<rect x="${x-bar/2}" y="${y}" width="${bar}" height="${Math.max(1,196-y)}" rx="4" fill="${color}" fill-opacity="${partial ? .18 : 1}" stroke="${color}" ${dash}/>`
+        : `<rect data-grow="y" x="${x-bar/2}" y="${y}" width="${bar}" height="${Math.max(1,196-y)}" rx="4" fill="${color}" fill-opacity="${partial ? .18 : 1}" stroke="${color}" ${dash}/>`
       if (tick) mark += `<text x="${x}" y="218">${escape(partial ? 'Now' : label.slice(5) || label)}</text>`
       if (!missing && (kind === 'line' ? i === points.length - 1 : points.findIndex(p => p.value === max) === i))
-        mark += `<text x="${Math.min(w-24,x)}" y="${y-10}">${Math.round(value)}</text>`
+        mark += `<text data-ride x="${Math.min(w-24,x)}" y="${y-10}">${Math.round(value)}</text>`
     }
     return { svg: `<g role="img" data-point tabindex="${i ? -1 : 0}" aria-label="${info}"><title>${info}</title>${mark}</g>`,
       tr: `<tr><th scope="row">${period}</th><td>${escape(reading)}</td></tr>` }
@@ -55,7 +55,7 @@ export function buildSvgBarChart(points, { title = 'Volume', unit = 'kg', hue = 
   const grid = horizontal || ring ? '' : [0,.5,1].map(n =>
     `<path d="M32 ${196-n*166} H${w}" stroke="#e3e8e6"/><text x="12" y="${200-n*166}">${+(n*max).toPrecision(2)}</text>`).join('')
   return `<figure class="tr-chart"><figcaption>${escape(title)}</figcaption>
-    ${points.length ? `<svg viewBox="0 0 ${w} ${height}" role="group" aria-label="${escape(title)}" text-anchor="middle">${grid}${rows.map(r => r.svg).join('')}</svg>` : 'No data yet'}
+    ${points.length ? `<svg viewBox="0 0 ${w} ${height}" role="group" aria-label="${escape(title)}" text-anchor="middle">${grid}<g${kind==='line'?' data-wipe':''}>${rows.map(r => r.svg).join('')}</g></svg>` : 'No data yet'}
     <output></output><details><summary>Table</summary><table><caption>${escape(title)}</caption><tbody>${rows.map(r => r.tr).join('')}</tbody></table></details></figure>`
 }
 

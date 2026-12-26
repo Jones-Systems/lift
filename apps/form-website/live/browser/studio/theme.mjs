@@ -8,6 +8,8 @@ export const themePresets = {
   meadow:   { label: 'Meadow',     primary: '#8fd14f', accent: '#ffe45c', paper: '#f9fdf2', surface: '#ffffff', ink: '#20381a', secondary: '#4f6847' },
   berry:    { label: 'Berry Pop',  primary: '#ba1c7a', accent: '#7fe0ec', paper: '#fff6fb', surface: '#ffffff', ink: '#451639', secondary: '#7a4c6d' },
 };
+/** The web look that carries each phone preset. Presets without one use Daylight. */
+export const webLooks = { open_mat: 'daylight', coral: 'terracotta', lagoon: 'coastal', big_sky: 'swiss', meadow: 'citrus', berry: 'sunrise' };
 export const semantic = { success: '#2d6147', warning: '#795013', error: '#a52e32' };
 
 const rgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
