@@ -356,13 +356,13 @@ test('account export projects scoped, resumable records and purge erases both la
     { kind: 'edit', action: 'apply', ...applied },
     { kind: 'edit', action: 'undo', ...applied, fromRevision: 2, toRevision: 3,
       summary: 'Restored Strength A from revision 1.', createdAt: applied.undoneAt, undoneAt: null },
-    { kind: 'manifest', exported: 3, remaining: 0 },
+    { kind: 'manifest', exported: 3, remaining: 0, unqualified: 0 },
   ]);
   const split: unknown[] = [];
   adapter.export(f.one, { snapshotAtMs: Date.now(), append: (_, value) => split.push(value), remainingBytes: () => split.length < 2 ? 65536 : 0 });
   const last = { ...fresh.next, after: 2 };
-  assert.deepEqual(split, [events[0], events[1], { kind: 'manifest', exported: 2, remaining: 1, next: last }]);
-  assert.deepEqual(exportPage(last), [events[2], { kind: 'manifest', exported: 1, remaining: 0 }]);
+  assert.deepEqual(split, [events[0], events[1], { kind: 'manifest', exported: 2, remaining: 1, unqualified: 0, next: last }]);
+  assert.deepEqual(exportPage(last), [events[2], { kind: 'manifest', exported: 1, remaining: 0, unqualified: 0 }]);
   assert.equal(adapter.purge('synthetic', f.one.accountId).status, 'complete');
   for (const table of coachOwnedTables) assert.equal(f.db.prepare(`SELECT 1 FROM ${table} WHERE account_id=?`).get(f.one.accountId), undefined);
   assert.equal(adapter.purge('synthetic', f.one.accountId).count, 0);

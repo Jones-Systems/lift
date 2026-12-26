@@ -135,7 +135,7 @@ export function createCoachLifecycleAdapter(db: Sqlite): LifecycleAdapter {
       }
       if (next && !exported) throw new DomainError(413, 'account_export_packaging_required');
       const after = start + exported, remaining = total - after;
-      snapshot.append(category, { kind: 'manifest', exported, remaining, ...(remaining ? { next: { category, after, version } } : {}) });
+      snapshot.append(category, { kind: 'manifest', exported, remaining, unqualified: 0, ...(remaining ? { next: { category, after, version } } : {}) });
       return { category, status: remaining ? 'pending' : 'complete', count: exported };
     },
     // Account suppression is enforced by the canonical writer, including after an asynchronous completion.
