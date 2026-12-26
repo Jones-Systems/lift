@@ -254,7 +254,7 @@ test('saved notes open for review, keep a warning sign, and can be deleted', asy
   const { clear } = await mount({ saved: withWarning(notes, 'worsening', DAY), place: 'settings' });
   expect(has('screen-baseline-review')).toBe(true); expect(has('a-stopped')).toBe(true); await press('a-note-sit-stand'); expect(has('a-again')).toBe(false);
   await press('a-back'); await press('a-delete-notes'); await act(async () => undefined);
-  expect(clear).toHaveBeenCalledWith('account-a', { pending: true, ended: true }); expect(has('screen-baseline-start')).toBe(true);
+  expect(clear).toHaveBeenCalledWith('account-a', { pending: true, ended: true, followUp: true }); expect(has('screen-baseline-start')).toBe(true);
 });
 
 test('someone told to get an injury checked first can read their notes but is not asked to exercise', async () => {

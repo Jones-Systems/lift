@@ -80,15 +80,17 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Onboarding: anything to work around
 
 - Map id: `onboarding.injury`
-- How you get there: Continue from experience
+- How you get there: Continue from experience; Leave a starting check that needs a fresh answer
 - Reachable: Shipped
 - Source: [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx)
-- Test ids: `screen-onboarding-injury`
+- States: initial answer; reconfirm after an interruption; follow up on reported pain or a warning
+- Test ids: `screen-onboarding-injury` `a-injury-none`
+- Note: After an interrupted start with no concern recorded, choose Nothing to work around or give details before continuing. Skip saves a separate answer.
 
 ## Onboarding: injury follow-up
 
 - Map id: `onboarding.injury-check`
-- How you get there: After the injury answer, when it needs a follow-up
+- How you get there: After the injury answer, when it needs a follow-up; Reopen setup after saving details without a worsening answer
 - Reachable: Shipped
 - Source: [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx)
 - Test ids: `screen-onboarding-injury-check`
@@ -115,7 +117,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Continue from coach style, unless an injury needs checking first; Settings > Starting check
 - Reachable: Shipped
 - Source: [features/baseline/BaselineFlow.tsx](../src/features/baseline/BaselineFlow.tsx), [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
-- States: loading; start; setup; timer or counter; answers; feeling unwell; stopped by a warning sign; notes; camera asked or refused; notes not saved
+- States: loading; start; setup; timer or counter; answers; feeling unwell; stopped by a warning sign; ended for today with or without notes; follow-up pending before a first plan; notes; camera asked or refused; notes not saved
 - Test ids: `screen-baseline-*` `a-captions` `a-way-*` `a-begin` `a-stop` `a-add-one` `a-amount` `a-unwell` `a-note-*` `a-easier` `a-delete-notes`
 
 ## Onboarding: first plan

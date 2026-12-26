@@ -41,7 +41,7 @@ const flip = <T,>(list: readonly T[] | null, item: T): T[] | null => {
   return next.length ? next : null;
 };
 
-export function BaselineFlow({ accountId, isCurrent, age, injury, background, place, backLabel, onBack, onDone, camera: given, notice = null, busy = false,
+export function BaselineFlow({ accountId, isCurrent, age, injury, background, place, backLabel, onBack, onDone, sessionHold, onPending, camera: given, notice = null, busy = false,
   store = deviceStore, findVoice = deviceVoice, protocol = STARTING_CHECK, now = monotonicNow }: {
   accountId: string;
   /** False once another account or session owns the app. Nothing is saved after that. */
@@ -56,6 +56,9 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   onBack: () => void;
   /** Finished or skipped. */
   onDone: (choice: BaselineChoice) => void;
+  /** Setup keeps just the hold across Back, even if a failed write is followed by a missing marker. */
+  sessionHold?: CheckStatus;
+  onPending?: (status: CheckStatus) => void;
   /** Tests and the gallery pass their own. Null: no camera at all. */
   camera?: MovementPorts | null;
   notice?: ReactNode;
@@ -111,7 +114,8 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
     store.load(accountId).then((check) => {
       if (!current()) return;
       active.current = false;
-      setPrior({ pending: !!check?.pending, ended: !!check?.ended });
+      setPrior({ pending: !!check?.pending || !!sessionHold?.pending, ended: !!check?.ended || !!sessionHold?.ended,
+        followUp: !!check?.followUp || !!sessionHold?.followUp });
       setReadFailed(false);
       setBaseline(check?.notes ?? emptyBaseline(protocol));
       setPage({ name: hasResults(check?.notes ?? null) ? 'review' : 'start' });
@@ -145,7 +149,8 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
     }, 'We couldn’t save the start of this check. You can try again or leave the check.');
   };
   const erase = () => {
-    const status = { pending: readFailed || askInjury, ended: readFailed || ended || mustStop(baseline) };
+    const status = { pending: readFailed || askInjury, ended: readFailed || ended || mustStop(baseline),
+      ...(followUp && { followUp: true }) };
     transition(() => store.deleteNotes(accountId, status), () => {
       active.current = false;
       setPrior(status);
@@ -224,6 +229,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
 
   const input = planInput(baseline, background, injury);
   const askInjury = prior.pending || input.askInjury;
+  const followUp = prior.followUp || input.askInjury;
   const ended = prior.ended;
   /** The person was told to get an injury checked first, so this never asks them to exercise. */
   const held = needsPause(injury);
@@ -235,7 +241,8 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   const exit = (next: () => void, abandon = false) => {
     if (busy || !current() || changing.current) return;
     quiet();
-    // Back can always abandon a failed save. The plan gate reads the marker independently.
+    if (askInjury) onPending?.({ pending: true, ended: ended || mustStop(baseline), followUp });
+    // Back can always abandon a failed save. The plan gate also checks the hold from this visit.
     if (!active.current || askInjury || (failure && abandon)) { next(); return; }
     transition(() => store.finish(accountId, ended), () => {
       active.current = false;
@@ -245,7 +252,13 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   const goBack = () => exit(onBack, true);
   const leave = () => exit(() => {
     if (place !== 'setup') { onDone({ injury: null, background: null }); return; }
-    if (askInjury) { onDone({ injury: injuryWithPain(injury, input), background: null }); return; }
+    if (askInjury) {
+      // An interrupted check by itself says nothing about pain. Ask for a fresh answer without suggesting a concern.
+      const answer = followUp || held ? injuryWithPain(injury, input)
+        : { ...injury, skipped: false, worsening: null };
+      onDone({ injury: answer, background: null });
+      return;
+    }
     onDone({ injury: null, background: barred ? null : trainingAnswer(baseline, background, input) });
   });
 

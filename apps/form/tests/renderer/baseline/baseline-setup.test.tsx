@@ -8,7 +8,7 @@ import { emptyBaseline, emptyResult, withEasierStart, withStep, withWarning } fr
 import { baselineKey, createBaselineStore } from '../../../src/features/baseline/store';
 import type { SpeechPort } from '../../../src/features/contract';
 import { OnboardingFlow } from '../../../src/features/onboarding/OnboardingFlow';
-import { serializeInjury } from '../../../src/features/onboarding/model';
+import { EMPTY_INJURY, serializeInjury } from '../../../src/features/onboarding/model';
 
 const mockItems = new Map<string, string>();
 jest.mock('expo-secure-store', () => ({
@@ -29,10 +29,11 @@ const press = async (id: string) => { await fireEvent.press(screen.getByTestId(i
 const shows = async (id: string) => { expect(await screen.findByTestId(id)).toBeTruthy(); };
 
 /** Setup against a server that keeps what it is sent. */
-async function mount(answers: Onboarding['answers'] = {}, step: Onboarding['step'] = 'injuries', rejectOnce = false) {
-  let draft: Onboarding = { revision: 1, step, status: 'draft', completedAt: null, preferences: {},
+async function mount(answers: Onboarding['answers'] = {}, step: Onboarding['step'] = 'injuries', rejectOnce = false,
+  { revision = 1, accountId = 'synthetic-check' } = {}) {
+  let draft: Onboarding = { revision, step, status: 'draft', completedAt: null, preferences: {},
     answers: { name: 'Sam', age: 30, goals: ['stronger'], trainingBackground: 'regular', injuryHistory: '', ...answers } };
-  const account: Account = { accountId: 'synthetic-check', appAccountToken: 'synthetic-token', onboarding: draft,
+  const account: Account = { accountId, appAccountToken: 'synthetic-token', onboarding: draft,
     profile: { revision: 1, name: 'Sam', age: null, heightCm: null, weightKg: null, trainingBackground: null, injuryHistory: '', goals: [] },
     preferences: { revision: 1, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'direct', communication: 'concise',
       trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [], remindersEnabled: false } };
@@ -153,6 +154,61 @@ test('opening or failing to save a follow-up never treats the old injury note as
   await shows('screen-baseline-review'); await press('a-continue');
   expect(screen.getByTestId('a-injury-note-input').props.value).toBe('Earlier note');
   expect(screen.getByTestId('a-area-other').props.accessibilityState?.checked ?? screen.getByTestId('a-area-other').props['aria-checked']).toBe(true);
+});
+
+test('a fresh no-injury choice is cancelled by edits and only a successful save releases the recheck', async () => {
+  await store.begin('synthetic-check');
+  const { patches } = await mount({ injuryHistory: serializeInjury(EMPTY_INJURY) }, 'preferences', true);
+  await press('a-continue'); await shows('screen-onboarding-injury');
+  await press('a-injury-none'); await press('a-area-knee'); await press('a-area-knee');
+  expect(screen.getByTestId('a-injury-none')).not.toBeChecked();
+  await press('a-continue'); expect(patches).toEqual([]);
+  await press('a-injury-none'); await press('a-continue'); await shows('a-onboarding-notice');
+  expect((await store.load('synthetic-check'))?.pending).toBe(true);
+  await press('a-continue'); await shows('screen-onboarding-coach');
+  expect(await store.load('synthetic-check')).toEqual({ notes: null, pending: false, ended: true });
+});
+
+test('Back, a refused final answer, another account and an unrelated draft cannot complete a saved review', async () => {
+  const id = 'synthetic-check';
+  await store.begin(id);
+  await store.save(id, withWarning(emptyBaseline(), 'worsening'));
+  const start = await mount({}, 'preferences');
+  await press('a-continue'); await press('a-continue'); await shows('screen-onboarding-injury-check');
+  const { answers, revision } = start.draft();
+  const pending = { pending: true, reviewRevision: revision, notes: { injuryReviewed: false } };
+  await press('a-back'); await shows('screen-onboarding-injury');
+  expect(await store.load(id)).toMatchObject(pending);
+  await cleanup();
+  await mount(answers, 'injuries', true, { revision });
+  await press('a-check-no'); await press('a-continue'); await shows('a-onboarding-notice');
+  expect(await store.load(id)).toMatchObject(pending);
+  await cleanup();
+  await store.begin('other-account');
+  await mount(answers, 'injuries', false, { revision, accountId: 'other-account' });
+  await press('a-check-no'); await press('a-continue'); await shows('screen-onboarding-coach');
+  expect((await store.load('other-account'))?.pending).toBe(true);
+  expect(await store.load(id)).toMatchObject(pending);
+  await cleanup();
+  await mount(answers, 'injuries', false, { revision: revision + 1 });
+  await press('a-check-no'); await press('a-continue'); await shows('screen-onboarding-coach');
+  expect(await store.load(id)).toMatchObject(pending);
+  await press('a-continue'); await shows('a-stopped'); await press('a-continue');
+  await shows('screen-onboarding-injury');
+});
+
+test('editing a resumed review replaces the intermediate revision and still waits for the final answer', async () => {
+  const id = 'synthetic-check';
+  await store.begin(id);
+  await store.save(id, withWarning(emptyBaseline(), 'worsening'));
+  const start = await mount({}, 'preferences');
+  await press('a-continue'); await press('a-continue'); await shows('screen-onboarding-injury-check');
+  const { answers, revision } = start.draft();
+  await cleanup(); await mount(answers, 'injuries', false, { revision });
+  await press('a-back'); await press('a-area-knee'); await press('a-continue');
+  expect(await store.load(id)).toMatchObject({ pending: true, reviewRevision: revision + 1 });
+  await press('a-check-unsure'); await press('a-continue'); await shows('screen-onboarding-injury-pause');
+  expect(await store.load(id)).toMatchObject({ pending: false, ended: true, notes: { injuryReviewed: true } });
 });
 
 test('a refused easier start still needs its own confirmed save, even after reopening', async () => {
