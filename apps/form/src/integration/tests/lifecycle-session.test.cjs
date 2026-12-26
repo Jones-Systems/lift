@@ -17,7 +17,7 @@ function load(file) {
   const code = transpileCached(ts, file, fs.readFileSync(file, 'utf8'), compilerOptions);
   new Function('require', 'module', 'exports', code)(name => {
     assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
-    return load(path.resolve(path.dirname(file), name + '.ts'));
+    return load(path.resolve(path.dirname(file), name.endsWith('.ts') ? name : name + '.ts'));
   }, module, module.exports);
   return module.exports;
 }
