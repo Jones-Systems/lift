@@ -7,7 +7,7 @@ import { Circle, Defs, Ellipse, G, Path, RadialGradient, Stop } from 'react-nati
 import type { Place } from '../model';
 import { mix, type Palette } from '../paletteTokens';
 import { motion as M } from '../tokens';
-import { blow, Drawing, edge, gust, placed, spanOf, useBuild } from './roomsKit';
+import { blow, Drawing, gust, placed, spanOf, useBuild } from './roomsKit';
 import { useStage, type Box } from './stage';
 
 /** The string of lights between the two trees outside; `t` runs from the left tree to the right one. */

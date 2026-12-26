@@ -112,6 +112,8 @@ export function OnboardingPlace({ initialStep }: { initialStep?: string }) {
 
   // With very large words the welcome scrolls as one page, so nothing is hidden behind its buttons.
   const tuck = big && step.id === 'welcome';
+  // Bare words outside get plain ground behind them, clear of the grass and flowers.
+  const backed = big || (place === 'outside' && (step.id === 'plan' || step.id === 'you' || sub === 'rest'));
   const open = ready(step.id, a, sub === 'check');
   const view = moment();
 
@@ -243,8 +245,8 @@ export function OnboardingPlace({ initialStep }: { initialStep?: string }) {
               {big ? <Fade color={wallOf(p, place)} below /> : null}
             </View>
             <View style={{ flexGrow: 1, minHeight: short ? (DENSE.has(step.id) ? size.minGapDense : size.minGapShort) : size.minGap }} pointerEvents="none" />
-            <View onLayout={measure('controls')} style={big ? { backgroundColor: groundOf(p, place) } : undefined}>
-              {big ? <Fade color={groundOf(p, place)} /> : null}
+            <View onLayout={measure('controls')} style={backed ? { backgroundColor: groundOf(p, place) } : undefined}>
+              {backed ? <Fade color={groundOf(p, place)} /> : null}
               <Arrive key={`c-${screen}`} part="controls" index={index}>
                 <View style={[s.controls, s.column]}>{view.controls}{tuck ? <View>{view.footer}</View> : null}</View>
               </Arrive>

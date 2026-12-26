@@ -172,17 +172,6 @@ function tableLamp(p: Palette, id: string) {
   );
 }
 
-function clock(p: Palette) {
-  return (
-    <>
-      <Circle cx={18} cy={-268} r={14} fill={p.wood} {...edge(p, 1.5)} />
-      <Circle cx={18} cy={-268} r={11} fill={p.wallLight} />
-      <Path d="M18 -268 V-275 M18 -268 L23 -265" stroke={p.ink} strokeWidth={1.8} strokeLinecap="round" />
-      <Circle cx={18} cy={-268} r={1.6} fill={p.coral} />
-    </>
-  );
-}
-
 function bookcase(p: Palette) {
   const tones = [p.coral, p.teal, p.marigold, p.leafDeep, p.clay, p.stone, p.hillMid];
   const row = (y: number, from: number, n: number, seed: number) => Array.from({ length: n }, (_, i) => {
@@ -190,13 +179,14 @@ function bookcase(p: Palette) {
     const w = 6 + ((i * 3 + seed) % 4);
     return <Rect key={`${y}${i}`} x={from + i * 10} y={y - h} width={w + 1.6} height={h} rx={1.4} fill={tones[(i * 2 + seed) % tones.length]} />;
   });
+  // The third shelf keeps its right side clear: that is where a rolled mat is put away.
   return (
     <>
       <Path d="M-122 -250 a8 8 0 0 1 8 -8 h92 a8 8 0 0 1 8 8 V4 H-122 Z" fill={p.wood} {...edge(p)} />
       {[-248, -192, -136, -80].map((y) => <Rect key={y} x={-115} y={y} width={94} height={48} rx={3} fill={mix(p.woodShade, p.shadow, 0.2)} opacity={0.75} />)}
-      {soft(p) ? <>{row(-200, -112, 6, 1)}{row(-144, -84, 6, 2)}{row(-88, -112, 5, 3)}{row(-32, -100, 7, 4)}</> : <>{row(-200, -112, 4, 1)}{row(-144, -74, 4, 2)}{row(-88, -112, 3, 3)}{row(-32, -100, 5, 4)}</>}
+      {soft(p) ? <>{row(-200, -112, 6, 1)}{row(-144, -84, 6, 2)}{row(-88, -112, 2, 3)}{row(-32, -100, 7, 4)}</> : <>{row(-200, -112, 4, 1)}{row(-144, -74, 4, 2)}{row(-88, -112, 2, 3)}{row(-32, -100, 5, 4)}</>}
       <Path d="M-46 -200 c-2 -12 2 -20 8 -20 s10 8 8 20 Z" fill={p.wallLight} />
-      <Path d="M-107 -144 v-16 h16 v16 Z" fill={p.marigold} opacity={0.9} /><Path d="M-56 -88 a12 12 0 1 1 22 0 Z" fill={p.leaf} />
+      <Path d="M-107 -144 v-16 h16 v16 Z" fill={p.marigold} opacity={0.9} />
       <Rect x={-115} y={-24} width={94} height={20} rx={3} fill={mix(p.wood, p.wallLight, 0.2)} /><Circle cx={-68} cy={-14} r={2.4} fill={p.woodShade} />
     </>
   );
@@ -288,14 +278,13 @@ export function HomeRoom() {
       <Piece box={{ x: -130, y: -262, w: 124, h: 268 }} way={{ at: [0.4, 0.8], x: -160 }}>{bookcase}</Piece>
       <Piece box={{ x: 28, y: -316, w: 334, h: 276 }} way={{ at: [0.36, 0.78], y: -420, ease: 'drop' }}>{windowFrame}</Piece>
       <Piece box={{ x: 24, y: -322, w: 342, h: 16 }} way={{ at: [0.56, 0.78], sx: 0.02, ease: 'back' }}>{rod}</Piece>
-      <Piece box={{ x: 32, y: -314, w: 72, h: 312 }} way={{ at: [0.64, 1], sy: 0.02, sx: 0.7, origin: [0.1, 0], ease: 'back' }} sway={{ skew: 0.9, sx: 0.035, phase: 0.1 }}>{curtain}</Piece>
+      <Piece box={{ x: 32, y: -314, w: 72, h: 312 }} way={{ at: [0.64, 1], sy: 0.02, sx: 0.7, origin: [0.1, 0], ease: 'back' }} sway={{ skew: 0.9, sx: 0.035, phase: 0.1, gust: 6 }}>{curtain}</Piece>
       <Mirrored />
-      <Piece box={{ x: 0, y: -284, w: 36, h: 32 }} way={{ at: [0.74, 0.96], sx: 0, sy: 0, turn: -120, ease: 'back' }}>{clock}</Piece>
       <Piece box={{ x: 50, y: -120, w: 76, h: 62 }} way={{ at: [0.72, 0.98], y: -30, sy: 0.6, origin: [0.5, 1], ease: 'back', fade: true }}>{sillThings}</Piece>
       <Piece box={{ x: 208, y: -230, w: 228, h: 172 }} way={{ at: [0.76, 1], y: -18, sy: 0.7, origin: [0.5, 1], ease: 'back', fade: true }}>{tableLamp}</Piece>
       <Piece box={{ x: 296, y: -318, w: 244, h: 344 }} way={{ at: [0.44, 0.84], x: 170 }}>{armchair}</Piece>
-      <Piece box={{ x: 340, y: -118, w: 106, h: 130 }} way={{ at: [0.62, 1], sx: 0.2, sy: 0, origin: [0.5, 1], ease: 'back' }} sway={{ turn: 0.7, phase: 0.45 }}>{cornerPlant}</Piece>
-      <Piece box={{ x: 20, y: 10, w: 350, h: 98 }} way={{ at: [0.5, 0.86], sx: 0.15, sy: 0.15, turn: -16, ease: 'back' }}>{rug}</Piece>
+      <Piece box={{ x: 340, y: -118, w: 106, h: 130 }} way={{ at: [0.62, 1], sx: 0.2, sy: 0, origin: [0.5, 1], ease: 'back' }} sway={{ turn: 0.7, phase: 0.8, gust: 3.4 }}>{cornerPlant}</Piece>
+      <Piece box={{ x: 20, y: 10, w: 350, h: 98 }} way={{ at: [0.5, 0.86], sx: 0.4, sy: 0.4, fade: true }}>{rug}</Piece>
       <Piece box={{ x: 60, y: 6, w: 330, h: 126 }} way={{ at: [0.7, 1], fade: true, y: -20 }}>{sunOnFloor}</Piece>
     </>
   );
@@ -303,7 +292,7 @@ export function HomeRoom() {
 
 function Mirrored() {
   return (
-    <Piece box={{ x: 286, y: -314, w: 72, h: 312 }} way={{ at: [0.68, 1], sy: 0.02, sx: 0.7, origin: [0.9, 0], ease: 'back' }} sway={{ skew: 0.8, sx: 0.03, phase: 0.62 }}>
+    <Piece box={{ x: 286, y: -314, w: 72, h: 312 }} way={{ at: [0.68, 1], sy: 0.02, sx: 0.7, origin: [0.9, 0], ease: 'back' }} sway={{ skew: -0.8, sx: 0.03, phase: 0.62, gust: 6 }}>
       {(p, id) => <G transform="translate(390 0) scale(-1 1)">{curtain(p, id)}</G>}
     </Piece>
   );

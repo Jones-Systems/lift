@@ -90,14 +90,16 @@ export const lineArt = (cable: boolean, away: boolean): GearArt => ({
 
 /** A warm drink. Its handle faces the person. */
 export const CUP: GearArt = {
-  box: [-10, -12, 20, 22],
+  box: [-12, -15, 24, 25],
   draw: (p) => {
-    const glaze = mix(p.teal, p.wallLight, 0.2);
+    const glaze = mix(p.wallLight, p.teal, 0.12 + 0.1 * p.lamp);
+    const low = mix(glaze, p.shadow, 0.22);
     return <>
-      <Path d="M-5.6 -4 C-10 -4.6 -10 4 -5 3.6" stroke={mix(glaze, p.shadow, 0.2)} strokeWidth={2.2} strokeLinecap="round" fill="none" />
-      <Path d="M-6.6 -7.6 H7 V2.6 C7 6.6 4 8.4 0.2 8.4 C-3.6 8.4 -6.6 6.6 -6.6 2.6 Z" fill={glaze} {...edge(p, 1.2)} />
-      <Ellipse cx={0.2} cy={-7.6} rx={6.8} ry={1.7} fill={mix(p.woodShade, p.shadow, 0.3)} stroke={mix(glaze, p.wallLight, 0.5)} strokeWidth={1.1} />
-      <Path d="M-6.6 1 H7" stroke={p.marigold} strokeWidth={1.8} />
+      <Path d="M-7 -6 C-11.6 -6.6 -11.6 3 -6.4 2.6" stroke={low} strokeWidth={2.4} strokeLinecap="round" fill="none" />
+      <Path d="M-8 -10 H8.4 V2.6 C8.4 7 5 9 0.2 9 C-4.6 9 -8 7 -8 2.6 Z" fill={glaze} {...edge(p, 1.3)} />
+      <Path d="M4.6 -10 H8.4 V2.6 C8.4 7 5 9 0.2 9 C3.4 7.6 4.6 5 4.6 1.6 Z" fill={low} opacity={0.55} />
+      <Ellipse cx={0.2} cy={-10} rx={8.2} ry={2} fill={mix(p.woodShade, p.shadow, 0.3)} stroke={low} strokeWidth={0.9} />
+      <Path d="M-8 -5.4 H8.4" stroke={p.teal} strokeWidth={2} />
     </>;
   },
 };

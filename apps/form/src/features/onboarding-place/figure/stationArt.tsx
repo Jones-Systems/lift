@@ -212,17 +212,18 @@ export const STACK: GearArt = {
 /* ---------------- somewhere low to sit, 38 high ---------------- */
 
 const pouffe: GearArt = {
-  box: [-36, -43, 72, 49],
+  box: [-37, -43, 74, 49],
   draw: (p, id) => {
-    const cover = mix(mix(p.wallLight, p.wood, 0.42), p.coral, 0.1);
-    const seam = mix(cover, p.woodShade, 0.42);
+    const cover = mix(p.wallLight, p.wallShade, 0.45);
+    const body = 'M-24 -40 C-31 -39.4 -34 -33 -34.4 -20 C-34 -7 -31 -0.6 -24 0 C-10 1.4 10 1.4 24 0 C31 -0.6 34 -7 34.4 -20 C34 -33 31 -39.4 24 -40 C10 -41.6 -10 -41.6 -24 -40 Z';
     return <>
-      <Defs><LinearGradient id={id} x1={0} y1={0} x2={1} y2={0}><Stop offset={0} stopColor={mix(cover, p.wallLight, 0.4)} /><Stop offset={0.4} stopColor={cover} /><Stop offset={1} stopColor={mix(cover, p.woodShade, 0.34)} /></LinearGradient></Defs>
-      <Ground p={p} r={35} />
-      <Path d="M-30 -36 C-32.4 -26 -32.4 -11 -30.6 -3 Q-30 -0.4 -26 0 C-12 1.6 12 1.6 26 0 Q30 -0.4 30.6 -3 C32.4 -11 32.4 -26 30 -36 Z" fill={`url(#${id})`} {...edge(p, 1.4)} />
-      <Path d="M-30.4 -36 Q-29.4 -41 -20 -41.6 Q0 -43 20 -41.6 Q29.4 -41 30.4 -36 Q0 -29.6 -30.4 -36 Z" fill={mix(cover, p.wallLight, 0.5)} {...edge(p, 1.4)} />
-      <Path d="M-30.4 -36 Q0 -29.6 30.4 -36 M-30.8 -6 Q0 0 30.8 -6" stroke={seam} strokeWidth={1.7} strokeLinecap="round" fill="none" />
-      {soft(p) ? <Path d="M-18 -31.6 V-5 M0 -30.6 V-4 M18 -31.6 V-5" stroke={seam} strokeWidth={1.1} opacity={0.55} /> : null}
+      <Defs><LinearGradient id={id} x1={0} y1={0} x2={1} y2={0.35}><Stop offset={0} stopColor={mix(cover, p.wallLight, 0.6)} /><Stop offset={0.5} stopColor={cover} /><Stop offset={1} stopColor={mix(cover, p.woodShade, 0.36)} /></LinearGradient></Defs>
+      <Ground p={p} r={36} />
+      <Path d={body} fill={`url(#${id})`} {...edge(p, 1.4)} />
+      {/* a woven stripe round the middle */}
+      <Path d="M-34.2 -23.4 Q0 -17 34.2 -23.4 L34 -14.6 Q0 -8.2 -34 -14.6 Z" fill={mix(p.clay, cover, 0.18)} />
+      <Path d="M-34.2 -20.6 Q0 -14.2 34.2 -20.6 M-34.1 -17.4 Q0 -11 34.1 -17.4" stroke={mix(cover, p.wallLight, 0.4)} strokeWidth={0.9} fill="none" opacity={0.8} />
+      <Path d="M-32.4 -33 Q0 -26.8 32.4 -33 M-32.4 -6.6 Q0 -0.8 32.4 -6.6" stroke={mix(cover, p.woodShade, 0.36)} strokeWidth={1.2} fill="none" />
     </>;
   },
 };

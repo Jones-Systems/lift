@@ -14,7 +14,8 @@ const cloth = (base: string, light: string, shade: string, up = 0.18, down = 0.2
 export function tonesOf(p: Palette): { near: Tones; far: Tones } {
   const skin = mix(mix(mix(p.rugLine, p.woodShade, 0.3), p.clay, 0.24), p.marigold, 0.14 * p.lamp);
   const legs = mix(p.teal, p.shadow, 0.34 - 0.3 * Math.min(1, p.lamp * 2.2));
-  const hair = mix(p.metal, p.sun, 0.2 + 0.28 * p.lamp);
+  // Silver, a touch cooler and deeper than a sunlit wall, so it never melts into one.
+  const hair = mix(mix(p.metal, p.sun, 0.16 + 0.32 * p.lamp), p.teal, 0.06 + 0.45 * p.lamp * (1 - p.lamp));
   const shoe = mix(p.metal, p.sun, 0.62 - 0.2 * p.lamp);
   const make = (dim: number): Tones => {
     const d = (c: string) => mix(c, p.shadow, dim);

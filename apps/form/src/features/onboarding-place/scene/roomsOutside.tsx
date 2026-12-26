@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
 import { edge, Flat, Piece, soft, WORLD } from './roomsKit';
+import { cable } from './roomsLanterns';
 
 const GROUND = 'M-260 -12 C-140 -22 -40 -6 40 -4 C100 -2 150 -8 195 -7 C250 -6 300 -1 350 -4 C430 -8 520 -20 650 -10 V500 H-260 Z';
 const TUFTS: readonly (readonly [number, number, number])[] = [
@@ -108,31 +109,48 @@ function trunk(p: Palette, id: string) {
   );
 }
 
+/** The crown hangs low on the outer side, so it still reads as a tree when the words cover the top of the view. */
+const CROWN = 'M-196 -186 C-216 -222 -194 -264 -156 -268 C-152 -310 -98 -334 -56 -317 C-20 -342 36 -333 46 -304 C76 -298 86 -266 66 -249 C60 -228 36 -219 18 -231 C10 -214 -8 -206 -20 -210 C-10 -186 -28 -158 -52 -160 C-52 -128 -92 -108 -120 -124 C-148 -104 -190 -120 -188 -150 C-204 -156 -208 -176 -196 -186 Z';
 function crown(p: Palette) {
   const e = edge(p);
+  const shade = mix(p.leafDeep, p.tree, 0.35);
   const lit = mix(p.leaf, p.treeLight, 0.35);
   return (
     <>
-      <Path d="M-150 -236 C-168 -270 -140 -306 -108 -302 C-98 -334 -52 -346 -26 -326 C2 -342 42 -330 46 -302 C70 -294 78 -264 60 -248 C58 -228 34 -220 18 -230 C4 -212 -30 -210 -42 -226 C-62 -206 -96 -208 -106 -224 C-124 -214 -144 -220 -150 -236 Z" fill={mix(p.leafDeep, p.tree, 0.35)} {...e} />
-      <Path d="M-132 -258 C-138 -284 -112 -302 -90 -294 C-76 -324 -38 -328 -20 -312 C4 -326 34 -314 34 -292 C50 -284 50 -264 36 -258 C20 -244 -4 -250 -14 -258 C-34 -240 -62 -244 -72 -256 C-92 -240 -124 -242 -132 -258 Z" fill={lit} />
-      {soft(p) ? <Path d="M-108 -278 C-100 -290 -86 -290 -78 -284 M-50 -304 C-40 -314 -26 -312 -20 -304 M2 -298 C10 -306 22 -302 24 -294 M-60 -268 C-50 -276 -40 -274 -34 -268 M10 -272 C18 -278 28 -276 30 -270" stroke={mix(p.leaf, p.sun, 0.55)} strokeWidth={4} strokeLinecap="round" fill="none" opacity={0.75} /> : null}
-      {soft(p) ? <Path d="M-126 -230 q8 8 18 2 M-40 -222 q10 8 22 -4 M44 -240 q8 2 12 -8" stroke={p.leaf} strokeWidth={3} strokeLinecap="round" fill="none" opacity={0.7} /> : null}
+      <Path d={CROWN} fill={shade} {...e} />
+      <Path d="M-184 -196 C-200 -226 -178 -254 -148 -254 C-142 -294 -90 -314 -52 -300 C-22 -322 28 -314 34 -290 C54 -282 54 -262 38 -257 C22 -243 -4 -249 -14 -257 C-32 -238 -62 -240 -74 -252 C-84 -226 -118 -222 -134 -236 C-140 -204 -168 -188 -184 -196 Z" fill={lit} />
+      <Path d="M-170 -150 C-172 -176 -140 -186 -124 -170 C-112 -190 -76 -190 -70 -168 C-58 -170 -50 -162 -56 -154 C-66 -138 -90 -136 -100 -146 C-118 -128 -160 -128 -170 -150 Z" fill={mix(shade, lit, 0.62)} />
+      {soft(p) ? <Path d="M-124 -272 C-114 -284 -100 -284 -92 -278 M-58 -291 C-48 -301 -32 -299 -26 -292 M0 -294 C8 -302 20 -298 22 -290 M-160 -226 C-152 -236 -140 -236 -134 -230 M-70 -266 C-60 -274 -48 -272 -42 -266 M10 -270 C18 -276 28 -274 30 -268 M-146 -164 C-138 -172 -128 -170 -122 -164 M-98 -168 C-90 -176 -78 -174 -74 -168" stroke={mix(p.leaf, p.sun, 0.5)} strokeWidth={3.4} strokeLinecap="round" fill="none" opacity={0.62} /> : null}
+      {soft(p) ? <Path d="M-176 -134 q12 8 24 -2 M-128 -138 q12 8 26 -3 M-52 -222 q10 8 22 -4 M46 -240 q8 2 12 -8" stroke={p.leaf} strokeWidth={3} strokeLinecap="round" fill="none" opacity={0.6} /> : null}
     </>
   );
 }
 
-const cable = (t: number) => ({ x: 34 + 322 * t, y: -252 + 44 * 4 * t * (1 - t) });
-const BULBS = Array.from({ length: 11 }, (_, i) => cable((i + 0.5) / 11));
+/** Thick planting behind the wall on both sides: it closes the view gently where the land runs out. */
+function copse(p: Palette) {
+  const back = mix(p.tree, p.hillNear, 0.35);
+  const front = mix(p.leafDeep, p.tree, 0.55);
+  return (
+    <>
+      <Path d="M-262 0 V-214 C-248 -232 -218 -230 -210 -208 C-190 -222 -160 -212 -158 -188 C-138 -194 -118 -180 -122 -160 C-104 -160 -92 -144 -100 -128 C-88 -118 -90 -98 -100 -92 V0 Z" fill={back} {...edge(p)} />
+      <Path d="M-262 0 V-132 C-246 -150 -216 -148 -208 -126 C-190 -142 -158 -134 -154 -110 C-136 -120 -108 -108 -108 -86 C-88 -90 -68 -76 -72 -58 C-58 -52 -56 -34 -64 -28 V0 Z" fill={front} {...edge(p)} />
+      {soft(p) ? <Path d="M-250 -122 C-242 -130 -232 -130 -226 -124 M-196 -116 C-188 -124 -176 -122 -170 -116 M-146 -92 C-138 -100 -126 -98 -122 -90 M-104 -70 C-98 -76 -88 -74 -84 -68 M-232 -86 C-224 -92 -214 -90 -210 -84 M-172 -72 C-164 -80 -152 -78 -148 -70" stroke={mix(p.leaf, front, 0.25)} strokeWidth={3.4} strokeLinecap="round" fill="none" opacity={0.7} /> : null}
+    </>
+  );
+}
+
+/** Between the bulbs there is always a free place on the string for a lantern. */
+const BULBS = Array.from({ length: 10 }, (_, i) => cable((i + 0.5) / 10));
 function lights(p: Palette, id: string) {
   const on = p.lamp;
   const tones = [p.marigold, p.coral, p.teal];
   return (
     <>
       <Defs><RadialGradient id={`${id}g`}><Stop offset={0} stopColor={p.sun} stopOpacity={0.85 * on} /><Stop offset={0.35} stopColor={p.marigold} stopOpacity={0.4 * on} /><Stop offset={1} stopColor={p.marigold} stopOpacity={0} /></RadialGradient></Defs>
-      <Path d="M34 -252 Q195 -164 356 -252" stroke={mix(p.woodShade, p.shadow, 0.4)} strokeWidth={1.8} fill="none" />
-      {on > 0.02 ? BULBS.map((b) => <Circle key={b.x} cx={b.x} cy={b.y + 9} r={25} fill={`url(#${id}g)`} />) : null}
+      <Path d="M36 -260 Q194 -212 352 -260" stroke={mix(p.woodShade, p.shadow, 0.4)} strokeWidth={1.8} fill="none" />
+      {on > 0.02 ? BULBS.map((b) => <Circle key={b.x} cx={b.x} cy={b.y + 9} r={20} fill={`url(#${id}g)`} />) : null}
       {BULBS.map((b, i) => (
-        <G key={b.x}>
+        <G key={b.x} transform={`translate(${b.x} ${b.y}) scale(0.72) translate(${-b.x} ${-b.y})`}>
           <Path d={`M${b.x - 2.6} ${b.y} h5.2 v4 h-5.2 Z`} fill={mix(p.woodShade, p.shadow, 0.4)} />
           <Path d={`M${b.x - 2.4} ${b.y + 3.6} C${b.x - 7} ${b.y + 9} ${b.x - 4.6} ${b.y + 15} ${b.x} ${b.y + 15} C${b.x + 4.6} ${b.y + 15} ${b.x + 7} ${b.y + 9} ${b.x + 2.4} ${b.y + 3.6} Z`} fill={mix(tones[i % 3], p.sun, 0.18 + 0.66 * on)} {...edge(p, 1.2)} />
         </G>
@@ -144,21 +162,24 @@ function lights(p: Palette, id: string) {
 const flip = (draw: (p: Palette, id: string) => ReactNode) => (p: Palette, id: string) => <G transform="translate(388 0) scale(-1 1)">{draw(p, id)}</G>;
 const rightTrunk = flip(trunk);
 const rightCrown = flip(crown);
+const rightCopse = flip(copse);
 
 export function OutsideRoom() {
   return (
     <>
       <Flat box={{ x: WORLD.x, y: 498, w: WORLD.w, h: WORLD.down - 498 }} way={{ at: [0, 0.45], y: 500 }} color={(p) => p.meadow} />
+      <Piece box={{ x: -262, y: -234, w: 206, h: 236 }} way={{ at: [0.08, 0.5], x: -120, y: 60 }} sway={{ skew: 0.35, phase: 0, gust: 3 }}>{copse}</Piece>
+      <Piece box={{ x: 444, y: -234, w: 206, h: 236 }} way={{ at: [0.14, 0.56], x: 120, y: 60 }} sway={{ skew: 0.35, phase: 1, gust: 3 }}>{rightCopse}</Piece>
       <Piece box={{ x: WORLD.x, y: -44, w: 374, h: 50 }} way={{ at: [0.2, 0.62], x: -300, y: 16, turn: -3, ease: 'back' }}>{(p) => stones(p, LEFT, WORLD.x)}</Piece>
       <Piece box={{ x: 276, y: -44, w: 374, h: 50 }} way={{ at: [0.28, 0.7], x: 300, y: 16, turn: 3, ease: 'back' }}>{(p) => stones(p, RIGHT, 276)}</Piece>
       <Piece box={{ x: WORLD.x, y: -24, w: WORLD.w, h: 524 }} way={{ at: [0, 0.45], y: 500 }}>{ground}</Piece>
       <Piece box={{ x: -130, y: 14, w: 650, h: 96 }} way={{ at: [0.55, 0.9], fade: true, sx: 1.2 }} sway={{ sx: 0.02, turn: 0.25, phase: 0.2, waves: 3 }}>{dapples}</Piece>
-      <Piece box={{ x: -44, y: -272, w: 90, h: 294 }} way={{ at: [0.12, 0.58], sy: 0, sx: 0.5, turn: -14, origin: [0.45, 1], ease: 'back' }}>{trunk}</Piece>
-      <Piece box={{ x: 342, y: -272, w: 90, h: 294 }} way={{ at: [0.2, 0.66], sy: 0, sx: 0.5, turn: 14, origin: [0.55, 1], ease: 'back' }}>{rightTrunk}</Piece>
-      <Piece box={{ x: 8, y: -262, w: 374, h: 90 }} way={{ at: [0.62, 1], sx: 0, sy: 2.4, origin: [0, 0], ease: 'back' }} sway={{ turn: 0.35, sy: 0.05, phase: 0.3 }}>{lights}</Piece>
-      <Piece box={{ x: -160, y: -346, w: 236, h: 142 }} way={{ at: [0.34, 0.8], sx: 0, sy: 0, turn: -20, origin: [0.6, 0.9], ease: 'back' }} sway={{ turn: 1.1, sx: 0.012, phase: 0.15 }}>{crown}</Piece>
-      <Piece box={{ x: 312, y: -346, w: 236, h: 142 }} way={{ at: [0.42, 0.88], sx: 0, sy: 0, turn: 20, origin: [0.4, 0.9], ease: 'back' }} sway={{ turn: 1.1, sx: 0.012, phase: 0.55 }}>{rightCrown}</Piece>
-      <Piece box={{ x: 216, y: -138, w: 160, h: 102 }} way={{ at: [0.72, 0.98], y: -26, turn: 14, origin: [0.5, 1], ease: 'back', fade: true }}>{lantern}</Piece>
+      <Piece box={{ x: -44, y: -272, w: 90, h: 294 }} way={{ at: [0.12, 0.58], sy: 0, sx: 0.6, turn: -4, origin: [0.45, 1] }}>{trunk}</Piece>
+      <Piece box={{ x: 342, y: -272, w: 90, h: 294 }} way={{ at: [0.2, 0.66], sy: 0, sx: 0.6, turn: 4, origin: [0.55, 1] }}>{rightTrunk}</Piece>
+      <Piece box={{ x: 14, y: -264, w: 360, h: 62 }} way={{ at: [0.6, 0.9], sx: 0, origin: [0, 0] }} sway={{ sy: 0.03, phase: 0.3, gust: 2 }}>{lights}</Piece>
+      <Piece box={{ x: -212, y: -342, w: 296, h: 234 }} way={{ at: [0.34, 0.8], sx: 0.3, sy: 0.3, fade: true, origin: [0.72, 0.6] }} sway={{ turn: 0.8, sx: 0.01, phase: 0.1, gust: 3.4 }}>{crown}</Piece>
+      <Piece box={{ x: 304, y: -342, w: 296, h: 234 }} way={{ at: [0.42, 0.88], sx: 0.3, sy: 0.3, fade: true, origin: [0.28, 0.6] }} sway={{ turn: 0.8, sx: 0.01, phase: 0.8, gust: 3.4 }}>{rightCrown}</Piece>
+      <Piece box={{ x: 216, y: -138, w: 160, h: 102 }} way={{ at: [0.72, 0.98], y: -14, origin: [0.5, 1], fade: true }}>{lantern}</Piece>
     </>
   );
 }

@@ -337,6 +337,36 @@ export const MAT_ART: Art = {
     </>
   ),
 };
+/** The mat rolled up and tied, standing on its end; (0, 0) is the middle of its foot. */
+export const BUNDLE = { tall: 62, half: 10 } as const;
+export const BUNDLE_ART: Art = {
+  box: b(-13, -65, 26, 68),
+  draw: (p) => (
+    <>
+      <Path d="M-10 -58 C-10 -64 10 -64 10 -58 V-3 C10 2 -10 2 -10 -3 Z" fill={p.teal} {...edge(p, 1.6)} />
+      <Path d="M3 -61 C7 -61 10 -60 10 -58 V-3 C10 -1 7 0.5 3 0.8 Z" fill={dark(p, p.teal, 0.32)} opacity={0.75} />
+      <Path d="M-6 -56 V-3" stroke={light(p, p.teal)} strokeWidth={1.8} strokeLinecap="round" opacity={0.6} />
+      <Ellipse cx={0} cy={-58} rx={10} ry={4.2} fill={light(p, p.teal, 0.3)} {...edge(p, 1.2)} />
+      <Path d="M0 -58 c1.5 -1.2 4 -0.2 3.2 1 c-1.4 1.8 -6.8 1.2 -6.6 -1 c0.4 -2.2 7 -2.8 9.4 -0.6" stroke={dark(p, p.teal, 0.42)} strokeWidth={1.2} fill="none" strokeLinecap="round" />
+      <Path d="M-10.2 -45 C-6 -42.4 6 -42.4 10.2 -45 M-10.2 -17 C-6 -14.4 6 -14.4 10.2 -17" stroke={p.marigold} strokeWidth={3.2} fill="none" />
+    </>
+  ),
+};
+/** A small brass hand bell; (0, 0) is under its rim. */
+export const BELL_ART: Art = {
+  box: b(-10, -27, 20, 29),
+  draw: (p, id) => {
+    const brass = mix(p.marigold, p.clay, 0.22);
+    return (
+      <>
+        <Defs><LinearGradient id={`${id}b`} x1={0} y1={0} x2={1} y2={0}><Stop offset={0} stopColor={light(p, brass, 0.4)} /><Stop offset={0.45} stopColor={brass} /><Stop offset={1} stopColor={dark(p, brass, 0.3)} /></LinearGradient></Defs>
+        <Path d="M-1.8 -13 L-2.6 -23 a2.6 2.6 0 0 1 5.2 0 L1.8 -13 Z" fill={p.woodShade} {...edge(p, 1.2)} />
+        <Path d="M-4 -13 H4 C5.4 -8 5.8 -4.5 8.4 -1.8 C8.8 -0.8 8.2 0 7.4 0 H-7.4 C-8.2 0 -8.8 -0.8 -8.4 -1.8 C-5.8 -4.5 -5.4 -8 -4 -13 Z" fill={`url(#${id}b)`} {...edge(p, 1.2)} />
+        <Path d="M-7 -2.4 H7" stroke={dark(p, brass, 0.4)} strokeWidth={0.9} opacity={0.6} />
+      </>
+    );
+  },
+};
 export const ROLL_ART: Art = {
   box: b(-14, 20, 28, 76),
   draw: (p) => (

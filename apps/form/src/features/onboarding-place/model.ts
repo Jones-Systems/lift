@@ -232,6 +232,29 @@ export type FirstWorkout = Readonly<{
 const ORDER: readonly Slot[] = ['legs', 'pull', 'hips', 'push', 'steady', 'core', 'carry'];
 /** With weights around, an easy carry earns an earlier place: a first weight anyone can hold. */
 const ORDER_NEW: readonly Slot[] = ['legs', 'pull', 'hips', 'carry', 'push', 'steady', 'core'];
+/** What a hope brings to the front of the plan. "Less pain" picks an easier version of everything instead. */
+const GOAL_SLOTS: Readonly<Record<GoalKey, readonly Slot[]>> = {
+  'less-pain': [], stronger: ['legs', 'hips'], 'keep-up-family': ['legs', 'carry'], independent: ['legs', 'steady'], 'build-muscle': ['push', 'pull'],
+};
+/** The first hope leads, the others each bring one thing, and the rest of the body follows. */
+function orderFor(a: Answers): readonly Slot[] {
+  const [first, ...others] = a.goals;
+  const lead = first ? [...GOAL_SLOTS[first], ...others.flatMap((g) => GOAL_SLOTS[g].slice(0, 1))] : [];
+  return [...new Set([...lead, ...(a.experience === 'new' ? ORDER_NEW : ORDER)])];
+}
+/** The hardest level we choose: a step easier when less pain comes first. */
+function topLevel(a: Answers): number {
+  return Math.max(1, TOP_LEVEL[a.experience ?? 'new'] - (a.goals[0] === 'less-pain' ? 1 : 0));
+}
+/** Says only what the first hope really did to the plan. */
+function hopeReason(a: Answers, moves: readonly PlannedMove[]): string {
+  const goal = GOALS.find((g) => g.key === a.goals[0]);
+  if (!goal) return 'It’s a steady start for your whole body.';
+  if (goal.key === 'less-pain') return `You want to ${goal.echo}, so we chose easier versions to begin with.`;
+  const led = moves.filter((m) => GOAL_SLOTS[goal.key].includes(m.slot)).map((m) => m.name.toLowerCase());
+  if (!led.length) return `You want to ${goal.echo}. This is a steady way to begin.`;
+  return `You want to ${goal.echo}, so it starts with ${led.join(', then ')}.`;
+}
 /** How many movements fit, warm-up and rests included. */
 const COUNT: Readonly<Record<SessionMinutes, number>> = { 20: 4, 35: 5, 45: 6, 60: 7 };
 const TOP_LEVEL: Readonly<Record<Experience, number>> = { new: 1, returning: 2, regular: 3 };
@@ -260,11 +283,14 @@ function choicesFor(slot: Slot, a: Answers): Move[] {
 function pick(slot: Slot, a: Answers): { move: Move; others: Move[] } | null {
   const choices = choicesFor(slot, a);
   if (!choices.length) return null;
-  const top = TOP_LEVEL[a.experience ?? 'new'];
+  const top = topLevel(a);
   const asked = a.swaps[slot];
   const fit = choices.filter((m) => m.level <= top);
   // Prefer something that uses what is in the room, at the level that fits.
-  const best = [...(fit.length ? fit : choices)].sort((x, y) => (y.needs.length ? 1 : 0) - (x.needs.length ? 1 : 0) || y.level - x.level)[0];
+  // If nothing is at that level, the easiest one there is.
+  const best = fit.length
+    ? [...fit].sort((x, y) => (y.needs.length ? 1 : 0) - (x.needs.length ? 1 : 0) || y.level - x.level)[0]
+    : [...choices].sort((x, y) => x.level - y.level)[0];
   const move = choices.find((m) => m.id === asked) ?? best;
   return { move, others: choices.filter((m) => m.id !== move.id) };
 }
@@ -299,15 +325,15 @@ function supportFor(m: Move, a: Answers): Support {
 }
 
 const GOAL_LINE: Readonly<Record<GoalKey, Partial<Record<Slot, string>>>> = {
-  'less-pain': { hips: 'Strong hips help you do more of what you want.', pull: 'Here for steady, easy posture work.', core: 'Slow and steady, for a body that feels sure of itself.' },
-  stronger: { legs: 'The big one for getting stronger.', pull: 'A big, simple pull for getting stronger.', push: 'A big, simple push for getting stronger.' },
-  'keep-up-family': { legs: 'This is getting down to the floor and back up.', carry: 'This is shopping bags and sleepy children.', hips: 'This is lifting something heavy off the ground.' },
-  independent: { legs: 'This is getting out of a chair, easily.', steady: 'Here for balance and stairs.', core: 'Here for balance.' },
-  'build-muscle': { legs: 'Your biggest muscles, first.', push: 'For chest, shoulders and arms.', pull: 'For your back and arms.' },
+  'less-pain': { hips: 'An easy way to work your hips.', pull: 'An easy way to work your back.', core: 'Slow and steady, with nothing to rush.' },
+  stronger: { legs: 'Works your legs, the biggest muscles you have.', hips: 'Teaches you to lift with your hips.', pull: 'A simple pull for your back and arms.', push: 'A simple push for your chest and arms.' },
+  'keep-up-family': { legs: 'Practice for getting down low and back up.', carry: 'Practice for bags, boxes and little ones.', hips: 'Practice for picking things up off the floor.' },
+  independent: { legs: 'Practice for getting up from a chair.', steady: 'Practice for balance and stairs.', core: 'Practice for steady balance.' },
+  'build-muscle': { legs: 'Works your legs, the biggest muscles you have.', push: 'For your chest, shoulders and arms.', pull: 'For your back and arms.' },
 };
 const SLOT_LINE: Readonly<Record<Slot, string>> = {
-  legs: 'Legs first, while you feel fresh.', hips: 'Hips do the heavy lifting in daily life.', push: 'One push, to balance the pull.', pull: 'One pull, to balance the push.',
-  steady: 'A steady moment to finish on.', carry: 'Strength you can feel on the way home.', core: 'Slow and steady, for your middle.',
+  legs: 'For your legs, so all of you gets a turn.', hips: 'For your hips, which help with most lifting.', push: 'A push, to balance the pulling.', pull: 'A pull, to balance the pushing.',
+  steady: 'For balance and sure feet.', carry: 'For your grip and a steady walk.', core: 'For your middle, slow and steady.',
 };
 
 function whyFor(m: Move, a: Answers): string {
@@ -344,7 +370,7 @@ function setsFor(m: Move, a: Answers, prop: Prop): PlannedSet[] {
 
 export function buildFirstWorkout(a: Answers): FirstWorkout {
   const moves: PlannedMove[] = [];
-  for (const slot of a.experience === 'new' ? ORDER_NEW : ORDER) {
+  for (const slot of orderFor(a)) {
     if (moves.length >= COUNT[a.minutes]) break;
     const found = pick(slot, a);
     if (!found) continue;
@@ -360,7 +386,7 @@ export function buildFirstWorkout(a: Answers): FirstWorkout {
   const minutes = moves.length < COUNT[a.minutes] ? Math.max(10, Math.round((warmupMinutesFor(a) + per * moves.length) / 5) * 5) : a.minutes;
   const reasons: string[] = [];
   if (!moves.length) reasons.push('Your first workout waits until that’s been checked. Your days and your place stay just as you left them.');
-  else if (a.goals.length) reasons.push(`You want to ${GOALS.find((g) => g.key === a.goals[0])?.echo ?? 'get stronger'}, so ${moves[0]?.name.toLowerCase() ?? 'an easy start'} comes first.`);
+  else reasons.push(hopeReason(a, moves));
   if (a.areas.length) reasons.push(onHold(a) ? `It rests ${areaWords(a.areas)} until it’s been checked${moves.length < COUNT[a.minutes] ? ', so it’s a little shorter' : ''}.` : `Every move goes easy on ${areaWords(a.areas)}.`);
   reasons.push(a.experience === 'regular' ? 'You train most weeks, so there are three sets of most things.' : a.experience === 'returning' ? 'You’re coming back to it, so it starts lighter than you remember.' : 'You’re new to it, so there are two sets and plenty of rest.');
   reasons.push(a.gear.length ? `It only uses what you have ${a.place === 'gym' ? 'at the gym' : a.place === 'outside' ? 'outside' : 'at home'}.` : 'It needs nothing but you.');

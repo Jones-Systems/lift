@@ -2,7 +2,7 @@
 // out, and the wall bars and mirror slide into place.
 import { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
-import { edge, Flat, onFloor, Piece, soft, WORLD } from './roomsKit';
+import { edge, Flat, onFloor, Piece, soft, WORLD, type Way } from './roomsKit';
 
 type Arch = { x: number; r: number; spring: number };
 const ARCHES: readonly Arch[] = [{ x: 105, r: 39, spring: -250 }, { x: 195, r: 43, spring: -264 }, { x: 285, r: 39, spring: -250 }];
@@ -35,23 +35,30 @@ function wall(p: Palette, id: string) {
   );
 }
 
-function beam(p: Palette, id: string) {
-  const bar = mix(p.gymWall, p.metalShade, 0.3);
-  const web = Array.from({ length: 23 }, (_, i) => `M${-260 + i * 40} -326 l20 -16 l20 16`).join('');
+/** The two lamps in view hang on their own, so a draught can move them. The middle of the beam is left for lanterns. */
+const HANGING = [60, 326] as const;
+const FAR = [-130, -40, 430, 520] as const;
+function lamp(p: Palette, id: string, x: number) {
   const on = p.lamp;
   return (
     <>
       <Defs><RadialGradient id={`${id}g`}><Stop offset={0} stopColor={p.marigold} stopOpacity={0.7 * on} /><Stop offset={0.4} stopColor={p.marigold} stopOpacity={0.26 * on} /><Stop offset={1} stopColor={p.marigold} stopOpacity={0} /></RadialGradient></Defs>
+      {on > 0.02 ? <Circle cx={x} cy={-300} r={62} fill={`url(#${id}g)`} /> : null}
+      <Path d={`M${x} -325 v9`} stroke={p.metalShade} strokeWidth={2} />
+      <Path d={`M${x - 13} -303 C${x - 12} -313 ${x - 6} -318 ${x} -318 C${x + 6} -318 ${x + 12} -313 ${x + 13} -303 Z`} fill={p.teal} {...edge(p, 1.4)} />
+      <Ellipse cx={x} cy={-303} rx={8} ry={3} fill={mix(p.wallLight, p.sun, on)} />
+    </>
+  );
+}
+
+function beam(p: Palette, id: string) {
+  const bar = mix(p.gymWall, p.metalShade, 0.3);
+  const web = Array.from({ length: 23 }, (_, i) => `M${-260 + i * 40} -326 l20 -16 l20 16`).join('');
+  return (
+    <>
       <Path d={web} stroke={bar} strokeWidth={2.4} fill="none" strokeLinejoin="round" opacity={0.75} />
       <Path d="M-260 -344 H650 M-260 -325 H650" stroke={bar} strokeWidth={4} />
-      {[-130, -40, 60, 150, 240, 330, 430, 520].map((x) => (
-        <G key={x}>
-          {on > 0.02 ? <Circle cx={x} cy={-300} r={62} fill={`url(#${id}g)`} /> : null}
-          <Path d={`M${x} -325 v9`} stroke={p.metalShade} strokeWidth={2} />
-          <Path d={`M${x - 13} -303 C${x - 12} -313 ${x - 6} -318 ${x} -318 C${x + 6} -318 ${x + 12} -313 ${x + 13} -303 Z`} fill={x % 60 ? p.teal : p.coral} {...edge(p, 1.4)} />
-          <Ellipse cx={x} cy={-303} rx={8} ry={3} fill={mix(p.wallLight, p.sun, on)} />
-        </G>
-      ))}
+      {FAR.map((x) => <G key={x}>{lamp(p, `${id}${Math.abs(x)}`, x)}</G>)}
     </>
   );
 }
@@ -108,7 +115,8 @@ function ballRack(p: Palette) {
       {[-106, -56, -6].map((y, r) => (
         <G key={y}>
           <Rect x={-122} y={y} width={104} height={6} rx={3} fill={p.metal} {...edge(p, 1.4)} />
-          {[0, 1, 2].map((i) => {
+          {/* the top shelf keeps room for a rolled mat */}
+          {(r ? [0, 1, 2] : [0]).map((i) => {
             const size = 14 + ((i + r) % 2) * 2;
             const x = -102 + i * 32;
             return <G key={i}><Circle cx={x} cy={y - size} r={size} fill={tones[(i + r * 2) % 5]} {...edge(p, 1.4)} /><Path d={`M${x - size * 0.6} ${y - size * 1.4} a${size} ${size} 0 0 1 ${size * 0.7} ${-size * 0.4}`} stroke={p.wallLight} strokeWidth={2.4} strokeLinecap="round" fill="none" opacity={0.55} /></G>;
@@ -129,6 +137,8 @@ function bigBall(p: Palette, id: string) {
   );
 }
 
+const BEAM: Way = { at: [0.4, 0.92], y: -420, ease: 'drop' };
+
 export function GymRoom() {
   return (
     <>
@@ -139,8 +149,9 @@ export function GymRoom() {
       <Piece box={{ x: 332, y: -274, w: 128, h: 264 }} way={{ at: [0.42, 0.8], x: 170 }}>{mirror}</Piece>
       <Piece box={{ x: 0, y: -292, w: 60, h: 296 }} way={{ at: [0.46, 0.86], x: -90, ease: 'back' }}>{bars}</Piece>
       <Piece box={{ x: -126, y: -156, w: 112, h: 168 }} way={{ at: [0.5, 0.9], x: -140 }}>{ballRack}</Piece>
-      <Piece box={{ x: 401, y: -59, w: 78, h: 78 }} way={{ at: [0.5, 1], x: 150, turn: 200 }}>{bigBall}</Piece>
-      <Piece box={{ x: WORLD.x, y: -366, w: WORLD.w, h: 130 }} way={{ at: [0.4, 0.92], y: -420, ease: 'drop' }}>{beam}</Piece>
+      <Piece box={{ x: 401, y: -59, w: 78, h: 78 }} way={{ at: [0.5, 1], x: 130, turn: 190 }}>{bigBall}</Piece>
+      <Piece box={{ x: WORLD.x, y: -366, w: WORLD.w, h: 130 }} way={BEAM}>{beam}</Piece>
+      {HANGING.map((x, i) => <Piece key={x} box={{ x: x - 62, y: -362, w: 124, h: 124 }} way={{ ...BEAM, origin: [0.5, 0.3] }} sway={{ turn: 0.8, phase: i * 0.8, gust: 8 }}>{(p, id) => lamp(p, id, x)}</Piece>)}
     </>
   );
 }

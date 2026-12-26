@@ -67,6 +67,21 @@ describe('a place that changes: what the answers do', () => {
     expect(nextDay([1, 3, 5], 5)).toBe(1);
   });
 
+  test('the first hope shapes the plan, and the reason names only what it did', () => {
+    const room = { gear: GEAR_FOR.home, minutes: 35 } as const;
+    const slots = (goals: Answers['goals']) => buildFirstWorkout(having({ ...room, goals })).moves.map((m) => m.slot);
+    expect(slots(['stronger']).slice(0, 2)).toEqual(['legs', 'hips']);
+    expect(slots(['keep-up-family']).slice(0, 2)).toEqual(['legs', 'carry']);
+    expect(slots(['independent']).slice(0, 2)).toEqual(['legs', 'steady']);
+    expect(slots(['build-muscle']).slice(0, 2)).toEqual(['push', 'pull']);
+    const easier = buildFirstWorkout(having({ ...room, goals: ['less-pain'] }));
+    for (const m of easier.moves) expect(MOVES.find((move) => move.id === m.id)!.level).toBe(1);
+    // Nothing for the legs without a chair when a knee is sore, so the reason doesn't claim it.
+    const sore = buildFirstWorkout(having({ gear: ['dumbbells'], goals: ['keep-up-family'], areas: ['knee'], worsening: 'no' }));
+    expect(sore.moves[0].slot).toBe('carry');
+    expect(sore.reasons[0]).toContain('so it starts with easy carry');
+  });
+
   test('looking at another place, or “Just me”, never loses the equipment', () => {
     const home = having({ gear: ['chair', 'barbell'] });
     expect(withPlace(withPlace(home, 'outside'), 'home').gear).toEqual(['chair', 'barbell']);
