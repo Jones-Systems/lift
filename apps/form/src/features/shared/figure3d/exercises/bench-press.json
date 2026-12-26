@@ -1,0 +1,111 @@
+{
+  "id": "bench-press",
+  "version": 2,
+  "name": "Bench press",
+  "group": "Press",
+  "root": {
+    "mode": "bench",
+    "height": 0.42
+  },
+  "hands": {
+    "mode": "bar",
+    "grip": 1.85,
+    "from": "lockout",
+    "to": {
+      "chest": [
+        0.06,
+        -0.008
+      ]
+    },
+    "bow": 0.05
+  },
+  "load": {
+    "kind": "barbell",
+    "share": 0.8
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2,
+    "end": 0.25,
+    "back": 1.8,
+    "stick": [
+      0.45,
+      0.5
+    ]
+  },
+  "feet": {
+    "width": 2.4,
+    "toeOut": 20
+  },
+  "pose": {
+    "lumbar": -14,
+    "neck": 0,
+    "chin": 24,
+    "retract": 14
+  },
+  "elbows": [
+    [
+      1,
+      -0.8,
+      -0.3
+    ],
+    [
+      1,
+      -1,
+      -0.7
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "pecs",
+      "triceps"
+    ],
+    "secondary": [
+      "deltFront"
+    ],
+    "stabilizer": [
+      "lats",
+      "serratus",
+      "forearm",
+      "gluteMax",
+      "quads"
+    ]
+  },
+  "cues": [
+    "Shoulder blades squeezed back and down on the bench",
+    "Elbows about halfway between your sides and straight out",
+    "Forearms upright under the bar, bar to the lower chest"
+  ],
+  "targets": {
+    "elbow": {
+      "range": [
+        100,
+        130
+      ],
+      "basis": "estimate"
+    },
+    "tuck": {
+      "range": [
+        42,
+        70
+      ],
+      "basis": "coaching",
+      "source": 0
+    },
+    "lean": {
+      "range": [
+        0,
+        8
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": [
+    {
+      "title": "Noteboom et al. 2024, bench press technique and shoulder loads",
+      "url": "https://doi.org/10.3389/fphys.2024.1393235",
+      "kind": "coaching"
+    }
+  ]
+}

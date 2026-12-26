@@ -286,6 +286,7 @@
         "apps/form/src/features/schedule/__tests__/preview-parity.test.cjs",
         "apps/form/src/features/schedule/__tests__/reschedule.test.cjs",
         "apps/form/src/features/schedule/__tests__/today.test.cjs",
+        "apps/form/src/features/shared/figure3d/tests/engine.test.cjs",
         "apps/form/src/features/training/__tests__/progress-model.test.cjs",
         "apps/form/src/features/training/__tests__/source-model.test.cjs",
         "apps/form/src/features/training/__tests__/source-rest.test.cjs",
