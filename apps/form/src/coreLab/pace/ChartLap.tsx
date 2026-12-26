@@ -69,9 +69,11 @@ export function ChartLap({ workouts, snacks, caption }: { workouts: number; snac
     { track: inner, share: snacks / lap, wide: l.inner, ink: timeInk.snacks, bed: timeInk.snacksBed, dot: p.theme.ink },
   ] : [];
   return (
-    <View ref={ref} collapsable={false} onLayout={event => setWidth(Math.round(event.nativeEvent.layout.width))}>
+    <View onLayout={event => setWidth(Math.round(event.nativeEvent.layout.width))}>
       {large && text}
       <View style={s.track} accessible accessibilityRole="image" accessibilityLabel={`Workouts ${longMinutes(workouts)}. Snacks ${longMinutes(snacks)}. One full lap is ${lapWord(lap)}.`}>
+        {/* The lane waits until the middle of the picture is on screen. */}
+        <View ref={ref} collapsable={false} pointerEvents="none" style={s.middle} />
         {width > 0 && <Svg width={width} height={l.high}>
           {both.map(({ track, share, wide, ink, bed, dot }, i) => [
             <Lane key={`lane-${i}`} d={track.d} length={track.length} width={wide} color={ink} bed={bed} share={share} play={seen} delay={i * 160} duration={1100} />,
@@ -87,6 +89,7 @@ export function ChartLap({ workouts, snacks, caption }: { workouts: number; snac
 }
 
 const s = StyleSheet.create({
+  middle: { position: 'absolute', top: g.seenAt, width: '100%', height: p.size.hair },
   track: { height: l.high },
   infield: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
 });

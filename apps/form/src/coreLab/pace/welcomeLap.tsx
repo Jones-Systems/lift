@@ -96,6 +96,9 @@ export function SunriseLap({ width, height, figure, reduced }: { width: number; 
     const x = Math.sin(half) * at; const y = Math.cos(half) * at;
     return { d: `M${width / 2 - x} ${top + radius - y}A${at} ${at} 0 0 1 ${width / 2 + x} ${top + radius - y}`, length: at * half * 2, tone: laneOf([1, 0, 2, 4][i % 4]) };
   });
+  // Clouds keep clear of the name and the way in at the top of the page.
+  const clouds = ([[0.08, 0.72, 0.2], [0.02, 0.6, 0.16], [0.86, 0.95, 0.12]] as const).filter(([, up]) => top - figure * up > w.scene.topBar + w.cloud.height)
+    .map(([from, up, long]) => `M${width * from} ${top - figure * up}h${width * long}`).join('');
   const dashes = [1.5, 3.5].map(k => {
     const at = radius - pitch * (k - 0.5);
     const n = 34;
@@ -120,7 +123,7 @@ export function SunriseLap({ width, height, figure, reduced }: { width: number; 
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, drifting]}>
         <Svg width={width} height={height} style={s.spill}>
-          <Path d={`M${width * 0.08} ${top - figure * 0.72}h${width * 0.2}M${width * 0.02} ${top - figure * 0.6}h${width * 0.16}M${width * 0.86} ${top - figure * 0.95}h${width * 0.12}`}
+          <Path d={clouds}
             stroke={p.color.skyBed} strokeWidth={w.cloud.height} strokeLinecap="round" />
         </Svg>
       </Animated.View>

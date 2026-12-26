@@ -4,6 +4,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay,
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Icon } from '../../../features/shared/icons';
 import { PaperFigure } from '../../../features/shared/illustration';
+import { MotionProvider } from '../../../features/shared/motionProvider';
 import { PlannedGrip } from '../../athlete/PlannedGrip';
 import { laneOf, p } from '../kit';
 import type { PaceMove, PacePlan } from '../model';
@@ -14,15 +15,23 @@ const t = w.track;
 /** Exercises done lying down draw only in the lower part of their square. */
 export const lying = (move: Pick<PaceMove, 'movement'>) => ['bridge', 'press', 'deadbug', 'push', 'plank'].includes(move.movement);
 
+/** The one pose that says what an exercise is. It holds still, so the moving athlete on the page keeps the eye. */
+export function KeyPose({ movement, size }: { movement: PaceMove['movement']; size: number }) {
+  return <MotionProvider reduceMotion><PaperFigure decorative movement={movement} size={size} state="demo" /></MotionProvider>;
+}
+
 /** An exercise as a round mark: its athlete, or a tick once every set is done. */
-export function MoveMark({ move, index, size, done }: { move: PaceMove; index: number; size: number; done?: boolean }) {
+export function MoveMark({ move, index, size, done, plain }: {
+  move: PaceMove; index: number; size: number; done?: boolean;
+  /** White, for a mark that sits on its own lane. */ plain?: boolean;
+}) {
   const lane = laneOf(index);
   const figure = size * 0.92;
   return (
-    <View style={[s.mark, { width: size, height: size, borderRadius: size / 2, backgroundColor: done ? lane.fill : lane.bed }]}>
+    <View style={[s.mark, { width: size, height: size, borderRadius: size / 2, backgroundColor: done ? lane.fill : plain ? p.color.chalk : lane.bed }, done && s.ticked]}>
       {done ? <Icon name="check" size={Math.round(size * 0.5)} color={p.theme.ink} /> : (
         <PlannedGrip move={move}>
-          <View style={{ marginBottom: lying(move) ? size * 0.2 : size * 0.02 }}><PaperFigure decorative movement={move.movement} size={figure} /></View>
+          <View style={{ marginBottom: lying(move) ? size * 0.2 : size * 0.02 }}><KeyPose movement={move.movement} size={figure} /></View>
         </PlannedGrip>
       )}
     </View>
@@ -98,7 +107,9 @@ export function Track({ plan, done, width, short }: { plan: PacePlan; done: numb
   const room = width - t.edge * 2 - t.finish;
   // Many exercises or sets share the same width with slightly smaller marks.
   const size = (room - plan.moves.length * t.mark) / Math.max(1, plan.total) < t.dot * 1.6 ? t.tightMark : t.mark;
-  const step = Math.max(3, (room - plan.moves.length * size) / Math.max(1, plan.total));
+  // The current mark is drawn larger, so each mark keeps a little clear track on both sides.
+  const clear = size === t.mark ? t.clear : 1;
+  const step = Math.max(3, (room - plan.moves.length * (size + clear * 2)) / Math.max(1, plan.total));
   const line = (from: number, to: number) => {
     let d = `M${from} ${y(from)}`;
     let length = 0;
@@ -113,13 +124,14 @@ export function Track({ plan, done, width, short }: { plan: PacePlan; done: numb
   let x: number = t.edge; let slot = 0;
   const stretch = plan.moves.map((move, index) => {
     const mark = x + size / 2;
-    const steps = move.targets.map((_, i) => ({ x: x + size + step * (i + 0.5), at: slot + i }));
+    const start = x + size + clear;
+    const steps = move.targets.map((_, i) => ({ x: start + step * (i + 0.5), at: slot + i }));
     const count = Math.max(0, Math.min(move.targets.length, done - slot));
-    const from = mark; const to = x + size + step * move.targets.length;
+    const from = mark; const to = start + step * move.targets.length + clear;
     const state: 'done' | 'now' | 'later' = count >= move.targets.length ? 'done' : done >= slot ? 'now' : 'later';
     x = to; slot += move.targets.length;
     // Fill up to the middle of the last step logged, or right through a finished exercise.
-    const share = count === 0 ? 0 : state === 'done' ? 1 : (size / 2 + step * count) / (to - from);
+    const share = count === 0 ? 0 : state === 'done' ? 1 : (size / 2 + clear + step * count) / (to - from);
     return { move, index, mark, steps, share, state, ...line(from, to) };
   });
   const goal = width - t.edge - t.finish / 2;
@@ -128,6 +140,7 @@ export function Track({ plan, done, width, short }: { plan: PacePlan; done: numb
   const dot = Math.min(t.dot, step * 0.62);
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel="Sets done" accessibilityValue={{ min: 0, now: done, max: plan.total }}
+      aria-valuemin={0} aria-valuenow={done} aria-valuemax={plan.total}
       style={{ width, height: high + p.space.s }} testID="workout-track">
       <Svg width={width} height={high + p.space.s} style={StyleSheet.absoluteFill} pointerEvents="none">
         <Path d={line(-t.lane, width + t.lane).d} fill="none" stroke={p.theme.line} strokeWidth={t.lane} />
@@ -155,6 +168,7 @@ export function Track({ plan, done, width, short }: { plan: PacePlan; done: numb
 
 const s = StyleSheet.create({
   mark: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' },
+  ticked: { justifyContent: 'center' },
   stop: { position: 'absolute' },
   bead: { position: 'absolute', left: 0, top: 0, width: t.bead, height: t.bead, borderRadius: t.bead, borderWidth: t.ring, borderColor: p.theme.card },
   finish: { position: 'absolute', transformOrigin: 'left bottom' },

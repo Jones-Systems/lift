@@ -25,11 +25,17 @@ export function Steps({ color, size = g.stage.cue }: { color: string; size?: num
   );
 }
 
-/** One exercise lane. Lanes start a little further along each time, like runners on a bend, and run off the page. */
-export function LaneShell({ index, children, rowRef }: { index: number; children: ReactNode; rowRef?: RefObject<View | null> }) {
+/** Keeps "8 to 10 reps" together when a line has to break. */
+export const unbroken = (words: string) => words.split(' · ').map(part => part.replace(/ /g, '\u00a0')).join('\u00a0· ');
+
+/** One exercise lane. Lanes start a little further along each time, like runners on a bend, and run off the page unless `whole`. */
+export function LaneShell({ index, children, rowRef, whole }: { index: number; children: ReactNode; rowRef?: RefObject<View | null>; whole?: boolean }) {
   const tone = laneOf(index);
   return (
-    <View ref={rowRef} collapsable={false} style={[s.lane, { marginLeft: index * g.lane.step, backgroundColor: tone.bed }]}>{children}</View>
+    <View ref={rowRef} collapsable={false} style={[s.lane, { marginLeft: index * g.lane.step, backgroundColor: tone.bed }, whole && s.wholeLane]}>
+      {!whole && <View pointerEvents="none" style={[s.past, { backgroundColor: tone.bed }]} />}
+      {children}
+    </View>
   );
 }
 
@@ -39,7 +45,7 @@ export function LaneFigure({ move, away }: { move: PaceMove; away: boolean }) {
   const gone = useSharedValue(away ? 1 : 0);
   useEffect(() => { gone.value = still ? (away ? 1 : 0) : withSpring(away ? 1 : 0, settle); }, [away, gone, still]);
   const motion = useAnimatedStyle(() => ({
-    width: Math.max(0, g.lane.figure * (1 - gone.value)), opacity: Math.max(0, 1 - gone.value * 1.6),
+    width: Math.max(0, g.lane.slot * (1 - gone.value)), opacity: Math.max(0, 1 - gone.value * 1.6),
     transform: [{ translateY: gone.value * 18 }, { scale: 1 - gone.value * 0.4 }],
   }));
   return (
@@ -112,7 +118,7 @@ export function MoveLane({ move, index, unit, open, toggle, swap, rowRef, onTall
         <LaneFigure move={move} away={open} />
         <View style={s.words}>
           <Txt role="lead">{move.name}</Txt>
-          <Txt role="detail" color={tone.deep}>{moveWords(move, unit)}</Txt>
+          <Txt role="detail" color={tone.deep}>{unbroken(moveWords(move, unit))}</Txt>
         </View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={p.size.icon} color={tone.deep} />
       </Tap>
@@ -141,10 +147,13 @@ export function MoveLane({ move, index, unit, open, toggle, swap, rowRef, onTall
 }
 
 const s = StyleSheet.create({
-  lane: { borderTopLeftRadius: g.lane.corner, borderBottomLeftRadius: g.lane.corner, marginRight: -g.lane.bleed, paddingRight: g.lane.bleed },
-  row: { minHeight: g.lane.high, flexDirection: 'row', alignItems: 'center', gap: p.space.s, paddingLeft: p.space.l, paddingVertical: p.space.s },
+  lane: { borderTopLeftRadius: g.lane.corner, borderBottomLeftRadius: g.lane.corner, marginRight: -p.space.l, paddingRight: g.lane.tail },
+  // The lane carries on past the page, so it never comes loose from the edge while it settles.
+  past: { position: 'absolute', top: 0, bottom: 0, right: -g.lane.bleed, width: g.lane.bleed + g.lane.tail },
+  wholeLane: { marginRight: 0, paddingRight: p.space.l, borderRadius: g.lane.corner },
+  row: { minHeight: g.lane.high, flexDirection: 'row', alignItems: 'center', gap: p.space.s, paddingLeft: p.space.sm, paddingVertical: p.space.s },
   figure: { height: g.lane.figure, marginTop: -g.lane.pop - p.space.s, marginBottom: -p.space.s, alignItems: 'center' },
-  words: { flex: 1 },
+  words: { flex: 1, paddingLeft: p.space.xs },
   panel: { paddingBottom: p.space.ml, gap: p.space.m },
   how: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, marginLeft: p.space.m },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
@@ -152,9 +161,9 @@ const s = StyleSheet.create({
   cue: { flexDirection: 'row', gap: p.space.s },
   print: { paddingTop: p.space.xxs },
   fill: { flex: 1 },
-  steps: { flexGrow: 0 },
+  steps: { flexGrow: 0, marginRight: -g.lane.tail },
   stepRow: { gap: p.space.s, paddingLeft: p.space.m, paddingRight: p.space.xl, alignItems: 'flex-end' },
-  thread: { position: 'absolute', left: 0, right: 0, bottom: p.space.l, height: g.set.thread },
+  thread: { position: 'absolute', left: 0, right: p.space.ml, borderRadius: p.radius.pill, bottom: p.space.l, height: g.set.thread },
   step: {
     backgroundColor: p.theme.paper, borderRadius: p.radius.m, paddingHorizontal: p.space.sm, paddingVertical: p.space.s,
     alignItems: 'center', justifyContent: 'center',

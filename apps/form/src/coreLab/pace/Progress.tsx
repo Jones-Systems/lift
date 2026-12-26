@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { PaperFigure } from '../../features/shared/illustration';
 import { usePace } from './app';
@@ -19,6 +19,7 @@ const timeTitle: Record<Span, string> = { week: 'Time moving this week', month: 
 
 /** Total weight lifted first, then time, then a few lighter looks back. */
 export function Progress() {
+  const { width } = useWindowDimensions();
   const { history, now, profile: { unit }, plan, go, addSnack } = usePace();
   // Five weeks always have something to compare. A single week can be two bars or none on a Monday morning.
   const [span, setSpan] = useState<Span>('month');
@@ -62,7 +63,7 @@ export function Progress() {
       <SpanLane span={span} onChange={setSpan} />
       <View style={s.sum}>
         <View style={s.total}>
-          <Counter value={bare(total, reps, unit)} size={g.figure} label={`${spelled(total, reps, unit)}${picked ? ` of ${picked.name}` : ' lifted'} ${stretch[span]}`} testID="progress-total" />
+          <Counter value={bare(total, reps, unit)} size={width < g.narrow ? g.figureSmall : g.figure} label={`${spelled(total, reps, unit)}${picked ? ` of ${picked.name}` : ' lifted'} ${stretch[span]}`} testID="progress-total" />
           <Txt role="lead" style={s.unit}>{reps ? 'reps' : unit}{picked ? '' : ' lifted'} {stretch[span]}</Txt>
         </View>
         <Txt role="detail" color={p.theme.muted} live>
@@ -74,7 +75,7 @@ export function Progress() {
       <ChartLanes key={span} columns={shown} exercises={lanes} chosen={chosen} onChoose={index => setChoice({ span, index })}
         say={amount => bare(amount, reps, unit)} spoken={column => `${column.name}. ${detail(column)}`} />
       {bar && <Readout title={bar.current && span === 'week' ? `${bar.name}, today` : bar.name}
-        detail={detail(bar)} parts={parts.map(([one, part]) => ({ name: one.name, amount: spelled(part, false, unit), color: one.fill }))}
+        detail={detail(bar)} parts={parts.map(([one, part]) => ({ name: one.name, amount: bare(part, false, unit), color: one.fill }))}
         onPress={inside ? () => go('history', inside.id) : undefined} hint="Opens this in your history" />}
 
       <View style={s.time}>
@@ -91,16 +92,16 @@ export function Progress() {
   );
 }
 
-/** Before the first workout: the start line, with every lane still ahead. */
+/** Before the first workout: colours lined up at the start line, with every lane still ahead. */
 function Empty({ go }: { go(): void }) {
-  const lanes = [p.color.sunBed, p.color.coralBed, p.color.skyBed, p.color.mintBed];
+  const lanes = [[p.color.sun, p.color.sunBed], [p.color.coral, p.color.coralBed], [p.color.sky, p.color.skyBed], [p.color.mint, p.color.mintBed]];
   return (
     <Page testID="pace-progress">
       <Head title="Progress" />
       <View style={s.start}>
         <Svg width="100%" height={g.empty.high} viewBox="0 0 390 300" preserveAspectRatio="xMidYMid slice" style={StyleSheet.absoluteFill}>
           <Circle cx={292} cy={92} r={46} fill={p.color.sun} />
-          {lanes.map((bed, i) => <Lane key={bed} d={`M58 ${190 + i * 27}H262C330 ${190 + i * 27} ${356 - i * 6} ${150 + i * 24} ${430} ${96 + i * 27}`} length={420} width={22} color={bed} share={1} delay={i * 130} duration={1200} />)}
+          {lanes.map(([fill, bed], i) => <Lane key={fill} d={`M58 ${190 + i * 27}H262C330 ${190 + i * 27} ${356 - i * 6} ${150 + i * 24} ${430} ${96 + i * 27}`} length={420} width={22} color={fill} bed={bed} share={0.065} delay={300 + i * 130} duration={500} />)}
           <Path d="M92 178V282" stroke={p.theme.ink} strokeWidth={4} strokeLinecap="round" />
         </Svg>
         <View style={s.starter}><PaperFigure decorative movement="stand" size={g.empty.figure} /></View>

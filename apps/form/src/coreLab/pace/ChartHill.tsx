@@ -62,13 +62,15 @@ export function ChartHill({ months, kg, unit, since }: { months: readonly { labe
   });
   const end = xs.length - 1;
   return (
-    <View ref={ref} collapsable={false} style={s.hill} onLayout={event => setWidth(Math.round(event.nativeEvent.layout.width))}>
+    <View style={s.hill} onLayout={event => setWidth(Math.round(event.nativeEvent.layout.width))}>
       <View style={[s.words, !large && s.over]}>
         <Txt role="title">The climb so far</Txt>
-        <Counter key={seen ? 'seen' : 'waiting'} fresh={seen} value={totalWeight(kg, unit)} size={h.value} color={p.color.mintDeep} label={`${totalWeight(kg, unit)} lifted since ${since}`} />
+        <Counter value={totalWeight(kg, unit)} size={h.value} color={p.color.mintDeep} label={`${totalWeight(kg, unit)} lifted since ${since}`} />
         <Txt role="detail" color={p.theme.muted}>lifted since {since}</Txt>
       </View>
       <View accessible accessibilityRole="image" accessibilityLabel={`Running total by month. ${months.map(month => `${month.name}, ${totalWeight(month.kg, unit)}`).join('. ')}`}>
+        {/* The lane waits until the middle of the picture is on screen. */}
+        <View ref={ref} collapsable={false} pointerEvents="none" style={s.middle} />
         <Svg width={width} height={h.high}>
           <Path d={`M0 ${h.high - 66}C${width * 0.2} ${h.high - 104} ${width * 0.42} ${h.high - 118} ${width * 0.62} ${h.high - 70}S${width * 0.9} ${h.high - 30} ${width} ${h.high - 60}V${h.high}H0Z`} fill={p.color.skyBed} />
           <Path d={`${d}C${xs[end] + 26} ${ys[end]} ${width - 14} ${ys[end] + 16} ${width + 10} ${ys[end] + 46}V${h.high}H0V${ys[0]}Z`} fill={p.color.mintBed} />
@@ -89,6 +91,7 @@ export function ChartHill({ months, kg, unit, since }: { months: readonly { labe
 }
 
 const s = StyleSheet.create({
+  middle: { position: 'absolute', top: g.seenAt, width: '100%', height: p.size.hair },
   hill: { marginHorizontal: -p.space.l, overflow: 'hidden' },
   words: { paddingHorizontal: p.space.l },
   over: { marginBottom: -h.top + p.space.l, zIndex: 1 },

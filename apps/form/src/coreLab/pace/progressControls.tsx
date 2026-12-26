@@ -20,6 +20,8 @@ export function SpanLane({ span, onChange }: { span: Span; onChange(span: Span):
   useEffect(() => { place.value = still ? at : withSpring(at, settle); }, [at, place, still]);
   const each = Math.max(0, width - g.span.inset * 2) / spans.length;
   const marker = useAnimatedStyle(() => ({ transform: [{ translateX: place.value * each }] }));
+  // The marker carries its own light copy of the words, so a word changes colour exactly where the marker covers it.
+  const inside = useAnimatedStyle(() => ({ transform: [{ translateX: -place.value * each }] }));
   if (large) {
     return (
       <View accessibilityRole="radiogroup" accessibilityLabel="Time shown" style={s.wrap}>
@@ -29,10 +31,14 @@ export function SpanLane({ span, onChange }: { span: Span; onChange(span: Span):
   }
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel="Time shown" style={s.spans} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-      {width > 0 && <Animated.View pointerEvents="none" style={[s.marker, { width: each }, marker]} />}
+      {width > 0 && <Animated.View pointerEvents="none" style={[s.marker, { width: each }, marker]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Animated.View style={[s.copy, { width: each * spans.length }, inside]}>
+          {spans.map(([key, label]) => <View key={key} style={s.span} aria-hidden><Txt role="strong" color={p.theme.paper}>{label}</Txt></View>)}
+        </Animated.View>
+      </Animated.View>}
       {spans.map(([key, label]) => (
         <Tap key={key} role="radio" label={label} state={{ checked: key === span }} feel="selection" onPress={() => onChange(key)} style={s.span} testID={`span-${key}`}>
-          <Txt role="strong" color={key === span ? p.theme.paper : p.theme.ink}>{label}</Txt>
+          <Txt role="strong">{label}</Txt>
         </Tap>
       ))}
     </View>
@@ -71,7 +77,7 @@ export function TimeKey({ workouts, snacks, colors, onAdd }: { workouts: string;
   const part = (label: string, value: string, color: string) => (
     <View style={s.part} accessible accessibilityLabel={`${label}, ${value}`}>
       <View style={[s.key, { backgroundColor: color }]} />
-      <Txt role="strong">{value} <Txt role="detail" color={p.theme.muted}>{label}</Txt></Txt>
+      <Txt role="strong">{value} <Txt role="small" color={p.theme.muted}>{label}</Txt></Txt>
     </View>
   );
   return (
@@ -79,11 +85,11 @@ export function TimeKey({ workouts, snacks, colors, onAdd }: { workouts: string;
       <View style={[s.parts, large && s.wrap]}>
         <View style={s.names}>
           {part('workouts', workouts, colors.workouts)}
-          <Hop beat={added?.times}>{part('snacks', snacks, colors.snacks)}</Hop>
+          <Hop beat={added?.times} height={5}>{part('snacks', snacks, colors.snacks)}</Hop>
         </View>
         <Tap label={open ? 'Close the snack ideas' : 'Add a snack'} state={{ expanded: open }} onPress={() => { setOpen(!open); setAdded(undefined); }} style={s.add} testID="add-snack">
           <Icon name={open ? 'x' : 'plus'} size={p.size.iconS} color={p.theme.ink} />
-          <Txt role="strong">{open ? 'Close' : 'Add a snack'}</Txt>
+          <Txt role="strong">{open ? 'Close' : 'Add snack'}</Txt>
         </Tap>
       </View>
       {added ? (
@@ -112,7 +118,8 @@ const s = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
   spans: { flexDirection: 'row', padding: g.span.inset, borderRadius: p.radius.pill, backgroundColor: p.theme.soft },
   span: { flex: 1, minHeight: p.size.touch, alignItems: 'center', justifyContent: 'center' },
-  marker: { position: 'absolute', left: g.span.inset, top: g.span.inset, bottom: g.span.inset, borderRadius: p.radius.pill, backgroundColor: p.theme.ink },
+  marker: { position: 'absolute', left: g.span.inset, top: g.span.inset, bottom: g.span.inset, borderRadius: p.radius.pill, backgroundColor: p.theme.ink, overflow: 'hidden', zIndex: 1 },
+  copy: { flexDirection: 'row' },
   bleed: { marginHorizontal: -p.space.l, flexGrow: 0 },
   chips: { gap: p.space.s, paddingHorizontal: p.space.l },
   chip: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, minHeight: p.size.touch, paddingHorizontal: p.space.ml, borderRadius: p.radius.pill, backgroundColor: p.theme.soft },
@@ -123,6 +130,6 @@ const s = StyleSheet.create({
   names: { flexGrow: 1, flexShrink: 1, gap: p.space.xs },
   part: { flexDirection: 'row', alignItems: 'center', gap: p.space.s },
   key: { width: g.lap.key, height: g.lap.keyHigh, borderRadius: p.radius.pill },
-  add: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs, minHeight: p.size.touch, paddingHorizontal: p.space.ml, borderRadius: p.radius.pill, backgroundColor: p.color.sunBed },
+  add: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs, minHeight: p.size.touch, paddingHorizontal: p.space.m, borderRadius: p.radius.pill, backgroundColor: p.color.sunBed },
   idea: { backgroundColor: p.color.sunBed },
 });

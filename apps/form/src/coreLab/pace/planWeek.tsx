@@ -73,7 +73,6 @@ export function Week({ openDay }: { openDay(at: number): void }) {
             <Svg width={width} height={w.high + w.bend}>
               <Path d={whole.d} fill="none" stroke={p.color.skyBed} strokeWidth={w.track} />
               <Lane d={run.d} length={run.length} color={p.color.sky} width={w.track} duration={900} />
-              <Path d={whole.d} fill="none" stroke={p.theme.paper} strokeWidth={w.line} strokeDasharray={[7, 9]} />
             </Svg>
           </View>
           <View pointerEvents="none" style={[s.athlete, { left: spots[today].x - w.athlete / 2, top: spots[today].y - w.athlete + 4 }]}>

@@ -2,11 +2,14 @@
   "code": "M4",
   "title": "Pace",
   "state": "draft",
-  "summary": "Pace as a light, friendly morning lap: rounded lanes, softer words and a home screen that still fits everything at a glance.",
+  "summary": "Pace as a light, friendly morning lap: rounded lanes, softer words, and a home screen that still fits everything at a glance.",
   "changes": [
-    "The heavy black lettering and hard edges are gone, replaced by a rounded typeface, soft lane colors and friendlier words.",
+    "The heavy lettering and hard edges are gone. Pace now uses the warm cream, green and amber colors shared with Open Mat, Harbor, Dawn and Grove, with Open Mat's lettering and a small f in form.",
     "The number on Today is smaller and turns gently between minutes, sets, exercises and finishing time, or when you tap it.",
-    "The week now sits at the top of Today, with your crew and your progress still on the first screen."
+    "The Workout tab shows what is in today's workout and waits for you to start it.",
+    "In a workout, the movement stays in view while you log, rest is a slow lap with breathing, and pausing offers kind help.",
+    "Plan opens each exercise to show the movement, its cues and every set, and lets you swap or edit it.",
+    "Progress has real charts of weight lifted and time moving, with a separate History screen."
   ],
   "build": {
     "command": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 node node_modules/expo/bin/cli export --platform web --output-dir dist",
@@ -22,12 +25,56 @@
       "path": "?studio=pace&at=today&view=active"
     },
     {
+      "title": "Workout tab, before starting",
+      "path": "?studio=pace&at=today&view=ready"
+    },
+    {
+      "title": "Logging a set",
+      "path": "?studio=pace&at=workout"
+    },
+    {
+      "title": "Rest",
+      "path": "?studio=pace&at=workout&view=rest"
+    },
+    {
+      "title": "Paused, with help",
+      "path": "?studio=pace&at=workout&view=paused"
+    },
+    {
+      "title": "Before finishing",
+      "path": "?studio=pace&at=workout&view=review"
+    },
+    {
       "title": "Finished",
       "path": "?studio=pace&at=recap"
     },
     {
+      "title": "Plan",
+      "path": "?studio=pace&at=plan"
+    },
+    {
+      "title": "Edit workout",
+      "path": "?studio=pace&at=plan&view=edit"
+    },
+    {
+      "title": "Progress",
+      "path": "?studio=pace&at=progress"
+    },
+    {
+      "title": "History",
+      "path": "?studio=pace&at=progress&view=history"
+    },
+    {
+      "title": "Coach",
+      "path": "?studio=pace&at=coach"
+    },
+    {
       "title": "Groups",
       "path": "?studio=pace&at=groups"
+    },
+    {
+      "title": "Profile",
+      "path": "?studio=pace&at=profile"
     },
     {
       "title": "Welcome",

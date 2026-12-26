@@ -99,7 +99,9 @@ export function Favourites({ top }: { top: readonly Exercise[] }) {
   return (
     <View style={s.fav}>
       <Txt role="title">{top[0].name} is your most-done exercise</Txt>
-      {large ? top.map(one => <Txt key={one.id}>{one.name}, {plural(one.sets, 'set')}</Txt>) : (
+      {large ? top.map(one => (
+        <View key={one.id} style={s.line}><View style={[s.bead, { backgroundColor: one.fill }]} /><Txt>{one.name}, {plural(one.sets, 'set')}</Txt></View>
+      )) : (
         <View style={s.dots}>
           {top.map((one, i) => {
             const wide = size(one.sets);
@@ -127,6 +129,8 @@ const s = StyleSheet.create({
   bestFigure: { position: 'absolute', left: -p.space.s, bottom: p.space.s },
   bestWords: { position: 'absolute', left: g.best.circle - p.space.m, right: p.space.l, top: 0, bottom: 0, justifyContent: 'center' },
   fav: { gap: p.space.m },
+  line: { flexDirection: 'row', alignItems: 'center', gap: p.space.s },
+  bead: { width: p.size.bead, height: p.size.bead, borderRadius: p.size.bead / 2 },
   dots: { height: g.dots.high },
   dot: { position: 'absolute' },
   round: { alignItems: 'center', justifyContent: 'center', padding: p.space.m },

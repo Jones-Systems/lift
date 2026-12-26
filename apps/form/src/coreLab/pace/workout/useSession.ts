@@ -252,7 +252,8 @@ export function useSession(session: Session) {
   const final = plan.moves.at(-1);
   const canAdd = !next && !!final && final.targets.length < 6;
   const oneMore = () => {
-    if (!canAdd || !final) return;
+    // The tap that logs the last set can land here a second time.
+    if (!canAdd || !final || !takePress()) return;
     const on = { ...planEdit.addSet(plan, final.id), minutes: plan.minutes };
     store(entries, on);
     clock.resume();
@@ -262,13 +263,13 @@ export function useSession(session: Session) {
   };
 
   // The same set from the last workout that had this exercise.
-  const shown = changing ? slotsOf(plan)[changing.at] : next;
+  const shown: Slot | null = changing ? slotsOf(plan)[changing.at] : next;
   const prior = shown && history.find(item => item.id !== session.id && !item.snack && item.entries.some(entry => entry.moveId === shown.move.id));
   const before = prior ? prior.entries.filter(entry => entry.moveId === shown!.move.id) : [];
   const lastTime = shown ? before[shown.number - 1] ?? before.at(-1) : undefined;
 
   return {
-    plan, entries, next, last, draft, unit, setUnit, rest, stage, screen, changing, flourish, saveFailed, canSave, elapsed: clock.read,
+    plan, entries, next, last, draft, shown, value: changing?.value ?? draft, unit, setUnit, rest, stage, screen, changing, flourish, saveFailed, canSave, elapsed: clock.read,
     running: screen === 'work' && !!next && changing?.from !== 'review',
     lastTime: lastTime && setWords(lastTime, unit),
     update: (value: Partial<Value>) => {

@@ -71,23 +71,21 @@ export function Recap() {
       <Button label="See it in my history" onPress={() => go('history', record.id)} testID="recap-history" />
       <View style={[s.pair, large && s.stacked]}>
         <Button compact grow={!large} kind="soft" icon="users-round" label="Tell the crew" onPress={() => share(record.id)} testID="recap-share" />
-        <Button compact grow={!large} kind="plain" label="Done" onPress={() => go('today')} testID="recap-done" />
+        <Button compact kind="plain" label="Done" onPress={() => go('today')} testID="recap-done" />
       </View>
     </View>
   ) : (
     <View style={[s.pair, large && s.stacked]}>
-      <Button compact grow={!large} kind="soft" label="See it in my history" text="My history" onPress={() => go('history', record.id)} testID="recap-history" />
+      <Button compact kind="soft" label="See it in my history" text="My history" onPress={() => go('history', record.id)} testID="recap-history" />
       <Button compact grow={!large} kind="soft" icon="users-round" label="Tell the crew" onPress={() => share(record.id)} testID="recap-share" />
     </View>
   );
   return (
     <Page foot={foot} testID="recap" style={s.content}>
-      {!justFinished && <Head back={back} />}
-      <View style={s.title} onLayout={event => setWidth(event.nativeEvent.layout.width + p.space.l * 2)}>
-        <Txt role={justFinished ? 'hero' : 'display'} header>
-          {!justFinished ? plan.name : whole ? `You did it${name ? `, ${name}` : ''}!` : `Nicely done${name ? `, ${name}` : ''}`}
-        </Txt>
-        <Txt role="detail" color={p.theme.muted}>{justFinished ? done : `${day} · ${whole ? 'every set done' : `${entries.length} of ${plan.total} sets`}`}</Txt>
+      {!justFinished && <Head title={plan.name} back={back} />}
+      <View style={justFinished ? s.title : s.under} onLayout={event => setWidth(event.nativeEvent.layout.width + p.space.l * 2)}>
+        {justFinished && <Txt role="hero" header center>{whole ? `You did it${name ? `, ${name}` : ''}!` : `Well done${name ? `, ${name}` : ''}`}</Txt>}
+        <Txt role="detail" color={p.theme.muted} center={justFinished}>{justFinished ? done : `${day} · ${whole ? 'every set done' : `${entries.length} of ${plan.total} sets`}`}</Txt>
       </View>
       <View style={[s.scene, { width, height }]}>
         <Finish key={record.id} sets={sets} planned={plan.total} width={width} height={height} mood={justFinished ? 'finish' : 'calm'} />
@@ -114,6 +112,7 @@ export function Recap() {
 const s = StyleSheet.create({
   content: { gap: p.space.s },
   title: { alignItems: 'center' },
+  under: { paddingLeft: p.size.touch + p.space.m, marginTop: -p.space.s },
   scene: { marginHorizontal: -p.space.l },
   news: { alignItems: 'center', gap: p.space.s, paddingHorizontal: p.space.xl },
   medals: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start' },

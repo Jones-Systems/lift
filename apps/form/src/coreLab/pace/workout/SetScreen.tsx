@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import { usePace } from '../app';
 import { Button, Choice, laneOf, p, Sheet, Txt, useLarge } from '../kit';
 import { setWords, weightWord, type PaceMove } from '../model';
 import { Hop, Tap, useStill } from '../motion';
-import { Numbers, TypeNumber, type Field } from './Numbers';
+import { Numbers, type Field } from './Numbers';
 import { Stage } from './Stage';
-import { slotsOf, type Live } from './useSession';
+import type { Live } from './useSession';
 import { w } from './workout.tokens';
 
 const cuesOf = (move: PaceMove) => move.cues?.length ? move.cues : [move.cue];
@@ -35,7 +35,7 @@ function SetChips({ live, move, index, first, at, value }: { live: Live; move: P
         const content = (
           <>
             <View style={s.chipTop}>
-              {logged && <Icon name="check" size={15} color={p.theme.ink} />}
+              {logged && <View style={s.keep}><Icon name="check" size={15} color={p.theme.ink} /></View>}
               <Txt role="strong" color={now || logged ? p.theme.ink : p.theme.muted}>{`${shown.reps} ${shown.reps === 1 ? 'rep' : 'reps'}`}</Txt>
             </View>
             <Txt role="small" color={now || logged ? p.theme.ink : p.theme.muted} center>{weightWord(shown.kg, unit)}</Txt>
@@ -54,25 +54,27 @@ function SetChips({ live, move, index, first, at, value }: { live: Live; move: P
   );
 }
 
-function CueSheet({ move, current, choose, close }: { move: PaceMove; current: string; choose(cue: string): void; close(): void }) {
+/** The other reminders for this movement. The one that is picked stays under its name. */
+export function CueSheet({ live, close }: { live: Live; close(): void }) {
+  const app = usePace();
+  const { move } = live.shown ?? {};
+  if (!move) return null;
+  const current = app.cues[move.id] ?? move.cue;
   return (
     <Sheet title="One thing to think about" detail="Pick the reminder that helps you most today." onClose={close} testID="cue-picker">
       <View accessibilityRole="radiogroup" accessibilityLabel={`Reminders for ${move.name}`} style={s.cues}>
-        {cuesOf(move).map(cue => <Choice key={cue} label={cue} selected={cue === current} tone={p.color.sun} onPress={() => { choose(cue); close(); }} />)}
+        {cuesOf(move).map(cue => <Choice key={cue} label={cue} selected={cue === current} tone={p.color.sun} onPress={() => { app.pickCue(move.id, cue); close(); }} />)}
       </View>
     </Sheet>
   );
 }
 
 /** Doing and logging one set. The athlete, the reminder and the numbers share the screen. */
-export function SetScreen({ live, short }: { live: Live; short: boolean }) {
+export function SetScreen({ live, view, short, open }: { live: Live; view: { width: number }; short: boolean; open(panel: Field | 'cue'): void }) {
   const app = usePace();
   const large = useLarge();
-  const [typing, type] = useState<Field | null>(null);
-  const [cues, showCues] = useState(false);
-  const { changing, plan, entries, unit } = live;
-  const slot = changing ? slotsOf(plan)[changing.at] : live.next;
-  const value = changing?.value ?? live.draft;
+  const { changing, entries, unit } = live;
+  const { shown: slot, value } = live;
   if (!slot || !value) return null;
   const { move, index, number, at } = slot;
   const lane = laneOf(index);
@@ -87,18 +89,18 @@ export function SetScreen({ live, short }: { live: Live; short: boolean }) {
             <Txt role={short ? 'title' : 'display'}>{move.name}</Txt>
             <Hop beat={number} height={6}><Txt role="lead" color={lane.deep}>{`Set ${number} of ${move.targets.length}`}</Txt></Hop>
           </View>
-          <Tap onPress={() => showCues(true)} label={`Reminder. ${cue}`} hint="Choose another reminder" testID="workout-cue" style={s.cue} give={0.985}>
+          <Tap onPress={() => open('cue')} label={`Reminder. ${cue}`} hint="Choose another reminder" testID="workout-cue" style={s.cue} give={0.985}>
             <Txt style={s.cueText} role={short ? 'detail' : 'body'}>{cue}</Txt>
-            {cuesOf(move).length > 1 && <Icon name="chevron-down" size={18} color={lane.deep} />}
+            {cuesOf(move).length > 1 && <View style={s.keep}><Icon name="chevron-down" size={18} color={lane.deep} /></View>}
           </Tap>
         </View>
         <Stage key={move.id} move={move} index={index} kg={value.kg} done={Math.max(0, Math.min(move.targets.length, entries.length - first))} min={large ? w.stage.minLarge : w.stage.min} />
         <SetChips live={live} move={move} index={index} first={first} at={at} value={value} />
-        <Numbers value={value} weighted={move.weighted} unit={unit} lane={lane} short={short} update={live.update} type={type} />
+        <Numbers value={value} weighted={move.weighted} unit={unit} lane={lane} short={short} width={view.width - p.space.l * 2} update={live.update} type={open} />
         {!changing && !!live.lastTime && <Txt role="small" color={p.theme.muted} center>{`Last time ${live.lastTime}`}</Txt>}
         {changing && (
           <View style={s.change}>
-            <Txt role="detail" color={p.theme.muted} style={s.cueText}>This set is done. Change it if you like.</Txt>
+            <Txt role="detail" color={p.theme.muted} style={s.cueText}>Change it if you like.</Txt>
             {newest && <Button kind="plain" label="Take it back" hint="This set will be waiting for you again" onPress={live.undo} testID="set-undo" style={s.snug} />}
           </View>
         )}
@@ -108,8 +110,6 @@ export function SetScreen({ live, short }: { live: Live; short: boolean }) {
           ? <Button label={`Keep set ${number} like this`} icon="check" onPress={live.keepChange} testID="set-keep" />
           : <Button label="Log set" text={`Done, that’s set ${number}`} hint={`Logs ${setWords(value, unit)} of ${move.name}`} onPress={live.log} testID="set-done" />}
       </View>
-      {typing && <TypeNumber field={typing} value={value} unit={unit} setUnit={live.setUnit} done={live.update} close={() => type(null)} />}
-      {cues && <CueSheet move={move} current={cue} choose={picked => app.pickCue(move.id, picked)} close={() => showCues(false)} />}
     </View>
   );
 }
@@ -122,11 +122,12 @@ const s = StyleSheet.create({
   titleLarge: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   cue: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs, minHeight: p.size.touch },
   cueText: { flexShrink: 1 },
+  keep: { flexShrink: 0 },
   chipScroll: { flexGrow: 0, flexShrink: 0, marginHorizontal: -p.space.l },
   chips: { flexGrow: 1, paddingHorizontal: p.space.l, gap: p.space.s },
   chipLane: { position: 'absolute', left: 0, right: 0, top: w.chip.high / 2 - w.chip.line / 2, height: w.chip.line },
   chipHold: { flexGrow: 1, minWidth: w.chip.wide },
-  chip: { minHeight: w.chip.high, paddingHorizontal: p.space.m, paddingVertical: p.space.xs, borderRadius: p.radius.xl, borderWidth: p.size.ring + 1, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: w.chip.high, paddingHorizontal: p.space.s, paddingVertical: p.space.xs, borderRadius: p.radius.xl, borderWidth: p.size.ring + 1, alignItems: 'center', justifyContent: 'center' },
   chipTop: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
   cues: { gap: p.space.s },
   change: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },

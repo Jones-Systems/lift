@@ -8,7 +8,7 @@ export const r = {
     /** The widest a lane may be, the part of it that is track, and how much of the bend all lanes may fill. */
     pitch: 13, track: 0.8, fill: 0.6, edge: 12, split: 3,
   },
-  athlete: { share: 0.82, finish: 0.75, line: 0.58, start: -80 },
+  athlete: { share: 0.82, finish: 0.75, line: 0.58, start: -80, waitAt: 0.66, waitLine: 0.9 },
   post: { width: 6, tall: 0.44, slant: 20, knob: 14 },
   ribbon: { width: 9 },
   sun: { share: 0.3, top: 0.36 },
@@ -18,5 +18,5 @@ export const r = {
   step: { width: 104, height: 66, rise: 5 },
   row: { height: 60, bead: 12 },
   time: { run: 1500, lane: 720, lanes: 620, burst: 1900, first: 760, next: 150 },
-  color: { shadow: '#193d381f', post: p.color.denim, discs: [p.theme.soft, p.color.skyBed, p.color.lilacBed] },
+  color: { shadow: '#193d381f', post: p.color.denim, discs: [p.color.coralBed, p.color.skyBed, p.color.lilacBed] },
 } as const;

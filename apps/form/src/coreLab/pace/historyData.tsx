@@ -1,6 +1,5 @@
 import { liftedKg } from '../demoStore';
-import { laneOf, p } from './kit';
-import { DAY, dayStart, shortDate, weekStart, type PacePlan, type PaceSession } from './model';
+import { DAY, dayStart, shortDate, weekStart, type PaceSession } from './model';
 
 export type Show = 'all' | 'workouts' | 'snacks';
 export type Week = { from: number; title: string; items: PaceSession[]; minutes: number; kg: number; workouts: number };
@@ -24,18 +23,12 @@ export function weeksOf(history: readonly PaceSession[], show: Show, now: number
 }
 
 /** Sets of one workout, gathered by exercise in the order they were done. */
-export function setsByMove(item: PaceSession, plan: PacePlan) {
-  const groups: { id: string; name: string; sets: PaceSession['entries']; fill: string; bed: string; deep: string }[] = [];
+export function setsByMove(item: PaceSession) {
+  const groups: { id: string; name: string; sets: PaceSession['entries'] }[] = [];
   for (const entry of item.entries) {
-    const last = groups.find(group => group.id === entry.moveId);
-    if (last) { last.sets.push(entry); continue; }
-    // Today's exercises keep today's lane. Others take the lane they had in that workout.
-    const today = plan.moves.findIndex(move => move.id === entry.moveId);
-    const then = item.plan.moves.findIndex(move => move.id === entry.moveId);
-    const { fill, bed, deep } = laneOf(today >= 0 ? today : then);
-    groups.push({ id: entry.moveId, name: item.plan.moves[then]?.name ?? 'Exercise', sets: [entry], fill, bed, deep });
+    const known = groups.find(group => group.id === entry.moveId);
+    if (known) known.sets.push(entry);
+    else groups.push({ id: entry.moveId, name: item.plan.moves.find(move => move.id === entry.moveId)?.name ?? 'Exercise', sets: [entry] });
   }
   return groups;
 }
-
-export const quiet = p.theme.line;

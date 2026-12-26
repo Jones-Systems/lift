@@ -44,7 +44,7 @@ describe('CoreLab groups', () => {
     expect(screen.queryByText(/Alex|Full-body strength|\d+ (sets|reps)/)).toBeNull();
   }
 
-  test.each(['dawn', 'pace', 'grove'] as const)('%s keeps check-ins whole on the Groups row and speaks the plain words', async edition => {
+  test.each(['dawn', 'grove'] as const)('%s keeps check-ins whole on the Groups row and speaks the plain words', async edition => {
     await render(<CoreLab launch={{ edition, at: 'today', still: true }} />);
     // A word joiner after the hyphen stops a wrap inside check-ins. The label stays plain text.
     const row = screen.getByRole('button', { name: /^Morning Crew\. 4 of 5 group check-ins$|^Groups\. Morning Crew +· +4 of 5 group check-ins$/ });

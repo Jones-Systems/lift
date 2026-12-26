@@ -27,7 +27,7 @@ export function SwapSheet({ plan, id, profile, pick, onClose, note }: {
         <View key={title} style={s.group}>
           {!!title && <Txt role="strong" header>{title}</Txt>}
           <View style={s.grid}>
-            {drills.map((drill, i) => <Drill key={drill.id} id={drill.id} area={drill.area} index={i} profile={profile} pick={pick} swapping={here?.name} />)}
+            {drills.map((drill, i) => <Drill key={drill.id} id={drill.id} area={drill.area} index={i} profile={profile} pick={pick} swapping={here?.name} known={drills === same} />)}
           </View>
         </View>
       ))}
@@ -36,7 +36,7 @@ export function SwapSheet({ plan, id, profile, pick, onClose, note }: {
   );
 }
 
-function Drill({ id, area, index, profile, pick, swapping }: { id: string; area: Area; index: number; profile: Profile; pick(id: string): void; swapping?: string }) {
+function Drill({ id, area, index, profile, pick, swapping, known }: { id: string; known: boolean; area: Area; index: number; profile: Profile; pick(id: string): void; swapping?: string }) {
   const large = useLarge();
   const move = buildMove(id, 2, 8, profile.unit);
   const tint = tints[area];
@@ -47,14 +47,14 @@ function Drill({ id, area, index, profile, pick, swapping }: { id: string; area:
         <View>
           <Svg width={g.pick.disc} height={g.pick.disc} viewBox="0 0 100 100">
             <Circle cx={50} cy={50} r={50} fill={p.color[`${tint}Bed`]} />
-            <Path d="M8 78 A46 46 0 0 0 92 78" fill="none" stroke={p.color[tint]} strokeWidth={9} strokeLinecap="round" />
+            <Path d="M5 72 A50 50 0 0 0 95 72Z" fill={p.color[tint]} />
           </Svg>
           <View style={StyleSheet.absoluteFill}>
             <PlannedGrip move={move}><PaperFigure movement={move.movement} size={g.pick.figure - p.space.s} decorative style={s.stand} /></PlannedGrip>
           </View>
         </View>
         <Txt role="strong" center>{move.name}</Txt>
-        <Txt role="small" color={p.theme.muted} center>{works[area]}</Txt>
+        <Txt role="small" color={p.theme.muted} center>{known ? weightWord(move.kg, profile.unit) : works[area]}</Txt>
       </Tap>
     </Stride>
   );

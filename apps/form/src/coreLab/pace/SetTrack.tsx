@@ -48,7 +48,11 @@ export function trackFor(sets: readonly TrackSet[], width: number, height: numbe
  * The lap: one rounded lane for each set, in its exercise's colour, with a chalk footfall for every rep. Lanes leave
  * a staggered start, go round the bend and run out along the home straight.
  */
-export const SetTrack = memo(function SetTrack({ sets, track, play = true }: { sets: readonly TrackSet[]; track: Track; play?: boolean }) {
+export const SetTrack = memo(function SetTrack({ sets, track, drawn }: {
+  sets: readonly TrackSet[]; track: Track;
+  /** Already run: every lane is simply there. */
+  drawn?: boolean;
+}) {
   const { width, height, middle, bend, pitch, radii, infield, thick } = track;
   const wide = pitch * r.lap.track;
   const peak = Math.max(1, ...sets.map(set => set.reps));
@@ -69,7 +73,8 @@ export const SetTrack = memo(function SetTrack({ sets, track, play = true }: { s
         }).join('');
         return (
           <G key={i}>
-            <Lane d={d} length={length} width={wide} color={set.color} bed={set.bed} share={set.done ? 1 : 0} delay={i * each} duration={r.time.lane} play={play} />
+            {drawn ? <Path d={d} fill="none" stroke={set.done ? set.color : set.bed} strokeWidth={wide} strokeLinecap="round" />
+              : <Lane d={d} length={length} width={wide} color={set.color} bed={set.bed} share={set.done ? 1 : 0} delay={i * each} duration={r.time.lane} />}
             {!!falls && <Path d={falls} stroke={p.color.chalk} strokeOpacity={0.85} strokeWidth={wide * 0.34} strokeLinecap="round" />}
           </G>
         );

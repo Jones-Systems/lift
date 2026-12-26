@@ -18,9 +18,9 @@ function MoveLane({ live, move, index, first }: { live: Live; move: PaceMove; in
   const { entries, unit } = live;
   const done = entries.slice(first, first + move.targets.length);
   return (
-    <Stride index={index} from="left" far={40}>
+    <Stride index={index} from="right" far={44}>
       <View style={[s.lane, { marginLeft: Math.min(index, 3) * t.stagger, backgroundColor: lane.bed }]}>
-        <View style={s.mark}><MoveMark move={move} index={index} size={t.figure} /></View>
+        <View style={s.mark}><MoveMark move={move} index={index} size={t.figure} plain /></View>
         <View style={s.laneWords}>
           <Txt role="strong">{move.name}</Txt>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sets}>
@@ -28,7 +28,7 @@ function MoveLane({ live, move, index, first }: { live: Live; move: PaceMove; in
               const entry = done[i];
               return entry ? (
                 <Tap key={i} label={`Set ${i + 1}, ${setWords(entry, unit)}`} hint="Opens this set so you can change it" onPress={() => live.open(first + i)} hitSlop={2} style={[s.set, { backgroundColor: lane.fill }]}>
-                  <Txt role="detail" style={s.bold}>{`${entry.reps}${entry.kg ? ` · ${weightWord(entry.kg, unit)}` : ''}`}</Txt>
+                  <Txt role="strong">{`${entry.reps}${entry.kg ? ` · ${weightWord(entry.kg, unit)}` : ''}`}</Txt>
                 </Tap>
               ) : <View key={i} accessible accessibilityLabel={`Set ${i + 1}, left for another day`} style={s.open}><View style={[s.dot, { borderColor: lane.fill }]} /></View>;
             })}
@@ -118,7 +118,6 @@ export function Review({ live, view, short }: { live: Live; view: { width: numbe
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0 },
   shrink: { flexShrink: 1 },
-  bold: { fontFamily: p.theme.bold },
   body: { flexGrow: 1, gap: p.space.ml, paddingBottom: p.space.s },
   bodyShort: { gap: p.space.s },
   inset: { paddingHorizontal: p.space.l },

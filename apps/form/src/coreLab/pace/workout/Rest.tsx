@@ -59,7 +59,7 @@ const Print = memo(function Print({ x, y, turn, side, lit, color, cheer, order, 
   const angle = turn * Math.PI / 180;
   const off = side * (small ? 4 : 5.5);
   const motion = useAnimatedStyle(() => ({ transform: [
-    { translateX: Math.sin(angle) * (hop.value * 9 - 0) }, { translateY: -Math.cos(angle) * hop.value * 9 }, { rotate: `${turn}deg` }, { scale: land.value * (small ? 0.84 : 1) },
+    { translateX: Math.sin(angle) * hop.value * 9 }, { translateY: -Math.cos(angle) * hop.value * 9 }, { rotate: `${turn}deg` }, { scale: land.value * (small ? 0.84 : 1) },
   ] }));
   return (
     <Animated.View style={[s.print, { left: x - Math.sin(angle) * off - 9, top: y + Math.cos(angle) * off - 4 }, motion]}>
@@ -73,7 +73,8 @@ function BreathWords({ breath, color }: { breath: SharedValue<number>; color: st
   const still = useStill();
   const out = useSharedValue(0);
   useAnimatedReaction(() => breath.value, (now, before) => {
-    if (before === null || now === before) return;
+    // The breath begins with a jump to empty lungs. Only a real change of direction counts.
+    if (before === null || now === before || Math.abs(now - before) > 0.2) return;
     const goal = now < before ? 1 : 0;
     // `out` fades between the two words. Only a change of direction starts it.
     if (goal === 1 && out.value === 0) out.value = withTiming(1, run(420));
@@ -84,8 +85,8 @@ function BreathWords({ breath, color }: { breath: SharedValue<number>; color: st
   if (still) return <Txt role="strong" color={color}>Breathe slow and easy</Txt>;
   return (
     <View accessible accessibilityLabel="Breathe slowly, in and out">
-      <Animated.View style={inward}><Txt role="lead" color={color}>Breathe in</Txt></Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, outward]}><Txt role="lead" color={color} lines={1}>Breathe out</Txt></Animated.View>
+      <Animated.View style={outward}><Txt role="lead" color={color}>Breathe out</Txt></Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, inward]}><Txt role="lead" color={color}>Breathe in</Txt></Animated.View>
     </View>
   );
 }
@@ -135,7 +136,7 @@ function Lap({ live, width, height, index, short }: { live: Live; width: number;
           ) : (
             <>
               {held ? <Txt role="lead" color={lane.deep}>On hold</Txt> : <BreathWords breath={breath} color={lane.deep} />}
-              <Counter value={clock(seconds)} size={short ? t.clockShort : t.clock} label={`${seconds} seconds of rest left`} fresh maxScale={1.15} testID="rest-clock" />
+              <Counter value={clock(seconds)} size={short ? t.clockShort : t.clock} label={`${seconds} seconds of rest left`} maxScale={1.15} testID="rest-clock" />
             </>
           )}
         </View>
@@ -167,6 +168,7 @@ export function Rest({ live, view, short }: { live: Live; view: { width: number;
   const width = Math.min(view.width - p.space.l * 2, 420);
   const height = Math.round(Math.max(t.least, Math.min(t.most, view.height - (short ? 452 : 540))));
   const fresh = next.number === 1;
+  const brief = large || view.width < 380;
   return (
     <View style={s.page}>
       <ScrollView testID="workout-rest" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
@@ -179,9 +181,9 @@ export function Rest({ live, view, short }: { live: Live; view: { width: number;
         </View>
         <Lap live={live} width={width} height={height} index={last.index} short={short} />
         <View style={s.controls}>
-          {!over && <Button compact kind="soft" label="15 seconds less" text={large ? '−15' : '15 sec less'} onPress={() => rest.adjust(-15)} testID="rest-less" />}
+          {!over && <Button compact kind="soft" label="15 seconds less" text={brief ? '−15 sec' : '15 sec less'} onPress={() => rest.adjust(-15)} testID="rest-less" />}
           {!over && <Round icon={held ? 'play' : 'pause'} label={held ? 'Carry on resting' : 'Hold the rest'} onPress={() => held ? rest.resume() : rest.pause()} testID="rest-hold" />}
-          <Button compact kind="soft" label="15 seconds more" text={large ? '+15' : '15 sec more'} onPress={() => rest.adjust(15)} testID="rest-more" />
+          <Button compact kind="soft" label="15 seconds more" text={brief ? '+15 sec' : '15 sec more'} onPress={() => rest.adjust(15)} testID="rest-more" />
         </View>
         <View style={s.next}>
           <MoveMark move={next.move} index={next.index} size={w.next.mark} />
@@ -205,7 +207,7 @@ const s = StyleSheet.create({
   bodyShort: { gap: p.space.sm, paddingVertical: p.space.xs },
   said: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },
   saidWords: { flexShrink: 1 },
-  tick: { width: w.tick, height: w.tick, borderRadius: w.tick, alignItems: 'center', justifyContent: 'center' },
+  tick: { flexShrink: 0, width: w.tick, height: w.tick, borderRadius: w.tick, alignItems: 'center', justifyContent: 'center' },
   lap: { alignSelf: 'center' },
   lung: { position: 'absolute' },
   print: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: p.size.hair },

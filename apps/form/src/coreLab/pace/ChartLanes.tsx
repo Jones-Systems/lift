@@ -44,7 +44,7 @@ function Value({ text, left, wide, target, delay, chosen, hidden, headroom }: {
   const still = useStill();
   const top = useTop(target, delay, chosen);
   const raised = useSharedValue(chosen ? 1 : 0);
-  useEffect(() => { raised.value = still ? Number(chosen) : withDelay(chosen ? 60 : 0, withTiming(Number(chosen), run(hopMs * 2))); }, [chosen, raised, still]);
+  useEffect(() => { raised.value = still ? Number(chosen) : withDelay(chosen ? 60 : 150, withTiming(Number(chosen), run(hopMs * 2 - 60))); }, [chosen, raised, still]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: -top.value - raised.value * headroom }] }));
   if (hidden) return null;
   const size = (chosen ? c.chosenValue : c.value) * previewText;
@@ -87,12 +87,14 @@ function Runner({ x, top, delay, cheer }: { x: number; top: number; delay: numbe
 /** A pale morning sun that comes up behind the bars when the chart opens. */
 function Sunrise({ high }: { high: number }) {
   const still = useStill();
+  // Low enough to be whole at the top, and cut only by the start line.
+  const size = Math.min(c.sun, high + c.sunDrop);
   const down = useSharedValue(still ? 0 : 1);
   useEffect(() => { down.value = still ? 0 : withDelay(80, withSpring(0, settle)); }, [down, still]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: down.value * 90 }] }));
   return (
     <View pointerEvents="none" style={[s.sky, { height: high }]}>
-      <Animated.View style={[s.sun, motion]} />
+      <Animated.View style={[s.sun, { width: size, height: size, borderRadius: size / 2 }, motion]} />
     </View>
   );
 }
@@ -117,14 +119,14 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
   const height = (amount: number) => Math.round(amount / peak * high);
   const best = columns.findIndex(column => column.amount === peak);
   const delay = (index: number) => index * 38;
-  const letter = c.value * scale * 0.58;
-  const wide = (index: number) => say(columns[index].amount).length * letter * (index === chosen ? 1.2 : 1) + 4;
-  const roomy = columns.every((column, index) => !column.amount || index === chosen || wide(index) <= slot);
+  // Typefaces differ, so the room each number needs comes from the drawn width of its own figures.
+  const [figure, setFigure] = useState(c.value * scale * 0.62);
+  const wide = (index: number) => [...say(columns[index].amount)].reduce((sum, mark) => sum + (/\d/.test(mark) ? figure : figure * 0.5), 0) * (index === chosen ? c.chosenValue / c.value : 1) + 2;
   const headroom = c.runner * 0.88;
   const level = (index: number) => height(columns[index].amount) + (index === chosen ? headroom : 0);
-  // When the numbers can't all fit, the chosen, best and current bars keep theirs. A tap shows any other.
+  // When the numbers can't all fit, the chosen, best and current bars keep theirs first. A tap shows any other.
   const kept: number[] = [];
-  for (const index of roomy ? [chosen, ...columns.keys()] : [chosen, best, columns.findIndex(column => column.current)]) {
+  for (const index of [chosen, best, columns.findIndex(column => column.current), ...columns.keys()]) {
     if (index < 0 || !columns[index]?.amount || kept.includes(index)) continue;
     const clash = kept.some(other => Math.abs(x(other) - x(index)) < (wide(other) + wide(index)) / 2 && Math.abs(level(other) - level(index)) < c.value * scale * 1.4);
     if (!clash) kept.push(index);
@@ -152,7 +154,7 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
         {columns.map((column, i) => !column.amount && !column.later && i !== chosen && (
           <View key={i} pointerEvents="none" style={[s.print, { left: x(i) - c.print / 2 }]}><Icon name="footprints" size={c.print} color={p.theme.muted} /></View>
         ))}
-        <Runner x={x(chosen)} top={height(columns[chosen]?.amount ?? 0)} delay={delay(chosen)} cheer={chosen === best && columns.length > 1} />
+        <Runner x={x(chosen)} top={height(columns[chosen]?.amount ?? 0)} delay={delay(chosen)} cheer={columns[chosen]?.amount === peak && columns.length > 1} />
         {columns.map((column, i) => (
           <Value key={i} text={say(column.amount)} left={x(i)} wide={Math.max(slot, wide(i) + 10)} target={height(column.amount)} delay={delay(i)}
             chosen={i === chosen} hidden={!kept.includes(i)} headroom={headroom} />
@@ -168,7 +170,7 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
             testID={`bar-${i}`}>
             <View style={[s.day, i === chosen && s.dayChosen]}>
               <Text maxFontSizeMultiplier={1.3} numberOfLines={1}
-                style={[s.axis, { fontSize: c.value * (previewText > 1 ? axis : 1) }, column.current && s.now, column.later && s.later, i === chosen && s.axisChosen]}>
+                style={[s.axis, { fontSize: c.value * (previewText > 1 ? axis : 1) }, column.current && s.now, i === chosen && s.axisChosen]}>
                 {column.label}
               </Text>
             </View>
@@ -179,6 +181,9 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
   );
   return (
     <View style={s.bleed} onLayout={event => setMeasured(event.nativeEvent.layout.width)} accessibilityRole="radiogroup" accessibilityLabel="Chart. Choose a bar to read it.">
+      <View style={s.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Text maxFontSizeMultiplier={1.4} onLayout={event => setFigure(event.nativeEvent.layout.width / 10)} style={[s.number, { fontSize: c.value * previewText }]}>0000000000</Text>
+      </View>
       {width > measured + 1 ? <Sideways>{body}</Sideways> : body}
     </View>
   );
@@ -213,9 +218,10 @@ export function Readout({ title, detail, parts = [], onPress, hint }: {
 }
 
 const s = StyleSheet.create({
+  measure: { position: 'absolute', opacity: 0, alignItems: 'flex-start' },
   bleed: { marginHorizontal: -p.space.l },
   sky: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' },
-  sun: { position: 'absolute', right: c.sunRight, bottom: -c.sunDrop, width: c.sun, height: c.sun, borderRadius: c.sun / 2, backgroundColor: p.color.sunBed },
+  sun: { position: 'absolute', right: c.sunRight, bottom: -c.sunDrop, backgroundColor: p.color.sunBed },
   lanes: { position: 'absolute', left: 0, bottom: 0 },
   print: { position: 'absolute', bottom: p.space.xxs },
   runner: { position: 'absolute', left: 0, bottom: -c.runner * 14 / 240, transformOrigin: 'bottom' },
@@ -229,7 +235,6 @@ const s = StyleSheet.create({
   dayChosen: { backgroundColor: p.theme.ink },
   axis: { fontFamily: p.theme.body, color: p.theme.muted, textAlign: 'center' },
   now: { fontFamily: p.theme.bold, color: p.theme.accent },
-  later: { opacity: g.opacity.later },
   axisChosen: { fontFamily: p.theme.bold, color: p.theme.paper },
   readout: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, minHeight: p.size.button, paddingVertical: p.space.s, paddingHorizontal: p.space.l, borderRadius: p.radius.xl, backgroundColor: p.theme.soft },
   words: { flex: 1 },

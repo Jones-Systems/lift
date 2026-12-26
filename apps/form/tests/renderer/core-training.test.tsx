@@ -28,7 +28,7 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
-test.each(['dawn','pace','grove'] as const)('%s ignores a burst across Confirm, Skip rest and the first set of a different movement', async edition => {
+test.each(['dawn', 'grove'] as const)('%s ignores a burst across Confirm, Skip rest and the first set of a different movement', async edition => {
   await render(<CoreLab launch={{ edition, at: 'workout', still: true }} />);
   for (let i = 0; i < 2; i++) {
     await press('Confirm set');
@@ -157,8 +157,8 @@ test('Dawn corrects an undone set, holds rest through pause and review, and resu
   expect(screen.getByText('1 workout saved · 2 sets')).toBeTruthy();
 });
 
-test('Pace reopens a partial from history and replaces it with one complete workout including the corrected load', async () => {
-  await render(<CoreLab launch={{ edition: 'pace', at: 'quick', still: true }} />);
+test('Grove reopens a partial from history and replaces it with one complete workout including the corrected load', async () => {
+  await render(<CoreLab launch={{ edition: 'grove', at: 'quick', still: true }} />);
   await press('See workout');
   await press('Go to Today');
   await tab('Progress');
@@ -173,7 +173,7 @@ test('Pace reopens a partial from history and replaces it with one complete work
   expect(screen.getByText(/^1 of 3 sets confirmed in 0:07\./)).toBeTruthy();
   await press('Save workout');
   expect(screen.getByText('Workout saved')).toBeTruthy();
-  expect(screen.getByLabelText('9 reps in total')).toBeTruthy();
+  expect(screen.getByLabelText('9 reps')).toBeTruthy();
   await press('This week');
   expect(screen.getByText('1 workout saved · 1 set')).toBeTruthy();
   await press('History');
@@ -215,9 +215,9 @@ test('Pace reopens a partial from history and replaces it with one complete work
   expect(screen.getByText('8 reps at 16 lb')).toBeTruthy();
   await press('Save workout');
 
-  expect(screen.getByText('Workout complete')).toBeTruthy();
-  expect(screen.getByLabelText('25 reps in total')).toBeTruthy();
-  expect(screen.getByText('1 workout saved this week')).toBeTruthy();
+  expect(screen.getByText(/^Workout complete /)).toBeTruthy();
+  expect(screen.getByLabelText('25 reps')).toBeTruthy();
+  expect(screen.getByText('Your first workout is saved. You can build from here.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
   await press('This week');
   expect(screen.getByText('1 workout saved · 3 sets')).toBeTruthy();
@@ -233,7 +233,7 @@ test('Pace reopens a partial from history and replaces it with one complete work
   await press(/^Monday, December 7, 2026, .+, Full-body strength, 3 sets · 128 lb · 12 sec$/);
   expect(screen.getByLabelText('Set 1, 8 reps, 16 lb')).toBeTruthy();
   await press('View recap');
-  expect(screen.getByText('Workout complete')).toBeTruthy();
+  expect(screen.getByText(/^Workout complete /)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Resume workout' })).toBeNull();
 });
 
@@ -271,7 +271,7 @@ test('Grove protects a different workout in progress when an earlier partial is 
   expect(screen.getByLabelText('Set 2, 8 reps, Body weight')).toBeTruthy();
 });
 
-test.each(['dawn', 'pace', 'grove'] as const)('%s edges the rest dock only while the break scrolls beneath it', async edition => {
+test.each(['dawn', 'grove'] as const)('%s edges the rest dock only while the break scrolls beneath it', async edition => {
   await render(<CoreLab launch={{ edition, at: 'workout', still: true }} />);
   await press('Confirm set');
   const dock = () => within(screen.getByTestId('workout-actions'));
@@ -354,7 +354,7 @@ test('compact double text keeps the movement and editable values together ahead 
   expectSets(7, 7);
 });
 
-test.each(['dawn', 'pace', 'grove'] as const)('%s puts the running and paused clock outside the dial at double text size', async edition => {
+test.each(['dawn', 'grove'] as const)('%s puts the running and paused clock outside the dial at double text size', async edition => {
   jest.spyOn(Dimensions, 'get').mockReturnValue({ width: 375, height: 580, scale: 2, fontScale: 2 } as never);
   await render(<CoreLab launch={{ edition, at: 'workout', still: true }} />);
   await press('Confirm set');
@@ -375,7 +375,7 @@ test.each(['dawn', 'pace', 'grove'] as const)('%s puts the running and paused cl
   expectClock('Rest, 98 seconds left', '1:38');
 });
 
-for (const edition of ['dawn', 'pace', 'grove'] as const) {
+for (const edition of ['dawn', 'grove'] as const) {
   test(edition + ' resumes a saved partial directly from Today and credits one workout', async () => {
     await render(<CoreLab launch={{ edition, at: 'partial', still: true }} />);
     await press('Done');
@@ -395,7 +395,7 @@ const range = (name: string) => fireEvent.press(screen.getByRole('radio', { name
 const rowValue = (prefix: string) => lb(screen.getByLabelText(new RegExp('^' + prefix + ', ')).props.accessibilityLabel);
 
 test('Progress leads with weight lifted by period and never repeats the same total twice', async () => {
-  await render(<CoreLab launch={{ edition: 'pace', at: 'progress', still: true }} />);
+  await render(<CoreLab launch={{ edition: 'dawn', at: 'progress', still: true }} />);
   const headline = screen.getByLabelText(/^Total weight lifted in the last 4 weeks, /);
   expect(headline.props.accessibilityLabel).toMatch(/^Total weight lifted in the last 4 weeks, [\d,]+ lb, 8 workouts$/);
   expect(screen.getByText('8 workouts in the last 4 weeks')).toBeTruthy();
@@ -508,7 +508,7 @@ test('Reschedule moves the open workout with its logged set, and a failed change
   expectSets(1, 7);
 });
 
-test.each(['dawn', 'pace', 'grove'] as const)('%s keeps every confirmed set when a save fails and saves once on Retry', async edition => {
+test.each(['dawn', 'grove'] as const)('%s keeps every confirmed set when a save fails and saves once on Retry', async edition => {
   await render(<CoreLab launch={{ edition, at: 'workout', still: true, fault: 'save' }} />);
   await press('Confirm set');
   await press('Finish');

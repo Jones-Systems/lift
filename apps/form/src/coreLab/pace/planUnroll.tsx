@@ -50,7 +50,8 @@ export function Unroll({ open, roll, children, onTall }: { open: boolean; roll: 
 }
 
 const s = StyleSheet.create({
-  clip: { overflow: 'hidden' },
-  whole: { position: 'absolute', top: 0, left: 0, right: 0 },
+  // Reaches past the lane's end margin, so the roll runs off the page with the lane.
+  clip: { overflow: 'hidden', marginRight: -g.lane.tail },
+  whole: { position: 'absolute', top: 0, left: 0, right: 0, paddingRight: g.lane.tail },
   roll: { position: 'absolute', bottom: 0, left: 0, right: 0, borderTopLeftRadius: p.radius.m, borderBottomLeftRadius: p.radius.m },
 });

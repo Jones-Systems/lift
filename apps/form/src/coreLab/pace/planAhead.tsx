@@ -9,7 +9,7 @@ import { laneOf, p, Sheet, Txt, useLarge, useTextScale } from './kit';
 import { moveWords, plural, shortDate, whenWord, type Upcoming } from './model';
 import { settle, Stride, Tap, useSeen, useStill } from './motion';
 import { g } from './plan.tokens';
-import { LaneShell } from './planMove';
+import { LaneShell, unbroken } from './planMove';
 
 const a = g.ahead;
 
@@ -59,7 +59,7 @@ function Bead({ index, seen, width, height }: { index: number; seen: boolean; wi
   return <Animated.View style={[s.bead, { backgroundColor: laneOf(index).fill }, motion]} />;
 }
 
-function Lap({ item, now, open }: { item: Upcoming; now: number; open(): void }) {
+function Lap({ item, index, now, open }: { item: Upcoming; index: number; now: number; open(): void }) {
   const { ref, seen } = useSeen();
   const scale = Math.max(1, useTextScale());
   const large = useLarge();
@@ -75,7 +75,7 @@ function Lap({ item, now, open }: { item: Upcoming; now: number; open(): void })
         onLayout={event => { const { width: x, height: y } = event.nativeEvent.layout; if (x !== width || y !== height) setSize({ width: x, height: y }); }}>
         {round > 0 && <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <Svg width={width} height={height}>
-            <Rect x={inset} y={inset} width={width - inset * 2} height={height - inset * 2} rx={round} fill="none" stroke={p.theme.soft} strokeWidth={a.ring} />
+            <Rect x={inset} y={inset} width={width - inset * 2} height={height - inset * 2} rx={round} fill="none" stroke={laneOf(index + 1).bed} strokeWidth={a.ring} />
             <Path d={`M${width / 2} ${height - inset - a.ring / 2}v${a.ring}`} stroke={p.theme.paper} strokeWidth={a.line} />
           </Svg>
           {plan.moves.map((move, i) => <Bead key={move.id} index={i} seen={seen} width={width} height={height} />)}
@@ -95,7 +95,7 @@ export function Ahead({ items, now, open }: { items: Upcoming[]; now: number; op
       <Txt role="title">Coming up</Txt>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.row}>
         {items.map((item, i) => (
-          <Stride key={item.at} index={i} from="right" far={60}><Lap item={item} now={now} open={() => open(item.at)} /></Stride>
+          <Stride key={item.at} index={i} from="right" far={60}><Lap item={item} index={i} now={now} open={() => open(item.at)} /></Stride>
         ))}
       </ScrollView>
     </View>
@@ -109,12 +109,12 @@ export function AheadSheet({ item, now, unit, onClose }: { item: Upcoming; now: 
       <View style={s.list}>
         {plan.moves.map((move, i) => (
           <Stride key={move.id} index={i} from="right" far={50}>
-            <LaneShell index={i}>
+            <LaneShell index={i} whole>
               <View style={s.item}>
                 <View style={s.figure}><PlannedGrip move={move}><PaperFigure movement={move.movement} size={a.figure} decorative /></PlannedGrip></View>
                 <View style={s.words}>
                   <Txt role="strong">{move.name}</Txt>
-                  <Txt role="detail" color={laneOf(i).deep}>{moveWords(move, unit)}</Txt>
+                  <Txt role="detail" color={laneOf(i).deep}>{unbroken(moveWords(move, unit))}</Txt>
                 </View>
               </View>
             </LaneShell>

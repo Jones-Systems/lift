@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue,
@@ -80,12 +80,10 @@ function Tail({ x, y, long, held, broken, wave }: { x: number; y: number; long: 
  * The finish line. Set lanes draw round the bend, the athlete jogs the home straight and breaks the ribbon, and paper
  * confetti settles on the track. It plays once. When still, or opened later, everything is already in place.
  */
-export function Finish({ sets, width, height, mood, planned, children }: {
+export function Finish({ sets, width, height, mood, planned }: {
   sets: readonly TrackSet[]; width: number; height: number; planned: number;
-  /** `finish` plays the celebration, `happy` holds its last moment, and `calm` is the same place later on. */
-  mood: 'finish' | 'happy' | 'calm';
-  /** Replaces the count of finished sets inside the bend. */
-  children?: ReactNode;
+  /** `finish` plays the celebration, `happy` holds its last moment, `calm` is the same place later on, and `waiting` has the ribbon still up. */
+  mood: 'finish' | 'happy' | 'calm' | 'waiting';
 }) {
   const still = useStill();
   const large = useTextScale() > 1.2;
@@ -95,20 +93,26 @@ export function Finish({ sets, width, height, mood, planned, children }: {
   const track = useMemo(() => trackFor(sets, width, height), [sets, width, height]);
   const ground = track.middle + track.infield + track.thick * 0.55;
   const figure = height * r.athlete.share;
-  const line = width * r.athlete.line;
-  const finish = width * r.athlete.finish;
+  const waiting = mood === 'waiting';
+  const line = width * (waiting ? r.athlete.waitLine : r.athlete.line);
+  const finish = width * (waiting ? r.athlete.waitAt : r.athlete.finish);
   const contact = reaches((line - figure * 0.06 - r.athlete.start) / (finish - r.athlete.start));
 
   const ran = useSharedValue(play ? 0 : 1);
   const pace = useSharedValue(play ? 1 : 0);
-  const cheer = useSharedValue(play || mood === 'calm' ? 0 : 1);
+  const cheer = useSharedValue(play || mood === 'calm' || waiting ? 0 : 1);
   const hop = useSharedValue(0);
-  const broken = useSharedValue(play ? 0 : 1);
+  const broken = useSharedValue(play || waiting ? 0 : 1);
   const burst = useSharedValue(play ? 0 : 1);
   const sun = useSharedValue(play ? 0 : 1);
   const [count, setCount] = useState(play ? 0 : done);
 
   useEffect(() => {
+    if (waiting && !still) {
+      // Keen to go: two light bounces on the spot.
+      hop.value = withDelay(500, withSequence(withTiming(0.4, run(150)), withTiming(0, run(170)), withTiming(0.4, run(150)), withTiming(0, run(170))));
+      return () => cancelAnimation(hop);
+    }
     if (!play) return;
     ran.value = withTiming(1, run(r.time.run, ease));
     pace.value = withDelay(r.time.run - 330, withTiming(0, run(330)));
@@ -168,7 +172,7 @@ export function Finish({ sets, width, height, mood, planned, children }: {
         <Svg width={size} height={size} viewBox="0 0 100 100"><Circle cx={50} cy={50} r={50} fill={p.color.sunBed} /><Circle cx={50} cy={50} r={37} fill={p.color.sun} /></Svg>
       </Animated.View>
       <View style={StyleSheet.absoluteFill}>
-        <SetTrack sets={sets} track={track} />
+        <SetTrack sets={sets} track={track} drawn={mood === 'calm'} />
       </View>
       <View style={StyleSheet.absoluteFill}>
         <Svg width={width} height={height}>
@@ -180,9 +184,10 @@ export function Finish({ sets, width, height, mood, planned, children }: {
         </Svg>
       </View>
       <View style={[s.infield, { left: track.bend - track.infield, top: track.middle - track.infield, width: track.infield * 2, height: track.infield * 2 }]}
-        accessible accessibilityLabel={done < planned ? `${done} of ${plural(planned, 'set')}` : plural(done, 'set')}>
-        <Counter value={String(count)} size={numeral} align="center" maxScale={1} label=" " />
-        <Txt role="small" color={p.theme.muted} center style={s.close}>{done < planned ? `of ${planned} sets` : done === 1 ? 'set' : 'sets'}</Txt>
+        accessible accessibilityLabel={waiting ? `Set ${Math.min(done + 1, planned)} of ${planned}` : done < planned ? `${done} of ${plural(planned, 'set')}` : plural(done, 'set')}>
+        {waiting && <Txt role="small" color={p.theme.muted} center style={s.close}>Set</Txt>}
+        <Counter value={String(waiting ? Math.min(done + 1, planned) : count)} size={numeral} align="center" maxScale={1} label=" " />
+        <Txt role="small" color={p.theme.muted} center style={s.close}>{waiting ? `of ${planned}` : done < planned ? `of ${planned} sets` : done === 1 ? 'set' : 'sets'}</Txt>
       </View>
       <Post x={far.x} foot={far.foot} tall={tall} />
       <Tail x={far.x} y={far.foot - chest} long={span / 2 + 4} held={tilt + 180} wave={96} broken={broken} />
@@ -191,7 +196,7 @@ export function Finish({ sets, width, height, mood, planned, children }: {
       </Animated.View>
       <Tail x={near.x} y={near.foot - chest} long={span / 2 + 4} held={tilt} wave={82} broken={broken} />
       <Post x={near.x} foot={near.foot} tall={tall} near />
-      {mood !== 'calm' && (
+      {(mood === 'finish' || mood === 'happy') && (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           {scraps.map((scrap, i) => <Confetto key={i} scrap={scrap} clock={burst} from={[line, near.foot - chest - 10]} />)}
         </View>

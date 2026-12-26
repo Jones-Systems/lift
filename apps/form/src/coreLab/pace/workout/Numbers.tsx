@@ -21,8 +21,8 @@ function nudge(kg: number, by: 1 | -1, unit: Unit) {
 }
 
 /** One value on its own little lap: less at one end, more at the other, and the number to tap in the middle. */
-function Dial({ field, value, unit, lane, short, wide, update, type }: {
-  field: Field; value: Value; unit: Unit; lane: ReturnType<typeof laneOf>; short: boolean; wide: boolean; update(value: Partial<Value>): void; type(): void;
+function Dial({ field, value, unit, lane, short, wide, room, update, type }: {
+  field: Field; value: Value; unit: Unit; lane: ReturnType<typeof laneOf>; short: boolean; wide: boolean; /** Width of this dial, so any number fits between its buttons. */ room: number; update(value: Partial<Value>): void; type(): void;
 }) {
   const reps = field === 'reps';
   const shown = reps ? `${value.reps}` : formatNumber(displayLoad(value.kg, unit));
@@ -32,7 +32,8 @@ function Dial({ field, value, unit, lane, short, wide, update, type }: {
     update(reps ? { reps: Math.max(1, Math.min(100, value.reps + by)) } : { kg: nudge(value.kg, by, unit) });
   };
   const size = short ? t.buttonShort : t.button;
-  const figures = wide ? t.number : shown.length > 3 ? (shown.length > 4 ? t.fourth : t.third) : shown.length > 2 ? t.third : t.half;
+  const across = [...shown].reduce((sum, mark) => sum + (/\d/.test(mark) ? 0.66 : 0.32), 0);
+  const figures = wide ? t.number : Math.max(t.least, Math.min(t.half, Math.floor((room - size * 2 - p.space.ml - p.space.s) / across)));
   const noun = reps ? 'reps' : 'weight';
   return (
     <View style={[s.dial, { backgroundColor: lane.bed, minHeight: short ? t.highShort : t.high }]}>
@@ -46,11 +47,11 @@ function Dial({ field, value, unit, lane, short, wide, update, type }: {
   );
 }
 
-export function Numbers({ value, weighted, unit, lane, short, update, type }: {
-  value: Value; weighted: boolean; unit: Unit; lane: ReturnType<typeof laneOf>; short: boolean; update(value: Partial<Value>): void; type(field: Field): void;
+export function Numbers({ value, weighted, unit, lane, short, width, update, type }: {
+  value: Value; weighted: boolean; unit: Unit; lane: ReturnType<typeof laneOf>; short: boolean; width: number; update(value: Partial<Value>): void; type(field: Field): void;
 }) {
   const large = useLarge();
-  const dial = (field: Field) => <Dial field={field} value={value} unit={unit} lane={lane} short={short} wide={!weighted || large} update={update} type={() => type(field)} />;
+  const dial = (field: Field) => <Dial field={field} value={value} unit={unit} lane={lane} short={short} wide={!weighted || large} room={(width - p.space.s) / 2} update={update} type={() => type(field)} />;
   return (
     <View style={[s.numbers, large && s.stack]}>
       <View style={!large && s.fill}>{dial('reps')}</View>
@@ -112,12 +113,12 @@ const s = StyleSheet.create({
   numbers: { flexDirection: 'row', gap: p.space.s },
   stack: { flexDirection: 'column' },
   fill: { flex: 1 },
-  dial: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: p.radius.pill, padding: p.space.s - 1 },
+  dial: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: p.radius.pill, padding: p.space.s - 1 },
   number: { flexGrow: 1, flexShrink: 1, minHeight: p.size.touch, alignItems: 'center', justifyContent: 'center' },
   across: { flexDirection: 'row', gap: p.space.s },
   tuck: { marginTop: -p.space.xs },
   typing: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: p.space.m },
-  field: { width: w.field.wide, borderRadius: p.radius.xl, backgroundColor: p.theme.card, color: p.theme.ink, fontFamily: p.font.figure, textAlign: 'center', paddingVertical: p.space.s },
+  field: { flexBasis: w.field.wide, flexGrow: 1, flexShrink: 1, minWidth: 0, borderRadius: p.radius.xl, backgroundColor: p.theme.card, color: p.theme.ink, fontFamily: p.font.figure, textAlign: 'center', paddingVertical: p.space.s },
   units: { flexDirection: 'row', gap: p.space.xs },
   jumps: { flexDirection: 'row', gap: p.space.s },
 });

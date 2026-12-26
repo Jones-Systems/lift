@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import type { Session } from '../../contract';
-import { usePace } from '../app';
+import { usePace, type Stage } from '../app';
 import { Button, Page, Head, p, Round, Txt } from '../kit';
 import { clock } from '../model';
 import { Counter, Tap } from '../motion';
-import { Paused } from './Paused';
+import { TypeNumber, type Field } from './Numbers';
+import { NotWorking, Paused, Unwell, type Help } from './Paused';
 import { Rest } from './Rest';
 import { Review } from './Review';
-import { SetScreen } from './SetScreen';
+import { CueSheet, SetScreen } from './SetScreen';
 import { Track } from './Track';
 import { useSession, type Live } from './useSession';
+
+type Panel = Field | Help | 'cue';
 
 /** Time in the workout. While the clock runs, tapping it pauses. */
 function Timer({ live }: { live: Live }) {
@@ -39,6 +42,11 @@ function Open({ session }: { session: Session }) {
   const [view, setView] = useState({ width: Math.min(window.width, 440), height: window.height });
   const short = view.height < 720;
   const { stage } = live;
+  // Sheets open over the whole workout, and close with the part they belong to.
+  const [opened, setOpened] = useState<{ panel: Panel; on: Stage } | null>(null);
+  const panel = opened?.on === stage ? opened.panel : null;
+  const open = (next: Panel) => setOpened({ panel: next, on: stage });
+  const close = () => setOpened(null);
   return (
     <View testID="workout" style={s.page} onLayout={({ nativeEvent: { layout } }) => {
       if (layout.width && layout.height && (layout.width !== view.width || layout.height !== view.height)) setView({ width: layout.width, height: layout.height });
@@ -51,10 +59,16 @@ function Open({ session }: { session: Session }) {
         </View>
       </View>
       <Track plan={live.plan} done={live.entries.length} width={view.width} short={short} />
-      {stage === 'set' && <SetScreen key={live.changing ? `again-${live.changing.at}` : `set-${live.entries.length}`} live={live} short={short} />}
+      {stage === 'set' && <SetScreen key={live.changing ? `again-${live.changing.at}` : `set-${live.entries.length}`} live={live} view={view} short={short} open={open} />}
       {stage === 'rest' && <Rest key={live.entries.length} live={live} view={view} short={short} />}
-      {stage === 'paused' && <Paused live={live} view={view} short={short} />}
+      {stage === 'paused' && <Paused live={live} view={view} short={short} open={open} />}
       {stage === 'review' && <Review live={live} view={view} short={short} />}
+      {(panel === 'reps' || panel === 'kg') && live.value && (
+        <TypeNumber field={panel} value={live.value} unit={live.unit} setUnit={live.setUnit} done={live.update} close={close} />
+      )}
+      {panel === 'cue' && <CueSheet live={live} close={close} />}
+      {panel === 'unwell' && <Unwell live={live} close={close} />}
+      {panel === 'swap' && <NotWorking live={live} close={close} />}
     </View>
   );
 }

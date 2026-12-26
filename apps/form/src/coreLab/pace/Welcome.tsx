@@ -14,9 +14,10 @@ export function Welcome({ reduced, onStart, onQuick, onSignIn }: WelcomeProps) {
   const [room, setRoom] = useState({ width: Math.min(screen.width, 440), height: screen.height });
   const large = useLarge();
   const small = room.height < 720;
+  const narrow = room.width < w.narrow;
   const height = Math.round(room.height * (large ? w.scene.large : small ? w.scene.small : w.scene.share)) - (small ? 0 : w.scene.topBar / 2);
   const figure = Math.min(room.width * 0.66, height * (small ? w.athlete.small : w.athlete.share));
-  const [fontSize, lineHeight] = (small || large ? w.type.small : w.type.headline).map(size => size * previewText);
+  const [fontSize, lineHeight] = (small || large ? w.type.small : narrow ? w.type.narrow : w.type.headline).map(size => size * previewText);
   return (
     <View style={s.fill} onLayout={({ nativeEvent: { layout } }) => {
       if (layout.width && layout.height) setRoom({ width: layout.width, height: layout.height });
@@ -35,8 +36,8 @@ export function Welcome({ reduced, onStart, onQuick, onSignIn }: WelcomeProps) {
           <SunriseLap key={`${room.width}-${Math.round(height / 40)}`} width={room.width} height={height + w.scene.topBar} figure={figure} reduced={reduced} />
         </View>
         <View style={s.words}>
-          <Txt role="hero" header center style={{ fontSize, lineHeight }}>Get stronger at your own pace</Txt>
-          <Txt center color={p.theme.muted}>Short, friendly workouts that fit your week.</Txt>
+          <Txt role="hero" header center style={{ fontSize, lineHeight }}>{'Get stronger\nat your own pace'}</Txt>
+          <Txt role={small || narrow ? 'detail' : 'body'} center color={p.theme.muted}>Short, friendly workouts that fit your week.</Txt>
         </View>
       </Page>
     </View>

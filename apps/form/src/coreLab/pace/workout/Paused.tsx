@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import { Icon, type IconName } from '../../../features/shared/icons';
@@ -8,11 +7,11 @@ import { Button, laneOf, p, Sheet, Txt } from '../kit';
 import { library, plural, swapsFor, type PacePlan } from '../model';
 import { Stride, Tap } from '../motion';
 import type { Live } from './useSession';
-import { lying } from './Track';
+import { KeyPose, lying } from './Track';
 import { w } from './workout.tokens';
 
 const t = w.pause;
-type Help = 'unwell' | 'swap' | null;
+export type Help = 'unwell' | 'swap';
 
 /** The infield with a water bottle, and the athlete having a lie-down. */
 function Breather({ width, height }: { width: number; height: number }) {
@@ -40,21 +39,21 @@ function Breather({ width, height }: { width: number; height: number }) {
 }
 
 /** One way to get help, as a lane that runs in from the side of the phone. */
-function Lane({ icon, title, detail, fill, bed, side, index, onPress, testID }: {
-  icon: IconName; title: string; detail: string; fill: string; bed: string; side: 'left' | 'right'; index: number; onPress(): void; testID: string;
+function Lane({ icon, title, detail, fill, bed, side, index, short, onPress, testID }: {
+  icon: IconName; title: string; detail: string; fill: string; bed: string; side: 'left' | 'right'; index: number; short: boolean; onPress(): void; testID: string;
 }) {
   const left = side === 'left';
   return (
     <Stride index={index} from={side} far={34}>
-      <Tap label={title} hint={detail} onPress={onPress} testID={testID} give={0.98} style={[s.choice, left ? s.fromLeft : s.fromRight, { backgroundColor: bed }]}>
-        <View style={[s.disc, { backgroundColor: fill }]}><Icon name={icon} size={24} color={p.theme.ink} /></View>
+      <Tap label={title} hint={detail} onPress={onPress} testID={testID} give={0.98} style={[s.choice, left ? s.fromLeft : s.fromRight, short && s.choiceShort, short && (left ? s.nearLeft : s.nearRight), { backgroundColor: bed }]}>
+        <View style={[s.disc, short && s.discShort, { backgroundColor: fill }]}><Icon name={icon} size={24} color={p.theme.ink} /></View>
         <View style={s.words}><Txt role="lead">{title}</Txt><Txt role="detail" color={p.theme.muted}>{detail}</Txt></View>
       </Tap>
     </Stride>
   );
 }
 
-function Unwell({ live, close }: { live: Live; close(): void }) {
+export function Unwell({ live, close }: { live: Live; close(): void }) {
   const app = usePace();
   const count = live.entries.length;
   return (
@@ -71,7 +70,7 @@ function Unwell({ live, close }: { live: Live; close(): void }) {
   );
 }
 
-function NotWorking({ live, close }: { live: Live; close(): void }) {
+export function NotWorking({ live, close }: { live: Live; close(): void }) {
   const { profile } = usePace();
   const { next, unit, plan } = live;
   if (!next) return null;
@@ -82,7 +81,7 @@ function NotWorking({ live, close }: { live: Live; close(): void }) {
   const easier = move.weighted ? (live.draft?.kg ?? 0) > 0 : (live.draft?.reps ?? 1) > 1;
   const act = (go: () => unknown) => () => { close(); go(); };
   return (
-    <Sheet title="Let’s change it" detail={`You were on ${move.name}. Anything you’ve logged stays.`} onClose={close} testID="not-working">
+    <Sheet title="Let’s change it" detail={next.done.length ? 'The sets you did stay as they are.' : `Instead of ${move.name.toLowerCase()}`} onClose={close} testID="not-working">
       {swaps.length > 0 && (
         <>
           <Txt role="strong">Try another exercise</Txt>
@@ -90,7 +89,7 @@ function NotWorking({ live, close }: { live: Live; close(): void }) {
             {swaps.map((drill, i) => (
               <Tap key={drill.id} label={`Swap to ${drill.name}`} onPress={act(() => live.swap(drill.id, drill.name))} testID={`swap-${drill.id}`} style={s.swap}>
                 <View style={[s.swapMark, { backgroundColor: laneOf(index + i + 1).bed }]}>
-                  <View style={lying(drill) && { marginBottom: w.swap.mark * 0.2 }}><PaperFigure decorative movement={drill.movement} size={w.swap.mark * 0.9} /></View>
+                  <View style={lying(drill) && { marginBottom: w.swap.mark * 0.2 }}><KeyPose movement={drill.movement} size={w.swap.mark * 0.9} /></View>
                 </View>
                 <Txt role="detail" center>{library[drill.id].name}</Txt>
               </Tap>
@@ -110,8 +109,7 @@ function NotWorking({ live, close }: { live: Live; close(): void }) {
 }
 
 /** A pause is a kind place to be: everything is kept, and three ways to get help come in like lanes. */
-export function Paused({ live, view, short }: { live: Live; view: { width: number }; short: boolean }) {
-  const [help, open] = useState<Help>(null);
+export function Paused({ live, view, short, open }: { live: Live; view: { width: number }; short: boolean; open(help: Help): void }) {
   const count = live.entries.length;
   const lane = [laneOf(4), laneOf(3), laneOf(2)];
   return (
@@ -122,18 +120,16 @@ export function Paused({ live, view, short }: { live: Live; view: { width: numbe
           <Txt role={short ? 'title' : 'display'}>Take your time</Txt>
           <Txt color={p.theme.muted}>{count ? `${plural(count, 'set')} done, and ${count === 1 ? 'it’s' : 'they’re'} safe here.` : 'Your workout will wait for you.'}</Txt>
         </View>
-        <View style={s.choices}>
-          <Lane index={0} side="left" icon="heart" title="I’m not feeling well" detail="Let’s take care of you first" fill={lane[0].fill} bed={lane[0].bed} onPress={() => open('unwell')} testID="pause-unwell" />
-          {!!live.next && <Lane index={1} side="right" icon="repeat" title="This isn’t working for me" detail="Swap it, ease it or skip it" fill={lane[1].fill} bed={lane[1].bed} onPress={() => open('swap')} testID="pause-swap" />}
-          <Lane index={2} side="left" icon="message-circle" title="Ask the coach" detail="Talk it over, then come back" fill={lane[2].fill} bed={lane[2].bed} onPress={live.coach} testID="pause-coach" />
+        <View style={[s.choices, short && s.choicesShort]}>
+          <Lane short={short} index={0} side="left" icon="heart" title="I’m not feeling well" detail="Let’s take care of you first" fill={lane[0].fill} bed={lane[0].bed} onPress={() => open('unwell')} testID="pause-unwell" />
+          {!!live.next && <Lane short={short} index={1} side="right" icon="repeat" title="This isn’t working for me" detail="Swap it, ease it or skip it" fill={lane[1].fill} bed={lane[1].bed} onPress={() => open('swap')} testID="pause-swap" />}
+          <Lane short={short} index={2} side="left" icon="message-circle" title="Ask the coach" detail="Talk it over, then come back" fill={lane[2].fill} bed={lane[2].bed} onPress={live.coach} testID="pause-coach" />
         </View>
       </ScrollView>
       <View style={[s.dock, short && s.dockShort]}>
         <Button label="Keep going" onPress={live.resume} testID="pause-resume" />
         <Button kind="plain" label="Leave it for now" hint="Your workout stays open on Today" onPress={live.leave} testID="pause-leave" />
       </View>
-      {help === 'unwell' && <Unwell live={live} close={() => open(null)} />}
-      {help === 'swap' && <NotWorking live={live} close={() => open(null)} />}
     </View>
   );
 }
@@ -145,10 +141,15 @@ const s = StyleSheet.create({
   art: { alignItems: 'center', justifyContent: 'flex-end' },
   head: { paddingHorizontal: p.space.l, gap: p.space.xxs },
   choices: { gap: p.space.sm },
+  choicesShort: { gap: p.space.s },
   choice: { minHeight: t.choice, flexDirection: 'row', alignItems: 'center', gap: p.space.m, paddingVertical: p.space.s },
   fromLeft: { marginRight: t.inset, paddingLeft: p.space.l, paddingRight: p.space.l, borderTopRightRadius: p.radius.pill, borderBottomRightRadius: p.radius.pill },
   fromRight: { marginLeft: t.inset, paddingLeft: p.space.m, paddingRight: p.space.l, borderTopLeftRadius: p.radius.pill, borderBottomLeftRadius: p.radius.pill },
-  disc: { width: t.icon, height: t.icon, borderRadius: t.icon, alignItems: 'center', justifyContent: 'center' },
+  choiceShort: { minHeight: t.choiceShort, paddingVertical: p.space.xs, gap: p.space.sm },
+  nearLeft: { marginRight: t.insetShort },
+  nearRight: { marginLeft: t.insetShort },
+  discShort: { width: t.iconShort, height: t.iconShort },
+  disc: { flexShrink: 0, width: t.icon, height: t.icon, borderRadius: t.icon, alignItems: 'center', justifyContent: 'center' },
   words: { flexShrink: 1 },
   start: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   swaps: { flexGrow: 0, marginHorizontal: -p.space.l },

@@ -55,7 +55,7 @@ export function Laps({ move, index, entries, unit, startOpen }: {
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={p.size.iconS} color={tone.deep} />
       </Tap>
       {open && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.steps}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.steps}>
           {entries.map((entry, i) => <Step key={i} entry={entry} index={i} least={Math.min(...entries.map(item => item.reps))} unit={unit} tone={tone} />)}
         </ScrollView>
       )}
@@ -71,6 +71,7 @@ const s = StyleSheet.create({
   words: { flex: 1 },
   beads: { flexDirection: 'row', gap: p.space.xs },
   bead: { width: r.row.bead, height: r.row.bead, borderRadius: r.row.bead },
+  bleed: { marginRight: -p.space.l },
   steps: { alignItems: 'flex-end', gap: p.space.s, paddingTop: p.space.sm, paddingBottom: p.space.xs, paddingRight: p.space.l },
   step: { minWidth: r.step.width, borderRadius: p.radius.xl, alignItems: 'center', justifyContent: 'center', paddingHorizontal: p.space.m, paddingVertical: p.space.s },
 });

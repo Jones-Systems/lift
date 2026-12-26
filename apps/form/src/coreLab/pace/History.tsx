@@ -6,8 +6,8 @@ import { usePace } from './app';
 import { timeInk } from './ChartLap';
 import { h } from './history.tokens';
 import { setsByMove, weeksOf, type Show } from './historyData';
-import { Button, Choice, Head, p, Txt } from './kit';
-import { dayName, longMinutes, minutesOf, plural, shortDate, totalWeight, type PacePlan, type PaceSession, weightWord } from './model';
+import { Button, Choice, Head, p, Txt, useTextScale } from './kit';
+import { dayName, longMinutes, minutesOf, plural, shortDate, totalWeight, type PaceSession, weightWord } from './model';
 import { LapScroll, run, stride, Stride, Tap, useStill } from './motion';
 import { exercisesOf, totals } from './progressData';
 import { liftedKg } from '../demoStore';
@@ -21,6 +21,7 @@ export function History() {
   const [open, setOpen] = useState<string | undefined>(focus);
   const [more, setMore] = useState(0);
   const scroll = useRef<ScrollView>(null);
+  const asked = useRef<View>(null);
   const placed = useRef(false);
   const weeks = useMemo(() => weeksOf(history, show, now), [history, now, show]);
   const colors = useMemo(() => new Map(exercisesOf(history, plan).map(one => [one.id, one])), [history, plan]);
@@ -30,14 +31,14 @@ export function History() {
   const count = Math.max(h.weeksAtFirst, target + 1) + more * h.weeksMore;
   const toggle = useCallback((id: string) => setOpen(old => old === id ? undefined : id), []);
   const recap = useCallback((id: string) => openRecap(id), [openRecap]);
-  const arrive = (y: number) => {
+  /** Brings the entry someone came to see near the top, once, after it has a place on the page. */
+  const arrive = () => {
     if (placed.current) return;
     placed.current = true;
-    if (y > 260) requestAnimationFrame(() => scroll.current?.scrollTo({ y: y - 130, animated: false }));
+    requestAnimationFrame(() => asked.current?.measureInWindow((_x, y) => { if (y > 300) scroll.current?.scrollTo({ y: y - 150, animated: false }); }));
   };
-  // Where the week with the asked-for entry sits, then the entry inside it.
-  const weekY = useRef(0);
   const left = weeks.length - count;
+  const lane = h.lane * Math.min(2, Math.max(1, useTextScale()));
   return (
     <View style={s.page}>
       <LapScroll scrollRef={scroll} testID="pace-history" style={s.page} contentContainerStyle={s.content}>
@@ -51,22 +52,20 @@ export function History() {
             ))}
           </View>
           {weeks.slice(0, count).map((week, w) => (
-            <View key={`${show}-${week.from}`} onLayout={w === target ? event => { weekY.current = event.nativeEvent.layout.y; } : undefined}>
-              <Stride index={w < 3 ? w : 0} from={w % 2 ? 'right' : 'left'} far={20}>
-                <View style={s.week}>
-                  <Txt role="title">{week.title}</Txt>
-                  <Txt role="small" color={p.theme.muted}>{[week.workouts ? plural(week.workouts, 'workout') : '', longMinutes(week.minutes), week.kg ? totalWeight(week.kg, unit) : ''].filter(Boolean).join(' · ')}</Txt>
-                </View>
-                <View>
-                  <View style={s.lane} />
-                  {week.items.map(item => (
-                    <View key={item.id} onLayout={item.id === focus ? event => arrive(weekY.current + event.nativeEvent.layout.y) : undefined}>
-                      <Entry item={item} open={open === item.id} welcome={item.id === focus} toggle={toggle} recap={recap} unit={unit} plan={plan} colors={colors} />
-                    </View>
-                  ))}
-                </View>
-              </Stride>
-            </View>
+            <Stride key={`${show}-${week.from}`} index={w < 3 ? w : 0} from={w % 2 ? 'right' : 'left'} far={20}>
+              <View style={s.week}>
+                <Txt role="title">{week.title}</Txt>
+                <Txt role="small" color={p.theme.muted}>{[week.workouts ? plural(week.workouts, 'workout') : '', longMinutes(week.minutes), week.kg ? totalWeight(week.kg, unit) : ''].filter(Boolean).join(' · ')}</Txt>
+              </View>
+              <View>
+                <View style={[s.lane, { width: lane, borderRadius: lane / 2 }]} />
+                {week.items.map(item => (
+                  <View key={item.id} ref={item.id === focus ? asked : undefined} collapsable={false} onLayout={item.id === focus ? arrive : undefined}>
+                    <Entry item={item} open={open === item.id} welcome={item.id === focus} toggle={toggle} recap={recap} unit={unit} colors={colors} />
+                  </View>
+                ))}
+              </View>
+            </Stride>
           ))}
           {!weeks.length && <View style={s.none}>
             <Txt role="lead">{show === 'snacks' ? 'No snacks yet' : 'No workouts yet'}</Txt>
@@ -85,11 +84,12 @@ export function History() {
 }
 
 /** One stop on the week's lane. Workouts are large stops and snacks are small ones. */
-const Entry = memo(function Entry({ item, open, welcome, toggle, recap, unit, plan, colors }: {
-  item: PaceSession; open: boolean; welcome: boolean; toggle(id: string): void; recap(id: string): void; unit: Unit; plan: PacePlan;
+const Entry = memo(function Entry({ item, open, welcome, toggle, recap, unit, colors }: {
+  item: PaceSession; open: boolean; welcome: boolean; toggle(id: string): void; recap(id: string): void; unit: Unit;
   colors: ReadonlyMap<string, { fill: string; bed: string }>;
 }) {
-  const groups = useMemo(() => setsByMove(item, plan), [item, plan]);
+  const grow = Math.min(2, Math.max(1, useTextScale()));
+  const groups = useMemo(() => setsByMove(item), [item]);
   const kg = liftedKg(item);
   const minutes = `${minutesOf(item.seconds)} min`;
   const day = dayName(item.savedAt, 'long');
@@ -99,11 +99,11 @@ const Entry = memo(function Entry({ item, open, welcome, toggle, recap, unit, pl
     <View>
       <Tap testID={`history-${item.id}`} label={`${day}, ${shortDate(item.savedAt)}. ${item.plan.name}. ${facts}. ${item.snack ? 'Snack' : plural(item.entries.length, 'set')}.`}
         state={{ expanded: open }} onPress={() => toggle(item.id)} style={[s.row, item.snack && s.rowSmall]} give={0.98}>
-        <View style={s.stop}>
-          <Stop item={item} welcome={welcome} open={open} />
+        <View style={[s.stop, { width: h.lane * grow }]}>
+          <Stop item={item} welcome={welcome} open={open} size={h.disc * grow} />
         </View>
         {item.snack ? (
-          <View style={s.words}><Txt role="detail">{item.plan.name}</Txt><Txt role="small" color={p.theme.muted}>{shortDate(item.savedAt)} · {minutes} snack</Txt></View>
+          <View style={s.words}><Txt role="detail">{item.plan.name}</Txt><Txt role="small" color={p.theme.muted}>{dayName(item.savedAt)}, {shortDate(item.savedAt)} · {minutes} snack</Txt></View>
         ) : (
           <View style={s.words}>
             <Txt role="strong">{item.plan.name}</Txt>
@@ -117,20 +117,24 @@ const Entry = memo(function Entry({ item, open, welcome, toggle, recap, unit, pl
         )}
         <Turn open={open} />
       </Tap>
-      {open && <View style={s.inside}>
-        {groups.map((group, g) => (
-          <Stride key={group.id} index={g} from="right" far={30}>
-            <Txt role="detail" style={s.move}>{group.name}</Txt>
-            <View style={s.sets}>
-              {group.sets.map((set, i) => (
-                <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${plural(set.reps, 'rep')}, ${weightWord(set.kg, unit)}`} style={[s.set, { backgroundColor: colour(group.id).bed }]}>
-                  <Txt role="strong">{plural(set.reps, 'rep')}</Txt>
-                  <Txt role="small">{set.kg ? weightWord(set.kg, unit) : 'bodyweight'}</Txt>
-                </View>
-              ))}
-            </View>
-          </Stride>
-        ))}
+      {open && <View style={[s.inside, { marginLeft: h.lane * grow + p.space.m }]}>
+        {groups.map((group, g) => {
+          // One weight for every set is said once, beside the name.
+          const same = group.sets.every(set => set.kg === group.sets[0].kg);
+          return (
+            <Stride key={group.id} index={g} from="right" far={30}>
+              {item.snack ? null : <Txt role="detail"><Txt role="detail" style={s.move}>{group.name}</Txt>{same ? `, ${weightWord(group.sets[0].kg, unit)}` : ''}</Txt>}
+              <View style={s.sets}>
+                {group.sets.map((set, i) => (
+                  <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${plural(set.reps, 'rep')}, ${weightWord(set.kg, unit)}`} style={[s.set, { backgroundColor: colour(group.id).bed }]}>
+                    <Txt role="strong">{plural(set.reps, 'rep')}</Txt>
+                    {!same && <Txt role="small">{weightWord(set.kg, unit)}</Txt>}
+                  </View>
+                ))}
+              </View>
+            </Stride>
+          );
+        })}
         {item.snack && !groups.length && <Txt role="detail" color={p.theme.muted}>A little movement in the middle of the day.</Txt>}
         <Txt role="small" color={p.theme.muted}>
           {new Date(item.savedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{item.snack ? '' : item.entries.length < item.plan.total ? ` · ${item.entries.length} of ${item.plan.total} sets, all of them yours` : ` · all ${plural(item.plan.total, 'set')}`}
@@ -141,7 +145,7 @@ const Entry = memo(function Entry({ item, open, welcome, toggle, recap, unit, pl
   );
 });
 
-function Stop({ item, welcome, open }: { item: PaceSession; welcome: boolean; open: boolean }) {
+function Stop({ item, welcome, open, size }: { item: PaceSession; welcome: boolean; open: boolean; size: number }) {
   const still = useStill();
   const hop = useSharedValue(0);
   const ring = useSharedValue(0);
@@ -157,9 +161,9 @@ function Stop({ item, welcome, open }: { item: PaceSession; welcome: boolean; op
   return (
     <>
       <Animated.View pointerEvents="none" style={[s.ring, out]} />
-      <Animated.View style={[s.disc, open && s.discOpen, up]}>
-        <Txt role="small" color={open ? p.theme.paper : p.theme.muted} style={s.tight} center>{dayName(item.savedAt)}</Txt>
-        <Txt role="lead" color={open ? p.theme.paper : p.theme.ink} style={s.tight} center>{new Date(item.savedAt).getDate()}</Txt>
+      <Animated.View style={[s.disc, { minWidth: size, minHeight: size, borderRadius: size }, open && s.discOpen, up]}>
+        <Txt role="small" color={open ? p.theme.paper : p.theme.muted} center>{dayName(item.savedAt)}</Txt>
+        <Txt role="lead" color={open ? p.theme.paper : p.theme.ink} center>{new Date(item.savedAt).getDate()}</Txt>
       </Animated.View>
     </>
   );
@@ -178,20 +182,19 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.xxl, gap: p.space.l },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
   week: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.space.m, paddingBottom: p.space.s },
-  lane: { position: 'absolute', left: 0, top: 0, bottom: 0, width: h.lane, borderRadius: h.lane / 2, backgroundColor: p.theme.soft },
+  lane: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: p.theme.soft },
   row: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, paddingVertical: p.space.s, minHeight: h.lane },
   rowSmall: { paddingVertical: p.space.xxs, minHeight: p.size.touch },
-  stop: { width: h.lane, alignItems: 'center', justifyContent: 'center' },
-  disc: { width: h.disc, height: h.disc, borderRadius: h.disc / 2, backgroundColor: p.theme.card, alignItems: 'center', justifyContent: 'center' },
+  stop: { alignItems: 'center', justifyContent: 'center' },
+  disc: { backgroundColor: p.theme.card, alignItems: 'center', justifyContent: 'center' },
   discOpen: { backgroundColor: p.theme.ink },
   discSmall: { width: h.small, height: h.small, borderRadius: h.small / 2, backgroundColor: timeInk.snacks },
-  tight: { lineHeight: p.type.small[1] },
   ring: { position: 'absolute', width: h.burst, height: h.burst, borderRadius: h.burst / 2, borderWidth: h.ring, borderColor: p.color.sun },
   words: { flex: 1 },
   steps: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s, paddingTop: p.space.xs },
   group: { flexDirection: 'row', gap: p.space.xxs + 1 },
   step: { width: h.step.wide, height: h.step.high, borderRadius: p.radius.pill },
-  inside: { marginLeft: h.lane + p.space.m, paddingBottom: p.space.ml, gap: p.space.sm },
+  inside: { paddingBottom: p.space.ml, gap: p.space.sm },
   move: { fontFamily: p.theme.bold },
   sets: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.xs + p.space.xxs, paddingTop: p.space.xs },
   set: { paddingHorizontal: p.space.m, paddingVertical: p.space.xs, borderRadius: p.radius.m, alignItems: 'center' },
