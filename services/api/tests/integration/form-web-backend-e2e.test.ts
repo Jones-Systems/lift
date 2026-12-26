@@ -59,7 +59,7 @@ test('cookie sessions isolate custom training, Coach edits, UI settings and thei
   const config = { dbPath, baseURL, secret: 'synthetic-form-web-backend-over-32-chars', registration: { mode: 'allowlist' as const, emails } };
   const setup = setUpAccountDeletion({ ledgerPath }, dbPath, 'first-time');
   storage = openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath);
-  // Staged export and whole-account deletion are separate compositions. Use the same database and ledger for both.
+  // Exercise the two switches separately across a restart, using the same database and ledger.
   const { accountDeletion, ...lifecycle } = storage.server;
   server = await createServer({ ...config, ...lifecycle, publicStagedLifecycleEnabled: true });
   assert.equal(server.lifecycle!.adapters.filter(adapter => adapter.category === 'coach').length, 1);

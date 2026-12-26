@@ -1,6 +1,7 @@
 import { availableSettings, DeviceCleanupError, deletionReceipt, grantReceipt, LifecycleError, recoveryReceipt,
   type DeletionReceipt, type DevicePart, type RecoveryReceipt } from './contracts';
 import type { LifecycleApi } from './api';
+import type { AccountExport } from './wholeExport';
 
 export type ReceiptStore = {
   load(): Promise<unknown | null>;
@@ -13,6 +14,7 @@ export type ReceiptStore = {
 export type LifecycleContext = {
   accountId: string; sessionKey: string; isCurrent(): boolean; api: LifecycleApi;
   actionsQualified?: boolean; onAccessDisabled?: (receipt?: DeletionReceipt) => Promise<void>;
+  readonly accountExport?: AccountExport | null;
   recoveryOnly?: boolean; lastDisabledReceipt?: DeletionReceipt; refreshDeletionAccess?: () => Promise<boolean>;
   receipts?: ReceiptStore; createReceipt?: () => Promise<RecoveryReceipt>;
   /** Notes what to clear from this device while the account can still be read. Nothing is confirmed if it fails. */
@@ -121,6 +123,12 @@ export function createAccountLifecycleController(context: LifecycleContext) {
   return {
     snapshot: (): LifecycleState => current() ? state : { ...state, phase: 'disposed', receipt: null, available: false,
       deletionAvailable: false, canCheckStatus: false, canConfirmDeletion: false, canClearDevice: false, message: '' },
+    exportBeforeDeletion(): AccountExport | null {
+      if (!current() || !state.canConfirmDeletion || state.phase === 'pending' || !state.receiptCurrent ||
+        state.receipt?.phase !== 'awaiting_reauthentication') return null;
+      const source = context.accountExport;
+      return source?.isCurrent() ? source : null;
+    },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     initialize: () => run(async () => {
       if (initialized) return;
