@@ -66,14 +66,14 @@ export function target(move: Move, unit: Profile['unit']) {
   return `${setCount(move.sets)} of ${reps}${load}`;
 }
 
-export function optionsFor(reason: Reason, profile: Profile, plan: Plan) {
+export function optionsFor(reason: Reason, profile: Profile, plan: Plan, planFor = makePlan) {
   const current = facts(profile);
   const preview = (change: Partial<Facts>) => {
     const next = { ...current, ...change };
     const selected = sameFacts(current, next);
     return {
       next, label: value(reason, next), current: selected,
-      plan: selected ? plan : makePlan({ ...profile, ...next }),
+      plan: selected ? plan : planFor({ ...profile, ...next }),
     };
   };
   if (reason === 'area') {

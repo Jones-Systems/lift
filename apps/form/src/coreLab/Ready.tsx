@@ -7,7 +7,7 @@ import { useReduceMotion } from '../features/shared/motionProvider';
 import type { Move, Plan, Profile, ScreenProps, Theme } from './contract';
 import { Action, Back, DockEdge, Type, useScrollEdge } from './kit';
 import { MoveIcon } from './MoveIcon';
-import { count, loadOf } from './moveText';
+import { count, joined, loadOf } from './moveText';
 import { useStudioFontScale } from './typeScale';
 import { usePressGuard } from './usePressGuard';
 
@@ -25,7 +25,7 @@ function Trail({ theme, height, stops, art }: { theme: Theme; height: number; st
   const rolling = useAnimatedStyle(() => ({ transform: [{ scaleY: Math.max(0.001, length.value) }] }));
   const step = height / stops, middle = art / 2;
   const bends = Array.from({ length: stops }, (_, i) => {
-    const y = LEAD + step * (i + 1) - 7, sway = i % 2 ? art * 0.42 : -art * 0.42;
+    const y = LEAD + step * (i + 1) - (i + 1 < stops ? 7 : art * 0.2), sway = i % 2 ? art * 0.42 : -art * 0.42;
     return `S${middle + sway} ${y - step * 0.5} ${middle} ${y}`;
   });
   const way = `M${REACH - 50} 18${bends.join('')}`;
@@ -51,7 +51,7 @@ function Stop({ move, order, unit, theme, large, art }: {
       <View style={[s.words, large && s.stacked]}>
         <View style={!large && s.fill}>
           <Type theme={theme} role="strong">{move.name}</Type>
-          <Type theme={theme} role="caption" color={theme.muted}>{`${count(move.sets, 'set')} × ${count(move.reps, 'rep')}`}</Type>
+          <Type theme={theme} role="caption" color={theme.muted}>{`${joined(count(move.sets, 'set'))} ${joined(`× ${count(move.reps, 'rep')}`)}`}</Type>
         </View>
         <Type theme={theme} role="caption" style={{ fontFamily: theme.bold }}>{load}</Type>
       </View>
@@ -67,7 +67,7 @@ export function Ready({ design, reduced, back, profile, plan, edited, start, edi
   const window = useWindowDimensions();
   const [view, setView] = useState({ width: window.width, height: window.height });
   const edge = useScrollEdge();
-  const large = useStudioFontScale() > 1.3;
+  const scale = useStudioFontScale(), large = scale > (view.width < 365 ? 1.15 : 1.3);
   // Counted from the moment the page opens, so the end of a double tap on the last page's Start does not press this one.
   const guard = usePressGuard();
   useState(() => guard.take());
@@ -92,7 +92,7 @@ export function Ready({ design, reduced, back, profile, plan, edited, start, edi
           <Back theme={theme} onPress={back} />
           <Type theme={theme} role="display" style={[s.center, (tight || view.width < 380) && s.smaller]}>{plan.name}</Type>
           <Type theme={theme} color={theme.muted} style={s.center}>
-            {facts.map(fact => fact.replaceAll(' ', '\u00a0')).join('   ')}
+            {facts.map(joined).join('   ')}
           </Type>
           {edited && <Type theme={theme} role="caption" color={theme.muted} style={s.center}>Your edited version</Type>}
         </View>

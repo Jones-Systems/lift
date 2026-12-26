@@ -18,12 +18,13 @@ type ProposalProps = {
   locked?: string;
 };
 
-export function Proposal({ theme, reason, profile, plan, locked, initial, review, cancel }: ProposalProps & {
+export function Proposal({ theme, reason, profile, plan, planFor, locked, initial, review, cancel }: ProposalProps & {
+  planFor?(profile: Profile): Plan;
   initial?: Facts;
   review(next: Facts): void;
   cancel(): void;
 }) {
-  const options = optionsFor(reason, profile, plan);
+  const options = optionsFor(reason, profile, plan, planFor);
   const [choice, choose] = useState(initial);
   const selected = options.find(option => sameFacts(option.next, choice ?? profile)) ?? options[0];
   if (!selected) {

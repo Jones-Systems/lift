@@ -7,8 +7,8 @@ import type { TodayProps } from '../contract';
 import { Action, Type, unbroken } from '../kit';
 import { useStudioFontScale } from '../typeScale';
 import { duration, Link, Masthead, Page, quantity, styles, usePage } from './elements';
-import { Scene } from './Scene';
 import { theme } from './theme';
+import { TodayScene } from './TodayScene';
 import { WorkoutTrail } from './WorkoutTrail';
 
 function Groups({ groupTitle, groupUpdate, onGroups }: TodayProps) {
@@ -83,8 +83,8 @@ export function Today(props: TodayProps) {
           )}
         </View>
         <PlannedGrip move={next}>
-          <Scene kind={saved || held ? 'progress' : 'today'} movement={next?.movement} height={landscape} reduced={reduced}
-            count={session ? done : week} total={session ? plan.total : profile.days.length} />
+          <TodayScene movement={saved || held ? undefined : next?.movement} height={landscape} reduced={reduced}
+            greeting={!!props.greeting} count={session ? done : week} total={session ? plan.total : profile.days.length} />
         </PlannedGrip>
         <View style={inset}>
           <View style={s.primary}>
@@ -94,7 +94,7 @@ export function Today(props: TodayProps) {
             {resumeSaved && <Link label="View recap" onPress={props.onRecap} />}
             {!active && !held && (saved && canStart
               ? <Link label="Start another" onPress={props.onStart} />
-              : <Link label={saved ? 'Review choices' : 'Edit workout'} onPress={props.onChange} />)}
+              : <Link label={saved ? 'Review choices' : 'Edit workout'} onPress={(!saved && props.onEdit) || props.onChange} />)}
             <Link label="View plan" onPress={props.onPlan} />
             {props.onReschedule && <Link label="Reschedule" onPress={props.onReschedule} />}
           </View>

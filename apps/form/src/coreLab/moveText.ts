@@ -7,3 +7,9 @@ export const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 
 export function loadOf(move: Pick<Move, 'weighted' | 'kg'>, unit: Profile['unit']) {
   return !move.weighted ? 'Body weight' : move.kg > 0 ? loadLabel(move.kg, unit) : 'No added weight';
 }
+
+export const joined = (text: string) => text.replaceAll(' ', '\u00a0');
+
+/** Sets, reps and load on one line. Without room it breaks between them. At a `large` text size the load may break too. */
+export const moveLine = (move: Move, unit: Profile['unit'], large: boolean) =>
+  [joined(count(move.sets, 'set')), joined(`× ${count(move.reps, 'rep')}`), '·', large ? loadOf(move, unit) : joined(loadOf(move, unit))].join(' ');
