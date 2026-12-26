@@ -721,7 +721,7 @@ function liveFixture(t) {
         signal.addEventListener('abort', release, { once: true });
         await waiting.promise;
         signal.removeEventListener('abort', release);
-        signal.throwIfAborted();
+        if (signal.aborted) throw new Error('request_aborted');
       }
       return JSON.stringify(status);
     },
@@ -745,7 +745,7 @@ function liveFixture(t) {
   const host = shared.voice.liveHost(captured, state => states.push(state));
   t.after(() => { host.dispose(); speech.resolve(); });
   const message = fields => channel.onmessage({ data: JSON.stringify(fields) });
-  const start = () => host.start('eee32da7-c195-40d5-8c42-ba87c7675254', new AbortController().signal);
+  const start = () => host.start('eee32da7-c195-40d5-8c42-ba87c7675254', new NativeAbortController().signal);
   async function connected() {
     const result = start();
     await offered.promise;
