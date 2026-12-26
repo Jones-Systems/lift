@@ -7,6 +7,8 @@ import { migrations } from '../../src/storage.js';
 import type { SuppressionLedger } from '../../src/lifecycle/types.js';
 import { bodyCapabilities } from '../../src/body/index.js';
 import { bodyScanSaveRequestSchema } from '../../src/body/schemas.js';
+import { bodyScanTablesPresent, createBodyScans } from '../../src/body/scans.js';
+import { fixture as accountFixture } from '../integration/account-modules/fixture.js';
 import Database from 'better-sqlite3';
 import { lifecycleMigration } from '../../src/lifecycle/migration.js';
 import { copyMigratedTemplate } from '../template-db.js';
@@ -95,6 +97,39 @@ test('capabilities advertise derived scan persistence and never photo upload', (
 const scanTables = (f: { backend: FormServer }) => (f.backend.db
   .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'body_scan_*' ORDER BY name").all() as { name: string }[])
   .map(row => row.name);
+
+test('scan handles created before the first save see, delete and erase each other’s rows', t => {
+  const { db, one, two, close } = accountFixture(); t.after(close);
+  const a = createBodyScans(db, () => new Date('2026-10-10T12:00:00Z')), b = createBodyScans(db);
+  const eraser = createBodyScans(db), remover = createBodyScans(db);
+  assert.deepEqual(b.list(one), { items: [] });
+  const first = a.save(one, scan(), 'first'), last = a.save(one, scan(), 'last');
+  const foreign = a.save(two, scan(), 'foreign');
+  const queries = t.mock.method(db, 'prepare');
+  assert.deepEqual(b.list(one), { items: [last, first] });
+  assert.equal(queries.mock.calls.filter(call => /FROM body_scan_results/i.test(call.arguments[0])).length, 1);
+  assert.deepEqual(b.latest(one), { scan: last });
+  assert.deepEqual(remover.delete(one, first.id, 'delete'), { deleted: true, id: first.id });
+  assert.equal(eraser.erase(one.accountId), 4);
+  assert.deepEqual(a.list(one), { items: [] });
+  assert.deepEqual(b.latest(two), { scan: foreign });
+});
+
+test('disabled and rolled-back first scan saves leave no tables or stale handle state', t => {
+  const { db, one, two, close } = accountFixture(); t.after(close);
+  const handle = createBodyScans(db);
+  db.prepare("UPDATE account_lifecycle SET state='disabled',epoch=1,disabled_at_ms=1,suppression_seq=1 WHERE account_id=?").run(one.accountId);
+  assert.throws(() => handle.save(one, scan(), 'disabled'), { code: 'account_disabled' });
+  assert.equal(bodyScanTablesPresent(db), false);
+  assert.throws(db.transaction(() => {
+    handle.save(two, scan(), 'save');
+    throw new Error('rollback');
+  }), /rollback/);
+  assert.equal(bodyScanTablesPresent(db), false);
+  assert.deepEqual(handle.latest(two), { scan: null });
+  const saved = handle.save(two, scan(), 'save');
+  assert.deepEqual(handle.latest(two), { scan: saved });
+});
 
 test('save, read latest, list and delete round-trip with idempotent keys', () => fixture(async f => {
   const token = await f.signup(emails[0]!);
