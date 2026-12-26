@@ -869,6 +869,21 @@ class JourneyContractTests(unittest.TestCase):
             '      - extendedWaitUntil:\n          notVisible: "Save Password.*"\n          timeout: 10000\n',
             before_name)
 
+    def test_workout_set_scrolls_and_taps_stay_above_the_tab_bar(self):
+        flow = (REPO / 'apps/form/e2e/maestro/03-workout-log.yaml').read_text()
+        commands = re.split(r'(?m)^- ', flow)[1:]
+        for target, count in (('a-workout-primary', 2), ('a-setlog-1', 1), ('a-setlog-2', 1)):
+            for action, indent in (('scrollUntilVisible', '      '), ('tapOn', '    ')):
+                with self.subTest(target=target, action=action):
+                    matches = [cmd for cmd in commands if cmd.startswith(action + ':\n')
+                               and f'{indent}id: {target}\n' in cmd]
+                    self.assertEqual(len(matches), count)
+                    for cmd in matches:
+                        self.assertIn(f'{indent}above:\n{indent}  text: "Today"\n', cmd)
+                        if action == 'tapOn' and target == 'a-workout-primary':
+                            self.assertIn('    text: "Confirm set"\n', cmd)
+                            self.assertNotIn('retryTapIfNoChange: true', cmd)
+
     def test_single_contract_names_order_and_screenshots(self):
         contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')
         flows = REPO / 'apps/form/e2e/maestro'
