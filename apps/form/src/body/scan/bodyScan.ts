@@ -2,8 +2,8 @@
 // Pure module. Inputs are already-validated native observations (see ../capture/analysis.ts).
 // Every check that cannot be met abstains with one actionable retake instruction; nothing is guessed.
 //
-// Every limit, offset and error below was measured by design/body-scan-bench on made-up bodies with exactly known
-// joints and checked on public recordings of real people. None has been checked on people using an iPhone at home.
+// See design/body-scan-bench for the checks on drawn bodies and public recordings. Depth is simulated in both.
+// None of these corrections has been checked on people using an iPhone at home.
 import type { SavedLength, SavedLengths, ScanLengthId } from './proportions';
 
 export type ScanView = 'front' | 'side';
@@ -35,6 +35,8 @@ export type ScanObservation = Readonly<{
   personAligned: boolean;
   aspectRatio: number;
   joints: Readonly<Partial<Record<ScanJoint, ScanPoint>>>;
+  /** Optional LiDAR distances to the visible surface along the camera axis in metres. Never saved. */
+  jointDepthM?: Readonly<Partial<Record<ScanJoint, number>>>;
   capture: ScanCapture;
   /** Which time the person took this position: 1, then 2 after stepping away and back. Frames without one are one stand. */
   stand?: number;
@@ -141,6 +143,7 @@ const LENGTHS = Object.freeze({
 type LengthId = keyof typeof LENGTHS;
 const LENGTH_IDS = Object.keys(LENGTHS) as LengthId[];
 const CORRECTION = Object.freeze({ version: 'bench-2026-12-25', testedOn: 'public_data' } as const);
+const DEPTH_CORRECTION = Object.freeze({ version: 'bench-2026-12-25-depth1', testedOn: 'public_data' } as const);
 
 /**
  * The average length at each height, men and women mixed equally, and how much people of one height differ (SD).
@@ -186,7 +189,7 @@ type Reading = Readonly<{
   capture: ScanCapture;
   ratios: Readonly<Record<ScanRatioId, number>> | null;
   /** Length seen ÷ nose-to-ankle seen, with tilt and distance undone. Null without lens and level data. */
-  shares: Readonly<Record<LengthId, number>> | null;
+  shares: Readonly<Record<LengthId, number> & { wristScale: number | null }> | null;
 }>;
 
 const radToDeg = 180 / Math.PI;
@@ -233,7 +236,7 @@ function nearSide(joints: ScanObservation['joints']): 'left' | 'right' {
   return weakest('left') > weakest('right') ? 'left' : 'right';
 }
 
-function readView(observation: ScanObservation): Reading | ScanAbstention {
+function readView(observation: ScanObservation, heightCm?: number): Reading | ScanAbstention {
   const { view, joints, aspectRatio, capture } = observation;
   if (captureIssue(capture, aspectRatio)) return abstain(view, 'capture_geometry');
   if (observation.personCount !== 1 || observation.poseCount !== 1) {
@@ -319,8 +322,30 @@ function readView(observation: ScanObservation): Reading | ScanAbstention {
     ratios: { torsoToLeg: seen.torso / seen.leg, shoulderToHip: seen.shoulders / seen.hips,
       upperArmToForearm: seen.upperArm / seen.forearm, armSpanToHeight: seen.wrists / seen.noseToAnkle },
     shares: straight && { hipToAnkle: straight.leg / straight.noseToAnkle,
-      armSpan: (straight.shoulders + 2 * (straight.upperArm + straight.forearm)) / straight.noseToAnkle },
+      armSpan: (straight.shoulders + 2 * (straight.upperArm + straight.forearm)) / straight.noseToAnkle,
+      wristScale: wristScale(observation.jointDepthM, straight.noseToAnkle, heightCm) },
   };
+}
+
+/**
+ * A wrist nearer the camera looks farther out to the side. Compare both wrists with the depth of the points
+ * that set the image scale. For straight arms the wrist surface sits about 2% of height behind that midpoint
+ * (nose forward, ankles back, wrists and ankles measured at skin). The sensor cannot see joint centres.
+ */
+function wristScale(depth: ScanObservation['jointDepthM'], noseToAnkle: number, heightCm?: number): number | null {
+  if (!depth || !heightCm) return null;
+  const { nose, leftWrist, rightWrist, leftAnkle, rightAnkle } = depth;
+  if (!nose || !leftWrist || !rightWrist || !leftAnkle || !rightAnkle
+    || ![nose, leftWrist, rightWrist, leftAnkle, rightAnkle].every(z => z > 0.1 && z <= 10)) return null;
+  const wrists = (leftWrist + rightWrist) / 2, ankles = (leftAnkle + rightAnkle) / 2;
+  const middle = (nose + ankles) / 2, height = middle * noseToAnkle / NOSE_TO_ANKLE;
+  // Discard inconsistent depths (for example, a patch of wall beside a wrist) without losing the 2D reading.
+  if (!(Math.abs(100 * height / heightCm - 1) < 0.20
+    && Math.abs(leftWrist - rightWrist) < 0.25 * height && Math.abs(leftAnkle - rightAnkle) < 0.12 * height
+    && Math.abs((ankles - nose) / height - 0.12) < 0.12 && Math.abs(wrists - middle) < 0.14 * height)) return null;
+  // The partial correction held up better with noisy depth. Limit its effect to 2.8% of the arm reading.
+  const offset = (wrists - middle - 0.02 * height) / middle;
+  return 1 + 0.40 * Math.max(-0.07, Math.min(0.07, offset));
 }
 
 /** Lengths between the front view's points, left and right averaged, so swapped labels change nothing. */
@@ -390,11 +415,11 @@ function median(values: readonly number[]): number {
 }
 
 /** The usable frames of one view, by stand. When no frame is usable, the most common reason. */
-function readStands(frames: readonly ScanObservation[], view: ScanView): readonly (readonly Reading[])[] | ScanAbstention {
+function readStands(frames: readonly ScanObservation[], view: ScanView, heightCm?: number): readonly (readonly Reading[])[] | ScanAbstention {
   const stands = new Map<number, Reading[]>();
   const refused = new Map<ScanReason, { count: number; abstention: ScanAbstention }>();
   for (const frame of frames) {
-    const reading = readView(frame);
+    const reading = readView(frame, heightCm);
     if ('status' in reading) {
       const entry = refused.get(reading.reason);
       if (entry) entry.count += 1; else refused.set(reading.reason, { count: 1, abstention: reading });
@@ -418,17 +443,29 @@ function lengthsOf(stands: readonly (readonly Reading[])[], heightCm: number | u
   const measured = stands.map(stand => stand.flatMap(reading => reading.shares ?? [])).filter(stand => stand.length);
   if (!measured.length) return null;
   const rounds = Math.min(measured.length, 3);
-  const found = LENGTH_IDS.flatMap((id): [LengthId, SavedLength][] => {
-    const cm = heightCm * LENGTHS[id].factor * overStands(measured, shares => shares[id]);
+  let depth: SavedLengths['depth'] = 'none';
+  const found: [LengthId, SavedLength][] = [];
+  for (const id of LENGTH_IDS) {
+    const scale = heightCm * LENGTHS[id].factor;
+    let cm = scale * overStands(measured, shares => shares[id]);
     const errorCm = heightCm * LENGTHS[id].errorShare[rounds - 1]!;
     const { perCm, plusCm, spreadCm } = LENGTH_AVERAGES[id];
     // Nobody is built this far from the average, so the points must be wrong.
-    if (!(Math.abs(cm - perCm * heightCm - plusCm) <= 4 * Math.hypot(spreadCm, errorCm))) return [];
-    return [[id, Object.freeze({ cm: Math.round(cm * 10) / 10, errorCm: Math.round(errorCm * 10) / 10 })]];
-  });
+    const plausible = (value: number) => Math.abs(value - perCm * heightCm - plusCm) <= 4 * Math.hypot(spreadCm, errorCm);
+    if (!plausible(cm)) continue;
+    if (id === 'armSpan' && measured.some(stand => stand.some(shares => shares.wristScale !== null))) {
+      const corrected = scale * overStands(measured, shares => shares.armSpan * (shares.wristScale ?? 1));
+      if (plausible(corrected)) {
+        cm = corrected;
+        depth = 'lidar';
+      }
+    }
+    found.push([id, Object.freeze({ cm: Math.round(cm * 10) / 10, errorCm: Math.round(errorCm * 10) / 10 })]);
+  }
   return found.length ? Object.freeze({
     method: 'height_scaled_pose_v1', heightCm, ...Object.fromEntries(found) as Partial<Record<LengthId, SavedLength>>, rounds,
-    shotsPerView: Math.min(60, Math.max(...measured.map(stand => stand.length))), depth: 'none', correction: CORRECTION,
+    shotsPerView: Math.min(60, Math.max(...measured.map(stand => stand.length))), depth,
+    correction: depth === 'lidar' ? DEPTH_CORRECTION : CORRECTION,
   }) : null;
 }
 
@@ -450,7 +487,7 @@ export function usedLength(id: LengthId, { cm, errorCm }: SavedLength, heightCm:
  */
 export function estimateBodyScanFromFrames(front: readonly ScanObservation[], side: readonly ScanObservation[],
   source: ScanEstimate['source'], options: Readonly<{ heightCm?: number }> = {}): ScanResult {
-  const fronts = readStands(front, 'front');
+  const fronts = readStands(front, 'front', options.heightCm);
   if ('status' in fronts) return fronts;
   const sides = side.length ? readStands(side, 'side') : [];
   if ('status' in sides) return sides;

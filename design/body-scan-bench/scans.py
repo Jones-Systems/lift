@@ -9,7 +9,7 @@ from bodies import Factory
 from mhr import normals
 from people import LENGTHS, group, survey
 
-# people, scans of each person, what a repeat scan is, shots per view, views, and the seed. Held sets are only for the final check.
+# People, scans per person, repeat type, shots per view, views and seed. The original held sets are now development data.
 SETS = {
     'dev': dict(people=120, scans=1, shots=3, views=('front', 'side'), seed=101),
     'dev-more': dict(people=400, scans=1, shots=1, views=('front',), seed=303),
@@ -20,6 +20,7 @@ SETS = {
     'held-rounds': dict(people=200, scans=3, repeat='round', shots=1, views=('front',), seed=606),
     'held-wall': dict(people=200, scans=1, shots=1, views=('front',), seed=606, wall=True),
     'held-days': dict(people=60, scans=3, repeat='day', shots=1, views=('front',), seed=707),
+    'fresh-rounds': dict(people=500, scans=2, repeat='round', shots=1, views=('front',), seed=262512),
 }
 SKIN = [(.96, .87, .81), (.93, .80, .70), (.86, .68, .54), (.74, .55, .41), (.55, .38, .27), (.36, .24, .17), (.24, .16, .12)]
 CLOTH = [(.08, .08, .09), (.16, .19, .28), (.45, .46, .48), (.85, .85, .84), (.55, .13, .14), (.12, .30, .26), (.24, .34, .60), (.80, .72, .20)]
@@ -160,16 +161,31 @@ def scan(factory, wardrobe, person, name, options, rng, again, folder):
                         lengths={k: row[k] for k in LENGTHS}, wear=wear, distanceM=distance, photos=[p for _, p in photos])
 
 
+def choose(people, name):
+    """A different seed alone could select people already seen in a previous run, including repeat visits."""
+    options = SETS[name]
+    pick, count = np.random.default_rng(options['seed']), options['people']
+    if name == 'fresh-rounds':
+        key = lambda p: (p['sex'], p['id'])
+        used = {key(p) for old in SETS if old.startswith('held') for p in choose(people, old)}
+        remaining = [p for p in people if group(p) == 'held' and key(p) not in used]
+        pools = [[p for p in remaining if p['sex'] == sex] for sex in ('male', 'female')]
+        chosen = [p for pair in zip(*(pick.choice(pool, count//2, False) for pool in pools)) for p in pair]
+        assert len(set(map(key, chosen))) == count and used.isdisjoint(map(key, chosen))
+        return chosen
+    # Preserve the original draw order, including the unused half of each draw.
+    everyone = [p for p in people if group(p) == name.split('-')[0]]
+    men, women = ([p for p in everyone if p['sex'] == sex] for sex in ('male', 'female'))
+    return [p for a, b in zip(pick.choice(len(men), count, False), pick.choice(len(women), count, False)) for p in (men[a], women[b])][:count]
+
+
 def main(work, name, part, parts):
     options, folder = SETS[name], pathlib.Path(work)/name
     folder.mkdir(parents=True, exist_ok=True)
     factory = Factory(f'{work}/data')
     factory.model.faces.astype('<u4').tofile(folder/'faces.bin')
     wardrobe = Wardrobe(factory)
-    everyone = [p for p in survey(f'{work}/data') if group(p) == name.split('-')[0]]
-    men, women = ([p for p in everyone if p['sex'] == sex] for sex in ('male', 'female'))
-    pick, count = np.random.default_rng(options['seed']), options['people']
-    chosen = [p for a, b in zip(pick.choice(len(men), count, False), pick.choice(len(women), count, False)) for p in (men[a], women[b])][:count]
+    chosen = choose(survey(f'{work}/data'), name)
     jobs, scans = [], []
     for i, row in enumerate(chosen):
         if i % parts != part: continue
