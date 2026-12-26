@@ -64,6 +64,9 @@ test('a preview marks each missing fact instead of inventing one',()=>{
 test('the privacy policy covers each promised topic, and its deletion link resolves',()=>{
  const [privacy,terms,support]=policyPages(readOwnerFacts()).map(page=>page.html);
  for(const topic of [/Injuries and health notes/,/body weight/,/without sending the audio/,/id="delete"/,/full copy of its database/,/What Form doesn’t collect/])assert.match(privacy,topic);
+ for(const topic of [/Web transcription/,/xAI/,/Coach conversation history/,/UI customization/,/Custom exercises/,/Stripe/,/session cookie/])assert.match(privacy,topic);
+ for(const topic of ['Form Plus','$7/week','$20/month','$150/year','renew automatically','does not cancel','simulated payments'])assert.ok(terms.includes(topic),topic);
+ assert.doesNotMatch(terms,/can’t export your data|can’t buy anything/);
  for(const html of [terms,support])assert.match(html,/href="\/privacy\/#delete"/);
  // The app offers deletion only on some servers and accounts, so the page must hold either way and say what is kept.
  assert.doesNotMatch(privacy,/can’t delete your account inside the app|the app can’t do this yet/);

@@ -1,5 +1,6 @@
 import { api } from './transport.mjs';
 import { session, notifyTabs } from './session.mjs';
+import { billing, hasFormPlus } from './auth-billing.mjs';
 
 const views = new Map();
 // Siblings may register at module evaluation or export mount<Name>View.
@@ -115,6 +116,7 @@ async function start() {
   const name = studio ? 'studio' : location.pathname.split('/')[2] || 'home';
   const navigate = (destination) => location.assign(href(destination));
   const controller = new AbortController();
+  const studioLink = document.querySelector('#studio');
   let dispose;
   function cleanup() {
     controller.abort();
@@ -122,9 +124,16 @@ async function start() {
     dispose = undefined;
   }
   addEventListener('pagehide', cleanup, { once: true });
+  addEventListener('subscriptionrequired', () => {
+    cleanup();
+    api.invalidate();
+    studioLink.hidden = tabs.hidden = true;
+    root.textContent = 'Checking membership…';
+    location.reload();
+  }, { signal: controller.signal });
   api.onSessionExpired(() => {
     cleanup();
-    exit.hidden = tabs.hidden = true;
+    studioLink.hidden = exit.hidden = tabs.hidden = true;
     message(root, 'Your session expired.', 'Sign in', '/login/?next=' + encodeURIComponent(location.pathname));
   }, { signal: controller.signal });
   try {
@@ -141,7 +150,7 @@ async function start() {
     exit.hidden = false;
     exit.onclick = async () => {
       cleanup();
-      tabs.hidden = true;
+      studioLink.hidden = tabs.hidden = true;
       root.textContent = 'Signing out…';
       try {
         await session.signOut();
@@ -152,6 +161,15 @@ async function start() {
       }
     };
     const generation = api.generation();
+    const entitlements = await api.get('/v1/entitlements', { signal: controller.signal });
+    api.assertCurrent(generation);
+    if (!hasFormPlus(entitlements, me.accountId)) {
+      root.classList.add('subscription');
+      root.replaceChildren(document.querySelector('#subscription').content.cloneNode(true));
+      await billing({ member: me, access: entitlements, signal: controller.signal, onActive: () => location.reload() });
+      return;
+    }
+    studioLink.hidden = false;
     const [customization, capabilities, plans, workout, exercises] = await Promise.all([
       api.get('/v1/me/ui-customization').catch((error) => {
         if (error.status === 404) return null;
