@@ -233,6 +233,7 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
     return spare;
   };
 
+  let spareAtAnchor = 0;
   const anchor = (bones: Bones, a: Anchor, d: number): Vec => {
     // High-bar shelf: on top of the trapezius, at the base of the neck.
     if (a === 'back') return at(body, bones, 'thorax', [0, body.rest.neckA[1] + 0.002 * size, body.rest.neckA[2] - 0.092 * size]);
@@ -246,7 +247,7 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
       const y = g[1] + up * drop;
       return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT * long) : line ? line(y) : larger(larger(legFront(body, bones, y), g[2] - PULLED_IN * (upper + fore) / 2), mid[2] - 0.03)];
     };
-    const drop = straighten(reach[up] ?? straight * 0.97, (x) => grab(bones, place(x), d));
+    const drop = straighten(reach[up] ?? straight * 0.97, (x) => spareAtAnchor = grab(bones, place(x), d));
     reach[up] = drop;
     return place(drop);
   };
@@ -254,6 +255,8 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
   const hands = (bones: Bones, d: number): Props => {
     if (h.mode === 'bar') {
       const a = anchor(bones, h.from, d), b = h.to === h.from || (quick && !d) ? a : anchor(bones, h.to, d);
+      // For an unbowed hang the last reach trial already put the hands on this very bar.
+      if (quick && h.from === 'hang' && h.to === 'hang' && !h.bow && spareAtAnchor > -1e-5) return { ...NO_PROPS, bar: a };
       const late = h.late ?? 0, back = clamp((d - late) / (1 - late), 0, 1);
       let bar: Vec = [0, lerp(a[1], b[1], d), lerp(a[2], b[2], back) + (h.bow ?? 0) * size * Math.sin(Math.PI * d) ** 2];
       // On its way up from a hang the bar slides along the thighs, not through them.
@@ -330,16 +333,18 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
     if (over === 'load' && h.mode === 'bar' && h.from === 'back') return build(support - anchor(probe, 'back', d)[2]);
     // Hips move until body plus load balances over that point. Under a bar held in the hands, a lifter also
     // sways a little to keep the bar travelling straight up, just in front of the middle of the foot.
+    let last!: Still;
     const miss = (z: number) => {
-      const s = build(z), sway = centreOfMass(body, s.bones, carried(e, s.props))[2] - support;
-      return over === 'load' && s.props.bar ? 0.4 * sway + 0.6 * (s.props.bar[2] - support - 0.03) : sway;
+      last = build(z);
+      const sway = centreOfMass(body, last.bones, carried(e, last.props))[2] - support;
+      return over === 'load' && last.props.bar ? 0.4 * sway + 0.6 * (last.props.bar[2] - support - 0.03) : sway;
     };
     let z0 = -0.02, z1 = -0.08, f0 = miss(z0), f1 = miss(z1);
     for (let i = 0; i < 16 && Math.abs(f1) > 1e-6; i += 1) {
       const z2 = clamp(z1 - f1 * (z1 - z0) / (Math.abs(f1 - f0) < 1e-7 ? 1e-7 : f1 - f0), -0.5, 0.25);
       z0 = z1; f0 = f1; z1 = z2; f1 = miss(z1);
     }
-    return build(z1);
+    return quick ? last : build(z1);
   };
 
   const solveElbow = quick ? elbowRoot : solve1;
