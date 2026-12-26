@@ -248,6 +248,13 @@ class BreadthTests(unittest.TestCase):
         purchase = "services/api/tests/purchases/purchases.test.ts"
         self.assertIn(purchase, breadth.selection(ROOT)["existing_hosted_test_files"])
         hosted = breadth.load_public(ROOT).selection(ROOT, None)["commands"]
+        for group in ("web-api", "web-live"):
+            suite, = [command for command in hosted if command["group"] == group]
+            tests = {arg for arg in suite["argv"] if arg.endswith((".test.js", ".test.mjs"))}
+            self.assertTrue(tests)
+            for command in commands:
+                if command["cwd"] == suite["cwd"]:
+                    self.assertFalse(tests.intersection(command["argv"]), command["group"])
         self.assertEqual(sum(c["test_sources"].count(purchase) for c in hosted), 1)
         self.assertEqual(sum(c["argv"].count("dist/tests/purchases/purchases.test.js") for c in hosted), 1)
         for command in commands:

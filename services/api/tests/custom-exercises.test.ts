@@ -7,6 +7,8 @@ import { CUSTOM_EXERCISE_RECEIPT_FIELDS, CUSTOM_EXERCISE_REF_ID, mountCustomExer
 import { Domain } from '../src/domain.js';
 import { DomainError, errorBody } from '../src/errors.js';
 import { createCanonicalAccountWriter } from '../src/integration/account-modules/canonical-writer.js';
+import { buildAccountExport } from '../src/lifecycle/export.js';
+import type { ExportNext } from '../src/lifecycle/types.js';
 import { selectSourceSubscriptionStatusMigrations } from '../src/purchases/status-source-migrations.js';
 import { runtimeMigrations } from '../src/runtime-modules/migrations.js';
 import { migrations } from '../src/storage.js';
@@ -97,6 +99,52 @@ test('custom definitions validate, compare revisions, replay each command and re
   suppress(a.account);
   await a.request(base, 403);
   await a.request(base, 403, 'POST', fields, 'create');
+});
+
+test('small export parts return every custom document and revision once, advancing past omitted kinds', async t => {
+  const { a, db, lifecycle, contexts } = setup(t);
+  const hidden = [a.account, 'another-module', 1, '{"note":"do-not-export"}'];
+  db.prepare('INSERT INTO documents VALUES (?,?,?,?)').run(...hidden);
+  db.prepare('INSERT INTO document_revisions VALUES (?,?,?,?,?)').run(...hidden, 'synthetic');
+  const current: CustomExercise[] = [], revisions: CustomExercise[] = [];
+  for (let i = 0; i < 8; i++) {
+    const created = await a.create('create-' + i);
+    const edited = await a.edit(created.id, { expectedRevision: 1, name: 'Edit ' + i }, 'edit-' + i);
+    const latest = await a.edit(created.id, { expectedRevision: 2, name: 'Final ' + i }, 'final-' + i);
+    current.push(latest);
+    revisions.push(created, edited, latest);
+  }
+  const page = (next?: ExportNext) => {
+    const result = buildAccountExport(db, contexts.A, lifecycle.assertActive, [], 10 * 1024, next, 1024);
+    assert.ok(!result.json.includes('do-not-export'));
+    return (JSON.parse(result.json) as { records: { category: string; value: Record<string, unknown> }[] }).records;
+  };
+  const first = page();
+  for (const [category, expected] of [['documents', current], ['documentRevisions', revisions]] as const) {
+    let records = first.filter(record => record.category === category);
+    assert.ok(records.at(-1)?.value.next);
+    const actual = [];
+    let consumed = 0;
+    for (;;) {
+      const manifest = records.at(-1)!.value;
+      assert.equal(manifest.kind, 'manifest');
+      assert.equal(manifest.exported, records.length - 1);
+      for (const { value } of records.slice(0, -1)) actual.push({ kind: value.kind, revision: value.revision, data: value.data });
+      consumed += records.length - 1 + Number(manifest.unqualified);
+      const next = manifest.next as ExportNext | undefined;
+      if (!next) break;
+      assert.equal(next.category, category);
+      assert.equal(next.after, consumed);
+      assert.equal(manifest.remaining, expected.length + 1 - consumed);
+      records = page(next);
+      assert.ok(records.every(record => record.category === category));
+      assert.ok(records.length > 1);
+    }
+    assert.equal(consumed, expected.length + 1);
+    assert.equal(actual.length, expected.length);
+    assert.deepEqual(new Set(actual), new Set(expected.map(({ revision, ...data }) =>
+      ({ kind: 'custom-exercise:' + data.id, revision, data }))));
+  }
 });
 
 test('100 definitions per account, including retired ones, with replay still available at capacity', async t => {

@@ -19,7 +19,7 @@ type Row = Record<string, unknown>;
 type Category = { category: string; status: SafeExportSection['status']; count: number; omittedCount?: number; reason?: string };
 type Projection = { category: string; from: string; fields: string; json?: string; shape?: readonly string[];
   predicate?: string; optionalTable?: string;
-  /** Grows with every workout, so it can be cut and read on from there. The other sections have to fit whole. */ long?: true };
+  /** Can grow with account history and resume in another part. The other sections have to fit whole. */ long?: true };
 
 const profile = ['name', 'age', 'heightCm', 'weightKg', 'trainingBackground', 'trainingContext', 'injuryHistory', 'goals'];
 const preferences = ['appMode', 'loadUnit', 'heightUnit', 'coachVoice', 'communication', 'trainingDaysPerWeek', 'sessionMinutes', 'equipment', 'remindersEnabled', 'mascot', 'animationStyle'];
@@ -41,8 +41,8 @@ const receipt = [...startReceipt, ...profile, ...preferences, ...cues, ...plan, 
 
 const projections: readonly Projection[] = [
   { category: 'identity', from: 'form_accounts a JOIN "user" u ON u.id=a.auth_user_id', fields: 'a.id AS accountId,u.name AS name,u.email AS email,u.emailVerified AS emailVerified,u.phoneNumber AS phoneNumber,u.phoneNumberVerified AS phoneNumberVerified,a.created_at AS createdAt' },
-  { category: 'documents', from: 'documents', fields: 'kind,revision,data', json: 'data' },
-  { category: 'documentRevisions', from: 'document_revisions', fields: 'kind,revision,data,created_at AS createdAt', json: 'data' },
+  { category: 'documents', from: 'documents', fields: 'kind,revision,data', json: 'data', long: true },
+  { category: 'documentRevisions', from: 'document_revisions', fields: 'kind,revision,data,created_at AS createdAt', json: 'data', long: true },
   { category: 'plans', from: 'plans', fields: 'id,revision,archived,data,created_at AS createdAt,updated_at AS updatedAt', json: 'data', shape: plan },
   { category: 'planRevisions', from: 'plan_revisions', fields: 'plan_id AS planId,revision,data,created_at AS createdAt', json: 'data', shape: plan },
   { category: 'planItemIdentities', from: 'plan_item_ids', fields: 'plan_id AS planId,id,exercise_id AS exerciseId' },
@@ -304,10 +304,12 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           captureBindingPath && source.json ? [source.json, ...captureBindingPath] : undefined);
       }
       if (!seen) continue;
-      const version = seen.digest('hex'), exported = entry.count, after = start + exported, remaining = total - after;
+      // The cursor counts source rows, including document kinds omitted from the safe projection.
+      const version = seen.digest('hex'), exported = entry.count, unqualified = entry.omittedCount ?? 0;
+      const after = start + exported + unqualified, remaining = total - after;
       if (next && (next.version !== version || start >= total)) throw new DomainError(409, 'account_export_changed');
       if (!next && !remaining) continue;
-      append(source.category, { kind: 'manifest', exported, unqualified: 0,
+      append(source.category, { kind: 'manifest', exported, unqualified,
         ...(remaining ? { remaining, next: { category: source.category, after, version } } : {}) });
       if (remaining) { entry.status = 'pending'; entry.reason = 'continues_in_a_later_part'; }
     }

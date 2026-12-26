@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -9,7 +9,10 @@ import type { CoachEditResult, CoachHistory, CoachTurn } from '../../src/coach/i
 import { CUSTOM_EXERCISE_REF_ID, type CustomExercise } from '../../src/custom-exercises/index.js';
 import type { Domain } from '../../src/domain.js';
 import { openAccountDeletion, setUpAccountDeletion } from '../../src/lifecycle/deletion-composition.js';
+import { lifecyclePolicy } from '../../src/lifecycle/service.js';
 import { createServer, type FormServer } from '../../src/server.js';
+import { openToRead } from '../../src/storage.js';
+import { inFolder } from '../../src/storage-operator.js';
 import type { TrendsResponse } from '../../src/training-stats/schemas.js';
 import type { UiCustomizationView } from '../../src/ui-customization/index.js';
 
@@ -17,13 +20,15 @@ const baseURL = 'https://form.synthetic.invalid', password = 'synthetic-cookie-t
 const emails = ['first@synthetic.invalid', 'second@synthetic.invalid'];
 const custom = '/v1/me/custom-exercises', ui = '/v1/me/ui-customization';
 
-async function signUp(server: FormServer, email: string) {
+async function authenticate(server: FormServer, email: string, action: 'sign-up' | 'sign-in') {
   const send = (path: string, method: string, cookie: string, body?: unknown) =>
     server.handleRequest(new Request(baseURL + path, {
       method, headers: { origin: baseURL, cookie, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }), '192.0.2.1');
-  const response = await send('/api/auth/sign-up/email', 'POST', '', { name: 'Member', email, password });
+  const response = await send('/api/auth/' + action + '/email', 'POST', '', {
+    ...(action === 'sign-up' ? { name: 'Member' } : {}), email, password,
+  });
   assert.equal(response.status, 200);
   const cookie = response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   assert.ok(cookie);
@@ -59,7 +64,7 @@ test('cookie sessions isolate custom training, Coach edits, UI settings and thei
   server = await createServer({ ...config, ...lifecycle, publicStagedLifecycleEnabled: true });
   assert.equal(server.lifecycle!.adapters.filter(adapter => adapter.category === 'coach').length, 1);
   assert.equal(server.db.prepare("SELECT 1 FROM sqlite_master WHERE name='coach_turns'").get(), undefined);
-  const a = await signUp(server, emails[0]!), b = await signUp(server, emails[1]!);
+  const a = await authenticate(server, emails[0]!, 'sign-up'), b = await authenticate(server, emails[1]!, 'sign-up');
   const exercise = await a<CustomExercise>(custom, { name: 'Band incline press', loadLabel: 'Band resistance', cues: ['Slow return'] }, 201);
   const catalog = '/v1/exercises';
   assert.equal((await a<{ name: string }>(catalog + '/' + exercise.id)).name, exercise.name);
@@ -161,8 +166,40 @@ test('cookie sessions isolate custom training, Coach edits, UI settings and thei
   try {
     assert.equal(reopened.lifecycle!.adapters.filter(adapter => adapter.category === 'coach').length, 1);
     assert.deepEqual(reopened.db.pragma('foreign_key_check'), []);
+    await t.test('storage check and backup preserve the web data and local purge removes only its owner’s rows', async t => {
+      const request = await authenticate(reopened, emails[0]!, 'sign-in');
+      const { accountId } = await request<{ accountId: string }>('/v1/me');
+      const cli = fileURLToPath(new URL('../../src/storage-cli.js', import.meta.url));
+      const backup = join(root, 'backup');
+      for (const [action, ...args] of [['check', dbPath, ledgerPath], ['backup', dbPath, backup, ledgerPath]] as const) {
+        const report = execFileSync(process.execPath, [cli, action, ...args], { encoding: 'utf8', timeout: 15_000 });
+        assert.deepEqual(JSON.parse(report), { action, verified: true, ledger: setup.ledger, closedAccounts: 0 });
+      }
+      const copy = openToRead(inFolder(backup).database);
+      try {
+        assert.deepEqual(copy.pragma('foreign_key_check'), []);
+        assert.equal(copy.prepare('SELECT exercise_id FROM plan_item_ids WHERE account_id=? AND plan_id=? AND id=?')
+          .pluck().get(accountId, plan.id, item.id), CUSTOM_EXERCISE_REF_ID);
+        for (const table of ['documents', 'document_revisions']) {
+          const kinds = copy.prepare(`SELECT kind FROM ${table} WHERE account_id=?`).pluck().all(accountId);
+          assert.ok(kinds.includes('ui-customization') && kinds.includes('custom-exercise:' + exercise.id));
+        }
+        assert.deepEqual(copy.prepare('SELECT turn_id FROM coach_turns WHERE account_id=?').pluck().all(accountId), [turn.turnId]);
+        assert.deepEqual(copy.prepare('SELECT action FROM coach_plan_edits WHERE account_id=? ORDER BY seq')
+          .pluck().all(accountId), ['apply', 'undo']);
+      } finally { copy.close(); }
+
+      const purge = t.mock.method(reopened.lifecycle!, 'purgeLocal');
+      const requestId = randomUUID(), intent = { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' };
+      await request('/v1/me/deletion-requests', { requestId, ...intent, statusSecret: randomBytes(32).toString('base64url') }, 201);
+      const { grant } = await request<{ grant: string }>('/v1/me/account-action-grants', { purpose: 'account_delete', password }, 201);
+      const receipt = await request<{ localPurged: boolean }>(`/v1/me/deletion-requests/${requestId}/confirm`, { ...intent, grant });
+      assert.equal(purge.mock.callCount(), 1);
+      assert.equal(receipt.localPurged, true);
+      for (const table of ['documents', 'document_revisions', 'coach_turns', 'coach_plan_edits'])
+        assert.equal(reopened.db.prepare(`SELECT count(*) FROM ${table} WHERE account_id=?`).pluck().get(accountId), 0, table);
+      assert.ok(reopened.db.prepare('SELECT 1 FROM documents WHERE kind=?').get('custom-exercise:' + other.id));
+      assert.deepEqual(reopened.db.pragma('foreign_key_check'), []);
+    });
   } finally { await reopened.close(); }
-  const cli = fileURLToPath(new URL('../../src/storage-cli.js', import.meta.url));
-  const report = execFileSync(process.execPath, [cli, 'check', dbPath, ledgerPath], { encoding: 'utf8', timeout: 15_000 });
-  assert.deepEqual(JSON.parse(report), { action: 'check', verified: true, ledger: setup.ledger, closedAccounts: 0 });
 });
