@@ -27,6 +27,34 @@
     {
       "title": "Home: the working example",
       "path": "variations/still/#demo"
+    },
+    {
+      "title": "How it works",
+      "path": "variations/still/how-it-works/"
+    },
+    {
+      "title": "Use cases",
+      "path": "variations/still/use-cases/"
+    },
+    {
+      "title": "Use case: strength around real life",
+      "path": "variations/still/use-cases/everyday-strength/"
+    },
+    {
+      "title": "The journal",
+      "path": "variations/still/journal/"
+    },
+    {
+      "title": "A journal article",
+      "path": "variations/still/journal/a-movement-week-that-fits/"
+    },
+    {
+      "title": "Privacy",
+      "path": "variations/still/privacy/"
+    },
+    {
+      "title": "Account",
+      "path": "variations/still/account/"
     }
   ]
 }

@@ -1,9 +1,6 @@
 /* Body part by body part: a figure of petals takes the pose, the part it names glows. */
 .st-body{position:relative;padding-block:72px 96px;background:radial-gradient(56% 58% at 50% 56%,var(--st-glow) 0,rgb(255 253 244 / .75) 34%,rgb(255 253 244 / 0) 72%),linear-gradient(var(--st-fog),var(--st-mist))}
-.st-body-grid{--lit:var(--st-water);display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,440px) minmax(0,1fr);gap:0 28px;align-items:center}
-.st-body-grid:is([data-show=legs],[data-show=hips]){--lit:var(--st-apricot)}
-.st-body-grid:is([data-show=back],[data-show=shoulders]){--lit:var(--st-gold)}
-.st-body-grid[data-show=chest]{--lit:var(--st-rose)}
+.st-body-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,440px) minmax(0,1fr);gap:0 28px;align-items:center}
 .st-body-head{grid-column:1/-1;margin-bottom:8px;text-align:center}
 .st-body-head h2{margin:0 0 14px;font-size:clamp(46px,6.2vw,92px);line-height:.98}
 .st-body-head p{margin:0 auto;max-width:32em;font-size:19px;color:var(--st-muted)}
@@ -28,7 +25,8 @@
 .f-skin{fill:url(#st-skin);stroke:#fff;stroke-width:1.4;stroke-opacity:.9;opacity:.93}
 .f-hand{fill:#fdf3dc}
 .f-ground{fill:var(--st-moss);opacity:.13;transform-origin:180px 484px;transition:transform 1s var(--st-settle)}
-.f-lit{fill:var(--lit);opacity:0;transition:opacity .5s ease-out}
+.f-lit-legs,.f-lit-hips{fill:var(--st-apricot)}.f-lit-back,.f-lit-shoulders{fill:var(--st-gold)}.f-lit-chest{fill:var(--st-rose)}.f-lit-spine{fill:#8fc0c9}
+.f-lit{opacity:0;transition:opacity .5s ease-out}
 [data-show=legs] .f-lit-legs,[data-show=back] .f-lit-back,[data-show=chest] .f-lit-chest,[data-show=spine] .f-lit-spine,[data-show=hips] .f-lit-hips,[data-show=shoulders] .f-lit-shoulders{opacity:.95}
 
 /* Joints. Negative turns a limb away from the body; the left side is mirrored in the drawing. */
@@ -48,6 +46,15 @@
 [data-show=hips] .f-arm{transform:rotate(-46deg)}[data-show=hips] .f-fore{transform:rotate(98deg)}
 [data-show=hips] .f-hips{animation:st-hip-circle 2.6s cubic-bezier(.45,0,.4,1) 1}
 [data-show=shoulders] .f-arm{transform:rotate(-160deg)}[data-show=shoulders] .f-fore{transform:rotate(-12deg)}
+/* `data-ease` lets go of the pose for a moment, so each part shows a movement and not only a shape. */
+[data-show=legs][data-ease] :is(.f-body,.f-ground){transform:none}
+[data-show=legs][data-ease] .f-thigh{transform:rotate(-14deg)}[data-show=legs][data-ease] .f-shin{transform:rotate(14deg)}
+[data-show=back][data-ease] .f-upper{transform:none}[data-show=back][data-ease] .f-arm-right{transform:rotate(-18deg)}[data-show=back][data-ease] .f-arm-right .f-fore{transform:rotate(10deg)}
+[data-show=chest][data-ease] .f-arm{transform:rotate(-82deg)}[data-show=chest][data-ease] .f-fore{transform:rotate(-14deg)}
+[data-show=shoulders][data-ease] .f-arm{transform:rotate(-104deg)}[data-show=shoulders][data-ease] .f-fore{transform:rotate(-66deg)}
+[data-show=spine][data-ease] .f-upper{transform:rotate(-9deg)}[data-show=spine][data-ease] .f-head{transform:rotate(-7deg)}
+[data-show=spine][data-ease] .f-arm-left{transform:rotate(-13deg)}[data-show=spine][data-ease] .f-arm-left .f-fore{transform:rotate(7deg)}
+[data-show=spine][data-ease] .f-arm-right{transform:rotate(-158deg)}[data-show=spine][data-ease] .f-arm-right .f-fore{transform:rotate(-30deg)}
 @keyframes st-hip-circle{0%,100%{transform:none}22%{transform:translateX(13px) rotate(-3deg)}48%{transform:translateY(7px)}74%{transform:translateX(-13px) rotate(3deg)}}
 
 @media(max-width:860px){

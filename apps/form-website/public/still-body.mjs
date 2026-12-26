@@ -5,9 +5,13 @@ export function start() {
   const root = document.querySelector('[data-body]');
   if (!root) return;
   const buttons = [...root.querySelectorAll('[data-bodypart]')];
-  let tour = 0;
+  let tour = 0, rep = [];
   const show = part => {
+    rep.forEach(clearTimeout);
+    delete root.dataset.ease;
     root.dataset.show = part;
+    // One repetition: into the movement, out of it, and back in to rest there.
+    rep = reduced() || part === 'hips' ? [] : [setTimeout(() => { root.dataset.ease = ''; }, 950), setTimeout(() => { delete root.dataset.ease; }, 1850)];
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.bodypart === part));
   };
   root.addEventListener('click', event => {
@@ -18,7 +22,7 @@ export function start() {
   arrive(root.querySelector('.st-body-figure'), () => {
     if (reduced() || tour) return;
     const order = ['shoulders', 'hips', 'legs', 'back', 'chest', 'spine'];
-    const next = index => { tour = setTimeout(() => { show(order[index]); if (index + 1 < order.length) next(index + 1); }, index ? 1900 : 500); };
+    const next = index => { tour = setTimeout(() => { show(order[index]); if (index + 1 < order.length) next(index + 1); }, index ? 2900 : 500); };
     next(0);
   }, {amount: .5});
 }
