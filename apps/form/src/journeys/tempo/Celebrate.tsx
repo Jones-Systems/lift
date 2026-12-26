@@ -12,7 +12,7 @@ import { Slashes, T, useLayout } from './ui';
 /** What was done, one entry per exercise with at least one set. */
 export type Done = { move: Move; sets: number };
 
-/** A slanted mark thrown by the band. It arcs up, turns over and is gone. */
+/** A slanted mark thrown by the band. It arcs up, leans and is gone. */
 function Spark({ index, at }: { index: number; at: SharedValue<number> }) {
   const side = index % 2 ? 1 : -1, swing = ((index * 47) % 100) / 100;
   const far = side * (20 + swing * 176), up = 190 + ((index * 29) % 100) * 1.7, tall = 13 + (index % 4) * 5;
@@ -20,7 +20,7 @@ function Spark({ index, at }: { index: number; at: SharedValue<number> }) {
     const t = at.value;
     return {
       opacity: interpolate(t, [0, 0.03, 0.72, 1], [0, 1, 1, 0]),
-      transform: [{ translateX: far * t * (2 - t) }, { translateY: -up * t * 2.1 + show.gravity * t * t }, { rotate: `${side * t * 300}deg` }, { skewX: '-18deg' }],
+      transform: [{ translateX: far * t * (2 - t) }, { translateY: -up * t * 2.1 + show.gravity * t * t }, { rotate: `${side * t * 40}deg` }, { skewX: '-18deg' }],
     };
   });
   return <Animated.View style={[r.spark, { width: tall * 0.42, height: tall, backgroundColor: tints[index % tints.length] }, flying]} />;
@@ -43,10 +43,9 @@ function Landing({ done, more, index, x, share, size, room, sag }: {
     hop.value = withDelay(show.hold + index * show.apart, withSequence(
       withTiming(-show.high - (index % 3) * show.higher, { duration: show.up, easing: Easing.out(Easing.quad) }),
       withTiming(0, { duration: show.down, easing: Easing.in(Easing.quad) }),
-      withTiming(-16, { duration: 90, easing: Easing.out(Easing.quad) }), withSpring(0, spring.snap)));
+      withTiming(-7, { duration: 90, easing: Easing.out(Easing.quad) }), withSpring(0, spring.snap)));
   }, [hop, index, quiet]);
-  const lean = index % 2 ? 0.1 : -0.1;
-  const flying = useAnimatedStyle(() => ({ transform: [{ translateY: hop.value + sag.value * share }, { rotate: `${hop.value * lean}deg` }] }));
+  const flying = useAnimatedStyle(() => ({ transform: [{ translateY: hop.value + sag.value * share }] }));
   const { movement } = done?.move ?? {};
   return <Animated.View style={[r.landed, { left: x - size / 2, width: size, height: room - show.thick / 2, justifyContent: 'flex-end' }, flying]}>
     {done && <View style={r.ticks}>{Array.from({ length: Math.min(6, done.sets) }, (_, i) => <View key={i} style={r.tick} />)}</View>}
@@ -60,7 +59,7 @@ function Landing({ done, more, index, x, share, size, room, sag }: {
 const Line = Animated.createAnimatedComponent(Path);
 /**
  * The celebration. A band across the whole screen is held down, let go and rings;
- * everything that was done flies up off it and lands back on it.
+ * everything that was done lifts off it and settles back on it.
  */
 export function Celebrate({ done, low }: { done: Done[];
   /** Uses less height on a short screen, so the total stays in the first view. */

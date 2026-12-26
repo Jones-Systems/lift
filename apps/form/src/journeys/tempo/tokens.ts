@@ -29,9 +29,9 @@ export const type = {
   label: face('semi', 17, 24),
   action: face('bold', 18, 24),
   detail: face('regular', 16, 22),
-  small: face('semi', 15, 20),
-  caption: face('semi', 14, 18),
-  tab: face('semi', 13, 16),
+  small: face('semi', 16, 21),
+  caption: face('semi', 15, 19),
+  tab: face('semi', 14, 18),
   digit: face('bold', 18, 24),
 };
 export const ramp: Record<keyof typeof type, TextProps['dynamicTypeRamp']> = {

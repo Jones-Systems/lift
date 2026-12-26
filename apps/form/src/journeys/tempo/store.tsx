@@ -31,10 +31,10 @@ type Store = Extras & {
 };
 
 export const snackMenu: { name: string; movement: Movement; minutes: number; line: string }[] = [
-  { name: 'Kettle calf raises', movement: 'calf-raise', minutes: 2, line: 'Up on your toes while the kettle boils.' },
-  { name: 'Counter push-ups', movement: 'wall-push-up', minutes: 3, line: 'Hands on the wall, a few easy presses.' },
-  { name: 'Sofa stand-ups', movement: 'bodyweight-squat', minutes: 2, line: 'Sit, stand, repeat. No kit needed.' },
-  { name: 'Rug bridges', movement: 'glute-bridge', minutes: 4, line: 'Lie down, lift your hips, breathe.' },
+  { name: 'Calf raises', movement: 'calf-raise', minutes: 2, line: 'Rise onto your toes, lower slowly. Hold a counter if you like.' },
+  { name: 'Wall push-ups', movement: 'wall-push-up', minutes: 3, line: 'Hands on the wall, a few easy presses.' },
+  { name: 'Chair stands', movement: 'bodyweight-squat', minutes: 2, line: 'Sit down and stand up, at your own pace.' },
+  { name: 'Floor bridges', movement: 'glute-bridge', minutes: 4, line: 'Lie on your back, lift your hips, breathe out.' },
 ];
 
 function sampleSnacks(today: string): Snack[] {
@@ -128,7 +128,7 @@ export function crewFor(j: Journey): { name: string; members: Member[]; done: nu
   if (!isWeekSample(j.data)) return null;
   const members: Member[] = [
     { name: 'You', done: Math.min(j.week.completed, j.week.target), target: j.week.target, you: true },
-    { name: 'Maple', done: 3, target: 3 }, { name: 'River', done: 2, target: 3 }, { name: 'Sunny', done: 1, target: 2 },
+    { name: 'Ash', done: 3, target: 3 }, { name: 'Reed', done: 2, target: 3 }, { name: 'Robin', done: 1, target: 2 },
   ];
   return { name: 'Morning crew', members, done: members.reduce((n, m) => n + m.done, 0), target: members.reduce((n, m) => n + m.target, 0) };
 }

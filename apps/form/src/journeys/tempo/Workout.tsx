@@ -140,8 +140,8 @@ function Done({ j, run }: { j: Journey; run: Training }) {
   return <Field tint={color.done} footer={<Action label="Review & finish" testID="primary" onPress={() => j.go('finish')} reason={pending(j.data)} />}>
     <View style={w.cheer}>
       <View style={w.cheerArt}><Bands days={Math.max(1, moves.length - left.length)} quiet={j.quiet} /></View>
-      <Burst mark={all ? session.id : null} count={22} reach={190} style={w.cheerBurst} />
-      <T kind="page" testID="heading" accessibilityRole="header" style={s.centered}>{all ? 'Every set logged!' : 'That’s plenty.'}</T>
+      <Burst mark={all ? session.id : null} count={12} reach={150} style={w.cheerBurst} />
+      <T kind="page" testID="heading" accessibilityRole="header" style={s.centered}>{all ? 'Every set logged.' : 'That’s plenty.'}</T>
       <T style={s.centered}>{all ? 'You showed up and did all of it. Wonderful.' : `${session.sets.length} of ${count(total, 'set')} logged. The rest can wait, or pick one up now.`}</T>
     </View>
     <Tally j={j} session={session} light />

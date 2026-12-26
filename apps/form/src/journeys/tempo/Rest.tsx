@@ -163,7 +163,7 @@ function encouragement(j: Journey, rest: Rest, last: boolean) {
   if (move.kind === 'weighted' && prior?.kg != null && entry.kg !== null && entry.kg > prior.kg + 0.05) {
     return displayNumber(Math.round((shownLoad(entry.kg, unit) - shownLoad(prior.kg, unit)) * 10) / 10) + ' ' + unit + ' up on last time!';
   }
-  if (prior?.reps != null && entry.reps !== null && entry.reps > prior.reps && (prior.kg ?? 0) <= (entry.kg ?? 0)) return 'More reps than last time!';
+  if (prior?.reps != null && entry.reps !== null && entry.reps > prior.reps && (prior.kg ?? 0) <= (entry.kg ?? 0)) return 'More reps than last time.';
   return last ? move.name + ', all done. Lovely.' : 'Nice set. Catch your breath.';
 }
 

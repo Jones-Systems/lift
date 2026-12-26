@@ -12,16 +12,15 @@ import { lanes, todayKit as t } from './today.tokens';
 import { Snap, Strand } from './todayBand';
 import { T, useLayout } from './ui';
 
-const skins = [
-  { fill: color.action, ink: color.surface }, { fill: color.done, ink: color.ink },
-  { fill: color.plan, ink: color.ink }, { fill: color.peach, ink: color.ink },
-];
-type Place = { member: Member; skin: (typeof skins)[number]; x: number; y: number; order: number };
+/** Colour says one thing each: evergreen is you, marigold has finished the week, water is on the way. */
+const skinOf = (member: Member) => member.you ? { fill: color.action, ink: color.surface }
+  : { fill: member.done >= member.target ? color.done : color.ice, ink: color.ink };
+type Place = { member: Member; skin: ReturnType<typeof skinOf>; x: number; y: number; order: number };
 
 /** Two lanes, so runners who are level still have room. Order always follows who is further along. */
 function line(members: Member[], wide: number, runner: number, low: number): Place[] {
   const room = wide - runner - lanes.finish - lanes.start;
-  const ranked = members.map((member, i) => ({ member, skin: skins[i % skins.length], part: member.target ? Math.min(1, member.done / member.target) : 0 }))
+  const ranked = members.map(member => ({ member, skin: skinOf(member), part: member.target ? Math.min(1, member.done / member.target) : 0 }))
     .sort((a, b) => a.part - b.part);
   const placed = ranked.map((item, order) => ({ member: item.member, skin: item.skin, order, x: lanes.start + room * item.part,
     y: order % 2 ? 0 : low }));

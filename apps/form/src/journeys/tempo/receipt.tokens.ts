@@ -8,14 +8,14 @@ const cover = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as 
 
 /** The show: a band is held down, let go, throws up what was done and catches it. Still in under two seconds. */
 export const show = {
-  hold: 130, pulled: 78, rest: 9, dip: 20, up: 330, down: 270, apart: 55, high: 84, higher: 14, thick: 13,
+  hold: 130, pulled: 78, rest: 9, dip: 20, up: 270, down: 240, apart: 55, high: 40, higher: 6, thick: 13,
   /** Room above the band for the marks that land on it. */
   room: 128, lowRoom: 104, below: 30, mark: 80, smallest: 46, between: 10, most: 6, portrait: 0.82,
-  flight: 1150, sparks: 26, gravity: 320, ribbon: 520, ribbonStep: 110, climb: 480, short: 700,
+  flight: 1150, sparks: 10, gravity: 260, ribbon: 520, ribbonStep: 110, climb: 480, short: 700,
 } as const;
-/** Loose and lively, so the band rings a few times after it is let go. */
-export const ringing = { stiffness: 340, damping: 9, mass: 0.7 } as const;
-export const tints = [color.done, color.surface, color.peach, color.plan, color.done];
+/** The band rings once or twice after it is let go, then it is still. */
+export const ringing = { stiffness: 340, damping: 13, mass: 0.7 } as const;
+export const tints = [color.done, color.plan, color.done, color.ice, color.done];
 /** Where a few marks come to rest on a 390-point screen: across from the middle and up from the band. */
 export const still = [
   { x: -168, y: -112, tall: 20 }, { x: 172, y: -114, tall: 24 }, { x: -181, y: 66, tall: 24 },
@@ -46,6 +46,11 @@ export const r = StyleSheet.create({
   feel: { marginTop: 14 },
   faces: { flexDirection: 'row', gap: 4, marginTop: 10, marginBottom: 6 },
   face: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 76, alignItems: 'center', gap: 4, paddingVertical: 6 },
+  effort: { ...row, ...center, gap: 5, height: 46, width: 62, borderRadius: 18, borderCurve: 'continuous', backgroundColor: color.tint },
+  effortOn: { backgroundColor: color.done },
+  effortMark: { width: 6, height: 14, borderRadius: 2.5, backgroundColor: color.blue, transform: [{ skewX: '-16deg' }] },
+  effortMarkOn: { backgroundColor: color.ink },
+  effortOpen: { backgroundColor: 'transparent', borderWidth: 2, borderColor: color.blue }, effortOpenOn: { borderColor: color.ink },
   faceWide: { flexBasis: '45%' },
   weekHead: { ...row, gap: 12 },
   bands: { width: 128, height: 104 },

@@ -124,7 +124,7 @@ export function Track({ run, landed }: { run: Training; landed: string | null })
         </React.Fragment>;
       })}
     </ScrollView>
-    {spot !== undefined && <Burst mark={landed} count={16} reach={scale > 1 ? 130 : 112} style={[w.landing, { left: spot - along.current }]} />}
+    {spot !== undefined && <Burst mark={landed} count={9} reach={scale > 1 ? 130 : 112} style={[w.landing, { left: spot - along.current }]} />}
   </View>;
 }
 

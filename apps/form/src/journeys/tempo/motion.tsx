@@ -155,7 +155,7 @@ export function Fill({ value, seen = true, index = 0, style, children }: {
   return <Animated.View style={[style, wide]}>{children}</Animated.View>;
 }
 
-const tints = [color.done, color.blue, color.plan, color.peach];
+const tints = [color.done, color.blue, color.plan];
 function Shard({ index, total, reach, at }: { index: number; total: number; reach: number; at: { value: number } }) {
   const angle = (index / total) * Math.PI * 2 + (index % 3) * 0.21;
   const far = reach * (0.62 + ((index * 37) % 40) / 100);
@@ -165,7 +165,7 @@ function Shard({ index, total, reach, at }: { index: number; total: number; reac
     transform: [
       { translateX: Math.cos(angle) * far * (1 - (1 - at.value) ** 3) },
       { translateY: Math.sin(angle) * far * (1 - (1 - at.value) ** 3) + at.value * at.value * reach * 0.55 },
-      { rotate: `${at.value * (index % 2 ? 220 : -260)}deg` }, { skewX: '-20deg' },
+      { rotate: `${at.value * (index % 2 ? 40 : -40)}deg` }, { skewX: '-20deg' },
     ],
   }));
   return <Animated.View style={[kit.shard, { width: size, height: size * 2.2, backgroundColor: tints[index % tints.length] }, moving]} />;

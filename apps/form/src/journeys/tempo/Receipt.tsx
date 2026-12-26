@@ -14,7 +14,7 @@ import { bigNumber } from './progress.tokens';
 import { Field, Star } from './ProgressParts';
 import { r, show } from './receipt.tokens';
 import { useStage } from './stage';
-import { heavyAs, useRows } from './stats';
+import { useRows } from './stats';
 import { color, s } from './tokens';
 import { Action, CircleButton, Page, T, useLayout } from './ui';
 
@@ -41,15 +41,17 @@ function Celebration({ j, receipt }: { j: Journey; receipt: Finished }) {
   const done = receipt.routine.moves.map(move => ({ move, sets: receipt.sets.filter(set => set.key === move.key).length }));
   const full = done.every(({ move, sets }) => sets >= move.sets);
   const time = row.seconds === null ? null : row.seconds < 60 ? duration(row.seconds) : count(Math.round(row.seconds / 60), 'minute');
-  const like = row.lifted > 0 ? heavyAs(row.lifted, unit) : null;
+  const before = earlier.filter(item => item.session.routine.id === receipt.routine.id)
+    .reduce<(typeof rows)[number] | null>((last, item) => last && last.session.startedAt > item.session.startedAt ? last : item, null);
+  const more = before && row.lifted > before.lifted ? Math.round(row.lifted) - Math.round(before.lifted) : 0;
   const facts = [row.lifted > 0 && count(receipt.sets.length, 'set'), time].filter(Boolean).join(' · ');
   const roomy = height >= show.short || large;
   return <Field tint="deep" style={r.hero}>
     <Celebrate done={done.filter(item => item.sets > 0)} low={!roomy} />
-    <T kind="page" testID="heading" accessibilityRole="header" style={r.headline}>{full ? `${receipt.routine.name}, done!` : 'Every set counts!'}</T>
+    <T kind="page" testID="heading" accessibilityRole="header" style={r.headline}>{full ? `${receipt.routine.name}, done.` : 'Every set counts.'}</T>
     <Lifted value={row.lifted > 0 ? row.lifted : receipt.sets.length} unit={row.lifted > 0 ? unit + ' lifted' : receipt.sets.length === 1 ? 'set done' : 'sets done'} />
     <T kind="label" style={r.headline}>{facts}</T>
-    {like && roomy && <T kind="detail" style={[r.headline, r.ice]}>{`That’s ${like}.`}</T>}
+    {more > 0 && roomy && <T kind="detail" style={[r.headline, r.ice]}>{`${weightText(more)} ${unit} more than last time`}</T>}
     <View style={r.ribbons}>
       {records.slice(0, 3).map((mark, i) => <CelebrateRibbon key={mark.name + mark.basis} index={i} label={`Personal record, ${mark.name}, ${setText(mark)}`}>
         <Star on size={18} tint={color.ink} /><T kind="label" style={s.shrink}>{`New best · ${mark.name} · ${setText(mark)}`}</T>

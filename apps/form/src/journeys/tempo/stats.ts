@@ -138,21 +138,6 @@ export function compared(name: SpanName, acts: Act[], today: string, back: numbe
     : { trend: 'easy', text: `A lighter ${period}: ${size} ${metric === 'lifted' ? 'less' : 'fewer'} than ${rival}.` };
 }
 
-const things: [number, string, string][] = [
-  [24_000, 'school bus', 'school buses'], [13_000, 'elephant', 'elephants'], [4_000, 'family car', 'family cars'],
-  [1_000, 'grand piano', 'grand pianos'], [400, 'lion', 'lions'], [170, 'washing machine', 'washing machines'], [50, 'bag of cement', 'bags of cement'],
-];
-const words = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-/** A friendly, rounded sense of size: "about two elephants". */
-export function heavyAs(value: number, unit: Unit) {
-  const pounds = unit === 'kg' ? value * 2.20462 : value;
-  const near = things.map(([size, one, many]) => {
-    const n = Math.round(pounds / size);
-    return { n, one, many, off: n ? Math.abs(pounds / size - n) / n : 1 };
-  }).filter(item => item.n >= 1 && item.n < words.length).sort((a, b) => a.off - b.off)[0];
-  return near ? `about ${words[near.n]} ${near.n === 1 ? near.one : near.many}` : null;
-}
-
 export type Step = { day: string; value: number; text: string };
 export type Story = {
   /** What rose: the weight, the reps, or simply everything moved so far. */

@@ -10,7 +10,7 @@ import { Icon } from './Icon';
 import { Squeeze, useCount, useSeen } from './motion';
 import { bigNumber, chart, inks, p } from './progress.tokens';
 import { Field, Switch, useKept } from './ProgressParts';
-import { amountOf, amountText, bestSpan, compared, heavyAs, metricName, metrics, spanOf, spans, whole, type Act, type Bucket, type Metric, type SpanName } from './stats';
+import { amountOf, amountText, bestSpan, compared, metricName, metrics, spanOf, spans, whole, type Act, type Bucket, type Metric, type SpanName } from './stats';
 import { chosenState } from './todayBand';
 import { color, s, spring } from './tokens';
 import { T, useLayout } from './ui';
@@ -95,9 +95,7 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
   const row = open < 0 ? undefined : span.buckets[open];
   const value = row ? whole(sizes[open]) : whole(total);
   const versus = compared(name, acts, today, back, metric, unit);
-  const about = lifetime && metric === 'lifted' ? heavyAs(whole(total), unit) : null;
-  const note = row ? readout(row) : lifetime
-    ? about ? `Every set since you began. That’s ${about}!` : `Everything since ${span.title.slice(6)}. It all adds up.` : versus.text;
+  const note = row ? readout(row) : lifetime ? `Everything since ${span.title.slice(6)}. It all adds up.` : versus.text;
   function readout(item: Bucket) {
     if (!item.acts.length) return planned.has(item.key) && name === 'Week' ? 'A workout is planned here.' : item.ahead ? 'Still to come.' : 'Rest. That’s when your body gets stronger.';
     if (lifetime) return `Brought you to ${amountText(whole(running[open]), metric, unit)} in all.`;

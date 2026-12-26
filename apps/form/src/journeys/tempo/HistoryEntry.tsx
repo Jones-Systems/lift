@@ -45,7 +45,7 @@ export function HistoryEntry({ row, unit, bests, open, toggle, feel, welcome }: 
     </Squeeze>
     {welcome && <View>
       <Burst mark={row.session.id} style={p.welcomeBurst} />
-      <Arrive from="below" style={p.welcome}><Slashes size={14} /><T kind="label">It’s in the book. Nicely done!</T></Arrive>
+      <Arrive from="below" style={p.welcome}><Slashes size={14} /><T kind="label">Saved to your history. Nicely done.</T></Arrive>
     </View>}
     {open && <View style={p.moves}>
       {row.groups.map(({ move, key, results }, i) => {

@@ -46,11 +46,10 @@ export function CelebrateCrew({ j, counted }: { j: Journey; counted: boolean }) 
   const now = ranked(crew.members);
   const before = ranked(crew.members.map(member => member.you ? { ...member, done: member.done - 1 } : member));
   const order = arrived ? now : before;
-  const passed = counted ? before.findIndex(member => member.you) - now.findIndex(member => member.you) : 0;
   const tall = crewRow * scale;
   return <View style={r.block} ref={ref}>
-    <T kind="sub" accessibilityRole="header">{passed > 0 ? 'You moved up in the crew!' : crew.name}</T>
-    <T kind="detail" style={s.muted}>{`${passed > 0 ? crew.name + ' · ' : ''}${crew.done} of ${crew.target} workouts together`}</T>
+    <T kind="sub" accessibilityRole="header">{crew.name}</T>
+    <T kind="detail" style={s.muted}>{`${crew.done} of ${crew.target} workouts together`}</T>
     <View style={[r.crew, { height: order.length * tall }]}>
       {crew.members.map(({ name }) => {
         const place = order.findIndex(member => member.name === name);

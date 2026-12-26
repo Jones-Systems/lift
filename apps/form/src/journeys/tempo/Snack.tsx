@@ -108,7 +108,7 @@ function Party({ item, today }: { item: Item; today: string }) {
   const minutes = week.reduce((sum, row) => sum + row.minutes, 0);
   const shown = useCount(minutes);
   return <View style={t.party}>
-    <Burst mark={snacks.length} count={20} reach={150} style={t.burst} />
+    <Burst mark={snacks.length} count={10} reach={120} style={t.burst} />
     <Snap style={[t.pickDisc, t.pickOn, t.partyDisc]}>
       <Image accessible={false} source={portraits[item.movement]} resizeMode="contain" style={t.partyPicture} />
     </Snap>
