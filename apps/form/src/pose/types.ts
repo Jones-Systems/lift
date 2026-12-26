@@ -160,7 +160,11 @@ export type CameraView = 'side' | 'front' | 'oblique';
  * frames analysed as they arrive. Only side views are reviewed; other views are recorded so the result
  * says why it abstained. nominalFps is the capture rate the provider asked for.
  */
-export type CaptureProtocol = { mode: 'offline' | 'live'; view: CameraView; nominalFps: number };
+export type CaptureProtocol = {
+  mode: 'offline' | 'live'; view: CameraView; nominalFps: number;
+  /** The setup requested raised heels. The angle of the support is unknown. */
+  heels?: 'raised';
+};
 
 /**
  * Real-world scale from a plate whose diameter the person confirmed (for example a 450 mm bumper).

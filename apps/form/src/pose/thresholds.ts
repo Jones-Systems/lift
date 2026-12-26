@@ -188,3 +188,15 @@ export const RULES = Object.freeze({
   longUpperArmAbove: 1.25,
   broadShouldersAbove: 1.5,
 });
+
+// Side-view reach. Minimum segment length is in frame heights. Times are seconds.
+export const REACH = Object.freeze({
+  minSegment: 0.06, segmentVariation: 0.1,
+  smoothingS: 0.14, plateauShare: 0.08, topShare: 0.1, bottomShare: 0.94, minSamples: 3,
+  shakeS: 0.5,
+  // Comparing two views, leave room between a match and a clear gain.
+  matchLeg: 0.018, gainLeg: 0.04, depthNoise: 1.65,
+  // Speed uses a fixed time scale. Recovery is a share of earlier speed,
+  // and the edge exclusion is a fraction of total upward travel.
+  velocitySigmaS: 0.06, jitterS: 1 / 30, dipNoise: 3.5, dipEdge: 0.08, recovery: 0.1, directShare: 0.9, stopShare: 0.05, minUpSamples: 9,
+});
