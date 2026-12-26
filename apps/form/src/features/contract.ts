@@ -216,6 +216,8 @@ export type HomeSlotContext = {
   savedFirstPlanDestination(saved: ContextConfirmationResult): SavedFirstPlanDestination | null;
   openContextConfirmation?: () => void;
   openCues(exerciseId: string, backLabel: string): void;
+  openCalendar?: () => void;
+  openCuesIndex?: () => void;
   /** Rises after each cue save attempt, so a screen kept mounted underneath reads its cues again. */
   cueEdits?: number;
   openSettings(): void;

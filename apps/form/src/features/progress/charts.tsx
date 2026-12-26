@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 import { tabular, useTextScale } from '../../variants/a/theme';
 import { L, t } from '../shared/tokens';
-import { Txt } from '../shared/ui';
+import { Txt, useUiCustomization } from '../shared/ui';
 import type { Bar, LiftPoint } from './model';
 
 const plotHeight = L.chart.maxBarHeight;
@@ -13,6 +13,10 @@ const plotHeight = L.chart.maxBarHeight;
 export function PeriodBars({ bars, summary, testID }: { bars: readonly Bar[]; summary: string; testID?: string }) {
   const top = Math.max(1, ...bars.map(bar => bar.value ?? 0));
   const { large } = useTextScale();
+  const { theme } = useUiCustomization();
+  const color = (index: number) => index === bars.length - 1
+    ? theme ? { backgroundColor: theme.chartSelected } : s.barCurrent
+    : theme && { backgroundColor: theme.chart };
   return (
     <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={`${summary} ${bars.map(bar => `${bar.label}: ${bar.value === null ? 'not available' : bar.text}`).join(', ')}.`}
       style={large ? s.rows : s.bars}>
@@ -23,13 +27,13 @@ export function PeriodBars({ bars, summary, testID }: { bars: readonly Bar[]; su
             <Txt role="caption" tone="secondary">{bar.label}</Txt>
             <Txt role="meta" style={tabular}>{bar.text}</Txt>
           </View>
-          {bar.value ? <View style={[s.fill, index === bars.length - 1 && s.barCurrent, { width: `${100 * bar.value / top}%` }]} /> : null}
+          {bar.value ? <View style={[s.fill, color(index), { width: `${100 * bar.value / top}%` }]} /> : null}
         </View>
       ) : (
         <View key={bar.key} style={s.column}>
           <Txt role="meta" style={tabular} numberOfLines={1}>{bar.text}</Txt>
           <View style={s.plot}>
-            {bar.value ? <View style={[s.bar, index === bars.length - 1 && s.barCurrent, { height: Math.max(t.space.s4, plotHeight * bar.value / top) }]} /> : null}
+            {bar.value ? <View style={[s.bar, color(index), { height: Math.max(t.space.s4, plotHeight * bar.value / top) }]} /> : null}
           </View>
           <Txt role="caption" tone="secondary" numberOfLines={1}>{bar.label}</Txt>
         </View>
