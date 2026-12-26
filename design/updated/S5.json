@@ -2,11 +2,12 @@
   "code": "S5",
   "title": "Second Wind",
   "state": "draft",
-  "summary": "A warm website for people coming back to strength, where one breeze moves through the whole page.",
+  "summary": "A warm website for people coming back to strength, where one breeze moves through the page and the real app changes beside you.",
   "changes": [
-    "The page now opens in a sunlit room. The line under the headline becomes a breeze that lifts the curtain.",
+    "The page opens in a sunlit room with the app itself: a breeze blows the 35-minute plan away and shows the 20-minute one.",
+    "Four people show what the app works, body part by body part. Pick one and the app screen follows.",
     "The switcher to other designs is gone from the header.",
-    "The rest of the page and the inner pages are being rebuilt around the same breeze. This is an early draft."
+    "The rest of the page and the inner pages are still being rebuilt. This is an early draft."
   ],
   "build": "cd apps/form-website && node build.mjs build/s5 (output folder: apps/form-website/build/s5)",
   "screens": [

@@ -5,6 +5,7 @@ import {startArrivals, gust} from './second-wind-breeze.mjs';
 const parts = [
   ['.sw-window', './second-wind-hero.mjs'],
   ['.sw-line', './second-wind-line.mjs'],
+  ['[data-sw-body]', './second-wind-body.mjs'],
   ['[data-sw-rooms]', './second-wind-rooms.mjs'],
   ['[data-sw-week],.demo-panel', './second-wind-week.mjs'],
   ['[data-sw-pages]', './second-wind-pages.mjs']

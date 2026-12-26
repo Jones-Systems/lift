@@ -1,6 +1,8 @@
 // The room the page opens in: a tall window, a curtain, morning on the floor and weights waiting in it.
 // The curtain is drawn at rest here, so it is complete before (or without) any script.
 import {curtains} from '../../../public/second-wind-hero.mjs';
+import {BASE} from '../../../public/session-model.mjs';
+import {phone, screens} from '../../../public/second-wind-app.mjs';
 
 const drape = name => `<g class="sw-drape" data-drape="${name}">${curtains[name].paths(0, 0).map(({d, fill, opacity = 1}) => `<path d="${d}" fill="${fill}" opacity="${opacity}"/>`).join('')}</g>`;
 const leaf = (x, y, rx, ry, turn, fill) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${turn} ${x} ${y})" fill="${fill}"/>`;
@@ -20,11 +22,14 @@ ${[[846,372,20,27,22,'#5f7f73'],[816,420,19,26,-40,'#7f9a8c'],[868,440,19,26,50,
 <ellipse cx="800" cy="776" rx="62" ry="9" fill="#3f1c36" opacity=".16"/><path d="M758 662h84l-12 100a14 14 0 0 1-14 12h-32a14 14 0 0 1-14-12z" fill="#5b2a4e"/><path d="M752 662h96" stroke="#3f1c36" stroke-width="11" stroke-linecap="round"/>
 <path d="M286 96h470" stroke="#7a4069" stroke-width="7" stroke-linecap="round"/><circle cx="282" cy="96" r="9" fill="#e0a33b"/><circle cx="760" cy="96" r="9" fill="#e0a33b"/>
 ${drape('left')}${drape('right')}
-<g><ellipse cx="404" cy="816" rx="124" ry="9" fill="#3f1c36" opacity=".16"/><rect x="338" y="770" width="132" height="14" rx="7" fill="#3f1c36"/><rect x="312" y="740" width="36" height="74" rx="13" fill="#5b2a4e"/><rect x="460" y="740" width="36" height="74" rx="13" fill="#5b2a4e"/><rect x="290" y="752" width="24" height="50" rx="10" fill="#7a4069"/><rect x="494" y="752" width="24" height="50" rx="10" fill="#7a4069"/></g>
+<g transform="translate(118 0)"><ellipse cx="404" cy="816" rx="124" ry="9" fill="#3f1c36" opacity=".16"/><rect x="338" y="770" width="132" height="14" rx="7" fill="#3f1c36"/><rect x="312" y="740" width="36" height="74" rx="13" fill="#5b2a4e"/><rect x="460" y="740" width="36" height="74" rx="13" fill="#5b2a4e"/><rect x="290" y="752" width="24" height="50" rx="10" fill="#7a4069"/><rect x="494" y="752" width="24" height="50" rx="10" fill="#7a4069"/></g>
 </svg>`;
 
 // The underline of "second wind." runs on past the full stop and becomes the breeze that lifts the curtain.
 const swash = '<svg class="sw-swash" viewBox="0 0 900 150" aria-hidden="true" focusable="false"><path class="sw-swash-under" pathLength="1" d="M5 44C72 34 150 31 236 33.5S356 38 395 42"/><path class="sw-swash-run" pathLength="1" d="M300 39c96 3 170 30 262 24s150-60 204-44c40 12 30 62-8 60s-32-52 12-66 96-8 128 2"/><path class="sw-swash-run sw-swash-low" pathLength="1" d="M60 58c128-10 236-4 330 6s190 36 300 34 130-12 170-14"/></svg>';
+
+// The 20-minute plan is the real screen. The 35-minute one lies on top for a moment and blows away.
+const app = `<div class="sw-hero-app">${phone(screens.plan({...BASE, minutes: 20}) + `<div class="sw-hero-before" aria-hidden="true">${screens.plan(BASE)}</div>`, {label: 'The Plan screen of the app after the change: a 20-minute session with three lifts kept and the carry moved to Friday'})}</div>`;
 
 export const hero = () => `<section class="sw-hero" aria-labelledby="sw-title">
       <div class="sw-floor" aria-hidden="true"></div>
@@ -35,5 +40,5 @@ export const hero = () => `<section class="sw-hero" aria-labelledby="sw-title">
         <div class="sw-actions"><a class="v-button" href="#adapt">Watch a plan adapt</a><a class="sw-link" href="/variations/second-wind/how-it-works/">How Form works</a></div>
         <p class="sw-fine">In development. Everything on this page is a fictional example.</p>
       </div>
-      <figure class="sw-hero-art">${scene}<figcaption class="sw-slip" data-slip><span class="sw-note-time">Wednesday, 7:10</span><span class="sw-note-text">“I only have twenty minutes.”</span><span class="sw-note-answer">Three lifts kept. Carry moved to Friday.</span></figcaption></figure>
+      <figure class="sw-hero-art">${scene}${app}<figcaption class="sw-slip" data-slip><span class="sw-note-time">Wednesday, 7:10</span><span class="sw-note-text">“I only have twenty minutes.”</span><span class="sw-note-answer">Three lifts kept. Carry moved to Friday.</span></figcaption></figure>
     </section>`;

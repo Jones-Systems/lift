@@ -1,0 +1,39 @@
+/* Body part by body part: four people on one stretch of grass, with the app beside them. */
+.sw-body{position:relative;padding-block:72px 96px}
+.sw-body-field{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:44px;align-items:end;padding-bottom:20px}
+.sw-body-field::before{content:"";position:absolute;z-index:-1;inset:auto -60px 0;height:196px;border-radius:46% 54% 60% 40%/44% 34% 22% 24%;background:linear-gradient(#c4d6c9,#e4ede4)}
+.sw-body{z-index:0;overflow-x:clip}
+.sw-body-sun{position:absolute;z-index:-2;left:0;top:0;width:240px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#f3c768 0 58%,rgb(243 199 104/.38) 59% 78%,rgb(243 199 104/.16) 79%)}
+.sw-body-parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0;padding:0;list-style:none}
+.sw-body-parts li:nth-child(even){translate:0 -26px}
+.sw-body-part{display:grid;justify-items:start;width:100%;padding:0 6px 16px;border:0;border-radius:30px;background:none;text-align:left}
+.sw-body-part .sw-figure{display:block;width:calc(100% + 76px);max-width:none;margin:-10px -38px 0;overflow:visible;transition:scale .5s cubic-bezier(.3,1.7,.5,1);transform-origin:50% 92%}
+.sw-body-part[aria-pressed=true] .sw-figure{scale:1.1}
+.sw-body-part strong{font-family:var(--sw-display);font-size:25px;font-weight:400;line-height:1.1;letter-spacing:-.01em;text-decoration:underline;text-decoration-color:transparent;text-decoration-thickness:4px;text-underline-offset:6px;transition:text-decoration-color .2s}
+.sw-body-part[aria-pressed=true] strong{color:var(--sw-plum);text-decoration-color:var(--sw-honey)}
+.sw-body-part span{margin-top:7px;font-size:16px;font-weight:600}
+.sw-body-part small{font-size:16px;line-height:1.35;color:#554853}
+.sw-body-app{translate:0 22px}
+.sw-body>.v-container>.sw-fine{margin-top:44px}
+@media(prefers-reduced-motion:no-preference){.sw-breezy .sw-body-sun{transition:translate .7s cubic-bezier(.3,1.3,.5,1),width .4s}}
+@media(max-width:1000px){
+  .sw-body-field{grid-template-columns:minmax(0,1fr) 250px}
+  .sw-body-parts{grid-template-columns:1fr 1fr;gap:22px 8px}
+  .sw-body-field::before{height:44%}
+}
+@media(max-width:760px){
+  .sw-body{padding-block:44px 52px}
+  .sw-body-field{display:block;padding-bottom:0}
+  .sw-body-field::before{inset:auto -20px 0;height:54%;border-radius:46% 54% 0 0/8% 5% 0 0}
+  .sw-body-parts{gap:6px}
+  .sw-body-part small{display:none}
+  .sw-body-part .sw-figure{width:calc(100% + 20px);margin:0 -10px}
+  .sw-body-parts li:nth-child(even){translate:0 -10px}
+  .sw-body-part{padding:0 0 4px}
+  .sw-body-part strong{font-size:22px}
+  /* The phone stands in the grass, so the changing part stays close to the choice. */
+  .sw-body-app{position:relative;height:400px;margin:20px -20px 0;overflow:hidden;translate:none}
+  .sw-body-app::after{content:"";position:absolute;inset:auto -12% 0;height:54px;border-radius:50% 50% 0 0/100% 100% 0 0;background:#b3c8ba}
+  .sw-body>.v-container>.sw-fine{margin-top:18px}
+  .sw-body-app .sw-phone{width:270px}
+}
