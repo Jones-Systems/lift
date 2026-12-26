@@ -4,12 +4,12 @@
   "state": "draft",
   "summary": "One light travels down the page from dawn to dusk, and it answers when you breathe, change a session or log a set.",
   "changes": [
-    "The first screen is a sunrise with a large breathing light. Each of five slow breaths opens a petal until the flower is complete.",
-    "Pick the line that sounds like you, and today's session changes in the app screen and in pearls sized by their minutes.",
-    "The week is an arc of moons. Choose a day and the app screen beside it shows that day.",
-    "A figure moves and glows as you go body part by body part, from legs to shoulders.",
-    "Plan, workout and progress all show without a click, and logging a sample set lights a pearl.",
-    "The ruled columns, number lists and the numbered design switcher are gone."
+    "The first screen says what Form is, shows today's lifts, and has a large breathing light. Each of five slow breaths opens a petal, then leads into the session.",
+    "Pick the line that sounds like you, and today's session changes at once in the app screen and in smooth stones sized by their minutes.",
+    "The week is an arc of moons. Choose a day, or make Wednesday calmer, and the app screen beside it changes.",
+    "A figure performs the movement for each part of the body, from a goblet squat to a wall reach.",
+    "Plan, workout and progress all show without a click, and logging a sample set lights up in the example.",
+    "Text and buttons are larger, and the ruled columns, number lists and numbered design switcher are gone."
   ],
   "build": {
     "command": "cd apps/form-website && node build.mjs build/still",
