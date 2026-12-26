@@ -146,6 +146,11 @@ export function routeQuery(route: Route): string {
   return `?gallery=1&direction=${route.direction}&screen=${route.screen}${showcase}${state}${preview}`;
 }
 
+/** `&chrome=0` on web: pages registered as `bare` open alone, without the review bars. */
+function chromeHidden(): boolean {
+  return IS_WEB && new URLSearchParams(window.location.search).get('chrome') === '0';
+}
+
 function initialWebRoute(): Route | null {
   return IS_WEB ? parseRoute(window.location.href) : null;
 }
@@ -259,6 +264,13 @@ function GalleryShellContent() {
     const page = findGalleryPage(route.page);
     const onOpen = (id: string) => open({ ...HUB, page: id, preview: route.preview });
     if (!page) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={onOpen} />;
+    if (page.bare && chromeHidden()) {
+      return (
+        <PreviewEnvironmentProvider value={preview}>
+          <MotionProvider reduceMotion={motionOverride}><GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={onOpen} state={route.state} /></MotionProvider>
+        </PreviewEnvironmentProvider>
+      );
+    }
     const direction = page.skinnable ? route.direction ?? 'a' : null;
     return frame(
       <GalleryPageView key={`${route.page}:${direction ?? ''}:${mount}`} id={route.page} onOpen={onOpen} direction={direction ?? 'a'} state={route.state} />,

@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
+import { OnboardingWhy } from '../features/onboarding-why/OnboardingWhy';
 import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
@@ -20,10 +21,16 @@ export type GalleryPage = Readonly<{
   Component: ComponentType<GalleryPageProps>;
   /** True when the page restyles for the review bar's Direction control. */
   skinnable?: boolean;
+  /** True when `&chrome=0` may open the page alone, without the review bars (web only). */
+  bare?: boolean;
 }>;
 
 function OnboardingV4Page({ state }: GalleryPageProps) {
   return <OnboardingV4 initialBeat={state} />;
+}
+
+function OnboardingWhyPage({ state }: GalleryPageProps) {
+  return <OnboardingWhy initialPage={state} />;
 }
 
 export const galleryPages: readonly GalleryPage[] = [
@@ -44,6 +51,13 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding V4',
     description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
     Component: OnboardingV4Page,
+  },
+  {
+    id: 'onboarding-why',
+    title: 'Onboarding: a little book of why',
+    description: 'A pop-up picture book: each question comes with one small moving reason it matters, with sources a tap away.',
+    Component: OnboardingWhyPage,
+    bare: true,
   },
   {
     id: 'workout-controls',
