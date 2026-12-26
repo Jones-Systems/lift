@@ -4,8 +4,8 @@ import { barCoverage, smoothBarTrack } from './barPath';
 import { angleAboveLevel, angleAt, angleFromVertical, clamp, distance, median, seen, smooth, weakest } from './geometry';
 import { barTrackFromPose, checkClipSetup, findReps, nearSideOfClip, type LiftSetInput } from './liftReview';
 import {
-  BAR_COVERAGE_GATE, BAR_MAX_GAP_S, MIN_CLIP_SECONDS, REACH as R, REP_FRAME_COVERAGE_GATE, REP_START_WINDOW_S,
-  SIDE_MAX_SHOULDER_TO_TORSO, STICKING_REPORT_MIN_SLOWDOWN,
+  BAR_COVERAGE_GATE, BAR_MAX_GAP_S, MIN_CLIP_SECONDS, REACH as R, REP_FRAME_COVERAGE_GATE,
+  REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_START_WINDOW_S, SIDE_MAX_SHOULDER_TO_TORSO, STICKING_REPORT_MIN_SLOWDOWN,
 } from './thresholds';
 import type { Joint, PoseFrame, Rep, SmoothedBarPoint, WithheldReason } from './types';
 
@@ -213,19 +213,31 @@ function shown(values: number[], margin: number, error: number): Shown {
   return { atLeast: Math.max(0, median(values) - margin), error: Math.hypot(error, scatter) };
 }
 
+// How far the speed departs from the line between its neighbours, a fixed time
+// apart. Frames spaced wider than that also see the curve of a real dip, which
+// grows with the square of the spacing.
+function speedJitter(speed: number[], step: number): number {
+  const lag = Math.max(1, Math.round(R.jitterS / step));
+  const bends = speed.slice(lag, -lag).map((v, i) => Math.abs(v - (speed[i]! + speed[i + 2 * lag]!) / 2));
+  return 1.4826 * median(bends) * Math.min(1, (R.jitterS / (lag * step)) ** 2);
+}
+
 // A real dip needs a peak on both sides. Compare speeds in frame heights per second,
 // then divide by the peak and by the distance travelled. Neither ratio needs a plate.
-function dipInRep(track: readonly SmoothedBarPoint[], rep: Rep) {
+type Dip = { at: number; slowdown: number; prominence: number };
+function dipInRep(track: readonly SmoothedBarPoint[], rep: Rep): Dip | null | undefined {
   const { startT, endT } = rep.phases.concentric;
   const up = track.filter(p => p.t >= startT && p.t <= endT);
   if (up.length < R.minUpSamples || barCoverage(up) < BAR_COVERAGE_GATE
     || up.some((p, i) => p.status === 'gap' || (i > 0 && p.t - up[i - 1]!.t > BAR_MAX_GAP_S))) return undefined;
   const bottom = up[0]!.y; const travel = bottom - up[up.length - 1]!.y;
   if (!(travel > 0)) return undefined;
-  const speed = smooth(up.map(p => -p.vy), Math.round(R.speedWindow * up.length));
+  const raw = up.map(p => -p.vy);
+  const speed = smooth(raw, windowSize(up.map(p => p.t)));
+  const jitter = speedJitter(raw, (up[up.length - 1]!.t - up[0]!.t) / (up.length - 1));
   const later = speed.slice();
   for (let i = later.length - 2; i >= 0; i--) later[i] = Math.max(later[i]!, later[i + 1]!);
-  let peak = 0; let best = null; let prominence = 0;
+  let peak = 0; let best: Dip | null = null; let height = 0;
   for (let i = 0; i < up.length; i++) {
     const at = (bottom - up[i]!.y) / travel;
     const v = Math.max(0, speed[i]!);
@@ -234,11 +246,14 @@ function dipInRep(track: readonly SmoothedBarPoint[], rep: Rep) {
     const slowdown = (peak - v) / peak;
     const recovery = (later[i]! - v) / peak;
     const score = Math.min(slowdown, recovery);
-    if (score >= R.recovery && score > prominence) {
-      prominence = score; best = { at, slowdown, prominence };
+    if (score >= R.recovery && score > (best?.prominence ?? 0)) {
+      best = { at, slowdown, prominence: score }; height = score * peak;
     }
   }
-  return best;
+  if (!best || height >= R.dipNoise * jitter) return best;
+  // Within the track's own shake. One big enough to report leaves the pull unread
+  // instead of smooth. A smaller one would not be reported on its own either way.
+  return best.prominence < STICKING_REPORT_MIN_SLOWDOWN ? null : undefined;
 }
 
 function slowestIn(track: readonly SmoothedBarPoint[], reps: Rep[]): Pick<Reach, 'slowest' | 'slowestReason'> {
@@ -269,15 +284,30 @@ function hipsSideOn(frames: readonly PoseFrame[], side: Side): boolean {
   return widths.length >= R.minSamples && median(widths) <= SIDE_MAX_SHOULDER_TO_TORSO;
 }
 
+// A load that travels and never comes back is either a failed rep or a tracker
+// that slid off the plate. The joints can tell which. A load that stays put is
+// believed, since a lifter can bend down to the bar without lifting it.
+function leftTheLoad({ frames, exercise }: LiftSetInput, side: Side, track: readonly SmoothedBarPoint[]) {
+  if (findReps(frames, exercise, { bar: track })?.length !== 0) return false;
+  const torso = median(frames.map(f => {
+    const shoulder = seen(f, `${side}Shoulder`); const hip = seen(f, `${side}Hip`);
+    return shoulder && hip ? distance(shoulder, hip) : Number.NaN;
+  }));
+  const heights = track.filter(p => p.status !== 'gap').map(p => p.y);
+  return Math.max(...heights) - Math.min(...heights) >= REP_MIN_TRAVEL_SHARE_OF_TORSO * torso;
+}
+
 // Joint motion can locate a rep even when it cannot reliably locate a speed dip.
-function repPath({ frames, exercise, bar }: LiftSetInput, side: Side) {
+function repPath(input: LiftSetInput, side: Side) {
+  const { frames, exercise, bar } = input;
   const aspectRatio = frames[0]!.aspectRatio;
   const inClip = (bar ?? []).filter(p => p.t >= frames[0]!.t && p.t <= frames[frames.length - 1]!.t);
   const tracked = smoothBarTrack(inClip, { aspectRatio });
   // One well-seen sample can have 100% coverage of the supplied track.
   const duration = frames[frames.length - 1]!.t - frames[0]!.t;
   if (tracked.length >= R.minUpSamples && barCoverage(tracked) >= BAR_COVERAGE_GATE
-    && tracked[tracked.length - 1]!.t - tracked[0]!.t >= BAR_COVERAGE_GATE * duration) {
+    && tracked[tracked.length - 1]!.t - tracked[0]!.t >= BAR_COVERAGE_GATE * duration
+    && !leftTheLoad(input, side, tracked)) {
     return { path: tracked, tracker: true };
   }
 

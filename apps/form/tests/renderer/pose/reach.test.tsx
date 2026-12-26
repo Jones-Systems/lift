@@ -332,3 +332,44 @@ test('a single sighting does not replace a full set of joint measurements', () =
   const bar = [{ t: 3, x: 0.5, y: 0.4, confidence: 1 }];
   expect(readReach({ ...clip, bar })).toEqual(readReach(clip));
 });
+
+// A pull from the floor with an optional real dip halfway up. The tracker shakes from frame to frame.
+function pull({ dip = 0, shake = 0, step = 1 } = {}): LiftSetInput {
+  const { frames, truth } = generateClip(MOVEMENTS.deadlift, { fps: 30, reps: 1, timing: { concentricS: 1.6 } });
+  const rep = truth.reps[0]!;
+  const bar = frames.map(({ t }, i) => {
+    const x = (t - rep.startT) / rep.concentricS;
+    const up = x < 0 ? 0 : x <= 1 ? x + dip * Math.sin(2 * Math.PI * x) / (2 * Math.PI)
+      : Math.max(0, Math.min(1, (rep.endT - t) / rep.eccentricS));
+    // Fixed, uneven errors of a fraction of a percent of the frame height.
+    return { t, x: 0.45, y: 0.75 - 0.35 * up + shake * Math.sin(i * i * 1.7), confidence: 1 };
+  });
+  const keep = <T,>(all: T[]) => all.filter((_, i) => i % step === 0);
+  return { exercise: 'deadlift', frames: keep(frames), bar: keep(bar) };
+}
+
+test.each([[1, 0.003], [2, 0.002]])('at frame step %s, tracker shake on a steady pull is not a slow place', (step, most) => {
+  for (const shake of [0.001, most]) expect(readReach(pull({ shake, step })).slowest).toBeNull();
+  const real = readReach(pull({ dip: 0.5, shake: 0.002, step }));
+  expect(Math.abs(real.slowest!.at - 0.5)).toBeLessThan(0.08);
+});
+
+test('a slowdown lost in heavy shake is left unread instead of called smooth', () => {
+  expect(readReach(pull()).slowestReason).toBeNull();
+  const result = readReach(pull({ shake: 0.008 }));
+  expect(result.slowest).toBeNull();
+  expect(result.slowestReason).toBe('bar_not_seen');
+});
+
+test('joints find the rep when the tracker slides off the plate, but a load left on the floor is no rep', () => {
+  const clip = pull();
+  const top = Math.min(...clip.bar!.map(p => p.y));
+  const peak = clip.bar!.findIndex(p => p.y === top);
+  const lost = readReach({ ...clip, bar: clip.bar!.map((p, i) => i > peak ? { ...p, y: top } : p) });
+  expect(lost.abstained).toBeNull();
+  expect(Math.abs(lost.have.hip!.atLeast! - readReach(clip).have.hip!.atLeast!)).toBeLessThan(2);
+  expect(lost.slowest).toBeNull();
+  expect(lost.slowestReason).toBe('bar_not_seen');
+  const still = readReach({ ...clip, bar: clip.bar!.map(p => ({ ...p, y: 0.75 })) });
+  expect(still.abstained).toBe('no_reps');
+});

@@ -205,6 +205,7 @@ export const REACH = Object.freeze({
   ankleMarginDeg: 0.5, hipMarginDeg: 2, ankleErrorDeg: 5, hipErrorDeg: 10,
   // Comparing two views, leave room between a match and a clear gain.
   matchLeg: 0.018, gainLeg: 0.04, depthNoise: 1.65,
-  // Speed windows are fractions of ascent duration. Heights are fractions of travel.
-  speedWindow: 0.05, dipEdge: 0.08, recovery: 0.1, dipWindow: 0.08, minUpSamples: 9,
+  // Speed is smoothed over smoothingS, whatever the frame rate. A dip must stand this
+  // many times above the shake between frames. Heights are fractions of travel.
+  jitterS: 1 / 30, dipNoise: 3.5, dipEdge: 0.08, recovery: 0.1, dipWindow: 0.08, minUpSamples: 9,
 });
