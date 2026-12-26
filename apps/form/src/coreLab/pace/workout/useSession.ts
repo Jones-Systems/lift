@@ -85,6 +85,8 @@ export function useSession(session: Session) {
   const resumeRest = useRef(false);
   const fromPause = useRef(false);
   const exited = useRef(false);
+  /** Why this workout is being saved. It is remembered, so trying again after a failed save means the same thing. */
+  const reason = useRef<'unwell' | undefined>(undefined);
   // Guard against a second press before the parent has rendered the new log.
   const count = useRef(entries.length);
   const { take: takePress, reset: resetPress } = usePressGuard();
@@ -121,6 +123,7 @@ export function useSession(session: Session) {
     resumeRest.current = false;
     setSaveFailed(false);
     setFlourish(false);
+    reason.current = undefined;
     setScreen(next ? 'work' : 'review');
   };
   const leave = (go: () => void) => { hold(); setScreen('paused'); go(); };
@@ -157,7 +160,8 @@ export function useSession(session: Session) {
   /** Steps back to a set that is already logged. */
   const open = (at: number) => {
     const entry = entries[at];
-    if (!entry) return;
+    // A second tap on “done” must not open the set it just logged.
+    if (!entry || !takePress()) return;
     setChanging({ at, value: { reps: entry.reps, kg: entry.kg }, from: screen === 'review' ? 'review' : 'work' });
     setFlourish(false);
     setScreen('work');
@@ -169,7 +173,8 @@ export function useSession(session: Session) {
   const keepChange = () => {
     if (!changing || !sound(changing.value)) return;
     const updated = entries.map((entry, i) => i === changing.at ? { ...entry, ...changing.value } : entry);
-    if (!isSavable({ ...session, entries: updated })) return;
+    // The way back sits where this button appears, so a double tap there must not close the set again.
+    if (!isSavable({ ...session, entries: updated }) || !takePress()) return;
     store(updated);
     closeChange();
     haptic('success');
@@ -195,12 +200,13 @@ export function useSession(session: Session) {
 
   const canSave = isSavable(session);
   /** Saves and moves on to the celebration. When nothing was written, every set stays and the same button tries again. */
-  const finish = () => {
+  const finish = (why?: 'unwell') => {
     if (screen === 'work' || exited.current || !canSave || count.current !== entries.length || !takePress()) return;
     exited.current = true;
+    if (why) reason.current = why;
     rest.skip();
     const { pending: _pending, ...record } = session;
-    if (app.save({ ...record, seconds: clock.read() }) === false) {
+    if (app.save({ ...record, seconds: clock.read() }, reason.current) === false) {
       exited.current = false;
       setSaveFailed(true);
       setScreen('review');
@@ -273,10 +279,11 @@ export function useSession(session: Session) {
     running: screen === 'work' && !!next && changing?.from !== 'review',
     lastTime: lastTime && setWords(lastTime, unit),
     update: (value: Partial<Value>) => {
-      if (changing) setChanging({ ...changing, value: { ...changing.value, ...value } });
+      // Changing a number is deliberate, so the next press counts at once.
+      if (changing) { resetPress(); setChanging({ ...changing, value: { ...changing.value, ...value } }); }
       else if (draft) setEdit({ ...draft, ...value });
     },
-    log, startNext, open, closeChange, keepChange, undo, finish, review, resume, swap, lighter, fewer, skip, canSkip, canAdd, oneMore,
+    log, startNext, open, closeChange, keepChange, undo, finish: () => finish(), finishUnwell: () => finish('unwell'), review, resume, swap, lighter, fewer, skip, canSkip, canAdd, oneMore,
     pause: () => { hold(); setScreen('paused'); },
     cancelReview: () => { setSaveFailed(false); if (fromPause.current && next) setScreen('paused'); else if (next) resume(); else leave(app.back); },
     leave: () => leave(app.back), coach: () => leave(() => app.go('coach', 'workout')),

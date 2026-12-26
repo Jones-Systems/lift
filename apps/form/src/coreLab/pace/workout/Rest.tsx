@@ -1,75 +1,65 @@
-import { memo, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import Animated, {
-  cancelAnimation, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue,
-} from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Animated, { cancelAnimation, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Svg from 'react-native-svg';
 import { Icon } from '../../../features/shared/icons';
-import { PaperFigure } from '../../../features/shared/illustration';
-import { Button, laneOf, p, Round, Txt, useLarge } from '../kit';
-import { clock, setWords } from '../model';
-import { Counter, Lane, run, settle, stride, useBreath, useStill } from '../motion';
-import { slotsOf, type Live } from './useSession';
+import { Button, laneFor, p, Round, Txt, useLarge } from '../kit';
+import { clock, plural, setWords } from '../model';
+import { Counter, Lane, run, useBreath, useStill } from '../motion';
+import { Lap } from './Lap';
 import { MoveMark } from './Track';
+import { slotsOf, type Live } from './useSession';
 import { w } from './workout.tokens';
 
-const t = w.loop;
+const t = w.lap;
 
-/** A lap from the top, clockwise, with a way to find any point and direction along it. */
-function lapOf(width: number, height: number, lane: number) {
-  const r = (height - lane) / 2;
-  const top = lane / 2;
-  const left = height / 2; const right = width - height / 2;
-  const straight = Math.max(0, right - left);
-  const bend = Math.PI * r;
-  const length = 2 * straight + 2 * bend;
-  const d = `M${width / 2} ${top}H${right}A${r} ${r} 0 0 1 ${right} ${height - top}H${left}A${r} ${r} 0 0 1 ${left} ${top}H${width / 2}`;
-  const at = (share: number) => {
-    let s = share * length;
-    if (s <= straight / 2) return { x: width / 2 + s, y: top, turn: 0 };
-    s -= straight / 2;
-    if (s <= bend) { const a = s / r; return { x: right + Math.sin(a) * r, y: height / 2 - Math.cos(a) * r, turn: a * 180 / Math.PI }; }
-    s -= bend;
-    if (s <= straight) return { x: right - s, y: height - top, turn: 180 };
-    s -= straight;
-    if (s <= bend) { const a = s / r; return { x: left - Math.sin(a) * r, y: height / 2 + Math.cos(a) * r, turn: 180 + a * 180 / Math.PI }; }
-    s -= bend;
-    return { x: left + s, y: top, turn: 360 };
-  };
-  return { d, length, at };
+/** The tick for a set that was just logged. For the last set of an exercise, a lane also draws itself round it. */
+function Tick({ fill, deep, whole, play }: { fill: string; deep: string; whole: boolean; play: boolean }) {
+  const still = useStill() || !play;
+  const on = useSharedValue(still ? 1 : 0);
+  useEffect(() => { on.value = still ? 1 : withTiming(1, run(320)); return () => cancelAnimation(on); }, [on, still]);
+  const settle = useAnimatedStyle(() => ({ transform: [{ scale: 0.8 + 0.2 * on.value }] }));
+  const { size, ring } = w.tick;
+  const full = size + ring * 4;
+  const r = (full - ring) / 2;
+  return (
+    <View style={[s.tick, { width: whole ? full : size, height: whole ? full : size }]}>
+      {whole && (
+        <Svg width={full} height={full} style={StyleSheet.absoluteFill}>
+          <Lane d={`M${full / 2} ${ring / 2}A${r} ${r} 0 1 1 ${full / 2} ${full - ring / 2}A${r} ${r} 0 1 1 ${full / 2} ${ring / 2}`} length={Math.PI * 2 * r} width={ring} color={deep} play={play} duration={900} delay={160} />
+        </Svg>
+      )}
+      <Animated.View style={[s.disc, { width: size, height: size, borderRadius: size / 2, backgroundColor: fill }, settle]}><Icon name="check" size={24} color={p.theme.ink} /></Animated.View>
+    </View>
+  );
 }
 
-/** One footprint on the lap. It lands as the rest walks past it, and hops when the rest is over. */
-const Print = memo(function Print({ x, y, turn, side, lit, color, cheer, order, small }: {
-  x: number; y: number; turn: number; side: 1 | -1; lit: boolean; color: string; cheer: boolean; order: number; small: boolean;
-}) {
-  const still = useStill();
-  const land = useSharedValue(1);
-  const hop = useSharedValue(0);
-  const was = useRef(lit);
-  useEffect(() => {
-    if (lit && !was.current && !still) { land.value = 1.9; land.value = withSpring(1, stride); }
-    was.current = lit;
-  }, [land, lit, still]);
-  useEffect(() => {
-    if (!cheer || still) return;
-    hop.value = withDelay(order * 26, withSequence(withTiming(1, run(150)), withSpring(0, stride)));
-    return () => cancelAnimation(hop);
-  }, [cheer, hop, order, still]);
-  const angle = turn * Math.PI / 180;
-  const off = side * (small ? 4 : 5.5);
-  const motion = useAnimatedStyle(() => ({ transform: [
-    { translateX: Math.sin(angle) * hop.value * 9 }, { translateY: -Math.cos(angle) * hop.value * 9 }, { rotate: `${turn}deg` }, { scale: land.value * (small ? 0.84 : 1) },
-  ] }));
+/** What was just done: one set, or a whole exercise when that was its last set. */
+export function Said({ live, short, play = true }: { live: Live; short: boolean; play?: boolean }) {
+  const large = useLarge();
+  const { entries, plan, unit } = live;
+  const slot = slotsOf(plan)[entries.length - 1];
+  const entry = entries.at(-1);
+  if (!slot || !entry) return null;
+  const { move, number } = slot;
+  const whole = number === move.targets.length;
+  const lane = laneFor(move);
+  const reps = entries.slice(entries.length - number).reduce((sum, one) => sum + one.reps, 0);
+  const title = whole ? `That’s ${move.name.toLowerCase()} done` : `Nice, that’s set ${number}`;
+  const detail = whole ? `${plural(number, 'set')}, ${plural(reps, 'rep')}` : `${move.name} · ${setWords(entry, unit)}`;
   return (
-    <Animated.View style={[s.print, { left: x - Math.sin(angle) * off - 9, top: y + Math.cos(angle) * off - 4 }, motion]}>
-      <View style={[s.heel, { backgroundColor: color }]} /><View style={[s.sole, { backgroundColor: color }]} />
-    </Animated.View>
+    <View style={s.said} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${title}. ${detail}`}>
+      {!large && <Tick fill={lane.fill} deep={lane.deep} whole={whole} play={play} />}
+      <View style={s.saidWords}>
+        <Txt role={large ? 'lead' : whole && !short ? 'display' : 'title'}>{title}</Txt>
+        {!(large && short) && <Txt role="detail" color={p.theme.muted}>{detail}</Txt>}
+      </View>
+    </View>
   );
-});
+}
 
 /**
- * "Breathe in" and "Breathe out", in step with the lap as it swells and settles. Only the last word changes, and
+ * "Breathe in" and "Breathe out", in step with the round of air behind the athlete. Only the last word changes, and
  * the wider one always holds its place, so the clock below never moves whatever the typeface or text size.
  */
 function BreathWords({ breath, color }: { breath: SharedValue<number>; color: string }) {
@@ -97,111 +87,72 @@ function BreathWords({ breath, color }: { breath: SharedValue<number>; color: st
   );
 }
 
-function Lap({ live, width, height, index, short }: { live: Live; width: number; height: number; index: number; short: boolean }) {
+/** The rest itself: time left beside an athlete who is getting their breath back, inside a lap that fills as it passes. */
+function Breather({ live, width, height, short }: { live: Live; width: number; height: number; short: boolean }) {
   const { store } = live.rest;
-  const still = useStill();
   const large = useLarge();
   const seconds = useSyncExternalStore(store.subscribe, () => Math.ceil((store.snapshot()?.remainingMs ?? 0) / 1000), () => 0);
   const rest = store.snapshot();
   const over = rest?.status === 'finished';
   const held = rest?.status === 'paused';
-  const lane = laneOf(index);
-  const wide = short ? t.laneShort : t.lane;
-  const lap = useMemo(() => lapOf(width, height, wide), [height, wide, width]);
+  const breath = useBreath();
+  const lane = laneFor(slotsOf(live.plan)[live.entries.length - 1].move);
   const share = over ? 1 : rest ? Math.max(0, 1 - rest.remainingMs / (rest.durationSeconds * 1000)) : 0;
-  const lit = Math.min(t.prints, Math.floor(share * t.prints + 0.02));
-  const breath = useBreath(!held && !over);
-  // The oval the athlete was standing on tips up to become the lap, then keeps breathing.
-  const up = useSharedValue(still ? 1 : 0);
-  useEffect(() => { up.value = still ? 1 : withSpring(1, { ...settle, stiffness: 90, damping: 14 }); return () => cancelAnimation(up); }, [still, up]);
-  const swell = useAnimatedStyle(() => {
-    const size = 0.968 + breath.value * 0.032;
-    return { transform: [{ scaleX: size }, { scaleY: size * (0.42 + 0.58 * up.value) }] };
-  });
-  const lung = useAnimatedStyle(() => ({ transform: [{ scale: 0.8 + breath.value * 0.2 }] }));
-  const chest = useAnimatedStyle(() => ({ transform: [{ scaleX: 1 + breath.value * 0.012 }, { scaleY: 0.992 + breath.value * 0.02 }] }));
-  const athlete = Math.min(t.athlete, height * 0.68);
-  const [w1, h1] = [width - wide * 2 - 22, height - wide * 2 - 22];
   return (
-    <View style={[s.lap, { width, height }]} testID="rest-lap">
-      <Animated.View style={[StyleSheet.absoluteFill, swell]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Animated.View style={[s.lung, { left: wide + 11, top: wide + 11, width: w1, height: h1, borderRadius: h1 / 2, backgroundColor: lane.bed }, lung]} />
-        <Svg width={width} height={height}>
-          <Lane d={lap.d} length={lap.length} width={wide} color={lane.fill} bed={lane.bed} share={share} duration={over ? 500 : 900} />
-          <Path d={`M${width / 2} ${wide * 0.06}V${wide * 0.94}`} stroke={p.theme.card} strokeWidth={5} />
-        </Svg>
-        {Array.from({ length: t.prints }, (_, i) => {
-          const spot = lap.at((i + 0.7) / t.prints);
-          return <Print key={i} {...spot} side={i % 2 ? 1 : -1} lit={i < lit} color={i < lit ? lane.deep : p.theme.card} cheer={over} order={i} small={short} />;
-        })}
-      </Animated.View>
-      <View style={[s.inside, { paddingHorizontal: wide + height * 0.085 }]}>
-        <View style={s.words}>
-          {over ? (
-            <View accessibilityLiveRegion="polite"><Txt role={short ? 'title' : 'display'}>All rested</Txt><Txt role="detail" color={lane.deep}>Go when it suits you</Txt></View>
-          ) : (
-            <>
-              {held ? <Txt role="lead" color={lane.deep}>On hold</Txt> : <BreathWords breath={breath} color={lane.deep} />}
-              <Counter value={clock(seconds)} size={short ? t.clockShort : t.clock} label={`${seconds} seconds of rest left`} maxScale={1.15} testID="rest-clock" />
-            </>
-          )}
-        </View>
-        {!large && (
-          <Animated.View style={[s.athlete, { marginHorizontal: -athlete * 0.22 }, chest]}>
-            <PaperFigure decorative movement="stand" size={athlete} state={over ? 'celebrate' : 'still'} />
-          </Animated.View>
-        )}
-      </View>
-    </View>
+    <Lap width={width} height={height} lane={lane} share={share} stroll={!over && !held} breath={breath} short={short} bare={large && short}>
+      {over ? <View accessibilityLiveRegion="polite"><Txt role="title">Ready when you are</Txt></View> : (
+        <>
+          {held ? <Txt role="lead" color={lane.deep}>On hold</Txt> : !large && <BreathWords breath={breath} color={lane.deep} />}
+          <Counter value={clock(seconds)} size={short ? t.clockShort : t.clock} label={`${seconds} seconds of rest left`} maxScale={1.4} testID="rest-clock" />
+        </>
+      )}
+    </Lap>
   );
 }
 
-/** Rest between sets: a lap that breathes, what was just done behind you and what is coming ahead of you. */
+/** The height a lap can have on this screen, so what matters below it stays in view. */
+export function lapHeight(view: { height: number }, short: boolean, large: boolean, around: number, most: number = t.most) {
+  return large ? (short ? t.largeShort : t.large) : Math.round(Math.max(t.least, Math.min(most, view.height - around + (short ? 80 : 0))));
+}
+
+/** Rest between sets: what was just done, a moment to breathe, and what is coming. */
 export function Rest({ live, view, short }: { live: Live; view: { width: number; height: number }; short: boolean }) {
   const large = useLarge();
-  const still = useStill();
   const { entries, plan, next, unit, rest } = live;
-  const stamp = useSharedValue(still ? 1 : 0);
-  useEffect(() => { stamp.value = still ? 1 : withDelay(80, withSpring(1, stride)); return () => cancelAnimation(stamp); }, [stamp, still]);
-  // The tick drops onto the page like a footfall. It is readable from its first frame.
-  const drop = useAnimatedStyle(() => ({ transform: [{ translateY: -16 * (1 - stamp.value) }, { rotate: `${-24 * (1 - stamp.value)}deg` }, { scale: 1.35 - 0.35 * stamp.value }] }));
   const last = slotsOf(plan)[entries.length - 1];
-  const entry = entries.at(-1);
-  if (!next || !last || !entry) return null;
+  if (!next || !last) return null;
   const over = rest.status === 'finished';
   const held = rest.status === 'paused';
-  const before = laneOf(last.index);
   const width = Math.min(view.width - p.space.l * 2, 420);
-  const height = Math.round(Math.max(t.least, Math.min(t.most, view.height - (short ? 452 : 540))));
-  const fresh = next.number === 1;
   const brief = large || view.width < 380;
+  const fresh = next.number === 1;
+  const [behind, ahead] = [last.move.name.toLowerCase(), next.move.name.toLowerCase()];
+  const upNext = (
+    <View style={s.next}>
+      {!large && <MoveMark move={next.move} size={w.next.mark} />}
+      <View style={s.saidWords}>
+        <Txt role={fresh ? 'lead' : 'strong'}>{fresh ? `Next, ${ahead}` : `${next.move.name} again`}</Txt>
+        <Txt role="detail" color={p.theme.muted}>{`Set ${next.number} of ${next.move.targets.length} · ${setWords(live.draft ?? next.draft, unit)}`}</Txt>
+      </View>
+    </View>
+  );
   return (
     <View style={s.page}>
       <ScrollView testID="workout-rest" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
-        <View style={s.said} accessible accessibilityLiveRegion="polite" accessibilityLabel={`Nice, that’s set ${last.number}. ${last.move.name}, ${setWords(entry, unit)}`}>
-          <Animated.View style={[s.tick, { backgroundColor: before.fill }, drop]}><Icon name="check" size={24} color={p.theme.ink} /></Animated.View>
-          <View style={s.saidWords}>
-            <Txt role="title">{`Nice, that’s set ${last.number}`}</Txt>
-            <Txt role="detail" color={p.theme.muted}>{`${last.move.name} · ${setWords(entry, unit)}`}</Txt>
-          </View>
-        </View>
-        <Lap live={live} width={width} height={height} index={last.index} short={short} />
+        <Said live={live} short={short} />
+        {large && upNext}
+        <Breather live={live} width={width} height={lapHeight(view, short, large, fresh ? 585 : 520)} short={short} />
         <View style={s.controls}>
           {!over && <Button compact kind="soft" label="15 seconds less" text={brief ? '−15 sec' : '15 sec less'} onPress={() => rest.adjust(-15)} testID="rest-less" />}
           {!over && <Round icon={held ? 'play' : 'pause'} label={held ? 'Carry on resting' : 'Hold the rest'} onPress={() => held ? rest.resume() : rest.pause()} testID="rest-hold" />}
           <Button compact kind="soft" label="15 seconds more" text={brief ? '+15 sec' : '15 sec more'} onPress={() => rest.adjust(15)} testID="rest-more" />
         </View>
-        <View style={s.next}>
-          <MoveMark move={next.move} index={next.index} size={w.next.mark} />
-          <View style={s.saidWords}>
-            <Txt role="strong">{fresh ? `Next, ${next.move.name}` : `${next.move.name} again`}</Txt>
-            <Txt role="detail" color={p.theme.muted}>{`Set ${next.number} of ${next.move.targets.length} · ${setWords(live.draft ?? next.draft, unit)}`}</Txt>
-          </View>
-        </View>
+        {!large && upNext}
       </ScrollView>
       <View style={[s.dock, short && s.dockShort]}>
-        <Button kind="soft" icon="chevron-left" label={`Back to set ${last.number}`} text={large ? 'Back' : `Set ${last.number}`} hint="Look at it again or change it" onPress={() => live.open(entries.length - 1)} testID="rest-back" style={s.back} />
-        <Button grow label="Start next set" text={large ? 'Next' : `Start set ${next.number}`} trail="chevron-right" onPress={live.startNext} testID="rest-next" />
+        <Button kind="soft" icon="chevron-left" label={fresh ? `Back to ${behind}` : `Back to set ${last.number}`} text={large ? 'Back' : fresh ? undefined : `Set ${last.number}`}
+          hint="Look at that set again or change it" onPress={() => live.open(entries.length - 1)} testID="rest-back" style={s.back} />
+        <Button label={fresh ? `Start ${ahead}` : 'Start next set'} text={large ? 'Start' : fresh ? undefined : `Start set ${next.number}`} trail="chevron-right" onPress={live.startNext} testID="rest-next" style={s.go} />
       </View>
     </View>
   );
@@ -213,19 +164,14 @@ const s = StyleSheet.create({
   bodyShort: { gap: p.space.sm, paddingVertical: p.space.xs },
   said: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },
   saidWords: { flexShrink: 1 },
-  tick: { flexShrink: 0, width: w.tick, height: w.tick, borderRadius: w.tick, alignItems: 'center', justifyContent: 'center' },
-  lap: { alignSelf: 'center' },
-  lung: { position: 'absolute' },
-  print: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: p.size.hair },
-  sole: { width: t.sole[0], height: t.sole[1], borderRadius: t.sole[1] },
-  heel: { width: t.heel[0], height: t.heel[1], borderRadius: t.heel[1] },
-  inside: { ...StyleSheet.absoluteFill, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  words: { flexShrink: 1, gap: p.space.xxs },
+  tick: { flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  disc: { alignItems: 'center', justifyContent: 'center' },
   breathe: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.xs + 1 },
-  athlete: { transformOrigin: 'bottom' },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: p.space.m },
   next: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },
-  dock: { flexDirection: 'row', gap: p.space.s, paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m },
+  // Side by side where both fit. Where they don't, the way back moves below the main button.
+  dock: { flexDirection: 'row', flexWrap: 'wrap-reverse', gap: p.space.s, paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m },
   dockShort: { paddingBottom: p.space.s, paddingTop: p.space.xs },
-  back: { paddingHorizontal: p.space.ml },
+  back: { flexGrow: 1, paddingHorizontal: p.space.ml },
+  go: { flexGrow: 3, paddingHorizontal: p.space.l },
 });

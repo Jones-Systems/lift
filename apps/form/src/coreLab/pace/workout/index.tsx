@@ -9,12 +9,12 @@ import { Counter, Tap } from '../motion';
 import { TypeNumber, type Field } from './Numbers';
 import { NotWorking, Paused, Unwell, type Help } from './Paused';
 import { Rest } from './Rest';
-import { Review } from './Review';
+import { LoggedSets, Review } from './Review';
 import { CueSheet, SetScreen } from './SetScreen';
 import { Track } from './Track';
 import { useSession, type Live } from './useSession';
 
-type Panel = Field | Help | 'cue';
+type Panel = Field | Help | 'cue' | 'sets';
 
 /** Time in the workout. While the clock runs, tapping it pauses. */
 function Timer({ live }: { live: Live }) {
@@ -52,7 +52,7 @@ function Open({ session }: { session: Session }) {
       if (layout.width && layout.height && (layout.width !== view.width || layout.height !== view.height)) setView({ width: layout.width, height: layout.height });
     }}>
       <View style={s.bar}>
-        <View style={s.side}><Round icon="chevron-left" label={stage === 'review' ? 'Back' : 'Leave for now'} hint={stage === 'review' ? undefined : 'Your workout stays open'} onPress={stage === 'review' ? live.cancelReview : live.leave} /></View>
+        <View style={s.side}><Round icon="chevron-left" label={stage === 'review' && live.next ? 'Back' : 'Leave for now'} hint={stage === 'review' && live.next ? undefined : 'Your workout stays open'} onPress={stage === 'review' ? live.cancelReview : live.leave} /></View>
         <Timer live={live} />
         <View style={[s.side, s.end]}>
           {stage !== 'review' && <Button kind="plain" compact label="Finish" hint="Look back at your sets before saving" onPress={live.review} testID="workout-finish" style={s.finish} />}
@@ -62,10 +62,11 @@ function Open({ session }: { session: Session }) {
       {stage === 'set' && <SetScreen key={live.changing ? `again-${live.changing.at}` : `set-${live.entries.length}`} live={live} view={view} short={short} open={open} />}
       {stage === 'rest' && <Rest key={live.entries.length} live={live} view={view} short={short} />}
       {stage === 'paused' && <Paused live={live} view={view} short={short} open={open} />}
-      {stage === 'review' && <Review live={live} view={view} short={short} />}
+      {stage === 'review' && <Review live={live} view={view} short={short} pick={() => open('sets')} />}
       {(panel === 'reps' || panel === 'kg') && live.value && (
         <TypeNumber field={panel} value={live.value} unit={live.unit} setUnit={live.setUnit} done={live.update} close={close} />
       )}
+      {panel === 'sets' && <LoggedSets live={live} close={close} />}
       {panel === 'cue' && <CueSheet live={live} close={close} />}
       {panel === 'unwell' && <Unwell live={live} close={close} />}
       {panel === 'swap' && <NotWorking live={live} close={close} />}

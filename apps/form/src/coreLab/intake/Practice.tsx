@@ -31,7 +31,7 @@ export function Practice({ theme, reps, confirmed, typing, change, onEditing, un
   );
 
   return (
-    <View style={[s.practice, theme.id === 'pace' ? s.open : { borderColor: theme.line }]}>
+    <View style={[s.practice, { borderColor: theme.line }]}>
       {!typing && <View style={s.summary}>
         <Type theme={theme} role="title">Squat</Type>
         <Type theme={theme} color={theme.muted}>Target  {PRACTICE_REPS} reps</Type>
@@ -76,7 +76,6 @@ export function SampleHistory({ theme, reps }: Sample) {
 
 const s = StyleSheet.create({
   practice: { gap: v3.space.s8, borderTopWidth: v3.stroke.line, paddingTop: v3.space.s12 },
-  open: { borderTopWidth: 0 },
   shrink: { flexShrink: 1 },
   receipt: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: v3.space.s16, paddingVertical: v3.space.s8, columnGap: v3.space.s8 },

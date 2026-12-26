@@ -116,7 +116,7 @@ export function Movements({ theme, plan, profile }: SummaryProps) {
               onPress={() => setExpanded(open ? null : move.id)}
               style={({ pressed }) => [s.row, pressed && { backgroundColor: theme.soft }]}>
               {fontScale <= 1.25 && <Type theme={theme} role="strong" color={theme.action}
-                style={[s.ordinal, { fontFamily: theme.id === 'pace' ? 'BarlowSemiCondensed700' : theme.display }]}>
+                style={[s.ordinal, { fontFamily: theme.display }]}>
                 {index + 1}
               </Type>}
               <View style={s.main}>

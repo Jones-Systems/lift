@@ -6,6 +6,7 @@ import { Icon } from '../../features/shared/icons';
 import { haptic } from '../../features/shared/motion';
 import type { Plan, Profile, Theme } from '../contract';
 import { Type } from '../kit';
+import { WeekLap } from '../pace/setupWeek';
 import { useStudioFontScale } from '../typeScale';
 import { LinkRow } from './Choices';
 import { comingWeek, countLabel, dayNames, workoutSize } from './model';
@@ -17,7 +18,6 @@ export function WeekStrip({ theme, profile, today }: ScheduleProps & { today: Da
   const week = comingWeek(today);
   const { width } = useWindowDimensions();
   const fontScale = useStudioFontScale();
-  const pace = theme.id === 'pace';
   const grove = theme.id === 'grove';
   const selectedDates = week.filter(({ day }) => days.includes(day));
   const label = `Today, ${longDate(today)}. Workout days, ${selectedDates.map(({ date }) => longDate(date)).join(', ')}`;
@@ -45,7 +45,7 @@ export function WeekStrip({ theme, profile, today }: ScheduleProps & { today: Da
           <View key={day} style={[s.day, index === 0 && s.today]}>
             <Type theme={theme} role="caption" color={selected ? theme.ink : theme.muted}
               style={index === 0 ? { fontFamily: theme.bold } : undefined}>{index === 0 ? 'Today' : WEEKDAY_SHORT[day]}</Type>
-            <View style={[s.marker, pace && s.paceMarker, grove && s.groveMarker, {
+            <View style={[s.marker, grove && s.groveMarker, {
               backgroundColor: selected ? theme.action : theme.paper,
               borderColor: selected ? theme.action : theme.line,
             }]}>
@@ -102,6 +102,8 @@ export function Week({ theme, profile, plan, today, change, edit }: WeekProps) {
     haptic('selection');
     if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
   }
+
+  if (theme.id === 'pace') return <WeekLap profile={profile} today={today} origin={origin} notice={notice} pick={pick} edit={edit} />;
 
   return (
     <View style={s.week}>
@@ -160,7 +162,6 @@ const s = StyleSheet.create({
   day: { flex: 1, gap: v3.space.s6, alignItems: 'center' },
   today: { flex: 1.35 },
   marker: { width: v3.size.pt28, height: v3.size.pt28, borderRadius: v3.radius.r14, borderWidth: v3.stroke.outline, alignItems: 'center', justifyContent: 'center' },
-  paceMarker: { borderRadius: v3.radius.r5 },
   groveMarker: { borderTopRightRadius: v3.radius.r4, borderBottomLeftRadius: v3.radius.r4 },
   summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: v3.space.s8 },
   row: { minHeight: v3.size.pt49, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',

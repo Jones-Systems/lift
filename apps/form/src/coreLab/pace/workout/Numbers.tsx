@@ -36,7 +36,7 @@ function Dial({ field, value, unit, lane, short, wide, room, update, type }: {
   const figures = wide ? t.number : Math.max(t.least, Math.min(t.half, Math.floor((room - size * 2 - p.space.ml - p.space.s) / across)));
   const noun = reps ? 'reps' : 'weight';
   return (
-    <View style={[s.dial, { backgroundColor: lane.bed, minHeight: short ? t.highShort : t.high }]}>
+    <View style={[s.dial, { minHeight: short ? t.highShort : t.high }]}>
       <Round icon="minus" label={`Less ${noun}`} size={size} fill={p.theme.card} onPress={() => move(-1)} disabled={reps ? value.reps <= 1 : value.kg <= 0} testID={`less-${field}`} />
       <Tap onPress={type} label={reps ? `${shown} ${word}` : `Weight, ${shown} ${unit}`} hint="Type a number" testID={`type-${field}`} style={[s.number, wide && s.across]}>
         <Counter value={shown} size={figures} align="center" maxScale={1.3} />
@@ -119,7 +119,7 @@ const s = StyleSheet.create({
   numbers: { flexDirection: 'row', gap: p.space.s },
   stack: { flexDirection: 'column' },
   fill: { flex: 1 },
-  dial: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: p.radius.pill, padding: p.space.s - 1 },
+  dial: { backgroundColor: p.theme.soft, flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: p.radius.pill, padding: p.space.s - 1 },
   number: { flexGrow: 1, flexShrink: 1, minHeight: p.size.touch, alignItems: 'center', justifyContent: 'center' },
   across: { flexDirection: 'row', gap: p.space.s },
   tuck: { marginTop: -p.space.xs },

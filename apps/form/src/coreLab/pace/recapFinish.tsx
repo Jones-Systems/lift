@@ -4,12 +4,12 @@ import Animated, {
   cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { Counter, run, stride, Tap, useStill } from './motion';
-import { laneOf, p, Txt, useTextScale } from './kit';
+import { Counter, run, settle, stride, useStill } from './motion';
+import { p, Txt, useTextScale } from './kit';
 import { plural } from './model';
 import { r } from './recap.tokens';
 import { Strider, strideLength } from './recapStrider';
-import { SetTrack, trackFor, type TrackSet } from './SetTrack';
+import { SetTrack, trackFor, type TrackLane } from './SetTrack';
 
 const ease = Easing.out(Easing.quad);
 
@@ -41,51 +41,43 @@ function Tail({ x, y, long, held, broken, wave }: { x: number; y: number; long: 
 /* ---------- the scene ---------- */
 
 /**
- * The finish line. Set lanes draw round the bend, the athlete jogs the home straight and breaks the ribbon, and
- * the sun brightens behind them. It plays once. When still, or opened later, everything is already in place.
+ * The finish line after a whole workout. Lanes draw round the bend, the athlete jogs the home straight and breaks the
+ * ribbon, and the sun brightens behind them. It plays once. Opened again later, everything is already in place.
  */
-export function Finish({ sets, width, height, mood, planned }: {
-  sets: readonly TrackSet[]; width: number; height: number; planned: number;
-  /** `finish` plays the celebration, `happy` holds its last moment, `calm` is the same place later on, and `waiting` has the ribbon still up. */
-  mood: 'finish' | 'happy' | 'calm' | 'waiting';
+export function Finish({ lanes, sets, width, height, fresh }: {
+  lanes: readonly TrackLane[]; sets: number; width: number; height: number;
+  /** The workout was finished just now. */
+  fresh: boolean;
 }) {
   const still = useStill();
   const large = useTextScale() > 1.2;
-  const celebrate = mood === 'finish';
-  const play = celebrate && !still;
-  const done = sets.filter(set => set.done).length;
-  const track = useMemo(() => trackFor(sets, width, height), [sets, width, height]);
-  const ground = track.middle + track.infield + track.thick * 0.55;
+  const play = fresh && !still;
+  const track = useMemo(() => trackFor(lanes.length, width, height), [lanes.length, width, height]);
+  const ground = track.middle + track.radii[0] - track.wide * 0.6;
   const figure = height * r.athlete.share;
-  const waiting = mood === 'waiting';
-  const line = width * (waiting ? r.athlete.waitLine : r.athlete.line);
-  const finish = width * (waiting ? r.athlete.waitAt : r.athlete.finish);
+  const line = width * r.athlete.line;
+  const finish = width * r.athlete.finish;
   const contact = reaches((line - figure * 0.06 - r.athlete.start) / (finish - r.athlete.start));
 
   const ran = useSharedValue(play ? 0 : 1);
   const pace = useSharedValue(play ? 1 : 0);
-  const cheer = useSharedValue(play || mood === 'calm' || waiting ? 0 : 1);
+  const cheer = useSharedValue(fresh && still ? 1 : 0);
   const hop = useSharedValue(0);
-  const broken = useSharedValue(play || waiting ? 0 : 1);
+  const broken = useSharedValue(play ? 0 : 1);
   const glow = useSharedValue(0);
   const sun = useSharedValue(play ? 0 : 1);
-  const [count, setCount] = useState(play ? undefined : done);
+  const [count, setCount] = useState(play ? undefined : sets);
 
   useEffect(() => {
-    if (waiting && !still) {
-      // Keen to go: two light bounces on the spot.
-      hop.value = withDelay(500, withSequence(withTiming(0.4, run(150)), withTiming(0, run(170)), withTiming(0.4, run(150)), withTiming(0, run(170))));
-      return () => cancelAnimation(hop);
-    }
     if (!play) return;
     ran.value = withTiming(1, run(r.time.run, ease));
     pace.value = withDelay(r.time.run - 330, withTiming(0, run(330)));
-    sun.value = withDelay(150, withSpring(1, { ...stride, stiffness: 70, damping: 14 }));
-    broken.value = withDelay(contact, withSpring(1, { ...stride, stiffness: 60, damping: 9 }));
-    cheer.value = withDelay(contact + 60, withSpring(1, stride));
+    sun.value = withDelay(150, withTiming(1, run(1100)));
+    broken.value = withDelay(contact, withSpring(1, { ...stride, stiffness: 60, damping: 11 }));
+    cheer.value = withDelay(contact + 60, withSpring(1, settle));
     glow.value = withDelay(contact, withSequence(withTiming(1, run(420)), withTiming(0, run(1100, Easing.inOut(Easing.quad)))));
     // One light hop as the athlete comes to a stop.
-    hop.value = withDelay(r.time.run - 60, withSequence(withTiming(0.6, run(170)), withTiming(0, run(200, Easing.in(Easing.quad)))));
+    hop.value = withDelay(r.time.run - 60, withSequence(withTiming(0.5, run(170)), withTiming(0, run(200, Easing.in(Easing.quad)))));
     return () => { [ran, pace, sun, broken, cheer, glow, hop].forEach(cancelAnimation); };
     // The run plays once for the size it opened at.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -94,23 +86,16 @@ export function Finish({ sets, width, height, mood, planned }: {
   // The infield is clear until the athlete has run past it. Then the last few laps tick up to the real count.
   const clear = reaches(Math.min(0.97, (track.bend + track.infield + figure * 0.18 - r.athlete.start) / (finish - r.athlete.start)));
   useEffect(() => {
-    if (!play || count === done) return;
-    const timer = setTimeout(() => setCount(old => old === undefined ? Math.max(1, done - 3) : old + 1), count === undefined ? clear : r.time.beat);
+    if (!play || count === sets) return;
+    const timer = setTimeout(() => setCount(old => old === undefined ? Math.max(1, sets - 3) : old + 1), count === undefined ? clear : r.time.beat);
     return () => clearTimeout(timer);
-  }, [clear, count, done, play]);
-
-  const again = () => {
-    if (still || !celebrate) return;
-    hop.value = withSequence(withTiming(0.6, run(170)), withTiming(0, run(200, Easing.in(Easing.quad))));
-    cheer.value = withSequence(withTiming(0.55, run(120)), withSpring(1, stride));
-    glow.value = withSequence(withTiming(1, run(420)), withTiming(0, run(1100, Easing.inOut(Easing.quad))));
-  };
+  }, [clear, count, play, sets]);
 
   const x = useDerivedValue(() => r.athlete.start + (finish - r.athlete.start) * ran.value);
   const phase = useDerivedValue(() => (x.value - finish) / (figure * strideLength.jog));
   const running = useAnimatedStyle(() => ({ transform: [{ translateX: x.value - figure / 2 }] }));
   const rising = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - sun.value) * height * 0.4 }, { scale: 0.7 + 0.3 * sun.value }] }));
-  const glowing = useAnimatedStyle(() => ({ transform: [{ scale: 1 + glow.value * 0.3 }] }));
+  const glowing = useAnimatedStyle(() => ({ transform: [{ scale: 1 + glow.value * 0.2 }] }));
   const drive = useMemo(() => ({ phase, pace, cheer, hop }), [phase, pace, cheer, hop]);
 
   const near = { x: line - r.post.slant / 2, foot: height - 4 };
@@ -128,13 +113,13 @@ export function Finish({ sets, width, height, mood, planned }: {
   const numeral = large ? r.count.small : r.count.size * Math.min(1, track.infield / 48);
 
   return (
-    <Tap role={celebrate && !still ? 'button' : 'none'} label={celebrate && !still ? 'Cheer again' : undefined} give={1} onPress={again} style={{ width, height }}>
+    <View style={{ width, height }}>
       <Animated.View style={[s.sun, { left: finish - size / 2, top: height * r.sun.top - size / 2 }, rising]}>
         <Animated.View style={[StyleSheet.absoluteFill, glowing]}><Svg width={size} height={size} viewBox="0 0 100 100"><Circle cx={50} cy={50} r={50} fill={p.color.sunBed} /></Svg></Animated.View>
         <Svg width={size} height={size} viewBox="0 0 100 100"><Circle cx={50} cy={50} r={37} fill={p.color.sun} /></Svg>
       </Animated.View>
       <View style={StyleSheet.absoluteFill}>
-        <SetTrack sets={sets} track={track} drawn={mood === 'calm'} />
+        <SetTrack lanes={lanes} track={track} drawn={!fresh} />
       </View>
       <View style={StyleSheet.absoluteFill}>
         <Svg width={width} height={height}>
@@ -146,12 +131,12 @@ export function Finish({ sets, width, height, mood, planned }: {
         </Svg>
       </View>
       <View style={[s.infield, { left: track.bend - track.infield, top: track.middle - track.infield, width: track.infield * 2, height: track.infield * 2 }]}
-        accessible accessibilityLabel={waiting ? `Set ${Math.min(done + 1, planned)} of ${planned}` : done < planned ? `${done} of ${plural(planned, 'set')}` : plural(done, 'set')}>
+        accessible accessibilityLabel={plural(sets, 'set')}>
         {count !== undefined && (
           <>
-            {waiting && <Txt role="small" color={p.theme.muted} center style={s.close}>Set</Txt>}
-            <Counter fresh={play} value={String(waiting ? Math.min(done + 1, planned) : count)} size={numeral} align="center" maxScale={1} label=" " />
-            <Txt role="small" color={p.theme.muted} center style={s.close}>{waiting ? `of ${planned}` : done < planned ? `of ${planned} sets` : done === 1 ? 'set' : 'sets'}</Txt>
+            <Counter fresh={play} value={String(count)} size={numeral} align="center" maxScale={1} label=" " />
+            {/* Larger words would run over the lanes. The line above the picture says it as well. */}
+            {!large && <Txt role="small" color={p.theme.muted} center style={s.close}>{sets === 1 ? 'set' : 'sets'}</Txt>}
           </>
         )}
       </View>
@@ -162,7 +147,7 @@ export function Finish({ sets, width, height, mood, planned }: {
       </Animated.View>
       <Tail x={near.x} y={near.foot - chest} long={span / 2 + 4} held={tilt} wave={82} broken={broken} />
       <Post x={near.x} foot={near.foot} tall={tall} near />
-    </Tap>
+    </View>
   );
 }
 

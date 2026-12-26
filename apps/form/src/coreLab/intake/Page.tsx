@@ -35,21 +35,19 @@ function Progress({ progress, theme }: { progress: PageProps['progress']; theme:
   if (!progress) return null;
   const { number, total, label } = progress;
   const text = `Step ${number} of ${total}`;
-  const pace = theme.id === 'pace';
   const grove = theme.id === 'grove';
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel={label} testID="intake-progress"
       accessibilityValue={{ min: 1, max: total, now: number, text }}
       aria-valuemin={1} aria-valuemax={total} aria-valuenow={number} aria-valuetext={text}
       style={[s.progress, grove && s.groveProgress]}>
-      <Type theme={theme} role="caption" color={theme.muted}
-        style={[s.progressLabel, pace && { fontFamily: theme.bold }]}>
+      <Type theme={theme} role="caption" color={theme.muted} style={s.progressLabel}>
         {label} · {text}
       </Type>
       <View style={[s.track, grove && s.groveTrack]}>
         {Array.from({ length: total }, (_, i) => (
           <View key={i} style={[
-            s.segment, pace && s.paceSegment, grove && s.leaf,
+            s.segment, grove && s.leaf,
             { backgroundColor: i < number ? theme.action : theme.line },
           ]} />
         ))}
@@ -76,9 +74,8 @@ export function Page({
   const compact = viewport.height < 620 || large || equipment || step === 'ready' || step === 'week';
   const narrow = viewport.width < 365 || large;
   const inline = viewport.height < 465 || large || quickPlan || equipment;
-  const pace = theme.id === 'pace';
   const grove = theme.id === 'grove';
-  const gutter = narrow ? 16 : pace ? 22 : 24;
+  const gutter = narrow ? 16 : 24;
   const planTitleSize = Math.max(22, Math.min(30, Math.floor((viewport.width - 2 * gutter) / (6.2 * fontScale))));
   const heroHeight = Math.round(Math.min(viewport.width * 0.72, viewport.height * 0.34));
   let artHeight = compact ? 92 : grove ? 148 : 128;
@@ -93,7 +90,7 @@ export function Page({
   }
   const scene = art && !enteringReps && !(step === 'name' && compact) ? (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-      style={{ marginHorizontal: grove || practice || pace && hero ? -gutter : 0 }}>
+      style={{ marginHorizontal: grove || practice ? -gutter : 0 }}>
       <Scene {...art} height={artHeight} reduced={reduced} />
     </View>
   ) : null;
@@ -111,8 +108,7 @@ export function Page({
   );
   const heading = (
     <Type theme={theme} role="display" style={[
-      pace && (viewport.width >= 400 || !(practice || quickPlan)) && s.paceTitle,
-      practice && !pace && !short && s.practiceTitle,
+      practice && !short && s.practiceTitle,
       grove && s.center,
       narrow && s.smallTitle,
       large && step === 'ready' && { fontSize: planTitleSize, lineHeight: planTitleSize + 5 },
@@ -127,7 +123,6 @@ export function Page({
         {lead && <Type theme={theme} color={theme.muted}
           style={[grove && s.center, practice && s.instruction]}>{lead}</Type>}
       </View>
-      {pace && scene}
     </>
   );
 
@@ -172,14 +167,12 @@ const s = StyleSheet.create({
   practiceTitle: { fontSize: v3.typeSize.pt40, lineHeight: v3.leading.pt44 },
   instruction: { fontSize: v3.typeSize.pt19, lineHeight: v3.leading.pt26 },
   center: { textAlign: 'center' },
-  paceTitle: { fontSize: v3.typeSize.pt40, lineHeight: v3.leading.pt43 },
   smallTitle: { fontSize: v3.typeSize.pt30, lineHeight: v3.leading.pt35, letterSpacing: v3.tracking.tight80 },
   progress: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s16, flexWrap: 'wrap' },
   progressLabel: { flexShrink: 1, fontVariant: ['tabular-nums'] },
   groveProgress: { alignSelf: 'center', justifyContent: 'center', gap: v3.space.s8 },
   track: { flexDirection: 'row', gap: v3.space.s4, flex: 1, minWidth: v3.size.pt96, alignItems: 'center' },
   segment: { height: v3.size.pt6, borderRadius: v3.radius.r4, flex: 1 },
-  paceSegment: { height: v3.size.pt8, borderRadius: 0, transform: [{ skewX: '-15deg' }] },
   groveTrack: { flex: 0, width: v3.size.pt108, gap: v3.space.s3 },
   leaf: { height: v3.size.pt9, borderRadius: 0, borderTopLeftRadius: v3.radius.r8, borderBottomRightRadius: v3.radius.r8 },
   footer: { gap: v3.space.s4, paddingTop: v3.space.s8, paddingBottom: v3.space.s8 },

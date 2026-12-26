@@ -23,13 +23,12 @@ export function Choices<T extends string | number>({ theme, label, options, valu
   const fontScale = useStudioFontScale();
   const [width, setWidth] = useState(0);
   const [picked, setPicked] = useState(false);
-  const pace = theme.id === 'pace';
   const grove = theme.id === 'grove';
   const dawn = theme.id === 'dawn';
   const numeric = typeof value === 'number';
   const pair = options.length === 2 && width >= 300 && fontScale <= 1.15;
   const grid = width >= 300 && fontScale <= 1.2 && (
-    pair || dawn && options.length === 4 || numeric && !pace
+    pair || dawn && options.length === 4 || numeric
   );
   const columns = numeric && options.length === 3 ? 3 : 2;
   const tabStop = Math.max(0, options.findIndex(option => option.value === value));
@@ -37,7 +36,7 @@ export function Choices<T extends string | number>({ theme, label, options, valu
   return (
     <View style={s.block} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
       <View accessibilityRole="radiogroup" accessibilityLabel={label}
-        style={[dawn && s.tiles, grid && s.grid, pace && !pair && { borderTopWidth: v3.stroke.focus, borderColor: theme.ink }]}>
+        style={[dawn && s.tiles, grid && s.grid]}>
         {options.map(({ title, icon, value: key, detail }, index) => {
           const active = value === key;
           const color = active ? theme.action : theme.ink;
@@ -64,11 +63,6 @@ export function Choices<T extends string | number>({ theme, label, options, valu
                 (active || pressed) && { backgroundColor: theme.soft },
                 pressed && s.pressed,
               ]}>
-              {pace && !numeric && !pair && fontScale <= 1.25 && (
-                <Type theme={theme} color={active ? theme.action : theme.muted} style={s.index}>
-                  {String(index + 1).padStart(2, '0')}
-                </Type>
-              )}
               {grove && !grid && (
                 <View style={[s.bud, { backgroundColor: active ? theme.action : theme.paper, borderColor: active ? theme.action : theme.muted }]}>
                   {active && <Icon name="check" color={theme.onAction} size={17} />}
@@ -77,15 +71,9 @@ export function Choices<T extends string | number>({ theme, label, options, valu
               {icon && dawn && fontScale <= 1.25 && <Icon name={icon} color={color} size={grid ? 28 : 24} />}
               <View style={[s.words, (!grid || pair) && s.fill]}>
                 <Type theme={theme} role="strong" color={color} style={[
-                  grid && numeric && s.center, numeric && { fontFamily: pace ? 'BarlowSemiCondensed700' : theme.display, fontSize: v3.typeSize.pt25, lineHeight: v3.leading.pt31 },
+                  grid && numeric && s.center, numeric && { fontFamily: theme.display, fontSize: v3.typeSize.pt25, lineHeight: v3.leading.pt31 },
                 ]}>{title}</Type>
                 {detail && !pair && <Type theme={theme} color={theme.muted}>{detail}</Type>}
-                {pace && numeric && (
-                  <View style={s.meter} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                    <View style={[s.ink, { flex: Number(key), backgroundColor: color }]} />
-                    <View style={{ flex: Number(options[options.length - 1].value) - Number(key) }} />
-                  </View>
-                )}
               </View>
               {(!grove || grid) && (
                 <View style={grid && !numeric && icon ? s.corner : undefined}>
@@ -176,11 +164,8 @@ const s = StyleSheet.create({
   gridItem: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'space-between', gap: v3.space.s8, borderWidth: v3.stroke.outline },
   pair: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: v3.space.s10, gap: v3.space.s4 },
   numberTile: { alignItems: 'center', paddingHorizontal: v3.space.s4 },
-  meter: { flexDirection: 'row', marginTop: v3.space.s4, height: v3.size.pt5 },
-  ink: { transform: [{ skewX: '-16deg' }] },
   words: { gap: v3.space.s2, maxWidth: '100%' },
   pressed: { opacity: v3.alpha.a76 },
-  index: { fontFamily: v3.font.figure, fontSize: v3.typeSize.pt21, lineHeight: v3.leading.pt26, fontVariant: ['tabular-nums'] },
   center: { textAlign: 'center' },
   corner: { position: 'absolute', top: v3.offset.pt12, right: v3.offset.pt12 },
   bud: { width: v3.size.pt25, height: v3.size.pt25, borderWidth: v3.stroke.outline, borderTopLeftRadius: v3.radius.r16, borderBottomRightRadius: v3.radius.r16,

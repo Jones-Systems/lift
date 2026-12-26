@@ -5,6 +5,7 @@ import { AccessibilityInfo, Keyboard, Platform, type ScrollView, View } from 're
 import { haptic } from '../../features/shared/motion';
 import type { IntakeProps } from '../contract';
 import { Type } from '../kit';
+import { PaceSetup } from '../pace/setup';
 import { afterQuestion, countLabel, isQuestion, setupProgress, workoutSize, type Step } from './model';
 import { Page, type PageContent } from './Page';
 import { PRACTICE_REPS, Practice, SampleHistory } from './Practice';
@@ -16,8 +17,6 @@ export function Intake(props: IntakeProps) {
   const { design, reduced, profile, update, plan, initialStep = 'practice', finish: exit, openBody, openAccount } = props;
   const scroll = useRef<ScrollView>(null);
   const { theme } = design;
-  // Pace speaks a little more softly than the other two.
-  const friendly = theme.id === 'pace';
   const [path, setPath] = useState<Step[]>([initialStep]);
   const [reps, setReps] = useState(PRACTICE_REPS);
   const [practice, setPractice] = useState<'draft' | 'typing' | 'confirmed' | 'reviewed'>('draft');
@@ -87,9 +86,7 @@ export function Intake(props: IntakeProps) {
       case 'practice':
         return {
           title: confirmed ? 'That’s one set.' : 'Try a practice set.',
-          lead: friendly ? (confirmed ? 'In a workout, one tap after your last rep logs the set. This one was only for practice.'
-              : 'Change the reps if you like, then log the whole set with one tap.')
-            : confirmed ? 'In a workout, confirm after the last rep. This practice set won’t be saved.'
+          lead: confirmed ? 'In a workout, confirm after the last rep. This practice set won’t be saved.'
               : 'Adjust the reps if you like, then confirm the whole set in one tap.',
           hero: true,
           art: confirmed ? { kind: 'recap', count: 1, total: 1 }
@@ -97,7 +94,7 @@ export function Intake(props: IntakeProps) {
           children: <Practice theme={theme} reps={reps} confirmed={confirmed} typing={typing}
             change={setReps} onEditing={active => setPractice(active ? 'typing' : 'draft')} undo={undoPractice} />,
           primary: typing ? null : confirmed ? { label: 'Set up my plan', onPress: () => go('goal') }
-            : { label: friendly ? 'Log this set' : 'Confirm set', hint: `${friendly ? 'Logs' : 'Confirm'} ${countLabel(reps, 'rep')} for this practice squat`,
+            : { label: 'Confirm set', hint: `Confirm ${countLabel(reps, 'rep')} for this practice squat`,
               onPress: confirmPractice, testID: 'intake-confirm-set' },
           secondary: confirmed ? { label: 'See sample progress', onPress: () => go('sample') }
             : { label: 'Skip practice', onPress: () => go('goal') },
@@ -199,6 +196,11 @@ export function Intake(props: IntakeProps) {
   const progress = editing ? null : setupProgress(path, profile.avoid);
   const still = reduced || (step === 'practice' && practice === 'reviewed');
   const content = page();
+  if (theme.id === 'pace') return (
+    <PaceSetup step={step} content={content} progress={progress} editing={editing} quick={quick} playable={playable} shortcut={shortcut} scrollRef={scroll}
+      back={back} {...summary} update={update} edit={go} practice={{ reps, confirmed, change: setReps, undo: undoPractice }}
+      aim={aim} setAim={setAim} reveal={() => scroll.current?.scrollToEnd({ animated: !reduced })} openBody={openBody} openAccount={openAccount} />
+  );
   return (
     <PlannedGrip move={content.art?.kind === 'ready' || content.art?.kind === 'today' ? plan.moves[0] : undefined}>
       <Page scrollRef={scroll} {...content} design={design} reduced={still} step={step} editing={editing}

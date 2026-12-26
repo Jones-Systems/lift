@@ -2,9 +2,9 @@ import { useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import { usePace } from '../app';
-import { Button, Choice, laneOf, p, Sheet, Txt, useLarge } from '../kit';
+import { Button, Choice, laneFor, p, Sheet, Txt, useLarge } from '../kit';
 import { setWords, weightWord, type PaceMove } from '../model';
-import { Hop, Tap, useStill } from '../motion';
+import { Tap, useStill } from '../motion';
 import { Numbers, type Field } from './Numbers';
 import { Stage } from './Stage';
 import type { Live } from './useSession';
@@ -12,9 +12,9 @@ import { w } from './workout.tokens';
 
 const cuesOf = (move: PaceMove) => move.cues?.length ? move.cues : [move.cue];
 
-/** Every set of this exercise, side by side along one lane. Finished ones can be opened again. */
-function SetChips({ live, move, index, first, at, value }: { live: Live; move: PaceMove; index: number; first: number; at: number; value: { reps: number; kg: number } }) {
-  const lane = laneOf(index);
+/** Every set of this exercise, side by side. Finished ones can be opened again. */
+function SetChips({ live, move, first, at, value }: { live: Live; move: PaceMove; first: number; at: number; value: { reps: number; kg: number } }) {
+  const lane = laneFor(move);
   const still = useStill();
   const scroll = useRef<ScrollView>(null);
   const places = useRef<Record<number, number>>({});
@@ -23,7 +23,6 @@ function SetChips({ live, move, index, first, at, value }: { live: Live; move: P
   useEffect(() => { scroll.current?.scrollTo({ x: Math.max(0, (places.current[here] ?? here * w.chip.wide) - p.space.huge), animated: !still }); }, [here, still]);
   return (
     <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={s.chipScroll} contentContainerStyle={s.chips} accessibilityLabel={`Sets of ${move.name}`}>
-      <View style={[s.chipLane, { backgroundColor: lane.bed }]} />
       {move.targets.map((target, i) => {
         const slot = first + i;
         const logged = slot < entries.length ? entries[slot] : undefined;
@@ -41,7 +40,7 @@ function SetChips({ live, move, index, first, at, value }: { live: Live; move: P
             <Txt role="small" color={now || logged ? p.theme.ink : p.theme.muted} center>{weightWord(shown.kg, unit)}</Txt>
           </>
         );
-        const look = [s.chip, { backgroundColor: past ? lane.fill : now ? p.theme.card : lane.bed, borderColor: now ? lane.fill : past ? lane.fill : lane.bed }];
+        const look = [s.chip, { backgroundColor: past ? lane.bed : now ? p.theme.card : p.color.clear, borderColor: now ? lane.deep : past ? lane.bed : p.theme.line }];
         return (
           <View key={i} style={s.chipHold} onLayout={event => { places.current[i] = event.nativeEvent.layout.x; }}>
             {reach && !now
@@ -76,27 +75,33 @@ export function SetScreen({ live, view, short, open }: { live: Live; view: { wid
   const { changing, entries, unit } = live;
   const { shown: slot, value } = live;
   if (!slot || !value) return null;
-  const { move, index, number, at } = slot;
-  const lane = laneOf(index);
+  const { move, number, at } = slot;
+  const lane = laneFor(move);
   const first = at - (number - 1);
   const cue = app.cues[move.id] ?? move.cue;
   const newest = changing?.at === entries.length - 1;
+  const reminder = (
+    <Tap key="cue" onPress={() => open('cue')} label={`Reminder. ${cue}`} hint="Choose another reminder" testID="workout-cue" style={s.cue} give={0.985}>
+      <Txt style={s.cueText} role={short || large ? 'detail' : 'body'}>{cue}</Txt>
+      {cuesOf(move).length > 1 && <View style={s.keep}><Icon name="chevron-down" size={18} color={p.theme.muted} /></View>}
+    </Tap>
+  );
+  const chips = <SetChips key="chips" live={live} move={move} first={first} at={at} value={value} />;
   return (
     <View style={s.page}>
       <ScrollView testID="workout-set" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled">
         <View>
           <View style={[s.title, large && s.titleLarge]}>
-            <Txt role={short ? 'title' : 'display'}>{move.name}</Txt>
-            <Hop beat={number} height={6}><Txt role="lead" color={lane.deep}>{`Set ${number} of ${move.targets.length}`}</Txt></Hop>
+            <Txt role={large ? 'lead' : short ? 'title' : 'display'}>{move.name}</Txt>
+            <Txt role={large ? 'strong' : 'lead'} color={lane.deep}>{`Set ${number} of ${move.targets.length}`}</Txt>
           </View>
-          <Tap onPress={() => open('cue')} label={`Reminder. ${cue}`} hint="Choose another reminder" testID="workout-cue" style={s.cue} give={0.985}>
-            <Txt style={s.cueText} role={short ? 'detail' : 'body'}>{cue}</Txt>
-            {cuesOf(move).length > 1 && <View style={s.keep}><Icon name="chevron-down" size={18} color={lane.deep} /></View>}
-          </Tap>
+          {!large && reminder}
         </View>
-        <Stage key={move.id} move={move} index={index} kg={value.kg} done={Math.max(0, Math.min(move.targets.length, entries.length - first))} min={large ? w.stage.minLarge : w.stage.min} />
-        <SetChips live={live} move={move} index={index} first={first} at={at} value={value} />
+        <Stage key={move.id} move={move} kg={value.kg} done={Math.max(0, Math.min(move.targets.length, entries.length - first))} min={large ? w.stage.minLarge : w.stage.min} />
+        {!large && chips}
         <Numbers value={value} weighted={move.weighted} unit={unit} lane={lane} short={short} width={view.width - p.space.l * 2} update={live.update} type={open} />
+        {/* Larger text puts the numbers first, so they are in view without scrolling. */}
+        {large && [reminder, chips]}
         {!changing && !!live.lastTime && <Txt role="small" color={p.theme.muted} center>{`Last time ${live.lastTime}`}</Txt>}
         {changing && (
           <View style={s.change}>
@@ -125,9 +130,8 @@ const s = StyleSheet.create({
   keep: { flexShrink: 0 },
   chipScroll: { flexGrow: 0, flexShrink: 0, marginHorizontal: -p.space.l },
   chips: { flexGrow: 1, paddingHorizontal: p.space.l, gap: p.space.s },
-  chipLane: { position: 'absolute', left: 0, right: 0, top: w.chip.high / 2 - w.chip.line / 2, height: w.chip.line },
   chipHold: { flexGrow: 1, minWidth: w.chip.wide },
-  chip: { minHeight: w.chip.high, paddingHorizontal: p.space.s, paddingVertical: p.space.xs, borderRadius: p.radius.xl, borderWidth: p.size.ring + 1, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: w.chip.high, paddingHorizontal: p.space.s, paddingVertical: p.space.xs, borderRadius: p.radius.xl, borderWidth: p.size.ring, alignItems: 'center', justifyContent: 'center' },
   chipTop: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
   cues: { gap: p.space.s },
   change: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },

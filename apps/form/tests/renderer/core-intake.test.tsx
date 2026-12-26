@@ -184,15 +184,15 @@ describe('Core first run', () => {
     await press(/^Wednesday, .+, 35 min$/);
     await press('Back');
     expect(button('Edit, Schedule, Sat, Wed, Fri')).toBeTruthy();
-    expect(screen.getByText('5 movements and 11 sets')).toBeTruthy();
+    expect(screen.getByText('5 exercises and 11 sets')).toBeTruthy();
 
-    await press('Continue as guest');
+    await press('Looks good');
     expectStep(3, 3);
     expect(screen.getByText('First planned day · Sat, Dec 12')).toBeTruthy();
     await press('Set a weekly aim');
     await choose('Start with one');
     await press('Back');
-    await press('Continue as guest');
+    await press('Looks good');
     await press('Aim for 1 workout in the next seven days.');
     await choose('No aim');
     expect(screen.queryByText(/^Aim for 1 workout/)).toBeNull();

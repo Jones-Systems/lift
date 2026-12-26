@@ -78,7 +78,7 @@ test('one burst of taps does one thing across logging, resting and the next exer
     await advance(0.08);
     await fireEvent.press(screen.getByTestId(/^(set-done|rest-next)$/));
   }
-  expect(screen.getByText('Nice, that’s set 3')).toBeTruthy();
+  expect(screen.getByText('That’s squat done')).toBeTruthy();
   await advance(1);
   await tap('rest-next');
   await tap('set-done');
@@ -86,7 +86,7 @@ test('one burst of taps does one thing across logging, resting and the next exer
   expect(screen.getByText('Set 1 of 2')).toBeTruthy();
   await advance(1);
   await press('Finish');
-  await press('Save my workout');
+  await press('Save and finish');
   await press('See it in my history');
   expect(screen.getByRole('button', { name: /^Mon.*, Dec 7\. Full-body strength\..* 3 sets\.$/, expanded: true })).toBeTruthy();
 });
@@ -108,6 +108,7 @@ test('rest can be lengthened, held and left, and an earlier set can be changed w
   expect(screen.getByRole('button', { name: '9 reps' })).toBeTruthy();
   await press('Less reps');
   await press('Keep set 1 like this');
+  await advance(1);
   expect(screen.getByText('Squat · 8 reps, bodyweight')).toBeTruthy();
   await press('Start next set');
   expect(screen.getByText('Set 2 of 3')).toBeTruthy();
@@ -134,6 +135,7 @@ test('swapping an exercise during a workout keeps the sets already done', async 
   await press('This isn’t working for me');
   await fireEvent.press(screen.getAllByTestId(/^swap-/)[0]);
   await press('Finish');
+  await press('Go back to a set');
   expect(screen.getByRole('button', { name: 'Set 1, 8 reps, bodyweight' })).toBeTruthy();
 });
 
@@ -142,10 +144,12 @@ test('every set is kept when saving does not work, and trying again saves once',
   await tap('set-done');
   await advance(1);
   await press('Finish');
-  await press('Save my workout');
+  await press('Save and finish');
   expect(screen.getByTestId('workout-save-failed')).toBeTruthy();
+  await press('Go back to a set');
   expect(screen.getByRole('button', { name: 'Set 1, 8 reps, bodyweight' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Save my workout' })).toBeNull();
+  await press('Close');
+  expect(screen.queryByRole('button', { name: 'Save and finish' })).toBeNull();
   await advance(1);
   await press('Try again');
   await press('See it in my history');
@@ -163,7 +167,7 @@ test('a shorter workout can be picked up again from Today and still counts once'
   await tap('set-done');
   await advance(1);
   await press('Finish');
-  await press('Save my workout');
+  await press('Save and finish');
   await press('Done');
   expect(screen.getByRole('button', { name: /^Progress\. 1 workout this week$/ })).toBeTruthy();
   await press(/^\d+ minutes done$/);
@@ -264,4 +268,19 @@ test('every exercise the athlete can show from all sides ends where it began', (
     for (let bone = 0; bone < track.bones; bone++) for (let axis = 4; axis < STRIDE; axis++) furthest = Math.max(furthest, Math.abs(first[bone * STRIDE + axis] - last[bone * STRIDE + axis]));
     expect({ id, smooth: furthest < 0.01 }).toEqual({ id, smooth: true });
   }
+});
+
+test('feeling unwell saves quietly, with nothing to cheer about and no nudge to do more', async () => {
+  await open({ at: 'workout' });
+  await tap('set-done');
+  await advance(1);
+  await tap('workout-pause');
+  await advance(1);
+  await tap('pause-unwell');
+  await advance(1);
+  await tap('unwell-save');
+  expect(screen.getByText('Saved. Take care of yourself.')).toBeTruthy();
+  for (const nudge of [/do a little more/i, /tell the crew/i, /well done/i]) expect(screen.queryByText(nudge)).toBeNull();
+  await press('Done');
+  expect(screen.getByTestId('today')).toBeTruthy();
 });

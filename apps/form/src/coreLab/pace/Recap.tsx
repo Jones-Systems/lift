@@ -1,124 +1,127 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { liftedKg } from '../demoStore';
 import { usePace } from './app';
 import { Button, Head, Page, Txt, useLarge, useTextScale } from './kit';
 import { dayName, minutesOf, plural, shortDate, wholeWeight, type PacePlan } from './model';
-import { Counter, run, stride, useStill } from './motion';
+import { Counter } from './motion';
 import { p } from './pace.tokens';
 import { r } from './recap.tokens';
+import { CalmScene } from './recapCalm';
 import { Finish } from './recapFinish';
 import { goodNews } from './recapNews';
-import { Laps } from './recapSets';
+import { SetList } from './recapSets';
 import { lanesOf } from './SetTrack';
 
-/** A finish number on its own round of paper. It is there from the start, and hops with its neighbours as the ribbon breaks. */
-function Medal({ value, word, index, cheer, unit }: { value: number; word: string; index: number; cheer: boolean; unit: number }) {
-  const still = useStill();
-  const hop = useSharedValue(0);
-  useEffect(() => {
-    if (!cheer || still) return;
-    hop.value = withDelay(r.time.first + index * r.time.next, withSequence(withTiming(1, run(140)), withSpring(0, stride)));
-    return () => cancelAnimation(hop);
-  }, [cheer, hop, index, still]);
-  const motion = useAnimatedStyle(() => ({
-    transform: [{ translateY: -9 * hop.value }, { rotate: `${(index - 1) * 5 * hop.value}deg` }, { scaleX: 1 - hop.value * 0.03 }, { scaleY: 1 + hop.value * 0.06 }],
-  }));
-  const text = value.toLocaleString('en-US');
-  const size = r.disc.sizes[index] * unit;
+/** The numbers of the workout, large and plain. Side by side, or one to a line with larger text. */
+function Figures({ numbers, width }: { numbers: readonly [number, string][]; width: number }) {
+  const large = useLarge();
+  const texts = numbers.map(([value]) => value.toLocaleString('en-US'));
+  const marks = texts.reduce((sum, text) => sum + text.length, 0);
+  const size = Math.max(r.figure.least, Math.min(r.figure.size, (width - p.space.l * 2 - p.space.m * 2) / (marks * r.figure.cell)));
   return (
-    <Animated.View accessible accessibilityLabel={`${text} ${word}`}
-      style={[s.medal, { width: size, height: size, borderRadius: size / 2, backgroundColor: r.color.discs[index], marginTop: r.disc.rise[index] }, motion]}>
-      <Counter value={text} size={text.length > 5 ? p.type.title[0] : r.disc.figure} align="center" />
-      <Txt role="small" center style={s.word}>{word}</Txt>
-    </Animated.View>
+    <View style={large ? s.lines : s.figures}>
+      {numbers.map(([, word], i) => (
+        <View key={word} accessible accessibilityLabel={`${texts[i]} ${word}`} style={large ? s.line : s.figure}>
+          <Counter value={texts[i]} size={large ? r.figure.least : size} align={large ? 'left' : 'center'} />
+          <Txt role={large ? 'body' : 'detail'} color={p.theme.muted} center={!large}>{word}</Txt>
+        </View>
+      ))}
+    </View>
   );
 }
 
-/** The finish line after a workout, and the same page at rest when it is opened again later. */
+/** The end of a workout, and the same page at rest when it is opened again later. */
 export function Recap() {
-  const { record, justFinished, history, profile, go, back, resumeRecord, share } = usePace();
+  const { record, justFinished, unwell, history, profile, go, back, resumeRecord, share } = usePace();
   const { width: screen, height: tall } = useWindowDimensions();
   const [width, setWidth] = useState(Math.min(screen, 440));
   const large = useLarge();
   const scale = useTextScale();
-  const plan = record?.plan as PacePlan | undefined;
-  const sets = useMemo(() => record ? lanesOf(record) : [], [record]);
+  const lanes = useMemo(() => record ? lanesOf(record) : [], [record]);
   const news = useMemo(() => record ? goodNews(record, history, profile) : '', [record, history, profile]);
-  if (!record || !plan) return null;
+  if (!record) return null;
 
+  const plan = record.plan as PacePlan;
   const { entries } = record;
   const whole = entries.length >= plan.total;
+  const minutes = minutesOf(record.seconds);
+  const measure = (view: ReactNode) => <View style={s.scene} onLayout={event => setWidth(event.nativeEvent.layout.width)}>{view}</View>;
+  // Larger words need the room more than the picture does.
+  const fit = ({ share: part, least, most }: { share: number; least: number; most: number }) => Math.min(most, Math.max(least, tall * part)) / Math.min(1.3, scale);
+  const calm = fit({ share: r.calm.share, least: r.calm.low, most: r.calm.high });
+
+  const seeQuietly = <Button kind="plain" label="See it in my history" onPress={() => go('history', record.id)} testID="recap-history" />;
+  if (justFinished && unwell) return (
+    <Page testID="recap-unwell" style={s.quiet} foot={(
+      <View style={s.foot}>
+        <Button label="Done" onPress={() => go('today')} testID="recap-done" />
+        {!large && seeQuietly}
+      </View>
+    )}>
+      {measure(<CalmScene width={width} height={calm} athlete={false} />)}
+      <View style={s.words}>
+        <Txt role="display" header center>Saved. Take care of yourself.</Txt>
+        <Txt center color={p.theme.muted}>{`${plan.name}, ${plural(entries.length, 'set')} in ${plural(minutes, 'minute')}.`}</Txt>
+      </View>
+      {large && seeQuietly}
+    </Page>
+  );
+
   const name = profile.name.trim();
   const reps = entries.reduce((sum, entry) => sum + entry.reps, 0);
   const lifted = wholeWeight(liftedKg(record), profile.unit);
-  const height = Math.min(r.lap.most, Math.max(r.lap.least, tall * r.lap.share)) * (width > 400 ? Math.min(1.1, width / 390) : 1);
-  const minutes = minutesOf(record.seconds);
   const kinds = new Set(entries.map(entry => entry.moveId)).size;
   const numbers: [number, string][] = [
     [minutes, minutes === 1 ? 'minute' : 'minutes'], [reps, reps === 1 ? 'rep' : 'reps'],
     lifted ? [lifted, `${profile.unit} lifted`] : [kinds, kinds === 1 ? 'exercise' : 'exercises'],
   ];
-  const across = r.disc.sizes.reduce((sum, size) => sum + size, 0) + r.disc.lap * 2;
-  const unit = Math.min(1.15, (width - p.space.l * 2) / across) * (large ? Math.min(1.35, scale) : 1);
-  const day = `${dayName(record.savedAt, 'long')}, ${shortDate(record.savedAt)}`;
   const done = whole ? `${plan.name}, ${entries.length === 1 ? 'one set' : `all ${entries.length} sets`}` : `${plan.name}, ${plural(entries.length, 'set')}`;
+  const day = `${dayName(record.savedAt, 'long')}, ${shortDate(record.savedAt)} · ${whole ? 'every set done' : `${entries.length} of ${plan.total} sets`}`;
 
-  const foot = justFinished ? (
-    <View style={s.foot}>
-      <Button label="See it in my history" onPress={() => go('history', record.id)} testID="recap-history" />
-      <View style={[s.pair, large && s.stacked]}>
-        <Button compact grow={!large} kind="soft" icon="users-round" label="Tell the crew" onPress={() => share(record.id)} testID="recap-share" />
-        <Button compact kind="plain" label="Done" onPress={() => go('today')} testID="recap-done" />
-      </View>
-    </View>
-  ) : (
+  const tell = <Button compact grow={!large} kind="soft" icon="users-round" label="Tell the crew" onPress={() => share(record.id)} testID="recap-share" />;
+  const more = (
     <View style={[s.pair, large && s.stacked]}>
-      <Button compact kind="soft" label="See it in my history" text="My history" onPress={() => go('history', record.id)} testID="recap-history" />
-      <Button compact grow={!large} kind="soft" icon="users-round" label="Tell the crew" onPress={() => share(record.id)} testID="recap-share" />
+      {tell}
+      {justFinished && <Button compact kind="plain" label="Done" onPress={() => go('today')} testID="recap-done" />}
     </View>
   );
   return (
-    <Page foot={foot} testID="recap" style={s.content}>
+    <Page testID="recap" style={s.content} foot={(
+      <View style={s.foot}>
+        <Button kind={justFinished ? 'primary' : 'soft'} label="See it in my history" onPress={() => go('history', record.id)} testID="recap-history" />
+        {!large && more}
+      </View>
+    )}>
       {!justFinished && <Head title={plan.name} back={back} />}
-      <View style={justFinished ? s.title : s.under} onLayout={event => setWidth(event.nativeEvent.layout.width + p.space.l * 2)}>
-        {justFinished && <Txt role="hero" header center>{whole ? `You did it${name ? `, ${name}` : ''}!` : `Well done${name ? `, ${name}` : ''}`}</Txt>}
-        <Txt role="detail" color={p.theme.muted} center={justFinished}>{justFinished ? done : `${day} · ${whole ? 'every set done' : `${entries.length} of ${plan.total} sets`}`}</Txt>
+      <View style={justFinished ? s.words : s.under}>
+        {justFinished && <Txt role={large ? 'display' : 'hero'} header center>{whole ? `You did it${name ? `, ${name}` : ''}` : `Well done${name ? `, ${name}` : ''}`}</Txt>}
+        <Txt role="detail" color={p.theme.muted} center={justFinished}>{justFinished ? done : day}</Txt>
       </View>
-      <View style={[s.scene, { width, height }]}>
-        <Finish key={record.id} sets={sets} planned={plan.total} width={width} height={height} mood={justFinished ? 'finish' : 'calm'} />
-      </View>
+      {measure(whole ? <Finish key={record.id} lanes={lanes} sets={entries.length} width={width} height={fit(r.lap)} fresh={justFinished} />
+        : <CalmScene key={record.id} width={width} height={calm} share={entries.length / plan.total} walk={justFinished} />)}
+      <Figures numbers={numbers} width={width} />
       <View style={s.news}>
         <Txt role="lead" center>{whole || !justFinished ? news : 'Every set counts, and these ones are yours.'}</Txt>
-        {resumeRecord && !whole && (
-          <Button compact kind="sun" icon="footprints" label="Do a little more" onPress={resumeRecord} testID="recap-resume" />
-        )}
+        {resumeRecord && !whole && <Button compact kind="soft" icon="plus" label="Do a little more" onPress={resumeRecord} testID="recap-resume" />}
       </View>
-      <View style={[s.medals, large && s.wrap]}>
-        {numbers.map(([value, word], i) => <Medal key={i} index={i} value={value} word={word} cheer={justFinished} unit={unit} />)}
-      </View>
-      <View style={s.laps}>
-        {plan.moves.map((move, i) => {
-          const mine = entries.filter(entry => entry.moveId === move.id);
-          return mine.length > 0 && <Laps key={move.id} move={move} index={i} entries={mine} unit={profile.unit} startOpen={!justFinished && i === 0} />;
-        })}
-      </View>
+      <SetList moves={plan.moves} entries={entries} unit={profile.unit} />
+      {large && more}
     </Page>
   );
 }
 
 const s = StyleSheet.create({
-  content: { gap: p.space.s },
-  title: { alignItems: 'center' },
+  content: { gap: p.space.m },
+  quiet: { flexGrow: 1, justifyContent: 'center', gap: p.space.xl },
+  words: { alignItems: 'center', gap: p.space.xxs },
   under: { paddingLeft: p.size.touch + p.space.m, marginTop: -p.space.s },
   scene: { marginHorizontal: -p.space.l },
-  news: { alignItems: 'center', gap: p.space.s, paddingHorizontal: p.space.xl, zIndex: 1 },
-  medals: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start' },
-  wrap: { flexWrap: 'wrap' },
-  medal: { alignItems: 'center', justifyContent: 'center', marginHorizontal: r.disc.lap / 2 },
-  word: { marginTop: -p.space.xxs },
-  laps: { gap: p.space.s, paddingTop: p.space.s },
+  figures: { flexDirection: 'row', justifyContent: 'space-around', gap: p.space.m },
+  figure: { alignItems: 'center' },
+  lines: { gap: p.space.xs },
+  line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.space.s },
+  news: { alignItems: 'center', gap: p.space.m, paddingHorizontal: p.space.l },
   foot: { gap: p.space.xs },
   pair: { flexDirection: 'row', gap: p.space.s, alignItems: 'center' },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },

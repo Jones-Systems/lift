@@ -13,6 +13,8 @@ import type { StageProps } from './stage';
 export type Host = { el: HTMLElement; options: StageProps; onLive?: () => void };
 type Ready = Movement & { middle: number; wide: number };
 
+/** With Reduce Motion the athlete holds the heart of the movement instead of its start. */
+const HELD = 0.6;
 const TURN_PER_PIXEL = 0.0125, PITCH = 0.12, ARRIVE = 0.55, DEG = Math.PI / 180;
 /** The side of the athlete each movement shows first, in degrees: -90 is the flat figure's own side view. */
 const FACING: Partial<Record<MoveId, number>> = { wallpush: -104, press: -72, bridge: -72, deadbug: -74, push: -72, calf: -112, breathe: -34, cheer: -18 };
@@ -56,7 +58,7 @@ export class AthleteEngine {
     if (arrived || o.move !== this.now) {
       const home = o.facing === undefined ? facing(o.move) : o.facing * DEG;
       // A new athlete turns the last part of the way round, which also shows that it can be turned.
-      this.now = o.move; this.t = 0; this.round = 0; this.spin = 0; this.goal = null; this.yaw = home; this.arrive = o.calm || !o.turnable ? 0 : ARRIVE;
+      this.now = o.move; this.t = o.calm ? HELD : 0; this.round = 0; this.spin = 0; this.goal = null; this.yaw = home; this.arrive = o.calm || !o.turnable ? 0 : ARRIVE;
     }
     this.wake();
   }

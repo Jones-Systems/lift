@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import Svg, { G, Path } from 'react-native-svg';
 import type { Session } from '../contract';
-import { laneOf } from './kit';
+import { laneFor } from './kit';
 import type { PacePlan } from './model';
 import { Lane } from './motion';
 import { p } from './pace.tokens';
@@ -15,67 +15,55 @@ export function laneColor(index: number) {
   return inks[index % inks.length];
 }
 
-export type TrackSet = { color: string; bed: string; group: string; reps: number; done: boolean };
-export type Track = { width: number; height: number; middle: number; bend: number; thick: number; infield: number; pitch: number; radii: number[] };
+export type TrackLane = { color: string; reps: number };
+export type Track = { width: number; height: number; middle: number; bend: number; infield: number; wide: number; radii: number[] };
 
-/** Every planned set as a lane, with the finished ones marked. */
-export function lanesOf({ plan, entries }: Pick<Session, 'plan' | 'entries'>): TrackSet[] {
-  const { moves } = plan as PacePlan;
-  const slots = moves.flatMap(move => Array.from({ length: move.sets }, () => move.id));
-  return Array.from({ length: Math.max(slots.length, entries.length) }, (_, i) => {
-    const entry = entries[i];
-    const id = entry?.moveId ?? slots[i];
-    const tone = laneOf(Math.max(0, moves.findIndex(move => move.id === id)));
-    return { color: tone.fill, bed: tone.bed, group: id, reps: entry?.reps ?? 0, done: !!entry };
+/** Every exercise that was done, as one broad lane in its own colour. */
+export function lanesOf({ plan, entries }: Pick<Session, 'plan' | 'entries'>): TrackLane[] {
+  return (plan as PacePlan).moves.flatMap(move => {
+    const reps = entries.filter(entry => entry.moveId === move.id).reduce((sum, entry) => sum + entry.reps, 0);
+    return reps ? [{ color: laneFor(move).fill, reps }] : [];
   });
 }
 
-/** Where the lap sits in its frame. Few sets make wide lanes and many sets make fine ones, in the same bend. */
-export function trackFor(sets: readonly TrackSet[], width: number, height: number): Track {
+/** Where the lap sits in its frame. More exercises make finer lanes, in the same bend. */
+export function trackFor(count: number, width: number, height: number): Track {
   const outer = (height - r.lap.edge) / 2;
-  const splits = sets.filter((set, i) => i > 0 && set.group !== sets[i - 1].group).length;
-  const pitch = Math.min(r.lap.pitch * outer / 130, (outer * r.lap.fill - splits * r.lap.split) / Math.max(1, sets.length));
-  let at = outer;
-  const radii = sets.map((set, i) => {
-    if (i > 0 && set.group !== sets[i - 1].group) at -= r.lap.split;
-    at -= pitch;
-    return at + pitch / 2;
-  });
-  return { width, height, middle: outer + r.lap.edge / 2, bend: outer + r.lap.edge, thick: outer - at, infield: at, pitch, radii };
+  const { split } = r.lap;
+  const wide = Math.min(r.lap.pitch * outer / 130, (outer * r.lap.fill - (count - 1) * split) / Math.max(1, count));
+  const radii = Array.from({ length: count }, (_, i) => outer - wide / 2 - i * (wide + split));
+  return { width, height, middle: outer + r.lap.edge / 2, bend: outer + r.lap.edge, infield: (radii.at(-1) ?? outer) - wide / 2, wide, radii };
 }
 
 /**
- * The lap: one rounded lane for each set, in its exercise's colour, with a chalk footfall for every rep. Lanes leave
- * a staggered start, go round the bend and run out along the home straight.
+ * The lap: one broad lane for each exercise, with a chalk mark for every rep. Lanes leave a staggered start, go
+ * round the bend and run out along the home straight.
  */
-export const SetTrack = memo(function SetTrack({ sets, track, drawn }: {
-  sets: readonly TrackSet[]; track: Track;
+export const SetTrack = memo(function SetTrack({ lanes, track, drawn }: {
+  lanes: readonly TrackLane[]; track: Track;
   /** Already run: every lane is simply there. */
   drawn?: boolean;
 }) {
-  const { width, height, middle, bend, pitch, radii, infield, thick } = track;
-  const wide = pitch * r.lap.track;
-  const peak = Math.max(1, ...sets.map(set => set.reps));
-  const each = Math.min(90, r.time.lanes / Math.max(1, sets.length));
+  const { width, height, middle, bend, wide, radii } = track;
+  const peak = Math.max(1, ...lanes.map(lane => lane.reps));
   return (
     <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
-      {/* Paper under the whole track, so a sun rising behind it stays behind it. */}
-      <Path d={`M${bend} ${middle - infield - thick / 2}A${infield + thick / 2} ${infield + thick / 2} 0 0 0 ${bend} ${middle + infield + thick / 2}H${width}`}
-        fill="none" stroke={p.theme.paper} strokeWidth={thick} />
-      {sets.map((set, i) => {
+      {lanes.map((lane, i) => {
         const radius = radii[i];
-        const start = Math.min(width * 0.52, bend + radii[0] * 0.62) - i * Math.min(9, 54 / sets.length);
+        const start = Math.min(width * 0.52, bend + radii[0] * 0.62) - i * wide * 0.9;
         const d = `M${start} ${middle - radius}H${bend}A${radius} ${radius} 0 0 0 ${bend} ${middle + radius}H${width + wide}`;
         const length = start - bend + Math.PI * radius + width + wide - bend;
-        const falls = Array.from({ length: set.done && wide > 5 ? Math.min(set.reps, 40) : 0 }, (_, rep) => {
+        const marks = Array.from({ length: Math.min(lane.reps, 60) }, (_, rep) => {
           const angle = Math.PI * (0.5 + (rep + 0.5) / peak);
           return `M${bend + Math.cos(angle) * radius} ${middle - Math.sin(angle) * radius}h0.01`;
         }).join('');
         return (
           <G key={i}>
-            {drawn ? <Path d={d} fill="none" stroke={set.done ? set.color : set.bed} strokeWidth={wide} strokeLinecap="round" />
-              : <Lane d={d} length={length} width={wide} color={set.color} bed={set.bed} share={set.done ? 1 : 0} delay={i * each} duration={r.time.lane} />}
-            {!!falls && <Path d={falls} stroke={p.color.chalk} strokeOpacity={0.85} strokeWidth={wide * 0.34} strokeLinecap="round" />}
+            {/* Paper under each lane, so the sun behind it stays behind it. */}
+            <Path d={d} fill="none" stroke={p.theme.paper} strokeWidth={wide + r.lap.split * 2} strokeLinecap="round" />
+            {drawn ? <Path d={d} fill="none" stroke={lane.color} strokeWidth={wide} strokeLinecap="round" />
+              : <Lane d={d} length={length} width={wide} color={lane.color} delay={i * r.time.lanes / lanes.length} duration={r.time.lane} />}
+            <Path d={marks} stroke={p.color.chalk} strokeOpacity={0.9} strokeWidth={Math.min(5, wide * 0.24)} strokeLinecap="round" />
           </G>
         );
       })}

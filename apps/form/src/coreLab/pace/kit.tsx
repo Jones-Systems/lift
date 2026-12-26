@@ -55,9 +55,9 @@ export function Button({ label, text, onPress, kind = 'primary', icon, trail, di
   return (
     <Tap label={label} hint={hint} onPress={onPress} disabled={disabled} testID={testID}
       style={[s.button, (compact || kind === 'plain') && s.compact, { backgroundColor: fill }, disabled && s.off, grow && s.grow, style]}>
-      {icon && <Icon name={icon} size={p.size.iconS + 2} color={ink} />}
+      {icon && <View style={s.icon}><Icon name={icon} size={p.size.iconS + 2} color={ink} /></View>}
       <Txt role={compact ? 'strong' : 'button'} color={ink} center>{text ?? label}</Txt>
-      {trail && <Icon name={trail} size={p.size.iconS + 2} color={ink} />}
+      {trail && <View style={s.icon}><Icon name={trail} size={p.size.iconS + 2} color={ink} /></View>}
     </Tap>
   );
 }
@@ -164,6 +164,7 @@ const s = StyleSheet.create({
     // The spring can carry the sheet a little past its rest. Paper continues below it.
     marginBottom: -p.space.xxl, paddingBottom: p.space.xxl,
   },
+  icon: { flexShrink: 0 },
   sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: p.space.s, minHeight: p.size.touch },
   titles: { flex: 1 },
   sheetBody: { flexGrow: 0, flexShrink: 1 },
