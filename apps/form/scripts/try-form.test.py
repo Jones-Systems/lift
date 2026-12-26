@@ -141,24 +141,41 @@ class LegacyArchiveTest(unittest.TestCase):
 class RunTest(unittest.TestCase):
     def test_sigterm_during_popen_kills_and_reaps_the_process_group(self):
         signal = form.signal
-        handler = signal.signal(signal.SIGTERM, form.interrupt_on_sigterm)
+        handler = signal.signal(signal.SIGTERM, form._handle_sigterm)
         self.addCleanup(signal.signal, signal.SIGTERM, handler)
+        self.addCleanup(setattr, form, '_sigterm_pending', False)
+        # Extraction and launch both call run() from an interruptible scope.
+        with form.allow_sigterm():
+            self.assert_spawn_cancelled(signal.SIGTERM, SystemExit, '^Interrupted by SIGTERM$')
+
+    def test_sigint_during_popen_kills_and_reaps_the_process_group(self):
+        signal = form.signal
+        handler = mock.Mock(side_effect=signal.default_int_handler)
+        previous = signal.signal(signal.SIGINT, handler)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
+
+        self.assert_spawn_cancelled(signal.SIGINT, KeyboardInterrupt, '^$')
+
+        self.assertIs(signal.getsignal(signal.SIGINT), handler)
+        handler.assert_called_once_with(signal.SIGINT, mock.ANY)
+
+    def assert_spawn_cancelled(self, signum, error, message):
         popen = subprocess.Popen
         spawned = None
 
         def interrupt_spawn(*args, **kwargs):
             nonlocal spawned
             spawned = popen(*args, **kwargs)
-            signal.raise_signal(signal.SIGTERM)
+            form.signal.raise_signal(signum)
             return spawned
 
         try:
             with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(subprocess, 'Popen', interrupt_spawn), \
-                    self.assertRaisesRegex(SystemExit, '^Interrupted by SIGTERM$'):
+                    self.assertRaisesRegex(error, message):
                 form.run(['/bin/sleep', '10'])
 
             self.assertIsNotNone(spawned)
-            self.assertEqual(spawned.returncode, -signal.SIGTERM)
+            self.assertEqual(spawned.returncode, -form.signal.SIGTERM)
             with self.assertRaises(ProcessLookupError):
                 os.killpg(spawned.pid, 0)
         finally:
@@ -464,7 +481,7 @@ class ServerTest(unittest.TestCase):
         active_pid = self.home / 'server.pid'
         active_pid.write_text('previous PID state\n')
         set_handler = form.signal.signal
-        defer_sigterm = form.defer_sigterm
+        rmtree = shutil.rmtree
         prior_handler = mock.Mock(side_effect=AssertionError('SIGTERM handler restored before cleanup'))
         original = set_handler(form.signal.SIGTERM, prior_handler)
         self.addCleanup(set_handler, form.signal.SIGTERM, original)
@@ -484,14 +501,15 @@ class ServerTest(unittest.TestCase):
                             (runtime / 'server.pid').write_text('123\n')
                         raise failure
 
-                def interrupt_before_deferring(*, reraise=True):
+                def interrupt_staging_removal(path):
                     nonlocal interrupted
-                    if not reraise and not interrupted:
+                    if path.parent == self.home and path.name.startswith('api-build-'):
                         self.assertIs(sys.exc_info()[1], failure)
-                        self.assertIs(form.signal.getsignal(form.signal.SIGTERM), form.interrupt_on_sigterm)
+                        self.assertIs(form.signal.getsignal(form.signal.SIGTERM), form._handle_sigterm)
+                        self.assertFalse(form._sigterm_allowed)
                         interrupted = True
                         form.signal.raise_signal(form.signal.SIGTERM)
-                    return defer_sigterm(reraise=reraise)
+                    rmtree(path)
 
                 def stop_replacement(pid, home):
                     self.assertTrue(runtime.is_dir())
@@ -501,7 +519,7 @@ class ServerTest(unittest.TestCase):
                 self.run.side_effect = fail_command
                 with mock.patch.object(form, 'health', return_value=None), mock.patch.object(form, '_stop_server'), \
                         mock.patch.object(form, '_stop_server_process', side_effect=stop_replacement) as stop, \
-                        mock.patch.object(form, 'defer_sigterm', interrupt_before_deferring), \
+                        mock.patch.object(shutil, 'rmtree', interrupt_staging_removal), \
                         self.assertRaises(type(failure)) as raised:
                     form.start_server('sim')
 
@@ -517,6 +535,57 @@ class ServerTest(unittest.TestCase):
                 else:
                     stop.assert_called_once_with(123, self.home)
                     self.assertFalse(runtime.exists())
+
+    def test_sigterm_at_launch_failure_cleanup_preserves_the_original_error(self):
+        signal = form.signal
+        previous_handler = signal.getsignal(signal.SIGTERM)
+        failure = SystemExit('The test server did not start')
+        runtime = None
+        interrupted = False
+
+        def fail_launch(_target, _listen, _origin, _sha, release):
+            nonlocal runtime
+            runtime = release.resolve()
+            self.assertTrue((runtime / form.LAUNCH_MARKER).is_file())
+            (runtime / 'server.pid').write_text('123\n')
+            raise failure
+
+        def interrupt_cleanup(frame, event, _arg):
+            nonlocal interrupted
+            # Reach the first cleanup call directly from start_server, before its body runs.
+            caller = frame.f_back
+            if (event == 'call' and not interrupted and caller is not None
+                    and caller.f_code is form.start_server.__code__
+                    and frame.f_code.co_filename == caller.f_code.co_filename
+                    and sys.exc_info()[1] is failure):
+                interrupted = True
+                signal.raise_signal(signal.SIGTERM)
+                self.assertFalse(form._sigterm_allowed)
+                self.assertTrue(form._sigterm_pending)
+
+        def stop_replacement(_pid, _home):
+            self.assertTrue(runtime.is_dir())
+            self.assertFalse((runtime / form.LAUNCH_MARKER).exists())
+
+        trace = sys.gettrace()
+        with mock.patch.object(form, 'launch_server', side_effect=fail_launch), \
+                mock.patch.object(form, 'health', return_value=None), \
+                mock.patch.object(form, '_stop_server_process', side_effect=stop_replacement) as stop, \
+                self.assertRaises(SystemExit) as raised:
+            try:
+                sys.settrace(interrupt_cleanup)
+                form.start_server('sim')
+            finally:
+                sys.settrace(trace)
+
+        self.assertTrue(interrupted)
+        self.assertIs(raised.exception, failure)
+        stop.assert_called_once_with(123, self.home)
+        self.assertFalse(runtime.exists())
+        self.assert_build_cleaned()
+        self.assertIs(signal.getsignal(signal.SIGTERM), previous_handler)
+        self.assertFalse(form._sigterm_pending)
+        self.assertFalse(form._sigterm_allowed)
 
     def test_sigterm_during_staging_allocation_cleans_the_new_directory(self):
         prior_handler = mock.Mock(side_effect=AssertionError('allocation did not handle SIGTERM'))

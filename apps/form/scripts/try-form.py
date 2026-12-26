@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import urllib.request
 
@@ -40,7 +41,7 @@ PASSWORD = 'Made-up-data-only-1'
 PHONE_BUNDLE = 'com.jonessystems.form.private.exp-10'
 LAUNCH_MARKER = '.launch-ready'
 LAUNCHER_ENTRY = Path('Form test server.app/Contents/MacOS/server')
-_sigterm_deferred = 0
+_sigterm_allowed = False
 _sigterm_pending = False
 
 
@@ -49,69 +50,80 @@ class _SigtermInterrupt(SystemExit):
         super().__init__('Interrupted by SIGTERM')
 
 
-def interrupt_on_sigterm(_signum, _frame):
-    global _sigterm_pending
-    if _sigterm_deferred > 0:
-        _sigterm_pending = True
-        return
-    raise _SigtermInterrupt()
-
-
-def _finish_sigterm_deferral(*, reraise):
-    global _sigterm_pending
-    if _sigterm_deferred == 0 and _sigterm_pending:
-        _sigterm_pending = False
-        if reraise:
-            raise _SigtermInterrupt()
+def _handle_sigterm(_signum, _frame):
+    global _sigterm_allowed, _sigterm_pending
+    if _sigterm_allowed:
+        # Close the window even if the handler interrupts the scope as it exits.
+        _sigterm_allowed = False
+        raise _SigtermInterrupt()
+    _sigterm_pending = True
 
 
 @contextlib.contextmanager
-def defer_sigterm(*, reraise=True):
-    """Defer the Python handler without changing the OS signal mask."""
-    global _sigterm_deferred
-    completed = False
-    _sigterm_deferred += 1
+def allow_sigterm():
+    """Allow SIGTERM to interrupt work while startup has installed its handler."""
+    global _sigterm_allowed
+    previous = _sigterm_allowed
     try:
+        _sigterm_allowed = True
+        if _sigterm_pending:
+            raise _SigtermInterrupt()
         yield
-        completed = True
     finally:
-        _sigterm_deferred -= 1
-        if reraise:
-            _finish_sigterm_deferral(reraise=completed)
+        _sigterm_allowed = previous
 
 
-def run_cleanup_uninterrupted(fn, *, reraise=True):
-    """Finish cleanup. Pass reraise=False while unwinding an earlier failure."""
-    global _sigterm_pending
-    completed = False
+@contextlib.contextmanager
+def defer_sigint():
+    """Let Popen return the child handle before delivering Ctrl-C."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    previous = signal.getsignal(signal.SIGINT)
+    if previous is None or previous == signal.SIG_IGN:
+        yield
+        return
+
+    pending = None
+
+    def record_sigint(signum, frame):
+        nonlocal pending
+        pending = (signum, frame)
+
     try:
-        while not completed:
-            try:
-                with defer_sigterm(reraise=False):
-                    fn()
-                    completed = True
-            except _SigtermInterrupt:
-                # A SIGTERM at the boundary of the deferral still belongs to this cleanup.
-                _sigterm_pending = True
+        signal.signal(signal.SIGINT, record_sigint)
+        yield
     finally:
-        _finish_sigterm_deferral(reraise=reraise and completed)
+        signal.signal(signal.SIGINT, previous)
+        if pending is not None:
+            if callable(previous):
+                previous(*pending)
+            else:
+                raise KeyboardInterrupt
 
 
 def run(command, *, cwd=None, env=None, log=None):
+    global _sigterm_allowed
     command = list(map(str, command))
     print('+ ' + ' '.join(command[:6]), flush=True)
     with (log.open('w') if log is not None else contextlib.nullcontext()) as stream:
         process = None
+        previous = _sigterm_allowed
         try:
-            with defer_sigterm():
+            # Extraction and launch can call run() with SIGTERM already allowed.
+            _sigterm_allowed = False
+            with defer_sigint():
                 process = subprocess.Popen(command, cwd=cwd, env=env, stdout=stream,
                                            stderr=subprocess.STDOUT if stream is not None else None,
                                            start_new_session=True)
-            status = process.wait()
+            with allow_sigterm():
+                status = process.wait()
         except BaseException:
             if process is not None:
-                run_cleanup_uninterrupted(lambda: _cancel_process_group(process), reraise=False)
+                _cancel_process_group(process)
             raise
+        finally:
+            _sigterm_allowed = previous
     if status == 0:
         return
     if log is None:
@@ -407,27 +419,23 @@ def prune_previous_runtimes(home, runtime, previous_release_pid):
 
 
 def start_server(target):
+    global _sigterm_allowed, _sigterm_pending
     listen, origin = address(target)
     sha = capture(['git', 'rev-parse', '--verify', 'HEAD'], cwd=ROOT)
     home_alias = private(private(HOME) / target)
     home = home_alias.resolve()
     active_pid = home / 'server.pid'
     staging = None
-    startup_succeeded = False
     previous_sigterm = signal.getsignal(signal.SIGTERM)
+    _sigterm_allowed = _sigterm_pending = False
     try:
-        signal.signal(signal.SIGTERM, interrupt_on_sigterm)
-        # Defer SIGTERM until cleanup has the path returned by mkdtemp.
-        previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, set())
-        try:
-            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
-            staging = Path(tempfile.mkdtemp(prefix='api-build-', dir=home))
-        finally:
-            signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+        signal.signal(signal.SIGTERM, _handle_sigterm)
+        staging = Path(tempfile.mkdtemp(prefix='api-build-', dir=home))
 
         logs = Path(tempfile.mkdtemp(prefix=f'{sha[:12]}-', dir=private(home / 'logs')))
         source = staging / 'source'
-        extract_commit(sha, staging / 'source.tar', source, 'services/api')
+        with allow_sigterm():
+            extract_commit(sha, staging / 'source.tar', source, 'services/api')
         api = source / 'services/api'
         run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=api, log=logs / 'install.log')
         run(['npm', 'run', 'build:server'], cwd=api, log=logs / 'build.log')
@@ -439,8 +447,11 @@ def start_server(target):
 
         with server_lock(home):
             # Keep the previous PID record until the replacement is confirmed and published.
-            previous_release_pid = _stop_server(target, keep_active_pid=True)
-            if health(origin):
+            with allow_sigterm():
+                previous_release_pid = _stop_server(target, keep_active_pid=True)
+            with allow_sigterm():
+                existing_health = health(origin)
+            if existing_health:
                 raise SystemExit(f'Another program already answers on {origin}')
             releases = private(home / 'api-releases').resolve()
             runtime = releases / logs.name
@@ -460,24 +471,27 @@ def start_server(target):
                     if runtime.is_dir():
                         shutil.rmtree(runtime)
 
-            launch_succeeded = False
             try:
                 ready.rename(runtime)
                 armed.touch(mode=0o600)
-                launch_server(target, listen, origin, sha, runtime_alias)
-                with defer_sigterm():
-                    next_pid.symlink_to(runtime_pid)
-                    os.replace(next_pid, active_pid)
-                launch_succeeded = True
+                with allow_sigterm():
+                    launch_server(target, listen, origin, sha, runtime_alias)
+                next_pid.symlink_to(runtime_pid)
+                os.replace(next_pid, active_pid)
             finally:
-                run_cleanup_uninterrupted(finish_launch, reraise=launch_succeeded)
-        startup_succeeded = True
+                finish_launch()
     finally:
         try:
             if staging is not None:
-                run_cleanup_uninterrupted(lambda: shutil.rmtree(staging), reraise=startup_succeeded)
+                shutil.rmtree(staging)
         finally:
-            signal.signal(signal.SIGTERM, previous_sigterm)
+            try:
+                signal.signal(signal.SIGTERM, previous_sigterm)
+            finally:
+                sigterm_pending = _sigterm_pending
+                _sigterm_allowed = _sigterm_pending = False
+    if sigterm_pending:
+        raise _SigtermInterrupt()
     print(f'Test server is ready on {origin}\nCreate an account with test1@synthetic.invalid to '
           f'test10@synthetic.invalid and a password of 12 characters or more, such as {PASSWORD}')
 
