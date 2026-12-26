@@ -423,6 +423,7 @@
         "apps/form/tests/renderer/pose/lift-review.test.tsx",
         "apps/form/tests/renderer/pose/proportions.test.tsx",
         "apps/form/tests/renderer/pose/thresholds.test.tsx",
+        "apps/form/tests/renderer/progress-charts.test.tsx",
         "apps/form/tests/renderer/progress-drilldown.test.tsx",
         "apps/form/tests/renderer/reschedule-sheet.test.tsx",
         "apps/form/tests/renderer/runtime-auth.test.tsx",
