@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { api, createTransport, randomId } from '../live/browser/transport.mjs';
 import { createSession, session } from '../live/browser/session.mjs';
-import { social, nextPath, redeem, offerFor, checkout } from '../live/browser/auth-billing.mjs';
+import { createCustomizationSync, saveAppMode, validUiConfig, v2SchemaId } from '../live/browser/customization.mjs';
+import { defaultUiConfig } from '../live/browser/studio/schema.mjs';
+import { authError, social, nextPath, redeem, offerFor, checkout } from '../live/browser/auth-billing.mjs';
 import { createExport, deleteAccount } from '../live/browser/account-actions.mjs';
 import { navigation, applyTheme } from '../live/browser/app-shell.mjs';
 import { exportDraft, saveDraft } from '../live/browser/blog-composer.mjs';
@@ -447,4 +449,218 @@ test('requests still get an id when the browser has no crypto.randomUUID', async
   const client = fresh.createTransport({ fetchImpl: async (path, init) => { sent = init.headers; return Response.json({}); } });
   await client.post('/api/auth/sign-in/email', {});
   assert.match(sent.get('Idempotency-Key'), /^[0-9a-f]{8}-[0-9a-f]{4}-4/);
+});
+
+test('workspace return paths include custom screens and reject ambiguous redirects', () => {
+  for (const view of ['settings', 'history', 'library', 'welcome', 's_123abc']) {
+    const path = '/app/' + view + '/';
+    assert.equal(nextPath(path), path);
+  }
+  for (const path of ['//other.invalid/app/', '/app/s_/', '/app/s_A/', '/app/s_12345678901234567/',
+    '/app/../studio/', '/app/home/?continue=other', '/app/home/\n', '/app/s_a%2fb/'])
+    assert.equal(nextPath(path), '/account/');
+});
+
+function layout(v2 = true) {
+  const config = defaultUiConfig();
+  if (v2) {
+    config.schema = v2SchemaId;
+    config.appearance = { experience: 'clinical', figure: 'anatomy', lettering: 'formal' };
+    config.screens = [{ id: 's_week', title: 'Week', icon: 'sun', blocks: [config.reports.blocks[0]] }];
+    config.navigation.items = [config.navigation.items[0], { destination: 'screen:s_week', icon: null, label: null }];
+  }
+  return { config, derived: true, revision: 0, updatedAt: null };
+}
+
+test('v2 negotiation honors server schema, revisions, reset and separate mode preference', async () => {
+  let revision = 0;
+  const { client, calls } = mock((path, { method }) => {
+    if (method === 'GET') return layout();
+    return { ...layout(), derived: false, revision: ++revision, updatedAt: new Date().toISOString() };
+  });
+  const sync = createCustomizationSync(client);
+  const { config } = await sync.load();
+  assert.equal(sync.serverSupportsV2, true);
+  assert.deepEqual(navigation(config), config.navigation.items);
+  await sync.save(config);
+  await sync.patch({ appearance: config.appearance });
+  await sync.reset();
+  await saveAppMode(client, 'advanced', 9);
+  assert.throws(() => saveAppMode(client, 'other', 9));
+  const path = '/v1/me/ui-customization';
+  assert.deepEqual(calls.map(call => [call.path, call.method, call.body?.expectedRevision]), [
+    [path + '?version=2', 'GET', undefined], [path + '?version=2', 'PUT', 0],
+    [path + '?version=2', 'PATCH', 1], [path + '/reset?version=2', 'POST', 2],
+    ['/v1/me/preferences', 'PATCH', 9],
+  ]);
+  assert.deepEqual(calls.at(-1).body, { appMode: 'advanced', expectedRevision: 9 });
+  const wide = layout().config;
+  wide.screens[0].blocks = Array.from({ length: 8 }, (_, i) => ({
+    ...wide.home.blocks[2], id: 'r' + i, hidden: false, settings: { range: 'weekly', viewMode: 'chart',
+      reportTypes: ['volume', 'estimated_strength', 'repetitions', 'streak', 'personal_records'], maxReports: 5 },
+  }));
+  assert.equal(validUiConfig(wide), true);
+  wide.screens[0].blocks[1].id = 'r0';
+  assert.equal(validUiConfig(wide), false);
+});
+
+test('v1 is accepted in place and fallback is limited to explicit incompatibility', async () => {
+  for (const status of [200, 404, 422]) {
+    const { client, calls } = mock(path => status !== 200 && path.includes('?')
+      ? Response.json({ error: 'unsupported_version' }, { status }) : layout(false));
+    const sync = createCustomizationSync(client);
+    await sync.load();
+    assert.equal(sync.serverSupportsV2, false);
+    assert.equal(calls.length, status === 200 ? 1 : 2);
+    if (status !== 200) assert.equal(calls[1].path, '/v1/me/ui-customization');
+  }
+  const { client, calls } = mock(() => {
+    const bad = layout();
+    bad.config.screens.length = 0;
+    switch (calls.length) {
+      case 1: return layout();
+      case 2: return bad;
+      case 3: throw new TypeError('offline');
+      case 4: return Response.json({ error: 'invalid_request' }, { status: 422 });
+      case 5: return Response.json({}, { status: 500 });
+      default: return Response.json({}, { status: 401 });
+    }
+  });
+  const sync = createCustomizationSync(client);
+  const saved = await sync.load();
+  for (const failure of [{ code: 'invalid_customization' }, { code: 'network_error' }, { status: 422 },
+    { status: 500 }, { status: 401 }, { code: 'account_changed' }]) {
+    await assert.rejects(sync.load(), failure);
+    assert.equal(sync.current, saved);
+  }
+  assert.equal(calls.length, 6);
+  assert.ok(calls.every(call => call.path.endsWith('?version=2')));
+});
+
+test('switching experience clears custom colors without changing detail or lettering', () => {
+  const values = new Map();
+  const root = { dataset: {}, ownerDocument: { documentElement: { style: {} } },
+    style: { setProperty: (key, value) => values.set(key, value), removeProperty: key => values.delete(key) } };
+  const theme = { preset: 'meadow', colors: { primary: '#123456' } };
+  applyTheme(root, theme);
+  assert.equal(root.dataset.formTheme, 'meadow');
+  assert.equal(values.get('--form-action-rgb'), '18 52 86');
+  for (const key of ['action-light', 'action-pressed', 'selection']) assert.match(values.get('--form-' + key), /^#/);
+  for (const experience of ['muted', 'clinical']) {
+    applyTheme(root, theme, { experience, figure: 'anatomy', lettering: 'formal' }, 'advanced');
+    assert.equal(values.size, 0);
+    assert.equal(root.dataset.formTheme, 'daylight');
+    assert.equal(root.dataset.experience, experience);
+    assert.equal(root.dataset.figure, 'anatomy');
+    assert.equal(root.dataset.lettering, 'formal');
+    assert.equal(root.dataset.detail, 'advanced');
+  }
+});
+
+test('open registration enables signup and replaces invitation copy, with distinct failure messages', async t => {
+  const notice = { textContent: 'invite-only' };
+  const nodes = { '[data-auth]': { dataset: { auth: 'signup' } }, '#message': {}, '#credentials': {},
+    '#credentials > p a': { previousSibling: notice }, '#email fieldset': { disabled: true }, '#email': {} };
+  const page = new EventTarget();
+  globalThis.document = { querySelector: key => nodes[key], querySelectorAll: () => [] };
+  globalThis.addEventListener = page.addEventListener.bind(page);
+  globalThis.location = { search: '' };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.addEventListener;
+    delete globalThis.location;
+  });
+  t.mock.method(api, 'get', async () => ({ authentication: { emailPassword: { status: 'configured', registration: 'open' } } }));
+  await import('../live/browser/auth-billing.mjs?open');
+  assert.equal(nodes['#email fieldset'].disabled, false);
+  assert.match(notice.textContent, /open/);
+  assert.equal(typeof nodes['#email'].onsubmit, 'function');
+  for (const [error, pattern] of [[{ status: 401 }, /password/], [{ code: 'registration_closed' }, /closed/],
+    [{ code: 'registration_unavailable' }, /invitation/], [{ code: 'USER_ALREADY_EXISTS' }, /already/],
+    [{ status: 429 }, /Too many/], [{ code: 'network_error' }, /connection/], [{ status: 503 }, /later/]])
+    assert.match(authError(error, error.status !== 401), pattern);
+});
+
+test('client routes isolate late mounts, re-fetch Coach, and keep Settings and Welcome before Plus', async t => {
+  const location = { pathname: '/app/settings/', origin: 'https://form.invalid' };
+  const pushes = [];
+  const element = () => ({ dataset: {}, style: { setProperty() {}, removeProperty() {} },
+    ownerDocument: { documentElement: { style: {} } }, classList: { add() {}, remove() {} },
+    replaceChildren(...nodes) { this.children = nodes; }, setAttribute() {}, focus() {} });
+  const app = element(), tabs = element(), root = element();
+  app.dataset.modules = '';
+  const { page, activate, requests } = membershipPage(t, location, {
+    '#app': app, '#exit': {}, '#studio': {}, '#tabs': tabs, '#workspace': root,
+    '#subscription': { content: { cloneNode: () => 'gate' } },
+  });
+  document.createElement = element;
+  globalThis.history = { pushState(_, __, path) { pushes.push(path); location.pathname = path; } };
+  t.after(() => { delete globalThis.history; });
+  const original = api.get;
+  let coachReads = 0;
+  t.mock.method(api, 'get', async (path, options) => {
+    if (path.endsWith('version=2')) return layout();
+    if (path === '/v1/plans') return { items: [++coachReads] };
+    if (path === '/v1/exercises') return { items: ['exercise'] };
+    if (path === '/v1/workout-sessions/active') return { session: {} };
+    return original(path, options);
+  });
+  const shell = await import('../live/browser/app-shell.mjs?shell-routes');
+  let context, disposed = 0;
+  const delayed = Promise.withResolvers();
+  for (const name of ['settings', 'welcome', 'coach', 'screen', 'studio']) {
+    shell.registerAppView(name, (_, ctx) => {
+      context = ctx;
+      if (name === 'screen') return delayed.promise;
+      return { destroy() { disposed++; } };
+    });
+  }
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  assert.equal(context.hasFormPlus, false);
+  assert.equal(context.customizationSync, undefined);
+  assert.ok(tabs.hidden);
+  const settings = context;
+  await context.navigate('welcome');
+  assert.ok(settings.signal.aborted);
+  assert.equal(disposed, 1);
+  assert.equal(context.hasFormPlus, false);
+  await context.createFirstPlan({});
+  assert.equal(root.children[0], 'gate');
+  assert.ok(!requests.includes('/v1/plans/first'));
+  activate();
+  page.dispatchEvent(new Event('popstate'));
+  await settle();
+  assert.equal(context.hasFormPlus, true);
+  const click = new Event('click', { cancelable: true });
+  Object.defineProperties(click, {
+    button: { value: 0 },
+    target: { value: { closest: () => ({ origin: location.origin, pathname: '/app/coach/', hasAttribute: () => false }) } },
+  });
+  document.dispatchEvent(click);
+  assert.ok(click.defaultPrevented);
+  await settle();
+  assert.deepEqual(context.plans, [1]);
+  assert.ok(context.workoutInProgress);
+  assert.deepEqual(context.exercises, ['exercise']);
+  const pending = context.navigate('screen:s_week');
+  await settle();
+  assert.equal(context.screenId, 's_week');
+  assert.equal(tabs.children[1].href, '/app/s_week/');
+  const screen = context;
+  await context.navigate('studio');
+  assert.ok(screen.signal.aborted);
+  context.applyCustomization(layout());
+  assert.ok(tabs.hidden);
+  const count = disposed;
+  delayed.resolve(() => { disposed++; });
+  await pending;
+  assert.equal(disposed, count + 1);
+  assert.ok(!context.signal.aborted);
+  location.pathname = '/app/coach/';
+  page.dispatchEvent(new Event('popstate'));
+  await settle();
+  assert.deepEqual(context.plans, [2]);
+  assert.equal(tabs.hidden, false);
+  assert.deepEqual(pushes, ['/app/welcome/', '/app/coach/', '/app/s_week/', '/studio/']);
 });

@@ -572,3 +572,47 @@ test('reloaded edits only retry known sets in this session and a stale edit is n
   assert.match(f.pending.innerHTML,/stale_revision/)
   assert.match(f.find('[data-sets]').innerHTML,/9 reps/)
 })
+
+test('report cache shares in-flight requests, refreshes after invalidation and fences aborted results',async () => {
+  const controller = new AbortController()
+  const { signal } = controller
+  let calls = 0
+  const data = training.createReportDataAdapter({ get:async (path,options) => {
+    assert.equal(options.signal,signal)
+    assert.equal(path,'/v1/stats')
+    return ++calls
+  } },{signal})
+  assert.deepEqual(await Promise.all([data.stats(),data.get('/v1/stats')]),[1,1])
+  data.invalidate('/v1/stats')
+  assert.equal(await data.stats(),2)
+  data.invalidate()
+  const pending = data.stats()
+  controller.abort()
+  await assert.rejects(pending,{name:'AbortError'})
+  await assert.rejects(data.stats(),{name:'AbortError'})
+  assert.equal(calls,3)
+})
+
+test('saved blocks keep their order and size, including unavailable and empty form checks',async t => {
+  const element = () => ({ dataset:{},children:[],append(child) { this.children.push(child) },
+    querySelectorAll:() => [],replaceChildren(child) { this.children = [child] },addEventListener() {} })
+  globalThis.document = {createElement:element}
+  t.after(() => { delete globalThis.document })
+  const root = element()
+  const blocks = ['compact','cards','chart'].map(viewMode => ({
+    type:'report',settings:{viewMode,range:'weekly',reportTypes:['volume'],maxReports:1}
+  }))
+  blocks.splice(1,0,{type:'totals',hidden:true},{type:'form_checks'})
+  for (const status of [501,200]) {
+    await training.renderBlocks(root,blocks,{signal:new AbortController().signal,api:{get:async path => {
+      assert.equal(path,'/v1/movement-assessments')
+      if (status===501) throw Object.assign(new Error(),{status})
+      return {items:[]}
+    }}})
+    const slots = root.children[0].children
+    assert.deepEqual(slots.map(node => node.dataset.block),['report','form_checks','report','report'])
+    assert.match(slots[1].innerHTML,status===501 ? /unavailable/ : /No form checks/)
+    for (const [i,size] of [[0,'compact'],[2,'cards'],[3,'chart']])
+      assert.ok(slots[i].innerHTML.includes('tr-'+size))
+  }
+})

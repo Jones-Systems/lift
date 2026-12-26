@@ -113,6 +113,7 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
   }
   for (const alias of ['/studio/*', '/app/*']) assert.equal(manifest.routes[alias], 'app/index.html');
   const shell = await read('app/index.html');
+  assert.ok(shell.includes('href="/assets/styles/app-look.css"'));
   assert.match(shell, /<template id="subscription">[\s\S]*Form Plus Subscription Required/);
   for (const label of ['Weekly', '$7', 'Monthly', '$20', 'Yearly', '$150', 'automatic renewal', 'Redeem code',
     '/account/#settings', 'Sign out']) assert.ok(shell.includes(label), label);

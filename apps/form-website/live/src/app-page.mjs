@@ -1,7 +1,7 @@
 import { subscriptionGate } from './auth-billing-pages.mjs';
 
 export function appPage(files) {
-  const styles = ['assets/styles/tokens.css', 'assets/styles/base.css', 'assets/styles/app-shell.css'];
+  const styles = ['assets/styles/tokens.css', 'assets/styles/base.css', 'assets/styles/app-shell.css', 'assets/styles/app-look.css'];
   const extra = files.filter(
     (file) => file.endsWith('.css') && !styles.includes(file) && file !== 'assets/styles/public.css',
   );

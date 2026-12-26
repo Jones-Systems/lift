@@ -1,0 +1,150 @@
+@font-face {
+  font-family: 'Form Schibsted';
+  src: url('/assets/fonts/SchibstedGrotesk_400Regular.ttf');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Form Schibsted';
+  src: url('/assets/fonts/SchibstedGrotesk_700Bold.ttf');
+  font-weight: 700;
+  font-display: swap;
+}
+
+:is(#app,.form-look)[data-lettering="casual"] {
+  --form-font-display: "Form Bricolage", "Bricolage Grotesque", ui-rounded, system-ui, sans-serif;
+  --form-font-text: "Form Atkinson", "Atkinson Hyperlegible Next", system-ui, sans-serif;
+}
+:is(#app,.form-look)[data-lettering="formal"] {
+  --form-font-display: "Form Schibsted", system-ui, sans-serif;
+  --form-font-text: var(--form-font-display);
+}
+/* Resolve type shorthands here so the local font family wins over :root. */
+:is(#app,.form-look)[data-lettering] {
+  --form-type-display: 700 clamp(2.75rem, 1.55rem + 4.9vw, 5.5rem)/0.98 var(--form-font-display);
+  --form-type-page-title: 700 clamp(2.25rem, 1.6rem + 2.6vw, 3.75rem)/1.04 var(--form-font-display);
+  --form-type-section-title: 700 clamp(1.75rem, 1.42rem + 1.35vw, 2.625rem)/1.1 var(--form-font-display);
+  --form-type-card-title: 700 clamp(1.375rem, 1.26rem + 0.45vw, 1.625rem)/1.2 var(--form-font-display);
+  --form-type-small-title: 700 1.1875rem/1.3 var(--form-font-display);
+  --form-type-stat: 700 clamp(2.5rem, 2.1rem + 1.6vw, 3.5rem)/1 var(--form-font-display);
+  --form-type-lede: 400 clamp(1.1875rem, 1.1rem + 0.35vw, 1.375rem)/1.5 var(--form-font-text);
+  --form-type-article: 400 clamp(1.125rem, 1.08rem + 0.2vw, 1.25rem)/1.65 var(--form-font-text);
+  --form-type-body: 400 1.0625rem/1.55 var(--form-font-text);
+  --form-type-button: 700 1.0625rem/1.3 var(--form-font-text);
+  --form-type-meta: 400 0.9375rem/1.45 var(--form-font-text);
+  --form-type-caption: 600 0.8125rem/1.4 var(--form-font-text);
+  font: var(--form-type-body);
+}
+:is(#app,.form-look)[data-form-theme] {
+  --form-chart: var(--form-action);
+  --form-chart-selected: var(--form-ink);
+}
+:is(#app,.form-look)[data-form-theme="grape"] {
+  --form-paper: #faf7ff;
+  --form-ink: #2c1f4f;
+  --form-action: #6f40d6;
+  --form-glow-sun: #ffe6f4;
+  --form-glow-aqua: #e9e0ff;
+  --form-shadow-rgb: 44 31 79;
+}
+:is(#app,.form-look)[data-form-theme="meadow"] {
+  --form-paper: #f9fdf2;
+  --form-ink: #20381a;
+  --form-action: #8fd14f;
+  --form-glow-sun: #fff5c4;
+  --form-glow-aqua: #d9f3cf;
+  --form-shadow-rgb: 32 56 26;
+}
+:is(#app,.form-look)[data-experience="muted"] {
+  --form-paper: #faf7f1;
+  --form-ink: #33291f;
+  --form-secondary: #685848;
+  --form-action: #6b4a2b;
+  --form-action-light: #785433;
+  --form-action-pressed: #54391f;
+  --form-action-rgb: 107 74 43;
+  --form-selection: #efe6d9;
+  --form-atmosphere: #f1ebdf;
+  --form-line: #ddd2c5;
+  --form-chart: #8a6a48;
+  --form-chart-selected: #33291f;
+}
+:is(#app,.form-look)[data-experience="clinical"] {
+  --form-paper: #f6f9fb;
+  --form-ink: #16283a;
+  --form-secondary: #435b70;
+  --form-action: #2f5f86;
+  --form-action-light: #386b94;
+  --form-action-pressed: #244966;
+  --form-action-rgb: 47 95 134;
+  --form-selection: #deecf6;
+  --form-atmosphere: #e7f0f6;
+  --form-line: #cbd8e2;
+  --form-chart: #4a7ba3;
+  --form-chart-selected: #16283a;
+}
+:is(#app,.form-look):is([data-experience="muted"],[data-experience="clinical"]) {
+  --form-ink-soft: var(--form-ink);
+  --form-focus: var(--form-ink);
+  --form-control-border: var(--form-secondary);
+  --form-glow-sun: var(--form-atmosphere);
+  --form-glow-warm: var(--form-selection);
+  --form-glow-aqua: var(--form-paper);
+  --form-surface-tint: var(--form-atmosphere);
+}
+:is(#app,.form-look)[data-corners="sharp"] {
+  --form-radius-field: 12px;
+  --form-radius-chip: 12px;
+  --form-radius-card: 12px;
+  --form-radius-button: 12px;
+}
+:is(#app,.form-look)[data-corners="balanced"] {
+  --form-radius-card: var(--form-space-16);
+  --form-radius-button: var(--form-space-12);
+  --form-radius-field: var(--form-space-12);
+}
+:is(#app,.form-look)[data-corners="pill"] {
+  --form-radius-field: 20px;
+  --form-radius-chip: 22px;
+  --form-radius-card: 28px;
+  --form-radius-button: 28px;
+}
+:is(#app,.form-look) .pill {
+  min-height: max(44px, var(--form-size-target));
+  border: var(--form-stroke-control) solid var(--form-control-border);
+  border-radius: var(--form-radius-capsule);
+  padding: var(--form-space-8) var(--form-space-16);
+  background: var(--form-surface);
+  color: var(--form-ink);
+  font: var(--form-type-button);
+  cursor: pointer;
+}
+:is(#app,.form-look) .pill[aria-pressed="true"] {
+  background: var(--form-selection);
+  border-color: currentColor;
+  text-decoration: underline;
+}
+:is(#app,.form-look) .pill:focus-visible {
+  outline: var(--form-stroke-focus) solid var(--form-focus);
+  outline-offset: var(--form-stroke-focus-offset);
+}
+:is(#app,.form-look) .tr-chart [data-point] {
+  color: var(--form-chart);
+}
+:is(#app,.form-look) .tr-chart [data-point]:is(:focus,:hover) {
+  color: var(--form-chart-selected);
+}
+:is(#app,.form-look) .tr-chart [data-point] :is(rect,circle)[fill]:not([fill="none"],[height="20"]) {
+  fill: currentColor;
+}
+:is(#app,.form-look) .tr-chart [data-point] :is(path,rect,circle[pathLength])[stroke] {
+  stroke: currentColor;
+}
+@media (prefers-contrast: more) {
+  :is(#app,.form-look)[data-form-theme] {
+    --form-control-border: var(--form-ink) !important;
+    --form-line: var(--form-ink) !important;
+    --form-secondary: var(--form-ink) !important;
+    --form-glass: var(--form-surface);
+  }
+}

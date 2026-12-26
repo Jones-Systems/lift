@@ -83,10 +83,11 @@ export function createTransport({ fetchImpl = globalThis.fetch, page = globalThi
         throw new ApiError(402, data.error);
       }
       if (!response.ok)
-        throw new ApiError(response.status, data?.error?.code ?? data?.code ?? 'request_failed');
+        throw new ApiError(response.status, data?.error?.code ?? data?.code ?? (typeof data?.error === 'string' ? data.error : 'request_failed'));
       return data;
     } catch (error) {
       assertCurrent(ticket);
+      if (error instanceof TypeError && !signal?.aborted) throw new ApiError(0, 'network_error');
       throw error;
     }
   }
