@@ -34,15 +34,11 @@ export const depths = {
  */
 export type Entry = Readonly<{ pivot: 'top' | 'center' | 'bottom'; y: number; turn: number; wide: number; tall: number; pick: number }>;
 export const entries = {
-  /** Bags hang from their handles; an armchair takes your weight; the sun comes up. */
-  bag: { pivot: 'top', y: 0, turn: 5, wide: -0.06, tall: -0.06, pick: 0.04 },
-  chair: { pivot: 'bottom', y: 0, turn: 0, wide: 0, tall: -0.12, pick: 0.04 },
-  bell: { pivot: 'center', y: 3, turn: -5, wide: -0.08, tall: -0.08, pick: 0.04 },
-  dawn: { pivot: 'bottom', y: 8, turn: 0, wide: -0.06, tall: -0.12, pick: 0.04 },
-  house: { pivot: 'bottom', y: 0, turn: 0, wide: -0.04, tall: -0.18, pick: 0.04 },
-  tree: { pivot: 'bottom', y: 0, turn: 4, wide: -0.1, tall: -0.14, pick: 0.04 },
+  /** Drawings settle onto their base line; the sun comes up. */
+  grow: { pivot: 'bottom', y: 4, turn: 0, wide: 0, tall: -0.05, pick: 0.02 },
+  dawn: { pivot: 'bottom', y: 5, turn: 0, wide: 0, tall: -0.08, pick: 0.02 },
   /** Flames are turned up from low, and burn a little higher once when they are chosen. */
-  flame: { pivot: 'bottom', y: 0, turn: 0, wide: -0.12, tall: -0.34, pick: 0.14 },
+  flame: { pivot: 'bottom', y: 0, turn: 0, wide: -0.04, tall: -0.2, pick: 0.08 },
   tick: { pivot: 'center', y: 0, turn: 0, wide: -0.35, tall: -0.35, pick: 0 },
   face: { pivot: 'center', y: 0, turn: 0, wide: 0, tall: 0, pick: 0.04 },
 } as const satisfies Record<string, Entry>;
@@ -61,12 +57,12 @@ export const halves = {
 } as const;
 /** Mugs fill one after another, left to right, and swell a little as they get full. */
 export const mug = { lateMs: 60, apartMs: 42, fillMs: 190, drainMs: 130, swellMs: 110, box: 58 } as const;
-/** An answer lets go of three small bubbles, as [size, where along the choice, how late]. Quick, and gone at the word. */
-export const fizz = { ms: 430, bubbles: [[15, 0.5, 0], [9, 0.38, 0.1], [11, 0.6, 0.17]], sway: 4, grow: 0.2 } as const;
+/** The pen line under a word that has just changed. */
+export const pen = { drawMs: 260, holdMs: 380, dryMs: 260 } as const;
 
-/** The kettle and the paper tag, and what they become when there is hardly any room above the counter. */
+/** The kettle and the small card beside it, and what they become when there is hardly any room above the counter. */
 export const stand = {
-  /** The full tag only hangs where it stays clear of the words. */
+  /** The full card only stands where it stays clear of the words. */
   tagRoom: 138,
   /** The least the counter's edge keeps for a small kettle and a one-line tag. */
   strip: 46, stripShort: 42,
@@ -76,13 +72,10 @@ export const stand = {
   ticket: 208, least: 54,
   /** Below this even the first screen's kettle borrows the air it keeps for steam. */
   tiny: 80,
-  slimDrop: -9, slimSink: 5, slimTilt: -2, tilt: -5,
-  /** The tag comes last: when it drops, and how far it swings before it hangs still. */
-  tagLateMs: 170, tagSwing: 8, tagFrom: 0.8,
-  /** One small swing when the numbers on it change. */
-  nod: 4, nodMs: 140,
+  slimDrop: -9, slimSink: 5,
+  /** The card comes last, this long after the words. */
+  tagLateMs: 170,
   shrink: { stiffness: 230, damping: 21, mass: 0.9 },
-  hang: { stiffness: 130, damping: 12, mass: 0.7 },
 } as const;
 
 export const fit = {

@@ -158,22 +158,20 @@ function reach(ax: number, ay: number, bx: number, by: number, first: number, se
 
 /** Everything that moves. Each is solved to x, y (up), turn on screen, and a stretch along its own x. */
 export const PARTS = [
-  'upperArmFar', 'foreArmFar', 'handFar', 'thighFar', 'shinFar', 'shoeFar', 'bun', 'head', 'eye', 'seat', 'torso',
+  'upperArmFar', 'foreArmFar', 'handFar', 'thighFar', 'shinFar', 'shoeFar', 'head', 'eye', 'seat', 'torso',
   'thigh', 'shin', 'shoe', 'upperArm', 'foreArm', 'hand',
 ] as const;
 export type Part = (typeof PARTS)[number];
 export const FIELDS = 4;
 export const at = (part: Part): number => PARTS.indexOf(part) * FIELDS;
 
-const EYE = [9.4, 21.6] as const;
-const BUN = [-6.2, 29.7] as const;
-const BUN_TILT = -44;
+const EYE = [8.6, 19.8] as const;
 /** Far limbs sit a touch ahead, so there are always two of everything. */
 const FAR_HIP = 1.6;
-const FAR_SHOULDER = 2.4;
+const FAR_SHOULDER = 1.2;
 
-/** Pose to parts. `bob` tips the bun, `breath` fills the jumper, `blink` closes the eye (0 open, 1 shut). */
-export function solve(pose: readonly number[], c: Clip, bob = 0, breath = 0, blink = 0): number[] {
+/** Pose to parts. `breath` lifts the ribs by a hair, `blink` closes the eye (0 open, 1 shut). */
+export function solve(pose: readonly number[], c: Clip, breath = 0, blink = 0): number[] {
   'worklet';
   const lean = pose[2] * RAD, sin = Math.sin(lean), cos = Math.cos(lean);
   let hipX = pose[0], hipY = pose[1];
@@ -211,11 +209,10 @@ export function solve(pose: readonly number[], c: Clip, bob = 0, breath = 0, bli
   const legNear = leg(c.legs[0], pose[8], pose[9], pose[10], 0);
   return [
     ...armFar, ...legFar,
-    shX + BUN[0] * hc + BUN[1] * hs, shY - BUN[0] * hs + BUN[1] * hc, pose[3] + BUN_TILT + bob, 1,
     shX, shY, pose[3], 1,
     shX + EYE[0] * hc + EYE[1] * hs, shY - EYE[0] * hs + EYE[1] * hc, pose[3], 1 - blink * 0.85,
     hipX, hipY, pose[2], 1,
-    hipX, hipY, pose[2], 1 + breath * c.depth * 0.022,
+    hipX, hipY, pose[2], 1 + breath * c.depth * 0.01,
     ...legNear, ...armNear,
   ];
 }
@@ -238,7 +235,7 @@ export function shortfall(pose: readonly number[], c: Clip): number[] {
   ];
 }
 
-/** Things she holds, appended after the parts: load near, load far, tether near, tether far, tail near, tail far. */
+/** Things held in the hands, appended after the parts: load near, load far, tether near, tether far, tail near, tail far. */
 export const HELD = PARTS.length;
 const HAND = PARTS.indexOf('hand') * FIELDS, HAND_FAR = PARTS.indexOf('handFar') * FIELDS;
 const SHOE = PARTS.indexOf('shoe') * FIELDS, SHOE_FAR = PARTS.indexOf('shoeFar') * FIELDS, TRUNK = PARTS.indexOf('torso') * FIELDS;
@@ -250,7 +247,7 @@ export function solveHeld(f: readonly number[], upright: boolean, tetherLength: 
   const lean = f[TRUNK + 2] * RAD;
   // Held close, the weight stands upright against the chest just below the hands.
   const load = upright
-    ? [f[HAND] + 1.6 - 3 * Math.sin(lean), f[HAND + 1] - 10, f[TRUNK + 2] * 0.4 + 90, 1]
+    ? [f[HAND] + 2 - 3 * Math.sin(lean), f[HAND + 1] - 6.2, f[TRUNK + 2] * 0.4 + 90, 1]
     : [f[HAND], f[HAND + 1], 0, 1];
   const pull = (shoe: number, hand: number): number[] => {
     const r = f[shoe + 2] * RAD;

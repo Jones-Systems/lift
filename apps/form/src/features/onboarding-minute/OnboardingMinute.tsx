@@ -3,21 +3,19 @@
 // assumptions. Three quick stops, then the plan. Fictional and local: nothing is saved or sent.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
-import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Counter, LookSwitch } from './Counter';
 import { Ending, FirstMove } from './Ending';
-import { FigureSheet } from './figure/FigureSheet';
 import { fit, stand } from './flowtokens';
-import { buildPlan, leadToEase, needsCare, needsCheck, NO_EDITS, START, tell, type Answers, type Draft, type Edits, type Field, type Goal, type LoadUnit, type Worsening } from './model';
+import { buildPlan, leadToEase, movesText, needsCare, needsCheck, NO_EDITS, START, tell, type Answers, type Draft, type Edits, type Field, type Goal, type LoadUnit, type Worsening } from './model';
 import { CheckPad, Goals, OptionPad } from './Options';
 import { CareNote, PlanScreen, UrgentSheet } from './PlanScreen';
 import { Kettle, KETTLE_RATIO } from './scene/Kettle';
-import { SceneSheet } from './scene/SceneSheet';
 import { Sky } from './scene/Sky';
-import { FlightLayer, Sentence, type Part } from './Sentence';
+import { Sentence, type Part } from './Sentence';
 import { StartSheet } from './StartSheet';
-import { color, layout, radius, space, stroke, target } from './tokens';
+import { color, layout, space, stroke, target } from './tokens';
 import { HelpDot, LookProvider, MainButton, Mist, Pop, QuietButton, Rise, RoundButton, Sheet, T, useLook, type Explain } from './ui';
 import { WHY } from './words';
 
@@ -30,8 +28,6 @@ const DEMO_SORE: Draft = tell(tell(DEMO, 'kit', ['chair', 'dumbbells']), 'ease',
 
 export function OnboardingMinute({ initialScreen }: { initialScreen?: string }) {
   const [name, ...options] = (initialScreen ?? 'hello').split('-easy');
-  if (name.startsWith('art-scene')) return <SceneSheet state={name} />;
-  if (name.startsWith('art-figure')) return <FigureSheet state={name} />;
   return (
     <LookProvider initialEasy={options.length > 0}>
       <Flow initial={name} />
@@ -120,11 +116,18 @@ function Flow({ initial }: { initial: string }) {
     if (width && height) setFrame({ width, height });
   };
   const short = frame.height < layout.shortWindow;
+  // Turned on its side, or with very big words on a small phone, the button scrolls with the answers instead of covering them.
+  const loose = frame.height < layout.lowWindow || (look.large && short);
   const quick = screen === 'hello' || screen === 'time' || screen === 'place' || screen === 'check';
   const plan = buildPlan(draft.answers, edits);
+  const foot = screen === 'hello' ? <View style={{ height: insets.bottom, backgroundColor: look.cream }} /> : (
+    <View style={[s.foot, { backgroundColor: look.cream, paddingBottom: insets.bottom + space.s14 }]}>
+      <MainButton testID="minute-next" onPress={next} disabled={screen === 'check' && draft.answers.worsening === null}
+        label={screen === 'time' || unseen ? 'Looks right' : screen === 'check' ? (draft.answers.worsening === null ? 'Pick an answer first' : 'Make my plan') : draft.answers.ease === null ? 'Skip this, make my plan' : 'Make my plan'} />
+    </View>
+  );
 
   return (
-    <FlightLayer style={s.fill}>
       <View style={[s.fill, { backgroundColor: look.cream }]} onLayout={onFrame} testID="onboarding-minute">
         {quick ? (
           <>
@@ -147,7 +150,7 @@ function Flow({ initial }: { initial: string }) {
                 ) : (
                   // The plain words are there at once; only the ones to tap float up into place.
                   <Mist key={screen}>
-                    <Sentence testID="minute-sentence" draft={draft} active={active} onPick={pick} onPicture small={short} parts={linesFor(screen, short || look.large, draft.answers)} />
+                    <Sentence testID="minute-sentence" draft={draft} active={active} onPick={pick} onPicture small={short} parts={loose ? lineFor(active, draft.answers) : linesFor(screen, short || look.large, draft.answers)} />
                   </Mist>
                 )}
               </View>
@@ -177,23 +180,19 @@ function Flow({ initial }: { initial: string }) {
                   </View>
                 )}
               </Counter>
+              {loose ? foot : null}
             </ScrollView>
-            {screen === 'hello' ? <View style={{ height: insets.bottom, backgroundColor: look.cream }} /> : (
-              <View style={[s.foot, { backgroundColor: look.cream, paddingBottom: insets.bottom + space.s14 }]}>
-                <MainButton testID="minute-next" onPress={next} disabled={screen === 'check' && draft.answers.worsening === null}
-                  label={screen === 'time' || unseen ? 'Looks right' : screen === 'check' ? (draft.answers.worsening === null ? 'Pick an answer first' : 'Make my plan') : draft.answers.ease === null ? 'Skip this, make my plan' : 'Make my plan'} />
-              </View>
-            )}
+            {loose ? null : foot}
           </>
         ) : null}
         {screen === 'plan' || screen === 'start' ? (
           <PlanScreen draft={draft} edits={edits} setEdits={setEdits} unit={unit} setUnit={setUnit} firstDay={firstDay} seconds={seconds} width={frame.width} onTell={onTell} onWorsening={onWorsening}
-            onExplain={setTopic} onUrgent={() => setUrgent(true)} onBack={back} onStart={() => open('start')}
+            onExplain={setTopic} onUrgent={() => setUrgent(true)} onBack={back} onStart={() => open('start')} onKeep={() => open('saved')}
             initialField={initial === 'plan-change' ? 'kit' : null} initialMove={initial === 'plan-move' ? 0 : null} />
         ) : null}
         {screen === 'start' ? <StartSheet plan={plan} answers={draft.answers} unit={unit} onClose={back} onStart={() => open('first-move')} onLater={() => { setFirstDay((d) => d || 1); open('saved'); }} /> : null}
         {screen === 'first-move' ? <FirstMove plan={plan} answers={draft.answers} unit={unit} width={frame.width} height={frame.height} onBack={back} onExplain={setTopic} /> : null}
-        {screen === 'saved' ? <Ending plan={plan} day={firstDay} setDay={setFirstDay} width={frame.width} height={frame.height} onBack={back} onOpenPlan={() => open('plan')} /> : null}
+        {screen === 'saved' ? <Ending plan={plan} day={firstDay} setDay={setFirstDay} width={frame.width} height={frame.height} answers={draft.answers} onBack={back} onOpenPlan={() => open('plan')} /> : null}
         {topic ? (
           <Sheet title={topic.title} onClose={() => setTopic(null)} testID="minute-explain">
             {topic.body.map((line) => <T key={line}>{line}</T>)}
@@ -202,11 +201,15 @@ function Flow({ initial }: { initial: string }) {
         ) : null}
         {urgent ? <UrgentSheet onClose={() => setUrgent(false)} /> : null}
       </View>
-    </FlightLayer>
   );
 }
 
 /** Short windows drop the line already answered, so the tray keeps its room. */
+/** Only the part being asked about, for when there is hardly any room. */
+function lineFor(field: Field, answers: Answers): readonly Part[] {
+  const before: Partial<Record<Field, string>> = { experience: 'I’ve\u00a0done', minutes: 'I\u00a0can spare', days: 'I\u00a0can train', place: 'I’ll\u00a0train', kit: 'I’ll\u00a0use', ease: leadToEase(answers).slice(2) };
+  return [before[field] ?? '', field, field === 'days' ? 'a week.' : '.'];
+}
 function linesFor(screen: Screen, tight: boolean, answers: Answers): readonly Part[] {
   if (screen === 'time') return [...(tight ? [] : ['I’d\u00a0like', 'goal' as const, '.']), 'I’ve\u00a0done', 'experience', '. I\u00a0can spare', 'minutes', ',', 'days', 'a week.'];
   return ['I’ll\u00a0train', 'place', 'with', 'kit', leadToEase(answers), 'ease', '.'];
@@ -279,8 +282,8 @@ function Stand({ heat, nudge, hero, tight, tag }: { heat: 0 | 1 | 2 | 3 | 4; nud
     scale.value = withSpring(goal, { ...stand.shrink, reduceMotion: ReduceMotion.Never });
     x.value = withSpring(side, { ...stand.shrink, reduceMotion: ReduceMotion.Never });
   }, [goal, side, most, still, ready, scale, x]);
-  // The kettle answers one frame later. Started in the same slow frame as a new screen, its squash would begin before
-  // its own clock and stretch it tall for a moment, up into the words.
+  // The kettle answers one frame later. Started in the same slow frame as a new screen, its breath would begin before
+  // its own clock and jump.
   const [told, setTold] = useState({ heat, nudge });
   useEffect(() => {
     const frame = requestAnimationFrame(() => setTold({ heat, nudge }));
@@ -299,41 +302,20 @@ function Stand({ heat, nudge, hero, tight, tag }: { heat: 0 | 1 | 2 | 3 | 4; nud
   );
 }
 
-/** The paper tag keeps score: what the first workout looks like with the answers so far. It swings when that changes. */
+/** The card keeps score: what the first workout looks like with the answers so far. Its numbers lift when they change. */
 function Tag({ moves, minutes, slim, two }: { moves: number; minutes: number; slim: boolean; two: boolean }) {
   const { still } = useLook();
-  const rest = slim ? stand.slimTilt : stand.tilt;
-  // Its swing is measured from however it hangs, so a change of size only changes where it settles.
-  const swing = useSharedValue(0);
   const drop = useSharedValue(still ? 1 : 0);
-  const key = `${moves}-${minutes}`;
-  const seen = useRef(key);
-  useEffect(() => {
-    if (still) { drop.value = 1; swing.value = 0; return; }
-    // Last to arrive: it is let go once the kettle has made room, and swings to a stop.
-    swing.value = -stand.tagSwing;
-    drop.value = withDelay(stand.tagLateMs, withSpring(1, { ...stand.shrink, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never);
-    swing.value = withDelay(stand.tagLateMs, withSpring(0, { ...stand.hang, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never);
-  }, [still, drop, swing]);
-  useEffect(() => {
-    if (seen.current === key) return;
-    seen.current = key;
-    if (still) return;
-    const opts = { reduceMotion: ReduceMotion.Never };
-    swing.value = withSequence(withTiming(stand.nod, { duration: stand.nodMs, ...opts }), withSpring(0, { ...stand.hang, ...opts }));
-  }, [key, still, swing]);
-  const hang = useAnimatedStyle(() => ({
-    opacity: Math.min(1, drop.value * 6),
-    transform: [{ rotate: `${rest + swing.value * (slim ? 0.5 : 1)}deg` }, { scale: stand.tagFrom + (1 - stand.tagFrom) * drop.value }],
-  }));
+  // Last to arrive, once the kettle has made room.
+  useEffect(() => { drop.value = still ? 1 : withDelay(stand.tagLateMs, withSpring(1, { ...stand.shrink, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never); }, [still, drop]);
+  const arrive = useAnimatedStyle(() => ({ opacity: Math.min(1, drop.value * 4), transform: [{ translateY: (1 - drop.value) * space.s10 }] }));
   return (
-    <Reanimated.View style={[slim ? s.ticket : s.tag, hang]} accessible accessibilityLiveRegion="polite" accessibilityLabel={`First workout so far: ${moves} moves, about ${minutes} minutes`}>
-      <View style={slim ? s.ticketHole : s.tagHole} />
-      {slim ? <T role="smallStrong" tint={color.ink} style={s.shrink}>{`${moves}\u00a0moves${two ? '\n' : ' · '}`}<T role="smallStrong" tint={color.action}>{`about\u00a0${minutes}\u00a0min`}</T></T> : (
+    <Reanimated.View style={[slim ? s.ticket : s.tag, arrive]} accessible accessibilityLiveRegion="polite" accessibilityLabel={`First workout so far: ${moves} moves, about ${minutes} minutes`}>
+      {slim ? <T role="smallStrong" tint={color.ink} style={s.shrink}>{`${moves}\u00a0${moves === 1 ? 'move' : 'moves'}${two ? '\n' : ' · '}`}<T role="smallStrong" tint={color.action}>{`about\u00a0${minutes}\u00a0min`}</T></T> : (
         <>
           <T role="smallStrong" tint={color.inkSoft}>First workout</T>
-          <T role="question" tint={color.ink}>{`${moves} moves`}</T>
-          <T role="smallStrong" tint={color.action}>{`about ${minutes} min`}</T>
+          <Pop when={moves}><T role="question" tint={color.ink}>{movesText(moves)}</T></Pop>
+          <Pop when={minutes}><T role="smallStrong" tint={color.action}>{`about ${minutes} min`}</T></Pop>
         </>
       )}
     </Reanimated.View>
@@ -361,14 +343,12 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', minHeight: target.min },
   foot: { paddingHorizontal: layout.gutter, paddingTop: space.s6 },
   tag: {
-    position: 'absolute', left: layout.gutter, bottom: space.s28, minWidth: layout.tagWidth, backgroundColor: color.cream, borderRadius: space.s14,
-    paddingHorizontal: space.s12, paddingTop: space.s16, paddingBottom: space.s10, transformOrigin: 'top',
+    position: 'absolute', left: layout.gutter, bottom: space.s28, minWidth: layout.tagWidth, backgroundColor: color.cream, borderRadius: space.s12, borderWidth: stroke.thin, borderColor: color.creamEdge,
+    paddingHorizontal: space.s14, paddingVertical: space.s10,
   },
   ticket: {
     flexDirection: 'row', alignItems: 'center', gap: space.s8, alignSelf: 'flex-start', marginLeft: layout.gutter, marginTop: space.s8, marginBottom: stand.slimDrop, backgroundColor: color.cream,
-    borderRadius: space.s14, paddingLeft: space.s10, paddingRight: space.s14, paddingVertical: space.s6, borderWidth: stroke.thin, borderColor: color.creamEdge, transformOrigin: 'left',
+    borderRadius: space.s14, paddingLeft: space.s10, paddingRight: space.s14, paddingVertical: space.s6, borderWidth: stroke.thin, borderColor: color.creamEdge,
   },
-  ticketHole: { width: space.s8, height: space.s8, borderRadius: space.s4, backgroundColor: color.creamEdge },
-  tagHole: { position: 'absolute', top: space.s6, alignSelf: 'center', width: space.s8, height: space.s8, borderRadius: space.s4, backgroundColor: color.creamEdge },
 });
 function radiusOf(size: number) { return size / 2; }

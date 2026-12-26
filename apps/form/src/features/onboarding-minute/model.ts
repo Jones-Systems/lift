@@ -206,10 +206,10 @@ export const MOVES: readonly Move[] = [
     gives: 'picking things up', setup: 'Stand tall with the weight in front of your legs.', cues: ['Send your hips back to an imaginary wall', 'Keep the weight close to your legs'],
     plain: 'A slow bow and stand, holding a weight' },
   { id: 'hip-hinge', name: 'Hip hinge', slot: 'hips', art: 'hinge', needs: [], weighted: false, loads: [],
-    gives: 'bending without rounding', setup: 'Hands on your hips, knees soft.', cues: ['Send your hips back', 'Stand up by squeezing your seat'],
+    gives: 'bending without rounding', setup: 'Hands on your hips, knees soft.', cues: ['Send your hips back', 'Stand up by squeezing your glutes'],
     kinder: 'no weight, and only as far as feels good' },
   { id: 'bridge', name: 'Hip bridge', slot: 'hips', art: 'bridge', needs: [], weighted: false, loads: ['floor'],
-    gives: 'strong hips for stairs', setup: 'Lie on your back with your knees bent.', cues: ['Press through your heels', 'Lift until your body makes a ramp'],
+    gives: 'strong hips for stairs', setup: 'Lie on your back with your knees bent.', cues: ['Press through your heels', 'Lift until your knees, hips and shoulders line up'],
     kinder: 'you’re lying down the whole time' },
   { id: 'one-arm-row', name: 'One-arm row', slot: 'pull', art: 'row', needs: ['dumbbells', 'kettlebell'], weighted: true, loads: ['back', 'wrists'],
     gives: 'carrying bags', setup: 'Rest one hand on something steady.', cues: ['Pull your elbow to your back pocket', 'Lower it slowly'],
@@ -227,7 +227,7 @@ export const MOVES: readonly Move[] = [
     gives: 'stairs and curbs', setup: 'Stand tall beside a counter.', cues: ['Lift one knee, then pause', 'Set it down without a sound'], unit: 'steps',
     outdoors: { setup: 'Stand tall beside a railing.' }, gym: { setup: 'Stand tall beside a wall or a rack.' } },
   { id: 'seated-march', name: 'Seated march', slot: 'march', art: 'seated-march', needs: ['chair', 'bench'], weighted: false, loads: [],
-    gives: 'stairs and curbs', setup: 'Sit tall near the front of the seat.', cues: ['Lift one knee at a time', 'Keep your chest proud'], unit: 'steps',
+    gives: 'stairs and curbs', setup: 'Sit tall near the front of the seat.', cues: ['Lift one knee at a time', 'Keep your chest tall'], unit: 'steps',
     kinder: 'you’re sitting down' },
   { id: 'dead-bug', name: 'Dead bug', slot: 'middle', art: 'dead-bug', needs: [], weighted: false, loads: ['floor'],
     gives: 'a steady middle', setup: 'Lie on your back, arms up, knees over hips.', cues: ['Reach one arm and the other leg away', 'Keep your back heavy on the floor'],
@@ -255,7 +255,8 @@ const placed = (move: Move, a: Answers): Move => ({ ...move, ...(a.place === 'ou
  * someone new learns the shape with nothing in their hands, and the weighted one is a swap away.
  */
 function ranked(slot: Slot, a: Answers): Move[] {
-  const rank = (m: Move) => (a.experience === 'regular' ? (m.weighted ? 0 : 1) : a.experience === 'new' && slot !== 'pull' ? (m.weighted ? 1 : 0) : 0);
+  // "Kind to my joints" means supported and unweighted first, whatever the experience; a weight is one swap away.
+  const rank = (m: Move) => (a.goal === 'joints' ? (m.weighted ? 1 : 0) : a.experience === 'regular' ? (m.weighted ? 0 : 1) : a.experience === 'new' && slot !== 'pull' ? (m.weighted ? 1 : 0) : 0);
   return MOVES.filter((m) => m.slot === slot && hasKit(m, a.kit)).sort((x, y) => rank(x) - rank(y));
 }
 
@@ -285,15 +286,21 @@ export type Plan = Readonly<{ name: string; moves: readonly PlannedMove[]; minut
   second: readonly Move[] | null }>;
 
 const PLAN_NAME: Record<Goal, string> = {
-  everyday: 'Everyday strength', joints: 'Steady and kind', family: 'Keeping up', muscle: 'Strength builder', comeback: 'Easy does it',
+  everyday: 'Everyday strength', joints: 'Steady and supported', family: 'Strength for family life', muscle: 'Building strength', comeback: 'Back to strength',
 };
-const REASON: Record<Goal, string> = {
-  everyday: 'Standing up, pushing, pulling and rising: the things a day asks of you.',
-  joints: 'Slow, supported moves that work the muscles around your joints.',
-  family: 'Lifting, bending and carrying, the way real life with family goes.',
-  muscle: 'The big moves first, while you’re fresh, with room to add more.',
-  comeback: 'A gentle way back in. The win is doing it again next time.',
+const VERB: Record<Slot, string> = {
+  legs: 'standing up', push: 'pushing', hips: 'bending', pull: 'pulling', carry: 'carrying', ankles: 'steady steps', march: 'climbing stairs', middle: 'holding steady',
 };
+/** One line about the whole workout, made from the moves that are really in it. */
+function reasonFor(a: Answers, moves: readonly PlannedMove[]): string {
+  if (a.goal === 'muscle') return 'The big moves first, while you’re fresh, with room to add more.';
+  if (a.goal === 'comeback') return a.minutes === 10 ? 'Short on purpose, so it’s easy to repeat.' : 'A gentle way back in, at a pace you can repeat.';
+  if (a.goal === 'joints') return moves.some((m) => m.move.weighted) ? 'Steady moves that work the muscles around your joints.' : 'Slow, supported moves that work the muscles around your joints.';
+  const does = join(moves.slice(0, 4).map((m) => VERB[m.slot]));
+  return `${does.charAt(0).toUpperCase()}${does.slice(1)}: ${a.goal === 'family' ? 'what a day with family asks of you.' : 'the things a day asks of you.'}`;
+}
+/** "4 moves", "1 move". */
+export const movesText = (count: number): string => `${count} ${count === 1 ? 'move' : 'moves'}`;
 
 /** While something is new, severe or getting worse, movements that load it wait for a clinician's advice. */
 export const needsCare = (a: Answers): boolean => (a.ease?.length ?? 0) > 0 && (a.worsening === 'yes' || a.worsening === 'unsure');
@@ -302,8 +309,19 @@ export const needsCheck = (a: Answers): boolean => a.worsening === null && !!a.e
 /** Everything in a slot that can touch these areas at all, so "wait" is generous. */
 const TOUCHES: Record<Exclude<Area, 'floor'>, readonly Slot[]> = {
   knees: ['legs', 'march'], back: ['hips', 'pull', 'carry', 'middle'], shoulders: ['push', 'pull', 'carry', 'middle'],
-  wrists: ['push', 'pull', 'carry', 'middle'], hips: ['legs', 'hips', 'march'], balance: ['march', 'carry', 'ankles'],
+  wrists: ['push', 'pull', 'carry', 'middle'], hips: ['legs', 'hips', 'march', 'middle'], balance: ['march', 'carry', 'ankles'],
 };
+
+const listed = (names: readonly string[], most: number) => (names.length > most ? `${names.slice(0, most).join(', ')} and more` : join(names));
+/** What was done about sore spots, said so it reads well for a knee, for balance and for the floor. */
+function gentleLine(a: Answers, out: readonly string[]): string | null {
+  if (!a.ease?.length) return null;
+  const body = a.ease.filter((x) => x !== 'floor'), floor = a.ease.includes('floor');
+  const did = out.length ? `we left out ${listed(out, 2)}` : '';
+  if (!body.length) return did ? `Nothing on the floor: ${did}.` : 'No getting down to the floor in this plan.';
+  const lead = body.length === 1 && body[0] === 'balance' ? 'Steady support for your balance' : `Easy on your ${areaPhrase(body)}`;
+  return `${lead}: ${did || 'every move here already suits'}.${floor ? ' Nothing on the floor.' : ''}`;
+}
 
 export function buildPlan(a: Answers, edits: Edits = NO_EDITS): Plan {
   const waiting = new Set<Slot>(needsCare(a) ? (a.ease ?? []).flatMap((area) => (area === 'floor' ? [] : TOUCHES[area])) : []);
@@ -322,7 +340,7 @@ export function buildPlan(a: Answers, edits: Edits = NO_EDITS): Plan {
     const picked = fits.find((m) => m.id === edits.swaps[slot]);
     const move = picked ?? fits[0];
     moves.push({
-      slot, move: placed(move, a), sets: edits.sets[move.id] ?? defaultSets(move, a, setCount), why: whyFor(move, a), feel: a.experience === 'regular' ? 'challenging' : 'light',
+      slot, move: placed(move, a), sets: edits.sets[move.id] ?? defaultSets(move, a, setCount), why: whyFor(move, a), feel: a.experience === 'regular' && a.goal !== 'joints' ? 'challenging' : 'light',
       swaps: fits.filter((m) => m !== move).map((m) => placed(m, a)), swapped: !!picked && picked !== fits[0],
     });
   }
@@ -333,13 +351,13 @@ export function buildPlan(a: Answers, edits: Edits = NO_EDITS): Plan {
   const varied = a.days >= 3 && a.experience !== 'new' && other.filter((m, i) => m.id !== moves[i].move.id).length >= 2;
   const areas = areaPhrase(a.ease);
   return {
-    name: PLAN_NAME[a.goal], moves, minutes, reason: a.goal === 'comeback' && a.minutes === 10 ? 'Short on purpose. The win is doing it again next time.' : REASON[a.goal],
+    name: PLAN_NAME[a.goal], moves, minutes, reason: reasonFor(a, moves),
     held: waiting.size ? AREAS.filter((x) => x.id !== 'floor' && a.ease?.includes(x.id)).map((x) => x.label.toLowerCase()) : [],
-    gentle: needsCare(a) && wait.length ? `Waiting until you’ve been seen: ${wait.length > 3 ? `${wait.slice(0, 3).join(', ')} and more` : join(wait)}.`
-      : !areas || needsCare(a) ? null
-      : out.length ? `Easy on ${a.ease?.length === 1 && a.ease[0] === 'floor' ? areas : `your ${areas}`}: we left out ${join(out.slice(0, 2))}.` : `Easy on your ${areas}: nothing here needed changing.`,
-    shorter: a.minutes - minutes < 8 ? null
-      : waiting.size ? `Shorter than ${a.minutes} minutes while some moves wait.` : a.experience === 'new' ? `You have ${a.minutes} minutes. We start with less while it’s new.` : null,
+    gentle: needsCare(a) ? (wait.length ? `Waiting until you’ve been seen: ${listed(wait, 3)}.` : null) : gentleLine(a, out),
+    shorter: !moves.length || a.minutes - minutes < 6 ? null
+      : waiting.size ? `Shorter than ${a.minutes} minutes while some moves wait.`
+      : a.experience === 'new' ? `You have ${a.minutes} minutes. We start with less while it’s new.`
+      : `You have ${a.minutes} minutes. This is what fits ${areas ? 'what you have and what you’re going easy on' : 'the equipment you have'}. Add a set to any move for more.`,
     second: varied ? other : null,
   };
 }
@@ -354,7 +372,7 @@ function defaultSets(move: Move, a: Answers, count: number): SetPlan[] {
 /** One reason per movement, tied to an answer where there is one. */
 function whyFor(move: Move, a: Answers): string {
   const area = AREAS.find((x) => a.ease?.includes(x.id) && (x.id === 'floor' ? ranked(move.slot, a).some((m) => m.loads.includes('floor')) : TOUCHES[x.id].includes(move.slot)));
-  if (area && move.kinder) return `Easy on ${area.word.replace(/^my /, 'your ')}: ${move.kinder}.`;
+  if (area && move.kinder) return `${area.id === 'floor' ? 'No getting down to the floor' : area.id === 'balance' ? 'Steady for your balance' : `Easy on ${area.word.replace(/^my /, 'your ')}`}: ${move.kinder}.`;
   if (move.weighted) return `Uses your ${toolFor(move, a.kit) === 'kettlebell' ? 'kettlebell' : 'dumbbells'}. Good for ${move.gives}.`;
   if (a.experience === 'new' && ranked(move.slot, a).some((m) => m.weighted)) return `Good for ${move.gives}. Learn it like this first; your weights can come later.`;
   return `Good for ${move.gives}.`;
@@ -378,9 +396,18 @@ export function fetchList(plan: Plan, a: Answers): string {
 }
 
 /** The first three minutes, already counted in the time. */
-export function warmUp(a: Answers): Readonly<{ name: string; how: string; art: MoveArt; minutes: number }> {
-  const seated = !!a.ease?.some((x) => x === 'knees' || x === 'hips' || x === 'balance') && (a.kit.includes('chair') || a.kit.includes('bench'));
-  return { name: 'Easy warm-up', how: seated ? 'March your feet while sitting, then roll your shoulders.' : 'March on the spot, then roll your shoulders.', art: seated ? 'seated-march' : 'march', minutes: WARM_UP };
+export function warmUp(a: Answers): Readonly<{ name: string; how: string; art: MoveArt; minutes: number; /** Shown as a resting pose: what is asked for is smaller than the drawn movement. */ hold: boolean }> {
+  const has = (...areas: Area[]) => areas.some((x) => a.ease?.includes(x));
+  const base = { name: 'Easy warm-up', minutes: WARM_UP };
+  if (needsCare(a)) {
+    // Nothing that is waiting to be checked is warmed up either.
+    const legs = has('knees', 'hips', 'back', 'balance') ? 'Sit comfortably and circle your ankles' : 'March on the spot';
+    const arms = !has('shoulders') ? 'roll your shoulders' : !has('wrists') ? 'open and close your hands' : 'take a few slow breaths';
+    const seated = legs.startsWith('Sit');
+    return { ...base, how: `${legs}, then ${arms}.`, art: seated ? 'seated-march' : 'march', hold: seated };
+  }
+  const seated = has('knees', 'hips', 'balance') && (a.kit.includes('chair') || a.kit.includes('bench'));
+  return { ...base, how: seated ? 'March your feet while sitting, then roll your shoulders.' : 'March on the spot, then roll your shoulders.', art: seated ? 'seated-march' : 'march', hold: false };
 }
 
 export function countLabel(move: Move, set: SetPlan): string {
@@ -445,6 +472,15 @@ export function toolFor(move: Move, kit: readonly Kit[]): 'dumbbell' | 'kettlebe
 }
 export const onFloor = (move: Move): boolean => move.loads.includes('floor');
 
+/** The same answers as single words, for the row on the plan where there is no sentence around them. */
+export function chipFor(field: Field, a: Answers): string {
+  if (field === 'goal') return GOALS.find((g) => g.id === a.goal)?.label ?? '';
+  if (field === 'experience') return EXPERIENCES.find((e) => e.id === a.experience)?.label ?? '';
+  if (field === 'ease') return a.ease === null ? 'Sore spots: none mentioned' : a.ease.length ? `Easy on ${wordFor('ease', a)}` : 'Nothing’s sore';
+  const word = field === 'days' ? `${wordFor(field, a)} a week` : wordFor(field, a);
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
 /** What an edit just did, in a line or two: the biggest differences first, and never "nothing changed" when something did. */
 export function describeChange(had: Pick<Plan, 'moves' | 'minutes' | 'second'>, has: Pick<Plan, 'moves' | 'minutes' | 'second'>): Readonly<{ text: string; fresh: readonly string[] }> {
   const added = has.moves.filter((m) => !had.moves.some((h) => h.move.id === m.move.id)).map((m) => m.move);
@@ -456,6 +492,7 @@ export function describeChange(had: Pick<Plan, 'moves' | 'minutes' | 'second'>, 
   // One or two are named. A straight trade names both sides; past that, the "New" tags on the rows say the rest.
   const came = added.length > 2 ? `${added.length} new moves.` : added.length ? `Added ${join(added.map(inSentence))}.` : '';
   const went = gone.length > 2 ? `${gone.length} moves out.` : gone.length ? `Took out ${join(gone.map(inSentence))}.` : '';
+  if (!has.moves.length) return { text: 'Every move waits for now.', fresh: [] };
   const bits = [
     came && (added.length + gone.length > 2 || !went) ? came : [came, went].filter(Boolean).join(' '),
     has.minutes !== had.minutes ? `Now about ${has.minutes} minutes.` : '',
@@ -466,3 +503,7 @@ export function describeChange(had: Pick<Plan, 'moves' | 'minutes' | 'second'>, 
   ].filter(Boolean);
   return { text: bits.length ? bits.slice(0, 2).join(' ') : 'Noted. The moves still suit you, so they stay.', fresh: added.map((m) => m.id) };
 }
+
+/** Two people share the demonstrations. Each move keeps its person wherever it is shown. */
+const HIS = new Set(['goblet-squat', 'counter-push', 'floor-press', 'one-arm-row', 'calf-raise', 'dead-bug', 'carry', 'half-squat']);
+export const whoFor = (move: Pick<Move, 'id'>): 'one' | 'two' => (HIS.has(move.id) ? 'two' : 'one');

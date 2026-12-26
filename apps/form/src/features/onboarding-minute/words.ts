@@ -4,7 +4,7 @@ import type { Explain } from './ui';
 
 export const WHY: Record<Field | 'check', Explain> = {
   goal: { title: 'Why we start here', body: ['What you want decides which moves come first, while you’re fresh.', 'It also fills in our guesses for the next questions, so there’s less to tap.'] },
-  experience: { title: 'Why your experience matters', body: ['If this is new, we ask for 8 repetitions, show you each move first, and mostly leave the weights for later.', 'On and off: 10, with a light weight. Most weeks: 12, with weights where you have them.'] },
+  experience: { title: 'Why your experience matters', body: ['If this is new, we ask for 8 repetitions, show you each move first, and mostly leave the weights for later.', 'On and off: 10, with a light weight. Most weeks: 12, usually with weights where you have them.'] },
   minutes: { title: 'How we use your time', body: ['We allow three easy minutes to warm up, then about two minutes for each set, with its rest.', 'Ten minutes counts. Pick what you’d still do on a busy day.'] },
   days: { title: 'How many days?', body: ['We leave a day off between workouts wherever the week allows, so there’s room to rest.', 'Our guess is only a starting point. Fewer days you keep beats more days you skip.'] },
   place: { title: 'Why we ask where', body: ['It tells us what’s likely to be around you, like a counter to lean on or a bench.', 'We don’t use your location.'] },
@@ -27,6 +27,8 @@ export const CARE = {
   title: 'Let’s get that checked first.',
   body: (area: string) => `New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${area || 'sore area'}.`,
   after: 'We’ve left those moves out of your plan, and any weights too. Change this answer once you’ve been seen.',
+  allTitle: 'Your plan can wait.',
+  all: 'With everything you’ve told us, there’s nothing we’d suggest training yet. Your answers are kept, and the plan is ready to build as soon as you’ve been seen.',
 };
 export const URGENT = {
   title: 'Get help now',

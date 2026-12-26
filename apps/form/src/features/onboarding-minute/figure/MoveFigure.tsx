@@ -1,5 +1,5 @@
-// The exerciser: one capable person, seventeen exercises. Each limb is its own small drawing in a view that
-// is only ever moved and turned, so a frame never redraws a path. Seen from the side; she cannot be turned round.
+// The exercisers: two capable adults, seventeen exercises, drawn the way a good exercise guide would. Each limb is its
+// own small drawing in a view that is only ever moved and turned, so a frame never redraws a path. Side view only.
 import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -7,11 +7,11 @@ import Reanimated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import type { MoveArt } from '../model';
-import { SCENES, type Place, type Tool } from './clips';
+import { SCENES, type Grasp, type Place, type Tool } from './clips';
 import { FIELDS, HELD, mixPose, PARTS, samplePose, solve, solveHeld, type Part } from './rig';
-import { art, path, paint, settleMs, steam, tether, type Art, type Cut } from './tokens';
+import { gear, path, paint, people, settleMs, tether, type Art, type Cut, type Who } from './tokens';
 
-/** She is a flat drawing: there is no other side to show. */
+/** A flat drawing: there is no other side to show. */
 export const MOVE_TURNS = false;
 
 export type MoveFigureProps = {
@@ -21,9 +21,11 @@ export type MoveFigureProps = {
   still: boolean;
   /** Soft floor, or the mat for exercises lying down. */
   ground?: boolean;
-  /** What she uses, when the exercise allows a choice: a towel in place of the band, a kettlebell in place of a dumbbell. */
+  /** Who is shown: `one` about 55 with greying hair, `two` about 45 and bearded. The movement is the same. */
+  who?: Who;
+  /** What is used, when the exercise allows a choice: a towel in place of the band, a kettlebell in place of a dumbbell. */
   tool?: Tool;
-  /** Where she is: the kitchen, a gym or the park. Only the furniture changes. */
+  /** Where it happens: the kitchen, a gym or the park. Only the furniture changes. */
   place?: Place;
   /** The older way to say `place="out"`. */
   outdoors?: boolean;
@@ -34,8 +36,10 @@ export type MoveFigureProps = {
 /** Longest run of the clock before it is wound again: far longer than anyone watches. */
 const RUN = 2000;
 const TURN = Math.PI * 2;
+const NEAR = { grip: 'hand', flat: 'handFlat', rest: 'handRest' } as const satisfies Record<Grasp, string>;
+const FAR = { grip: 'handFar', flat: 'handFlatFar', rest: 'handRestFar' } as const satisfies Record<Grasp, string>;
 
-export function MoveFigure({ art: move, size, playing, still, ground = true, tool, place, outdoors = false, moment }: MoveFigureProps) {
+export function MoveFigure({ art: move, size, playing, still, ground = true, who = 'one', tool, place, outdoors = false, moment }: MoveFigureProps) {
   const scene = SCENES[move === 'seated-pull' && tool === 'towel' ? 'towel-pull' : move];
   const { clip } = scene;
   const [left, span, below] = scene.view;
@@ -63,53 +67,50 @@ export function MoveFigure({ art: move, size, playing, still, ground = true, too
     const t = moment ?? clock.value, amount = moment === undefined ? live.value : 1;
     const rest = samplePose(clip, clip.stillAt);
     const pose = amount === 0 ? rest : amount === 1 ? samplePose(clip, t) : mixPose(rest, samplePose(clip, t), amount);
-    let bob = 0, breath = 0, blink = 0;
+    let breath = 0, blink = 0;
     if (amount > 0) {
-      const before = samplePose(clip, t - 0.035);
-      bob = Math.max(-3, Math.min(3, (before[1] - pose[1]) * 0.3 + (before[3] - pose[3]) * 0.2)) * amount;
       breath = Math.sin(t * clip.breaths * TURN) * amount;
       const beat = (t * clip.ms) / 3700;
       const lid = Math.abs((beat - Math.floor(beat)) * 3700 - 1500) / 90;
       blink = lid < 1 ? (1 - lid) * amount : 0;
     }
-    const frame = solve(pose, clip, bob, breath, blink);
+    const frame = solve(pose, clip, breath, blink);
     return frame.concat(solveHeld(frame, upright, tether.length));
   }, [clip, upright, moment]);
 
-  const weight = !load ? null : load.tool === 'kettlebell' ? art.kettlebell : load.hold === 'front' ? art.dumbbellEnd : art.dumbbell;
+  const weight = !load ? null : load.tool === 'kettlebell' ? gear.kettlebell : load.hold === 'front' ? gear.dumbbellEnd : gear.dumbbell;
   const strap = scene.tether && tether[scene.tether];
   const both = scene.tether === 'band';
   const where = place ?? (outdoors ? 'out' : 'home');
   const props = (where !== 'home' && scene.places?.[where]) || scene.props;
-  const mug = props === scene.props ? scene.mug : undefined;
   const frame = { solved, scale, left, floor: span - below };
-  const part = (id: Part) => <Piece key={id} {...frame} art={art[id]} index={PARTS.indexOf(id)} squash={id === 'eye'} />;
+  const body = people[who];
+  const [near, far] = scene.hands;
+  const part = (id: Part, drawing: Art = body[id]) => <Piece {...frame} art={drawing} index={PARTS.indexOf(id)} squash={id === 'eye'} />;
   const held = (slot: number, drawing: Art) => <Piece {...frame} art={drawing} index={HELD + slot} />;
-  const loop = scene.tether === 'towel' ? art.loopTowel : art.loopBand;
-  const tail = scene.tether === 'towel' ? art.towelTail : art.bandTail;
+  const loop = scene.tether === 'towel' ? gear.loopTowel : gear.loopBand;
+  const tail = scene.tether === 'towel' ? gear.towelTail : gear.bandTail;
 
   return (
     <View style={{ width: size, height: size, pointerEvents: 'none' }} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Backdrop view={scene.view} size={size} cuts={ground ? [...scene.floor, ...props] : props} />
       {clip.walk > 0 && ground ? <Walkway clock={clock} live={live} moment={moment} still={clip.stillAt} walk={clip.walk} left={left} floor={span - below} scale={scale} /> : null}
-      {mug ? steam.curls.map((curl) => (
-        <Curl key={curl.x} clock={clock} live={live} at={curl.at} ms={clip.ms} x={(mug[0] + curl.x - left) * scale} y={(span - below - mug[1]) * scale} scale={scale} />
-      )) : null}
       {part('upperArmFar')}{part('foreArmFar')}
       {load?.hold === 'pair' && weight ? held(1, weight) : null}
       {both ? held(5, tail) : null}
-      {part('handFar')}
+      {part('handFar', body[FAR[far]])}
       {strap && both ? <Strap {...frame} index={HELD + 3} width={strap.width} fill={strap.far} /> : null}
-      {part('shinFar')}{part('thighFar')}{part('shoeFar')}
-      {part('bun')}{part('head')}{part('eye')}
+      {part('shoeFar')}{part('shinFar')}{part('thighFar')}
+      {part('head')}{part('eye')}
       {part('seat')}
-      {part('shin')}{part('thigh')}{part('shoe')}
+      {part('shoe')}
       {strap ? <Piece {...frame} art={loop} index={PARTS.indexOf('shoe')} /> : null}
-      {part('torso')}
+      {part('shin')}{part('thigh')}
+      {part('torso', scene.bent ? body.torsoBent : body.torso)}
       {strap ? <Strap {...frame} index={HELD + 2} width={strap.width} fill={strap.near} /> : null}
       {strap ? held(4, tail) : null}
       {weight ? held(0, weight) : null}
-      {part('upperArm')}{part('foreArm')}{part('hand')}
+      {part('upperArm')}{part('foreArm')}{part('hand', body[NEAR[near]])}
     </View>
   );
 }
@@ -158,26 +159,7 @@ function Backdrop({ view, size, cuts }: { view: readonly [number, number, number
   );
 }
 
-/** Steam off the mug: each curl rises and thins out while she moves, and hangs there when she stops. */
-function Curl({ clock, live, at, ms, x, y, scale }: { clock: SharedValue<number>; live: SharedValue<number>; at: number; ms: number; x: number; y: number; scale: number }) {
-  const box = art.steam.reach * 2 * scale;
-  const moving = useAnimatedStyle(() => {
-    const beat = (clock.value * ms) / steam.ms + at, u = beat - Math.floor(beat);
-    const go = live.value;
-    const shown = Math.sin(Math.PI * u);
-    return {
-      opacity: steam.still * (at < 0.5 ? 1 - go + go * shown : go * shown),
-      transform: [{ translateX: x - box / 2 }, { translateY: y - box / 2 + (steam.from - steam.rise * (u * go + 0.35 * (1 - go))) * scale }, { scaleY: 0.7 + 0.4 * (u * go + 0.5 * (1 - go)) }],
-    };
-  }, [at, ms, x, y, scale, box]);
-  return (
-    <Reanimated.View style={[{ position: 'absolute', width: box, height: box }, moving]}>
-      <Drawing cuts={art.steam.cuts} width={box} viewBox={`${-art.steam.reach} ${-art.steam.reach} ${art.steam.reach * 2} ${art.steam.reach * 2}`} />
-    </Reanimated.View>
-  );
-}
-
-/** Marks on the floor travel backwards under a walk, so her standing foot stays put on the ground it landed on. */
+/** Marks on the floor travel backwards under a walk, so the standing foot stays put on the ground it landed on. */
 function Walkway({ clock, live, moment, still, walk, left, floor, scale }: {
   clock: SharedValue<number>; live: SharedValue<number>; moment?: number; still: number; walk: number; left: number; floor: number; scale: number;
 }) {

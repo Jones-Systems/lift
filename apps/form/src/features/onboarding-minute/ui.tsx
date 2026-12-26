@@ -227,14 +227,13 @@ export function Mist({ children }: { children: ReactNode }) {
   return <View style={look.large && !look.easy ? s.mist : undefined}>{children}</View>;
 }
 
-/** A picture growing from the size it had in the list to the size it has when open. */
+/** A picture growing from the size it had in the list. Its frame is full size at once, so the words below never move. */
 export function Unfold({ from, to, children, style }: { from: number; to: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { still } = useLook();
   const at = useSharedValue(still ? 1 : 0);
   useEffect(() => { at.value = still ? 1 : withTiming(1, { duration: unfoldMs, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never }); }, [still, at]);
-  const frame = useAnimatedStyle(() => ({ height: from + (to - from) * Math.max(0, at.value) }));
   const inside = useAnimatedStyle(() => ({ transform: [{ scale: from / to + (1 - from / to) * Math.max(0, at.value) }] }));
-  return <Reanimated.View style={[style, frame]}><Reanimated.View style={[s.fromTop, inside]}>{children}</Reanimated.View></Reanimated.View>;
+  return <View style={style}><Reanimated.View style={[s.fromBase, inside]}>{children}</Reanimated.View></View>;
 }
 
 /** Holds a tray at the bottom of the screen. When `gone`, it sinks out of the way of whatever is already back beneath it. */
@@ -292,7 +291,7 @@ export function Sheet({ title, onClose, children, footer, testID }: { title: str
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={s.scrim} />
       <Reanimated.View style={[s.sheet, { backgroundColor: look.cream, paddingBottom: insets.bottom + space.s16 }, rise]}>
         <View style={s.sheetHead}>
-          <T role="title" accessibilityRole="header" style={s.flex}>{title}</T>
+          <T role={height < layout.shortWindow ? 'question' : 'title'} accessibilityRole="header" style={s.flex}>{title}</T>
           <RoundButton icon="x" label="Close" onPress={onClose} soft testID="minute-sheet-close" />
         </View>
         {/* Very big words: the buttons scroll with the rest, so they never crowd out what they are about. */}
@@ -327,7 +326,7 @@ const s = StyleSheet.create({
   sheetScroll: { flexShrink: 1 },
   sheetBody: { paddingHorizontal: space.s24, paddingTop: space.s12, paddingBottom: space.s16, gap: space.s14 },
   mist: { backgroundColor: color.mist, borderRadius: radius.tile, marginHorizontal: -space.s8, paddingHorizontal: space.s8, paddingBottom: space.s4 },
-  fromTop: { transformOrigin: 'top' },
+  fromBase: { transformOrigin: 'bottom' },
   sinking: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   sheetFoot: { paddingHorizontal: space.s20, paddingTop: space.s8, gap: space.s6 },
 });

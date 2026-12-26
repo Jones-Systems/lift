@@ -11,40 +11,41 @@ export const color = {
   onInk: '#FFFEFA',
   /** The counter the kettle stands on, and everything laid on it. */
   cream: '#FFFCF4',
-  creamDeep: '#F7EED9',
-  creamEdge: '#E3D3B0',
+  creamDeep: '#F4ECDC',
+  creamEdge: '#D9CAAE',
   white: '#FFFFFF',
   clear: 'transparent',
   /** Sky, from first light to full morning. Top colour first; one row per flow stage. */
   sky: [
-    ['#FFF3D6', '#FFE7B3', '#FFD39A'],
-    ['#FFEFC4', '#FFDD8C', '#FCC27A'],
-    ['#FFE9AE', '#FFD26B', '#F9B268'],
-    ['#FFF0BE', '#FFD977', '#FBBE6B'],
+    ['#FBF5E8', '#F6E8CD', '#EFD6B6'],
+    ['#FAF2DF', '#F4E1BE', '#ECCCA6'],
+    ['#F9EED4', '#F1D9AF', '#E8C299'],
+    ['#FAF0D9', '#F2DCB4', '#EAC79F'],
   ],
-  sun: '#FFF8E0',
-  sunCore: '#FFFDF3',
+  sun: '#FBF1DC',
+  sunCore: '#FFF9EC',
   steam: '#FFFEFA',
-  hillFar: '#A9CDB8',
-  hillNear: '#559789',
+  hillFar: '#BACDC0',
+  hillNear: '#6F9A8C',
   /** Kettle enamel. */
-  tomato: '#E07A45',
-  tomatoDeep: '#B4552B',
-  tomatoLight: '#F3A06C',
+  tomato: '#B8653F',
+  tomatoDeep: '#8E482B',
+  tomatoLight: '#D3926F',
   /** Mug enamel. */
-  blue: '#33707C',
-  blueDeep: '#235260',
-  blueSoft: '#DDF3F5',
-  tea: '#A5562A',
-  wood: '#8A5A3A',
-  skin: '#CF8A68',
-  skinDeep: '#AE6B4B',
+  blue: '#3F6771',
+  blueDeep: '#2A4A55',
+  blueSoft: '#E2ECEB',
+  tea: '#8C5230',
+  wood: '#775744',
+  skin: '#C68A6C',
+  skinDeep: '#A26C50',
   leaf: '#0B6957',
-  leafSoft: '#E1F0E6',
-  amberSoft: '#FFF1CF',
+  leafSoft: '#E6EEE6',
+  amberSoft: '#F8EBD0',
   amberInk: '#6B450E',
   /** Pale wash behind a guessed word on the sky. */
-  fizz: 'rgba(221,243,245,0.86)', fizzEdge: 'rgba(35,82,96,0.42)',
+  /** Indoors: a plain painted wall and pale boards. */
+  wall: '#EFE6D4', floor: '#DCC9AA',
   wash: 'rgba(255, 252, 244, 0.5)', mist: 'rgba(255, 252, 244, 0.76)',
   shade: 'rgba(25, 61, 56, 0.46)',
 } as const;
@@ -54,11 +55,11 @@ export const clearColor = {
   ink: '#0C2622',
   inkSoft: '#2C4F49',
   cream: '#FFFFFF',
-  creamDeep: '#FFF3D6',
+  creamDeep: '#F8EEDA',
   creamEdge: '#49665E',
-  sky: '#FFF3D6',
-  sun: '#FFE4A8',
-  hill: '#DCEBDF',
+  sky: '#FBF3E2',
+  sun: '#F6E3BC',
+  hill: '#E0EAE1',
 } as const;
 
 export const font = {
@@ -87,19 +88,18 @@ export const type = {
 export type TypeRole = keyof typeof type;
 
 export const space = { s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s14: 14, s16: 16, s20: 20, s24: 24, s28: 28, s32: 32, s40: 40, s48: 48 } as const;
-export const radius = { dot: 12, tile: 22, sheet: 32, pill: 999 } as const;
+export const radius = { dot: 12, tile: 16, sheet: 26, pill: 999 } as const;
 export const stroke = { thin: 1.5, bold: 2.5 } as const;
 /** Smallest thing anyone has to hit, and the comfortable size most targets use. */
 export const target = { min: 48, comfy: 56 } as const;
 export const layout = {
-  gutter: 20, maxWidth: 480, topBar: 52, shortWindow: 700, narrow: 350, stackBelow: 290,
+  gutter: 20, maxWidth: 480, topBar: 52, shortWindow: 700, lowWindow: 430, pane: 0.4, floorHigh: 64, narrow: 350, stackBelow: 290,
   /** Curve of the counter's front edge. */
   counterCurve: 22,
   /** How far the kettle's base sits below the top of that curve. */
   kettleSink: 5,
-  word: 44, wordSmall: 38, wordGap: 7, wordPad: 13,
+  word: 44, wordSmall: 38, wordGap: 7, wordPad: 9,
   option: 56, optionTall: 62, tile: 98, tileTall: 168, goalArt: 58, placeArt: 84, disc: 72, mug: 58, flame: 40,
-  fizzGlint: 0.28,
   helpDot: 26, bubble: 11, bubbleOn: 17,
   button: 62, face: 40,
   stop: 104, stopArt: 88, hill: 34, openArt: 216, sheetArt: 52,

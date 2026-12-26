@@ -3,14 +3,13 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 import { Icon } from '../shared/icons';
 import { clock, depths, entries, fit, halves, mug, rise } from './flowtokens';
 import {
-  AREAS, buildPlan, DAYS, EXPERIENCES, GOALS, KIT, MINUTES, needsCheck, PLACES, toggleArea, toggleKit,
+  AREAS, buildPlan, movesText, DAYS, EXPERIENCES, GOALS, KIT, MINUTES, needsCheck, PLACES, toggleArea, toggleKit,
   type Answers, type Days, type Draft, type Experience, type Field, type Goal, type Minutes, type Place, type Worsening,
 } from './model';
-import { useFlight } from './Sentence';
 import { color, layout, motion, radius, space, stroke, target } from './tokens';
 import { Bubble, HelpDot, Lively, Pop, T, Tap, useArrival, useLook, type Explain } from './ui';
 import { WHY } from './words';
@@ -29,7 +28,7 @@ export type PadProps = {
 
 const QUESTION: Record<Field, string> = {
   goal: 'What’s it for?', experience: 'Have you done strength work?', minutes: 'How long suits a busy day?',
-  days: 'How many days a week?', place: 'Where will you be?', kit: 'What’s within reach?', ease: 'Anything to go easy on?',
+  days: 'How many days a week?', place: 'Where will you be?', kit: 'What do you have?', ease: 'Anything to go easy on?',
 };
 
 export function OptionPad(props: PadProps) {
@@ -55,21 +54,19 @@ export function OptionPad(props: PadProps) {
 type Pad = Pick<PadProps, 'draft' | 'onTell' | 'short'>;
 
 /** A rounded choice. `tick` marks the kind that takes several answers. */
-function Chip({ label, detail, on, guess, tick, wide, onPress, testID, flies, art, order }: {
+function Chip({ label, detail, on, guess, tick, wide, onPress, testID, art, order }: {
   label: string; detail?: string; on: boolean; guess?: boolean; tick?: boolean; wide?: boolean; onPress: () => void; testID: string;
-  flies?: Field; art?: ReactNode; order: number;
+  art?: ReactNode; order: number;
 }) {
   const look = useLook();
-  const { fly } = useFlight();
-  const ref = useRef<View | null>(null);
   const solid = on && !guess;
   const deep = wide ? depths.stack : depths.chips;
   return (
     <Bubble order={order} depth={deep[order % deep.length]} swell={wide ? rise.wide : rise.swell} style={wide ? s.wide : s.fits}>
-      <View ref={ref} collapsable={false}>
+      <View>
         <Tap testID={testID} accessibilityRole={tick ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }}
           accessibilityLabel={`${label}${detail ? `. ${detail}` : ''}${on && guess ? '. Our guess' : ''}`}
-          onPress={() => { onPress(); if (flies) fly(ref, flies); }}
+          onPress={onPress}
           style={[s.chip, wide && s.chipWide, wide && !detail && s.chipSlim, { backgroundColor: look.easy ? look.cream : look.creamDeep, borderColor: look.easy ? look.edge : color.clear },
             on && guess && { borderColor: look.ink, borderStyle: 'dashed' }, solid && { backgroundColor: color.action, borderColor: color.action }]}>
           {art}
@@ -84,69 +81,60 @@ function Chip({ label, detail, on, guess, tick, wide, onPress, testID, flies, ar
   );
 }
 
-/** One small thing from ordinary life for each reason. */
+/** Fine ink lines over one quiet tint, like the small drawings in a well-made handbook. */
+const line = { fill: 'none', stroke: color.ink, strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+/** One ordinary thing for each reason. */
 const GOAL_ART: Record<Goal, ReactNode> = {
-  // A bag of shopping.
+  // A flight of steps with its handrail.
   everyday: (
     <>
-      <Path d="M22 26 C20 8 44 8 42 26" fill="none" stroke={color.wood} strokeWidth={4.5} strokeLinecap="round" />
-      <Path d="M25 23 C22 12 30 6 35 11 C33 17 31 20 31 25 Z" fill={color.leaf} />
-      <Circle cx={40} cy={21} r={6.5} fill={color.tomato} />
-      <Path d="M11 25 L53 25 L49 55 C49 57 47 58 45 58 L19 58 C17 58 15 57 15 55 Z" fill={color.blue} />
-      <Path d="M11 25 L53 25 L52 32 L12 32 Z" fill={color.blueDeep} />
-      <Path d="M20 38 L22 52" stroke={color.blueSoft} strokeWidth={3} strokeLinecap="round" opacity={0.55} />
+      <Path d="M8 56 L8 47 L20 47 L20 38 L32 38 L32 29 L44 29 L44 20 L57 20 L57 56 Z" fill={color.hillFar} />
+      <Path {...line} d="M6 56 L58 56 M8 56 L8 47 L20 47 L20 38 L32 38 L32 29 L44 29 L44 20 L57 20" />
+      <Path {...line} d="M9 31 L45 5 L56 5 M14 47 L14 27.5 M26 38 L26 18.8 M38 29 L38 10" />
     </>
   ),
-  // A favourite armchair.
+  // A bent knee in profile, the joint itself picked out.
   joints: (
     <>
-      <Path d="M15 32 C13 10 51 10 49 32 L49 46 L15 46 Z" fill={color.tomato} />
-      <Path d="M20 30 C20 17 44 17 44 30 L44 38 L20 38 Z" fill={color.tomatoLight} />
-      <Path d="M6 34 C6 26 17 26 17 34 L17 42 L47 42 L47 34 C47 26 58 26 58 34 L56 53 L8 53 Z" fill={color.tomatoDeep} />
-      <Path d="M14 53 L12 60 M50 53 L52 60" stroke={color.wood} strokeWidth={4.5} strokeLinecap="round" />
+      <Path d="M5 17 C17 13 31 12 41 15 C48 17 50 23 48 29 C45 37 43 45 43 53 L30 53 C30 45 31 38 31 33 C22 34 13 34 5 33 Z" fill={color.skin} opacity={0.5} />
+      <Circle cx={39.5} cy={24} r={7} fill={color.tomato} opacity={0.85} />
+      <Path {...line} d="M5 17 C17 13 31 12 41 15 C48 17 50 23 48 29 C45 37 43 45 43 53 M30 53 C30 45 31 38 31 33 C22 34 13 34 5 33" />
+      <Path {...line} d="M54 13 C58 18 59 25 57 32" />
     </>
   ),
-  // A picnic basket, packed.
+  // Two people side by side, one grown and one small.
   family: (
     <>
-      <Path d="M15 30 C15 4 49 4 49 30" fill="none" stroke={color.wood} strokeWidth={4.5} strokeLinecap="round" />
-      <Path d="M8 32 L56 32 L51 55 C50.6 57 49 58 47 58 L17 58 C15 58 13.4 57 13 55 Z" fill={color.tomato} />
-      <Path d="M11.5 41 L52.5 41 M13.5 50 L50.5 50" stroke={color.tomatoDeep} strokeWidth={3} />
-      <Path d="M24 34 L25 57 M40 34 L39 57" stroke={color.tomatoDeep} strokeWidth={3} />
-      <Path d="M6 27 L58 27 C60 27 60 35 58 35 L6 35 C4 35 4 27 6 27 Z" fill={color.tomatoDeep} />
-      <Path d="M34 26 L56 26 L52 44 L44 38 L38 45 Z" fill={color.blue} />
-      <Path d="M40 27 L42 40 M48 27 L48 41" stroke={color.blueSoft} strokeWidth={2.4} opacity={0.75} />
+      <Path d="M32 56 C32 43 30 37 32 30 C34 24 45 24 47 30 C49 37 48 43 48 56 Z" fill={color.tomato} opacity={0.6} />
+      <Path d="M12 56 C12 48 11 44 13 40 C15 36 22 36 24 40 C26 44 25 48 25 56 Z" fill={color.blue} opacity={0.5} />
+      <Circle {...line} cx={39.5} cy={14} r={6} />
+      <Circle {...line} cx={18.5} cy={27.5} r={4.8} />
+      <Path {...line} d="M32 56 C32 43 30 37 32 30 C34 24 45 24 47 30 C49 37 48 43 48 56 M12 56 C12 48 11 44 13 40 C15 36 22 36 24 40 C26 44 25 48 25 56" />
+      <Path {...line} d="M32 33 L28 44 L24.5 45 M6 56 L56 56" />
     </>
   ),
-  // A dumbbell.
+  // A hex dumbbell, resting.
   muscle: (
     <>
-      <Rect x={16} y={29} width={32} height={7} rx={3.5} fill={color.wood} />
-      <Rect x={10} y={16} width={11} height={33} rx={5} fill={color.blue} />
-      <Rect x={43} y={16} width={11} height={33} rx={5} fill={color.blue} />
-      <Rect x={3} y={22} width={8} height={21} rx={4} fill={color.blueDeep} />
-      <Rect x={53} y={22} width={8} height={21} rx={4} fill={color.blueDeep} />
-      <Path d="M14 21 L14 32" stroke={color.blueSoft} strokeWidth={2.6} strokeLinecap="round" opacity={0.7} />
+      <Path d="M6 24 L10 18 L19 18 L23 24 L23 40 L19 46 L10 46 L6 40 Z M41 24 L45 18 L54 18 L58 24 L58 40 L54 46 L45 46 L41 40 Z" fill={color.blue} opacity={0.6} />
+      <Path {...line} d="M6 24 L10 18 L19 18 L23 24 L23 40 L19 46 L10 46 L6 40 Z M41 24 L45 18 L54 18 L58 24 L58 40 L54 46 L45 46 L41 40 Z M23 29 L41 29 M23 35 L41 35" />
+      <Path {...line} d="M3 52 L61 52" opacity={0.5} />
     </>
   ),
-  // The sun coming back up.
+  // The sun clearing the horizon.
   comeback: (
     <>
-      <Path d="M32 6 L32 13 M12 15 L17 20 M52 15 L47 20 M4 35 L11 35 M60 35 L53 35" stroke={color.sky[1][2]} strokeWidth={4.5} strokeLinecap="round" />
-      <Path d="M16 42 C16 20 48 20 48 42 Z" fill={color.tomato} />
-      <Path d="M2 42 C16 36 26 46 38 42 C48 38 56 40 62 43 L62 56 L2 56 Z" fill={color.blue} />
-      <Path d="M10 49 C16 46 20 51 26 49 M36 51 C42 48 48 52 54 49" stroke={color.blueSoft} strokeWidth={3} strokeLinecap="round" fill="none" opacity={0.7} />
+      <Path d="M15 41 C15 18 49 18 49 41 Z" fill={color.sky[2][2]} />
+      <Path {...line} d="M15 41 C15 18 49 18 49 41 M4 41 L60 41 M13 48 L51 48 M22 55 L42 55" />
     </>
   ),
 };
 
-const GOAL_WAY: Record<Goal, keyof typeof entries> = { everyday: 'bag', joints: 'chair', family: 'bag', muscle: 'bell', comeback: 'dawn' };
+const GOAL_WAY: Record<Goal, keyof typeof entries> = { everyday: 'grow', joints: 'grow', family: 'grow', muscle: 'grow', comeback: 'dawn' };
 
 /** Two wide choices, then three tall ones. On the first screen a tap here is also the way in. */
 export function Goals({ draft, onTell, after, short }: Pad & { after?: (goal: Goal) => void }) {
   const look = useLook();
-  const { fly } = useFlight();
-  const refs = useRef<Partial<Record<Goal, View | null>>>({});
   return (
     <View style={s.tiles} accessibilityRole="radiogroup">
       {GOALS.map((g, i) => {
@@ -155,9 +143,9 @@ export function Goals({ draft, onTell, after, short }: Pad & { after?: (goal: Go
         const on = !!draft.told.goal && draft.answers.goal === g.id;
         return (
           <Bubble key={g.id} order={i} depth={depths.tiles[i]} style={wide ? [s.goalWide, look.large && s.goalFull] : s.goalTall}>
-          <View ref={(node) => { refs.current[g.id] = node; }} collapsable={false} style={s.grow}>
+          <View style={s.grow}>
             <Tap testID={`minute-goal-${g.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={g.label}
-              onPress={() => { onTell('goal', g.id); fly({ current: refs.current[g.id] ?? null }, 'goal'); after?.(g.id); }}
+              onPress={() => { onTell('goal', g.id); after?.(g.id); }}
               style={[s.goal, wide && s.goalRow, (short || look.size > 1.1) && wide && !look.large && s.goalNear, short && s.goalSlim, { backgroundColor: look.easy ? look.cream : look.creamDeep, borderColor: on ? color.action : look.easy ? look.edge : color.clear }, on && s.goalOn]}>
               <Lively way={GOAL_WAY[g.id]} order={i} picked={on} style={s.keep}><Svg width={art} height={art} viewBox="0 0 64 64">{GOAL_ART[g.id]}</Svg></Lively>
               <T role="option" center={!wide} style={s.shrink}>{g.label}</T>
@@ -174,21 +162,23 @@ export function Goals({ draft, onTell, after, short }: Pad & { after?: (goal: Go
 const HEAT: Record<Experience, { flames: readonly (readonly [x: number, size: number])[]; wide: `${number}%` }> = {
   new: { flames: [[32, 0.72]], wide: '80%' },
   returning: { flames: [[21, 0.72], [42, 0.98]], wide: '90%' },
-  regular: { flames: [[14, 0.78], [51, 0.78], [32, 1.3]], wide: '100%' },
+  regular: { flames: [[14, 0.78], [50, 0.78], [32, 1.3]], wide: '100%' },
 };
 
+/** One plain gas flame, standing on the origin. */
+const FLAME = 'M0 0 C-7 0 -9 -8 -5 -16 C-2 -22 0 -27 0 -34 C5 -27 9 -18 8 -10 C7 -3 5 0 0 0 Z';
 /** The ring stays put; only the fire on it moves. */
 function Flames({ of, order, picked, small }: { of: Experience; order: number; picked: boolean; small?: boolean }) {
   const size = small ? fit.flameShort : layout.flame;
   return (
     <View style={{ width: size, height: size }}>
-      <Svg width={size} height={size} viewBox="0 0 64 64" style={StyleSheet.absoluteFill}><Path d="M8 59 L56 59" stroke={picked ? color.blueSoft : color.blueDeep} strokeWidth={5} strokeLinecap="round" /></Svg>
+      <Svg width={size} height={size} viewBox="0 0 64 64" style={StyleSheet.absoluteFill}><Path d="M8 59 L56 59" stroke={picked ? color.white : color.ink} strokeWidth={2.4} strokeLinecap="round" /></Svg>
       <Lively way="flame" order={order} picked={picked}>
         <Svg width={size} height={size} viewBox="0 0 64 64">
           {HEAT[of].flames.map(([x, tall]) => (
             <G key={x} transform={`translate(${x} 56) scale(${tall})`}>
-              <Path d="M0 0 C-15 0 -16 -14 -9 -22 C-8 -17 -5 -16 -4 -18 C-6 -27 -1 -34 4 -38 C4 -29 15 -23 14 -11 C13 -3 7 0 0 0 Z" fill={color.tomato} />
-              <Path d="M1 0 C-8 0 -8 -9 -2 -14 C-1 -11 1 -11 2 -13 C2 -17 3 -19 4 -20 C5 -15 9 -12 8 -6 C7 -2 5 0 1 0 Z" fill={color.sky[1][2]} />
+              <Path d={FLAME} fill={picked ? color.sky[1][1] : color.tomato} opacity={picked ? 1 : 0.5} />
+              <Path {...line} d={FLAME} stroke={picked ? color.white : color.ink} strokeWidth={line.strokeWidth / tall} />
             </G>
           ))}
         </Svg>
@@ -206,7 +196,7 @@ function Experiences({ draft, onTell, short }: Pad) {
         const on = draft.answers.experience === e.id, guess = !draft.told.experience;
         return (
           <View key={e.id} style={look.large ? undefined : { width: HEAT[e.id].wide }}>
-            <Chip wide order={i} testID={`minute-experience-${e.id}`} label={e.label} detail={short ? undefined : e.detail} on={on} guess={guess} flies="experience"
+            <Chip wide order={i} testID={`minute-experience-${e.id}`} label={e.label} detail={short ? undefined : e.detail} on={on} guess={guess}
               art={<Flames of={e.id} order={i} picked={on && !guess} small={short} />} onPress={() => onTell('experience', e.id)} />
           </View>
         );
@@ -229,7 +219,7 @@ function MinutesDial({ draft, onTell }: Pad) {
       <View style={s.spread} accessibilityRole="radiogroup">
         {MINUTES.map((m, i) => <Clock key={m.id} order={i} minutes={m.id} on={draft.answers.minutes === m.id} guess={!draft.told.minutes} onPress={() => onTell('minutes', m.id)} />)}
       </View>
-      <Under when={draft.answers.minutes}>{`${shape.moves.length} moves, ${sets === 1 ? 'one easy set' : `${sets} sets`} each`}</Under>
+      <Under when={draft.answers.minutes}>{`${movesText(shape.moves.length)}, ${sets === 1 ? 'one easy set' : `${sets} sets`} each`}</Under>
     </View>
   );
 }
@@ -243,8 +233,6 @@ const Dial = ({ children }: { children: ReactNode }) => <Svg width="100%" height
  */
 function Clock({ minutes, on, guess, onPress, order }: { minutes: Minutes; on: boolean; guess: boolean; onPress: () => void; order: number }) {
   const look = useLook();
-  const { fly } = useFlight();
-  const ref = useRef<View | null>(null);
   const at = useArrival(order, null, clock.lateMs, clock.ms);
   const end = minutes * 6;
   const sweep = useDerivedValue(() => {
@@ -258,9 +246,9 @@ function Clock({ minutes, on, guess, onPress, order }: { minutes: Minutes; on: b
   const fill = on ? color.tomato : color.sky[1][1];
   return (
     <Bubble order={order} depth={depths.row[order]} style={look.large ? s.cellLarge : s.cell}>
-      <View ref={ref} collapsable={false}>
+      <View>
         <Tap testID={`minute-minutes-${minutes}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${minutes} minutes${on && guess ? '. Our guess' : ''}`}
-          onPress={() => { onPress(); fly(ref, 'minutes'); }} style={[s.clock, look.large && s.clockLarge]}>
+          onPress={onPress} style={[s.clock, look.large && s.clockLarge]}>
           <Lively way="face" picked={on && !guess} style={[s.face, look.large && s.faceLarge]}>
             <Dial>
               <Circle cx={36} cy={36} r={34} fill={on && !guess ? color.action : look.creamDeep} stroke={look.easy || (on && guess) ? look.ink : color.clear} strokeWidth={2}
@@ -291,14 +279,12 @@ function Clock({ minutes, on, guess, onPress, order }: { minutes: Minutes; on: b
 /** One mug for each day: tap the third and three fill up, left to right. */
 function Mugs({ draft, onTell }: Pad) {
   const look = useLook();
-  const { fly } = useFlight();
-  const refs = useRef<Partial<Record<Days, View | null>>>({});
   const count = draft.answers.days;
   const before = useRef(0);
   const was = before.current;
   useEffect(() => { before.current = count; }, [count]);
   const line: Record<Days, string> = {
-    1: 'One good one. That’s a start.', 2: 'With two or three days off between.', 3: 'With a day off in between.', 4: 'Every other day, more or less.', 5: 'A full week, so some days will be back to back.',
+    1: 'One steady session is a good start.', 2: 'With two or three days off between.', 3: 'With a day off in between.', 4: 'Every other day, more or less.', 5: 'A full week, so some days will be back to back.',
   };
   return (
     <View style={s.stackLoose}>
@@ -307,10 +293,10 @@ function Mugs({ draft, onTell }: Pad) {
           const full = d.id <= count;
           return (
             <Bubble key={d.id} order={i} depth={depths.row[i]} style={s.cell}>
-              <View ref={(node) => { refs.current[d.id] = node; }} collapsable={false}>
+              <View>
                 <Tap testID={`minute-days-${d.id}`} accessibilityRole="radio" accessibilityState={{ checked: d.id === count }}
                   accessibilityLabel={`${d.word} a week${d.id === count && !draft.told.days ? '. Our guess' : ''}`} style={s.clock}
-                  onPress={() => { onTell('days', d.id); fly({ current: refs.current[d.id] ?? null }, 'days'); }}>
+                  onPress={() => { onTell('days', d.id); }}>
                   <DayMug full={full} turn={full ? Math.max(0, i - was) : Math.max(0, was - 1 - i)} chosen={d.id === count && !!draft.told.days} />
                   <T role="option" tint={look.ink}>{d.label}</T>
                 </Tap>
@@ -324,8 +310,8 @@ function Mugs({ draft, onTell }: Pad) {
   );
 }
 
-const MUG_BODY = 'M8 14 L45 14 C45 34 43 46 38 50 C32 53 21 53 15 50 C10 46 8 34 8 14 Z';
-const MUG_EAR = 'M42 20 C54 18 56 40 41 40';
+const MUG_BODY = 'M9 14 L44 14 C44 27 43 38 40.5 45 C39.5 48 37 49 34 49 L19 49 C16 49 13.5 48 12.5 45 C10 38 9 27 9 14 Z';
+const MUG_EAR = 'M43.6 20 C54 18.5 54 38 41.8 38 M43.2 24.5 C48.5 24 48.5 33.6 42.4 33.8';
 /**
  * Tea rises in the mug from the bottom: a full mug behind a window that slides up while the picture stays put. `turn` is
  * its place in the line, so mugs fill one after another and empty the other way.
@@ -354,18 +340,16 @@ function DayMug({ full, turn, chosen }: { full: boolean; turn: number; chosen: b
   return (
     <Reanimated.View style={[s.mug, swell]}>
       <Svg width="100%" height="100%" viewBox={box}>
-        <Path d={MUG_EAR} fill="none" stroke={look.edge} strokeWidth={5} strokeLinecap="round" />
-        <Path d={MUG_BODY} fill={look.creamDeep} stroke={look.edge} strokeWidth={1.5} />
-        <Ellipse cx={26.5} cy={14} rx={18.5} ry={5} fill={color.white} stroke={look.edge} strokeWidth={1.5} />
+        <Path {...line} d={MUG_EAR} stroke={look.inkSoft} />
+        <Path {...line} d={MUG_BODY} stroke={look.inkSoft} fill={look.cream} />
+        <Ellipse cx={26.5} cy={14} rx={17.5} ry={4} fill={look.cream} stroke={look.inkSoft} strokeWidth={line.strokeWidth} />
       </Svg>
       <Reanimated.View style={[StyleSheet.absoluteFill, s.crop, window]}>
         <Reanimated.View style={[StyleSheet.absoluteFill, inside]}>
           <Svg width="100%" height="100%" viewBox={box}>
-            <Path d={MUG_EAR} fill="none" stroke={color.blueDeep} strokeWidth={5} strokeLinecap="round" />
-            <Path d={MUG_BODY} fill={color.blue} stroke={color.blue} strokeWidth={1.5} />
-            <Ellipse cx={26.5} cy={14} rx={19} ry={5.5} fill={color.white} />
-            <Ellipse cx={26.5} cy={14.6} rx={15.4} ry={3.4} fill={color.tea} />
-            <Path d="M14 24 C14 32 15 39 18 44" fill="none" stroke={color.blueSoft} strokeWidth={3} strokeLinecap="round" opacity={0.6} />
+            <Path {...line} d={MUG_EAR} />
+            <Path {...line} d={MUG_BODY} fill={color.hillFar} />
+            <Ellipse cx={26.5} cy={14} rx={17.5} ry={4} fill={color.tea} stroke={color.ink} strokeWidth={line.strokeWidth} />
           </Svg>
         </Reanimated.View>
       </Reanimated.View>
@@ -375,43 +359,38 @@ function DayMug({ full, turn, chosen }: { full: boolean; turn: number; chosen: b
 const swellOnce = () => withSequence(withTiming(1, { duration: mug.swellMs, reduceMotion: ReduceMotion.Never }), withSpring(0, { ...motion.bubble, reduceMotion: ReduceMotion.Never }));
 
 const PLACE_ART: Record<Place, ReactNode> = {
+  // A window with the light coming in, and a chair.
   home: (
     <>
-      <Rect x={43} y={8} width={7} height={16} rx={1.5} fill={color.wood} />
-      <Path d="M10 28 L32 11 L54 28 L54 52 L10 52 Z" fill={color.tomato} />
-      <Path d="M3 31 L32 7 L61 31 L56.5 35.5 L32 15.5 L7.5 35.5 Z" fill={color.tomatoDeep} />
-      <Rect x={16} y={34} width={13} height={10} rx={1.5} fill={color.sky[0][0]} />
-      <Path d="M22.5 34 L22.5 44" stroke={color.tomatoDeep} strokeWidth={2} />
-      <Rect x={37} y={34} width={10} height={18} rx={1.5} fill={color.blueDeep} />
-      <Circle cx={44} cy={44} r={1.3} fill={color.sky[1][1]} />
+      <Path d="M8 6 L34 6 L34 36 L8 36 Z" fill={color.sky[1][2]} opacity={0.75} />
+      <Path {...line} d="M8 6 L34 6 L34 36 L8 36 Z M21 6 L21 36 M8 20 L34 20 M5 36 L37 36 M3 52 L61 52" />
+      <Path d="M43 34 L57 34 L57 38 L43 38 Z" fill={color.tomato} opacity={0.6} />
+      <Path {...line} d="M57 14 L57 52 M43 34 L57 34 M43 38 L57 38 M43 34 L43 52 M53 14 L57 14 M53 14 L53 34 M53 20 L57 20 M53 26 L57 26" />
     </>
   ),
+  // A rack of weights.
   gym: (
     <>
-      <Rect x={12} y={29} width={40} height={6} rx={3} fill={color.wood} />
-      <Rect x={14} y={16} width={9} height={32} rx={4.5} fill={color.blue} />
-      <Rect x={41} y={16} width={9} height={32} rx={4.5} fill={color.blue} />
-      <Rect x={6} y={22} width={7} height={20} rx={3.5} fill={color.blueDeep} />
-      <Rect x={51} y={22} width={7} height={20} rx={3.5} fill={color.blueDeep} />
+      <Path d="M12 9 L22 9 L22 20 L12 20 Z M27 9 L37 9 L37 20 L27 20 Z M42 9 L52 9 L52 20 L42 20 Z M12 29 L22 29 L22 42 L12 42 Z M27 29 L37 29 L37 42 L27 42 Z M42 29 L52 29 L52 42 L42 42 Z" fill={color.blue} opacity={0.55} />
+      <Path {...line} d="M12 9 L22 9 L22 20 L12 20 Z M27 9 L37 9 L37 20 L27 20 Z M42 9 L52 9 L52 20 L42 20 Z M12 29 L22 29 L22 42 L12 42 Z M27 29 L37 29 L37 42 L27 42 Z M42 29 L52 29 L52 42 L42 42 Z" />
+      <Path {...line} d="M6 21 L58 21 M6 43 L58 43 M6 5 L6 52 M58 5 L58 52 M3 52 L61 52" />
     </>
   ),
+  // A path over a hill, with one tree.
   out: (
     <>
-      <Circle cx={45} cy={17} r={9} fill={color.sky[1][1]} />
-      <Path d="M2 52 C10 30 24 30 34 52 Z" fill={color.hillNear} />
-      <Rect x={27} y={34} width={5} height={18} rx={2.5} fill={color.wood} />
-      <Path d="M29 8 C40 14 42 34 29 40 C17 34 18 14 29 8 Z" fill={color.leaf} />
-      <Path d="M24 52 C34 40 52 42 62 52 Z" fill={color.hillFar} />
+      <Path d="M3 40 C14 28 26 26 38 34 C46 39 54 40 61 37 L61 52 L3 52 Z" fill={color.hillFar} />
+      <Path d="M45 7 C52 9 54 18 51 25 C49 28 43 28 41 25 C37 18 39 9 45 7 Z" fill={color.hillNear} opacity={0.8} />
+      <Path {...line} d="M3 40 C14 28 26 26 38 34 C46 39 54 40 61 37 M46 37 L46 15 M46 24 L50 19 M45 7 C52 9 54 18 51 25 C49 28 43 28 41 25 C37 18 39 9 45 7 Z" />
+      <Path {...line} d="M14 52 C20 46 30 46 25 40 C23 37 21 35 23 31" />
     </>
   ),
 };
 
-const PLACE_WAY: Record<Place, keyof typeof entries> = { home: 'house', gym: 'bell', out: 'tree' };
+const PLACE_WAY: Record<Place, keyof typeof entries> = { home: 'grow', gym: 'grow', out: 'grow' };
 
 function Places({ draft, onTell, short }: Pad) {
   const look = useLook();
-  const { fly } = useFlight();
-  const refs = useRef<Partial<Record<Place, View | null>>>({});
   const art = short || look.large ? layout.placeShort : layout.placeArt;
   return (
     <View style={s.tiles} accessibilityRole="radiogroup">
@@ -419,9 +398,9 @@ function Places({ draft, onTell, short }: Pad) {
         const on = draft.answers.place === p.id, guess = !draft.told.place;
         return (
           <Bubble key={p.id} order={i} depth={look.large ? depths.stack[i] : depths.row[i]} style={look.large ? s.goalFull : [s.tileWrap, short && s.tileWrapShort]}>
-          <View ref={(node) => { refs.current[p.id] = node; }} collapsable={false} style={s.grow}>
+          <View style={s.grow}>
             <Tap testID={`minute-place-${p.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${p.label}${on && guess ? '. Our guess' : ''}`}
-              onPress={() => { onTell('place', p.id); fly({ current: refs.current[p.id] ?? null }, 'place'); }}
+              onPress={() => { onTell('place', p.id); }}
               style={[look.large ? [s.goal, s.goalRow] : [s.tile, short && s.tileShort], { backgroundColor: look.creamDeep, borderColor: look.easy ? look.edge : color.clear },
                 on && { borderColor: guess ? look.ink : color.action, borderStyle: guess ? 'dashed' : 'solid', backgroundColor: guess ? look.creamDeep : color.amberSoft }]}>
               <Lively way={PLACE_WAY[p.id]} order={i} picked={on && !guess}><Svg width={art} height={art * 0.875} viewBox="0 0 64 56">{PLACE_ART[p.id]}</Svg></Lively>
@@ -497,7 +476,7 @@ const s = StyleSheet.create({
   stackLoose: { gap: space.s12 },
   wide: { alignSelf: 'stretch' },
   fits: { maxWidth: '100%' },
-  chip: { minHeight: layout.option - space.s4, borderRadius: radius.pill, borderWidth: stroke.thin, paddingHorizontal: space.s16, paddingVertical: space.s6, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  chip: { minHeight: layout.option - space.s4, borderRadius: radius.tile, borderWidth: stroke.thin, paddingHorizontal: space.s16, paddingVertical: space.s6, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   chipWide: { minHeight: layout.optionTall, borderRadius: radius.tile, paddingHorizontal: space.s20 },
   chipSlim: { minHeight: target.min },
   spread: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: fit.gap, rowGap: space.s8 },

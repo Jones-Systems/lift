@@ -1,11 +1,11 @@
 // One moving part of the picture: a view the size of its own drawing window, holding one small still SVG, so a frame
 // only ever changes view transforms.
-import type { ComponentProps, ReactNode } from 'react';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 import { StyleSheet } from 'react-native';
 import Reanimated from 'react-native-reanimated';
-import Svg, { G, Path } from 'react-native-svg';
+import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { color } from '../tokens';
-import { steamShapes, type SteamShape } from './steam';
+import { wisps, type WispShape } from './steam';
 import { paint } from './tokens';
 
 /** x, y, width and height in the drawing's own units. */
@@ -21,14 +21,29 @@ export function Piece({ frame: [x, y, w, h], scale, style, children }: { frame: 
   );
 }
 
-/** One bank, puff or curl of steam: its shade, its lit face and any curl drawn inside. */
-export function SteamArt({ shape, x = 0, y = 0, scale = 1 }: { shape: SteamShape; x?: number; y?: number; scale?: number }) {
-  const art = steamShapes[shape];
+/** Gradient ids are shared by the whole page on the web, so every drawing needs its own. */
+export const useArtId = (name: string) => `${name}${useId().replace(/:/g, '')}`;
+
+/** One wisp of steam standing on x, y. It fades in just above its foot and is gone by its tip. */
+export function WispArt({ shape, x, y, scale = 1 }: { shape: WispShape; x: number; y: number; scale?: number }) {
+  const id = useArtId('wisp');
   return (
     <G transform={`translate(${x} ${y}) scale(${scale})`}>
-      <Path d={art.shade} fill={paint.steamShade} />
-      <Path d={art.light} fill={color.steam} />
-      {art.curl ? <Path d={art.curl} fill="none" stroke={paint.steamCurl} strokeWidth={3.6} strokeLinecap="round" /> : null}
+      <Defs>
+        <LinearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="-100">
+          <Stop offset="0" stopColor={color.steam} stopOpacity={0} />
+          <Stop offset="0.16" stopColor={color.steam} stopOpacity={0.9} />
+          <Stop offset="0.55" stopColor={color.steam} stopOpacity={0.72} />
+          <Stop offset="1" stopColor={color.steam} stopOpacity={0} />
+        </LinearGradient>
+        <LinearGradient id={`${id}v`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="-100">
+          <Stop offset="0" stopColor={paint.steamShade} stopOpacity={0} />
+          <Stop offset="0.2" stopColor={paint.steamShade} stopOpacity={0.3} />
+          <Stop offset="1" stopColor={paint.steamShade} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <Path d={wisps[shape].veil} fill={`url(#${id}v)`} />
+      <Path d={wisps[shape].core} fill={`url(#${id})`} />
     </G>
   );
 }
