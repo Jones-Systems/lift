@@ -24,7 +24,9 @@ import { AuthFlow } from '../auth/AuthFlow';
 import type {
   AccountSecuritySlotContext, FeatureSlotContext, FormAccountAppProps, HomeSlotContext, SaveResult, SessionAction, SessionPhase, SettingsSlotContext, SourcePlanDetailSlotContext, SpeechPort,
 } from '../contract';
+import { BaselineFlow } from '../baseline/BaselineFlow';
 import { CuesScreen } from '../cues/CuesScreen';
+import { parseInjury } from '../onboarding/model';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
 import { PlanEditScreen, PlansScreen } from '../plans/PlansScreens';
 import { asApiError, guardedSave, suppliedMatches } from '../shared/commands';
@@ -44,6 +46,7 @@ type Route =
   | { name: 'source-plan-detail'; context: SourcePlanDetailSlotContext; render: NonNullable<FormAccountAppProps['renderSourcePlanDetail']> }
   | { name: 'cues-index'; back: string }
   | { name: 'cues'; exerciseId: string; back: string }
+  | { name: 'baseline' }
   | { name: 'access'; back: string }
   | { name: 'settings' }
   | { name: 'account-security'; admission: ReturnType<typeof captureAccountSecuritySession>; context: AccountSecuritySlotContext;
@@ -67,7 +70,9 @@ type Data = {
   /** The account's whole list has been read at least once. */
   plansRead: boolean;
 };
-const EMPTY: Data = { account: null, entitlements: null, settings: null, plans: [], newerPlans: [], exercises: [], plansError: null, plansRead: false };
+const EMPTY: Data = {
+  account: null, entitlements: null, settings: null, plans: [], newerPlans: [], exercises: [], plansError: null, plansRead: false,
+};
 
 /** The session an async operation started in. accountId is null before the account is known. */
 type Actor = { epoch: number; accountId: string | null };
@@ -85,6 +90,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [phase, setPhase] = useState<SessionPhase>('restoring');
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [data, setData] = useState<Data>(EMPTY);
+  /** A late success may supply cached exercises, but only a newer read clears a failed refresh. */
+  const [failedExerciseRead, setFailedExerciseRead] = useState(0);
   const [cueEdits, setCueEdits] = useState(0);
   const [routes, setRoutes] = useState<Route[]>([{ name: 'home' }]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -256,6 +263,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     epochRef.current += 1;
     latest.current = EMPTY;
     setData(EMPTY);
+    setFailedExerciseRead(0);
     transitionRoutes([{ name: 'home' }]);
     setClosureStatus(null);
     recoveryKey.current = null;
@@ -390,8 +398,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
     } catch { if (isCurrent(who)) setCapabilities(null); }
   }, [resources, actor, isCurrent]);
 
-  /** Refreshes in the order they started, and the last one whose plans are shown: a late answer never replaces newer plans. */
-  const planReads = useRef({ started: 0, shown: 0 });
+  /** Plans and exercises can succeed independently. Keep the latest successful read of each. */
+  const planReads = useRef({ started: 0, shown: 0, catalogShown: 0 });
   const supersedePlanReads = () => { planReads.current.shown = ++planReads.current.started; };
   const loadPlans = useCallback(async (who: Actor) => {
     if (!isCurrent(who) || !who.accountId) return;
@@ -399,6 +407,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     const auth = resources.api.captureAuthContext();
     const current = () => currentResources.current === resources && auth.isCurrent() && isCurrent(who) && latest.current.account?.accountId === who.accountId;
     const scoped = resources.boundTo(current);
+    let readingExercises = false;
     try {
       if (!current()) return;
       const training = await scoped.sourceTraining();
@@ -407,13 +416,21 @@ export function FormAccountApp(props: FormAccountAppProps) {
       if (!current() || read <= planReads.current.shown) return;
       // The list alone decides which plans can still be edited, even if the exercise catalog is unavailable.
       planReads.current.shown = read;
-      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), newerPlans: plans.newer ?? [], plansError: null, plansRead: true } : d);
+      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), newerPlans: plans.newer ?? [], plansRead: true } : d);
+      readingExercises = true;
       const exercises = await scoped.exercises();
-      if (current() && read === planReads.current.shown) commitFor(who, (d) => current() ? { ...d, exercises: exercises.items } : d);
+      if (!current() || read <= planReads.current.catalogShown) return;
+      planReads.current.catalogShown = read;
+      commitFor(who, (d) => current() ? { ...d, exercises: exercises.items,
+        plansError: read === planReads.current.shown ? null : d.plansError } : d);
+      setFailedExerciseRead(failed => current() && read > failed ? 0 : failed);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.status === 401) { signedOut(COPY.signedOut); return; }
       if (read >= planReads.current.shown) commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error) } : d);
+      if (readingExercises && read > planReads.current.catalogShown) {
+        setFailedExerciseRead(failed => current() ? Math.max(failed, read) : failed);
+      }
     }
   }, [resources, commitFor, isCurrent, signedOut]);
 
@@ -426,6 +443,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     const epoch = epochRef.current;
     latest.current = EMPTY;
     setData(EMPTY);
+    setFailedExerciseRead(0);
     transitionRoutes([{ name: 'home' }]);
     setPhase('loading'); setFatal(null);
     const auth = resources.api.captureAuthContext();
@@ -753,6 +771,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const renderSourcePlanDetail = props.renderSourcePlanDetail;
   const homeCtx: HomeSlotContext = {
     account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
+    exerciseCatalogFailed: failedExerciseRead > 0,
     sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,
     newerPlans,
     // An account whose every plan is newer than this app has plans, so Today asks for the update and not for a first plan.
@@ -830,6 +849,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     close: pop,
     reload: scopedReload,
     openCuesIndex: () => push({ name: 'cues-index', back: 'Settings' }),
+    openBaseline: () => push({ name: 'baseline' }),
     ...(openSystemSettings ? { openSystemSettings: () => { if (currentView()) openSystemSettings(); } } : {}),
     ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
     ...(props.renderCommunity ? { openCommunitySettings: () => push({ name: 'community' }) } : {}),
@@ -902,6 +922,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       openAccess: guardedNavigation(settingsCtx.openAccess), openPlans: guardedNavigation(settingsCtx.openPlans),
       openAccount: guardedNavigation(settingsCtx.openAccount),
       ...(settingsCtx.openCuesIndex ? { openCuesIndex: guardedNavigation(settingsCtx.openCuesIndex) } : {}),
+      ...(settingsCtx.openBaseline ? { openBaseline: guardedNavigation(settingsCtx.openBaseline) } : {}),
       ...(settingsCtx.openSystemSettings ? { openSystemSettings: () => { if (current() && currentView()) settingsCtx.openSystemSettings?.(); } } : {}),
       ...(settingsCtx.openBody ? { openBody: guardedNavigation(settingsCtx.openBody) } : {}),
       ...(settingsCtx.openCommunitySettings ? { openCommunitySettings: guardedNavigation(settingsCtx.openCommunitySettings) } : {}),
@@ -1006,6 +1027,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
         <CuesScreen key={route.exerciseId} resources={scopedResources} exerciseId={route.exerciseId} backLabel={route.back} appMode={appMode}
           exerciseName={data.exercises.find((e) => e.id === route.exerciseId)?.name ?? 'Movement'} onBack={pop} onUnauthenticated={unauthenticated}
           onSaveAttempted={() => setCueEdits(n => n + 1)} />
+      );
+      break;
+    case 'baseline':
+      screen = (
+        <BaselineFlow accountId={account.accountId} isCurrent={currentView} age={account.profile.age} injury={parseInjury(account.profile.injuryHistory)}
+          background={account.profile.trainingBackground} place="settings" backLabel="Settings" onBack={pop} onDone={pop} />
       );
       break;
     case 'access':

@@ -35,6 +35,23 @@ async function openLive(record: boolean, permission = 'granted') {
   return { fake, camera, store };
 }
 
+test('the starting check can only count the requested live squat and never records a clip or opens a score', async () => {
+  const fake = fakeNative({ live: true, permission: 'granted' });
+  const onCount = jest.fn();
+  await render(<FormCheck target={{ exerciseKind: 'squat' }} onLiveCountReview={onCount}
+    ports={ports({ fake, cameraView: fakeCamera().Camera })} onClose={() => {}} />);
+  for (const id of ['movement-choose-video', 'movement-mode', 'movement-sample', 'movement-live-record', 'movement-exercise-deadlift'])
+    expect(screen.queryByTestId(id)).toBeNull();
+  await press('movement-live-start');
+  expect(fake.named('startLiveSession')[0]!.args[0]).toMatchObject({ exerciseKind: 'squat', record: false });
+  await press('movement-live-stop');
+  const summary = emptySummary('squat', calibrationFor(null, false), [liveRep(0)]);
+  await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', summary, recordedClip: null }); });
+  expect(onCount).toHaveBeenCalledWith(expect.objectContaining({ exercise: 'squat', captureMode: 'live', source: 'live_summary', status: 'reviewed' }));
+  expect(screen.queryByTestId('movement-review')).toBeNull();
+  expect(fake.named('analyzeClip')).toHaveLength(0);
+});
+
 test('live HUD: the camera view anchors on tap, telemetry updates the banner, and Stop without a replay saves the live count directly', async () => {
   const { fake, camera, store } = await openLive(false);
   expect(camera.last()).toMatchObject({ anchorOnTap: true, plateDiameterMm: 450, plateDiameterConfirmed: true });

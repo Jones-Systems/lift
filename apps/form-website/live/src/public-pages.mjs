@@ -51,7 +51,7 @@ export const scenes = {
   'joint-aware-movement': [
     'scene--sel',
     wrap(
-      `<path d="M66 158h188l-62-54h-36z" fill="${T}"/><path d="M156 104V52M192 104V52" stroke="${K}" stroke-width="6" stroke-linecap="round"/><path d="M84 132V84l72-32M236 132V84l-44-32" fill="none" stroke="${S}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`,
+      `<path d="M66 158h188l-62-54h-36z" fill="${T}"/><path d="M156 104V52 M192 104V52" stroke="${K}" stroke-width="6" stroke-linecap="round"/><path d="M84 132V84l72-32M236 132V84l-44-32" fill="none" stroke="${S}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`,
     ),
   ],
   'recovery-consistency': [

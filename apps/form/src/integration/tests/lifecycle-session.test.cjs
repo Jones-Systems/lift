@@ -100,7 +100,7 @@ test('an export asks with its own password check, reaches the device once, and n
     if (leave) await assert.rejects(run, { code: 'session_changed' }); else assert.equal(await run, 'delivered');
     assert.deepEqual(files, leave ? [] : [exported]); assert.equal(s.host.accountExport.isCurrent(), !leave);
     assert.equal(s.calls.length, 2); assert.deepEqual(JSON.parse(s.calls[0].init.body), { purpose: 'account_export', password: 'synthetic-password' });
-    // The deletion page still can't export.
+    // Only the dedicated exporter can download a file, never the deletion API.
     await assert.rejects(s.host.context.api.export('g'.repeat(43)), { code: 'lifecycle_action_unavailable' });
   }
 });
@@ -322,12 +322,12 @@ test('sign-in or dismissal during lookup and auth changes during status cannot p
   c.dispose(); selected.dispose();
 });
 
-async function closureFixture(t, { saved = null, readOnly = false, responses = {}, status = () => json(disabled) } = {}) {
+async function closureFixture(t, { saved = null, readOnly = false, responses = {}, status = () => json(disabled), deliverExport } = {}) {
   const order = [], checks = [];
   const replies = { '/v1/me/settings': () => json(configured), [initiatePath]: () => json(waiting),
     [grantPath]: () => json(grant), [confirmPath]: () => json(disabled), ...responses };
   const s = await fixture(t, {
-    accountClosure: true,
+    accountClosure: true, deliverExport,
     receiptCustody: async () => ({
       receipts: {
         async load() { order.push('load'); return saved; },
@@ -342,6 +342,25 @@ async function closureFixture(t, { saved = null, readOnly = false, responses = {
   await controller.initialize();
   return { ...s, controller, order, checks, saved: () => saved };
 }
+
+test('the confirmation screen offers the session exporter only for a current request and a server that offers export', async t => {
+  let offered = true;
+  const s = await closureFixture(t, { deliverExport: async () => 'delivered', status: () => json(waiting),
+    responses: { '/v1/me/settings': () => json({ ...configured, stagedAccountLifecycle: { ...configured.stagedAccountLifecycle, export: offered } }) } });
+  assert.ok(s.host.accountExport);
+  assert.equal(s.controller.exportBeforeDeletion(), null);
+  await s.controller.requestDeletion();
+  assert.equal(s.controller.exportBeforeDeletion(), s.host.accountExport);
+  offered = false;
+  await s.controller.checkStatus();
+  assert.equal(s.controller.snapshot().canConfirmDeletion, true);
+  assert.equal(s.controller.exportBeforeDeletion(), null);
+  offered = true;
+  await s.controller.checkStatus();
+  assert.equal(s.controller.exportBeforeDeletion(), s.host.accountExport);
+  s.host.dispose();
+  assert.equal(s.controller.exportBeforeDeletion(), null);
+});
 
 test('opt-in closure persists and verifies one receipt, reauthenticates, and hands off status after local teardown', async t => {
   const s = await closureFixture(t);
@@ -567,12 +586,13 @@ test('before confirming, the app lists every workout, and confirms nothing if it
 });
 
 test('a phone whose request the server no longer knows can still be cleared, by choice, and again after a failure', async t => {
-  const parts = ['features/training/pendingSets.ts', 'reminders/choices.ts', 'reminders/native.ts', 'health/cleanup.ts'].map(name => path.join(root, name));
+  const parts = ['features/training/pendingSets.ts', 'reminders/choices.ts', 'reminders/native.ts', 'health/cleanup.ts', 'features/baseline/store.ts'].map(name => path.join(root, name));
   t.after(() => parts.forEach(file => modules.delete(file)));
   const cleared = []; let failing = 'reminders', listed = true;
   const part = name => async accountId => { if (failing === name) throw new Error('synthetic phone failure'); cleared.push([name, accountId]); return name === 'sets' ? listed : undefined; };
   [{ clearPendingSets: part('sets') }, { createReminderChoices: () => ({ clear: part('times') }) },
-    { createNativeReminders: () => ({ cancelAll: part('reminders') }) }, { clearHealthReading: part('health') }]
+    { createNativeReminders: () => ({ cancelAll: part('reminders') }) }, { clearHealthReading: part('health') },
+    { createBaselineStore: () => ({ clear: part('baseline') }) }]
     .forEach((exports, index) => modules.set(parts[index], { exports }));
   let reply = () => new Response('{}', { status: 503 });
   const { options } = signedOutOptions();
@@ -586,12 +606,12 @@ test('a phone whose request the server no longer knows can still be cleared, by 
   assert.equal(c.snapshot().canClearDevice, true); assert.match(c.snapshot().message, /can’t confirm this request any more/); assert.deepEqual(cleared, []);
   await c.clearDevice();
   assert.match(c.snapshot().message, /^Some data may still be on this phone: scheduled reminders, .*Settings\. Try again\.$/); assert.equal(c.snapshot().canClearDevice, true);
-  assert.deepEqual(cleared.map(([name]) => name).sort(), ['health', 'sets', 'times'], 'one failure does not stop the others');
+  assert.deepEqual(cleared.map(([name]) => name).sort(), ['baseline', 'health', 'sets', 'times'], 'one failure does not stop the others');
   failing = null; cleared.length = 0; await c.clearDevice();
-  assert.deepEqual(cleared.sort(), [['health', 'account-a'], ['reminders', undefined], ['sets', 'account-a'], ['times', 'account-a']]);
+  assert.deepEqual(cleared.sort(), [['baseline', 'account-a'], ['health', 'account-a'], ['reminders', undefined], ['sets', 'account-a'], ['times', 'account-a']]);
   assert.match(c.snapshot().message, /no longer holds data/); assert.equal(c.snapshot().canClearDevice, false);
-  // Every one of the four can be the one that fails.
-  for (failing of ['sets', 'times', 'health']) { await c.checkStatus(); await c.clearDevice(); assert.match(c.snapshot().message, /Try again/, failing); }
+  // Every one of the five can be the one that fails.
+  for (failing of ['sets', 'times', 'health', 'baseline']) { await c.checkStatus(); await c.clearDevice(); assert.match(c.snapshot().message, /Try again/, failing); }
   // Another phone replaced and confirmed the request, so this one never listed its sets and cannot say that all are gone.
   failing = null; listed = false; await c.checkStatus(); await c.clearDevice();
   assert.equal(c.snapshot().message, 'Form cleared what it knows about on this phone. It has no full list of workout sets that never sent, so some may still be stored here.');

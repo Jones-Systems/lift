@@ -26,9 +26,9 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Workout > Start or Resume; Today > Resume workout; Session detail > Resume
 - Reachable: Shipped
 - Source: [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
-- States: movement view; basic; advanced; required constraints; target reached; write unknown; refresh error; no movements; starred cues; no star yet (Choose your cue)
-- Test ids: `screen-workout` `a-workout-reps` `a-workout-weight` `a-setlog-*` `a-workout-required` `a-workout-finish` `a-workout-cue` `a-workout-target` `a-workout-primary` `a-log-another` `a-cue-settings` `a-workout-totals` `a-all-movements` `a-target-table` `a-workout-held` `a-finish-check` `a-workout-cues` `a-workout-cue-second` `a-workout-choose-cue`
-- Note: Both modes show up to two starred cues, or the first kept one. Advanced also lists the other cues.
+- States: movement view; basic; advanced; required constraints; safety constraints unavailable; target reached; write unknown; refresh error; no movements; starred cues; Show cues off; no star yet (Choose your cue)
+- Test ids: `screen-workout` `a-workout-reps` `a-workout-weight` `a-setlog-*` `a-workout-required` `a-workout-constraints-unavailable` `a-workout-finish` `a-workout-cue` `a-workout-target` `a-workout-primary` `a-log-another` `a-cue-settings` `a-workout-totals` `a-all-movements` `a-target-table` `a-workout-held` `a-finish-check` `a-workout-cues` `a-workout-cue-second` `a-workout-choose-cue`
+- Note: By default both modes show up to two starred cues or the first kept cue. Advanced also lists the other cues. Turn off Show cues and sync before starting or resuming a workout to hide optional cues. Required constraints stay visible. If the catalog refresh fails or the movement is missing, a warning stays alongside any known constraints until current data arrives.
 
 ## All movements sheet
 

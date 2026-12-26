@@ -179,7 +179,7 @@ export function mountCoachView(container, {
       status.textContent = current.revision > receipt.toRevision ? 'Save confirmed. Showing newer revision ' + current.revision + '.' :
         current.name + (change ? ' restored.' : ' is updated.');
       try { await onPlanUpdated?.(current); }
-      catch { status.textContent += ' Refresh to see it elsewhere.'; }
+      catch { if (!signal.aborted) status.textContent += ' Refresh to see it elsewhere.'; }
     } catch (error) {
       if (signal.aborted) return;
       // A lost response is ambiguous. Only a matching history receipt can identify this edit.
@@ -199,10 +199,11 @@ export function mountCoachView(container, {
             notices.delete(id);
             keys.delete(attempt);
             status.textContent = 'Save confirmed.';
-            try { await onPlanUpdated?.(current); } catch { status.textContent += ' Refresh to see it elsewhere.'; }
+            try { await onPlanUpdated?.(current); } catch { if (!signal.aborted) status.textContent += ' Refresh to see it elsewhere.'; }
             return;
           }
         } catch { /* Keep the original key for a user-initiated retry. */ }
+        if (signal.aborted) return;
       }
       const message = error.code === 'workout_in_progress' ? 'Finish your workout first, then apply this.' :
         error.status === 409 || error.code === 'plan_changed_since_coach_edit' ? (change ? undoConflict : stale) :
@@ -233,6 +234,7 @@ export function mountCoachView(container, {
       more.textContent = 'Earlier messages';
       status.textContent = '';
     } catch {
+      if (signal.aborted) return;
       more.hidden = false;
       more.textContent = 'Retry history';
       status.textContent = 'Messages could not load. You can still type.';
@@ -254,9 +256,10 @@ export function mountCoachView(container, {
     try {
       turn = await request('/v1/coach/turn', { method: 'POST', body });
     } catch {
+      if (signal.aborted) return;
       status.textContent = 'Could not confirm your message. Check history before sending again.';
       return;
-    } finally { busy = false; controls(); }
+    } finally { if (!signal.aborted) { busy = false; controls(); } }
     if (signal.aborted) return;
     turns.push(turn);
     if (input.value.trim() === message) { input.value = ''; mode = 'text'; }

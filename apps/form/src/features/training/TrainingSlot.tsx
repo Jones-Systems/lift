@@ -627,6 +627,7 @@ function ActiveWorkout({ ctx, initial, known, unresolved, exercises, loadUnit, s
   // Leaving cannot discard a queued command or an unresolved completion key.
   const held = unresolved.current = workout.commands.length > 0 || workout.complete?.state.status === 'unknown' || workout.complete?.state.status === 'pending';
   return <WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
+    exerciseCatalogFailed={ctx.exerciseCatalogFailed}
     stats={stats} onLeave={held ? () => undefined : onLeave} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} cueEdits={ctx.cueEdits}
     movement={movement} />;
 }

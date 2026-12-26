@@ -13,6 +13,101 @@ const model = () => new StudioModel(saved());
 const tab = (destination, label = null) => ({ destination, label, icon: null });
 const html = m => renderPreview({ config: m.draft, flow: m.flow });
 
+// Drive the mounted shadow-root listeners with rows from the actual rendered markup.
+async function keyboardStudio(t) {
+  const roots = [];
+  class Element {
+    style = {};
+    listeners = {};
+    children = new Map();
+    rows = [];
+    append(node) { this.last = node; }
+    remove() {}
+    replaceChildren() {}
+    attachShadow() { const root = new Element(); roots.push(root); return root; }
+    querySelector(key) {
+      if (!this.children.has(key)) this.children.set(key, new Element());
+      return this.children.get(key);
+    }
+    addEventListener(type, handler) { this.listeners[type] = handler; }
+    setAttribute(key, value) { this[key] = value; }
+    removeAttribute(key) { delete this[key]; }
+    set innerHTML(markup) {
+      for (const row of this.rows) row.isConnected = false;
+      this.rows = [...markup.matchAll(/<(?:section|fieldset) [^>]*data-index="\d+"[^>]*>/g)].map(([tag]) => {
+        const row = new Element();
+        row.dataset = { id: tag.match(/data-id="([^"]+)"/)[1], index: tag.match(/data-index="(\d+)"/)[1] };
+        row.isConnected = true;
+        row.parentElement = this;
+        row.getRootNode = () => row.isConnected ? (this === roots[1].last ? roots[1] : roots[0]) : row;
+        return row;
+      });
+    }
+    querySelectorAll() { return this.rows; }
+  }
+  globalThis.document = Object.assign(new Element(), { createElement: () => new Element(), baseURI: 'https://form.invalid/' });
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+  t.after(() => { delete globalThis.document; delete globalThis.ResizeObserver; });
+  const view = await mountStudio(new Element(), { savedEnvelope: saved() });
+  t.after(view.destroy);
+  const [root, preview] = roots;
+  function grip(scope = preview, index = 0) {
+    const row = (scope === preview ? preview.last : root.last.querySelector('.inspector')).rows[index];
+    const handle = new Element();
+    handle.dataset = { act: 'grip', val: row.dataset.id };
+    handle.closest = selector => selector.includes('grip') ? handle : row;
+    handle.getRootNode = row.getRootNode;
+    Object.defineProperty(handle, 'isConnected', { get: () => row.isConnected });
+    handle.key = key => scope.listeners.keydown({ key, target: handle, preventDefault() {} });
+    return handle;
+  }
+  function click(act, val) {
+    const target = { dataset: { act, val }, closest: selector => selector === '[data-act]' ? target : null };
+    root.listeners.click({ target });
+  }
+  return { ...view, grip, click, root, preview };
+}
+
+test('switching from Home to Reports cancels a picked-up block without moving a tab', async t => {
+  const { model, grip, click } = await keyboardStudio(t);
+  const moveTab = t.mock.method(model, 'moveTab');
+  const home = grip();
+  home.key(' ');
+  home.key('ArrowDown');
+  click('screen', 'reports');
+  const reports = grip();
+  reports.key(' ');
+  assert.equal(moveTab.mock.callCount(), 0);
+  assert.equal(home.isConnected, false);
+  assert.equal(home['aria-pressed'], undefined);
+  assert.equal(reports['aria-pressed'], 'true');
+  reports.key('ArrowDown');
+  reports.key(' ');
+  assert.deepEqual(model.draft.reports.blocks.slice(0, 2).map(b => b.id), ['weeks', 'totals']);
+  assert.deepEqual(model.draft.home, config().home);
+  assert.deepEqual(model.draft.navigation, config().navigation);
+});
+
+test('Studio cancels a tab pickup on render and only drops from its original connected handle', async t => {
+  const { model, grip, click, root } = await keyboardStudio(t);
+  click('screen', 'navigation');
+  const old = grip(root);
+  old.key(' ');
+  old.key('ArrowDown');
+  click('mode', 'try_flow');
+  assert.equal(old['aria-pressed'], undefined);
+  click('mode', 'edit');
+  const first = grip(root), second = grip(root, 1);
+  first.key(' ');
+  first.key('ArrowDown');
+  second.key(' ');
+  assert.deepEqual(model.draft.navigation, config().navigation);
+  assert.equal(second['aria-pressed'], 'true');
+  second.key('ArrowUp');
+  second.key(' ');
+  assert.deepEqual(model.draft.navigation.items.slice(0, 2).map(item => item.destination), ['plans', 'home']);
+});
+
 test('both derived defaults and all five layout presets obey the v1 contract', () => {
   assert.equal(config().schema, 'form.ui-customization/v1');
   assert.deepEqual(config().navigation.items.map(t => t.destination), ['home', 'plans', 'workouts', 'coach', 'reports']);

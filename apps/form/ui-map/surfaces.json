@@ -148,10 +148,11 @@
       "title": "Body assessment and Body Scan",
       "doc": "apps/form/ui-map/body.md",
       "mounted": "yes",
-      "intro": "Measurements typed by hand stay in memory and are cleared on leaving. Body Scan (two photos) exists only in a build with the guided photos switch on.",
+      "intro": "Measurements typed by hand stay in memory and are cleared on leaving. Body Scan (the phone's camera, hands-free) exists only in a build with the guided photos switch on.",
       "gotchas": [
         "While the app is inactive `body-covered` replaces the page, or lies over an open Body Scan visit.",
-        "Page ids start with `body-`, `photo-` or `scan-`, not `screen-`."
+        "Page ids start with `body-`, `photo-` or `scan-`, not `screen-`.",
+        "Body Scan takes the front view only (`SCAN_VIEWS` in `src/body/capture/limits.ts`), so `photo-retake-side` does not show."
       ]
     },
     {
@@ -245,6 +246,7 @@
         "activity": "activity.screen",
         "context-confirmation": "plans.context-review",
         "feature-requests": "feature-board.lane",
+        "baseline": "onboarding.baseline",
         "calendar": "shell.calendar"
       },
       "excluded": []
@@ -314,7 +316,8 @@
         "injury-pause": "onboarding.injury-pause",
         "coach": "onboarding.coach",
         "plan": "onboarding.plan",
-        "ready": "onboarding.ready"
+        "ready": "onboarding.ready",
+        "baseline": "onboarding.baseline"
       },
       "excluded": []
     },
@@ -325,7 +328,8 @@
         "foundation": "gallery.foundation-page",
         "figure": "gallery.figure-page",
         "cues": "gallery.cues-page",
-        "trends": "gallery.trends-page"
+        "trends": "gallery.trends-page",
+        "baseline": "gallery.baseline-page"
       },
       "excluded": []
     },
@@ -461,7 +465,9 @@
         "apps/form/src/features/cues/CuesGallery.tsx": "gallery.cues-page",
         "apps/form/src/features/progress/TrendsGallery.tsx": "gallery.trends-page",
         "apps/form/src/features/progress/TrendsScreen.tsx": "progress.trends",
-        "apps/form/src/health/HealthScreen.tsx": "health.screen"
+        "apps/form/src/health/HealthScreen.tsx": "health.screen",
+        "apps/form/src/features/baseline/BaselineFlow.tsx": "onboarding.baseline",
+        "apps/form/src/features/baseline/BaselineGallery.tsx": "gallery.baseline-page"
       },
       "excluded": []
     },
@@ -489,9 +495,8 @@
       "mapped": {
         "consent": "photo.consent",
         "permission": "photo.permission",
-        "capture": "photo.capture",
+        "live": "photo.live",
         "review": "photo.review",
-        "pair": "photo.pair",
         "busy": "photo.busy"
       },
       "excluded": []
@@ -565,10 +570,7 @@
         "apps/form/src/body/GuidedPhoto.tsx": [
           "photo.consent",
           "photo.permission",
-          "photo.busy",
-          "photo.capture",
           "photo.review",
-          "photo.pair",
           "photo.busy"
         ],
         "apps/form/src/body/ScanResult.tsx": [
@@ -706,6 +708,9 @@
         "apps/form/src/health/HealthScreen.tsx": [
           "health.screen",
           "health.disconnect-sheet"
+        ],
+        "apps/form/src/features/baseline/BaselineFlow.tsx": [
+          "onboarding.baseline"
         ],
         "apps/form/src/features/training/Schedule.tsx": [
           "shell.calendar"
@@ -2066,14 +2071,22 @@
           "testID": "screen-onboarding-injury",
           "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
           "parent": "screen-onboarding-*"
+        },
+        {
+          "testID": "a-injury-none",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
         }
       ],
       "entryPoints": [
-        "Continue from experience"
+        "Continue from experience",
+        "Leave a starting check that needs a fresh answer"
       ],
       "states": [
-        "default"
+        "initial answer",
+        "reconfirm after an interruption",
+        "follow up on reported pain or a warning"
       ],
+      "notes": "After an interrupted start with no concern recorded, choose Nothing to work around or give details before continuing. Skip saves a separate answer.",
       "variants": {
         "appMode": "n/a",
         "textSize": "planned",
@@ -2103,7 +2116,8 @@
         }
       ],
       "entryPoints": [
-        "After the injury answer, when it needs a follow-up"
+        "After the injury answer, when it needs a follow-up",
+        "Reopen setup after saving details without a worsening answer"
       ],
       "states": [
         "default"
@@ -2187,6 +2201,99 @@
       "screen": true
     },
     {
+      "id": "onboarding.baseline",
+      "kind": "surface",
+      "title": "Onboarding: starting check (optional)",
+      "area": "onboarding",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/baseline/BaselineFlow.tsx",
+          "symbol": "export function BaselineFlow"
+        },
+        {
+          "path": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
+          "symbol": "if (screen === 'baseline')"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'baseline':"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-baseline-*",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-captions",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-way-*",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-begin",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-stop",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-add-one",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-amount",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-unwell",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-note-*",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-easier",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-delete-notes",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Continue from coach style, unless an injury needs checking first",
+        "Settings > Starting check"
+      ],
+      "states": [
+        "loading",
+        "start",
+        "setup",
+        "timer or counter",
+        "answers",
+        "feeling unwell",
+        "stopped by a warning sign",
+        "ended for today with or without notes",
+        "follow-up pending before a first plan",
+        "notes",
+        "camera asked or refused",
+        "notes not saved"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/onboarding.md",
+      "screen": true
+    },
+    {
       "id": "onboarding.plan",
       "kind": "surface",
       "title": "Onboarding: first plan",
@@ -2209,7 +2316,7 @@
         }
       ],
       "entryPoints": [
-        "Continue from coach style"
+        "Continue from the starting check, or from coach style when an injury needs checking first"
       ],
       "states": [
         "default",
@@ -2926,6 +3033,10 @@
           "file": "apps/form/src/features/training/WorkoutScreen.tsx"
         },
         {
+          "testID": "a-workout-constraints-unavailable",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
           "testID": "a-workout-finish",
           "file": "apps/form/src/features/training/WorkoutScreen.tsx"
         },
@@ -3014,11 +3125,13 @@
         "basic",
         "advanced",
         "required constraints",
+        "safety constraints unavailable",
         "target reached",
         "write unknown",
         "refresh error",
         "no movements",
         "starred cues",
+        "Show cues off",
         "no star yet (Choose your cue)"
       ],
       "variants": {
@@ -3030,7 +3143,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "Both modes show up to two starred cues, or the first kept one. Advanced also lists the other cues."
+      "notes": "By default both modes show up to two starred cues or the first kept cue. Advanced also lists the other cues. Turn off Show cues and sync before starting or resuming a workout to hide optional cues. Required constraints stay visible. If the catalog refresh fails or the movement is missing, a warning stays alongside any known constraints until current data arrives."
     },
     {
       "id": "workout.movements-sheet",
@@ -4803,13 +4916,27 @@
         {
           "testID": "photo-choice-derived",
           "file": "apps/form/src/body/GuidedPhoto.tsx"
+        },
+        {
+          "testID": "photo-height-unit",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
+        },
+        {
+          "testID": "photo-height",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
+        },
+        {
+          "testID": "photo-height-clear",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
         }
       ],
       "entryPoints": [
         "Body assessment overview > Body Scan"
       ],
       "states": [
-        "default"
+        "default",
+        "height filled in from the profile",
+        "retake, with the choices and height kept"
       ],
       "variants": {
         "appMode": "n/a",
@@ -4887,33 +5014,82 @@
       "screen": true
     },
     {
-      "id": "photo.capture",
+      "id": "photo.live",
       "kind": "surface",
-      "title": "Body Scan: take front and side photos",
+      "title": "Body Scan: live camera and spoken steps",
       "area": "body",
       "sourceAnchors": [
         {
           "path": "apps/form/src/body/GuidedPhoto.tsx",
-          "symbol": "page.step === 'capture'"
+          "symbol": "page.step === 'live'"
+        },
+        {
+          "path": "apps/form/src/body/GuidedPhotoLive.tsx",
+          "symbol": "GuidedPhotoLive"
+        },
+        {
+          "path": "apps/form/src/body/capture/ScanOutline.tsx",
+          "symbol": "ScanOutline"
         }
       ],
       "selectors": [
         {
-          "testID": "photo-capture-front",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-capture-*"
+          "testID": "photo-live",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
         },
         {
-          "testID": "photo-capture-side",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-capture-*"
+          "testID": "photo-level",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-voice",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-running",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-step",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-prompt",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-count",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-shutter",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-timer",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-finish",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-keep",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
         }
       ],
       "entryPoints": [
-        "After consent and permission"
+        "After consent and permission",
+        "Check your photo > Retake photo"
       ],
       "states": [
-        "default"
+        "set up the phone",
+        "live checks not working",
+        "instruction",
+        "countdown",
+        "timer offered",
+        "enough to finish",
+        "retake"
       ],
       "variants": {
         "appMode": "n/a",
@@ -4929,7 +5105,7 @@
     {
       "id": "photo.review",
       "kind": "surface",
-      "title": "Body Scan: check each photo",
+      "title": "Body Scan: check the photo",
       "area": "body",
       "sourceAnchors": [
         {
@@ -4939,14 +5115,8 @@
       ],
       "selectors": [
         {
-          "testID": "photo-review-front",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-review-*"
-        },
-        {
-          "testID": "photo-review-side",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-review-*"
+          "testID": "photo-review",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
         },
         {
           "testID": "photo-next",
@@ -4956,47 +5126,19 @@
           "testID": "photo-retake-front",
           "file": "apps/form/src/body/GuidedPhoto.tsx",
           "parent": "photo-retake-*"
+        },
+        {
+          "testID": "photo-retake-side",
+          "file": "apps/form/src/body/GuidedPhoto.tsx",
+          "parent": "photo-retake-*"
         }
       ],
       "entryPoints": [
-        "After taking a photo"
+        "After the last photo"
       ],
       "states": [
-        "default"
-      ],
-      "variants": {
-        "appMode": "n/a",
-        "textSize": "planned",
-        "dynamicType": "system"
-      },
-      "mounted": "switch",
-      "evidence": "unverified",
-      "doc": "apps/form/ui-map/body.md",
-      "switch": "build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)",
-      "screen": true
-    },
-    {
-      "id": "photo.pair",
-      "kind": "surface",
-      "title": "Body Scan: compare the pair",
-      "area": "body",
-      "sourceAnchors": [
-        {
-          "path": "apps/form/src/body/GuidedPhoto.tsx",
-          "symbol": "page.step === 'pair'"
-        }
-      ],
-      "selectors": [
-        {
-          "testID": "photo-pair",
-          "file": "apps/form/src/body/GuidedPhoto.tsx"
-        }
-      ],
-      "entryPoints": [
-        "After both photos"
-      ],
-      "states": [
-        "default"
+        "waiting for the preview",
+        "ready"
       ],
       "variants": {
         "appMode": "n/a",
@@ -5055,7 +5197,7 @@
         }
       ],
       "entryPoints": [
-        "Compare these two photos"
+        "Check your photo > Use these photos"
       ],
       "states": [
         "default"
@@ -5101,7 +5243,7 @@
         }
       ],
       "entryPoints": [
-        "Compare these two photos, when it cannot measure them"
+        "Check your photo > Use these photos, when it cannot measure them"
       ],
       "states": [
         "default"
@@ -5155,6 +5297,10 @@
         },
         {
           "testID": "body-saved-scan-retry",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-saved-scan-height",
           "file": "apps/form/src/body/BodyFlow.tsx"
         }
       ],
@@ -5241,6 +5387,10 @@
         },
         {
           "testID": "a-row-coach",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-baseline",
           "file": "apps/form/src/settings/SettingsScreen.tsx"
         },
         {
@@ -5882,6 +6032,10 @@
           "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
         },
         {
+          "testID": "lifecycle-export",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
           "testID": "lifecycle-confirmation",
           "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
         },
@@ -5915,6 +6069,7 @@
       "states": [
         "checking options",
         "what is deleted and kept",
+        "optional export before confirmation",
         "confirmation",
         "deletion status",
         "clear this phone"
@@ -6011,7 +6166,9 @@
       ],
       "accessibleNames": [],
       "entryPoints": [
-        "Settings > Privacy & data > Export your data"
+        "Settings > Privacy & data > Export your data",
+        "Delete account > Continue > Export your data first",
+        "Delete account > Check deletion status > Export your data first (unconfirmed request)"
       ],
       "states": [
         "password",
@@ -6028,7 +6185,8 @@
       "mounted": "switch",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
-      "switch": "a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on, and it cannot be on together with account deletion",
+      "switch": "a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on",
+      "notes": "A Community hold keeps deletion unavailable. Export stays available under Privacy & data. From the deletion confirmation screen, export asks you to enter your password again. Return to Delete account to find the same request with both fields cleared. Once deletion is confirmed, only status checks remain.",
       "screen": true
     },
     {
@@ -8062,6 +8220,42 @@
         "motion demos",
         "figure",
         "icons"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "screen": true
+    },
+    {
+      "id": "gallery.baseline-page",
+      "kind": "surface",
+      "title": "Starting check gallery page",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/baseline/BaselineGallery.tsx",
+          "symbol": "export function BaselineGallery"
+        },
+        {
+          "path": "apps/form/src/gallery/registry.tsx",
+          "symbol": "id: 'baseline'"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=baseline`"
+      ],
+      "states": [
+        "start",
+        "notes",
+        "pain",
+        "warning"
       ],
       "variants": {
         "appMode": "n/a",

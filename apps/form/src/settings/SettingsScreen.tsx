@@ -187,7 +187,8 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
             <AccountRow label="Equipment" value={preferences.equipment.map(key => EQUIPMENT.find(item => item.key === key)?.label ?? key).join(', ') || 'Not set'}
               testID="a-row-equipment" onPress={() => openDetail('training.equipment', 'equipment')} />
             <AccountRow label="Coach style" value={coachStyleOf(preferences)?.title ?? 'Not set'} testID="a-row-coach"
-              onPress={() => openDetail('training.coach', 'coach')} last={!ctx.openCuesIndex} />
+              onPress={() => openDetail('training.coach', 'coach')} last={!ctx.openCuesIndex && !ctx.openBaseline} />
+            {ctx.openBaseline ? <AccountRow label="Starting check" testID="a-row-baseline" onPress={ctx.openBaseline} last={!ctx.openCuesIndex} /> : null}
             {ctx.openCuesIndex ? <AccountRow label="Cues" value="By movement" testID="a-row-cues" onPress={() => model.onRow('training.cues')} last /> : null}
           </View>
         </SettingsGroup>

@@ -52,6 +52,7 @@ export function createCoachSpeech({
   signal.addEventListener('abort', interrupt, { once: true });
 
   async function recorded(session, wav, reason) {
+    if (signal.aborted) return;
     if (reason === 'cleanup') {
       failed = true;
       interrupt();
@@ -108,6 +109,7 @@ export function createCoachSpeech({
           page, doc, mediaDevices, micOwner, account, AudioContextCtor: page.AudioWorkletNode && AudioContextCtor,
           WorkletNode: page.AudioWorkletNode, monitorOnly: !server, signal,
           onLevel(peak) {
+            if (active !== session) return;
             onLevel(peak);
             if (server && handsFree && peak > 0.035) {
               clearTimeout(session.timeout);

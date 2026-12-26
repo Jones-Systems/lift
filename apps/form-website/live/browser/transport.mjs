@@ -7,13 +7,14 @@ export class ApiError extends Error {
 }
 
 // All domains share this boundary, including multipart voice uploads.
-export function createTransport({ fetchImpl = globalThis.fetch } = {}) {
+export function createTransport({ fetchImpl = globalThis.fetch, page = globalThis.window ?? new EventTarget() } = {}) {
   let generation = 0;
+  const invalidate = () => ++generation;
   function assertCurrent(ticket) {
     if (generation !== ticket) throw new ApiError(0, 'account_changed');
   }
-  async function request(path, { method = 'GET', body, idempotencyKey, signal, headers = {} } = {}) {
-    const ticket = generation;
+  async function request(path, { method = 'GET', body, idempotencyKey, signal, headers = {}, sessionProbe = false } = {}) {
+    let ticket = generation;
     if (
       typeof path !== 'string' ||
       !/^\/(v1|api\/auth)\//.test(path) ||
@@ -51,6 +52,12 @@ export function createTransport({ fetchImpl = globalThis.fetch } = {}) {
         redirect: 'error',
       });
       assertCurrent(ticket);
+      if (response.status === 401 && path.startsWith('/v1/') &&
+          path.split('?')[0] !== '/v1/capabilities' && !sessionProbe) {
+        // Fence siblings and stop media before even a slow or malformed body is read.
+        ticket = invalidate();
+        page.dispatchEvent(new Event('sessionexpired'));
+      }
       let data = null;
       if (response.status !== 204) {
         try {
@@ -73,7 +80,8 @@ export function createTransport({ fetchImpl = globalThis.fetch } = {}) {
     request[verb] = (path, body, options) => request(path, { ...options, method: verb, body });
   return Object.assign(request, {
     request,
-    invalidate: () => ++generation,
+    invalidate,
+    onSessionExpired: (handler, options) => page.addEventListener('sessionexpired', handler, options),
     generation: () => generation,
     assertCurrent,
   });

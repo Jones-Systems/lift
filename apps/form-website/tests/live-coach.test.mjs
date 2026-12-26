@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computePlanDiff, mountCoachView } from '../live/browser/coach/index.mjs';
+import { createTransport } from '../live/browser/transport.mjs';
+import { createBrowserMicOwner } from '../public/voice/mic-owner.mjs';
 
 const item = id => ({ id, exerciseId: 'exercise-' + id, setTarget: 3, repMin: 8, repMax: 10, targetKg: 20 });
 const plan = { id: 'p', name: 'Full body', revision: 4, minutes: 40, items: ['a','b','c','d'].map(item) };
@@ -38,17 +40,19 @@ class Element {
   all() { return [this, ...this.children.flatMap(child => child.all())]; }
   querySelector() { return this.all().find(n => n.textContent === 'Undo'); }
 }
-async function mount({ items = [turn], initialPlan = plan, respond, page = new EventTarget(), config, capabilities, workoutInProgress, changes = [] } = {}) {
+async function mount({ items = [turn], initialPlan = plan, respond, page = new EventTarget(), config, capabilities,
+  workoutInProgress, changes = [], transport: client, micOwner } = {}) {
   const doc = new EventTarget();
   doc.defaultView = page;
   doc.createElement = tag => new Element(tag, doc);
   const root = doc.createElement('main'), calls = [], updates = [];
   const transport = async (path, options) => {
     calls.push({ path, ...options });
+    if (client) return client(path, options);
     if (path.startsWith('/v1/coach/history')) return { items, changes };
     return respond(path, options);
   };
-  const view = mountCoachView(root, { transport, plans: [initialPlan], selectedPlanId: initialPlan.id, uiConfig: { coach: config },
+  const view = mountCoachView(root, { transport, micOwner, plans: [initialPlan], selectedPlanId: initialPlan.id, uiConfig: { coach: config },
     capabilities, workoutInProgress, onPlanUpdated: value => updates.push(value) });
   await tick();
   const find = text => root.all().find(node => node.textContent === text);
@@ -137,6 +141,63 @@ test('browser voice requires consent, supports manual review and teardown, never
   assert.equal(cancelled, 1);
   f.destroy();
   assert.equal(aborts, 2);
+  assert.equal(f.root.children.length, 0);
+});
+
+test('history 401 stops recording synchronously, releases the mic and ignores late recognition', async t => {
+  const page = new EventTarget(), history = Promise.withResolvers();
+  let recognition, stops = 0, aborts = 0, atExpiry;
+  const track = { kind: 'audio', stop() { stops++; } };
+  const mediaDevices = { getUserMedia: async () => ({ getTracks: () => [track] }) };
+  const micOwner = createBrowserMicOwner({ mediaDevices, secureContext: true });
+  page.navigator = { mediaDevices };
+  page.SpeechRecognition = class {
+    start() { recognition = this; }
+    abort() { aborts++; }
+  };
+  const transport = createTransport({ page, fetchImpl: () => history.promise });
+  const f = await mount({ page, transport, micOwner });
+  t.after(f.destroy);
+  const more = f.find('Earlier messages');
+  await f.click('Talk');
+  await f.click('Use voice');
+  assert.ok(f.find('Listening'));
+  assert.equal(micOwner.snapshot().status, 'granted');
+  page.addEventListener('sessionexpired', () => {
+    atExpiry = [stops, aborts, f.calls[0].signal.aborted, f.root.children.length];
+  });
+  history.resolve(new Response('not JSON', { status: 401 }));
+  await tick();
+  assert.deepEqual(atExpiry, [1, 1, true, 0]);
+  assert.equal(micOwner.snapshot().status, 'released');
+  assert.equal(more.hidden, true);
+  recognition.onresult({ results: [[{ transcript: 'stale' }]] });
+  recognition.onend();
+  assert.equal(f.input.value, '');
+  assert.equal(f.calls.length, 1);
+});
+
+test('another authenticated 401 silences a spoken Coach reply before reading the response', async t => {
+  const page = new EventTarget(), order = [];
+  let utterance;
+  page.SpeechSynthesisUtterance = class {};
+  page.speechSynthesis = { speak(value) { utterance = value; }, cancel() { order.push('cancel'); } };
+  const transport = createTransport({ page, fetchImpl: async path => {
+    if (path.startsWith('/v1/coach/history')) return Response.json({ items: [] });
+    if (path === '/v1/coach/turn') return Response.json(turn);
+    const response = new Response(null, { status: 401 });
+    response.json = async () => { order.push('body'); return {}; };
+    return response;
+  } });
+  const f = await mount({ page, transport });
+  t.after(f.destroy);
+  f.root.all().find(n => n.type === 'checkbox').checked = true;
+  f.input.value = 'Shorter';
+  await f.click('Send');
+  assert.ok(utterance);
+  await assert.rejects(transport.get('/v1/stats'), { status: 401 });
+  utterance.onend();
+  assert.deepEqual(order, ['cancel', 'body']);
   assert.equal(f.root.children.length, 0);
 });
 

@@ -43,7 +43,8 @@ function sidePoints(torso = 0.225) {
   return points;
 }
 
-function observation(view, frameId, { score = 0.95, torso = 0.225, mirror = false, capture: captureChanges = {} } = {}) {
+/** One burst frame. */
+function observation(view, { score = 0.95, torso = 0.225, mirror = false, capture: captureChanges = {} } = {}) {
   const meta = capture(captureChanges);
   const aspect = meta.widthPx / meta.heightPx;
   const points = view === 'front' ? frontPoints(torso) : sidePoints(torso);
@@ -53,7 +54,7 @@ function observation(view, frameId, { score = 0.95, torso = 0.225, mirror = fals
     // The provider keeps anatomical labels when normalizing a mirrored input.
     joints[name] = { x: 0.5 + (mirror ? -x : x) / aspect, y, confidence: far ? 0.6 : score };
   }
-  return { frameId, view, personCount: 1, poseCount: 1, personAligned: true, aspectRatio: aspect,
+  return { stand: 1, personCount: 1, poseCount: 1, personAligned: true, aspectRatio: aspect,
     confidence: 0.9, joints, capture: meta };
 }
 
@@ -61,8 +62,9 @@ function observation(view, frameId, { score = 0.95, torso = 0.225, mirror = fals
 function pair(consent, { score = 0.95, sideScore = score, sideTorso = 0.225, front = {}, side = {} } = {}) {
   return {
     leaseId: consent.leaseId, operationId: consent.operationId,
-    front: observation('front', consent.frontFrameId, { score, ...front }),
-    side: observation('side', consent.sideFrameId, { score: sideScore, torso: sideTorso, ...side }),
+    front: { frameId: consent.frontFrameId, view: 'front', frames: [observation('front', { score, ...front })] },
+    side: consent.sideFrameId === null ? null
+      : { frameId: consent.sideFrameId, view: 'side', frames: [observation('side', { score: sideScore, torso: sideTorso, ...side })] },
   };
 }
 
