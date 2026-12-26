@@ -9,6 +9,8 @@ export type SettlementSource = Readonly<{ kind: 'checkout' | 'recovery'; session
   | Readonly<{ kind: 'refund'; charge: ChargeFacts; invoice: Json }>;
 type Settlement = Readonly<{
   state: SubscriptionState; linkageMismatch: boolean; refund?: ChargeFacts; historicalRefund?: true;
+  /** The dispute lookup itself failed. Withhold access, but do not settle the event that asked. */
+  disputeUnknown?: true;
 }>;
 
 // On Acacia the invoice header describes the billing window. Only a subscription line identifies
@@ -38,11 +40,17 @@ function captured(raw: Json, amount: number, required: boolean) {
 // A charge can have more than one dispute. A single signed win cannot clear another
 // dispute whose webhook never arrived. A partial list or a closed inquiry is no proof of a win.
 async function disputeCleared(client: StripeClient, config: StripeConfiguration, charge: ChargeFacts,
-  disputed: unknown, source?: SettlementSource): Promise<boolean> {
+  disputed: unknown, source?: SettlementSource): Promise<boolean | 'unknown'> {
   if (disputed === false) return true;
   if (disputed !== true) return false;
+  let list: Json;
+  // Once the current charge is known to be disputed, a failed lookup must also withhold an existing grant.
+  try { list = await client.disputesForCharge(charge.chargeId); }
+  catch (error) {
+    if (error instanceof DomainError) throw error;
+    return 'unknown';
+  }
   try {
-    const list = await client.disputesForCharge(charge.chargeId);
     if (list.object !== 'list' || list.has_more !== false || !Array.isArray(list.data) || !list.data.length) return false;
     const wins = new Set<string>();
     for (const item of list.data) {
@@ -54,7 +62,6 @@ async function disputeCleared(client: StripeClient, config: StripeConfiguration,
       || (source.wonId !== null && wins.has(source.wonId));
   } catch (error) {
     if (error instanceof DomainError) throw error;
-    // Once the current charge is known to be disputed, a failed lookup must also withhold an existing grant.
     return false;
   }
 }
@@ -75,10 +82,10 @@ export async function readSettlement(client: StripeClient, config: StripeConfigu
     return { state, linkageMismatch: false, refund: refunded.charge };
   }
 
-  const unverified = (): Settlement => {
+  const unverified = (cleared: boolean | 'unknown' = false): Settlement => {
     // Don't consume a full refund or make an irreversible cancellation while attribution is uncertain.
     if (refunded) return invalid();
-    return { state: { ...state, productId: null }, linkageMismatch: false };
+    return { state: { ...state, productId: null }, linkageMismatch: false, ...(cleared === 'unknown' ? { disputeUnknown: true } : {}) };
   };
   const canceledRecovery = source?.kind === 'recovery' && state.status === 'canceled';
   if (!state.productId || (state.status !== 'active' && !canceledRecovery)) {
@@ -97,7 +104,10 @@ export async function readSettlement(client: StripeClient, config: StripeConfigu
   if (amount === undefined || charge.amount !== amount || rawInvoice.amount_paid !== amount
     || !captured(rawCharge, amount, independent || rawCharge.disputed === true))
     return unverified();
-  if (!charge.fullyRefunded && !await disputeCleared(client, config, charge, rawCharge.disputed, source)) return unverified();
+  if (!charge.fullyRefunded) {
+    const cleared = await disputeCleared(client, config, charge, rawCharge.disputed, source);
+    if (cleared !== true) return unverified(cleared);
+  }
   if (session && (session.payment_status !== 'paid' || session.url !== null
     || (session.currency !== undefined && session.currency !== stripeCurrency)
     || (session.amount_total !== undefined && session.amount_total !== amount))) return unverified();
@@ -123,7 +133,8 @@ export async function readSettlement(client: StripeClient, config: StripeConfigu
     const firstCharge = chargeFacts(firstPayment, config);
     if (firstCharge.invoiceId !== original || firstCharge.customerId !== customerId || firstCharge.amount !== amount
       || !captured(firstPayment, amount, true)) return invalid();
-    if (!await disputeCleared(client, config, firstCharge, firstPayment.disputed)) return unverified();
+    const cleared = await disputeCleared(client, config, firstCharge, firstPayment.disputed);
+    if (cleared !== true) return unverified(cleared);
   }
   if (charge.fullyRefunded) return { state, linkageMismatch: false, refund: charge };
   if (refunded) {

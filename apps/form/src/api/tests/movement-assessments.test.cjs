@@ -18,7 +18,7 @@ function load(relative) {
   }, module, module.exports);
   return module.exports;
 }
-const { createMovementAssessmentStore, decodeMovementAssessment, decodeMovementCapabilities } = load('api/movementAssessments.ts');
+const { createMovementAssessmentStore, decodeMovementAssessment, decodeMovementCapabilities, matchesAssessment } = load('api/movementAssessments.ts');
 const { ApiError } = load('api/transport.ts');
 
 const id = '0b6f8a2e-1c1d-4c55-9f00-000000000001';
@@ -74,24 +74,68 @@ test('save, list, get, delete and capabilities use the exact contract, paths and
     if (method === 'POST') return saved();
     if (method === 'DELETE') return { deleted: true, id };
     if (url.startsWith('/v1/movement-assessments/capabilities')) return capabilities();
-    if (url === `/v1/movement-assessments/${id}`) return saved();
+    if (url === `/v1/movement-assessments/${id}?include=review`) return saved();
     return { items: [saved(), saved({ id: 'second' })] };
   });
   const value = input();
   assert.equal((await f.store.saveMovementAssessment(value, 'intent-1')).id, id);
-  assert.deepEqual(f.calls[0], ['/v1/movement-assessments', 'POST', value, 'intent-1']);
-  assert.equal((await f.store.listMovementAssessments()).length, 2);
-  assert.equal((await f.store.listMovementAssessments({ exerciseKind: 'squat', workoutSessionId: 'session-1', limit: 10 })).length, 2);
+  assert.deepEqual(f.calls[0], ['/v1/movement-assessments?include=review', 'POST', value, 'intent-1']);
+  assert.equal((await f.store.listMovementAssessments()).items.length, 2);
+  assert.equal((await f.store.listMovementAssessments({ exerciseKind: 'squat', workoutSessionId: 'session-1', limit: 10 })).items.length, 2);
   assert.equal((await f.store.getMovementAssessment(id)).captureProtocol.protocolFingerprint, 'side-30-plate-450-v1');
   await f.store.deleteMovementAssessment(id, 'intent-2');
   assert.equal((await f.store.getMovementCapabilities({ exerciseKind: 'squat' })).exercises[0].cohorts[0].metrics.overallScore.latest, 78);
   await f.store.getMovementCapabilities();
   assert.deepEqual(f.calls.slice(1).map(call => call.slice(0, 2)), [
-    ['/v1/movement-assessments', 'GET'],
-    ['/v1/movement-assessments?exerciseKind=squat&workoutSessionId=session-1&limit=10', 'GET'],
-    [`/v1/movement-assessments/${id}`, 'GET'], [`/v1/movement-assessments/${id}`, 'DELETE'],
+    ['/v1/movement-assessments?include=review', 'GET'],
+    ['/v1/movement-assessments?exerciseKind=squat&workoutSessionId=session-1&limit=10&include=review', 'GET'],
+    [`/v1/movement-assessments/${id}?include=review`, 'GET'], [`/v1/movement-assessments/${id}`, 'DELETE'],
     ['/v1/movement-assessments/capabilities?exerciseKind=squat', 'GET'], ['/v1/movement-assessments/capabilities', 'GET']]);
   assert.equal(f.calls[4][3], 'intent-2');
+});
+
+test('reopening a press retains the full count and both angles, and all three must match the save receipt', async () => {
+  const press = input({ exerciseKind: 'overhead_press', summary: { ...input().summary, repCount: 50,
+    totalRepCount: 53, avgBottomElbowAngleDeg: 90 }, reps: [rep(1, { bottomElbowAngleDeg: 0 }), rep(50, { bottomElbowAngleDeg: 180 })] });
+  const result = saved(press);
+  const f = fixture(async () => result);
+  assert.deepEqual(await f.store.saveMovementAssessment(press, 'press'), result);
+  assert.deepEqual(await f.store.getMovementAssessment(id), result);
+  for (const change of [{ summary: { ...press.summary, totalRepCount: 52 } }, { summary: { ...press.summary, avgBottomElbowAngleDeg: 89 } },
+    { reps: [rep(1), press.reps[1]] }]) {
+    const other = fixture(async () => ({ ...result, ...change }));
+    await assert.rejects(other.store.saveMovementAssessment(press, 'press'), { code: 'invalid_response' });
+    await assert.rejects(other.store.deleteMovementAssessment(id, 'delete'), { code: 'invalid_response' });
+    assert.equal(other.calls.length, 1);
+  }
+});
+
+test('null angles are omitted, invalid angles and inconsistent counts are refused', async () => {
+  const press = input({ exerciseKind: 'bench_press' });
+  const nullable = { ...press, summary: { ...press.summary, avgBottomElbowAngleDeg: null },
+    reps: [rep(1, { bottomElbowAngleDeg: null }), press.reps[1]] };
+  assert.deepEqual(decodeMovementAssessment(saved(nullable)), saved(press));
+  const f = fixture(async () => saved(press));
+  await f.store.saveMovementAssessment(nullable, 'nulls');
+  assert.deepEqual(f.calls[0][2], press);
+  for (const angle of [-0.01, 180.01, '90', Infinity, NaN]) {
+    assert.throws(() => decodeMovementAssessment(saved({ ...press, reps: [rep(1, { bottomElbowAngleDeg: angle })] })), { code: 'invalid_response' });
+    assert.throws(() => decodeMovementAssessment(saved({ ...press, summary: { ...press.summary, avgBottomElbowAngleDeg: angle } })), { code: 'invalid_response' });
+  }
+  for (const [repCount, totalRepCount] of [[49, 51], [50, 50], [50, 51.5], [50, null], [50, '52'], [50, Number.MAX_SAFE_INTEGER + 1]]) {
+    assert.throws(() => decodeMovementAssessment(saved({ summary: { ...press.summary, repCount, totalRepCount } })), { code: 'invalid_response' });
+  }
+});
+
+test('an older server refusing the review query can still list and open saved checks', async () => {
+  const f = fixture(async url => {
+    if (url.includes('include=')) throw new ApiError(422, 'movement_assessment_invalid_input', 'Refused.');
+    return url.endsWith(id) ? saved() : { items: [saved()] };
+  });
+  assert.deepEqual((await f.store.listMovementAssessments({ limit: 1 })).items, [saved()]);
+  assert.deepEqual(await f.store.getMovementAssessment(id), saved());
+  assert.deepEqual(f.calls.map(call => call[0]), ['/v1/movement-assessments?limit=1&include=review', '/v1/movement-assessments?limit=1',
+    `/v1/movement-assessments/${id}?include=review`, `/v1/movement-assessments/${id}`]);
 });
 
 test('the shape of the clip is saved, and a server that does not know it yet still saves the check', async () => {
@@ -109,8 +153,8 @@ test('the shape of the clip is saved, and a server that does not know it yet sti
   const record = await older.store.saveMovementAssessment(input({ captureProtocol: landscape }), 'intent-2');
   assert.equal(Object.hasOwn(record.captureProtocol, 'aspectRatio'), false);
   assert.deepEqual(older.calls, [
-    ['/v1/movement-assessments', 'POST', input({ captureProtocol: landscape }), 'intent-2'],
-    ['/v1/movement-assessments', 'POST', input(), 'intent-2']]);
+    ['/v1/movement-assessments?include=review', 'POST', input({ captureProtocol: landscape }), 'intent-2'],
+    ['/v1/movement-assessments?include=review', 'POST', input(), 'intent-2']]);
 
   // Nothing else is sent twice: a check that is refused anyway, one without the shape, or an unknown result.
   for (const [captureProtocol, error, calls] of [[landscape, refused(), 2], [calibrated, refused(), 1],
@@ -173,7 +217,7 @@ test('a newer server’s extra fields are ignored and never kept', async () => {
   assert.deepEqual(decodeMovementAssessment(newerReply(saved())), decodeMovementAssessment(saved()));
   assert.deepEqual(decodeMovementCapabilities(newerReply(capabilities())), decodeMovementCapabilities(capabilities()));
   const f = fixture(async (path, method) => newerReply(method === 'DELETE' ? { deleted: true, id: saved().id } : { items: [saved()] }));
-  assert.deepEqual(await f.store.listMovementAssessments(), [decodeMovementAssessment(saved())]);
+  assert.deepEqual(await f.store.listMovementAssessments(), { items: [decodeMovementAssessment(saved())] });
   await f.store.deleteMovementAssessment(saved().id, 'intent');
 });
 
@@ -193,6 +237,254 @@ test('a reply about another account, workout, set or movement is refused', async
   for (const change of [{ workoutSessionId: 'session-2' }, { workoutSessionId: undefined }, { exerciseKind: 'deadlift' }])
     await refused({ items: [saved(), saved({ id: 'second', ...change })] }, s => s.listMovementAssessments(filters));
   await refused(capabilities(), s => s.getMovementCapabilities({ exerciseKind: 'deadlift' }));
+});
+
+for (const [field, change] of [
+  ['bar path', value => { value.barPathSummary[0].x = 0.8; }],
+  ['severity', value => { value.critique.issues[0].severity = 'high'; }],
+  ['fault reps', value => { value.critique.issues[0].reps = [1]; }],
+  ['cue', value => { value.critique.issues[0].cue = 'Different cue'; }],
+  ['strengths', value => { value.critique.strengths = []; }],
+  ['proportion adjustment', value => { value.critique.proportionAdjusted = false; }],
+  ['exercise label', value => { value.exerciseLabel = 'Another squat'; }],
+]) {
+  test(`a fresh save must confirm the submitted ${field}, allowing only trimmed text`, async () => {
+    const submitted = input({ exerciseLabel: ' High-bar squat ' });
+    submitted.critique.issues[0].title += ' ';
+    submitted.critique.issues[0].cue += ' ';
+    submitted.critique.strengths[0] += ' ';
+    const f = fixture(async () => saved());
+    assert.deepEqual(await f.store.saveMovementAssessment(submitted, 'first'), saved());
+    const wrong = saved({ id: 'different' });
+    change(wrong);
+    const other = fixture(async () => wrong);
+    await assert.rejects(other.store.saveMovementAssessment(submitted, 'second'), { code: 'invalid_response' });
+    await assert.rejects(other.store.deleteMovementAssessment(wrong.id, 'delete'), { code: 'invalid_response' });
+    assert.equal(other.calls.length, 1);
+  });
+}
+
+test('a fresh save cannot claim an already observed ID even with an identical payload', async () => {
+  const f = fixture(async (_, method) => method === 'GET' ? { items: [saved()] } : saved());
+  const [prior] = (await f.store.listMovementAssessments()).items;
+  await assert.rejects(f.store.saveMovementAssessment(input(), 'new'), { code: 'invalid_response' });
+  await assert.rejects(f.store.deleteMovementAssessment(id, 'delete', prior), { code: 'invalid_response' });
+  assert.equal(f.calls.length, 2);
+});
+
+test('one check newer than the app leaves the others readable, and saving, opening and deleting stay strict', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const later = change => saved({ id: 'later', ...change });
+  const { summary, reps, ...reshaped } = later({ schemaVersion: 2 });
+  assert.ok(summary && reps);
+  const newer = [reshaped, later({ exerciseKind: 'lunge' }), later({ captureMode: 'upload' }), later({ captureProtocol: { ...calibrated, cameraView: 'front' } }),
+    later({ reps: [rep(1, { status: 'great' }), rep(2)] }), later({ critique: { ...input().critique, issues: [{ ...input().critique.issues[0], severity: 'urgent' }] } })];
+  const list = (items, filters) => fixture(async () => ({ items })).store.listMovementAssessments(filters);
+  const known = decodeMovementAssessment(saved()), { setId, exerciseOccurrenceId } = known;
+  for (const item of newer) {
+    assert.deepEqual(await list([saved(), item, saved({ id: 'second' })]),
+      { items: [known, { ...known, id: 'second' }], newer: [{ id: 'later', setId, exerciseOccurrenceId }] }, JSON.stringify(item).slice(0, 200));
+    await assert.rejects(fixture(async () => item).store.saveMovementAssessment(input(), 'intent'), { name: 'ApiError', code: 'invalid_response' });
+    await assert.rejects(fixture(async () => item).store.getMovementAssessment('later'), { name: 'ApiError', code: 'invalid_response' });
+  }
+  const refused = (item, filters) => assert.rejects(list([saved(), item], filters), { code: 'invalid_response' }, JSON.stringify(item).slice(0, 200));
+  for (const change of [{ id: undefined }, { accountId: undefined }, { accountId: 'a1b2c3d4-0000-4000-8000-000000000009' }, { deleted: true }]) await refused({ ...reshaped, ...change });
+  await refused({ ...reshaped, workoutSessionId: 'session-2' }, { workoutSessionId: 'session-1' });
+  await refused({ ...reshaped, workoutSessionId: undefined }, { workoutSessionId: 'session-1' });
+  await refused(newer[1], { exerciseKind: 'squat' });
+  for (const broken of [later({ schemaVersion: '2' }), later({ schemaVersion: 0 }), later({ exerciseKind: 7 }), later({ summary: { ...input().summary, repCount: 0 } })]) await refused(broken);
+});
+
+test('duplicate check IDs refuse the whole list before a badge or Delete can use them', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const known = saved(), later = saved({ schemaVersion: 2 });
+  for (const items of [[known, later], [later, known], [known, known], [later, later]]) {
+    await assert.rejects(fixture(async () => ({ items })).store.listMovementAssessments(), { code: 'invalid_response' });
+  }
+});
+
+for (const change of [
+  { exerciseKind: 'lunge', setId: undefined, setRevision: 0 },
+  { exerciseKind: 'lunge', critique: { ...input().critique, issues: [...input().critique.issues, ...input().critique.issues] } },
+  { exerciseKind: 'lunge', critique: { ...input().critique, issues: [{ ...input().critique.issues[0], reps: [3] }] } },
+  { captureProtocol: { ...calibrated, cameraView: 'front', fps: 0 } },
+  { captureProtocol: { ...calibrated, cameraView: 'front' }, captureMode: ' ' },
+  { schemaVersion: 2, captureMode: '' }, { exerciseKind: 'lunge', setRevision: -1 },
+  { reps: [rep(1, { status: 'great' }), rep(2, { repIndex: 0 })] },
+  { exerciseKind: ' ' }, { captureMode: 'two words' }, { schemaVersion: 0, exerciseKind: 'lunge' },
+  { schemaVersion: 2, setId: ' ' }, { schemaVersion: 2, exerciseOccurrenceId: 42 }, { schemaVersion: 2, id: 'bad:id' }]) {
+  test(`damaged check is not a newer check: ${JSON.stringify(change)}`, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const store = fixture(async () => ({ items: [saved(change)] })).store;
+    await assert.rejects(store.listMovementAssessments({ workoutSessionId: 'session-1' }), { code: 'invalid_response' });
+  });
+}
+
+test('a failed page restricts all changed, unreadable and duplicate IDs without resolving an older dispute', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const check = (id, changes) => saved({ id, ...changes });
+  let items = [check('changed'), check('broken'), check('future'), check('duplicate'), check('disputed', { schemaVersion: 2 })];
+  const f = fixture(async (_, method) => method === 'DELETE' ? { deleted: true, id: 'changed' } : { items });
+  await f.store.listMovementAssessments();
+  items = [check('broken', { captureMode: '' }), check('changed', { setRevision: 3 }), check('duplicate'),
+    check('future', { schemaVersion: 2 }), check('duplicate'), check('disputed')];
+  await assert.rejects(f.store.listMovementAssessments(), { code: 'invalid_response' });
+  for (const key of ['changed', 'broken', 'future', 'duplicate', 'disputed']) {
+    await assert.rejects(f.store.deleteMovementAssessment(key, 'blocked'), { code: 'invalid_response' }, key);
+  }
+  assert.equal(f.calls.length, 2);
+  items = [check('changed', { setRevision: 3 })];
+  const [verified] = (await f.store.listMovementAssessments()).items;
+  await f.store.deleteMovementAssessment('changed', 'verified', verified);
+  assert.equal(f.calls.at(-1)[1], 'DELETE');
+});
+
+for (const [reason, failed] of [
+  ['a replacement at row 201', { items: [saved(), ...Array.from({ length: 199 }, (_, n) => saved({ id: `other-${n}` })), saved({ schemaVersion: 2 })] }],
+  ['an echoed workout filter', { workoutSessionId: 'session-1', items: [saved({ schemaVersion: 2 })] }],
+  ['an invalid envelope with identical duplicates', { accountId: 'other', items: [saved(), saved()] }],
+  ['an invalid envelope with a changed record', { deleted: true, items: [saved({ setRevision: 3 })] }],
+]) {
+  test(`a rejected page with ${reason} revokes the cached Delete before dispatch`, async () => {
+    let page = { items: [saved()] };
+    const f = fixture(async (_, method) => method === 'DELETE' ? { id, deleted: true } : page);
+    const [cached] = (await f.store.listMovementAssessments()).items;
+    assert.equal(matchesAssessment(f.store.identities.snapshot(), cached), true);
+    page = failed;
+    await assert.rejects(f.store.listMovementAssessments({ workoutSessionId: 'session-1' }), { code: 'invalid_response' });
+    await assert.rejects(f.store.deleteMovementAssessment(id, 'blocked', cached), { code: 'invalid_response' });
+    assert.equal(matchesAssessment(f.store.identities.snapshot(), cached), false);
+    assert.equal(f.calls.some(([, method]) => method === 'DELETE'), false);
+  });
+}
+
+test('a disputed check cannot be deleted until a clean read confirms that ID', async t => {
+  t.mock.method(console, 'warn', () => {});
+  let items = [saved(), saved({ schemaVersion: 2 })];
+  const f = fixture(async (_, method) => method === 'DELETE' ? { deleted: true, id } : { items });
+  await assert.rejects(f.store.listMovementAssessments(), { code: 'invalid_response' });
+  items = [saved({ id: 'unrelated' })];
+  await f.store.listMovementAssessments();
+  await assert.rejects(f.store.deleteMovementAssessment(id, 'blocked'), { code: 'invalid_response' });
+  assert.equal(f.calls.filter(([, method]) => method === 'DELETE').length, 0);
+  items = [saved()];
+  await f.store.listMovementAssessments();
+  await f.store.deleteMovementAssessment(id, 'resolved');
+  assert.equal(f.calls.filter(([, method]) => method === 'DELETE').length, 1);
+});
+
+test('a late clean page cannot release a more recent conflict, even with another bad row', async t => {
+  t.mock.method(console, 'warn', () => {});
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const f = fixture(async (_, method) => method === 'DELETE' ? { deleted: true, id } : f.calls.length === 1 ? pending :
+    { items: [saved({ id: 'invalid', captureMode: '' }), saved(), saved({ schemaVersion: 2 })] });
+  const stale = f.store.listMovementAssessments();
+  await assert.rejects(f.store.listMovementAssessments(), { code: 'invalid_response' });
+  release({ items: [saved()] });
+  await stale;
+  await assert.rejects(f.store.deleteMovementAssessment(id, 'blocked'), { code: 'invalid_response' });
+  assert.equal(f.calls.length, 2);
+});
+
+for (const previous of [{ workoutSessionId: 'session-2' }, { setId: 'set-2' }, { exerciseKind: 'deadlift' },
+  { createdAt: '2026-12-14T10:00:01.000Z' }, { schemaVersion: 2 }]) {
+  test(`a receipt cannot reuse a check observed outside the workout: ${JSON.stringify(previous)}`, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const f = fixture(async (path, method) => method === 'POST' ? saved()
+      : { items: path.includes('workoutSessionId') ? [] : [saved(previous)] });
+    await f.store.listMovementAssessments();
+    await f.store.listMovementAssessments({ workoutSessionId: 'session-1' });
+    await assert.rejects(f.store.saveMovementAssessment(input(), 'save'), { code: 'invalid_response' });
+    await assert.rejects(f.store.deleteMovementAssessment(id, 'delete'), { code: 'invalid_response' });
+    assert.equal(f.calls.length, 3);
+    const nextSignIn = fixture(async () => saved());
+    assert.equal((await nextSignIn.store.saveMovementAssessment(input(), 'save')).id, id);
+  });
+}
+
+test('a clean read authorizes the replacement check but never a stale confirmation for the same ID', async t => {
+  t.mock.method(console, 'warn', () => {});
+  let items = [saved()];
+  const f = fixture(async (_, method) => method === 'DELETE' ? { id, deleted: true } : { items });
+  const [original] = (await f.store.listMovementAssessments()).items;
+  items = [saved({ schemaVersion: 2 })];
+  await f.store.listMovementAssessments();
+  items = [saved({ workoutSessionId: 'session-2' })];
+  const [replacement] = (await f.store.listMovementAssessments()).items;
+  await assert.rejects(f.store.deleteMovementAssessment(id, 'stale', original), { code: 'invalid_response' });
+  assert.equal(f.calls.length, 3);
+  await f.store.deleteMovementAssessment(id, 'verified', replacement);
+  assert.equal(f.calls.at(-1)[3], 'verified');
+});
+
+for (const method of ['get', 'save']) {
+  test(`an unreadable ${method} response immediately restricts an earlier check`, async () => {
+    const f = fixture(async (path, verb) => verb === 'DELETE' ? { id, deleted: true }
+      : path.endsWith('/movement-assessments?include=review') && verb === 'GET' ? { items: [saved()] } : saved({ schemaVersion: 2 }));
+    const [original] = (await f.store.listMovementAssessments()).items;
+    await assert.rejects(method === 'get' ? f.store.getMovementAssessment(id) : f.store.saveMovementAssessment(input(), 'save'),
+      { code: 'invalid_response' });
+    await assert.rejects(f.store.deleteMovementAssessment(id, 'stale', original), { code: 'invalid_response' });
+    assert.equal(f.calls.length, 2);
+  });
+}
+
+test('an individual read also reserves the identity for this sign-in', async () => {
+  const f = fixture(async (_, method) => method === 'POST' ? saved() : saved({ setRevision: 1 }));
+  await f.store.getMovementAssessment(id);
+  await assert.rejects(f.store.saveMovementAssessment(input(), 'save'), { code: 'invalid_response' });
+});
+
+test('a page waiting for other lifts restricts cached checks immediately, without clearing older disputes', async t => {
+  t.mock.method(console, 'warn', () => {});
+  let items = [saved(), saved({ id: 'other', schemaVersion: 2 })];
+  const f = fixture(async () => ({ items }));
+  await f.store.listMovementAssessments();
+  items = [saved({ schemaVersion: 2 }), saved({ id: 'other' })];
+  await f.store.listMovementAssessments({ exerciseKind: 'squat' }, 'afterMerge');
+  for (const check of [id, 'other']) await assert.rejects(f.store.deleteMovementAssessment(check, 'delete'), { code: 'invalid_response' });
+  assert.equal(f.calls.length, 2);
+});
+
+for (const comparability of [null, { status: ' ' }, { comparableAssessmentCount: -1 }, { excludedAssessmentCount: -1 },
+  { currentProtocolFingerprint: 2 }]) {
+  test(`a lift without cohorts must validate comparability: ${JSON.stringify(comparability)}`, t => {
+    t.mock.method(console, 'warn', () => {});
+    const value = capabilities();
+    value.exercises.push({ exerciseKind: 'lunge', comparability });
+    assert.throws(() => decodeMovementCapabilities(value), { code: 'invalid_response' });
+  });
+}
+
+test('capabilities require distinct lifts across readable and newer rows', t => {
+  t.mock.method(console, 'warn', () => {});
+  const squat = capabilities().exercises[0], later = { exerciseKind: 'lunge' };
+  const changed = { ...squat, comparability: { ...squat.comparability, status: 'later' } };
+  for (const exercises of [Array(7).fill(squat), [squat, changed], [later, later]]) {
+    assert.throws(() => decodeMovementCapabilities(capabilities({ exercises })), { code: 'invalid_response' });
+  }
+});
+
+test('a newer cohort camera view cannot mask an invalid frame rate', t => {
+  t.mock.method(console, 'warn', () => {});
+  const value = capabilities();
+  Object.assign(value.exercises[0].cohorts[0], { cameraView: 'front', fps: 0 });
+  assert.throws(() => decodeMovementCapabilities(value), { code: 'invalid_response' });
+});
+
+test('a lift newer than the app leaves the other lifts of the summary readable', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const squat = capabilities().exercises[0], store = exercises => fixture(async () => capabilities({ exercises })).store;
+  const unknownWord = capabilities(); unknownWord.exercises[0].cohorts[0].metrics.overallScore.direction = 'sideways';
+  const unread = decodeMovementCapabilities(unknownWord); assert.deepEqual([unread.exercises, unread.newer], [[], ['squat']]);
+  for (const later of [{ exerciseKind: 'lunge', scores: [] }, { ...squat, exerciseKind: 'lunge' }]) {
+    const read = await store([squat, later]).getMovementCapabilities();
+    assert.deepEqual([read.exercises, read.newer], [decodeMovementCapabilities(capabilities()).exercises, ['lunge']]);
+    await assert.rejects(store([squat, later]).getMovementCapabilities({ exerciseKind: 'squat' }), { code: 'invalid_response' });
+  }
+  await assert.rejects(store([{ ...squat, exerciseKind: undefined }]).getMovementCapabilities(), { code: 'invalid_response' });
+  await assert.rejects(store([squat, { exerciseKind: 'lunge', accountId: 'other' }]).getMovementCapabilities(), { code: 'invalid_response' });
 });
 
 test('malformed server results are rejected rather than displayed', () => {
@@ -261,8 +553,8 @@ test('capabilities decode with per-protocol cohorts and refuse mixed or contradi
     bad(exercise => { exercise.comparability.currentProtocolFingerprint = 'someone-else-1'; }),
     bad(exercise => { exercise.cohorts[0].plateCalibrated = false; }),
     bad(exercise => { exercise.cohorts[0].faults.counts.recurring = 3; }),
-    bad(exercise => { exercise.cohorts[0].metrics.overallScore.direction = 'sideways'; }),
     bad(exercise => { delete exercise.cohorts[0].metrics.tempoControl; }),
-    bad(exercise => { exercise.exerciseKind = 'curl'; }),
+    bad(exercise => { exercise.cohorts[0].metrics.overallScore.direction = 1; }),
+    bad(exercise => { exercise.exerciseKind = ''; }),
   ]) assert.throws(() => decodeMovementCapabilities(value), { code: 'invalid_response' });
 });

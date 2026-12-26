@@ -65,15 +65,72 @@ export interface SessionStorage {
 
 export type AuthAttemptGuard = { isCurrent(): boolean; validateResult?(data: unknown): boolean };
 
-export function googleSignInConfigured(authentication?: { apple?: { status: string }; google?: { status: string; nativeChallenge?: string } }): boolean {
+const providerNames = { google: 'Google', facebook: 'Facebook' } as const;
+type ChallengeProvider = keyof typeof providerNames;
+export type IdentityProvider = 'apple' | ChallengeProvider;
+
+type NativeAuthentication = {
+  apple?: { status: string };
+} & Partial<Record<ChallengeProvider, { status: string; nativeChallenge?: string }>>;
+
+export function nativeSignInConfigured(provider: ChallengeProvider, authentication?: NativeAuthentication): boolean {
   const enabled = (status?: string) => status === 'configured_unverified' || status === 'verified';
-  return authentication?.google?.nativeChallenge === 'nonce-v1' &&
-    enabled(authentication.google.status) && enabled(authentication.apple?.status);
+  const capability = authentication?.[provider];
+  return capability?.nativeChallenge === 'nonce-v1' && enabled(capability.status) && enabled(authentication?.apple?.status);
+}
+
+export async function signInWithNativeChallenge(provider: ChallengeProvider, api: FormTransport, ports: {
+  available(): boolean;
+  capabilities(): Promise<{ authentication?: NativeAuthentication }>;
+  appleAvailable(): Promise<boolean>;
+  requestIdentity(nonce: string): Promise<{ token: string } | null>;
+}, guard?: AuthAttemptGuard) {
+  const name = providerNames[provider];
+  const context = api.captureAuthContext();
+  const assertCurrent = () => {
+    if (!context.isCurrent() || (guard && !guard.isCurrent()))
+      throw new ApiError(409, 'session_changed', 'This sign-in attempt ended.');
+  };
+  const unavailable = () => new ApiError(501, `${provider}_unavailable`, `${name} sign-in is unavailable on this device.`);
+  assertCurrent();
+  if (!api.usesHttps || !ports.available()) throw unavailable();
+
+  const capabilities = await ports.capabilities();
+  assertCurrent();
+  if (!nativeSignInConfigured(provider, capabilities?.authentication))
+    throw new ApiError(501, `${provider}_unconfigured`, `${name} sign-in is not connected yet.`);
+  const appleAvailable = await ports.appleAvailable().catch(() => false);
+  assertCurrent();
+  if (!appleAvailable) throw unavailable();
+
+  const { nonce } = await (provider === 'google' ? api.googleChallenge(guard) : api.facebookChallenge(guard));
+  assertCurrent();
+  const identity = await ports.requestIdentity(nonce).catch(error => {
+    assertCurrent();
+    if (error?.code === `${provider}_interrupted`)
+      throw new ApiError(409, `${provider}_interrupted`, `${name} sign-in was interrupted.`);
+    throw new ApiError(401, `invalid_${provider}_response`, `${name} sign-in could not be verified.`);
+  });
+  assertCurrent();
+  if (identity === null) throw new ApiError(0, 'ERR_REQUEST_CANCELED', `${name} sign-in was canceled.`);
+
+  // authenticate advances the transport generation itself. Keep the original route guard through storage.
+  return api.signInIdentity(provider, { token: identity.token, nonce }, guard);
 }
 
 // A 32-byte, unpadded base64url challenge has two zero pad bits in its last character.
-function isGoogleNonce(value: unknown): value is string {
+function isIdentityNonce(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
+}
+
+function isDevelopmentOrigin(baseURL: string, hostname: string): boolean {
+  // URL parsing can rewrite shorthand or zero-padded addresses before validation.
+  const host = /^http:\/\/([^/:]+)(?::\d+)?\/?$/i.exec(baseURL)?.[1].toLowerCase();
+  if (!host || host !== hostname) return false;
+  if (host === 'localhost' || host === '127.0.0.1' || /\.ts\.net$/.test(host)) return true;
+  const octets = host.split('.');
+  return octets.length === 4 && octets[0] === '100' && Number(octets[1]) >= 64 && Number(octets[1]) <= 127 &&
+    octets.every(part => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
 }
 
 export type SessionLifetimeEvidence = Readonly<{ kind: 'session_unavailable' }>;
@@ -141,9 +198,7 @@ export class FormTransport {
     if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
       throw new Error('Form API configuration must be an exact origin.');
     }
-    const privateHost = url.hostname === 'localhost' || url.hostname === '127.0.0.1' ||
-      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(url.hostname) || /\.ts\.net$/.test(url.hostname);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && privateHost)) {
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isDevelopmentOrigin(baseURL, url.hostname))) {
       throw new Error('Form requires HTTPS or its private Tailscale development endpoint.');
     }
   }
@@ -377,19 +432,27 @@ export class FormTransport {
     return await this.authenticate(path, body, undefined, guard, true) as T;
   }
 
-  async googleChallenge(guard?: AuthAttemptGuard): Promise<{ nonce: string }> {
+  googleChallenge(guard?: AuthAttemptGuard) {
+    return this.identityChallenge('google', guard);
+  }
+
+  facebookChallenge(guard?: AuthAttemptGuard) {
+    return this.identityChallenge('facebook', guard);
+  }
+
+  private async identityChallenge(provider: ChallengeProvider, guard?: AuthAttemptGuard): Promise<{ nonce: string }> {
     const context = this.captureAuthContext();
     const current = () => context.isCurrent() && (guard?.isCurrent() ?? true);
     if (!current()) throw this.changed();
     if (!this.usesHttps)
-      throw new ApiError(501, 'google_unavailable', 'Google sign-in requires a secure connection.');
+      throw new ApiError(501, `${provider}_unavailable`, `${providerNames[provider]} sign-in requires a secure connection.`);
     try {
-      const { data, response } = await this.perform('/api/auth/google/challenge', 'POST', {}, undefined, false, true);
+      const { data, response } = await this.perform(`/api/auth/${provider}/challenge`, 'POST', {}, undefined, false, true);
       if (!current()) throw this.changed(true);
       // The rule in replyFields.ts, written out because this file loads no other: new fields are fine, a finished sign-in's are not.
       if (!data || typeof data !== 'object' || Array.isArray(data) || ['token', 'user', 'session'].some(name => Object.hasOwn(data, name))
-        || !isGoogleNonce(data.nonce) || response.headers.has('set-auth-token'))
-        throw new ApiError(502, 'invalid_google_challenge', 'Google sign-in could not be started.', true);
+        || !isIdentityNonce(data.nonce) || response.headers.has('set-auth-token'))
+        throw new ApiError(502, `invalid_${provider}_challenge`, `${providerNames[provider]} sign-in could not be started.`, true);
       return { nonce: data.nonce };
     } catch (error) {
       if (!current()) throw this.changed(true);
@@ -397,18 +460,18 @@ export class FormTransport {
     }
   }
 
-  async signInIdentity(provider: 'apple' | 'google', proof: {
+  async signInIdentity(provider: IdentityProvider, proof: {
     token: string; nonce?: string;
     user?: { name?: { firstName?: string; lastName?: string }; email?: string };
   }, guard?: AuthAttemptGuard) {
     const token = proof?.token;
     if (typeof token !== 'string' || !token || token.length > 16000 || /\s/.test(token))
       throw new ApiError(400, 'invalid_identity_proof', 'A provider identity proof is required.');
-    if (provider === 'google') {
+    if (provider === 'google' || provider === 'facebook') {
       const nonce = proof.nonce;
-      if (!isGoogleNonce(nonce)) throw new ApiError(400, 'invalid_identity_proof', 'A Google sign-in challenge is required.');
+      if (!isIdentityNonce(nonce)) throw new ApiError(400, 'invalid_identity_proof', `A ${providerNames[provider]} sign-in challenge is required.`);
       if (!this.usesHttps)
-        throw new ApiError(501, 'google_unavailable', 'Google sign-in requires a secure connection.');
+        throw new ApiError(501, `${provider}_unavailable`, `${providerNames[provider]} sign-in requires a secure connection.`);
       return this.authenticate('/api/auth/sign-in/social', { provider, idToken: { token, nonce } }, undefined, guard);
     }
     // The server's pinned provider verifies signature, issuer, audience and nonce.

@@ -11,7 +11,7 @@ export const EXERCISE_KIND_OPTIONS: readonly { value: ExerciseKind; label: strin
 const EXCLUDED = [
   /\bsplit\b/, /\bbulgarian\b/, /\bpistol\b/, /\bjump\b/, /\bleg press\b/, /\bsissy\b/, /\bcossack\b/, /\bsingle[- ]leg\b/,
   /\bone[- ]leg\b/, /\bdumbbell\b/, /\bdb\b/, /\bkettlebell\b/, /\bkb\b/, /\bpush[- ]?up\b/, /\bfloor press\b/, /\bcable\b/,
-  /\bsmith\b/, /\bgood morning\b/,
+  /\bsmith\b/, /\bgood morning\b/, /\bpress machine\b/, /\bband\b/,
 ];
 
 /** Checked in order: the first rule whose pattern matches wins. More specific lifts come first. */

@@ -312,7 +312,7 @@ Open Form, choose **Continue with email**, then create an account with `test1@sy
 to `test10@synthetic.invalid` and a password of 12 characters or more. Other addresses are refused.
 On the injury question, choose **Continue** with nothing ticked to get a starter plan: **Skip** means
 not answered, and Form then makes none. The app has its JavaScript inside, so Metro is
-not needed. Starter plans are on; sign-in with Apple, Google or a phone number is not set up.
+not needed. Starter plans are on; sign-in with Apple, Google, Facebook or a phone number is not set up.
 
 **On an iPhone, without TestFlight.**
 

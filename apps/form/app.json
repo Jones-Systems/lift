@@ -34,6 +34,7 @@
       "expo-web-browser",
       "expo-apple-authentication",
       "./modules/form-google-sign-in/app.plugin.js",
+      "./modules/form-facebook-sign-in/app.plugin.js",
       "expo-notifications",
       "./plugins/withLocalNotificationsOnly",
       "./plugins/withIOSWebRTC",

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { catalogSeed, type Exercise } from '../../catalog.js';
+import { exerciseSeed, type Exercise } from '../../catalog.js';
 import type { AdaptiveCandidate } from '../../planning/adaptive/index.js';
 import type { Demand, SourceRef } from '../../planning/constraints/index.js';
 import { freeze, key, prescriptionKey, sourceSchema } from '../../planning/first-plan/normalization.js';
@@ -26,7 +26,7 @@ export type ReviewedAdaptiveCatalog = Readonly<{
 // cue or load label supplies no demand, equipment, goal or effort assessment.
 export const adaptiveExerciseKey = (exercise: Exercise) => key('form-adaptive-exercise-v1', canonical(exercise));
 export const adaptiveCatalogKey = (catalog: ReviewedAdaptiveCatalog) => key('form-adaptive-catalog-v1', canonical(catalog));
-const seed = freeze(structuredClone(catalogSeed));
+const seed = freeze(structuredClone(exerciseSeed));
 
 export function qualified(source: SourceRef): boolean {
   const parsed = sourceSchema.safeParse(source);

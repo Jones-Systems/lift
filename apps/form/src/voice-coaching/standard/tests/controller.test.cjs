@@ -511,6 +511,30 @@ test('unsettled audio may retain review but cannot play or change accounting int
   }
 });
 
+test('a fixed safety reply is played once even when accounting is unclear, which is still reported', async () => {
+  for (const accounting of ['unknown', 'unresolved']) {
+    const result = { ...success(), accounting, review: { transcript: 'synthetic', reply: 'Stop exercising. Call local emergency services now. Do not drive yourself.' } };
+    const f = fixture({ turn: () => result });
+    await f.consumer.start(); await f.consumer.finishAndSend();
+    assert.equal(count(f, 'play'), 1); assert.equal(f.consumer.snapshot().phase, 'unknown');
+    assert.equal(f.consumer.snapshot().accounting, accounting); assert.equal(f.consumer.snapshot().failure, 'accounting_unresolved');
+    await f.consumer.stop('user_stop');
+  }
+});
+
+test('a free safety reply plays in full and stays readable, also when its speech fails', async () => {
+  const review = { transcript: 'synthetic', reply: 'Stop exercising. Call local emergency services now. Do not drive yourself.' };
+  const free = { ...success(), accounting: 'not_consumed', review };
+  const f = fixture({ turn: () => free });
+  await f.consumer.start(); await f.consumer.finishAndSend();
+  assert.equal(count(f, 'play'), 1); assert.equal(f.consumer.snapshot().phase, 'completed'); assert.equal(f.consumer.snapshot().failure, undefined);
+  await f.consumer.stop('user_stop'); assert.deepEqual(f.consumer.review(), review);
+  const silent = fixture({ turn: () => ({ ...free, outcome: { kind: 'unknown', reason: 'synthetic' } }) });
+  await silent.consumer.start(); await silent.consumer.finishAndSend();
+  assert.equal(count(silent, 'play'), 0); assert.equal(silent.consumer.snapshot().failure, 'playback_failed');
+  await silent.consumer.stop('user_stop'); assert.deepEqual(silent.consumer.review(), review);
+});
+
 test('absent, malformed or throwing optional review is unavailable without leaking text or rewriting valid outcome', async () => {
   const throwing = success();
   Object.defineProperty(throwing, 'review', { get() { throw new Error('private review getter'); } });
@@ -613,6 +637,7 @@ test('observer stop at review availability prevents playback and keeps only a ch
   await f.consumer.start(); await f.consumer.finishAndSend(); await stopping;
   assert.ok(f.consumer.review()); assert.equal(f.consumer.snapshot().failure, 'playback_failed');
   assert.equal(count(f, 'play'), 0); assert.equal(count(f, 'stop'), 1);
+  assert.equal(f.states.filter(state => state.reviewAvailable && state.cleanup === 'released').length, 1);
 });
 
 test('throwing empty-manual callback cannot retain review or skip cleanup', async () => {

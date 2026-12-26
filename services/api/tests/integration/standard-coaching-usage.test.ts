@@ -326,6 +326,62 @@ test('a written reply is charged and returned even when its speech fails, in any
   }
 });
 
+test('a fixed safety reply is handed over even when the model or the ledger fails, and is then free', async t => {
+  const wide = { ...limits, maxTextCharacters: 400 }, spoken = 'I have crushing chest pain right now';
+  const stop = 'Stop exercising. Call local emergency services now. Do not drive yourself.';
+  const cases: [string, 'not_consumed' | 'delivered' | 'unresolved', (f: Fixture) => void][] = [
+    ['model rejected', 'not_consumed', f => { f.script.complete = failed('rejected'); }],
+    ['model unknown', 'not_consumed', f => { f.script.complete = failed('unknown'); }],
+    ['model blank', 'not_consumed', f => { f.script.complete = () => ({ kind: 'succeeded', value: ' ' }); }],
+    ['hand-over not recorded', 'not_consumed', f => {
+      f.script.complete = () => ({ kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure' });
+      f.hooks.step = point => { if (point === 'before hand-over') throw new Error('synthetic ledger failure'); };
+    }],
+    ['model named the warning', 'delivered', f => {
+      f.script.complete = () => ({ kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure' });
+    }],
+    ['check fails', 'not_consumed', f => {
+      f.script.complete = () => ({ kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure' });
+      f.hooks.step = point => { if (point.startsWith('before check')) throw new Error('synthetic ledger failure'); };
+    }],
+    ['close fails', 'unresolved', f => {
+      f.script.complete = failed('unknown');
+      f.hooks.step = point => { if (point === 'before close') throw new Error('synthetic ledger failure'); };
+    }],
+  ];
+  for (const [label, accounting, arrange] of cases) {
+    const f = fixture(t, { cap: 5, limits: wide });
+    f.script.transcribe = () => ({ kind: 'succeeded', value: spoken });
+    arrange(f);
+    const result = createStandardWireCodec(wide).decodeResult(await (await f.send('key-safety-0001')).text());
+    assert.equal(result.outcome.kind, 'succeeded', label); assert.equal(result.accounting, accounting, label);
+    assert.deepEqual(result.review, { transcript: spoken, reply: stop }, label);
+    assert.equal(f.metrics().coach_messages.settled, accounting === 'delivered' ? 1 : 0, label);
+    // Earlier apps play an answer only when it says `settled`, so a free reply says that too. It is still not charged.
+    const earlier = fixture(t, { cap: 5, limits: wide });
+    earlier.script.transcribe = f.script.transcribe; arrange(earlier);
+    const read = createStandardWireCodec(wide).decodeResult(await (await earlier.send(undefined, defaultRequest, undefined, 'application/json')).text());
+    assert.deepEqual([read.outcome.kind, read.accounting, read.review?.reply], ['succeeded', 'settled', stop], label);
+    assert.equal(earlier.metrics().coach_messages.settled, accounting === 'delivered' ? 1 : 0, label);
+  }
+  // A streaming check can fail after the wire accounting was chosen. Keep sending but never charge.
+  for (const check of [2, 3]) {
+    const late = fixture(t, { cap: 5, limits: wide });
+    late.script.transcribe = () => ({ kind: 'succeeded', value: spoken });
+    late.script.complete = () => ({ kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure' });
+    late.hooks.step = point => { if (point === `before check ${check}`) throw new Error('synthetic ledger failure'); };
+    const result = createStandardWireCodec(wide).decodeResult(await (await late.send('key-safety-late')).text());
+    assert.deepEqual([result.outcome.kind, result.review?.reply], ['succeeded', stop]);
+    assert.deepEqual(late.metrics().coach_messages, { limit: 5, settled: 0, reserved: 0, unknown: 0, remaining: 5 });
+  }
+  // Losing the right to coaching still withholds everything, as for any other answer.
+  const denied = fixture(t, { cap: 5, limits: wide });
+  denied.script.transcribe = () => ({ kind: 'succeeded', value: spoken }); denied.script.complete = failed('unknown');
+  denied.hooks.step = point => { if (point === 'before dispatch synthesize') throw new DomainError(403, 'usage_capability_denied'); };
+  const refused = createStandardWireCodec(wide).decodeResult(await (await denied.send('key-safety-0002')).text());
+  assert.deepEqual(refused, { outcome: { kind: 'not_dispatched', reason: 'usage_not_entitled' }, accounting: 'not_consumed' });
+});
+
 test('an answer the response cannot carry is not charged, and oversized speech still returns the written reply', async t => {
   const long = fixture(t, { cap: 5 });
   long.script.complete = () => ({ kind: 'succeeded', value: 'x'.repeat(limits.maxTextCharacters + 1) });

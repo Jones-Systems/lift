@@ -1,4 +1,4 @@
-import { ApiError, type AuthAttemptGuard, type FormTransport } from '../api/transport';
+import { ApiError, type AuthAttemptGuard, type FormTransport, type IdentityProvider } from '../api/transport';
 import type { IdentityPorts, PhoneAuthPort } from '../features/contract';
 
 /** Root lifecycle fence; construction is inert and phone secrets exist only after an explicit action. */
@@ -49,7 +49,7 @@ export function createAuthSession(api: FormTransport, identity: IdentityPorts = 
     phone: identity.phoneFactory ? phone : undefined,
     signIn: (email: string, password: string) => run(fence => api.signIn(email, password, fence)),
     signUp: (name: string, email: string, password: string) => run(fence => api.signUp(name, email, password, fence)),
-    identity: (provider: 'apple' | 'google') => run(fence => {
+    identity: (provider: IdentityProvider) => run(fence => {
       const action = identity[provider];
       if (!action) throw new ApiError(501, 'identity_unavailable', 'This sign-in provider is unavailable.');
       return action(fence);

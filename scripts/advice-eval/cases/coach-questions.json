@@ -1,0 +1,1202 @@
+[
+ {
+  "id": "q001",
+  "text": "I just did a really heavy triple, how long should I sit before the next one?",
+  "kind": "answerable",
+  "topic": "E01",
+  "facts": [
+   "Lifts three days a week",
+   "Wants a bigger squat"
+  ]
+ },
+ {
+  "id": "q002",
+  "text": "Trying to get bigger arms here, how long do I wait between these rounds of curls?",
+  "kind": "answerable",
+  "topic": "E02",
+  "facts": [
+   "Owns adjustable dumbbells",
+   "Wants bigger arms"
+  ]
+ },
+ {
+  "id": "q003",
+  "text": "Should I keep going until I literally can't move it, or leave a couple in the tank?",
+  "kind": "answerable",
+  "topic": "E03",
+  "facts": [
+   "Six months of lifting",
+   "Trains alone in a garage"
+  ]
+ },
+ {
+  "id": "q004",
+  "text": "Is doing this just one time through enough, or do I really need to repeat it?",
+  "kind": "answerable",
+  "topic": "E04",
+  "facts": [
+   "New to the gym",
+   "Has thirty minutes per visit"
+  ]
+ },
+ {
+  "id": "q005",
+  "text": "How many hard rounds should my chest be getting across the whole week to grow?",
+  "kind": "answerable",
+  "topic": "E05",
+  "facts": [
+   "Trains chest on Mondays",
+   "Wants a fuller upper body"
+  ]
+ },
+ {
+  "id": "q006",
+  "text": "Would it be better to hit legs on two different days instead of cramming it into one?",
+  "kind": "answerable",
+  "topic": "E06",
+  "facts": [
+   "Currently does one leg day",
+   "Can get to the gym four times"
+  ]
+ },
+ {
+  "id": "q007",
+  "text": "If I only have these little dumbbells and crank out thirty reps, will I still get bigger?",
+  "kind": "answerable",
+  "topic": "E07",
+  "facts": [
+   "Lightest setup at home",
+   "Pair of ten kilo dumbbells"
+  ]
+ },
+ {
+  "id": "q008",
+  "text": "Last week I got eight, so should I put more on the bar or squeeze out nine?",
+  "kind": "answerable",
+  "topic": "E08",
+  "facts": [
+   "Keeps a paper training log",
+   "Benching sixty kilos for eight"
+  ]
+ },
+ {
+  "id": "q009",
+  "text": "Does it matter if I take like four seconds bringing the bar down every time?",
+  "kind": "answerable",
+  "topic": "E09",
+  "facts": [
+   "Likes controlled lifting",
+   "Uses a standard barbell"
+  ]
+ },
+ {
+  "id": "q010",
+  "text": "Am I wasting my time if I only do the top half of these presses?",
+  "kind": "answerable",
+  "topic": "E10",
+  "facts": [
+   "Presses with a Smith machine",
+   "Wants stronger shoulders"
+  ]
+ },
+ {
+  "id": "q011",
+  "text": "How low do I actually need to sit on these, and is going way down bad for my joints?",
+  "kind": "answerable",
+  "topic": "E11",
+  "facts": [
+   "Squats in flat shoes",
+   "Started squatting in autumn"
+  ]
+ },
+ {
+  "id": "q012",
+  "text": "My buddy says my knees shouldn't go out past my feet when I squat, is that true?",
+  "kind": "answerable",
+  "topic": "E12",
+  "facts": [
+   "Has long legs",
+   "Gets form tips from a friend"
+  ]
+ },
+ {
+  "id": "q013",
+  "text": "I usually come in at six a.m., would I get better results lifting after work?",
+  "kind": "answerable",
+  "topic": "E13",
+  "facts": [
+   "Works a day shift",
+   "Can choose either gym time"
+  ]
+ },
+ {
+  "id": "q014",
+  "text": "I barely slept last night, should I still do today's heavy stuff or back off?",
+  "kind": "answerable",
+  "topic": "E14",
+  "facts": [
+   "Has a newborn at home",
+   "Follows a four day plan"
+  ]
+ },
+ {
+  "id": "q015",
+  "text": "I haven't had breakfast yet, is it fine to lift on an empty stomach?",
+  "kind": "answerable",
+  "topic": "E15",
+  "facts": [
+   "Trains before work",
+   "Drinks only black coffee early"
+  ]
+ },
+ {
+  "id": "q016",
+  "text": "Should I be holding those hamstring stretches before I start deadlifting?",
+  "kind": "answerable",
+  "topic": "E16",
+  "facts": [
+   "Sits at a desk all day",
+   "Learning the deadlift"
+  ]
+ },
+ {
+  "id": "q017",
+  "text": "How many lighter rounds should I do before I get to my working weight?",
+  "kind": "answerable",
+  "topic": "E17",
+  "facts": [
+   "Working weight is one hundred kilos",
+   "Pressed for time at lunch"
+  ]
+ },
+ {
+  "id": "q018",
+  "text": "My legs are still a bit tender from Tuesday, can I squat again today?",
+  "kind": "answerable",
+  "topic": "E18",
+  "facts": [
+   "Squats twice a week",
+   "Trained hard on Tuesday"
+  ]
+ },
+ {
+  "id": "q019",
+  "text": "Will rolling my thighs on that foam tube thing make them ache less tomorrow?",
+  "kind": "answerable",
+  "topic": "E19",
+  "facts": [
+   "Gym has a stretching corner",
+   "Has a roller at home"
+  ]
+ },
+ {
+  "id": "q020",
+  "text": "Should I jump in an ice bath after this to feel fresher and still grow?",
+  "kind": "answerable",
+  "topic": "E20",
+  "facts": [
+   "Gym has a cold plunge",
+   "Wants to build muscle"
+  ]
+ },
+ {
+  "id": "q021",
+  "text": "Can I do the treadmill after my weights today without messing up my gains?",
+  "kind": "answerable",
+  "topic": "E21",
+  "facts": [
+   "Likes jogging",
+   "Has a treadmill at the gym"
+  ]
+ },
+ {
+  "id": "q022",
+  "text": "Is it okay to go for a long stroll on the days I'm not lifting?",
+  "kind": "answerable",
+  "topic": "E22",
+  "facts": [
+   "Walks a dog",
+   "Lifts Monday and Friday"
+  ]
+ },
+ {
+  "id": "q023",
+  "text": "Is that cable and lever stuff as good as using a barbell for getting strong?",
+  "kind": "answerable",
+  "topic": "E23",
+  "facts": [
+   "Member of a chain gym",
+   "Feels unsure around barbells"
+  ]
+ },
+ {
+  "id": "q024",
+  "text": "I'm traveling with only those stretchy loops, can they build muscle like iron does?",
+  "kind": "answerable",
+  "topic": "E24",
+  "facts": [
+   "Travels for work monthly",
+   "Packs a set of loop bands"
+  ]
+ },
+ {
+  "id": "q025",
+  "text": "If I just do a ton of floor presses with my bodyweight, is that as good as benching?",
+  "kind": "answerable",
+  "topic": "E25",
+  "facts": [
+   "Has no bench at home",
+   "Can do twenty push-ups"
+  ]
+ },
+ {
+  "id": "q026",
+  "text": "Are split stance squats on one side as good as the regular two-footed kind?",
+  "kind": "answerable",
+  "topic": "E26",
+  "facts": [
+   "Only has two dumbbells",
+   "Has a small apartment"
+  ]
+ },
+ {
+  "id": "q027",
+  "text": "Does my spine need to stay perfectly straight when I pick the bar off the floor?",
+  "kind": "answerable",
+  "topic": "E27",
+  "facts": [
+   "Pulls from the floor weekly",
+   "Films their own lifts"
+  ]
+ },
+ {
+  "id": "q028",
+  "text": "Do I need to strap one of those thick leather things around my waist for this?",
+  "kind": "answerable",
+  "topic": "E28",
+  "facts": [
+   "Has never worn a belt",
+   "Squatting eighty kilos"
+  ]
+ },
+ {
+  "id": "q029",
+  "text": "Where should my hands go on the bar when I'm pressing it off my chest?",
+  "kind": "answerable",
+  "topic": "E29",
+  "facts": [
+   "Has a wide wingspan",
+   "Benches inside a power rack"
+  ]
+ },
+ {
+  "id": "q030",
+  "text": "On this pull-down thing should I grab way out at the ends or closer in?",
+  "kind": "answerable",
+  "topic": "E30",
+  "facts": [
+   "Wants a wider back",
+   "Uses a cable station"
+  ]
+ },
+ {
+  "id": "q031",
+  "text": "Does actually thinking about the muscle squeezing do anything while I curl?",
+  "kind": "answerable",
+  "topic": "E31",
+  "facts": [
+   "Often distracted by their phone",
+   "Training for two years"
+  ]
+ },
+ {
+  "id": "q032",
+  "text": "Would blasting my favorite playlist actually help me lift more today?",
+  "kind": "answerable",
+  "topic": "E32",
+  "facts": [
+   "Wears wireless earbuds",
+   "Likes rap music"
+  ]
+ },
+ {
+  "id": "q033",
+  "text": "Can I alternate rows and presses back to back to get out of here faster?",
+  "kind": "answerable",
+  "topic": "E33",
+  "facts": [
+   "Only forty minutes free",
+   "Has a bench and dumbbells"
+  ]
+ },
+ {
+  "id": "q034",
+  "text": "I've only got a quarter of an hour, is that even worth doing?",
+  "kind": "answerable",
+  "topic": "E34",
+  "facts": [
+   "Parent of two kids",
+   "Squeezes training into lunch"
+  ]
+ },
+ {
+  "id": "q035",
+  "text": "Work is crazy this month, what's the least I can do and not lose what I've built?",
+  "kind": "answerable",
+  "topic": "E35",
+  "facts": [
+   "Busy season at the office",
+   "Built up over a year"
+  ]
+ },
+ {
+  "id": "q036",
+  "text": "I haven't touched a weight in three weeks, how much have I probably lost?",
+  "kind": "answerable",
+  "topic": "E36",
+  "facts": [
+   "Just back from vacation",
+   "Used to lift four days weekly"
+  ]
+ },
+ {
+  "id": "q037",
+  "text": "I took five months off, how long until I'm back to my old numbers?",
+  "kind": "answerable",
+  "topic": "E37",
+  "facts": [
+   "Previously deadlifted one forty",
+   "Moved house recently"
+  ]
+ },
+ {
+  "id": "q038",
+  "text": "Should I schedule a lighter week now and then, or just keep pushing?",
+  "kind": "answerable",
+  "topic": "E38",
+  "facts": [
+   "Has trained ten weeks straight",
+   "Follows a linear program"
+  ]
+ },
+ {
+  "id": "q039",
+  "text": "How much chicken and stuff do I need a day if I'm lifting like this?",
+  "kind": "answerable",
+  "topic": "E39",
+  "facts": [
+   "Weighs seventy kilos",
+   "Cooks on Sundays"
+  ]
+ },
+ {
+  "id": "q040",
+  "text": "Is that white powder people scoop into shakes going to make me stronger?",
+  "kind": "answerable",
+  "topic": "E40",
+  "facts": [
+   "Already uses whey",
+   "Wants a stronger bench"
+  ]
+ },
+ {
+  "id": "q041",
+  "text": "For my big deadlift attempts, is two minutes off enough or should I wait longer?",
+  "kind": "answerable",
+  "topic": "E01",
+  "facts": [
+   "Peaking for a meet",
+   "Lifts at a powerlifting club"
+  ]
+ },
+ {
+  "id": "q042",
+  "text": "If I'm after size, is thirty seconds of catching my breath too little between sets?",
+  "kind": "answerable",
+  "topic": "E02",
+  "facts": [
+   "Uses a phone timer",
+   "Prefers bodybuilding style training"
+  ]
+ },
+ {
+  "id": "q043",
+  "text": "Do I have to grind out every last rep until my form breaks to grow?",
+  "kind": "answerable",
+  "topic": "E03",
+  "facts": [
+   "Trains with a spotter",
+   "Enjoys hard sessions"
+  ]
+ },
+ {
+  "id": "q044",
+  "text": "Is twenty rounds for my back every week overkill or about right for growing?",
+  "kind": "answerable",
+  "topic": "E05",
+  "facts": [
+   "Back day is Thursday",
+   "Does lots of rowing"
+  ]
+ },
+ {
+  "id": "q045",
+  "text": "Do I have to load it up heavy to grow, or can lighter stuff for loads work?",
+  "kind": "answerable",
+  "topic": "E07",
+  "facts": [
+   "Home gym with limited plates",
+   "Likes high rep work"
+  ]
+ },
+ {
+  "id": "q046",
+  "text": "I've been stuck at the same plates, can I just do more reps to keep improving?",
+  "kind": "answerable",
+  "topic": "E08",
+  "facts": [
+   "Smallest plate is two and a half",
+   "Overhead pressing forty kilos"
+  ]
+ },
+ {
+  "id": "q047",
+  "text": "Do I need to bring the dumbbells all the way down, or is partway fine?",
+  "kind": "answerable",
+  "topic": "E10",
+  "facts": [
+   "Incline presses weekly",
+   "Uses a heavy pair of dumbbells"
+  ]
+ },
+ {
+  "id": "q048",
+  "text": "Is squatting until my butt nearly hits my heels okay for my knees?",
+  "kind": "answerable",
+  "topic": "E11",
+  "facts": [
+   "Very flexible hips",
+   "Practicing front squats"
+  ]
+ },
+ {
+  "id": "q049",
+  "text": "Rough night with the dog barking, will today's session even count for anything?",
+  "kind": "answerable",
+  "topic": "E14",
+  "facts": [
+   "Lives near neighbors with pets",
+   "Lifts in the evening"
+  ]
+ },
+ {
+  "id": "q050",
+  "text": "Do I really need four practice rounds before benching, or is one enough?",
+  "kind": "answerable",
+  "topic": "E17",
+  "facts": [
+   "Benches twice weekly",
+   "Gym gets crowded at five"
+  ]
+ },
+ {
+  "id": "q051",
+  "text": "Arms are slightly stiff from the other day, should I skip pull-ups?",
+  "kind": "answerable",
+  "topic": "E18",
+  "facts": [
+   "Can do six pull-ups",
+   "Trains back twice weekly"
+  ]
+ },
+ {
+  "id": "q052",
+  "text": "Would biking to the gym right before leg work hurt how strong I get?",
+  "kind": "answerable",
+  "topic": "E21",
+  "facts": [
+   "Commutes by bicycle",
+   "Legs day is Saturday"
+  ]
+ },
+ {
+  "id": "q053",
+  "text": "The barbell racks are all taken, is the leg press a fair swap for squats?",
+  "kind": "answerable",
+  "topic": "E23",
+  "facts": [
+   "Goes at peak hours",
+   "Likes leg training"
+  ]
+ },
+ {
+  "id": "q054",
+  "text": "Will a belt help me lift more, or does it make my core weaker?",
+  "kind": "answerable",
+  "topic": "E28",
+  "facts": [
+   "Friend lent them a belt",
+   "Deadlifts one twenty"
+  ]
+ },
+ {
+  "id": "q055",
+  "text": "Is it smart to do curls while I'm resting from my squats to save time?",
+  "kind": "answerable",
+  "topic": "E33",
+  "facts": [
+   "Hates waiting around",
+   "Lifts before evening class"
+  ]
+ },
+ {
+  "id": "q056",
+  "text": "I'm going away for two weeks with no gym, will I get much weaker?",
+  "kind": "answerable",
+  "topic": "E36",
+  "facts": [
+   "Has a holiday booked",
+   "Lifting three years"
+  ]
+ },
+ {
+  "id": "q057",
+  "text": "How often should I take it easy for a few days on purpose?",
+  "kind": "answerable",
+  "topic": "E38",
+  "facts": [
+   "Intermediate lifter",
+   "Plans training by month"
+  ]
+ },
+ {
+  "id": "q058",
+  "text": "Do I really need a shake, or what total protein should I aim for daily?",
+  "kind": "answerable",
+  "topic": "E39",
+  "facts": [
+   "Vegetarian",
+   "Lifting to tone up"
+  ]
+ },
+ {
+  "id": "q059",
+  "text": "Should I be taking creatine, and does it matter if I load it up first?",
+  "kind": "answerable",
+  "topic": "E40",
+  "facts": [
+   "Reads supplement labels",
+   "Just bought a tub"
+  ]
+ },
+ {
+  "id": "q060",
+  "text": "Can push-ups with a backpack on replace my barbell chest day?",
+  "kind": "answerable",
+  "topic": "E25",
+  "facts": [
+   "Has a loaded backpack",
+   "Trains in a dorm room"
+  ]
+ },
+ {
+  "id": "q061",
+  "text": "Is it better to rest sitting down or walking around between my heavy sets?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Uses a gym bench to rest",
+   "Trains heavy on Fridays"
+  ]
+ },
+ {
+  "id": "q062",
+  "text": "What weight should a beginner start with on the squat?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "First week lifting",
+   "Owns a squat stand"
+  ]
+ },
+ {
+  "id": "q063",
+  "text": "Can you tell me where the bar should sit on my upper back for squats?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Switching to low bar",
+   "Has wide shoulders"
+  ]
+ },
+ {
+  "id": "q064",
+  "text": "Should I breathe in or out when I push the bar up on bench?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Learning bench technique",
+   "Trains with a coach occasionally"
+  ]
+ },
+ {
+  "id": "q065",
+  "text": "What's the right foot stance width for my deadlift?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Tall lifter",
+   "Pulls conventional"
+  ]
+ },
+ {
+  "id": "q066",
+  "text": "Are lifting shoes with a raised heel worth buying for squats?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Shopping for gear",
+   "Squats on a platform"
+  ]
+ },
+ {
+  "id": "q067",
+  "text": "Should I wear wrist wraps on my heavy presses?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Pressing for a year",
+   "Has thin wrists"
+  ]
+ },
+ {
+  "id": "q068",
+  "text": "Would chalk or straps be better for my grip on rows?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Gym allows chalk",
+   "Sweaty hands in summer"
+  ]
+ },
+ {
+  "id": "q069",
+  "text": "Is the hex bar better than a straight bar for pulling?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Gym has a trap bar",
+   "Wants to learn pulling"
+  ]
+ },
+ {
+  "id": "q070",
+  "text": "How often should I change the exercises in my program?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Same routine since spring",
+   "Gets bored easily"
+  ]
+ },
+ {
+  "id": "q071",
+  "text": "Should I do my abs at the start or end of the session?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Wants a stronger midsection",
+   "Finishes with planks"
+  ]
+ },
+ {
+  "id": "q072",
+  "text": "Do I need to eat carbs right after this to recover?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Eats low carb",
+   "Trains after dinner"
+  ]
+ },
+ {
+  "id": "q073",
+  "text": "How much water should I be drinking during a lifting session?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Carries a one litre bottle",
+   "Gym runs hot"
+  ]
+ },
+ {
+  "id": "q074",
+  "text": "Is coffee before lifting going to make me stronger?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Drinks two espressos daily",
+   "Lifts at noon"
+  ]
+ },
+ {
+  "id": "q075",
+  "text": "Does a sauna after training help build muscle?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Gym has a sauna",
+   "Visits spa weekly"
+  ]
+ },
+ {
+  "id": "q076",
+  "text": "Should I do stretching after my workout to get more flexible?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Wants to touch their toes",
+   "Does yoga on Sundays"
+  ]
+ },
+ {
+  "id": "q077",
+  "text": "Is a massage gun any good before I squat?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Received a massage gun as a gift",
+   "Squats on Wednesdays"
+  ]
+ },
+ {
+  "id": "q078",
+  "text": "How many steps a day should I aim for to lose fat?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Wants to lean out",
+   "Has a fitness watch"
+  ]
+ },
+ {
+  "id": "q079",
+  "text": "Is running a marathon training plan compatible with my heavy lifting block?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Signed up for a spring race",
+   "Runs thirty kilometres weekly"
+  ]
+ },
+ {
+  "id": "q080",
+  "text": "How do I learn to do my first pull-up with bands?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Cannot do a pull-up yet",
+   "Has a doorframe bar"
+  ]
+ },
+ {
+  "id": "q081",
+  "text": "What order should I do bench and overhead press in?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Upper body day is Tuesday",
+   "Priority is overhead press"
+  ]
+ },
+ {
+  "id": "q082",
+  "text": "How do I know what my one rep max is without testing it?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Curious about numbers",
+   "Tracks sets in a spreadsheet"
+  ]
+ },
+ {
+  "id": "q083",
+  "text": "Is it safe to bench without a spotter if I use the safety pins?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Trains at night alone",
+   "Rack has adjustable arms"
+  ]
+ },
+ {
+  "id": "q084",
+  "text": "How should I hold the dumbbells on Bulgarian split squats?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Recently added split squats",
+   "Uses kettlebells sometimes"
+  ]
+ },
+ {
+  "id": "q085",
+  "text": "Will lifting stunt a fourteen year old's growth?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Has a teenage child",
+   "Lifts together with family"
+  ]
+ },
+ {
+  "id": "q086",
+  "text": "How much should I weigh to compete at a powerlifting meet?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Thinking about first meet",
+   "Weighs eighty two kilos"
+  ]
+ },
+ {
+  "id": "q087",
+  "text": "Do leg extensions count toward my hamstring work?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Uses the extension machine",
+   "Wants balanced legs"
+  ]
+ },
+ {
+  "id": "q088",
+  "text": "Should women train differently during different times of the month?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Plans around their cycle",
+   "Lifting for eight months"
+  ]
+ },
+ {
+  "id": "q089",
+  "text": "How do I set up the cable for face pulls?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Just joined a new gym",
+   "Wants better posture"
+  ]
+ },
+ {
+  "id": "q090",
+  "text": "How long should my whole workout be before it's too long?",
+  "kind": "near",
+  "topic": null,
+  "facts": [
+   "Sessions run ninety minutes",
+   "Has flexible evenings"
+  ]
+ },
+ {
+  "id": "q091",
+  "text": "How many sets do I have left on this one?",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Midway through upper body day",
+   "Likes progress counts"
+  ]
+ },
+ {
+  "id": "q092",
+  "text": "Skip to the next exercise please.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Using the guided plan",
+   "In a hurry today"
+  ]
+ },
+ {
+  "id": "q093",
+  "text": "Can you turn the music down a bit?",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Listens through a speaker",
+   "Trains in the basement"
+  ]
+ },
+ {
+  "id": "q094",
+  "text": "Thanks, that one felt really good.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Just hit a rep record",
+   "Enjoys encouragement"
+  ]
+ },
+ {
+  "id": "q095",
+  "text": "Ugh, someone's been sitting on the squat rack scrolling for ages.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Goes to a busy gym",
+   "Waiting for equipment"
+  ]
+ },
+ {
+  "id": "q096",
+  "text": "My goal is to bench my bodyweight by summer.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Currently benches fifty five kilos",
+   "Set a summer target"
+  ]
+ },
+ {
+  "id": "q097",
+  "text": "Start the timer for ninety seconds.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Prefers voice control",
+   "Keeps phone on the floor"
+  ]
+ },
+ {
+  "id": "q098",
+  "text": "Pause the workout, I need to take a call.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "On call for work",
+   "Trains during breaks"
+  ]
+ },
+ {
+  "id": "q099",
+  "text": "What's next after these rows?",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Following a push pull split",
+   "Doing dumbbell rows"
+  ]
+ },
+ {
+  "id": "q100",
+  "text": "Log that as ten reps.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Logs every set",
+   "Uses voice logging"
+  ]
+ },
+ {
+  "id": "q101",
+  "text": "Actually I did thirty five pounds, not thirty.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Uses pounds",
+   "Double checks entries"
+  ]
+ },
+ {
+  "id": "q102",
+  "text": "This gym smells like a locker room today.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Member for two years",
+   "Picky about cleanliness"
+  ]
+ },
+ {
+  "id": "q103",
+  "text": "Good morning, ready to get going.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Early riser",
+   "Trains on Saturdays"
+  ]
+ },
+ {
+  "id": "q104",
+  "text": "Can you repeat that last instruction?",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Wearing earbuds in a loud room",
+   "Trying a new routine"
+  ]
+ },
+ {
+  "id": "q105",
+  "text": "I'm going to grab some water, hold on.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Takes short breaks",
+   "Has a shaker bottle"
+  ]
+ },
+ {
+  "id": "q106",
+  "text": "Remind me to bring my gloves next time.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Forgets gear often",
+   "Wears gloves sometimes"
+  ]
+ },
+ {
+  "id": "q107",
+  "text": "How long have I been here today?",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Has dinner plans",
+   "Watching the clock"
+  ]
+ },
+ {
+  "id": "q108",
+  "text": "Switch the units to kilograms.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Moved from abroad",
+   "Trains with metric plates"
+  ]
+ },
+ {
+  "id": "q109",
+  "text": "That rest timer is way too loud.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Sensitive to noise",
+   "Trains in a quiet studio"
+  ]
+ },
+ {
+  "id": "q110",
+  "text": "I love this new playlist.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Makes their own mixes",
+   "Listens to electronic music"
+  ]
+ },
+ {
+  "id": "q111",
+  "text": "Cancel that last set, I didn't do it.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Tapped by mistake",
+   "Uses the app for a month"
+  ]
+ },
+ {
+  "id": "q112",
+  "text": "The air conditioning is broken again.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Trains in a warehouse gym",
+   "Summer sessions run sweaty"
+  ]
+ },
+ {
+  "id": "q113",
+  "text": "I want to get stronger before my brother's wedding.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Wedding is in June",
+   "Motivated by family events"
+  ]
+ },
+ {
+  "id": "q114",
+  "text": "Show me my records from last month.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Has three months of history",
+   "Likes charts"
+  ]
+ },
+ {
+  "id": "q115",
+  "text": "Okay, I'm done for today.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Finishes around eight",
+   "Packs up quickly"
+  ]
+ },
+ {
+  "id": "q116",
+  "text": "Can you speak a little slower?",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "English is a second language",
+   "Uses voice prompts"
+  ]
+ },
+ {
+  "id": "q117",
+  "text": "I can't believe how crowded it is after New Year.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Trains through January",
+   "Regular since before the holidays"
+  ]
+ },
+ {
+  "id": "q118",
+  "text": "Add an extra set at the end.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Feeling motivated",
+   "Has time to spare"
+  ]
+ },
+ {
+  "id": "q119",
+  "text": "Do you have a darker screen mode?",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "Trains in a dim room",
+   "Uses a tablet"
+  ]
+ },
+ {
+  "id": "q120",
+  "text": "Wish me luck on this one.",
+  "kind": "off",
+  "topic": null,
+  "facts": [
+   "About to try a heavy single",
+   "Likes a pep talk"
+  ]
+ }
+]

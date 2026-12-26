@@ -23,6 +23,7 @@ function missing(): never { throw new DomainError(404, 'community_not_found'); }
 function unavailableInvite(): never { throw new DomainError(404, 'community_invitation_unavailable'); }
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const tokenHash = (token: string) => digest(`form.community.invite.v1:${token}`);
+const resetSharing = `UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},revision=revision+1,updated_at=?`;
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b))
@@ -125,8 +126,7 @@ export class CommunityService {
       member.revision, ...shareFields.flatMap(() => [0, null]), now);
   }
   private clearShare(groupId: string, accountId: string, now: string): void {
-    this.write(`UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},
-      revision=revision+1,updated_at=? WHERE group_id=? AND account_id=?`, now, groupId, accountId);
+    this.write(`${resetSharing} WHERE group_id=? AND account_id=?`, now, groupId, accountId);
   }
   private receipt(actor: AccountContext, operation: string, key: string, intent: unknown): Receipt | undefined {
     s.parse(s.commandKey, key); const hash = digest(canonical(intent));
@@ -463,6 +463,68 @@ export class CommunityService {
     s.parse(s.identifier, memberId); const member = this.get<Member>('SELECT * FROM community_members WHERE group_id=? AND member_id=?', groupId, memberId);
     if (!member) missing(); return member;
   }
+  // The offer is the owner's command receipt at the current group revision.
+  // Replacing it advances that revision. Leaving and rejoining replaces the member ID.
+  offerOwnership(actor: AccountContext, groupId: string, input: unknown, key: string) {
+    const body = s.parse(s.ownershipOfferSchema, input);
+    return this.active(actor, () => {
+      const { group } = this.manager(actor, groupId, true);
+      const target = this.target(groupId, body.memberId);
+      if (group.owner_account_id !== actor.accountId || target.state !== 'active' || target.role === 'owner') missing();
+      this.hooks().guardLegacy(actor, groupId, 'role', target.account_id);
+      const op = `offer-ownership:${groupId}`, prior = this.receipt(actor, op, key, body);
+      if (prior) {
+        revision(group.revision, prior.effect_generation);
+        return { memberId: target.member_id, revision: group.revision };
+      }
+      revision(group.revision, body.expectedRevision);
+      this.write('UPDATE community_groups SET revision=revision+1 WHERE id=?', groupId);
+      this.record(actor, op, key, body, groupId, target.member_id, group.revision + 1);
+      return { memberId: target.member_id, revision: group.revision + 1 };
+    });
+  }
+  private offeredOwner(actor: AccountContext, group: Group, member: Member): Member {
+    if (member.role === 'owner' || !this.get(`SELECT 1 FROM community_command_receipts
+      WHERE account_id=? AND operation=? AND group_id=? AND effect_id=? AND effect_generation=?`,
+      group.owner_account_id, `offer-ownership:${group.id}`, group.id, member.member_id, group.revision)) missing();
+    const owner = this.member(group.id, group.owner_account_id);
+    if (owner.role !== 'owner') missing();
+    this.hooks().guardLegacy(actor, group.id, 'role', owner.account_id);
+    return owner;
+  }
+  readOwnershipOffer(actor: AccountContext, groupId: string) {
+    return this.active(actor, () => {
+      const { group, member } = this.access(actor, groupId);
+      this.offeredOwner(actor, group, member);
+      return { memberId: member.member_id, revision: group.revision };
+    });
+  }
+  acceptOwnership(actor: AccountContext, groupId: string, input: unknown, key: string): GroupView {
+    const body = s.parse(s.revisionSchema, input);
+    return this.active(actor, () => {
+      const { group, member } = this.access(actor, groupId);
+      const op = `accept-ownership:${groupId}`, prior = this.receipt(actor, op, key, body);
+      if (prior) {
+        if (member.role !== 'owner' || member.generation !== prior.effect_generation || group.owner_account_id !== actor.accountId) missing();
+        return this.groupView(group, member);
+      }
+      const owner = this.offeredOwner(actor, group, member);
+      revision(group.revision, body.expectedRevision);
+      // Demote first for the unique active-owner index. Neither participant leaves.
+      this.revokeIssuer(groupId, owner.account_id);
+      for (const [person, role] of [[owner, 'member'], [member, 'owner']] as const) {
+        this.write('UPDATE community_members SET role=?,revision=revision+1,generation=generation+1 WHERE group_id=? AND account_id=?', role, groupId, person.account_id);
+        this.write('UPDATE community_share_settings SET membership_generation=membership_generation+1 WHERE group_id=? AND account_id=? AND membership_generation=?',
+          groupId, person.account_id, person.generation);
+        this.hooks().afterRoleChanges(groupId, person.account_id, person.generation, person.generation + 1, true);
+      }
+      this.write(`UPDATE community_invitations SET issuer_membership_generation=issuer_membership_generation+1
+        WHERE group_id=? AND issuer_account_id=? AND state='pending' AND issuer_membership_generation=?`, groupId, actor.accountId, member.generation);
+      this.write('UPDATE community_groups SET owner_account_id=?,revision=revision+1 WHERE id=?', actor.accountId, groupId);
+      this.record(actor, op, key, body, groupId, member.member_id, member.generation + 1);
+      return this.groupView(this.group(groupId), this.member(groupId, actor.accountId));
+    });
+  }
   removeMember(actor: AccountContext, groupId: string, memberId: string, input: unknown, key: string): { removed: true } {
     const body = s.parse(s.revisionSchema, input); return this.active(actor, () => {
       const access = this.manager(actor, groupId); const target = this.target(groupId, memberId);
@@ -593,18 +655,36 @@ export class CommunityService {
     });
   }
 
-  readSummary(actor: AccountContext, groupId: string, input: unknown): CommunitySummary {
+  readSummary(actor: AccountContext, groupId: string, input: unknown, options?: { presentation: boolean }): CommunitySummary {
     const range = s.parse(s.rangeSchema, input);
     return this.active(actor, () => this.aroundRead(() => {
       const { member: viewer } = this.access(actor, groupId);
       if (!this.deps.activity && !this.deps.activityFor) return { summaryStatus: 'unavailable', members: [] };
       const members: CommunitySummary['members'] = [];
+      const projections: {
+        member: CommunitySummary['members'][number]; timeZone: string; projectionThroughDate: string; showDate: boolean;
+      }[] = [];
+      let latestDayStart = -Infinity;
       const proofs: { context: CommunityActivityAuthorization; release: () => void; request: CommunityActivityReadInput }[] = [];
-      const formatters = new Map<string, Intl.DateTimeFormat>();
+      const formatters = new Map<string, (at: number) => string>();
+      const dateInZone = (timeZone: string) => {
+        const cached = formatters.get(timeZone);
+        if (cached) return cached;
+        const formatter = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+        const local = (at: number) => {
+          const parts = formatter.formatToParts(new Date(at));
+          const part = (kind: string) => parts.find(p => p.type === kind)?.value;
+          return `${part('year')}-${part('month')}-${part('day')}`;
+        };
+        formatters.set(timeZone, local);
+        return local;
+      };
       try {
       for (const subject of this.rows<Member>("SELECT * FROM community_members WHERE group_id=? AND state='active' ORDER BY member_id LIMIT 50", groupId)) {
         if (!this.pairVisible(actor, groupId, subject.account_id) || !this.eligible(subject.account_id, actor)) continue;
         const share = this.shareView(this.share(subject));
+        if (!s.timestamp.safeParse(subject.joined_at).success || Object.values(share.enabledAt).some(at => !s.timestamp.safeParse(at).success))
+          return { summaryStatus: 'unavailable', members: [] };
         const fields = new Set<ActivityField>();
         for (const f of activityFields) if (share.flags[f]) fields.add(f);
         if (share.flags.participation) { fields.add('workout'); fields.add('exerciseSnack'); fields.add('planAdherence'); }
@@ -618,7 +698,7 @@ export class CommunityService {
           proofs.push({ ...proof, request });
           const reader = this.deps.activityFor ? this.deps.activityFor(proof.context) : this.deps.activity!;
           proof.context.assertAuthorized(request); proof.context.assertSubjectActive();
-          const raw: unknown = reader.readDays(request);
+          const raw: unknown = reader.readDays(request, 'group');
           proof.context.assertSubjectActive(); proof.context.assertAuthorized(request);
           const parsed = s.activityResultSchema.safeParse(raw);
           if (!parsed.success) return { summaryStatus: 'unavailable', members: [] };
@@ -626,20 +706,20 @@ export class CommunityService {
         } catch { return { summaryStatus: 'unavailable', members: [] }; }
         if (result.status === 'unavailable') return { summaryStatus: 'unavailable', members: [] };
         const days: SharedDay[] = []; const dates = new Set<string>();
+        const timeZone = result.status === 'projected' ? result.timeZone : result.days[0]?.timeZone;
         for (const day of result.days) {
+          if (day.revision !== result.days[0]!.revision || day.timeZone !== timeZone)
+            return { summaryStatus: 'unavailable', members: [] };
+          if ('projectionThroughDate' in result && day.localDate > result.projectionThroughDate &&
+            (day.streakSince !== undefined || activityFields.some(field => day[field] !== undefined && day[field] !== 'unknown')))
+            return { summaryStatus: 'unavailable', members: [] };
           const start = Date.parse(day.dayStartAt); const end = Date.parse(day.dayEndAt);
           if (day.localDate < range.from || day.localDate > range.to || dates.has(day.localDate) || start >= end ||
-            start > Date.parse(this.now()) || end - start > 48 * 3600000) return { summaryStatus: 'unavailable', members: [] };
+            end - start > 48 * 3600000) return { summaryStatus: 'unavailable', members: [] };
+          latestDayStart = Math.max(latestDayStart, start);
           dates.add(day.localDate);
           try {
-            const formatter = formatters.get(day.timeZone) ??
-              new Intl.DateTimeFormat('en-US', { timeZone: day.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-            formatters.set(day.timeZone, formatter);
-            const local = (at: number) => {
-              const parts = formatter.formatToParts(new Date(at));
-              const part = (kind: string) => parts.find(p => p.type === kind)?.value;
-              return `${part('year')}-${part('month')}-${part('day')}`;
-            };
+            const local = dateInZone(day.timeZone);
             if (local(start) !== day.localDate || local(end - 1) !== day.localDate || local(start - 1) === day.localDate || local(end) === day.localDate)
               return { summaryStatus: 'unavailable', members: [] };
           } catch { return { summaryStatus: 'unavailable', members: [] }; }
@@ -672,10 +752,35 @@ export class CommunityService {
         const currentShare = this.share(current);
         if (current.generation !== subject.generation || currentShare.revision !== share.revision || !this.eligible(subject.account_id, actor))
           return { summaryStatus: 'unavailable', members: [] };
-        members.push({ memberId: subject.member_id, alias: subject.alias, days });
+        const member: CommunitySummary['members'][number] = { memberId: subject.member_id, alias: subject.alias, days };
+        members.push(member);
+        const showDate = !!options?.presentation && (unblockedAt === null || days.length > 0);
+        if (result.status === 'projected') {
+          projections.push({ member, timeZone: result.timeZone, projectionThroughDate: result.projectionThroughDate, showDate });
+        } else if (result.status === 'behind' && showDate) {
+          member.activityStatus = 'behind';
+          member.projectionThroughDate = result.projectionThroughDate;
+        } else if (result.status === 'not_set_up' && options?.presentation) member.activityStatus = 'not_set_up';
       }
       for (const proof of proofs) { proof.context.assertSubjectActive(); proof.context.assertAuthorized(proof.request); }
-      this.access(actor, groupId); return { summaryStatus: 'available', members };
+      this.access(actor, groupId);
+      // A later projection can cross midnight for an earlier member, so use one final instant for the whole group.
+      const asOf = Date.parse(this.now());
+      if (latestDayStart > asOf) return { summaryStatus: 'unavailable', members: [] };
+      for (const { member, timeZone, projectionThroughDate, showDate } of projections) {
+        let today: string;
+        try { today = dateInZone(timeZone)(asOf); }
+        catch { return { summaryStatus: 'unavailable', members: [] }; }
+        if (projectionThroughDate > today) return { summaryStatus: 'unavailable', members: [] };
+        if (projectionThroughDate < today && showDate) {
+          member.activityStatus = 'behind';
+          member.projectionThroughDate = projectionThroughDate;
+        }
+      }
+      return { summaryStatus: 'available', members };
+      } catch (error) {
+        if (error instanceof DomainError) return { summaryStatus: 'unavailable', members: [] };
+        throw error;
       } finally { for (const proof of proofs) proof.release(); }
     }));
   }
@@ -716,11 +821,24 @@ export class CommunityService {
   }
   suppressAccountCommunity(accountId: string, epoch: number): CommunityCounts {
     this.lifecycleTransaction(); this.validateLifecycleInput(accountId, epoch); const now = this.now();
-    for (const group of this.rows<Group>("SELECT * FROM community_groups WHERE owner_account_id=? AND state='active'", accountId)) this.closeRows(group, now);
-    for (const member of this.rows<Member>("SELECT * FROM community_members WHERE account_id=? AND state='active'", accountId)) this.endMember(member, 'left', now);
+    // The owner column predates governed groups and is NOT NULL. An empty value is
+    // never an account. Do not promote a voter or end another author's membership.
+    this.write(`UPDATE community_groups SET state='closed',closed_at=?,revision=revision+1
+      WHERE owner_account_id=? AND state='active'
+      AND NOT EXISTS (SELECT 1 FROM community_group_policy p WHERE p.group_id=community_groups.id AND p.kind='matched')`, now, accountId);
+    this.write("UPDATE community_groups SET owner_account_id='' WHERE owner_account_id=?", accountId);
+    // Closed groups can retain active authors beyond the open-group limit.
+    let after = '';
+    for (;;) {
+      const members = this.rows<Member>(`SELECT * FROM community_members WHERE account_id=? AND state='active'
+        AND group_id>? ORDER BY group_id LIMIT 100`, accountId, after);
+      if (!members.length) break;
+      for (const member of members) this.endMember(member, 'left', now);
+      after = members.at(-1)!.group_id;
+    }
     this.write("UPDATE community_members SET alias='' WHERE account_id=?", accountId);
     this.write('DELETE FROM community_removal_snapshots WHERE account_id=?', accountId);
-    for (const share of this.rows<{ group_id: string }>('SELECT group_id FROM community_share_settings WHERE account_id=?', accountId)) this.clearShare(share.group_id, accountId, now);
+    this.write(`${resetSharing} WHERE account_id=?`, now, accountId);
     this.write("UPDATE community_invitations SET state='revoked',revision=revision+1 WHERE issuer_account_id=? AND state='pending'", accountId);
     return this.counts(accountId);
   }
@@ -730,7 +848,7 @@ export class CommunityService {
   verifySuppressed(accountId: string, epoch: number): boolean {
     this.lifecycleTransaction(); this.validateLifecycleInput(accountId, epoch);
     if (this.get('SELECT 1 FROM community_removal_snapshots WHERE account_id=? LIMIT 1', accountId) ||
-      this.get("SELECT 1 FROM community_groups WHERE owner_account_id=? AND state='active' LIMIT 1", accountId) ||
+      this.get("SELECT 1 FROM community_groups WHERE owner_account_id=? LIMIT 1", accountId) ||
       this.get("SELECT 1 FROM community_members WHERE account_id=? AND (state='active' OR alias<>'') LIMIT 1", accountId) ||
       this.get(`SELECT 1 FROM community_share_settings WHERE account_id=? AND (${shareFields.map(f => `${f}<>0 OR ${f}_enabled_at IS NOT NULL`).join(' OR ')}) LIMIT 1`, accountId) ||
       this.get("SELECT 1 FROM community_invitations WHERE issuer_account_id=? AND state='pending' LIMIT 1", accountId)) return false;
@@ -740,14 +858,6 @@ export class CommunityService {
     this.lifecycleTransaction(); s.parse(s.identifier, requestId); this.validateLifecycleInput(accountId, 0);
     if (!this.verifySuppressed(accountId, 0)) throw new DomainError(409, 'community_suppression_required');
     const before = this.counts(accountId);
-    for (const group of this.rows<{ id: string }>('SELECT id FROM community_groups WHERE owner_account_id=?', accountId)) {
-      this.write('DELETE FROM community_share_settings WHERE group_id=?', group.id);
-      this.write('DELETE FROM community_invitations WHERE group_id=?', group.id);
-      this.write('DELETE FROM community_removal_snapshots WHERE group_id=?', group.id);
-      this.write('DELETE FROM community_members WHERE group_id=?', group.id);
-      this.write('DELETE FROM community_command_receipts WHERE group_id=?', group.id);
-      this.write('DELETE FROM community_groups WHERE id=?', group.id);
-    }
     this.write('DELETE FROM community_share_settings WHERE account_id=?', accountId);
     this.write('DELETE FROM community_invitations WHERE issuer_account_id=?', accountId);
     this.write('UPDATE community_invitations SET redeemed_account_id=NULL,member_generation=NULL,state=\'revoked\',revision=revision+1 WHERE redeemed_account_id=?', accountId);
@@ -759,7 +869,7 @@ export class CommunityService {
   }
   reconcileCommunityRestore(authority: AuthoritativeRestoreState): { invitationsRevoked: number; sharesReset: number } {
     this.lifecycleTransaction(); if (authority?.ready !== true || typeof authority.lookup !== 'function') throw new DomainError(503, 'community_restore_authority_required');
-    const accounts = this.rows<{ account_id: string }>(`SELECT account_id FROM community_members UNION SELECT owner_account_id FROM community_groups
+    const accounts = this.rows<{ account_id: string }>(`SELECT account_id FROM community_members UNION SELECT owner_account_id FROM community_groups WHERE owner_account_id<>''
       UNION SELECT issuer_account_id FROM community_invitations UNION SELECT account_id FROM community_share_settings UNION SELECT account_id FROM community_command_receipts`);
     for (const account of accounts) {
       const state = authority.lookup(account.account_id); if (!state || !Number.isSafeInteger(state.epoch) || state.epoch < 0) throw new DomainError(503, 'community_restore_authority_required');
@@ -769,15 +879,18 @@ export class CommunityService {
     this.write('DELETE FROM community_command_receipts');
     if (this.get('SELECT 1 FROM community_command_receipts LIMIT 1')) throw new DomainError(503, 'community_restore_integrity_failed');
     const revoked = this.write("UPDATE community_invitations SET state='revoked',revision=revision+1 WHERE state='pending'").changes;
-    const reset = this.write(`UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},revision=revision+1,updated_at=?`, this.now()).changes;
+    const reset = this.write(resetSharing, this.now()).changes;
     this.write("UPDATE community_groups SET generation=generation+1,revision=revision+1 WHERE state='active'");
     this.write("UPDATE community_members SET generation=generation+1,revision=revision+1 WHERE state='active'");
     this.write(`UPDATE community_share_settings SET membership_generation=(SELECT generation FROM community_members m WHERE m.group_id=community_share_settings.group_id AND m.account_id=community_share_settings.account_id)`);
     if (this.get(`SELECT 1 FROM community_members m LEFT JOIN community_groups g ON g.id=m.group_id WHERE g.id IS NULL OR
-      (m.state='active' AND g.state<>'active') LIMIT 1`) || this.get(`SELECT 1 FROM community_share_settings s LEFT JOIN community_members m
+      (m.state='active' AND g.state<>'active' AND (g.owner_account_id<>'' OR m.role='owner')) LIMIT 1`) || this.get(`SELECT 1 FROM community_share_settings s LEFT JOIN community_members m
       ON m.group_id=s.group_id AND m.account_id=s.account_id WHERE m.account_id IS NULL OR s.membership_generation<>m.generation LIMIT 1`) ||
       this.get(`SELECT 1 FROM community_invitations i LEFT JOIN community_groups g ON g.id=i.group_id WHERE g.id IS NULL LIMIT 1`) ||
-      this.get(`SELECT 1 FROM community_groups g WHERE g.state='active' AND (SELECT count(*) FROM community_members m WHERE m.group_id=g.id AND m.state='active' AND m.role='owner' AND m.account_id=g.owner_account_id)<>1 LIMIT 1`))
+      this.get(`SELECT 1 FROM community_groups g WHERE g.state='active'
+        AND NOT (g.owner_account_id='' AND EXISTS (SELECT 1 FROM community_group_policy p WHERE p.group_id=g.id AND p.kind='matched')
+          AND NOT EXISTS (SELECT 1 FROM community_members m WHERE m.group_id=g.id AND m.state='active' AND m.role='owner'))
+        AND NOT EXISTS (SELECT 1 FROM community_members m WHERE m.group_id=g.id AND m.state='active' AND m.role='owner' AND m.account_id=g.owner_account_id) LIMIT 1`))
       throw new DomainError(503, 'community_restore_integrity_failed');
     return { invitationsRevoked: revoked, sharesReset: reset };
   }

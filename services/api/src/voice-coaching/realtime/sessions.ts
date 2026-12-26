@@ -124,11 +124,12 @@ export function createLiveSessions(bindings: Bindings) {
     call.seen.add(event.event_id);
     if (event.type === 'session.input_transcript.delta' || event.type === 'session.output_transcript.delta') {
       // Late fragments during close still matter. An hour ending cannot revoke a safety reply.
-      if (!call.owner || call.screen.warning) return;
+      if (!call.owner) return;
+      const warned = call.screen.warning;
       const input = event.type === 'session.input_transcript.delta';
       if (input) call.generation++;
       call.screen.append(input ? 'input' : 'output', event.delta, event.end_ms, event.event_id);
-      if (call.screen.warning) {
+      if (!warned && call.screen.warning) {
         changed(call);
         if (current(call) && !call.reconnect) call.control!.instruct(randomUUID(),
           'Stop speaking. The app is giving a fixed safety warning. Do not repeat it or advise through symptoms. Wait for another question.');
@@ -220,11 +221,17 @@ export function createLiveSessions(bindings: Bindings) {
     calls.set(operation, call);
     const cancel = () => end(call);
     signal.addEventListener('abort', cancel, { once: true });
+    let refused = false;
     try {
       const result = await provider.createCall(owner.scope, { safetyId, offer }, id => {
         call.providerId = id;
         journal.remember(operation, id);
       });
+      if (result.kind === 'rejected' && !call.providerId) {
+        refused = true;
+        journal.refuse(operation);
+        call.confirmed = true;
+      }
       if (result.kind !== 'succeeded' || !call.providerId || !current(call)) throw new Error('live_creation_failed');
       const ready = new Promise<boolean>(resolve => { call.attached = resolve; });
       attach(call);
@@ -234,7 +241,10 @@ export function createLiveSessions(bindings: Bindings) {
     } catch {
       end(call);
       if (calls.has(operation) && call.providerId && !call.control && !call.attempts && !call.confirmed) attach(call);
-      if (!call.providerId) report('live_create_unknown');
+      if (refused) {
+        if (call.confirmed) throw new DomainError(503, 'live_start_refused', 'The call did not start. Try again.');
+        report('live_journal_failed');
+      } else if (!call.providerId) report('live_create_unknown');
       throw new DomainError(503, 'live_start_unconfirmed');
     } finally {
       delete call.attached;
@@ -249,27 +259,31 @@ export function createLiveSessions(bindings: Bindings) {
     if (!call || !original || original.sessionId !== actor.sessionId || original.authUserId !== actor.authUserId ||
       original.epoch !== actor.epoch || original.accountId !== actor.accountId) throw new DomainError(404, 'live_unavailable');
     if (action === 'stop') end(call);
-    if (current(call)) {
+    const listening = current(call);
+    if (listening) {
       call.presence = now() + lease;
       if (action === 'resume' && !call.reconnect && call.screen.warning?.id === warningId) {
         call.screen.resume(warningId);
         changed(call);
       }
-      if (action === 'events' && revision === call.revision) {
-        if (call.wake) throw new DomainError(409, 'live_poll_pending');
-        await new Promise<void>(resolve => {
-          const wake = () => {
-            clearTimeout(timeout);
-            delete call.wake;
-            signal.removeEventListener('abort', wake);
-            resolve();
-          };
-          const timeout = setTimeout(wake, 1000);
-          call.wake = wake;
-          signal.addEventListener('abort', wake, { once: true });
-          if (signal.aborted) wake();
-        });
-      }
+    }
+    // Media ends immediately. The independent stop request can still collect a final
+    // warning when the data channel or hour clock beats the last sideband fragment.
+    const stopping = action === 'stop' && call.providerId && !call.confirmed && !call.screen.warning;
+    if (stopping || (listening && action === 'events' && revision === call.revision)) {
+      if (call.wake) throw new DomainError(409, 'live_poll_pending');
+      await new Promise<void>(resolve => {
+        const wake = () => {
+          clearTimeout(timeout);
+          delete call.wake;
+          signal.removeEventListener('abort', wake);
+          resolve();
+        };
+        const timeout = setTimeout(wake, stopping ? 2000 : 1000);
+        call.wake = wake;
+        signal.addEventListener('abort', wake, { once: true });
+        if (signal.aborted) wake();
+      });
     }
     signal.throwIfAborted();
     lifecycle.assertActive(actor);

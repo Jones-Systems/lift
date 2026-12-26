@@ -3,7 +3,7 @@
 // saved derived assessment; speed and centimetres are shown only with a confirmed plate.
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { MovementAssessmentRecord, MovementAssessmentStore } from '../../api/movementAssessments';
+import { AssessmentConflict, matchesAssessment, MOVEMENT_LIMITS, type MovementAssessmentRecord, type MovementAssessmentStore } from '../../api/movementAssessments';
 import { useTextScale } from '../../variants/a/theme';
 import { useAnnounce } from '../shared/announce';
 import { useCommandKey } from '../shared/commands';
@@ -13,9 +13,10 @@ import { Footnote, Notice, Panel, PlainAction, PrimaryAction, Txt } from '../sha
 import { toServerError } from '../training/model';
 import { BarPathOverlaySvg } from './BarPathOverlaySvg';
 import { MC } from './copy';
+import { useCheckIdentities } from './useSessionAssessments';
 import type { MovementReview, ReviewRep, ReviewStatus } from './review';
 
-type SaveState = { status: 'idle' | 'saving' | 'saved' | 'unknown' | 'failed'; record?: MovementAssessmentRecord };
+type SaveState = { status: 'idle' | 'saving' | 'saved' | 'conflict' | 'unknown' | 'failed'; record?: MovementAssessmentRecord };
 type DeleteState = 'idle' | 'confirm' | 'deleting' | 'deleted' | 'failed';
 
 const STATUS_STYLE: Record<ReviewStatus, { bg: string; fg: 'success' | 'warning' | 'error' | 'secondary' }> = {
@@ -89,11 +90,12 @@ export function CapabilityStrip({ scores, testID = 'movement-scores' }: { scores
   );
 }
 
-export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake }: {
+export function MovementReviewView({ review, store, onSaved, onConflict, onDeleted, onRetake }: {
   review: MovementReview;
   /** Saved assessments for this sign-in; null when saving isn't available. */
   store: MovementAssessmentStore | null;
   onSaved?: (record: MovementAssessmentRecord) => void;
+  onConflict?: () => void;
   onDeleted?: (id: string) => void;
   onRetake?: () => void;
 }) {
@@ -106,13 +108,16 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
   const saveKey = useCommandKey();
   const deleteKey = useCommandKey();
   const calibrated = review.calibration.calibrated;
-  const savedId = save.record?.id ?? review.savedId;
+  const saved = save.record ?? review.savedRecord;
+  const identities = useCheckIdentities(store);
+  const conflict = save.status === 'conflict' || (saved && identities && !matchesAssessment(identities, saved));
+  useEffect(() => { if (conflict) setRemove('idle'); }, [conflict]);
   useEffect(() => { setSelectedRep(review.reps[0]?.rep ?? null); setSave({ status: 'idle' }); setRemove('idle'); }, [review]);
   // The question replaces the button that was pressed, and the waits only change a button's label.
   useAnnounce(remove === 'confirm' ? MC.deleteConfirm : remove === 'deleting' ? MC.deleting : save.status === 'saving' ? MC.saving : null);
 
   const doSave = async () => {
-    if (!store || !review.saveInput || save.status === 'saving' || save.status === 'saved') return;
+    if (!store || !review.saveInput || conflict || save.status === 'saving' || save.status === 'saved') return;
     const key = saveKey.keyFor(review.saveInput);
     setSave({ status: 'saving' });
     setRemove('idle');
@@ -122,26 +127,33 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
       setSave({ status: 'saved', record });
       onSaved?.(record);
     } catch (error) {
+      if (error instanceof AssessmentConflict) {
+        setSave({ status: 'conflict' });
+        onConflict?.();
+        return;
+      }
       // An unknown result keeps the same key, so trying again can't save the set twice.
       setSave({ status: toServerError(error).effectUnknown ? 'unknown' : 'failed' });
     }
   };
   const doDelete = async () => {
-    if (!store || !savedId || remove === 'deleting') return;
-    const key = deleteKey.keyFor({ delete: savedId });
+    if (!store || !saved || !matchesAssessment(store.identities.snapshot(), saved) || remove === 'deleting') return;
+    const key = deleteKey.keyFor({ delete: saved.id });
     setRemove('deleting');
     try {
-      await store.deleteMovementAssessment(savedId, key);
+      await store.deleteMovementAssessment(saved.id, key, saved);
       deleteKey.settle();
       setSave({ status: 'idle' }); // a review deleted straight after saving is no longer saved
       setRemove('deleted');
-      onDeleted?.(savedId);
+      onDeleted?.(saved.id);
     } catch {
       setRemove('failed');
     }
   };
 
   const selected = review.reps.find(r => r.rep === selectedRep) ?? null;
+  const totalRepCount = review.savedRecord?.summary.totalRepCount ?? review.reps.length;
+  const rows = review.reps.slice(0, MOVEMENT_LIMITS.reps);
   const blocked = review.saveBlocked ?? (!store && !review.savedId ? MC.saveUnavailable : null);
 
   return (
@@ -184,6 +196,9 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
 
           <View style={s.block}>
             <Txt role="bodyStrong" accessibilityRole="header">{MC.breakdown}</Txt>
+            {totalRepCount > rows.length ? (
+              <Txt role="body" tone="secondary">{MC.repWindow(rows.length, totalRepCount)}</Txt>
+            ) : null}
             <View style={s.table} testID="movement-table">
               {large ? null : <View style={[s.tr, s.th]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <Txt role="caption" tone="secondary" style={s.cRep}>{MC.columns.rep}</Txt>
@@ -193,7 +208,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
                 <Txt role="caption" tone="secondary" style={s.cWide}>{MC.columns.speed}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cStatus}>{MC.columns.status}</Txt>
               </View>}
-              {review.reps.map(rep => {
+              {rows.map(rep => {
                 const on = rep.rep === selectedRep, tempo = `${secs(rep.eccentricS)} / ${secs(rep.concentricS)}`;
                 return (
                   <Pressable key={rep.rep} testID={`movement-row-${rep.rep}`} accessibilityRole="button" accessibilityState={{ selected: on }}
@@ -256,7 +271,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
       )}
 
       <View style={s.actions}>
-        {review.savedId ? null : save.status === 'saved' ? (
+        {conflict ? <Notice kind="warning" text={MC.checkConflict} announce /> : review.savedId ? null : save.status === 'saved' ? (
           <Notice kind="success" text={MC.saved} captureId="movement-saved" announce />
         ) : blocked ? (
           <Txt role="meta" tone="secondary" testID="movement-save-blocked">{blocked}</Txt>
@@ -267,7 +282,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
         {save.status === 'unknown' ? <Notice kind="warning" text={MC.saveUnknown} captureId="movement-save-unknown" announce /> : null}
         {save.status === 'failed' ? <Notice kind="error" text={MC.saveFailed} captureId="movement-save-failed" announce /> : null}
         {onRetake ? <PlainAction label={MC.retake} captureId="movement-retake" chevron={null} onPress={onRetake} /> : null}
-        {savedId && store ? (
+        {saved && store && !conflict ? (
           remove === 'confirm' || remove === 'deleting' ? (
             <View style={s.confirm} testID="movement-delete-confirm">
               <Txt role="body">{MC.deleteConfirm}</Txt>

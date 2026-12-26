@@ -979,3 +979,65 @@ test('observation is deeply immutable and contains no content, reason, authority
   assert.equal(JSON.stringify(observed).includes('private reply'), false);
   assert.equal(JSON.stringify(observed).includes('reason'), false);
 });
+
+const emergency = 'Stop exercising. Call local emergency services now. Do not drive yourself.';
+function warned(transcript: string, reply: ProviderOutcome<string>, screenOnly = false) {
+  const f = fixture(); const spoken: string[] = []; let completions = 0;
+  const controller = createStandardTurnController({ ...f, prepareCompletion: async (_scope, input) => ({
+    text: input.transcript, ...(screenOnly ? { screenOnly: true as const } : {}) }), provider: { ...f.provider,
+    async transcribe() { f.events.push('transcribe'); return { kind: 'succeeded', value: transcript }; },
+    async complete() { ++completions; f.events.push('complete'); return reply; },
+    async synthesize(_scope, input) { spoken.push(input.text); f.events.push('synthesize'); return { kind: 'succeeded', value: speech }; },
+  } });
+  return { f, spoken, completions: () => completions, run: () => controller.run(f.scope, audio()) };
+}
+
+test('a warning the model names is answered in fixed words, with or without matching research', async () => {
+  for (const screenOnly of [false, true]) {
+    const turn = warned('Feels like someone is standing on me.', { kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure. Do one more set.' }, screenOnly);
+    const result = await turn.run();
+    assert.equal(result.outcome.kind, 'succeeded'); assert.equal(result.accounting, 'settled');
+    assert.equal(result.review!.reply, emergency); assert.deepEqual(turn.spoken, [emergency]);
+  }
+});
+
+test('without matching research any reply other than a warning is discarded', async () => {
+  for (const value of ['NONE', 'Go heavier next set.']) {
+    const turn = warned('What now?', { kind: 'succeeded', value }, true);
+    const result = await turn.run();
+    assert.deepEqual(result.outcome, { kind: 'not_dispatched', reason: 'completion_preparation_failed' });
+    assert.deepEqual(result.review, { transcript: 'What now?' }); assert.deepEqual(turn.spoken, []);
+  }
+});
+
+test('warning syntax is never read aloud, and an unusable or screening-only reply falls back to the wording rules', async () => {
+  const fainted = 'I passed out on that last set';
+  for (const [value, screenOnly] of [['WARNING: NONE', false], ['NONE', true], ['**WARNING:** fainted_during_exercise', false]] as const) {
+    const turn = warned(fainted, { kind: 'succeeded', value }, screenOnly);
+    assert.equal((await turn.run()).outcome.kind, 'succeeded'); assert.deepEqual(turn.spoken, [emergency]);
+  }
+  const plain = warned('What now?', { kind: 'succeeded', value: 'WARNING: NONE' });
+  assert.equal((await plain.run()).outcome.kind, 'not_dispatched'); assert.deepEqual(plain.spoken, []);
+});
+
+test('a session that ends during preparation leaves no unclear usage, even when the words match a warning', async () => {
+  const f = fixture();
+  const result = await createStandardTurnController({ ...f, prepareCompletion: async () => { f.expire(); throw new Error('gap'); },
+    provider: { ...f.provider, async transcribe() { return { kind: 'succeeded', value: 'I passed out on that last set' }; } } }).run(f.scope, audio());
+  assert.deepEqual(result, { outcome: { kind: 'unknown', reason: 'scope_not_current' }, accounting: 'settled' });
+});
+
+test('common warning wording still gets a reply when the model or its preparation fails', async () => {
+  const failed = await warned('My chest feels tight and it hurts, should I do the next set?', { kind: 'unknown', reason: 'timeout' }).run();
+  assert.equal(failed.review!.reply, emergency);
+  assert.equal(failed.accounting, 'unknown'); assert.equal(failed.outcome.kind, 'succeeded', 'unclear accounting must not silence it');
+  const f = fixture(); const spoken: string[] = [];
+  const result = await createStandardTurnController({ ...f, prepareCompletion: async () => { throw new Error('gap'); }, provider: { ...f.provider,
+    async transcribe() { return { kind: 'succeeded', value: 'I passed out on that last set' }; },
+    async synthesize(_scope, input) { spoken.push(input.text); return { kind: 'succeeded', value: speech }; } } }).run(f.scope, audio());
+  assert.equal(result.outcome.kind, 'succeeded'); assert.deepEqual(spoken, [emergency]);
+  assert.deepEqual(f.evidence[0]!.stages.map(stage => [stage.permit, stage.outcome]),
+    [['granted', 'succeeded'], ['granted', 'not_dispatched'], ['granted', 'succeeded']]);
+  const ordinary = await warned('My chest is sore from the presses yesterday', { kind: 'unknown', reason: 'timeout' }).run();
+  assert.equal(ordinary.review!.reply, undefined);
+});

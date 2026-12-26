@@ -104,7 +104,7 @@ export const tap = async (id: string) => { await fireEvent.press(screen.getByTes
 export const tab = async (name: string) => { await fireEvent.press(screen.getByRole('tab', { name })); await settle(); };
 
 /** A fresh app process. `signOut` ends the account's session before the screens have gone, as the shell does. */
-export async function openApp(backend: ReturnType<typeof server>, appMode: 'basic' | 'advanced' = 'basic', adaptiveCoach = false, accountId = 'account-1') {
+export async function openApp(backend: ReturnType<typeof server>, appMode: 'basic' | 'advanced' = 'basic', adaptiveCoach = false, accountId = 'account-1', plans = [plan]) {
   await cleanup();
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const auth = api.captureAuthContext(), resources = new FormResources(api);
@@ -114,7 +114,7 @@ export async function openApp(backend: ReturnType<typeof server>, appMode: 'basi
   });
   let signedIn = true;
   const training = <TrainingSlot account={{ ...account, accountId }} resources={resources} appMode={appMode} adaptiveCoach={adaptiveCoach} sessionGeneration="first"
-    isCurrentSession={() => signedIn && auth.isCurrent()} plans={[plan]} storedPlans={[plan]} activePlan={plan}
+    isCurrentSession={() => signedIn && auth.isCurrent()} plans={plans} storedPlans={plans} activePlan={plans[0]!}
     exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}
     savedFirstPlanDestination={() => null} reload={async () => {}} />;

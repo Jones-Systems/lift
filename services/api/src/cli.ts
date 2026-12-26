@@ -1,4 +1,5 @@
 import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
+import { plusPreviewAccounts } from './plus-preview.js';
 import { assertSeparate } from './runtime-modules/files.js';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -26,6 +27,11 @@ function jsonConfiguration(name: SettingName, fallback: unknown): unknown {
   try { return strictJson(value); } catch { throw new SettingError(name, 'valid JSON without repeated keys'); }
 }
 
+function readPlusPreviewAccountIds() {
+  return setting('FORM_PLUS_PREVIEW_ACCOUNT_IDS', () =>
+    plusPreviewAccounts.parse(jsonConfiguration('FORM_PLUS_PREVIEW_ACCOUNT_IDS', [])));
+}
+
 function readStartupConfiguration() {
   // Only a warning, because the server may share its environment with something else.
   for (const name of unknownSettings(process.env)) writeLine(`Warning: ${name} is not a setting of this server and does nothing. Check its spelling.`);
@@ -50,6 +56,7 @@ function readStartupConfiguration() {
   const promos = setting('FORM_PROMOS', () => z.array(promoDefinition).max(100).parse(jsonConfiguration('FORM_PROMOS', [])));
   const socialProviders = setting('FORM_SOCIAL_PROVIDERS', () => socialProviderConfiguration.parse(jsonConfiguration('FORM_SOCIAL_PROVIDERS', {})));
   const webRoot = setting('FORM_WEB_ROOT', () => parseWebRootConfiguration(process.env.FORM_WEB_ROOT));
+  const requireFormPlus = setting('FORM_REQUIRE_SUBSCRIPTION', () => z.boolean().parse(jsonConfiguration('FORM_REQUIRE_SUBSCRIPTION', false)));
   const webCommerce = setting('FORM_WEB_TEST_COMMERCE', () => {
     const testConfig = parsePersistentWebTestCommerceConfig(process.env.FORM_WEB_TEST_COMMERCE);
     return testConfig && describeWebCommerceReadiness(testConfig);
@@ -93,7 +100,7 @@ function readStartupConfiguration() {
   });
   // Either one adds the usage tables and the list of closed accounts that limits need.
   if (usageLimits && !modules && !accountDeletion) setting('FORM_USAGE_LIMITS', () => { throw new Error('Usage limits require account storage'); });
-  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, webRoot, webCommerce,
+  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, webRoot, webCommerce, requireFormPlus,
     grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion };
 }
 
@@ -104,6 +111,7 @@ async function openDeletion(configuration: NonNullable<ReturnType<typeof readSta
 }
 
 async function compose(configuration = readStartupConfiguration()) {
+  const plusPreviewAccountIds = readPlusPreviewAccountIds();
   const { RuntimeOwner } = await import('./runtime-modules/admission.js');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, webRoot,
@@ -115,13 +123,13 @@ async function compose(configuration = readStartupConfiguration()) {
   let server: Awaited<ReturnType<typeof createServer>>;
   try {
     server = await createServer({ dbPath, secret, baseURL, ...(release ? { release } : {}), ...(owner ? { runtimeOwner: owner } : {}), ...deletion?.server,
-      starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
+      requireFormPlus: configuration.requireFormPlus, starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
         ...(socialProviders.facebook ? { facebook: socialProviders.facebook } : {}),
       }, ...(webRoot ? { webRoot } : {}), ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}),
       ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}),
-      ...(usageLimits ? { usageLimits } : {}) });
+      plusPreviewAccountIds, ...(usageLimits ? { usageLimits } : {}) });
   } catch (error) {
     owner?.close(false); deletion?.close();
     throw error;
@@ -186,6 +194,7 @@ if (args.length === 0) {
 } else if (args.length === 1 && args[0] === '--check-config') {
   try {
     const config = readStartupConfiguration();
+    const plusPreviewAccountIds = readPlusPreviewAccountIds();
     await checkStartup(config);
     process.stdout.write(JSON.stringify({
       check: 'startup-config-preflight',
@@ -193,6 +202,7 @@ if (args.length === 0) {
       registration: config.registrationConfig.mode,
       runtimeModulesConfigured: config.modules !== undefined,
       promosConfigured: config.promos.length > 0,
+      ...(plusPreviewAccountIds.length ? { plusPreviewConfigured: true } : {}),
       browserOriginsConfigured: config.trustedOrigins.length > 0,
       trustedProxyConfigured: config.trustedProxy !== undefined,
       starterPlanEnabled: config.starterFirstPlan,
@@ -200,6 +210,7 @@ if (args.length === 0) {
       appleSignInConfigured: config.socialProviders.apple !== undefined,
       ...(config.socialProviders.facebook ? { facebookConfigured: true } : {}),
       ...(config.webRoot ? { webRootConfigured: true } : {}),
+      ...(config.webRoot || config.requireFormPlus ? { formPlusRequired: true } : {}),
       ...(config.webCommerce ? { webTestCommerce: config.webCommerce } : {}),
       grokTranscriptionConfigured: config.grok !== undefined,
       phoneConfigured: config.phone !== undefined,
