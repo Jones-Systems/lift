@@ -33,7 +33,8 @@ export class LiveScreen {
   output = '';
   inputThrough = 0;
   outputThrough = 0;
-  private inputEnded = false;
+  private delegationComplete = false;
+  private outputBoundaryMs = Infinity;
   private active: { id: string; priority: number; reply: string } | null = null;
 
   get warning() {
@@ -46,17 +47,19 @@ export class LiveScreen {
 
   finishInput() {
     // A delegation can arrive after the assistant has already started speaking.
-    this.inputEnded = true;
+    this.delegationComplete = true;
   }
 
   append(speaker: 'input' | 'output', delta: string, startMs: number, endMs: number, id: string) {
     if (speaker === 'input') {
       // Late fragments can still escalate a warning until it is acknowledged.
-      if (this.inputEnded && !this.active) this.input = '';
-      this.inputEnded = false;
+      if (!this.active && (this.delegationComplete || startMs >= this.outputBoundaryMs)) this.input = '';
+      this.delegationComplete = false;
       this.inputThrough = Math.max(this.inputThrough, endMs);
+      // A delayed fragment spanning the assistant's start makes that caption overlapping speech.
+      if (this.inputThrough >= this.outputBoundaryMs) this.outputBoundaryMs = Infinity;
     } else {
-      if (startMs > this.inputThrough) this.finishInput();
+      if (startMs > this.inputThrough) this.outputBoundaryMs = Math.min(this.outputBoundaryMs, startMs);
       this.outputThrough = Math.max(this.outputThrough, endMs);
     }
     const text = this[speaker] + delta;
@@ -70,7 +73,8 @@ export class LiveScreen {
   resume(id: string) {
     if (id !== this.active?.id) return false;
     this.active = null;
-    this.inputEnded = false;
+    this.delegationComplete = false;
+    this.outputBoundaryMs = Infinity;
     this.input = this.output = '';
     return true;
   }

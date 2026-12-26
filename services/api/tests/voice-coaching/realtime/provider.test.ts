@@ -407,6 +407,7 @@ for (const [fragment, rest, start_ms, end_ms] of [
   ['My chest', ' feels tight', 20, 90],
   ['My chest', ' feels tight', 0, 5],
   ["I can't bre", 'athe', 100, 120],
+  ["I can't bre", 'athe', 101, 150],
 ] as const) {
   test(`an assistant caption at ${start_ms}–${end_ms}ms cannot split an emergency in progress`, async t => {
     const f = fixture(t), socket = await f.start();
@@ -419,6 +420,44 @@ for (const [fragment, rest, start_ms, end_ms] of [
     assert.equal(result.outputThrough, end_ms);
   });
 }
+
+test('a delayed input fragment that predates the assistant reply still completes the emergency', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('My chest', { start_ms: 10, end_ms: 100 });
+  socket.output('Got it', { start_ms: 250, end_ms: 400 });
+  socket.input(' feels tight', { start_ms: 100, end_ms: 200 });
+  assert.equal((await f.status()).warning?.reply, safetyReply('chest pain'));
+});
+
+test('buffered assistant speech cannot split an emergency when the caller interrupts', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.output('Keep your ', { start_ms: 100, end_ms: 200 });
+  socket.input("I can't bre", { start_ms: 210, end_ms: 250 });
+  socket.output('elbows tucked', { start_ms: 260, end_ms: 320 });
+  socket.input('athe', { start_ms: 250, end_ms: 320 });
+  assert.equal((await f.status()).warning?.reply, safetyReply('chest pain'));
+});
+
+test('input spanning an assistant caption invalidates that boundary for later fragments', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('My chest', { start_ms: 10, end_ms: 100 });
+  socket.output('…', { start_ms: 101, end_ms: 150 });
+  socket.input(' feels', { start_ms: 95, end_ms: 170 });
+  socket.input(' tight', { start_ms: 170, end_ms: 200 });
+  assert.equal((await f.status()).warning?.reply, safetyReply('chest pain'));
+});
+
+test('a delayed fragment before the earliest assistant caption leaves the next turn boundary intact', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('chest', { start_ms: 10, end_ms: 100 });
+  socket.output('Let me ', { start_ms: 250, end_ms: 300 });
+  socket.output('check', { start_ms: 300, end_ms: 400 });
+  socket.input(' day', { start_ms: 100, end_ms: 200 });
+  socket.input('What about protein timing?', { start_ms: 250, end_ms: 420 });
+  socket.delegate('second');
+  await flush();
+  assert.deepEqual(f.state.transcripts, ['What about protein timing?']);
+});
 
 test('assistant filler preserves the question for delegation until the next input', async t => {
   const f = fixture(t), socket = await f.start();
@@ -470,7 +509,7 @@ test('a gap gives no commentary and warning screening stays active', async t => 
   assert.equal(f.state.requests, 1);
   assert.equal(f.state.commentaries, 0);
   assert.deepEqual(socket.sent, [{ type: 'session.commentary.append', delegation_id: 'gap', content: unavailable }]);
-  socket.input('I have chest pain');
+  socket.input('I have chest pain', { start_ms: 300, end_ms: 400 });
   socket.delegate('warning');
   await flush();
   assert.equal((await f.status()).warning?.reply, safetyReply('I have chest pain'));
@@ -485,8 +524,8 @@ for (const boundary of ['assistant output', 'completed delegation']) {
     socket.input('How should I program chest day?');
     if (boundary === 'assistant output') socket.output('Let’s see.');
     else { socket.delegate('first'); await flush(); }
-    socket.input('What about pro');
-    socket.input('tein timing?');
+    socket.input('What about pro', { start_ms: 300, end_ms: 350 });
+    socket.input('tein timing?', { start_ms: 350, end_ms: 400 });
     socket.delegate('second');
     await flush();
     assert.equal(f.state.transcripts.at(-1), 'What about protein timing?');
@@ -511,11 +550,11 @@ test('chest day in a previous turn cannot turn a later mention of pain into an e
   const f = fixture(t), socket = await f.start();
   socket.input('chest day');
   socket.output('Okay.');
-  socket.input('I have no pain');
+  socket.input('I have no pain', { start_ms: 300, end_ms: 400 });
   const result = await f.status();
   assert.equal(result.warning?.reply ?? null, safetyReply('I have no pain'));
   assert.notEqual(result.warning?.reply, safetyReply('chest pain'));
-  assert.equal(result.inputThrough, 100);
+  assert.equal(result.inputThrough, 400);
   assert.equal(result.outputThrough, 200);
 });
 
@@ -535,7 +574,7 @@ test('a split warning during speech wakes a pending request and a new question i
   assert.equal(socket.sent.length, 1);
   assert.ok((await f.status('resume', 0, 'stale')).warning);
   assert.equal((await f.status('resume', 0, 'second')).warning, null);
-  socket.input('Hello again');
+  socket.input('Hello again', { start_ms: 300, end_ms: 400 });
   assert.equal((await f.status()).warning, null);
   assert.equal(f.state.requests, 0);
 });
@@ -591,7 +630,7 @@ test('noise, greetings, interruption and paraphrased speech keep the call open w
   assert.deepEqual(socket.sent, [{ type: 'session.commentary.append', delegation_id: 'task', content: 'Approved reply.' }]);
   socket.receive('session.output_audio.delta', { delta: 'ignored' });
   socket.receive('session.output_transcript.delta', { delta: 'Sure, here is a paraphrase.', start_ms: 1000, end_ms: 1015 });
-  socket.input('Wait');
+  socket.input('Wait', { start_ms: 1020, end_ms: 1100 });
   const result = await f.status();
   assert.equal(result.state, 'live');
   assert.equal('audio' in result, false);
