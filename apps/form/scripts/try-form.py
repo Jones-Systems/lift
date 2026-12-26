@@ -227,6 +227,11 @@ def releases_root(home, *, create=False):
     return releases
 
 
+def is_owned_release(release):
+    marker = release / RELEASE_MARKER
+    return release.is_dir() and not release.is_symlink() and marker.is_file() and not marker.is_symlink()
+
+
 def extract_legacy_archive(package, source):
     """Copy only files and directories, without applying archive owners or special modes."""
     root = source.resolve()
@@ -291,8 +296,11 @@ def _stop_server(target, *, keep_active_pid=False):
     active_release_pid = pid_file.resolve() if pid_file.is_symlink() else None
     if (active_release_pid is not None and active_release_pid.name == pid_file.name
             and active_release_pid.parent.parent == releases):
-        (active_release_pid.parent / LAUNCH_MARKER).unlink(missing_ok=True)
-        _stop_pid_file(active_release_pid, home, keep_pid=keep_active_pid)
+        if is_owned_release(active_release_pid.parent):
+            (active_release_pid.parent / LAUNCH_MARKER).unlink(missing_ok=True)
+            _stop_pid_file(active_release_pid, home, keep_pid=keep_active_pid)
+        else:
+            active_release_pid = None
         if not keep_active_pid:
             pid_file.unlink(missing_ok=True)
     else:
@@ -301,7 +309,7 @@ def _stop_server(target, *, keep_active_pid=False):
 
     if releases.is_dir():
         for release in releases.iterdir():
-            if release.is_symlink() or not release.is_dir():
+            if not is_owned_release(release):
                 continue
             release_pid = release / 'server.pid'
             if release_pid != active_release_pid:
@@ -464,11 +472,8 @@ def prune_previous_runtimes(home, runtime, previous_release_pid):
     if previous_release_pid is not None:
         previous_release_pid.unlink(missing_ok=True)
     for older in releases.iterdir():
-        marker = older / RELEASE_MARKER
         # A failed launch can leave an unconfirmed PID without an active link.
-        if (older != runtime and not older.is_symlink() and older.is_dir()
-                and not marker.is_symlink() and marker.is_file()
-                and not os.path.lexists(older / 'server.pid')):
+        if older != runtime and is_owned_release(older) and not os.path.lexists(older / 'server.pid'):
             shutil.rmtree(older)
 
 

@@ -790,25 +790,57 @@ form.start_server('sim')
         unrelated = releases / 'unrelated'
         unrelated.mkdir()
         contents = unrelated / 'keep.txt'
-        contents.write_text('unrelated data\n')
+        unrelated_files = {
+            contents: 'unrelated data\n',
+            unrelated / form.LAUNCH_MARKER: 'unrelated launch data\n',
+            unrelated / 'server.pid': 'not-a-pid\n',
+        }
+        for path, data in unrelated_files.items():
+            path.write_text(data)
         linked = releases / 'linked-marker'
         linked.mkdir()
         linked_marker = linked / '.try-form-release'
         linked_marker.symlink_to(contents)
+
+        def assert_unrelated_releases_are_untouched():
+            self.assertCountEqual(unrelated.iterdir(), unrelated_files)
+            for path, data in unrelated_files.items():
+                self.assertEqual(path.read_text(), data)
+            self.assertEqual(list(linked.iterdir()), [linked_marker])
+            self.assertEqual(linked_marker.readlink(), contents)
 
         with mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]):
             form.start_server('sim')
 
         runtime = (self.home / 'server.pid').resolve().parent
         self.assertCountEqual(releases.iterdir(), [runtime, unrelated, linked])
-        self.assertEqual(list(unrelated.iterdir()), [contents])
-        self.assertEqual(contents.read_text(), 'unrelated data\n')
-        self.assertEqual(list(linked.iterdir()), [linked_marker])
-        self.assertEqual(linked_marker.readlink(), contents)
+        assert_unrelated_releases_are_untouched()
         marker = runtime / '.try-form-release'
         self.assertTrue(marker.is_file())
         self.assertFalse(marker.is_symlink())
         self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+
+        form.stop_server('sim')
+        self.assertCountEqual(releases.iterdir(), [runtime, unrelated, linked])
+        assert_unrelated_releases_are_untouched()
+
+    def test_active_pid_link_does_not_claim_an_unowned_release(self):
+        unrelated = self.home / 'api-releases/unrelated'
+        unrelated.mkdir(parents=True)
+        marker = unrelated / form.LAUNCH_MARKER
+        marker.write_text('unrelated launch data\n')
+        pid = unrelated / 'server.pid'
+        pid.write_text('not-a-pid\n')
+        active_pid = self.home / 'server.pid'
+
+        with mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]):
+            for operation in (form.stop_server, form.start_server):
+                active_pid.symlink_to(pid)
+                operation('sim')
+                self.assertCountEqual(unrelated.iterdir(), [marker, pid])
+                self.assertEqual(marker.read_text(), 'unrelated launch data\n')
+                self.assertEqual(pid.read_text(), 'not-a-pid\n')
+        self.assertNotEqual(active_pid.readlink(), pid)
 
     def test_release_operations_refuse_a_symlinked_release_directory(self):
         legacy = self.previous_install()
@@ -847,6 +879,7 @@ form.start_server('sim')
         previous_cli = self.home / previous / 'dist/src/cli.js'
         previous_cli.parent.mkdir(parents=True)
         previous_cli.write_text('previous release\n')
+        (self.home / previous / form.RELEASE_MARKER).touch()
         installed.symlink_to(previous, target_is_directory=True)
         active_pid = self.home / 'server.pid'
         previous_pid = previous / 'server.pid'
@@ -1384,6 +1417,7 @@ form.start_server('sim')
                 runtime.mkdir(parents=True)
                 marker = runtime / '.launch-ready'
                 if runtime.name == 'current':
+                    (runtime / form.RELEASE_MARKER).touch()
                     marker.touch()
                     pid.symlink_to(runtime / 'server.pid')
                 pid.write_text('123\n')
@@ -1507,6 +1541,7 @@ form.start_server('sim')
         releases = self.home / 'api-releases'
         installed = releases / 'installed'
         installed.mkdir(parents=True)
+        (installed / form.RELEASE_MARKER).touch()
         active_pid = self.home / 'server.pid'
         outside = self.root / 'outside-release'
         outside.mkdir()
@@ -1522,6 +1557,7 @@ form.start_server('sim')
             with self.subTest(active=active):
                 failed = releases / f'failed-{active}'
                 failed.mkdir()
+                (failed / form.RELEASE_MARKER).touch()
                 (failed / 'server.pid').write_text('456\n')
                 (failed / form.LAUNCH_MARKER).touch()
                 (installed / form.LAUNCH_MARKER).touch()
@@ -1530,6 +1566,7 @@ form.start_server('sim')
                     active_pid.symlink_to(installed / 'server.pid')
                 dangling = releases / f'dangling-{active}'
                 dangling.mkdir()
+                (dangling / form.RELEASE_MARKER).touch()
                 (dangling / 'server.pid').symlink_to('missing.pid')
 
                 pids = (123, 456) if active else (456,)
