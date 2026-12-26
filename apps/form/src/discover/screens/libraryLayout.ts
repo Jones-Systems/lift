@@ -9,7 +9,7 @@ export type Placed = { item: MovementItem; x: number; y: number; w: number; h: n
 export const isLow = (item: MovementItem) => clipFor(item.id).target[1] < 0.6;
 function figureHeight(item: MovementItem) {
   const middle = clipFor(item.id).target[1];
-  return middle < 0.6 ? size.low : middle < 0.8 ? size.bent : middle > 0.97 ? size.tall : size.stand;
+  return middle < 0.3 ? size.flat : middle < 0.6 ? size.low : middle < 0.8 ? size.bent : middle > 0.97 ? size.tall : size.stand;
 }
 /** How many lines a name takes: close enough to reserve room before it is drawn and measured. */
 function lines(text: string, width: number, scale: number) {

@@ -35,5 +35,5 @@ export const quickReads: QuickRead[] = [
     sources: [{ title: 'Mayo Clinic · Strength training videos', url: 'https://www.mayoclinic.org/healthy-lifestyle/fitness/in-depth/strength-training/art-20046031' }],
   },
 ];
-/** Shown under the notes, as on Harbor's page. */
-export const quickCare = 'Form provides general fitness education. If you’re following a treatment plan, follow your care team’s guidance.';
+/** Shown under the notes, as on Harbor's page. The app writes its own name with a small f. */
+export const quickCare = 'form provides general fitness education. If you’re following a treatment plan, follow your care team’s guidance.';

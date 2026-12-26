@@ -5,7 +5,7 @@ import type { Family, MovementItem } from '../contract';
 import { movementById, movements, searchMovements } from '../data/movements';
 import { Mover } from '../figure/Mover';
 import { useHost, useNav } from '../nav';
-import { Button } from '../paper/controls';
+import { Button, TextLink } from '../paper/controls';
 import { Cutout } from '../paper/Cutout';
 import { Icon } from '../paper/Icon';
 import { native, Pinned, Tap } from '../paper/motion';
@@ -17,7 +17,7 @@ import { arrange, gearName, levelName, mix, picks, worksGroup, type Group, type 
 import { PointToMuscle } from './libraryMuscles';
 import { Flood, Strip } from './libraryPaper';
 import { Tile } from './libraryTile';
-import { leaveFrom } from './movementArrive';
+import { leaveFrom, page } from './movementArrive';
 
 const areaWords: Record<Family, string> = { legs: 'legs', hips: 'hips', chest: 'chest', back: 'back', arms: 'shoulders and arms', middle: 'middle' };
 
@@ -105,14 +105,14 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
   const flood = area ? skin.papers[area].sheet : pick === 'favourites' ? skin.papers.hips.pale : skin.page;
   const paper = pick === 'all' ? skin.quiet : skin.page;
   const n = found.length;
-  const title = words ? `${n} for “${words}”` : muscle ? `${n} for your ${muscle.toLowerCase()}`
+  const title = !n ? words ? `Nothing for “${words}”` : pick === 'favourites' && !saved.length ? 'Your favourites' : 'Nothing here' : words ? `${n} for “${words}”` : muscle ? `${n} for your ${muscle.toLowerCase()}`
     : pick === 'favourites' ? n === 1 ? 'Your one favourite' : `Your ${n} favourites` : area ? `${n} for your ${areaWords[area]}` : `${n} movements`;
   const on = filters.gear.length + (filters.level ? 1 : 0);
   const extras = [...filters.gear.map(g => ({ key: g as string, label: g === 'none' ? 'No equipment' : gearName[g], off: () => setFilters(f => ({ ...f, gear: f.gear.filter(x => x !== g) })) })),
     ...(filters.level ? [{ key: 'level', label: levelName[filters.level] as string, off: () => setFilters(f => ({ ...f, level: null })) }] : []),
     ...(muscle ? [{ key: 'muscle', label: muscle as string, off: () => setMuscle(null) }] : [])];
 
-  return <View style={[l.fill, { backgroundColor: skin.page }]} onLayout={({ nativeEvent: { layout } }) => { if (layout.width) setBox({ w: layout.width, h: layout.height }); }}>
+  return <View style={[l.fill, { backgroundColor: skin.page }]} onLayout={({ nativeEvent: { layout } }) => { if (layout.width) { setBox({ w: layout.width, h: layout.height }); Object.assign(page, { w: layout.width, h: layout.height }); } }}>
     <Animated.ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: heights.header, paddingBottom: size.end }}>
       <View style={l.heading}>
@@ -126,6 +126,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
       <View style={{ height: n ? height : 0 }} onLayout={({ nativeEvent: { layout } }) => setListTop(layout.y)}>
         {ready && shown.map(p => <Tile key={p.item.id} spot={p} order={placed.indexOf(p)} playing={playing} fresh={!met.has(p.item.id)} open={open} heart={heart} measured={measured} />)}
       </View>
+      {n > 0 && n < 4 && !favourites && <View style={l.onward}><TextLink label={`See all ${movements.length}`} icon="library" onPress={clearAll} /></View>}
       {n === 0 && <Nothing query={words} favourites={pick === 'favourites' && !saved.length} narrowed={on > 0} clear={clearAll} point={point} />}
     </Animated.ScrollView>
 
@@ -139,7 +140,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
       </Animated.View>
       <View style={[l.row, l.rowTop, { paddingTop: inset }]} onLayout={({ nativeEvent: { layout } }) => { if (layout.height) setHeights(now => ({ ...now, row: layout.height })); }}>
         {nav.depth > 1 && !searching && <Tool label="Back" icon="back" color={paper} onPress={nav.back} testID="library-back" />}
-        <SearchField field={field} paper={paper} value={query} busy={searching || !!query} onChangeText={type} onFocus={() => setSearching(true)} onClear={leaveSearch} />
+        <SearchField field={field} paper={paper} prompt={scale > 1.1 || (nav.depth > 1 && !searching) ? 'Search' : 'Search movements'} value={query} busy={searching || !!query} onChangeText={type} onFocus={() => setSearching(true)} onClear={leaveSearch} />
         <Tool label="Point to a muscle" icon="body" color={paper} on={panel === 'muscles'} onPress={point} testID="point" />
         <Tool label={on ? `Filters, ${on} on` : 'Filters'} icon="sliders" color={paper} on={panel === 'filter'} count={on} testID="filter"
           onPress={() => { field.current?.blur(); setPanel(p => p === 'filter' ? null : 'filter'); }} />
@@ -158,7 +159,7 @@ function Nothing({ query, favourites, narrowed, clear, point }: { query: string;
       <Cutout shape="leaf" color={skin.papers.middle.sheet} turn={70} style={l.emptyShape} />
       <Mover item={movementById['side-leg-lift']} playing={false} phase={0.5} label="" />
     </View></Pinned>
-    <Words as="heading" center>{favourites ? 'Keep the ones you like' : 'Nothing here yet'}</Words>
+    {favourites && <Words as="heading" center>Keep the ones you like</Words>}
     <Words soft center>{favourites ? 'Tap a heart on any movement and it will wait for you here.'
       : query ? 'Try a shorter word, or something from your day, like “stairs” or “groceries”.' : narrowed ? 'Take one filter off and more people will turn up.' : 'Have a look through all of them instead.'}</Words>
     <View style={l.emptyWays}>

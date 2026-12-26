@@ -11,16 +11,16 @@ import { picks, type Pick } from './libraryLayout';
 import { Strip } from './libraryPaper';
 
 const typing: TextInputProps = { autoCorrect: false, autoCapitalize: 'none', returnKeyType: 'search', clearButtonMode: 'never' };
-export function SearchField({ field, value, onChangeText, onFocus, onClear, busy, paper }: {
+export function SearchField({ field, value, onChangeText, onFocus, onClear, busy, paper, prompt }: {
   field: React.RefObject<TextInput | null>; value: string; onChangeText(text: string): void; onFocus(): void; onClear(): void;
-  /** Someone is searching, so offer a way out. */ busy: boolean; paper: string;
+  /** Someone is searching, so offer a way out. */ busy: boolean; paper: string; prompt: string;
 }) {
   const skin = useSkin();
   const scale = useTextScale();
   return <View style={l.field}>
-    <Strip color={paper} />
+    <Strip color={paper} edge={busy ? skin.action : undefined} />
     <Icon name="search" color={skin.soft} size={22} />
-    <TextInput ref={field} {...typing} accessibilityLabel="Search movements" placeholder="Search" placeholderTextColor={skin.soft} value={value} testID="search"
+    <TextInput ref={field} {...typing} accessibilityLabel="Search movements" placeholder={prompt} placeholderTextColor={skin.soft} value={value} testID="search"
       onChangeText={onChangeText} onFocus={onFocus} selectionColor={skin.action}
       style={[l.input, { color: skin.ink, fontFamily: skin.book, fontSize: faces.body.size * scale }]} />
     {busy && <Tap label="Clear search" onPress={onClear} testID="clear-search"><View style={l.inFieldTap}><Icon name="close" color={skin.ink} size={20} /></View></Tap>}
@@ -41,7 +41,7 @@ export function Tool({ label, icon, onPress, color, on, count = 0, testID }: {
   </Tap>;
 }
 
-function Piece({ pick, count, chosen, onPress }: { pick: Pick; count: number; chosen: boolean; onPress(): void }) {
+function Piece({ pick, count, chosen, area, onPress }: { pick: Pick; count: number; chosen: boolean; /** The sheet behind, so nothing is cut from the same colour. */ area: Pick | null; onPress(): void }) {
   const skin = useSkin();
   const calm = useCalm();
   const lift = useRef(new Animated.Value(chosen ? 1 : 0)).current;
@@ -53,9 +53,7 @@ function Piece({ pick, count, chosen, onPress }: { pick: Pick; count: number; ch
   }, [chosen, calm, lift]);
   const name = pick === 'all' ? 'All' : pick === 'favourites' ? 'Favourites' : familyName[pick];
   const art = pick === 'all' ? <>
-    <Cutout flat shape="shell" color={skin.papers.back.sheet} style={l.stackA} />
-    <Cutout flat shape="pebble" color={skin.papers.hips.sheet} style={l.stackB} />
-    <Cutout flat shape="sun" color={skin.papers.legs.sheet} style={l.stackC} />
+    {(['back', 'hips', 'legs', 'middle'] as const).filter(f => f !== area).slice(0, 3).map((f, i) => <Cutout key={f} flat shape={familyShape[f]} color={skin.papers[f].sheet} style={[l.stackA, l.stackB, l.stackC][i]} />)}
   </> : pick === 'favourites' ? <View style={l.heartPiece}><Icon name="heart" fill color={skin.heat} size={size.piece + 10} /></View>
     // The chosen area is the hole its piece was cut from: the page shows through the coloured sheet.
     : <Cutout flat={chosen} shape={familyShape[pick]} color={chosen ? skin.page : skin.papers[pick].sheet} style={l.fit} />;
@@ -76,7 +74,7 @@ function Piece({ pick, count, chosen, onPress }: { pick: Pick; count: number; ch
 /** Browse by body area: loose pieces of paper to pick from. */
 export function Pieces({ chosen, counts, pick }: { chosen: Pick | null; counts: Record<Pick, number>; pick(next: Pick): void }) {
   return <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={l.strip} accessibilityRole="tablist">
-    {picks.map(name => <Piece key={name} pick={name} count={counts[name]} chosen={name === chosen} onPress={() => pick(name)} />)}
+    {picks.map(name => <Piece key={name} pick={name} count={counts[name]} chosen={name === chosen} area={chosen} onPress={() => pick(name)} />)}
   </ScrollView>;
 }
 

@@ -106,7 +106,7 @@ const week: Art = (() => {
       day(254, 'page', 6, { d: `M246 ${at(254) - 6}h14v7a7 7 0 0 1-14 0ZM260 ${at(254) - 4}q6 0 5 5q-1 3-6 3`, stroke: 'deep-back', fill: 'back', width: 2.6, flat: true }),
       { pin: [194, 128], swing: 26, parts: [{ d: slip(178, 152, 34, 47, 27, 4), fill: 'arms' }, { d: 'M170 144L188 153M166 153L178 159', stroke: 'page', width: 3.6, flat: true }] },
     ],
-    spots: [{ pieces: [3], box: [32, 50, 46, 72] }, { pieces: [7], box: [190, 62, 48, 72] }, { pieces: [9], box: [148, 118, 62, 70] }, { pieces: [0], box: [200, 22, 104, 104] }],
+    spots: [{ pieces: [3], box: [32, 50, 46, 72] }, { pieces: [7], box: [190, 62, 48, 72] }, { pieces: [9], box: [148, 118, 62, 70] }, { pieces: [8], box: [230, 52, 48, 72] }],
   };
 })();
 
@@ -157,7 +157,7 @@ const rest: Art = {
 const door: Art = {
   outline: cut([[8, 74], [70, 28], [160, 14], [262, 16], [312, 60], [316, 206], [160, 216], [4, 208]], 26), sheet: 'back', onSheet: 'ink', base: 'deep-back', onBase: 'page',
   pieces: [
-    only({ d: loop([[18, 62], [30, 46], [50, 48], [66, 36], [90, 44], [98, 58], [86, 70], [34, 72]]), fill: 'page' }),
+    only({ d: loop([[46, 74], [57, 60], [75, 62], [90, 51], [112, 58], [119, 70], [108, 81], [60, 83]]), fill: 'page' }),
     only({ d: cut([[146, 40], [294, 30], [298, 200], [148, 200]], 4), fill: 'page' },
       { d: cut([[190, 88], [256, 85], [258, 190], [190, 190]], 4), fill: 'sun', flat: true },
       { d: cut([[190, 190], [258, 190], [240, 164], [206, 164]], 2), fill: 'sunPale', flat: true },
@@ -175,7 +175,7 @@ const door: Art = {
 
 /** One signed note, its limits still attached. */
 const note: Art = {
-  outline: loop([[18, 112], [40, 46], [96, 34], [150, 12], [224, 26], [290, 40], [308, 104], [298, 172], [240, 206], [160, 214], [76, 204], [28, 176]]), sheet: 'arms', onSheet: 'ink', base: 'arms', onBase: 'ink',
+  outline: loop([[14, 118], [26, 54], [70, 20], [140, 10], [224, 10], [292, 34], [312, 104], [300, 176], [246, 210], [160, 217], [70, 214], [22, 180]]), sheet: 'arms', onSheet: 'ink', base: 'arms', onBase: 'ink',
   pieces: [
     { pin: [150, 214], swing: 5, parts: [{ d: slip(172, 116, 150, 176, 8, 2, 4), fill: 'pale-arms' }] },
     { pin: [120, 30], swing: -4, parts: [{ d: slip(142, 114, 150, 176, -5, 5, 4), fill: 'page' },

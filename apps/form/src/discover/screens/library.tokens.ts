@@ -6,8 +6,8 @@ export const size = {
   edge: 16, gap: 10, rowGap: 16,
   /** How far the right column starts below the left, so rows never line up like a table. */
   stagger: 28, uneven: 46,
-  /** Figure heights: arms overhead, standing, bent forward, lying down. */
-  tall: 226, stand: 204, bent: 186, low: 156,
+  /** Figure heights: arms overhead, standing, bent forward, on hands, lying flat. */
+  tall: 226, stand: 204, bent: 186, low: 152, flat: 128,
   name: 22, need: 22, letter: 9.1, padded: 6,
   field: 50, piece: 58, wave: 13, overlap: 22,
   end: space.bar + space.coach + 44,
@@ -25,7 +25,7 @@ export const l = StyleSheet.create({
   /* tile */
   tile: { position: 'absolute' },
   person: { position: 'absolute', top: 0, bottom: 0, left: -8, right: -8 },
-  personLow: { position: 'absolute', top: -6, bottom: 0, left: 0, right: 0 },
+  personLow: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 160 },
   shape: { top: '17%', bottom: '3%', left: '3%', right: '3%' },
   shapeLow: { top: '18%', bottom: 0, left: '6%', right: '6%' },
   words: { paddingLeft: size.padded },
@@ -41,7 +41,7 @@ export const l = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: size.edge - 4, zIndex: 2 },
   rowTop: { position: 'absolute', top: 0, left: 0, right: 0, paddingBottom: 2 },
   field: { flex: 1, minHeight: size.field, flexDirection: 'row', alignItems: 'center', paddingLeft: 16 },
-  input: { flex: 1, minHeight: size.field, paddingVertical: 8, paddingHorizontal: 8, minWidth: 0, outlineWidth: 0 },
+  input: { flex: 1, minHeight: size.field, paddingVertical: 8, paddingHorizontal: 8, minWidth: 0, position: 'relative', zIndex: 1, outlineStyle: 'none' } as object,
   inFieldTap: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   tool: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -4, right: -4, minWidth: 25, minHeight: 25, alignItems: 'center', justifyContent: 'center' },
@@ -60,6 +60,7 @@ export const l = StyleSheet.create({
   empty: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 4, gap: 8 },
   emptyStage: { width: 230, height: 200 },
   emptyShape: { top: 24, right: 24, bottom: 4, left: 24 },
+  onward: { alignItems: 'center', paddingTop: 10 },
   emptyWays: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 8 },
   /* filter */
   veil: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 8 },

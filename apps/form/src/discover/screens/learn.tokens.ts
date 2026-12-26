@@ -1,6 +1,8 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type TextStyle } from 'react-native';
 import { space } from '../theme.tokens';
 
+/** The field draws its own ring, so the browser's square one stays away. */
+const ringless = Platform.select({ web: { outlineStyle: 'none' } as unknown as TextStyle, default: {} });
 export const k = StyleSheet.create({
   fill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   shrink: { flex: 1 },
@@ -9,8 +11,8 @@ export const k = StyleSheet.create({
   page: { flex: 1 },
   scroll: { paddingBottom: space.bar + space.coach + 44 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: space.edge },
-  field: { flex: 1, minHeight: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, gap: 8 },
-  input: { flex: 1, minHeight: 50, outlineWidth: 0 },
+  field: { flex: 1, minHeight: 50, borderRadius: 25, borderWidth: 2, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, gap: 8 },
+  input: { flex: 1, minHeight: 46, ...ringless },
   chips: { paddingHorizontal: space.edge, gap: 8, paddingVertical: 4 },
   chipBand: { marginTop: 10, marginBottom: 12, flexGrow: 0 },
   /* the big cover */
@@ -49,7 +51,7 @@ export const k = StyleSheet.create({
   noteSide: { width: 212 }, noteEven: { flex: 1 },
   noteInner: { flexGrow: 1, minHeight: 128, paddingHorizontal: 17, paddingTop: 16, paddingBottom: 38, gap: 6 },
   noteMore: { position: 'absolute', right: 13, bottom: 12 },
-  noteOpen: { marginTop: -16, marginHorizontal: space.edge, paddingHorizontal: 20, paddingTop: 26, paddingBottom: 22, gap: 10 },
+  noteOpen: { marginTop: -7, marginHorizontal: space.edge, paddingHorizontal: 20, paddingTop: 26, paddingBottom: 22, gap: 10 },
   noteOpenSpread: { marginHorizontal: 0 },
   care: { paddingHorizontal: space.edge, marginTop: 6 },
   /* search */
@@ -57,9 +59,10 @@ export const k = StyleSheet.create({
   hit: { flexDirection: 'row', gap: 14, alignItems: 'center', minHeight: 72 },
   hitArt: { width: 96, aspectRatio: 320 / 220 },
   /* website */
-  siteHead: { flexDirection: 'row', alignItems: 'center', gap: 28, paddingHorizontal: 40, minHeight: 72 },
-  siteLink: { minHeight: 48, justifyContent: 'center' },
-  siteMark: { left: -12, right: -12, top: 6, bottom: 6 },
+  siteHead: { flexDirection: 'row', alignItems: 'center', gap: 34, paddingHorizontal: 40, minHeight: 76, width: '100%', maxWidth: 1180, alignSelf: 'center' },
+  siteWord: { minHeight: 48, justifyContent: 'center' }, siteName: { fontSize: 32, lineHeight: 40 },
+  siteLink: { minHeight: 48 },
+  siteMark: { left: -14, right: -14, top: 4, bottom: 4 },
   siteBody: { width: '100%', maxWidth: 1180, alignSelf: 'center', paddingHorizontal: 40, paddingBottom: 90, gap: 36 },
   siteIntro: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20, marginTop: 14 },
   siteSearch: { width: 320, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },

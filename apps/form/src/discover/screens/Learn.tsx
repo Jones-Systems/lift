@@ -31,12 +31,14 @@ function Meta({ item, ink }: { item: Shelved; ink?: string }) {
     {!!now && !now.done && read > 0 && <View style={k.smallVine}><Vine count={count} read={read} stem={color} leaf={ink ?? skin.action} bud={color} /></View>}
   </View>;
 }
-/** Remembers where the cover is, so the article can open out of it. */
+/** Notes where the cover is as it is pressed, so the article can open out of it. */
 function useCover(slug: string) {
   const ref = useRef<View>(null);
-  const place = useRef<{ x: number; y: number; w: number } | null>(null);
-  const look = () => ref.current?.measureInWindow((x, y, w) => { place.current = { x, y, w }; });
-  return { ref, look, leave: () => { if (place.current) leaveFrom(slug, place.current); } };
+  const leave = () => {
+    const box = (ref.current as unknown as { getBoundingClientRect?(): { x: number; y: number; width: number } } | null)?.getBoundingClientRect?.();
+    if (box?.width) leaveFrom(slug, { x: box.x, y: box.y, w: box.width });
+  };
+  return { ref, leave };
 }
 const linkLabel = (item: Shelved, done?: boolean) => `${item.title}. ${done ? 'You’ve read this one' : item.minutes + ' minute read'}`;
 
@@ -46,11 +48,11 @@ function Lead({ item, kicker, height, size, site }: { item: Shelved; kicker: str
   const { reading } = useHost();
   const art = arts[item.art];
   const ink = skin[art.onBase];
-  const { ref, look, leave } = useCover(item.slug);
+  const { ref, leave } = useCover(item.slug);
   return <Pinned tilt={3} style={site ? undefined : k.lead}>
     <PaperLink to={{ screen: 'article', id: item.slug }} before={leave} label={`${kicker}. ${linkLabel(item, reading[item.slug]?.done)}`} testID="lead">
-      <View ref={ref} onLayout={look} onTouchStart={look} onPointerEnter={look}>
-        <View style={[k.slip]}><Sheet shape="strip" color={skin.page} /><Words as="small" bold color={skin.action}>{kicker}</Words></View>
+      <View ref={ref}>
+        <View style={[k.slip]}><Sheet shape="strip" color={skin.action} /><Words as="small" bold color={skin.onAction}>{kicker}</Words></View>
         <View style={[k.art, { height }]}>
           <Sheet shape="top" color={toneOf(skin, art.sheet)} style={k.topSheet} />
           <Picture name={item.art} style={{ height, width: height * cover.ratio }} />
@@ -70,10 +72,10 @@ export function Cover({ item, tilt = 5, delay = 0, size = 'small' }: { item: She
   const skin = useSkin();
   const { reading } = useHost();
   const done = reading[item.slug]?.done;
-  const { ref, look, leave } = useCover(item.slug);
+  const { ref, leave } = useCover(item.slug);
   return <Pinned tilt={tilt} delay={delay}>
     <PaperLink to={{ screen: 'article', id: item.slug }} before={leave} label={linkLabel(item, done)} testID={'cover-' + item.slug}>
-      <View ref={ref} onTouchStart={look} onPointerEnter={look} style={k.cover}>
+      <View ref={ref} style={k.cover}>
         <Picture name={item.art} sheet style={k.picture} />
         {done && <View style={k.mark}><Daisy size={mark.small} petals={skin.page} middle={skin.sun} tick={skin.ink} /></View>}
         <View style={k.coverWords}><Title level={3} size={size}>{item.title}</Title><Meta item={item} /></View>
@@ -87,11 +89,11 @@ export function Band({ item, flip, kicker }: { item: Shelved; flip?: boolean; ki
   const { reading } = useHost();
   const done = reading[item.slug]?.done;
   const art = arts[item.art], ink = skin[art.onSheet];
-  const { ref, look, leave } = useCover(item.slug);
+  const { ref, leave } = useCover(item.slug);
   const picture = <Picture name={item.art} style={k.bandArt} />;
   return <Pinned tilt={flip ? -2.5 : 2.5}>
     <PaperLink to={{ screen: 'article', id: item.slug }} before={leave} label={`${kicker ? kicker + '. ' : ''}${linkLabel(item, done)}`} testID={'cover-' + item.slug}>
-      <View ref={ref} onTouchStart={look} onPointerEnter={look} style={k.band}>
+      <View ref={ref} style={k.band}>
         <Sheet shape="band" color={toneOf(skin, art.sheet)} />
         {flip && picture}
         <View style={[k.bandWords, flip ? k.bandRight : k.bandLeft]}>
@@ -150,9 +152,10 @@ function Results({ query, clear }: { query: string; clear(note: boolean): void }
 function Field({ query, change, close, site }: { query: string; change(text: string): void; close?(): void; site?: boolean }) {
   const skin = useSkin();
   const scale = useTextScale();
-  return <View style={[k.field, site && k.siteSearch, { backgroundColor: skin.quiet }]}>
+  const [focused, setFocused] = useState(false);
+  return <View style={[k.field, site && k.siteSearch, { backgroundColor: skin.quiet, borderColor: focused ? skin.action : skin.quiet }]}>
     <Icon name="search" color={skin.soft} size={21} />
-    <TextInput value={query} onChangeText={change} autoFocus={!site} accessibilityLabel="Search the articles" placeholder="Search the articles" placeholderTextColor={skin.soft}
+    <TextInput value={query} onChangeText={change} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} autoFocus={!site} accessibilityLabel="Search the articles" placeholder="Search the articles" placeholderTextColor={skin.soft}
       autoCorrect={false} returnKeyType="search" style={[k.input, { color: skin.ink, fontFamily: skin.book, fontSize: type.body.size * scale }]} />
     {(close || !!query) && <Round label="Close search" icon="close" size={20} onPress={close ?? (() => change(''))} />}
   </View>;
@@ -178,8 +181,8 @@ export function Learn({ site }: { site: boolean }) {
   const kicker = begun ? 'Carry on reading' : reading[lead.slug]?.done ? 'Worth another look' : filter === 'all' ? 'A good one to start with' : 'Start here';
   const chips = <>
     <Chip label="All" selected={filter === 'all'} onPress={() => choose('all')} />
-    {topics.map(t => <Chip key={t.id} label={t.label} selected={filter === t.id} onPress={() => choose(t.id)} />)}
     <Chip label="Quick reads" selected={filter === 'quick'} onPress={() => choose('quick')} />
+    {topics.map(t => <Chip key={t.id} label={t.label} selected={filter === t.id} onPress={() => choose(t.id)} />)}
   </>;
   const found = query.trim() ? <Results query={query} clear={note => { setQuery(''); setSearching(false); if (note) choose('quick'); }} /> : null;
 

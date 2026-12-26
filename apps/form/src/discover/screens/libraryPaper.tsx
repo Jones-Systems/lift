@@ -7,12 +7,12 @@ import { useCalm, useSkin } from '../theme';
 import { l, size } from './library.tokens';
 
 /** A long hand-cut strip that fills whatever it sits behind, however tall the words make it. */
-export function Strip({ color, shadow, flip, style }: { color: string; shadow?: boolean; flip?: boolean; style?: StyleProp<ViewStyle> }) {
+export function Strip({ color, shadow, flip, edge, style }: { color: string; shadow?: boolean; flip?: boolean; /** Draws the edge too, to show where the keyboard is. */ edge?: string; style?: StyleProp<ViewStyle> }) {
   const { shade } = useSkin();
   const mirror = flip ? 'translate(202 0) scale(-1 1)' : undefined;
   return <Svg pointerEvents="none" style={[l.cover, style]} width="100%" height="100%" viewBox="5 64 192 72" preserveAspectRatio="none">
     {shadow && <Path d={cutouts.strip} fill={shade} transform={flip ? 'translate(202 3) scale(-1 1)' : 'translate(0 3)'} />}
-    <Path d={cutouts.strip} fill={color} transform={mirror} />
+    <Path d={cutouts.strip} fill={color} transform={mirror} stroke={edge} strokeWidth={edge ? 2.5 : 0} vectorEffect="non-scaling-stroke" />
   </Svg>;
 }
 

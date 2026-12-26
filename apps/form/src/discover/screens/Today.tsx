@@ -57,7 +57,7 @@ export function Today() {
       </View>
     </View>
     <Button label="See it and start" icon="play" onPress={() => nav.open({ kind: 'start', workoutId: plan.id })} />
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={g.bleed} contentContainerStyle={h.pieces}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[g.bleed, h.piecesBox]} contentContainerStyle={h.pieces}>
       {plan.moves.map((move, i) => {
         const item = movementById[move.id];
         return <Pinned key={move.key} delay={i * 60}><Tap label={`${item.name}. ${setsLine(move, prefs.unit)}`} onPress={() => nav.go({ screen: 'movement', id: item.id })} style={h.piece}>

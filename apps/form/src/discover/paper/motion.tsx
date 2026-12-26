@@ -31,6 +31,14 @@ export function Pinned({ children, tilt = 6, delay = 0, style }: {
   }]}>{children}</Animated.View>;
 }
 
+/** The web build reads only the aria names, and each kind of control may carry only its own. */
+const said = (role: AccessibilityRole, state?: AccessibilityState) => ({
+  'aria-checked': role === 'radio' || role === 'switch' || role === 'checkbox' ? state?.checked ?? false : undefined,
+  'aria-selected': role === 'tab' ? state?.selected ?? false : undefined,
+  // A pressed choice, such as a filter, that is neither a tab nor a radio.
+  'aria-pressed': role === 'button' && state?.selected !== undefined ? state.selected : undefined,
+  'aria-expanded': state?.expanded,
+});
 /** Everything tappable presses flat against the page, and springs back up. The tap itself is immediate. */
 export function Tap({ children, onPress, label, hint, role = 'button', state, disabled, style, hitSlop, testID, lift = 1 }: {
   children: ReactNode; onPress(): void; label: string; hint?: string; role?: AccessibilityRole; state?: AccessibilityState;
@@ -43,7 +51,7 @@ export function Tap({ children, onPress, label, hint, role = 'button', state, di
     Animated.spring(press, { toValue, stiffness: 420, damping: toValue ? 30 : 13, mass: 0.7, useNativeDriver: native, isInteraction: false }).start();
   };
   return <Pressable accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} testID={testID}
-    accessibilityState={{ disabled: !!disabled, ...state }} disabled={disabled} hitSlop={hitSlop} onPress={onPress}
+    accessibilityState={{ disabled: !!disabled, ...state }} {...said(role, state)} disabled={disabled} hitSlop={hitSlop} onPress={onPress}
     onPressIn={() => move(1)} onPressOut={() => move(0)} style={[style, disabled && p.dim]}>
     <Animated.View style={[p.tapInner, { transform: [
       { scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, 1 - 0.045 * lift] }) },

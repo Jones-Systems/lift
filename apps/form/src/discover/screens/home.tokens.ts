@@ -8,7 +8,7 @@ export const h = StyleSheet.create({
   heroPerson: { position: 'absolute', right: -18, top: -4, width: 236, height: 262 },
   heroWords: { position: 'absolute', left: 0, top: 22, width: 214, gap: 4 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pieces: { gap: 10, paddingHorizontal: 20, paddingVertical: 6 },
+  pieces: { gap: 10, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 26 }, piecesBox: { marginBottom: -20 },
   piece: { width: 124 },
   pieceArt: { height: 104 }, piecePaper: { top: 8, right: 8, bottom: 4, left: 8 },
   group: { flexDirection: 'row', alignItems: 'center', gap: 14 },
