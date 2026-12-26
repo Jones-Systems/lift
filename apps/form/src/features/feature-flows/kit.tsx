@@ -80,7 +80,7 @@ export function FlowColumn({ textScale, children, testID }: { textScale?: number
  * The most a band of fixed chrome lets its text grow (see `flow.dock.textMaxScale`). Undefined on the page,
  * where text follows the full size.
  */
-const TextCap = createContext<number | undefined>(undefined);
+export const TextCap = createContext<number | undefined>(undefined);
 
 /** The tighter of the role's own cap and the band's cap. */
 function capFor(role: TypeRole, band: number | undefined): number | undefined {

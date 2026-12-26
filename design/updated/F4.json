@@ -1,0 +1,76 @@
+{
+  "code": "F4",
+  "title": "Report a problem and Membership",
+  "state": "draft",
+  "summary": "Point at what went wrong and a ladybug carries your note to the team; membership is a pop-up page that shows what you have.",
+  "changes": [
+    "You point at the part that went wrong on a small picture of your own screen, instead of reading instructions first.",
+    "Ready phrases mean most reports need no typing, and you always see exactly what will be sent.",
+    "After you send, one story shows your note on its way, arrived, unsure or waiting offline, in kind words.",
+    "A new page lists your earlier notes and where each one is.",
+    "Membership shows what Form Plus adds as a paper scene that stands up, with no plan chosen for you and no pressure.",
+    "Restoring a purchase or using a code is now easy to find instead of at the bottom of a long page."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Report: show us where",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-entry"
+    },
+    {
+      "title": "Report: what happened",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-note"
+    },
+    {
+      "title": "Report: check and send",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-review"
+    },
+    {
+      "title": "Report: on its way",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-sending"
+    },
+    {
+      "title": "Report: arrived",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-sent"
+    },
+    {
+      "title": "Report: not sure it arrived",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-failed"
+    },
+    {
+      "title": "Report: offline",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-offline"
+    },
+    {
+      "title": "Report: your notes",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=margin-notes"
+    },
+    {
+      "title": "Membership: what you have",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-member"
+    },
+    {
+      "title": "Membership: Form Plus",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-plus"
+    },
+    {
+      "title": "Membership: status not confirmed",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-unknown"
+    },
+    {
+      "title": "Membership: nothing to restore",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-restore-none"
+    },
+    {
+      "title": "Membership: use a code",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-redeem"
+    },
+    {
+      "title": "Membership: Plus active",
+      "path": "?gallery=1&page=feature-flows&flow=margin-note-membership&chrome=0&state=membership-active"
+    }
+  ]
+}

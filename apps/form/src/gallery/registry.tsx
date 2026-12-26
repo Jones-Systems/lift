@@ -30,7 +30,7 @@ export const galleryPages: readonly GalleryPage[] = [
   {
     id: 'feature-flows',
     title: 'Feature flows',
-    description: 'Body form review and measurements, voice coaching v3, Community v7, Margin Note and Membership v2, every screen.',
+    description: 'Body form review and measurements, voice coaching v3, Community v7, Report a problem and Membership, every screen.',
     Component: FeatureFlowsGallery,
   },
 ];

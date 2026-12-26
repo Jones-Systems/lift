@@ -1,5 +1,5 @@
 // Gallery page for the secondary signature flows (web: ?gallery=1&page=feature-flows). It lists four flows:
-// Body (form review and measurements), Voice coaching v3, Community v7, and Margin Note with Membership v2.
+// Body (form review and measurements), Voice coaching v3, Community v7, and Report a problem with Membership.
 // Each opens full height in its own phone column. A 44 pt bar above it names the flow and screen and opens
 // the choices (flow, screen, text size); `&chrome=0` hides the bar for clean captures. Sample data only.
 import { useCallback, useState, type ReactNode } from 'react';
@@ -59,12 +59,12 @@ export const FLOWS: readonly FlowSpec[] = [
   },
   {
     id: 'margin-note-membership',
-    title: 'Margin Note and Membership v2',
-    summary: 'Report a problem as a note on a sheet of paper. Then the member card, a clearly labelled plan preview, restore and redeem.',
+    title: 'Report a problem and Membership',
+    summary: 'Point at what went wrong and a ladybug carries your note to the people who build Form. Then membership as a pop-up page that shows what you have.',
     icon: 'pencil',
     screens: [
-      ...MARGIN_STATES.map((item) => ({ id: `${MARGIN_PREFIX}${item.id}`, label: item.label, group: 'Margin Note' })),
-      ...MEMBERSHIP_STATES.map((item) => ({ id: `${MEMBERSHIP_PREFIX}${item.id}`, label: item.label, group: 'Membership v2' })),
+      ...MARGIN_STATES.map((item) => ({ id: `${MARGIN_PREFIX}${item.id}`, label: item.label, group: 'Report a problem' })),
+      ...MEMBERSHIP_STATES.map((item) => ({ id: `${MEMBERSHIP_PREFIX}${item.id}`, label: item.label, group: 'Membership' })),
     ],
     render: (screen) => (screen.startsWith(MEMBERSHIP_PREFIX)
       ? <Membership state={screen.slice(MEMBERSHIP_PREFIX.length) as MembershipState} />
