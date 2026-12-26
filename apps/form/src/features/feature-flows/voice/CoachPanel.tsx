@@ -332,7 +332,7 @@ const s = StyleSheet.create({
     borderColor: t.color.controlBorder, backgroundColor: voice.color.surface, paddingHorizontal: voice.field.paddingX,
   },
   fieldFocused: { borderColor: t.color.ink, boxShadow: `inset 0 0 0 ${t.stroke.control}px ${t.color.ink}` },
-  input: { color: t.color.ink, paddingVertical: t.space.s0, minWidth: 0, height: '100%', outlineWidth: 0 } as object,
+  input: { color: t.color.ink, paddingVertical: t.space.s0, minWidth: 0, height: '100%', outlineWidth: 0, outlineStyle: 'none' } as object,
 
   openers: { flexGrow: 0 },
   openersContent: { gap: voice.chip.gap, alignItems: 'center' },

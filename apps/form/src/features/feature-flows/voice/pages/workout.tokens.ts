@@ -79,10 +79,10 @@ export const workout = {
   finish: {
     stage: 276, stageCompact: 188, figure: 248, figureCompact: 168, sun: 226, sunCompact: 158, pieces: 34, piece: 14,
     /** Flight and settle of the paper pieces, and the stagger between number stones (ms). */
-    flight: 1900, spread: 0.49, rise: 0.52, floor: 0.45, band: 0.09, stonePause: 160, stoneStep: 110, count: 1100,
-    stones: [{ size: 136, drop: 0 }, { size: 114, drop: 24 }, { size: 104, drop: 4 }],
-    stonesCompact: [{ size: 108, drop: 0 }, { size: 92, drop: 16 }, { size: 84, drop: 2 }],
-    stoneOverlap: -6, growWithText: 0.75, blobTurn: '-8deg',
+    flight: 1900, spread: 0.49, rise: 0.52, floor: 0.47, band: 0.15, stonePause: 160, stoneStep: 110, count: 1100,
+    stones: [{ size: 132, drop: 0 }, { size: 108, drop: 24 }, { size: 98, drop: 4 }],
+    stonesCompact: [{ size: 106, drop: 0 }, { size: 88, drop: 16 }, { size: 82, drop: 2 }],
+    stoneOverlap: -6, growWithText: 0.38, blobTurn: '-8deg',
   },
 
   motion: { hop: voice.motion.hop, turn: voice.motion.turn, soft: voice.motion.soft, hopIn: 0.9, stepPop: 1.9 },

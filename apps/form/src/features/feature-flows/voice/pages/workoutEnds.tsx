@@ -13,7 +13,7 @@ import { Target, type PageProps } from '../contract';
 import { currentSet, loadWords, MOVES, setTotals, targets, type AppState } from '../model';
 import { Deal, Turn } from '../turn';
 import { unlogSet } from './workoutActive';
-import { HeldFigure } from './workoutFigure';
+import { amountWords, HeldFigure } from './workoutFigure';
 import { carryOn, elapsedMs, useRun } from './workoutRest';
 import { workout as w } from './workout.tokens';
 
@@ -80,7 +80,7 @@ export function ReadyWorkout({ app }: PageProps) {
                       </View>
                       <View style={s.readyWords}>
                         <T role="bodyStrong">{move.name}</T>
-                        <T role="meta" tone="secondary">{sets} · {loadWords(first.kg)}</T>
+                        <T role="meta" tone="secondary">{amountWords(sets, first.kg, large)}</T>
                       </View>
                     </View>
                   </Turn>
@@ -98,10 +98,13 @@ export function ReadyWorkout({ app }: PageProps) {
 
 /** Fixed scatter, so the pieces always land in the same friendly heap (and stay put under Reduce Motion). */
 const SCATTER = Array.from({ length: w.finish.pieces }, (_unused, index) => {
-  // Two unrelated steps through the unit interval: evenly spread, never in rows.
-  const across = (index * 0.618) % 1;
-  const other = (index * 0.755 + 0.3) % 1;
-  return { x: across * 2 - 1, up: 0.45 + other * 0.55, rest: (index * 0.382) % 1, spin: (across < 0.5 ? -1 : 1) * (200 + other * 260), tone: index % w.color.paper.length, shape: index % 3, late: other * 0.16 };
+  // Each piece gets a slot across the floor and is nudged off it, so the heap is even but never in rows.
+  const chance = (salt: number) => { const wide = Math.sin((index + 1) * salt) * 43758.5453; return wide - Math.floor(wide); };
+  const across = (index + 0.5 + (chance(12.9898) - 0.5) * 1.6) / w.finish.pieces;
+  return {
+    x: across * 2 - 1, up: 0.35 + chance(78.233) * 0.65, rest: chance(37.719), spin: (across < 0.5 ? -1 : 1) * (160 + chance(4.581) * 380),
+    tone: Math.floor(chance(9.151) * w.color.paper.length), shape: Math.floor(chance(26.37) * 3), late: chance(53.17) * 0.2, tumble: 380 + chance(61.73) * 700,
+  };
 });
 
 function Piece({ p, piece, width, height }: { p: SharedValue<number>; piece: (typeof SCATTER)[number]; width: number; height: number }) {
@@ -124,7 +127,7 @@ function Piece({ p, piece, width, height }: { p: SharedValue<number>; piece: (ty
         { translateX: far * out + flutter },
         { translateY: y },
         { rotate: `${piece.spin * at}deg` },
-        { rotateX: `${(1 - at) * 620}deg` },
+        { rotateX: `${(1 - at) * piece.tumble}deg` },
       ],
     };
   });
@@ -138,7 +141,7 @@ function Stone({ index, value, unit, size, drop, tone, format }: { index: number
   const points = useTextPoints(role);
   const grow = 1 + Math.max(0, fontScale - 1) * w.finish.growWithText;
   const p = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { p.value = reduce ? 1 : withDelay(w.finish.stonePause + index * w.finish.stoneStep, withSpring(1, w.motion.hop)); }, [p, reduce, index]);
+  useEffect(() => { p.value = reduce ? 1 : withDelay(w.finish.stonePause + index * w.finish.stoneStep, withSpring(1, w.motion.turn)); }, [p, reduce, index]);
   const landed = useAnimatedStyle(() => ({ transform: [{ scale: p.value }, { rotate: `${(1 - p.value) * (index % 2 ? 24 : -24)}deg` }] }));
   return (
     <Animated.View accessible accessibilityLabel={`${format ? format(value) : value} ${unit}`} style={[s.number, { minWidth: size * grow, minHeight: size * grow, marginTop: drop, backgroundColor: tone }, landed]}>
@@ -156,7 +159,8 @@ const lifted = (app: AppState) => app.workout.blocks.flatMap((block) => block.se
 export function FinishedWorkout({ app, update }: PageProps) {
   const reduce = useReduceMotion();
   const run = useRun();
-  const { compact, width: column, gutter } = useFlowEnv();
+  const { compact, large, width: column, gutter } = useFlowEnv();
+  const small = compact || large;
   const f = w.finish;
   const { done } = setTotals(app);
   const early = currentSet(app) !== null;
@@ -173,8 +177,8 @@ export function FinishedWorkout({ app, update }: PageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const risen = useAnimatedStyle(() => ({ transform: [{ scale: 0.5 + sun.value * 0.5 }] }));
-  const sunSize = compact ? f.sunCompact : f.sun;
-  const stage = compact ? f.stageCompact : f.stage;
+  const sunSize = small ? f.sunCompact : f.sun;
+  const stage = small ? f.stageCompact : f.stage;
   const stones = compact ? f.stonesCompact : f.stones;
   const upcoming = app.week.slice(app.week.findIndex((day) => day.today) + 1).find((day) => day.item);
   const count = words[done] ?? String(done);
@@ -186,14 +190,17 @@ export function FinishedWorkout({ app, update }: PageProps) {
     { value: minutes, unit: minutes === 1 ? 'minute' : 'minutes', tone: w.color.stoneGreen, format: undefined },
   ];
   const lastLogged = run.lastLogged;
+  // Half the pieces fly behind the figure and half in front.
+  const pieces = SCATTER.map((piece, index) => <Piece key={index} p={p} piece={piece} width={column - gutter} height={stage} />);
   return (
     <View testID="voice-finished" style={{ gap: compact ? w.gap.page : w.gap.wide }}>
       <Target id={targets.finish}>
         <View style={{ gap: compact ? w.gap.tight : w.gap.page }}>
           <View style={[s.party, { height: stage }]}>
             <Animated.View {...hidden} style={[s.partySun, { width: sunSize, height: sunSize }, risen]} />
-            <PaperFigure movement="stand" state="celebrate" size={compact ? f.figureCompact : f.figure} label="The paper figure cheers with both arms up" />
-            <View {...hidden} style={s.burst}>{SCATTER.map((piece, index) => <Piece key={index} p={p} piece={piece} width={column - gutter} height={stage} />)}</View>
+            <View {...hidden} style={s.burst}>{pieces.filter((_piece, index) => index % 2)}</View>
+            <PaperFigure movement="stand" state="celebrate" size={small ? f.figureCompact : f.figure} label="The paper figure cheers with both arms up" />
+            <View {...hidden} style={s.burst}>{pieces.filter((_piece, index) => !(index % 2))}</View>
           </View>
           <View style={s.finishWords}>
             <T role={compact ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" style={s.middle}>{title}</T>

@@ -28,6 +28,9 @@ const faceOf = (day: PlanDay, finished: boolean, open: boolean, minutes: number)
   (day.item ? `${day.item.id}|${minutes}|${isDone(day, finished)}${open ? '|open' : ''}` : 'free');
 const minutesOf = (day: PlanDay, today: number) => (day.today ? today : day.item?.minutes ?? 0);
 
+/** Never three stones in a row: a day keeps its row when its neighbour changes size. */
+const PER_ROW = 2;
+
 /** Fills rows with days in order: a stone takes one share, a ticket what is left beside a stone, today a whole row. */
 function layWeek(week: readonly PlanDay[], room: Room, faces: Readonly<Record<string, string>>): { slots: Slots; height: number } {
   const w = plan.week;
@@ -59,7 +62,7 @@ function layWeek(week: readonly PlanDay[], room: Room, faces: Readonly<Record<st
       : isDone(day, room.finished) ? w.done : day.today ? w.today : w.planned;
     const h = room.tall[`${day.id}|${faces[day.id]}|${width}`] ?? guess;
     const used = row.reduce((sum, item) => sum + item.w + gap, 0);
-    if (row.length && used + width > room.width + 1) flush();
+    if (row.length === PER_ROW || (row.length && used + width > room.width + 1)) flush();
     row.push({ id: day.id, w: width, h });
     if (whole) flush();
   }

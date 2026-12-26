@@ -34,8 +34,8 @@ export const useStage = () => useContext(StageContext);
 const SWAY_DEG = 1.4;
 
 /**
- * Wraps a changeable thing. While the coach thinks about it, it sways a little on a warm halo; when the
- * coach's seed lands on it, it dips and springs back. Under Reduce Motion only the halo fades in and out.
+ * Wraps a changeable thing. While the coach thinks about it, it sways a little inside a gold ring; when the
+ * coach's seed lands on it, it dips and springs back. Under Reduce Motion only the ring fades in and out.
  */
 export function Target({ id, children, style, radius = voice.target.radius }: { id: TargetId; children: ReactNode; style?: StyleProp<ViewStyle>; radius?: number }) {
   const { register, looking, working } = useStage();
@@ -72,6 +72,6 @@ export function Target({ id, children, style, radius = voice.target.radius }: { 
 const s = StyleSheet.create({
   halo: {
     ...StyleSheet.absoluteFill, top: -voice.target.halo, bottom: -voice.target.halo, left: -voice.target.halo, right: -voice.target.halo,
-    backgroundColor: voice.color.halo,
+    borderWidth: voice.target.ring, borderCurve: 'continuous', borderColor: voice.color.coach,
   },
 });

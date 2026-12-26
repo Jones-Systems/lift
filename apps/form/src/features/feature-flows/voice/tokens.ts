@@ -73,7 +73,8 @@ export const voice = {
     stops: [[0, light.color.paper, 0], [0.28, light.color.paper, 0.86], [1, light.color.paper, 1]] as GradientStops,
   },
 
-  target: { radius: 22, halo: 6 },
+  /** A ring, never a fill, so whatever is being looked at stays readable: its reach outside the target, and its line. */
+  target: { radius: 22, halo: 7, ring: 4 },
 
   seed: { size: 18, trail: [1, 0.72, 0.48], lag: 0.07, lift: 84, ring: 64 },
 
@@ -115,7 +116,7 @@ export const voice = {
     step: 1250, land: 460, finish: 650,
   },
   motion: {
-    flight: 460, turnOut: 150, blinkEvery: 4200, orbit: 9000, orbitFast: 2600, ring: 760, sway: 620,
+    flight: 460, turnOut: 150, swap: 180, blinkEvery: 4200, orbit: 9000, orbitFast: 2600, ring: 760, sway: 620,
     /** Spring for a card turning over and for the coach's hop: one clear overshoot, then still. */
     turn: { stiffness: 230, damping: 15, mass: 1 },
     hop: { stiffness: 320, damping: 13, mass: 1 },

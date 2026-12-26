@@ -95,7 +95,7 @@ function TodaysWorkout({ app, width, onOpen }: { app: AppState; width: number; o
           <View style={s.trayRow}>
             <Target id={targets.minutes} radius={today.minutes.radius} style={s.minutesHost}>
               <Turn face={workout.minutes}>
-                <View style={s.minutes}><OverFill><Icon name="clock-3" size={glyph} color={t.color.action} /></OverFill><T role="bodyStrong">{`${workout.minutes} min`}</T></View>
+                <View style={s.minutes}><OverFill><Icon name="clock-3" size={glyph} color={t.color.action} /></OverFill><T role="bodyStrong" numberOfLines={1}>{`${workout.minutes} min`}</T></View>
               </Turn>
             </Target>
           </View>

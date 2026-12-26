@@ -220,7 +220,7 @@ export function RestStage({ rest, heldAt, doneNumber, next, width, onUndo }: {
             <T role={compact || large ? 'pageTitle' : 'stat'} accessibilityRole="timer" accessibilityLabel={`${clock(Math.ceil(left / 1000))} of rest left`} style={s.count}>{clock(Math.ceil(left / 1000))}</T>
           )}
           <Turn face={then}><T role="bodyStrong">{then}</T></Turn>
-          <View style={s.pills}>
+          <View style={[s.pills, large && s.pillsLarge]}>
             <Pill testID="voice-rest-add" label="+30 sec" full="Add 30 seconds of rest" icon="timer" onPress={() => changeRest(w.rest.add)} />
             <Pill testID="voice-rest-undo" label={compact && !large ? 'Undo' : `Undo set ${doneNumber}`} full={`Undo set ${doneNumber}`} icon="undo-2" onPress={onUndo} />
           </View>
@@ -248,6 +248,7 @@ const s = StyleSheet.create({
   ring: { transform: [{ rotate: '-90deg' }] },
   count: { fontVariant: ['tabular-nums'] },
   pills: { gap: w.gap.hair, marginTop: w.gap.hair },
+  pillsLarge: { flexDirection: 'row', flexWrap: 'wrap', gap: w.gap.tight },
   pill: { minHeight: w.rest.button, flexDirection: 'row', alignItems: 'center', gap: w.gap.tight, paddingHorizontal: w.gap.page, borderRadius: w.capsule, backgroundColor: w.color.round, boxShadow: w.shadow.round, alignSelf: 'flex-start' },
   pillLabel: { flexShrink: 1 },
 });

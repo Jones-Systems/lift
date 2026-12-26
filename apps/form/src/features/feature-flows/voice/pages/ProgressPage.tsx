@@ -62,6 +62,7 @@ const LIFTS: readonly { id: LiftId; label: string; movement: 'squat' | 'push' | 
 ];
 
 function Charts({ app, update }: PageProps) {
+  const { large, height } = useFlowEnv();
   const { range, lift } = app.progress;
   const view = `${range}-${lift}`;
   const buckets = bucketsOf(app, range);
@@ -69,12 +70,26 @@ function Charts({ app, update }: PageProps) {
   const picked = pick?.view === view ? pick.index : null;
   const setRange = (next: RangeId) => update((now) => ({ ...now, progress: { ...now.progress, range: next } }));
   const setLift = (next: LiftId) => update((now) => ({ ...now, progress: { ...now.progress, lift: next } }));
+  const headline = headlineOf(buckets, range, lift, picked);
+  // At large text the sentence goes under the chart, so the chart itself stays on the first screen.
+  const fact = <Fact words={headline.fact} face={`${view}-${picked}`} />;
+  const total = (
+    <View>
+      <Headline {...headline} />
+      {large ? null : fact}
+    </View>
+  );
+  // On a short phone the coach's bubble takes half the page, so the coach watches the plates on their own.
+  const short = height < p.chart.short;
   return (
     <View style={s.page} testID="progress-page">
+      {short ? total : null}
       <Target id={targets.chart} style={s.block}>
-        <Headline {...headlineOf(buckets, range, lift, picked)} face={`${view}-${picked}`} />
+        <Sheet />
+        {short ? null : total}
         <RangeControl value={range} onChange={setRange} />
         <PlateChart buckets={buckets} range={range} lift={lift} picked={picked} onPick={(index) => setPick(index === picked ? null : { view, index })} />
+        {large ? fact : null}
       </Target>
       <LiftControl value={lift} onChange={setLift} />
       <Minutes days={daysOf(app)} />
@@ -82,14 +97,24 @@ function Charts({ app, update }: PageProps) {
   );
 }
 
-function Headline({ title, value, unit, fact, face }: { title: string; value: number; unit: string; fact: string; face: string }) {
-  const { large, compact } = useFlowEnv();
+/**
+ * While the coach looks at the chart it stands on a lifted sheet of paper, so the coach's warm halo shows as a
+ * rim around it and the yellow plates never sit on yellow.
+ */
+function Sheet() {
+  const { looking, working } = useStage();
+  const reduce = useReduceMotion();
+  const watched = looking.includes(targets.chart) || working === targets.chart;
+  const lift = useSharedValue(watched ? 1 : 0);
+  useEffect(() => { lift.value = withTiming(watched ? 1 : 0, fadeTiming(reduce)); }, [watched, reduce, lift]);
+  const shown = useAnimatedStyle(() => ({ opacity: lift.value }));
+  return <Animated.View pointerEvents="none" style={[s.sheet, shown]} {...hidden} />;
+}
+
+function Headline({ title, value, unit }: { title: string; value: number; unit: string }) {
+  const { large } = useFlowEnv();
   const role = large ? 'pageTitle' : 'stat';
   const points = useTextPoints(role);
-  const factRole = compact || large ? 'meta' : 'body';
-  const line = useTextPoints(factRole);
-  // Two lines are kept for the sentence, so the chart below never jumps when the words change.
-  const room = { minHeight: 2 * Number(line?.lineHeight ?? t.type[factRole].lineHeight) };
   return (
     <View>
       <Turn face={title}><T role="bodyStrong" accessibilityRole="header">{title}</T></Turn>
@@ -97,9 +122,17 @@ function Headline({ title, value, unit, fact, face }: { title: string; value: nu
         <AnimatedNumber value={value} format={grouped} role={role} style={points} durationMs={p.motion.number} testID="progress-total" />
         <Turn face={unit}><T role="bodyStrong" tone="secondary">{unit}</T></Turn>
       </View>
-      <Turn face={face} style={room}><T role={factRole} tone="secondary">{fact}</T></Turn>
     </View>
   );
+}
+
+function Fact({ words, face }: { words: string; face: string }) {
+  const { large, compact } = useFlowEnv();
+  const role = compact || large ? 'meta' : 'body';
+  const line = useTextPoints(role);
+  // Two lines are kept for the sentence, so the chart below never jumps when the words change.
+  const room = { minHeight: 2 * Number(line?.lineHeight ?? t.type[role].lineHeight) };
+  return <Turn face={face} style={room}><T role={role} tone="secondary">{words}</T></Turn>;
 }
 
 function RangeControl({ value, onChange }: { value: RangeId; onChange: (range: RangeId) => void }) {
@@ -443,6 +476,10 @@ const s = StyleSheet.create({
   },
   seatPressed: { backgroundColor: t.color.selection },
 
+  sheet: {
+    position: 'absolute', top: -p.sheet.out, bottom: -p.sheet.out, left: -p.sheet.out, right: -p.sheet.out, borderRadius: voice.target.radius + p.sheet.out,
+    backgroundColor: p.color.page, boxShadow: p.shadow.card,
+  },
   number: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: p.headline.gap },
 
   range: { minHeight: p.range.height, borderRadius: p.range.radius, borderCurve: 'continuous', padding: p.range.pad, flexDirection: 'row', backgroundColor: t.color.selection },

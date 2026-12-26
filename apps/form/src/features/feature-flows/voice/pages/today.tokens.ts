@@ -37,7 +37,7 @@ export const today = {
     pairHeight: 132, pairGap: t.space.s8, pairTilt: 1.2,
     /** Large text: one under another, figure at the start. */
     listFigure: 64, listGap: t.space.s8, listPad: t.space.s4, listTilt: 0.7,
-    pose: 0.5, raise: 10, ring: 3, tick: 26, tickInset: -6,
+    pose: 0.5, grow: 0.28, raise: 10, ring: 3, tick: 26, tickInset: -6,
     fill: light.color.surface, shadow: light.elevation.e2,
     discs: [light.color.glowWarm, light.color.glowAqua, t.color.selection, light.color.glowSun],
   },
@@ -57,7 +57,7 @@ export const today = {
 
   motion: {
     /** A card folding down and tucking behind the others. */
-    tuck: 350, tuckDrop: 46, tuckTilt: 13, tuckTurn: 74,
+    tuck: 350, head: 110, tuckDrop: 46, tuckTilt: 13, tuckTurn: 74,
     deal: 70, dealFrom: 54, dealTilt: 8,
     rise: 80,
     spring: voice.motion.turn, soft: voice.motion.soft, hop: voice.motion.hop,

@@ -26,9 +26,12 @@ export function Turn({ face, children, delay = 0, style }: { face: string | numb
   useLayoutEffect(() => {
     if (!changed) return undefined;
     if (reduce) {
+      // The old face stays underneath until the new one has faded in, so nothing goes blank.
+      setOld(previous);
       fade.value = 0;
       fade.value = withTiming(1, fadeTiming(true));
-      return undefined;
+      const gone = setTimeout(() => setOld(null), voice.motion.swap);
+      return () => clearTimeout(gone);
     }
     setOld(previous);
     fold.value = 0;
@@ -43,7 +46,7 @@ export function Turn({ face, children, delay = 0, style }: { face: string | numb
   const incoming = useAnimatedStyle(() => ({
     opacity: angle.value <= -1 ? 0 : fade.value, transformOrigin: 'top', transform: [{ perspective: DEPTH }, { rotateX: `${angle.value * DEG}deg` }],
   }));
-  const outgoing = useAnimatedStyle(() => ({ transformOrigin: 'bottom', transform: [{ perspective: DEPTH }, { rotateX: `${fold.value * DEG}deg` }] }));
+  const outgoing = useAnimatedStyle(() => ({ opacity: reduce ? 1 - fade.value : 1, transformOrigin: 'bottom', transform: [{ perspective: DEPTH }, { rotateX: `${fold.value * DEG}deg` }] }));
   return (
     <View style={style}>
       <Animated.View style={incoming}>{children}</Animated.View>

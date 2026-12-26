@@ -118,10 +118,11 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
     const first = !ready.current;
     ready.current = true;
     if (first || reduce) { x.value = slot.x; y.value = slot.y; w.value = slot.w; tilt.value = slot.tilt; return; }
-    x.value = withSpring(slot.x, m.spring);
-    y.value = withSpring(slot.y, m.spring);
-    w.value = withSpring(slot.w, m.soft);
-    tilt.value = withSpring(slot.tilt, m.spring);
+    // The card that is leaving gets a head start, so it is seen folding before the others close up.
+    x.value = withDelay(m.head, withSpring(slot.x, m.spring));
+    y.value = withDelay(m.head, withSpring(slot.y, m.spring));
+    w.value = withDelay(m.head, withSpring(slot.w, m.soft));
+    tilt.value = withDelay(m.head, withSpring(slot.tilt, m.spring));
   }, [slot.x, slot.y, slot.w, slot.tilt, reduce, x, y, w, tilt]);
   useEffect(() => { out.value = gone ? withTiming(1, reduce ? fadeTiming(true) : timingConfig(m.tuck, false, motionEasing.inOut)) : withTiming(0, fadeTiming(reduce)); }, [gone, reduce, out]);
   useEffect(() => { lift.value = reduce ? (current ? 1 : 0) : withSpring(current ? 1 : 0, m.hop); }, [current, reduce, lift]);
@@ -137,6 +138,8 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
       { rotateX: `${reduce ? 0 : out.value * m.tuckTurn}deg` },
     ],
   }));
+  /** The figure grows into the room a wider card gives it. */
+  const grown = useAnimatedStyle(() => ({ transformOrigin: 'bottom', transform: [{ scale: mode === 'fan' ? 1 + Math.max(0, w.value - h.fanWidth) / h.fanWidth * h.grow : 1 }] }));
   const move = MOVES[block.move];
   const total = block.sets.length;
   const done = block.sets.filter((item) => item.done).length;
@@ -152,10 +155,10 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
         <Turn face={`${block.move}|${progress}`}>
           <View accessible accessibilityLabel={`${move.name}, ${progress}`} style={[s.card, list ? null : { minHeight: slot.h, paddingRight: h.padX + slot.covered }, current && s.cardNow]}>
             <View style={list ? s.row : s.column} onLayout={(event) => onMeasure(block.id, event.nativeEvent.layout.height + (h.padTop + h.ring) * 2)}>
-              <View style={s.art}>
+              <Animated.View style={[s.art, grown]}>
                 <View style={[s.disc, { backgroundColor: disc }]} />
                 <PaperFigure movement={move.movement} state="demo" progress={pose} size={list ? h.listFigure : h.figure} />
-              </View>
+              </Animated.View>
               {list ? <View style={s.words}><T role="bodyStrong">{move.name}</T>{amount}</View> : <>{name}{amount}</>}
             </View>
           </View>
@@ -169,7 +172,7 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
 const s = StyleSheet.create({
   slot: { position: 'absolute', left: 0, top: 0 },
   card: {
-    borderRadius: h.radius, borderCurve: 'continuous', backgroundColor: h.fill, boxShadow: h.shadow, paddingVertical: h.padTop,
+    borderRadius: h.radius, borderCurve: 'continuous', backgroundColor: h.fill, boxShadow: h.shadow, justifyContent: 'center', paddingVertical: h.padTop,
     paddingHorizontal: h.padX, borderWidth: h.ring, borderColor: h.fill,
   },
   cardNow: { borderColor: today.week.now },
