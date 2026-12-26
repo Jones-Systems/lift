@@ -105,3 +105,41 @@
 .guided-page .guided-picker-note{margin:16px 0 4px}
 .guided-preview-link span{transition:transform .2s var(--k-ease)}
 .guided-preview-link:hover span{transform:translateY(3px)}
+
+/* Motion: one line, and you on it. Every step is drawn finished until the script takes over. */
+.guided-page{overflow-x:clip}
+.guided-you-ring{transform-origin:0 0;animation:guided-here 1.5s ease-out .5s 2 backwards}
+@keyframes guided-here{0%{transform:scale(.55)}45%{transform:scale(1.35)}100%{transform:none}}
+[data-route-stop]{transform-box:fill-box;transform-origin:center;transition:fill .2s ease-out,transform .34s cubic-bezier(.3,1.7,.5,1)}
+[data-route-stop].is-reached{fill:#e3a03a;stroke:#8a5300;transform:scale(1.25)}
+.guided-route{overflow:visible}
+.guided-route-labels li{transition:color .2s ease-out}
+.guided-page:has(.is-here) .guided-route-labels li:not(.is-here){color:#545a61;font-weight:400}
+.guided-page .guided-route-labels .is-here{color:#8a5300;font-weight:600}
+.guided-thread{display:block;margin:0 0 6px;overflow:visible}
+.guided-step{transition:background-color .2s ease-out,border-color .2s ease-out}
+.guided-thread+.guided-section-label .guided-step{background:#e3a03a;border-color:#e3a03a}
+.motion .guided-thread+.guided-section-label .guided-step:not(.is-reached){background:transparent;border-color:#b7b9b2}
+.motion .guided-step.is-reached{animation:guided-pop .44s cubic-bezier(.3,1.7,.5,1)}
+@keyframes guided-pop{0%{transform:none}35%{transform:scale(1.28)}100%{transform:none}}
+.guided-intro{padding-bottom:26px}
+.guided-example{padding-top:26px}
+.guided-workspace{padding-top:34px}
+.guided-approach{padding-top:34px}
+
+.guided-choices{position:relative}
+.guided-choices.has-edge .guided-choice[aria-pressed="true"]{box-shadow:none}
+.guided-edge{position:absolute;left:0;top:0;width:5px;border-radius:0 5px 5px 0;background:#e3a03a;transition:transform .36s cubic-bezier(.3,1.3,.45,1),height .3s ease-out}
+.guided-choice[aria-pressed="true"] .guided-choice-mark{animation:guided-pop .4s cubic-bezier(.3,1.7,.5,1)}
+.guided-choice:active{transform:scale(.99)}
+
+.guided-process{position:relative;--p:1}
+.guided-process::before,.guided-process::after{content:"";position:absolute;left:16px;top:42px;bottom:84px;width:2px;background:repeating-linear-gradient(#b7b9b2 0 2px,transparent 2px 9px)}
+.guided-process::after{background:#8a5300;transform:scaleY(var(--p));transform-origin:top}
+.guided-process li{position:relative;z-index:1}
+.guided-process-count{transition:background-color .2s ease-out}
+.guided-process-count,.motion .guided-process .is-reached .guided-process-count{background:#e3a03a}
+.motion .guided-process li:not(.is-reached) .guided-process-count{background:#fff}
+.motion .guided-process .is-reached .guided-process-count{animation:guided-pop .4s cubic-bezier(.3,1.7,.5,1)}
+.guided-article-arrow{transition:transform .24s cubic-bezier(.3,1.4,.5,1)}
+.guided-article:hover .guided-article-arrow{transform:translateX(8px)}

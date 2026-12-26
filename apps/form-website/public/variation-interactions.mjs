@@ -1,7 +1,7 @@
 // Browser behaviour for the website previews: a shared fictional session per scope, an
 // undoable adaptation ledger, written quick replies, a breathing pacer and a set wheel.
 // Nothing is stored or sent. Reloading the page clears every interaction.
-import {BASE, normalize, sameState, buildSession, createSessionStore, quickReplies, applyReply, barSegments, views} from './session-model.mjs';
+import {BASE, MINUTES, normalize, sameState, buildSession, createSessionStore, quickReplies, applyReply, barSegments, views} from './session-model.mjs';
 
 const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const describe = state => state.mode === 'calm' ? `${state.minutes} minutes of mobility and breath` : `${state.minutes} minutes of strength, ${{gym: 'gym', dumbbells: 'dumbbells', bodyweight: 'no equipment'}[state.equipment]}`;
@@ -55,7 +55,11 @@ function sessionScope(scope) {
       if (view in text) el.textContent = text[view];
       else if (view === 'blocks') el.innerHTML = views.blocks(session);
       else if (view === 'kept' || view === 'trimmed' || view === 'why') el.innerHTML = views.list(session[view]);
-      else if (view === 'minute-options') el.innerHTML = views.minuteOptions(state);
+      else if (view === 'minute-options') {
+        // Rebuilt only when the choices themselves change, so a pressed button keeps its focus.
+        const options = MINUTES[state.mode];
+        if (el.children.length !== options.length || options.some((minutes, index) => Number(el.children[index].dataset.setMinutes) !== minutes)) el.innerHTML = views.minuteOptions(state);
+      }
       else if (view === 'replies') el.innerHTML = views.replies(quickReplies(state, {canUndo: store.canUndo}));
       else if (view === 'bar') {
         const segments = barSegments(session), nodes = [...el.children];
@@ -162,7 +166,8 @@ function setWheel(root) {
       if (!direction) return;
       event.preventDefault(); change(item, direction);
     });
-    item.spin.addEventListener('wheel', event => { event.preventDefault(); change(item, event.deltaY < 0 ? 1 : -1); }, {passive: false});
+    // Only a focused wheel takes the scroll. Otherwise the page keeps moving under the pointer.
+    item.spin.addEventListener('wheel', event => { if (document.activeElement !== item.spin) return; event.preventDefault(); change(item, event.deltaY < 0 ? 1 : -1); }, {passive: false});
     paint(item);
   }
   let sets = 0;

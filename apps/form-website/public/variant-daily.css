@@ -54,3 +54,107 @@
   .variant-daily .demo-tabs button{flex:1 1 auto;min-width:0;padding:8px 4px;font-size:13px;white-space:nowrap}
   .daily-closing{padding-inline:0}
 }
+
+/* Motion: one sun, one day. The finished poses are the defaults; waiting poses sit under .motion. */
+.variant-daily{overflow-x:clip}
+.daily-sun{display:block;width:26px;height:26px;border-radius:50%;background:#e3a03a;box-shadow:0 0 0 7px #e3a03a2e}
+.daily-dawn{--r:350px;--cy:292px;--from:-6deg;--rise:28deg;--sweep:104deg;--p:0;position:relative;isolation:isolate;min-width:0}
+.daily-sky,.daily-dusk{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.daily-sky-arc{position:absolute;left:calc(50% - var(--r));top:calc(var(--cy) - var(--r));width:calc(var(--r)*2);height:var(--r);border:1.5px dashed #15171a47;border-bottom:0;border-radius:var(--r) var(--r) 0 0;background:linear-gradient(#fbeed6cc,#fbeed600 78%)}
+.daily-sky-line{position:absolute;left:calc(50% - var(--r) - 22px);top:var(--cy);width:calc(var(--r)*2 + 44px);height:1px;background:#15171a59}
+.daily-orbit{position:absolute;left:50%;top:var(--cy);width:0;height:0;transform:rotate(calc(var(--rise) + var(--p)*var(--sweep)));animation:daily-rise 1.9s cubic-bezier(.2,.75,.25,1) .1s backwards}
+.daily-orbit .daily-sun{position:absolute;left:calc(var(--r)*-1 - 13px);top:-13px}
+.daily-orbit .daily-sun::before{content:"";position:absolute;inset:-105px;z-index:-1;border-radius:50%;background:radial-gradient(circle,#f3c77a73,#f3c77a00 68%)}
+@keyframes daily-rise{from{rotate:calc(var(--from) - var(--rise))}to{rotate:0deg}}
+
+/* The chapter list stays in reach, and the sun passes over it. */
+.daily-chapters{position:sticky;top:0;z-index:6;background:#f2f2ee;box-shadow:0 0 0 100vmax #f2f2ee;clip-path:inset(0 -100vmax);padding-block:14px 6px;border-block:0}
+.daily-chapters::after{content:"";position:absolute;left:-100vmax;right:-100vmax;bottom:0;height:1px;background:#dcdcd5}
+.daily-chapters ol{position:relative;padding-top:12px}
+.daily-chapters a{color:#545a61;transition:color .2s ease-out}
+.daily-chapters a[aria-current]{color:#15171a;font-weight:600}
+.daily-track{position:absolute;left:0;right:0;top:11px;height:0;pointer-events:none}
+.daily-track svg{position:absolute;left:0;bottom:0;width:100%;height:10px;overflow:visible}
+.daily-track path{fill:none;stroke:#15171a;stroke-opacity:.32;stroke-width:1.5;stroke-dasharray:2 6;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.daily-track .daily-sun{position:absolute;left:-7px;top:-7px;width:14px;height:14px;box-shadow:0 0 0 4px #f2f2ee}
+
+/* The day as a figure you can move. */
+.daily-arc-stage{position:relative}
+.daily-arc path[data-day-sky]{transition:none}
+.daily-arc-stage .daily-readout{position:absolute;left:50%;top:47%;width:62%;margin:0;transform:translateX(-50%);display:grid;gap:4px;text-align:center;pointer-events:none;color:#545a61;font-size:15px;line-height:1.35}
+.daily-readout strong{font-family:"Schibsted Grotesk",sans-serif;font-size:clamp(30px,3.6vw,46px);font-weight:500;letter-spacing:-.045em;line-height:1;color:#15171a}
+.daily-readout>span{text-wrap:balance}
+.is-movable [data-day-sun]{cursor:grab;touch-action:none;outline:none}
+.is-movable.is-held [data-day-sun]{cursor:grabbing}
+.daily-sun-ring{transition:r .22s ease-out,fill .22s ease-out}
+.is-movable [data-day-sun]:hover .daily-sun-ring{r:23px}
+.is-held [data-day-sun] .daily-sun-ring{r:27px;fill:#fbeed6}
+.is-movable [data-day-sun]:focus-visible .daily-sun-ring{r:23px;stroke:#15171a;stroke-width:3px}
+
+/* Plan: the session is laid down in the order it is done. */
+.motion .daily-plan-sheet .k-timeline:not([data-in]) .bar-seg{transform:scaleX(0);transform-origin:left}
+.daily-plan-sheet .k-timeline[data-in=play] .bar-seg{transform-origin:left;animation:daily-lay .34s cubic-bezier(.3,.7,.3,1) backwards}
+.daily-plan-sheet .k-timeline[data-in=play] .bar-seg:nth-child(2){animation-delay:.2s}.daily-plan-sheet .k-timeline[data-in=play] .bar-seg:nth-child(3){animation-delay:.42s}.daily-plan-sheet .k-timeline[data-in=play] .bar-seg:nth-child(4){animation-delay:.62s}.daily-plan-sheet .k-timeline[data-in=play] .bar-seg:nth-child(5){animation-delay:.8s}.daily-plan-sheet .k-timeline[data-in=play] .bar-seg:nth-child(n+6){animation-delay:.96s}
+@keyframes daily-lay{from{transform:scaleX(0)}to{transform:none}}
+
+/* Workout: one set at a time. A small sun works down the log and rests on the next set. */
+.daily-logged{display:inline-flex;align-items:center;gap:8px}
+.daily-logged svg{width:16px;height:16px;flex:none}
+.daily-logged path{fill:none;stroke:#1e6a44;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1.2}
+.daily-workout-sheet tbody tr:last-child td:last-child{color:#15171a;font-weight:600}
+.daily-workout-sheet tbody tr:last-child td:last-child::before{content:"";display:inline-block;width:10px;height:10px;margin-right:9px;border-radius:50%;background:#e3a03a;box-shadow:0 0 0 4px #e3a03a33}
+.motion [data-log]:not([data-in]) .daily-logged path{stroke-dashoffset:1.1}
+[data-log][data-in=play] .daily-logged path{animation:daily-tick .3s ease-out .35s backwards}
+[data-log][data-in=play] tr:nth-child(2) .daily-logged path{animation-delay:.95s}
+[data-log][data-in=play] tbody tr{animation:daily-set .8s ease-out .15s backwards}
+[data-log][data-in=play] tbody tr:nth-child(2){animation-delay:.75s}
+[data-log][data-in=play] tbody tr:last-child td:last-child::before{animation:daily-next 1s cubic-bezier(.3,1.4,.5,1) 1.45s backwards}
+@keyframes daily-tick{from{stroke-dashoffset:1.1}to{stroke-dashoffset:0}}
+@keyframes daily-set{0%{background:#fbeed600}25%{background:#fbeed6}100%{background:#fbeed600}}
+@keyframes daily-next{0%{transform:scale(0)}55%{transform:scale(1);box-shadow:0 0 0 11px #e3a03a22}100%{transform:none}}
+
+/* Coach: the message lands, then the replies are offered one by one. */
+.motion .daily-coach-band .k-chat:not([data-in]) .bubble{transform:translateY(16px) scale(.94);transform-origin:0 100%}
+.motion .daily-coach-band .k-chat:not([data-in]) .k-replies button{transform:translateY(22px)}
+.daily-coach-band .k-chat .bubble:first-child{animation:none}
+.daily-coach-band .k-chat[data-in=play] .bubble:first-child{animation:daily-land .5s cubic-bezier(.3,1.5,.5,1) .1s backwards;transform-origin:0 100%}
+.daily-coach-band .k-chat[data-in=play]:not([data-live] *) .k-replies button{animation:daily-offer .46s cubic-bezier(.3,1.4,.5,1) .42s backwards}
+.daily-coach-band .k-chat[data-in=play] .k-replies button:nth-child(2){animation-delay:.52s}.daily-coach-band .k-chat[data-in=play] .k-replies button:nth-child(3){animation-delay:.62s}
+@keyframes daily-land{from{transform:translateY(16px) scale(.94)}to{transform:none}}
+@keyframes daily-offer{from{transform:translateY(22px)}to{transform:none}}
+
+/* Progress: the days add up, one small arc after another. */
+.daily-progress{grid-template-areas:"head body" "days days";row-gap:52px}
+.daily-progress>div:first-child{grid-area:head}.daily-progress-body{grid-area:body}
+.daily-fortnight{grid-area:days;margin:0}
+.daily-fortnight ol{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:10px;margin:0 0 14px;padding:0;list-style:none}
+.daily-fortnight svg{display:block;width:100%;height:auto;overflow:visible}
+.daily-fortnight .is-off{opacity:.55}
+.daily-mini{transform-origin:30px 32px;transform:rotate(var(--to))}
+.motion [data-fortnight]:not([data-in]) .daily-mini{transform:rotate(-14deg)}
+.motion [data-fortnight]:not([data-in]) .daily-mini-note{opacity:0}
+[data-fortnight][data-in=play] .daily-mini{animation:daily-mini .7s cubic-bezier(.25,1.2,.45,1) calc(var(--n)*75ms) backwards}
+[data-fortnight][data-in=play] .daily-mini-note{animation:daily-note .3s ease-out calc(var(--n)*75ms + .5s) backwards}
+@keyframes daily-mini{from{transform:rotate(-14deg)}to{transform:rotate(var(--to))}}
+@keyframes daily-note{from{opacity:0}to{opacity:1}}
+
+/* Close: the same sun, going down. */
+.variant-daily .daily-closing{--r:min(470px,46vw);--cy:calc(100% - 26px);--p:1;position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:calc(var(--r) + 96px);padding-block:120px 72px;border-top:0}
+/* The horizon hides what has set, so the page ends with half a sun. */
+.daily-dusk{clip-path:inset(-140px -140px 25px)}
+.daily-dusk .daily-orbit{animation:none;transform:rotate(calc(74deg + var(--p)*106deg))}
+.daily-dusk .daily-sky-arc{background:linear-gradient(#f6d9b800,#f3cfae)}
+.daily-article-arrow{transition:transform .24s cubic-bezier(.3,1.4,.5,1)}
+.daily-article:hover .daily-article-arrow{transform:translateX(8px)}
+
+@media(max-width:1000px){.daily-chapters{padding-block:10px 4px}.daily-chapters>span{display:none}.daily-chapters ol{width:100%;justify-content:space-between}.daily-dawn{--r:300px;--cy:250px}}
+@media(max-width:700px){
+  .daily-dawn{--r:430px;--cy:384px;--from:54deg;--rise:69deg;--sweep:58deg;margin-top:34px}
+  .daily-sky-line{display:none}
+  .daily-chapters ol{flex-wrap:nowrap;gap:4px}
+  .daily-chapters a{font-size:12px;white-space:nowrap}
+  .daily-progress{grid-template-areas:"head" "days" "body";row-gap:26px}
+  .daily-fortnight ol{grid-template-columns:repeat(7,minmax(0,1fr));gap:12px 8px}
+  .daily-arc-stage .daily-readout{font-size:14px;width:58%;top:42%}
+  .daily-arc text{font-size:21px}
+}

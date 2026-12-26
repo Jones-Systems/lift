@@ -228,7 +228,7 @@ body .k-preview :is(h2,h3,h4).k-title{font-size:22px;margin:0}
 .k-preview .k-bar{height:10px;border-radius:5px;background:var(--k-surface)}
 .k-preview .bar-seg{box-shadow:inset -1px 0 0 var(--k-soft)}
 .k-preview .k-blocks li{border-top-color:transparent}
-.k-log{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;margin:0;padding:14px 14px 10px;overflow-y:auto;list-style:none;overscroll-behavior:contain}
+.k-log{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;margin:0;padding:14px 14px 10px;overflow-y:auto;list-style:none}
 .bubble{display:grid;gap:3px;max-width:88%;animation:bubble-in .28s ease-out both}
 body .bubble p{max-width:none;margin:0;padding:10px 14px;border-radius:18px;font-size:15px;line-height:1.4}
 .bubble-who{padding-inline:6px;font-size:11px;color:var(--k-muted)}
@@ -391,3 +391,10 @@ body p.k-phone-note{max-width:36ch;margin:14px auto 0;font-size:13px;line-height
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}.v-button:hover,.chooser-card:hover,.k-shortcut:hover{transform:none}.chooser-card:hover .chooser-open span{transform:none}}
 @media(forced-colors:active){.k-seg button[aria-pressed=true],.k-replies button{outline:2px solid Highlight}.bar-seg{forced-color-adjust:none}}
+
+/* Shared control motion (motion.mjs): the selected mark slides between choices. */
+.k-seg,.demo-tabs{position:relative}
+.k-seg button,.demo-tabs button{position:relative;z-index:1}
+.slide-mark{position:absolute;z-index:0;pointer-events:none;transform-origin:left}
+body .is-sliding :is([aria-pressed=true],[aria-selected=true]){background:transparent!important;box-shadow:none!important}
+.k-total strong{display:inline-block}
