@@ -1,0 +1,58 @@
+{
+  "code": "T4",
+  "title": "Grounded Outdoors",
+  "state": "draft",
+  "summary": "A day on the trail where exercises are landmarks, sets are footsteps and progress is a mountain ridge.",
+  "changes": [
+    "A workout is a walk: exercises are landmarks and sets are the footsteps between them.",
+    "Opening Workout shows what is in it and asks before anything starts.",
+    "The calendar and today's plan now sit at the top of Today."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist   (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&direction=a&theme=04&screen=today"
+    },
+    {
+      "title": "Today, during a workout",
+      "path": "?gallery=1&direction=a&theme=04&screen=today&state=live"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&direction=a&theme=04&screen=plan"
+    },
+    {
+      "title": "Workout, before you start",
+      "path": "?gallery=1&direction=a&theme=04&screen=workout"
+    },
+    {
+      "title": "Workout, logging a set",
+      "path": "?gallery=1&direction=a&theme=04&screen=workout&state=middle"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&direction=a&theme=04&screen=workout&state=rest"
+    },
+    {
+      "title": "Paused, with help",
+      "path": "?gallery=1&direction=a&theme=04&screen=workout&state=paused"
+    },
+    {
+      "title": "Workout finished",
+      "path": "?gallery=1&direction=a&theme=04&screen=workout&state=finish"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&direction=a&theme=04&screen=progress"
+    },
+    {
+      "title": "History",
+      "path": "?gallery=1&direction=a&theme=04&screen=progress&state=history"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&direction=a&theme=04&screen=coach"
+    }
+  ]
+}
