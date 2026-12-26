@@ -6,7 +6,7 @@ import Reanimated, { useAnimatedScrollHandler, type SharedValue } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { QUESTIONS, questionNumber, STEP_NAMES, type Answers, type Step } from './model';
-import { goalColors, HERO } from './bandShapes';
+import { HERO, pickedColors } from './bandShapes';
 import { edge, phone, size, sp, state, stripe, white } from './tokens';
 import { Button, Tap, Txt, useUi, type Ui } from './ui';
 
@@ -51,7 +51,7 @@ export function Header({ step, answers, onBack, onLook, back = true }: { step: S
 /** Progress as beads threaded on a short piece of the person's own stripe. */
 function Beads({ n, answers }: { n: number; answers: Answers }) {
   const ui = useUi();
-  const colors = goalColors(answers);
+  const colors = pickedColors(answers);
   // Very large words on a narrow phone: the words say how far along, whole, and the beads step aside.
   const tight = ui.large && ui.width < phone.width - sp.s24;
   return (

@@ -5,13 +5,13 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../../shared/icons';
-import { goalColors } from '../bandShapes';
+import { bandsAcross } from '../bandShapes';
 import type { Answers, Look } from '../model';
 import { heroHeight, NextBar, Page, type ScreenProps } from '../page';
 import { Person } from '../person';
 import { makePlan } from '../plan';
 import { bandPath, nodes } from '../shapes/curve';
-import { LOOK_PICTURE, LOOK_TITLE, lookHero, lookLine, lookRows, lookTop } from '../shapes/later';
+import { each, LOOK_PICTURE, LOOK_TITLE, LOOK_WHOLE, lookHero, lookLine, lookRows, lookTop } from '../shapes/later';
 import { action, easy, edge, field, ink, round, shadow, size, sp, state, stripe, white } from '../tokens';
 import { Tap, Txt, UiProvider, useUi } from '../ui';
 import { late } from './later.tokens';
@@ -59,15 +59,14 @@ function Window({ id, title, detail, on, answers, width, height, dx, dy, heroH, 
   const ui = useUi();
   const calm = id === 'easy';
   const plan = makePlan(answers), move = plan.moves[0];
-  const colors = goalColors(answers);
-  const thick = 18 * (ui.short ? 0.72 : 1);
+  const thick = each(answers, LOOK_WHOLE) * (ui.short ? 0.72 : 1);
   const picture = rows ? Math.min(LOOK_PICTURE * 0.94, height * 0.8) : Math.min(width * 0.86, height * (ui.short ? 0.3 : 0.4));
   const tone = on ? 'white' : 'ink', face = on ? (calm ? easy.action : action) : white;
   const sample = `${plan.minutes} minutes, ${plan.moves.length} movements`;
   return (
     <View style={[s.window, { width, height, backgroundColor: calm ? easy.field : field.butter, borderColor: calm ? easy.ink : on ? ink : state.clear, borderWidth: calm ? easy.edge : edge.thin }]}>
       <Svg width={ui.width} height={heroH} style={{ position: 'absolute', left: -dx - easy.edge, top: -dy - easy.edge }}>
-        {colors.map((c, i) => <Path key={c} d={bandPath(line, ui.width, heroH, (i - (colors.length - 1) / 2) * thick * 0.97, 1)} stroke={stripe[c]} strokeWidth={thick} fill="none" />)}
+        {bandsAcross(answers, thick).map((b) => <Path key={b.color} d={bandPath(line, ui.width, heroH, b.at, 1)} stroke={stripe[b.color]} strokeWidth={b.wide * 1.02} fill="none" />)}
       </Svg>
       {rows ? <View style={s.row}>
         <View style={[s.beside, { width: LOOK_PICTURE }]}><Person move={move.figure} size={picture} reduce playing={false} weight={move.held === 'dumbbell'} /></View>

@@ -7,7 +7,7 @@ import Svg, { Rect } from 'react-native-svg';
 import Reanimated, { LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../shared/icons';
-import { goalColors } from '../bandShapes';
+import { bandsAcross, goalColors } from '../bandShapes';
 import { dayName, listWords, type Answers } from '../model';
 import { heroHeight, NextBar, Page, type ScreenProps } from '../page';
 import { makePlan, moveWords, type Plan, type PlanMove, type Reason } from '../plan';
@@ -31,7 +31,7 @@ export function PlanScreen({ answers, set, next, go, scrollY }: ScreenProps) {
   const inset = Math.max(0, (ui.width - size.maxWidth) / 2) + size.gutter;
   // The flow's own stripe reaches the bottom of the first screen; below that the same bands carry on in the page.
   const fold = ui.height - insets.top - size.header - heroH;
-  const band = { x: layout.x - inset, thick: layout.thick * (ui.short ? 0.72 : 1), colors: colors.map((c) => stripe[c]) };
+  const band = { x: layout.x - inset, bands: bandsAcross(answers, layout.thick * (ui.short ? 0.72 : 1)) };
   // A row that is opening or closing changes size at once; only its neighbours glide to their new places.
   const [was, setWas] = useState<string | null>(null);
   const toggle = (id: string) => { setWas(open); setOpen(open === id ? null : id); };
@@ -63,11 +63,11 @@ export function PlanScreen({ answers, set, next, go, scrollY }: ScreenProps) {
 }
 
 /** Straight bands in the same order and place as the stripe above them. */
-function Thread({ band, top, height }: { band: { x: number; thick: number; colors: readonly string[] }; top: number; height: number }) {
-  const n = band.colors.length, wide = Math.ceil((n * band.thick) / 2 + 2) * 2;
+function Thread({ band, top, height }: { band: { x: number; bands: ReturnType<typeof bandsAcross> }; top: number; height: number }) {
+  const wide = Math.ceil(band.bands.reduce((w, b) => w + b.wide, 0) / 2 + 2) * 2;
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: band.x - wide / 2, top, width: wide, height, overflow: 'hidden' }}>
-      <Svg width={wide} height={height}>{band.colors.map((c, i) => <Rect key={i} x={wide / 2 - (i - (n - 1) / 2) * band.thick * 0.97 - band.thick * 0.51} y={0} width={band.thick * 1.02} height={height} fill={c} />)}</Svg>
+      <Svg width={wide} height={height}>{band.bands.map((b) => <Rect key={b.color} x={wide / 2 - b.at - b.wide * 0.51} y={0} width={b.wide * 1.02} height={height} fill={stripe[b.color]} />)}</Svg>
     </View>
   );
 }

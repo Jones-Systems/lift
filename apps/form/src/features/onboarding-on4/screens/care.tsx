@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
-import { goalColors } from '../bandShapes';
+import { pickedColors } from '../bandShapes';
 import { UrgentHelp } from '../help';
 import { AREAS, careWords, ready, toggle, type Answers, type Area } from '../model';
 import { heroHeight, NextBar, Page, type ScreenProps } from '../page';
@@ -33,7 +33,7 @@ export function CareScreen({ answers, set, next, scrollY }: ScreenProps) {
           <Txt accessibilityLiveRegion="polite" testID="on4-care-reply">{chosen ? careReply(answers, ui.short) : ui.short ? 'So we can plan around it.' : 'Tap a spot and we’ll plan around it. It only changes your plan.'}</Txt>
         </View>
         <View style={{ position: 'absolute', left: layout.left, top: layout.top }}>
-          <FrontFigure size={FRONT.h * k} care={answers.care} colors={goalColors(answers)} reduce={ui.reduce} label={chosen ? `A person with a soft wrap on the ${careWords(answers.care)}` : 'A person standing, seen from the front'} />
+          <FrontFigure size={FRONT.h * k} care={answers.care} colors={pickedColors(answers)} reduce={ui.reduce} label={chosen ? `A person with a soft wrap on the ${careWords(answers.care)}` : 'A person standing, seen from the front'} />
         </View>
         {/* The figure itself is tappable; the labels beside it are the same choice for everyone. */}
         {AREAS.flatMap((x) => SPOTS[x.id].xs.map((sx, i) => {
@@ -113,7 +113,7 @@ function Beads({ answers, height }: { answers: Answers; height: number }) {
   const dip = answers.worsening === 'no' ? 0 : answers.worsening ? 0.1 : 0.03;
   return (
     <View style={[s.beads, { height }]} accessible accessibilityRole="image" accessibilityLabel={`A close look at your ${careWords(answers.care)}`}>
-      {areas.map((x, i) => <Bead key={x.id} index={i} tuck={weave ? each - across / (n + 1) : -sp.s8} drop={dip * height * (1 - Math.abs(i - (n - 1) / 2) / Math.max(1, n)) + (weave ? (i % 2 ? 0.46 : -0.46) * each : 0)}><AreaBead area={x.id} size={each} colors={goalColors(answers)} edge={white} /></Bead>)}
+      {areas.map((x, i) => <Bead key={x.id} index={i} tuck={weave ? each - across / (n + 1) : -sp.s8} drop={dip * height * (1 - Math.abs(i - (n - 1) / 2) / Math.max(1, n)) + (weave ? (i % 2 ? 0.46 : -0.46) * each : 0)}><AreaBead area={x.id} size={each} colors={pickedColors(answers)} edge={white} /></Bead>)}
     </View>
   );
 }

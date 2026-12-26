@@ -17,7 +17,7 @@ export type Field = keyof typeof field;
 
 /** Stripe colours. Graphics only, never text. */
 export const stripe = {
-  ember: '#F0643A', pine: '#0F7A65', apricot: '#F8A06E', denim: '#345E78', lagoon: '#5FB8AE', gold: '#F6B638', cream: '#FFF8E4',
+  ember: '#F0643A', pine: '#2E9A78', apricot: '#F8A06E', denim: '#345E78', lagoon: '#5FB8AE', gold: '#F6B638', cream: '#FFF8E4',
 } as const;
 
 export const person = {

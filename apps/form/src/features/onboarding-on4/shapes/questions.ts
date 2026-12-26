@@ -116,8 +116,8 @@ export function questionsShape(step: Step, a: Answers, f: Frame): BandShape | nu
   const colors = goalColors(a);
   switch (step) {
     case 'want':
-      // Nothing picked yet: one sunny ribbon, waiting for its colours.
-      return a.goals.length ? { colors, thick: band(colors.length, WANT_WHOLE), points: wantPoints(f, a.goals) } : { colors: ['gold'], thick: 34, points: wantPoints(f, a.goals) };
+      // The bands from the minute, or one sunny ribbon that waits for its colours when the minute was skipped.
+      return a.goals.length || a.reps ? { colors, thick: band(colors.length, WANT_WHOLE), points: wantPoints(f, a.goals) } : { colors: ['gold'], thick: 34, points: wantPoints(f, a.goals) };
     case 'before': {
       const { height, y } = beforeLayout(f, a.start);
       return { colors, thick: band(colors.length, BEFORE_WHOLE), points: terraces(y.map((v) => v / height)) };

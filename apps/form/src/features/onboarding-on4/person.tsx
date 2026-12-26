@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
-import type { StripeColor } from './shapes/shape';
+import { EARNED } from './shapes/shape';
 import { BONES, BOX, CLIPS, joint, poseAt, TOES, type PersonMove } from './poses';
 import { face } from './screens/opening.tokens';
 import { ink, person as c, stripe } from './tokens';
@@ -17,7 +17,7 @@ const f = (n: number) => { 'worklet'; return n.toFixed(1); };
 /** Room above the box, so raised hands are never cut off. */
 const BLEED = 48;
 /** The lines on her top have the same colours, in the same order, as the bands made in the minute. */
-export const WORN: readonly StripeColor[] = ['ember', 'apricot', 'denim', 'pine', 'lagoon'];
+export const WORN = EARNED;
 
 type Drawn = {
   farSleeve: string; farArm: string; farHand: string; farAnkle: string; farLeg: string; torso: string; collar: string; hem: string; neck: string; nearAnkle: string; nearLeg: string;
@@ -25,7 +25,7 @@ type Drawn = {
   head: [number, number, number]; nearShoe: [number, number, number]; farShoe: [number, number, number];
 };
 /** The fine lines on her top: how far up the trunk the first one sits, and how far apart they are. */
-const LINES = { top: 61, step: 4.7, wide: 3.5 } as const;
+const LINES = { from: 61, step: 4.7, wide: 3.5 } as const;
 
 function dumbbell(x: number, y: number): string {
   'worklet';
@@ -94,9 +94,9 @@ function draw(from: PersonMove, to: PersonMove, swap: number, t: number, weight:
   const torso = `M${P(-10, -17.5)}C${P(6, -18.5)} ${P(20, -15.8)} ${P(34, -15.8)}C${P(50, -16)} ${P(58, -20)} ${P(70, -18.5)}C${P(80, -17)} ${P(86, -12)} ${P(91, -5.5)}L${P(89, 7.5)}C${P(84, 13)} ${P(78, 15.5)} ${P(70, 17.8)}C${P(61, 20)} ${P(52, 18.6)} ${P(42, 16.6)}C${P(28, 14.8)} ${P(10, 16.5)} ${P(-10, 18)}C${P(-14, 8)} ${P(-14, -8)} ${P(-10, -17.5)}Z`;
   const stripes: string[] = [];
   let guide = '';
-  const back = [18.9, 18, 17.2, 16.6, 16.2], front = [19.1, 18.9, 18.2, 17.5, 16.9];
+  const back = [18.5, 17.6, 16.8, 16.2, 15.9], front = [18.9, 18.6, 18, 17.3, 16.7];
   for (let i = 0; i < 5; i += 1) {
-    const at = LINES.top - i * LINES.step;
+    const at = LINES.from - i * LINES.step;
     const d = `M${P(at + 0.6, -back[i])}Q${P(at - 2.6, 0)} ${P(at + 0.6, front[i])}`;
     stripes.push(d);
     guide += d;

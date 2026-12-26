@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import Reanimated, { ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { goalColors } from '../bandShapes';
+import { bandsAcross } from '../bandShapes';
 import { DAY_KEYS } from '../../shared/controls/model';
 import type { Answers } from '../model';
 import { easy, stripe, white } from '../tokens';
@@ -27,7 +27,7 @@ export function earned(a: Answers): { big: string; under: string; line: string }
 /** `band` is one stripe band as the flow draws it here, so the loop and the line are the same width where they meet. */
 export function Seal({ answers, size, band, label }: { answers: Answers; size: number; band: number; label: string }) {
   const ui = useUi();
-  const colors = goalColors(answers), n = colors.length;
+  const bands = bandsAcross(answers, band), n = bands.length;
   const won = earned(answers);
   const mid = size / 2, across = band * (1 + (n - 1) * 0.97), disc = mid - across;
   const drawn = useSharedValue(ui.reduce ? 1 : 0);
@@ -53,7 +53,7 @@ export function Seal({ answers, size, band, label }: { answers: Answers; size: n
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         <Circle cx={mid} cy={mid} r={disc + 1} fill={white} />
         {disc > 50 ? <Track answers={answers} mid={mid} r={disc - 9} /> : null}
-        {colors.map((c, i) => <Ring key={c} mid={mid} r={mid - across / 2 + (i - (n - 1) / 2) * band * 0.97} width={band} color={stripe[c]} drawn={drawn} />)}
+        {bands.map((b) => <Ring key={b.color} mid={mid} r={mid - across / 2 + b.at} width={b.wide * 1.02} color={stripe[b.color]} drawn={drawn} />)}
         {ui.easier ? <Circle cx={mid} cy={mid} r={disc} fill="none" stroke={ui.ink} strokeWidth={easy.edge} /> : null}
       </Svg>
       {/* With very large words the loop keeps the number and the screen says the rest underneath. */}

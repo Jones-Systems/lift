@@ -67,9 +67,9 @@ export const GOALS: readonly { id: Goal; title: string; detail: string; tint: 'e
 ];
 export const MAX_GOALS = 3;
 export const STARTS: readonly { id: Start; title: string; detail: string; reply: string }[] = [
-  { id: 'new', title: 'New to it', detail: 'I’d like to be shown', reply: 'Lovely. We show every movement before you try it.' },
+  { id: 'new', title: 'New to it', detail: 'I’d like to be shown', reply: 'Good. We show every movement before you try it.' },
   { id: 'returning', title: 'Some, on and off', detail: 'I know a few moves', reply: 'Welcome back. We’ll start lighter than you remember, on purpose.' },
-  { id: 'regular', title: 'Most weeks', detail: 'I’m used to it', reply: 'Great. You get a third set from the start.' },
+  { id: 'regular', title: 'Most weeks', detail: 'I’m used to it', reply: 'You get a third set from the start.' },
 ];
 export const KITS: readonly { id: Kit; title: string }[] = [
   { id: 'chair', title: 'Sturdy chair' }, { id: 'dumbbells', title: 'Dumbbells' }, { id: 'bands', title: 'Bands' }, { id: 'kettlebell', title: 'Kettlebell' }, { id: 'machines', title: 'Machines' },
@@ -148,6 +148,13 @@ export function ready(step: Step, a: Answers): string | null {
   return null;
 }
 /** The next screen; the care check appears only when an area was named. */
+/** The versions of the minute that are fine for this person. Pain that is new, severe, worse or not yet sorted out keeps
+ *  its area out of the minute too, wherever it is offered; with none left the minute is not offered at all. */
+const MINUTE_USES: Record<MinuteMove, readonly Area[]> = { stand: ['knees', 'hips', 'back', 'balance'], reach: ['shoulders', 'back'] };
+export function minuteMoves(a: Answers): readonly MinuteMove[] {
+  const held = a.care.length > 0 && a.worsening !== 'no';
+  return (['stand', 'reach'] as const).filter((m) => !held || !MINUTE_USES[m].some((area) => a.care.includes(area)));
+}
 export function after(step: Step, a: Answers): Step {
   // Someone who came back from the plan to look at the minute returns to that plan, not to the questions.
   if (step === 'hello' && a.minute === 'skipped') return a.start ? 'plan' : 'want';

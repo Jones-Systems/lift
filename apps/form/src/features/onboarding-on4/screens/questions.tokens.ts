@@ -7,7 +7,7 @@ export const q = {
 
 /** Drawn objects. */
 export const art = {
-  wood: stripe.pine, woodDark: person.chairDark, seat: person.seat, iron: person.legs, ironDark: person.legsFar, steel: '#8FB3BE', shine: '#7FA0B4',
+  wood: person.chair, woodDark: person.chairDark, seat: person.seat, iron: person.legs, ironDark: person.legsFar, steel: '#8FB3BE', shine: '#7FA0B4',
   ember: stripe.ember, emberDark: person.shoeFar, gold: stripe.gold, goldDark: '#D9951C', band: stripe.lagoon, bandDark: '#3C978D', cream: stripe.cream, ink, paper, white, skin: person.skin, skinDark: person.skinFar, hair: person.hair,
 } as const;
 export type Palette = Record<keyof typeof art, string>;

@@ -5,6 +5,9 @@ import { startWeight, restFor, weightedMove } from '../plan';
 import { size, type, type Role } from '../tokens';
 import { goalColors, type BandShape, type Frame, type HeroHeight } from './shape';
 
+export const LOOK_WHOLE = 36;
+/** One band's average width when the whole stripe is `whole` across. */
+export const each = (a: Answers, whole: number) => whole / goalColors(a).length;
 const FOOT_ONE = 104, FOOT_TWO = 156;
 /** What is left between the header and the buttons, so a picture can use the whole screen without scrolling. */
 function room(f: Frame, foot: number): number { return f.height - f.safe - size.header - foot; }
@@ -82,7 +85,7 @@ export function pauseHero(f: Frame): number { return Math.round(clamp(room(f, FO
 function checkShape(a: Answers): BandShape {
   // Level when it has been like this a while; a soft hollow to rest in when it needs a look.
   const dip = a.worsening === 'no' ? 0 : a.worsening ? 0.26 : 0.1;
-  return { colors: goalColors(a), thick: 17, points: [-0.12, 0.5 - dip * 0.6, 0.08, 0.5 - dip * 0.5, 0.28, 0.5 + dip * 0.7, 0.5, 0.5 + dip, 0.72, 0.5 + dip * 0.7, 0.92, 0.5 - dip * 0.5, 1.12, 0.5 - dip * 0.6] };
+  return { colors: goalColors(a), thick: each(a, 34), points: [-0.12, 0.5 - dip * 0.6, 0.08, 0.5 - dip * 0.5, 0.28, 0.5 + dip * 0.7, 0.5, 0.5 + dip, 0.72, 0.5 + dip * 0.7, 0.92, 0.5 - dip * 0.5, 1.12, 0.5 - dip * 0.6] };
 }
 /** The seat's floor: how much room the stripe takes under the chair. */
 export function pauseFloor(a: Answers, f: Frame): { thick: number; deep: number } {
@@ -126,9 +129,9 @@ function bodyShape(a: Answers, f: Frame): BandShape {
   const x = (v: number) => v / f.width, y = (v: number) => v / hero;
   const bx = x(b.bubbleX), give = (0.1 + restSize(a) * 0.2) * b.stage;
   const age = b.ageY + b.stage * 0.16 + give * 0.4;
-  if (!weights) return { colors: goalColors(a), thick: 20, points: [1.12, y(age - b.stage * 0.5), bx + 0.16, y(age - b.stage * 0.16), bx, y(age + 8), bx - 0.2, y(age + b.stage * 0.2), 0.3, y(age + b.stage * 0.42), 0.12, y(age + b.stage * 0.5), -0.12, y(age + b.stage * 0.44)] };
+  if (!weights) return { colors: goalColors(a), thick: each(a, 40), points: [1.12, y(age - b.stage * 0.5), bx + 0.16, y(age - b.stage * 0.16), bx, y(age + 8), bx - 0.2, y(age + b.stage * 0.2), 0.3, y(age + b.stage * 0.42), 0.12, y(age + b.stage * 0.5), -0.12, y(age + b.stage * 0.44)] };
   const sag = b.weightY + b.stage * (0.1 + heft(a) * 0.24);
-  return { colors: goalColors(a), thick: 19, points: [
+  return { colors: goalColors(a), thick: each(a, 38), points: [
     1.12, y(age - b.stage * 0.42), bx + 0.14, y(age - b.stage * 0.12), bx - 0.02, y(age), 0.5, y(age + b.stage * 0.3), 0.34, y((age + sag) / 2 + 8),
     x(b.weightX) + 0.06, y(sag - b.stage * 0.22), x(b.weightX), y(sag), x(b.weightX) - 0.2, y(sag - b.stage * 0.02), -0.14, y(sag - b.stage * 0.2)] };
 }
@@ -207,7 +210,7 @@ export function laterShape(step: Step, a: Answers, f: Frame): BandShape | null {
     case 'care-check': return checkShape(a);
     case 'care-pause': return pauseShape(a, f);
     case 'body': return bodyShape(a, f);
-    case 'look': return { colors: goalColors(a), thick: 18, points: lookLine(f) };
+    case 'look': return { colors: goalColors(a), thick: each(a, LOOK_WHOLE), points: lookLine(f) };
     case 'plan': return planShape(a, f);
     case 'save': return saveShape(a, f);
     default: return null;
