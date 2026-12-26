@@ -218,3 +218,116 @@ test('withdrawn board source remains withdrawn across suppression and restore', 
   }).immediate();
   assert.equal((f.db.prepare('SELECT visibility FROM community_board_submissions WHERE id=?').get(row.id) as { visibility: string }).visibility, 'withdrawn');
 });
+
+test('owner suppression preserves only each author’s own posts on the closed group until their original expiry', t => {
+  const f = integratedFixture(); t.after(() => f.db.close());
+  const { community, extension, lifecycleAdapter } = f.module;
+  f.join(f.c);
+  const publish = (author: AccountContext, text: string) => {
+    const post = extension.createPost(author, f.group.id, { kind: 'win', text, policyVersion: 'community-v1', audiencePreviewAccepted: true }, randomUUID());
+    extension.reviewPost(post.id, 1, 'publish');
+    return post.id;
+  };
+  const mine = publish(f.b, 'My own post');
+  f.clock.value = '2026-10-02T12:00:00.000Z';
+  const theirs = publish(f.c, 'Another author');
+  const invite = f.invite();
+  const before = f.db.prepare('SELECT * FROM community_posts ORDER BY id').all();
+  f.db.transaction(() => assert.equal(lifecycleAdapter.suppress(f.a.accountId, 1).status, 'complete')).immediate();
+  assert.deepEqual(f.db.prepare('SELECT * FROM community_posts ORDER BY id').all(), before);
+  assert.deepEqual(community.listGroups(f.b), []);
+  assert.throws(() => community.joinInvitation(f.outsider, { token: invite.token, alias: 'Late', membershipDisclosureAccepted: true }, 'late'));
+  assert.throws(() => extension.createPost(f.b, f.group.id, { kind: 'win', text: 'New', policyVersion: 'community-v1', audiencePreviewAccepted: true }, 'new'), { status: 404 });
+  assert.throws(() => extension.listPosts(f.outsider, f.group.id), { status: 404 });
+  const ownExport = () => {
+    const sections: unknown[] = [];
+    f.db.transaction(() => assert.equal(lifecycleAdapter.export(f.b, { snapshotAtMs: Date.parse(f.clock.value),
+      append: (_, value) => sections.push(value) }).status, 'complete')).immediate();
+    return JSON.stringify(sections);
+  };
+  f.clock.value = '2026-10-31T11:59:59.999Z';
+  assert.deepEqual(extension.listPosts(f.b, f.group.id).map(p => p.id), [mine]);
+  assert.match(ownExport(), /My own post/);
+  assert.doesNotMatch(ownExport(), /Another author/);
+  f.clock.value = '2026-10-31T12:00:00.000Z';
+  assert.deepEqual(extension.listPosts(f.b, f.group.id), []);
+  assert.doesNotMatch(ownExport(), /My own post/);
+  assert.deepEqual(extension.listPosts(f.c, f.group.id).map(p => p.id), [theirs]);
+});
+
+test('owner suppression keeps matching policy, active peers and posting in a governed group', t => {
+  const f = integratedFixture(); t.after(() => f.db.close()); match(f);
+  const { community, extension, lifecycleAdapter } = f.module;
+  f.db.transaction(() => assert.equal(lifecycleAdapter.suppress(f.a.accountId, 1).status, 'complete')).immediate();
+  assert.equal(community.readGroup(f.b, f.group.id).role, 'member');
+  assert.equal(extension.readPolicy(f.b, f.group.id).kind, 'matched');
+  assert.equal(extension.createPost(f.b, f.group.id, { kind: 'win', text: 'New', policyVersion: 'community-v1', audiencePreviewAccepted: true }, 'new').state, 'pending');
+});
+
+test('owner suppression closes an owner-managed group even with no other member', t => {
+  const f = integratedFixture(); t.after(() => f.db.close());
+  f.module.community.leave(f.b, f.group.id, {}, 'leave');
+  f.db.transaction(() => assert.equal(f.module.lifecycleAdapter.suppress(f.a.accountId, 1).status, 'complete')).immediate();
+  assert.deepEqual(f.db.prepare('SELECT state,owner_account_id FROM community_groups').get(), { state: 'closed', owner_account_id: '' });
+});
+
+test('only the selected active, eligible member can accept a current ownership offer', t => {
+  const f = integratedFixture(); t.after(() => f.db.close());
+  const { community, extension } = f.module, id = f.group.id, other = f.join(f.c);
+  const offer = (memberId: string, expectedRevision: number, key = randomUUID()) =>
+    community.offerOwnership(f.a, id, { memberId, expectedRevision }, key);
+  const accept = (actor: AccountContext, expectedRevision: number) =>
+    community.acceptOwnership(actor, id, { expectedRevision }, randomUUID());
+  const hidden = { code: 'community_not_found' };
+  assert.throws(() => community.offerOwnership(f.c, id, { memberId: f.joined.memberId, expectedRevision: 1 }, 'nominate'), hidden);
+  assert.throws(() => offer(f.group.memberId, 1), hidden);
+  const age = f.db.prepare('UPDATE synthetic_accounts SET age=? WHERE id=?');
+  age.run(17, f.b.accountId);
+  assert.throws(() => offer(f.joined.memberId, 1), hidden);
+  age.run(30, f.b.accountId);
+  const first = offer(f.joined.memberId, 1);
+  assert.throws(() => community.readOwnershipOffer(f.c, id), hidden);
+  assert.throws(() => accept(f.c, first.revision), hidden);
+  assert.throws(() => accept(f.b, first.revision - 1), { code: 'stale_revision' });
+  age.run(17, f.b.accountId);
+  assert.throws(() => accept(f.b, first.revision), { code: 'community_adult_eligibility_unavailable' });
+  age.run(30, f.b.accountId);
+  const next = offer(other.memberId, first.revision);
+  assert.throws(() => accept(f.b, first.revision), hidden);
+  community.leave(f.c, id, {}, 'leave'); f.join(f.c);
+  assert.throws(() => accept(f.c, next.revision), hidden);
+  const last = offer(f.joined.memberId, next.revision);
+  extension.blockMember(f.b, id, f.group.memberId, {}, 'block');
+  assert.throws(() => accept(f.b, last.revision), hidden);
+  assert.throws(() => offer(f.joined.memberId, last.revision), hidden);
+  assert.equal(community.readGroup(f.a, id).role, 'owner');
+});
+
+test('a matched group has no ownership offer, including one made before the policy changed', t => {
+  const f = integratedFixture(); t.after(() => f.db.close());
+  const { community } = f.module;
+  const body = { memberId: f.joined.memberId, expectedRevision: 1 };
+  const offer = community.offerOwnership(f.a, f.group.id, body, 'offer');
+  match(f);
+  const denied = { code: 'community_governed_action_required' };
+  assert.throws(() => community.offerOwnership(f.a, f.group.id, body, 'offer'), denied);
+  assert.throws(() => community.acceptOwnership(f.b, f.group.id, { expectedRevision: offer.revision }, 'accept'), denied);
+});
+
+test('an admin keeps their sharing, invitation and posts when they accept ownership', t => {
+  const f = integratedFixture(); t.after(() => f.db.close());
+  const { community, extension } = f.module, id = f.group.id;
+  community.updateRole(f.a, id, f.joined.memberId, { role: 'admin', expectedRevision: 1 }, 'admin');
+  const share = community.readSharing(f.b, id);
+  community.updateSharing(f.b, id, { flags: { ...allFalse(), workout: true }, expectedRevision: share.revision }, 'share');
+  const invitation = community.issueInvitation(f.b, id, {}, 'admin-invite');
+  assert.ok(invitation.tokenAvailable);
+  const posted = extension.createPost(f.b, id, { kind: 'win', text: 'Mine', policyVersion: 'community-v1', audiencePreviewAccepted: true }, 'post');
+  extension.reviewPost(posted.id, 1, 'publish');
+  const offer = community.offerOwnership(f.a, id, { memberId: f.joined.memberId, expectedRevision: 1 }, 'offer');
+  community.acceptOwnership(f.b, id, { expectedRevision: offer.revision }, 'accept');
+  f.db.transaction(() => assert.equal(f.module.lifecycleAdapter.suppress(f.a.accountId, 1).status, 'complete')).immediate();
+  assert.equal(community.readSharing(f.b, id).flags.workout, true);
+  assert.equal(extension.listPosts(f.b, id)[0]?.text, 'Mine');
+  assert.equal(community.joinInvitation(f.c, { token: invitation.token, alias: 'New', membershipDisclosureAccepted: true }, 'join').groupId, id);
+});

@@ -14,6 +14,7 @@ export const issueInvitationSchema = z.strictObject({});
 export const previewInvitationSchema = z.strictObject({ token: tokenSchema });
 export const joinInvitationSchema = z.strictObject({ token: tokenSchema, alias: text(60), membershipDisclosureAccepted: z.literal(true) });
 export const revisionSchema = z.strictObject({ expectedRevision });
+export const ownershipOfferSchema = z.strictObject({ memberId: identifier, expectedRevision });
 export const aliasSchema = z.strictObject({ alias: text(60), expectedRevision });
 export const renameSchema = z.strictObject({ name: text(80), expectedRevision });
 export const roleSchema = z.strictObject({ role: z.enum(['admin', 'member']), expectedRevision });

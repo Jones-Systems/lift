@@ -122,3 +122,20 @@ test('absent enrollment restore and account suppression project null without ass
   assert.equal((f.db.prepare('SELECT count(*) n FROM community_match_assignments WHERE account_id=?').get(f.member.accountId) as { n: number }).n, 1);
  }
 });
+
+test('deleting the host of a real match preserves every other assignment and the shared run', t => {
+ const f = assignedFixture(t);
+ const peers = f.people.filter(person => person !== f.owner);
+ const before = peers.map(person => f.extension.readMatching(person));
+ f.db.transaction(() => {
+  f.community.suppressAccountCommunity(f.owner.accountId, 1);
+  f.extension.suppressAccount(f.owner.accountId, 1);
+  f.extension.purgeAccount(f.owner.accountId);
+  f.community.purgeAccountCommunity(randomUUID(), f.owner.accountId);
+ }).immediate();
+ assert.deepEqual(peers.map(person => f.extension.readMatching(person)), before);
+ assert.deepEqual(f.db.prepare('SELECT state FROM community_match_runs').all(), [{ state: 'applied' }]);
+ assert.equal(f.db.prepare('SELECT 1 FROM community_match_runs WHERE instr(snapshot,?)>0').get(f.owner.accountId), undefined);
+ assert.equal(f.db.prepare('SELECT count(*) FROM community_match_assignments WHERE group_id=?').pluck().get(f.assignedGroup), peers.length);
+ assert.deepEqual(f.db.pragma('foreign_key_check'), []);
+});

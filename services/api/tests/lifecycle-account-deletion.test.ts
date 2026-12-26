@@ -66,7 +66,7 @@ function mentions(db: Sqlite, ...needles: string[]): Record<string, unknown[]> {
   return found;
 }
 
-async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?: boolean; healthExport?: boolean; server?: Partial<ServerConfig> } = {}) {
+async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?: boolean; healthExport?: boolean; communityDeletion?: boolean; server?: Partial<ServerConfig> } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'form-account-deletion-')); chmodSync(root, 0o700);
   let dbPath = join(root, 'data', 'main.sqlite'); const ledgerPath = join(root, 'ledger', 'closed-accounts.sqlite');
   mkdirSync(join(root, 'data'), { mode: 0o700 });
@@ -80,7 +80,8 @@ async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?
     const composed = deletion ? openAccountDeletion({ ledgerPath, ...deletion }, dbPath) : undefined;
     closeLedger = composed?.close;
     backend = await createServer({ dbPath, baseURL: base, secret, registration: { mode: 'allowlist', emails: [first.email, second.email] }, starterFirstPlan: true,
-      ...composed?.server, ...(composed && !options.ownReport ? { accountDeletion: { ...composed.server.accountDeletion, report: event => events.push(event) } } : {}), ...options.server,
+      ...composed?.server, ...(composed && !options.ownReport ? { accountDeletion: { ...composed.server.accountDeletion,
+        ...(options.communityDeletion ? { community: true } : {}), report: event => events.push(event) } } : {}), ...options.server,
       ...(composed && options.healthExport ? { lifecycle: { ...composed.server.lifecycle!, createAdapters: healthExport } } : {}) });
     return backend;
   };
@@ -1344,4 +1345,116 @@ test('the startup setting is strict, stays apart from the database and refuses r
   rmSync(witnessPath(join(root, 'data', 'main.sqlite')));
   assert.equal((await setUp({ FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'file', 'inner', 'closed.sqlite') }) }, '--first-time')).stderr, 'Account deletion was not set up: ENOTDIR\n');
   assert.match((await setUp({ FORM_ACCOUNT_DELETION: '{}' })).stderr, /^Account deletion was not set up: FORM_ACCOUNT_DELETION must be a JSON object with ledgerPath/);
+});
+
+async function communityDeletionFixture(t: TestContext, enabled = true) {
+  const f = await fixture(t, { communityDeletion: enabled, server: {
+    publicStagedLifecycleEnabled: true,
+    sourceRequestFactories: { mode: 'source-only', communityModules: 'b2-b4-b5', assertCommunityRateLimit: () => {},
+      communityExtension: { textModeration: { policyVersion: 'community-v1', checkText: () => 'allowed' } } },
+  } });
+  const owner = await f.join(first), member = await f.join(second);
+  for (const person of [owner, member]) f.db.prepare("UPDATE documents SET data=json_set(data,'$.age',30) WHERE account_id=? AND kind='profile'").run(person.accountId);
+  const post = (person: Person, path: string, body: unknown, key: string = randomUUID()) =>
+    f.request('/v1/community' + path, person.token, 'POST', body, key);
+  const group = await f.ok(post(owner, '/groups', { name: 'Test group', alias: 'Owner', membershipDisclosureAccepted: true }));
+  const path = '/groups/' + group.id;
+  const invite = await f.ok(post(owner, path + '/invitations', {}));
+  const joined = await f.ok(post(member, '/invitations/join', { token: invite.token, alias: 'Member', membershipDisclosureAccepted: true }));
+  const pending = await f.ok(post(owner, path + '/invitations', {}));
+  const now = Date.now(), expiry = new Date(now + 30 * 86400000).toISOString();
+  for (const [person, text] of [[owner, 'Owner post'], [member, 'Member post']] as const) {
+    const id = randomUUID();
+    f.db.prepare("INSERT INTO community_posts VALUES(?,?,1,?,1,1,'win',NULL,?,'published','community-v1',?,?)")
+      .run(id, group.id, person.accountId, text, new Date(now).toISOString(), expiry);
+    f.db.prepare("INSERT INTO community_reactions VALUES(?,?,1,'cheer',1,1,?)").run(id, person.accountId, new Date(now).toISOString());
+  }
+  const offer = () => post(owner, path + '/ownership-offer', { memberId: joined.memberId, expectedRevision: group.revision }, 'offer');
+  const accept = (person: Person, expectedRevision: number) => post(person, path + '/ownership-offer/accept', { expectedRevision }, 'accept');
+  const erase = async () => {
+    const result = await f.erase(owner);
+    assert.equal(result.confirmed.value.complete, true, JSON.stringify([result.confirmed.value, f.events]));
+    assert.equal((await result.status()).complete, true);
+    assert.equal((await f.request('/v1/me', owner.token)).status, 401);
+    assert.deepEqual(Object.keys(mentions(f.db, owner.accountId, owner.authUserId)).filter(name => name.startsWith('community_')), []);
+    assert.deepEqual(f.db.pragma('foreign_key_check'), []);
+    assert.deepEqual(f.db.prepare('SELECT text,expires_at FROM community_posts').all(), [{ text: 'Member post', expires_at: expiry }]);
+    assert.deepEqual(f.db.prepare('SELECT account_id,active FROM community_reactions').all(), [{ account_id: member.accountId, active: 1 }]);
+    assert.equal(f.db.prepare('SELECT account_id FROM community_share_settings').pluck().get(), member.accountId);
+    assert.equal(f.db.prepare('SELECT 1 FROM community_invitations WHERE id=?').get(pending.id), undefined);
+  };
+  return { f, owner, member, path, group, offer, accept, erase, post, pending };
+}
+
+test('Community deletion keeps an owner-managed group open only after the chosen member accepts', async t => {
+  const { f, owner, member, path, offer, accept, erase, post } = await communityDeletionFixture(t);
+  const offered = await f.ok(offer());
+  assert.deepEqual(await f.ok(offer()), offered);
+  assert.equal((await f.ok(f.request('/v1/community' + path, owner.token))).role, 'owner');
+  assert.equal((await accept(owner, offered.revision)).status, 404);
+  await f.start();
+  assert.deepEqual(await f.ok(f.request('/v1/community' + path + '/ownership-offer', member.token)), offered);
+  assert.equal((await f.ok(accept(member, offered.revision))).role, 'owner');
+  assert.equal((await f.ok(accept(member, offered.revision))).role, 'owner');
+  assert.equal((await f.ok(f.request('/v1/community' + path, owner.token))).role, 'member');
+  await erase();
+  const current = await f.ok(f.request('/v1/community' + path, member.token));
+  assert.equal(current.role, 'owner');
+  assert.equal(current.members.length, 1);
+  assert.equal((await post(member, path + '/invitations', {})).status, 201);
+  assert.equal((await f.ok(f.request('/v1/community' + path + '/posts', member.token))).posts[0].text, 'Member post');
+});
+
+test('Community deletion never waits for an unanswered offer and rejects late acceptance', async t => {
+  const { f, member, offer, accept, erase } = await communityDeletionFixture(t);
+  const offered = await f.ok(offer());
+  await erase();
+  assert.equal(f.db.prepare('SELECT state FROM community_groups').pluck().get(), 'closed');
+  assert.equal((await accept(member, offered.revision)).status, 404);
+});
+
+test('Community deletion without an offer closes the group and the surviving author can still read and export', async t => {
+  const { f, member, path, post, pending, erase } = await communityDeletionFixture(t);
+  await erase();
+  await f.start();
+  assert.equal((await post(member, path + '/invitations', {})).status, 404);
+  assert.equal((await post(member, '/invitations/join', { token: pending.token, alias: 'Member', membershipDisclosureAccepted: true })).status, 404);
+  assert.equal((await post(member, path + '/posts', { kind: 'win', text: 'New win', policyVersion: 'community-v1', audiencePreviewAccepted: true })).status, 404);
+  assert.equal((await f.ok(f.request('/v1/community' + path + '/posts', member.token))).posts[0].text, 'Member post');
+  const { grant } = await f.ok(f.request('/v1/me/account-action-grants', member.token, 'POST', { purpose: 'account_export', password }));
+  const file = await f.ok(f.request('/v1/me/account-export', member.token, 'POST', { grant }));
+  assert.match(JSON.stringify(file), /Member post/);
+  assert.doesNotMatch(JSON.stringify(file), /Owner post/);
+});
+
+test('Community deletion leaves a matched group open without appointing a new manager', async t => {
+  const { f, member, path, group, erase } = await communityDeletionFixture(t);
+  f.db.prepare("INSERT INTO community_group_policy VALUES(?,'matched','accountability',12,1,'community-v1',NULL)").run(group.id);
+  await erase();
+  assert.equal((await f.ok(f.request('/v1/community' + path, member.token))).role, 'member');
+  assert.equal((await f.ok(f.request('/v1/community' + path + '/policy', member.token))).kind, 'matched');
+});
+
+test('Community deletion routes stay off with the ordinary account deletion setting', async t => {
+  const { f, owner, offer } = await communityDeletionFixture(t, false);
+  assert.equal((await offer()).status, 404);
+  assert.equal((await f.ok(f.request('/v1/me/settings', owner.token))).capabilities.accountDeletion.reason, 'communityHeld');
+});
+
+test('Community deletion retries an interrupted purge without losing the surviving author’s data', async t => {
+  const { f, owner, member, path, offer } = await communityDeletionFixture(t);
+  await f.ok(offer());
+  f.db.exec("CREATE TEMP TRIGGER interrupt_community BEFORE DELETE ON community_members BEGIN SELECT RAISE(ABORT,'interrupted'); END");
+  const { status } = await f.erase(owner);
+  const waiting = await status();
+  assert.equal(waiting.complete, false);
+  assert.equal(waiting.disabled, true);
+  assert.deepEqual(f.db.prepare('SELECT state,text FROM community_posts WHERE author_account_id=?').get(owner.accountId), { state: 'hidden', text: null });
+  const read = async () => (await f.ok(f.request('/v1/community' + path + '/posts', member.token))).posts;
+  const posts = await read();
+  assert.equal(posts[0].text, 'Member post');
+  await f.start();
+  assert.equal((await status()).complete, true);
+  assert.deepEqual(await read(), posts);
+  assert.deepEqual(Object.keys(mentions(f.db, owner.accountId)).filter(name => name.startsWith('community_')), []);
 });

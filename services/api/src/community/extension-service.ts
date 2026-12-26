@@ -42,11 +42,12 @@ export class CommunityExtensionService {
  private eligible(value: ReturnType<NonNullable<ExtensionDependencies['subjectEligibility']>> | undefined): boolean { return value?.policy === 'self_reported_adult_v1' && value.status === 'eligible' && Number.isSafeInteger(value.profileRevision) && (value.profileRevision ?? -1) >= 0; }
  private subjectEligible(accountId: string): boolean { try { return this.eligible(this.deps.subjectEligibility?.(accountId)); } catch { return false; } }
  private subject(member: ExtensionMember): boolean { return this.subjectEligible(member.account_id); }
- private access(actor: AccountContext, groupId: string, adult = true): { group: Group; member: ExtensionMember } {
+ private access(actor: AccountContext, groupId: string, adult = true, mode: 'active' | 'read_posts' = 'active'): { group: Group; member: ExtensionMember } {
   s.parse(s.id, groupId); if (adult) this.adult(actor); else this.session(actor);
-  const group = this.get<Group>("SELECT * FROM community_groups WHERE id=? AND state='active'", groupId);
+  const group = this.get<Group>('SELECT * FROM community_groups WHERE id=?', groupId);
   const member = this.get<ExtensionMember>("SELECT * FROM community_members WHERE group_id=? AND account_id=? AND state='active'", groupId, actor.accountId);
-  if (!group || !member) missing(); return { group, member };
+  if (!group || !member || (group.state !== 'active' && !(mode === 'read_posts' && group.state === 'closed' && group.owner_account_id === ''))) missing();
+  return { group, member };
  }
  private policy(groupId: string): Policy { const value = this.get<Policy>('SELECT * FROM community_group_policy WHERE group_id=?', groupId); if (!value) missing(); return value; }
  private target(groupId: string, memberId: string): ExtensionMember { s.parse(s.id, memberId); const value = this.get<ExtensionMember>("SELECT * FROM community_members WHERE group_id=? AND member_id=? AND state='active'", groupId, memberId); if (!value) missing(); return value; }
@@ -204,10 +205,12 @@ export class CommunityExtensionService {
  listPosts(actor: AccountContext, groupId: string): GroupPostView[] { return this.readPostsPage(actor, groupId).posts; }
  readPostsPage(actor: AccountContext, groupId: string, cursorId?: string, limit = 20): { posts: GroupPostView[]; nextCursor: string | null } {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new DomainError(422, 'community_invalid_input'); if (cursorId) s.parse(s.id, cursorId);
-  return this.active(actor, () => { const { group, member } = this.access(actor, groupId);
+  return this.active(actor, () => { const { group, member } = this.access(actor, groupId, true, 'read_posts');
    const cursor = cursorId ? this.get<{ before_created_at: string; before_id: string; group_generation: number; membership_generation: number }>('SELECT * FROM community_post_cursors WHERE id=? AND account_id=? AND group_id=? AND expires_at>?', cursorId, actor.accountId, groupId, this.now()) : undefined;
    if (cursorId && (!cursor || cursor.group_generation !== group.generation || cursor.membership_generation !== member.generation)) missing();
-   const ids = this.rows<{ id: string; created_at: string }>("SELECT id,created_at FROM community_posts WHERE group_id=? AND expires_at>? AND (state='published' OR author_account_id=?) AND (created_at<? OR (created_at=? AND id<?)) ORDER BY created_at DESC,id DESC LIMIT 201", groupId, this.now(), actor.accountId, cursor?.before_created_at ?? '9999', cursor?.before_created_at ?? '9999', cursor?.before_id ?? '');
+   const ids = this.rows<{ id: string; created_at: string }>(`SELECT id,created_at FROM community_posts WHERE group_id=? AND expires_at>?
+    AND ((?='active' AND state='published') OR author_account_id=?) AND (created_at<? OR (created_at=? AND id<?)) ORDER BY created_at DESC,id DESC LIMIT 201`,
+    groupId, this.now(), group.state, actor.accountId, cursor?.before_created_at ?? '9999', cursor?.before_created_at ?? '9999', cursor?.before_id ?? '');
    const posts: GroupPostView[] = []; let scanned = 0; let last: { id: string; created_at: string } | undefined;
    for (const row of ids.slice(0, 200)) { scanned++; last = row; try { const { post, author } = this.postFor(actor, group, member, row.id); posts.push(this.postView(post, author)); } catch (error) { if (!(error instanceof DomainError && error.status === 404)) throw error; } if (posts.length === limit) break; }
    let nextCursor: string | null = null;
@@ -611,7 +614,8 @@ export class CommunityExtensionService {
    this.write("UPDATE community_motions SET state='passed',revision=revision+1 WHERE id=?", motion.id); return { noticeId };
   });
  }
- afterRoleChanges(groupId: string, accountId: string, from: number, to: number): void { this.serialization();
+ afterRoleChanges(groupId: string, accountId: string, from: number, to: number, preserveProfile = false): void { this.serialization();
+  if (preserveProfile) this.write('UPDATE community_profile_shares SET generation=? WHERE group_id=? AND account_id=? AND generation=?', to, groupId, accountId, from);
   this.write('UPDATE community_posts SET membership_generation=? WHERE group_id=? AND author_account_id=? AND membership_generation=?', to, groupId, accountId, from);
   this.write('UPDATE community_reactions SET membership_generation=? WHERE account_id=? AND membership_generation=? AND post_id IN(SELECT id FROM community_posts WHERE group_id=?)', to, accountId, from, groupId);
  }
@@ -636,8 +640,6 @@ export class CommunityExtensionService {
   if (this.get('SELECT 1 FROM community_group_policy WHERE group_id=?', groupId)) this.write("UPDATE community_match_enrollments SET state='cancelled',preferences=NULL,revision=revision+1,cooldown_until=? WHERE account_id=?", new Date(Date.parse(now) + DAY_MS).toISOString(), accountId);
  }
  afterGroupCloses(groupId: string): void { this.serialization();
-  this.write("UPDATE community_posts SET state='hidden',text=NULL,revision=revision+1 WHERE group_id=?", groupId);
-  this.write('UPDATE community_reactions SET active=0,revision=revision+1 WHERE post_id IN(SELECT id FROM community_posts WHERE group_id=?)', groupId);
   this.write("UPDATE community_motions SET state='cancelled',revision=revision+1,finalized_at=? WHERE group_id=? AND state IN('open','review_pending')", this.now(), groupId);
   this.write("UPDATE community_seat_reservations SET state='cancelled' WHERE group_id=? AND state='available'", groupId); this.write('DELETE FROM community_profile_shares WHERE group_id=?', groupId); this.write('DELETE FROM community_post_cursors WHERE group_id=?', groupId);
  }
@@ -694,11 +696,12 @@ export class CommunityExtensionService {
  exportAccount(actor: AccountContext, append: ExportSnapshot['append']): number { this.serialization(); this.session(actor); assertCommunityExportBounds(this.exportBounds(actor));
   const sections: Record<string, unknown> = {}; let count = 0, size = 0;
   for (const [name, sql] of Object.entries(this.accountQueries)) {
-   const rows = this.exportRows(sql, actor.accountId); for (const row of rows) {
+   const rows = this.exportRows(sql, actor.accountId).filter(row => name !== 'posts' ||
+    (typeof row.expires_at === 'string' && row.expires_at > this.now()));
+   for (const row of rows) {
     if (typeof row.preferences === 'string') row.preferences = s.boundedJson(row.preferences, s.preferences);
     if (typeof row.profile === 'string') row.profile = s.boundedJson(row.profile, s.storedProfile);
     if (typeof row.relaxation === 'string') { const v = this.bounded(row.relaxation, 512); if (!Array.isArray(v) || v.length > 2 || v.some(x => !['broader_region', 'mixed_goals'].includes(x))) throw new DomainError(503, 'community_integrity_unavailable'); row.relaxation = v; }
-    if (name === 'posts' && typeof row.expires_at === 'string' && row.expires_at <= this.now()) delete row.text;
    }
    size += Buffer.byteLength(JSON.stringify(rows)); if (size > 2097152) throw new DomainError(413, 'community_export_capacity'); count += rows.length; sections[name] = rows;
   }
@@ -713,7 +716,6 @@ export class CommunityExtensionService {
   this.serialization(); s.parse(s.id, accountId); if (!Number.isSafeInteger(epoch) || epoch < 0) throw new DomainError(422, 'community_invalid_input');
   const groups = this.rows<{ group_id: string }>('SELECT group_id FROM community_members WHERE account_id=? LIMIT 1001', accountId); if (groups.length > 1000) throw new DomainError(413, 'community_lifecycle_capacity');
   for (const group of groups) this.endMember(group.group_id, accountId, false);
-  const owned = this.rows<{ id: string }>('SELECT id FROM community_groups WHERE owner_account_id=? LIMIT 1001', accountId); if (owned.length > 1000) throw new DomainError(413, 'community_lifecycle_capacity'); for (const group of owned) this.afterGroupCloses(group.id);
   this.write("UPDATE community_match_enrollments SET state='cancelled',preferences=NULL,revision=revision+1 WHERE account_id=?", accountId);
   this.write('UPDATE community_motion_electorate SET active=0 WHERE account_id=?', accountId); this.write('DELETE FROM community_ballots WHERE account_id=?', accountId);
   this.write('UPDATE community_reactions SET active=0,revision=revision+1 WHERE account_id=?', accountId);
@@ -726,7 +728,11 @@ export class CommunityExtensionService {
   if (bound.n > 200 || bound.bytes > 2097152) throw new DomainError(413, 'community_lifecycle_capacity');
   for (const run of this.rows<{ id: string; snapshot: string }>('SELECT id,snapshot FROM community_match_runs WHERE instr(snapshot,?)>0 LIMIT 201', accountId)) {
    const snapshot = s.parse(s.snapshot, this.bounded(run.snapshot, 524288)); const redacted: BatchSnapshot = { ...snapshot, candidates: snapshot.candidates.filter(c => c.accountId !== accountId), excludedPairs: snapshot.excludedPairs.filter(([a, b]) => a !== accountId && b !== accountId) };
-   const encoded = canonical(redacted); this.write("UPDATE community_match_runs SET snapshot=?,input_digest=?,state='missed',finished_at=? WHERE id=?", encoded, digest(encoded), this.now(), run.id);
+   const encoded = canonical(redacted);
+   // Invalidate a frozen input without rewriting a completed match for everyone else.
+   this.write(`UPDATE community_match_runs SET snapshot=?,input_digest=?,
+    state=CASE WHEN state='frozen' THEN 'missed' ELSE state END,
+    finished_at=CASE WHEN state='frozen' THEN ? ELSE finished_at END WHERE id=?`, encoded, digest(encoded), this.now(), run.id);
   }
  }
  verifySuppressed(accountId: string, epoch: number): boolean {
@@ -745,7 +751,14 @@ export class CommunityExtensionService {
   this.serialization(); s.parse(s.id, accountId); if (!this.verifySuppressed(accountId, 0)) throw new DomainError(409, 'community_suppression_required'); let count = 0;
   for (const [table, column] of [['community_post_cursors', 'account_id'], ['community_extension_receipts', 'account_id'], ['community_appeals', 'account_id'], ['community_safety_notices', 'account_id'], ['community_reports', 'account_id'], ['community_safety_references', 'account_id'], ['community_reactions', 'account_id'], ['community_posts', 'author_account_id'], ['community_ballots', 'account_id'], ['community_motion_electorate', 'account_id'], ['community_profile_shares', 'account_id'], ['community_match_assignments', 'account_id'], ['community_match_enrollments', 'account_id']] as const) count += this.write(`DELETE FROM ${table} WHERE ${column}=?`, accountId).changes;
   count += this.write('DELETE FROM community_seat_reservations WHERE sponsor_account_id=?', accountId).changes;
-  count += this.write('DELETE FROM community_motions WHERE sponsor_account_id=? OR subject_account_id=?', accountId, accountId).changes;
+  // Deleting the motion cascades to other voters' ballots. Retire the departing
+  // reference instead, cancelling decisions that still need that person.
+  count += this.write(`UPDATE community_motions SET
+   sponsor_account_id=CASE WHEN sponsor_account_id=? THEN '' ELSE sponsor_account_id END,
+   subject_account_id=CASE WHEN subject_account_id=? THEN '' ELSE subject_account_id END,
+   state=CASE WHEN state IN('open','review_pending') THEN 'cancelled' ELSE state END,
+   finalized_at=coalesce(finalized_at,?), revision=revision+1
+   WHERE sponsor_account_id=? OR subject_account_id=?`, accountId, accountId, this.now(), accountId, accountId).changes;
   count += this.write('DELETE FROM community_blocks WHERE owner_account_id=? OR subject_account_id=?', accountId, accountId).changes;
   return count;
  }
