@@ -80,7 +80,7 @@ export function answer(text: string, around: Around): Reply {
   const said = text.toLowerCase().replace(/[’`]/g, '\'');
   const has = (pattern: RegExp) => pattern.test(said);
   const ready = plan.total > 0;
-  const later = active ? ' It will be ready for your next workout, and the one you have open stays as it is.' : '';
+  const later = active ? ' I can set this up for your next workout. The one you have open stays as it is.' : '';
   const move = canMove ? { label: 'Move today’s workout', to: 'move' as const } : undefined;
 
   if (has(/chest.*(pain|hurt|tight|press)|(pain|hurt|tight|pressure).*chest|(can't|cannot|hard to|trouble|short of).*breath|faint|pass(ed|ing)? out|dizz|light.?headed/)) {

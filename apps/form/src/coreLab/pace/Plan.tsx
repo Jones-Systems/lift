@@ -158,7 +158,7 @@ function useRoom() {
       const bottom = y + g.lane.high + (heights.current.get(id) ?? 0) + p.space.m;
       const down = Math.min(bottom - top - view, y - top - p.space.m);
       if (down > 0) scroll.current?.scrollTo({ y: offset.current + down, animated: !still });
-    }, still ? 60 : 300);
+    }, still ? 140 : 300);
   };
   return { scroll, frame, offset, row, make, tall: (id: string, high: number) => { heights.current.set(id, high); } };
 }

@@ -33,7 +33,7 @@ export function MoveWorkout({ now, name, current, logged, save, close }: {
       <>
         {failed && <Notice theme={theme} tone="failed" testID="pace-move-failed" title="That didn’t save"
           detail={`It’s still set for ${scheduleLabel(current, now)}. Your new choice is kept, so you can try again.`} />}
-        <Button label={failed ? 'Try again' : changed ? `Move to ${scheduleLabel(draft, now)}` : 'Pick a new day or time'} disabled={!changed && !failed}
+        <Button label={failed ? 'Try again' : changed ? `${draft.day ? 'Move to' : 'Set for'} ${scheduleLabel(draft, now)}` : 'Pick a new day or time'} disabled={!changed && !failed}
           onPress={submit} testID="pace-move-save" />
       </>
     )}>

@@ -1,12 +1,11 @@
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { PaperFigure } from '../../features/shared/illustration';
-import { PlannedGrip } from '../athlete/PlannedGrip';
 import type { Profile } from '../contract';
 import { p, Sheet, Txt, useLarge, type LaneTone } from './kit';
 import { buildMove, swapsFor, weightWord, type Area, type PacePlan } from './model';
 import { Stride, Tap } from './motion';
 import { g } from './plan.tokens';
+import { Pose } from './planMove';
 
 const works: Record<Area, string> = { legs: 'Works your legs', push: 'Works your chest and arms', pull: 'Works your back and arms', middle: 'Works your middle' };
 const tints: Record<Area, LaneTone> = { legs: 'sun', push: 'coral', pull: 'sky', middle: 'mint' };
@@ -49,8 +48,8 @@ function Drill({ id, area, index, profile, pick, swapping, known }: { id: string
             <Circle cx={50} cy={50} r={50} fill={p.color[`${tint}Bed`]} />
             <Path d="M5 72 A50 50 0 0 0 95 72Z" fill={p.color[tint]} />
           </Svg>
-          <View style={StyleSheet.absoluteFill}>
-            <PlannedGrip move={move}><PaperFigure movement={move.movement} size={g.pick.figure - p.space.s} decorative style={s.stand} /></PlannedGrip>
+          <View style={[StyleSheet.absoluteFill, s.stand]}>
+            <Pose move={move} size={g.pick.figure - p.space.s} />
           </View>
         </View>
         <Txt role="strong" center>{move.name}</Txt>

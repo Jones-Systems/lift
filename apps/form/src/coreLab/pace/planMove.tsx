@@ -5,6 +5,7 @@ import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 import { Icon } from '../../features/shared/icons';
 import { PaperFigure } from '../../features/shared/illustration';
 import type { Profile } from '../contract';
+import { MotionProvider } from '../../features/shared/motionProvider';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { laneOf, p, Txt, useLarge, useTextScale } from './kit';
 import { moveWords, setWords, weightWord, type PaceMove, type Target } from './model';
@@ -22,6 +23,15 @@ export function Steps({ color, size = g.stage.cue }: { color: string; size?: num
       <Path d="M3 10C2 5 4 2 6.500 2S11 5 9.500 10C9 12 4 12 3 10ZM4 13.500h5c.5 3-.8 5-2.500 5S3.500 16.500 4 13.500Z" fill={color} />
       <Path d="M11.500 13C10.500 8 12.500 5 15 5s4.500 3 3 8c-.5 2-5.500 2-6.500 0ZM12.500 16.500h5c.5 3-.8 5-2.500 5s-3-2-2.500-5Z" fill={color} />
     </Svg>
+  );
+}
+
+/** A small still figure in the middle of the exercise, so a curl and a hinge look different at a glance. */
+export function Pose({ move, size }: { move: PaceMove; size: number }) {
+  return (
+    <MotionProvider reduceMotion>
+      <PlannedGrip move={move}><PaperFigure movement={move.movement} size={size} decorative /></PlannedGrip>
+    </MotionProvider>
   );
 }
 
@@ -50,7 +60,7 @@ export function LaneFigure({ move, away }: { move: PaceMove; away: boolean }) {
   }));
   return (
     <Animated.View style={[s.figure, motion]} pointerEvents="none">
-      <PlannedGrip move={move}><PaperFigure movement={move.movement} size={g.lane.figure} decorative /></PlannedGrip>
+      <Pose move={move} size={g.lane.figure} />
     </Animated.View>
   );
 }

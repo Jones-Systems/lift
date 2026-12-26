@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { haptic } from '../../../features/shared/motion';
 import { displayLoad, formatNumber, kgFromDisplay } from '../../../features/training/model';
@@ -60,36 +60,42 @@ export function Numbers({ value, weighted, unit, lane, short, width, update, typ
   );
 }
 
+/** A weight as someone would type it. A comma for thousands would be read as a decimal point. */
+const typed = (kg: number, unit: Unit) => `${displayLoad(kg, unit)}`;
+
 /** Typing a number, with quick jumps and the unit for a weight. */
 export function TypeNumber({ field, value, unit, setUnit, done, close }: {
   field: Field; value: Value; unit: Unit; setUnit(unit: Unit): void; done(value: Partial<Value>): void; close(): void;
 }) {
   const reps = field === 'reps';
-  const start = reps ? `${value.reps}` : formatNumber(displayLoad(value.kg, unit));
+  const start = reps ? `${value.reps}` : typed(value.kg, unit);
   const [text, setText] = useState(start);
   const parsed = reps ? parseRepsEntry(text) : parseLoadEntry(text, unit);
   const ok = parsed.ok && (!reps || parsed.value >= 1);
   const jumps = reps ? [-5, -2, 2, 5] : unit === 'lb' ? [-10, -5, 5, 10] : [-5, -2, 2, 5];
   const jump = (by: number) => {
     const from = Number(text.replace(',', '.')) || 0;
-    const top = reps ? 100 : Number(maxLoadDisplay(unit));
-    setText(formatNumber(Math.max(reps ? 1 : 0, Math.min(top, from + by))));
+    const top = reps ? 100 : Number(maxLoadDisplay(unit).replace(',', ''));
+    setText(`${Math.max(reps ? 1 : 0, Math.min(top, from + by))}`);
     haptic('selection');
   };
   // Leaving the number as it was must not round a stored weight.
   const apply = () => { if (parsed.ok && ok) { if (text !== start) done(reps ? { reps: parsed.value } : { kg: parsed.value }); close(); } };
   const units = (next: Unit) => {
     if (next === unit) return;
-    setText(parsed.ok ? formatNumber(displayLoad(parsed.value, next)) : text);
+    setText(parsed.ok ? typed(parsed.value, next) : text);
     setUnit(next);
   };
+  const input = useRef<TextInput>(null);
+  // The sheet is still rising here, and a browser would otherwise scroll the page up to meet the field.
+  useEffect(() => { (input.current as { focus(options?: { preventScroll: boolean }): void } | null)?.focus({ preventScroll: true }); }, []);
   const [size, high] = [w.field.size * Math.min(1.3, previewText), w.field.high];
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Sheet title={reps ? 'How many reps?' : 'How much weight?'} onClose={close} testID="type-number"
         footer={<Button label="That’s it" onPress={apply} disabled={!ok} testID="type-done" />}>
         <View style={s.typing}>
-          <TextInput autoFocus selectTextOnFocus value={text} onChangeText={setText} onSubmitEditing={apply} returnKeyType="done"
+          <TextInput ref={input} selectTextOnFocus value={text} onChangeText={setText} onSubmitEditing={apply} returnKeyType="done"
             keyboardType={reps ? 'number-pad' : 'decimal-pad'} accessibilityLabel={reps ? 'Reps' : `Weight in ${unit}`} testID="type-field" maxFontSizeMultiplier={1.3}
             style={[s.field, { fontSize: size, minHeight: high }]} />
           {reps ? <Txt role="lead">reps</Txt> : (

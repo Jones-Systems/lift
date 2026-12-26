@@ -2,14 +2,12 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Path, Rect } from 'react-native-svg';
-import { PaperFigure } from '../../features/shared/illustration';
-import { PlannedGrip } from '../athlete/PlannedGrip';
 import type { Profile } from '../contract';
 import { laneOf, p, Sheet, Txt, useLarge, useTextScale } from './kit';
 import { moveWords, plural, shortDate, whenWord, type Upcoming } from './model';
 import { settle, Stride, Tap, useSeen, useStill } from './motion';
 import { g } from './plan.tokens';
-import { LaneShell, unbroken } from './planMove';
+import { LaneShell, Pose, unbroken } from './planMove';
 
 const a = g.ahead;
 
@@ -111,7 +109,7 @@ export function AheadSheet({ item, now, unit, onClose }: { item: Upcoming; now: 
           <Stride key={move.id} index={i} from="right" far={50}>
             <LaneShell index={i} whole>
               <View style={s.item}>
-                <View style={s.figure}><PlannedGrip move={move}><PaperFigure movement={move.movement} size={a.figure} decorative /></PlannedGrip></View>
+                <View style={s.figure}><Pose move={move} size={a.figure} /></View>
                 <View style={s.words}>
                   <Txt role="strong">{move.name}</Txt>
                   <Txt role="detail" color={laneOf(i).deep}>{unbroken(moveWords(move, unit))}</Txt>

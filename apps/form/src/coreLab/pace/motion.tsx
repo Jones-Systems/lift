@@ -233,7 +233,9 @@ export function Tap({ children, onPress, label, hint, role = 'button', state, fe
 }) {
   const still = useStill();
   const pressed = useSharedValue(0);
-  const motion = useAnimatedStyle(() => still ? { opacity: 1 - pressed.value * 0.2 } : { transform: [{ scale: 1 - (1 - give) * pressed.value }] });
+  // A dimmed control stays dimmed while Reduce Motion answers a press with a change of tone.
+  const shown = Number(StyleSheet.flatten(style)?.opacity ?? 1);
+  const motion = useAnimatedStyle(() => still ? { opacity: shown * (1 - pressed.value * 0.2) } : { transform: [{ scale: 1 - (1 - give) * pressed.value }] });
   return (
     <Squish {...webChoice(role, state)} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint}
       accessibilityState={disabled ? { ...state, disabled } : state} disabled={disabled} testID={testID} hitSlop={hitSlop}

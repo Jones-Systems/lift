@@ -120,7 +120,7 @@ export function Sheet({ title, detail, children, footer, onClose, testID }: {
         <Tap role="none" give={1} onPress={onClose} style={[StyleSheet.absoluteFill, s.scrim]}><View /></Tap>
       </Animated.View>
       <Animated.View style={[s.sheet, rise]}>
-        <View style={s.head}>
+        <View style={s.sheetHead}>
           <View style={s.titles}>
             <Txt role="title">{title}</Txt>
             {!!detail && <Txt role="detail" color={p.theme.muted}>{detail}</Txt>}
@@ -160,7 +160,8 @@ const s = StyleSheet.create({
     // The spring can carry the sheet a little past its rest. Paper continues below it.
     marginBottom: -p.space.xxl, paddingBottom: p.space.xxl,
   },
-  titles: { flexShrink: 1 },
+  sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: p.space.s, minHeight: p.size.touch },
+  titles: { flex: 1 },
   sheetBody: { flexGrow: 0, flexShrink: 1 },
   sheetContent: { gap: p.space.m, paddingVertical: p.space.s },
   sheetFoot: { paddingTop: p.space.s, paddingBottom: p.space.ml, gap: p.space.s },
