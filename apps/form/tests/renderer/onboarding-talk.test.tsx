@@ -1,18 +1,40 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { OnboardingTalk, SCREENS } from '../../src/features/onboarding-talk/OnboardingTalk';
-import { EMPTY, firstPlan, sentence, slotPhrase, swapsFor, toggleGear, turnAnswered, type Answers } from '../../src/features/onboarding-talk/model';
+import { EMPTY, firstPlan, saidFor, sentence, slotPhrase, swapsFor, toggleGear, turnAnswered, type Answers } from '../../src/features/onboarding-talk/model';
 
 const full: Answers = {
-  goals: ['family'], experience: 'returning', days: ['mon', 'wed', 'fri'], minutes: 30, place: 'home', gear: ['chair', 'dumbbells'],
+  ...EMPTY, goals: ['family'], experience: 'returning', days: ['mon', 'wed', 'fri'], minutes: 30, place: 'home', gear: ['chair', 'dumbbells'],
   care: { state: 'none', areas: [], worsening: null }, age: '50s', name: '',
 };
 const spoken = (a: Answers, active: Parameters<typeof sentence>[1] = null) => sentence(a, active).map((x) => `${x.before}${x.word ?? '____'}${x.after}`).join('');
 
+describe('what the plan claims', () => {
+  test('a plan with movements on hold says so, in good English, and never promises the goal', () => {
+    const plan = firstPlan({ ...full, goals: ['daily'], care: { state: 'some', areas: ['knees'], worsening: 'yes' } });
+    expect(plan.title).toBe('A gentle first step');
+    expect(plan.reason).toContain('until you’ve had a check-up');
+    expect(plan.reason).not.toContain('built around');
+    expect(plan.leftOut[0].why).toBe('They’ll wait until you’ve had your knees checked.');
+  });
+  test('"you said" only appears where that answer chose the movement', () => {
+    const a: Answers = { ...full, goals: ['stronger'], experience: 'regular', gear: ['chair'], minutes: 45 };
+    firstPlan(a).moves.forEach((move) => expect(saidFor(move, a)).toBeNull());
+  });
+  test('outdoors with nothing to hold needs no chair', () => {
+    const plan = firstPlan({ ...full, place: 'outdoors', gear: ['none'], minutes: 45 });
+    expect(plan.moves.every((m) => m.clip !== 'sitstand' && !m.weighted)).toBe(true);
+  });
+  test('the sentence stays natural with nothing, skipped and just me', () => {
+    expect(spoken({ ...EMPTY, place: 'home', gear: ['none'] })).toBe('I’ll train at home, just me. ');
+    expect(spoken({ ...EMPTY, care: { state: 'skipped', areas: [], worsening: null } })).toBe('I’d rather not say if anything needs care. ');
+  });
+});
+
 describe('the sentence', () => {
   test('starts with one blank and reads as ordinary English as answers arrive in any order', () => {
     expect(spoken(EMPTY, 'goal')).toBe('I want strength for ____. ');
-    expect(spoken(full)).toBe('I want strength for keeping up with my family. I’ve done strength work: some, on and off. I can make time on Mon, Wed and Fri for 30 minutes. I’ll train at home with a sturdy chair and dumbbells. Please be careful with nothing right now. I’m in my 50s.');
+    expect(spoken(full)).toBe('I want strength for keeping up with my family. I’ve done some on-and-off strength work lately. I can make time on Mon, Wed and Fri for 30 minutes. I’ll train at home with a sturdy chair and dumbbells. There’s nothing to be careful with right now. I’m in my 50s.');
     expect(spoken({ ...EMPTY, minutes: 20 })).toBe('I can make time for 20 minutes. ');
     expect(spoken({ ...EMPTY, place: 'gym' })).toBe('I’ll train at a gym. ');
     expect(spoken({ ...EMPTY, gear: ['bands'] })).toBe('I’ll train with bands. ');
@@ -131,6 +153,35 @@ describe('the talk', () => {
     await tap('talk-send');
     expect(screen.getByTestId('talk-check-no')).toBeTruthy();
     expect(screen.getByTestId('talk-check-yes')).toBeTruthy();
+  });
+
+  test('a swap is still there when the workout is confirmed', async () => {
+    await render(<OnboardingTalk initialScreen="plan" />);
+    await tap('talk-move-hinge-open');
+    await tap('talk-swap-hinge');
+    await tap('talk-plan-on');
+    await tap('talk-full');
+    expect(screen.getAllByText('Hip hinge').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Dumbbell deadlift')).toBeNull();
+  });
+
+  test('correcting a sore spot asks the follow-up in its own words', async () => {
+    await render(<OnboardingTalk initialScreen="recap" />);
+    await tap('talk-word-care');
+    await tap('talk-care-back');
+    await tap('talk-done');
+    expect(screen.getByTestId('talk-check-no')).toBeTruthy();
+    expect(label('talk-question')).toMatch(/new, severe or getting worse/);
+    await tap('talk-check-no');
+    expect(screen.getByTestId('talk-recap')).toBeTruthy();
+  });
+
+  test('someone with an account signs in, and can turn back to the talk', async () => {
+    await render(<OnboardingTalk />);
+    await tap('talk-account');
+    expect(screen.getByTestId('talk-signin')).toBeTruthy();
+    await tap('talk-back');
+    expect(screen.getByTestId('talk-welcome')).toBeTruthy();
   });
 
   test('sensitive questions can be skipped, and the workout is confirmed by name before anything starts', async () => {

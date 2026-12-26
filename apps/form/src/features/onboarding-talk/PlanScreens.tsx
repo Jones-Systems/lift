@@ -6,7 +6,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { CoachMove } from './Moves';
-import { DAY_KEYS, DAY_SHORT, firstPlan, saidFor, sentence, slotPhrase, swapsFor, yours, type Answers, type Move, type SlotId } from './model';
+import { DAY_KEYS, DAY_SHORT, GOOD_FOR, firstPlan, list, saidFor, sentence, slotPhrase, sore, swapsFor, type Answers, type Move, type SlotId } from './model';
 import { Btn, Panel, T, focusRing, useTalk } from './parts';
 import { Mark, Sentence, Spoken } from './Sentence';
 import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke as stroke, talkType, topicColor } from './tokens';
@@ -14,12 +14,13 @@ import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke as stroke
 const DAY_NAME = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' } as const;
 const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five'] as const;
 
-function Page({ children, footer, testID, scroller }: { children: ReactNode; footer?: ReactNode; testID: string; scroller?: Ref<ScrollView> }) {
+function Page({ children, footer, testID, scroller, top }: { /** Sits on the table, above the part that scrolls. */ top?: ReactNode; children: ReactNode; footer?: ReactNode; testID: string; scroller?: Ref<ScrollView> }) {
   const { c, large } = useTalk();
   const insets = useSafeAreaInsets();
   const foot = footer ? <View style={[s.footer, { backgroundColor: c.table, paddingBottom: insets.bottom + sp.md }, large && s.footerLoose]}>{footer}</View> : null;
   return (
     <>
+      {top}
       <ScrollView ref={scroller} style={s.fill} contentContainerStyle={s.page} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" testID={testID}>
         {children}
         {large ? foot : null}
@@ -61,10 +62,12 @@ export function RecapScreen({ answers, onWord, onPlan, setAnswers, wordRef }: { 
 
 /** Tells the talk where each of the person's words sits in the plan, so the words can travel there. */
 export type MarkRef = (key: string, slot: SlotId, text: string, view: View | null) => void;
-export function PlanScreen({ answers, onWord, onOn, width, markRef }: { markRef?: MarkRef; answers: Answers; onWord: (slot: SlotId) => void; onOn: () => void; width: number }) {
+export function PlanScreen({ answers, onWord, onOn, onSwap, width, markRef }: { onSwap: (move: Move) => void; markRef?: MarkRef; answers: Answers; onWord: (slot: SlotId) => void; onOn: () => void; width: number }) {
   const { c, reduceMotion } = useTalk();
   const plan = useMemo(() => firstPlan(answers), [answers]);
   const [open, setOpen] = useState<string | null>(null);
+  const { moves } = plan;
+  const chosen = moves.find((m) => m.pattern === open)?.id;
   const page = useRef<ScrollView>(null);
   const tops = useRef<Record<string, number>>({});
   // An opened movement comes up under the picture, once the row that closed has let go of its space.
@@ -72,15 +75,14 @@ export function PlanScreen({ answers, onWord, onOn, width, markRef }: { markRef?
     if (!open) return undefined;
     const t = setTimeout(() => page.current?.scrollTo({ y: Math.max(0, (tops.current.list ?? 0) + (tops.current[open] ?? 0) - sp.sm), animated: !reduceMotion }), 60);
     return () => clearTimeout(t);
-  }, [open, reduceMotion]);
-  const [swapped, setSwapped] = useState<Readonly<Record<string, Move>>>({});
-  const moves = plan.moves.map((m) => swapped[m.pattern] ?? m);
+    // Also after a swap, so the new movement is what you see.
+  }, [open, chosen, reduceMotion]);
   const name = answers.name.trim();
   if (plan.onHold) {
     return (
       <Page testID="talk-plan" footer={<Btn label="Carry on" onPress={onOn} testID="talk-plan-on" />}>
         <Spoken text="Your workout can wait a little." header />
-        <T>{`You told me something is new, severe or getting worse, so I haven’t given you movements that load ${yours(slotPhrase('care', answers) ?? 'the sore area')}.`}</T>
+        <T>{`You told me something is new, severe or getting worse, so I haven’t given you movements that load ${sore(answers.care.areas)}.`}</T>
         <T>Once a clinician has had a look, come back and tell me. Everything else you said is still here.</T>
         <Btn kind="second" label="Change what I said" onPress={() => onWord('care')} testID="talk-plan-care" />
       </Page>
@@ -101,13 +103,13 @@ export function PlanScreen({ answers, onWord, onOn, width, markRef }: { markRef?
       <View style={s.moves} onLayout={(e) => { tops.current.list = e.nativeEvent.layout.y; }}>
         {moves.map((move, i) => (
           <View key={move.pattern} onLayout={(e) => { tops.current[move.pattern] = e.nativeEvent.layout.y; }}><MoveRow move={move} index={i} answers={answers} open={open === move.pattern} markRef={markRef} width={width} onWord={onWord}
-            onToggle={() => setOpen(open === move.pattern ? null : move.pattern)} onSwap={(next) => setSwapped((all) => ({ ...all, [move.pattern]: next }))} /></View>
+            onToggle={() => setOpen(open === move.pattern ? null : move.pattern)} onSwap={onSwap} /></View>
         ))}
       </View>
       {plan.leftOut.length ? (
         <View style={[s.left, { backgroundColor: c.carefulFill }]}>
           <T role="strong" color={c.carefulInk}>Waiting for now</T>
-          <T color={c.carefulInk}>{`${plan.leftOut.map((l) => l.name.toLowerCase()).join(', ')}. ${plan.leftOut[0].why}`}</T>
+          <T color={c.carefulInk}>{`${upper(list(plan.leftOut.map((l) => l.name.toLowerCase())))}. ${plan.leftOut[0].why}`}</T>
         </View>
       ) : null}
     </Page>
@@ -161,14 +163,14 @@ function MoveRow({ move, index, open, onToggle, onSwap, onWord, answers, width, 
           <View style={s.moveText}>
             <T role="strong">{move.name}</T>
             <T role="small" color={c.soft}>{setsLine(move)}</T>
-            {said ? <View style={s.because}><T role="small" color={c.soft}>you said</T><View ref={(v) => markRef?.(move.pattern, said.slot, said.text, v)} collapsable={false} style={s.markBox}><Mark slot={said.slot} text={said.text} /></View></View> : null}
+            {said ? <View style={s.because}><T role="small" color={c.soft}>you said</T><View ref={(v) => markRef?.(move.pattern, said.slot, said.text, v)} collapsable={false} style={s.markBox}><Mark slot={said.slot} text={said.text} /></View></View> : <T role="small" color={c.soft}>{GOOD_FOR[move.pattern]}</T>}
           </View>
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size={sp.xl + 2} color={c.action} />
         </Pressable>
         {open ? (
           <View style={s.detail}>
             <Reanimated.View style={[s.figure, figure]}><CoachMove clip={move.clip} size={big} playing reduceMotion={reduceMotion} weighted={move.weighted} /></Reanimated.View>
-            <T role="small" color={c.soft} center>Shown from the side. This figure doesn’t turn.</T>
+            <T role="small" color={c.soft} center>Side view only, for now.</T>
             <View style={s.cues}>
               {move.cues.map((cue, i) => <View key={cue} style={s.cue}><View style={[s.cueDot, { backgroundColor: topicColor.experience }]}><T role="smallStrong" allowFontScaling={false}>{String(i + 1)}</T></View><T style={s.fill}>{cue}</T></View>)}
             </View>
@@ -189,6 +191,7 @@ function MoveRow({ move, index, open, onToggle, onSwap, onWord, answers, width, 
     </Bob>
   );
 }
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /* ---------------- a gentle way in ---------------- */
@@ -259,8 +262,7 @@ function Together({ move, practised, setPractised, onOn, width }: { move: Move; 
     <Page testID="talk-together" footer={done ? <Btn label="Carry on" onPress={onOn} testID="talk-together-on" /> : <><Btn label={`That’s ${COUNT_WORDS[practised + 1]}`} onPress={count} testID="talk-rep" /><Btn kind="quiet" label="That’s enough for now" onPress={onOn} testID="talk-enough" /></>}>
       <Spoken text={TOGETHER[Math.min(practised, 3)]} header />
       <View style={s.together}>
-        <Reanimated.View style={popStyle}><CoachMove clip={move.clip} size={Math.min(width * (large ? 0.6 : 0.62), 260)} playing={!done} reduceMotion={reduceMotion} /></Reanimated.View>
-        {done ? <Confetti /> : null}
+        <Reanimated.View style={popStyle}><CoachMove clip={move.clip} size={Math.min(width * (large ? 0.6 : 0.62), 260)} playing={!done} reduceMotion={reduceMotion} weighted={move.weighted} /></Reanimated.View>
       </View>
       <View style={s.beats} accessible accessibilityLabel={`${practised} of 3 done`}>{[1, 2, 3].map((n) => <Beat key={n} on={practised >= n} word={COUNT_WORDS[n]} />)}</View>
       {done ? <T center>{`${move.name}: three slow ones, done. Your first workout begins just like this.`}</T>
@@ -274,25 +276,6 @@ function Beat({ on, word }: { on: boolean; word: string }) {
   useEffect(() => { fill.value = reduceMotion ? (on ? 1 : 0) : withSpring(on ? 1 : 0, M.land); }, [on, fill, reduceMotion]);
   const style = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }], transformOrigin: 'left center' }));
   return <View style={[s.beat, { backgroundColor: c.tableDeep }]}><Reanimated.View style={[StyleSheet.absoluteFill, { backgroundColor: topicColor.experience }, style]} /><T role="strong">{word}</T></View>;
-}
-
-/** The words of the talk, tossed in the air once. */
-const TOSS: readonly SlotId[] = ['goal', 'days', 'care', 'experience', 'minutes', 'place', 'age', 'gear', 'goal', 'days'];
-export function Confetti() {
-  const { reduceMotion } = useTalk();
-  if (reduceMotion) return null;
-  return <View style={s.confetti} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>{TOSS.map((slot, i) => <Scrap key={i} slot={slot} i={i} />)}</View>;
-}
-function Scrap({ slot, i }: { slot: SlotId; i: number }) {
-  const t = useSharedValue(0);
-  useEffect(() => { t.value = withTiming(1, { duration: 1300 + (i % 4) * 160 }); }, [t, i]);
-  const angle = (-160 + i * 15.5) * (Math.PI / 180);
-  const reach = 150 + (i % 3) * 34;
-  const style = useAnimatedStyle(() => {
-    const p = t.value;
-    return { opacity: p > 0.75 ? (1 - p) * 4 : 1, transform: [{ translateX: Math.cos(angle) * reach * p }, { translateY: Math.sin(angle) * reach * p + 190 * p * p }, { rotate: `${(i % 2 ? 1 : -1) * p * 220}deg` }] };
-  });
-  return <Reanimated.View style={[s.scrap, { width: 18 + (i % 4) * 10, backgroundColor: topicColor[slot] }, style]} />;
 }
 
 /* ---------------- keep it ---------------- */
@@ -314,10 +297,27 @@ export function SaveScreen({ answers, onOn }: { answers: Answers; onOn: () => vo
   );
 }
 
-/** The celebration: the words you said today go up from the table and come down where you can read them. Tap one to toss it again. */
+/** For someone who has been here before. Back goes to the welcome; nothing here pretends a talk took place. */
+export function SignInScreen({ onNew }: { onNew: () => void }) {
+  const { c } = useTalk();
+  const [note, setNote] = useState('');
+  return (
+    <Page testID="talk-signin">
+      <Spoken text="Welcome back. Good to see you." header />
+      <T>Sign in and your plan and history will be where you left them.</T>
+      <View style={s.fill} />
+      {note ? <T role="strong" color={c.action} accessibilityLiveRegion="polite">{note}</T> : null}
+      <Btn label="Sign in with Apple" icon="lock-keyhole" onPress={() => setNote('Sign in with Apple would open here. This preview signs nobody in.')} testID="talk-signin-apple" />
+      <Btn kind="second" label="Sign in with email" icon="mail" onPress={() => setNote('Email sign-in would open here. This preview signs nobody in.')} testID="talk-signin-email" />
+      <Btn kind="quiet" label="I’m new here" onPress={onNew} testID="talk-signin-new" />
+    </Page>
+  );
+}
+
+/** The goodbye: the words you said today lift past the coach and settle on the table between you. Tap one to lift it again. */
 const KEPT: readonly SlotId[] = ['goal', 'days', 'minutes', 'place', 'gear'];
-function TossedWords({ answers }: { answers: Answers }) {
-  const words = KEPT.flatMap((slot) => { const text = slotPhrase(slot, answers); return text ? [{ slot, text }] : []; });
+function TossedWords({ answers, few }: { answers: Answers; few: boolean }) {
+  const words = (few ? KEPT.slice(0, 2) : KEPT).flatMap((slot) => { const text = slotPhrase(slot, answers); return text ? [{ slot, text }] : []; });
   return (
     <View style={s.tossed} testID="talk-tossed" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       {words.map((w, i) => <Tossed key={w.slot} slot={w.slot} text={w.text} i={i} />)}
@@ -327,12 +327,12 @@ function TossedWords({ answers }: { answers: Answers }) {
 function Tossed({ slot, text, i }: { slot: SlotId; text: string; i: number }) {
   const { reduceMotion } = useTalk();
   const p = useSharedValue(reduceMotion ? 1 : 0);
-  const tilt = [-2.5, 2, -1.5, 3, -2][i % 5];
+  const tilt = [-1.2, 0.8, -0.8, 1.2, -1][i % 5];
   const far = useSharedValue<number>(M.toss.from);
   useEffect(() => { p.value = reduceMotion ? 1 : withDelay(M.toss.wait + i * M.toss.step, withTiming(1, { duration: M.toss.time })); }, [p, i, reduceMotion]);
   const style = useAnimatedStyle(() => {
     const up = Math.sin(p.value * Math.PI);
-    return { transform: [{ translateY: (1 - p.value) * -far.value - up * M.toss.height }, { rotate: `${tilt + (1 - p.value) * (i % 2 ? 40 : -40)}deg` }, { scale: 1 + up * 0.12 }] };
+    return { transform: [{ translateY: (1 - p.value) * -far.value - up * M.toss.height }, { rotate: `${tilt + (1 - p.value) * (i % 2 ? 5 : -5)}deg` }, { scale: 1 + up * 0.05 }] };
   });
   const again = () => { if (reduceMotion) return; far.value = 0; p.value = withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: M.toss.time })); };
   return (
@@ -342,14 +342,13 @@ function Tossed({ slot, text, i }: { slot: SlotId; text: string; i: number }) {
   );
 }
 
-export function DoneScreen({ answers, practised, onAgain, onPlan }: { answers: Answers; practised: number; onAgain: () => void; onPlan: () => void }) {
+export function DoneScreen({ answers, practised, onAgain, onPlan, few }: { few: boolean; answers: Answers; practised: number; onAgain: () => void; onPlan: () => void }) {
   const day = DAY_KEYS.find((d) => answers.days.includes(d));
   const plan = useMemo(() => firstPlan(answers), [answers]);
   return (
-    <Page testID="talk-finished" footer={<><Btn label="Look at my plan again" onPress={onPlan} testID="talk-plan-again" /><Btn kind="quiet" label="Start the talk over" onPress={onAgain} testID="talk-over" /></>}>
+    <Page testID="talk-finished" top={<TossedWords answers={answers} few={few} />} footer={<><Btn label="Look at my plan again" onPress={onPlan} testID="talk-plan-again" /><Btn kind="quiet" label="Start the talk over" onPress={onAgain} testID="talk-over" /></>}>
       <Spoken text={day ? `Good talk. See you ${DAY_NAME[day]}.` : 'Good talk. See you soon.'} role="hero" header />
-      <T>{plan.onHold ? 'Your answers are ready for when you’ve been seen.' : `“${plan.title}” is waiting on Today. It starts only when you say so.`}{practised ? ` And you’ve already done ${COUNT_WORDS[Math.min(practised, 3)]}.` : ''}</T>
-      <TossedWords answers={answers} />
+      <T>{plan.onHold ? 'Your answers are ready for when you’ve been seen.' : `“${plan.title}” is waiting on Today. It starts only when you say so.`}{practised ? ` And your first ${practised === 1 ? 'rep is' : `${COUNT_WORDS[Math.min(practised, 3)]} reps are`} already done.` : ''}</T>
     </Page>
   );
 }
@@ -392,9 +391,7 @@ const s = StyleSheet.create({
   together: { alignItems: 'center' },
   beats: { flexDirection: 'row', justifyContent: 'center', gap: sp.sm },
   beat: { minWidth: L.target * 1.6, minHeight: L.target - sp.sm, borderRadius: L.radius.chip, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.md },
-  tossed: { zIndex: -1, flexDirection: 'row', flexWrap: 'wrap', gap: sp.sm, paddingVertical: sp.sm },
+  tossed: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.sm, paddingHorizontal: L.gutter, paddingTop: sp.xl },
   tossedWord: { borderRadius: L.radius.word, maxWidth: L.full },
   tossedPress: { paddingHorizontal: sp.md, paddingVertical: sp.xs + 2 },
-  confetti: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
-  scrap: { position: 'absolute', height: sp.md + 2, borderRadius: L.radius.word },
 });

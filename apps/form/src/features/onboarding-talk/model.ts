@@ -29,6 +29,8 @@ export type Care = Readonly<{
 
 export type Answers = Readonly<{
   goals: readonly Goal[];
+  /** The person's own words for what they want, when they said it their way. */
+  goalWords: string | null;
   experience: Experience | null;
   days: readonly DayKey[];
   minutes: Minutes | null;
@@ -38,11 +40,13 @@ export type Answers = Readonly<{
   care: Care;
   age: AgeBand | 'private' | null;
   name: string;
+  /** Movements the person chose instead of the coach's pick: pattern to movement id. */
+  swaps: Readonly<Partial<Record<Pattern, string>>>;
 }>;
 
 export const NO_CARE: Care = { state: 'unasked', areas: [], worsening: null };
 export const EMPTY: Answers = {
-  goals: [], experience: null, days: [], minutes: null, place: null, gear: [], care: NO_CARE, age: null, name: '',
+  goals: [], goalWords: null, experience: null, days: [], minutes: null, place: null, gear: [], care: NO_CARE, age: null, name: '', swaps: {},
 };
 export const MAX_GOALS = 3;
 
@@ -58,8 +62,8 @@ export const GOALS: readonly Option<Goal>[] = [
 ];
 export const EXPERIENCES: readonly Option<Experience>[] = [
   { id: 'new', say: 'Hardly any', phrase: 'hardly any' },
-  { id: 'returning', say: 'Some, on and off', phrase: 'some, on and off' },
-  { id: 'regular', say: 'Most weeks', phrase: 'most weeks' },
+  { id: 'returning', say: 'Some, on and off', phrase: 'some on-and-off' },
+  { id: 'regular', say: 'Most weeks', phrase: 'regular' },
 ];
 export const MINUTE_CHOICES: readonly Option<Minutes>[] = [
   { id: 15, say: '15 minutes', phrase: '15 minutes' },
@@ -115,10 +119,17 @@ export function daysPhrase(days: readonly DayKey[]): string {
 }
 export function carePhrase(areas: readonly CareArea[]): string { return phrases(CARE_AREAS, areas); }
 
+/** Sore spots inside a sentence of the coach's: "your knees", "your knees and the sore spot you mentioned". */
+export function sore(areas: readonly CareArea[]): string {
+  const named = areas.filter((x) => x !== 'other');
+  const spot = areas.includes('other') ? [named.length ? 'the other sore spot' : 'the sore spot you mentioned'] : [];
+  return list([...(named.length ? [yours(carePhrase(named))] : []), ...spot]) || 'the sore area';
+}
+
 /** The word that fills a topic's blank, or null while the coach has not heard it. */
 export function slotPhrase(slot: SlotId, a: Answers): string | null {
   switch (slot) {
-    case 'goal': return a.goals.length ? phrases(GOALS, a.goals) : null;
+    case 'goal': return a.goals.length ? a.goalWords ?? phrases(GOALS, a.goals) : null;
     case 'experience': return EXPERIENCES.find((o) => o.id === a.experience)?.phrase ?? null;
     case 'days': return a.days.length ? daysPhrase(a.days) : null;
     case 'minutes': return a.minutes ? `${a.minutes} minutes` : null;
@@ -126,7 +137,7 @@ export function slotPhrase(slot: SlotId, a: Answers): string | null {
     case 'gear': return a.place === 'gym' ? null : a.gear.length ? phrases(GEAR, a.gear) : null;
     case 'care':
       if (a.care.state === 'some') return carePhrase(a.care.areas);
-      return a.care.state === 'none' ? 'nothing right now' : a.care.state === 'skipped' ? 'something I’d rather not share' : null;
+      return a.care.state === 'none' ? 'nothing' : a.care.state === 'skipped' ? 'rather not say' : null;
     case 'age': return a.age === 'private' ? 'keeping my age to myself' : AGES.find((o) => o.id === a.age)?.phrase ?? null;
   }
 }
@@ -137,7 +148,7 @@ export function yours(phrase: string): string { return phrase.replace(/\bmy\b/g,
 /** The sentence, one clause per topic: words before the blank, the slot, words after. */
 export const CLAUSES: readonly Readonly<{ slot: SlotId; turn: TurnId; before: string; after: string }>[] = [
   { slot: 'goal', turn: 'goal', before: 'I want strength for ', after: '. ' },
-  { slot: 'experience', turn: 'experience', before: 'I’ve done strength work: ', after: '. ' },
+  { slot: 'experience', turn: 'experience', before: 'I’ve done ', after: ' strength work lately. ' },
   { slot: 'days', turn: 'days', before: 'I can make time on ', after: ' ' },
   { slot: 'minutes', turn: 'minutes', before: 'for ', after: '. ' },
   { slot: 'place', turn: 'place', before: 'I’ll train ', after: ' ' },
@@ -159,6 +170,12 @@ export function sentence(a: Answers, active: SlotId | null): Segment[] {
     if (c.slot === 'place' && !has('gear')) after = '. ';
     if (c.slot === 'minutes' && !has('days')) before = 'I can make time for ';
     if (c.slot === 'gear' && !has('place')) before = 'I’ll train with ';
+    if (a.gear.includes('none')) {
+      if (c.slot === 'place' && has('gear')) after = ', ';
+      if (c.slot === 'gear') before = has('place') ? '' : 'It’s ';
+    }
+    if (c.slot === 'care' && a.care.state === 'none') { before = 'There’s '; after = ' to be careful with right now. '; }
+    if (c.slot === 'care' && a.care.state === 'skipped') { before = 'I’d '; after = ' if anything needs care. '; }
     if (c.slot === 'days' && a.days.length === 7) before = 'I can make time ';
     return { slot: c.slot, turn: c.turn, before, word, after };
   });
@@ -211,6 +228,8 @@ type Draft = Omit<Move, 'sets' | 'unit' | 'id' | 'pattern'> & { unit?: Move['uni
 
 const LIGHT = 'a light pair you could lift 15 times';
 const has = (a: Answers, ...ids: Gear[]) => a.place === 'gym' || ids.some((id) => a.gear.includes(id));
+/** Credits the goal only where the movement really follows from it. */
+const wants = (a: Answers, ...ids: Goal[]): SlotId[] => (ids.some((id) => a.goals.includes(id)) ? ['goal'] : []);
 const careful = (a: Answers, ...ids: CareArea[]) => a.care.state === 'some' && ids.some((id) => a.care.areas.includes(id));
 
 /** Every version of a pattern that suits the answers, best first. The rest are offered as swaps. */
@@ -218,7 +237,7 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
   const support = has(a, 'chair', 'bench') ? 'a sturdy chair' : 'a wall';
   const gearWords: SlotId[] = a.place === 'gym' ? ['place'] : ['gear'];
   const sit: Draft = {
-    clip: 'sitstand', name: 'Sit to stand', load: 'Bodyweight', weighted: false, because: ['goal'],
+    clip: 'sitstand', name: 'Sit to stand', load: 'Bodyweight', weighted: false, because: wants(a, 'daily', 'steady', 'family', 'sore'),
     cues: [has(a, 'chair', 'bench') ? 'Sit near the front of the chair, feet flat.' : 'Sit near the front of any sturdy seat, feet flat.', 'Lean forward, press the floor away and stand tall.', 'Lower slowly until you feel the seat.'],
     why: 'Getting up with ease is the movement you will use most.',
   };
@@ -227,8 +246,13 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     cues: ['Hold the weight close to your chest.', 'Sit down between your feet, chest up.', 'Press the floor away to stand.'],
     why: 'You have something to hold, so your legs get a little more to do.',
   };
+  const free: Draft = {
+    clip: 'squat', name: 'Easy squat', load: 'Bodyweight', weighted: false, because: ['gear'],
+    cues: ['Stand near a rail or a tree, and hold on if you like.', 'Sit back as far as feels easy.', 'Press the ground away to stand.'],
+    why: 'No seat needed. You decide how low to go.',
+  };
   const hinge: Draft = {
-    clip: 'hinge', name: 'Hip hinge', load: 'Bodyweight', weighted: false, because: ['experience'],
+    clip: 'hinge', name: 'Hip hinge', load: 'Bodyweight', weighted: false, because: a.experience === 'new' ? ['experience'] : [],
     cues: ['Soft knees, hands on your thighs.', 'Send your hips back as if closing a door.', 'Squeeze to stand tall.'],
     why: 'This is how to pick things up. We learn it before adding weight.',
   };
@@ -238,7 +262,7 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     why: 'Picking things up from low down, with the weights you have.',
   };
   const wall: Draft = {
-    clip: 'wallpush', name: 'Wall push-up', load: 'Bodyweight', weighted: false, because: a.gear.includes('none') ? ['gear'] : ['experience'],
+    clip: 'wallpush', name: 'Wall push-up', load: 'Bodyweight', weighted: false, because: a.gear.includes('none') ? ['gear'] : [],
     cues: ['Hands on the wall at chest height.', 'Bend your elbows and bring your chest in.', 'Push the wall away.'],
     why: 'A push you can do anywhere, and easy to make lighter or harder.',
   };
@@ -258,7 +282,7 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     why: 'Your band gives a steady pull without a heavy weight.',
   };
   const squeeze: Draft = {
-    clip: 'squeeze', name: 'Shoulder-blade squeeze', load: 'Bodyweight', weighted: false, because: ['gear'],
+    clip: 'squeeze', name: 'Shoulder-blade squeeze', load: 'Bodyweight', weighted: false, because: a.gear.includes('none') ? ['gear'] : [],
     cues: ['Stand tall, elbows bent by your sides.', 'Draw your elbows back and squeeze for two seconds.', 'Relax and repeat.'],
     why: 'No gear needed: your upper back does the work.',
   };
@@ -267,17 +291,17 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     cues: ['Rest both hands on something steady.', 'Rise only as far as feels easy.', 'Lower as slowly as you can.'],
     why: careful(a, 'balance') ? 'You mentioned your balance, so both hands stay on the chair.' : 'You said to be careful with your ankles, so this one stays small and supported.',
   } : {
-    clip: 'calf', name: 'Calf raise with support', load: 'Bodyweight', weighted: false, because: ['goal'],
+    clip: 'calf', name: 'Calf raise with support', load: 'Bodyweight', weighted: false, because: wants(a, 'daily', 'steady', 'family'),
     cues: ['Rest your fingertips on something steady.', 'Rise up onto your toes.', 'Lower as slowly as you can.'],
     why: 'Calves help with stairs and walking.',
   };
   const carry: Draft = {
-    clip: 'carry', name: 'Carry and walk', load: LIGHT, weighted: true, unit: 'steps', because: ['goal'],
+    clip: 'carry', name: 'Carry and walk', load: LIGHT, weighted: true, unit: 'steps', because: a.goals.includes('daily') || a.goals.includes('family') ? ['goal'] : gearWords,
     cues: ['Stand tall, a weight in each hand.', 'Walk with short, steady steps.', 'Put them down with bent knees.'],
     why: 'Bags, shopping, grandchildren: carrying is its own skill.',
   };
   const march: Draft = {
-    clip: 'march', name: 'Slow march', load: 'Bodyweight', weighted: false, unit: 'steps', because: ['goal'],
+    clip: 'march', name: 'Slow march', load: 'Bodyweight', weighted: false, unit: 'steps', because: wants(a, 'steady', 'daily', 'family'),
     cues: ['Fingertips on something steady.', 'Lift one knee, pause, and set it down.', 'Stay tall and breathe.'],
     why: 'Standing on one leg for a moment, over and over, with support close by.',
   };
@@ -288,6 +312,7 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     case 'sit':
       if (careful(a, 'knees', 'hips')) return [{ ...sit, because: ['care'], why: `You said to be careful with ${yours(carePhrase(a.care.areas.filter((x) => x === 'knees' || x === 'hips')))}. The seat sets the depth, so you stay in charge.` }];
       if (unnamed) return [{ ...sit, because: ['care'], why: 'You mentioned somewhere sore, so your first plan uses no weights. You can add them when it feels right.' }];
+      if (a.place === 'outdoors' && a.gear.includes('none')) return [free, sit];
       return weights && a.experience !== 'new' ? [squat, sit] : weights ? [{ ...sit, because: ['experience'], why: 'New to this, so we learn it with a seat behind you. Weight comes later.' }, squat] : [sit];
     case 'hinge':
       if (careful(a, 'back')) return [{ ...hinge, because: ['care'], why: 'You said to be careful with your lower back, so we learn the hinge with no weight at all.' }];
@@ -349,17 +374,27 @@ export function firstPlan(a: Answers): FirstPlan {
   const waiting = a.care.state === 'some' && (a.care.worsening === 'yes' || a.care.worsening === 'unsure');
   const blocked = new Set<Pattern>(waiting ? a.care.areas.flatMap((area) => LOADS[area]) : []);
   const open = ORDER[goal].filter((p) => !blocked.has(p));
-  const moves = open.slice(0, COUNT[minutes]).map((p) => finish(p, versions(p, a)[0], a));
+  const moves = open.slice(0, COUNT[minutes]).map((p) => {
+    const choices = versions(p, a).map((v) => finish(p, v, a));
+    return choices.find((v) => v.id === a.swaps[p]) ?? choices[0];
+  });
   const leftOut = ORDER[goal].filter((p) => blocked.has(p)).map((pattern) => ({
-    pattern, name: PATTERN_NAME[pattern], why: `Waiting until ${yours(carePhrase(a.care.areas))} has been checked.`,
+    pattern, name: PATTERN_NAME[pattern], why: `They’ll wait until you’ve had ${sore(a.care.areas)} checked.`,
   }));
+  // When movements are waiting, the plan says so instead of claiming to serve the goal in full.
+  const held = leftOut.length > 0;
   const time = a.days.length ? `${a.days.length} ${a.days.length === 1 ? 'day' : 'days'} a week, about ${minutes} minutes` : `About ${minutes} minutes`;
   return {
-    title: TITLE[goal], minutes, warmup: older || a.experience === 'new' ? 5 : 3, restSeconds: older ? 90 : 60,
-    reason: `${time}, built around ${yours(slotPhrase('goal', a) ?? 'getting stronger')}.`,
+    title: held ? 'A gentle first step' : TITLE[goal], minutes, warmup: older || a.experience === 'new' ? 5 : 3, restSeconds: older ? 90 : 60,
+    reason: held ? `${time}. Only moves that don’t load ${sore(a.care.areas)}, until you’ve had a check-up.` : `${time}, built around ${yours(slotPhrase('goal', a) ?? 'getting stronger')}.`,
     moves, leftOut, onHold: moves.length === 0,
   };
 }
+
+/** What a movement is good for, in a few plain words, for rows with no particular word behind them. */
+export const GOOD_FOR: Readonly<Record<Pattern, string>> = {
+  sit: 'For your legs', hinge: 'For your hips and back', push: 'For your chest and arms', pull: 'For your upper back', calf: 'For your calves and balance', carry: 'For your grip and posture',
+};
 
 /** The person's own words behind a choice, narrowed to the part that mattered ("dumbbells", not the whole list). */
 export function saidFor(move: Move, a: Answers): { slot: SlotId; text: string } | null {
@@ -369,6 +404,10 @@ export function saidFor(move: Move, a: Answers): { slot: SlotId; text: string } 
     const wanted: Gear[] = move.weighted ? ['dumbbells', 'kettlebell'] : move.clip === 'bandrow' ? ['bands'] : a.gear.slice();
     const found = wanted.find((g) => a.gear.includes(g));
     if (found) return { slot, text: GEAR.find((g) => g.id === found)?.phrase ?? found };
+  }
+  if (slot === 'care' && a.care.state === 'some') {
+    const near = a.care.areas.filter((area) => LOADS[area].includes(move.pattern));
+    return { slot, text: carePhrase(near.length ? near : a.care.areas) };
   }
   const text = slotPhrase(slot, a);
   return text ? { slot, text } : null;

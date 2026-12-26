@@ -79,6 +79,7 @@ export function Btn({ label, onPress, kind = 'primary', icon, testID, disabled, 
 
 /** The ring is for people moving by keyboard; a tap or click never leaves one behind. */
 let byKeyboard = false;
+export const usingKeyboard = () => byKeyboard;
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   window.addEventListener('keydown', () => { byKeyboard = true; }, true);
   window.addEventListener('pointerdown', () => { byKeyboard = false; }, true);

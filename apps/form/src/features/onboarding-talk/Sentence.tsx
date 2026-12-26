@@ -50,13 +50,15 @@ export function Sentence({ segments, active, onWord, wordRef, landing, role = 's
 }) {
   const pieces: Piece[] = [];
   for (const seg of segments) {
-    const tail = seg.after.trim();
+    // Only punctuation is glued to the word; anything longer wraps like the rest of the sentence.
+    const [, tail, rest] = /^([.,]?)\s*(.*)$/.exec(seg.after.trim()) ?? ['', '', ''];
     seg.before.trim().split(' ').filter(Boolean).forEach((text, i) => pieces.push({ key: `${seg.slot}-b${i}`, text }));
     if (seg.word === null) pieces.push({ key: `${seg.slot}-blank`, text: '', slot: seg.slot, blank: true, tail });
     else {
       const words = seg.word.split(' ');
       words.forEach((text, i) => pieces.push({ key: `${seg.slot}-w${i}-${text}`, text, slot: seg.slot, first: i === 0, last: i === words.length - 1, order: i, tail: i === words.length - 1 ? tail : undefined }));
     }
+    rest.split(' ').filter(Boolean).forEach((text, i) => pieces.push({ key: `${seg.slot}-a${i}`, text }));
   }
   const label = segments.map((x) => `${x.before}${x.word ?? 'blank'}${x.after}`).join('');
   return (
