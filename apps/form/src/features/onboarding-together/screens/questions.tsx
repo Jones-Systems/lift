@@ -189,7 +189,7 @@ export function PlaceStep({ a, set }: StepProps) {
           })}
         </View>
       </Hand>
-      <Hand index={3}><Txt t="small" tone="soft" center accessibilityLiveRegion="polite">{usual ? 'We’ve ticked what most gyms have. Change anything.' : 'A wall and a sturdy chair are all you ever need.'}</Txt></Hand>
+      <Hand index={3}><Txt t="small" tone="soft" center accessibilityLiveRegion="polite">{usual ? 'We’ve ticked the usual gym kit for you.' : 'A wall and a sturdy chair are all you ever need.'}</Txt></Hand>
     </>
   );
 }

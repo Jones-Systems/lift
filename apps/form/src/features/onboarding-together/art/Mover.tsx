@@ -362,8 +362,8 @@ function headwear(w: Wardrobe, person: MoverPerson) {
   if (person === 'fern') {
     return (
       <>
-        <Path d="M-17 -15 C-23.6 -17 -27.6 -12 -26 -6.6 C-24.6 -1.4 -17.6 -0.4 -14 -4.6 C-11.4 -8 -12.6 -13.4 -17 -15 Z" fill={w.hairShade} />
-        <Path d="M-17.6 -13.6 C-22 -14.4 -25 -11 -24 -7.4 C-22.4 -8.4 -20 -10.4 -17.6 -13.6 Z" fill={w.hair} />
+        <Path d="M-12.6 -33 C-16.6 -37.4 -15 -44 -9.6 -45.6 C-3.6 -47 1 -42.6 0 -37.4 C-0.8 -33.4 -8 -30 -12.6 -33 Z" fill={w.hairShade} />
+        <Path d="M-13.6 -37.6 C-13.6 -42 -10 -44.8 -6 -44 C-3.4 -43.2 -2.4 -41 -3.4 -38.6 C-6 -40.6 -10 -40.4 -13.6 -37.6 Z" fill={w.hair} />
         <Path d={cropPath} fill={w.hair} />
         <Path d="M-14 -24 C-11 -32 -3 -35.6 5 -34 C-1 -31.6 -8 -26 -11 -13 C-13 -16 -14.4 -20 -14 -24 Z" fill={w.hairLight} opacity={0.75} />
         <Path d="M12.4 -27 C4 -28.6 -4.6 -22 -11.4 -9 M6 -31 C-3 -30.6 -9.6 -23 -13 -13.6" stroke={w.hairShade} strokeWidth={0.9} strokeLinecap="round" fill="none" opacity={0.7} />

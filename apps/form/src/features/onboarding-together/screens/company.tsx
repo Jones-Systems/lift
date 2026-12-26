@@ -145,7 +145,7 @@ function Never() {
   return (
     <View style={s.never} accessible accessibilityLabel={`Never shown to anyone: ${NEVER_SHARED.join(', ')}`}>
       <Icon name="lock" size="inline" color={c.good} />
-      <Txt t="small" tone="soft" style={s.shrink}>{`Never shown: ${listWords(NEVER_SHARED.map((x) => x.toLowerCase())).replace('anything about ', '')}.`}</Txt>
+      <Txt t="small" tone="soft" style={s.shrink}>{`Never shown: ${NEVER_SHARED.map((x) => x.toLowerCase().replace('anything about ', '')).join(', ')}.`}</Txt>
     </View>
   );
 }

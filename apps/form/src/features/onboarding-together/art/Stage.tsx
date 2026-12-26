@@ -8,8 +8,9 @@ import Svg, { Defs, Ellipse, LinearGradient, RadialGradient, Rect, Stop } from '
 import { useLook } from '../look';
 import { fields, geo, motion, type FieldName } from '../tokens';
 import { Person, type PersonId } from './cast';
-import { bits, box, drift, fieldFor, foldLine, glow, order, pale, ribbon, stageFit, type Spot } from './cast.tokens';
-import { Bird, Mug } from './stageBits';
+import type { Mood } from './castArt';
+import { bits, box, drift, ease, fieldFor, foldLine, glow, order, pale, ribbon, stageFit, type Spot } from './cast.tokens';
+import { Mug, Notebook } from './stageBits';
 import { layout, personHeight, type Beside, type Mark } from './stageLayout';
 import { places, type Cast } from './stagePlaces';
 import { Ribbon } from './stageRibbons';
@@ -30,8 +31,8 @@ export type StageProps = {
 
 const cast: readonly PersonId[] = ['coral', 'sky', 'fern', 'marigold', 'plum'];
 const scenes = Object.keys(fieldFor) as SceneName[];
-/** Scenes where the bird has hopped onto your arm. */
-const perches: ReadonlySet<SceneName> = new Set<SceneName>(['note', 'experience', 'week', 'feel', 'look', 'invite', 'door']);
+/** Laughter belongs to the very end, and care speaks gently whatever the arrangement. */
+const moods: Partial<Record<SceneName, Mood>> = { cheer: 'joy', plan: 'warm', care: 'kind' };
 const nowhere: Mark = { x: 0, rise: 0, k: 1, turn: 0, dip: 0 };
 /** You and coral stand in each other's place. */
 const other = (id: PersonId, me: PersonId): PersonId => (id === me ? 'coral' : id === 'coral' ? me : id);
@@ -39,11 +40,11 @@ const trade = (all: Cast, me: PersonId): Cast => (me === 'coral' ? all : Object.
 const absolute = { position: 'absolute', left: 0, top: 0 } as const;
 
 type ActorProps = {
-  id: PersonId; spot: Spot | null; mark: Mark | null; line: SharedValue<number>; width: number; still: boolean; nod: number; raised: boolean;
+  id: PersonId; spot: Spot | null; mark: Mark | null; line: SharedValue<number>; width: number; still: boolean; nod: number; mood?: Mood;
   first: boolean; friend: PersonId; me: PersonId; middleShare: number; crowded: boolean;
 };
 /** One member of the cast: joins and leaves by the nearest side, and leans over to each new place. */
-const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, raised, first, friend, me, middleShare, crowded }: ActorProps) {
+const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, mood, first, friend, me, middleShare, crowded }: ActorProps) {
   const [last, setLast] = useState<{ spot: Spot; mark: Mark } | null>(spot && mark ? { spot, mark } : null);
   const [here, setHere] = useState(spot !== null);
   const present = spot !== null && mark !== null;
@@ -74,10 +75,10 @@ const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, rai
       x.value = outside; rise.value = goalRise; k.value = to.k; turn.value = to.turn;
     }
     const wait = order[id] * stageFit.stagger;
-    x.value = withDelay(wait, withSpring(goalX, motion.lean));
-    turn.value = withDelay(wait, withSpring(to.turn, motion.lean));
+    x.value = withDelay(wait, withSpring(goalX, ease));
+    turn.value = withDelay(wait, withSpring(to.turn, ease));
     rise.value = withSpring(goalRise, motion.sheet);
-    k.value = withSpring(to.k, motion.lean);
+    k.value = withSpring(to.k, ease);
   }, [goalX, goalRise, to.k, to.turn, outside, present, here, still, id, x, rise, k, turn]);
 
   const middle = (box.w / 2) * base;
@@ -96,9 +97,9 @@ const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, rai
   return (
     <Animated.View style={[absolute, { zIndex: one.z }, pivot, style]}>
       <Person
-        id={id} height={box.h * base} bleed still={still} nod={nod} pose={raised ? 'wave' : one.pose} gaze={one.gaze} side={one.side} dip={to.dip} high={one.high}
-        tilt={(one.tilt ?? 0) - to.turn * stageFit.counter} mood={one.mood}
-        join={one.join && other(one.join === 'friend' ? friend : one.join, me)} holds={id === me} toward={toward} close={crowded}
+        id={id} height={box.h * base} bleed still={still} nod={nod} pose={one.pose} gaze={one.gaze} side={one.side} dip={to.dip}
+        tilt={(one.tilt ?? 0) - to.turn * stageFit.counter} mood={mood ?? one.mood}
+        toward={toward} close={crowded}
         heldBy={by && other(by === 'friend' ? friend : by, me)} heldSide={one.held?.[1]}
       />
     </Animated.View>
@@ -170,42 +171,29 @@ function Drifting({ index, step, still, width, height }: { index: 0 | 1 | 2; ste
   return <Animated.View style={[StyleSheet.absoluteFill, { opacity: ribbon.opacity }, style]}><Ribbon index={index} width={width} height={height} /></Animated.View>;
 }
 
-type CompanionsProps = { here: boolean; perched: boolean; size: number; you: Mark | undefined; width: number; line: SharedValue<number>; still: boolean };
-/** The mug and the bird keep someone company when they start alone. Sometimes the bird sits on your arm. */
-function Companions({ here, perched, size, you, width, line, still }: CompanionsProps) {
+type CompanionsProps = { here: boolean; size: number; width: number; line: SharedValue<number>; still: boolean };
+/** A mug and a notebook keep someone company when they start alone. They rest on the page's edge. */
+function Companions({ here, size, width, line, still }: CompanionsProps) {
   const edge = (share: number) => geo.bow * (2 * share - 1) ** 2;
+  const lean = (share: number) => ({ transform: [{ rotate: `${Math.atan((4 * geo.bow * (2 * share - 1)) / width) * (180 / Math.PI)}deg` }] });
   const away = useSharedValue(1);
-  const onArm = perched && you;
-  const birdX = onArm ? you.x + bits.armX * you.k : bits.birdX * width;
-  const birdY = onArm ? you.rise - bits.armRise * you.k : edge(bits.birdX);
-  const x = useSharedValue(birdX);
-  const y = useSharedValue(birdY);
   const [shown, setShown] = useState(here);
   if (here && !shown) setShown(true);
   useEffect(() => {
     if (still) away.value = here ? 0 : 1;
-    else away.value = withDelay(here ? stageFit.gone / 2 : 0, withSpring(here ? 0 : 1, motion.lean));
+    else away.value = withDelay(here ? stageFit.gone / 2 : 0, withSpring(here ? 0 : 1, ease));
     const timer = setTimeout(() => { if (!here) setShown(false); }, still ? 0 : stageFit.gone);
     return () => clearTimeout(timer);
   }, [here, still, away]);
-  useEffect(() => {
-    x.value = still ? birdX : withSpring(birdX, motion.lean);
-    y.value = still ? birdY : withSpring(birdY, motion.sheet);
-  }, [birdX, birdY, still, x, y]);
-  const mugSize = bits.mug * size;
-  const birdSize = bits.bird * size;
-  const mug = useAnimatedStyle(() => ({ transform: [{ translateY: line.value + away.value * bits.sink }] }));
-  const bird = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value - birdSize / 2 + away.value * bits.flyX }, { translateY: line.value + y.value - away.value * bits.flyY }],
-  }));
+  const mug = bits.mug * size;
+  const book = bits.book * size;
+  const rest = useAnimatedStyle(() => ({ transform: [{ translateY: line.value + away.value * bits.sink }] }));
   if (!shown) return null;
   return (
-    <View style={[StyleSheet.absoluteFill, { zIndex: 9 }]}>
-      <Animated.View style={[absolute, { left: bits.mugX * width - mugSize / 2, top: edge(bits.mugX) - mugSize * bits.mugRise }, mug]}>
-        <Mug size={mugSize} />
-      </Animated.View>
-      <Animated.View style={[absolute, { top: -birdSize * bits.birdRise }, bird]}><Bird size={birdSize} /></Animated.View>
-    </View>
+    <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 9 }, rest]}>
+      <View style={[absolute, { left: bits.mugX * width - mug / 2, top: edge(bits.mugX) - mug * bits.mugRise }]}><Mug size={mug} /></View>
+      <View style={[absolute, { left: bits.bookX * width - book / 2, top: edge(bits.bookX) - book * bits.bookRise + stageFit.press / 2 }, lean(bits.bookX)]}><Notebook size={book} /></View>
+    </Animated.View>
   );
 }
 
@@ -236,25 +224,21 @@ export function Stage({ scene, company, friend = 'sky', me = 'coral', ground, wi
   const [first, setFirst] = useState(true);
   useEffect(() => setFirst(false), []);
 
-  // One or two people answer each nod, a different one every time; now and then with a raised hand.
+  // One or two people answer each nod, a different one every time.
   const [counts, setCounts] = useState<Partial<Record<PersonId, number>>>({});
-  const [raised, setRaised] = useState<PersonId | null>(null);
   const seen = useRef(nod);
   useEffect(() => {
-    if (seen.current === nod) return undefined;
+    if (seen.current === nod) return;
     seen.current = nod;
     const here = cast.filter((id) => spots[id]);
-    if (!here.length) return undefined;
+    if (!here.length) return;
     const lead = here[nod % here.length];
     const second = here.length > 2 ? here[(nod + 2) % here.length] : null;
     setCounts((now) => ({ ...now, [lead]: (now[lead] ?? 0) + 1, ...(second ? { [second]: (now[second] ?? 0) + 1 } : {}) }));
-    // A raised hand only where nobody's face is beside it.
-    if (still || nod % 3 || scene === 'care' || here.length > 1) return undefined;
-    setRaised(here[0]);
-    const timer = setTimeout(() => setRaised(null), stageFit.raise);
-    return () => { clearTimeout(timer); setRaised(null); };
-  }, [nod, spots, still, scene]);
+  }, [nod, spots]);
 
+  // Skeins run behind the people, never behind words.
+  const threads = !calm && (clear === undefined || ground - clear > ribbon.least);
   const all = Object.values(marks);
   const middleShare = all.length ? all.reduce((sum, one) => sum + one.x, 0) / all.length / width : 0.5;
   const solo = company === 'solo' && scene !== 'welcome';
@@ -264,16 +248,16 @@ export function Stage({ scene, company, friend = 'sky', me = 'coral', ground, wi
       style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
     >
       <Fields name={fieldFor[scene]} calm={calm} still={still} width={width} height={height} />
-      {!calm && ([0, 1, 2] as const).map((index) => <Drifting key={index} index={index} step={step} still={still} width={width} height={height} />)}
+      {threads && ([0, 1, 2] as const).map((index) => <Drifting key={index} index={index} step={step} still={still} width={width} height={height} />)}
       <Glow x={width / 2} line={line} lift={width * glow.lift} size={width * glow.size * (solo ? glow.solo : 1)} />
       {cast.map((id) => (
         <Actor
           key={id} id={id} spot={spots[id] ?? null} mark={marks[id] ?? null} line={line} width={width} still={still} nod={counts[id] ?? 0}
-          raised={raised === id} first={first} friend={mate} me={me} middleShare={middleShare} crowded={all.length > 2}
+          mood={moods[scene]} first={first} friend={mate} me={me} middleShare={middleShare} crowded={all.length > 2}
         />
       ))}
       <Companions
-        here={solo} perched={perches.has(scene)} size={Math.min(width / stageFit.designWidth, Math.max(bits.smallest, marks[me]?.k ?? 1))} you={marks[me]}
+        here={solo} size={Math.min(width / stageFit.designWidth, Math.max(bits.smallest, marks[me]?.k ?? 1))}
         width={width} line={line} still={still}
       />
     </View>

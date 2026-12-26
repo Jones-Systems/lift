@@ -166,7 +166,7 @@ export const beadTone = { wood: '#8A5A3C', pale: '#D9A766', green: '#0B6957' } a
 
 /** Steps about company. */
 export const companyGeo = {
-  tinyBelow: 600, door: 102, doorShort: 78, doorTiny: 62, doorGap: 10, doorArch: 50, doorBase: 18, doorFace: 90, doorFaceShort: 66, doorFaceTiny: 52,
+  tinyBelow: 600, door: 102, doorShort: 78, doorTiny: 62, doorGap: 10, doorArch: 50, doorBase: 18, doorFace: 84, doorFaceShort: 66, doorFaceTiny: 52,
   tile: 72, view: 96, viewFace: 72, 
   noteWidth: '46%', note: 136, noteShort: 104, noteColor: ['#FFE9A6', '#DCEBD3', '#FFDDCB', '#DDF3F5'],
   letterArt: 74, letterPad: 76, doorFaceLarge: 60, fold: 2, tagHole: 18, tagLeft: 44, tagRadius: 16, thread: 3, threadLeft: 31,

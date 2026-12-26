@@ -2,7 +2,7 @@
 // whole between the title or header above and the woven band on the page's edge below.
 import { geo } from '../tokens';
 import type { PersonId } from './castArt';
-import { box, crown, foldLine, joints, stageFit, type Spot } from './cast.tokens';
+import { box, crown, foldLine, stageFit, type Spot } from './cast.tokens';
 import type { Cast } from './stagePlaces';
 
 /** Free stretch of the header row, in points, where people may stand tall beside the progress text. */
@@ -22,10 +22,8 @@ function crop(spot: Spot, id: PersonId, room: number, k: number, face: number): 
     const line = foldLine - Math.min(over - sink, stageFit.foldCrop, Math.max(0, foldLine - crown[id] - dip - sink - face));
     return { dip: dip + sink, line, need: line - crown[id] - dip - sink };
   }
-  const hand = joints[id].y - stageFit.armLength * joints[id].arm;
-  const head = spot.pose === 'cheer' || spot.pose === 'wave' ? Math.min(hand, crown[id]) : crown[id];
-  const line = Math.max(crown[id] + face, Math.min(spot.line ?? stageFit.lineRest, head + want));
-  return { dip: 0, line, need: line - head };
+  const line = Math.max(crown[id] + face, Math.min(spot.line ?? stageFit.lineRest, crown[id] + want));
+  return { dip: 0, line, need: line - crown[id] };
 }
 
 export function layout(cast: Cast, { ground, width, top, clear, beside, tallHeader }: Frame): Partial<Record<PersonId, Mark>> {
@@ -33,8 +31,7 @@ export function layout(cast: Cast, { ground, width, top, clear, beside, tallHead
   const ids = Object.keys(cast) as PersonId[];
   const size = ids.length > 2 ? 2 : ids.length === 2 ? 1 : 0;
   const middle = beside ? (beside.left + beside.right) / 2 / width : 0.5;
-  const raised = ids.some((id) => cast[id]?.pose === 'wave' || cast[id]?.pose === 'cheer');
-  const most = beside ? (beside.right - beside.left) / width / (stageFit.span[size] + (raised ? stageFit.raised : 0)) : stageFit.grow[size];
+  const most = beside ? (beside.right - beside.left) / width / stageFit.span[size] : stageFit.grow[size];
   let grow = 1;
   let marks: Partial<Record<PersonId, Mark>> = {};
   // The edge's height and the size of a face depend on the scale, so settle it in a few rounds.

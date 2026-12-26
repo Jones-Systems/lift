@@ -102,7 +102,7 @@ function MoveRow({ move, open, onToggle, onSwap }: { move: PlannedMove; open: bo
           ))}
           <View style={[s.sets, large && s.column]}>
             {move.sets.map((x, i) => (
-              <Pop soft key={i} delay={i * G.cueDelay} style={large ? undefined : s.fill}>
+              <Pop soft key={i} delay={i * G.cueDelay} style={large ? undefined : move.sets.length > 3 ? s.half : s.fill}>
                 <View style={[s.set, { backgroundColor: c.sunken }]}>
                   <Txt t="label" tone="soft" center>{`Set ${i + 1}`}</Txt>
                   <Txt t="strong" center>{x.count}</Txt>
@@ -239,7 +239,8 @@ const s = StyleSheet.create({
   stage: { alignItems: 'center' },
   gentler: { borderRadius: round.chip, paddingHorizontal: sp.s14, paddingVertical: sp.s8 },
   cueDot: { width: sp.s28, height: sp.s28, borderRadius: round.full, alignItems: 'center', justifyContent: 'center' },
-  sets: { flexDirection: 'row', gap: sp.s8, paddingTop: sp.s4 },
+  half: { flexGrow: 1, flexBasis: '45%' },
+  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8, paddingTop: sp.s4 },
   column: { flexDirection: 'column' },
   set: { borderRadius: round.chip, paddingVertical: sp.s10, paddingHorizontal: sp.s6 },
   next: { flexDirection: 'row', gap: sp.s10 },
