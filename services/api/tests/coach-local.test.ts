@@ -322,8 +322,10 @@ test('account export projects scoped, resumable records and purge erases both la
   assert.equal(adapter.inventory(f.one).count, 2);
   const exportPage = (next?: ExportNext) => {
     const result = buildAccountExport(f.db, f.one, f.writer.lifecycle.assertActive, [adapter], undefined, next, next ? 65536 : 1);
-    return (JSON.parse(result.json) as { records: { category: string; value: { kind: string; next?: ExportNext; remaining?: number } }[] }).records
+    const rows = (JSON.parse(result.json) as { records: { category: string; value: { kind: string; next?: ExportNext; remaining?: number; unqualified?: number } }[] }).records
       .filter(row => row.category === 'coach').map(row => row.value);
+    for (const row of rows) if (row.kind === 'manifest') assert.equal(row.unqualified, 0);
+    return rows;
   };
   const next = exportPage().at(-1)?.next;
   assert.ok(next);
@@ -335,7 +337,9 @@ test('account export projects scoped, resumable records and purge erases both la
   assert.doesNotMatch(json, /password|credential|secret|hash|jws|oauth|otp|hmac|bearer|cookie|token|binding|private.?log|internal|raw.?body|raw.?coach|derived.?plan/i);
   const first: unknown[] = [];
   adapter.export(f.one, { snapshotAtMs: Date.now(), append: (_, value) => first.push(value), remainingBytes: () => first.length ? 0 : 65536 });
-  const cursor = (first.at(-1) as { next: ExportNext }).next;
+  const firstManifest = first.at(-1) as { next: ExportNext; unqualified?: number };
+  assert.equal(firstManifest.unqualified, 0);
+  const cursor = firstManifest.next;
   assert.equal(cursor.after, 1);
   assert.deepEqual([first[0], ...exportPage(cursor).slice(0, -1)], records.slice(0, -1));
   await f.request(f.path + '/' + change.changeId + '/undo', { expectedRevision: 2 }, 'undo');
