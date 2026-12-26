@@ -115,7 +115,7 @@ export function LookPage({ answers, update }: PageProps) {
     <>
       <Question title="Which is easier to read?" note="Tap one and the whole app changes with you." />
       <View style={s.stack} accessibilityRole="radiogroup">
-        <AnswerCard index={0} title="Standard look" detail="Colourful pages, picture-book headings." on={answers.look === 'standard'} testID="why-look-standard" onPress={() => update({ look: 'standard' })} />
+        <AnswerCard index={0} title="Standard look" detail="Full colour, with standard text." on={answers.look === 'standard'} testID="why-look-standard" onPress={() => update({ look: 'standard' })} />
         <AnswerCard index={1} title="Easier to see" detail="Bigger, plainer words, white pages and darker outlines." on={answers.look === 'easy'} testID="why-look-easy" onPress={() => update({ look: 'easy' })} />
       </View>
     </>

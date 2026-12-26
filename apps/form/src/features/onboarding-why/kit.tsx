@@ -350,7 +350,7 @@ export function AnswerCard({ title, label = title, detail, art, on, multi, onPre
       }, style]}>
       {art}
       <View style={[tile ? s.tileText : s.flex]}>
-        <T role="strong" align={tile ? 'center' : undefined}>{title}</T>
+        <T role={tile && book.small ? 'label' : 'strong'} align={tile ? 'center' : undefined}>{title}</T>
         {detail ? <T role="small" tone="soft" align={tile ? 'center' : undefined}>{detail}</T> : null}
       </View>
       <Ear on={on} />

@@ -115,7 +115,7 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
 }
 
 const MAIN_LABEL: Partial<Record<PageId, string>> = {
-  welcome: 'Open the book', look: 'Show me my plan', plan: 'I like it', pause: 'I understand',
+  welcome: 'Let’s begin', look: 'Show me my plan', plan: 'I like it', pause: 'I understand',
 };
 
 function Round({ label, onPress, testID, children }: { label: string; onPress: () => void; testID: string; children: React.ReactNode }) {

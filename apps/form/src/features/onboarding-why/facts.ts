@@ -46,9 +46,9 @@ const TWO_DAYS: WhyCard = {
 
 export const TOPICS: Readonly<Record<TopicId, Topic>> = {
   welcome: {
-    caption: 'Strong is for everyday things.', ask: 'What is this book?',
+    caption: 'Strong is for everyday things.', ask: 'How this works',
     cards: [
-      { id: 'book', kind: 'plans', title: 'One question, one small why', body: 'Each page asks one thing and shows you one reason it matters. Pull the paper tab to work the picture. Tap a question mark for more, or just answer and go.', pose: 1 },
+      { id: 'book', kind: 'plans', title: 'One question, one reason', body: 'Each page asks one thing and shows why it matters. Pull the tab to move the picture. Tap a question mark for more, or just answer and carry on.', pose: 1 },
       { id: 'labels', kind: 'plans', title: 'You’ll always know who’s talking', body: '“How it works” is something you can check yourself. “How form plans” is our choice. “What the guidance says” always names its source.' },
     ],
   },
@@ -92,7 +92,7 @@ export const TOPICS: Readonly<Record<TopicId, Topic>> = {
     caption: 'Good days out are part walk, part lift.', ask: 'Why both?',
     cards: [
       { ...TWO_DAYS, id: 'two-halves', title: 'The guidance has two halves', pose: 1 },
-      { id: 'leave-some', kind: 'plans', title: 'We leave some for the fun', body: 'Strength days get a gap between them, so your plan doesn’t use up the day you promised to someone else.', pose: 0.5 },
+      { id: 'leave-some', kind: 'plans', title: 'Room for the rest of life', body: 'Strength days get a gap between them when your week allows it, so you have energy left for the people and places you train for.', pose: 0.5 },
     ],
   },
   stronger: {
@@ -108,7 +108,7 @@ export const TOPICS: Readonly<Record<TopicId, Topic>> = {
     cards: [
       { id: 'lighter', kind: 'plans', title: 'Lighter than you could, on purpose', body: 'The first few workouts are for learning each movement. Extra weight can wait; a good habit is easier to add to.', pose: 1 },
       { id: 'no-rush', kind: 'guidance', title: 'You don’t have to start at the target', body: 'The CDC’s 150 minutes and two strength days are general guidance for adults. They aren’t a rule about your first week.', sources: ['cdcAdults'], pose: 0.3 },
-      { id: 'made-for-you', kind: 'guidance', title: 'Made for you tends to help', body: 'In studies of long-lasting back pain, exercise programs designed for each person eased pain a little more than home exercises done alone. Clinicians ran those programs. form isn’t a clinical service.', sources: ['hayden'] },
+      { id: 'made-for-you', kind: 'guidance', title: 'Plans designed for one person', body: 'A systematic review of trials in long-lasting back pain found that exercise programs designed for each person eased pain a little more than home exercises done alone. Clinicians ran those programs. form isn’t a clinical service.', sources: ['hayden'] },
     ],
   },
   you: {
@@ -145,7 +145,7 @@ export const TOPICS: Readonly<Record<TopicId, Topic>> = {
     cards: [
       { id: 'why-ask', kind: 'plans', title: 'So we can change the movement', body: 'Your answer swaps or softens the movements that use that area. This isn’t a diagnosis, and you can skip it. Only you and your coach see it.', pose: 0 },
       { id: 'close', kind: 'works', title: 'Close is light, far is heavy', body: 'Hold a box at arm’s length, then hug it. The box hasn’t changed; the distance has. Often we change the distance instead of leaving a movement out.', pose: 1 },
-      { id: 'common', kind: 'guidance', title: 'You’re in a lot of company', body: 'In 2023, about 1 in 4 U.S. adults had pain on most days or every day. For many long-lasting back, hip and knee problems, guidelines recommend exercise.', sources: ['cdcPain', 'who', 'nice', 'cochrane'] },
+      { id: 'common', kind: 'guidance', title: 'Many adults live with pain', body: 'In a 2023 national health survey, about 1 in 4 U.S. adults had pain on most days or every day. For many long-lasting back, hip and knee problems, clinical guidelines recommend exercise.', sources: ['cdcPain', 'who', 'nice', 'cochrane'] },
       { id: 'ask-first', kind: 'guidance', title: 'If you live with a condition', body: 'The CDC suggests talking with a healthcare professional or activity specialist about the types and amounts of activity that suit you.', sources: ['cdcConditions'] },
     ],
   },

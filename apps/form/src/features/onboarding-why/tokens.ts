@@ -102,7 +102,7 @@ export const geo = {
   card: { minHeight: 64, sticker: 52, ear: 34 },
   gridCard: { minHeight: 92 },
   why: 36,
-  tab: { width: 76, height: 46, travel: 84 },
+  tab: { width: 78, height: 48, travel: 84 },
   stitch: { width: 18, height: 4 },
   hair: 1.5,
   stroke: 2,

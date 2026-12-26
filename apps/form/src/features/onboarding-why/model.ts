@@ -156,7 +156,7 @@ export function nextPage(page: PageId, a: Answers): PageId {
 
 export type DayKind = 'strength' | 'rest';
 export function weekAdvice(days: readonly DayKey[]): string {
-  if (!days.length) return 'Tap the evenings you’d leave a light on for strength.';
+  if (!days.length) return 'Tap the days that suit you. Two or three is plenty.';
   if (days.length === 1) return 'One day is a real start. Two or more is the general target when you’re ready.';
   if (days.length > 4) return 'That’s a full week. Three leaves more room for everything else, and you can add days later.';
   const pair = backToBack(days);

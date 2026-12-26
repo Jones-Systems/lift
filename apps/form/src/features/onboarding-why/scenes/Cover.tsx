@@ -1,14 +1,8 @@
-// The cover: an ordinary morning. The sun comes up behind the house, the washing swings, the shopping is home,
-// and the dog has noticed you.
+// The cover: an ordinary morning. The sun comes up behind the house, the washing moves in a light wind, and the
+// shopping and the bicycle are by the door.
 import { Circle, Ellipse, G, Path } from 'react-native-svg';
 import { Cut, useHeadroom, type SceneDef, type SceneProps } from '../kit';
 import { mood, paint as c } from '../tokens';
-
-/** A disc with a softly scalloped edge, like a sun cut out with small scissors. */
-function scallops(cx: number, cy: number, r: number, n: number): string {
-  const at = (i: number, radius: number) => `${(cx + radius * Math.cos((i / n) * Math.PI * 2)).toFixed(1)} ${(cy + radius * Math.sin((i / n) * Math.PI * 2)).toFixed(1)}`;
-  return `M${at(0, r)}${Array.from({ length: n }, (_, i) => `Q${at(i + 0.5, r * 1.2)} ${at(i + 1, r)}`).join('')}Z`;
-}
 
 /** A light breeze: swings while the tab moves and hangs still at both ends. */
 function breeze(p: number, phase: number, size: number): number {
@@ -25,10 +19,10 @@ function Art({ p }: SceneProps) {
   const room = Math.min(100, headroom);
   return (
     <>
-      <Cut x={148} y={-14 - room * 0.62} w={176} h={176} order={0} value={p} origin={[88, 88]} drive={(v) => { 'worklet'; return { y: 74 - v * 74, r: v * 34 }; }}>
-        <Path d={scallops(88, 88, 72, 14)} fill="#ffe7a6" />
-        <Circle cx={88} cy={88} r={60} fill="#ffb45e" />
-        <Circle cx={88} cy={88} r={47} fill="#f98f4c" />
+      <Cut x={148} y={-14 - room * 0.62} w={176} h={176} order={0} value={p} origin={[88, 88]} drive={(v) => { 'worklet'; return { y: 74 - v * 74 }; }}>
+        <Circle cx={88} cy={88} r={84} fill="#ffdf98" />
+        <Circle cx={88} cy={88} r={66} fill="#ffe9b9" />
+        <Circle cx={88} cy={88} r={48} fill="#f5a14a" />
       </Cut>
       {headroom > 62 ? (
         <Cut x={-130} y={8 - room} w={300} h={50} order={1} hinge="none" value={p} drive={(v) => { 'worklet'; return { x: v * 26 }; }}>
@@ -45,40 +39,41 @@ function Art({ p }: SceneProps) {
         <Path d="M392 130Q420 92 398 72T420 32L430 34Q412 54 430 72T440 130Z" fill="#ffd9a0" />
       </Cut>
       {/* the tree behind the house */}
-      <Cut x={18} y={14} w={84} h={176} order={2} value={p} origin={[42, 176]} drive={(v) => { 'worklet'; return { r: breeze(v, 0.4, 2.4) }; }}>
+      <Cut x={2} y={6} w={84} h={184} order={2} value={p} origin={[42, 176]} drive={(v) => { 'worklet'; return { r: breeze(v, 0.4, 2.4) }; }}>
         <Path d="M38 176V80H47V176Z" fill={c.woodDeep} />
         <Path d="M42 0Q70 4 72 30 90 44 78 68 74 96 44 96 12 98 8 72 -6 48 12 32 14 4 42 0Z" fill={c.leafDeep} />
         <Path d="M42 0Q64 3 70 24 52 14 36 30 20 44 24 70 10 66 8 72 -6 48 12 32 14 4 42 0Z" fill="#6aa75c" />
       </Cut>
       {/* the house */}
-      <Cut x={56} y={26} w={112} h={174} order={3}>
-        <Path d="M78 40V8H92V52Z" fill={c.rustDeep} /><Path d="M75 5H95V13H75Z" fill={c.clay} />
-        <Path d="M8 172V66L56 22 106 68V172Z" fill="#fffaf0" />
-        <Path d="M106 68V172H94V57Z" fill="#f3e3c9" />
-        <Path d="M-6 74Q-2 66 6 60L50 18Q56 13 62 18L112 64Q118 70 116 77L104 78 56 36 8 78Z" fill={c.rust} />
-        <Circle cx={56} cy={60} r={10} fill={c.blueDeep} /><Path d="M56 50V70M46 60H66" stroke="#fffaf0" strokeWidth={2.4} />
-        <Path d="M66 92Q66 84 74 84T82 92V116H66Z" fill={c.marigold} /><Path d="M74 84V116M66 101H82" stroke="#fffaf0" strokeWidth={2.4} />
-        <Path d="M67 116Q66 104 71 103L70 98 74 101 78 98 77 103Q82 106 81 116Z" fill={c.ink} />
-        <Path d="M62 116H86L83 126H65Z" fill={c.clay} /><Path d="M64 116Q67 108 70 116 73 107 76 116 80 109 84 116Z" fill={c.leafDeep} />
-        <Path d="M20 172V112Q20 94 37 94T54 112V172Z" fill="#f3e3c9" />
+      <Cut x={36} y={18} w={130} h={184} order={3}>
+        <Path d="M92 44V6H108V58Z" fill={c.rustDeep} /><Path d="M89 3H111V11H89Z" fill={c.clay} />
+        <Path d="M10 182V74L64 28 118 74V182Z" fill="#fffaf0" /><Path d="M118 74V182H104V62Z" fill="#efdfc4" />
+        <Path d="M-2 80L58 26Q64 21 70 26L130 80 122 88 64 38 6 88Z" fill={c.rust} /><Path d="M6 88L64 38 122 88 118 92 64 46 10 92Z" fill={c.rustDeep} opacity={0.35} />
+        <Path d="M54 62H74V84H54Z" fill={c.blueDeep} /><Path d="M64 62V84M54 73H74" stroke="#fffaf0" strokeWidth={2} /><Path d="M51 84H77V88H51Z" fill="#dcc9a6" />
+        <Path d="M69 106H96V140H69Z" fill="#ffd98f" /><Path d="M82.5 106V140M69 122H96" stroke="#fffaf0" strokeWidth={2.4} /><Path d="M60 104H68V142H60ZM97 104H105V142H97Z" fill={c.teal} />
+        <Path d="M60 110H68M60 116H68M60 122H68M60 128H68M60 134H68M97 110H105M97 116H105M97 122H105M97 128H105M97 134H105" stroke={c.tealDeep} strokeWidth={1.4} />
+        <Path d="M66 142H99V150H66Z" fill={c.woodDeep} /><Path d="M66 142Q66 132 73 137 75 129 81 136 85 128 89 136 97 131 99 142Z" fill={c.leafDeep} />
+        <Path d="M20 182V118Q20 104 36 104T52 118V182Z" fill="#dcc9a6" /><Path d="M14 178H58V184H14Z" fill="#cdb995" />
       </Cut>
-      {/* the door swings open as the sun comes up */}
-      <Cut x={79} y={123} w={30} h={75} order={4} value={p} origin={[0, 75]} drive={(v) => { 'worklet'; return { sx: 1 - v * 0.42 }; }}>
-        <Path d="M0 75V16Q0 0 15 0T30 16V75Z" fill={c.teal} /><Path d="M6 30V18Q6 8 15 8T24 18V30Z" fill={c.marigold} />
-        <Circle cx={24} cy={46} r={2.6} fill={c.marigold} />
+      {/* the door stands open as the light comes up */}
+      <Cut x={60} y={126} w={26} h={74} order={4} value={p} origin={[0, 74]} drive={(v) => { 'worklet'; return { sx: 1 - v * 0.4 }; }}>
+        <Path d="M0 72V12Q0 0 13 0T26 12V72Z" fill={c.tealDeep} /><Path d="M5 26V14Q5 6 13 6T21 14V26ZM5 32H21V64H5Z" fill={c.teal} />
+        <Circle cx={21} cy={44} r={2} fill={c.marigold} />
       </Cut>
       {/* the washing line */}
       <Cut x={160} y={62} w={190} h={140} order={4}>
         <Path d="M2 18Q92 42 178 10" stroke={c.ink} strokeWidth={2} fill="none" /><Path d="M175 2H182V138H175Z" fill={c.woodDeep} />
         <Path d="M160 8Q163 -4 172 0L178 3 173 7Q172 12 164 11Z" fill={c.blueDeep} /><Path d="M162 9l-9 4 8 0Z" fill={c.blueDeep} />
       </Cut>
-      <Washing i={0} x={186} y={84} w={40} h={44} order={6} p={p}>
-        <Path d="M4 1H36L42 14 33 18V42H7V18L-2 14Z" fill={c.shadow} transform="translate(0 3)" /><Path d="M4 1H36L42 14 33 18V42H7V18L-2 14Z" fill={c.marigold} />
-        <Path d="M13 1Q20 9 27 1Z" fill="#fff4d6" /><Path d="M7 25H33V30H7ZM7 34H33V38H7Z" fill={c.rust} />
+      <Washing i={0} x={184} y={83} w={62} h={52} order={6} p={p}>
+        <Path d="M0 0Q30 8 62 6L60 48Q30 54 2 46Z" fill={c.shadow} transform="translate(2 3)" /><Path d="M0 0Q30 8 62 6L60 48Q30 54 2 46Z" fill="#f5fbf8" /><Path d="M1 34Q30 42 61 37V42Q30 47 2 39Z" fill={c.teal} />
+        <Path d="M20 6Q17 28 22 49M42 8Q45 28 40 50" stroke="#d3e6de" strokeWidth={2} fill="none" />
       </Washing>
-      <Washing i={1} x={238} y={90} w={16} h={34} order={7} p={p}><Path d="M2 0H13V17Q21 20 20 26T10 29Q2 28 2 18Z" fill={c.rust} /><Path d="M2 0H13V6H2Z" fill="#fff4d6" /></Washing>
-      <Washing i={2} x={262} y={88} w={16} h={34} order={8} p={p}><Path d="M2 0H13V17Q21 20 20 26T10 29Q2 28 2 18Z" fill={c.rust} /><Path d="M2 0H13V6H2Z" fill="#fff4d6" /></Washing>
-      <Washing i={3} x={286} y={80} w={36} h={40} order={9} p={p}><Path d="M0 2L36 -5V34L30 31 24 36 18 33 12 38 6 35 0 40Z" fill="#f5fbf8" /><Path d="M0 12L36 5V12L0 19Z" fill={c.teal} /></Washing>
+      <Washing i={1} x={256} y={87} w={40} h={46} order={7} p={p}>
+        <Path d="M10 0L30 -2 42 12 35 19 31 15 32 44 9 45 9 17 5 21 -2 14Z" fill={c.shadow} transform="translate(2 3)" /><Path d="M10 0L30 -2 42 12 35 19 31 15 32 44 9 45 9 17 5 21 -2 14Z" fill={c.blue} />
+        <Path d="M15 0L20 6 25 -1M20 6V44" stroke={c.blueDeep} strokeWidth={1.8} fill="none" />
+      </Washing>
+      <Washing i={2} x={304} y={77} w={26} h={42} order={8} p={p}><Path d="M0 3L26 -2V36L0 41Z" fill="#f1bd86" /><Path d="M0 28L26 23V27L0 32Z" fill={c.rust} /></Washing>
       {/* the near ground, with a path down from the door */}
       <Cut x={-130} y={164} w={650} h={90} order={2}>
         <Path d="M0 90V38Q110 6 230 28T460 26Q560 10 650 30V90Z" fill="#8dbb74" />
@@ -87,27 +82,23 @@ function Art({ p }: SceneProps) {
         <Path d="M168 34l3-9 3 8 4-7 1 9ZM430 34l3-10 3 9 4-8 1 10ZM148 48l3-9 3 8 4-7 1 9Z" fill={c.leafDeep} />
       </Cut>
       {/* the shopping, home */}
-      <Cut x={148} y={122} w={62} h={86} order={7} value={p} origin={[31, 84]} drive={(v) => { 'worklet'; return { r: breeze(v, 1.7, 3) }; }}>
+      <Cut x={146} y={122} w={62} h={86} order={7} value={p} origin={[31, 84]} drive={(v) => { 'worklet'; return { r: breeze(v, 1.7, 3) }; }}>
         <Ellipse cx={31} cy={83} rx={30} ry={4} fill={c.shadow} />
-        <Path d="M40 40L52 2Q58 -4 61 4L53 42Z" fill="#e9b46a" /><Path d="M51 8l6 3M48 17l7 3M46 26l6 2" stroke="#c98a45" strokeWidth={2} />
+        <Path d="M40 40L50 4Q56 -3 60 5L53 42Z" fill="#dba35a" /><Path d="M50 9l6 3M48 18l6 3M46 27l6 2" stroke={c.woodDeep} strokeWidth={2} />
         <Path d="M12 40Q0 18 8 8 18 12 17 22 20 4 30 6 33 18 26 26 38 22 36 40Z" fill={c.leafDeep} />
         <Circle cx={36} cy={35} r={9} fill={c.rust} /><Circle cx={24} cy={36} r={8} fill={c.marigoldDeep} />
         <Path d="M4 38H60L55 80Q54 84 50 84H14Q10 84 9 80Z" fill="#fffaf0" /><Path d="M4 38H60L59 46H5Z" fill="#f0dfc0" />
         <Path d="M20 46Q20 66 32 66T44 46" stroke={c.rust} strokeWidth={4} fill="none" strokeLinecap="round" />
       </Cut>
-      {/* the dog has noticed you */}
-      <Cut x={212} y={134} w={16} h={30} order={9} value={p} origin={[14, 28]} drive={(v) => { 'worklet'; return { y: 36, r: Math.sin(v * Math.PI * 10) * 20 * (1 - v * 0.7) - 14 }; }}>
-        <Path d="M16 28Q2 24 2 6 3 0 8 4 8 18 18 20Z" fill={c.woodDeep} />
-      </Cut>
-      <Cut x={216} y={132} w={56} h={76} order={8}>
-        <Ellipse cx={27} cy={73} rx={26} ry={4} fill={c.shadow} />
-        <Path d="M4 72Q0 48 18 38L40 40Q46 54 44 72Z" fill={c.wood} /><Path d="M28 72V54M44 72Q48 72 50 68 48 64 42 65" stroke={c.woodDeep} strokeWidth={2.4} fill="none" />
-        <Path d="M20 42Q30 50 42 44L41 38 22 36Z" fill={c.teal} /><Circle cx={33} cy={48} r={3.4} fill={c.marigold} />
-      </Cut>
-      <Cut x={226} y={118} w={50} h={44} order={9} value={p} origin={[18, 38]} drive={(v) => { 'worklet'; return { r: v < 0.5 ? -v * 20 : -10 + (v - 0.5) * 8 }; }}>
-        <Path d="M6 12Q12 0 26 4 38 6 40 18L50 23Q53 32 44 35L30 38Q8 40 5 26Z" fill={c.wood} />
-        <Path d="M8 8Q-4 12 0 30 4 36 10 30 14 18 8 8Z" fill={c.woodDeep} />
-        <Circle cx={29} cy={17} r={2.6} fill={c.ink} /><Ellipse cx={49} cy={24} rx={4} ry={3.2} fill={c.ink} /><Path d="M35 30Q40 33 45 29" stroke={c.woodDeep} strokeWidth={2} fill="none" strokeLinecap="round" />
+      {/* the bicycle, ready to go */}
+      <Cut x={204} y={130} w={104} h={74} order={8} value={p} origin={[52, 72]} drive={(v) => { 'worklet'; return { x: (1 - v) * -9 }; }}>
+        <Ellipse cx={52} cy={71} rx={50} ry={3} fill={c.shadow} />
+        <Circle cx={22} cy={50} r={20} fill="none" stroke={c.ink} strokeWidth={3} /><Circle cx={82} cy={50} r={20} fill="none" stroke={c.ink} strokeWidth={3} />
+        <Path d="M22 30V70M2 50H42M8 36L36 64M36 36L8 64M82 30V70M62 50H102M68 36L96 64M96 36L68 64" stroke={c.inkSoft} strokeWidth={0.8} opacity={0.6} />
+        <Path d="M22 50L36 22H70L48 50ZM36 22L48 50M70 22L66 10M70 20L82 50" fill="none" stroke={c.tealDeep} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" />
+        <Path d="M34 22L32 15M24 14H40" stroke={c.woodDeep} strokeWidth={4.4} strokeLinecap="round" /><Path d="M66 10Q74 5 80 12" fill="none" stroke={c.ink} strokeWidth={3.4} strokeLinecap="round" />
+        <Path d="M74 14H98L95 31H77Z" fill={c.wood} /><Path d="M74 14H98V18H74ZM80 18L82 31M87 18V31M94 18L91 31" stroke={c.woodDeep} strokeWidth={1.6} fill="none" />
+        <Circle cx={48} cy={50} r={5} fill={c.marigoldDeep} />
       </Cut>
       <Cut x={-130} y={196} w={650} h={50} order={3} hinge="none"><G><Path d="M0 50V10Q120 -4 240 10T470 8 650 6V50Z" fill="#6fa562" /></G></Cut>
     </>

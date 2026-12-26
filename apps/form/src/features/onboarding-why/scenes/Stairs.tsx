@@ -44,7 +44,7 @@ function Art({ p }: SceneProps) {
         <Path d="M12 14L26 0 40 14" stroke={c.woodDeep} strokeWidth={2} fill="none" /><Path d="M2 15Q26 11 50 14L48 60Q26 64 4 61Z" fill={c.wood} /><Path d="M9 21L43 20 42 54 11 55Z" fill="#fff7e4" />
         <Path d="M11 55V45Q20 34 28 44T42 42L42 54Z" fill={c.leaf} /><Circle cx={33} cy={29} r={4.5} fill={c.marigoldDeep} />
       </Cut>
-      <Cut x={122} y={20 - room * 0.5} w={40} h={46} order={2} hinge="top"><Path d="M20 2Q40 3 39 24T20 45Q0 44 1 23T20 2Z" fill={c.tealDeep} /><Path d="M20 8Q33 9 33 24T20 39Q7 38 7 24T20 8Z" fill="#fff7e4" /><Path d="M12 30Q11 20 20 19T28 30Q20 35 12 30Z" fill={c.woodDeep} /><Path d="M13 21l-2-7 6 4M27 21l2-7-6 4" fill={c.woodDeep} /></Cut>
+      <Cut x={112} y={16 - room * 0.5} w={44} h={56} order={2} hinge="top"><Path d="M0 0H44V56H0Z" fill={c.tealDeep} /><Path d="M6 6H38V50H6Z" fill="#fff7e4" /><Path d="M6 50V36L18 24 26 33 38 20V50Z" fill={c.blue} /><Path d="M6 50V43Q22 36 38 42V50Z" fill={c.blueDeep} /></Cut>
       <Cut x={246} y={-24} w={110} h={170} order={1}>
         <Path d="M10 170V52Q10 4 55 4T100 52V170Z" fill="#fbe0cb" /><Path d="M20 170V54Q20 14 55 14T90 54V170Z" fill={c.blue} />
         <Circle cx={68} cy={46} r={12} fill={c.marigold} /><Path d="M20 78Q40 58 58 72T90 66V170H20Z" fill={c.tealDeep} />
@@ -64,9 +64,10 @@ function Art({ p }: SceneProps) {
           </Cut>
         );
       })}
-      {/* somebody is already at the top */}
-      <Cut x={302} y={31} w={48} h={36} order={7} value={p} origin={[24, 36]} drive={(v) => { 'worklet'; return { sy: 1 + (v > 0.9 ? Math.sin((v - 0.9) * 31.4) * 0.12 : 0) }; }}>
-        <Path d="M2 36Q-2 18 14 15 16 8 18 2L24 8 30 7 36 1Q39 8 38 15 48 22 46 36Z" fill={c.ink} /><Circle cx={24} cy={15} r={1.8} fill={c.marigold} /><Circle cx={32} cy={14.5} r={1.8} fill={c.marigold} />
+      {/* a plant on the landing, where the light is */}
+      <Cut x={300} y={14} w={48} h={52} order={7} value={p} origin={[24, 52]} drive={(v) => { 'worklet'; return { r: Math.sin(v * Math.PI * 4) * 2 * (1 - v) }; }}>
+        <Path d="M24 40Q6 34 4 16 18 18 24 34 22 12 32 0 40 14 28 34 36 22 48 24 44 38 26 40Z" fill={c.leafDeep} /><Path d="M24 38Q22 18 32 4M24 38Q14 30 8 20" stroke={c.leaf} strokeWidth={1.8} fill="none" />
+        <Path d="M12 36H37L34 53H15Z" fill="#fff7e4" /><Path d="M12 36H37V41H12Z" fill="#e8d6b6" />
       </Cut>
       <Cut x={-130} y={BASE - 6} w={650} h={50} order={0} hinge="none"><G><Path d="M0 50V6Q180 0 340 8T650 4V50Z" fill="#cf7d55" /><Path d="M150 12Q190 6 236 12L228 20Q190 16 156 20Z" fill={c.teal} /></G></Cut>
       <Cut x={36} y={BASE - 36} w={48} h={36} order={5} value={p} origin={[24, 33]} drive={(v) => { 'worklet'; return climb(v, 1); }}><Shoe far /></Cut>
