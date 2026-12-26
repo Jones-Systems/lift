@@ -10,7 +10,7 @@ export function Page({ title, after, right, back, children }: { title: string; /
   const nav = useNav();
   const skin = useSkin();
   const { top } = useSafeAreaInsets();
-  return <ScrollView style={[g.fill, { backgroundColor: skin.page }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+  return <ScrollView scrollEventThrottle={48} onScroll={({ nativeEvent }) => nav.scrolled(nativeEvent)} style={[g.fill, { backgroundColor: skin.page }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
     contentContainerStyle={[g.scroll, { paddingTop: Math.max(top, bones.top) }]}>
     <View style={g.head}>
       {back && <Round label="Back" icon="back" onPress={nav.back} />}

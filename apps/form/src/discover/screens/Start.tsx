@@ -20,9 +20,9 @@ export function StartSheet({ workoutId }: { workoutId: string }) {
   const plan = workouts.find(w => w.id === workoutId) ?? workouts[0];
   return <Sheet title={`Start ${plan.name}?`} foot={<View style={h.actions}>
     <Button quiet label="Not yet" onPress={nav.close} />
-    <Button label="Yes, start" icon="play" style={h.grow} onPress={() => { nav.close(); nav.say('This is where your app opens the workout.'); }} />
+    {plan.moves.length > 0 && <Button label="Yes, start" icon="play" style={h.grow} onPress={() => { nav.close(); nav.say('This is where your app opens the workout.'); }} />}
   </View>}>
-    <Words soft>About {plan.minutes} minutes, resting {prefs.rest < 120 ? `${prefs.rest} seconds` : '2 minutes'} between sets.</Words>
+    {!plan.moves.length ? <Words soft>There’s nothing in this workout yet. Add a movement first.</Words> : <Words soft>About {plan.minutes} minutes, resting {prefs.rest < 120 ? `${prefs.rest} seconds` : '2 minutes'} between sets.</Words>}
     {plan.moves.map(move => {
       const item = movementById[move.id];
       return <View key={move.key} style={h.move}>

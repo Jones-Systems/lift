@@ -4,12 +4,13 @@ import type { PlannedMove, PlannedWorkout } from '../contract';
 import { Ask } from '../ask/Ask';
 import { movementById } from '../data/movements';
 import { setsLine } from '../data/sample';
+import { swapMove } from '../data/swap';
 import { weigh } from '../data/weight';
 import { Mover } from '../figure/Mover';
 import { useHost, useNav } from '../nav';
 import { Button, Round, TextLink } from '../paper/controls';
 import { Cutout } from '../paper/Cutout';
-import { Icon } from '../paper/Icon';
+import { Icon, type Glyph } from '../paper/Icon';
 import { fold, Pinned, Tap, useUnfold } from '../paper/motion';
 import { families, familyShape } from '../paper/shapes';
 import { Torn } from '../paper/Torn';
@@ -17,6 +18,14 @@ import { useCalm, useSkin, Words } from '../theme';
 import { Page } from './Page';
 import { g } from './page.tokens';
 import { h } from './home.tokens';
+
+function Choice({ label, name, icon, press }: { label: string; name: string; icon: Glyph; press(): void }) {
+  const skin = useSkin();
+  return <Tap label={`Swap for ${label.toLowerCase()}: ${name}`} onPress={press} lift={0.4}>
+    <View style={[h.choice, { backgroundColor: skin.page }]}><Icon name={icon} color={skin.action} size={22} />
+      <View style={h.shrink}><Words as="label">{name}</Words><Words as="small" soft>{label}</Words></View></View>
+  </Tap>;
+}
 
 function Opened({ plan, move }: { plan: PlannedWorkout; move: PlannedMove }) {
   const nav = useNav();
@@ -26,13 +35,7 @@ function Opened({ plan, move }: { plan: PlannedWorkout; move: PlannedMove }) {
   const value = useUnfold(true);
   const beat = useRef(new Animated.Value(0)).current;
   const item = movementById[move.id];
-  const swap = (id: string) => {
-    const next = movementById[id];
-    const load = next.gear.includes('dumbbells') ? move.sets[0]?.load ?? 10 : null;
-    const undo = host.swap(plan.id, move.key, { key: move.key, id, sets: move.sets.map(set =>
-      ({ reps: next.start.seconds ? null : set.reps ?? next.start.reps ?? 8, seconds: next.start.seconds ?? null, load })) });
-    nav.say(`Swapped in ${next.name.toLowerCase()}`, undo);
-  };
+  const swap = (id: string) => nav.say(`Swapped in ${movementById[id].name.toLowerCase()}`, swapMove(host, plan.id, move.key, id));
   return <Animated.View style={[h.open, fold(value, 'top')]}>
     <Tap label={`Open ${item.name}`} onPress={() => nav.go({ screen: 'movement', id: item.id })} lift={0.4}>
       <View style={h.stage}><Cutout shape={familyShape[item.family]} color={skin.papers[item.family].sheet} beat={beat} style={h.stagePaper} /><Mover hero item={item} playing={!calm} beat={beat} label={item.name} /></View>
@@ -43,10 +46,12 @@ function Opened({ plan, move }: { plan: PlannedWorkout; move: PlannedMove }) {
       <Words as="label">{set.seconds ? `${set.seconds} sec` : `${set.reps} reps`}</Words>
       <Words as="small" soft>{set.load === null ? 'bodyweight' : weigh(set.load, host.prefs.unit)}</Words>
     </View>)}</View>
-    <View style={g.wrap}>
-      {item.easier && <TextLink icon="down" label={`Easier: ${movementById[item.easier.id].name}`} onPress={() => swap(item.easier!.id)} hint="Swaps this movement" />}
-      {item.harder && <TextLink icon="up" label={`Harder: ${movementById[item.harder.id].name}`} onPress={() => swap(item.harder!.id)} hint="Swaps this movement" />}
-      <TextLink icon="close" label="Take it out" onPress={() => nav.say(`${item.name} is out of ${plan.name}`, host.remove(plan.id, move.key))} />
+    <View style={h.choices}>
+      <Words as="label">Swap it for</Words>
+      {item.easier && <Choice label="Easier" name={movementById[item.easier.id].name} icon="down" press={() => swap(item.easier!.id)} />}
+      {item.harder && <Choice label="Harder" name={movementById[item.harder.id].name} icon="up" press={() => swap(item.harder!.id)} />}
+      <Choice label="Something else" name="Choose from the library" icon="search" press={() => nav.go({ screen: 'library', swap: { workoutId: plan.id, key: move.key } })} />
+      <TextLink icon="close" label={`Take out ${item.name.toLowerCase()}`} onPress={() => nav.say(`${item.name} is out of ${plan.name}`, host.remove(plan.id, move.key))} />
     </View>
   </Animated.View>;
 }
@@ -85,14 +90,15 @@ export function WorkoutScreen() {
             <View style={h.shrink}><Words as="small" bold color={paper.deep}>{plan.day}</Words><Words as="title">{plan.name}</Words></View>
             {!on && <View style={h.pastArts}>{plan.moves.slice(0, 4).map(move => <View key={move.key} style={h.pastArt}>
               <Cutout flat shape={familyShape[movementById[move.id].family]} color={skin.papers[movementById[move.id].family].sheet} style={g.paper} /></View>)}</View>}
-            <Words as="label" soft>{plan.minutes} min</Words>
+            {plan.moves.length > 0 && <Words as="label" soft>{plan.minutes} min</Words>}
           </View>
         </Tap>
         {on && <>
           {plan.moves.map(move => <Move key={move.key} plan={plan} move={move} open={open === move.key} toggle={() => setOpen(open === move.key ? null : move.key)} />)}
-          {!plan.moves.length && <Words soft>Nothing in here yet. Find a movement you like and add it.</Words>}
+          {!plan.moves.length && <Words soft>Nothing in this workout yet. Find a movement you like and add it.</Words>}
           <View style={[h.actions, g.wrap]}>
-            <Button label="Look it over and start" icon="play" style={h.grow} onPress={() => nav.open({ kind: 'start', workoutId: plan.id })} />
+            {plan.moves.length ? <Button label="See it and start" icon="play" style={h.grow} onPress={() => nav.open({ kind: 'start', workoutId: plan.id })} />
+              : <Button label="Find a movement" icon="search" style={h.grow} onPress={() => nav.go({ screen: 'library' })} />}
           </View>
         </>}
       </Pinned>;

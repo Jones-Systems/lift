@@ -14,7 +14,7 @@ const papers: Family[] = ['legs', 'back', 'middle', 'chest', 'arms'];
 function Folded({ note, index, open, press, even }: { note: QuickRead; index: number; open: boolean; press(): void; even: boolean }) {
   const skin = useSkin();
   const paper = skin.papers[papers[index]];
-  return <Pinned tilt={index % 2 ? -5 : 5} delay={index * 60} style={even ? k.noteEven : k.noteSide}>
+  return <Pinned tilt={index % 2 ? -2.5 : 2.5} delay={index * 60} style={even ? k.noteEven : k.noteSide}>
     <Tap label={`${note.title}. ${note.insight}`} hint={open ? 'Folds the note away' : 'Unfolds the rest of the note'} state={{ expanded: open }} onPress={press} testID={'quick-' + index}
       style={k.shrink}>
       <View style={k.noteInner}>

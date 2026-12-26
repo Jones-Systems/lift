@@ -12,7 +12,7 @@ import { type } from '../theme.tokens';
 import { arts } from './learnArt.tokens';
 import { leaveFrom } from './learnFlow';
 import { QuickReads } from './learnNotes';
-import { Daisy, PaperLink, Sheet, Title, Vine } from './learnParts';
+import { Done, PaperLink, Sheet, Title, Vine } from './learnParts';
 import { Picture, toneOf } from './learnPicture';
 import { SiteHeader } from './learnSite';
 import { cover, k, mark, titles } from './learn.tokens';
@@ -49,13 +49,13 @@ function Lead({ item, kicker, height, size, site }: { item: Shelved; kicker: str
   const art = arts[item.art];
   const ink = skin[art.onBase];
   const { ref, leave } = useCover(item.slug);
-  return <Pinned tilt={3} style={site ? undefined : k.lead}>
+  return <Pinned tilt={2} style={site ? undefined : k.lead}>
     <PaperLink to={{ screen: 'article', id: item.slug }} before={leave} label={`${kicker}. ${linkLabel(item, reading[item.slug]?.done)}`} testID="lead">
       <View ref={ref}>
         <View style={[k.slip]}><Sheet shape="strip" color={skin.action} /><Words as="small" bold color={skin.onAction}>{kicker}</Words></View>
         <View style={[k.art, { height }]}>
           <Sheet shape="top" color={toneOf(skin, art.sheet)} style={k.topSheet} />
-          <Picture name={item.art} style={{ height, width: height * cover.ratio }} />
+          <Picture name={item.art} style={{ height, width: height * cover.ratio, marginBottom: -height * cover.sink }} />
         </View>
         <View style={k.leadWords}>
           <Sheet shape="base" color={toneOf(skin, art.base)} style={{ top: -height * 0.1 }} />
@@ -68,7 +68,7 @@ function Lead({ item, kicker, height, size, site }: { item: Shelved; kicker: str
   </Pinned>;
 }
 /** A picture with its title underneath. */
-export function Cover({ item, tilt = 5, delay = 0, size = 'small' }: { item: Shelved; tilt?: number; delay?: number; size?: keyof typeof titles }) {
+export function Cover({ item, tilt = 3, delay = 0, size = 'small' }: { item: Shelved; tilt?: number; delay?: number; size?: keyof typeof titles }) {
   const skin = useSkin();
   const { reading } = useHost();
   const done = reading[item.slug]?.done;
@@ -77,36 +77,36 @@ export function Cover({ item, tilt = 5, delay = 0, size = 'small' }: { item: She
     <PaperLink to={{ screen: 'article', id: item.slug }} before={leave} label={linkLabel(item, done)} testID={'cover-' + item.slug}>
       <View ref={ref} style={k.cover}>
         <Picture name={item.art} sheet style={k.picture} />
-        {done && <View style={k.mark}><Daisy size={mark.small} petals={skin.page} middle={skin.sun} tick={skin.ink} /></View>}
+        {done && <View style={k.mark}><Done size={mark.small} paper={skin.page} ink={skin.action} /></View>}
         <View style={k.coverWords}><Title level={3} size={size}>{item.title}</Title><Meta item={item} /></View>
       </View>
     </PaperLink>
   </Pinned>;
 }
 /** A long strip of paper: picture on one side, title on the other. */
-export function Band({ item, flip, kicker }: { item: Shelved; flip?: boolean; kicker?: string }) {
+export function Band({ item, flip, size = 'cover' }: { item: Shelved; flip?: boolean; size?: keyof typeof titles }) {
   const skin = useSkin();
   const { reading } = useHost();
   const done = reading[item.slug]?.done;
   const art = arts[item.art], ink = skin[art.onSheet];
   const { ref, leave } = useCover(item.slug);
   const picture = <Picture name={item.art} style={k.bandArt} />;
-  return <Pinned tilt={flip ? -2.5 : 2.5}>
-    <PaperLink to={{ screen: 'article', id: item.slug }} before={leave} label={`${kicker ? kicker + '. ' : ''}${linkLabel(item, done)}`} testID={'cover-' + item.slug}>
+  return <Pinned tilt={flip ? -1.6 : 1.6}>
+    <PaperLink to={{ screen: 'article', id: item.slug }} before={leave} label={linkLabel(item, done)} testID={'cover-' + item.slug}>
       <View ref={ref} style={k.band}>
         <Sheet shape="band" color={toneOf(skin, art.sheet)} />
         {flip && picture}
         <View style={[k.bandWords, flip ? k.bandRight : k.bandLeft]}>
-          {kicker && <Words as="small" bold color={ink}>{kicker}</Words>}
-          <Title level={3} size="cover" color={ink}>{item.title}</Title>
+          <Title level={3} size={size} color={ink}>{item.title}</Title>
           <Meta item={item} ink={ink} />
         </View>
         {!flip && picture}
-        {done && <View style={k.mark}><Daisy size={mark.small} petals={skin.page} middle={skin.sun} tick={skin.ink} /></View>}
+        {done && <View style={k.mark}><Done size={mark.small} paper={skin.page} ink={skin.action} /></View>}
       </View>
     </PaperLink>
   </Pinned>;
 }
+const inTwos = (items: Shelved[]) => Array.from({ length: Math.ceil(items.length / 2) }, (_, i) => items.slice(i * 2, i * 2 + 2));
 /** Two covers of different sizes, then a long strip, so the board never falls into even rows. */
 function Board({ items }: { items: Shelved[] }) {
   const rows: Shelved[][] = [];
@@ -118,8 +118,8 @@ function Board({ items }: { items: Shelved[] }) {
   return <View style={k.board}>{rows.map((row, r) => {
     const left = r % 4 === 0;
     return row.length === 2 ? <View key={row[0].slug} style={k.pair}>
-      <View style={left ? k.wide : k.narrow}><Cover item={row[0]} tilt={5} /></View>
-      <View style={[left ? k.narrow : k.wide, k.low]}><Cover item={row[1]} tilt={-6} delay={90} /></View>
+      <View style={left ? k.wide : k.narrow}><Cover item={row[0]} /></View>
+      <View style={[left ? k.narrow : k.wide, k.low]}><Cover item={row[1]} tilt={-3} delay={90} /></View>
     </View> : <Band key={row[0].slug} item={row[0]} flip={r % 4 === 3} />;
   })}</View>;
 }
@@ -141,11 +141,11 @@ function search(query: string): { hits: Hit[]; notes: number[] } {
 function Results({ query, clear }: { query: string; clear(note: boolean): void }) {
   const { hits, notes } = useMemo(() => search(query), [query]);
   return <View style={k.results}>
-    <Words as="small" soft live>{hits.length + notes.length === 0 ? 'Nothing with those words yet. Try one word, like “calendar” or “rest”.' : `${hits.length + notes.length} to read`}</Words>
+    <Words as="small" soft live>{hits.length + notes.length === 0 ? 'No articles use those words. Try a single word, such as “calendar”.' : `${hits.length + notes.length} to read`}</Words>
     {hits.map(({ item, line }) => <PaperLink key={item.slug} to={{ screen: 'article', id: item.slug }} label={linkLabel(item)} testID={'hit-' + item.slug}>
       <View style={k.hit}><Picture name={item.art} sheet style={k.hitArt} /><View style={k.shrink}><Words as="label">{item.title}</Words><Words as="small" soft lines={3}>{line}</Words></View></View>
     </PaperLink>)}
-    {notes.length > 0 && <Chip label={notes.length === 1 ? quickReads[notes[0]].title : `${notes.length} quick reads mention it`} selected={false} onPress={() => clear(true)} />}
+    {notes.length > 0 && <Chip label={notes.length === 1 ? quickReads[notes[0]].title : `${notes.length} quick reads mention this`} selected={false} onPress={() => clear(true)} />}
   </View>;
 }
 
@@ -178,7 +178,7 @@ export function Learn({ site }: { site: boolean }) {
   // Settled once per visit, so the board doesn't rearrange itself behind an open article.
   const lead = begun ?? pool.find(a => !reading[a.slug]?.done) ?? pool[0];
   const rest = pool.filter(a => a !== lead);
-  const kicker = begun ? 'Carry on reading' : reading[lead.slug]?.done ? 'Worth another look' : filter === 'all' ? 'A good one to start with' : 'Start here';
+  const kicker = begun ? 'Carry on reading' : reading[lead.slug]?.done ? 'Read again' : filter === 'all' ? 'A good place to start' : 'Start here';
   const chips = <>
     <Chip label="All" selected={filter === 'all'} onPress={() => choose('all')} />
     <Chip label="Quick reads" selected={filter === 'quick'} onPress={() => choose('quick')} />
@@ -200,10 +200,11 @@ export function Learn({ site }: { site: boolean }) {
           {filter === 'quick' ? <QuickReads spread across={small ? 2 : 3} /> : <>
             <View style={k.siteTop}>
               <View style={k.siteLead}><Lead site item={lead} kicker={kicker} height={small ? cover.siteSmall : cover.site} size="page" /></View>
-              {rest.length > 0 && <View style={k.siteAside}>{rest.slice(0, 2).map((item, i) => <Cover key={item.slug} item={item} tilt={i ? -4 : 4} delay={80 + i * 70} size="cover" />)}</View>}
+              {rest.length > 0 && <View style={k.siteAside}>{rest.slice(0, 2).map((item, i) => <Cover key={item.slug} item={item} tilt={i ? -2.5 : 2.5} delay={80 + i * 70} size="cover" />)}</View>}
             </View>
-            {rest.length > 2 && <View style={k.pair}>{rest.slice(2, 4).map((item, i) => <View key={item.slug} style={k.shrink}><Band item={item} flip={i === 1} /></View>)}</View>}
-            {rest.length > 4 && <View style={k.pair}>{rest.slice(4).map((item, i) => <View key={item.slug} style={[k.shrink, i % 2 ? k.low : null]}><Cover item={item} tilt={i % 2 ? -4 : 4} size="cover" /></View>)}</View>}
+            {inTwos(rest.slice(2)).map((row, r) => <View key={row[0].slug} style={k.siteRow}>{row.map((item, i) => row.length === 1 || (r + i) % 2
+              ? <View key={item.slug} style={k.siteMore}><Band item={item} flip={i === 0} size={small ? 'cover' : 'section'} /></View>
+              : <View key={item.slug} style={k.siteLess}><Cover item={item} tilt={i ? -2.5 : 2.5} size="cover" /></View>)}</View>)}
             {filter === 'all' && <QuickReads spread across={small ? 2 : 5} />}
           </>}
         </>}
@@ -211,7 +212,7 @@ export function Learn({ site }: { site: boolean }) {
     </ScrollView>;
   }
   const art = Math.min(cover.most, Math.max(cover.least, height * cover.share));
-  return <ScrollView ref={scroll} style={[k.page, { backgroundColor: skin.page }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+  return <ScrollView ref={scroll} onScroll={({ nativeEvent }) => nav.scrolled(nativeEvent)} scrollEventThrottle={48} style={[k.page, { backgroundColor: skin.page }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
     contentContainerStyle={[k.scroll, { paddingTop: Math.max(top, 14) }]}>
     <View style={k.head}>
       {searching ? <Field query={query} change={setQuery} close={() => { setQuery(''); setSearching(false); }} /> : <>

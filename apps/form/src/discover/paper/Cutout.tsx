@@ -21,7 +21,7 @@ export function Cutout({ shape, color, beat, flex = 1, flat, turn = 0, style }: 
   if (!beat) return <View pointerEvents="none" style={[p.cutout, rotate, style]}>{art}</View>;
   const to = (from: number, end: number) => beat.interpolate({ inputRange: [0, 1], outputRange: [from, end] });
   return <Animated.View pointerEvents="none" style={[p.cutout, style, {
-    transform: [{ rotate: beat.interpolate({ inputRange: [0, 1], outputRange: [turn + 'deg', turn + 5 * flex + 'deg'] }) },
+    transform: [{ rotate: beat.interpolate({ inputRange: [0, 1], outputRange: [turn + 'deg', turn + 1.5 * flex + 'deg'] }) },
       { scaleX: to(1, 1 + 0.07 * flex) }, { scaleY: to(1, 1 - 0.06 * flex) }],
   }]}>{art}</Animated.View>;
 }

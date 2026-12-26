@@ -7,6 +7,8 @@ import { articles } from '../../src/discover/data/articles.generated';
 import { clips } from '../../src/discover/figure/clips';
 import { movementById, movements, searchMovements } from '../../src/discover/data/movements';
 import { notes } from '../../src/discover/data/notes';
+import { lookup } from '../../src/discover/data/lookup';
+import { addressOf } from '../../src/discover/address';
 
 afterEach(async () => { await cleanup(); });
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -73,14 +75,14 @@ describe('the rest of the app', () => {
     await open('screen=today');
     await fireEvent.press(screen.getByRole('tab', { name: 'Workout' }));
     expect(screen.queryByText('Start Full body?')).toBeNull();
-    await fireEvent.press(screen.getByLabelText('Look it over and start'));
+    await fireEvent.press(screen.getByLabelText('See it and start'));
     expect(screen.getByText('Start Full body?')).toBeTruthy();
     for (const name of ['Goblet squat', 'One-arm row', 'Wall push-up', 'Dead bug']) expect(screen.getByText(name)).toBeTruthy();
   });
   it('swaps a movement and puts it back', async () => {
     await open('screen=workout');
     await fireEvent.press(screen.getByLabelText(/^One-arm row/));
-    await fireEvent.press(screen.getByLabelText('Harder: Bent-over row'));
+    await fireEvent.press(screen.getByLabelText('Swap for harder: Bent-over row'));
     expect(screen.getByLabelText(/^Bent-over row/)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Undo'));
     expect(screen.getByLabelText(/^One-arm row/)).toBeTruthy();
@@ -92,5 +94,31 @@ describe('the rest of the app', () => {
     expect(screen.getByLabelText(/^Goblet squat\. .*7 to 9\skg$/)).toBeTruthy();
     expect(screen.getByLabelText(/^Wall push-up\. .*bodyweight$/)).toBeTruthy();
     expect(screen.queryByText(/\blb\b/)).toBeNull();
+  });
+  it.each(['my back hurts', 'My knees hurt on the stairs', 'sore shoulder', 'I have chest pain'])('never answers pain with an exercise: %s', async words => {
+    expect(lookup(words).some(hit => hit.item)).toBe(false);
+    await open('screen=coach');
+    await fireEvent.changeText(screen.getByLabelText('Your message'), words);
+    await fireEvent.press(screen.getByLabelText('Send'));
+    expect(screen.getByText(/care team|emergency number/)).toBeTruthy();
+    expect(screen.getByLabelText('Returning after an injury')).toBeTruthy();
+    for (const item of movements) expect(screen.queryByLabelText(item.name)).toBeNull();
+  });
+  it('offers a movement, not a start, once a workout is empty', async () => {
+    await open('screen=workout');
+    for (const name of ['Goblet squat', 'One-arm row', 'Wall push-up', 'Dead bug']) {
+      await fireEvent.press(screen.getByLabelText(new RegExp('^' + name + '\\.')));
+      await fireEvent.press(screen.getByLabelText('Take out ' + name.toLowerCase()));
+    }
+    expect(screen.queryByLabelText('See it and start')).toBeNull();
+    expect(screen.getByLabelText('Find a movement')).toBeTruthy();
+  });
+});
+describe('addresses', () => {
+  it('names the page and keeps the look someone chose', () => {
+    const search = '?design=lb1&screen=learn&id=quick&skin=harbor&note=plan';
+    expect(addressOf({ stack: [{ screen: 'learn' }, { screen: 'article', id: 'a-movement-week-that-fits' }], overlay: null }, search))
+      .toBe('?design=lb1&skin=harbor&screen=article&id=a-movement-week-that-fits');
+    expect(addressOf({ stack: [{ screen: 'movement', id: 'push-up' }], overlay: { kind: 'add', id: 'push-up' } }, search)).toBe('?design=lb1&skin=harbor&screen=add&id=push-up');
   });
 });

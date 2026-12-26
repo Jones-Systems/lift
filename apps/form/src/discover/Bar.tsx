@@ -25,14 +25,14 @@ function Mark({ on, children }: { on: boolean; children: React.ReactNode }) {
   const swing = useRef(new Animated.Value(on ? 1 : 0)).current;
   useEffect(() => {
     if (calm || !on) { swing.setValue(on ? 1 : 0); return; }
-    const settle = Animated.spring(swing, { toValue: 1, stiffness: 260, damping: 11, mass: 0.7, useNativeDriver: native, isInteraction: false });
+    const settle = Animated.spring(swing, { toValue: 1, stiffness: 260, damping: 20, mass: 0.7, useNativeDriver: native, isInteraction: false });
     settle.start();
     return () => settle.stop();
   }, [on, calm, swing]);
   return <View style={x.tabMark}>
     {on && <Animated.View style={[x.layer, { overflow: 'visible', transform: [
-      { rotate: swing.interpolate({ inputRange: [0, 1], outputRange: ['-24deg', '0deg'] }) },
-      { scale: swing.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }]}>
+      { rotate: swing.interpolate({ inputRange: [0, 1], outputRange: ['-6deg', '0deg'] }) },
+      { scale: swing.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) }] }]}>
       <Cutout flat shape="strip" color={skin.sun} style={x.tabPaper} />
     </Animated.View>}
     {children}

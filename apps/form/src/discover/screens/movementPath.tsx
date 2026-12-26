@@ -3,10 +3,8 @@ import { Animated, ScrollView, View } from 'react-native';
 import type { MovementItem } from '../contract';
 import { movementById } from '../data/movements';
 import { Mover } from '../figure/Mover';
-import { Cutout } from '../paper/Cutout';
 import { Icon } from '../paper/Icon';
 import { native, Pinned, Tap } from '../paper/motion';
-import { familyShape } from '../paper/shapes';
 import { useCalm, useSkin, useTextScale, Words } from '../theme';
 import { isLow, whole } from './libraryLayout';
 import { Strip } from './libraryPaper';
@@ -44,7 +42,7 @@ export function Neighbour({ item, way, how, landed, playing, go }: { item: Movem
   useLayoutEffect(() => {
     if (!landed || calm) { drop.setValue(0); return; }
     drop.setValue(1);
-    const settle = Animated.spring(drop, { toValue: 0, stiffness: 170, damping: 17, mass: 0.9, useNativeDriver: native, isInteraction: false });
+    const settle = Animated.spring(drop, { toValue: 0, stiffness: 170, damping: 21, mass: 0.9, useNativeDriver: native, isInteraction: false });
     settle.start();
     return () => settle.stop();
   }, [landed, calm, drop]);
@@ -70,38 +68,36 @@ export function Neighbour({ item, way, how, landed, playing, go }: { item: Movem
   </View>;
 }
 
-/** The whole path as a paper staircase. Climb it, or come back down, any day. */
-export function Staircase({ path, here, playing, go }: { path: MovementItem[]; here: MovementItem; playing: boolean; go: Step }) {
+/** The whole path as a paper staircase, with what changes written under the steps on either side. */
+export function Staircase({ path, here, w, playing, go }: { path: MovementItem[]; here: MovementItem; w: number; playing: boolean; go: Step }) {
   const skin = useSkin();
+  const scale = useTextScale();
+  // A short path fits the page whole. A longer one goes on to the side.
+  const share = (w - size.edge) / path.length, wide = share >= size.stairLeast * scale ? share : size.stair * scale;
   const at = path.indexOf(here);
   const spots = useRef<Record<string, View | null>>({});
   // Open on the step someone is standing on, with the one below it in view.
   const row = useRef<ScrollView>(null);
-  const show = () => row.current?.scrollTo({ x: Math.max(0, at - 1) * (size.stair + 14), animated: false });
-  return <ScrollView ref={row} onContentSizeChange={show} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={m.stairs}>{path.map((item, i) => {
+  const show = () => row.current?.scrollTo({ x: Math.max(0, at - 1) * wide, animated: false });
+  return <ScrollView ref={row} onContentSizeChange={show} horizontal showsHorizontalScrollIndicator={false}><View>
+    <View style={m.stairs}>{path.map((item, i) => {
     const paper = skin.papers[item.family], now = i === at;
     const step = <>
       <View ref={node => { spots.current[item.id] = node; }} collapsable={false} style={m.stairPerson}><Mover item={item} playing={playing} label="" /></View>
-      <View style={[m.stairPaper, { minHeight: size.stair * 0.7 + i * size.rise }]}>
+      <View style={[m.stairPaper, { minHeight: size.first + i * size.rise }]}>
         <Strip shadow color={now ? paper.sheet : paper.pale} flip={i % 2 === 1} />
         <Words as="small" bold center color={paper.deep}>{now ? 'You’re here' : i < at ? 'Easier' : 'Harder'}</Words>
         <Words as="label" center>{whole(item.name)}</Words>
       </View>
     </>;
-    return <Pinned key={item.id} delay={i * 70} tilt={i % 2 ? 4 : -4} style={m.stair}>
+    return <Pinned key={item.id} delay={i * 70} tilt={i % 2 ? 2 : -2} style={{ width: wide }}>
       {now ? <View accessible accessibilityLabel={`You’re here: ${item.name}`}>{step}</View>
         : <Tap label={`${i < at ? 'Easier' : 'Harder'}: ${item.name}`} onPress={() => go(item, spots.current[item.id])} testID={'stair-' + item.id}>{step}</Tap>}
     </Pinned>;
-  })}</ScrollView>;
-}
-
-/** What actually changes on the way up and on the way down. */
-export function WhatChanges({ item }: { item: MovementItem }) {
-  const skin = useSkin();
-  const paper = skin.papers[item.family];
-  return <View style={m.hows}>{(['easier', 'harder'] as const).map(way => item[way] && <View key={way} style={m.howLine}>
-    <View style={m.howMark}><Cutout flat shape={familyShape[item.family]} color={way === 'easier' ? paper.pale : paper.sheet} style={m.fit} />
-      <Icon name={way === 'easier' ? 'down' : 'up'} color={paper.deep} size={20} weight={3} /></View>
-    <View style={m.shrink}><Words as="label">{way === 'easier' ? 'To make it easier' : 'When you want more'}</Words><Words soft>{item[way]?.how}</Words></View>
-  </View>)}</View>;
+  })}</View>
+    <View style={m.says}>{path.map((item, i) => {
+      const how = i === at - 1 ? here.easier?.how : i === at + 1 ? here.harder?.how : undefined;
+      return <View key={item.id} style={[m.say, { width: wide }]}>{!!how && <Words as="small" center>{how}</Words>}</View>;
+    })}</View>
+  </View></ScrollView>;
 }

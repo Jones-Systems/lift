@@ -18,7 +18,6 @@ export const m = StyleSheet.create({
   one: { left: -8, top: 8 }, two: { right: -12, top: 0 },
   books: { position: 'absolute', left: 14, right: 14, top: 26, height: 112 },
   pageLeft: { left: '3%', top: 26, width: '50%', height: 80 }, pageRight: { right: '3%', top: 26, width: '50%', height: 80 },
-  sprout: { left: '38%', top: -16, width: '26%', height: 66 }, sproutTwo: { left: '52%', top: -2, width: '22%', height: 52 },
   lineA: { left: '14%', top: 56, width: '28%', height: 9 }, lineB: { left: '14%', top: 72, width: '20%', height: 9 }, lineC: { right: '14%', top: 56, width: '26%', height: 9 },
   small: { flexDirection: 'row', justifyContent: 'space-between' },
   smallWrap: { flexWrap: 'wrap', rowGap: 8 },

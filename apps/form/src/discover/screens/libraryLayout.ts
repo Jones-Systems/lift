@@ -30,7 +30,7 @@ export function mix(items: MovementItem[]) {
   return out;
 }
 
-const leans = [-7, 5, 9, -4, 12, -10, 3];
+const leans = [-3, 2, 4, -2, 3, -4, 1];
 /** Two uneven columns. People on the floor get a piece as wide as the page. `taller` holds words that measured taller than planned. */
 export function arrange(items: MovementItem[], width: number, scale: number, taller: Record<string, number>) {
   const column = (width - size.edge * 2 - size.gap) / 2, whole = width - size.edge * 2;
@@ -64,21 +64,21 @@ export type Pick = 'all' | 'favourites' | Family;
 export const picks: Pick[] = ['all', 'favourites', ...families];
 
 export type Have = Gear | 'none';
-export const gearName: Record<Have, string> = { none: 'Just me', dumbbells: 'Dumbbells', bench: 'Bench', chair: 'Chair', wall: 'Wall', step: 'Step' };
-export const gearIcon = { none: 'body', dumbbells: 'workout', bench: 'bench', chair: 'chair', wall: 'wall', step: 'step' } as const;
+export const gearName: Record<Have, string> = { none: 'Bodyweight', dumbbells: 'Dumbbells', bench: 'Bench', chair: 'Chair', wall: 'Wall', step: 'Step' };
+/** Bodyweight has no picture: the little person stands for muscles and nothing else. */
+export const gearIcon = { dumbbells: 'workout', bench: 'bench', chair: 'chair', wall: 'wall', step: 'step' } as const;
 export const levelName = { 1: 'Gentle', 2: 'Steady', 3: 'Strong' } as const;
 /** "Bodyweight", "Dumbbells" or "Dumbbells and bench". */
 export const needs = (item: MovementItem) => item.gear.length
   ? item.gear.map((g, i) => i ? gearName[g].toLowerCase() : gearName[g]).join(' and ') : 'Bodyweight';
-export const needIcon = (item: MovementItem) => gearIcon[item.gear[0] ?? 'none'];
 
 export const muscleName: Record<Muscle, string> = {
   shoulders: 'shoulders', chest: 'chest', 'upper-back': 'upper back', 'front-arms': 'front of the arms', 'back-arms': 'back of the arms',
-  middle: 'middle', glutes: 'glutes', 'front-thighs': 'front of the thighs', 'back-thighs': 'back of the thighs', calves: 'calves',
+  middle: 'core', glutes: 'glutes', 'front-thighs': 'front of the thighs', 'back-thighs': 'back of the thighs', calves: 'calves',
 };
 /** Plain groups for pointing at the figure. `face` is how far to turn so the muscle is in view. */
 export const groups = {
-  Shoulders: { muscles: ['shoulders'], face: 20 }, Chest: { muscles: ['chest'], face: 40 }, Middle: { muscles: ['middle'], face: 40 },
+  Shoulders: { muscles: ['shoulders'], face: 20 }, Chest: { muscles: ['chest'], face: 40 }, Core: { muscles: ['middle'], face: 40 },
   Legs: { muscles: ['front-thighs', 'back-thighs'], face: 0 }, Back: { muscles: ['upper-back'], face: 215 },
   Arms: { muscles: ['front-arms', 'back-arms'], face: 0 }, Hips: { muscles: ['glutes'], face: 215 }, Calves: { muscles: ['calves'], face: 215 },
 } as const satisfies Record<string, { muscles: readonly Muscle[]; face: number }>;

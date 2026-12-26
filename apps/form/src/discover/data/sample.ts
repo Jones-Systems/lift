@@ -21,7 +21,7 @@ export function sampleWorkouts(): PlannedWorkout[] {
       move('b', 'supported-row', sets(3, 8, 20)), move('c', 'wall-push-up', sets(2, 10, null)), move('d', 'dead-bug', sets(2, 6, null))] },
     { id: 'w2', name: 'Legs and balance', day: next.label, date: next.iso, minutes: 15, moves: [
       move('a', 'bodyweight-squat', sets(2, 10, null)), move('b', 'glute-bridge', sets(2, 10, null)), move('c', 'calf-raise', sets(2, 12, null))] },
-    { id: 'w3', name: 'Arms and middle', day: later.label, date: later.iso, minutes: 15, moves: [
+    { id: 'w3', name: 'Arms and core', day: later.label, date: later.iso, minutes: 15, moves: [
       move('a', 'overhead-press', sets(2, 8, 10)), move('b', 'bicep-curl', sets(2, 10, 10)), move('c', 'forearm-plank', sets(2, null, null, 20))] },
   ];
 }

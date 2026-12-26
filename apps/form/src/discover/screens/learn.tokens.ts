@@ -38,7 +38,7 @@ export const k = StyleSheet.create({
   /* small paper things */
   vine: { flexDirection: 'row', justifyContent: 'space-evenly', height: 40, flex: 1 },
   smallVine: { width: 96, height: 32, flexDirection: 'row' },
-  leaf: { width: 24, height: 40 },
+  leaf: { width: 22, height: 40 },
   source: { flexDirection: 'row', gap: 10, minHeight: 48, alignItems: 'center', paddingVertical: 5 },
   sourceIcon: { width: 24, alignItems: 'center' },
   underline: { textDecorationLine: 'underline' },
@@ -66,13 +66,14 @@ export const k = StyleSheet.create({
   siteBody: { width: '100%', maxWidth: 1180, alignSelf: 'center', paddingHorizontal: 40, paddingBottom: 90, gap: 36 },
   siteIntro: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20, marginTop: 14 },
   siteSearch: { width: 320, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  siteRow: { flexDirection: 'row', gap: 40, alignItems: 'center' }, siteLess: { flex: 1 }, siteMore: { flex: 1.8 },
   siteTop: { flexDirection: 'row', gap: 40, alignItems: 'flex-start' },
-  siteLead: { flex: 1.55 }, siteAside: { flex: 1, gap: 26 },
+  siteLead: { flex: 1.9 }, siteAside: { flex: 1, gap: 26 },
   siteGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 36, rowGap: 34 },
   siteFoot: { paddingTop: 10, gap: 6 },
 });
 /** Heights that follow the window, so the first screen always holds more than the big cover. */
-export const cover = { share: 0.225, least: 116, most: 214, site: 340, siteSmall: 280, ratio: 320 / 220 };
+export const cover = { share: 0.225, least: 116, most: 214, site: 400, siteSmall: 280, ratio: 320 / 220, sink: 0.05 };
 export const titles = {
   hero: { size: 46, line: 50 }, page: { size: 34, line: 38 }, lead: { size: 27, line: 31 }, section: { size: 24, line: 29 },
   cover: { size: 19, line: 23 }, small: { size: 18, line: 23 },
@@ -92,17 +93,11 @@ export const sheets = {
   /** Under the strip once the page has moved. */
   shelfEdge: 'M0 0 H400 V62 C340 92 300 48 238 74 S130 60 84 82 S22 60 0 78Z',
 } as const;
-const ring = (n: number, r: number, dip: number) => Array.from({ length: n * 2 }, (_, i) => {
-  const a = i / n * Math.PI - Math.PI / 2, q = i % 2 ? r * dip : r;
-  return [24 + q * Math.cos(a), 24 + q * Math.sin(a)] as const;
-});
-const petals = (() => {
-  const points = ring(9, 23, 0.62);
-  const mid = (a: readonly [number, number], b: readonly [number, number]) => `${((a[0] + b[0]) / 2).toFixed(1)} ${((a[1] + b[1]) / 2).toFixed(1)}`;
-  return `M${mid(points[points.length - 1], points[0])}` + points.map((q, i) => `Q${q[0].toFixed(1)} ${q[1].toFixed(1)} ${mid(q, points[(i + 1) % points.length])}`).join('') + 'Z';
-})();
-export const daisy = {
-  petals, middle: 'M24 14.500c5.600 0 9.600 4.200 9.400 9.700-.2 5.400-4.300 9.400-9.700 9.300-5.400-.1-9.300-4.200-9.200-9.600.1-5.400 4.200-9.400 9.500-9.400Z', tick: 'm19 24.300 3.500 3.500 6.500-7',
-  leafUp: 'M12 21 C3 16 4 7 16 1 C22 9 20 17 12 21Z', leafDown: 'M12 19 C4 24 4 33 15 39 C21 31 20 23 12 19Z',
+/** The leaves along the reading vine, a small hand-cut disc with its tick, and a plain list. */
+export const marks = {
+  leafUp: 'M12 20C8 15.500 8.200 8 14.800 1.500C18 8.500 17 15.500 12 20Z', leafDown: 'M12 20C8 24.500 8.200 32 14.800 38.500C18 31.500 17 24.500 12 20Z',
+  stem: 'M2 21C30 17.500 52 22 82 20S140 17.500 198 20',
+  disc: 'M24 2.500C36 2 45.500 11.500 45.700 23.700C46 36 36.500 45.300 24.300 45.500C12 45.800 2.600 36.500 2.300 24.200C2 12 11.800 2.900 24 2.500Z', tick: 'M15 24.700 21.300 31 33.500 17.500',
+  list: 'M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01',
 };
-export const mark = { small: 40, big: 104 };
+export const mark = { small: 36, big: 76 };

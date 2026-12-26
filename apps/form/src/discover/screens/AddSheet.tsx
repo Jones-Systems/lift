@@ -131,7 +131,7 @@ function Sheet({ item }: { item: MovementItem }) {
     {flight && <Animated.View pointerEvents="none" style={[a.flying, { transform: [
       { translateX: go.interpolate({ inputRange: [0, 1], outputRange: [flight.from.x, flight.to.x] }) },
       { translateY: go.interpolate({ inputRange: [0, 0.35, 1], outputRange: [flight.from.y, Math.min(flight.from.y, flight.to.y) - 34, flight.to.y] }) },
-      { rotate: go.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '200deg'] }) },
+      { rotate: go.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '8deg'] }) },
       { scale: go.interpolate({ inputRange: [0, 0.3, 1], outputRange: [1, 1.12, 0.3] }) }] }]}>
       <Cutout shape={familyShape[item.family]} color={paper.sheet} style={a.fit} />
     </Animated.View>}

@@ -49,9 +49,9 @@ export function More() {
   const p = skin.papers;
   const go = (route: Route) => nav.go(route);
   const small: { label: string; icon: Glyph; shape: Shape; color: string; press(): void; fill?: boolean }[] = [
-    { label: 'Favourites', icon: 'heart', shape: 'clover', color: p.chest.sheet, press: () => go({ screen: 'favourites' }), fill: true },
+    { label: 'Favourites', icon: 'heart', shape: 'shield', color: p.chest.sheet, press: () => go({ screen: 'favourites' }), fill: true },
     { label: 'History', icon: 'history', shape: 'pebble', color: p.hips.sheet, press: () => go({ screen: 'history' }) },
-    { label: 'Settings', icon: 'settings', shape: 'seed', color: p.middle.sheet, press: () => go({ screen: 'settings' }) },
+    { label: 'Settings', icon: 'settings', shape: 'dot', color: p.middle.sheet, press: () => go({ screen: 'settings' }) },
     { label: 'Coach', icon: 'coach', shape: 'tab', color: p.arms.sheet, press: () => nav.open({ kind: 'coach' }) },
   ];
   const root = useRef<View>(null);
@@ -84,16 +84,14 @@ export function More() {
             {!found.length && <Words soft>Nothing by that name yet. Try a body part, like “back”, or something you have, like “chair”.</Words>}
           </View> : <>
             <Animated.View style={[m.pair, fold(value, 'bottom', 0.25, 1)]}>
-              <Big side="left" label="Library" about={`${movements.length} movements`} color={skin.sun} ink={skin.ink} shape="sun" onPress={() => go({ screen: 'library' })}>
+              <Big side="left" label="Library" about={`${movements.length} movements`} color={skin.sun} ink={skin.ink} shape="arch" onPress={() => go({ screen: 'library' })}>
                 <View style={m.people} pointerEvents="none">
                   <View style={[m.person, m.one]}><Mover item={movementById['goblet-squat']} playing={!calm} beat={beats[0]} label="" /></View>
                   <View style={[m.person, m.two]}><Mover item={movementById['overhead-press']} playing={!calm} beat={beats[1]} label="" /></View>
                 </View>
               </Big>
-              <Big side="right" label="Learn" about={`${articles.length} good reads`} color={p.back.sheet} ink={p.back.deep} shape="shell" onPress={() => go({ screen: 'learn' })}>
+              <Big side="right" label="Learn" about={`${articles.length} articles`} color={p.back.sheet} ink={p.back.deep} shape="tab" onPress={() => go({ screen: 'learn' })}>
                 <View style={m.books} pointerEvents="none">
-                  <Cutout flat shape="leaf" color={p.middle.sheet} style={m.sprout} turn={-16} />
-                  <Cutout flat shape="leaf" color={p.legs.sheet} style={m.sproutTwo} turn={26} />
                   <Cutout shape="page" color={skin.page} style={m.pageLeft} turn={5} />
                   <Cutout shape="page" color={skin.page} style={m.pageRight} turn={-5} />
                   <Cutout flat shape="pill" color={p.hips.sheet} style={m.lineA} turn={5} />

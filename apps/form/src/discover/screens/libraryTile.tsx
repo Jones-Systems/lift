@@ -8,7 +8,7 @@ import { familyShape } from '../paper/shapes';
 import { useCalm, useSkin, Words } from '../theme';
 import { l, size } from './library.tokens';
 import { Heart } from './libraryHeart';
-import { levelName, needIcon, needs, whole, type Placed } from './libraryLayout';
+import { gearIcon, levelName, needs, whole, type Placed } from './libraryLayout';
 
 /** When the list changes, a piece already on the page slides from its old place to its new one. */
 function useShuffle(x: number, y: number) {
@@ -49,7 +49,7 @@ export const Tile = memo(function Tile({ spot, order, playing, fresh, open, hear
       <View style={low ? l.wordsLow : l.words} onLayout={({ nativeEvent: { layout } }) => measured(item.id, layout.height)}>
         <Words as="label">{whole(item.name)}</Words>
         <View style={l.need}>
-          <Icon name={needIcon(item)} color={skin.soft} size={size.needIcon} />
+          {item.gear[0] && <Icon name={gearIcon[item.gear[0]]} color={skin.soft} size={size.needIcon} />}
           <Words as="small" soft>{needs(item)}</Words>
         </View>
       </View>
@@ -57,6 +57,6 @@ export const Tile = memo(function Tile({ spot, order, playing, fresh, open, hear
     <Heart item={item} style={l.heart} onChange={on => heart(spot, on)} />
   </>;
   return <Animated.View style={[l.tile, { left: x, top: y, width: w, transform: [{ translateX: gap.x }, { translateY: gap.y }] }]}>
-    {swing ? <Pinned tilt={order % 2 ? 5 : -5} delay={(order % 6) * 45}>{face}</Pinned> : face}
+    {swing ? <Pinned tilt={order % 2 ? 2.5 : -2.5} delay={(order % 6) * 45}>{face}</Pinned> : face}
   </Animated.View>;
 });

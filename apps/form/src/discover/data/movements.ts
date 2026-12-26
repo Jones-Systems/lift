@@ -45,7 +45,7 @@ const list: Item[] = [
   },
   {
     id: 'goblet-squat', name: 'Goblet squat', family: 'legs', level: 3, gear: ['dumbbells'],
-    everyday: 'Like picking up a heavy pot and hugging it close.',
+    everyday: 'Like lifting a heavy pot and holding it close.',
     main: ['front-thighs', 'glutes'], also: ['middle', 'back-thighs', 'front-arms'],
     steps: [
       'Stand with your feet comfortably apart. Cup one dumbbell close to your chest.',
@@ -59,7 +59,7 @@ const list: Item[] = [
   },
   {
     id: 'wall-sit', name: 'Wall sit', family: 'legs', level: 1, gear: ['wall'],
-    everyday: 'Sitting on a chair that isn’t there, with a wall to lean on.',
+    everyday: 'Holding a seated position, with a wall to lean on.',
     main: ['front-thighs'], also: ['glutes', 'middle'],
     steps: [
       'Lean your back on a sturdy wall, feet hip-width apart and a step in front.',
@@ -67,7 +67,7 @@ const list: Item[] = [
       'Hold and breathe, then press through your feet to slide back up.',
     ],
     cues: ['Let the wall hold your back.', 'Keep breathing.', 'Slide up a little when it gets tough.'],
-    care: 'Wear shoes that grip the floor. Stay higher if your knees grumble. Stop if you feel pain.',
+    care: 'Wear shoes that grip the floor. Stay higher if your knees complain. Stop if you feel pain.',
     loadLabel: body, start: { sets: 3, seconds: 20 },
     harder: { id: 'step-up', how: 'Leave the wall and let one leg at a time do the lifting.' },
     words: ['wall squat', 'hold', 'chair pose', 'isometric', 'lean'],
@@ -105,7 +105,7 @@ const list: Item[] = [
   },
   {
     id: 'reverse-lunge', name: 'Reverse lunge', family: 'legs', level: 3, gear: [],
-    everyday: 'A long step back, then home again.',
+    everyday: 'A long step back, then up to standing.',
     main: ['front-thighs', 'glutes'], also: ['back-thighs', 'calves', 'middle'],
     steps: [
       'Stand tall with your feet hip-width apart.',
@@ -151,7 +151,7 @@ const list: Item[] = [
   // Hips
   {
     id: 'hip-hinge', name: 'Hip hinge', family: 'hips', level: 1, gear: [],
-    everyday: 'Closing a car door with your bottom.',
+    everyday: 'Nudging a car door shut with your hips.',
     main: ['back-thighs', 'glutes'], also: ['upper-back', 'middle'],
     steps: [
       'Stand tall with your hands on your hips and your knees a little soft.',
@@ -181,7 +181,7 @@ const list: Item[] = [
   },
   {
     id: 'single-leg-deadlift', name: 'Single-leg deadlift', family: 'hips', level: 3, gear: [],
-    everyday: 'Picking up a sock while one foot floats behind you.',
+    everyday: 'Reaching down to the floor while balancing on one leg.',
     main: ['back-thighs', 'glutes'], also: ['middle', 'calves', 'upper-back'],
     steps: [
       'Stand on one foot with that knee a little soft.',
@@ -196,7 +196,7 @@ const list: Item[] = [
   },
   {
     id: 'glute-bridge', name: 'Glute bridge', family: 'hips', level: 1, gear: [],
-    everyday: 'Lifting your hips to straighten the bedsheet under you.',
+    everyday: 'The push that helps you turn over and get out of bed.',
     main: ['glutes'], also: ['back-thighs', 'middle'],
     steps: [
       'Lie on your back with knees bent, feet flat and arms by your sides.',
@@ -210,7 +210,7 @@ const list: Item[] = [
   },
   {
     id: 'single-leg-bridge', name: 'Single-leg bridge', family: 'hips', level: 3, gear: [],
-    everyday: 'The hip lift, with one leg along for the ride.',
+    everyday: 'The hip lift, working one side at a time.',
     main: ['glutes'], also: ['back-thighs', 'middle'],
     steps: [
       'Lie on your back with one foot flat. Reach the other leg out, knees level.',
@@ -225,7 +225,7 @@ const list: Item[] = [
   },
   {
     id: 'side-leg-lift', name: 'Side leg lift', family: 'hips', level: 1, gear: [],
-    everyday: 'Like making room for a small dog to walk past.',
+    everyday: 'The strength that steadies you when you step sideways.',
     main: ['glutes'], also: ['middle', 'calves'],
     steps: [
       'Stand tall on one leg, with a hand on a counter if that feels better.',
@@ -256,7 +256,7 @@ const list: Item[] = [
   },
   {
     id: 'incline-push-up', name: 'Incline push-up', family: 'chest', level: 2, gear: ['bench'],
-    everyday: 'A push-up with the floor brought up to meet you.',
+    everyday: 'A push-up with your hands raised on a bench.',
     main: ['chest', 'back-arms'], also: ['shoulders', 'middle'],
     steps: [
       'Place your hands on a steady bench, a little wider than your shoulders. Walk your feet back.',
@@ -302,7 +302,7 @@ const list: Item[] = [
   },
   {
     id: 'floor-press', name: 'Dumbbell floor press', family: 'chest', level: 2, gear: ['dumbbells'],
-    everyday: 'Pushing a heavy blanket up off you.',
+    everyday: 'Pushing something heavy up and away from you.',
     main: ['chest', 'back-arms'], also: ['shoulders'],
     steps: [
       'Lie on your back, knees bent and feet flat. Hold a dumbbell in each hand.',
@@ -347,7 +347,7 @@ const list: Item[] = [
   },
   {
     id: 'back-lift', name: 'Back lift', family: 'back', level: 1, gear: [],
-    everyday: 'Lying on the beach and peeking over the dunes.',
+    everyday: 'Lifting your chest a little to strengthen your back.',
     main: ['upper-back'], also: ['glutes', 'shoulders'],
     steps: [
       'Lie face down with your legs long and your arms by your sides.',
@@ -393,7 +393,7 @@ const list: Item[] = [
   },
   {
     id: 'side-raise', name: 'Side raise', family: 'arms', level: 2, gear: ['dumbbells'],
-    everyday: 'Spreading your arms like a slow, proud bird.',
+    everyday: 'Lifting your arms out to shoulder height, slowly.',
     main: ['shoulders'], also: ['upper-back', 'middle'],
     steps: [
       'Stand tall with a light dumbbell in each hand, arms by your sides.',
@@ -436,7 +436,7 @@ const list: Item[] = [
   },
   {
     id: 'triceps-kickback', name: 'Triceps kickback', family: 'arms', level: 1, gear: ['dumbbells'],
-    everyday: 'Skiing gently downhill with both poles.',
+    everyday: 'The push that helps you up out of an armchair.',
     main: ['back-arms'], also: ['upper-back', 'shoulders', 'middle'],
     steps: [
       'Hold light dumbbells. Tip forward from your hips and tuck your elbows by your ribs.',
@@ -451,7 +451,7 @@ const list: Item[] = [
   },
   {
     id: 'overhead-triceps', name: 'Overhead triceps press', family: 'arms', level: 2, gear: ['dumbbells'],
-    everyday: 'Pulling a sweater over your head, in slow motion.',
+    everyday: 'The strength for lifting things down from a high shelf.',
     main: ['back-arms'], also: ['shoulders', 'middle'],
     steps: [
       'Stand tall and hold one dumbbell overhead with both hands.',
@@ -465,7 +465,7 @@ const list: Item[] = [
     words: ['tricep', 'arm extension', 'french press', 'back of arm', 'skull crusher'],
   },
 
-  // Middle
+  // Core
   {
     id: 'standing-march', name: 'Standing march', family: 'middle', level: 1, gear: [],
     everyday: 'Marching on the spot, slow enough to feel each step.',
@@ -499,7 +499,7 @@ const list: Item[] = [
   },
   {
     id: 'dead-bug', name: 'Dead bug', family: 'middle', level: 2, gear: [],
-    everyday: 'A beetle on its back, stretching out slowly.',
+    everyday: 'Reaching long while your back stays steady.',
     main: ['middle'], also: ['front-thighs', 'shoulders'],
     steps: [
       'Lie on your back. Reach up with both arms and lift your bent knees over your hips.',
@@ -513,7 +513,7 @@ const list: Item[] = [
   },
   {
     id: 'bird-dog', name: 'Bird dog', family: 'middle', level: 2, gear: [],
-    everyday: 'Pointing at a far tree, from your fingers to your toes.',
+    everyday: 'Reaching long through opposite arm and leg.',
     main: ['middle', 'glutes'], also: ['upper-back', 'shoulders'],
     steps: [
       'Start on hands and knees, hands under shoulders and knees under hips.',
@@ -528,7 +528,7 @@ const list: Item[] = [
   },
   {
     id: 'knee-plank', name: 'Knee plank', family: 'middle', level: 1, gear: [],
-    everyday: 'A table with short legs, holding steady.',
+    everyday: 'Holding a straight line from head to knees.',
     main: ['middle'], also: ['shoulders', 'glutes'],
     steps: [
       'Place your forearms on the floor with elbows under shoulders and knees down.',
@@ -543,7 +543,7 @@ const list: Item[] = [
   },
   {
     id: 'forearm-plank', name: 'Forearm plank', family: 'middle', level: 3, gear: [],
-    everyday: 'Making yourself into a strong, steady bridge.',
+    everyday: 'Holding a straight line from head to heels.',
     main: ['middle'], also: ['shoulders', 'glutes', 'front-thighs'],
     steps: [
       'Place your forearms on the floor with elbows under shoulders.',

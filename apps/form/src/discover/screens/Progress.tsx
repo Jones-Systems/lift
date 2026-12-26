@@ -26,7 +26,7 @@ function Column({ bar, top, i, on, press, weight }: { weight: boolean; bar: Bar;
   useEffect(() => {
     if (calm) { grow.setValue(1); return; }
     grow.setValue(0.12);
-    const up = Animated.spring(grow, { toValue: 1, delay: i * 55, stiffness: 130, damping: 13, useNativeDriver: false, isInteraction: false });
+    const up = Animated.spring(grow, { toValue: 1, delay: i * 55, stiffness: 130, damping: 18, useNativeDriver: false, isInteraction: false });
     up.start();
     return () => up.stop();
   }, [calm, grow, i, bar.value]);
@@ -36,7 +36,7 @@ function Column({ bar, top, i, on, press, weight }: { weight: boolean; bar: Bar;
     <View style={h.columnInner}>
       <Words as="small" bold color={on ? skin.ink : skin.soft}>{short(shown)}</Words>
       <Animated.View style={[h.bar, { height: grow.interpolate({ inputRange: [0, 1], outputRange: [0, height] }) }]}>
-        <Cutout flat shape="tower" color={on ? skin.papers.hips.sheet : skin.papers.hips.pale} style={g.paper} />
+        <Cutout flat shape="tower" color={on ? skin.action : skin.papers.hips.sheet} style={g.paper} />
       </Animated.View>
       <Words as="small" color={on ? skin.ink : skin.soft}>{bar.label}</Words>
     </View>
@@ -51,7 +51,7 @@ function Area({ family, count, most, open }: { family: Family; count: number; mo
   const grow = useRef(new Animated.Value(size)).current;
   useEffect(() => {
     if (calm) { grow.setValue(size); return; }
-    const move = Animated.spring(grow, { toValue: size, stiffness: 170, damping: 14, useNativeDriver: false, isInteraction: false });
+    const move = Animated.spring(grow, { toValue: size, stiffness: 170, damping: 20, useNativeDriver: false, isInteraction: false });
     move.start();
     return () => move.stop();
   }, [calm, grow, size]);
@@ -59,9 +59,9 @@ function Area({ family, count, most, open }: { family: Family; count: number; mo
     <View style={h.areaInner}>
       <View style={h.areaArt}>
         <Animated.View style={{ width: grow, height: grow }}><Cutout shape={familyShape[family]} color={count ? skin.papers[family].sheet : skin.papers[family].pale} style={g.paper} /></Animated.View>
-        <View style={h.areaCount}><Words as="label" color={skin.papers[family].deep}>{count}</Words></View>
       </View>
-      <Words as="small" center>{familyName[family]}</Words>
+      <Words as="small" bold center>{familyName[family]}</Words>
+      <Words as="small" soft center>{count ? count === 1 ? 'once' : `${count} times` : 'not yet'}</Words>
     </View>
   </Tap>;
 }

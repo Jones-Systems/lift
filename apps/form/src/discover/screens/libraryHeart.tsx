@@ -8,7 +8,7 @@ import { native, Snip, Tap } from '../paper/motion';
 import { useCalm, useSkin } from '../theme';
 import { l, size } from './library.tokens';
 
-/** Keep a movement. Saving one swells the heart and throws a few scraps. */
+/** Keep a movement. Saving one swells the heart once. */
 export function Heart({ item, style, onChange }: { item: MovementItem; style?: StyleProp<ViewStyle>; onChange?(on: boolean): void }) {
   const host = useHost();
   const skin = useSkin();
@@ -19,7 +19,7 @@ export function Heart({ item, style, onChange }: { item: MovementItem; style?: S
   useEffect(() => {
     if (!saves || calm) return;
     swell.setValue(1);
-    const settle = Animated.spring(swell, { toValue: 0, stiffness: 260, damping: 8, mass: 0.8, useNativeDriver: native, isInteraction: false });
+    const settle = Animated.spring(swell, { toValue: 0, stiffness: 260, damping: 18, mass: 0.8, useNativeDriver: native, isInteraction: false });
     settle.start();
     return () => settle.stop();
   }, [saves, calm, swell]);
@@ -31,8 +31,7 @@ export function Heart({ item, style, onChange }: { item: MovementItem; style?: S
     }}>
       <View style={l.heartInner}>
         <Cutout flat shape="dot" color={skin.page} style={l.heartPaper} />
-        <Animated.View style={{ transform: [{ scale: swell.interpolate({ inputRange: [0, 1], outputRange: [1, 1.7] }) },
-          { rotate: swell.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-16deg'] }) }] }}>
+        <Animated.View style={{ transform: [{ scale: swell.interpolate({ inputRange: [0, 1], outputRange: [1, 1.4] }) }] }}>
           <Icon name="heart" color={on ? skin.heat : skin.soft} fill={on} size={size.heartIcon} />
         </Animated.View>
       </View>

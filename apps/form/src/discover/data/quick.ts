@@ -1,10 +1,10 @@
-/** "Why movement matters": five short, sourced notes. The words are the ones on Harbor's own page. */
+/** "Why movement matters": five short, sourced notes, close to the ones on Harbor's page. Each names the kind of study or guidance it rests on and leaves it at that: no ratings. */
 export type QuickRead = { title: string; insight: string; context: string; sources: { title: string; url: string }[] };
 export const quickReads: QuickRead[] = [
   {
     title: 'Strength can grow with you',
     insight: 'You can build strength and muscle well into older adulthood.',
-    context: 'In a small study, healthy people aged 65 to 75 and over 85 built leg strength and muscle with 12 weeks of supervised training. Your progress depends on your starting point, the work you do and your recovery.',
+    context: 'In a 12-week supervised training study, healthy people aged 65 to 75 and over 85 built leg strength and muscle. Your progress depends on your starting point, the work you do and your recovery.',
     sources: [
       { title: 'ACSM · Resistance training overview', url: 'https://pubmed.ncbi.nlm.nih.gov/41843416/' },
       { title: 'Marzuca-Nassr et al. · Older adults', url: 'https://doi.org/10.1123/ijsnem.2023-0087' },
@@ -19,7 +19,7 @@ export const quickReads: QuickRead[] = [
   {
     title: 'What matters across a week',
     insight: 'A short block can be a practical way to fit in some of your strength work.',
-    context: 'Studies comparing split and full-body routines found similar strength and muscle gains when the amount of training was matched. Which muscles you work, how many sets you do and how hard you work all matter. Equal minutes alone don’t guarantee equal results.',
+    context: 'A systematic review with meta-analysis compared split and full-body routines. Strength and muscle gains were similar when the amount of training was matched. Which muscles you work, how many sets you do and how hard you work all matter. Equal minutes alone don’t guarantee equal results.',
     sources: [{ title: 'Ramos-Campo et al. · Split routines', url: 'https://pubmed.ncbi.nlm.nih.gov/38595233/' }],
   },
   {

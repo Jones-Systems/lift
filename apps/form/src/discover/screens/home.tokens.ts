@@ -7,6 +7,7 @@ export const h = StyleSheet.create({
   heroPaper: { top: 4, right: -24, bottom: 0, left: 86 },
   heroPerson: { position: 'absolute', right: -18, top: -4, width: 236, height: 262 },
   heroWords: { position: 'absolute', left: 0, top: 22, width: 214, gap: 4 },
+  heroNote: { maxWidth: 110 }, heroNext: { position: 'absolute', left: 0, bottom: 6, width: 92 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   pieces: { gap: 10, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 26 }, piecesBox: { marginBottom: -20 },
   piece: { width: 124 },
@@ -15,7 +16,7 @@ export const h = StyleSheet.create({
   faces: { flexDirection: 'row' },
   face: { width: 44, height: 44, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
   ring: { height: 14, borderRadius: 7, overflow: 'hidden', flex: 1 }, ringFill: { height: 14, borderRadius: 7 },
-  read: { minHeight: 104, justifyContent: 'center', paddingVertical: 18, paddingLeft: 98, paddingRight: 22 },
+  read: { minHeight: 112, justifyContent: 'center', paddingVertical: 26, paddingLeft: 98, paddingRight: 22 },
   readPaper: { top: 0, right: -8, bottom: 0, left: 6 },
   readArt: { position: 'absolute', left: 0, top: 14, width: 84, height: 78 },
   /* workout tab */
@@ -28,6 +29,8 @@ export const h = StyleSheet.create({
   stage: { height: 208 }, stagePaper: { top: 6, bottom: 0, left: '14%', right: '14%' },
   sets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   set: { minWidth: 92, minHeight: 66, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8 },
+  choices: { gap: 8, marginTop: 4 },
+  choice: { minHeight: 58, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 8 },
   /* sheets */
   cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 20 },
   behind: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
@@ -52,13 +55,15 @@ export const h = StyleSheet.create({
   areas: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 },
   area: { width: '33.33%' }, areaInner: { alignItems: 'center', gap: 2 },
   areaArt: { height: 88, width: 100, alignItems: 'center', justifyContent: 'center' },
-  areaCount: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
   /* history */
-  past: { minHeight: 82, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  date: { width: 58, minHeight: 60, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' },
+  weekCard: { gap: 10, marginBottom: 26 },
+  marks: { flexDirection: 'row' }, markSlot: { flex: 1, alignItems: 'center', gap: 2 }, markInner: { alignItems: 'center', gap: 2, width: 48 },
+  markArt: { height: 50, alignItems: 'center', justifyContent: 'center' }, noMark: { width: 8, height: 8, borderRadius: 4 }, markLine: { width: 22, height: 3, borderRadius: 2 },
+  dayCard: { paddingHorizontal: 26, paddingVertical: 26, gap: 2 }, dayLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 },
   pastArts: { flexDirection: 'row' }, pastArt: { width: 34, height: 34, marginLeft: -8 },
-  snack: { borderRadius: 12, paddingHorizontal: 9, paddingVertical: 2 },
 });
+/** Longer sessions make larger marks. */
+export const markSize = (minutes: number) => Math.round(Math.max(22, Math.min(48, 9.8 * Math.sqrt(minutes))));
 export const chart = { height: 150 };
 /** Area, not width, follows the count, so twice the work looks like twice the paper. */
 export const areaSize = (count: number, most: number) => count ? Math.max(40, 86 * Math.sqrt(count / most)) : 34;

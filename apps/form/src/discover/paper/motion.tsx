@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated, Easing, Platform, Pressable, View, type AccessibilityRole, type AccessibilityState, type Insets, type StyleProp, type ViewStyle,
 } from 'react-native';
@@ -10,7 +10,7 @@ import { useSeen } from './seen';
 export const native = Platform.OS !== 'web';
 
 /** Pinned: a piece swings to rest from a pin at its top edge when it first comes into view. Always visible. */
-export function Pinned({ children, tilt = 6, delay = 0, style }: {
+export function Pinned({ children, tilt = 3, delay = 0, style }: {
   children: ReactNode; /** Degrees it hangs at before settling. */ tilt?: number; delay?: number; style?: StyleProp<ViewStyle>;
 }) {
   const calm = useCalm();
@@ -20,14 +20,14 @@ export function Pinned({ children, tilt = 6, delay = 0, style }: {
     if (calm) { swing.setValue(0); return; }
     if (!seen) return;
     const settle = Animated.spring(swing, {
-      toValue: 0, delay, stiffness: 150, damping: 9, mass: 0.9, useNativeDriver: native, isInteraction: false,
+      toValue: 0, delay, stiffness: 130, damping: 16, mass: 0.9, useNativeDriver: native, isInteraction: false,
     });
     settle.start();
     return () => settle.stop();
   }, [seen, calm, swing, delay]);
   return <Animated.View ref={ref} style={[style, p.pin, {
     transform: [{ translateY: swing.interpolate({ inputRange: [0, 1], outputRange: [0, 12] }) },
-      { rotate: swing.interpolate({ inputRange: [-1, 0, 1], outputRange: [-tilt + 'deg', '0deg', tilt + 'deg'] }) }],
+      { rotate: swing.interpolate({ inputRange: [-1, 0, 1], outputRange: [-tilt / 2 + 'deg', '0deg', tilt / 2 + 'deg'] }) }],
   }]}>{children}</Animated.View>;
 }
 
@@ -48,14 +48,14 @@ export function Tap({ children, onPress, label, hint, role = 'button', state, di
   const press = useRef(new Animated.Value(0)).current;
   const move = (toValue: number) => {
     if (calm || !lift) return;
-    Animated.spring(press, { toValue, stiffness: 420, damping: toValue ? 30 : 13, mass: 0.7, useNativeDriver: native, isInteraction: false }).start();
+    Animated.spring(press, { toValue, stiffness: 420, damping: toValue ? 30 : 22, mass: 0.7, useNativeDriver: native, isInteraction: false }).start();
   };
   return <Pressable accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} testID={testID}
     accessibilityState={{ disabled: !!disabled, ...state }} {...said(role, state)} disabled={disabled} hitSlop={hitSlop} onPress={onPress}
     onPressIn={() => move(1)} onPressOut={() => move(0)} style={[style, disabled && p.dim]}>
     <Animated.View style={[p.tapInner, { transform: [
       { scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, 1 - 0.045 * lift] }) },
-      { rotate: press.interpolate({ inputRange: [0, 1], outputRange: ['0deg', -0.8 * lift + 'deg'] }) }] }]}>
+      { rotate: press.interpolate({ inputRange: [0, 1], outputRange: ['0deg', -0.4 * lift + 'deg'] }) }] }]}>
       {children}
     </Animated.View>
   </Pressable>;
@@ -70,7 +70,7 @@ export function useUnfold(open: boolean, onClosed?: () => void) {
   useEffect(() => {
     if (calm) { value.setValue(open ? 1 : 0); if (!open) closed.current?.(); return; }
     const animation = open
-      ? Animated.spring(value, { toValue: 1, stiffness: 210, damping: 19, mass: 0.9, useNativeDriver: native, isInteraction: false })
+      ? Animated.spring(value, { toValue: 1, stiffness: 210, damping: 24, mass: 0.9, useNativeDriver: native, isInteraction: false })
       : Animated.timing(value, { toValue: 0, duration: 170, easing: Easing.in(Easing.quad), useNativeDriver: native, isInteraction: false });
     animation.start(({ finished }) => { if (finished && !open) closed.current?.(); });
     return () => animation.stop();
@@ -86,8 +86,7 @@ export function fold(value: Animated.Value, hinge: 'top' | 'bottom', from = 0, t
   };
 }
 
-const scraps = [[-46, -30, 200], [-18, -52, -160], [20, -48, 220], [48, -26, -190], [34, 14, 150], [-36, 16, -140]] as const;
-/** Snip: a few scraps of paper fly out each time `count` rises. */
+/** Snip: one thin cut opens outward and is gone, each time `count` rises. A quiet yes. */
 export function Snip({ count }: { count: number }) {
   const calm = useCalm();
   const skin = useSkin();
@@ -101,15 +100,13 @@ export function Snip({ count }: { count: number }) {
     if (calm) return;
     setBurst(count);
     fly.setValue(0);
-    const animation = Animated.timing(fly, { toValue: 1, duration: 620, easing: Easing.out(Easing.cubic), useNativeDriver: native, isInteraction: false });
+    const animation = Animated.timing(fly, { toValue: 1, duration: 460, easing: Easing.out(Easing.cubic), useNativeDriver: native, isInteraction: false });
     animation.start(({ finished }) => { if (finished) setBurst(0); });
     return () => animation.stop();
   }, [count, calm, fly]);
-  const colors = useMemo(() => Object.values(skin.papers).map(x => x.sheet), [skin]);
   if (!burst) return null;
-  return <View pointerEvents="none" style={p.snip}>{scraps.map(([x, y, spin], i) => <Animated.View key={i}
-    style={[p.scrap, { backgroundColor: colors[i % colors.length], opacity: fly.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 1, 0] }), transform: [
-      { translateX: fly.interpolate({ inputRange: [0, 1], outputRange: [0, x] }) },
-      { translateY: fly.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, y, y + 22] }) },
-      { rotate: fly.interpolate({ inputRange: [0, 1], outputRange: ['0deg', spin + 'deg'] }) }] }]} />)}</View>;
+  return <View pointerEvents="none" style={p.snip}>
+    <Animated.View style={[p.ring, { borderColor: skin.action, opacity: fly.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.9, 0.7, 0] }),
+      transform: [{ scale: fly.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.5] }) }] }]} />
+  </View>;
 }

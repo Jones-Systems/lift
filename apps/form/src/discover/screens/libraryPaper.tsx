@@ -1,22 +1,36 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Animated, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { native } from '../paper/motion';
-import { cutouts } from '../paper/shapes';
 import { useCalm, useSkin } from '../theme';
 import { l, size } from './library.tokens';
 
-/** A long hand-cut strip that fills whatever it sits behind, however tall the words make it. */
+const f = (v: number) => v.toFixed(1);
+/** A neatly cut piece `w` by `h`: near-straight edges and four soft corners, no two quite alike. */
+function cutPiece(w: number, h: number, flip?: boolean) {
+  const round = Math.min(h * 0.4, w * 0.4, 22), give = Math.min(3, 1 + h / 70);
+  const corner = [round, round * 0.82, round * 1.06, round * 0.9];
+  const x = (v: number) => f(flip ? w - v : v), y = f;
+  const [a, b, c, d] = corner;
+  return `M${x(a)} ${y(give * 0.7)}Q${x(w * 0.4)} ${y(0)} ${x(w - b)} ${y(give)}Q${x(w)} ${y(give)} ${x(w - 0.4)} ${y(give + b)}`
+    + `L${x(w - give * 0.8)} ${y(h - c)}Q${x(w - give)} ${y(h - 0.5)} ${x(w - c)} ${y(h - 0.3)}Q${x(w * 0.55)} ${y(h - give)} ${x(d)} ${y(h - give * 0.6)}`
+    + `Q${x(give * 0.6)} ${y(h - give)} ${x(give * 0.5)} ${y(h - d)}L${x(0.3)} ${y(a + give)}Q${x(0)} ${y(give * 0.6)} ${x(a)} ${y(give * 0.7)}Z`;
+}
+/** A strip of paper that fills whatever it sits behind. Cut to its measured size, so a taller one is no wavier. */
 export function Strip({ color, shadow, flip, edge, style }: { color: string; shadow?: boolean; flip?: boolean; /** Draws the edge too, to show where the keyboard is. */ edge?: string; style?: StyleProp<ViewStyle> }) {
   const { shade } = useSkin();
-  const mirror = flip ? 'translate(202 0) scale(-1 1)' : undefined;
-  return <Svg pointerEvents="none" style={[l.cover, style]} width="100%" height="100%" viewBox="5 64 192 72" preserveAspectRatio="none">
-    {shadow && <Path d={cutouts.strip} fill={shade} transform={flip ? 'translate(202 3) scale(-1 1)' : 'translate(0 3)'} />}
-    <Path d={cutouts.strip} fill={color} transform={mirror} stroke={edge} strokeWidth={edge ? 2.5 : 0} vectorEffect="non-scaling-stroke" />
-  </Svg>;
+  const [box, setBox] = useState<{ w: number; h: number }>(size.strip);
+  const piece = useMemo(() => cutPiece(box.w, box.h - (shadow ? size.under : 0), flip), [box, shadow, flip]);
+  return <View pointerEvents="none" style={[l.cover, style]}
+    onLayout={({ nativeEvent: { layout: { width: w, height: h } } }) => setBox(now => !w || !h || (Math.abs(now.w - w) < 1 && Math.abs(now.h - h) < 1) ? now : { w, h })}>
+    <Svg width="100%" height="100%" viewBox={`0 0 ${box.w} ${box.h}`} preserveAspectRatio="none">
+      {shadow && <Path d={piece} fill={shade} transform={`translate(0 ${size.under})`} />}
+      <Path d={piece} fill={color} />
+      {!!edge && <Path d={piece} fill="none" stroke={edge} strokeWidth={4} />}
+    </Svg>
+  </View>;
 }
 
-const f = (v: number) => v.toFixed(1);
 type Point = [number, number];
 /** Joins points with soft curves, the way scissors turn. */
 function snip(points: Point[]) {

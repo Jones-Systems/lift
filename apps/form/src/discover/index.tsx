@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, Platform, useWindowDimensions, View } from 'react-native';
+import { Animated, BackHandler, Easing, Platform, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { useReduceMotion } from '../features/shared/motionProvider';
 import type { Family, Nav, Overlay, Route, ScreenName } from './contract';
+import type { Place } from './address';
+import { savedPlace, useHistory } from './history';
 import { DiscoverProvider, sameRoute, useLatest } from './nav';
 import { families } from './paper/shapes';
-import { Shell } from './Shell';
+import { isReading, Shell } from './Shell';
 import { useSampleHost } from './store';
 import { LookProvider } from './theme';
 import { skins, type Skin } from './theme.tokens';
@@ -36,8 +38,10 @@ function startFrom(query: URLSearchParams): Start {
 export function DiscoverRoot({ query }: { query: URLSearchParams }) {
   const [fonts] = useFonts({ Bricolage700: require('../../assets/fonts/Bricolage700.ttf') });
   const [start] = useState(() => startFrom(query));
-  const [stack, setStack] = useState<Route[]>(() => [start.route]);
-  const [overlay, open] = useState<Overlay | null>(start.overlay);
+  const [place, setPlace] = useState<Place>(() => savedPlace() ?? ({ stack: [start.route], overlay: start.overlay }));
+  const { stack, overlay } = place;
+  const trail = useHistory(place, setPlace);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; undo?: () => void; n: number } | null>(null);
   const host = useSampleHost({
     ...(query.get('calm') === '1' && { calm: true }),
@@ -54,22 +58,42 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
     timer.current = setTimeout(() => setMessage(null), undo ? 6000 : 3400);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const now = useLatest(place);
   const go = useCallback((route: Route) => {
-    open(null);
+    // A menu or sheet is a step on the way, so the page it leads to takes its place.
+    if (now.current.overlay) trail.replace();
     const root = route.screen === 'today' || route.screen === 'workout' || route.screen === 'progress';
-    setStack(now => {
-      if (root) return [route];
-      const at = now.findIndex(r => sameRoute(r, route));
-      return at >= 0 ? [...now.slice(0, at), { ...now[at], ...route }] : [...now, route];
+    setPlace(({ stack: was }) => {
+      if (root) return { stack: [route], overlay: null };
+      const at = was.findIndex(r => sameRoute(r, route));
+      return { stack: at >= 0 ? [...was.slice(0, at), { ...was[at], ...route }] : [...was, route], overlay: null };
     });
   }, []);
+  const close = useCallback(() => { if (now.current.overlay) { trail.replace(); setPlace(p => ({ ...p, overlay: null })); } }, []);
+  const open = useCallback((next: Overlay) => {
+    if (now.current.overlay) trail.replace();
+    setPlace(p => ({ ...p, overlay: next }));
+  }, []);
   const back = useCallback(() => {
-    if (overlay) { open(null); return; }
-    setStack(now => now.length > 1 ? now.slice(0, -1) : [{ screen: now[0].screen === 'article' ? 'learn' : now[0].screen === 'movement' ? 'library' : 'today' }]);
-  }, [overlay]);
-  const close = useCallback(() => open(null), []);
+    if (now.current.overlay) { close(); return; }
+    trail.replace();
+    setPlace(({ stack: was }) => ({ overlay: null, stack: was.length > 1 ? was.slice(0, -1)
+      : [{ screen: was[0].screen === 'article' ? 'learn' : was[0].screen === 'movement' ? 'library' : 'today' }] }));
+  }, [close]);
+  const tuck = useRef(new Animated.Value(0)).current;
+  const scroll = useRef({ y: 0, tucked: false });
+  const scrolled = useCallback<Nav['scrolled']>(({ contentOffset, contentSize, layoutMeasurement }) => {
+    const { y, tucked } = scroll.current;
+    const step = contentOffset.y - y;
+    if (Math.abs(step) < 6) return;
+    // Out of the way while reading down. Back on the way up, and at the end where the page leaves room for it.
+    const next = step > 0 && contentOffset.y > 24 && contentOffset.y + layoutMeasurement.height < contentSize.height - 40;
+    scroll.current = { y: contentOffset.y, tucked: next };
+    if (next !== tucked) Animated.timing(tuck, { toValue: next ? 1 : 0, duration: 200, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web', isInteraction: false }).start();
+  }, [tuck]);
   const route = stack[stack.length - 1];
-  const nav: Nav = useMemo(() => ({ route, depth: stack.length, go, back, overlay, open, close, say }), [route, stack.length, go, back, overlay, close, say]);
+  useEffect(() => { scroll.current = { y: 0, tucked: false }; tuck.setValue(0); }, [route, tuck]);
+  const nav: Nav = useMemo(() => ({ route, depth: stack.length, go, back, overlay, open, close, say, scrolled, busy: setBusy }), [route, stack.length, go, back, overlay, open, close, say, scrolled]);
 
   const latest = useLatest(nav);
   useEffect(() => {
@@ -89,12 +113,13 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
 
   const { width } = useWindowDimensions();
   // The learning center is also the website: on a wide window it lays itself out as a page.
-  const site = Platform.OS === 'web' && width >= 760 && (route.screen === 'article' || route.screen === 'learn');
+  // Anything opened from there slides in beside it.
+  const site = Platform.OS === 'web' && width >= 760 && stack.some(isReading);
   return <GestureHandlerRootView style={[x.stage, { backgroundColor: skin.page }]}>
     <SafeAreaProvider style={[x.phone, !site && x.narrow]}>
       <LookProvider value={look}>
         <DiscoverProvider value={{ host, nav }}>
-          {fonts ? <Shell stack={stack} message={message} dismiss={() => setMessage(null)} site={site} note={start.ask} reset={host.reset} />
+          {fonts ? <Shell stack={stack} message={message} dismiss={() => setMessage(null)} site={site} note={start.ask} reset={host.reset} tuck={tuck} busy={busy} />
             : <View style={x.phone} />}
         </DiscoverProvider>
       </LookProvider>

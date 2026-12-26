@@ -7,7 +7,7 @@ import { Icon } from '../paper/Icon';
 import { native } from '../paper/motion';
 import { p } from '../paper/paper.tokens';
 import { useCalm, useSkin, useTextScale, Words } from '../theme';
-import { k, sheets, titles, daisy } from './learn.tokens';
+import { k, marks, sheets, titles } from './learn.tokens';
 
 /** A headline with its real level, so the page reads as a page to a screen reader and a browser. */
 export function Title({ level, size, color, style, children }: { level: 1 | 2 | 3; size: keyof typeof titles; color?: string; style?: StyleProp<TextStyle>; children: ReactNode }) {
@@ -33,7 +33,7 @@ export function PaperLink({ to, before, current, label, hint, style, children, t
   const calm = useCalm();
   const press = useRef(new Animated.Value(0)).current;
   const move = (toValue: number) => {
-    if (!calm) Animated.spring(press, { toValue, stiffness: 420, damping: toValue ? 30 : 13, mass: 0.7, useNativeDriver: native, isInteraction: false }).start();
+    if (!calm) Animated.spring(press, { toValue, stiffness: 420, damping: toValue ? 30 : 26, mass: 0.7, useNativeDriver: native, isInteraction: false }).start();
   };
   const web = Platform.OS === 'web' ? { href: address(to), 'aria-current': current ? 'page' : undefined } : {};
   return <Pressable {...web as object} accessibilityRole="link" accessibilityLabel={label} accessibilityHint={hint} testID={testID} style={style}
@@ -47,7 +47,7 @@ export function PaperLink({ to, before, current, label, hint, style, children, t
     }}>
     <Animated.View style={[p.tapInner, { transform: [
       { scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.96] }) },
-      { rotate: press.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-0.8deg'] }) }] }]}>{children}</Animated.View>
+      { rotate: press.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-0.4deg'] }) }] }]}>{children}</Animated.View>
   </Pressable>;
 }
 /** A page on someone else's site. */
@@ -72,11 +72,10 @@ export function Sheet({ shape, color, style }: { shape: keyof typeof sheets; col
   </View>;
 }
 
-/** The small flower that marks something read. */
-export function Daisy({ size, petals, middle, tick }: { size: number; petals: string; middle: string; tick?: string }) {
+/** A plain tick on a paper disc: this one has been read. */
+export function Done({ size, paper, ink }: { size: number; paper: string; ink: string }) {
   return <Svg width={size} height={size} viewBox="0 0 48 48">
-    <Path d={daisy.petals} fill={petals} /><Path d={daisy.middle} fill={middle} />
-    {tick && <Path d={daisy.tick} stroke={tick} strokeWidth={3} fill="none" strokeLinecap="round" strokeLinejoin="round" />}
+    <Path d={marks.disc} fill={paper} /><Path d={marks.tick} stroke={ink} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
   </Svg>;
 }
 
@@ -86,14 +85,14 @@ export function Leaf({ grown, up, color, bud, from = grown }: { grown: boolean; 
   const grow = useRef(new Animated.Value(from ? 1 : 0)).current;
   useEffect(() => {
     if (calm) { grow.setValue(grown ? 1 : 0); return; }
-    const move = Animated.spring(grow, { toValue: grown ? 1 : 0, stiffness: 130, damping: 9, mass: 0.8, useNativeDriver: native, isInteraction: false });
+    const move = Animated.spring(grow, { toValue: grown ? 1 : 0, stiffness: 130, damping: 16, mass: 0.8, useNativeDriver: native, isInteraction: false });
     move.start();
     return () => move.stop();
   }, [grown, calm, grow]);
   return <View style={k.leaf}>
-    <View style={k.fill}><Svg width="100%" height="100%" viewBox="0 0 24 40"><Path d="M12 20h.01" stroke={bud} strokeWidth={7} strokeLinecap="round" /></Svg></View>
-    <Animated.View style={[k.fill, { transform: [{ rotate: grow.interpolate({ inputRange: [0, 1], outputRange: [up ? '60deg' : '-60deg', '0deg'] }) }, { scale: grow }] }]}>
-      <Svg width="100%" height="100%" viewBox="0 0 24 40"><Path d={up ? daisy.leafUp : daisy.leafDown} fill={color} /></Svg>
+    <View style={k.fill}><Svg width="100%" height="100%" viewBox="0 0 24 40"><Path d="M12 20h.01" stroke={bud} strokeWidth={5} strokeLinecap="round" /></Svg></View>
+    <Animated.View style={[k.fill, { transform: [{ rotate: grow.interpolate({ inputRange: [0, 1], outputRange: [up ? '24deg' : '-24deg', '0deg'] }) }, { scale: grow }] }]}>
+      <Svg width="100%" height="100%" viewBox="0 0 24 40"><Path d={up ? marks.leafUp : marks.leafDown} fill={color} /></Svg>
     </Animated.View>
   </View>;
 }
@@ -101,7 +100,7 @@ export function Leaf({ grown, up, color, bud, from = grown }: { grown: boolean; 
 export function Vine({ count, read, stem, leaf, bud }: { count: number; read: number; stem: string; leaf: string; bud: string }) {
   const first = useRef(read).current;
   return <View style={k.vine}>
-    <View style={k.fill}><Svg width="100%" height="100%" viewBox="0 0 200 40" preserveAspectRatio="none"><Path d="M2 24C26 14 44 24 68 20S112 14 134 21S176 25 198 18" stroke={stem} strokeWidth={3} fill="none" strokeLinecap="round" /></Svg></View>
+    <View style={k.fill}><Svg width="100%" height="100%" viewBox="0 0 200 40" preserveAspectRatio="none"><Path d={marks.stem} stroke={stem} strokeWidth={1.8} fill="none" strokeLinecap="round" /></Svg></View>
     {Array.from({ length: count }, (_, i) => <Leaf key={i} up={i % 2 === 0} grown={i < read} from={i < first} color={leaf} bud={bud} />)}
   </View>;
 }

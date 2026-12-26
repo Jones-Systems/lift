@@ -6,7 +6,7 @@ import { useHost, useNav } from '../nav';
 import { Chip, TextLink } from '../paper/controls';
 import { Cutout } from '../paper/Cutout';
 import { Icon, type Glyph } from '../paper/Icon';
-import { native, Snip, Tap } from '../paper/motion';
+import { native, Tap } from '../paper/motion';
 import type { Shape } from '../paper/shapes';
 import { Torn } from '../paper/Torn';
 import { useCalm, useSkin, Words } from '../theme';
@@ -22,7 +22,7 @@ function Toggle({ label, about, icon, shape, color, value, change }: {
   const slide = useRef(new Animated.Value(value ? 1 : 0)).current;
   useEffect(() => {
     if (calm) { slide.setValue(value ? 1 : 0); return; }
-    const move = Animated.spring(slide, { toValue: value ? 1 : 0, stiffness: 300, damping: 17, mass: 0.8, useNativeDriver: native, isInteraction: false });
+    const move = Animated.spring(slide, { toValue: value ? 1 : 0, stiffness: 300, damping: 26, mass: 0.8, useNativeDriver: native, isInteraction: false });
     move.start();
     return () => move.stop();
   }, [value, calm, slide]);
@@ -31,10 +31,9 @@ function Toggle({ label, about, icon, shape, color, value, change }: {
       <View style={z.art}><Cutout flat shape={shape} color={color} style={g.paper} /><Icon name={icon} color={skin.ink} size={23} /></View>
       <View style={z.words}><Words as="label">{label}</Words><Words as="small" soft>{about}</Words></View>
       <View style={z.track}>
-        <Cutout flat shape="pill" color={value ? skin.action : skin.line} style={z.trackPaper} />
-        <Animated.View style={[z.knob, { transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [0, travel] }) },
-          { rotate: slide.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '110deg'] }) }] }]}>
-          <Cutout shape="seed" color={skin.page} style={g.paper} />
+        <Cutout flat shape="pill" color={value ? skin.action : skin.idle} style={z.trackPaper} />
+        <Animated.View style={[z.knob, { transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [0, travel] }) }] }]}>
+          <Cutout shape="dot" color={skin.page} style={g.paper} />
         </Animated.View>
       </View>
     </View>
@@ -56,15 +55,14 @@ export function Settings({ reset }: { reset(): void }) {
           <View style={z.sizeInner}>
             <Cutout shape={(['dot', 'tab', 'pebble'] as const)[i]} color={on ? skin.sun : skin.page} style={g.paper} />
             <Words as="title" style={{ fontSize: sampleSizes[i], lineHeight: sampleSizes[i] * 1.2 }}>Aa</Words>
-            <Snip count={on ? 1 : 0} />
           </View>
         </Tap>;
       })}</View>
       <Words soft>{['Regular', 'Larger', 'Largest'][prefs.textSize]}. Changes everywhere, right away.</Words>
     </View>
     <Toggle label="Calmer screens" about="People hold still and paper stops swinging" icon="body" shape="pebble" color={p.back.sheet} value={prefs.calm} change={calm => setPrefs({ calm })} />
-    <Toggle label="Question marks" about="Small notes that explain a word" icon="learn" shape="clover" color={p.chest.sheet} value={prefs.notes} change={notes => setPrefs({ notes })} />
-    <Toggle label="Spoken cues" about="Hear a reminder as each set begins" icon="sound" shape="seed" color={p.middle.sheet} value={prefs.spoken} change={spoken => { setPrefs({ spoken }); if (spoken) Speech.speak('Stand tall, and take your time.', { rate: 0.95 }); else void Speech.stop(); }} />
+    <Toggle label="Question marks" about="Small notes that explain a word" icon="learn" shape="shield" color={p.chest.sheet} value={prefs.notes} change={notes => setPrefs({ notes })} />
+    <Toggle label="Spoken cues" about="Hear a reminder as each set begins" icon="sound" shape="dot" color={p.middle.sheet} value={prefs.spoken} change={spoken => { setPrefs({ spoken }); if (spoken) Speech.speak('Stand tall, and take your time.', { rate: 0.95 }); else void Speech.stop(); }} />
     <View style={g.block}>
       <View style={g.row}><Words as="heading">Rest between sets</Words><Ask topic="rest" /></View>
       <View style={g.wrap}>{[30, 45, 60, 90, 120].map(rest => <Chip key={rest} label={rest < 120 ? `${rest} sec` : '2 min'} selected={prefs.rest === rest} onPress={() => setPrefs({ rest })} />)}</View>

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, View } from 'react-native';
 import type { MovementItem } from '../contract';
-import { Cutout } from '../paper/Cutout';
 import { Icon } from '../paper/Icon';
 import { native, Tap } from '../paper/motion';
 import { useCalm, useSkin, Words } from '../theme';
@@ -11,7 +10,7 @@ import { m, size } from './movement.tokens';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const swiped = (_: unknown, g: { dx: number; dy: number }) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4;
-const spring = { toValue: 0, stiffness: 300, damping: 14, mass: 0.7, useNativeDriver: native, isInteraction: false };
+const spring = { toValue: 0, stiffness: 300, damping: 24, mass: 0.7, useNativeDriver: native, isInteraction: false };
 
 /**
  * One reminder at a time on a small stack of notes. Tap or swipe and the top one is pulled away.
@@ -58,11 +57,11 @@ export function CueNote({ item, muscles }: { item: MovementItem; muscles: boolea
   const main = listed(item.main.map(x => muscleName[x])), also = listed(item.also.map(x => muscleName[x]));
   return <View style={[m.note, { marginTop: -size.tuck }]}>
     <Strip color={skin.papers[item.family].sheet} flip style={m.noteBack} />
-    <Animated.View {...(muscles ? {} : pan.panHandlers)} style={{ transform: [{ translateX: pull }, { rotate: pull.interpolate({ inputRange: [-420, 0, 420], outputRange: ['-14deg', '0deg', '14deg'] }) }] }}>
+    <Animated.View {...(muscles ? {} : pan.panHandlers)} style={{ transform: [{ translateX: pull }, { rotate: pull.interpolate({ inputRange: [-420, 0, 420], outputRange: ['-2deg', '0deg', '2deg'] }) }] }}>
       {muscles ? <View style={m.noteInner}>
         <Strip shadow color={skin.sun} />
         <View style={m.noteWords}>
-          <View style={m.works}><View style={[m.dot, m.hot]}><Cutout flat shape="dot" color={skin.heat} style={m.fit} /></View><Words as="label" live>{capital(main)}</Words></View>
+          <View style={m.works}><View style={[m.hot, { backgroundColor: skin.heat }]} /><Words as="label" live>{capital(main)}</Words></View>
           {!!also && <Words as="small">Helped by {also}</Words>}
         </View>
       </View> : <Tap lift={0} label={`Think about: ${item.cues[at]} ${at + 1} of ${total}`} hint="Shows the next reminder" onPress={() => next(1)} testID="cue">
@@ -70,7 +69,7 @@ export function CueNote({ item, muscles }: { item: MovementItem; muscles: boolea
           <Strip shadow color={skin.sun} />
           <View style={m.noteWords}>
               <Words as="label" live>{item.cues[at]}</Words>
-              <View style={m.dots}>{item.cues.map((_, i) => <View key={i} style={m.dot}><Cutout flat shape="dot" color={i === at ? skin.ink : skin.page} style={m.fit} /></View>)}</View>
+              <View style={m.dots}>{item.cues.map((_, i) => <View key={i} style={[m.dot, { borderColor: skin.ink }, i === at && [m.dotOn, { backgroundColor: skin.ink }]]} />)}</View>
             </View>
             <View style={m.next}><Icon name="next" color={skin.ink} size={size.icon} /></View>
         </View>

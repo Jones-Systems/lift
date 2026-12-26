@@ -47,7 +47,7 @@ function Piece({ pick, count, chosen, area, onPress }: { pick: Pick; count: numb
   const lift = useRef(new Animated.Value(chosen ? 1 : 0)).current;
   useEffect(() => {
     if (calm) { lift.setValue(chosen ? 1 : 0); return; }
-    const move = Animated.spring(lift, { toValue: chosen ? 1 : 0, stiffness: 280, damping: chosen ? 10 : 20, mass: 0.7, useNativeDriver: native, isInteraction: false });
+    const move = Animated.spring(lift, { toValue: chosen ? 1 : 0, stiffness: 280, damping: 20, mass: 0.7, useNativeDriver: native, isInteraction: false });
     move.start();
     return () => move.stop();
   }, [chosen, calm, lift]);
@@ -61,7 +61,7 @@ function Piece({ pick, count, chosen, area, onPress }: { pick: Pick; count: numb
     <View style={l.piece}>
       <Animated.View style={[l.pieceShape, { transform: [
         { scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.07] }) },
-        { rotate: lift.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-9deg'] }) }] }]}>
+        { rotate: lift.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '-1deg'] }) }] }]}>
         {art}
         {pick !== 'all' && <Words as="label" bold color={pick === 'favourites' ? skin.onAction : skin.papers[pick].deep}>{count}</Words>}
       </Animated.View>
@@ -96,7 +96,7 @@ export function Pieces({ chosen, counts, pick }: { chosen: Pick | null; counts: 
   </ScrollView>;
 }
 
-const ideas = ['chair', 'back', 'no equipment', 'balance', 'getting up', 'gentle', 'groceries'];
+const ideas = ['chair', 'back', 'bodyweight', 'balance', 'getting up', 'gentle', 'groceries'];
 /** Something to tap when the field is open and empty. */
 export function Ideas({ choose, point }: { choose(text: string): void; point(): void }) {
   const skin = useSkin();

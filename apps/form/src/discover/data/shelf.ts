@@ -22,7 +22,7 @@ const entries: Record<string, Entry> = {
   'a-movement-week-that-fits': { label: 'A week that fits you', topic: 'week', art: 'week', moves: ['sit-to-stand', 'wall-push-up', 'standing-march'] },
   'before-your-first-strength-plan': { label: 'Before your first plan', topic: 'start', art: 'bag', moves: ['goblet-squat', 'supported-row', 'glute-bridge'] },
   'ask-about-access-before-a-visit': { label: 'Ask about access', topic: 'start', art: 'door', moves: ['sit-to-stand', 'wall-push-up'] },
-  'review-your-week-without-chasing-a-streak': { label: 'No streaks needed', topic: 'week', art: 'rest', moves: ['glute-bridge', 'calf-raise', 'side-leg-lift'] },
+  'review-your-week-without-chasing-a-streak': { label: 'Review your week', topic: 'week', art: 'rest', moves: ['glute-bridge', 'calf-raise', 'side-leg-lift'] },
   'a-clearance-note-is-not-a-training-program': { label: 'Your clearance note', topic: 'care', art: 'note', moves: [] },
   'keep-your-discharge-instructions-readable': { label: 'After physical therapy', topic: 'care', art: 'folder', moves: [] },
   'a-routine-map-without-a-weight-promise': { label: 'Make a routine map', topic: 'week', art: 'map', moves: ['step-up', 'standing-march'] },

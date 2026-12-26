@@ -18,11 +18,10 @@ import { Band, Cover } from './Learn';
 import { arts } from './learnArt.tokens';
 import { arrive } from './learnFlow';
 import { PaperLink, Sheet, SourceLink, Title } from './learnParts';
-import { Picture, Snippet, toneOf } from './learnPicture';
+import { Picture, Sprig, toneOf } from './learnPicture';
 import { SiteHeader } from './learnSite';
 import { k } from './learn.tokens';
 
-const patches = ['pebble', 'tab', 'shell', 'dot'] as const;
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const day = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return `${months[m - 1]} ${d}, ${y}`; };
 /** Said plainly, because it matters most on the health pages. */
@@ -35,7 +34,7 @@ const reviews = {
 export function ArticleScreen({ slug, site }: { slug: string; site: boolean }) {
   const article = onShelf(slug);
   const nav = useNav();
-  if (!article) return <View style={[r.page, r.center, r.words]}><Words center>That page isn’t here any more.</Words><Button label="See what’s here" onPress={() => nav.go({ screen: 'learn' })} /></View>;
+  if (!article) return <View style={[r.page, r.center, r.words]}><Words center>That page isn’t here any more.</Words><Button label="See all articles" onPress={() => nav.go({ screen: 'learn' })} /></View>;
   return <Reader article={article} site={site} />;
 }
 
@@ -51,6 +50,9 @@ function Reader({ article, site }: { article: Shelved; site: boolean }) {
   const art = arts[article.art];
   const sheet = toneOf(skin, art.sheet), onSheet = skin[art.onSheet], onBase = skin[art.onBase];
   const leaf = art.onSheet === 'page' ? skin.papers.middle.sheet : skin.action;
+  const size = host.prefs.textSize;
+  // On a short phone with the largest text, the words need the room more than the pictures do.
+  const tight = !site && size === 2 && height < 720;
   const rail = site && width >= shape.wide;
 
   const scroll = useRef<ScrollView>(null);
@@ -64,6 +66,7 @@ function Reader({ article, site }: { article: Shelved; site: boolean }) {
   const [read, setRead] = useState(saved?.done ? count : Math.floor(far.current * count));
   const [now, setNow] = useState(0);
   const [lifted, setLifted] = useState(false);
+  const [past, setPast] = useState(false);
   const [panel, setPanel] = useState<'contents' | 'text' | null>(null);
   const [offer, setOffer] = useState(start * count >= 0.35);
   const done = !!saved?.done;
@@ -95,6 +98,7 @@ function Reader({ article, site }: { article: Shelved; site: boolean }) {
   const moved = ({ nativeEvent: { contentOffset, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) => {
     y.current = contentOffset.y;
     setLifted(contentOffset.y > 24);
+    setPast(contentOffset.y > text.current.y);
     if (!text.current.end) return;
     const { i, at } = placeAt(contentOffset.y + line);
     setNow(i);
@@ -107,7 +111,6 @@ function Reader({ article, site }: { article: Shelved; site: boolean }) {
     keep.current = setTimeout(save, 500);
   };
   // Changing the text size keeps the same sentence under the reader's eyes.
-  const size = host.prefs.textSize;
   const wasSize = useRef(size);
   const eye = useRef(0);
   if (wasSize.current !== size) { eye.current = placeAt(y.current + line).at; }
@@ -130,7 +133,7 @@ function Reader({ article, site }: { article: Shelved; site: boolean }) {
     {sections.map((s, i) => <View key={s.heading} style={r.section} onLayout={({ nativeEvent: { layout } }) => { tops.current[i] = layout.y; }}>
       <View style={r.heading}>
         <Title level={2} size="section" style={k.shrink}>{s.heading}</Title>
-        <Pinned tilt={8} style={r.piece}><Cutout shape={patches[i % patches.length]} color={sheet} style={k.fill} /><Snippet name={article.art} index={i} style={[k.fill, r.pieceIn]} /></Pinned>
+        {!tight && <Sprig index={i} color={toneOf(skin, art.mark)} style={r.piece} />}
       </View>
       {s.paragraphs.map((p, n) => <Prose key={n} lit={voice.at === firstOf[i] + 1 + n}>{p}</Prose>)}
       {s.checklist && <Checklist slug={slug} items={s.checklist} color={skin.papers.back.pale} />}
@@ -147,13 +150,13 @@ function Reader({ article, site }: { article: Shelved; site: boolean }) {
     <Title level={2} size="cover">Movements to go with it</Title>
     <View style={r.people}>{people.map((item, i) => <Pinned key={item.id} delay={i * 70} style={k.shrink}>
       <PaperLink to={{ screen: 'movement', id: item.id }} label={item.name} testID={'move-' + item.id}>
-        <View style={r.person}><Cutout shape={familyShape[item.family]} color={skin.papers[item.family].sheet} style={r.personPaper} turn={i * 9 - 8} /><Mover item={item} playing={!calm} label="" /></View>
+        <View style={r.person}><Cutout shape={familyShape[item.family]} color={skin.papers[item.family].sheet} style={r.personPaper} turn={i * 5 - 5} /><Mover item={item} playing={!calm} label="" /></View>
         <Words as="label" center>{item.name}</Words>
       </PaperLink>
     </Pinned>)}</View>
   </View>;
   const next = nextAfter(slug, s => !!host.reading[s]?.done);
-  const aloud = <Button quiet icon={voice.at === null ? 'sound' : 'stop'} label={voice.at === null ? 'Read it to me' : 'Stop'} onPress={listen} />;
+  const aloud = <Button quiet icon={voice.at === null ? 'sound' : 'stop'} label={voice.at === null ? 'Read aloud' : 'Stop'} onPress={listen} />;
   const end = <>
     <Finish done={done} ticks={saved?.ticks.length ?? 0} />
     {sources}
@@ -168,36 +171,36 @@ function Reader({ article, site }: { article: Shelved; site: boolean }) {
       <View style={r.siteOpening}>
         <View style={r.siteWords}>
           <Title level={1} size={rail ? 'hero' : 'page'} color={onSheet}>{article.title}</Title>
-          <Prose lede color={onSheet}>{article.summary}</Prose>
+          <Prose lede="open" color={onSheet}>{article.summary}</Prose>
           <Words as="small" bold color={onSheet}>{article.minutes} min read. {day(article.published)}</Words>
         </View>
         <View style={r.siteArt}><Picture name={article.art} style={{ height: rail ? band.site : band.siteSmall, width: (rail ? band.site : band.siteSmall) * band.ratio }} /></View>
       </View>
     </View>
-    {!rail && <View style={r.siteTools}><View style={k.shrink}><TextSizes onPage /></View>{aloud}</View>}
+    {!rail && <><View style={r.siteGap} /><Strip site paper={past ? skin.quiet : skin.page} ink={skin.ink} leaf={skin.action} lifted={past} count={count} read={read} now={now} listening={voice.at !== null} listen={listen}
+      panel={panel} open={setPanel} contents={contents} sizes={<TextSizes />} /></>}
     <View style={r.siteBody} onLayout={({ nativeEvent: { layout } }) => { text.current.y = layout.y; }}>
       {rail && <View style={[r.siteRail, r.siteStay]}>{contents}<TextSizes onPage />{aloud}</View>}
       {body}
     </View>
     <View style={[r.siteBody]}>{rail && <View style={r.siteRail} />}<View style={[r.siteText, !rail && r.siteCentred]}>{end}</View></View>
     <View style={r.siteNext}><Title level={2} size="section">Read next</Title>
-      <View style={k.pair}>{next.slice(0, 3).map((item, i) => <View key={item.slug} style={[k.shrink, i === 1 && k.low]}><Cover item={item} tilt={i % 2 ? -4 : 4} size="cover" /></View>)}</View></View>
+      <View style={k.pair}>{next.slice(0, 3).map((item, i) => <View key={item.slug} style={[k.shrink, i === 1 && k.low]}><Cover item={item} tilt={i % 2 ? -2.5 : 2.5} size="cover" /></View>)}</View></View>
   </ScrollView>;
 
   const room = Math.min(band.most, Math.max(band.least, height * band.share));
-  // On a short phone with the largest text, the words need the room more than the picture does.
-  const high = size === 2 && height < 720 ? room * 0.72 : room;
+  const high = tight ? room * 0.55 : room;
   return <View style={[r.page, { backgroundColor: skin.page }]}>
     <ScrollView ref={scroll} onScroll={moved} scrollEventThrottle={32} showsVerticalScrollIndicator={false} contentContainerStyle={r.foot}>
       <Opening slug={slug} width={Math.min(width, 430)}>
         <View style={[r.bandPaper, { backgroundColor: sheet }]} />
         <View style={[r.bandArt, { paddingTop: top + shape.strip }]}>
-          <Picture name={article.art} style={{ height: high, width: high * band.ratio }} />
+          <Picture name={article.art} style={{ height: high, width: high * band.ratio, marginBottom: -high * band.sink }} />
         </View>
-        <View style={r.words}>
+        <View style={[r.words, tight && r.tight]}>
           <Sheet shape="opening" color={toneOf(skin, art.base)} style={r.groundUp} />
           <Title level={1} size="lead" color={onBase}>{article.title}</Title>
-          <Prose lede color={onBase}>{article.summary}</Prose>
+          <Prose lede={tight ? 'tight' : 'open'} color={onBase}>{article.summary}</Prose>
           <Words as="small" bold color={onBase}>{article.minutes} min read</Words>
         </View>
       </Opening>
@@ -206,7 +209,7 @@ function Reader({ article, site }: { article: Shelved; site: boolean }) {
       <View style={r.next}><Title level={2} size="cover">Read next</Title>{next.slice(0, 1).map(item => <Band key={item.slug} item={item} />)}</View>
     </ScrollView>
     {offer && <Return heading={sections[Math.min(count - 1, Math.floor(start * count))].heading} go={() => { setOffer(false); jump(yFor(start) - line); }} close={() => setOffer(false)} />}
-    <Strip top={top} paper={sheet} ink={onSheet} leaf={leaf} lifted={lifted} back={nav.back} count={count} read={read} listening={voice.at !== null} listen={listen}
+    <Strip top={top} paper={sheet} ink={onSheet} leaf={leaf} lifted={lifted} back={nav.back} count={count} read={read} now={now} listening={voice.at !== null} listen={listen}
       panel={panel} open={setPanel} contents={contents} sizes={<TextSizes />} />
   </View>;
 }
@@ -238,7 +241,7 @@ function Opening({ slug, width, children }: { slug: string; width: number; child
 function Return({ heading, go, close }: { heading: string; go(): void; close(): void }) {
   const skin = useSkin();
   const { bottom } = useSafeAreaInsets();
-  return <View style={[r.tab, { bottom: Math.max(bottom, 10) + 4 }]}><Pinned tilt={4}>
+  return <View style={[r.tab, { bottom: Math.max(bottom, 10) + 4 }]}><Pinned tilt={2}>
     <View style={r.tabInner} testID="return">
       <Sheet shape="strip" color={skin.sun} />
       <Tap label={`Carry on from ${heading}`} onPress={go} style={k.shrink}><View><Words as="small" color={skin.ink}>Carry on from</Words><Words as="label" color={skin.ink}>{heading}</Words></View></Tap>

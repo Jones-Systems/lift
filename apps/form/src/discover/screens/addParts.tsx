@@ -19,7 +19,7 @@ function useWobble(count: number) {
   useEffect(() => {
     if (!count || calm) return;
     wobble.setValue(1);
-    Animated.spring(wobble, { toValue: 0, stiffness: 260, damping: 6, mass: 0.7, useNativeDriver: native, isInteraction: false }).start();
+    Animated.spring(wobble, { toValue: 0, stiffness: 260, damping: 16, mass: 0.7, useNativeDriver: native, isInteraction: false }).start();
   }, [count, calm, wobble]);
   return wobble;
 }
@@ -32,7 +32,7 @@ export function Plan({ plan, chosen, choose, landed, waiting, spot }: {
   const skin = useSkin();
   const wobble = useWobble(landed);
   const count = plan.moves.length;
-  return <Animated.View style={[a.plan, { transform: [{ rotate: wobble.interpolate({ inputRange: [-1, 1], outputRange: ['5deg', '-5deg'] }) }, { scale: wobble.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.96, 1, 1.07] }) }] }]}>
+  return <Animated.View style={[a.plan, { transform: [{ rotate: wobble.interpolate({ inputRange: [-1, 1], outputRange: ['1.5deg', '-1.5deg'] }) }, { scale: wobble.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.98, 1, 1.03] }) }] }]}>
     <Tap role="radio" label={`${plan.name}, ${plan.day}, ${count} ${count === 1 ? 'movement' : 'movements'}`} state={{ checked: chosen }} onPress={choose} testID={'plan-' + plan.id}>
       <View ref={spot} collapsable={false} style={a.planInner}>
         <Strip color={chosen ? skin.action : skin.quiet} flip={plan.id.length % 2 === 0} />

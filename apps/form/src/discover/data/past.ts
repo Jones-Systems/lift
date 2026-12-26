@@ -5,9 +5,9 @@ export type Past = { id: string; date: string; name: string; minutes: number; /*
 
 const plans: [name: string, minutes: number, weight: number, moves: string[]][] = [
   ['Full body', 22, 1180, ['goblet-squat', 'supported-row', 'wall-push-up', 'dead-bug']],
-  ['Kitchen snack', 5, 0, ['bodyweight-squat', 'calf-raise']],
+  ['Short kitchen session', 5, 0, ['bodyweight-squat', 'calf-raise']],
   ['Legs and balance', 16, 640, ['goblet-squat', 'glute-bridge', 'calf-raise']],
-  ['Arms and middle', 18, 760, ['overhead-press', 'bicep-curl', 'forearm-plank']],
+  ['Arms and core', 18, 760, ['overhead-press', 'bicep-curl', 'forearm-plank']],
 ];
 export function samplePast(today = civil()): Past[] {
   const rows: Past[] = [];
