@@ -14,44 +14,48 @@ import { useStage, type Box } from './stage';
 export const cable = (t: number) => ({ x: 36 + 316 * t, y: -260 + 24 * 4 * t * (1 - t) });
 
 type Hook = { x: number; y: number; drop: number };
-const DROPS = [9, 18, 12, 20, 10, 17, 9] as const;
+const DROPS = [16, 8, 19, 9, 15, 8, 14] as const;
+/**
+ * Where each lantern hangs along the rail or the beam, by how many there are. They leave a gap left of the middle,
+ * where a kite may be flying outside the window.
+ */
+const ALONG: Readonly<Record<'home' | 'gym', readonly (readonly number[])[]>> = {
+  home: [[], [195], [160, 230], [70, 195, 320], [70, 160, 230, 320], [66, 156, 195, 234, 324], [66, 152, 186, 220, 254, 324], [60, 150, 184, 218, 252, 286, 330]],
+  gym: [[], [195], [165, 225], [96, 195, 294], [96, 168, 222, 294], [96, 156, 195, 234, 294], [94, 152, 186, 220, 254, 294], [92, 146, 178, 210, 242, 270, 298]],
+};
 /** Where each lantern hangs: from the curtain rail, from the string of lights, or from the beam. */
 function hooks(which: Place, count: number): Hook[] {
   const n = Math.min(7, count);
-  return Array.from({ length: n }, (_, i) => {
-    if (which === 'outside') { const at = cable(n === 1 ? 0.5 : n < 6 ? 0.5 + (i - (n - 1) / 2) * 0.2 : 0.1 + (0.8 * i) / (n - 1)); return { x: at.x, y: at.y, drop: 5 }; }
-    const step = n > 1 ? Math.min(64, 178 / (n - 1)) : 0;
-    return { x: 195 + (i - (n - 1) / 2) * step, y: which === 'home' ? -312 : -324, drop: DROPS[i] + (which === 'home' ? 0 : 5) };
-  });
+  if (which !== 'outside') return ALONG[which][n].map((x, i) => ({ x, y: which === 'home' ? -312 : -324, drop: DROPS[i] + (which === 'home' ? 0 : 5) }));
+  return Array.from({ length: n }, (_, i) => ({ ...cable(n < 6 ? 0.5 + (i - (n - 1) / 2) * 0.2 : 0.1 + (0.8 * i) / (n - 1)), drop: 5 }));
 }
 
-const TALL = 43;
-const BODY = 'M9 13 C2 20 2 36 9 43 H31 C38 36 38 20 31 13 Z';
+const TALL = 32;
+const RIBS = [5, 9.5, 14, 18.5, 23].map((y) => { const w = 13 * Math.sqrt(1 - ((y - 14) / 15.5) ** 2); return `M${-w.toFixed(1)} ${y} C${(-w * 0.5).toFixed(1)} ${y + 1} ${(w * 0.5).toFixed(1)} ${y + 1} ${w.toFixed(1)} ${y}`; }).join('');
+/** A plain paper lantern: thin wire ribs, a slim rim above and below. */
 function lantern(p: Palette, id: string, drop: number, on: boolean) {
-  const line = on ? mix(p.clay, p.marigold, 0.25) : mix(p.stoneShade, p.woodShade, 0.25);
-  const cap = p.look === 'clear' ? mix(p.woodShade, p.ink, 0.35) : p.woodShade;
+  const rim = mix(p.woodShade, p.shadow, p.look === 'clear' ? 0.5 : 0.2);
+  const paper = mix(mix(p.wallLight, p.path, 0.3), p.lakeShine, p.lamp * 0.35);
   return (
     <>
       <Defs>
-        <RadialGradient id={`${id}b`} cx={0.5} cy={0.56} r={0.62}><Stop offset={0} stopColor={p.sun} /><Stop offset={0.5} stopColor={mix(p.sun, p.marigold, 0.55)} /><Stop offset={1} stopColor={mix(p.marigold, p.coral, 0.32)} /></RadialGradient>
+        <RadialGradient id={`${id}b`} cx={0.5} cy={0.55} r={0.62}><Stop offset={0} stopColor={mix(p.sun, p.wallLight, 0.15)} /><Stop offset={0.55} stopColor={mix(p.sun, p.marigold, 0.45)} /><Stop offset={1} stopColor={mix(p.marigold, p.clay, 0.3)} /></RadialGradient>
       </Defs>
-      <Path d={`M0 0 V${drop + 1}`} stroke={cap} strokeWidth={1.5} />
-      <G transform={`translate(-16.2 ${drop}) scale(0.81)`}>
-        <Path d={BODY} fill={on ? `url(#${id}b)` : mix(p.wallLight, p.stone, 0.42)} stroke={line} strokeWidth={p.look === 'clear' ? 2.4 : 1.5} strokeLinejoin="round" />
-        <Path d="M6.4 18 H33.6 M4.4 24 H35.6 M4 30 H36 M5.4 36 H34.6" stroke={line} strokeWidth={1} opacity={0.6} fill="none" />
-        <Path d="M12.5 13 C8.5 22 8.5 34 12.5 43 M27.5 13 C31.5 22 31.5 34 27.5 43 M20 13 V43" stroke={line} strokeWidth={1} opacity={0.45} fill="none" />
-        <Path d="M13 7 H27 V13 H13 Z M14 43 H26 V47 H14 Z" fill={cap} />
-        <Path d="M20 47 V52" stroke={p.coral} strokeWidth={2.4} strokeLinecap="round" />
+      <Path d={`M0 0 V${drop + 1}`} stroke={rim} strokeWidth={0.9} />
+      <G transform={`translate(0 ${drop})`}>
+        <Path d="M-5 0.6 C-11 3 -13 8.6 -13 14 C-13 19.4 -11 25 -5 27.4 H5 C11 25 13 19.4 13 14 C13 8.6 11 3 5 0.6 Z" fill={on ? `url(#${id}b)` : paper} stroke={mix(on ? p.clay : p.wood, p.wallLight, on ? 0.2 : 0.42)} strokeWidth={p.look === 'clear' ? 1.6 : 0.8} strokeLinejoin="round" />
+        <Path d={RIBS} stroke={mix(on ? p.clay : p.wood, p.wallLight, 0.4)} strokeWidth={0.6} opacity={0.65} fill="none" />
+        <Path d="M-5.2 0.6 H5.2 M-5.2 27.4 H5.2" stroke={rim} strokeWidth={1.7} strokeLinecap="round" />
       </G>
     </>
   );
 }
 
-const HALO = 58;
+const HALO = 50;
 function halo(p: Palette, id: string) {
   return (
     <>
-      <Defs><RadialGradient id={`${id}h`}><Stop offset={0} stopColor={p.sun} stopOpacity={0.62} /><Stop offset={0.32} stopColor={p.marigold} stopOpacity={0.34} /><Stop offset={0.66} stopColor={p.marigold} stopOpacity={0.1} /><Stop offset={1} stopColor={p.marigold} stopOpacity={0} /></RadialGradient></Defs>
+      <Defs><RadialGradient id={`${id}h`}><Stop offset={0} stopColor={p.sun} stopOpacity={0.5} /><Stop offset={0.32} stopColor={p.marigold} stopOpacity={0.26} /><Stop offset={0.66} stopColor={p.marigold} stopOpacity={0.08} /><Stop offset={1} stopColor={p.marigold} stopOpacity={0} /></RadialGradient></Defs>
       <Circle cx={0} cy={0} r={HALO} fill={`url(#${id}h)`} />
     </>
   );
@@ -74,18 +78,18 @@ const Lantern = memo(function Lantern({ hook, index, lit }: { hook: Hook; index:
     const t = spanOf(build.value, 0.62 + index * 0.04, 0.86 + index * 0.02);
     const down = 1 - (1 - t) ** 3;
     // The warm air inside gives a lantern the smallest of nudges as it catches.
-    const nudge = Math.sin(light.value * Math.PI) * 1.6 * (index % 2 ? 1 : -1);
-    const turn = 1.3 * gust(air.value, phase) + 8 * blow(puff.value, phase) + nudge + 5 * (1 - down) * (index % 2 ? 1 : -1);
+    const nudge = Math.sin(light.value * Math.PI) * 0.8 * (index % 2 ? 1 : -1);
+    const turn = 1.3 * gust(air.value, phase) + 6 * blow(puff.value, phase) + nudge + 3 * (1 - down) * (index % 2 ? 1 : -1);
     return { opacity: Math.min(1, t * 2.4), transform: [{ translateY: -20 * (1 - down) * unit }, { rotate: `${turn}deg` }] };
   });
   const glow = useAnimatedStyle(() => ({ opacity: light.value }));
   const spread = useAnimatedStyle(() => ({ opacity: light.value, transform: [{ scale: 0.7 + 0.3 * light.value }] }));
-  const art: Box = { x: -18, y: 0, w: 36, h: hook.drop + TALL };
+  const art: Box = { x: -15, y: 0, w: 30, h: hook.drop + TALL };
   const at: Box = { x: hook.x + art.x, y: hook.y, w: art.w, h: art.h };
   const round: Box = { x: -HALO, y: -HALO, w: HALO * 2, h: HALO * 2 };
   return (
     <Reanimated.View pointerEvents="none" style={[s.piece, placed(at, unit), s.hangs, hang]}>
-      <Reanimated.View style={[s.piece, placed({ x: art.w / 2 - HALO, y: hook.drop + 23 - HALO, w: round.w, h: round.h }, unit), spread]}><Drawing box={round}>{halo}</Drawing></Reanimated.View>
+      <Reanimated.View style={[s.piece, placed({ x: art.w / 2 - HALO, y: hook.drop + 14 - HALO, w: round.w, h: round.h }, unit), spread]}><Drawing box={round}>{halo}</Drawing></Reanimated.View>
       <Drawing box={art}>{(p, id) => lantern(p, id, hook.drop, false)}</Drawing>
       <Reanimated.View style={[StyleSheet.absoluteFill, glow]}><Drawing box={art}>{(p, id) => lantern(p, `${id}on`, hook.drop, true)}</Drawing></Reanimated.View>
     </Reanimated.View>

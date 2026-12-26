@@ -51,13 +51,13 @@ export const PaperTag = memo(function PaperTag({ text, x, y }: { text: string | 
   return (
     <Reanimated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.piece, s.hangs, { left: x * unit - paper.reach / 2, top: y * unit }, hang]}>
       <View style={[s.piece, placed({ x: paper.reach / 2 / unit + STRING.x, y: STRING.y, w: STRING.w, h: STRING.h }, unit)]}>
-        <Drawing box={STRING}>{(q) => <Path d="M0 11 C0 5 -3 4 -3 0 C-3 -4 3 -4 3 0 C3 4 0 5 0 11 Z" fill="none" stroke={q.look === 'clear' ? q.ink : mix(q.woodShade, q.clay, 0.3)} strokeWidth={1.5} />}</Drawing>
+        <Drawing box={STRING}>{(q) => <Path d="M0 11 C0 5 -3 4 -3 0 C-3 -4 3 -4 3 0 C3 4 0 5 0 11 Z" fill="none" stroke={q.look === 'clear' ? q.ink : mix(q.woodShade, q.clay, 0.3)} strokeWidth={1.1} />}</Drawing>
       </View>
       <Reanimated.View style={[s.card, turn]}>
         <Timed>
-          {(q) => <View style={[StyleSheet.absoluteFill, s.paper, { backgroundColor: q.lamp > 0.6 ? mix(q.lakeShine, q.marigold, 0.2) : mix(q.wallLight, q.marigold, 0.16), borderColor: q.look === 'clear' ? mix(q.shadow, q.wood, 0.2) : mix(q.wood, q.marigold, 0.35) }]} />}
+          {(q) => <View style={[StyleSheet.absoluteFill, s.paper, { backgroundColor: q.lamp > 0.6 ? mix(q.lakeShine, q.marigold, 0.2) : mix(q.wallLight, q.path, 0.35), borderColor: q.look === 'clear' ? mix(q.shadow, q.wood, 0.2) : mix(q.wood, q.wallLight, 0.35) }]} />}
         </Timed>
-        <View style={[s.eyelet, { width: EYELET.w * unit, height: EYELET.h * unit }]}><Drawing box={EYELET}>{(q) => <><Circle cx={0} cy={0} r={3} fill={q.marigold} /><Circle cx={0} cy={0} r={1.5} fill={q.woodShade} /></>}</Drawing></View>
+        <View style={{ width: EYELET.w * unit, height: EYELET.h * unit }}><Drawing box={EYELET}>{(q) => <Circle cx={0} cy={0} r={2} fill="none" stroke={mix(q.woodShade, q.clay, 0.3)} strokeWidth={1.3} />}</Drawing></View>
         <Words role="smallStrong" color={p.lamp > 0.6 ? p.shadow : p.ink}>{said}</Words>
       </Reanimated.View>
     </Reanimated.View>
@@ -67,7 +67,6 @@ export const PaperTag = memo(function PaperTag({ text, x, y }: { text: string | 
 const s = StyleSheet.create({
   piece: { position: 'absolute' },
   hangs: { width: paper.reach, alignItems: 'center', paddingTop: paper.string, transformOrigin: '50% 0%' },
-  card: { alignItems: 'center', paddingHorizontal: paper.sides, paddingTop: paper.above, paddingBottom: paper.below },
+  card: { flexDirection: 'row', alignItems: 'center', gap: paper.tuck, paddingHorizontal: paper.sides, paddingTop: paper.above, paddingBottom: paper.below },
   paper: { borderRadius: paper.corner, borderWidth: paper.line },
-  eyelet: { marginBottom: paper.tuck },
 });

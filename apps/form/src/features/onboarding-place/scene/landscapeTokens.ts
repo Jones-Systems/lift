@@ -17,7 +17,7 @@ export const sky = {
   sun: 21,
   halo: 74,
   glow: 210,
-  moonX: 322, moonY: -136, moon: 13, moonHalo: 60, moonRise: 90,
+  moonX: 326, moonY: -120, moon: 10, moonHalo: 60, moonRise: 90,
 } as const;
 /** How strong each thing is at each moment. */
 export const BY_MOMENT = {
@@ -37,7 +37,6 @@ export const time = {
   shimmer: 3400,
   boat: 4300,
   sway: 5200,
-  kite: 6400,
   rain: 1500,
   rainIn: 1100,
   rainOut: 1500,
@@ -50,20 +49,17 @@ export const time = {
   drip: 3100,
   row: 3000,
   aboard: 500,
-  settle: 6200,
+  settle: 7200,
   settleBack: 800,
-  smoke: 5200,
-  walk: 2400,
+  walk: 5600,
+  stroll: 5400,
   greet: 700,
   leave: 460,
-  goal: { 'less-pain': 1900, stronger: 2000, 'keep-up-family': 2600, independent: 2400, 'build-muscle': 1700 },
+  goal: { 'less-pain': 1900, stronger: 2600, 'keep-up-family': 700, independent: 2600, 'build-muscle': 1700 },
 } as const;
 
 export const amount = {
   sway: 1.3,
-  kiteSway: 1.4,
-  kiteTilt: 3,
-  flag: 7,
   peakRest: 0.7,
   rainFar: 0.3,
   rainNear: 0.72,
@@ -75,10 +71,10 @@ export const amount = {
 export const COURSE = { 20: 0.12, 35: 0.42, 45: 0.68, 60: 1 } as const;
 
 /**
- * Evening, one quiet thing after another. Each pair is a stretch of `time.settle`: first the kite is wound in, the
- * path lights up behind it, the walker's lantern and the one on the stones follow, the family climbs home and the
- * house lights up to meet them.
+ * Evening, one quiet thing after another. Each pair is a stretch of `time.settle`: the family sets off for home as
+ * the path lights up ahead of them, the walker's lantern and the one on the stones follow, and the house lights up
+ * to meet them.
  */
 export const EVENING = {
-  kite: [0.02, 0.26], path: [0.12, 0.4], walker: [0.3, 0.4], cairn: [0.4, 0.52], home: [0.24, 0.8], house: [0.5, 0.66], boat: [0.62, 0.72], peak: [0.8, 0.94],
+  path: [0.02, 0.32], walker: [0.2, 0.3], cairn: [0.3, 0.42], home: [0.05, 0.78], house: [0.5, 0.64], boat: [0.6, 0.7], peak: [0.8, 0.94],
 } as const;

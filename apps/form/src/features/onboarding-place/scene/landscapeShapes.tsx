@@ -63,66 +63,105 @@ function weather(keys: readonly Pt[], rough: number, rand: () => number): Pt[] {
   const out: Pt[] = [];
   const split = (a: Pt, b: Pt, depth: number) => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (depth === 0 || len < 5) { out.push(a); return; }
-    const m: Pt = [(a[0] + b[0]) / 2 + (rand() - 0.5) * len * rough * 0.5, (a[1] + b[1]) / 2 + (rand() - 0.42) * len * rough];
+    if (depth === 0 || len < 3.6) { out.push(a); return; }
+    const m: Pt = [(a[0] + b[0]) / 2 + (rand() - 0.5) * len * rough * 0.4, (a[1] + b[1]) / 2 + (rand() - 0.4) * len * rough];
     split(a, m, depth - 1);
     split(m, b, depth - 1);
   };
-  for (let i = 0; i < keys.length - 1; i += 1) split(keys[i], keys[i + 1], 4);
+  for (let i = 0; i < keys.length - 1; i += 1) split(keys[i], keys[i + 1], 5);
   out.push(keys[keys.length - 1]);
   return out;
 }
 const poly = (points: readonly Pt[]) => `M${points.map(([x, y]) => pt(x, y)).join('L')}Z`;
+/** A long thin wedge running downhill: it opens out quickly, wanders a little and dies away to nothing. */
+export function wedge(x: number, y: number, dx: number, dy: number, wide: number, rand: () => number): string {
+  const near: Pt[] = [];
+  const far: Pt[] = [];
+  for (let k = 1; k <= 4; k += 1) {
+    const u = k / 5;
+    const cx = x + dx * u + (rand() - 0.5) * wide * 1.4;
+    const cy = y + dy * u;
+    const w = wide * Math.sin(Math.min(1, u * 1.5) * Math.PI * 0.62) * (0.7 + rand() * 0.5);
+    near.push([cx, cy]);
+    far.unshift([cx + w, cy + (rand() - 0.5) * 2]);
+  }
+  return poly([[x, y], ...near, [x + dx, y + dy], ...far]);
+}
 
-export type Range = { body: string; west: string; east: string; snow: string; folds: string };
+export type Range = { body: string; west: string; east: string; snow: string; ribs: string; lit: string };
 /** Peaks sit at the odd places in `keys`, saddles between them. Each peak has a face to the west and one to the east. */
 export function range(keys: readonly Pt[], bottom: number, rough: number, seed: number): Range {
   const rand = hand(seed);
   const line = weather(keys, rough, rand);
-  const out: Range = { body: poly([...line, [line[line.length - 1][0], bottom], [line[0][0], bottom]]), west: '', east: '', snow: '', folds: '' };
+  const out: Range = { body: poly([...line, [line[line.length - 1][0], bottom], [line[0][0], bottom]]), west: '', east: '', snow: '', ribs: '', lit: '' };
   for (let i = 1; i < keys.length - 1; i += 2) {
     const [px, py] = keys[i];
     const before = keys[i - 1];
     const after = keys[i + 1];
     const tall = bottom - py;
+    // The main spur comes down toward us in uneven steps.
     const spine: Pt[] = [];
-    const lean = (after[0] - before[0]) * 0.05 * (rand() - 0.3);
-    for (let k = 1; k <= 7; k += 1) {
-      const u = k / 7;
-      spine.push([px + lean * k + (k % 2 ? 1 : -1) * (2 + u * 9) * (0.5 + rand() * 0.6), py + tall * u]);
+    let at = px;
+    const lean = ((after[0] + before[0]) / 2 - px) / 9 + (rand() - 0.4) * 2;
+    for (let k = 1; k <= 9; k += 1) {
+      at += lean + (k % 2 ? 1 : -1) * (1.2 + (k / 9) * 5) * (0.35 + rand() * 0.9);
+      spine.push([at, py + (tall * k) / 9 + (k < 9 ? (rand() - 0.5) * tall * 0.05 : 0)]);
     }
     const westLine = line.filter(([x]) => x > before[0] && x < px);
     const eastLine = line.filter(([x]) => x > px && x < after[0]);
     out.west += poly([before, ...westLine, [px, py], ...spine, [before[0], bottom]]);
     out.east += poly([[px, py], ...eastLine, after, [after[0], bottom], ...[...spine].reverse()]);
-    // A cap of old snow with a torn lower edge.
-    const cap = Math.min(26, tall * 0.24);
-    if (tall > 78) {
-      const w = westLine.filter(([, y]) => y < py + cap);
-      const e = eastLine.filter(([, y]) => y < py + cap * 0.9);
-      const left = w[0] ?? [px - 4, py + 6];
-      const right = e[e.length - 1] ?? [px + 4, py + 6];
-      const torn: Pt[] = [];
-      const steps = 7;
-      for (let k = 1; k < steps; k += 1) {
-        const u = k / steps;
-        torn.push([right[0] + (left[0] - right[0]) * u, right[1] + (left[1] - right[1]) * u + (k % 2 ? 7 : -3) * (0.6 + rand() * 0.7)]);
-      }
-      out.snow += poly([left, ...w, [px, py], ...e, right, ...torn]);
-    }
-    // A few long folds running down the slopes.
+    // Smaller spurs and gullies fan out from the summit, some reaching the skyline and some starting lower.
+    const count = tall > 100 ? 7 : 4;
     for (const side of [-1, 1]) {
-      const reach = side < 0 ? px - before[0] : after[0] - px;
-      for (let f = 0; f < 2; f += 1) {
-        const sx = px + side * reach * (0.24 + f * 0.26);
-        const sy = heightAt(line, sx) + 3;
-        const long = (bottom - sy) * (0.45 + rand() * 0.25);
-        const fan = side * (5 + rand() * 6);
-        out.folds += poly([[sx, sy], [sx + fan * 0.5 + 2.4, sy + long * 0.45], [sx + fan, sy + long], [sx + fan * 0.35 - 1.6, sy + long * 0.5]]);
+      const wide = side < 0 ? px - before[0] : after[0] - px;
+      for (let f = 0; f < count; f += 1) {
+        const v = (f + 0.35 + rand() * 0.5) / count;
+        const sx = px + side * wide * v * 0.86;
+        const sy = heightAt(line, sx) + 1 + rand() * tall * 0.16;
+        const long = (bottom - sy) * (0.3 + rand() * 0.36);
+        const fan = side * long * (0.1 + v * 0.42);
+        const w = 1.4 + rand() * 2.6 + tall * 0.012;
+        out.ribs += wedge(sx, sy, fan, long, w * (side < 0 ? 1 : 0.9), rand);
+        if (rand() < 0.75) out.lit += wedge(sx - w * 0.9, sy + 2, fan * 0.94, long * 0.82, -w * 0.62, rand);
+      }
+    }
+    // Snow lies along the top and runs down the gullies in long thin tongues.
+    if (tall > 84) {
+      const cap = Math.min(40, tall * 0.27);
+      const near = line.filter(([x, y]) => x > px - cap * 1.1 && x < px + cap * 1.1 && y < py + cap);
+      const [x0] = near[0];
+      const [x1] = near[near.length - 1];
+      const torn: Pt[] = [];
+      const steps = Math.round((x1 - x0) / 3);
+      for (let k = 1; k < steps; k += 1) {
+        const x = x1 + ((x0 - x1) * k) / steps;
+        const middle = 1 - Math.abs(x - px) / (cap * 1.15);
+        torn.push([x + (x - px) * 0.12, heightAt(line, x) + (k % 2 ? 2 + rand() ** 1.4 * cap * 0.95 * middle : 0.7 + rand() * 2.2)]);
+      }
+      out.snow += poly([...near, ...torn]);
+      for (let k = 0; k < 4; k += 1) {
+        const x = px + (rand() - 0.5) * cap * 2.2;
+        out.snow += wedge(x, heightAt(line, x) + 4 + rand() * cap * 0.5, (x - px) * 0.35, 8 + rand() * cap * 0.6, 1 + rand() * 1.1, rand);
       }
     }
   }
   return out;
+}
+/** The same line, a little uneven, the way turf and stones make a real edge. */
+export function uneven(points: readonly Pt[], by: number, seed: number, per = 5): Pt[] {
+  const rand = hand(seed);
+  return walk(points, per).map(([x, y], i, all) => (i === 0 || i === all.length - 1 ? [x, y] : [x, y + (rand() - 0.5) * by * 2]));
+}
+/** Bare rock breaking through the turf. */
+export function outcrop(x: number, y: number, w: number, rand: () => number): { rock: string; shade: string } {
+  const h = w * (0.2 + rand() * 0.16);
+  const k = () => (rand() - 0.5) * w * 0.12;
+  const top: Pt[] = [
+    [x - w * 0.52, y], [x - w * 0.42 + k(), y - h * (0.4 + rand() * 0.3)], [x - w * 0.24 + k(), y - h * (0.7 + rand() * 0.2)], [x - w * 0.02 + k(), y - h * (0.62 + rand() * 0.5)],
+    [x + w * 0.18 + k(), y - h * (0.7 + rand() * 0.3)], [x + w * 0.36 + k(), y - h * (0.3 + rand() * 0.3)], [x + w * 0.54, y + h * 0.06],
+  ];
+  return { rock: poly([...top, [x + w * 0.24, y + h * 0.24], [x - w * 0.2, y + h * 0.16]]), shade: poly([top[3], top[4], top[5], top[6], [x + w * 0.24, y + h * 0.24], [x + w * 0.06, y - h * 0.1]]) + poly([top[1], top[2], [x - w * 0.2, y + h * 0.16], [x - w * 0.34, y]]) };
 }
 
 /* ---------------- trees and grasses ---------------- */
@@ -130,45 +169,69 @@ export function range(keys: readonly Pt[], bottom: number, rough: number, seed: 
 const disc = (x: number, y: number, r: number) => `M${pt(x - r, y)}a${r1(r)} ${r1(r)} 0 1 1 ${r1(r * 2)} 0a${r1(r)} ${r1(r)} 0 1 1 ${r1(-r * 2)} 0Z`;
 export const dot = disc;
 
+/** A conifer: slim, with uneven boughs. Small ones far away are only a spire. */
 export function pine(x: number, y: number, h: number, rand: () => number): string {
-  const tiers = h > 16 ? 5 : 4;
-  const w = h * (0.19 + rand() * 0.05);
-  const foot = y - h * 0.08;
-  const row = Array.from({ length: tiers }, (_, i) => {
+  const tiers = h > 26 ? 11 : h > 15 ? 7 : 3;
+  const w = h * (0.13 + rand() * 0.055);
+  const foot = y - h * (h > 15 ? 0.1 : 0.03);
+  const top = y - h;
+  const side = (dir: 1 | -1) => Array.from({ length: tiers }, (_, i) => {
     const u = (i + 1) / tiers;
-    return { y: y - h + (foot - y + h) * u, half: w * (0.2 + u * 0.8) * (0.92 + rand() * 0.16) };
+    const step = (foot - top) / tiers;
+    const half = w * u ** 0.82 * (0.68 + rand() * 0.5);
+    return { tip: [x + dir * half, top + step * (i + 1) + (rand() - 0.3) * step * 0.4] as Pt, notch: [x + dir * half * (0.34 + rand() * 0.2), top + step * (i + 0.86)] as Pt };
   });
-  const lift = h * 0.03;
-  let d = `M${pt(x, y - h)}`;
-  row.forEach((t, i) => {
-    d += `Q${pt(x + t.half * 0.36, t.y - h * 0.1)} ${pt(x + t.half, t.y)}`;
-    if (i < tiers - 1) d += `L${pt(x + t.half * 0.46, t.y - lift)}`;
+  const right = side(1);
+  const left = side(-1);
+  const down = right.flatMap((q, i) => (i < tiers - 1 ? [q.tip, q.notch] : [q.tip]));
+  const up = left.flatMap((q, i) => (i < tiers - 1 ? [q.tip, q.notch] : [q.tip])).reverse();
+  const stem = Math.max(0.35, h * 0.016);
+  return poly([[x, top], ...down, [x + stem, foot], [x + stem, y + 1], [x - stem, y + 1], [x - stem, foot], ...up]);
+}
+/** A closed, uneven outline: leaves in the mass, never a circle. */
+function mass(x: number, y: number, rx: number, ry: number, rand: () => number, n: number, rough: number): string {
+  const points: Pt[] = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2;
+    const k = 1 + (rand() - 0.5) * 2 * rough;
+    const s = Math.sin(a);
+    return [x + Math.cos(a) * rx * k, y + s * ry * k * (s > 0 ? 0.78 : 1)];
   });
-  d += `L${pt(x + h * 0.03, foot)}L${pt(x + h * 0.03, y + 1)}L${pt(x - h * 0.03, y + 1)}L${pt(x - h * 0.03, foot)}`;
-  for (let i = tiers - 1; i >= 0; i -= 1) {
-    const t = row[i];
-    const above = row[i - 1];
-    d += `L${pt(x - t.half, t.y)}Q${pt(x - t.half * 0.36, t.y - h * 0.1)} ${above ? pt(x - above.half * 0.46, above.y - lift) : pt(x, y - h)}`;
-  }
-  return `${d}Z`;
+  const parts = curve([points[n - 1], ...points, points[0], points[1]]).split('C');
+  return `M${pt(points[0][0], points[0][1])}C${parts.slice(2, n + 2).join('C')}Z`;
 }
 export type Crown = { dark: string; light: string };
-/** A broad leafy tree: a dark crown and the leaves that catch the light. */
+/** A leafy tree in one of three habits: spreading, upright, or in two uneven masses. Far ones are a single mass. */
 export function oak(x: number, y: number, h: number, rand: () => number): Crown {
-  const r = h * 0.3;
-  const top = y - h + r;
-  let dark = `M${pt(x - h * 0.035, y + 1)}L${pt(x - h * 0.02, y - h * 0.5)}L${pt(x + h * 0.02, y - h * 0.5)}L${pt(x + h * 0.04, y + 1)}Z`;
+  if (h < 15) {
+    const w = h * (0.34 + rand() * 0.22);
+    return { dark: mass(x, y - h * 0.5, w, h * 0.5, rand, 8, 0.14), light: mass(x - w * 0.24, y - h * 0.66, w * 0.5, h * 0.2, rand, 6, 0.24) };
+  }
+  const habit = rand();
+  const lean = (rand() - 0.5) * h * 0.08;
+  const stem = h * 0.022;
+  const fork = y - h * (0.3 + rand() * 0.08);
+  let dark = `M${pt(x - stem * 1.5, y + 1)}Q${pt(x - stem, fork + h * 0.1)} ${pt(x - stem + lean * 0.4, fork)}L${pt(x - h * 0.13 + lean, y - h * 0.56)}L${pt(x + lean * 0.5, fork - h * 0.06)}L${pt(x + h * 0.12 + lean, y - h * 0.6)}L${pt(x + stem + lean * 0.5, fork)}Q${pt(x + stem, fork + h * 0.1)} ${pt(x + stem * 1.9, y + 1)}Z`;
   let light = '';
-  const puffs: [number, number, number][] = [
-    [0, 0, 1], [-0.82, 0.62, 0.78], [0.84, 0.56, 0.8], [-0.32, 0.86, 0.86], [0.38, 0.92, 0.82],
-  ];
-  for (const [dx, dy, s] of puffs) {
-    const px = x + dx * r * (0.92 + rand() * 0.16);
-    const py = top + dy * r * (0.92 + rand() * 0.16);
-    dark += disc(px, py, r * s);
-    light += disc(px - r * 0.2 * s, py - r * 0.26 * s, r * s * 0.6);
+  const lobes: readonly (readonly [number, number, number, number])[] = habit < 0.4
+    ? [[0, 0.68, 0.3, 0.29], [-0.24, 0.52, 0.2, 0.17], [0.25, 0.56, 0.21, 0.18], [0.08, 0.44, 0.18, 0.12]]
+    : habit < 0.72 ? [[0, 0.72, 0.2, 0.28], [-0.1, 0.5, 0.18, 0.2], [0.12, 0.46, 0.16, 0.18]]
+      : [[-0.13, 0.72, 0.22, 0.25], [0.18, 0.6, 0.22, 0.2], [-0.02, 0.46, 0.24, 0.14]];
+  for (const [dx, up, rx, ry] of lobes) {
+    const cx = x + lean + dx * h;
+    const cy = y - up * h;
+    dark += mass(cx, cy, rx * h, ry * h, rand, 13, 0.13);
+    light += mass(cx - rx * h * 0.3, cy - ry * h * 0.34, rx * h * 0.52, ry * h * 0.42, rand, 9, 0.26);
+    light += mass(cx + rx * h * 0.3, cy - ry * h * 0.05, rx * h * 0.24, ry * h * 0.16, rand, 7, 0.3);
   }
   return { dark, light };
+}
+/** Low scrub, wider than it is tall, sitting in the grass. */
+export function shrub(x: number, y: number, w: number, rand: () => number): Crown {
+  const h = w * (0.42 + rand() * 0.16);
+  return {
+    dark: mass(x, y - h * 0.4, w * 0.5, h * 0.62, rand, 10, 0.15) + mass(x + w * 0.4, y - h * 0.22, w * 0.3, h * 0.4, rand, 8, 0.16),
+    light: mass(x - w * 0.12, y - h * 0.64, w * 0.26, h * 0.24, rand, 7, 0.26),
+  };
 }
 export const joinCrowns = (list: readonly Crown[]): Crown => ({ dark: list.map((t) => t.dark).join(''), light: list.map((t) => t.light).join('') });
 
@@ -179,7 +242,7 @@ export function tuft(x: number, y: number, h: number, blades: number, rand: () =
     const tall = h * (0.62 + rand() * 0.4) * (1 - Math.abs(u) * 0.35);
     const lean = u * h * 0.75 + (rand() - 0.5) * 2;
     const x0 = x + u * h * 0.28;
-    const wide = Math.max(0.5, h * 0.055);
+    const wide = Math.max(0.22, h * 0.026);
     d += `M${pt(x0 - wide, y)}Q${pt(x0 + lean * 0.2 - wide, y - tall * 0.6)} ${pt(x0 + lean, y - tall)}Q${pt(x0 + lean * 0.32 + wide, y - tall * 0.5)} ${pt(x0 + wide, y)}Z`;
   }
   return d;
@@ -204,45 +267,40 @@ export function ribbon(points: readonly Pt[], near: number, far: number, flat = 
   });
   return `${curve(a)}${curve(b, 'L')}Z`;
 }
-/** A worn, rounded stone resting at (x, y). */
-export function boulder(x: number, y: number, w: number, h: number, seed: number): string {
+/** A flat field stone lying at (x, y): a level bed and top, worn corners, no two alike. */
+export function boulder(x: number, y: number, w: number, h: number, seed: number): { body: string; top: string; under: string } {
   const rand = hand(seed);
-  const points: Pt[] = [];
-  const steps = 10;
-  for (let i = 0; i < steps; i += 1) {
-    const a = (i / steps) * Math.PI * 2 + Math.PI / 2;
-    const k = 0.94 + rand() * 0.12;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    points.push([x + Math.sign(c) * Math.abs(c) ** 0.78 * (w / 2) * k, y - h / 2 + Math.sign(s) * Math.abs(s) ** 0.86 * (h / 2) * k]);
-  }
-  const loop = [...points, points[0], points[1], points[2]];
-  const d = curve(loop);
-  // Start one point in, so the join is as round as the rest.
-  const parts = d.split('C');
-  const startAt = parts[1].trim().split(' ').slice(-2).join(' ');
-  return `M${startAt}C${parts.slice(2, steps + 2).join('C')}Z`;
-}
-/** A cloud with a flat floor and a few big, uneven heaps. */
-export function cumulus(x: number, y: number, w: number, h: number, seed: number): string {
-  const rand = hand(seed);
-  const count = Math.max(4, Math.min(8, Math.round(w / (h * 0.95))));
-  const widths = Array.from({ length: count }, (_, i) => (0.55 + rand() * 0.9) * (i === 0 || i === count - 1 ? 0.62 : 1));
-  const sum = widths.reduce((a, b) => a + b, 0);
-  const peak = 0.34 + rand() * 0.3;
-  let at = 0;
-  const top: Pt[] = [[x - w / 2, y]];
-  widths.forEach((piece, i) => {
-    at += piece / sum;
-    const u = at < peak ? at / peak : (1 - at) / (1 - peak);
-    top.push([x - w / 2 + w * at, i === count - 1 ? y : y - h * Math.max(0.12, u) ** 0.72 * (0.7 + rand() * 0.24)]);
+  const k = () => rand() - 0.5;
+  const left = x - w / 2;
+  const right = x + w / 2;
+  const a: Pt = [left + w * (0.1 + rand() * 0.07), y - h * (0.88 + rand() * 0.1)];
+  const b: Pt = [right - w * (0.12 + rand() * 0.1), y - h * (0.86 + rand() * 0.14)];
+  const outline: Pt[] = [
+    [left + w * 0.09, y - h * 0.05], [left, y - h * (0.42 + k() * 0.2)], a, [x + w * k() * 0.3, y - h * (0.98 + k() * 0.08)], b,
+    [right, y - h * (0.5 + k() * 0.24)], [right - w * (0.07 + rand() * 0.05), y - h * 0.04], [x + w * k() * 0.3, y + h * 0.03],
+  ];
+  const n = outline.length;
+  // Corners stay corners, only worn: each is cut short and turned in a small curve.
+  let body = '';
+  outline.forEach((c, i) => {
+    const p = outline[(i + n - 1) % n];
+    const q = outline[(i + 1) % n];
+    body += `${i ? 'L' : 'M'}${pt(c[0] + (p[0] - c[0]) * 0.26, c[1] + (p[1] - c[1]) * 0.26)}Q${pt(c[0], c[1])} ${pt(c[0] + (q[0] - c[0]) * 0.26, c[1] + (q[1] - c[1]) * 0.26)}`;
   });
-  let d = `M${pt(top[0][0], y)}`;
-  for (let i = 0; i < top.length - 1; i += 1) {
-    const r = Math.hypot(top[i + 1][0] - top[i][0], top[i + 1][1] - top[i][1]) * (0.53 + rand() * 0.07);
-    d += `A${r1(r)} ${r1(r)} 0 0 1 ${pt(top[i + 1][0], top[i + 1][1])}`;
-  }
-  return `${d}Q${pt(x + w / 2 + h * 0.2, y + h * 0.16)} ${pt(x + w / 2 - h * 0.3, y + h * 0.16)}L${pt(x - w / 2 + h * 0.3, y + h * 0.16)}Q${pt(x - w / 2 - h * 0.2, y + h * 0.16)} ${pt(x - w / 2, y)}Z`;
+  const top = poly([[a[0] + w * 0.03, a[1] + h * 0.05], [x, y - h * 0.94], [b[0] - w * 0.03, b[1] + h * 0.06], [b[0] - w * 0.1, y - h * 0.68], [x - w * 0.06, y - h * 0.74], [a[0] + w * 0.08, y - h * 0.66]]);
+  const under = poly([[left + w * 0.05, y - h * 0.2], [x - w * 0.1, y - h * 0.26], [right - w * 0.04, y - h * 0.34], [right - w * 0.1, y - h * 0.03], [left + w * 0.1, y - h * 0.03]]);
+  return { body: `${body}Z`, top, under };
+}
+export type Band = readonly [number, number, number, number];
+/** A drift of layered cloud: long, thin and flat, thickest a little off its middle. Each part is [x, y, half width, half height]. */
+export function stratus(x: number, y: number, w: number, h: number, seed: number): Band[] {
+  const rand = hand(seed);
+  const count = Math.max(4, Math.round(h * 0.42));
+  return Array.from({ length: count }, (_, i) => {
+    const u = count === 1 ? 0 : i / (count - 1);
+    const long = (w / 2) * (0.5 + Math.sin(u * Math.PI) * 0.42) * (0.75 + rand() * 0.4);
+    return [r1(x + (rand() - 0.42) * w * 0.34), r1(y - h / 2 + u * h), r1(long), r1((h / count) * (1.2 + rand() * 0.9))];
+  });
 }
 /** A thin lens of light lying on water. */
 export const glint = (x: number, y: number, w: number, h: number) => `M${pt(x - w / 2, y)}Q${pt(x, y - h)} ${pt(x + w / 2, y)}Q${pt(x, y + h)} ${pt(x - w / 2, y)}Z`;

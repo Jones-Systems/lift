@@ -51,7 +51,7 @@ export const Still = memo(function Still({ movement, prop, palette: p, size }: {
   return (
     <Svg width={FIGURE_CANVAS.width * size} height={FIGURE_CANVAS.height * size} viewBox={`0 0 ${BOARD.w} ${BOARD.h}`}>
       <Ellipse cx={f[shade]} cy={BOARD.floor} rx={f[shade + 1] / 2} ry={6} fill={p.shadow} opacity={0.2} />
-      {station ? <G transform={`translate(${station.x} ${BOARD.floor})`}>{stationArt(station.kind, station.up, station.flip, station.tied).draw(p, `${id}s`)}</G> : null}
+      {station ? <G transform={`translate(${station.x} ${BOARD.floor})`}>{stationArt(station).draw(p, `${id}s`)}</G> : null}
       {body(away.slice(0, 2))}{held('far')}{body(away.slice(2))}
       {body(FAR_LEG)}{body(NEAR_LEG)}{body(TRUNK)}
       {held('middle')}{body(nearArm)}{held('near')}{body([nearHand(movement.grip || cup)])}{held('top')}

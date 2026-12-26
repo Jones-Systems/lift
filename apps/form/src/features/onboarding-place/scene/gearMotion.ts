@@ -72,25 +72,20 @@ export function arrive(kind: Arrival, a: number, side: number): Pose {
       pose.show = Math.min(1, a * 5);
       return pose;
     }
-    case 'rack': { // comes in level along the floor, is lifted, and rests in its stand
-      const t = part(a, 0, 0.56);
-      pose.x = side * 170 * (1 - out(t));
-      const lift = part(a, 0.3, 0.72);
-      const down = part(a, 0.72, 0.94);
-      pose.y = -13 * hand(lift) * (1 - hand(down));
-      pose.turn = side * 1.2 * Math.sin(lift * Math.PI);
+    case 'rack': { // rolled in level on its plates; heavy, so it takes its time to stop
+      const t = part(a, 0, 0.94);
+      pose.x = side * 150 * (1 - t) ** 2.4;
       return pose;
     }
     case 'rise': { // built up from its base
       pose.sy = Math.max(0.01, out(a));
       return pose;
     }
-    case 'cushion': { // dropped the last hand's breadth; it is soft, so it gives once
-      const t = part(a, 0, 0.6);
-      pose.y = -34 * (1 - t * t);
-      pose.turn = side * 5 * (1 - t);
-      const g = give(part(a, 0.6, 1));
-      pose.sy = 1 - 0.09 * g; pose.sx = 1 + 0.05 * g;
+    case 'cushion': { // laid on the floor, near edge first
+      const t = part(a, 0, 0.8);
+      pose.y = -26 * (1 - hand(t));
+      pose.x = side * 10 * (1 - out(t));
+      pose.turn = side * (a < 0.6 ? 5 : 5 * (1 - part(a, 0.6, 0.86)) ** 2);
       return pose;
     }
     case 'carry': { // carried in from the side in one low arc
@@ -101,10 +96,10 @@ export function arrive(kind: Arrival, a: number, side: number): Pose {
       return pose;
     }
     case 'pair': return pose; // each one of the pair comes on its own
-    case 'roll': { // rolls along until it runs out of way
-      const t = out(part(a, 0, 0.96));
-      pose.x = side * 84 * (1 - t);
-      pose.turn = side * 360 * (1 - t);
+    case 'roll': { // pushed along the sill until it rests
+      const t = part(a, 0, 0.96);
+      pose.x = side * 46 * (1 - t) ** 2.6;
+      pose.show = Math.min(1, a * 4);
       return pose;
     }
     case 'stand': { // laid down first, then set upright by hand
@@ -113,8 +108,8 @@ export function arrive(kind: Arrival, a: number, side: number): Pose {
       pose.turn = side * 82 * (1 - u);
       return pose;
     }
-    case 'unfold': { // opened out on its spot
-      pose.sx = 0.35 + 0.65 * out(a); pose.y = -8 * (1 - out(a));
+    case 'unfold': { // put down softly, one end after the other
+      pose.y = -20 * (1 - hand(part(a, 0, 0.82))); pose.turn = side * -4 * (1 - hand(part(a, 0.2, 0.96)));
       return pose;
     }
     case 'drape': { // let fall over its hook, and the hem swings to rest

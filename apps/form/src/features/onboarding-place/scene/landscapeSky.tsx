@@ -5,7 +5,7 @@ import Reanimated, { Easing, interpolate, ReduceMotion, useAnimatedStyle, useSha
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
 import { easeOut, Group, Holder, Pools, span, Sprite, Wash, useIdle, usePresence } from './landscapeParts';
-import { cumulus, dot, glint, hand } from './landscapeShapes';
+import { dot, glint, hand, stratus, type Band } from './landscapeShapes';
 import { amount, BY_MOMENT, sky as S, SUN, time as T } from './landscapeTokens';
 import { Timed, useStage, type Box } from './stage';
 
@@ -51,7 +51,7 @@ const s = StyleSheet.create({ dome: { position: 'absolute', left: 0, right: 0, t
 /* ---------------- stars ---------------- */
 
 const starHand = hand(41);
-const STARS = Array.from({ length: 74 }, () => ({ x: -120 + starHand() * 630, y: -430 + starHand() ** 0.8 * 340, r: 0.45 + starHand() ** 3 * 1.1 }));
+const STARS = Array.from({ length: 74 }, () => ({ x: -120 + starHand() * 630, y: -430 + starHand() ** 0.8 * 300, r: 0.3 + starHand() ** 3 * 0.6 }));
 const starPath = (from: number, step: number) => STARS.filter((_, i) => i % step === from).map((q) => dot(q.x, q.y, q.r)).join('');
 const STEADY = starPath(0, 3) + starPath(1, 3);
 const TWINKLE = starPath(2, 3);
@@ -119,10 +119,29 @@ function Low({ p }: { p: Palette }) {
   );
 }
 const sunBox = { x: -S.glow, y: -S.glow, w: S.glow * 2, h: S.glow * 2 };
-const discBox = { x: -S.sun - 2, y: -S.sun - 2, w: S.sun * 2 + 4, h: S.sun * 2 + 4 };
+const CORE = S.sun * 1.9;
+const discBox = { x: -CORE, y: -CORE, w: CORE * 2, h: CORE * 2 };
 const lowBox = { x: -300, y: -140, w: 600, h: 240 };
 const bloom = (p: Palette) => <Bloom p={p} r={S.glow} strong={p.look === 'clear' ? 0.5 : 0.8} />;
-const sunDisc = (p: Palette) => <><Circle cx={0} cy={0} r={S.sun + 1.8} fill={mix(p.sun, p.glow, 0.4)} opacity={0.45} /><Circle cx={0} cy={0} r={S.sun} fill={p.sun} /></>;
+/** The sun is only the brightest part of the light: it has no edge. */
+function Core({ p }: { p: Palette }) {
+  const id = `core${useId36()}${p.sun.slice(1)}`;
+  return (
+    <>
+      <Defs>
+        <RadialGradient id={id} cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor={p.sun} stopOpacity={1} />
+          <Stop offset="0.36" stopColor={p.sun} stopOpacity={0.96} />
+          <Stop offset="0.54" stopColor={mix(p.sun, p.glow, 0.3)} stopOpacity={0.62} />
+          <Stop offset="0.76" stopColor={mix(p.sun, p.glow, 0.6)} stopOpacity={0.2} />
+          <Stop offset="1" stopColor={p.glow} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={0} cy={0} r={CORE} fill={`url(#${id})`} />
+    </>
+  );
+}
+const sunDisc = (p: Palette) => <Core p={p} />;
 const lowLight = (p: Palette) => <G transform="translate(0 -20)"><Low p={p} /></G>;
 
 export const Sun = memo(function Sun({ day }: { day: SharedValue<number> }) {
@@ -153,11 +172,12 @@ function MoonArt({ p }: { p: Palette }) {
         </RadialGradient>
       </Defs>
       <Circle cx={S.moonX} cy={S.moonY} r={S.moonHalo} fill={`url(#${id})`} />
-      <Circle cx={S.moonX} cy={S.moonY} r={S.moon} fill={p.sun} />
-      <Path d={dot(S.moonX - 4, S.moonY - 3, 2.8) + dot(S.moonX + 4.4, S.moonY + 1.6, 2) + dot(S.moonX - 1.4, S.moonY + 5.6, 1.5) + dot(S.moonX + 2.6, S.moonY - 6.4, 1.2)} fill={mix(p.sun, p.glow, 0.5)} opacity={0.75} />
+      <Circle cx={S.moonX} cy={S.moonY} r={S.moon} fill={mix(p.sun, p.glow, 0.15)} />
+      <Pools at={MOON_SHADE} tone={mix(p.glow, p.cloudShade, 0.45)} strong={0.32} />
     </>
   );
 }
+const MOON_SHADE = [[S.moonX - 3, S.moonY - 2, 5.4, 4.6], [S.moonX + 3.4, S.moonY + 3.6, 4.4, 3.4]] as const;
 const moonBox = { x: S.moonX - S.moonHalo, y: S.moonY - S.moonHalo, w: S.moonHalo * 2, h: S.moonHalo * 2 };
 const moonArt = (p: Palette) => <MoonArt p={p} />;
 export const Moon = memo(function Moon({ day }: { day: SharedValue<number> }) {
@@ -171,17 +191,14 @@ export const Moon = memo(function Moon({ day }: { day: SharedValue<number> }) {
 
 /* ---------------- clouds ---------------- */
 
-type CloudSpec = { d: string; box: { x: number; y: number; w: number; h: number }; from: number; reach: number; speed: number; strong: number };
+type CloudSpec = { bands: Band[]; box: Box; from: number; reach: number; speed: number; strong: number };
 const cloud = (x: number, y: number, w: number, h: number, seed: number, reach: number, speed: number, strong: number): CloudSpec => ({
-  d: `${cumulus(x, y, w, h, seed)}${cumulus(x + w * 0.3, y + h * 0.12, w * 0.62, h * 0.5, seed + 5)}`,
-  box: { x: x - w * 0.64, y: y - h * 1.6, w: w * 1.42, h: h * 2 }, from: x, reach, speed, strong,
+  bands: stratus(x, y, w, h, seed), box: { x: x - w * 0.9, y: y - h * 1.3, w: w * 1.8, h: h * 2.6 }, from: x, reach, speed, strong,
 });
+/** Long, thin layers, each drifting at its own height and pace. */
 const CLOUDS: readonly CloudSpec[] = [
-  cloud(268, -138, 70, 21, 3, 46, 1, 0.92), cloud(38, -146, 54, 16, 8, 38, 1.25, 0.8), cloud(356, -168, 52, 13, 21, 54, 0.8, 0.66),
+  cloud(262, -134, 170, 13, 3, 40, 1, 0.8), cloud(60, -152, 190, 12, 8, 34, 1.25, 0.66), cloud(330, -172, 160, 9, 21, 48, 0.8, 0.5), cloud(120, -112, 130, 6, 37, 26, 0.9, 0.42),
 ];
-const WISPS = [glint(90, -166, 120, 2.6), glint(140, -161, 84, 1.8), glint(300, -108, 130, 2.2), glint(236, -103, 80, 1.6), glint(20, -112, 110, 2)].join('');
-const wispBox = { x: -60, y: -176, w: 480, h: 84 };
-const wisps = (p: Palette) => <Path d={WISPS} fill={p.cloud} opacity={p.look === 'clear' ? 0.3 : 0.55} />;
 
 const Cloud = memo(function Cloud({ spec }: { spec: CloudSpec }) {
   const { unit } = useStage();
@@ -189,7 +206,12 @@ const Cloud = memo(function Cloud({ spec }: { spec: CloudSpec }) {
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: (idle.value - 0.5) * spec.reach * unit }] }));
   return (
     <Sprite box={spec.box} style={style}>
-      {(p) => <Wash d={spec.d} top={p.cloud} bottom={p.cloudShade} mid={[0.45, mix(p.cloud, p.cloudShade, 0.12)]} fadeBottom={0.3} opacity={spec.strong} />}
+      {(p) => (
+        <>
+          <Pools at={spec.bands.map(([x, y, rx, ry]) => [x + 5, y + ry * 0.7, rx * 0.92, ry] as const)} tone={mix(p.cloudShade, p.skyMid, 0.3)} strong={spec.strong * 0.6} />
+          <Pools at={spec.bands} tone={mix(mix(p.cloud, p.sun, 0.12), p.glow, p.lamp * (1 - p.lamp) * 1.8)} strong={spec.strong} />
+        </>
+      )}
     </Sprite>
   );
 });
@@ -197,23 +219,24 @@ export const Clouds = memo(function Clouds({ few }: { few: boolean }) {
   const { cam } = useStage();
   // On a small phone the words come down among the clouds, so the clouds thin out there.
   const thin = useAnimatedStyle(() => ({ opacity: 0.25 + 0.75 * span(cam.zoom.value, 0.76, 0.96) }));
-  return <Group depth={0.14}><Holder style={thin}><Sprite box={wispBox}>{wisps}</Sprite>{(few ? CLOUDS.slice(0, 1) : CLOUDS).map((c) => <Cloud key={c.from} spec={c} />)}</Holder></Group>;
+  return <Group depth={0.14}><Holder style={thin}>{(few ? CLOUDS.slice(0, 2) : CLOUDS).map((c) => <Cloud key={c.from} spec={c} />)}</Holder></Group>;
 });
 
 /* ---------------- rain ---------------- */
 
 const rainClouds = {
-  left: cumulus(30, -172, 300, 74, 14), leftBack: cumulus(-60, -196, 300, 62, 9),
-  right: cumulus(356, -178, 300, 78, 31), rightBack: cumulus(430, -204, 300, 60, 12),
-  low: cumulus(188, -156, 250, 42, 25),
+  left: stratus(20, -190, 420, 74, 14), leftBack: stratus(-60, -214, 420, 60, 9),
+  right: stratus(370, -194, 420, 78, 31), rightBack: stratus(430, -218, 420, 60, 12),
+  low: stratus(188, -162, 300, 34, 25),
 };
 /** Rain light: soft and pale by day, deep by evening, so words stay easy to read over it. */
 const wetTone = (p: Palette) => mix(p.cloudShade, p.skyTop, p.lamp * 0.75);
 const heap = (p: Palette, k: number) => mix(mix(p.cloud, p.cloudShade, 0.55), wetTone(p), k + p.lamp * 0.35);
-const Bank = ({ p, d, k }: { p: Palette; d: string; k: number }) => <Wash d={d} top={heap(p, k)} mid={[0.5, heap(p, k + 0.2)]} bottom={wetTone(p)} fadeBottom={0} />;
-const bankLeft = (p: Palette) => <><Bank p={p} d={rainClouds.leftBack} k={0.45} /><Bank p={p} d={rainClouds.left} k={0.1} /></>;
-const bankRight = (p: Palette) => <><Bank p={p} d={rainClouds.rightBack} k={0.45} /><Bank p={p} d={rainClouds.right} k={0.1} /></>;
-const bankLow = (p: Palette) => <Wash d={rainClouds.low} top={mix(heap(p, 0.2), p.hillFar, 0.2)} mid={[0.5, mix(wetTone(p), p.hillFar, 0.25)]} bottom={mix(wetTone(p), p.hillFar, 0.25)} fadeBottom={0} />;
+/** Rain cloud comes in low, level sheets, one behind another. */
+const thicken = (bands: readonly Band[]) => bands.map(([x, y, rx, ry]) => [x, y, rx, ry * 1.5] as const);
+const bankLeft = (p: Palette) => <><Pools at={thicken(rainClouds.leftBack)} tone={heap(p, 0.5)} strong={0.8} /><Pools at={thicken(rainClouds.left)} tone={heap(p, 0.2)} strong={0.62} /></>;
+const bankRight = (p: Palette) => <><Pools at={thicken(rainClouds.rightBack)} tone={heap(p, 0.5)} strong={0.8} /><Pools at={thicken(rainClouds.right)} tone={heap(p, 0.2)} strong={0.62} /></>;
+const bankLow = (p: Palette) => <Pools at={thicken(rainClouds.low)} tone={mix(wetTone(p), p.hillFar, 0.28)} strong={0.7} />;
 
 function Veil({ p }: { p: Palette }) {
   const id = `veil${useId36()}${p.cloudShade.slice(1)}`;
@@ -243,9 +266,9 @@ export const RainSky = memo(function RainSky({ wet, on }: { wet: SharedValue<num
     <>
       <Reanimated.View pointerEvents="none" style={[s.dome, { height: high }, veil]}><Timed>{(p) => <Veil p={p} />}</Timed></Reanimated.View>
       <Group depth={0.12}>
-        <Sprite box={{ x: -240, y: -270, w: 450, h: 116 }} style={left}>{bankLeft}</Sprite>
-        <Sprite box={{ x: 180, y: -276, w: 430, h: 120 }} style={right}>{bankRight}</Sprite>
-        <Sprite box={{ x: 46, y: -208, w: 284, h: 64 }} style={lowBank}>{bankLow}</Sprite>
+        <Sprite box={{ x: -330, y: -290, w: 640, h: 160 }} style={left}>{bankLeft}</Sprite>
+        <Sprite box={{ x: 90, y: -296, w: 640, h: 170 }} style={right}>{bankRight}</Sprite>
+        <Sprite box={{ x: -30, y: -202, w: 440, h: 80 }} style={lowBank}>{bankLow}</Sprite>
       </Group>
     </>
   );
@@ -313,9 +336,9 @@ const r = StyleSheet.create({ window: { overflow: 'hidden' } });
 
 /* ---------------- while a careful question is open ---------------- */
 
-const hushCloud = `${cumulus(226, -74, 210, 46, 6)}`;
-const hushBox: Box = { x: 100, y: -146, w: 250, h: 84 };
-const hushArt = (p: Palette) => <Wash d={hushCloud} top={mix(p.cloudShade, p.hillFar, 0.12)} mid={[0.55, mix(p.cloudShade, p.hillFar, 0.42)]} bottom={mix(p.cloudShade, p.hillFar, 0.4)} fadeBottom={0} />;
+const hushCloud = thicken(stratus(214, -84, 300, 40, 6));
+const hushBox: Box = { x: -20, y: -130, w: 470, h: 92 };
+const hushArt = (p: Palette) => <Pools at={hushCloud} tone={mix(p.cloudShade, p.hillFar, 0.38)} strong={0.7} />;
 /** A single cloud slides in front of the light and the land goes a shade quieter. */
 export const Passing = memo(function Passing({ on }: { on: boolean }) {
   const { unit } = useStage();
@@ -354,19 +377,20 @@ export const Ray = memo(function Ray({ on }: { on: boolean }) {
 /* ---------------- the light after rain ---------------- */
 
 const bow = (radius: number) => `M${190 - radius} 24A${radius} ${radius} 0 0 1 ${190 + radius} 24`;
+/** A real bow is faint and its colours run together: only its foot on the right is ever bright. */
 function Bow({ p }: { p: Palette }) {
   const id = `bow${useId36()}`;
-  const tones = [p.coral, p.marigold, mix(p.sun, p.marigold, 0.35), p.leaf, p.teal, mix(p.teal, p.hillMid, 0.5)];
+  const tones = [mix(p.coral, p.sun, 0.35), mix(p.marigold, p.sun, 0.3), mix(p.sun, p.marigold, 0.2), mix(p.leaf, p.sun, 0.45), mix(p.teal, p.cloud, 0.45)];
   return (
     <>
       <Defs>
         {tones.map((tone, i) => (
-          <LinearGradient key={tone + i} id={`${id}${i}`} gradientUnits="userSpaceOnUse" x1="0" y1="24" x2="0" y2={-128 + i * 4}>
-            <Stop offset="0" stopColor={tone} stopOpacity={0} /><Stop offset="0.5" stopColor={tone} stopOpacity={0.55} /><Stop offset="1" stopColor={tone} stopOpacity={0.8} />
+          <LinearGradient key={tone + i} id={`${id}${i}`} gradientUnits="userSpaceOnUse" x1="150" y1="-110" x2="336" y2="10">
+            <Stop offset="0" stopColor={tone} stopOpacity={0} /><Stop offset="0.7" stopColor={tone} stopOpacity={0.4} /><Stop offset="1" stopColor={tone} stopOpacity={0} />
           </LinearGradient>
         ))}
       </Defs>
-      {tones.map((tone, i) => <Path key={tone + i} d={bow(150 - i * 3.6)} stroke={`url(#${id}${i})`} strokeWidth={3.8} fill="none" />)}
+      {tones.map((tone, i) => <Path key={tone + i} d={bow(150 - i * 2)} stroke={`url(#${id}${i})`} strokeWidth={4.6} fill="none" />)}
     </>
   );
 }

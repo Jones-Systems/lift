@@ -25,7 +25,7 @@ export const JETTY = {
 };
 export const jetty = (p: Palette) => (
   <>
-    <Path d={JETTY.posts} stroke={mix(p.woodShade, p.shadow, 0.3)} strokeWidth={1.7} strokeLinecap="round" />
+    <Path d={JETTY.posts} stroke={mix(p.woodShade, p.shadow, 0.3)} strokeWidth={1.2} strokeLinecap="round" />
     <Path d={JETTY.side} fill={mix(p.woodShade, p.shadow, 0.15)} /><Path d={JETTY.deck} fill={mix(p.wood, p.path, 0.4)} />
     <Path d={JETTY.planks} stroke={p.woodShade} strokeWidth={0.5} opacity={0.6} /><Path d={JETTY.far} fill={mix(p.wood, p.hillMid, 0.3)} />
   </>
@@ -34,28 +34,30 @@ export const jetty = (p: Palette) => (
 const hullBox: Box = { x: 141, y: 20, w: 31, h: 15 };
 const hull = (p: Palette) => (
   <>
-    <Path d="M144.6 28.8Q156 31.8 168.6 28.8L166 32.4Q156 34.4 147 32.4Z" fill={mix(p.lake, p.shadow, 0.35)} opacity={0.4} />
-    <Path d="M142.6 23.4Q156 26.8 170.4 22.4Q168.6 28.8 163.8 29.6H149.2Q144.4 29 142.6 23.4Z" fill={mix(p.coral, p.clay, 0.35)} />
-    <Path d="M142.6 23.4Q156 26.8 170.4 22.4L169.8 24.2Q156 28.4 143.2 25Z" fill={mix(p.wood, p.cloud, 0.5)} />
+    <Path d="M144.6 28.6Q156 31 168.6 28.6L165 31.4Q156 32.8 148 31.4Z" fill={mix(p.lake, p.shadow, 0.35)} opacity={0.38} />
+    <Path d="M142.4 24.3Q155 26.6 170.6 23.2Q169 28.2 164.4 29.2H149.4Q144.6 28.6 142.4 24.3Z" fill={mix(p.wood, p.clay, 0.45)} />
+    <Path d="M143.4 26.2Q156 28.4 169.6 25.4" stroke={mix(p.woodShade, p.shadow, 0.15)} strokeWidth={0.35} fill="none" opacity={0.7} />
+    <Path d="M142.4 24.3Q155 26.6 170.6 23.2L170.2 24.2Q155.4 27.5 142.8 25.2Z" fill={mix(p.wood, p.cloud, 0.45)} />
   </>
 );
-const shipped = (p: Palette) => <Path d="M150 25L163.4 21.2" stroke={mix(p.woodShade, p.wood, 0.3)} strokeWidth={0.9} strokeLinecap="round" />;
+const shipped = (p: Palette) => <Path d="M149 25L163.6 22.4" stroke={mix(p.woodShade, p.wood, 0.3)} strokeWidth={0.6} strokeLinecap="round" />;
 const rowerBox: Box = { x: 150, y: 14, w: 12, h: 13 };
-const rower = (p: Palette) => (
-  <>
-    <Path d="M153.2 25.4C152.9 21.8 153.5 19.9 155.1 19.8C156.8 19.8 157.3 21.7 157.2 25.4Z" fill={mix(p.teal, p.leafDeep, 0.25)} />
-    <Path d="M155.4 21.2L159.8 22.8" stroke={mix(p.teal, p.leafDeep, 0.5)} strokeWidth={1.3} strokeLinecap="round" />
-    <Ellipse cx={155.4} cy={17.8} rx={1.25} ry={1.45} fill={mix(p.wood, p.wallLight, 0.42)} />
-    <Path d="M152.9 17.2H157.9M154.1 16.9C154.2 15 156.7 15 156.8 16.9Z" stroke={mix(p.path, p.wood, 0.25)} strokeWidth={0.8} fill={mix(p.path, p.wood, 0.25)} strokeLinecap="round" />
-  </>
-);
+const rower = (p: Palette) => {
+  const top = mix(p.leafDeep, p.shadow, 0.2);
+  return (
+    <>
+      <Path d="M153.8 26C153.4 23.2 153.9 20.9 155 20.8C156.2 20.8 156.8 22.4 156.8 26Z" fill={top} /><Path d="M155.3 21.9L158.8 23.4" stroke={mix(top, p.haze, 0.14)} strokeWidth={0.9} strokeLinecap="round" />
+      <Ellipse cx={155.3} cy={19.4} rx={0.85} ry={1.05} fill={mix(p.wood, p.wallLight, 0.4)} /><Path d="M154.4 19.4C154.2 17.9 156.2 17.8 156.2 19C155.6 18.8 155.1 19 155 19.8Z" fill={mix(p.stoneShade, p.shadow, 0.3)} />
+    </>
+  );
+};
 const oarBox: Box = { x: 144, y: 20, w: 18, h: 12 };
 const oar = (p: Palette) => (
-  <><Path d="M160.6 22L149.4 28.6" stroke={mix(p.wood, p.path, 0.3)} strokeWidth={0.9} strokeLinecap="round" /><Path d="M150.6 27.2L146.4 30.6L148.2 30.4L151.4 28.4Z" fill={mix(p.wood, p.path, 0.45)} /></>
+  <><Path d="M159.4 23L149.4 28.6" stroke={mix(p.wood, p.path, 0.2)} strokeWidth={0.6} strokeLinecap="round" /><Path d="M150.6 27.6L146.8 30.3L148.2 30.2L151.2 28.4Z" fill={mix(p.wood, p.path, 0.35)} /></>
 );
 const GUNWALE = [(156.6 - oarBox.x) / oarBox.w, (24.3 - oarBox.y) / oarBox.h] as const;
 const wakeBox: Box = { x: 104, y: 26, w: 46, h: 20 };
-const WAKE = [glint(141, 31, 16, 0.8), glint(133, 34, 22, 0.9), glint(122, 38, 26, 1)].join('');
+const WAKE = [glint(141, 31, 16, 0.5), glint(133, 34, 22, 0.55), glint(122, 38, 26, 0.6)].join('');
 const wake = (p: Palette) => <Path d={WAKE} fill={p.lakeShine} opacity={0.85} />;
 const lampBox: Box = { x: 156, y: 10, w: 24, h: 22 };
 const bowLamp = (p: Palette) => <><Path d="M168 23V20.6" stroke={p.woodShade} strokeWidth={0.7} /><Lamp x={168} y={19.8} r={11} p={p} /></>;

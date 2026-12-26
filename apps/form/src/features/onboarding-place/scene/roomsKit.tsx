@@ -2,7 +2,7 @@
 import { createContext, memo, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
-import Svg from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
 import { Timed, useStage, type Box } from './stage';
 
@@ -177,6 +177,18 @@ export function edge(p: Palette, width = 2): { stroke?: string; strokeWidth?: nu
   return p.look === 'clear' ? { stroke: mix(p.ink, p.wood, 0.25), strokeWidth: width, strokeLinejoin: 'round' } : {};
 }
 export const soft = (p: Palette): boolean => p.look === 'soft';
+
+/** A low shelf under the window, where a rolled mat is put away. */
+export function shelf(p: Palette): ReactNode {
+  const wood = mix(p.wood, p.wallLight, 0.12);
+  return (
+    <>
+      <Path d="M214 -14 h7 l-5.4 8 h-1.6 Z M261 -14 h7 v8 h-1.6 Z" fill={mix(p.wood, p.woodShade, 0.6)} />
+      <Path d="M206 -18 H276 a1 1 0 0 1 1 1 v2 a1 1 0 0 1 -1 1 H206 a1 1 0 0 1 -1 -1 v-2 a1 1 0 0 1 1 -1 Z" fill={wood} {...edge(p, 1.4)} />
+      <Path d="M207 -13 H275" stroke={p.shadow} strokeWidth={2} opacity={0.14} />
+    </>
+  );
+}
 
 /** Where a floor line that meets the wall at `x0` is at depth `y` below the wall line. */
 export function onFloor(x0: number, y: number): number {

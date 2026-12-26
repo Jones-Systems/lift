@@ -4,18 +4,16 @@ import type { ReactNode } from 'react';
 import { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
 import { edge, Flat, Piece, soft, WORLD } from './roomsKit';
+import { hand, tuft } from './landscapeShapes';
 import { cable } from './roomsLanterns';
+import { foliage } from './roomsShapes';
 
 const GROUND = 'M-260 -12 C-140 -22 -40 -6 40 -4 C100 -2 150 -8 195 -7 C250 -6 300 -1 350 -4 C430 -8 520 -20 650 -10 V500 H-260 Z';
-const TUFTS: readonly (readonly [number, number, number])[] = [
-  [18, 40, 1], [36, 92, 1.2], [372, 46, 1], [350, 96, 1.3], [-30, 60, 1.2], [-90, 90, 1.4], [420, 74, 1.3], [480, 50, 1.1], [6, 128, 1.2], [384, 136, 1.2], [90, 108, 0.9], [300, 110, 0.9],
-];
-const FLOWERS: readonly (readonly [number, number, number])[] = [
-  [30, 30, 0], [44, 26, 1], [12, 70, 1], [356, 28, 0], [372, 72, 1], [384, 24, 1], [-24, 34, 0], [-60, 60, 1], [412, 40, 0], [446, 80, 1], [24, 110, 0], [366, 116, 0],
-];
+const grass = (list: readonly (readonly [number, number, number])[], seed: number) => { const rand = hand(seed); return list.map(([x, y, h]) => tuft(x, y, h, 5, rand)).join(''); };
+const GRASS = grass([[18, 40, 11], [36, 92, 13], [372, 46, 11], [350, 96, 14], [-30, 60, 13], [-90, 90, 16], [420, 74, 14], [480, 50, 12], [6, 128, 13], [384, 136, 13], [-150, 50, 12], [560, 66, 13], [-60, 34, 10], [452, 34, 10]], 5);
+const FLOWERS: readonly (readonly [number, number])[] = [[30, 30], [12, 70], [372, 72], [384, 26], [-24, 34], [-62, 60], [446, 80], [366, 116]];
 
 function ground(p: Palette, id: string) {
-  const tuft = (x: number, y: number, k: number) => `M${x} ${y} q${-3 * k} ${-6 * k} ${-6 * k} ${-8 * k} M${x} ${y} q0 ${-8 * k} ${k} ${-12 * k} M${x} ${y} q${3 * k} ${-5 * k} ${7 * k} ${-7 * k}`;
   return (
     <>
       <Defs>
@@ -32,10 +30,9 @@ function ground(p: Palette, id: string) {
       {soft(p) ? (
         <>
           <Path d="M150 22 C100 30 60 44 62 58 C64 76 130 88 196 87" stroke={p.glow} strokeWidth={2} opacity={0.28 * (1 - p.lamp)} fill="none" strokeLinecap="round" />
-          <Path d={TUFTS.map(([x, y, k]) => tuft(x, y, k)).join('')} stroke={mix(p.meadowDeep, p.leafDeep, 0.45)} strokeWidth={2} strokeLinecap="round" fill="none" />
-          {FLOWERS.map(([x, y, c]) => (
-            <G key={`${x}-${y}`}><Path d={`M${x} ${y + 9} V${y}`} stroke={p.leafDeep} strokeWidth={1.6} /><Circle cx={x} cy={y} r={3.6} fill={c ? p.flower : p.wallLight} /><Circle cx={x} cy={y} r={1.4} fill={p.marigold} /></G>
-          ))}
+          <Path d={GRASS} fill={mix(p.meadowDeep, p.leafDeep, 0.4)} />
+          <Path d={FLOWERS.map(([x, y]) => `M${x} ${y + 7} V${y}`).join('')} stroke={mix(p.meadowDeep, p.leafDeep, 0.5)} strokeWidth={1} />
+          {FLOWERS.map(([x, y]) => <Circle key={`${x}-${y}`} cx={x} cy={y} r={2} fill={mix(p.wallLight, p.meadow, 0.12)} />)}
         </>
       ) : null}
     </>
@@ -66,18 +63,19 @@ function course(x0: number, x1: number, y: number, h: number, seed: number): Sto
   }
   return out;
 }
-const LEFT = { low: course(-260, 116, -14, 17, 1), high: course(-256, 111, -30, 15.4, 4), cap: course(-260, 116, -40, 9.6, 9) };
-const RIGHT = { low: course(274, 650, -14, 17, 3), high: course(279, 646, -30, 15.4, 2), cap: course(274, 650, -40, 9.6, 6) };
+const FOOT = [12, 30, 74, 88, 130, 168, 196, 236, 262, 300, 340, 362].map((x, i) => [x, 4, 9 + (i * 5) % 8] as const);
+const LEFT = { low: course(-260, 116, -14, 17, 1), high: course(-256, 111, -30, 15.4, 4), cap: course(-260, 116, -40, 9.6, 9), foot: grass(FOOT, 8) };
+const RIGHT = { low: course(274, 650, -14, 17, 3), high: course(279, 646, -30, 15.4, 2), cap: course(274, 650, -40, 9.6, 6), foot: grass(FOOT, 15) };
 
 function stones(p: Palette, side: typeof LEFT, x: number) {
-  const tones = [p.stone, mix(p.stone, p.stoneShade, 0.28), mix(p.stone, p.path, 0.45), mix(p.stone, p.stoneShade, 0.5)];
-  const e = p.look === 'clear' ? edge(p, 1.4) : { stroke: mix(p.stoneShade, p.shadow, 0.35), strokeWidth: 0.9 };
+  const tones = [p.stone, mix(p.stone, p.stoneShade, 0.18), mix(p.stone, p.path, 0.2), mix(p.stone, p.stoneShade, 0.34)];
+  const e = p.look === 'clear' ? edge(p, 1.4) : {};
   return (
     <>
-      <Path d={`M${x} -34 h372 V2 h-372 Z`} fill={mix(p.stoneShade, p.shadow, 0.35)} />
+      <Path d={`M${x} -34 h372 V2 h-372 Z`} fill={mix(p.stoneShade, p.shadow, 0.2)} />
       {[...side.low, ...side.high, ...side.cap].map((s, i) => <Path key={i} d={s.d} fill={tones[s.tone]} {...e} />)}
-      <Path d={`M${x + 3} -39 h366`} stroke={p.wallLight} strokeWidth={2} strokeLinecap="round" opacity={0.45} strokeDasharray="18 9" />
-      {soft(p) ? [22, 74, 128, 190, 236, 288, 344].map((at, i) => <Path key={at} d={`M${x + at} 4 q-8 -10 -3 -16 q3 4 4 10 q2 -9 8 -12 q2 8 -4 18 Z`} fill={i % 2 ? p.leaf : p.leafDeep} />) : null}
+      <Path d={`M${x + 3} -39 h366`} stroke={p.wallLight} strokeWidth={2} strokeLinecap="round" opacity={0.28} />
+      {soft(p) ? <Path d={side.foot} transform={`translate(${x} 0)`} fill={mix(p.leafDeep, p.meadowDeep, 0.3)} /> : null}
     </>
   );
 }
@@ -88,10 +86,12 @@ function lantern(p: Palette, id: string) {
     <>
       <Defs><RadialGradient id={`${id}g`} gradientUnits="userSpaceOnUse" cx={296} cy={-58} r={78}><Stop offset={0} stopColor={p.marigold} stopOpacity={0.75 * on} /><Stop offset={0.4} stopColor={p.marigold} stopOpacity={0.26 * on} /><Stop offset={1} stopColor={p.marigold} stopOpacity={0} /></RadialGradient></Defs>
       {on > 0.02 ? <Circle cx={296} cy={-58} r={78} fill={`url(#${id}g)`} /> : null}
-      <Path d="M290 -74 a6 7 0 0 1 12 0" stroke={p.trim} strokeWidth={2} fill="none" />
-      <Path d="M287 -73 h18 l2 5 h-22 Z M286 -43 h20 v4 h-20 Z" fill={p.trim} />
-      <Path d="M288 -68 h16 l1.5 25 h-19 Z" fill={mix(p.lakeShine, p.sun, on)} opacity={0.85} {...edge(p, 1.4)} />
-      <Path d="M296 -47 c-5 -1 -5 -7 0 -13 c5 6 5 12 0 13 Z" fill={mix(p.coral, p.marigold, 0.5)} opacity={0.35 + 0.65 * on} />
+      <Path d="M291 -73 a5 6.4 0 0 1 10 0" stroke={p.trim} strokeWidth={1.2} fill="none" />
+      <Path d="M290 -72.6 h12 l1.8 3.6 h-15.6 Z M288.4 -41.6 h15.2 v2.6 h-15.2 Z" fill={p.trim} />
+      <Path d="M289.8 -69 h12.4 v27.4 h-12.4 Z" fill={mix(p.lakeShine, p.sun, on)} opacity={0.7} {...edge(p, 1.2)} />
+      <Path d="M289.8 -69 v27.4 M302.2 -69 v27.4" stroke={p.trim} strokeWidth={1.1} />
+      <Path d="M294.2 -41.6 h3.6 v-8 h-3.6 Z" fill={p.wallLight} opacity={0.9} />
+      <Path d="M296 -50 c-2.4 -0.6 -2.4 -3.4 0 -6.8 c2.4 3.4 2.4 6.2 0 6.8 Z" fill={mix(p.marigold, p.sun, 0.3)} opacity={on} />
     </>
   );
 }
@@ -99,42 +99,40 @@ function lantern(p: Palette, id: string) {
 /* ---------------- trees and lights ---------------- */
 
 function trunk(p: Palette, id: string) {
+  const bark = mix(mix(p.wood, p.woodShade, 0.55), p.stoneShade, 0.28);
   return (
     <>
-      <Defs><LinearGradient id={`${id}t`} x1={0} y1={0} x2={1} y2={0}><Stop offset={0} stopColor={p.woodShade} /><Stop offset={1} stopColor={mix(p.wood, p.woodShade, 0.2)} /></LinearGradient></Defs>
-      <Path d="M-28 18 C-14 8 -10 -40 -10 -96 C-10 -150 -20 -210 -40 -262 L-26 -268 C-12 -240 -4 -214 0 -190 C6 -214 18 -244 34 -262 L42 -254 C26 -226 16 -190 14 -150 C12 -100 14 -40 18 -10 C22 6 30 12 38 17 C22 14 14 14 8 18 C-4 12 -16 14 -28 18 Z" fill={`url(#${id}t)`} {...edge(p)} />
-      <Path d="M13 -190 C22 -196 30 -199 38 -198" stroke={mix(p.wood, p.woodShade, 0.3)} strokeWidth={5} strokeLinecap="round" />
-      {soft(p) ? <Path d="M-2 -40 C-4 -80 -2 -120 -4 -150 M7 -20 C4 -60 7 -96 6 -130" stroke={p.woodShade} strokeWidth={2} opacity={0.55} fill="none" strokeLinecap="round" /> : null}
+      <Defs><LinearGradient id={`${id}t`} x1={0} y1={0} x2={1} y2={0}><Stop offset={0} stopColor={mix(mix(p.woodShade, p.stoneShade, 0.2), p.shadow, 0.25)} /><Stop offset={1} stopColor={bark} /></LinearGradient></Defs>
+      <Path d="M-20 18 C-10 8 -7 -40 -7 -96 C-7 -150 -14 -210 -34 -262 L-25 -266 C-12 -238 -3 -214 0 -192 C6 -216 18 -246 33 -264 L39 -259 C26 -230 13 -192 10 -150 C8 -100 9 -40 13 -8 C16 6 22 13 29 17 C16 14 10 14 5 18 C-3 13 -11 14 -20 18 Z" fill={`url(#${id}t)`} {...edge(p, 1.6)} />
+      <Path d="M9 -184 C18 -191 28 -196 38 -197" stroke={bark} strokeWidth={3.2} strokeLinecap="round" fill="none" />
+      {soft(p) ? <Path d="M-2 -30 C-4 -80 -1 -120 -3 -160 M4 -16 C2 -60 5 -100 4 -140" stroke={p.woodShade} strokeWidth={1.1} opacity={0.45} fill="none" strokeLinecap="round" /> : null}
     </>
   );
 }
 
 /** The crown hangs low on the outer side, so it still reads as a tree when the words cover the top of the view. */
-const CROWN = 'M-196 -186 C-216 -222 -194 -264 -156 -268 C-152 -310 -98 -334 -56 -317 C-20 -342 36 -333 46 -304 C76 -298 86 -266 66 -249 C60 -228 36 -219 18 -231 C10 -214 -8 -206 -20 -210 C-10 -186 -28 -158 -52 -160 C-52 -128 -92 -108 -120 -124 C-148 -104 -190 -120 -188 -150 C-204 -156 -208 -176 -196 -186 Z';
+const CROWN = foliage([[-150, -222, 42], [-104, -272, 46], [-46, -288, 42], [12, -290, 34], [46, -276, 26], [-6, -254, 28], [-66, -238, 40], [-126, -178, 38], [-166, -176, 30], [-74, -190, 30], [-100, -146, 26]], 21);
+const HEDGE = foliage([[-238, -150, 44], [-194, -160, 42], [-150, -138, 38], [-114, -106, 32], [-92, -72, 24], [-220, -88, 46], [-168, -78, 42], [-120, -50, 34], [-250, -46, 40]], 34);
 function crown(p: Palette) {
-  const e = edge(p);
-  const shade = mix(p.leafDeep, p.tree, 0.35);
-  const lit = mix(p.leaf, p.treeLight, 0.35);
+  const shade = mix(p.leafDeep, p.tree, 0.4);
   return (
     <>
-      <Path d={CROWN} fill={shade} {...e} />
-      <Path d="M-184 -196 C-200 -226 -178 -254 -148 -254 C-142 -294 -90 -314 -52 -300 C-22 -322 28 -314 34 -290 C54 -282 54 -262 38 -257 C22 -243 -4 -249 -14 -257 C-32 -238 -62 -240 -74 -252 C-84 -226 -118 -222 -134 -236 C-140 -204 -168 -188 -184 -196 Z" fill={lit} />
-      <Path d="M-170 -150 C-172 -176 -140 -186 -124 -170 C-112 -190 -76 -190 -70 -168 C-58 -170 -50 -162 -56 -154 C-66 -138 -90 -136 -100 -146 C-118 -128 -160 -128 -170 -150 Z" fill={mix(shade, lit, 0.62)} />
-      {soft(p) ? <Path d="M-124 -272 C-114 -284 -100 -284 -92 -278 M-58 -291 C-48 -301 -32 -299 -26 -292 M0 -294 C8 -302 20 -298 22 -290 M-160 -226 C-152 -236 -140 -236 -134 -230 M-70 -266 C-60 -274 -48 -272 -42 -266 M10 -270 C18 -276 28 -274 30 -268 M-146 -164 C-138 -172 -128 -170 -122 -164 M-98 -168 C-90 -176 -78 -174 -74 -168" stroke={mix(p.leaf, p.sun, 0.5)} strokeWidth={3.4} strokeLinecap="round" fill="none" opacity={0.62} /> : null}
-      {soft(p) ? <Path d="M-176 -134 q12 8 24 -2 M-128 -138 q12 8 26 -3 M-52 -222 q10 8 22 -4 M46 -240 q8 2 12 -8" stroke={p.leaf} strokeWidth={3} strokeLinecap="round" fill="none" opacity={0.6} /> : null}
+      {p.look === 'clear' ? <Path d={CROWN.body} {...edge(p, 2.8)} /> : null}
+      <Path d={CROWN.body} fill={shade} />
+      <Path d={CROWN.lit} fill={mix(shade, p.leaf, 0.15)} />
+      <Path d={CROWN.leaves} fill={mix(shade, p.treeLight, 0.42)} opacity={0.7} />
     </>
   );
 }
 
 /** Thick planting behind the wall on both sides: it closes the view gently where the land runs out. */
 function copse(p: Palette) {
-  const back = mix(p.tree, p.hillNear, 0.35);
-  const front = mix(p.leafDeep, p.tree, 0.55);
+  const shade = mix(p.tree, p.hillNear, 0.3);
   return (
     <>
-      <Path d="M-262 0 V-214 C-248 -232 -218 -230 -210 -208 C-190 -222 -160 -212 -158 -188 C-138 -194 -118 -180 -122 -160 C-104 -160 -92 -144 -100 -128 C-88 -118 -90 -98 -100 -92 V0 Z" fill={back} {...edge(p)} />
-      <Path d="M-262 0 V-132 C-246 -150 -216 -148 -208 -126 C-190 -142 -158 -134 -154 -110 C-136 -120 -108 -108 -108 -86 C-88 -90 -68 -76 -72 -58 C-58 -52 -56 -34 -64 -28 V0 Z" fill={front} {...edge(p)} />
-      {soft(p) ? <Path d="M-250 -122 C-242 -130 -232 -130 -226 -124 M-196 -116 C-188 -124 -176 -122 -170 -116 M-146 -92 C-138 -100 -126 -98 -122 -90 M-104 -70 C-98 -76 -88 -74 -84 -68 M-232 -86 C-224 -92 -214 -90 -210 -84 M-172 -72 C-164 -80 -152 -78 -148 -70" stroke={mix(p.leaf, front, 0.25)} strokeWidth={3.4} strokeLinecap="round" fill="none" opacity={0.7} /> : null}
+      <Path d={`${HEDGE.body}M-262 0 V-140 H-160 L-92 -70 V0 Z`} fill={shade} />
+      <Path d={HEDGE.lit} fill={mix(shade, p.leafDeep, 0.4)} />
+      <Path d={HEDGE.leaves} fill={mix(shade, p.leaf, 0.4)} opacity={0.75} />
     </>
   );
 }
@@ -143,18 +141,14 @@ function copse(p: Palette) {
 const BULBS = Array.from({ length: 10 }, (_, i) => cable((i + 0.5) / 10));
 function lights(p: Palette, id: string) {
   const on = p.lamp;
-  const tones = [p.marigold, p.coral, p.teal];
+  const cord = mix(p.woodShade, p.shadow, 0.45);
   return (
     <>
-      <Defs><RadialGradient id={`${id}g`}><Stop offset={0} stopColor={p.sun} stopOpacity={0.85 * on} /><Stop offset={0.35} stopColor={p.marigold} stopOpacity={0.4 * on} /><Stop offset={1} stopColor={p.marigold} stopOpacity={0} /></RadialGradient></Defs>
-      <Path d="M36 -260 Q194 -212 352 -260" stroke={mix(p.woodShade, p.shadow, 0.4)} strokeWidth={1.8} fill="none" />
-      {on > 0.02 ? BULBS.map((b) => <Circle key={b.x} cx={b.x} cy={b.y + 9} r={20} fill={`url(#${id}g)`} />) : null}
-      {BULBS.map((b, i) => (
-        <G key={b.x} transform={`translate(${b.x} ${b.y}) scale(0.72) translate(${-b.x} ${-b.y})`}>
-          <Path d={`M${b.x - 2.6} ${b.y} h5.2 v4 h-5.2 Z`} fill={mix(p.woodShade, p.shadow, 0.4)} />
-          <Path d={`M${b.x - 2.4} ${b.y + 3.6} C${b.x - 7} ${b.y + 9} ${b.x - 4.6} ${b.y + 15} ${b.x} ${b.y + 15} C${b.x + 4.6} ${b.y + 15} ${b.x + 7} ${b.y + 9} ${b.x + 2.4} ${b.y + 3.6} Z`} fill={mix(tones[i % 3], p.sun, 0.18 + 0.66 * on)} {...edge(p, 1.2)} />
-        </G>
-      ))}
+      <Defs><RadialGradient id={`${id}g`}><Stop offset={0} stopColor={p.sun} stopOpacity={0.7 * on} /><Stop offset={0.35} stopColor={p.marigold} stopOpacity={0.26 * on} /><Stop offset={1} stopColor={p.marigold} stopOpacity={0} /></RadialGradient></Defs>
+      <Path d="M36 -260 Q194 -212 352 -260" stroke={cord} strokeWidth={1.1} fill="none" />
+      {on > 0.02 ? BULBS.map((b) => <Circle key={b.x} cx={b.x} cy={b.y + 5} r={13} fill={`url(#${id}g)`} />) : null}
+      <Path d={BULBS.map((b) => `M${b.x} ${b.y} v3`).join('')} stroke={cord} strokeWidth={1.8} />
+      {BULBS.map((b) => <Circle key={b.x} cx={b.x} cy={b.y + 5.2} r={2.4} fill={mix(p.wallLight, p.sun, on)} stroke={mix(cord, p.wallLight, 0.55 - 0.3 * on)} strokeWidth={p.look === 'clear' ? 1 : 0.6} />)}
     </>
   );
 }

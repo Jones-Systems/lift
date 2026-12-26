@@ -2,7 +2,7 @@
 // (for a band, a cable or the shadow) stretches those views.
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, Ellipse, Path, RadialGradient, Stop } from 'react-native-svg';
 import type { InjuryArea } from '../model';
 import { mix, type Palette } from '../paletteTokens';
@@ -126,8 +126,8 @@ export function Coming({ leaving, calm, first, lift = 0, children }: { leaving: 
 type Spot = { row: number; at: readonly [number, number]; r: number };
 /** Where each area sits on the body, in the rest-pose coordinates of the piece it rides on. */
 const SPOTS: Readonly<Record<Exclude<InjuryArea, 'other'>, Spot>> = {
-  neck: { row: 2, at: [-1.5, -63], r: 14 },
-  shoulder: { row: 3, at: [0.5, -46], r: 18 },
+  neck: { row: 2, at: [-0.8, -60.6], r: 12 },
+  shoulder: { row: 3, at: [0, -48], r: 16 },
   'upper-back': { row: 1, at: [-8, -44], r: 22 },
   'lower-back': { row: 1, at: [-8, -12], r: 21 },
   'elbow-wrist': { row: 4, at: [0, -10], r: 19 },
@@ -176,27 +176,5 @@ export function Glow({ frame, areas, layer, palette, unit, calm }: { frame: Shar
   if (areas.some((a) => !lit.includes(a))) setLit([...lit, ...areas.filter((a) => !lit.includes(a))]);
   return <>{lit.filter((a) => (a === 'other') === (layer === 'behind')).map((a) => <Warmth key={a} frame={frame} area={a} on={areas.includes(a)} palette={palette} unit={unit} calm={calm} />)}</>;
 }
-
-/* ---------------- a blink now and then ---------------- */
-
-export const Blink = memo(function Blink({ frame, tones, unit, calm }: { frame: SharedValue<number[]>; tones: Tones; unit: number; calm: boolean }) {
-  const shut = useSharedValue(0);
-  useEffect(() => {
-    if (calm) { shut.value = 0; return undefined; }
-    const quick = { duration: timing.blink, reduceMotion: ReduceMotion.Never } as const;
-    shut.value = withRepeat(withSequence(withDelay(timing.blinkEvery, withTiming(1, quick), ReduceMotion.Never), withDelay(timing.blink, withTiming(0, quick), ReduceMotion.Never)), -1, false, undefined, ReduceMotion.Never);
-    return () => cancelAnimation(shut);
-  }, [calm, shut]);
-  const style = useAnimatedStyle(() => ({ opacity: shut.value }));
-  const box: Box = [6.6, -77, 4.4, 4.6];
-  return (
-    <Riding frame={frame} row={2} box={box} unit={unit}>
-      <Reanimated.View style={style}><Svg width={box[2] * unit} height={box[3] * unit} viewBox={box.join(' ')}>
-        <Ellipse cx={8.8} cy={-74.9} rx={2.1} ry={2} fill={tones.skin.base} />
-        <Ellipse cx={8.8} cy={-74.3} rx={1.7} ry={0.45} fill={tones.face} />
-      </Svg></Reanimated.View>
-    </Riding>
-  );
-});
 
 const s = StyleSheet.create({ piece: { position: 'absolute', left: 0, top: 0 } });

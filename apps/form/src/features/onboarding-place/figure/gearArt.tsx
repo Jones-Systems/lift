@@ -1,4 +1,5 @@
-// What the person holds, in the same light as the room, drawn round (0, 0): the middle of the hand.
+// What the person holds, in the same light as the room, drawn round (0, 0): the middle of the hand. Iron, steel,
+// rubber and plain cloth, in the same shapes and sizes as the equipment standing in the room.
 import type { ReactNode } from 'react';
 import { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
@@ -7,62 +8,61 @@ import type { Box } from './bodyArt';
 
 export type GearArt = { box: Box; draw: (p: Palette, id: string) => ReactNode };
 
+/** Painted steel, and cast iron or rubber. Both catch a little lamplight in the evening. */
+export const steel = (p: Palette) => mix(mix(p.metalShade, p.shadow, 0.5), p.metal, 0.6 * p.lamp);
+export const iron = (p: Palette) => mix(mix(p.metalShade, p.shadow, 0.72), p.metal, 0.42 * p.lamp);
+export const bandColor = (p: Palette) => mix(p.marigold, p.stoneShade, 0.24);
 const dim = (p: Palette, away: boolean) => (c: string) => (away ? mix(c, p.shadow, 0.2) : c);
 
 const dumbbell = (away: boolean): GearArt => ({
-  box: [-17, -8, 34, 16],
+  box: [-19, -9, 38, 18],
   draw: (p) => {
     const d = dim(p, away);
-    // One of each colour, like the pair on the floor.
-    const head = away ? d(p.teal) : p.marigold;
-    const low = mix(head, p.woodShade, 0.4);
-    return <>
-      <Rect x={-8} y={-1.7} width={16} height={3.4} rx={1.7} fill={d(p.metalShade)} {...edge(p, 1.1)} />
-      {[-1, 1].map((side) => <G key={side}>
-        <Rect x={side < 0 ? -14.2 : 10} y={-4.4} width={4.2} height={8.8} rx={2.2} fill={low} {...edge(p, 1.1)} />
-        <Rect x={side < 0 ? -11.8 : 6.6} y={-6.6} width={5.2} height={13.2} rx={2.6} fill={head} {...edge(p, 1.1)} />
-        <Rect x={side < 0 ? -10.6 : 7.8} y={-5} width={1.7} height={6} rx={0.85} fill={mix(head, p.sun, 0.55)} />
+    const c = d(iron(p));
+    return <G transform="scale(0.86)">
+      <Path d="M-9 0 C-4 -1 4 -1 9 0" stroke={d(mix(p.metal, p.shadow, 0.12))} strokeWidth={4.2} fill="none" />
+      {[-1, 1].map((side) => <G key={side} transform={`scale(${side} 1)`}>
+        <Path d="M8.6 -8.4 H18.4 L21 -5 V5 L18.4 8.4 H8.6 Z" fill={c} {...edge(p, 1)} />
+        <Path d="M8.6 -8.4 H18.4 L21 -5 L20.6 -2.8 H8.6 Z" fill={mix(c, p.wallLight, 0.24)} />
+        <Path d="M8.6 3.4 H20.8 L18.4 8.4 H8.6 Z" fill={mix(c, p.shadow, 0.4)} />
       </G>)}
-    </>;
+    </G>;
   },
 });
 
 const kettlebell = (away: boolean): GearArt => ({
-  box: [-14, -6, 28, 34],
+  box: [-13, -4, 26, 36],
   draw: (p) => {
-    const d = dim(p, away);
-    const body = d(p.coral);
-    return <>
-      <Path stroke={mix(body, p.shadow, 0.5)} strokeWidth={4.6} strokeLinecap="round" fill="none" d="M-6.6 9.6 C-9.4 2 -6.8 -1.4 0 -1.4 C6.8 -1.4 9.4 2 6.6 9.6" />
-      <Path stroke={d(p.metalShade)} strokeWidth={2.4} strokeLinecap="round" fill="none" d="M-6.6 9.6 C-9.4 2 -6.8 -1.4 0 -1.4 C6.8 -1.4 9.4 2 6.6 9.6" />
-      <Path fill={mix(body, p.shadow, 0.16)} {...edge(p, 1.3)} d="M0 6 C8 6 12 11 12 16.4 C12 21 9.4 24 6.4 26 L-6.4 26 C-9.4 24 -12 21 -12 16.4 C-12 11 -8 6 0 6 Z" />
-      <Path fill={body} d="M0 6.6 C7.6 6.6 11.4 11.2 11.4 16 C11.4 20 9.4 22.6 7 24 C-1 24 -8.6 18.6 -9.6 10.6 C-7.6 8 -4.2 6.6 0 6.6 Z" />
-      <Circle cx={1} cy={16.4} r={4.6} fill={mix(body, p.wallLight, 0.75)} />
-      <Path stroke={body} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" fill="none" d="M-0.9 16.4 l1.5 1.6 l2.6 -3" />
-    </>;
+    const c = dim(p, away)(iron(p));
+    return <G transform="translate(0 30.4) scale(0.82)">
+      <Path d="M-8.4 -22 C-12.4 -30 -11 -37.4 -5.4 -38.2 H5.4 C11 -37.4 12.4 -30 8.4 -22" fill="none" stroke={c} strokeWidth={4.4} strokeLinecap="round" />
+      <Path d="M-8 0 C-13 -3 -14.2 -8.8 -14.2 -13.4 C-14.2 -21 -8 -26.4 0 -26.4 C8 -26.4 14.2 -21 14.2 -13.4 C14.2 -8.8 13 -3 8 0 Z" fill={c} {...edge(p, 1.2)} />
+      <Path d="M-11.6 -14.4 C-11 -20 -6 -24 -0.6 -24.4 C-5 -21.6 -8.4 -18 -9 -12.6 Z" fill={mix(c, p.wallLight, 0.2)} />
+      <Path d="M-13.4 -9.4 C-7 -7 7 -7 13.4 -9.4" stroke={mix(p.coral, p.stoneShade, 0.14)} strokeWidth={2} fill="none" />
+    </G>;
   },
 });
 
-/** A barbell seen from its end: the big plate, the small plate, the hub and the tip of the bar. */
+/** A barbell seen from its end: an iron plate, its raised rim and hub, and the end of the sleeve. */
 const barbell = (away: boolean): GearArt => ({
-  box: [-17, -17, 34, 34],
+  box: [-20, -20, 40, 40],
   draw: (p) => {
     const d = dim(p, away);
-    const plate = d(p.teal);
+    const c = d(iron(p));
     return <>
-      <Circle r={14.4} fill={mix(plate, p.wallLight, 0.42)} {...edge(p, 1.3)} />
-      <Circle r={13} fill={plate} />
-      <Circle r={8.6} fill={d(p.marigold)} /><Circle r={8.6} fill="none" stroke={mix(plate, p.shadow, 0.35)} strokeWidth={1} opacity={0.6} />
-      <Circle r={4.2} fill={d(p.metal)} /><Circle r={2} fill={d(p.metalShade)} />
-      <Path stroke={mix(plate, p.wallLight, 0.6)} strokeWidth={1.6} strokeLinecap="round" fill="none" opacity={0.85} d="M2.8 -10.6 Q8.6 -8.8 10.4 -3.8" />
+      <Circle r={18.6} fill={c} {...edge(p, 1.2)} />
+      <Circle r={16.4} fill="none" stroke={mix(c, p.wallLight, 0.26)} strokeWidth={0.9} />
+      <Circle r={8} fill="none" stroke={mix(c, p.shadow, 0.5)} strokeWidth={0.9} />
+      <Path stroke={mix(p.teal, p.stoneShade, 0.1)} strokeWidth={1.2} fill="none" d="M-12.4 0 A12.4 12.4 0 0 1 12.4 0" opacity={0.85} />
+      <Circle r={3.8} fill={d(p.metalShade)} /><Circle r={2.4} fill={d(p.metal)} />
     </>;
   },
 });
 
-/** Cable handles: a small bar in the hand. */
+/** A cable handle: a short rubber grip in the hand. */
 const handle = (away: boolean): GearArt => ({
-  box: [-5, -9, 10, 18],
-  draw: (p) => <Rect x={-2} y={-8} width={4} height={16} rx={2} fill={dim(p, away)(p.coral)} {...edge(p, 1.1)} />,
+  box: [-4, -9, 8, 18],
+  draw: (p) => <Rect x={-1.7} y={-8} width={3.4} height={16} rx={1.6} fill={dim(p, away)(iron(p))} {...edge(p, 1)} />,
 });
 
 export const HELD: Readonly<Record<'dumbbells' | 'kettlebell' | 'barbell' | 'cable', { near: GearArt; far: GearArt }>> = {
@@ -75,31 +75,30 @@ export const HELD: Readonly<Record<'dumbbells' | 'kettlebell' | 'barbell' | 'cab
 /** One hundred units of band or cable, stretched to fit by its view. */
 export const LINE = 100;
 export const lineArt = (cable: boolean, away: boolean): GearArt => ({
-  box: [0, -3.5, LINE, 7],
+  box: [0, -3, LINE, 6],
   draw: (p) => {
     const d = dim(p, away);
-    const half = cable ? 0.9 : 2.1;
+    const half = cable ? 0.65 : 1.4;
     const firm = edge(p).stroke;
     return <>
-      {firm ? <Rect x={0} y={-half - 1.1} width={LINE} height={half * 2 + 2.2} fill={firm} /> : null}
-      <Rect x={0} y={-half} width={LINE} height={half * 2} fill={cable ? d(p.metalShade) : d(mix(p.marigold, p.clay, 0.12))} />
-      {cable ? null : <Rect x={0} y={-1.5} width={LINE} height={1} fill={p.sun} opacity={away ? 0.12 : 0.35} />}
+      {firm ? <Rect x={0} y={-half - 0.9} width={LINE} height={half * 2 + 1.8} fill={firm} /> : null}
+      <Rect x={0} y={-half} width={LINE} height={half * 2} fill={d(cable ? p.metalShade : bandColor(p))} />
+      {cable ? null : <Rect x={0} y={0.3} width={LINE} height={half - 0.3} fill={mix(bandColor(p), p.shadow, 0.24)} />}
     </>;
   },
 });
 
-/** A warm drink. Its handle faces the person. */
+/** A plain stoneware cup. Its handle faces the person. */
 export const CUP: GearArt = {
-  box: [-12, -15, 24, 25],
+  box: [-8, -10, 15, 17],
   draw: (p) => {
-    const glaze = mix(p.wallLight, p.teal, 0.12 + 0.1 * p.lamp);
-    const low = mix(glaze, p.shadow, 0.22);
+    const glaze = mix(p.wallLight, p.stone, 0.28);
+    const low = mix(glaze, p.shadow, 0.2);
     return <>
-      <Path d="M-7 -6 C-11.6 -6.6 -11.6 3 -6.4 2.6" stroke={low} strokeWidth={2.4} strokeLinecap="round" fill="none" />
-      <Path d="M-8 -10 H8.4 V2.6 C8.4 7 5 9 0.2 9 C-4.6 9 -8 7 -8 2.6 Z" fill={glaze} {...edge(p, 1.3)} />
-      <Path d="M4.6 -10 H8.4 V2.6 C8.4 7 5 9 0.2 9 C3.4 7.6 4.6 5 4.6 1.6 Z" fill={low} opacity={0.55} />
-      <Ellipse cx={0.2} cy={-10} rx={8.2} ry={2} fill={mix(p.woodShade, p.shadow, 0.3)} stroke={low} strokeWidth={0.9} />
-      <Path d="M-8 -5.4 H8.4" stroke={p.teal} strokeWidth={2} />
+      <Path d="M-4.4 -4 C-7.4 -4.2 -7.4 1.8 -4 1.6" stroke={low} strokeWidth={1.3} strokeLinecap="round" fill="none" />
+      <Path d="M-4.9 -7 H5.2 L4.7 3 C4.6 4.8 3.4 5.6 1.8 5.6 H-1.6 C-3.2 5.6 -4.3 4.8 -4.4 3 Z" fill={glaze} {...edge(p, 1)} />
+      <Path d="M2.6 -7 H5.2 L4.7 3 C4.6 4.8 3.4 5.6 1.8 5.6 C2.4 4.6 2.6 3.4 2.6 2 Z" fill={low} opacity={0.5} />
+      <Ellipse cx={0.15} cy={-7} rx={5} ry={1.2} fill={mix(p.woodShade, p.shadow, 0.35)} stroke={low} strokeWidth={0.6} />
     </>;
   },
 };

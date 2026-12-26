@@ -30,14 +30,14 @@ export type GearProps = {
 type Spot = readonly [number, number];
 /** Where each thing stands: x, and the y of its foot or hook. The middle (135..255) is kept free for a person. */
 const GEAR_AT: Readonly<Record<Place, Partial<Record<GearId, Spot>>>> = {
-  home: { chair: [38, 20], kettlebell: [98, 32], barbell: [60, 90], bands: [18, -228], bench: [320, 28], dumbbells: [343, 88] },
-  outside: { bench: [320, 30], bands: [36, -196], dumbbells: [62, 88], kettlebell: [100, 36] },
-  gym: { bench: [66, 32], barbell: [60, 92], machines: [343, 6], kettlebell: [298, 38], dumbbells: [343, 90], bands: [17, -212] },
+  home: { chair: [38, 20], kettlebell: [98, 32], barbell: [60, 82], bands: [1, -154], bench: [330, 26], dumbbells: [343, 77] },
+  outside: { bench: [320, 30], bands: [36, -196], dumbbells: [62, 78], kettlebell: [100, 36] },
+  gym: { bench: [66, 32], barbell: [60, 84], machines: [343, 6], kettlebell: [298, 38], dumbbells: [343, 78], bands: [17, -212] },
 };
 const AREA_AT: Readonly<Record<Place, Record<InjuryArea, Spot>>> = {
-  home: { neck: [146, -61], shoulder: [370, -224], 'upper-back': [250, 8], 'lower-back': [114, -61], 'elbow-wrist': [240, -61], hip: [122, 12], knee: [276, 97], 'ankle-foot': [288, 53], other: [272, -61] },
-  outside: { neck: [44, -39], shoulder: [352, -196], 'upper-back': [252, 12], 'lower-back': [84, -39], 'elbow-wrist': [350, -39], hip: [124, 14], knee: [288, 97], 'ankle-foot': [298, 56], other: [324, -39] },
-  gym: { neck: [105, -64], shoulder: [44, -212], 'upper-back': [142, 10], 'lower-back': [138, -64], 'elbow-wrist': [252, -64], hip: [258, 12], knee: [276, 98], 'ankle-foot': [282, 66], other: [285, -64] },
+  home: { neck: [150, -61], shoulder: [384, -168], 'upper-back': [298, 8], 'lower-back': [118, -61], 'elbow-wrist': [224, -61], hip: [122, 12], knee: [288, 86], 'ankle-foot': [288, 53], other: [258, -61] },
+  outside: { neck: [44, -39], shoulder: [352, -196], 'upper-back': [252, 12], 'lower-back': [84, -39], 'elbow-wrist': [350, -39], hip: [124, 14], knee: [290, 88], 'ankle-foot': [298, 56], other: [324, -39] },
+  gym: { neck: [105, -64], shoulder: [44, -212], 'upper-back': [142, 10], 'lower-back': [138, -64], 'elbow-wrist': [252, -64], hip: [258, 12], knee: [288, 88], 'ankle-foot': [282, 66], other: [285, -64] },
 };
 const GEAR_WAY: Readonly<Record<GearId, Arrival>> = {
   chair: 'slide', bench: 'tip', bands: 'swing', dumbbells: 'lay', kettlebell: 'lower', barbell: 'rack', machines: 'rise',
@@ -68,7 +68,7 @@ function itemsFor({ place, gear, areas }: GearProps): Item[] {
 
 /** The weights a paper tag can be tied to, first choice first, and where its string is tied, from the foot of each. */
 const WEIGHTS = ['dumbbells', 'kettlebell', 'barbell', 'machines'] as const;
-const TIED: Readonly<Record<(typeof WEIGHTS)[number], Spot>> = { dumbbells: [0, -37], kettlebell: [0, -43], barbell: [0, -42], machines: [-12, -120] };
+const TIED: Readonly<Record<(typeof WEIGHTS)[number], Spot>> = { dumbbells: [-6, -12], kettlebell: [0, -37], barbell: [0, -23], machines: [-22, -120] };
 type MatAt = 'rolled' | 'out' | 'shelf';
 
 const depthOf = (i: Item) => (i.art === LUMBAR ? 21 : i.at[1]);
@@ -206,7 +206,7 @@ function Shade({ box, foot, a, up, way, side }: { box: Box; foot: number; a: Sha
 function Handle({ air }: { air: SharedValue<number> }) {
   const { unit } = useStage();
   const from = GEAR_ART.machines.box;
-  const box: Box = { x: 37 + HANDLE.box.x - from.x, y: -218 - from.y, w: HANDLE.box.w, h: HANDLE.box.h };
+  const box: Box = { x: 35 + HANDLE.box.x - from.x, y: -220 - from.y, w: HANDLE.box.w, h: HANDLE.box.h };
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${gust(air.value, 0.7) * 2.4}deg` }] }));
   return <Reanimated.View style={[s.piece, placed(box, unit), s.hangs, style]}><Drawing box={HANDLE.box}>{HANDLE.draw}</Drawing></Reanimated.View>;
 }
@@ -243,10 +243,10 @@ function across(v: number): number {
 }
 
 type Stow = Readonly<{ x: number; y: number; turn: number }>;
-/** Rolled up it leans against the wall; put away it lies on the bookcase, the garden wall or the gym rack. */
+/** Rolled up it leans against the wall; put away it lies on the low shelf under the window, or on the garden wall. */
 const ROLLED: Readonly<Record<Place, Stow>> = { home: { x: 80, y: 9, turn: -5 }, outside: { x: 66, y: 10, turn: -6 }, gym: { x: 92, y: 6, turn: -4 } };
 const SHELVED: Readonly<Record<Place, Stow>> = {
-  home: { x: -23, y: -88 - BUNDLE.half, turn: -90 }, outside: { x: -48, y: -39 - BUNDLE.half, turn: -90 }, gym: { x: -22, y: -106 - BUNDLE.half, turn: -90 },
+  home: { x: 272, y: -18 - BUNDLE.half, turn: -90 }, outside: { x: 374, y: -39 - BUNDLE.half, turn: -90 }, gym: { x: 272, y: -18 - BUNDLE.half, turn: -90 },
 };
 /** The share of the way out that is carrying it to the floor; the rest is unrolling. */
 const CARRY = 0.42;
@@ -311,7 +311,7 @@ function Mat({ which, at, still, wait, onGone }: { which: Place; at: MatAt | nul
 /* ---------------- the bell ---------------- */
 
 /** On the sill at home and in the gym, on the end of the wall outside. */
-const BELL_AT: Readonly<Record<Place, Spot>> = { home: [296, -60], outside: [109, -39], gym: [314, -64] };
+const BELL_AT: Readonly<Record<Place, Spot>> = { home: [324, -60], outside: [109, -39], gym: [314, -64] };
 /** Set down with one small ring, tilted by its handle and still again. */
 function Bell({ which, here, still }: { which: Place; here: boolean; still: boolean }) {
   const { unit, calm } = useStage();

@@ -5,7 +5,7 @@ import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, us
 import { Circle, Ellipse, G, Path } from 'react-native-svg';
 import type { Place } from '../model';
 import { mix, type Palette } from '../paletteTokens';
-import { Drawing, edge, placed, soft, spanOf, useBuild } from './roomsKit';
+import { Drawing, edge, placed, spanOf, useBuild } from './roomsKit';
 import { useStage, type Box } from './stage';
 
 /** Minutes of warming up and seconds of rest between sets. */
@@ -14,13 +14,13 @@ export type Times = { warmup: number; rest: number };
 /* ---------------- the clock ---------------- */
 
 type Dial = { x: number; y: number; r: number; flat: number };
-/** On the wall indoors. Outside it is a sundial, seen from the side, so its face is flattened. */
+/** A clock on the sill at home and on the wall at the gym. Outside it is a sundial, its face flattened by the view. */
 const DIAL: Readonly<Record<Place, Dial>> = {
-  home: { x: 371, y: -277, r: 18, flat: 1 }, outside: { x: 134, y: -52, r: 19, flat: 0.44 }, gym: { x: 372, y: -297, r: 18, flat: 1 },
+  home: { x: 292, y: -85, r: 17, flat: 1 }, outside: { x: 134, y: -53, r: 16, flat: 0.4 }, gym: { x: 346, y: -262, r: 16, flat: 1 },
 };
 const TICKS = Array.from({ length: 12 }, (_, i) => {
   const a = (i * Math.PI) / 6;
-  const from = i % 3 ? 0.8 : 0.72;
+  const from = i % 3 ? 0.83 : 0.74;
   return `M${(Math.sin(a) * from).toFixed(3)} ${(-Math.cos(a) * from).toFixed(3)} L${(Math.sin(a) * 0.88).toFixed(3)} ${(-Math.cos(a) * 0.88).toFixed(3)}`;
 }).join('');
 /** A wedge of `deg` degrees from twelve o'clock is this half disc, turned, seen through the right half of the dial. */
@@ -28,7 +28,7 @@ const HALF = 'M0 -1 A1 1 0 0 1 0 1 Z';
 
 const plate = (rim: string, dial: string, sundial: boolean) => (p: Palette) => (
   <>
-    <Circle cx={0} cy={0} r={1.16} fill={rim} {...(p.look === 'clear' ? { stroke: mix(p.ink, p.wood, 0.25), strokeWidth: 0.1 } : {})} />
+    <Circle cx={0} cy={0} r={1.07} fill={rim} {...(p.look === 'clear' ? { stroke: mix(p.ink, p.wood, 0.25), strokeWidth: 0.07 } : {})} />
     <Circle cx={0} cy={0} r={0.96} fill={dial} />
     {sundial ? <Circle cx={0} cy={0} r={0.96} fill="none" stroke={p.stoneShade} strokeWidth={0.05} /> : null}
   </>
@@ -73,18 +73,18 @@ export const Clock = memo(function Clock({ which, times }: { which: Place; times
   const half = r * 0.94;
   return (
     <>
-      {sundial ? <Stand /> : null}
+      {sundial ? <Stand /> : which === 'home' ? <Plinth /> : null}
       <Reanimated.View pointerEvents="none" style={[s.piece, placed(face, unit), come]}>
-        <DrawingIn box={unitBox} size={face.w}>{(p) => plate(sundial ? p.stoneShade : p.wood, sundial ? mix(p.stone, p.wallLight, 0.45) : p.wallLight, sundial)(p)}</DrawingIn>
+        <DrawingIn box={unitBox} size={face.w}>{(p) => plate(sundial ? p.stoneShade : which === 'home' ? mix(p.woodShade, p.shadow, 0.15) : mix(p.metalShade, p.shadow, 0.55), sundial ? mix(p.stone, p.wallLight, 0.45) : mix(p.wallLight, p.lakeShine, p.lamp * 0.72), sundial)(p)}</DrawingIn>
         <View style={[s.piece, s.clip, placed({ x: r * k, y: r * k - half, w: half, h: half * 2 }, unit)]}>
           <Reanimated.View style={[s.piece, placed({ x: -half, y: 0, w: half * 2, h: half * 2 }, unit), wedge]}>
-            <DrawingIn box={{ x: -1, y: -1, w: 2, h: 2 }} size={half * 2}>{(p) => <Path d={HALF} fill={mix(p.marigold, p.sun, 0.12)} />}</DrawingIn>
+            <DrawingIn box={{ x: -1, y: -1, w: 2, h: 2 }} size={half * 2}>{(p) => <Path d={HALF} fill={mix(p.marigold, p.wallLight, 0.22)} />}</DrawingIn>
           </Reanimated.View>
         </View>
-        <View style={StyleSheet.absoluteFill}><DrawingIn box={unitBox} size={face.w}>{(p) => <Path d={TICKS} stroke={mix(p.ink, p.wallLight, p.lamp > 0.6 ? 0 : 0.2)} strokeWidth={0.075} strokeLinecap="round" />}</DrawingIn></View>
-        {sundial ? null : <Reanimated.View style={[StyleSheet.absoluteFill, short]}><DrawingIn box={unitBox} size={face.w}>{(p) => <Path d="M0 0.1 V-0.46" stroke={hand(p)} strokeWidth={0.14} strokeLinecap="round" />}</DrawingIn></Reanimated.View>}
+        <View style={StyleSheet.absoluteFill}><DrawingIn box={unitBox} size={face.w}>{(p) => <Path d={TICKS} stroke={hand(p)} strokeWidth={0.045} strokeLinecap="round" />}</DrawingIn></View>
+        {sundial ? null : <Reanimated.View style={[StyleSheet.absoluteFill, short]}><DrawingIn box={unitBox} size={face.w}>{(p) => <Path d="M0 0.1 V-0.46" stroke={hand(p)} strokeWidth={0.095} strokeLinecap="round" />}</DrawingIn></Reanimated.View>}
         <Reanimated.View style={[StyleSheet.absoluteFill, long]}>
-          <DrawingIn box={unitBox} size={face.w}>{(p) => (sundial ? <Path d="M-0.05 0 L0 -0.86 L0.05 0 Z" fill={hand(p)} stroke={hand(p)} strokeWidth={0.05} strokeLinejoin="round" /> : <><Path d="M0 0.16 V-0.7" stroke={hand(p)} strokeWidth={0.1} strokeLinecap="round" /><Circle cx={0} cy={0} r={0.12} fill={p.coral} /></>)}</DrawingIn>
+          <DrawingIn box={unitBox} size={face.w}>{(p) => (sundial ? <Path d="M-0.05 0 L0 -0.86 L0.05 0 Z" fill={hand(p)} stroke={hand(p)} strokeWidth={0.05} strokeLinejoin="round" /> : <><Path d="M0 0.16 V-0.72" stroke={hand(p)} strokeWidth={0.065} strokeLinecap="round" /><Circle cx={0} cy={0} r={0.075} fill={hand(p)} /></>)}</DrawingIn>
         </Reanimated.View>
       </Reanimated.View>
       {sundial ? <Gnomon /> : null}
@@ -113,16 +113,27 @@ function Stand() {
           const e = edge(p, 1.5);
           return (
             <>
-              <Ellipse cx={134} cy={4} rx={24} ry={5} fill={p.shadow} opacity={0.16} />
-              <Path d="M126 -46 H142 C140 -34 140 -20 144 -4 H124 C128 -20 128 -34 126 -46 Z" fill={p.stone} {...e} />
-              <Path d="M136 -46 H142 C140 -34 140 -20 144 -4 H137 C138 -20 138 -34 136 -46 Z" fill={p.stoneShade} opacity={0.55} />
-              <Path d="M118 -5 H150 a2 2 0 0 1 2 2 V2 a2 2 0 0 1 -2 2 H118 a2 2 0 0 1 -2 -2 V-3 a2 2 0 0 1 2 -2 Z" fill={mix(p.stone, p.stoneShade, 0.35)} {...e} />
-              <Path d="M112 -52 C112 -41 156 -41 156 -52 L154 -45 C150 -40 118 -40 114 -45 Z" fill={mix(p.stoneShade, p.shadow, 0.12)} />
-              {soft(p) ? <Path d="M118 3 q-7 -8 -3 -14 q3 4 4 9 q2 -7 6 -9 q2 7 -3 14 Z" fill={p.leaf} /> : null}
+              <Ellipse cx={134} cy={4} rx={20} ry={4} fill={p.shadow} opacity={0.14} />
+              <Path d="M129 -46 H139 C137.6 -34 137.6 -20 140 -5 H128 C130.4 -20 130.4 -34 129 -46 Z" fill={p.stone} {...e} />
+              <Path d="M135.4 -46 H139 C137.6 -34 137.6 -20 140 -5 H136 C136.4 -20 136 -34 135.4 -46 Z" fill={p.stoneShade} opacity={0.5} />
+              <Path d="M122 -5 H146 V-1 H122 Z M119 -1 H149 V3.4 H119 Z" fill={mix(p.stone, p.stoneShade, 0.3)} {...e} />
+              <Path d="M116.8 -53 C117 -44.4 151 -44.4 151.2 -53 L148.6 -47.4 C144 -43.8 124 -43.8 119.4 -47.4 Z" fill={mix(p.stoneShade, p.shadow, 0.1)} />
             </>
           );
         }}
       </Drawing>
+    </Reanimated.View>
+  );
+}
+const PLINTH: Box = { x: 272, y: -72, w: 40, h: 13 };
+/** The mantel clock stands in a low wooden cradle. */
+function Plinth() {
+  const { unit } = useStage();
+  const { build } = useBuild();
+  const style = useAnimatedStyle(() => { const t = spanOf(build.value, 0.72, 0.94); return { opacity: t, transform: [{ translateY: -10 * (1 - t) * (1 - t) * unit }] }; });
+  return (
+    <Reanimated.View pointerEvents="none" style={[s.piece, placed(PLINTH, unit), style]}>
+      <Drawing box={PLINTH}>{(p) => <Path d="M279 -69 C284 -64.8 300 -64.8 305 -69 L308.6 -61 H275.4 Z" fill={mix(p.woodShade, p.shadow, 0.08)} strokeLinejoin="round" {...edge(p, 1.1)} />}</Drawing>
     </Reanimated.View>
   );
 }
@@ -133,7 +144,7 @@ function Gnomon() {
   const style = useAnimatedStyle(() => ({ opacity: spanOf(build.value, 0.84, 0.98) }));
   return (
     <Reanimated.View pointerEvents="none" style={[s.piece, placed(PIN, unit), style]}>
-      <Drawing box={PIN}>{(p) => <><Path d="M131 -51 L140 -68 V-51 Z" fill={p.trim} strokeLinejoin="round" {...edge(p, 1.2)} /><Path d="M140 -67 V-51" stroke={mix(p.trim, p.marigold, 0.5)} strokeWidth={1.6} strokeLinecap="round" /></>}</Drawing>
+      <Drawing box={PIN}>{(p) => <><Path d="M132 -52.4 L139.6 -65 V-52.4 Z" fill={mix(p.trim, p.clay, 0.3)} strokeLinejoin="round" {...edge(p, 1)} /></>}</Drawing>
     </Reanimated.View>
   );
 }
@@ -143,17 +154,18 @@ function Gnomon() {
 /** x, where the drop gathers, where it ends, when in the slow loop it goes, and whether it falls or runs down glass. */
 type Run = readonly [x: number, from: number, to: number, when: number, falls?: true];
 const RUNS: Readonly<Record<Place, readonly Run[]>> = {
-  home: [[70, -190, -118, 0.1], [79, -164, -76, 0.55], [84, -200, -150, 0.8], [308, -196, -112, 0.32], [316, -160, -92, 0.7], [323, -188, -140, 0.02], [172, -210, -74, 0.44, true], [222, -210, -74, 0.92, true]],
+  home: [[98, -284, -257, 0.1], [122, -276, -256, 0.55], [172, -292, -256, 0.8], [214, -286, -258, 0.32], [272, -288, -257, 0.7], [84, -245, -74, 0.44, true], [178, -245, -74, 0.92, true], [268, -245, -74, 0.2, true]],
   gym: [[84, -244, -160, 0.08], [122, -210, -104, 0.5], [97, -140, -72, 0.78], [172, -262, -168, 0.3], [216, -226, -118, 0.66], [204, -140, -74, 0.94], [264, -236, -158, 0.18], [303, -204, -96, 0.58], [276, -138, -70, 0.86]],
   outside: [[60, -226, 22, 0.12, true], [22, -214, 40, 0.62, true], [-60, -128, 30, 0.36, true], [330, -228, 26, 0.42, true], [364, -214, 44, 0.86, true], [452, -128, 34, 0.24, true], [118, -240, 60, 0.74, true]],
 };
-const BEAD: Box = { x: -3.4, y: -7, w: 6.8, h: 12 };
+const BEAD: Box = { x: -2.6, y: -6, w: 5.2, h: 9 };
+/** Clear water: a soft tint of the lake with one point of light in it. */
 function bead(p: Palette) {
-  const water = p.lamp > 0.6 ? mix(p.lake, p.lakeShine, 0.45) : mix(p.lake, p.lakeShine, 0.35);
+  const clear = p.look === 'clear';
   return (
     <>
-      <Path d="M0 -6 C1 -3 2.8 -1.4 2.8 1 A2.8 2.8 0 0 1 -2.8 1 C-2.8 -1.4 -1 -3 0 -6 Z" fill={water} stroke={mix(p.lake, p.shadow, 0.35)} strokeWidth={p.look === 'clear' ? 1 : 0.5} strokeOpacity={0.7} />
-      <Circle cx={-0.9} cy={1} r={0.8} fill={p.lakeShine} />
+      <Path d="M0 -5 C0.5 -2.4 1.7 -1 1.7 0.7 A1.7 1.7 0 0 1 -1.7 0.7 C-1.7 -1 -0.5 -2.4 0 -5 Z" fill={mix(p.lake, p.wallLight, clear ? 0.05 : 0.3)} opacity={clear ? 1 : 0.62} />
+      <Circle cx={-0.5} cy={0.3} r={0.55} fill={p.wallLight} opacity={0.85} />
     </>
   );
 }

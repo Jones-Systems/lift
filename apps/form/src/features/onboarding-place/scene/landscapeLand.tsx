@@ -5,7 +5,7 @@ import Reanimated, { useAnimatedStyle, type SharedValue } from 'react-native-rea
 import { G, Path } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
 import { Group, Holder, Lamp, Pools, Sprite, Wash, easeOut, rest, span, useIdle, usePresence } from './landscapeParts';
-import { curve, dot, glint, hand, heightAt, joinCrowns, land, oak, pine, range, tuft, walk, type Pt } from './landscapeShapes';
+import { curve, dot, glint, hand, heightAt, joinCrowns, land, oak, outcrop, pine, range, shrub, tuft, uneven, walk, wedge, type Pt } from './landscapeShapes';
 import { along, level } from './landscapeSky';
 import { amount, BY_MOMENT, EVENING, FAR_LEFT, FAR_RIGHT, SUN, WIDEST, time as T } from './landscapeTokens';
 import { jetty } from './landscapeBoat';
@@ -31,27 +31,29 @@ function Sheet({ y, h, depth, children }: { y: number; h: number; depth: number;
 /* ---------------- far ranges ---------------- */
 
 const PALE = range([
-  [-350, -50], [-300, -84], [-244, -50], [-190, -92], [-128, -52], [-70, -88], [-22, -58], [24, -84], [66, -54], [92, -62], [126, -34], [166, -70],
-  [196, -58], [222, -72], [250, -30], [296, -88], [330, -60], [376, -94], [430, -56], [490, -90], [560, -52], [630, -86], [740, -50],
-], 30, 0.2, 11);
+  [-350, -48], [-296, -80], [-240, -50], [-186, -88], [-124, -54], [-72, -82], [-20, -56], [30, -80], [70, -52], [98, -64], [130, -44], [160, -74],
+  [196, -56], [226, -78], [262, -50], [298, -92], [340, -62], [386, -88], [436, -56], [492, -86], [560, -54], [632, -82], [740, -50],
+], 30, 0.16, 11);
 const MAIN = range([
-  [-350, -30], [-280, -84], [-214, -30], [-150, -96], [-86, -34], [-34, -86], [6, -48], [48, -112], [100, -34], [116, -40], [128, -22], [184, -158],
-  [230, -50], [238, -54], [254, -18], [306, -118], [352, -50], [404, -124], [458, -40], [520, -100], [590, -36], [660, -92], [740, -30],
-], 20, 0.17, 5);
+  [-350, -32], [-282, -80], [-218, -34], [-150, -92], [-88, -40], [-36, -84], [14, -46], [50, -92], [84, -58], [100, -66], [118, -52], [178, -150],
+  [232, -66], [246, -72], [268, -46], [312, -116], [356, -56], [406, -112], [458, -44], [520, -96], [590, -38], [660, -90], [740, -32],
+], 20, 0.15, 5);
 
 const pale = (p: Palette) => {
-  const top = mix(p.hillFar, p.haze, 0.42);
-  return <><Wash d={PALE.body} top={top} bottom={mix(p.haze, p.hillFar, 0.1)} /><Path d={PALE.west} fill={p.haze} opacity={0.16} /></>;
+  const top = mix(p.hillFar, p.haze, 0.46);
+  return <><Wash d={PALE.body} top={top} bottom={mix(p.haze, p.hillFar, 0.1)} />{p.look === 'clear' ? null : <Path d={PALE.ribs} fill={p.hillFar} opacity={0.2} />}<Path d={PALE.west} fill={p.haze} opacity={0.14} /></>;
 };
 const mainBody = (p: Palette) => (
   <>
     <Wash d={MAIN.body} top={p.hillFar} mid={[0.62, mix(p.hillFar, p.haze, 0.26)]} bottom={mix(p.hillFar, p.haze, 0.72)} />
-    {p.look === 'clear' ? null : <Path d={MAIN.folds} fill={p.hillMid} opacity={0.17} />}
-    <Path d={MAIN.snow} fill={mix(p.cloud, p.sun, 0.25)} opacity={p.lamp > 0.6 ? 0.5 : 0.78} />
+    <Path d={MAIN.snow} fill={mix(p.cloud, p.sun, 0.25)} opacity={p.lamp > 0.6 ? 0.34 : 0.7} />
+    {p.look === 'clear' ? null : (
+      <><Wash d={MAIN.ribs} top={mix(p.hillMid, p.hillFar, 0.2)} bottom={p.hillFar} opacity={0.3} /><Wash d={MAIN.lit} top={mix(p.haze, p.sun, 0.4)} bottom={p.haze} fadeBottom={0} opacity={0.34} /></>
+    )}
   </>
 );
-const faceLight = (d: string) => (p: Palette) => <Wash d={d} top={mix(p.sun, p.glow, 0.45)} bottom={p.haze} fadeBottom={0} opacity={0.62} />;
-const faceDark = (d: string) => (p: Palette) => <Wash d={d} top={mix(p.hillMid, p.hillFar, 0.25)} bottom={p.hillFar} fadeBottom={0} opacity={0.5} />;
+const faceLight = (d: string) => (p: Palette) => <Wash d={d} top={mix(p.sun, p.glow, 0.45)} bottom={p.haze} fadeBottom={0} opacity={0.46} />;
+const faceDark = (d: string) => (p: Palette) => <Wash d={d} top={mix(p.hillMid, p.hillFar, 0.25)} bottom={p.hillFar} fadeBottom={0} opacity={0.46} />;
 const westLight = faceLight(MAIN.west);
 const eastLight = faceLight(MAIN.east);
 const westDark = faceDark(MAIN.west);
@@ -94,17 +96,28 @@ export const PeakLight = memo(function PeakLight({ dusk }: { dusk: SharedValue<n
 const ROLL: Pt[] = [[-350, -26], [-270, -50], [-180, -26], [-90, -52], [-10, -34], [50, -44], [104, -24], [150, -15], [196, -25], [244, -14], [300, -34], [372, -50], [450, -30], [540, -48], [640, -26], [740, -40]];
 const rollLine = walk(ROLL, 12);
 const rollHand = hand(19);
+/** Forest lies in stands with open ground between them, and thins out toward the tops. */
 let rollTrees = '';
-for (let x = -340; x < 735; x += 3.1 + rollHand() * 4.2) {
-  if (rollHand() < 0.24) x += 7;
-  rollTrees += pine(x, heightAt(rollLine, x) + 2.4, 5.5 + rollHand() ** 2 * 7.5, rollHand);
+for (let x = -340; x < 735; x += 2.4 + rollHand() * 3.4) {
+  if (Math.sin(x * 0.052) + Math.sin(x * 0.121 + 1.3) * 0.7 < -0.25) { x += 4; continue; }
+  rollTrees += pine(x, heightAt(rollLine, x) + 2.4, 4.6 + rollHand() ** 2 * 6, rollHand);
 }
-const rollPatch = [curve([[20, -30], [50, -36], [84, -26], [70, -18], [36, -20], [20, -30]]), curve([[268, -18], [300, -26], [332, -30], [322, -18], [288, -12], [268, -18]]), curve([[-60, -36], [-30, -34], [-8, -26], [-30, -20], [-62, -26], [-60, -36]])].join('');
+let rollStands = '';
+for (let i = 0; i < 150; i += 1) {
+  const x = -340 + rollHand() * 1075;
+  if (Math.sin(x * 0.047 + 2) < -0.1) continue;
+  rollStands += pine(x, heightAt(rollLine, x) + 7 + rollHand() * 15, 4 + rollHand() * 4.4, rollHand);
+}
+const rollFolds = Array.from({ length: 22 }, (_, i) => {
+  const x = -330 + i * 49 + rollHand() * 26;
+  return wedge(x, heightAt(rollLine, x) + 1.5, (rollHand() - 0.5) * 34, 18 + rollHand() * 12, 4 + rollHand() * 7, rollHand);
+}).join('');
 const roll = (p: Palette) => (
   <>
-    <Path d={rollTrees} fill={mix(p.hillMid, p.tree, 0.3)} />
-    <Wash d={land(ROLL, 6)} top={mix(p.hillMid, p.haze, 0.12)} bottom={mix(p.hillMid, p.haze, 0.55)} />
-    <Path d={rollPatch} fill={mix(p.hillNear, p.sun, 0.3)} opacity={0.32} />
+    <Path d={rollTrees} fill={mix(p.hillMid, p.tree, 0.26)} />
+    <Wash d={land(uneven(ROLL, 0.5, 7), 6)} top={mix(p.hillMid, p.haze, 0.12)} bottom={mix(p.hillMid, p.haze, 0.5)} />
+    <Path d={rollFolds} fill={mix(p.hillNear, p.haze, 0.35)} opacity={0.32} />
+    <Path d={rollStands} fill={mix(p.hillMid, p.tree, 0.22)} opacity={0.72} />
   </>
 );
 
@@ -115,17 +128,20 @@ const bankLine = walk(BANK, 10);
 const bankHand = hand(63);
 const bankPines: string[] = [];
 const bankOaks: ReturnType<typeof oak>[] = [];
-for (let x = -340; x < 735; x += 4.6 + bankHand() * 7) {
-  if (x > 160 && x < 187) continue;
+for (let x = -340; x < 735; x += 3 + bankHand() * 5.4) {
+  if (x > 158 && x < 190) continue;
+  const stand = Math.sin(x * 0.083 + 0.6) + Math.sin(x * 0.031);
+  if (stand < -0.9) { x += 6; continue; }
   const y = heightAt(bankLine, x) + 6.5;
   const near = 1 - Math.min(1, Math.abs(x - 186) / 130);
-  if (bankHand() < 0.42) bankPines.push(pine(x, y, 11 + bankHand() * 9 - near * 3, bankHand));
-  else bankOaks.push(oak(x, y, 9 + bankHand() * 6 - near * 2, bankHand));
+  if (bankHand() < 0.36 + stand * 0.16) bankPines.push(pine(x, y, 9 + bankHand() ** 1.6 * 11 - near * 2, bankHand));
+  else bankOaks.push(oak(x, y, 7 + bankHand() * 6 - near, bankHand));
 }
 const bankCrowns = joinCrowns(bankOaks);
-const COTTAGE = {
-  wall: 'M167.5 -1.2V-7.4H180V-1.2Z', roof: 'M165.8 -7L169.8 -13H177.8L181.8 -7Z', chimney: 'M176 -15.4H178V-11.5H176Z',
-  panes: 'M169.4 -5.8H171.6V-3.4H169.4ZM176 -5.8H178.2V-3.4H176Z', door: 'M172.7 -5.6H174.9V-1.2H172.7Z',
+/** A long, low farmhouse and its boathouse on the far shore. */
+const FARM = {
+  wall: 'M164.6 -1.2V-6.6H181.6V-1.2Z', barn: 'M183.4 -1V-4.8L186 -6.6L188.6 -4.8V-1Z', roof: 'M163.6 -6.3L166.4 -10.4H179.8L182.6 -6.3Z',
+  panes: 'M166.8 -5.2H168.2V-2.9H166.8ZM170.2 -5.2H171.6V-2.9H170.2ZM176.8 -5.2H178.2V-2.9H176.8Z', door: 'M173.4 -5.2H174.9V-1.2H173.4Z', barnDoor: 'M184.8 -4H187.2V-1H184.8Z',
 };
 const bankArt = (p: Palette, mirrored = false) => {
   const soft = mirrored ? 0 : 0.2;
@@ -134,28 +150,18 @@ const bankArt = (p: Palette, mirrored = false) => {
     <>
       <Path d={bankPines.join('')} fill={mix(p.tree, p.hillMid, 0.3 + soft)} />
       <Path d={bankCrowns.dark} fill={mix(p.tree, p.hillNear, 0.35 + soft)} />
-      {mirrored ? null : <Path d={bankCrowns.light} fill={mix(p.treeLight, p.haze, 0.12)} opacity={0.75} />}
+      {mirrored ? null : <Path d={bankCrowns.light} fill={mix(p.treeLight, p.haze, 0.12)} opacity={0.42} />}
       <Wash d={land(BANK, 3)} top={mix(p.hillNear, p.treeLight, 0.4)} bottom={mix(p.hillNear, p.tree, 0.35)} />
-      <Path d={COTTAGE.wall} fill={mix(p.wall, p.haze, 0.2)} />
-      <Path d={COTTAGE.roof} fill={mix(p.clay, p.hillMid, 0.2)} />
-      <Path d={COTTAGE.chimney} fill={mix(p.clay, p.hillMid, 0.4)} />
-      <Path d={COTTAGE.door} fill={mix(p.woodShade, p.hillMid, 0.2)} />
-      <Path d={COTTAGE.panes} fill={mix(mix(p.hillFar, p.lake, 0.5), lit, Math.min(1, p.lamp * 1.4))} />
-      {p.lamp > 0.4 ? <Path d={dot(170.5, -4.6, 5) + dot(177.1, -4.6, 5)} fill={lit} opacity={0.2 * p.lamp} /> : null}
+      <Path d={FARM.barn} fill={mix(p.woodShade, p.hillMid, 0.45)} /><Path d={FARM.barnDoor} fill={mix(p.woodShade, p.shadow, 0.35)} />
+      <Path d={FARM.wall} fill={mix(p.wall, p.haze, 0.2)} />
+      <Path d={FARM.roof} fill={mix(mix(p.stoneShade, p.shadow, 0.35), p.hillMid, 0.3)} />
+      <Path d={FARM.door} fill={mix(p.woodShade, p.hillMid, 0.2)} />
+      <Path d={FARM.panes} fill={mix(mix(p.hillFar, p.shadow, 0.35), lit, Math.min(1, p.lamp * 1.4))} />
+      {p.lamp > 0.4 ? <Path d={dot(168.8, -4, 4.4) + dot(177.5, -4, 4)} fill={lit} opacity={0.16 * p.lamp} /> : null}
     </>
   );
 };
 const bank = (p: Palette) => bankArt(p);
-
-/** A thread of smoke from the cottage across the water. */
-const SMOKE = 'M177 -15C175 -19 180 -22 178 -26C176 -30 181 -33 179.5 -38';
-const smoke = (p: Palette) => <Path d={SMOKE} stroke={mix(p.cloud, p.haze, 0.4)} strokeWidth={1.5} strokeLinecap="round" fill="none" opacity={0.55} />;
-const smokeBox: Box = { x: 166, y: -42, w: 24, h: 28 };
-const Smoke = memo(function Smoke() {
-  const idle = useIdle(T.smoke);
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${(idle.value - 0.5) * 9}deg` }, { scaleY: 0.9 + idle.value * 0.16 }] }));
-  return <Group depth={0.5}><Sprite box={smokeBox} pivot={[0.46, 1]} style={style}>{smoke}</Sprite></Group>;
-});
 
 /* ---------------- mist ---------------- */
 
@@ -179,13 +185,16 @@ export const Mist = memo(function Mist({ day }: { day: SharedValue<number> }) {
 /* ---------------- lake ---------------- */
 
 const lakeHand = hand(8);
-const lakeLines = Array.from({ length: 30 }, () => {
+const lakeLines = Array.from({ length: 46 }, () => {
   const v = lakeHand() ** 0.8;
-  return glint(-120 + lakeHand() * 620, 4 + v * 46, 16 + v * 40 + lakeHand() * 16, 0.5 + v * 0.9);
+  return glint(-120 + lakeHand() * 620, 4 + v * 46, 14 + v * 42 + lakeHand() * 18, 0.3 + v * 0.55);
 }).join('');
+/** The high ground, upside down and pressed flat, the way still water shows it. */
+const MAIN_IN_WATER = `${curve([[60, 2], [92, 14], [120, 15], [148, 27], [174, 41], [186, 38], [206, 25], [232, 16], [262, 13], [300, 25], [332, 12], [352, 2]])}Z`;
 const water = (p: Palette) => (
   <>
     <Wash d="M-350 -1H740V64H-350Z" top={mix(p.lake, p.haze, 0.5)} mid={[0.42, p.lake]} bottom={mix(p.lake, p.skyMid, 0.3)} />
+    <Wash d={MAIN_IN_WATER} top={mix(p.hillFar, p.hillMid, 0.3)} bottom={p.hillFar} fadeBottom={0} opacity={0.3} />
     <G opacity={0.34} transform="scale(1 -0.92)">{bankArt(p, true)}</G>
     <Wash d="M-350 6H740V26H-350Z" top={p.lake} bottom={p.lake} fadeTop={0} fadeBottom={0.75} />
     {p.look === 'clear' ? null : <Path d={lakeLines} fill={p.lakeShine} opacity={0.3} />}
@@ -196,7 +205,7 @@ const pathHand = hand(29);
 const dashes = (odd: number) => Array.from({ length: 11 }, (_, i) => {
   const v = i / 10;
   const y = 2 + v * 46;
-  return i % 2 === odd ? glint((pathHand() - 0.5) * (3 + v * 12), y, 7 + v * 34 * (0.7 + pathHand() * 0.5), 0.7 + v * 1.7) : '';
+  return i % 2 === odd ? glint((pathHand() - 0.5) * (3 + v * 12), y, 7 + v * 34 * (0.7 + pathHand() * 0.5), 0.4 + v * 1.1) : '';
 }).join('');
 const PATH_A = dashes(0);
 const PATH_B = dashes(1);
@@ -210,7 +219,7 @@ const Glint = memo(function Glint({ index }: { index: number }) {
   const [x, y, w] = GLINTS[index];
   const idle = useIdle(T.glint + index * 370, { rest: 0.7 });
   const style = useAnimatedStyle(() => ({ opacity: idle.value ** 2, transform: [{ scaleX: 0.4 + idle.value * 0.6 }] }));
-  return <Sprite box={{ x: x - w / 2, y: y - 2, w, h: 4 }} style={style}>{(p) => <Path d={glint(x, y, w, 1.1)} fill={p.lakeShine} />}</Sprite>;
+  return <Sprite box={{ x: x - w / 2, y: y - 2, w, h: 4 }} style={style}>{(p) => <Path d={glint(x, y, w, 0.7)} fill={p.lakeShine} />}</Sprite>;
 });
 const SX = SUN.map((q, i) => (i === SUN.length - 1 ? 232 : Math.max(136, Math.min(236, q[0]))));
 
@@ -276,66 +285,91 @@ export const FirstDrops = memo(function FirstDrops({ on }: { on: boolean }) {
 
 /* ---------------- near land ---------------- */
 
-const KNOLL: Pt[] = [[-350, -76], [-250, -62], [-160, -70], [-70, -54], [-10, -44], [34, -36], [64, -20], [88, 0], [108, 16], [132, 28], [160, 38], [190, 52]];
+const KNOLL: Pt[] = [[-350, -80], [-262, -68], [-176, -74], [-96, -59], [-40, -52], [6, -43], [36, -34], [62, -21], [86, -2], [106, 15], [130, 27], [160, 38], [190, 52]];
 const knollHand = hand(52);
+const knollLine = walk(KNOLL, 10);
+const onKnoll = (x: number, sink: number) => heightAt(knollLine, x) + sink;
+/** Trees stand in groups, tallest inside and scrub at the edge, with sky between one group and the next. */
 const knollTrees = joinCrowns([
-  oak(-34, -46, 44, knollHand), oak(-8, -40, 52, knollHand), oak(15, -34, 36, knollHand), oak(-70, -50, 48, knollHand), oak(-120, -58, 50, knollHand), oak(-190, -62, 46, knollHand), oak(-260, -58, 52, knollHand),
+  oak(-6, onKnoll(-6, 5), 32, knollHand), oak(-22, onKnoll(-22, 6), 25, knollHand), oak(-64, onKnoll(-64, 6), 37, knollHand), oak(-79, onKnoll(-79, 7), 28, knollHand),
+  oak(-128, onKnoll(-128, 6), 40, knollHand), oak(-146, onKnoll(-146, 7), 30, knollHand), oak(-206, onKnoll(-206, 6), 38, knollHand), oak(-270, onKnoll(-270, 6), 40, knollHand),
+  shrub(6, onKnoll(6, 5), 11, knollHand), shrub(-46, onKnoll(-46, 6), 14, knollHand), shrub(-104, onKnoll(-104, 6), 16, knollHand),
 ]);
-const knollPines = pine(-52, -46, 56, knollHand) + pine(3, -34, 58, knollHand) + pine(-96, -54, 50, knollHand) + pine(-150, -64, 54, knollHand) + pine(-230, -60, 50, knollHand);
-const knollBushes = joinCrowns([oak(96, 13, 9, knollHand), oak(104, 17, 7, knollHand), oak(74, -8, 8, knollHand)]);
-const SPECKS = (line: readonly Pt[], from: number, to: number, count: number, deep: number, rand: () => number) => {
+const knollPines = [[-34, 5, 45], [-43, 6, 34], [-15, 5, 40], [-92, 6, 44], [-112, 6, 36], [-162, 6, 46], [-176, 6, 35], [-236, 6, 44], [-290, 6, 42]].map(([x, sink, h]) => pine(x, onKnoll(x, sink), h, knollHand)).join('');
+const knollBushes = joinCrowns([shrub(70, -9, 7, knollHand), shrub(78, -2, 5, knollHand), shrub(121, 27, 8, knollHand), shrub(-24, -18, 10, knollHand), shrub(-60, -2, 13, knollHand), shrub(-52, 3, 9, knollHand), oak(-88, 6, 24, knollHand), oak(-76, 9, 19, knollHand)]);
+/** Short strokes that follow the fall of the ground, closer together lower down. */
+const turf = (line: readonly Pt[], from: number, to: number, count: number, deep: number, rand: () => number) => {
   let d = '';
   for (let i = 0; i < count; i += 1) {
     const x = from + rand() * (to - from);
-    const y = heightAt(line, x) + 5 + rand() ** 1.3 * deep;
-    d += tuft(x, y, 2 + rand() * 2.2, 3, rand);
+    const v = rand() ** 1.2;
+    const slope = heightAt(line, x + 6) - heightAt(line, x - 6);
+    const w = 3 + v * 9 + rand() * 4;
+    const y = heightAt(line, x) + 5 + v * deep;
+    d += `M${(x - w / 2).toFixed(1)} ${(y - (slope / 12) * w * 0.32).toFixed(1)}Q${x.toFixed(1)} ${(y - 0.7).toFixed(1)} ${(x + w / 2).toFixed(1)} ${(y + (slope / 12) * w * 0.32).toFixed(1)}`;
   }
   return d;
 };
-const knollLine = walk(KNOLL, 10);
-const knollGrass = SPECKS(knollLine, -140, 112, 44, 44, knollHand);
+const knollGrass = turf(knollLine, -200, 128, 90, 46, knollHand);
+const knollFolds = [[-8, 3, 26, 44, 13], [38, 3, 20, 44, 9], [66, 4, 12, 30, 6], [-58, 4, 24, 50, 15], [-112, 4, 20, 54, 14], [-180, 4, 26, 56, 18], [-250, 4, 24, 56, 16]].map(([x, sink, dx, dy, w]) => wedge(x, onKnoll(x, sink), dx, dy, w, knollHand)).join('');
 const knollShade = `${curve([[-350, -30], [-200, -24], [-80, -14], [-10, -10], [40, 6], [80, 22], [120, 40]])}L120 80L-350 80Z`;
-/** The sunlit rim that runs along the top of near land. */
-const Rim = ({ d, p }: { d: string; p: Palette }) => <Path d={d} stroke={mix(p.sun, p.treeLight, 0.3)} strokeWidth={1.3} fill="none" opacity={0.5} />;
+const knollRock = [outcrop(98, 9.5, 9, knollHand), outcrop(112, 21, 6, knollHand), outcrop(-36, -30, 11, knollHand), outcrop(143, 34.5, 7, knollHand)];
+/** Light catching the very top of near land. */
+const Rim = ({ d, p }: { d: string; p: Palette }) => <Path d={d} stroke={mix(p.sun, p.treeLight, 0.35)} strokeWidth={0.7} fill="none" opacity={0.34 - p.lamp * 0.2} />;
+const Rock = ({ list, p }: { list: readonly { rock: string; shade: string }[]; p: Palette }) => (
+  <><Path d={list.map((q) => q.rock).join('')} fill={mix(p.stone, p.hillNear, 0.42)} /><Path d={list.map((q) => q.shade).join('')} fill={mix(p.stoneShade, p.hillNear, 0.45)} opacity={0.7} /></>
+);
+const Leaves = ({ q, p, k = 0.2 }: { q: { dark: string; light: string }; p: Palette; k?: number }) => <><Path d={q.dark} fill={mix(p.tree, p.treeLight, k)} /><Path d={q.light} fill={mix(p.treeLight, p.tree, 0.18)} opacity={0.5} /></>;
+const KNOLL_EDGE = uneven(KNOLL, 0.55, 3);
 const knoll = (p: Palette) => (
   <>
-    <Path d={knollPines} fill={mix(p.tree, p.hillNear, 0.12)} />
-    <Path d={knollTrees.dark} fill={mix(p.tree, p.treeLight, 0.16)} />
-    <Path d={knollTrees.light} fill={p.treeLight} opacity={0.7} />
-    <Wash d={land(KNOLL, 80)} top={mix(p.treeLight, p.meadow, 0.42)} mid={[0.5, mix(p.hillNear, p.meadow, 0.34)]} bottom={mix(p.hillNear, p.meadow, 0.5)} />
-    <Wash d={knollShade} top={mix(p.hillNear, p.tree, 0.25)} bottom={p.hillNear} fadeBottom={0} opacity={0.3} />
-    <Rim d={curve(KNOLL)} p={p} />
-    {p.look === 'clear' ? null : <Path d={knollGrass} fill={mix(p.treeLight, p.sun, 0.3)} opacity={0.6} />}
-    <Path d={knollBushes.dark} fill={mix(p.tree, p.treeLight, 0.3)} />
-    <Path d={knollBushes.light} fill={p.treeLight} opacity={0.8} />
+    <Path d={knollPines} fill={mix(p.tree, p.hillNear, 0.16)} />
+    <Leaves q={knollTrees} p={p} />
+    <Wash d={land(KNOLL_EDGE, 80)} top={mix(p.treeLight, p.meadow, 0.42)} mid={[0.5, mix(p.hillNear, p.meadow, 0.34)]} bottom={mix(p.hillNear, p.meadow, 0.5)} />
+    <Wash d={knollShade} top={mix(p.hillNear, p.tree, 0.25)} bottom={p.hillNear} fadeBottom={0} opacity={0.24} />
+    <Wash d={knollFolds} top={mix(p.hillNear, p.tree, 0.3)} bottom={p.hillNear} fadeBottom={0} opacity={0.3} />
+    <Rim d={curve(KNOLL_EDGE)} p={p} />
+    {p.look === 'clear' ? null : <Path d={knollGrass} stroke={mix(p.hillNear, p.tree, 0.45)} strokeWidth={0.4} fill="none" opacity={0.28} />}
+    <Rock list={knollRock} p={p} />
+    <Leaves q={knollBushes} p={p} k={0.28} />
   </>
 );
 
-export const HILL: Pt[] = [[196, 56], [218, 45], [237, 29], [250, 10], [260, -14], [273, -33], [291, -45], [303, -57], [311, -76], [321, -96], [335, -110], [352, -117], [372, -113], [396, -99], [426, -92], [462, -102], [524, -94], [620, -84], [740, -72]];
+export const HILL: Pt[] = [[196, 56], [217, 46.5], [235, 36], [247, 22], [257, 4], [267, -13], [281, -28], [296, -38], [308, -53], [321, -69], [338, -81], [357, -89], [378, -91], [400, -87], [426, -90], [458, -101], [500, -108], [560, -103], [640, -111], [740, -105]];
 const hillLine = walk(HILL, 12);
 const hillHand = hand(90);
 const onHill = (x: number, sink: number) => heightAt(hillLine, x) + sink;
-const hillPines = [[376, 5, 30], [388, 4, 40], [401, 5, 33], [414, 5, 44], [430, 5, 36], [446, 4, 42], [470, 5, 38], [500, 5, 44], [540, 5, 38], [600, 5, 42], [660, 5, 38]].map(([x, sink, h]) => pine(x, onHill(x, sink), h, hillHand)).join('');
-const hillGrove = joinCrowns([oak(378, -52, 26, hillHand), oak(392, -46, 30, hillHand), oak(410, -52, 28, hillHand), oak(372, -2, 22, hillHand), oak(388, 4, 28, hillHand), oak(406, 0, 26, hillHand), oak(470, -30, 34, hillHand), oak(560, -20, 36, hillHand)]);
-const hillBushes = joinCrowns([oak(262, 2, 8, hillHand), oak(364, -78, 9, hillHand), oak(303, -38, 7, hillHand), oak(336, 20, 9, hillHand), oak(272, 20, 7, hillHand)]);
-const hillGrass = SPECKS(hillLine, 262, 470, 64, 120, hillHand);
-const hillCrest = hillLine.filter(([x]) => x > 353).reverse().map(([x, y]) => `L${x.toFixed(1)} ${(y + 0.8).toFixed(1)}`).join('');
-const hillShade = `${curve([[353, -115], [344, -98], [356, -76], [350, -56], [366, -36], [352, -14], [358, 8], [344, 30], [352, 60]])}L740 60${hillCrest}Z`;
-const hillShoulder = curve([[273, -33], [291, -45], [303, -57], [308, -42], [300, -26], [306, -10], [286, 6], [262, 18], [250, 10], [260, -14], [273, -33]]);
+const hillPines = [[392, 5, 26], [399, 6, 37], [408, 6, 30], [422, 6, 41], [431, 6, 33], [447, 5, 27], [468, 6, 43], [477, 6, 34], [504, 6, 40], [548, 6, 44], [560, 6, 33], [610, 6, 42], [668, 6, 40]].map(([x, sink, h]) => pine(x, onHill(x, sink), h, hillHand)).join('');
+/** A wood on the flank: crowns first, then the slimmer trees standing among them. */
+const hillGrove = joinCrowns([
+  oak(396, -38, 26, hillHand), oak(410, -41, 31, hillHand), oak(384, -30, 20, hillHand), oak(424, -34, 28, hillHand), oak(402, -26, 23, hillHand), oak(446, -46, 32, hillHand), oak(470, -36, 34, hillHand), oak(560, -30, 36, hillHand),
+  oak(388, 21, 25, hillHand), oak(404, 24, 31, hillHand), oak(376, 27, 17, hillHand), oak(430, 16, 30, hillHand), shrub(366, 29, 9, hillHand), shrub(374, -25, 9, hillHand),
+]);
+const hillGrovePines = pine(391, -34, 31, hillHand) + pine(417, -37, 36, hillHand) + pine(436, -40, 33, hillHand) + pine(396, 21, 34, hillHand) + pine(418, 20, 30, hillHand) + pine(376, -30, 22, hillHand);
+const hillBushes = joinCrowns([shrub(264, 9, 7, hillHand), shrub(271, 13, 5, hillHand), shrub(359, -62, 8, hillHand), shrub(341, -4, 9, hillHand), shrub(349, -1, 6, hillHand), oak(355, -40, 17, hillHand), shrub(362, -39, 8, hillHand), shrub(300, 13, 6, hillHand), shrub(262, 26, 9, hillHand), shrub(254, 30, 6, hillHand), oak(268, 25, 17, hillHand)]);
+const hillRock = [outcrop(288, -28, 13, hillHand), outcrop(299, -34, 9, hillHand), outcrop(326, -62, 12, hillHand), outcrop(260, 2, 8, hillHand), outcrop(369, -80, 10, hillHand), outcrop(306, -8, 7, hillHand)];
+const hillGrass = turf(hillLine, 258, 480, 110, 120, hillHand);
+const hillFolds = [[284, 5, -12, 52, 9], [306, 5, -8, 40, 8], [324, 5, 22, 66, 11], [348, 4, 14, 58, 10], [372, 4, 24, 74, 15], [404, 5, 22, 84, 18], [446, 5, 20, 88, 18], [500, 5, 24, 90, 22], [570, 5, 24, 90, 22], [650, 5, 24, 90, 24]].map(([x, sink, dx, dy, w]) => wedge(x, onHill(x, sink), dx, dy, w, hillHand)).join('');
+const hillCrest = hillLine.filter(([x]) => x > 359).reverse().map(([x, y]) => `L${x.toFixed(1)} ${(y + 0.9).toFixed(1)}`).join('');
+/** The far flank turns away from the light along a wandering spur. */
+const hillShade = `${curve([[359, -88], [352, -74], [361, -60], [354, -44], [368, -28], [360, -10], [370, 8], [358, 28], [364, 60]])}L740 60${hillCrest}Z`;
+const hillShoulder = curve([[269, -12], [282, -26], [296, -36], [304, -44], [306, -30], [296, -18], [304, -4], [288, 8], [268, 20], [252, 22], [258, 4], [269, -12]]);
+const HILL_EDGE = uneven(HILL, 0.6, 21);
 const hill = (p: Palette) => (
   <>
-    <Path d={hillPines} fill={mix(p.tree, p.hillNear, 0.1)} />
-    <Wash d={land(HILL, 84)} top={mix(p.treeLight, p.hillNear, 0.35)} mid={[0.55, mix(p.hillNear, p.meadow, 0.28)]} bottom={mix(p.hillNear, p.meadow, 0.55)} />
-    <Path d={hillShoulder} fill={mix(p.meadow, p.sun, 0.3)} opacity={0.22} />
-    <Wash d={hillShade} top={mix(p.hillNear, p.tree, 0.3)} bottom={mix(p.hillNear, p.tree, 0.2)} fadeBottom={0} opacity={0.42} />
-    <Rim d={curve(HILL)} p={p} />
-    {p.look === 'clear' ? null : <Path d={hillGrass} fill={mix(p.treeLight, p.sun, 0.28)} opacity={0.55} />}
-    <Path d={TRAIL_EDGE} fill={mix(p.hillNear, p.tree, 0.35)} opacity={0.55} />
-    <Path d={TRAIL_SHAPE} fill={mix(p.path, p.sun, 0.2)} />
-    <Path d={hillGrove.dark} fill={mix(p.tree, p.treeLight, 0.2)} />
-    <Path d={hillGrove.light} fill={p.treeLight} opacity={0.7} />
-    <Path d={hillBushes.dark} fill={mix(p.tree, p.treeLight, 0.3)} />
-    <Path d={hillBushes.light} fill={p.treeLight} opacity={0.8} />
+    <Path d={hillPines} fill={mix(p.tree, p.hillNear, 0.14)} />
+    <Wash d={land(HILL_EDGE, 84)} top={mix(p.treeLight, p.hillNear, 0.35)} mid={[0.55, mix(p.hillNear, p.meadow, 0.28)]} bottom={mix(p.hillNear, p.meadow, 0.55)} />
+    <Path d={hillShoulder} fill={mix(p.meadow, p.sun, 0.3)} opacity={0.16} />
+    <Wash d={hillShade} top={mix(p.hillNear, p.tree, 0.3)} bottom={mix(p.hillNear, p.tree, 0.2)} fadeBottom={0} opacity={0.36} />
+    <Wash d={hillFolds} top={mix(p.hillNear, p.tree, 0.36)} bottom={p.hillNear} fadeBottom={0} opacity={0.32} />
+    <Rim d={curve(HILL_EDGE)} p={p} />
+    {p.look === 'clear' ? null : <Path d={hillGrass} stroke={mix(p.hillNear, p.tree, 0.45)} strokeWidth={0.4} fill="none" opacity={0.28} />}
+    <Path d={TRAIL_EDGE} fill={mix(p.hillNear, p.tree, 0.35)} opacity={0.4} />
+    <Path d={TRAIL_SHAPE} fill={mix(p.path, p.hillNear, 0.1)} />
+    <Rock list={hillRock} p={p} />
+    <Path d={hillGrovePines} fill={mix(p.tree, p.hillNear, 0.1)} />
+    <Leaves q={hillGrove} p={p} />
+    <Leaves q={hillBushes} p={p} k={0.28} />
   </>
 );
 
@@ -345,31 +379,44 @@ const grassHand = hand(33);
 let grassBack = '';
 let grassFront = '';
 let stems = '';
+let seeds = '';
 const blooms = { flower: '', gold: '', white: '' };
-for (let x = -340; x < 735; x += 5 + grassHand() * 8) {
+for (let x = -340; x < 735; x += 3.4 + grassHand() * 6) {
   const middle = x > 112 && x < 236;
-  if (middle && grassHand() < 0.72) continue;
+  // Meadow plants grow in drifts, so most of the ground stays plain.
+  const drift = Math.sin(x * 0.061 + 1.1) + Math.sin(x * 0.027);
+  if ((middle && grassHand() < 0.66) || drift < -0.7) continue;
   const y = heightAt(edgeLine, x);
-  grassBack += tuft(x, y + 2.4, (middle ? 4 : 7) + grassHand() * 5, 5, grassHand);
-  if (!middle && grassHand() < 0.6) grassFront += tuft(x + 3, y + 8 + grassHand() * 8, 6 + grassHand() * 4, 4, grassHand);
-  if (!middle && grassHand() < 0.62) {
-    const fx = x + grassHand() * 6;
-    const fy = y + 3 + grassHand() * 9;
-    const tall = 6 + grassHand() * 6;
-    stems += `M${fx.toFixed(1)} ${fy.toFixed(1)}q${(grassHand() * 2 - 1).toFixed(1)} ${(-tall * 0.6).toFixed(1)} 0 ${(-tall).toFixed(1)}`;
-    const kind = grassHand();
-    const head = dot(fx, fy - tall, 1.3 + grassHand() * 0.9);
-    if (kind < 0.4) blooms.flower += head; else if (kind < 0.72) blooms.gold += head; else blooms.white += head;
+  grassBack += tuft(x, y + 2.2, (middle ? 4 : 5.4) + grassHand() * 5, 6, grassHand);
+  if (!middle && grassHand() < 0.4) grassFront += tuft(x + 3, y + 7 + grassHand() * 10, 4.4 + grassHand() * 3.4, 6, grassHand);
+  if (!middle && drift > 0.1 && grassHand() < 0.75) {
+    const fx = x + grassHand() * 5;
+    const fy = y + 2 + grassHand() * 8;
+    const tall = 7 + grassHand() * 6;
+    const bend = 0.6 + grassHand() * 1.8;
+    stems += `M${fx.toFixed(1)} ${fy.toFixed(1)}q0.2 ${(-tall * 0.6).toFixed(1)} ${bend.toFixed(1)} ${(-tall).toFixed(1)}`;
+    if (grassHand() < 0.62) {
+      const [hx, hy] = [fx + bend, fy - tall];
+      seeds += `M${(hx - 0.3).toFixed(1)} ${(hy + 1.6).toFixed(1)}q-0.7 -1.8 0.7 -3.8q0.9 2 -0.1 3.8Z`;
+    } else {
+      const kind = grassHand();
+      const head = dot(fx + bend, fy - tall, 0.55 + grassHand() * 0.45);
+      if (kind < 0.24) blooms.flower += head; else if (kind < 0.5) blooms.gold += head; else blooms.white += head;
+    }
   }
 }
+const shoreStones = [[118, 43.6, 6], [127, 45, 4], [221, 49.6, 5], [231, 49.4, 7], [241, 48.6, 4], [186, 50, 4]].map(([x, y, w]) => outcrop(x, y, w, grassHand));
+const reeds = tuft(133, 47.5, 9, 7, grassHand) + tuft(139, 48, 7, 6, grassHand) + tuft(236, 49.6, 9, 7, grassHand) + tuft(228, 50, 7, 5, grassHand);
+const EDGE_LINE = uneven(EDGE, 0.35, 44);
 const meadow = (p: Palette) => (
   <>
-    <Path d={grassBack} fill={mix(p.meadowDeep, p.treeLight, 0.4)} />
-    <Wash d={land(EDGE, 130)} top={mix(p.meadow, p.sun, 0.34)} mid={[0.4, p.meadow]} bottom={p.meadow} />
-    <Path d={grassFront} fill={mix(p.meadowDeep, p.meadow, 0.25)} opacity={0.85} />
+    <Path d={grassBack} fill={mix(p.meadowDeep, p.treeLight, 0.45)} /><Path d={reeds} fill={mix(p.meadowDeep, p.tree, 0.3)} />
+    <Wash d={land(EDGE_LINE, 130)} top={mix(p.meadow, p.sun, 0.3)} mid={[0.4, p.meadow]} bottom={p.meadow} />
+    <Rock list={shoreStones} p={p} />
+    <Path d={grassFront} fill={mix(p.meadowDeep, p.meadow, 0.3)} opacity={0.8} />
     {p.look === 'clear' ? null : (
       <>
-        <Path d={stems} stroke={mix(p.meadowDeep, p.tree, 0.3)} strokeWidth={0.7} fill="none" />
+        <Path d={stems} stroke={mix(p.meadowDeep, p.tree, 0.3)} strokeWidth={0.4} fill="none" /><Path d={seeds} fill={mix(p.path, p.wood, 0.25)} />
         <Path d={blooms.flower} fill={p.flower} /><Path d={blooms.gold} fill={p.marigold} /><Path d={blooms.white} fill={mix(p.cloud, p.sun, 0.3)} />
       </>
     )}
@@ -377,10 +424,10 @@ const meadow = (p: Palette) => (
 );
 
 export const FarLand = memo(function FarLand() {
-  return <><Sheet y={-68} h={74} depth={0.38}>{roll}</Sheet><Sheet y={-32} h={35} depth={0.5}>{bank}</Sheet><Smoke /></>;
+  return <><Sheet y={-68} h={74} depth={0.38}>{roll}</Sheet><Sheet y={-32} h={35} depth={0.5}>{bank}</Sheet></>;
 });
-export const Knoll = memo(function Knoll() { return <Sheet y={-134} h={214} depth={0.85}>{knoll}</Sheet>; });
-export const Hill = memo(function Hill() { return <Sheet y={-156} h={240} depth={1}>{hill}</Sheet>; });
+export const Knoll = memo(function Knoll() { return <Sheet y={-126} h={206} depth={0.85}>{knoll}</Sheet>; });
+export const Hill = memo(function Hill() { return <Sheet y={-152} h={236} depth={1}>{hill}</Sheet>; });
 /** The quiet ground the questions sit on: plain colour from the meadow's edge to the bottom of the screen. */
 const Ground = memo(function Ground() {
   const { cam, unit, height } = useStage();
@@ -393,35 +440,49 @@ export const Meadow = memo(function Meadow() { return <><Ground /><Sheet y={22} 
 /* ---------------- close by, at the edges ---------------- */
 
 const closeHand = hand(17);
+/** Long grass gone to seed, leaning into the view, with a few small umbels among it. */
 const spray = (x0: number, dir: 1 | -1) => {
   let blades = '';
   let stalks = '';
-  let heads = '';
-  let buds = '';
-  for (let i = 0; i < 9; i += 1) blades += tuft(x0 + dir * (i * 3.4 - 6), 108, 34 + closeHand() * 40 - i * 2.4, 3, closeHand);
-  for (let i = 0; i < 5; i += 1) {
-    const x = x0 + dir * (i * 4.6 - 4);
-    const tall = 58 + closeHand() * 34 - i * 7;
-    const lean = dir * (1 + closeHand() * 6);
+  let seeds = '';
+  let umbels = '';
+  for (let i = 0; i < 10; i += 1) blades += tuft(x0 + dir * (i * 3.1 - 8), 108, 26 + closeHand() * 38 - i * 2, 4, closeHand);
+  for (let i = 0; i < 9; i += 1) {
+    const x = x0 + dir * (i * 3.2 - 7);
+    const tall = 50 + closeHand() * 42 - i * 5;
+    const lean = dir * (5 + closeHand() * 13);
     const tx = x + lean;
     const ty = 108 - tall;
-    stalks += `M${x.toFixed(1)} 108Q${(x + lean * 0.1).toFixed(1)} ${(108 - tall * 0.6).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`;
-    if (i % 2 === 0) {
-      for (let k = 0; k < 6; k += 1) { const a = (k / 6) * Math.PI * 2; heads += dot(tx + Math.cos(a) * 3, ty + Math.sin(a) * 2.7, 1.9); }
-      buds += dot(tx, ty, 1.9);
-    } else for (let k = 0; k < 6; k += 1) stalks += `M${(tx - lean * 0.04 * k).toFixed(1)} ${(ty + k * 2.8).toFixed(1)}l${k % 2 ? 2.8 : -2.8} -2.4`;
+    stalks += `M${x.toFixed(1)} 108Q${(x + lean * 0.12).toFixed(1)} ${(108 - tall * 0.7).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`;
+    if (i % 4 === 2) {
+      for (let k = 0; k < 7; k += 1) {
+        const a = -Math.PI * (0.12 + (k / 6) * 0.76);
+        const ex = tx + Math.cos(a) * 4.6;
+        const ey = ty - 2.4 + Math.sin(a) * 1.5 - 1.2;
+        stalks += `M${tx.toFixed(1)} ${ty.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}`;
+        umbels += dot(ex, ey, 0.45 + closeHand() * 0.3) + dot(ex + 0.9, ey + 0.5, 0.35 + closeHand() * 0.2) + dot(ex - 0.8, ey + 0.6, 0.35 + closeHand() * 0.2);
+      }
+    } else {
+      for (let k = 0; k < 9; k += 1) {
+        const u = k / 9;
+        const sx = tx - lean * 0.34 * u;
+        const sy = ty + u * 15;
+        const out = (k % 2 ? 1 : -1) * (0.7 + u * 1.6);
+        seeds += `M${sx.toFixed(1)} ${sy.toFixed(1)}q${out.toFixed(1)} -0.6 ${(out * 1.25).toFixed(1)} -3.2q${(-out * 0.9).toFixed(1)} 0.6 ${(-out * 1.25).toFixed(1)} 3.2Z`;
+      }
+    }
   }
-  return { blades, stalks, heads, buds };
+  return { blades, stalks, seeds, umbels };
 };
-const sprayArt = (q: ReturnType<typeof spray>, right: boolean) => (p: Palette) => (
+const sprayArt = (q: ReturnType<typeof spray>) => (p: Palette) => (
   <>
-    <Wash d={q.stalks} line={1.1} top={mix(p.leafDeep, p.meadowDeep, 0.2)} mid={[0.55, mix(p.leafDeep, p.meadowDeep, 0.3)]} bottom={p.meadow} fadeBottom={0} />
-    <Wash d={q.blades} top={mix(p.leafDeep, p.meadowDeep, 0.15)} mid={[0.4, mix(p.leafDeep, p.meadowDeep, 0.35)]} bottom={p.meadow} fadeBottom={0} />
-    <Path d={q.heads} fill={right ? p.flower : mix(p.cloud, p.sun, 0.2)} /><Path d={q.buds} fill={p.marigold} />
+    <Wash d={q.stalks} line={0.7} top={mix(p.leafDeep, p.meadowDeep, 0.45)} mid={[0.55, mix(p.leafDeep, p.meadowDeep, 0.45)]} bottom={p.meadow} fadeBottom={0} />
+    <Wash d={q.blades} top={mix(p.leafDeep, p.meadowDeep, 0.3)} mid={[0.4, mix(p.leafDeep, p.meadowDeep, 0.5)]} bottom={p.meadow} fadeBottom={0} />
+    <Path d={q.seeds} fill={mix(p.path, p.wood, 0.35)} opacity={0.9} /><Path d={q.umbels} fill={mix(p.cloud, p.sun, 0.2)} opacity={0.8} />
   </>
 );
-const leftArt = sprayArt(spray(-10, 1), false);
-const rightArt = sprayArt(spray(400, -1), true);
+const leftArt = sprayArt(spray(-10, 1));
+const rightArt = sprayArt(spray(400, -1));
 const CLOSE = 1.22;
 /** Grasses and flowers at the very edges of the screen, wherever the camera goes. */
 export const Close = memo(function Close() {

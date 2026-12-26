@@ -27,7 +27,7 @@ export type RoomsProps = {
 };
 /** World-unit rectangle of open view in each place, relative to the floor line (y 0). */
 export const OPENING: Readonly<Record<Place, { x: number; y: number; w: number; h: number }>> = {
-  home: { x: 88, y: -300, w: 214, h: 230 }, outside: { x: -200, y: -700, w: 790, h: 690 }, gym: { x: 62, y: -312, w: 266, h: 244 },
+  home: { x: 34, y: -300, w: 322, h: 230 }, outside: { x: -200, y: -700, w: 790, h: 690 }, gym: { x: 62, y: -312, w: 266, h: 244 },
 };
 
 const UP = { duration: 1150, wait: 160 } as const;

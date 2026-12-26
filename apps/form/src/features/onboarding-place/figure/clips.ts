@@ -99,8 +99,8 @@ type Kit = { prop: Prop; support: Support; place: Place };
 
 /** What stands in for a wall, and what a band is fixed to, in each place. */
 const UPRIGHT: Readonly<Record<Place, StationKind>> = { home: 'wall', outside: 'tree', gym: 'rack' };
-const FIXING: Readonly<Record<Place, readonly [kind: StationKind, up: number]>> = { home: ['door', 118], outside: ['tree', 128], gym: ['rack', 128] };
-const SEAT: Readonly<Record<Place, StationKind>> = { home: 'pouffe', outside: 'stump', gym: 'box' };
+const FIXING: Readonly<Record<Place, readonly [kind: StationKind, up: number]>> = { home: ['wall', 128], outside: ['tree', 128], gym: ['rack', 128] };
+const SEAT: Readonly<Record<Place, StationKind>> = { home: 'stool', outside: 'plank', gym: 'box' };
 
 /** Down, a short stay, up, a breath: 0 is the start position and 1 the far end of the movement. */
 const rep = (u: number, down = 0.42, up = 0.52, back = 0.9) => along(u, [[0.04, 0], [down, 1], [up, 1], [back, 0]]);
@@ -162,26 +162,26 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
 
   sit: ({ place }) => {
     const x = 118;
-    const seat = 38;
+    const seat = 46;
     const cup = place === 'home';
     return {
-      ms: cup ? 13000 : 10400, still: 0, cup, station: { kind: SEAT[place], x: x - 1, up: seat },
+      ms: cup ? 13000 : 10400, still: 0, cup, station: { kind: SEAT[place], x: x + 2, up: seat },
       pose: (u) => {
         // Two easy breaths, one longer look up at the view and, at home, one sip.
         const breath = 0.5 - 0.5 * Math.cos(4 * Math.PI * u);
         const look = along(u, [[0.06, 0], [0.16, 1], [0.36, 1], [0.46, 0]]);
         const sip = cup ? along(u, [[0.58, 0], [0.68, 1], [0.75, 1], [0.87, 0]]) : 0;
-        const hip: Point = [x, seat + 12.4];
+        const hip: Point = [x, seat + 11.4];
         const pelvis = -2;
         const spine = 5 - 2.4 * breath - 1.4 * look;
         const from = shoulder(hip, pelvis, spine);
-        const knee: Hand = [x + 36, 64.6 + 0.4 * breath, -74];
-        const lap: Hand = [x + 27, 71 + 0.4 * breath, -70];
-        const lips: Hand = [from[0] + 17, from[1] + 4.6, -112];
+        const knee: Hand = [x + 29, 63 + 0.4 * breath, -80];
+        const lap: Hand = [x + 23, 71.6 + 0.4 * breath, -74];
+        const lips: Hand = [from[0] + 15.8, from[1] + 4.6, -112];
         const near: Hand = cup ? [lerp(lap[0], lips[0], sip) + 7 * Math.sin(Math.PI * sip), lerp(lap[1], lips[1], sip), lerp(lap[2] as number, lips[2] as number, sip)] : knee;
         return {
-          hip, pelvis, spine, neck: 1 - 11 * look + 3 * sip, feet: [[x + 51, SOLE, 0], [x + 40, SOLE, 0]],
-          hands: [near, [x + 33, 63.4 + 0.4 * breath, -74]], prop: -7 * sip, shadow: [x + 24, 104],
+          hip, pelvis, spine, neck: 1 - 8 * look + 3 * sip, feet: [[x + 47, SOLE, 0], [x + 38, SOLE, 0]],
+          hands: [near, [x + 26, 62.8 + 0.4 * breath, -80]], prop: -7 * sip, shadow: [x + 24, 104],
         };
       },
     };
@@ -260,23 +260,23 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
     };
   },
 
-  'push-up': () => plank({ hands: 196, up: 0, ms: 3900, high: 63, low: 31 }),
+  'push-up': () => plank({ hands: 196, up: 0, ms: 4400, high: 63, low: 31 }),
   'raised-push-up': ({ support }) => {
     const bench = support === 'bench';
     const up = 47;
-    return plank({ hands: 172, up, ms: 3900, high: 62.6, low: bench ? 31 : 33, station: { kind: bench ? 'bench' : 'chair', x: bench ? 219 : 201, up, flip: !bench } });
+    return plank({ hands: 172, up, ms: 4400, high: 62.6, low: bench ? 31 : 33, station: { kind: bench ? 'bench' : 'chair', x: bench ? 224 : 194, up, flip: !bench } });
   },
 
   'wall-push-up': ({ place }) => {
     const x = 86;
     const wall = 178;
     return {
-      ms: 4000, still: 0.46, station: { kind: UPRIGHT[place], x: wall, up: 0 },
+      ms: 4400, still: 0.46, station: { kind: UPRIGHT[place], x: wall, up: 0 },
       pose: (u) => {
         const k = rep(u, 0.42, 0.5, 0.88);
         const lean = lerp(11, 24, k);
         const line = (d: number): Point => [x + Math.sin(lean * RAD) * d, SOLE + Math.cos(lean * RAD) * d];
-        const palm: Hand = [wall - 5, 133, -178];
+        const palm: Hand = [wall - 3.8, 133, -178];
         return { hip: line(91.8), pelvis: lean, neck: -6, feet: stood(x), hands: onWall(palm), shadow: [x + 14, 84] };
       },
     };
@@ -297,7 +297,7 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
   }),
 
   row: ({ prop }) => ({
-    ms: 3900, still: 0.46, grip: true, hold: prop === 'dumbbells' || prop === 'none' ? 'each' : 'both',
+    ms: 4400, still: 0.46, grip: true, hold: prop === 'dumbbells' || prop === 'none' ? 'each' : 'both',
     pose: (u) => {
       const x = 134;
       const k = rep(u, 0.36, 0.48, 0.88);
@@ -312,9 +312,9 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
   'band-row': ({ prop, place }) => {
     const x = 82;
     const [kind, up] = prop === 'cable' ? (['column', 128] as const) : FIXING[place];
-    const at = kind === 'column' ? 218 : kind === 'door' ? 214 : 206;
+    const at = kind === 'column' ? 218 : 212;
     return {
-      ms: 3900, still: 0.46, grip: true, anchor: [at, up], station: { kind, x: at, up, tied: true },
+      ms: 4400, still: 0.46, grip: true, anchor: [at, up], station: { kind, x: at, up, tied: true },
       pose: (u) => {
         const k = rep(u, 0.38, 0.5, 0.9);
         const hip: Point = [x + 1 - 1.5 * k, 97.3];
@@ -343,11 +343,11 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
     const x = 128;
     const wall = 190;
     return {
-      ms: 3800, still: 0.46, station: { kind: UPRIGHT[place], x: wall, up: 0 },
+      ms: 4300, still: 0.46, station: { kind: UPRIGHT[place], x: wall, up: 0 },
       pose: (u) => {
         const k = rep(u, 0.38, 0.52, 0.92);
         const foot = onBall(x + BALL[0], 36 * k);
-        const tips: Hand = [wall - 11.4, 134, -128];
+        const tips: Hand = [wall - 13.2, 133, -128];
         return { hip: [lerp(x + 1, x + 6, k), foot[1] + 91.7], pelvis: 1, neck: -1, feet: pair(foot), hands: onWall(tips), shadow: [x + 8, 78 - 14 * k] };
       },
     };
@@ -369,17 +369,34 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
   }),
 
   carry: () => ({
-    ms: 2300, still: 0.25, grip: true,
+    ms: 1500, still: 0.12, grip: true,
     pose: (u) => {
-      const x = 136;
-      const a = Math.max(0, Math.sin(2 * Math.PI * u)) ** 1.5;
-      const b = Math.max(0, -Math.sin(2 * Math.PI * u)) ** 1.5;
-      const hip: Point = [x + 1, 97 + 0.6 * Math.max(a, b)];
-      const from = shoulder(hip, 1, 0);
-      const step = (k: number, base: Foot): Foot => [base[0] + 7 * k, base[1] + 14 * k, 16 * k];
-      const hang: Hand = [from[0] + 3, from[1] - 62.5, 0];
-      const [near, away] = stood(x);
-      return { hip, pelvis: 1, neck: 0, feet: [step(a, near), step(b, away)], hands: pair(hang), shadow: [x + 6, 80] };
+      const x = 137;
+      const long = 19;
+      // One leg's walk: heel down in front, the floor passing underneath, heel peeling off, and a low swing forward.
+      const walk = (phase: number): Foot => {
+        const t = phase - Math.floor(phase);
+        if (t < 0.6) {
+          const k = t / 0.6;
+          const heel = -13 * (1 - soft(Math.min(1, k / 0.16)));
+          const peel = 40 * soft(Math.max(0, (k - 0.62) / 0.38));
+          const flat = onBall(0, 0);
+          const now = peel > 0 ? onBall(0, peel) : flat;
+          return [x + long - 2 * long * k + now[0] - flat[0], now[1] - 0.2 * heel, heel + peel];
+        }
+        const k = (t - 0.6) / 0.4;
+        const off = onBall(0, 40);
+        const from: Point = [x - long + off[0] - onBall(0, 0)[0], off[1]];
+        const to: Point = [x + long, SOLE + 2.6];
+        const way = soft(k) * 0.5 + k * 0.5;
+        return [lerp(from[0], to[0], way), lerp(from[1], to[1], Math.min(1, k * 1.5)) + 4.5 * Math.sin(Math.PI * k), lerp(40, -13, soft(Math.min(1, k * 1.25)))];
+      };
+      const near = walk(u);
+      const far = walk(u + 0.5);
+      const hip: Point = [x + 0.6, 97 - 0.7 * Math.cos(4 * Math.PI * (u - 0.05))];
+      const from = shoulder(hip, 2, 0);
+      const swing = 5 * Math.cos(2 * Math.PI * (u - 0.02));
+      return { hip, pelvis: 2, neck: -1, feet: [near, far], hands: [reach(from, 3 - swing, 62.6), reach(from, 3 + swing, 62.6)], shadow: [x + 6, 84] };
     },
   }),
 

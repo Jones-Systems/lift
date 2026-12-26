@@ -12,7 +12,7 @@ import { movementOf, type Movement } from './clips';
 import { FIGURE_CANVAS, timing } from './figureTokens';
 import { CUP, HELD, lineArt } from './gearArt';
 import { useBody } from './motion';
-import { Blink, Coming, Edge, Glow, Held, Limb, Line, Shadow, Station, useLinger } from './pieces';
+import { Coming, Edge, Glow, Held, Limb, Line, Shadow, Station, useLinger } from './pieces';
 import { BOARD, ROW } from './solve';
 import { STACK, stationArt } from './stationArt';
 import { Still } from './Still';
@@ -86,7 +86,7 @@ const Person = memo(function Person({ frame, movement, prop, palette, unit, calm
       <Shadow frame={frame} palette={palette} unit={unit} />
       {stands.map(({ item, leaving }) => (
         <Coming key={item.key} leaving={leaving} calm={calm} first={false} lift={-6 * unit}>
-          <Station art={stationArt(item.station.kind, item.station.up, item.station.flip, item.station.tied)} x={item.station.x} palette={palette} unit={unit} />
+          <Station art={stationArt(item.station)} x={item.station.x} palette={palette} unit={unit} />
         </Coming>
       ))}
       {edges(away)}
@@ -99,7 +99,6 @@ const Person = memo(function Person({ frame, movement, prop, palette, unit, calm
       {NEAR_LEG.map(limb)}
       {edges(TRUNK)}
       {TRUNK.map(limb)}
-      <Blink frame={frame} tones={tones.near} unit={unit} calm={calm} />
       {held('middle')}
       {edges(nearArm)}
       {nearArm.map(limb)}

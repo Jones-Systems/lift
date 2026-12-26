@@ -1,6 +1,6 @@
 // The figure's canvas and timing. Multiply a canvas number by `size` (a standing adult's height) to get points.
 
-/** The drawing board, in rig units. `stand` is the height of a standing adult without the top bun. */
+/** The drawing board, in rig units. `stand` is the height of a standing adult . */
 export const BOARD = { w: 288, h: 252, floor: 240, stand: 187 } as const;
 
 /** Room gear is drawn in world units, where a person is 205 tall; this brings it to the board's units. */
@@ -27,7 +27,7 @@ export const timing = {
   /** Easing from one movement to the next: a base plus a little more for every unit the hips travel. */
   settle: 520, perUnit: 6, longest: 1100,
   arrive: 340, leave: 220, calm: 160,
-  glowIn: 620, glowOut: 320, breath: 2600, blinkEvery: 4200, blink: 90,
+  glowIn: 620, glowOut: 320, breath: 2600,
 } as const;
 /** The glow swells this much on a breath, and starts from this share of its size. */
 export const glowSize = { breath: 0.1, from: 0.35 } as const;
