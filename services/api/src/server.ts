@@ -249,7 +249,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       : createRetainedNutritionController({ lifecycle: bindings,
       ...(config.sourceNutritionConversations ? { projectionBytes: config.sourceNutritionConversations.projectionBytes } : {}) });
     runtime?.stage('server:factories');
-    const factoryInput = {db, lifecycle:bindings, purgeReadiness:writer.purgeReadiness, subjectEligibilityFor:(actor:AccountContext)=>createSubjectEligibilityProvider(db,actor)};
+    const communityDeletion = config.accountDeletion?.community === true;
+    const factoryInput = {db, lifecycle:bindings, purgeReadiness:writer.purgeReadiness, subjectEligibilityFor:(actor:AccountContext)=>createSubjectEligibilityProvider(db,actor),
+      ...(communityDeletion ? { communityDeletion: writer } : {})};
     const runtimeFactories=runtime?createRuntimeRequestFactories({...factoryInput,owner:runtime}):undefined;
     const requestFactories = runtimeFactories ?? (config.sourceRequestFactories ? createSourceRequestFactories({ ...factoryInput,
       configuration: config.sourceRequestFactories, subjectEligibilityFor: actor => createSubjectEligibilityProvider(db, actor) }) : undefined);
@@ -294,7 +296,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const accountModules = config.sourceAccountModules ? lifecycleAccountModules : undefined;
     const trainingAdapters = config.lifecycle && [...progressComparisonOwnedTables, ...feedbackOwnedTables].some(tableInstalled)
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
-    const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter => config.accountDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
+    if (communityDeletion && !lifecycleFactories) throw new DomainError(503, 'community_restore_schema_unavailable');
+    const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter =>
+      config.accountDeletion && !communityDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
     const adapters = [...suppliedAdapters, ...factoryAdapters, ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
       ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...moduleAdapters,
       ...(coachAdapter ? [coachAdapter] : []), ...(commerce ? [commerce.lifecycleAdapter] : [])];
@@ -490,7 +494,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     }});
     boardRoutes.all('*',c=>c.json({error:{code:'not_found'}},404)); boardApp.route('/v1/community/board',boardRoutes);
     const parentApp=new Hono<ChildEnv>(); parentApp.use('*', errorLog.observe);
-    parentApp.route('/v1/community',createCommunityRoutes({context:childContext,serviceFor:actor=>{
+    const ownershipTransfers = communityDeletion && deletionOpen;
+    parentApp.route('/v1/community',createCommunityRoutes({context:childContext,ownershipTransfers,serviceFor:actor=>{
       if(!requestFactories) throw new DomainError(503,'community_unavailable'); return requestFactories.serviceFor(actor);
     }}));
     const extensionApp=new Hono<ChildEnv>(); extensionApp.use('*', errorLog.observe);
@@ -498,7 +503,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if(!requestFactories) throw new DomainError(503,'community_extension_unavailable'); return requestFactories.extensionFor(actor);
     }}));
     app.all('/v1/community/*',c=>{
-      const path=c.req.path.slice('/v1/community'.length), namespace=communityNamespace(path,c.req.method);
+      const path=c.req.path.slice('/v1/community'.length), namespace=communityNamespace(path,c.req.method,ownershipTransfers);
       if(!namespace) return c.json({error:{code:'not_found'}},404);
       if((runtime || config.sourceRequestFactories?.communityModules==='b2-b4-b5') &&
         !config.sourceRequestFactories?.communityExtension?.textModeration && requiresTextPort(path,c.req.method)) throw new DomainError(503,'community_text_moderation_unavailable');
