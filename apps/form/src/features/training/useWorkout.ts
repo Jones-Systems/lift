@@ -52,7 +52,7 @@ const LOST: ServerError = { status: 0, code: 'network_unavailable', message: '',
 const isRejected = (e: ServerError) => [400, 404, 410, 413, 422].includes(e.status) && e.code !== 'request_failed';
 const NOT_STORED = 'This phone couldn’t store that, so nothing changed.';
 const KEEP_OPEN = 'This phone can’t store what isn’t saved yet. Keep the app open until it is.';
-// Use the existing manual-review state so even an older reader cannot replay a set mid-decision.
+// This temporary refusal makes the store write v3, so older apps set the queue aside if removal is interrupted.
 const LEAVE_PENDING: Refusal = { status: 409, code: 'leave_pending', message: 'This set wasn’t sent. Try again to save it or discard it.' };
 export const UNREADABLE = 'This phone can’t read something it kept for this workout.';
 const LOCKED = 'This phone can’t read what it kept for this workout yet. Try again before you change a set or finish.';

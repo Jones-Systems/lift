@@ -799,11 +799,13 @@ test('after restart a first 422 for the unsent second set releases the third, Di
   const items = device(), first = await launch(items, 'first', offline);
   first.read().logSet(draft(2)); await drain(); first.read().logSet(tail); await drain();
   const [a, b] = stored(items).map(entry => entry.key);
+  assert.deepEqual(stored(items).map(entry => entry.dispatched), [true, false]);
   assert.deepEqual(first.calls.add.map(args => args[2]), [a]); first.unmount();
   const again = await launch(items, 'second', { addSet: async (value, set, key) => key === b ? rejected()
     : { set: { ...set, id: key, revision: 1 }, sessionRevision: value.revision + 1 } });
   assert.deepEqual(again.calls.add.map(args => args[2]), [a, b]);
   assert.equal(again.read().entries[0].state.status, 'conflict');
+  assert.equal(JSON.parse(items.values.get(setItems(items)[0])).version, 3);
   again.read().logSet(draft(3)); await drain();
   const c = uuid('second-1');
   assert.deepEqual(again.calls.add.map(args => args[2]), [a, b, c]);
@@ -977,6 +979,28 @@ const unsent = { key: uuid('key-1'), payload: { kind: 'void', setId: 'set-1' }, 
 const itemName = (...binding) => `form.workout.pending-sets.v1.${createHash('sha256').update(JSON.stringify(binding)).digest('hex')}`;
 /** Where earlier versions noted the account's items before a deletion, and where the list is now. */
 const listName = itemName(scope.baseURL, scope.accountId).replace('pending-sets.', 'pending-sets-cleanup.');
+
+for (const reason of [
+  { status: 422, code: 'invalid_set', message: 'Rejected' },
+  { status: 409, code: 'leave_pending', message: 'This set wasn’t sent.' },
+]) test(`older readers must set aside a queue held for ${reason.code} until the decision is cleared`, async () => {
+  const items = device(), store = pendingSetStore(scope, items), key = uuid('held');
+  const { setNumber: _, ...set } = draft(2);
+  const record = kept({ key, kind: 'add', set, dispatched: reason.code !== 'leave_pending' });
+  const held = { ...record, refused: { [key]: reason } };
+  const readItem = () => JSON.parse(items.values.get(itemName(scope.baseURL, scope.accountId, scope.sessionId)));
+  await store.save(held);
+  // A v1/v2 reader replays every command it recognizes, ignoring the refusal.
+  assert.equal(readItem().version, 3);
+  assert.deepEqual(await pendingSetStore(scope, items).load(), held);
+  const again = await launch(items, 'again');
+  assertNoSets(again.calls);
+  assert.equal(again.read().entries[0].state.error.code, reason.code);
+  again.unmount();
+  await store.save({ ...record, refused: {} });
+  assert.deepEqual(readItem(), { version: 2, commands: record.entries });
+  assert.deepEqual(await pendingSetStore(scope, items).load(), record);
+});
 
 test('whatever a workout keeps is one listed item, and nothing of it is left once it is sent', async () => {
   const items = device(), name = itemName(scope.baseURL, scope.accountId, scope.sessionId);

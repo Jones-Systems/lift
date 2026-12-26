@@ -59,8 +59,10 @@ export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetSco
     load: () => serialize(binding, async () => parse(await items.getItem(await itemKey(binding)))),
     // The only place that writes the item, whatever it holds.
     save({ entries, finish, unreadable, refused }) {
-      const text = entries.length || finish || unreadable.length ? JSON.stringify({ version: 2, commands: entries,
-        ...(finish ? { finish } : {}), ...(unreadable.length ? { unreadable } : {}), ...(refused && Object.keys(refused).length ? { refused } : {}) }) : null;
+      // Older readers replay every v2 command and ignore refusals. They set aside the entire v3 record.
+      const hasRefusals = refused && Object.keys(refused).length > 0;
+      const text = entries.length || finish || unreadable.length ? JSON.stringify({ version: hasRefusals ? 3 : 2, commands: entries,
+        ...(finish ? { finish } : {}), ...(unreadable.length ? { unreadable } : {}), ...(hasRefusals ? { refused } : {}) }) : null;
       if (last?.text === text) return last.done;
       const done = serialize(binding, async () => {
         const key = await itemKey(binding);
@@ -85,7 +87,7 @@ function parse(text: string | null): PendingRecord {
   if (text === null) return { entries: [], finish: null, unreadable: [] };
   let row: unknown;
   try { row = JSON.parse(text); } catch { /* set aside below */ }
-  if (!plain(row) || (row.version !== 1 && row.version !== 2) || !Array.isArray(row.commands)) return { entries: [], finish: null, unreadable: [text] };
+  if (!plain(row) || (row.version !== 1 && row.version !== 2 && row.version !== 3) || !Array.isArray(row.commands)) return { entries: [], finish: null, unreadable: [text] };
   const entries: PendingEntry[] = [], unreadable: unknown[] = Array.isArray(row.unreadable) ? [...row.unreadable] : [];
   for (const item of row.commands) {
     const entry: unknown = row.version === 1 ? fromVersion1(item) : item;
