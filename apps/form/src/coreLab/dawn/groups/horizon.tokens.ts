@@ -43,13 +43,13 @@ export const horizon = {
   above: 80,
   /** The light around the sun, as multiples of its radius: the halo, then the beams from their start to their end. */
   light: { beams: 16, halo: 2.57, from: 1.29, reach: 7, half: 0.6 },
-  /** The sky ends this far above the picture's edge and the land goes on as far below it. */
+  /** The sky ends this far above the picture's edge, where only the land's own paper is. */
   tuck: 2,
   cloud: { right: -18, top: '47%' }, birds: { left: '87%', top: 52, topShort: 42 }, middle: '50%',
   /** Where the sun stands, clear of the name on its left. `words` keeps the same distance free. */
-  sunAt: { tall: 0.73, short: 0.75, summit: 0.65, slim: 0.62 }, words: { tall: 120, short: 100 },
-  /** Room above the hills for a summit to stand in. The land is drawn 82 tall, of which the lowest 66 is the strip. */
-  peak: 82 / 66,
+  sunAt: { tall: 0.73, short: 0.75, summit: 0.65 }, words: { tall: 120, short: 100 },
+  /** The land is drawn 85 tall: room for a summit to stand in, the strip of 66, and 3 of plain paper under it. */
+  drawn: 85 / 66, under: 3 / 66,
   /** The soft patches on a full moon. */
   seas: '#f6d791',
   stars: [['46%', '14%'], ['58%', '50%'], ['66%', '27%'], ['93%', '42%'], ['86%', '59%']],

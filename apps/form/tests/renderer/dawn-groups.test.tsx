@@ -21,7 +21,7 @@ describe('Dawn groups', () => {
     expect(screen.queryByText('Comfy chair is yours, Otter.')).toBeNull();
     await press('Reply to Acorn');
     await fireEvent.changeText(screen.getByLabelText('Your reply to Acorn'), 'Two sugars, please.');
-    await press('Post reply');
+    await press('Send reply');
     await settle();
     expect(screen.getByText('Two sugars, please.')).toBeTruthy();
     expect(screen.getByText('Comfy chair is yours, Otter.')).toBeTruthy();

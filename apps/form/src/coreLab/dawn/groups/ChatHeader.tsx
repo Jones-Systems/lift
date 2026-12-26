@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { HeaderMode } from './shared';
 
 /** How far a hand has to scroll before the landscape gives way, and how close to an end counts as being back there. */
-const away = 48, home = 24;
+const away = 48, home = 40;
 /** Scrolling has to be still for this long before the landscape returns. */
 const still = 200;
 

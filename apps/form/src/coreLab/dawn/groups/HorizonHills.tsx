@@ -9,35 +9,36 @@ import type { Landscape } from './model';
 
 const tree = 'M0 -62L-15 -32H-9L-20 -14H-13L-22 0H22L12 -14H19L9 -32H15Z';
 // Each strip is drawn 390 wide and 66 tall and is always lowest on the left, under the name. The paper comes up in
-// front as the nearest hill, so the land never ends in a straight edge.
-const curve = 'M0 50C60 58 118 62 186 58S318 40 390 45V67H0Z';
+// front as the nearest hill, so the land never ends in a straight edge. The hills behind it stop at 63 and only paper
+// reaches the bottom, because several hills cut off at one edge would show there as a thin line while it moves.
+const curve = 'M0 50C60 58 118 62 186 58S318 40 390 45V70H0Z';
 
 function Land({ colors, art }: { colors: Scenery; art: Landscape }) {
   if (art === 'tide') return (
     <G>
-      <Path d="M0 22H390V66H0Z" fill={colors.far} />
+      <Path d="M0 22H390V63H0Z" fill={colors.far} />
       <Path d="M262 25H308L270 29H300L276 33H292" fill={colors.trail} />
-      <Path d="M0 32C50 28 92 47 158 44S238 8 288 16C262 20 262 42 296 40S352 26 390 30V66H0Z" fill={colors.near} />
+      <Path d="M0 32C50 28 92 47 158 44S238 8 288 16C262 20 262 42 296 40S352 26 390 30V63H0Z" fill={colors.near} />
       <Path d="M150 45C196 41 224 14 262 13C240 21 246 34 238 40C214 50 182 48 150 45" fill={colors.cloud} />
-      <Path d="M0 46C70 56 128 40 206 50S330 38 390 42V66H0Z" fill={colors.ink} />
+      <Path d="M0 46C70 56 128 40 206 50S330 38 390 42V63H0Z" fill={colors.ink} />
     </G>
   );
   if (art === 'summit') return (
     <G>
-      <Path d="M0 36L48 24L96 36L150 20L206 32L262 14L322 -2V66H0Z" fill={colors.far} />
-      <Path d="M0 42L70 28L124 42L186 27L238 38L334 -14L390 22V66H0Z" fill={colors.near} />
+      <Path d="M0 36L48 24L96 36L150 20L206 32L262 14L322 -2V63H0Z" fill={colors.far} />
+      <Path d="M0 42L70 28L124 42L186 27L238 38L334 -14L390 22V63H0Z" fill={colors.near} />
       <Path d="M334 -14L356 34L390 30V22Z" fill={colors.ink} />
       <Path d="M309 0L334 -14L352 -2L340 0L333 6L325 -1L317 4Z" fill={colors.cloud} />
-      <Path d="M0 50C60 38 120 52 190 50S322 34 390 48V66H0Z" fill={colors.ink} />
+      <Path d="M0 50C60 38 120 52 190 50S322 34 390 48V63H0Z" fill={colors.ink} />
     </G>
   );
   const woods = art === 'forest' || art === 'moon';
   return (
     <G>
-      <Path d="M0 34C56 20 118 34 178 28S282 2 330 8S380 18 390 14V66H0Z" fill={colors.far} />
-      <Path d="M0 30C46 26 94 36 154 40S262 20 320 26S378 36 390 32V66H0Z" fill={colors.near} />
+      <Path d="M0 34C56 20 118 34 178 28S282 2 330 8S380 18 390 14V63H0Z" fill={colors.far} />
+      <Path d="M0 30C46 26 94 36 154 40S262 20 320 26S378 36 390 32V63H0Z" fill={colors.near} />
       <Path d="M286 24Q310 28 290 35Q268 43 300 62H262Q242 45 272 35Q288 29 286 24" fill={colors.trail} />
-      <Path d="M0 46C62 34 120 48 192 50S322 36 390 48V66H0Z" fill={colors.ink} />
+      <Path d="M0 46C62 34 120 48 192 50S322 36 390 48V63H0Z" fill={colors.ink} />
       <Path d="M286 41Q262 46 292 62H258Q240 50 286 41" fill={colors.trail} />
       {woods && [[22, 56, 0.44], [46, 58, 0.34], [214, 58, 0.36], [338, 54, 0.62], [362, 56, 0.8], [384, 56, 0.55]].map(([x, y, size]) =>
         <Path key={x} d={tree} transform={`translate(${x} ${y}) scale(${size})`} fill={colors.ink} />)}
@@ -48,7 +49,7 @@ function Land({ colors, art }: { colors: Scenery; art: Landscape }) {
 
 export function Hills({ colors, art, paper }: { colors: Scenery; art: Landscape; paper: string }) {
   return (
-    <Svg width="100%" height="100%" viewBox="0 -16 390 82" preserveAspectRatio="none">
+    <Svg width="100%" height="100%" viewBox="0 -16 390 85" preserveAspectRatio="none">
       <Land colors={colors} art={art} />
       <Path d={curve} fill={paper} />
     </Svg>

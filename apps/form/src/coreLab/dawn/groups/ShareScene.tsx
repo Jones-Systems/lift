@@ -87,7 +87,7 @@ export function ShareScene({ theme, land, faces, size, inset, sun, children }: {
           </LinearGradient></Defs>
           <Rect width="100%" height="100%" fill="url(#share-dawn)" />
         </Svg>
-        <View style={[styles.far, { bottom: hill * art.hill.overlap, height: hills * horizon.peak }]}>
+        <View style={[styles.far, { bottom: hill * art.hill.overlap - hills * horizon.under, height: hills * horizon.drawn }]}>
           <Hills colors={colors} art={land} paper={colors.ink} />
         </View>
         <Crowd faces={faces} size={face} spread={spread} hill={hill} />

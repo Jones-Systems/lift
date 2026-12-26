@@ -166,7 +166,7 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
               }}
               style={[type, s.input]} />
           </View>
-          <SendButton theme={theme} ready={ready} label={replyingTo ? 'Post reply' : `Send to ${title}`} onPress={post} />
+          <SendButton theme={theme} ready={ready} label={replyingTo ? 'Send reply' : `Send to ${title}`} onPress={post} />
         </Pressable>
       </View>
       {text.length > limit - 60 && <Words theme={theme} role="note" color={theme.muted} style={s.left}>{limit - text.length} characters left</Words>}

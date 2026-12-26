@@ -32,6 +32,8 @@ export function useGive({ page, mode, sky, still, tall, bar, under }: {
     return () => cancelAnimation(slim);
   }, [to.slim, page, still, slim]);
   useEffect(() => {
+    // The page with its own sky is already gone, so the header's sky has to be there at once.
+    if (to.land > 0) land.value = Math.max(land.value, 1);
     land.value = still ? to.land : withSpring(to.land, settle);
     return () => cancelAnimation(land);
   }, [to.land, still, land]);

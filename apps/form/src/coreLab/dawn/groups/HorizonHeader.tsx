@@ -46,7 +46,7 @@ function SkyButton({ theme, label, icon, color, onPress, place, trailing = false
   useEffect(() => { if (left !== undefined) place?.(left + shift); }, [left, shift, place]);
   return (
     <PressFeedback accessibilityLabel={label} onPress={onPress} onLayout={event => setLeft(event.nativeEvent.layout.x)} style={[styles.button, trailing && styles.trailing]}>
-      <Animated.View style={aside}><Glyph name={icon} size={bare ? 30 : trailing ? 19 : 22} color={color} /></Animated.View>
+      <Animated.View style={aside}><Glyph name={icon} size={bare ? 30 : trailing ? (give ? 26 : 19) : 22} color={color} /></Animated.View>
       {!bare && <Animated.View style={[styles.buttonText, away]} onLayout={event => setWord(event.nativeEvent.layout.width)}>
         <Words theme={theme} role="strong" color={color} style={styles.buttonWords}>{label}</Words>
       </Animated.View>}
@@ -80,6 +80,7 @@ export function HorizonHeader({ theme, room, back, backLabel, manage, give, shor
   const { slim, land, writing, tall, bar, under } = give;
   // The name keeps its line breaks and becomes smaller as a whole, so in any lettering it fits between the arrow and the sun.
   const fit = Math.min(horizon.slim.name / horizon.title.size, (bar - v3.space.s12) / name.height, (edge - horizon.slim.nameLeft - horizon.slim.sunRoom) / Math.max(1, name.width));
+  const slimAt = (horizon.slim.nameLeft + name.width * fit + edge) / 2;
   const settled = { x: horizon.slim.nameLeft - v3.space.s20, y: Math.max(v3.space.s2, (size.nav - name.height * fit) / 2) - top };
   const naming = useAnimatedStyle(() => ({
     transform: [{ translateX: settled.x * slim.value }, { translateY: settled.y * slim.value }, { scale: 1 + (fit - 1) * slim.value }],
@@ -103,7 +104,7 @@ export function HorizonHeader({ theme, room, back, backLabel, manage, give, shor
           <View style={styles.veil}><Veil theme={theme} /></View>
         </Animated.View>
         <View pointerEvents="box-none" style={{ minHeight: size.height }} onLayout={event => measured('land', event.nativeEvent.layout.height)}>
-          <Horizon theme={theme} art={room.group.art} count={count} goal={fullSun} short={short} from={from} birds={!large} give={give} />
+          <Horizon theme={theme} art={room.group.art} count={count} goal={fullSun} short={short} from={from} birds={!large} give={give} slimAt={slimAt} />
           {door && <DoorOpening theme={theme} height={tall} afterDoor />}
           <View style={[styles.nav, { minHeight: size.nav }]} pointerEvents="box-none">
             <SkyButton theme={theme} label={backLabel} icon="chevron-left" color={text} onPress={back} give={give} />

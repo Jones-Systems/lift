@@ -36,10 +36,12 @@ export function useSunrise(level: number, from = 0): SharedValue<number> {
 }
 
 /** Fills the header. The sky is one flat, calm color so words can sit on it. The land ends in a curve of the page's own paper. */
-export function Horizon({ theme, art, count, goal, short, from, birds, give }: {
+export function Horizon({ theme, art, count, goal, short, from, birds, give, slimAt }: {
   theme: Theme; art: Landscape; count: number; goal: number; short: boolean;
   /** The count the sun last stood at. Give today's count to show it already up. */
   from: number; birds: boolean; give: Give;
+  /** Where the sun stands across the slim bar, in the space the name leaves. */
+  slimAt: number;
 }) {
   const reduced = useReduceMotion();
   const { width } = useWindowDimensions();
@@ -49,29 +51,31 @@ export function Horizon({ theme, art, count, goal, short, from, birds, give }: {
   const { slim, land, writing, tall, bar, under } = give;
   const small = horizon.slim, open = horizon.writing;
   const at = art === 'summit' ? horizon.sunAt.summit : short ? horizon.sunAt.short : horizon.sunAt.tall;
-  const across = (horizon.sunAt.slim - at) * width;
+  const across = slimAt - at * width;
 
   const frame = useAnimatedStyle(() => {
     const back = Math.max(0, land.value - 2);
-    let edge = tall + (bar + size.overlap - tall) * slim.value;
-    edge += (under - edge) * writing.value;
-    edge = under + (edge - under) * back;
-    return { opacity: Math.min(1, Math.max(0, land.value)), transform: [{ translateY: Math.min(0, edge - tall) }] };
+    const low = bar + size.overlap + (under - bar - size.overlap) * writing.value;
+    const edge = tall + (low - tall) * slim.value;
+    // However far the sky still reaches, the land never lets go of the tabs that rest on it.
+    const reach = Math.max(edge, under + (edge - under) * back);
+    return { opacity: Math.min(1, Math.max(0, land.value)), transform: [{ translateY: Math.min(0, reach - tall) }] };
   });
   const hills = useAnimatedStyle(() => {
-    let high = size.hills + (small.hills - size.hills) * slim.value;
-    high += (open.hills - high) * writing.value;
-    return { transform: [{ scaleY: Math.max(0.001, high / size.hills * Math.min(1, Math.max(0, land.value - 1))) }] };
+    const low = small.hills + (open.hills - small.hills) * writing.value;
+    const high = size.hills + (low - size.hills) * slim.value;
+    const tallness = high / size.hills * Math.min(1, Math.max(0, land.value - 1));
+    // The last sliver fades, because land this flat is only a line.
+    return { opacity: Math.min(1, tallness * 5), transform: [{ scaleY: Math.max(0.001, tallness) }] };
   });
   const climbing = useAnimatedStyle(() => {
     const go = (from: number, to: number) => from + sun.value * (to - from);
-    let up = go(size.low, size.high) + (go(small.low, small.high) - go(size.low, size.high)) * slim.value;
-    up += (go(open.low, open.high) - up) * writing.value;
+    const [full, bare] = [go(size.low, size.high), go(small.low, small.high)];
+    const up = full + (bare + (go(open.low, open.high) - bare) * writing.value - full) * slim.value;
     const back = Math.max(0, land.value - 2);
-    const scale = 1 + (small.sun / size.sun - 1) * slim.value;
+    const scale = (small.sun + (open.sun - small.sun) * writing.value) / size.sun;
     return { opacity: Math.min(1, back * 8), transform: [
-      { translateX: across * slim.value }, { translateY: size.sun - (up + size.sun) * back },
-      { scale: scale + (open.sun / size.sun - scale) * writing.value },
+      { translateX: across * slim.value }, { translateY: size.sun - (up + size.sun) * back }, { scale: 1 + (scale - 1) * slim.value },
     ] };
   });
   // Clouds and birds are high in the sky, so they are out of the picture before they could cross the buttons.
@@ -94,7 +98,7 @@ export function Horizon({ theme, art, count, goal, short, from, birds, give }: {
         <Clouds colors={colors} art={art} />
         {birds && art !== 'moon' && <Birds color={colors.ink} still={reduced} short={short} />}
       </Animated.View>
-      <Animated.View style={[styles.hills, { height: size.hills * horizon.peak }, hills]}>
+      <Animated.View style={[styles.hills, { height: size.hills * horizon.drawn }, hills]}>
         <Hills colors={colors} art={art} paper={theme.paper} />
       </Animated.View>
     </Animated.View>
@@ -107,5 +111,5 @@ const styles = StyleSheet.create({
   sky: { position: 'absolute', left: 0, right: 0, top: 0, bottom: horizon.tuck },
   sun: { position: 'absolute', bottom: 0, width: 0, height: 0 },
   point: { position: 'absolute', width: 0, height: 0 },
-  hills: { position: 'absolute', left: 0, right: 0, bottom: -horizon.tuck, transformOrigin: 'bottom' },
+  hills: { position: 'absolute', left: 0, right: 0, bottom: 0, transformOrigin: 'bottom' },
 });
