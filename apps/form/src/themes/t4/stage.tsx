@@ -1,5 +1,5 @@
 // The trail app's page, sheet and tab bar. Screens import `Page` and `useSheet`; App.tsx mounts the rest.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -30,7 +30,7 @@ export function StatusBand({ color }: { color: string }) {
  * One scrolling screen. `sky` is full-bleed scenery at the top that scrolls at half speed, and
  * `skyTop` its top colour, carried up behind the status bar until the ground scrolls over it; `footer` stays above the tabs.
  */
-export function Page({ id, children, sky, skyTop = c.dawn, color = c.day, footer, flush }: { id: string; children: ReactNode; sky?: ReactNode; skyTop?: string; color?: string; footer?: ReactNode; flush?: boolean }) {
+export function Page({ id, children, sky, skyTop = c.dawn, color = c.day, footer, flush, scroller }: { id: string; children: ReactNode; sky?: ReactNode; skyTop?: string; color?: string; footer?: ReactNode; flush?: boolean; /** Lets a screen bring an opened item into view. */ scroller?: RefObject<ScrollView | null> }) {
   const hub = useRevealHub();
   const { reduceMotion } = useDemo();
   const y = useSharedValue(0);
@@ -42,7 +42,7 @@ export function Page({ id, children, sky, skyTop = c.dawn, color = c.day, footer
     <View testID={`t4-${id}`} style={[s.fill, { backgroundColor: color }]}>
       <Reanimated.View pointerEvents="none" style={[s.band, { top: -top, height: top + 1 }, band]} />
       <RevealArea hub={hub}>
-        <ScrollView style={s.fill} contentContainerStyle={[s.page, !flush && s.gutter]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
+        <ScrollView ref={scroller} style={s.fill} contentContainerStyle={[s.page, !flush && s.gutter]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
           onScroll={(event) => { y.value = Math.max(0, event.nativeEvent.contentOffset.y); hub.notify(); }}>
           {sky ? <Reanimated.View pointerEvents="none" style={[s.sky, slow]}>{sky}</Reanimated.View> : null}
           {children}

@@ -35,7 +35,7 @@ export function TodayGroup() {
         <View style={[s.bed, big && s.wrap]}>
           {people.map((one, i) => <Grower key={one.id} friend={one} kind={KIND[i]} order={i} half={big} />)}
         </View>
-        <Txt role="aside" center accessibilityLiveRegion="polite" style={s.said}>{waved.length ? `You waved at ${waved.join(' and ')}. That’s a nice thing to get.` : 'Say hello. A wave goes a long way.'}</Txt>
+        <Txt role="aside" center accessibilityLiveRegion="polite" style={s.said}>{waved.length ? `You waved at ${waved.join(' and ')}. How kind.` : 'Say hello. A wave goes a long way.'}</Txt>
       </Paper>
     </View>
   );
@@ -106,11 +106,11 @@ const s = StyleSheet.create({
   head: { paddingHorizontal: sp[10], gap: sp[2] },
   beads: { flexDirection: 'row', gap: sp[4], marginTop: sp[12], paddingHorizontal: sp[6] },
   bead: { flex: 1, aspectRatio: 1 },
-  bed: { flexDirection: 'row', marginTop: sp[4] },
+  bed: { flexDirection: 'row' },
   wrap: { flexWrap: 'wrap', rowGap: sp[20] },
   person: { flex: 1, alignItems: 'center' },
   half: { flexBasis: '50%' },
-  air: { height: TALL + sp[10], alignSelf: 'stretch', alignItems: 'center', overflow: 'hidden' },
+  air: { height: TALL + sp[24], alignSelf: 'stretch', marginHorizontal: -sp[24], alignItems: 'center', overflow: 'hidden' },
   grower: { position: 'absolute' },
   burst: { position: 'absolute', top: 0 },
   name: { paddingHorizontal: sp[12], paddingVertical: sp[4], alignSelf: 'stretch', marginHorizontal: sp[2], alignItems: 'center' },

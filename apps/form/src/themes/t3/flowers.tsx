@@ -19,9 +19,16 @@ export const PETALS = [
   'M50 50 C42 36 40 18 46 6 C52 4 58 6 58 14 C62 28 57 41 50 50 Z',
 ] as const;
 
-type BloomProps = { index: number; sets: readonly boolean[]; size: number; /** The set being worked on: its petals show a painted edge. */ current?: number | null; faded?: boolean };
+/** Every exercise keeps its own flower wherever it appears, chosen so that no planned workout repeats one. */
+const FLOWER: Record<string, number> = {
+  'goblet-squat': 0, 'floor-press': 1, 'one-arm-row': 2, 'romanian-deadlift': 3, 'calf-raise': 4, 'chair-squat': 0, 'split-squat': 5,
+  'glute-bridge': 4, 'push-up': 2, 'wall-push-up': 1, 'overhead-press': 4, 'bicep-curl': 5, 'dead-bug': 3, plank: 3,
+};
+export const flowerOf = (exerciseId: string): number => FLOWER[exerciseId] ?? 0;
+
+type BloomProps = { index: number; sets: readonly boolean[]; size: number; /** The set being worked on: its petals show a painted edge. */ current?: number | null; faded?: boolean; /** Unpainted petals drawn in their own colour, for a flower that is waiting. */ outlined?: boolean };
 /** One flower. Two petals per set: pale paper until the set is logged, then painted and popped open. */
-export function Bloom({ index, sets, size, current = null, faded }: BloomProps) {
+export function Bloom({ index, sets, size, current = null, faded, outlined }: BloomProps) {
   const paint = gouache[index % gouache.length];
   const petals = sets.length * 2;
   const open = sets.every(Boolean) && sets.length > 0;
@@ -29,7 +36,7 @@ export function Bloom({ index, sets, size, current = null, faded }: BloomProps) 
     <View pointerEvents="none" style={{ width: size, height: size, opacity: faded ? 0.55 : 1 }}>
       <Svg width={size} height={size} viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>
         {sets.map((_, set) => [set, set + sets.length].map((petal) => (
-          <Path key={petal} d={PETALS[index % PETALS.length]} fill={paint.pale} stroke={set === current ? paint.petal : c.scrap} strokeWidth={set === current ? 3 : 1.2} strokeLinejoin="round" transform={`rotate(${(petal * 360) / petals} 50 50)`} />
+          <Path key={petal} d={PETALS[index % PETALS.length]} fill={paint.pale} stroke={set === current || outlined ? paint.petal : c.scrap} strokeWidth={set === current ? 3 : outlined ? 2 : 1.2} strokeLinejoin="round" transform={`rotate(${(petal * 360) / petals} 50 50)`} />
         )))}
       </Svg>
       {sets.map((done, set) => <Petals key={set} done={done} index={index} angles={[(set * 360) / petals, ((set + sets.length) * 360) / petals]} size={size} color={paint.petal} />)}
@@ -83,7 +90,7 @@ export function Bouquet({ items, session, width, height, full, currentItem = nul
       </Svg>
       {stems.map(({ row, x, y, dim }, i) => (
         <Land key={row.uid} order={i} style={{ position: 'absolute', left: x - dim / 2, top: y - dim / 2 }}>
-          <Bloom index={i} size={dim} sets={full ? row.sets.map(() => true) : doneSetsOf(session, row)} current={currentItem === i ? session?.set ?? null : null} />
+          <Bloom index={flowerOf(row.exerciseId)} size={dim} sets={full ? row.sets.map(() => true) : doneSetsOf(session, row)} current={currentItem === i ? session?.set ?? null : null} />
         </Land>
       ))}
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
@@ -91,7 +98,7 @@ export function Bouquet({ items, session, width, height, full, currentItem = nul
         <Path d={`M${l + v.w * 0.12} ${top + v.h * 0.5} q${v.w * 0.19} ${-v.h * 0.12} ${v.w * 0.38} 0 t${v.w * 0.38} 0`} stroke={c.paper} strokeWidth={4} strokeLinecap="round" fill="none" opacity={0.85} />
       </Svg>
       {tags ? stems.map(({ row, x, y, dim }, i) => (
-        <View key={row.uid} style={{ position: 'absolute', left: x - width / 2, top: y + dim * 0.3, width, alignItems: 'center' }}>
+        <View key={row.uid} style={{ position: 'absolute', left: x - width / 2, top: y + dim * 0.44, width, alignItems: 'center' }}>
           <Paper seed={i + 2} r={12} wander={1} style={tagStyle.tag}><Txt role="tab">{exerciseOf(row.exerciseId).short}</Txt></Paper>
         </View>
       )) : null}

@@ -6,44 +6,47 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, 
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { smooth } from '../t3t4-core/draw';
 import { doneCount, doneSetsOf, elapsedSeconds, grouped, sessionTotals, sessionWorkout, totalSets, type PlanItem, type Session } from '../t3t4-core/model';
-import { Bloom } from './flowers';
+import { Bloom, flowerOf } from './flowers';
 import { Button, Lay, pebblePath, Txt } from './kit';
 import { Page } from './stage';
 import { c, motion, sp } from './tokens';
 import { FittedFigure } from './WorkoutFigure';
-import { Confetti, useCountUp } from './WorkoutPaper';
+import { Confetti, Easel, useBigText, useCountUp } from './WorkoutPaper';
 
 export function FinishView({ session }: { session: Session }) {
   const { state, act, go } = useDemo();
-  const { width, height, compact, large } = useRoom();
+  const { width, height, compact } = useRoom();
+  const large = useBigText();
   const workout = sessionWorkout(state);
   const totals = sessionTotals(state);
   const whole = doneCount(session) >= totalSets(workout);
   const minutes = Math.max(1, Math.round(elapsedSeconds(session, session.finishedAt ?? 0) / 60));
-  const tall = large ? 300 : Math.max(190, Math.min(360, height - (compact ? 414 : 490)));
   const leave = (then: () => void) => { then(); act({ type: 'leave' }); };
+  const history = <Button label="See it in your history" testID="t3-history" onPress={() => leave(() => go('history', session.savedId ?? undefined))} />;
+  const today = <Button label="Today" tone="quiet" hint="Back to Today" onPress={() => leave(() => go('today'))} />;
   return (
     <View style={s.fill}>
-      <Page id="workout-finished" footer={
-        <View style={[s.ends, large && s.endsLarge]}>
-          <Button label="See it in your history" testID="t3-history" onPress={() => leave(() => go('history', session.savedId ?? undefined))} style={large ? undefined : s.fill} />
-          <Button label="Today" tone="quiet" hint="Back to Today" onPress={() => leave(() => go('today'))} />
-        </View>}>
-        <View style={s.body}>
-          <Lay turn={-2.5}>
+      <Page id="workout-finished" footer={large ? history : <View style={s.ends}><View style={s.fill}>{history}</View>{today}</View>}>
+        <View style={[s.body, large && s.bodyLarge]}>
+          <Lay turn={-2.5} style={s.head}>
             <Txt role="hero" accessibilityRole="header">{whole ? 'What a bunch!' : 'A lovely handful.'}</Txt>
             <Txt role="aside" color={c.soft}>{whole ? 'Every set done, every flower open.' : 'Everything you did is saved. That’s a good day.'}</Txt>
           </Lay>
-          <View style={{ height: tall }}>
-            <View style={s.shelf}><Svg width={width + sp[40]} height={tall * 0.72} viewBox="0 0 100 100" preserveAspectRatio="none"><Path d={pebblePath(100, 100, 12, 0.04, 9)} fill={c.butterPale} /></Svg></View>
-            <View style={s.vase}><Arranged items={workout.items} session={session} width={width * 0.68} height={tall} /></View>
-            <View style={s.cheer}><FittedFigure state="celebrate" width={width * 0.34} height={tall * 0.86} align="right" mat={c.coral} /></View>
-          </View>
+          <Easel least={large ? 280 : 190} most={400} guess={height - (compact ? 390 : 446)}>
+            {(tall) => (
+              <>
+                <View style={s.shelf}><Svg width={width + sp[40]} height={tall * 0.72} viewBox="0 0 100 100" preserveAspectRatio="none"><Path d={pebblePath(100, 100, 12, 0.04, 9)} fill={c.butterPale} /></Svg></View>
+                <View style={s.vase}><Arranged items={workout.items} session={session} width={width * 0.68} height={tall} /></View>
+                <View style={s.cheer}><FittedFigure state="celebrate" width={width * 0.34} height={tall * 0.86} align="right" mat={c.coral} /></View>
+              </>
+            )}
+          </Easel>
           <View style={s.sums}>
             <Sum value={totals.kg} unit="kg lifted" color={c.terracotta} wait={500} big />
             <Sum value={totals.sets} unit={totals.sets === 1 ? 'set' : 'sets'} color={c.blue} wait={800} />
             <Sum value={minutes} unit="min" color={c.leaf} wait={1000} />
           </View>
+          {large ? today : null}
         </View>
       </Page>
       <Confetti width={width} height={height} />
@@ -79,7 +82,7 @@ function Arranged({ items, session, width, height }: { items: readonly PlanItem[
   const rocked = useAnimatedStyle(() => ({ transform: [{ rotate: `${nudge.value * 2.2}deg` }, { translateY: Math.abs(nudge.value) * 3 }] }));
   return (
     <View pointerEvents="none" aria-hidden style={{ width, height }}>
-      {rows.map((row, i) => <Stem key={row.uid} order={i} place={PLACES[i]} mouth={mouth} width={width} height={height}><Bloom index={i} sets={doneSetsOf(session, row)} size={Math.min(width * 0.44, height * 0.42) * PLACES[i][2]} /></Stem>)}
+      {rows.map((row, i) => <Stem key={row.uid} order={i} place={PLACES[i]} mouth={mouth} width={width} height={height}><Bloom index={flowerOf(row.exerciseId)} sets={doneSetsOf(session, row)} size={Math.min(width * 0.44, height * 0.42) * PLACES[i][2]} /></Stem>)}
       <Reanimated.View style={[StyleSheet.absoluteFill, rocked]}>
         <Svg width={width} height={height}>
           <Path d={smooth([[l + v.w * 0.14, top], [r - v.w * 0.14, top + 2], [r - v.w * 0.2, top + v.h * 0.2], [r + 2, top + v.h * 0.5], [r - v.w * 0.12, foot], [l + v.w * 0.14, foot + 1], [l - 1, top + v.h * 0.52], [l + v.w * 0.2, top + v.h * 0.2]], true, 0.9)} fill={c.blue} />
@@ -112,6 +115,8 @@ function Stem({ order, place, mouth, width, height, children }: { order: number;
 const s = StyleSheet.create({
   fill: { flex: 1 },
   body: { flex: 1, marginBottom: -sp[32], paddingTop: sp[8], gap: sp[8], justifyContent: 'space-between' },
+  head: { zIndex: 1 },
+  bodyLarge: { marginBottom: 0, gap: sp[16] },
   shelf: { position: 'absolute', left: -sp[40], bottom: -sp[10] },
   vase: { position: 'absolute', left: -sp[8], bottom: 0 },
   cheer: { position: 'absolute', right: 0, bottom: -sp[4] },
@@ -120,5 +125,4 @@ const s = StyleSheet.create({
   sum: { alignItems: 'flex-start', paddingBottom: sp[2] },
   tuck: { marginTop: -sp[6] },
   ends: { flexDirection: 'row', gap: sp[10] },
-  endsLarge: { flexDirection: 'column' },
 });

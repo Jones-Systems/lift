@@ -9,28 +9,30 @@ import { Bouquet } from './flowers';
 import { Button, Icon, Lay, Paper, Press, Txt, type IconName } from './kit';
 import { Page, useSheet } from './stage';
 import { c, size, sp } from './tokens';
+import { useBigText } from './WorkoutPaper';
 import { SwapFor } from './WorkoutSheets';
 
 export function PauseView({ session, onFinish }: { session: Session; onFinish: () => void }) {
   const { state, act, go } = useDemo();
   const { width, compact } = useRoom();
+  const big = useBigText();
   const { open } = useSheet();
   const workout = sessionWorkout(state);
   const done = doneCount(session);
   const exercise = exerciseOf(workout.items[session.item].exerciseId);
   const ask = (text: string) => { act({ type: 'ask', text, from: 'workout' }); go('coach'); };
-  const art = compact ? 118 : 200;
+  const art = compact ? 118 : big ? 140 : 200;
   const slips: { label: string; icon: IconName; color: string; onPress: () => void }[] = [
     { label: 'I’m not feeling well', icon: 'heart', color: c.blush, onPress: () => ask('I’m not feeling well') },
     { label: 'This isn’t working for me', icon: 'repeat', color: c.bluePale, onPress: () => ask('This isn’t working for me') },
     { label: 'Ask the coach', icon: 'message-circle', color: c.mint, onPress: () => ask(`I have a question about the ${exercise.name.toLowerCase()}`) },
   ];
   return (
-    <Page id="workout-paused" footer={<Button label="Keep going" icon="play" testID="t3-resume" onPress={() => act({ type: 'resume', now: Date.now() })} />}>
-      <View style={s.body}>
+    <Page id="workout-paused" footer={<Button label="Keep going" icon={big ? undefined : 'play'} testID="t3-resume" onPress={() => act({ type: 'resume', now: Date.now() })} />}>
+      <View style={[s.body, big && s.bodyBig]}>
         <View style={[s.table, { height: art }]}>
           <View style={s.vase}><Bouquet items={workout.items} session={session} width={width * 0.5} height={art} /></View>
-          <View style={s.cup}><Cup dim={compact ? 92 : 132} /></View>
+          <View style={s.cup}><Cup dim={art * 0.68} /></View>
         </View>
         <View>
           <Txt role={compact ? 'title' : 'hero'} accessibilityRole="header">Take your time.</Txt>
@@ -88,6 +90,7 @@ function Steam({ dim, left, wait }: { dim: number; left: number; wait: number })
 const s = StyleSheet.create({
   fill: { flex: 1 },
   body: { flex: 1, gap: sp[12], marginBottom: -sp[24], paddingTop: sp[8], justifyContent: 'space-between' },
+  bodyBig: { marginBottom: 0 },
   table: { flexDirection: 'row', alignItems: 'flex-end' },
   vase: { marginLeft: -sp[8] },
   cup: { position: 'absolute', right: sp[8], bottom: 0 },

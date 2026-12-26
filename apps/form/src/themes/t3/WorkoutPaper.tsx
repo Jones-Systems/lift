@@ -1,11 +1,26 @@
-// Loose paper for the workout: scraps that fly when petals are snipped, confetti for the finish, and numbers that count up.
-import { useEffect, useMemo, useState } from 'react';
+// Loose paper for the workout: scraps that fly when petals are snipped, confetti for the finish, numbers that count up,
+// and an easel that lets a picture fill the height left on the screen.
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import { useDemo } from '../t3t4-core/app';
+import { useDemo, useRoom } from '../t3t4-core/app';
 import { rng } from '../t3t4-core/draw';
 import { c } from './tokens';
+
+/** True when a person's text is big enough that pictures and words should stack instead of sharing a row. */
+export const useBigText = () => useRoom().fontScale > 1.3;
+
+/** Takes whatever height is left on the screen, never less than `least`, and draws its picture to that height. */
+export function Easel({ least, most, guess, children }: { least: number; most: number; guess: number; children: (height: number) => ReactNode }) {
+  const [room, setRoom] = useState(guess);
+  const fitted = Math.max(least, Math.min(most, room));
+  return (
+    <View onLayout={(event) => setRoom(Math.round(event.nativeEvent.layout.height))} style={{ flex: 1, minHeight: least, justifyContent: 'center' }}>
+      <View style={{ height: fitted }}>{children(fitted)}</View>
+    </View>
+  );
+}
 
 const CUTS = ['M1 3 L13 0 L15 9 L4 12 Z', 'M0 2 L12 4 L6 14 Z', 'M2 0 C9 1 15 5 14 11 C8 13 1 9 2 0 Z', 'M0 5 L16 1 L15 6 L1 10 Z'] as const;
 const PAINTS = [c.terracotta, c.butter, c.blue, c.coral, c.leaf, c.plum, c.peach] as const;

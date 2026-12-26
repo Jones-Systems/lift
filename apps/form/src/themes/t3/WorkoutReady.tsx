@@ -6,11 +6,12 @@ import Svg, { Path } from 'react-native-svg';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { smooth } from '../t3t4-core/draw';
 import { DAYS, exerciseOf, isSaved, itemSummary, plural, TODAY, todayWorkout, totalSets, weekdayOf, type State, type Workout } from '../t3t4-core/model';
-import { Bloom } from './flowers';
+import { Bloom, flowerOf } from './flowers';
 import { Button, Lay, Paper, pebblePath, Press, Txt } from './kit';
 import { Page, useSheet } from './stage';
 import { c, gouache, size, sp } from './tokens';
 import { FittedFigure, REST_CLIPS } from './WorkoutFigure';
+import { useBigText } from './WorkoutPaper';
 import { HowTo } from './WorkoutSheets';
 
 /** The next planned workout after today. */
@@ -22,40 +23,41 @@ function upcoming(state: State): { workout: Workout; when: string } | null {
 
 export function ReadyView() {
   const { state, act, go } = useDemo();
-  const { compact, large, tall } = useRoom();
+  const { compact, tall } = useRoom();
+  const large = useBigText();
   const saved = isSaved(state);
   const next = saved ? upcoming(state) : null;
   const workout = next?.workout ?? todayWorkout(state);
   const start = () => act({ type: 'start', workoutId: workout.id, now: Date.now() });
+  const begin = <Button label={saved ? 'Start it early' : 'Start workout'} icon={large ? undefined : 'play'} testID="t3-start" onPress={start} />;
+  const edit = <Button label="Edit" tone="quiet" hint="Opens this workout in your plan" onPress={() => { act({ type: 'day', id: workout.dayId }); go('plan'); }} />;
   return (
-    <Page id="workout-ready" footer={
-      <View style={s.ends}>
-        <Button label={saved ? 'Start it early' : 'Start workout'} icon="play" testID="t3-start" onPress={start} style={s.fill} />
-        <Button label="Edit" tone="quiet" hint="Opens this workout in your plan" onPress={() => { act({ type: 'day', id: workout.dayId }); go('plan'); }} />
-      </View>}>
+    <Page id="workout-ready" footer={large ? begin : <View style={s.ends}><View style={s.fill}>{begin}</View>{edit}</View>}>
       <View style={[s.body, large && s.bodyLarge]}>
-        <Lay turn={-1.6} from={sp[14]} style={s.head}>
+        <Lay turn={-1.6} from={sp[14]}>
           <Txt role="aside" color={c.terracottaDeep}>{saved ? 'Today’s bouquet is in the vase. Well done!' : 'Ready when you are'}</Txt>
           <Txt role={compact ? 'title' : 'hero'} accessibilityRole="header">{workout.title}</Txt>
           <Txt role="note" color={c.soft}>{next ? `${next.when}. ` : ''}About {workout.minutes} minutes, {plural(workout.items.length, 'exercise')}, {plural(totalSets(workout), 'set')}</Txt>
         </Lay>
         <Bunch key={workout.id} workout={workout} vase={tall && !large} />
+        {large ? edit : null}
       </View>
     </Page>
   );
 }
 
 /** How far each flower leans off the shared column, so the bunch never reads as a table. */
-const LEAN = [22, 58, 4, 44, 14, 52, 8, 36] as const;
+const LEAN = [14, 38, 0, 30, 8, 34, 4, 24] as const;
 /** The bunch as a labelled plate: every exercise is a flower on its own stem, and the stems meet in the vase. */
 function Bunch({ workout, vase }: { workout: Workout; vase: boolean }) {
-  const { width, compact, large } = useRoom();
+  const { width, compact } = useRoom();
+  const large = useBigText();
   const { open } = useSheet();
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [rows, setRows] = useState<Record<string, { y: number; h: number }>>({});
   const dim = compact ? 58 : 70;
   const foot = vase ? 122 : 0;
-  const base = { x: 76, y: box.h - (vase ? 86 : -sp[20]) };
+  const base = { x: 62, y: box.h - (vase ? 86 : -sp[20]) };
   const place = (uid: string) => (event: LayoutChangeEvent) => { const { y, height } = event.nativeEvent.layout; setRows((was) => (was[uid]?.y === y && was[uid]?.h === height ? was : { ...was, [uid]: { y, h: height } })); };
   return (
     <View style={s.bunch} onLayout={(event) => setBox({ w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height })}>
@@ -68,7 +70,7 @@ function Bunch({ workout, vase }: { workout: Workout; vase: boolean }) {
               if (!at) return null;
               const x = LEAN[i % LEAN.length] + dim / 2; const y = at.y + at.h / 2;
               const mid = (y + base.y) / 2;
-              return <Path key={row.uid} d={smooth([[x, y], [x + (base.x - x) * 0.25 + (i % 2 ? 10 : -14), mid], [base.x + (i - 2) * 4, base.y]], false)} stroke={i % 2 ? c.olive : c.leaf} strokeWidth={3.5} strokeLinecap="round" fill="none" />;
+              return <Path key={row.uid} d={smooth([[x, y], [x + (base.x - x) * 0.3 + (i % 2 ? 6 : -10), mid], [base.x + (i - 2) * 4, base.y]], false)} stroke={i % 2 ? c.olive : c.leaf} strokeWidth={3.5} strokeLinecap="round" fill="none" />;
             })}
           </Svg>
         ) : null}
@@ -81,11 +83,11 @@ function Bunch({ workout, vase }: { workout: Workout; vase: boolean }) {
           <View key={row.uid} onLayout={place(row.uid)} style={large ? null : s.grow}>
             <Press tip={1.2} label={`${exercise.name}. ${sum.sets}, ${sum.reps}, ${sum.load}. See how to do it`} style={s.fill} onPress={() => open(exercise.name, <HowTo workoutId={workout.id} index={i} />)}>
               <Lay order={i} turn={8} from={sp[18]} style={[s.row, { paddingLeft: lean }]}>
-                <Bloom index={i} size={dim} sets={row.sets.map(() => false)} />
-                <View style={s.fill}>
+                <Bloom index={flowerOf(row.exerciseId)} size={dim} sets={row.sets.map(() => false)} outlined />
+                <View style={[s.fill, { marginLeft: (LEAN[1] - lean) * 0.5 }]}>
                   <Txt role={compact ? 'strong' : 'heading'} style={compact ? undefined : s.name}>{exercise.name}</Txt>
                   <Txt role="note" color={c.soft}>{sum.sets}, {sum.reps}</Txt>
-                  {compact ? null : <Txt role="noteStrong" color={gouache[i % gouache.length].ink}>{sum.load}</Txt>}
+                  <Txt role="noteStrong" color={gouache[flowerOf(row.exerciseId)].ink}>{sum.load}</Txt>
                 </View>
               </Lay>
             </Press>
@@ -95,8 +97,8 @@ function Bunch({ workout, vase }: { workout: Workout; vase: boolean }) {
       {vase ? (
         <View pointerEvents="none" aria-hidden style={{ height: foot }}>
           <Svg width={150} height={foot} style={s.spill}>
-            <Path d={smooth([[46, 32], [106, 34], [98, 52], [118, 80], [104, 116], [50, 117], [34, 82], [54, 52]], true, 0.9)} fill={c.blue} />
-            <Path d="M44 82 q11 -9 22 0 t22 0 t20 0" stroke={c.paper} strokeWidth={4} strokeLinecap="round" fill="none" />
+            <Path d={smooth([[32, 32], [92, 34], [84, 52], [104, 80], [90, 116], [36, 117], [20, 82], [40, 52]], true, 0.9)} fill={c.blue} />
+            <Path d="M30 82 q11 -9 22 0 t22 0 t20 0" stroke={c.paper} strokeWidth={4} strokeLinecap="round" fill="none" />
           </Svg>
           <View style={s.figure}><FittedFigure clip={REST_CLIPS[0].clip} width={150} height={190} align="right" /></View>
         </View>
@@ -108,8 +110,7 @@ function Bunch({ workout, vase }: { workout: Workout; vase: boolean }) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   body: { flex: 1, marginBottom: -sp[32], paddingTop: sp[4] },
-  bodyLarge: { marginBottom: 0 },
-  head: { gap: 0 },
+  bodyLarge: { marginBottom: 0, gap: sp[16] },
   bunch: { flex: 1, marginTop: sp[6] },
   grow: { flex: 1, justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: sp[12], minHeight: size.button },

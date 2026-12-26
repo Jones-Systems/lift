@@ -9,32 +9,28 @@ import { Scene } from './land';
 import { Page } from './stage';
 import { TodayAhead } from './TodayAhead';
 import { TodayGroup } from './TodayGroup';
-import { StatusBand } from './TodaySky';
 import { TodayWalk } from './TodayWalk';
 import { TodayWeek } from './TodayWeek';
 import { c, size, sp } from './tokens';
 
 export function Today() {
   const { state } = useDemo();
-  const { width, compact, large } = useRoom();
+  const { width, compact, fontScale } = useRoom();
   const [chosen, setChosen] = useState(TODAY_ID);
   const saved = isSaved(state);
   const live = !!state.session && state.session.phase !== 'finished';
-  const sky = large ? 220 : compact ? 118 : 196;
+  const sky = fontScale > 1.4 ? 220 : compact ? 118 : 196;
   return (
-    <>
-      <Page id="today" color={c.day} flush sky={<Scene width={width} height={sky / 0.84} seed={3} mood={saved ? 'dusk' : 'dawn'} sun={saved ? 0.9 : live ? 0.62 : 0.8} />}>
-        <View style={[s.greeting, { minHeight: sky }]}>
-          <Txt role="hero" accessibilityRole="header">{saved ? 'Lovely work, Alex.' : live ? 'On your way, Alex.' : 'Hello, Alex.'}</Txt>
-          <Txt role="noteStrong">{`${weekdayOf(TODAY)}, ${monthOf(TODAY)} ${dateOf(TODAY)}`}</Txt>
-        </View>
-        <TodayWeek chosen={chosen} onChoose={(day) => setChosen(day.id)} />
-        <TodayWalk day={DAYS.find((day) => day.id === chosen) ?? DAYS[2]} />
-        <TodayGroup />
-        <TodayAhead />
-      </Page>
-      <StatusBand color={saved ? c.clayPale : c.dawn} />
-    </>
+    <Page id="today" color={c.day} flush skyTop={saved ? c.clayPale : c.dawn} sky={<Scene width={width} height={sky / 0.84} seed={3} mood={saved ? 'dusk' : 'dawn'} sun={saved ? 0.9 : 0.8} />}>
+      <View style={[s.greeting, { minHeight: sky }]}>
+        <Txt role="hero" accessibilityRole="header">{saved ? 'Lovely work, Alex.' : live ? 'On your way, Alex.' : 'Hello, Alex.'}</Txt>
+        <Txt role="noteStrong">{`${weekdayOf(TODAY)}, ${monthOf(TODAY)} ${dateOf(TODAY)}`}</Txt>
+      </View>
+      <TodayWeek chosen={chosen} onChoose={(day) => setChosen(day.id)} />
+      <TodayWalk day={DAYS.find((day) => day.id === chosen) ?? DAYS[2]} />
+      <TodayGroup />
+      <TodayAhead />
+    </Page>
   );
 }
 

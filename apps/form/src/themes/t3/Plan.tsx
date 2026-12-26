@@ -31,7 +31,7 @@ export function Plan() {
   );
 }
 
-const dayLine = (day: Day) => `${day.id === TODAY_ID ? 'Today, ' : ''}${day.weekday}, ${monthOf(day.ms).slice(0, 3)} ${day.date}`;
+const dayLine = (day: Day) => (day.id === TODAY_ID ? `Today, ${monthOf(day.ms)} ${day.date}` : `${day.weekday}, ${monthOf(day.ms).slice(0, 3)} ${day.date}`);
 
 function DayWorkout({ day, workout }: { day: Day; workout: Workout }) {
   const { state, go } = useDemo();
@@ -63,7 +63,7 @@ function DayWorkout({ day, workout }: { day: Day; workout: Workout }) {
       </View>
       <View style={s.ways}>
         {done ? <Button small label="See it in your history" tone="leaf" onPress={() => go('history', past?.id)} />
-          : today ? <Button small label={live ? 'Back to workout' : 'Start workout'} icon="play" onPress={() => go('workout')} hint={live ? undefined : 'Shows what is in it first. Nothing begins yet.'} /> : null}
+          : today ? <Button small label={live ? 'Back to workout' : 'Start workout'} icon={compact ? undefined : 'play'} onPress={() => go('workout')} hint={live ? undefined : 'Shows what is in it first. Nothing begins yet.'} /> : null}
         {done ? null : <Button small label={editing ? 'Done editing' : 'Edit workout'} icon={editing ? 'check' : 'pencil'} tone={editing ? 'leaf' : 'paper'} seed={8} onPress={() => { setOpen(null); setEditing(!editing); }} />}
       </View>
       <View style={s.rows}>
@@ -90,7 +90,7 @@ function RestDay({ day, onNext }: { day: Day; onNext: (id: string) => void }) {
       <Lay turn={5} style={s.cup}><TodayTea width={art} height={art * 1.25} /></Lay>
       <View style={[s.restWords, { minHeight: art * 1.3 }]}>
         <Txt role="aside" color={c.soft}>{dayLine(day)}</Txt>
-        <Txt role="hero" accessibilityRole="header">{day.past ? 'You rested' : 'Nothing to do but grow'}</Txt>
+        <Txt role="hero" accessibilityRole="header">{day.past ? 'You rested' : 'Rest and grow'}</Txt>
         <Txt role="body" style={{ maxWidth: width * 0.42 }}>{day.past ? 'Resting is part of getting stronger.' : 'Put the kettle on. A stretch is lovely, and so is nothing at all.'}</Txt>
       </View>
       {next ? <Button label={`Next: ${next.weekday}, ${workoutOn(state, next.id)?.title}`} tone="paper" onPress={() => onNext(next.id)} /> : null}

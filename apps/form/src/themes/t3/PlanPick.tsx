@@ -4,17 +4,17 @@ import { StyleSheet, View } from 'react-native';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { AREA_LABEL, AREAS, EXERCISES, exerciseOf, loadText, repsText, workoutOf, type Area, type Exercise } from '../t3t4-core/model';
 import { StudioFigure } from './Figure';
+import { flowerOf } from './flowers';
 import { Choice, Lay, Paper, Press, Txt } from './kit';
 import { useSheet } from './stage';
-import { c, sp } from './tokens';
+import { gouache, sp } from './tokens';
 
-const GROUND: Record<Area, string> = { legs: c.mint, push: c.bluePale, pull: c.butterPale, core: c.plumPale };
 function Card({ exercise, order, label, onPress }: { exercise: Exercise; order: number; label: string; onPress: () => void }) {
   const { fontScale } = useRoom();
   return (
     <Lay order={order}>
       <Press onPress={onPress} label={`${label} ${exercise.name}. ${AREA_LABEL[exercise.area]}. ${loadText(exercise, exercise.kg)}. ${exercise.cue}`}>
-        <Paper color={GROUND[exercise.area]} seed={order + 71} r={30} wander={4} style={[s.card, fontScale > 1.4 && s.stacked]}>
+        <Paper color={gouache[flowerOf(exercise.id)].pale} seed={order + 71} r={30} wander={4} style={[s.card, fontScale > 1.4 && s.stacked]}>
           <StudioFigure exercise={exercise} state="still" size={FIGURE} />
           <View style={s.words}>
             <Txt role="heading">{exercise.name}</Txt>
@@ -26,7 +26,7 @@ function Card({ exercise, order, label, onPress }: { exercise: Exercise; order: 
     </Lay>
   );
 }
-const FIGURE = 118;
+const FIGURE = 136;
 
 export function SwapSheet({ workoutId, uid, exerciseId }: { workoutId: string; uid: string; exerciseId: string }) {
   const { act } = useDemo();

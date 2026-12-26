@@ -53,8 +53,8 @@ export function DaySky({ width, height, top, ground, day }: { width: number; hei
   const evening = useAnimatedStyle(() => ({ opacity: interpolate(resting.value, [0, 1], [interpolate(walk.value / count, [0.55, 1], [0, 1], 'clamp'), interpolate(rest.value, [0.5, 1], [0, 1], 'clamp')]) }), [count]);
   const sun = useAnimatedStyle(() => {
     const along = Math.min(1, walk.value / count);
-    const x = interpolate(resting.value, [0, 1], [0.56 + along * 0.36, 0.06 + rest.value * 0.86]);
-    const high = interpolate(resting.value, [0, 1], [0.34 + 0.5 * Math.sin(Math.PI * (0.12 + along * 0.76)), Math.sin(Math.PI * rest.value) * 1.12 - 0.1]);
+    const x = interpolate(resting.value, [0, 1], [0.74 + along * 0.14, 0.06 + rest.value * 0.86]);
+    const high = interpolate(resting.value, [0, 1], [0.2 + 0.5 * Math.sin(Math.PI * (0.06 + along * 0.88)), Math.sin(Math.PI * rest.value) * 1.12 - 0.1]);
     const ridge = ground.value - 84;
     return { transform: [{ translateX: x * width - SUN }, { translateY: ridge - high * (ridge + top - 48) - SUN }] };
   }, [count, width, top]);
@@ -84,9 +84,9 @@ function Veil({ id, width, height, high, low }: { id: string; width: number; hei
 
 /* ---------------- the land ---------------- */
 
-/** Everything above the trail, standing on `floor`: a strip this deep below the walker's feet is grass. */
+/** How tall the land is drawn, and how much of it is grass in front of the walker. */
 export const LAND = 300;
-export const FLOOR = 22;
+const FLOOR = 38;
 /** `stops` places in a row; `reach` scales them so they stay below the words. */
 export function Land({ width, day, stops, reach, weather, children }: { width: number; day: DayDrivers; stops: number; reach: number; weather: Weather; children?: ReactNode }) {
   const { walk, count } = day;
@@ -178,8 +178,8 @@ export function Clearing({ width, height, here }: { width: number; height: numbe
   const right = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - inward.value) * TREE }, { translateY: height / 2 }, { rotate: `${wind.value * 1.2 - 0.4}deg` }, { translateY: -height / 2 }] }), [height]);
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, bottom: 0, width, height }}>
-      <Reanimated.View style={[s.treeLeft, { height }, left]}><Svg width={TREE} height={height}><Path d={pinePath(12, height, height)} fill={c.forest} /><Path d={pinePath(60, height, height * 0.56)} fill={c.fern} /></Svg></Reanimated.View>
-      <Reanimated.View style={[s.treeRight, { height }, right]}><Svg width={TREE} height={height}><Path d={pinePath(TREE - 14, height, height * 0.86)} fill={c.pine} /></Svg></Reanimated.View>
+      <Reanimated.View style={[s.treeLeft, { height }, left]}><Svg width={TREE} height={height}><Path d={pinePath(14, height, height * 0.56)} fill={c.forest} /><Path d={pinePath(62, height, height * 0.36)} fill={c.fern} /></Svg></Reanimated.View>
+      <Reanimated.View style={[s.treeRight, { height }, right]}><Svg width={TREE} height={height}><Path d={pinePath(TREE - 6, height, height)} fill={c.pine} /></Svg></Reanimated.View>
     </View>
   );
 }

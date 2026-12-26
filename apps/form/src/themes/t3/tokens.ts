@@ -6,6 +6,7 @@ export const c = {
   butter: '#F0C25E', butterPale: '#FBE9BC', blue: '#35588C', bluePale: '#CBD9EA', plum: '#6E3450', plumPale: '#EBD3DC',
   ink: '#342D29', soft: '#5F5249', onDark: '#FFFDF6', edge: '#918171', shade: 'rgba(120, 72, 40, 0.20)', shadeSoft: 'rgba(120, 72, 40, 0.11)', scrim: 'rgba(52, 45, 41, 0.42)',
   skin: '#D3A284', skinFar: '#B98767', hair: '#453D34', clear: 'transparent', problem: '#A02745',
+  blueSoft: '#86A3CE', plumSoft: '#BC8CA2', ochre: '#8A5A12',
 } as const;
 
 /** One gouache pair per exercise position: the flower's petals, its pale backing paper and text that sits on the backing. */

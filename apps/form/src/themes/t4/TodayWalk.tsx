@@ -12,7 +12,7 @@ import { c, size, sp } from './tokens';
 
 /** Landmarks along a winding path. The path is walked as far as `here`; a hiker stands at `here` while a workout runs. */
 function Trail({ workout, done, here }: { workout: Workout; done: readonly boolean[]; here?: number }) {
-  const { width, large, compact } = useRoom();
+  const { width, fontScale, compact } = useRoom();
   const w = width - size.gutter * 2;
   const n = workout.items.length;
   const cell = w / n;
@@ -27,7 +27,7 @@ function Trail({ workout, done, here }: { workout: Workout; done: readonly boole
         <View key={row.uid} style={[s.stop, { width: cell, paddingTop: points[i][1] - spot / 2 + 6 }]}>
           <Rise order={i + 2} from={18}><Landmark index={i} size={spot} done={done[i]} quiet={here !== undefined && i > here} /></Rise>
           {here === i ? <View style={s.hiker}><Hiker height={46} /></View> : null}
-          {large || n > 6 ? null : <Txt role="note" color={here === i ? c.sun : c.onForestSoft} center>{exerciseOf(row.exerciseId).short}</Txt>}
+          {fontScale > 1.4 || n > 6 ? null : <Txt role="note" color={here === i ? c.sun : c.onForestSoft} center>{exerciseOf(row.exerciseId).short}</Txt>}
         </View>
       ))}
     </View>

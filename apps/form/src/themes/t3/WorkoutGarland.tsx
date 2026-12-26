@@ -6,7 +6,7 @@ import Svg, { Path } from 'react-native-svg';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { doneSetsOf, exerciseOf, plural, sessionWorkout, type Session, type Workout } from '../t3t4-core/model';
-import { Bloom } from './flowers';
+import { Bloom, flowerOf } from './flowers';
 import { Press, Txt } from './kit';
 import { c, gouache, motion, size, sp } from './tokens';
 
@@ -57,7 +57,7 @@ export function Garland({ session }: { session: Session }) {
       <Svg pointerEvents="none" width={Math.max(width, long)} height={HEIGHT} style={StyleSheet.absoluteFill}><Path d={vine} stroke={c.olive} strokeWidth={3} strokeLinecap="round" fill="none" /></Svg>
       {beads.filter((bead) => bead.kind === 'leaf').map((bead) => (
         <LeafBead key={bead.key} bead={bead} here={bead.item === session.item} current={bead.item === session.item && bead.set === session.set}
-          done={!!session.done[bead.key]} name={exerciseOf(workout.items[bead.item].exerciseId).name} onPress={() => act({ type: 'goto', item: bead.item, set: bead.set })} />
+          done={!!session.done[bead.key]} flower={flowerOf(workout.items[bead.item].exerciseId)} name={exerciseOf(workout.items[bead.item].exerciseId).name} onPress={() => act({ type: 'goto', item: bead.item, set: bead.set })} />
       ))}
       {beads.filter((bead) => bead.kind === 'flower').map((bead) => {
         const row = workout.items[bead.item];
@@ -67,7 +67,7 @@ export function Garland({ session }: { session: Session }) {
         return (
           <Slide key={bead.key} x={bead.x} dim={FLOWER.here}>
             <Press selected={here} tip={6} label={`${exerciseOf(row.exerciseId).name}, ${sets.filter(Boolean).length} of ${plural(sets.length, 'set')} logged`} onPress={() => act({ type: 'goto', item: bead.item, set: Math.max(0, first) })}>
-              <Grow to={bead.dim / FLOWER.here}><Bloom index={bead.item} sets={sets} size={FLOWER.here} current={here ? session.set : null} /></Grow>
+              <Grow to={bead.dim / FLOWER.here}><Bloom index={flowerOf(row.exerciseId)} sets={sets} size={FLOWER.here} current={here ? session.set : null} /></Grow>
             </Press>
           </Slide>
         );
@@ -93,9 +93,9 @@ function Grow({ to, children }: { to: number; children: React.ReactNode }) {
 }
 
 const LEAF_SHAPE = 'M20 38 C6 30 3 15 14 3 C20 1 26 3 29 8 C37 20 33 33 20 38 Z';
-function LeafBead({ bead, here, current, done, name, onPress }: { bead: Bead; here: boolean; current: boolean; done: boolean; name: string; onPress: () => void }) {
+function LeafBead({ bead, here, current, done, flower, name, onPress }: { bead: Bead; here: boolean; current: boolean; done: boolean; flower: number; name: string; onPress: () => void }) {
   const { reduceMotion } = useDemo();
-  const paint = gouache[bead.item % gouache.length];
+  const paint = gouache[flower];
   const pop = useSharedValue(1);
   const was = useRef(done);
   useEffect(() => {

@@ -18,7 +18,8 @@ const HIKER = 54;
 
 export function TodayWeek({ chosen, onChoose }: { chosen: string; onChoose: (day: Day) => void }) {
   const { state, reduceMotion } = useDemo();
-  const { width, large } = useRoom();
+  const { width, fontScale } = useRoom();
+  const large = fontScale > 1.4;
   const saved = isSaved(state);
   const cell = width / 7;
   const stops = useMemo(() => WEEK.map((_, i): P => [cell * (i + 0.5), WAVE[i]]), [cell]);

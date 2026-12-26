@@ -2,15 +2,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import { useDemo, useNow, useRoom } from '../t3t4-core/app';
 import { clock, doneCount, doneSetsOf, exerciseOf, loadText, repsText, restLeft, sessionWorkout, totalSets, type Session, type State } from '../t3t4-core/model';
-import { Bloom } from './flowers';
-import { Button, Lay, Paper, pebblePath, Press, Txt } from './kit';
+import { Bloom, flowerOf } from './flowers';
+import { Button, Lay, Paper, pebblePath, Press, RoundButton, Txt } from './kit';
 import { Page, useSheet } from './stage';
 import { c, gouache, motion, size, sp } from './tokens';
 import { FittedFigure, REST_CLIPS } from './WorkoutFigure';
-import { Offcuts } from './WorkoutPaper';
+import { Easel, Offcuts, useBigText } from './WorkoutPaper';
 import { Steps } from './WorkoutSet';
 import { HowTo } from './WorkoutSheets';
 
@@ -27,7 +27,8 @@ function kindWords(state: State, session: Session, name: string, finished: boole
 
 export function RestView({ session }: { session: Session }) {
   const { state, act } = useDemo();
-  const { width, height, compact, large } = useRoom();
+  const { width, height, compact } = useRoom();
+  const large = useBigText();
   const { open } = useSheet();
   const workout = sessionWorkout(state);
   const [uid, setText] = (session.lastLogged ?? '').split(':');
@@ -36,35 +37,38 @@ export function RestView({ session }: { session: Session }) {
   const exercise = exerciseOf(row.exerciseId);
   const last = session.lastLogged ? session.done[session.lastLogged] : undefined;
   const sets = doneSetsOf(session, row);
-  const paint = gouache[from % gouache.length];
+  const flower = flowerOf(row.exerciseId);
+  const paint = gouache[flower];
   const rest = REST_CLIPS[session.beat % REST_CLIPS.length];
   const next = workout.items[session.item];
   const nextExercise = exerciseOf(next.exerciseId);
   const nextSet = next.sets[session.set];
-  const nextPaint = gouache[session.item % gouache.length];
-  const room = height - (compact ? 402 : 470);
-  const dim = Math.max(190, Math.min(width * 0.84, room));
+  const nextPaint = gouache[flowerOf(next.exerciseId)];
+  const ready = <Button label="I’m ready" testID="t3-ready" onPress={() => act({ type: 'rest-end' })} />;
+  const undo = () => { act({ type: 'goto', item: from, set: Number(setText) }); act({ type: 'unlog', key: session.lastLogged ?? '' }); };
+  const picture = (dim: number) => (
+    <>
+      <View style={[s.flower, large ? null : { marginLeft: -sp[32] }]}>
+        <RestFlower session={session} index={flower} sets={sets} fresh={Number(setText)} size={dim} />
+        <Offcuts key={session.beat} x={dim / 2} y={dim / 2} seed={session.beat} colors={[paint.petal, paint.pale, paint.heart, c.scrap]} reach={dim * 0.5} />
+      </View>
+      <View style={large ? null : s.stretch}><FittedFigure clip={rest.clip} width={compact ? 116 : 150} height={dim * 0.8} align="right" /></View>
+      <View style={large ? null : s.more}><Button small tone="paper" label="+15 seconds" seed={24} onPress={() => act({ type: 'rest-more', seconds: 15 })} /></View>
+    </>
+  );
   return (
-    <Page id="workout-rest" footer={<Steps session={session}><Button label="I’m ready" testID="t3-ready" onPress={() => act({ type: 'rest-end' })} /></Steps>}>
+    <Page id="workout-rest" footer={large ? ready : <Steps session={session}>{ready}</Steps>}>
       <View style={[s.body, large && s.bodyLarge]}>
+        {large ? <View style={s.stack}>{picture(250)}</View> : null}
         <Lay turn={-2} from={sp[14]} style={s.head}>
           <View style={s.fill}>
-            <Txt role={compact ? 'heading' : 'title'} accessibilityRole="header" accessibilityLiveRegion="polite">{kindWords(state, session, exercise.short, sets.every(Boolean))}</Txt>
-            {last ? <Txt role="note" color={c.soft}>{exercise.short}: {repsText(exercise, last.reps)}{last.kg ? `, ${loadText(exercise, last.kg)}` : ''}</Txt> : null}
+            <Txt role="heading" accessibilityRole="header" accessibilityLiveRegion="polite">{kindWords(state, session, exercise.short, sets.every(Boolean))}</Txt>
+            <Txt role={compact ? 'note' : 'aside'} color={c.soft}>{rest.line}</Txt>
           </View>
-          {last && session.lastLogged ? <Button small tone="quiet" icon="undo-2" label="Undo" hint="Takes back the set you just logged" onPress={() => { const key = session.lastLogged as string; act({ type: 'goto', item: from, set: Number(setText) }); act({ type: 'unlog', key }); }} /> : null}
+          {last ? (compact || large ? <RoundButton icon="undo-2" label="Undo the set you just logged" color={c.cream} onPress={undo} /> : <Button small tone="quiet" icon="undo-2" label="Undo" hint={`Takes back ${repsText(exercise, last.reps)}, ${loadText(exercise, last.kg).toLowerCase()}`} onPress={undo} />) : null}
         </Lay>
-        <View style={{ height: large ? undefined : dim + sp[8] }}>
-          <View style={[s.flower, large ? null : { marginLeft: -sp[32] }]}>
-            <RestFlower session={session} index={from} sets={sets} fresh={Number(setText)} size={dim} />
-            <Offcuts key={session.beat} x={dim / 2} y={dim / 2} seed={session.beat} colors={[paint.petal, paint.pale, paint.heart, c.scrap]} reach={dim * 0.5} />
-          </View>
-          <View style={large ? s.stretchStack : s.stretch}>
-            <FittedFigure clip={rest.clip} width={compact ? 116 : 150} height={dim * 0.8} align="right" />
-          </View>
-          <View style={large ? s.moreStack : s.more}><Button small tone="paper" label="+15 seconds" seed={24} onPress={() => act({ type: 'rest-more', seconds: 15 })} /></View>
-        </View>
-        {compact ? null : <Txt role="aside" center color={c.soft}>{rest.line}</Txt>}
+        {large ? null : <Easel least={190} most={width * 0.84} guess={height - (compact ? 440 : 536)}>{picture}</Easel>}
+        {large ? <Steps session={session}><Txt role="strong" center>Up next</Txt></Steps> : null}
         <Lay order={2} turn={2}>
           <Press label={`Next: ${nextExercise.name}, set ${session.set + 1} of ${next.sets.length}. See how to do it`} onPress={() => open(nextExercise.name, <HowTo workoutId={workout.id} index={session.item} />)}>
             <Paper color={nextPaint.pale} seed={session.item + 71} r={30} wander={4} style={s.next}>
@@ -87,10 +91,11 @@ const LONG_PETAL = 'M100 96 C82 76 76 38 92 10 C98 2 108 4 112 12 C124 40 118 76
 /** Twelve outer petals open in turn as the rest goes by; the inner flower is the exercise itself, breathing. */
 function RestFlower({ session, index, sets, fresh, size: dim }: { session: Session; index: number; sets: readonly boolean[]; fresh: number; size: number }) {
   const { reduceMotion } = useDemo();
+  const large = useBigText();
   const now = useNow(session.pausedAt === null, 250);
   const left = restLeft(session, now);
   const opened = Math.min(PETALS, Math.floor((1 - left / session.restTotal) * PETALS + 0.001));
-  const paint = gouache[index % gouache.length];
+  const paint = gouache[index];
   // The set just logged starts closed for one beat, so its petals snap open in front of you.
   const [waiting, setWaiting] = useState(!reduceMotion);
   useEffect(() => { if (!waiting) return undefined; const timer = setTimeout(() => setWaiting(false), 90); return () => clearTimeout(timer); }, [waiting]);
@@ -102,11 +107,11 @@ function RestFlower({ session, index, sets, fresh, size: dim }: { session: Sessi
   }, [breath, reduceMotion]);
   const breathing = useAnimatedStyle(() => ({ transform: [{ scale: 0.97 + breath.value * 0.05 }, { rotate: `${breath.value * 5 - 2.5}deg` }] }));
   const heart = useMemo(() => pebblePath(100, 100, 6, 0.05, 9), []);
-  const middle = dim * 0.4;
+  const middle = Math.max(84, dim * (large ? 0.46 : 0.36));
   return (
     <View style={{ width: dim, height: dim }}>
       <Reanimated.View style={[StyleSheet.absoluteFill, breathing]}>
-        {Array.from({ length: PETALS }, (_, i) => <OuterPetal key={i} order={i} open={i < opened} dim={dim} color={i % 2 ? paint.pale : c.cream} edge={paint.petal} />)}
+        {Array.from({ length: PETALS }, (_, i) => <OuterPetal key={i} order={i} open={i < opened} dim={dim} color={i % 2 ? paint.pale : i < opened ? paint.heart : c.cream} edge={paint.petal} />)}
         <View style={[s.inner, { left: dim * 0.17, top: dim * 0.17 }]}><Bloom index={index} sets={sets.map((done, i) => done && !(waiting && i === fresh))} size={dim * 0.66} /></View>
       </Reanimated.View>
       <View style={[s.heart, { left: (dim - middle) / 2, top: (dim - middle) / 2, width: middle, height: middle }]} accessible accessibilityRole="timer" accessibilityLabel={`${left} seconds of rest left`}>
@@ -140,8 +145,7 @@ const s = StyleSheet.create({
   heart: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   tuck: { marginTop: -sp[6] },
   stretch: { position: 'absolute', right: -sp[6], bottom: 0 },
-  stretchStack: { alignItems: 'center' },
   more: { position: 'absolute', left: -sp[4], bottom: 0 },
-  moreStack: { alignItems: 'center' },
+  stack: { alignItems: 'center', gap: sp[14] },
   next: { flexDirection: 'row', alignItems: 'center', gap: sp[14], paddingHorizontal: sp[16], paddingVertical: sp[10], minHeight: size.button },
 });

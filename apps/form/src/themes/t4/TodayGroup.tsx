@@ -20,7 +20,8 @@ const POLE = { top: 22, foot: 118 };
 
 export function TodayGroup() {
   const { state, act, reduceMotion } = useDemo();
-  const { width, large } = useRoom();
+  const { width, fontScale } = useRoom();
+  const large = fontScale > 1.4;
   const { ref, seen } = useSeen(0.4);
   const [last, setLast] = useState<Friend | null>(null);
   const mine = state.history.filter((entry) => entry.kind === 'workout' && entry.ms >= DAYS[0].ms).length;

@@ -44,7 +44,7 @@ export function PlanStop({ workout, row, done, locked }: { workout: Workout; row
       <Hill color={c.day} seed={12} crest={18}>
         <View style={{ height: VIEW + sp[12] }}>
           <Svg pointerEvents="none" width={wide} height={VIEW + 12} style={StyleSheet.absoluteFill}>
-            <Circle cx={wide * 0.82} cy={56} r={24} fill={c.dawn} />
+            <Circle cx={wide * 0.44} cy={44} r={19} fill={c.dawn} />
             <Path d={ridgePath(6, wide, 40, 200, 3, 0.7)} fill={c.mist} transform="translate(0 84)" />
             <Path d={`M0 168 C${wide * 0.25} 156 ${wide * 0.6} 172 ${wide} 158 L${wide} ${VIEW + 12} L0 ${VIEW + 12} Z`} fill={c.sage} />
           </Svg>

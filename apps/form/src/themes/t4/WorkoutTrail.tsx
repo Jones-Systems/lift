@@ -14,6 +14,7 @@ import { c, motion, size, sp } from './tokens';
 export type TrailMap = { width: number; height: number; line: P[]; stops: { x: number; prints: number[] }[]; top: number; end: number };
 const PACE = 50;
 const STOP = 76;
+const PIN = 22;
 /** Lays the workout out as a walk. `landmark` is how big each place is drawn. */
 export function useTrail(workout: Workout, room: number, height: number): TrailMap {
   return useMemo(() => {
@@ -47,7 +48,7 @@ export function TrailStrip({ session, workout, map, room, scroll }: { session: S
   useEffect(() => { view.current?.scrollTo({ x: aim, animated: !first.current && !reduceMotion }); if (first.current) scroll.value = aim; first.current = false; }, [aim, reduceMotion, scroll]);
   const pin = useSharedValue(here);
   useEffect(() => { pin.value = reduceMotion ? here : withTiming(here, { duration: motion.rise, easing: breeze }); }, [here, reduceMotion, pin]);
-  const placed = useAnimatedStyle(() => ({ transform: [{ translateX: pin.value - 13 }, { translateY: Math.sin(pin.value / 62) * 5 }] }));
+  const placed = useAnimatedStyle(() => ({ transform: [{ translateX: pin.value - PIN / 2 }, { translateY: Math.sin(pin.value / 62) * 5 }] }));
   const ground = useMemo(() => `${smooth(map.line.map(([x, y]): P => [x, y - 24 + Math.sin(x / 37) * 3]), false)} L${map.width + 80} ${map.height + 2} L-40 ${map.height + 2} Z`, [map]);
   const mark = compact ? 46 : 54;
   return (
@@ -86,7 +87,7 @@ export function TrailStrip({ session, workout, map, room, scroll }: { session: S
           </View>
         );
       })}
-      <Reanimated.View pointerEvents="none" style={[s.pin, { top: map.top - 48 }, placed]}><Svg width={26} height={34} viewBox="0 0 26 34"><Path d="M13 33 C7 23 2 18 2 12 A11 11 0 0 1 24 12 C24 18 19 23 13 33 Z" fill={c.clay} /><Path d="M13 7.5 A4.5 4.5 0 1 1 12.9 7.5 Z" fill={c.day} /></Svg></Reanimated.View>
+      <Reanimated.View pointerEvents="none" style={[s.pin, { top: map.top - 42 }, placed]}><Svg width={PIN} height={PIN * 1.3} viewBox="0 0 26 34"><Path d="M13 33 C7 23 2 18 2 12 A11 11 0 0 1 24 12 C24 18 19 23 13 33 Z" fill={c.clay} /><Path d="M13 7.5 A4.5 4.5 0 1 1 12.9 7.5 Z" fill={c.day} /></Svg></Reanimated.View>
     </ScrollView>
   );
 }
@@ -118,9 +119,9 @@ function Ripple({ order }: { order: number }) {
 
 /** The kind of place an exercise happens at, in words. */
 export const placeOf = (index: number): string => LANDMARKS[index % LANDMARKS.length];
-/** "Set 2 of 3" without a heading's weight, for beside a landmark. */
-export function StopLine({ index, title, line, ink = c.onForest, soft = c.onForestSoft }: { index: number; title: string; line: string; ink?: string; soft?: string }) {
-  return <View style={s.line}><Landmark index={index} size={48} /><View style={s.fill}><Txt role="strong" color={ink}>{title}</Txt><Txt role="note" color={soft}>{line}</Txt></View></View>;
+/** A stop in two lines, beside its landmark when there is room for one. */
+export function StopLine({ index, title, line, ink = c.onForest, soft = c.onForestSoft }: { index?: number; title: string; line: string; ink?: string; soft?: string }) {
+  return <View style={s.line}>{index === undefined ? null : <Landmark index={index} size={48} />}<View style={s.fill}><Txt role="strong" color={ink}>{title}</Txt><Txt role="note" color={soft}>{line}</Txt></View></View>;
 }
 
 const s = StyleSheet.create({

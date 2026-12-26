@@ -2,7 +2,7 @@
 import { StyleSheet, View } from 'react-native';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { doneCount, doneSetsOf, exerciseOf, loadText, plural, repsText, sessionWorkout, totalSets, type Exercise, type Workout } from '../t3t4-core/model';
-import { Bloom } from './flowers';
+import { Bloom, flowerOf } from './flowers';
 import { Button, Lay, Paper, Press, Txt } from './kit';
 import { useSheet } from './stage';
 import { c, gouache, size, sp } from './tokens';
@@ -18,7 +18,7 @@ export function HowTo({ workoutId, index }: { workoutId: string; index: number }
   const row = workoutIn(state.workouts, workoutId).items[index];
   if (!row) return null;
   const exercise = exerciseOf(row.exerciseId);
-  const paint = gouache[index % gouache.length];
+  const paint = gouache[flowerOf(row.exerciseId)];
   const wide = width - size.gutter * 2;
   return (
     <View style={s.stack}>
@@ -49,19 +49,20 @@ export function SwapFor({ workoutId, index, onSwapped }: { workoutId: string; in
   const row = workoutIn(state.workouts, workoutId).items[index];
   if (!row) return null;
   const exercise = exerciseOf(row.exerciseId);
-  const paint = gouache[index % gouache.length];
+  const paint = gouache[flowerOf(row.exerciseId)];
   const logged = state.session?.workoutId === workoutId ? doneSetsOf(state.session, row).filter(Boolean).length : 0;
+  const left = row.sets.length - logged;
   return (
     <View style={s.stack}>
-      <Txt>Pick a new flower for {exercise.name.toLowerCase()}. You keep {plural(row.sets.length, 'set')}.</Txt>
-      {logged ? <Paper color={c.butterPale} seed={8} r={20} lift={false} style={s.heads}><Txt role="noteStrong">The {plural(logged, 'set')} you logged for {exercise.name.toLowerCase()} would be taken out.</Txt></Paper> : null}
+      <Txt>{logged && left ? `The ${plural(logged, 'set')} you logged stay${logged === 1 ? 's' : ''} yours. The new flower takes the ${plural(left, 'set')} still to do.` : `Pick a new flower for ${exercise.name.toLowerCase()}.`}</Txt>
       {exercise.swaps.map((id, i) => {
         const to = exerciseOf(id);
+        const paint = gouache[flowerOf(id)];
         return (
           <Lay key={id} order={i} turn={2}>
             <Press label={`Swap to ${to.name}. ${loadText(to, to.kg)}`} onPress={() => { act({ type: 'swap', workoutId, uid: row.uid, to: id }); close(); onSwapped?.(to); }}>
-              <Paper color={i % 2 ? c.paper : paint.pale} seed={i + 61} r={32} wander={4} style={[s.swap, { marginLeft: i % 2 ? sp[16] : 0, marginRight: i % 2 ? 0 : sp[16] }]}>
-                <FittedFigure exercise={to} state="still" width={sp[72] + sp[24]} height={sp[72] + sp[14]} />
+              <Paper color={paint.pale} seed={i + 61} r={32} wander={4} style={[s.swap, { marginLeft: i % 2 ? sp[16] : 0, marginRight: i % 2 ? 0 : sp[16] }]}>
+                <FittedFigure exercise={to} state="still" width={sp[72] + sp[24]} height={sp[72] + sp[14]} mat={paint.petal} />
                 <View style={s.fill}><Txt role="heading">{to.name}</Txt><Txt role="note" color={c.soft}>{to.cue}</Txt><Txt role="noteStrong" color={paint.ink}>{loadText(to, to.kg)}</Txt></View>
               </Paper>
             </Press>
@@ -82,7 +83,7 @@ export function StopHere() {
   const done = doneCount(session);
   return (
     <View style={s.stack}>
-      <View style={s.row}>{workout.items.map((row, i) => <View key={row.uid} style={s.bloom}><Bloom index={i} sets={doneSetsOf(session, row)} size={sp[56]} /></View>)}</View>
+      <View style={s.row}>{workout.items.map((row, i) => <View key={row.uid} style={s.bloom}><Bloom index={flowerOf(row.exerciseId)} sets={doneSetsOf(session, row)} size={sp[56]} /></View>)}</View>
       <Txt>{done ? `You’ve done ${done} of ${totalSets(workout)} sets, and every one is kept. A smaller bunch still counts.` : 'You haven’t logged a set yet, so there’s nothing to save. You can come back whenever you like.'}</Txt>
       <Button label="Keep going" onPress={() => { act({ type: 'resume', now: Date.now() }); close(); }} />
       {done
@@ -101,7 +102,6 @@ const s = StyleSheet.create({
   sets: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[8] },
   set: { paddingHorizontal: sp[16], paddingVertical: sp[10], flexGrow: 1 },
   pair: { flexDirection: 'row', gap: sp[12] },
-  heads: { paddingHorizontal: sp[18], paddingVertical: sp[12] },
   swap: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: sp[16], paddingVertical: sp[12] },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   bloom: { marginHorizontal: -sp[4] },

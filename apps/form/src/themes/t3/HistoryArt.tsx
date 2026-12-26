@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
 import { rng, smooth } from '../t3t4-core/draw';
 import type { Entry } from '../t3t4-core/model';
-import { PETALS } from './flowers';
+import { flowerOf, PETALS } from './flowers';
 import { cutPath } from './kit';
 import { c, gouache } from './tokens';
 
@@ -63,7 +63,7 @@ export function Posy({ entry, size, seed, ground = true }: { entry: Pick<Entry, 
         <Path key={i} d={smooth([[50 + (i - 1) * 2, 96], [50 + (x - 50) * 0.35, 78], [x, y]], false)} stroke={i % 2 ? c.olive : c.leaf} strokeWidth={2.6} strokeLinecap="round" fill="none" />
       ))}
       <Path d="M50 86 C40 86 33 80 32 73 C42 72 49 77 50 86 Z M51 90 C61 90 68 85 70 78 C60 76 52 81 51 90 Z" fill={c.leaf} />
-      {group.slice(0, count).map(([x, y, dim], i) => <Flower key={i} index={i} x={x} y={y} size={dim} turn={(seed * 17 + i * 23) % 60} />)}
+      {group.slice(0, count).map(([x, y, dim], i) => <Flower key={i} index={flowerOf(entry.exerciseIds[i])} x={x} y={y} size={dim} turn={(seed * 17 + i * 23) % 60} />)}
     </Svg>
   );
 }

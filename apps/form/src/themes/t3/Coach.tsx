@@ -4,38 +4,50 @@ import { ScrollView, StyleSheet, TextInput, View, type TextInput as Input } from
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { COACH_HELLO, COACH_OPENERS, exerciseOf, sessionWorkout, todayWorkout, type ChatEntry } from '../t3t4-core/model';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { RevealArea, useRevealHub } from '../t3t4-core/reveal';
-import { Bloom } from './flowers';
+import { Bloom, flowerOf } from './flowers';
 import { Button, Lay, Paper, pebblePath, Press, RoundButton, Txt } from './kit';
 import { useSheet } from './stage';
-import { c, size, sp, type } from './tokens';
+import { c, motion, size, sp, type } from './tokens';
+import { useBigText } from './WorkoutPaper';
 import { SwapFor } from './WorkoutSheets';
 
 const SLIPS = [c.blush, c.bluePale, c.butterPale, c.mint] as const;
 
 export function Coach() {
   const { state, act, reduceMotion } = useDemo();
-  const { width, compact, large } = useRoom();
+  const { width, height, tall, compact } = useRoom();
+  const large = useBigText();
   const hub = useRevealHub();
   const scroller = useRef<ScrollView>(null);
   const { chat } = state;
   const say = (text: string) => act({ type: 'ask', text });
   const fresh = chat.length === 0;
+  const live = !!state.session && state.session.phase !== 'finished';
+  const big = fresh && tall && !large && !live;
   return (
     <View testID="t3-coach" style={s.fill}>
       <RevealArea hub={hub}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={s.talk} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={hub.notify}
           onContentSizeChange={() => { if (!fresh) scroller.current?.scrollToEnd({ animated: !reduceMotion }); }}>
-          <View style={s.hello}>
-            <Portrait dim={compact ? 92 : 124} />
-            <Lay turn={3} style={s.fill}><Paper color={c.paper} seed={6} r={30} wander={4} style={s.first}><Txt role={compact || large || !fresh ? 'aside' : 'heading'} accessibilityRole="header">{COACH_HELLO}</Txt></Paper></Lay>
-          </View>
+          {big ? (
+            <View style={s.welcome}>
+              <Lay turn={2.4} style={s.bubble}><Paper color={c.paper} seed={6} r={34} wander={5} style={s.bubblePaper}><Txt role="heading" accessibilityRole="header">{COACH_HELLO}</Txt></Paper></Lay>
+              <View style={s.big}><Portrait dim={Math.min(width * 0.62, height * 0.3)} waves /></View>
+            </View>
+          ) : (
+            <View style={s.hello}>
+              {large ? null : <Portrait dim={compact ? 92 : 104} />}
+              <Lay turn={3} style={s.fill}><Paper color={c.paper} seed={6} r={30} wander={4} style={s.first}><Txt role="aside" accessibilityRole="header">{COACH_HELLO}</Txt></Paper></Lay>
+            </View>
+          )}
           {fresh ? (
             <View style={s.slips}>
               {COACH_OPENERS.map((text, i) => (
                 <Lay key={text} order={i + 1} turn={5} style={large ? s.slipWide : { width: (width - size.gutter * 2) * (i % 3 === 0 ? 0.46 : 0.5) }}>
                   <Press label={text} tip={2} onPress={() => say(text)}>
-                    <Paper color={SLIPS[i]} seed={i + 81} r={28} wander={4} style={[s.slip, compact && s.slipCompact]}><Txt role={compact ? 'strong' : 'heading'}>{text}</Txt></Paper>
+                    <Paper color={SLIPS[i]} seed={i + 81} r={28} wander={4} style={[s.slip, compact && s.slipCompact, live && s.slipLive]}><Txt role={compact ? 'strong' : 'heading'}>{text}</Txt></Paper>
                   </Press>
                 </Lay>
               ))}
@@ -81,9 +93,9 @@ function After({ text }: { text: string }) {
   if (!live && !swaps && !/first three/.test(text)) return null;
   return (
     <Lay order={6} turn={2} style={s.after}>
-      {live && state.coachFrom === 'workout' ? <Button small label="Back to my workout" onPress={back} /> : null}
-      {swaps ? <Button small tone="leaf" icon="repeat" label={live ? `Swap ${exerciseOf(workout.items[session.item].exerciseId).name.toLowerCase()}` : 'Swap an exercise'} onPress={swap} /> : null}
-      {!live && !swaps ? <Button small label="See today’s workout" onPress={() => go('workout')} /> : null}
+      {live && state.coachFrom === 'workout' ? <Button small label="Back to my workout" onPress={back} style={s.whole} /> : null}
+      {swaps ? <Button small tone="leaf" icon="repeat" label={live ? `Swap ${exerciseOf(workout.items[session.item].exerciseId).name.toLowerCase()}` : 'Swap an exercise'} onPress={swap} style={s.whole} /> : null}
+      {!live && !swaps ? <Button small label="See today’s workout" onPress={() => go('workout')} style={s.whole} /> : null}
     </Lay>
   );
 }
@@ -97,7 +109,7 @@ function PickOne() {
         const { name } = exerciseOf(row.exerciseId);
         return (
           <Press key={row.uid} label={`Swap ${name}`} onPress={() => open('Something else?', <SwapFor workoutId={workout.id} index={i} />)}>
-            <Paper color={i % 2 ? c.cream : c.paper} seed={i + 101} r={26} wander={3} lift={false} style={s.pickRow}><Bloom index={i} size={sp[48]} sets={row.sets.map(() => true)} /><Txt role="strong" style={s.fill}>{name}</Txt></Paper>
+            <Paper color={i % 2 ? c.cream : c.paper} seed={i + 101} r={26} wander={3} lift={false} style={s.pickRow}><Bloom index={flowerOf(row.exerciseId)} size={sp[48]} sets={row.sets.map(() => true)} /><Txt role="strong" style={s.fill}>{name}</Txt></Paper>
           </Press>
         );
       })}
@@ -121,19 +133,41 @@ function Ask({ onSay }: { onSay: (text: string) => void }) {
   );
 }
 
-/** The coach, cut from paper, waving from the corner of the first note. */
-function Portrait({ dim }: { dim: number }) {
+/** The coach, cut from paper. `waves` lifts a hand and waves it three times on arrival. */
+function Portrait({ dim, waves }: { dim: number; waves?: boolean }) {
+  const { reduceMotion } = useDemo();
+  const wave = useSharedValue(0);
+  useEffect(() => {
+    if (!waves || reduceMotion) return undefined;
+    wave.value = withDelay(350, withRepeat(withSequence(withTiming(1, { duration: 210 }), withTiming(-0.4, { duration: 210 })), 3, false, () => { wave.value = withSpring(0, motion.lay); }));
+    return () => cancelAnimation(wave);
+  }, [waves, reduceMotion, wave]);
+  const waving = useAnimatedStyle(() => ({ transform: [{ translateY: dim * 0.4 }, { rotate: `${8 + wave.value * 17}deg` }, { translateY: -dim * 0.4 }] }), [dim]);
   return (
     <View aria-hidden style={{ width: dim, height: dim }}>
-      <Svg width={dim} height={dim} viewBox="0 0 100 100">
+      <Svg width={dim} height={dim} viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>
         <Path d={pebblePath(100, 100, 3, 0.06, 8)} fill={c.bluePale} />
-        <Path d="M18 98 C18 74 34 66 50 66 C68 66 84 74 84 98 Z" fill={c.leaf} />
-        <Path d="M43 56 L42 70 C46 76 56 76 60 70 L58 56 Z" fill={c.skinFar} />
-        <Path d="M31 40 C30 24 42 18 52 18 C64 18 72 26 71 41 C70 54 61 63 51 63 C41 63 32 54 31 40 Z" fill={c.skin} />
-        <Path d="M27 44 C20 20 38 8 54 10 C72 10 80 26 74 42 C72 34 66 29 58 30 C48 32 38 30 34 34 C31 37 30 41 27 44 Z" fill={c.hair} />
-        <Circle cx={43} cy={43} r={2.4} fill={c.ink} /><Circle cx={60} cy={43} r={2.4} fill={c.ink} />
-        <Path d="M44 51 C48 56 55 56 59 51" stroke={c.ink} strokeWidth={2.6} strokeLinecap="round" fill="none" />
-        <Circle cx={38} cy={50} r={3.6} fill={c.coral} opacity={0.5} /><Circle cx={64} cy={50} r={3.6} fill={c.coral} opacity={0.5} />
+        {waves ? <Path d="M66 100 C70 88 80 84 90 86 L98 74 L100 100 Z" fill={c.leafDeep} /> : null}
+      </Svg>
+      {waves ? (
+        <Reanimated.View style={[{ position: 'absolute', left: dim * 0.72, top: dim * 0.36, width: dim * 0.36, height: dim * 0.5 }, waving]}>
+          <Svg width={dim * 0.36} height={dim * 0.5} viewBox="0 0 36 50">
+            <Path d="M10 50 L13 26 L24 26 L27 50 Z" fill={c.leafDeep} />
+            <Path d="M13 28 C9 22 8 18 5 15 C3 12 6 10 9 13 L12 16 L11 5 C11 2 15 2 15 5 L16 12 L17 3 C18 0 21 1 21 4 L21 13 L24 6 C25 3 29 4 28 7 L25 20 C25 24 25 26 24 28 Z" fill={c.skin} />
+          </Svg>
+        </Reanimated.View>
+      ) : null}
+      <Svg width={dim} height={dim} viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>
+        <Path d="M16 99 C16 76 32 67 50 66 C68 67 84 76 84 99 Z" fill={c.leaf} />
+        <Path d="M38 67 C42 76 58 76 62 67 L60 80 C54 84 46 84 40 80 Z" fill={c.butter} />
+        <Path d="M43 54 L42 69 C46 75 56 75 59 69 L58 54 Z" fill={c.skinFar} />
+        <Path d="M31 40 C30 24 41 18 51 18 C63 18 71 26 70 41 C69 54 60 63 50.5 63 C41 63 32 54 31 40 Z" fill={c.skin} />
+        <Path d="M27 46 C19 22 36 8 53 10 C71 9 80 24 75 45 C72 42 71 36 67 32 C58 34 47 32 42 26 C40 32 34 34 32 37 C30 40 29 43 27 46 Z" fill={c.hair} />
+        <Path d="M38 38.5 q4 -3 7.5 -1 M55 37.5 q4 -2 7.5 1" stroke={c.hair} strokeWidth={2} strokeLinecap="round" fill="none" />
+        <Circle cx={42} cy={44} r={2.3} fill={c.ink} /><Circle cx={59} cy={44} r={2.3} fill={c.ink} />
+        <Path d="M50.5 44 C49 48 49 50 52 50" stroke={c.skinFar} strokeWidth={2} strokeLinecap="round" fill="none" />
+        <Path d="M42.5 53 C46 59 56 59 59.5 53 C54 55 48 55 42.5 53 Z" fill={c.terracottaDeep} />
+        <Circle cx={37} cy={51} r={3.6} fill={c.coral} opacity={0.45} /><Circle cx={64.5} cy={51} r={3.6} fill={c.coral} opacity={0.45} />
       </Svg>
     </View>
   );
@@ -142,16 +176,22 @@ function Portrait({ dim }: { dim: number }) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   talk: { paddingHorizontal: size.gutter, paddingTop: sp[8], paddingBottom: sp[16], gap: sp[14], flexGrow: 1 },
+  welcome: { flexGrow: 1, minHeight: sp[72] * 4 },
+  bubble: { zIndex: 1, marginRight: sp[24] },
+  bubblePaper: { paddingHorizontal: sp[24], paddingVertical: sp[20] },
+  big: { alignSelf: 'center', marginTop: -sp[14], marginBottom: -sp[24] },
   hello: { flexDirection: 'row', alignItems: 'center' },
   first: { marginLeft: -sp[10], paddingHorizontal: sp[20], paddingVertical: sp[16] },
   slips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: sp[14] },
   slipWide: { width: '100%' },
   slip: { paddingHorizontal: sp[18], paddingVertical: sp[20], minHeight: sp[72] * 1.6, justifyContent: 'flex-end' },
-  slipCompact: { paddingHorizontal: sp[16], paddingVertical: sp[12], minHeight: sp[72] },
+  slipCompact: { paddingHorizontal: sp[16], paddingVertical: sp[12], minHeight: sp[72] * 1.5 },
+  slipLive: { minHeight: sp[72] },
   mine: { alignItems: 'flex-end', paddingLeft: sp[48] },
   theirs: { alignItems: 'flex-start', paddingRight: sp[20] },
   note: { paddingHorizontal: sp[20], paddingVertical: sp[14] },
   after: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[8], marginTop: sp[12] },
+  whole: { maxWidth: '100%' },
   pick: { gap: sp[8] },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: sp[14], paddingVertical: sp[6] },
   strip: { flexGrow: 0, flexShrink: 0 },

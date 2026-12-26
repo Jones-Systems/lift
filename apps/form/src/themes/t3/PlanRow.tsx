@@ -5,8 +5,9 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { doneSetsOf, exerciseOf, itemSummary, type PlanItem, type Workout } from '../t3t4-core/model';
 import { StudioFigure } from './Figure';
-import { Bloom } from './flowers';
+import { Bloom, flowerOf } from './flowers';
 import { Button, Icon, Lay, Paper, Press, RoundButton, Txt } from './kit';
+import { useBringIntoView } from './PlanReveal';
 import { PlanSets } from './PlanSets';
 import { c, gouache, motion, size, sp } from './tokens';
 
@@ -18,9 +19,11 @@ export function PlanRow({ workout, item, index, open, editing, locked, onToggle,
   const { fontScale } = useRoom();
   const exercise = exerciseOf(item.exerciseId);
   const sum = itemSummary(item);
-  const paint = gouache[index % gouache.length];
+  const kind = flowerOf(item.exerciseId);
+  const paint = gouache[kind];
   const live = state.session?.workoutId === workout.id && state.session.phase !== 'finished' ? state.session : null;
   const sets = live ? doneSetsOf(live, item) : item.sets.map(() => true);
+  const node = useBringIntoView(open);
   const turned = useSharedValue(open ? 1 : 0);
   useEffect(() => { turned.value = reduceMotion ? (open ? 1 : 0) : withSpring(open ? 1 : 0, motion.lay); }, [open, turned, reduceMotion]);
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turned.value * 180}deg` }] }));
@@ -29,12 +32,12 @@ export function PlanRow({ workout, item, index, open, editing, locked, onToggle,
   const words = (
     <View style={s.words}>
       <Txt role="strong">{exercise.name}</Txt>
-      <Txt role="note" color={c.ink}>{sum.sets}, {sum.reps}{'\n'}{sum.load}</Txt>
+      <Txt role="note" color={c.ink}>{sum.sets}, {sum.reps}, {sum.load.toLowerCase()}</Txt>
     </View>
   );
-  const head = <View style={s.head}><Reanimated.View style={[s.flower, flower]}><Bloom index={index} sets={sets} size={FLOWER} /></Reanimated.View>{words}</View>;
+  const head = <View style={s.head}><Reanimated.View style={[s.flower, flower]}><Bloom index={kind} sets={sets} size={FLOWER} /></Reanimated.View>{words}</View>;
   return (
-    <Paper color={paint.pale} seed={index + 81} r={28} wander={4} style={{ marginRight: open || editing || fontScale > 1.4 ? 0 : SHORT[index % SHORT.length], marginLeft: size.gutter * 0.5 }}>
+    <View ref={node}><Paper color={paint.pale} seed={index + 81} r={28} wander={4} style={{ marginRight: open || editing || fontScale > 1.4 ? 0 : SHORT[index % SHORT.length], marginLeft: size.gutter * 0.5 }}>
       {editing ? (
         <View style={[s.edit, fontScale > 1.4 && s.editBig]}>
           <View style={s.grow}>{head}</View>
@@ -61,7 +64,7 @@ export function PlanRow({ workout, item, index, open, editing, locked, onToggle,
           {locked ? null : <Button small label="Swap exercise" icon="refresh-cw" tone="paper" seed={index + 12} onPress={onSwap} style={s.swap} />}
         </View>
       ) : null}
-    </Paper>
+    </Paper></View>
   );
 }
 const FLOWER = 60;

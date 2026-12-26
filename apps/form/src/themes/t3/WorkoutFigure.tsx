@@ -75,11 +75,11 @@ function standing(id: string, telling: number, keys: readonly Key[]): CompiledCl
 const easyArms = { shoulderNear: 6, elbowNear: 8, shoulderFar: -4, elbowFar: 10 };
 /** What the figure does between sets, each with the words that invite you to join in. */
 export const REST_CLIPS: readonly { clip: CompiledClip; line: string }[] = [
-  { line: 'Reach up as you breathe in, float down as you breathe out.', clip: standing('breathe', 1, [
+  { line: 'Reach up, then breathe out.', clip: standing('breathe', 1, [
     { pose: easyArms, hold: 300, travel: 3000 }, { pose: { shoulderNear: 172, elbowNear: 8, shoulderFar: 160, elbowFar: 14, spine: -7, neck: -14 }, hold: 700, travel: 3400 }]) },
-  { line: 'Shake your arms loose, like you’re drying a brush.', clip: standing('swing', 0, [
+  { line: 'Shake your arms loose.', clip: standing('swing', 0, [
     { pose: { shoulderNear: 62, elbowNear: 30, shoulderFar: -34, elbowFar: 16, spine: 4 }, hold: 60, travel: 720 }, { pose: { shoulderNear: -36, elbowNear: 14, shoulderFar: 60, elbowFar: 30, spine: -3 }, hold: 60, travel: 720 }]) },
-  { line: 'Roll down slowly, let your head hang, and roll back up.', clip: standing('fold', 1, [
+  { line: 'Roll down slowly, then back up.', clip: standing('fold', 1, [
     { pose: easyArms, hold: 500, travel: 2400 }, { pose: { pelvis: 62, hipNear: 62, hipFar: 62, spine: 38, neck: 22, shoulderNear: 104, shoulderFar: 96, elbowNear: 10, elbowFar: 16 }, hold: 1100, travel: 2600 }]) },
 ];
 
