@@ -58,6 +58,17 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
     ],
     tryThis: ['Equipment: choose “Just my body” and watch the peek.', 'Time: 20 minutes trims two movements.', 'Step 10: tap three reps.'],
   },
+  'onboarding-easy-to-see': {
+    title: 'Onboarding: Easy to see',
+    intent: 'A big-print picture book. The first two pages ask how you like to see things by showing it; everything after follows.',
+    changed: [
+      'Words and a looking glass grow together on the first page until they are easy to read.',
+      'Three lights (sunny, clear, evening) recolour every page and every picture.',
+      'One question a page, one large picture that answers back, and nothing that blocks the way.',
+      'A first plan that says what you told it and what it did about it, with a moving figure, sets and Swap.',
+    ],
+    tryThis: ['First page: press + twice, then drag the glass.', 'Your week: change the number of days.', 'The eye button, on any page.'],
+  },
   'workout-controls': {
     title: 'Workout controls',
     intent: 'The shared precision controls, live, in the skin of the selected direction.',

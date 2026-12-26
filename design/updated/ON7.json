@@ -1,0 +1,35 @@
+{
+  "code": "ON7",
+  "new": true,
+  "title": "Onboarding: Easy to see from the first screen",
+  "state": "draft",
+  "summary": "A big-print picture book of a first run: choose the word size and the light by looking at them, and every page after that follows.",
+  "changes": [
+    "The first page grows its words, and a looking glass over the picture, until they are easy to read.",
+    "Three lights to choose from, shown side by side as real pages: sunny colours, bold and clear, or soft evening.",
+    "One question a page with one large picture that answers back, and every question can be skipped.",
+    "Your first plan says what you told it and what it did about it, with a moving figure, sets and a way to swap each move.",
+    "The first workout never starts by itself: try one move, look through the whole workout, or save it for a day you chose."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Hello and word size", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0" },
+    { "title": "Choose the light", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=light" },
+    { "title": "What sounds good", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=goal" },
+    { "title": "Experience", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=start" },
+    { "title": "Days and minutes", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=week" },
+    { "title": "Place and equipment", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=kit" },
+    { "title": "Anything sore", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care" },
+    { "title": "New, severe or getting worse", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care-check" },
+    { "title": "Get it checked first", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care-pause" },
+    { "title": "About you", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=you" },
+    { "title": "Your first plan", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan" },
+    { "title": "One move opened", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-open" },
+    { "title": "Ready when you are", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready" },
+    { "title": "Try one move", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-try" },
+    { "title": "A plan with moves resting", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-resting" },
+    { "title": "Nice work", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-done" },
+    { "title": "Before the whole workout", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-start" },
+    { "title": "Saved for a day", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-save" }
+  ]
+}

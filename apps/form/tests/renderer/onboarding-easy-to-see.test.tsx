@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { EasyToSee, parseState } from '../../src/features/onboarding-easy-to-see/Flow';
+import { resolveLook } from '../../src/features/onboarding-easy-to-see/look';
+import {
+  buildPlan, INITIAL, loadLabel, needsCheck, SAMPLE, SLOTS, spreadDays, STEP_IDS, toggleGoal, type Answers, type SlotId,
+} from '../../src/features/onboarding-easy-to-see/model';
+import { LIGHT_IDS, lights, SIZE_STEPS } from '../../src/features/onboarding-easy-to-see/tokens';
+import { contrastRatio } from '../../src/features/shared/contrast';
+
+const answers = (patch: Partial<Answers>): Answers => ({ ...INITIAL, goals: ['steady'], start: 'returning', place: 'home', ...patch });
+const names = (a: Answers) => buildPlan(a).moves.map((move) => move.name);
+
+/** Flattens a #RRGGBBAA tile onto the page behind it. */
+function over(top: string, page: string): string {
+  if (top.length !== 9) return top;
+  const alpha = parseInt(top.slice(7), 16) / 255;
+  const mix = [1, 3, 5].map((i) => Math.round(parseInt(top.slice(i, i + 2), 16) * alpha + parseInt(page.slice(i, i + 2), 16) * (1 - alpha)));
+  return `#${mix.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+}
+
+describe('easy to see: the look', () => {
+  test('words reach 7:1 on every page and tile in all three lights', () => {
+    for (const id of LIGHT_IDS) {
+      const c = lights[id];
+      for (const page of Object.values(c.page)) {
+        const pairs: [string, string][] = [
+          [c.ink, page], [c.soft, page], [c.tileInk, over(c.tile, page)], [c.onChosen, c.chosen], [c.onAction, c.action], [c.onCare, c.care], [c.onInk, c.ink],
+        ];
+        for (const [ink, back] of pairs) expect(contrastRatio(ink, back)).toBeGreaterThanOrEqual(7);
+      }
+    }
+  });
+
+  test('the smallest words stay at 16 points, grow with each step, and follow a larger phone setting', () => {
+    const at = (size: 0 | 1 | 2 | 3, systemScale = 1) => resolveLook({ size, light: 'sunny', moving: true }, { width: 390, height: 844, systemScale, reduceMotion: false });
+    for (const role of ['title', 'lead', 'body', 'small'] as const) {
+      expect(at(0).px(role)).toBeGreaterThanOrEqual(16);
+      for (const step of SIZE_STEPS.slice(1)) expect(at(step).px(role)).toBeGreaterThan(at((step - 1) as 0).px(role));
+    }
+    expect(at(0, 2).px('body')).toBeGreaterThanOrEqual(34);
+    expect(resolveLook({ size: 1, light: 'clear', moving: false }, { width: 390, height: 844, systemScale: 1, reduceMotion: false }).still).toBe(true);
+  });
+});
+
+describe('easy to see: the first plan', () => {
+  test('each reason puts its own move first, and answers decide sets, weights and length', () => {
+    expect(names(answers({ goals: ['steady'] }))[0]).toBe('Heel raise');
+    expect(names(answers({ goals: ['carry'], kit: ['dumbbells'] }))[0]).toBe('Suitcase walk');
+    expect(buildPlan(answers({ minutes: 20 })).moves).toHaveLength(4);
+    expect(buildPlan(answers({ minutes: 45 })).moves).toHaveLength(6);
+    expect(buildPlan(answers({ start: 'new' })).moves.every((move) => move.sets.length === 2)).toBe(true);
+    expect(buildPlan(answers({ kit: [], minutes: 45 })).moves.every((move) => move.tool === 'none' && move.sets.every((set) => set.kg === null))).toBe(true);
+    expect(loadLabel(null, 'kg')).toBe('Bodyweight');
+    expect(loadLabel(3, 'kg')).toBe('3 kg');
+    expect(loadLabel(3, 'lb')).toBe('7.5 lb');
+  });
+
+  test('a sore area gets the gentlest version and a care note', () => {
+    const legs = buildPlan(answers({ areas: ['knee'], worsening: 'no', kit: ['dumbbells'] })).moves.find((move) => move.slot === 'legs');
+    expect(legs).toMatchObject({ name: 'Sit to stand' });
+    expect(legs?.care).toContain('knee');
+  });
+
+  test('new, severe or worsening trouble, or not being sure, rests every move that loads the area', () => {
+    for (const worsening of ['yes', 'unsure'] as const) {
+      for (const area of ['knee', 'shoulder', 'lower-back', 'other'] as const) {
+        const a = answers({ areas: [area], worsening, minutes: 45, kit: ['dumbbells', 'bands'] });
+        expect(needsCheck(a)).toBe(true);
+        const plan = buildPlan(a);
+        const loads = (Object.keys(SLOTS) as SlotId[]).filter((slot) => SLOTS[slot].loads.includes(area));
+        for (const slot of loads) {
+          expect(plan.resting).toContain(slot);
+          expect(plan.moves.some((move) => move.slot === slot)).toBe(false);
+        }
+        expect(plan.moves.length).toBeGreaterThan(0);
+      }
+    }
+    expect(needsCheck(answers({ areas: ['knee'], worsening: 'no' }))).toBe(false);
+  });
+
+  test('two reasons at most, "Not sure yet" stands alone, and training days leave rest between them', () => {
+    expect(toggleGoal(['steady', 'carry'], 'play')).toEqual(['carry', 'play']);
+    expect(toggleGoal(['steady'], 'unsure')).toEqual(['unsure']);
+    expect(toggleGoal(['unsure'], 'strong')).toEqual(['strong']);
+    expect(spreadDays(3)).toEqual(['mon', 'wed', 'fri']);
+  });
+});
+
+const reactNative = require('react-native') as typeof import('react-native');
+
+describe('easy to see: the flow', () => {
+  beforeEach(() => { jest.spyOn(reactNative, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }); });
+
+  test('the address opens a step or one of its sub-views', () => {
+    expect(parseState(undefined)).toEqual({ step: 'hello' });
+    expect(parseState('plan')).toEqual({ step: 'plan', open: undefined });
+    expect(parseState('care-pause')).toEqual({ step: 'care', open: 'care-pause' });
+    expect(parseState('nonsense').step).toBe('hello');
+  });
+
+  test('bigger words chosen on the first page are kept on the pages after it', async () => {
+    await render(<EasyToSee />);
+    await fireEvent.press(screen.getByTestId('ets-bigger'));
+    await fireEvent.press(screen.getByTestId('ets-next'));
+    const title = screen.getByText('Which one is kindest to your eyes?');
+    const flat = reactNative.StyleSheet.flatten(title.props.style) as { fontSize: number };
+    expect(flat.fontSize).toBeGreaterThanOrEqual(41);
+  });
+
+  test('every step can be passed without answering, and going back keeps answers', async () => {
+    await render(<EasyToSee />);
+    await fireEvent.press(screen.getByTestId('ets-next'));
+    await fireEvent.press(screen.getByTestId('ets-next'));
+    await fireEvent.press(screen.getByTestId('ets-goal-carry'));
+    for (const step of STEP_IDS.slice(3, 9)) {
+      await fireEvent.press(screen.getByTestId('ets-next'));
+      expect(screen.getByTestId(`ets-step-${step}`)).toBeTruthy();
+    }
+    await fireEvent.press(screen.getByTestId('ets-next'));
+    expect(screen.getByTestId('ets-step-ready')).toBeTruthy();
+    for (let i = 0; i < 7; i += 1) await fireEvent.press(screen.getByTestId('ets-back'));
+    expect(screen.getByTestId('ets-goal-carry').props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  test('a named sore spot always meets the check, and an unanswered check is treated as unsure', async () => {
+    await render(<EasyToSee initialState="care" />);
+    await fireEvent.press(screen.getByTestId('ets-area-hip'));
+    await fireEvent.press(screen.getByTestId('ets-next'));
+    expect(screen.getByText('Is any of it new, severe or getting worse?')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('ets-next'));
+    expect(screen.getByText('Let’s get that checked first.')).toBeTruthy();
+    expect(screen.getByText(/should be checked by a clinician before you train it/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('ets-urgent-open'));
+    expect(screen.getByText('Get help now')).toBeTruthy();
+    expect(SAMPLE.worsening).toBe('no');
+  });
+});
