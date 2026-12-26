@@ -1,76 +1,87 @@
-// ON6 "A little book of why": the picture-book palette, type and geometry. Self-contained on purpose, so this
-// variation can look like itself without touching the shared Open Mat tokens.
+// ON6 "A little book of why": palette, lettering and geometry. The colours stay in the family shared by Open Mat,
+// Harbor, Dawn and Grove (deep green ink and actions on warm paper, with sunrise golds, terracotta, meadow greens,
+// soft aqua and denim). The lettering is Open Mat's, set only here so a review page can swap the faces.
 
-/** Cut-paper colours. Text colours are `ink`, `inkSoft`, `onAction`; the rest are paper. */
+/** Cut-paper colours. Text colours are `ink`, `inkSoft`, `rustDeep` and `white`; the rest are paper. */
 export const paint = {
-  ink: '#2a1f3d',
-  inkSoft: '#54486a',
+  ink: '#193d38',
+  inkSoft: '#48645e',
+  inkEasy: '#0a2622',
+  inkSoftEasy: '#274a44',
   white: '#ffffff',
-  cream: '#fff8ea',
-  tomato: '#c9371b',
-  tomatoDeep: '#8f2410',
-  tomatoPale: '#ffd9cc',
-  coral: '#ff8f6b',
-  marigold: '#ffc233',
-  marigoldDeep: '#e29a10',
-  teal: '#1f7f7c',
-  tealDeep: '#135a58',
-  leaf: '#6fa544',
-  leafDeep: '#48772a',
-  sky: '#a9ddec',
-  blue: '#3f6fc4',
-  blueDeep: '#27488a',
-  night: '#2b2a5e',
-  lilac: '#cdb8f0',
-  plum: '#6b4295',
-  pink: '#f9a9c0',
-  pinkDeep: '#d85f86',
-  wood: '#c98d57',
-  woodDeep: '#965f33',
-  stone: '#d9d2c7',
-  shadow: '#2a1f3d26',
-  shadowSoft: '#2a1f3d14',
+  cream: '#fffaee',
+  /** Actions and answers. */
+  action: '#0b6957',
+  actionDeep: '#063f34',
+  soft: '#e6f1ec',
+  /** Play: the pull-tab and other parts of the picture people can touch. */
+  rust: '#b04c27',
+  rustDeep: '#7e3317',
+  rustPale: '#fbdcc8',
+  clay: '#d67a53',
+  apricot: '#f7b98a',
+  marigold: '#ffce54',
+  marigoldDeep: '#e9a233',
+  teal: '#4e9387',
+  tealDeep: '#2b6d5a',
+  leaf: '#83b272',
+  leafDeep: '#498c56',
+  mist: '#cbe5d9',
+  pine: '#205b47',
+  sky: '#a5dad3',
+  blue: '#5b8aa3',
+  blueDeep: '#345e78',
+  night: '#244658',
+  wood: '#cb9a63',
+  woodDeep: '#96683c',
+  stone: '#dcd5c4',
+  disabled: '#e3e9e2',
+  disabledSide: '#c9d3ca',
+  shadow: '#193d3826',
+  shadowSoft: '#193d3814',
   /** Ink at four strengths, for slots, thread holes and the scrim. */
-  inkFaint: '#2a1f3d2e',
-  inkSlot: '#2a1f3d40',
-  scrim: '#2a1f3d99',
+  inkFaint: '#193d382e',
+  inkSlot: '#193d3840',
+  scrim: '#193d3899',
   glass: '#ffffffd9',
   clear: 'transparent',
+  /** The three kinds of explanation. */
+  works: '#ddf3f5',
+  plans: '#ffe9b9',
+  guidance: '#dcebc9',
 } as const;
 
 /** One page mood: the flat sky the picture and caption sit on, and the lighter paper the question sits on. */
 export type Mood = Readonly<{ sky: string; sheet: string; hill: string }>;
 export const mood = {
-  marigold: { sky: '#ffcb52', sheet: '#fff1c9', hill: '#f7b12e' },
-  coral: { sky: '#ffb196', sheet: '#ffe8dd', hill: '#f7906e' },
-  leaf: { sky: '#bfe08f', sheet: '#eef7da', hill: '#9acb62' },
-  sky: { sky: '#a6dcec', sheet: '#e1f4f9', hill: '#7cc4da' },
-  lilac: { sky: '#d2bff4', sheet: '#f1eafd', hill: '#b49be4' },
-  pink: { sky: '#fbb0c5', sheet: '#fee7ee', hill: '#f088a6' },
-  mint: { sky: '#a4dfc9', sheet: '#def4ea', hill: '#76c5a8' },
-  dusk: { sky: '#9cc0f5', sheet: '#e5eefd', hill: '#7099dc' },
+  sunrise: { sky: '#ffd584', sheet: '#fff7e4', hill: '#f6bc58' },
+  clay: { sky: '#f8c6a6', sheet: '#fdf1e7', hill: '#e9a27c' },
+  meadow: { sky: '#c6dda6', sheet: '#f2f8e8', hill: '#9fc47a' },
+  aqua: { sky: '#aeddd9', sheet: '#eaf6f4', hill: '#80c1bb' },
+  mist: { sky: '#d3e6de', sheet: '#f2f8f5', hill: '#a5c9bc' },
+  apricot: { sky: '#ffd0a0', sheet: '#fff3e4', hill: '#f2aa6c' },
+  mint: { sky: '#b8dec8', sheet: '#ecf6ef', hill: '#8ac2a5' },
+  dusk: { sky: '#a9cbd6', sheet: '#eaf3f5', hill: '#7ba9b8' },
 } as const satisfies Record<string, Mood>;
 export type MoodName = keyof typeof mood;
 
 export const sp = { s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s14: 14, s16: 16, s20: 20, s24: 24, s28: 28, s32: 32, s40: 40, s48: 48 } as const;
 
-export const face = {
-  /** Caprasimo (OFL, assets/caprasimo-OFL.txt): the storybook voice. Falls back to Bricolage while it loads. */
-  story: 'WhyCaprasimo',
-  storyFallback: 'Bricolage700',
-  body: 'AtkinsonNext400',
-  semi: 'AtkinsonNext600',
-  bold: 'AtkinsonNext700',
-} as const;
+/** The four faces everything uses. Swap these and the whole book follows. */
+export const face = { story: 'Bricolage700', body: 'AtkinsonNext400', semi: 'AtkinsonNext600', bold: 'AtkinsonNext700' } as const;
 
+/** Shared text styles. Screens name a role and never set a font, size or line height themselves. */
 export const type = {
-  hero: { fontSize: 38, lineHeight: 42 },
-  display: { fontSize: 28, lineHeight: 33 },
-  caption: { fontSize: 21, lineHeight: 26 },
-  title: { fontSize: 19, lineHeight: 25 },
-  body: { fontSize: 17, lineHeight: 25 },
-  strong: { fontSize: 17, lineHeight: 23 },
-  small: { fontSize: 15, lineHeight: 21 },
+  hero: { fontFamily: face.story, fontSize: 40, lineHeight: 43, letterSpacing: -0.6 },
+  display: { fontFamily: face.story, fontSize: 28, lineHeight: 33, letterSpacing: -0.4 },
+  caption: { fontFamily: face.story, fontSize: 21, lineHeight: 26, letterSpacing: -0.2 },
+  /** The name, written the casual way: "form". */
+  wordmark: { fontFamily: face.story, fontSize: 24, lineHeight: 29, letterSpacing: -0.2 },
+  title: { fontFamily: face.bold, fontSize: 18, lineHeight: 24, letterSpacing: 0 },
+  body: { fontFamily: face.body, fontSize: 17, lineHeight: 24, letterSpacing: 0 },
+  strong: { fontFamily: face.semi, fontSize: 17, lineHeight: 23, letterSpacing: 0 },
+  small: { fontFamily: face.body, fontSize: 15, lineHeight: 21, letterSpacing: 0 },
+  label: { fontFamily: face.semi, fontSize: 15, lineHeight: 21, letterSpacing: 0 },
 } as const;
 
 /** Text growth: `easy` is the "easier to see" look; display roles stop growing at `displayMax`. */

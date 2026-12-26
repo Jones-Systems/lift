@@ -7,9 +7,9 @@ import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KIND_LABEL, SOURCES, type Topic, type WhyKind } from './facts';
 import { PaperButton, T, useBook } from './kit';
-import { face, geo, move, paint, sp } from './tokens';
+import { geo, move, paint, sp } from './tokens';
 
-const KIND_COLOR: Record<WhyKind, string> = { works: '#d8efff', plans: '#ffe3a1', guidance: '#d5efc4' };
+const KIND_COLOR: Record<WhyKind, string> = { works: paint.works, plans: paint.plans, guidance: paint.guidance };
 
 export function WhyFlap({ topic, p, onClose, maxHeight }: { topic: Topic | null; p: SharedValue<number>; onClose: () => void; maxHeight: number }) {
   if (!topic) return null;
@@ -50,7 +50,7 @@ function Flap({ topic, p, onClose, maxHeight }: { topic: Topic; p: SharedValue<n
       <Pressable accessibilityRole="button" accessibilityLabel="Close explanation" onPress={onClose} style={s.scrim} testID="why-scrim" />
       <Reanimated.View style={[s.flap, { maxHeight, paddingBottom: insets.bottom + sp.s16, borderColor: book.ink, borderWidth: book.easy ? geo.stroke : 0 }, flap]}>
         <View style={s.head}>
-          <View style={[s.kind, { backgroundColor: KIND_COLOR[card.kind] }]}><T role="small" style={s.kindText}>{KIND_LABEL[card.kind]}</T></View>
+          <View style={[s.kind, { backgroundColor: KIND_COLOR[card.kind] }]}><T role="label">{KIND_LABEL[card.kind]}</T></View>
           <Pressable testID="why-close" accessibilityRole="button" accessibilityLabel="Close explanation" onPress={onClose} style={({ pressed }) => [s.close, pressed && s.pressed]}>
             <Svg width={20} height={20} viewBox="0 0 20 20"><Path d="M4 4l12 12M16 4L4 16" stroke={book.ink} strokeWidth={2.6} strokeLinecap="round" /></Svg>
           </Pressable>
@@ -75,7 +75,7 @@ function Flap({ topic, p, onClose, maxHeight }: { topic: Topic; p: SharedValue<n
         <View style={s.foot}>
           {topic.cards.length > 1 ? (
             <View style={s.dots} accessible accessibilityLabel={`${index + 1} of ${topic.cards.length}`}>
-              {topic.cards.map((item, i) => <View key={item.id} style={[s.dot, { backgroundColor: i === index ? book.ink : '#2a1f3d33' }, i === index && s.dotOn]} />)}
+              {topic.cards.map((item, i) => <View key={item.id} style={[s.dot, { backgroundColor: i === index ? book.ink : paint.inkSlot }, i === index && s.dotOn]} />)}
             </View>
           ) : null}
           <View style={s.footButtons}>
@@ -94,11 +94,10 @@ const s = StyleSheet.create({
   scrim: { flex: 1 },
   flap: {
     backgroundColor: paint.white, borderTopLeftRadius: sp.s40, borderTopRightRadius: sp.s28, paddingHorizontal: geo.gutter, paddingTop: sp.s14, gap: sp.s8,
-    width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center', transformOrigin: 'bottom', boxShadow: '0 -4px 0 #2a1f3d14, 0 -14px 34px #2a1f3d33',
+    width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center', transformOrigin: 'bottom', boxShadow: '0 -4px 0 #193d3814, 0 -14px 34px #193d3833',
   },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   kind: { paddingHorizontal: sp.s12, paddingVertical: sp.s4, borderTopLeftRadius: sp.s14, borderTopRightRadius: sp.s8, borderBottomRightRadius: sp.s14, borderBottomLeftRadius: sp.s8, flexShrink: 1 },
-  kindText: { fontFamily: face.semi },
   close: { width: geo.tap, height: geo.tap, alignItems: 'center', justifyContent: 'center', borderRadius: geo.tap / 2 },
   pressed: { backgroundColor: paint.shadowSoft },
   scroll: { flexGrow: 0, flexShrink: 1 },

@@ -26,7 +26,7 @@ function Shoe({ far }: { far?: boolean }) {
   return (
     <>
       <Ellipse cx={24} cy={33} rx={22} ry={3} fill={c.shadow} />
-      <Path d="M3 14Q11 13 14 3L25 5Q27 14 38 17 46 19 45 27H3Q1 20 3 14Z" fill={far ? c.tomatoDeep : c.tomato} />
+      <Path d="M3 14Q11 13 14 3L25 5Q27 14 38 17 46 19 45 27H3Q1 20 3 14Z" fill={far ? c.rustDeep : c.rust} />
       <Path d="M2 26H46Q47 33 42 33H6Q1 33 2 26Z" fill={c.cream} />
       <Path d="M18 11l8-2M20 16l8-3" stroke={c.cream} strokeWidth={2.6} strokeLinecap="round" />
       <Path d="M13 4Q18 0 26 5L25 9Q18 6 13 8Z" fill={far ? '#e8dccb' : c.white} />
@@ -49,7 +49,7 @@ function Art({ p }: SceneProps) {
         return (
           <Cut key={i} x={LEFT + i * STEP_W} y={top} w={390} h={BASE - top + 20} order={1 + i}>
             <Path d={`M0 0H${390 - i * STEP_W}V${BASE - top + 20}H0Z`} fill={i % 2 ? '#fff3e6' : '#ffe4d2'} />
-            <Rect x={-3} y={0} width={STEP_W + 6} height={7} rx={3} fill={c.tomato} />
+            <Rect x={-3} y={0} width={STEP_W + 6} height={7} rx={3} fill={c.rust} />
             <Path d={`M0 7V${BASE - top + 20}`} stroke={c.shadowSoft} strokeWidth={5} />
           </Cut>
         );
@@ -60,4 +60,4 @@ function Art({ p }: SceneProps) {
   );
 }
 
-export const stairs: SceneDef = { Art, mood: mood.coral, tab: { label: 'Climb the stairs', from: 'At the bottom', to: 'At the top' } };
+export const stairs: SceneDef = { Art, mood: mood.clay, tab: { label: 'Climb the stairs', from: 'At the bottom', to: 'At the top' } };

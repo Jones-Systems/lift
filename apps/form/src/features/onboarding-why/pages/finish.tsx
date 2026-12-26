@@ -14,7 +14,7 @@ export function SavePage({ answers, update, go }: PageProps) {
     <>
       <Question title="Keep your plan safe." note="Saving creates your account, so your plan and history follow you. Until then, your answers stay on this phone." />
       {answers.areas.length ? (
-        <AnswerCard multi title="Save what I need to be careful with, too" detail="Form keeps it privately in your account to prepare and explain your training choices. It isn’t advertised with, sold or shared. It doesn’t provide medical clearance."
+        <AnswerCard multi title="Save what I need to be careful with, too" detail="form keeps it privately in your account to prepare and explain your training choices. It isn’t advertised with, sold or shared. It doesn’t provide medical clearance."
           on={answers.keepHealth} testID="why-consent" onPress={() => update({ keepHealth: !answers.keepHealth })} />
       ) : null}
       {choice ? <T accessibilityLiveRegion="polite" testID="why-save-note">{choice}</T> : null}

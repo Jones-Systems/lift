@@ -67,8 +67,8 @@ function UrgentCare({ visible, onClose }: { visible: boolean; onClose: () => voi
           <ScrollView contentContainerStyle={s.stack}>
             <T role="display" accessibilityRole="header">Get help now</T>
             <T>Stop exercising and call 911 or go to an emergency department if you have any one of these:</T>
-            {RED_FLAGS.map((flag) => <View key={flag} style={s.bullet}><View style={[s.bulletMark, { backgroundColor: paint.tomato }]} /><T style={s.flex}>{flag}</T></View>)}
-            <T role="small" tone="soft">Form can’t assess symptoms. If you’re unsure, contact a clinician.</T>
+            {RED_FLAGS.map((flag) => <View key={flag} style={s.bullet}><View style={[s.bulletMark, { backgroundColor: paint.rust }]} /><T style={s.flex}>{flag}</T></View>)}
+            <T role="small" tone="soft">form can’t assess symptoms. If you’re unsure, contact a clinician.</T>
           </ScrollView>
           <PaperButton label="Close" onPress={onClose} testID="why-urgent-close" />
         </View>

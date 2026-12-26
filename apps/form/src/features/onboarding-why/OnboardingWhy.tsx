@@ -1,7 +1,6 @@
 // ON6 "A little book of why": the whole first run as a pop-up picture book. Each page asks one thing and shows
 // one small moving reason it matters for daily life. Curious people pull the tab or open the flap; everyone
 // else answers and goes. Local and fictional: nothing is saved, sent or started here.
-import { useFonts } from 'expo-font';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
@@ -12,7 +11,7 @@ import { BookLookProvider, PageSlide, PaperButton, SheetColor, Stage, Stitches, 
 import { nextPage, PAGE_IDS, PAGE_TITLE, pageReady, QUESTIONS, questionNumber, SAMPLE_ANSWERS, SKIPPABLE, START_ANSWERS, type Answers, type PageId } from './model';
 import { PageBody, type PageProps } from './pages';
 import { SCENES } from './scenes';
-import { face, geo, paint, sp } from './tokens';
+import { geo, paint, sp } from './tokens';
 import { WhyFlap } from './WhyFlap';
 
 export const PAGE_ID = 'onboarding-why';
@@ -30,10 +29,9 @@ function announce(page: PageId) {
 
 export function OnboardingWhy({ initialPage }: { initialPage?: string }) {
   const start = Math.max(0, PAGE_IDS.indexOf(initialPage as PageId));
-  const [fontReady] = useFonts({ [face.story]: require('./assets/Caprasimo400.ttf') });
   const [answers, setAnswers] = useState<Answers>(() => (start > 1 ? { ...SAMPLE_ANSWERS, worsening: PAGE_IDS[start] === 'pause' ? 'yes' : PAGE_IDS[start] === 'check' ? null : SAMPLE_ANSWERS.worsening } : START_ANSWERS));
   return (
-    <BookLookProvider look={answers.look} fontReady={fontReady}>
+    <BookLookProvider look={answers.look}>
       <Book start={PAGE_IDS[start]} answers={answers} setAnswers={setAnswers} />
     </BookLookProvider>
   );
@@ -98,13 +96,13 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
         {footerInScroll ? footer : null}
       </ScrollView>
       <View style={[s.header, { top: headerTop }]} pointerEvents="box-none">
-        {page === 'welcome' ? <View style={s.round} /> : (
+        {page === 'welcome' ? <T role="wordmark" style={s.wordmark} testID="why-wordmark">form</T> : (
           <Round label="Back" onPress={back} testID="why-back"><Path d="M14 5l-7 7 7 7M7.5 12H20" stroke={book.ink} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Round>
         )}
         {number ? <Stitches total={QUESTIONS.length} done={number} label={`${number} of ${QUESTIONS.length}`} /> : <View style={s.flex} />}
         <Pressable testID="why-look" accessibilityRole="switch" accessibilityState={{ checked: book.easy }} accessibilityLabel="Easier to see"
           onPress={() => update({ look: book.easy ? 'standard' : 'easy' })} style={({ pressed }) => [s.round, s.roundPaper, book.easy && { backgroundColor: book.ink }, pressed && s.pressed]}>
-          <T role="strong" allowFontScaling={false} tone={book.easy ? 'onAction' : 'ink'} style={s.aa}>Aa</T>
+          <T role="title" tone={book.easy ? 'onAction' : 'ink'}>Aa</T>
         </Pressable>
       </View>
       {footerInScroll ? null : footer}
@@ -135,7 +133,7 @@ const s = StyleSheet.create({
   header: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: sp.s12, gap: sp.s8, minHeight: geo.header, width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center' },
   round: { width: geo.tap, height: geo.tap, borderRadius: geo.tap / 2, alignItems: 'center', justifyContent: 'center' },
   roundPaper: { backgroundColor: paint.glass },
-  pressed: { backgroundColor: paint.tomatoPale },
-  aa: { fontFamily: face.bold },
+  pressed: { backgroundColor: paint.soft },
+  wordmark: { paddingHorizontal: sp.s8 },
   footer: { paddingHorizontal: geo.gutter, paddingTop: sp.s8, gap: sp.s4, width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center' },
 });

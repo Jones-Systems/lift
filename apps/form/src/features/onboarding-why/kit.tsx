@@ -11,7 +11,7 @@ import { haptic } from '../shared/motion';
 import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
 import type { Answers, Look } from './model';
-import { cuts, face, geo, move, paint, sp, textScale, type, type Mood } from './tokens';
+import { cuts, geo, move, paint, sp, textScale, type, type Mood } from './tokens';
 
 /** The colour of the page under the cards, so a turned-down corner shows the page behind it. */
 export const SheetColor = createContext<string>(paint.cream);
@@ -25,13 +25,12 @@ export type BookLook = Readonly<{
   small: boolean;
   reduce: boolean;
   scale: number;
-  story: string;
   width: number; height: number;
   ink: string; soft: string; line: string; lineWidth: number;
 }>;
 const LookContext = createContext<BookLook | null>(null);
 
-export function BookLookProvider({ look, fontReady, children }: { look: Look; fontReady: boolean; children: ReactNode }) {
+export function BookLookProvider({ look, children }: { look: Look; children: ReactNode }) {
   const { width, height, fontScale } = useWindowDimensions();
   const preview = usePreviewTextScale();
   const reduce = useReduceMotion();
@@ -41,11 +40,10 @@ export function BookLookProvider({ look, fontReady, children }: { look: Look; fo
     return {
       look, easy, reduce, scale, width, height, small: width < geo.smallWidth,
       large: scale * (preview ? 1 : fontScale) >= textScale.largeAt,
-      story: easy ? face.bold : fontReady ? face.story : face.storyFallback,
-      ink: easy ? '#150d24' : paint.ink, soft: easy ? '#33284a' : paint.inkSoft,
-      line: easy ? '#150d24' : '#2a1f3d33', lineWidth: easy ? geo.stroke : geo.hair,
+      ink: easy ? paint.inkEasy : paint.ink, soft: easy ? paint.inkSoftEasy : paint.inkSoft,
+      line: easy ? paint.inkEasy : paint.inkSlot, lineWidth: easy ? geo.stroke : geo.hair,
     };
-  }, [look, fontReady, preview, reduce, width, height, fontScale]);
+  }, [look, preview, reduce, width, height, fontScale]);
   return <LookContext.Provider value={value}>{children}</LookContext.Provider>;
 }
 export function useBook(): BookLook {
@@ -55,7 +53,7 @@ export function useBook(): BookLook {
 }
 
 export type Role = keyof typeof type;
-const STORY: ReadonlySet<Role> = new Set<Role>(['hero', 'display', 'caption']);
+const STORY: ReadonlySet<Role> = new Set<Role>(['hero', 'display', 'caption', 'wordmark']);
 
 /** The one text component. Story roles use the display face and stop growing early; the rest grow fully. */
 export function T({ role = 'body', tone = 'ink', align, style, ...props }: Omit<TextProps, 'role'> & { role?: Role; tone?: 'ink' | 'soft' | 'onAction' | 'action'; align?: 'center' }) {
@@ -64,9 +62,8 @@ export function T({ role = 'body', tone = 'ink', align, style, ...props }: Omit<
   const k = story ? Math.min(book.scale, textScale.displayMax) : book.scale;
   const shrink = story && book.small ? 0.88 : 1;
   const base: TextStyle = {
-    fontSize: type[role].fontSize * k * shrink, lineHeight: type[role].lineHeight * k * shrink,
-    fontFamily: story ? book.story : role === 'title' ? face.bold : role === 'strong' ? face.semi : face.body,
-    color: tone === 'soft' ? book.soft : tone === 'onAction' ? paint.white : tone === 'action' ? paint.tomatoDeep : book.ink,
+    ...type[role], fontSize: type[role].fontSize * k * shrink, lineHeight: type[role].lineHeight * k * shrink,
+    color: tone === 'soft' ? book.soft : tone === 'onAction' ? paint.white : tone === 'action' ? paint.action : book.ink,
   };
   return <Text maxFontSizeMultiplier={story ? textScale.displayMax : undefined} {...props} style={[base, align ? s.center : null, style]} />;
 }
@@ -259,7 +256,7 @@ export function PullTab({ def, p }: { def: { label: string; from: string; to: st
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]}
           onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'activate') flip(); else nudge(event.nativeEvent.actionName === 'increment' ? 0.25 : -0.25); }}
           onPress={() => { if (!moved.current) flip(); }} {...web} style={({ pressed }) => [s.tab, pressed && s.tabPressed]}>
-          <Svg width={16} height={22} viewBox="0 0 16 22"><Path d="M3 3v16M8 3v16M13 3v16" stroke={paint.tomatoPale} strokeWidth={2.4} strokeLinecap="round" /></Svg>
+          <Svg width={16} height={22} viewBox="0 0 16 22"><Path d="M3 3v16M8 3v16M13 3v16" stroke={paint.rustPale} strokeWidth={2.4} strokeLinecap="round" /></Svg>
           <Text style={s.tabText} maxFontSizeMultiplier={1.2}>Pull</Text>
         </Pressable>
       </Reanimated.View>
@@ -284,11 +281,10 @@ export function useMechanism(sceneKey: string, def: SceneDef): SharedValue<numbe
 
 /** The small filled question mark that opens a short explanation. */
 export function WhyButton({ label, onPress, testID, light }: { label: string; onPress: () => void; testID?: string; light?: boolean }) {
-  const { story } = useBook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Opens a short explanation" onPress={onPress} hitSlop={sp.s8}
       style={({ pressed }) => [s.why, light && s.whyLight, pressed && s.whyPressed]}>
-      <Text allowFontScaling={false} style={[s.whyMark, light && s.whyMarkLight, { fontFamily: story }]}>?</Text>
+      <Text allowFontScaling={false} style={[s.whyMark, light && s.whyMarkLight]}>?</Text>
     </Pressable>
   );
 }
@@ -308,8 +304,8 @@ export function PaperButton({ label, onPress, testID, kind = 'main', disabled, h
     );
   }
   const main = kind === 'main';
-  const face0 = disabled ? '#e7ddd6' : main ? paint.tomato : paint.white;
-  const side = disabled ? '#cfc3ba' : main ? paint.tomatoDeep : paint.ink;
+  const face0 = disabled ? paint.disabled : main ? paint.action : paint.white;
+  const side = disabled ? paint.disabledSide : main ? paint.actionDeep : paint.ink;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityHint={hint} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       onPressIn={() => { down.value = withTiming(1, { duration: move.press }); }} onPressOut={() => { down.value = withSpring(0, move.ear); }}
@@ -362,7 +358,7 @@ export function Ear({ on }: { on: boolean }) {
       <Svg width={geo.card.ear} height={geo.card.ear} viewBox="0 0 38 38">
         <Path d="M0 -2H40V38Z" fill={sheet} />
         <Path d="M0 0L38 38H12Q0 38 0 26Z" fill={paint.shadow} transform="translate(-2 2)" />
-        <Path d="M0 0L38 38H12Q0 38 0 26Z" fill={paint.tomato} />
+        <Path d="M0 0L38 38H12Q0 38 0 26Z" fill={paint.action} />
         <Path d="M7 24.5l5 5 8-9" fill="none" stroke={paint.white} strokeWidth={3.4} strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
     </Reanimated.View>
@@ -447,15 +443,15 @@ const s = StyleSheet.create({
   tabTrack: { position: 'absolute', right: sp.s16, bottom: 0, width: geo.tab.width + geo.tab.travel, height: geo.tab.height + sp.s4, justifyContent: 'center' },
   tabSlot: { position: 'absolute', left: sp.s8, right: sp.s8, height: sp.s6, borderRadius: sp.s4, backgroundColor: paint.inkSlot },
   tab: {
-    width: geo.tab.width, height: geo.tab.height, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6, backgroundColor: paint.tomato,
-    borderTopLeftRadius: sp.s8, borderBottomLeftRadius: sp.s8, borderTopRightRadius: sp.s24, borderBottomRightRadius: sp.s24, boxShadow: '0 3px 0 #8f2410, 0 6px 12px #2a1f3d33',
+    width: geo.tab.width, height: geo.tab.height, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6, backgroundColor: paint.rust,
+    borderTopLeftRadius: sp.s8, borderBottomLeftRadius: sp.s8, borderTopRightRadius: sp.s24, borderBottomRightRadius: sp.s24, boxShadow: '0 3px 0 #7e3317, 0 6px 12px #193d3833',
   },
-  tabPressed: { backgroundColor: paint.tomatoDeep },
-  tabText: { color: paint.white, fontFamily: face.bold, fontSize: type.small.fontSize, lineHeight: type.small.lineHeight },
+  tabPressed: { backgroundColor: paint.rustDeep },
+  tabText: { ...type.label, color: paint.white },
   why: { width: geo.why, height: geo.why, borderRadius: geo.why / 2, backgroundColor: paint.ink, alignItems: 'center', justifyContent: 'center' },
   whyLight: { backgroundColor: paint.white },
-  whyPressed: { backgroundColor: paint.tomatoDeep },
-  whyMark: { color: paint.white, fontSize: type.caption.fontSize, lineHeight: type.caption.lineHeight },
+  whyPressed: { backgroundColor: paint.rustDeep },
+  whyMark: { ...type.caption, color: paint.white },
   whyMarkLight: { color: paint.ink },
   button: { minHeight: geo.button.height + geo.button.lift, width: '100%' },
   buttonSide: { position: 'absolute', left: 0, right: 0, top: geo.button.lift, bottom: 0, borderRadius: geo.button.radius },
@@ -464,16 +460,16 @@ const s = StyleSheet.create({
     paddingHorizontal: sp.s20, paddingVertical: sp.s10, marginBottom: geo.button.lift,
   },
   quiet: { minHeight: geo.tap, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s16 },
-  card: { boxShadow: '0 3px 0 #2a1f3d1f' },
+  card: { boxShadow: '0 3px 0 #193d381f' },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: geo.card.minHeight, paddingLeft: sp.s10, paddingRight: sp.s10, paddingVertical: sp.s8 },
   cardTile: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: sp.s2, minHeight: geo.gridCard.minHeight, paddingHorizontal: sp.s8, paddingVertical: sp.s8 },
   tileText: { alignSelf: 'stretch' },
   ear: { position: 'absolute', top: -geo.strokeOn, right: -geo.strokeOn, transformOrigin: 'top right' },
-  chip: { minHeight: geo.tap, flexDirection: 'row', alignItems: 'center', gap: sp.s6, paddingHorizontal: sp.s16, paddingVertical: sp.s8, borderWidth: geo.stroke, boxShadow: '0 2px 0 #2a1f3d1f' },
+  chip: { minHeight: geo.tap, flexDirection: 'row', alignItems: 'center', gap: sp.s6, paddingHorizontal: sp.s16, paddingVertical: sp.s8, borderWidth: geo.stroke, boxShadow: '0 2px 0 #193d381f' },
   stitches: { flex: 1, alignItems: 'center', gap: sp.s4 },
   stitchRow: { flexDirection: 'row', gap: sp.s6 },
   stitch: { width: geo.stitch.width, height: geo.stitch.height, borderRadius: geo.stitch.height / 2, overflow: 'hidden' },
   stitchFill: { width: '100%', height: '100%', borderRadius: geo.stitch.height / 2, transformOrigin: 'left' },
-  stitchText: { fontFamily: face.semi, fontSize: type.small.fontSize, lineHeight: type.small.lineHeight },
+  stitchText: { ...type.label },
   page: { width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center' },
 });

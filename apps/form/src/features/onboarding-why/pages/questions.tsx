@@ -2,11 +2,11 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 import { AnswerCard, Chip, T, useBook } from '../kit';
 import {
-  AGES, DAY_KEYS, DAY_NAMES, defaults, EXPERIENCES, GEAR, GOALS, LIFTS, PLACES, TIMES, toggleDay, toggleGear, toggleGoal, weekAdvice,
+  AGES, DAY_KEYS, DAY_NAMES, EXPERIENCES, GEAR, GOALS, LIFTS, PLACES, TIMES, toggleDay, toggleGear, toggleGoal, weekAdvice,
   type Gear,
 } from '../model';
 import { Sticker } from '../stickers';
-import { cut, face, geo, paint, sp, type } from '../tokens';
+import { cut, geo, paint, sp, type } from '../tokens';
 import type { PageProps } from './index';
 
 export function Question({ title, note }: { title: string; note?: string }) {
@@ -71,7 +71,7 @@ export function YouPage({ answers, update }: PageProps) {
         <T role="strong">What should your coach call you?</T>
         <TextInput value={answers.name} onChangeText={(name) => update({ name })} placeholder="Name or nickname, optional" placeholderTextColor={book.soft} maxLength={100}
           autoComplete="given-name" accessibilityLabel="What should your coach call you? Optional" testID="why-name"
-          style={[s.input, cut.a, { color: book.ink, borderColor: book.line, fontSize: type.body.fontSize * book.scale }]} />
+          style={[s.input, cut.a, { color: book.ink, borderColor: book.line, fontSize: type.body.fontSize * book.scale, lineHeight: type.body.lineHeight * book.scale }]} />
       </View>
       <T role="small" tone="soft">We don’t ask your height or weight here, because your first plan doesn’t use them.</T>
     </>
@@ -124,8 +124,6 @@ export function TimePage({ answers, update }: PageProps) {
 }
 
 export function LookPage({ answers, update }: PageProps) {
-  const { gear } = defaults(answers);
-  void gear;
   return (
     <>
       <Question title="Which is easier to read?" note="Tap one and the whole app changes with you." />
@@ -145,5 +143,5 @@ const s = StyleSheet.create({
   half: { flexGrow: 1, flexBasis: '46%' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8 },
   group: { gap: sp.s6, paddingTop: sp.s4 },
-  input: { minHeight: geo.tap + sp.s4, backgroundColor: paint.white, borderWidth: geo.hair, paddingHorizontal: sp.s16, fontFamily: face.body },
+  input: { minHeight: geo.tap + sp.s4, backgroundColor: paint.white, borderWidth: geo.hair, paddingHorizontal: sp.s16, paddingVertical: sp.s8, ...type.body },
 });
