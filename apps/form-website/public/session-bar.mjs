@@ -8,11 +8,9 @@ const mix = (from, to, amount) => from + (to - from) * amount;
 
 // Plate height by role, as a share of the tallest plate.
 const HEIGHT = {
-  warmup: .5, squat: 1, pull: .92, push: .85, single: .75, carry: .68, mobility: .56, cooldown: .45,
+  warmup: .5, squat: 1, pull: .93, push: .84, single: .75, carry: .68, mobility: .56, cooldown: .45,
   settle: .48, spine: .66, hips: .82, shoulders: .68, rest: .45
 };
-// How far a plate's round face turns towards the viewer, as a share of its height. Matches --turn in the stylesheet.
-const TURN = .07;
 const SPAN = {strength: 50, calm: 30};
 
 // One groove between every two minutes (or reps), so thickness can be counted as well as seen.
@@ -33,13 +31,16 @@ function layout(session) {
     at += plate.minutes;
     plate.left = cover(plate.h, shown[index - 1]?.h);
     plate.right = cover(plate.h, shown[index + 1]?.h);
+    plate.order = index;
+    plate.beside = Math.max(plate.h, shown[index + 1]?.h ?? 0);
     plate.end = index === 0 ? 'first' : index === shown.length - 1 ? 'last' : '';
   });
   return {plates, shown, total: at};
 }
 
 // A taller neighbour's curve covers part of a small plate. Labels keep to what is still visible.
-const cover = (h, other = 0) => other > h ? +(Math.sqrt(1 - Math.min(1, (h + .1) / other) ** 2) * other * TURN).toFixed(4) : 0;
+// The result is a share of the tallest plate, which the stylesheet multiplies by --turn.
+const cover = (h, other = 0) => other > h ? +(Math.sqrt(1 - Math.min(1, (h + .1) / other) ** 2) * other).toFixed(4) : 0;
 
 function span(session, size, total) {
   if (size === 'mini') return total + .6;
@@ -48,7 +49,7 @@ function span(session, size, total) {
 }
 
 const describe = ({block, minutes}) => block ? `${block.name}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, ${block.detail.charAt(0).toLowerCase()}${block.detail.slice(1)}` : '';
-const plateStyle = plate => `--m:${plate.minutes};--x:${plate.at ?? 0};--h:${plate.h};--l:${plate.left ?? 0};--r:${plate.right ?? 0}`;
+const plateStyle = plate => `--m:${plate.minutes};--x:${plate.at ?? 0};--h:${plate.h};--l:${plate.left ?? 0};--r:${plate.right ?? 0};--n:${plate.beside ?? plate.h};--k:${plate.order ?? 0}`;
 
 function plateHtml(plate, {size, interactive}) {
   const absent = `${plate.end ? ` data-end="${plate.end}"` : ''}${plate.minutes ? '' : ' hidden'}`;
@@ -61,10 +62,11 @@ function plateHtml(plate, {size, interactive}) {
 
 /** One session as a loaded barbell. Thickness is minutes, height is the movement's role. */
 export function sessionBar(session, {size = 'full', interactive = false} = {}) {
-  const {plates, total} = layout(session);
+  const {plates, shown, total} = layout(session);
   const live = interactive && size !== 'mini';
   const role = size === 'mini' ? 'aria-hidden="true"' : `role="${live ? 'group' : 'list'}" aria-label="${esc(`${session.minutes} minutes, movement by movement`)}"`;
-  return `<div class="sbar sbar-${esc(size)}" data-sbar data-size="${esc(size)}" data-mode="${session.mode}"${live ? ' data-interactive' : ''} style="--span:${span(session, size, total)}"><div class="sbar-rig"><span class="sbar-steel" aria-hidden="true"><i class="sbar-shaft"></i><i class="sbar-sleeve"></i><i class="sbar-collar"></i></span><div class="sbar-plates" ${role}>${plates.map(plate => plateHtml(plate, {size, interactive: live})).join('')}</div></div></div>`;
+  const gap = Math.min(120, Math.round(600 / Math.max(1, shown.length - 1)));
+  return `<div class="sbar sbar-${esc(size)}" data-sbar data-size="${esc(size)}" data-mode="${session.mode}"${live ? ' data-interactive' : ''} style="--span:${span(session, size, total)}${size === 'hero' ? `;--count:${shown.length};--gap:${gap}ms` : ''}"><div class="sbar-rig"><span class="sbar-steel" aria-hidden="true"><i class="sbar-shaft"></i><i class="sbar-sleeve"></i><i class="sbar-collar"></i></span><div class="sbar-plates" ${role}>${plates.map(plate => plateHtml(plate, {size, interactive: live})).join('')}</div></div></div>`;
 }
 
 /** A shorter bar for the sets of one movement, with outlines where the next sets will go. */
@@ -78,8 +80,8 @@ const pegPlate = (column, index) => `<span class="flat" style="--i:${index};--c:
 
 /** Weeks as pegs with one plate for each sample session. */
 export function pegs(weeks) {
-  const room = Math.max(3, ...weeks.map(week => week.count + (week.live ? 1 : 0)));
-  const columns = weeks.map((week, column) => `<li class="peg"${week.live ? ' data-live' : ''} data-count="${week.count}" style="--n:${week.count}"><span class="peg-num"><b>${week.count}</b></span><span class="peg-stack" aria-hidden="true"><i class="peg-post"></i>${Array.from({length: week.count}, (_, index) => pegPlate(column, index)).join('')}</span><span class="peg-label">${esc(week.label)}</span></li>`).join('');
+  const room = Math.max(2, ...weeks.map(week => week.count + (week.live ? 1 : 0)));
+  const columns = weeks.map((week, column) => `<li class="peg"${week.live ? ' data-live' : ''} data-count="${week.count}" style="--n:${week.count + (week.live ? 1 : 0)}"><span class="peg-num"><b>${week.count}</b></span><span class="peg-stack" aria-hidden="true"><i class="peg-post"></i>${week.live ? `<span class="peg-ghost" style="--i:${week.count}"></span>` : ''}${Array.from({length: week.count}, (_, index) => pegPlate(column, index)).join('')}</span><span class="peg-label">${esc(week.label)}</span></li>`).join('');
   return `<div class="pegs" data-pegs style="--room:${room};--weeks:${weeks.length}"><ol class="pegs-row">${columns}</ol><span class="pegs-base" aria-hidden="true"></span></div>`;
 }
 
@@ -131,14 +133,15 @@ const bump = element => element?.animate([{transform: 'none'}, {transform: 'tran
 function body(element) {
   return {
     element, disc: element.querySelector('.disc:not(.disc-pale)'), num: element.querySelector('.sbar-num'),
-    x: spring(0, 760, .42), m: spring(1, 420, .62), lean: spring(0, 420, .8),
+    // Places and thicknesses share one spring, so plates stay side by side while a plate between them grows or shrinks.
+    x: spring(0, 340, .6), m: spring(1, 340, .6), lean: spring(0, 340, .8), give: spring(0, 760, .42),
     y: 0, rise: 0, tilt: 0, trip: null, parked: false, gone: false
   };
 }
 
 function draw(plate) {
   const {element, disc: shape, num} = plate;
-  const across = plate.x.value - plate.x.rest, ratio = plate.m.value / plate.m.rest;
+  const across = plate.x.value - plate.x.rest + plate.give.value, ratio = plate.m.value / plate.m.rest;
   const turned = plate.tilt ? ` rotate(${plate.tilt.toFixed(2)}deg)` : '';
   element.style.transform = across || plate.y || turned ? `translate3d(${across.toFixed(2)}px,${plate.y.toFixed(2)}px,0)${turned}` : '';
   element.style.opacity = plate.parked ? 0 : plate.trip?.fade ?? '';
@@ -172,8 +175,8 @@ function rig(root) {
   function land(plate, force = 1) {
     const row = bodies.filter(other => !other.gone && !other.parked && !other.trip).sort((a, b) => a.x.rest - b.x.rest);
     const at = row.indexOf(plate);
-    plate.x.speed -= 175 * force;
-    for (let index = at - 1, give = 215 * force; index >= 0; index -= 1, give *= .7) row[index].x.speed -= give;
+    plate.give.speed -= 175 * force;
+    for (let index = at - 1, give = 215 * force; index >= 0; index -= 1, give *= .7) row[index].give.speed -= give;
     dip.speed += 120 * force;
     plate.landed?.(plate);
     plate.landed = null;
@@ -205,6 +208,7 @@ function rig(root) {
       if (plate.trip) { travel(plate, time); moving = true; }
       else if (!plate.gone && !plate.parked) {
         if (plate.x.step(time)) moving = true;
+        if (plate.give.step(time)) moving = true;
         if (plate.y < 0 || plate.rise < 0) {
           plate.rise += 3400 * time; plate.y += plate.rise * time; moving = true;
           if (plate.y >= 0) {
@@ -240,7 +244,7 @@ function rig(root) {
       if (plate.y === 0) plate.y = -.01;
       for (const other of bodies) if (other !== plate && !other.gone && !other.trip) {
         const away = other.x.rest - plate.x.rest, near = Math.abs(away) / Math.max(1, plate.m.rest);
-        other.x.speed += Math.sign(away) * 130 * power / (1 + near * near * .5);
+        other.give.speed += Math.sign(away) * 130 * power / (1 + near * near * .5);
       }
     },
     still() {
@@ -248,7 +252,7 @@ function rig(root) {
       for (const plate of [...bodies]) {
         if (plate.gone) plate.left?.(plate);
         plate.trip = null; plate.parked = false; plate.y = 0; plate.rise = 0; plate.tilt = 0;
-        plate.x.snap(plate.x.rest); plate.m.snap(plate.m.rest); plate.lean.snap(plate.lean.rest);
+        plate.x.snap(plate.x.rest); plate.m.snap(plate.m.rest); plate.lean.snap(plate.lean.rest); plate.give.snap(0);
         plate.landed?.(plate); plate.landed = null;
         draw(plate);
       }
@@ -285,15 +289,16 @@ const mounted = new WeakMap();
 /** Brings a session bar to life. Without it the static bar is already complete. */
 export function mountBar(root) {
   if (mounted.has(root)) return mounted.get(root);
-  const size = root.dataset.size, interactive = root.hasAttribute('data-interactive'), mini = size === 'mini';
+  const size = root.dataset.size, interactive = root.hasAttribute('data-interactive'), mini = size === 'mini', hero = size === 'hero';
   const track = root.querySelector('.sbar-plates');
   const machine = rig(root);
   const listeners = new Set();
-  let selected = null, armed = false, width = 0, height = 0;
+  let selected = null, armed = false, width = 0, height = 0, turn = 0;
 
   function measure() {
     width = track.clientWidth; height = track.clientHeight;
     root.clientWidthNow = root.clientWidth;
+    turn = Number(getComputedStyle(root.querySelector('.sbar-rig')).getPropertyValue('--turn'));
     return width / Number(root.style.getPropertyValue('--span'));
   }
 
@@ -312,7 +317,7 @@ export function mountBar(root) {
     for (const plate of machine.bodies) {
       if (plate.gone) continue;
       const style = plate.element.style;
-      const x = Number(style.getPropertyValue('--x')) * unit, m = Math.max(.5, plate.minutes * unit), side = (Number(style.getPropertyValue('--l')) - Number(style.getPropertyValue('--r'))) / 2 * height;
+      const x = Number(style.getPropertyValue('--x')) * unit, m = Math.max(.5, plate.minutes * unit), side = (Number(style.getPropertyValue('--l')) - Number(style.getPropertyValue('--r'))) / 2 * height * turn;
       if (snap && !plate.trip) { plate.x.snap(x); plate.m.snap(m); plate.lean.snap(side); }
       else { plate.x.rest = x; plate.m.rest = m; plate.lean.rest = side; }
     }
@@ -320,6 +325,14 @@ export function mountBar(root) {
   const idle = () => !root.classList.contains('is-moving');
   const inOrder = () => machine.bodies.filter(plate => !plate.gone).sort((a, b) => a.x.rest - b.x.rest);
   const popNumber = plate => { const label = plate.element.querySelector('.sbar-pop'); label?.getAnimations().forEach(animation => animation.cancel()); label?.style.removeProperty('opacity'); if (!calm()) pop(label); };
+
+  // The hero loads itself from the stylesheet at first paint. Once that is over, or a visitor gets there first,
+  // the stylesheet steps aside so a plate that comes back later does not repeat the entrance.
+  const arrived = () => { if (hero) root.dataset.arrived = ''; };
+  if (hero) {
+    const running = root.getAnimations?.({subtree: true}) ?? [];
+    Promise.allSettled(running.map(animation => animation.finished)).then(arrived);
+  }
 
   function park() {
     settle(measure());
@@ -329,6 +342,13 @@ export function mountBar(root) {
 
   function load({from = 'right'} = {}) {
     if (calm() || mini) { machine.still(); return; }
+    if (hero) {
+      if (!root.hasAttribute('data-arrived')) return;
+      settle(measure());
+      inOrder().forEach((plate, index) => machine.after(index * 60, () => machine.hop(plate, .4)));
+      machine.start();
+      return;
+    }
     const unit = measure();
     settle(unit);
     const row = inOrder(), fresh = armed;
@@ -378,6 +398,7 @@ export function mountBar(root) {
   }
 
   function update(session) {
+    arrived();
     const before = measure();
     if (idle()) settle(before);
     const plan = layout(session);
@@ -409,7 +430,7 @@ export function mountBar(root) {
       const {element} = plate, wasGone = plate.gone;
       plate.minutes = next.minutes;
       element.dataset.minutes = next.minutes;
-      for (const [name, value] of Object.entries({'--m': next.minutes, '--x': next.at, '--l': next.left, '--r': next.right})) element.style.setProperty(name, value);
+      for (const [name, value] of Object.entries({'--m': next.minutes, '--x': next.at, '--l': next.left, '--r': next.right, '--n': next.beside})) element.style.setProperty(name, value);
       if (wasGone) {
         element.removeAttribute('aria-hidden');
         if (!mini) element.querySelector('.sbar-num b').textContent = next.minutes;
@@ -451,10 +472,11 @@ export function mountBar(root) {
       if (share === plate.share) continue;
       const finished = share === 1 && plate.share !== undefined && plate.share < 1;
       plate.share = share;
-      const [, rim, face] = plate.lit.children;
+      const [, pane, face] = plate.lit.children;
       plate.lit.style.opacity = share > 0 ? 1 : 0;
-      rim.style.transform = `scaleX(${share.toFixed(4)})`;
-      face.style.transform = `translateX(${((share - 1) * 100).toFixed(2)}%)`;
+      // The window slides over the coloured rim while the rim stays put, so the grooves never move.
+      pane.style.transform = face.style.transform = `translateX(${((share - 1) * 100).toFixed(2)}%)`;
+      pane.firstElementChild.style.transform = `translateX(${((1 - share) * 100).toFixed(2)}%)`;
       plate.lit.toggleAttribute('data-full', share === 1);
       if (finished && !calm() && !plate.trip && !plate.parked) { if (idle()) settle(measure()); machine.hop(plate, mini ? .3 : .42); machine.start(); }
     }
@@ -471,10 +493,9 @@ export function mountBar(root) {
       tracking = true;
       root.classList.add('is-tracking');
       for (const plate of machine.bodies) {
-        plate.disc.insertAdjacentHTML('beforebegin', disc(mini ? 0 : plate.minutes, ' disc-lit'));
-        plate.lit = plate.disc.previousElementSibling;
+        plate.disc.insertAdjacentHTML('afterend', `<span class="disc disc-lit" aria-hidden="true"><i class="disc-back"></i><i class="disc-window"><i class="disc-rim">${mini ? '' : grooves(plate.minutes)}</i></i><i class="disc-face"></i></span>`);
+        plate.lit = plate.disc.nextElementSibling;
         plate.disc.classList.add('disc-pale');
-        plate.disc.after(plate.lit);
       }
       shown = goal; paint(shown);
       return;
@@ -495,6 +516,7 @@ export function mountBar(root) {
   function knock(id) {
     const plate = bodyOf(id);
     if (!plate || plate.gone || calm()) return;
+    arrived();
     if (idle()) settle(measure());
     machine.hop(plate);
     bump(plate.element.querySelector('.sbar-pop'));
@@ -514,31 +536,32 @@ export function mountBar(root) {
     onSelect(listener) { listeners.add(listener); return () => listeners.delete(listener); }
   };
   mounted.set(root, api);
-  if (!mini) onApproach(root, park, () => { if (armed) load(); });
+  if (!mini && !hero) onApproach(root, park, () => { if (armed) load(); });
   return api;
 }
 
 /** A small burst of chalk where two plates meet. */
-function chalk(host, x, y, {count = 7, reach = 34} = {}) {
+function chalk(host, x, y, {count = 11, reach = 52} = {}) {
   if (calm() || !host.animate) return;
   const cloud = document.createElement('span');
   cloud.className = 'chalk'; cloud.setAttribute('aria-hidden', 'true');
   cloud.style.cssText = `left:${x}px;top:${y}px`;
   for (let index = 0; index < count; index += 1) {
-    const grain = document.createElement('i'), angle = -Math.PI * (index + .5) / count + (Math.random() - .5) * .4, far = reach * (.6 + Math.random() * .7), wide = 10 + Math.random() * 16;
+    const grain = document.createElement('i'), angle = -Math.PI * (index + .5) / count + (Math.random() - .5) * .5, far = reach * (.45 + Math.random() * .75), wide = 20 + Math.random() * 26;
+    const across = Math.cos(angle) * far, up = Math.sin(angle) * far * .8;
     grain.style.cssText = `width:${wide}px;height:${wide}px;margin:${-wide / 2}px`;
     cloud.append(grain);
     grain.animate([
-      {transform: 'scale(.3)', opacity: .95},
-      {transform: `translate(${Math.cos(angle) * far * .8}px,${Math.sin(angle) * far * .8}px) scale(1.1)`, opacity: .8, offset: .35, easing: 'ease-out'},
-      {transform: `translate(${Math.cos(angle) * far}px,${Math.sin(angle) * far - 8}px) scale(1.7)`, opacity: 0}
-    ], {duration: 460 + Math.random() * 160, easing: 'cubic-bezier(.1,.8,.3,1)', fill: 'forwards'});
+      {transform: 'scale(.35)', opacity: 1, easing: 'cubic-bezier(.1,.8,.3,1)'},
+      {transform: `translate(${across * .85}px,${up * .85}px) scale(1)`, opacity: 1, offset: .45, easing: 'ease-in'},
+      {transform: `translate(${across}px,${up - 10}px) scale(1.35)`, opacity: 0}
+    ], {duration: 440 + Math.random() * 140, fill: 'forwards'});
   }
   host.append(cloud);
-  setTimeout(() => cloud.remove(), 700);
+  setTimeout(() => cloud.remove(), 640);
 }
 
-const setSize = ({reps, kg}) => ({m: mix(.62, 1, clamp((reps - 5) / 10)), h: mix(.52, 1, clamp(((kg || 4) - 4) / 26))});
+const setSize = ({reps, kg}) => ({m: mix(.62, 1, clamp((reps - 5) / 10)), h: mix(.6, 1, clamp(((kg || 4) - 4) / 26))});
 
 /** Lets a visitor throw sets onto the bar. */
 export function mountSetBar(root) {
@@ -592,7 +615,7 @@ export function mountSetBar(root) {
       const label = item.querySelector('.sbar-pop');
       label.style.removeProperty('opacity'); pop(label, {size: 1.3});
       const left = track.offsetLeft + set.x.rest;
-      chalk(frameElement, left, high / 2 - plateHigh / 2 + 8, {count: last ? 11 : 7, reach: last ? 58 : 38});
+      chalk(frameElement, left, high / 2 - plateHigh / 2 + 8, {count: last ? 15 : 11, reach: last ? 74 : 54});
       if (last) celebrate();
     };
     machine.send(set, 'slide', {x: track.clientWidth + 60, force: 1.25});
@@ -605,7 +628,7 @@ export function mountSetBar(root) {
     machine.after(300, () => {
       clip.style.opacity = '';
       clipped = clip.animate([{transform: 'translateX(140px)', opacity: 0}, {transform: 'translateX(60px)', opacity: 1, offset: .3}, {transform: 'translateX(-4px)', offset: .72}, {transform: 'none'}], {duration: 320, easing: 'cubic-bezier(.4,.1,.6,1)'});
-      clipped.finished.then(() => { machine.dip.speed += 90; machine.start(); chalk(frameElement, track.offsetLeft + clip.offsetLeft, frameElement.clientHeight / 2 - 24, {count: 9, reach: 52}); }, () => {});
+      clipped.finished.then(() => { machine.dip.speed += 90; machine.start(); chalk(frameElement, track.offsetLeft + clip.offsetLeft, frameElement.clientHeight / 2 - 24, {count: 11, reach: 60}); }, () => {});
     });
   }
 
@@ -647,7 +670,7 @@ export function mountPegs(root) {
     if (calm()) return;
     let order = 0;
     columns.forEach((column, across) => {
-      const {number, figure, plates} = parts(column), final = Number(column.dataset.count);
+      const {number, figure, plates} = parts(column), final = Number(column.dataset.count), live = column.querySelector('.peg-ghost');
       const high = plates[0]?.offsetHeight ?? 0;
       if (!plates.length) return;
       const frames = [], starts = plates.map((_, index) => across * 90 + index * 130);
@@ -658,7 +681,7 @@ export function mountPegs(root) {
         frames.push({transform: `translateY(${(final - index - 1) * high}px)`, offset: clamp((start + 420) / total)});
       });
       frames.sort((a, b) => a.offset - b.offset);
-      number.animate([{...frames[0], offset: 0}, ...frames, {transform: 'none', offset: 1}], {duration: total});
+      if (!live) number.animate([{...frames[0], offset: 0}, ...frames, {transform: 'none', offset: 1}], {duration: total});
       plates.forEach((plate, index) => {
         drop(plate, starts[index]);
         setTimeout(() => { if (Number(column.dataset.count) === final) figure.textContent = index + 1; }, starts[index] + 290);
@@ -673,13 +696,15 @@ export function mountPegs(root) {
     const {number, figure} = parts(column), stack = column.querySelector('.peg-stack');
     stack.insertAdjacentHTML('beforeend', pegPlate(at, count - 1));
     column.dataset.count = count;
-    column.style.setProperty('--n', count);
+    const ghost = column.querySelector('.peg-ghost'), climbs = !ghost;
+    ghost?.remove();
+    column.style.setProperty('--n', Math.max(count, Number(column.style.getPropertyValue('--n'))));
     root.style.setProperty('--room', Math.max(Number(root.style.getPropertyValue('--room')), count));
     figure.textContent = count;
     if (calm()) return;
     const plate = stack.lastElementChild;
     drop(plate, 0);
-    number.animate([{transform: `translateY(${plate.offsetHeight}px)`}, {transform: `translateY(${plate.offsetHeight}px)`, offset: .45}, {transform: 'translateY(-8px)', offset: .7}, {transform: 'none'}], {duration: 520});
+    if (climbs) number.animate([{transform: `translateY(${plate.offsetHeight}px)`}, {transform: `translateY(${plate.offsetHeight}px)`, offset: .45}, {transform: 'translateY(-8px)', offset: .7}, {transform: 'none'}], {duration: 520});
     bump(figure);
   }
 

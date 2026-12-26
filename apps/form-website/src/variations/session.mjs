@@ -104,8 +104,10 @@ export function finishSessionPage(record, context) {
   const path = record.path.replace(/^variations\/session\//, '');
   const home = path === 'index.html';
   const html = home ? record.html : sessionPage({ ...context, path, html: record.html });
+  // These two are not in the main menu, so nothing there is the current page.
+  const unlisted = /^(account|privacy)\//.test(path);
   const links = sheets.map(name => `<link rel="stylesheet" href="/assets/${name}.css">`).join('');
-  return { ...record, html: html
+  return { ...record, html: (unlisted ? html.replace(/(<nav aria-label="Main navigation">.*?) aria-current="page"/, '$1') : html)
     .replace('</head>', () => `${links}</head>`)
     .replace(/<div class="v-switch"[\s\S]*?<\/div>(?=<\/header>)/, '')
     .replace('<body class="variant-session">', '<body class="variant-session" data-site="session">')

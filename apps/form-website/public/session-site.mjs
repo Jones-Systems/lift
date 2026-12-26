@@ -1,7 +1,7 @@
 // Home page behaviour for Your Session. The page reads and works without this file: it only
 // moves the people, loads the plates and keeps the session clock. Nothing is stored or sent.
 import {buildSession} from './session-model.mjs';
-import {mountFigure} from './session-figure.mjs';
+import {mountFigure, STRIDE} from './session-figure.mjs';
 import {mountBar, mountPegs, mountSetBar} from './session-bar.mjs';
 import {keepFocus, mountWheel, slideChoice} from './session-wheel.mjs';
 
@@ -116,7 +116,7 @@ function follow() {
     const travel = clamp((height - rect.top) / (height + rect.height)), width = lane.clientWidth, person = walker.clientWidth;
     const x = -person * .4 + travel * (width - person * .2);
     walker.style.transform = `translateX(${x}px)`;
-    walking.pose(((x / (person * .95)) % 1 + 1) % 1);
+    walking.pose(x / (person * STRIDE));
   }
   const end = close.getBoundingClientRect();
   if (end.top < height && end.bottom > 0) {

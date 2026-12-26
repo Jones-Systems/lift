@@ -118,6 +118,7 @@ body[data-site=session]{
 .sx-lift{display:grid;align-content:end;min-height:min(74vh,680px);padding:clamp(56px,6vw,88px) var(--s-gutter) 44px;border-radius:clamp(48px,7vw,110px)}
 .sx-lift-row{margin-right:-28px;background:var(--s-blue-soft)}
 .sx-lift-press{position:relative;margin-top:clamp(36px,7vw,104px);background:var(--s-amber-soft)}
+.sx-lift-row .sx-lift-person{margin-top:-60px}
 .sx-lift-person{align-self:end;width:min(100%,440px);margin:0 auto 26px}
 [data-site=session] .sx-lift h2{margin-bottom:8px;font-size:clamp(32px,4vw,56px)}
 [data-site=session] .sx-lift .sx-time{margin-bottom:6px}
