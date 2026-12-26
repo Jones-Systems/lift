@@ -363,7 +363,7 @@ export function Face({ id, uid, mood }: Part & { mood: Mood }) {
           </G>
         </G>
       ) : mood === 'kind' && id !== 'marigold' ? (
-        <Path d={`M109 ${y - 1}Q120 ${y + 6} 131 ${y - 1}`} {...line} stroke={p.lip} strokeWidth={3} />
+        <Path d={`M109 ${y - 1}Q120 ${y + 6} 131 ${y - 1}`} {...line} stroke={dark ? p.blush : p.lip} strokeWidth={3} />
       ) : id === 'marigold' ? (
         <Path d={`M108 ${y}Q120 ${y + 9} 132 ${y}Q120 ${y + 5} 108 ${y}Z`} {...line} fill={p.lip} stroke={p.lip} strokeWidth={2.4} />
       ) : id === 'fern' ? (
@@ -510,14 +510,15 @@ export function FoldedArms({ id, uid }: Part) {
   );
 }
 
-/** A friend's fingers coming over a shoulder at 0,0 (viewer's left). */
+/** A friend's hand coming over a shoulder at 0,0 (viewer's left), fingers together. */
 export function RestingHand({ id }: { id: PersonId }) {
   const p: Palette = palettes[id];
   return (
-    <G>
-      <Path d="M-14 -22C-6 -30 14 -34 24 -28C28 -22 26 -14 20 -10C8 -6 -6 -6 -14 -12Z" fill={p.skin} />
-      <Path d="M-10 -18L-13 -2M-1 -22L-3 3M8 -24L8 2M17 -25L19 -5" {...line} stroke={p.skin} strokeWidth={8.6} />
-      <Path d={marks([[-6, -16, -7, -8, -8, -2, 0.9], [3.5, -18, 3, -8, 2.6, 0, 0.9], [12.5, -20, 13.5, -10, 14, -2, 0.9]])} fill={p.skinShade} />
+    <G transform="rotate(-24)">
+      <Path d="M-15 -14C-13 -25 -2 -30 9 -28C18 -26 22 -18 20 -10L12 -4L-10 -4Z" fill={p.skin} />
+      <Path d="M-10.5 -12L-13 3M-3 -14L-4.5 8.5M4.8 -14L4.5 9M12.2 -14L13 4" {...line} stroke={p.skin} strokeWidth={8.2} />
+      <Path d={marks([[-6.5, -8, -7.6, 0, -8.6, 8, 0.8], [1, -9, 0.6, 1, 0.2, 11, 0.8], [8.6, -9, 9, 0, 9, 9, 0.8]])} fill={p.skinShade} />
+      <Path d={marks([[-11, -18, 0, -24, 14, -18, 1]])} fill={p.skinLight} opacity={0.7} />
     </G>
   );
 }

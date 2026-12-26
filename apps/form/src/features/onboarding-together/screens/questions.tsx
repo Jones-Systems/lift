@@ -142,7 +142,7 @@ function Oval({ title, detail, art, picked, onPress, testID }: { title: string; 
 
 /* ---------------- place and equipment ---------------- */
 
-const PLACE_ART: Record<Place, ThingName> = { home: 'home', gym: 'gym', both: 'mug' };
+const PLACE_ART: Record<Place, ThingName> = { home: 'home', gym: 'gym', both: 'both' };
 const KIT_ART: Record<Kit, ThingName> = { dumbbells: 'dumbbells', kettlebell: 'kettlebell', bands: 'bands', machines: 'machines', body: 'body' };
 
 export function PlaceStep({ a, set }: StepProps) {
@@ -281,15 +281,16 @@ function LookSample({ name, title, picked, onPress }: { name: LookName; title: s
   const big = name === 'easy';
   return (
     <Knot on={picked} style={large ? undefined : s.fill}>
-      <Pressable testID={`together-look-${name}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} accessibilityLabel={title} onPress={onPress}
-        style={[s.sample, { borderColor: picked ? c.action : c.line, backgroundColor: big ? p.cloth : p.raised }]}>
+      <Pressable testID={`together-look-${name}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} accessibilityLabel={title} onPress={onPress}>
+        <View style={[s.sample, { borderColor: picked ? c.action : c.line, backgroundColor: big ? p.cloth : p.raised }]}>
         <View style={[s.sampleSky, { backgroundColor: big ? G.sampleCalm : G.sampleWarm }]}><Mover figure="sit-to-stand" size={big ? G.sampleArtBig : G.sampleArt} playing={false} /></View>
         <Txt t={big ? 'title' : 'heading'} center style={{ color: p.ink }}>Sit to stand</Txt>
         <Txt t={big ? 'strong' : 'small'} center style={{ color: big ? p.ink : p.soft }}>2 sets of 8</Txt>
         <View style={[s.sampleBtn, { backgroundColor: p.action }]}><Txt t={big ? 'button' : 'label'} style={{ color: p.onAction }}>Next</Txt></View>
         {picked ? <Pop style={s.corner}><TiedMark /></Pop> : null}
+        </View>
+        <Txt t="strong" center style={s.sampleTitle}>{title}</Txt>
       </Pressable>
-      <Txt t="strong" center style={s.sampleTitle}>{title}</Txt>
     </Knot>
   );
 }

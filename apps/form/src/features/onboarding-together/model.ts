@@ -93,7 +93,7 @@ export function woven(step: StepId): number {
 export const STEP_NAME: Record<StepId, string> = {
   welcome: 'Welcome', company: 'Your company', sharing: 'What they’d see', note: 'A note to you', goal: 'What it’s for', experience: 'Where you’re starting',
   week: 'Your days', place: 'Your place', care: 'Going gently', 'care-check': 'Going gently', 'care-pause': 'Going gently', feel: 'What feels right',
-  look: 'Easy on the eyes', plan: 'Your plan', invite: 'Your company', keep: 'Keep your plan', door: 'Whenever you’re ready', arrive: 'All set',
+  look: 'Easy on the eyes', plan: 'Your plan', invite: 'Your company', keep: 'Keep your plan', door: 'First day', arrive: 'All set',
 };
 
 export function stepReady(step: StepId, a: Answers): { ready: boolean; reason?: string } {

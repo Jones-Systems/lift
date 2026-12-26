@@ -10,7 +10,7 @@ import { fields, geo, motion, type FieldName } from '../tokens';
 import { Person, type PersonId } from './cast';
 import { bits, box, drift, fieldFor, foldLine, glow, order, pale, ribbon, stageFit, type Spot } from './cast.tokens';
 import { Bird, Mug } from './stageBits';
-import { layout, personHeight, type Mark } from './stageLayout';
+import { layout, personHeight, type Beside, type Mark } from './stageLayout';
 import { places } from './stagePlaces';
 import { Ribbon } from './stageRibbons';
 
@@ -22,10 +22,14 @@ export type StageProps = {
   ground: number; width: number; height: number; nod: number; calm?: boolean;
   /** Nobody's hair or raised hand goes above this y: the title sits there. */
   clear?: number;
+  /** On a low picture: the free stretch of the header row (left and right in points) where people may stand tall. */
+  beside?: Beside;
 };
 
 const cast: readonly PersonId[] = ['coral', 'sky', 'fern', 'marigold', 'plum'];
 const scenes = Object.keys(fieldFor) as SceneName[];
+/** Scenes where the bird has hopped onto your arm. */
+const perches: ReadonlySet<SceneName> = new Set<SceneName>(['note', 'experience', 'week', 'feel', 'look', 'invite', 'door']);
 const nowhere: Mark = { x: 0, rise: 0, k: 1, turn: 0, dip: 0 };
 const absolute = { position: 'absolute', left: 0, top: 0 } as const;
 
@@ -157,46 +161,60 @@ function Drifting({ index, step, still, width, height }: { index: 0 | 1 | 2; ste
   return <Animated.View style={[StyleSheet.absoluteFill, { opacity: ribbon.opacity }, style]}><Ribbon index={index} width={width} height={height} /></Animated.View>;
 }
 
-/** The mug and the bird keep someone company when they start alone. */
-function Companions({ here, width, line, still }: { here: boolean; width: number; line: SharedValue<number>; still: boolean }) {
-  const size = width / stageFit.designWidth;
+type CompanionsProps = { here: boolean; perched: boolean; size: number; you: Mark | undefined; width: number; line: SharedValue<number>; still: boolean };
+/** The mug and the bird keep someone company when they start alone. Sometimes the bird sits on your arm. */
+function Companions({ here, perched, size, you, width, line, still }: CompanionsProps) {
   const edge = (share: number) => geo.bow * (2 * share - 1) ** 2;
   const away = useSharedValue(1);
+  const onArm = perched && you;
+  const birdX = onArm ? you.x + bits.armX * you.k : bits.birdX * width;
+  const birdY = onArm ? you.rise - bits.armRise * you.k : edge(bits.birdX);
+  const x = useSharedValue(birdX);
+  const y = useSharedValue(birdY);
   const [shown, setShown] = useState(here);
   if (here && !shown) setShown(true);
   useEffect(() => {
     if (still) away.value = here ? 0 : 1;
-    else away.value = withDelay(here ? stageFit.gone / 3 : 0, withSpring(here ? 0 : 1, motion.lean));
+    else away.value = withDelay(here ? stageFit.gone / 2 : 0, withSpring(here ? 0 : 1, motion.lean));
     const timer = setTimeout(() => { if (!here) setShown(false); }, still ? 0 : stageFit.gone);
     return () => clearTimeout(timer);
   }, [here, still, away]);
-  const mug = useAnimatedStyle(() => ({ transform: [{ translateY: line.value + away.value * bits.sink }] }));
-  const bird = useAnimatedStyle(() => ({ transform: [{ translateX: away.value * bits.flyX }, { translateY: line.value - away.value * bits.flyY }] }));
-  if (!shown) return null;
+  useEffect(() => {
+    x.value = still ? birdX : withSpring(birdX, motion.lean);
+    y.value = still ? birdY : withSpring(birdY, motion.sheet);
+  }, [birdX, birdY, still, x, y]);
   const mugSize = bits.mug * size;
   const birdSize = bits.bird * size;
+  const mug = useAnimatedStyle(() => ({ transform: [{ translateY: line.value + away.value * bits.sink }] }));
+  const bird = useAnimatedStyle(() => ({
+    transform: [{ translateX: x.value - birdSize / 2 + away.value * bits.flyX }, { translateY: line.value + y.value - away.value * bits.flyY }],
+  }));
+  if (!shown) return null;
   return (
     <View style={[StyleSheet.absoluteFill, { zIndex: 9 }]}>
       <Animated.View style={[absolute, { left: bits.mugX * width - mugSize / 2, top: edge(bits.mugX) - mugSize * bits.mugRise }, mug]}>
         <Mug size={mugSize} />
       </Animated.View>
-      <Animated.View style={[absolute, { left: bits.birdX * width - birdSize / 2, top: edge(bits.birdX) - birdSize * bits.birdRise }, bird]}>
-        <Bird size={birdSize} />
-      </Animated.View>
+      <Animated.View style={[absolute, { top: -birdSize * bits.birdRise }, bird]}><Bird size={birdSize} /></Animated.View>
     </View>
   );
 }
 
-export function Stage({ scene, company, friend = 'sky', ground, width, height, nod, calm = false, clear }: StageProps) {
+export function Stage({ scene, company, friend = 'sky', ground, width, height, nod, calm = false, clear, beside }: StageProps) {
   const { still } = useLook();
   const { top } = useSafeAreaInsets();
-  const few = clear !== undefined && ground - clear < stageFit.fewBelow;
+  const from = beside?.left;
+  const to = beside?.right;
+  const few = (clear !== undefined && ground - clear < stageFit.fewBelow) || beside !== undefined;
   // Everyone rides on the page's edge: this line moves exactly as the page does.
   const line = useSharedValue(ground);
   useEffect(() => { line.value = still ? withTiming(ground, { duration: motion.calm }) : withSpring(ground, motion.sheet); }, [ground, still, line]);
   const mate = friend === 'coral' ? 'sky' : friend;
   const spots = useMemo(() => places(scene, company, mate, calm || few), [scene, company, mate, calm, few]);
-  const marks = useMemo(() => layout(spots, { ground, width, top, clear }), [spots, ground, width, top, clear]);
+  const marks = useMemo(
+    () => layout(spots, { ground, width, top, clear, beside: from !== undefined && to !== undefined ? { left: from, right: to } : undefined }),
+    [spots, ground, width, top, clear, from, to],
+  );
   const step = scenes.indexOf(scene);
   const [first, setFirst] = useState(true);
   useEffect(() => setFirst(false), []);
@@ -234,7 +252,10 @@ export function Stage({ scene, company, friend = 'sky', ground, width, height, n
           raised={raised === id} first={first} friend={mate}
         />
       ))}
-      <Companions here={solo} width={width} line={line} still={still} />
+      <Companions
+        here={solo} perched={perches.has(scene)} size={Math.min(width / stageFit.designWidth, Math.max(bits.smallest, marks.coral?.k ?? 1))} you={marks.coral}
+        width={width} line={line} still={still}
+      />
     </View>
   );
 }

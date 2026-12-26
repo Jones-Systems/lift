@@ -42,6 +42,9 @@ export function OnboardingTogether({ state }: { state?: string }) {
 
 const SCENE: Partial<Record<StepId, SceneName>> = { 'care-check': 'care', 'care-pause': 'care', arrive: 'cheer' };
 
+/** Steps with little to read give the space back to the people. */
+const ROOMY: ReadonlySet<StepId> = new Set(['note', 'place', 'care-check', 'care-pause', 'look', 'keep', 'door']);
+
 function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers; setAnswers: (next: (a: Answers) => Answers) => void }) {
   const look = useLook();
   const { c, still, large, easy } = look;
@@ -57,6 +60,8 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   const [arrival, setArrival] = useState<Arrival>(() => ({ kind: 'saved', when: nextDay(answers.days, todayIndex(new Date())), nudge: false }));
   const [box, setBox] = useState({ width: look.width, height: look.height });
   const [foot, setFoot] = useState<number>(G.welcomeFoot);
+  const [pillEnd, setPillEnd] = useState(0);
+  const [skipStart, setSkipStart] = useState<number>(look.width - geo.target * 1.5);
   const [words, setWords] = useState<number | undefined>(undefined);
   const today = useMemo(() => todayIndex(new Date()), []);
   const scroll = useRef<ScrollView | null>(null);
@@ -94,9 +99,12 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
 
   const cover = step === 'welcome';
   const top = insets.top;
-  const share = step === 'company' ? (look.short ? G.companyShort : easy ? G.companyEasy : G.companyStage) : step === 'arrive' && arrival.kind !== 'started' ? G.arriveStage : look.short ? geo.stage.short : geo.stage.tall;
+  const share = step === 'company' ? (look.short ? G.companyShort : easy ? G.companyEasy : G.companyStage) : step === 'arrive' && arrival.kind !== 'started' ? G.arriveStage : look.short ? geo.stage.short : ROOMY.has(step) && !easy ? G.roomyStage : geo.stage.tall;
   const ground = cover ? box.height - foot : Math.round(Math.max(G.minStage + top, box.height * (large ? geo.stage.large : share)));
   groundRef.current = ground;
+  // On a low stage the step count moves next to Back, so faces can use the rest of that row.
+  const low = !cover && ground - top < G.lowStage;
+  const beside = low && pillEnd ? { left: pillEnd + sp.s8, right: (SKIPPABLE.has(step) ? skipStart : box.width) - sp.s8 } : undefined;
   const line = useSharedValue(ground);
   useEffect(() => { line.value = still ? withTiming(ground, { duration: motion.calm }) : withSpring(ground, motion.sheet); }, [ground, still, line]);
   const page = useAnimatedStyle(() => ({ transform: [{ translateY: line.value }] }));
@@ -149,7 +157,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
       <InfoContext.Provider value={setInfo}>
         <View testID="onboarding-together" style={[s.root, { backgroundColor: c.cloth }]} onLayout={onLayout}>
           <Stage scene={SCENE[step] ?? (step as SceneName)} company={cover || step === 'company' && !answers.company ? null : answers.company} friend={relationOf(answers).person}
-            ground={ground} width={w} height={box.height} nod={nod} calm={easy} clear={cover ? words : undefined} />
+            ground={ground} width={w} height={box.height} nod={nod} calm={easy} clear={cover ? words : undefined} beside={beside} />
 
           <Reanimated.View style={[s.page, { height: box.height * (1 + G.lift) }, page]} pointerEvents="none">
             <Svg width={w} height={geo.bow + 1}><Path d={`M0 ${geo.bow} Q ${w / 2} ${-geo.bow} ${w} ${geo.bow} V${geo.bow + 1} H0Z`} fill={c.cloth} /></Svg>
@@ -180,16 +188,16 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
             </View>
           )}
 
-          <View style={[s.header, { top }]} pointerEvents="box-none">
+          <View style={[s.header, low && s.headerLow, { top }]} pointerEvents="box-none">
             {cover ? <View style={s.name}><Txt t="name">form</Txt></View> : <RoundBtn icon="arrow-left" label="Back" onPress={() => go(at - 1)} testID="together-back" />}
             {cover ? null : (
-              <View style={[s.pill, { backgroundColor: c.cloth }]} accessible accessibilityRole="progressbar" accessibilityLabel={q ? `Question ${q} of ${QUESTION_COUNT}, ${STEP_NAME[step]}` : STEP_NAME[step]}
+              <View style={[s.pill, { backgroundColor: c.cloth }]} onLayout={(e) => setPillEnd(Math.round(e.nativeEvent.layout.x + e.nativeEvent.layout.width))} accessible accessibilityRole="progressbar" accessibilityLabel={q ? `Question ${q} of ${QUESTION_COUNT}, ${STEP_NAME[step]}` : STEP_NAME[step]}
                 accessibilityValue={{ min: 0, max: QUESTION_COUNT, now: q ?? QUESTION_COUNT }}>
                 <Txt t="label" numberOfLines={1}>{q ? `${q} of ${QUESTION_COUNT}` : STEP_NAME[step]}</Txt>
               </View>
             )}
             {cover ? <RoundBtn text={easy ? 'Standard look' : 'Easier to see'} label={easy ? 'Use the standard look' : 'Make it easier to see'} onPress={() => setAnswers((a) => ({ ...a, look: (easy ? 'standard' : 'easy') as LookName }))} testID="together-easy" />
-              : SKIPPABLE.has(step) ? <RoundBtn text="Skip" label="Skip this question" onPress={() => go(at + 1)} testID="together-skip" /> : <View style={s.headerGap} />}
+              : SKIPPABLE.has(step) ? <View style={low ? s.skipLow : undefined} onLayout={(e) => setSkipStart(Math.round(e.nativeEvent.layout.x))}><RoundBtn text="Skip" label="Skip this question" onPress={() => go(at + 1)} testID="together-skip" /></View> : low ? null : <View style={s.headerGap} />}
           </View>
 
           <StartSheet a={answers} visible={starting} onClose={() => setStarting(false)} onConfirm={() => { setStarting(false); setArrival({ kind: 'started' }); go(at + 1); }} />
@@ -233,6 +241,8 @@ const s = StyleSheet.create({
   foot: { paddingHorizontal: geo.gutter, paddingTop: sp.s6, gap: sp.s8, width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center' },
   change: { minHeight: sp.s24, justifyContent: 'center' },
   header: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: sp.s12, paddingTop: sp.s8 },
+  headerLow: { justifyContent: 'flex-start', gap: sp.s8 },
+  skipLow: { marginLeft: 'auto' },
   headerGap: { width: geo.target },
   pill: { flexShrink: 1, minHeight: G.pill, borderRadius: G.pill, paddingHorizontal: sp.s16, justifyContent: 'center' },
   name: { paddingLeft: sp.s12, justifyContent: 'center' },

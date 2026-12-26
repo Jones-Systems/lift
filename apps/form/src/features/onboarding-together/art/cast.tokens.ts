@@ -108,7 +108,7 @@ export const frames = {
   upper: [-26, -26, 52, 120],
   fore: [-26, -24, 52, 156],
   fold: [2, 212, 236, 100],
-  hand: [-24, -40, 56, 56],
+  hand: [-32, -36, 64, 60],
 } as const;
 
 /** Portraits: the part of a person shown, spacing between friends, and how much the back row is raised. */
@@ -139,19 +139,23 @@ export type Spot = {
 };
 
 export const stageFit = {
-  /** Header row kept clear of faces. */
-  header: 56,
+  /** Header row kept clear of faces: at its round buttons, and under the pill in the middle. */
+  header: 57, pill: 51, button: 64, half: 44,
   designWidth: 390,
   /** Points per unit for a spot of size 1 on a 390-point-wide screen, and the scale people are drawn at. */
   full: 1.04, widest: 1.42,
   /** How much one, two or more people may grow when there is room, and the smallest anyone gets. */
-  grow: [1.3, 1.1, 1.04], smallest: 0.3,
+  grow: [1.3, 1.1, 1.04], smallest: 0.3, rounds: 6,
+  /** Share of the width one, two or more people take at scale 1, and the margin above them beside the header text. */
+  span: [0.42, 0.72, 1], margin: 8,
   /** On the welcome picture people spread out more than they shrink, so the group still fills the width. */
   wide: 1.3,
-  /** Units that always show: a whole head and a little shoulder. Then the deepest lean and how far folded arms may sink. */
-  least: 148, dipMost: 102, foldCrop: 24,
-  /** Unit y of raised hands and of the edge for someone standing. */
-  handsTop: 14, lineRest: 262,
+  /** Units from hair to chin that always show, and the points the woven band needs below the chin. */
+  face: 127, band: 15,
+  /** The deepest lean and how far folded arms may sink. */
+  dipMost: 102, foldCrop: 24,
+  /** Unit y of the edge for someone standing, and the length of a raised arm. */
+  lineRest: 262, armLength: 197,
   press: 5, slope: 0.55, counter: 1.1,
   /** Below this much room the welcome group is three people. */
   fewBelow: 150,
@@ -168,7 +172,7 @@ export const pale = {
   apricot: '#FFF1DE', dawn: '#FFF3D6', rose: '#FFEFE6', sky: '#EAF6F7', mint: '#EDF5E8', sand: '#F9F2E1', honey: '#FFF4D3',
 } as const;
 
-export const ribbon = { strands: 7, gap: 9.5, thread: 6.4, samples: 26, opacity: 0.62, designWidth: 390 } as const;
+export const ribbon = { strands: 7, gap: 9.5, thread: 6.4, samples: 26, opacity: 0.7, designWidth: 390, margin: 0.15 } as const;
 /** Skein colours: thread tints lighter than anyone's clothes. */
 export const weaves = [
   ['#FFD98A', '#FFF3D2', '#F9BE94', '#FFE9BF', '#FFD98A', '#FFF3D2', '#F9BE94'],
@@ -185,8 +189,8 @@ export const drift = [
 
 export const glow = { size: 1.5, opacity: 0.85, solo: 1.25, lift: 0.12, colour: '#FFF9EA' } as const;
 /** Where a friend's hand lies on the shoulder of someone leaning on folded arms. */
-export const foldShoulder = { x: 58, y: 236 } as const;
-export const bits = { mug: 44, bird: 40, mugX: 0.13, birdX: 0.86, mugRise: 1.32, birdRise: 0.94, sink: 120, flyX: 160, flyY: 90 } as const;
+export const foldShoulder = { x: 64, y: 254 } as const;
+export const bits = { mug: 44, bird: 40, armX: 84, armRise: 58, mugX: 0.1, birdX: 0.905, smallest: 0.62, mugRise: 1.32, birdRise: 0.94, sink: 120, flyX: 160, flyY: 90 } as const;
 
 /** Unit y of the top of each person's hair. */
 export const crown = { coral: 26, sky: 25, fern: 8, marigold: 33, plum: 25 } as const;

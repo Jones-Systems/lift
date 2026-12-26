@@ -25,12 +25,12 @@ const lean = (id: Spot['id'], x: number, size: number, dip: number, more: Partia
 
 const alone = {
   front: [lean('coral', 0.5, 1, 84, { tilt: -3 })],
-  read: [lean('coral', 0.46, 1, 92, { gaze: 'down', tilt: 4 })],
-  bird: [lean('coral', 0.44, 1, 84, { gaze: 'right', tilt: 3 })],
-  mug: [lean('coral', 0.54, 1, 88, { gaze: 'left', side: 'left', tilt: -2 })],
+  read: [lean('coral', 0.48, 1, 92, { gaze: 'down', tilt: 4 })],
+  bird: [lean('coral', 0.47, 1, 84, { gaze: 'right', tilt: 3 })],
+  mug: [lean('coral', 0.52, 1, 88, { gaze: 'left', side: 'left', tilt: -2 })],
   kind: [lean('coral', 0.48, 1, 86, { mood: 'kind', gaze: 'down', tilt: 5 })],
   joy: [lean('coral', 0.5, 1, 80, { mood: 'joy', tilt: 5 })],
-  hands: [{ id: 'coral', x: 0.5, size: 1, z: 3, pose: 'cheer', line: 236 }],
+  hands: [{ id: 'coral', x: 0.5, size: 1, z: 3, pose: 'cheer', line: 250 }],
 } as const satisfies Record<string, readonly Spot[]>;
 
 const pair = {
@@ -39,17 +39,18 @@ const pair = {
   read: [lean('coral', 0.34, 0.94, 88, { gaze: 'down', tilt: 4, side: 'left' }), lean('friend', 0.7, 0.88, 70, { z: 2, gaze: 'left', tilt: -2 })],
   peer: [lean('coral', 0.29, 0.88, 70, { gaze: 'right', tilt: 3, side: 'left' }), lean('friend', 0.67, 0.94, 90, { z: 4, gaze: 'down', tilt: -4 })],
   arm: [
-    lean('coral', 0.38, 0.94, 80, { tilt: 5, held: ['friend', 'left'], side: 'left' }),
-    { id: 'friend', x: 0.66, size: 0.86, z: 2, pose: 'hug', side: 'left', line: 240, tilt: -7 },
+    lean('coral', 0.35, 0.94, 80, { tilt: 5, held: ['friend', 'left'], side: 'left' }),
+    { id: 'friend', x: 0.68, size: 0.88, z: 2, pose: 'hug', side: 'left', line: 240, tilt: -6 },
   ],
   kind: [
-    lean('coral', 0.38, 0.92, 84, { tilt: 7, gaze: 'down', mood: 'kind', held: ['friend', 'left'], side: 'left' }),
-    { id: 'friend', x: 0.66, size: 0.88, z: 2, pose: 'hug', side: 'left', line: 240, tilt: -8, gaze: 'down', mood: 'kind' },
+    lean('coral', 0.35, 0.92, 84, { tilt: 6, gaze: 'down', mood: 'kind', held: ['friend', 'left'], side: 'left' }),
+    { id: 'friend', x: 0.685, size: 0.88, z: 2, pose: 'hug', side: 'left', line: 240, tilt: -7, gaze: 'down', mood: 'kind' },
   ],
   hello: [lean('coral', 0.32, 0.92, 80, { side: 'left' }), { id: 'friend', x: 0.68, size: 0.86, z: 2, pose: 'wave', side: 'right', line: 236, tilt: -4, high: true }],
+  // Outer arms up, inner arms round each other.
   hands: [
-    { id: 'coral', x: 0.31, size: 0.86, z: 3, pose: 'cheer', line: 262, tilt: 4, high: true },
-    { id: 'friend', x: 0.7, size: 0.86, z: 2, pose: 'cheer', line: 266, tilt: -4, high: true },
+    { id: 'coral', x: 0.355, size: 0.9, z: 3, pose: 'wave', side: 'left', line: 252, tilt: 6, high: true, mood: 'joy' },
+    { id: 'friend', x: 0.655, size: 0.9, z: 2, pose: 'wave', side: 'right', line: 258, tilt: -6, high: true, mood: 'joy' },
   ],
 } as const satisfies Record<string, readonly Spot[]>;
 
@@ -57,8 +58,8 @@ const pair = {
 const crowd = {
   close: [
     lean('fern', 0.11, 0.66, 70, { side: 'left', tilt: 5 }), { id: 'sky', x: 0.28, size: 0.68, z: 1, pose: 'rest', line: 262, tilt: 2 },
-    lean('coral', 0.485, 0.7, 78, { z: 4 }), { id: 'marigold', x: 0.71, size: 0.67, z: 1, pose: 'rest', line: 264, tilt: -2 },
-    lean('plum', 0.895, 0.67, 72, { tilt: -5 }),
+    lean('coral', 0.485, 0.7, 78, { z: 4 }), { id: 'marigold', x: 0.7, size: 0.67, z: 1, pose: 'rest', line: 264, tilt: -2 },
+    lean('plum', 0.9, 0.66, 72, { tilt: -5 }),
   ],
   read: [
     lean('sky', 0.1, 0.68, 70, { side: 'left', gaze: 'right', tilt: 3 }), { id: 'fern', x: 0.27, size: 0.64, z: 1, pose: 'rest', line: 250, gaze: 'down' },
@@ -66,26 +67,26 @@ const crowd = {
     lean('marigold', 0.89, 0.67, 76, { gaze: 'left', tilt: -4 }),
   ],
   chat: [
-    lean('plum', 0.105, 0.68, 68, { side: 'left', gaze: 'right', tilt: 3 }), { id: 'marigold', x: 0.305, size: 0.67, z: 1, pose: 'rest', line: 258, gaze: 'right' },
-    lean('coral', 0.525, 0.7, 76, { z: 4, gaze: 'right' }), { id: 'fern', x: 0.73, size: 0.64, z: 1, pose: 'rest', line: 250, gaze: 'left' },
-    lean('sky', 0.9, 0.68, 72, { gaze: 'left', tilt: -3 }),
+    lean('sky', 0.1, 0.68, 72, { side: 'left', gaze: 'right', tilt: 3 }), { id: 'fern', x: 0.27, size: 0.64, z: 1, pose: 'rest', line: 250, gaze: 'right' },
+    lean('coral', 0.475, 0.7, 76, { z: 4, gaze: 'left' }), { id: 'marigold', x: 0.695, size: 0.67, z: 1, pose: 'rest', line: 260, gaze: 'left' },
+    lean('plum', 0.9, 0.67, 68, { gaze: 'left', tilt: -3 }),
   ],
   kind: [
     lean('fern', 0.11, 0.66, 72, { side: 'left', tilt: 6, gaze: 'down', mood: 'kind' }),
     { id: 'sky', x: 0.285, size: 0.68, z: 1, pose: 'rest', line: 260, tilt: 5, gaze: 'down', mood: 'kind' },
     lean('coral', 0.49, 0.7, 84, { z: 4, gaze: 'down', tilt: 3, mood: 'kind', held: ['marigold', 'right'] }),
-    { id: 'marigold', x: 0.71, size: 0.67, z: 1, pose: 'hug', side: 'left', line: 262, tilt: -5, gaze: 'down', mood: 'kind' },
-    lean('plum', 0.895, 0.67, 74, { tilt: -7, gaze: 'down', mood: 'kind' }),
+    { id: 'marigold', x: 0.7, size: 0.67, z: 1, pose: 'hug', side: 'left', line: 262, tilt: -5, gaze: 'down', mood: 'kind' },
+    lean('plum', 0.9, 0.66, 74, { tilt: -7, gaze: 'down', mood: 'kind' }),
   ],
   hello: [
-    { id: 'fern', x: 0.155, size: 0.62, z: 2, pose: 'wave', side: 'left', line: 234, high: true }, { id: 'sky', x: 0.31, size: 0.66, z: 1, pose: 'rest', line: 258, mood: 'joy' },
-    lean('coral', 0.49, 0.69, 80, { z: 4 }), { id: 'marigold', x: 0.69, size: 0.65, z: 1, pose: 'rest', line: 258 },
-    { id: 'plum', x: 0.85, size: 0.64, z: 3, pose: 'wave', side: 'right', line: 232, high: true },
+    lean('fern', 0.11, 0.65, 70, { side: 'left', tilt: 5 }), { id: 'sky', x: 0.28, size: 0.68, z: 1, pose: 'rest', line: 260, tilt: 2, mood: 'joy' },
+    lean('coral', 0.485, 0.7, 80, { z: 4 }), { id: 'marigold', x: 0.695, size: 0.67, z: 1, pose: 'wave', side: 'right', line: 262, high: true },
+    lean('plum', 0.9, 0.66, 72, { tilt: -4 }),
   ],
   hands: [
-    { id: 'fern', x: 0.155, size: 0.62, z: 3, pose: 'wave', side: 'left', line: 236, mood: 'joy', tilt: 4, high: true },
-    lean('sky', 0.29, 0.62, 62, { z: 4, mood: 'joy', tilt: 5, side: 'left' }), { id: 'coral', x: 0.49, size: 0.7, z: 1, pose: 'cheer', line: 262, high: true },
-    lean('marigold', 0.7, 0.62, 62, { z: 4, mood: 'joy', tilt: -5 }), { id: 'plum', x: 0.85, size: 0.62, z: 3, pose: 'wave', side: 'right', line: 234, mood: 'joy', tilt: -4, high: true },
+    lean('fern', 0.11, 0.64, 70, { side: 'left', tilt: 6, mood: 'joy' }), lean('sky', 0.285, 0.64, 60, { z: 4, tilt: 5, side: 'left', mood: 'joy' }),
+    { id: 'coral', x: 0.5, size: 0.72, z: 1, pose: 'cheer', line: 262, high: true }, lean('marigold', 0.72, 0.64, 60, { z: 4, tilt: -5, mood: 'joy' }),
+    lean('plum', 0.9, 0.65, 72, { tilt: -6, mood: 'joy' }),
   ],
 } as const satisfies Record<string, readonly Spot[]>;
 
@@ -99,12 +100,11 @@ const trio = {
     lean('coral', 0.5, 0.88, 86, { z: 4, gaze: 'down', tilt: -2, mood: 'kind', held: ['sky', 'right'] }), lean('plum', 0.82, 0.84, 76, { tilt: -7, gaze: 'down', mood: 'kind' }),
   ],
   hello: [
-    { id: 'sky', x: 0.2, size: 0.8, z: 2, pose: 'wave', side: 'left', line: 240, high: true }, lean('coral', 0.5, 0.86, 80, { z: 4 }),
-    lean('plum', 0.81, 0.82, 74, { tilt: -5 }),
+    lean('sky', 0.18, 0.84, 72, { side: 'left', tilt: 6, mood: 'joy' }), lean('coral', 0.5, 0.88, 80, { z: 4 }), lean('plum', 0.82, 0.84, 74, { tilt: -6, mood: 'joy' }),
   ],
   hands: [
-    { id: 'sky', x: 0.2, size: 0.8, z: 2, pose: 'wave', side: 'left', line: 246, mood: 'joy', high: true }, lean('coral', 0.5, 0.86, 72, { z: 4, mood: 'joy' }),
-    { id: 'plum', x: 0.8, size: 0.8, z: 2, pose: 'wave', side: 'right', line: 244, mood: 'joy', high: true },
+    lean('sky', 0.19, 0.8, 62, { z: 4, side: 'left', tilt: 6, mood: 'joy' }), { id: 'coral', x: 0.5, size: 0.84, z: 1, pose: 'cheer', line: 262, high: true },
+    lean('plum', 0.82, 0.8, 66, { z: 4, tilt: -6, mood: 'joy' }),
   ],
 } as const satisfies Record<string, readonly Spot[]>;
 

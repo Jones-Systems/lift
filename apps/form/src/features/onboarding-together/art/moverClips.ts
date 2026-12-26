@@ -302,7 +302,7 @@ export function solvePose(c: Clip, v: readonly number[]): number[] {
     ln[0], ln[1], ln[2], ln[3], ln[4], ln[5], ln[6], ln[7], ln[8],
     an[0], an[1], an[2], an[3], an[4], an[5], an[6], an[7], an[8],
     an[9], an[10], an[11], af[9], af[10], af[11],
-    wx + 17 * sc - 13 * cc, wy - 17 * cc - 13 * sc, chest,
+    wx + 10 * sc - 15 * cc, wy - 10 * cc - 15 * sc, chest,
     (hx + kx) / 2, g, 0,
   ];
 }

@@ -68,7 +68,9 @@ function CompanyDoor({ id, picked, onPress, index }: { id: Company; picked: bool
 /* ---------------- what they would see ---------------- */
 
 export function SharingStep({ a, set }: StepProps) {
+  const { short, large } = useLook();
   const group = a.company === 'group';
+  const who = RELATIONS.map((r) => <Chip key={r.id} multi={false} label={r.label} picked={a.relation === r.id} onPress={() => set({ relation: r.id })} testID={`together-relation-${r.id}`} />);
   return (
     <>
       <Heading title="What they’d see" info="sharing" />
@@ -80,9 +82,9 @@ export function SharingStep({ a, set }: StepProps) {
         </Hand>
       ) : (
         <Hand index={1}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail} style={s.railOut} accessibilityRole="radiogroup">
-            {RELATIONS.map((r) => <Chip key={r.id} multi={false} label={r.label} picked={a.relation === r.id} onPress={() => set({ relation: r.id })} testID={`together-relation-${r.id}`} />)}
-          </ScrollView>
+          {short || large ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail} style={s.railOut} accessibilityRole="radiogroup">{who}</ScrollView>
+          ) : <View style={s.wrap} accessibilityRole="radiogroup">{who}</View>}
         </Hand>
       )}
       <Hand index={2}><TheirView a={a} /></Hand>

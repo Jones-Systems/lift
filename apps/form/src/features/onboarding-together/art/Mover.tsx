@@ -102,7 +102,7 @@ const Figure = memo(function Figure({ clip, solved, k, w, person, ghost }: Rig &
       <Part {...p} name="nearShin" reach={46}><Shin tone={w.legs} hem={w.legsShade} /></Part>
       <Part {...p} name="nearThigh" reach={56}><Path d={limb(14.2, 9.9, 41, 1.6)} fill={w.legs} /><Path d="M4 12 C5 20 4.6 28 3.4 34" stroke={w.legsLight} strokeWidth={2.4} strokeLinecap="round" fill="none" opacity={0.7} /></Part>
       <Part {...p} name="pelvis" reach={32}><Hem w={w} person={person} /></Part>
-      <Part {...p} name="chest" reach={48}><Chest w={w} person={person} band={f === 'band-press'} /></Part>
+      <Part {...p} name="chest" reach={48}><Chest w={w} person={person} /></Part>
       <Part {...p} name="head" reach={46}><HeadShape w={w} person={person} /></Part>
 
       {f === 'band-press' && <Strap {...p} from="back" to="nearGrip" tone={w.band} thick={4.4} />}
@@ -145,7 +145,7 @@ export function Posed({ solved, person = 'coral' }: { solved: readonly number[];
       <G {...at('nearShin')}><Shin tone={w.legs} hem={w.legsShade} /></G>
       <G {...at('nearThigh')}><Path d={limb(14.2, 9.9, 41, 1.6)} fill={w.legs} /></G>
       <G {...at('pelvis')}><Hem w={w} person={person} /></G>
-      <G {...at('chest')}><Chest w={w} person={person} band={false} /></G>
+      <G {...at('chest')}><Chest w={w} person={person} /></G>
       <G {...at('head')}><HeadShape w={w} person={person} /></G>
       <G {...at('nearUpper')}><Path d={limb(10.2, 9, 27, 0.8)} fill={w.topShade} opacity={0.6} /></G>
       <G {...at('nearFore')}><ForeArm skin={w.skin} top={w.topLight} rib={w.topShade} wrist={w.wrist} /></G>
@@ -251,7 +251,7 @@ function Hem({ w, person }: { w: Wardrobe; person: MoverPerson }) {
     );
 }
 
-function Chest({ w, person, band }: { w: Wardrobe; person: MoverPerson; band: boolean }) {
+function Chest({ w, person }: { w: Wardrobe; person: MoverPerson }) {
   return (
     <>
       <Path d={chestPath} fill={w.top} />
@@ -270,7 +270,6 @@ function Chest({ w, person, band }: { w: Wardrobe; person: MoverPerson; band: bo
             <Path d="M-8 -41 C-3 -43.4 3 -43 6.6 -40 L11 -31 C8 -29.6 5.6 -30 4 -32 C0 -31.4 -6 -32.6 -9 -35 C-9.6 -37.4 -9 -39.6 -8 -41 Z" fill={w.topLight} />
           </>
         )}
-      {band && <Path d="M-14.6 -17 C-10 -15.4 -5 -14.6 0 -14.6" stroke={w.band} strokeWidth={4.4} strokeLinecap="round" fill="none" />}
     </>
   );
 }
@@ -315,7 +314,7 @@ function Shin({ tone, hem }: { tone: string; hem: string }) {
 function Shoe({ upper, sole, sock }: { upper: string; sole: string; sock: string }) {
   return (
     <>
-      <Path d="M-5.4 -13 L5 -13 L5.4 0 L-6 0 Z" fill={sock} />
+      <Ellipse cx={-0.4} cy={-4} rx={5.4} ry={6} fill={sock} />
       <Path d="M-8.8 5 C-9.8 -1 -9 -5.4 -6.4 -6.8 C-3 -5.2 2.6 -5.2 5.8 -7 C8.4 -5 11.4 -2.6 15.4 -1.4 C20 0 22.8 2 22.8 5.4 Z" fill={upper} />
       <Path d="M6.6 -4.6 L9.4 -1.4 M9.8 -3 L12 -0.4" stroke={sole} strokeWidth={1.5} strokeLinecap="round" />
       <Path d="M-9.8 4.4 C-3 5.4 14 5.4 23.2 4.2 C24 6.8 22.6 8.2 20.2 8.2 L-6.8 8.2 C-9.6 8.2 -10.4 6.8 -9.8 4.4 Z" fill={sole} />

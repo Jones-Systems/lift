@@ -37,17 +37,21 @@ function strands(c: Curve, count: number, gap: number, turns: number, phase: num
 const curves = (w: number, h: number): readonly { c: Curve; turns: number; phase: number }[] => [
   { c: [[-0.1 * w, 0.52 * h], [0.45 * w, 0.16 * h], [0.75 * w, 0.74 * h], [1.7 * w, 0.24 * h]], turns: 1.9, phase: 0.1 },
   { c: [[-0.1 * w, 0.78 * h], [0.6 * w, 0.98 * h], [0.7 * w, 0.3 * h], [1.7 * w, 0.66 * h]], turns: 2.3, phase: 0.75 },
-  { c: [[1.05 * w, -0.06 * h], [0.95 * w, 0.32 * h], [1.6 * w, 0.4 * h], [1.35 * w, 1.05 * h]], turns: 1.6, phase: 0.2 },
+  { c: [[1.15 * w, -0.34 * h], [0.85 * w, 0.32 * h], [1.6 * w, 0.4 * h], [1.35 * w, 1.05 * h]], turns: 1.6, phase: 0.2 },
 ];
 
 export const Ribbon = memo(function Ribbon({ index, width, height }: { index: 0 | 1 | 2; width: number; height: number }) {
   const k = width / ribbon.designWidth;
+  const m = ribbon.margin;
   const paths = useMemo(() => {
     const one = curves(width, height)[index];
     return strands(one.c, ribbon.strands, ribbon.gap * k, one.turns, one.phase);
   }, [index, width, height, k]);
   return (
-    <Svg width={width * 1.6} height={height} style={{ position: 'absolute', left: -width * 0.3, top: 0 }}>
+    <Svg
+      width={width * (1 + 2 * m)} height={height * (1 + 2 * m)} viewBox={`${width * (0.3 - m)} ${-height * m} ${width * (1 + 2 * m)} ${height * (1 + 2 * m)}`}
+      style={{ position: 'absolute', left: -width * m, top: -height * m }}
+    >
       {paths.map((d, i) => (
         <Path key={i} d={d} fill="none" stroke={weaves[index][i % weaves[index].length]} strokeWidth={ribbon.thread * k} strokeLinecap="round" />
       ))}

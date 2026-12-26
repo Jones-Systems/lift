@@ -185,6 +185,6 @@ export const planGeo = {
 
 /** The page, header and footer of the flow. */
 export const shellGeo = {
-  welcomeFoot: 196, welcomeTop: 72, arriveStage: 0.5, companyStage: 0.35, companyShort: 0.27, companyEasy: 0.29, heroFit: 390, minStage: 92, contentTop: 34, lift: 0.2,
+  welcomeFoot: 196, welcomeTop: 72, arriveStage: 0.5, companyStage: 0.35, companyShort: 0.27, companyEasy: 0.29, roomyStage: 0.33, lowStage: 150, heroFit: 390, minStage: 92, contentTop: 34, lift: 0.2,
   footShadow: '0 -14px 18px -6px', pill: 34,
 } as const;
