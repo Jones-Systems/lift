@@ -3,6 +3,7 @@
 // Layouts are worked out in points here and shared with the screens, so art and stripe always meet.
 import { DAY_KEYS } from '../../shared/controls/model';
 import { KITS, STARTS, type Answers, type Goal, type Kit, type Minutes, type Start, type Step } from '../model';
+import { pointAt } from './curve';
 import { goalColors, line, type BandShape, type Frame, type HeroHeight } from './shape';
 
 const HEADER = 56, FOOTER = 84;
@@ -58,10 +59,11 @@ export function wantPoints(f: Frame, goals: readonly Goal[]): number[] {
 export const BEFORE_WHOLE = 50;
 export function beforeLayout(f: Frame, start: Start | null) {
   const height = f.large ? LARGE.before : Math.max(f.short ? 330 : 430, room(f) - (f.short ? 48 : 52) * Math.min(1.35, f.scale) - 20);
-  const person = f.large ? 92 : f.short ? 104 : clamp(height * 0.27, 124, 168);
-  const leap = f.large ? 22 : f.short ? 20 : 34;
-  const high = f.large ? 146 : (f.short ? 58 : 84) + person * 0.98 + leap;
-  const low = f.large ? 196 : height - (f.short ? 128 : 176);
+  // The person is as large as the picture allows, and each terrace is one unhurried pair of steps from the next.
+  const person = f.large ? 92 : f.short ? 108 : clamp(Math.min(f.width / 1.8, height * 0.37), 150, 220);
+  const leap = f.large ? 14 : f.short ? 10 : 18;
+  const low = f.large ? 190 : height - (f.short ? 128 : 184);
+  const high = f.large ? 152 : Math.max(low - 2 * 46, 48 + person * 0.95 + leap + (f.short ? 18 : 25));
   const y = STARTS.map((s, i) => low + ((high - low) * i) / 2 - (s.id === start ? leap : 0));
   return { height, person, y };
 }
@@ -132,11 +134,18 @@ export function questionsShape(step: Step, a: Answers, f: Frame): BandShape | nu
   }
 }
 
-/** Level under each answer, with one smooth rise between them. */
+/** Where the terraces start and how far they run, as shares of the width; the nodes between are evenly spread. */
+const SPAN = { from: -0.14, length: 1.28 } as const;
+/** Height of a terrace line at `x`, both as shares, read from its nodes as they are drawn now. */
+export function groundAt(nodes: readonly number[], x: number): number {
+  'worklet';
+  return pointAt(nodes, Math.max(0, Math.min(1, (x - SPAN.from) / SPAN.length)))[1];
+}
+/** Level under each answer, with one easy slope between them. */
 function terraces(y: readonly number[]): number[] {
   return Array.from({ length: 33 }, (_, i) => {
-    const x = -0.14 + (i / 32) * 1.28, at = clamp(x * 3 - 0.5, 0, 2), k = Math.min(1, Math.floor(at));
-    const t = clamp((at - k - 0.11) / 0.6, 0, 1);
+    const x = SPAN.from + (i / 32) * SPAN.length, at = clamp(x * 3 - 0.5, 0, 2), k = Math.min(1, Math.floor(at));
+    const t = clamp((at - k - 0.14) / 0.72, 0, 1);
     return [x, y[k] + (y[k + 1] - y[k]) * t * t * (3 - 2 * t)];
   }).flat();
 }

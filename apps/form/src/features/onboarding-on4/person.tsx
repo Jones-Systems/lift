@@ -87,7 +87,7 @@ function draw(from: PersonMove, to: PersonMove, swap: number, t: number, weight:
   const tilt = p[2] * 0.75 + p[3];
   const tr = (tilt * Math.PI) / 180, hs = Math.sin(tr), hc = Math.cos(tr);
   // The head sits a little ahead of the shoulders, on a neck you can see.
-  const headX = sx + hs * 37 + hc * 4.5, headY = sy - hc * 37 + hs * 4.5 - air * 0.5;
+  const headX = sx + hs * 37 + hc * 3.4, headY = sy - hc * 37 + hs * 3.4 - air * 0.5;
   // The trunk is drawn around the hip–shoulder line: `along` from the hip up, `across` towards the front.
   const ux = Math.sin(lean), uy = -Math.cos(lean), vx = -uy, vy = ux;
   const P = (along: number, across: number) => `${f(hx + ux * along * tall + vx * across * wide)} ${f(hy + uy * along * tall + vy * across * wide)}`;
@@ -138,9 +138,11 @@ export type PersonProps = {
   happy?: boolean;
   /** Marks on the floor for where the feet go. */
   spots?: boolean;
+  /** The soft shadow on level ground. Left out on a slope. */
+  shade?: boolean;
 };
 
-export function Person({ move, size, t, reduce, playing = true, weight = false, label, style, testID, bands = 3, hail, happy = false, spots = false }: PersonProps) {
+export function Person({ move, size, t, reduce, playing = true, weight = false, label, style, testID, bands = 3, hail, happy = false, spots = false, shade = true }: PersonProps) {
   const own = useSharedValue(0);
   const drive = t ?? own;
   const alive = !reduce && playing && size >= 96;
@@ -183,7 +185,7 @@ export function Person({ move, size, t, reduce, playing = true, weight = false, 
     <View testID={testID} style={[box, style]} pointerEvents="none" accessible={!!label} accessibilityRole={label ? 'image' : undefined} accessibilityLabel={label}
       accessibilityElementsHidden={!label} importantForAccessibility={label ? 'yes' : 'no-hide-descendants'}>
       <Svg {...svg}>
-        <Ellipse cx={150} cy={BOX.ground + 2} rx={112} ry={9} fill={ink} opacity={0.13} />
+        {shade ? <Ellipse cx={150} cy={BOX.ground + 2} rx={112} ry={9} fill={ink} opacity={0.13} /> : null}
         {spots ? <Ellipse cx={186} cy={BOX.ground + 2} rx={42} ry={9} fill={stripe.cream} /> : null}
         {spots ? <Ellipse cx={186} cy={BOX.ground + 2} rx={49} ry={12} stroke={stripe.ember} strokeWidth={2.4} strokeDasharray={[7, 7]} strokeLinecap="round" fill="none" /> : null}
         {prop === 'wall' ? <Rect x={222} y={14} width={16} height={292} rx={8} fill={c.chair} /> : null}
@@ -270,14 +272,15 @@ function Head({ body, drive, k, happy, alive }: { body: SharedValue<Drawn>; driv
       <Svg width={box} height={box} viewBox="0 0 92 92">
         <Path d="M33 30 L66 24 C69.6 29 71 33.5 70.4 38 C70.4 41.4 72.4 44.8 75.6 49.4 C77 51.6 75.8 53.6 72.4 54 C71.8 55.4 72.8 56.4 72.6 58.2 C72.4 59.6 71.6 60 72 61.6 C72.4 63.6 71.4 64.8 70.6 65.8 C70 67 70.8 69 69.8 71.6 C68.2 76 63 77.6 57.6 76.6 C49 75 41.6 70 38 62 C35 55 33 44 33 30Z" fill={c.skin} />
         <Path d="M66.6 27.4 C71.6 24.4 72.6 16 66 11.4 C59 5.6 47 4.6 37 7.4 C22 11.6 14 24 16 39 C17.2 48.6 21.4 56.4 27.4 61.4 C30 63.2 32.6 62 33.8 59 L36.6 52.6 C36.2 48.4 37.4 44.6 40.6 43 L46.4 43.4 C46.4 38.4 48.4 34.6 52.4 32.2 C57.4 29.6 62.6 29.8 66.6 27.4Z" fill={c.hair} />
-        <Path d="M66 17.4 C58 13.4 47.6 14.4 39.6 20.6 C33.6 25.4 30.4 32 30.2 39 M52 10.4 C38 10.4 25.6 19 22.8 32.4 M62.4 24 C55 21.4 47.4 24.4 43.4 31 M24 45 C25 50 27 54 29.6 56.8" stroke={c.hairShade} strokeWidth={1.9} strokeLinecap="round" fill="none" />
+        <Path d="M18.6 49 C24 50 31 47.6 37 45 C36.4 48 36.4 50.4 36.6 52.6 L33.8 59 C32.6 62 30 63.2 27.4 61.4 C23.4 58.4 20.4 54 18.6 49Z" fill={c.hairShade} />
+        <Path d="M66 17.4 C58 13.4 47.6 14.4 39.6 20.6 C33.6 25.4 30.4 32 30.2 39 M52 10.4 C38 10.4 25.6 19 22.8 32.4 M62.4 24 C55 21.4 47.4 24.4 43.4 31 M47 43.4 C44.6 43.4 42 43 40.6 43" stroke={c.hairShade} strokeWidth={1.9} strokeLinecap="round" fill="none" />
         <Ellipse cx={40.6} cy={49.6} rx={4.8} ry={6.6} fill={c.skin} />
         <Path d="M39 46.4 C41.8 45 44 47.4 42.4 50.4" stroke={c.skinFar} strokeWidth={1.7} strokeLinecap="round" fill="none" />
         <Circle cx={40.2} cy={57.4} r={1.9} fill={stripe.gold} />
         <AEllipse animatedProps={eye} cx={63.4} cy={42.8} rx={2.1} fill={ink} />
         <Path d={happy ? 'M58.8 43 C60.8 40.2 64.8 39.8 67.8 41.6' : 'M58.8 42.2 C61 39.8 65 39.5 67.8 41.2'} stroke={ink} strokeWidth={1.9} strokeLinecap="round" fill="none" />
         {happy ? <Path d="M55.8 41.4 L53.4 40.4 M55.8 43.8 L53.4 44.4" stroke={c.skinFar} strokeWidth={1.3} strokeLinecap="round" fill="none" /> : null}
-        <Path d={happy ? 'M57.4 34.4 C60.6 32 65 32 68 34' : 'M57.4 35.4 C60.6 33.2 65 33.2 68.2 34.8'} stroke={c.hairShade} strokeWidth={2.4} strokeLinecap="round" fill="none" />
+        <Path d={happy ? 'M57.4 34.4 C60.6 32 65 32 68 34' : 'M57.4 35.4 C60.6 33.2 65 33.2 68.2 34.8'} stroke={c.hairShade} strokeWidth={2.2} strokeLinecap="round" fill="none" />
         <Path d={happy ? 'M58.4 53 C56.6 55.6 56.8 58.4 58.4 60.8' : 'M60.6 54.4 C59.4 56.2 59.4 57.8 60.2 59.2'} stroke={c.skinFar} strokeWidth={1.5} strokeLinecap="round" fill="none" />
         <APath animatedProps={smile} stroke={face.mouth} strokeWidth={2.1} strokeLinecap="round" fill="none" />
       </Svg>

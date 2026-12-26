@@ -30,7 +30,7 @@ const SOURCES = [
 export function WhyMovement() {
   return (
     <View style={{ gap: sp.s12 }}>
-      <Txt>For many long-lasting back, hip and knee problems, guidelines recommend exercise. Strength around a sore spot can help you do more of what you want.</Txt>
+      <Txt>Two published guidelines, one on long-lasting low back pain and one on osteoarthritis, both recommend exercise. We keep yours gentle and let you set the pace.</Txt>
       {SOURCES.map((x) => <Button key={x.url} kind="quiet" label={x.text} onPress={() => void Linking.openURL(x.url)} />)}
       <Txt role="meta" tone="soft">General information, not medical advice.</Txt>
     </View>

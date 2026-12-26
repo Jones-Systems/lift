@@ -1,8 +1,9 @@
 // The frame every ON4 screen shares: a slim header, a picture area where the stripe lives, the content and one
 // clear button. The stripe itself is drawn once, behind everything, by the flow.
-import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Reanimated, { useAnimatedScrollHandler, type SharedValue } from 'react-native-reanimated';
+import type { ReactNode, Ref } from 'react';
+import { StyleSheet, View, type ScrollView } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Reanimated, { useAnimatedScrollHandler, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { QUESTIONS, questionNumber, STEP_NAMES, type Answers, type Step } from './model';
@@ -30,11 +31,17 @@ export function heroHeight(step: Step, ui: Ui): number {
 }
 export const FULL_BLEED: readonly Step[] = ['hello', 'minute', 'done', 'first'];
 
-export function Header({ step, answers, onBack, onLook, back = true }: { step: Step; answers: Answers; onBack: () => void; onLook: () => void; back?: boolean }) {
+export function Header({ step, answers, onBack, onLook, back = true, field, scrollY }: { step: Step; answers: Answers; onBack: () => void; onLook: () => void; back?: boolean; field: string; scrollY: SharedValue<number> }) {
   const ui = useUi();
+  // Once the page moves, the header takes the screen's own colour, so nothing slides under the words.
+  const cover = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, scrollY.value / size.fade)) }));
   const n = questionNumber(step);
   return (
     <View style={s.header}>
+      <Reanimated.View pointerEvents="none" style={[s.cover, cover]}>
+        <View style={[s.fill, { backgroundColor: field }]} />
+        <Svg width="100%" height={size.fade}><Defs><LinearGradient id="on4-fade" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={field} /><Stop offset="1" stopColor={field} stopOpacity={0} /></LinearGradient></Defs><Rect width="100%" height={size.fade} fill="url(#on4-fade)" /></Svg>
+      </Reanimated.View>
       {back ? <Tap label="Back" onPress={onBack} testID="on4-back" style={s.round}><Icon name="arrow-left" color={ui.ink} /></Tap> : <Txt role="wordmark" style={s.name} testID="on4-wordmark">form</Txt>}
       <View style={s.middle} accessible={n > 0} accessibilityRole={n > 0 ? 'progressbar' : undefined}
         accessibilityLabel={n > 0 ? `Question ${n} of ${QUESTIONS.length}, ${STEP_NAMES[step]}` : undefined} accessibilityValue={n > 0 ? { min: 0, max: QUESTIONS.length, now: n } : undefined}>
@@ -64,7 +71,7 @@ function Beads({ n, answers }: { n: number; answers: Answers }) {
   );
 }
 
-export function Page({ hero, heroH, children, footer, scrollY, testID }: { hero?: ReactNode; heroH: number; children: ReactNode; footer?: ReactNode; scrollY: SharedValue<number>; testID?: string }) {
+export function Page({ hero, heroH, children, footer, scrollY, scroller, testID }: { scroller?: Ref<ScrollView>; hero?: ReactNode; heroH: number; children: ReactNode; footer?: ReactNode; scrollY: SharedValue<number>; testID?: string }) {
   const ui = useUi();
   const insets = useSafeAreaInsets();
   const onScroll = useAnimatedScrollHandler((e) => { scrollY.value = e.contentOffset.y; });
@@ -73,7 +80,7 @@ export function Page({ hero, heroH, children, footer, scrollY, testID }: { hero?
   const foot = footer ? <View style={[s.footer, { paddingBottom: insets.bottom + sp.s16 }, inline && s.footerInline]}>{footer}</View> : null;
   return (
     <View style={s.fill} testID={testID}>
-      <Reanimated.ScrollView onScroll={onScroll} scrollEventThrottle={16} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <Reanimated.ScrollView ref={scroller as never} onScroll={onScroll} scrollEventThrottle={16} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={{ height: heroH }}>{hero}</View>
         <View style={s.content}>{children}</View>
         {inline ? foot : null}
@@ -96,7 +103,8 @@ export function NextBar({ label = 'Next', note, onNext, skip, onSkip }: { label?
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  header: { minHeight: size.header, paddingHorizontal: sp.s12, flexDirection: 'row', alignItems: 'center', gap: sp.s8 },
+  cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: -size.fade },
+  header: { zIndex: 2, minHeight: size.header, paddingHorizontal: sp.s12, flexDirection: 'row', alignItems: 'center', gap: sp.s8 },
   round: { width: size.small, height: size.small, alignItems: 'center', justifyContent: 'center' },
   name: { paddingLeft: sp.s10 },
   middle: { flex: 1, alignItems: 'center' },

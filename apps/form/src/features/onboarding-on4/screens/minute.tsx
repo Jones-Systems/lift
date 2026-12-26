@@ -1,104 +1,174 @@
 // The guided minute. The cue is the biggest thing on the screen; the person, the stripe and the marker that rides on
-// it all move at the pace to follow. Every finished repetition adds a band, a stripe on her top and a small cheer.
-// Three ways out are always there: easier, pause, and "that's enough".
+// it all move at the pace to follow. Every finished repetition adds a band behind her and a line on her top.
+// Easier, pause and "that's enough" are always within reach, and stopping because something is wrong is met with care.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import Reanimated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Icon } from '../../shared/icons';
 import { UrgentHelp } from '../help';
-import { beatAt, MINUTE_REPS, MINUTE_SECONDS, minuteScript, repsAt, type MinuteMove } from '../model';
+import { beatAt, MINUTE_REPS, MINUTE_SECONDS, minuteMoves, minuteScript, repsAt, type MinuteMove } from '../model';
 import type { ScreenProps } from '../page';
 import { Person } from '../person';
 import { pointAt } from '../shapes/curve';
-import { EARNED, MINUTE_REST, MINUTE_UP } from '../shapes/opening';
+import { EARNED, MINUTE_REST, MINUTE_UP, openingShape } from '../shapes/opening';
 import { edge, round, size, sp, state, stripe, white } from '../tokens';
 import { Button, softEase, Tap, Txt, useSheet, useUi } from '../ui';
-import { Burst, disc, Hop, Out, Scene } from './openingScene';
+import { Glint, Out, Scene, Settle } from './openingScene';
 import { card } from './opening.tokens';
 
-const CHEERS = ['One!', 'Two!', 'Three!', 'One to go!', 'All five!'] as const;
 const HOW: Record<MinuteMove, readonly string[]> = {
   stand: ['Sit near the front of the chair, feet flat and under your knees.', 'Lean forward until your nose is over your toes.', 'Push the floor away and stand up tall.', 'Reach back for the seat and sit down slowly. Use your hands on the chair if you like.'],
   reach: ['Sit tall with your feet flat.', 'Float both arms up in front of you, only as high as feels nice.', 'Let them come down slowly to your knees.'],
 };
+/** What is said while changing from one movement to the other: never from the middle of a repetition. */
+const TURN: Record<MinuteMove, readonly [string, string]> = {
+  reach: ['Sit back down', 'No rush. We’ll carry on from the chair.'],
+  stand: ['Arms down', 'Settle first. Then we’ll try standing.'],
+};
+/** Coming down all the way takes this long, and then there is a breath, in milliseconds. */
+const DOWN = 3600, BREATH = 1000;
 
-export function MinuteScreen({ answers, set, next, drive, setReps, setStage, scrollY }: ScreenProps) {
+export function MinuteScreen({ answers, set, next, go, drive, setReps, setStage, scrollY }: ScreenProps) {
   const ui = useUi();
   const sheet = useSheet();
+  const allowed = minuteMoves(answers);
+  const move = allowed.includes(answers.move) || !allowed.length ? answers.move : allowed[0];
+  const other: MinuteMove = move === 'stand' ? 'reach' : 'stand';
   const [seconds, setSeconds] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [turning, setTurning] = useState<MinuteMove | null>(null);
+  const [stopped, setStopped] = useState(false);
   const spent = useRef(0);
-  const script = useMemo(() => minuteScript(answers.move), [answers.move]);
+  const made = useRef<Record<MinuteMove, number>>({ stand: 0, reach: 0 });
+  const wait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const script = useMemo(() => minuteScript(move), [move]);
   const beat = beatAt(script, seconds);
   const reps = repsAt(seconds);
+  const running = !paused && !turning && !stopped;
 
   useEffect(() => {
-    if (paused) return undefined;
+    if (!running) return undefined;
     let last = Date.now();
     const timer = setInterval(() => { const now = Date.now(); spent.current = Math.min(MINUTE_SECONDS, spent.current + (now - last) / 1000); last = now; setSeconds(spent.current); }, 200);
     return () => clearInterval(timer);
-  }, [paused]);
-  useEffect(() => { setReps(reps); }, [reps, setReps]);
-  useEffect(() => () => setReps(0), [setReps]);
+  }, [running]);
+  /** Counts each finished repetition under the movement it was really done with. */
+  const count = useCallback((total: number) => { const m = made.current; m[move] += Math.max(0, total - m.stand - m.reach); }, [move]);
+  useEffect(() => { count(reps); setReps(reps); }, [count, reps, setReps]);
+  useEffect(() => () => { setReps(0); if (wait.current) clearTimeout(wait.current); }, [setReps]);
   useEffect(() => {
+    if (turning || stopped) return;
     if (paused) { cancelAnimation(drive); return; }
     const target = beat.up ? 1 : 0;
     drive.value = ui.reduce ? target : withTiming(target, { duration: beat.travel * 1000, easing: softEase, reduceMotion: ReduceMotion.Never });
-  }, [beat, paused, drive, ui.reduce]);
-  const finish = useCallback(() => {
-    const s = spent.current;
-    next({ minute: s >= MINUTE_SECONDS - 9 ? 'done' : 'some', reps: repsAt(s), seconds: Math.round(s) });
-  }, [next]);
+  }, [beat, paused, turning, stopped, drive, ui.reduce]);
+  /** Brings her back to the seat first, from wherever she is. Returns how long that takes. */
+  const comeDown = () => {
+    const ms = Math.max(1200, drive.value * DOWN);
+    drive.value = ui.reduce ? 0 : withTiming(0, { duration: ms, easing: softEase, reduceMotion: ReduceMotion.Never });
+    return ms;
+  };
+  const turn = (to: MinuteMove) => {
+    if (turning) return;
+    if (drive.value < 0.06) { set({ move: to }); return; }
+    setTurning(to);
+    wait.current = setTimeout(() => {
+      // A repetition that was cut short starts again in the new way, so it is never counted as something it was not.
+      const again = script.find((b) => b.up && b.rep === beat.rep);
+      if (again && repsAt(spent.current) < beat.rep) { spent.current = again.at; setSeconds(again.at); }
+      set({ move: to });
+      setTurning(null);
+    }, comeDown() + BREATH);
+  };
+  const result = useCallback(() => {
+    const total = repsAt(spent.current);
+    count(total);
+    return { move, minute: total >= MINUTE_REPS ? 'done' as const : 'some' as const, reps: total, reaches: made.current.reach, seconds: Math.round(spent.current), feel: null };
+  }, [count, move]);
+  const finish = useCallback(() => next(result()), [next, result]);
   useEffect(() => { if (seconds >= MINUTE_SECONDS) finish(); }, [seconds, finish]);
-  const unwell = () => sheet({ title: 'Get help now', body: <UrgentHelp /> });
-  const how = () => { setPaused(true); sheet({ title: 'How to do it', body: <>{HOW[answers.move].map((x, i) => <Txt key={x}>{`${i + 1}. ${x}`}</Txt>)}</> }); };
+  const stop = () => { sheet(null); if (wait.current) clearTimeout(wait.current); comeDown(); set(result()); setTurning(null); setStopped(true); };
 
-  const easier = answers.move === 'reach';
+  const unwell = () => sheet({ title: 'Sit down and rest', body: (
+    <>
+      <Txt>There’s no need to finish. Sit until you feel steady.</Txt>
+      <Button label="Stop for today" onPress={stop} testID="on4-stop-today" />
+      <UrgentHelp />
+    </>
+  ) });
+  const how = () => { setPaused(true); sheet({ title: 'How to do it', body: <>{HOW[move].map((x, i) => <Txt key={x}>{`${i + 1}. ${x}`}</Txt>)}</> }); };
+  const seated = move === 'stand' && allowed.includes('reach');
+  const stuck = () => sheet({ title: 'Let’s find what works', body: (
+    <>
+      {seated ? <Button kind="soft" label="Do it sitting down" onPress={() => { sheet(null); turn('reach'); }} testID="on4-stuck-easier" /> : null}
+      <Button kind="soft" label="Show me how" onPress={how} testID="on4-stuck-how" />
+      <Button kind="soft" label="Finish here" onPress={() => { sheet(null); finish(); }} testID="on4-stuck-finish" />
+    </>
+  ) });
+
   const settling = beat.rep === 0;
-  // The last three seconds of settling count in; a finished repetition is cheered until the next one is under way.
-  const countIn = settling && !paused && seconds >= 4 ? Math.max(1, Math.ceil(7 - seconds)) : 0;
-  const working = !settling && beat.rep <= MINUTE_REPS;
+  // The last three seconds of settling count in.
+  const left = script[0].length - seconds;
+  const countIn = settling && running && left <= 3 ? Math.max(1, Math.ceil(left)) : 0;
+  const following = running && !settling && !beat.rest;
+  const made5 = beat.rep > MINUTE_REPS;
+  const shape = useMemo(() => openingShape('minute', answers, reps, ui), [answers, reps, ui]);
+  const [cue, detail] = stopped ? ['Let’s leave it there', 'Stay sitting for as long as you like. Nothing else needs doing today.']
+    : turning ? TURN[turning] : paused ? ['Taking a break', 'There’s no clock running. Carry on when you like.'] : [beat.cue, beat.detail];
   return (
     <Scene setStage={setStage} scrollY={scrollY} fit={0.88} shift={-0.035}
       top={(
         <>
-          <Txt role="hero" accessibilityRole="header" accessibilityLiveRegion="polite" testID="on4-cue">{paused ? 'Taking a break' : beat.cue}</Txt>
+          <Txt role="hero" accessibilityRole="header" accessibilityLiveRegion="polite" testID="on4-cue">{cue}</Txt>
           <View style={s.row}>
-            <Txt role="lead" style={s.fill}>{paused ? 'Breathe. We’ll wait as long as you like.' : beat.detail}</Txt>
-            <View style={s.side}>
-              <Clock seconds={seconds} />
-              {/* With large words the buttons can sit below the fold, so pausing is also up here. */}
-              {ui.large ? <Tap label={paused ? 'Carry on' : 'Pause'} onPress={() => setPaused(!paused)} testID="on4-pause-top" style={[s.quick, { backgroundColor: ui.action }]}><Icon name={paused ? 'play' : 'pause'} size={26} color={white} /></Tap> : null}
-            </View>
+            <Txt role="lead" style={s.fill}>{detail}</Txt>
+            {stopped ? null : (
+              <View style={s.side}>
+                <Clock seconds={seconds} />
+                {/* With large words the buttons can sit below the fold, so pausing is also up here. */}
+                {ui.large ? <Tap label={paused ? 'Carry on' : 'Pause'} onPress={() => setPaused(!paused)} testID="on4-pause-top" style={[s.quick, { backgroundColor: ui.action }]}><Icon name={paused ? 'play' : 'pause'} size={26} color={white} /></Tap> : null}
+              </View>
+            )}
           </View>
         </>
       )}
-      figure={(px) => <Person move={answers.move} size={px} t={drive} reduce={ui.reduce} bands={reps} spots={settling} happy={beat.rep > MINUTE_REPS} />}
+      under={(w, h) => (shape && reps > 0 && running && !ui.reduce ? <Glint key={reps} shape={shape} band={reps} width={w} height={h} wait={320} /> : null)}
+      figure={(px) => <Person move={move} size={px} t={drive} reduce={ui.reduce} bands={reps} spots={settling} happy={made5} />}
       over={(w, h) => (
         <>
-          {reps > 0 ? <Burst key={`b${reps}`} x={w * 0.5} y={h * 0.36} reach={Math.min(w * 0.44, h * 0.5)} colors={EARNED} count={12 + reps * 2} reduce={ui.reduce} /> : null}
-          {working && !paused ? <Pace drive={drive} up={beat.up} width={w} height={h} /> : null}
-          {countIn ? <Hop key={countIn} style={[s.count, disc, { left: w * 0.5 - card.count / 2 }]}><Txt role="number" align="center">{String(countIn)}</Txt></Hop> : null}
-          {reps > 0 && seconds < 7 + reps * 9 + 1.2 ? <Hop key={`c${reps}`} style={[s.cheer, { backgroundColor: ui.ink }]}><Txt role="heading" tone="white">{CHEERS[reps - 1]}</Txt></Hop> : null}
-          {settling ? <View style={s.feet} pointerEvents="none"><Txt role="meta" style={s.tag}>Feet flat here</Txt></View> : null}
+          {following ? <Pace drive={drive} up={beat.up} width={w} height={h} /> : null}
+          {countIn ? <Settle key={countIn} style={[s.count, { left: w * 0.62 }]}><Txt role="number" align="center">{String(countIn)}</Txt></Settle> : null}
+          {settling && !stopped ? <View style={s.feet} pointerEvents="none"><Txt role="meta" style={s.tag}>Feet flat here</Txt></View> : null}
         </>
       )}>
-      <View style={s.reps} accessible accessibilityLabel={`${reps} of ${MINUTE_REPS} done`}>
-        {Array.from({ length: MINUTE_REPS }, (_, i) => <Mark key={i} n={i} done={i < reps} now={i === beat.rep - 1} />)}
-      </View>
-      {paused ? (
+      {stopped ? null : (
+        <View style={s.reps} accessible accessibilityLabel={`${reps} of ${MINUTE_REPS} done`}>
+          {Array.from({ length: MINUTE_REPS }, (_, i) => <Mark key={i} n={i} done={i < reps} now={i === beat.rep - 1} />)}
+        </View>
+      )}
+      {stopped ? (
+        <>
+          <Txt align="center">You can stop here and come back any day.</Txt>
+          <Button kind="soft" label="When to get help" onPress={() => sheet({ title: 'When to get help', body: <UrgentHelp /> })} testID="on4-calm-help" />
+          <Button label="Just the questions, no moving" onPress={() => go(answers.start ? 'plan' : 'want')} testID="on4-calm-next" />
+        </>
+      ) : paused ? (
         <>
           <Button label="Carry on" icon="play" onPress={() => setPaused(false)} testID="on4-resume" />
-          <View style={s.pair}>
-            <View style={s.grow}><Out pill label="I don’t feel well" onPress={unwell} testID="on4-unwell" /></View>
-            <View style={s.grow}><Out pill label="Not for me" onPress={finish} testID="on4-not-for-me" /></View>
+          <View style={[s.pair, ui.large && s.stack]}>
+            <View style={s.half}><Button kind="soft" label="I don’t feel well" style={s.tight} onPress={unwell} testID="on4-unwell" /></View>
+            <View style={s.half}><Button kind="soft" label="This isn’t working for me" style={s.tight} onPress={stuck} testID="on4-not-working" /></View>
+          </View>
+          <View style={s.outs}>
+            {allowed.includes(other) && !turning ? <Out label={seated ? 'Make it easier' : 'Try standing'} onPress={() => turn(other)} testID="on4-make-easier" /> : <View />}
+            <Out label="That’s enough for me" onPress={finish} testID="on4-enough" />
           </View>
         </>
       ) : (
         <>
           <View style={s.pair}>
-            <View style={s.grow}><Button kind="soft" label={easier ? 'Try standing' : 'Make it easier'} style={s.tight} onPress={() => set({ move: easier ? 'stand' : 'reach' })} testID="on4-make-easier" /></View>
+            {allowed.includes(other) && !turning ? <View style={s.grow}><Button kind="soft" label={seated ? 'Make it easier' : 'Try standing'} style={s.tight} onPress={() => turn(other)} testID="on4-make-easier" /></View> : null}
             <View style={s.grow}><Button label="Pause" icon="pause" style={s.tight} onPress={() => setPaused(true)} testID="on4-pause" /></View>
           </View>
           <View style={s.outs}>
@@ -111,15 +181,16 @@ export function MinuteScreen({ answers, set, next, drive, setReps, setStage, scr
   );
 }
 
-/** One repetition on the crest: it fills, jumps and wears the colour of the band it added. */
+/** One repetition on the crest: it fills and wears the colour of the band it added. */
 function Mark({ n, done, now }: { n: number; done: boolean; now: boolean }) {
   const ui = useUi();
   const v = useSharedValue(1);
   useEffect(() => {
     if (!done || ui.reduce) return;
-    v.value = withSequence(withTiming(0.7, { duration: 90, reduceMotion: ReduceMotion.Never }), withSpring(1, { mass: 1, stiffness: 340, damping: 9, reduceMotion: ReduceMotion.Never }));
+    v.value = 0.72;
+    v.value = withSpring(1, { mass: 1, stiffness: 200, damping: 27, reduceMotion: ReduceMotion.Never });
   }, [done, ui.reduce, v]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - v.value) * 20 }, { scale: v.value }] }));
+  const motion = useAnimatedStyle(() => ({ transform: [{ scale: v.value }] }));
   return (
     <Reanimated.View style={[s.mark, { marginTop: Math.abs(n - 2.3) * Math.abs(n - 2.3) * 3, backgroundColor: done ? ui.ink : now ? stripe.gold : white, borderColor: done ? stripe[EARNED[n]] : now ? ui.ink : state.line, borderWidth: done ? card.ring : now ? edge.bold : edge.thin }, motion]}>
       {done ? <Icon name="check" size={20} color={white} /> : <Txt role="strong">{String(n + 1)}</Txt>}
@@ -127,16 +198,17 @@ function Mark({ n, done, now }: { n: number; done: boolean; now: boolean }) {
   );
 }
 
+const RIDE = 0.84;
 /** Rides the stripe up and down: which way to go now, and how fast. */
 function Pace({ drive, up, width, height }: { drive: SharedValue<number>; up: boolean; width: number; height: number }) {
   const ui = useUi();
   const motion = useAnimatedStyle(() => {
-    const a = pointAt(MINUTE_REST, 0.88), b = pointAt(MINUTE_UP, 0.88);
+    const a = pointAt(MINUTE_REST, RIDE), b = pointAt(MINUTE_UP, RIDE);
     const x = a[0] + (b[0] - a[0]) * drive.value, y = a[1] + (b[1] - a[1]) * drive.value;
     return { transform: [{ translateX: Math.min(width - card.dot - 6, x * width - card.dot / 2) }, { translateY: y * height - card.dot / 2 }] };
   });
   const turn = useSharedValue(up ? -90 : 90);
-  useEffect(() => { turn.value = ui.reduce ? (up ? -90 : 90) : withSpring(up ? -90 : 90, { mass: 1, stiffness: 190, damping: 13, reduceMotion: ReduceMotion.Never }); }, [turn, up, ui.reduce]);
+  useEffect(() => { turn.value = ui.reduce ? (up ? -90 : 90) : withSpring(up ? -90 : 90, { mass: 1, stiffness: 150, damping: 24, reduceMotion: ReduceMotion.Never }); }, [turn, up, ui.reduce]);
   const point = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
   return <Reanimated.View pointerEvents="none" style={[s.pace, { backgroundColor: ui.ink }, motion]}><Reanimated.View style={point}><Icon name="arrow-right" size={24} color={white} /></Reanimated.View></Reanimated.View>;
 }
@@ -165,10 +237,11 @@ const s = StyleSheet.create({
   mark: { width: card.mark, height: card.mark, borderRadius: round.pill, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: sp.s8, flexWrap: 'wrap' },
   grow: { flexGrow: 1 },
+  half: { flexGrow: 1, flexBasis: '44%' },
+  stack: { flexDirection: 'column' },
   tight: { paddingHorizontal: sp.s12 },
   outs: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' },
-  count: { position: 'absolute', top: sp.s4, minWidth: card.count, minHeight: card.count, borderRadius: round.pill },
-  cheer: { position: 'absolute', top: sp.s4, left: size.gutter, borderRadius: round.pill, paddingHorizontal: sp.s20, paddingVertical: sp.s10 },
+  count: { position: 'absolute', top: sp.s8, minWidth: sp.s56 },
   feet: { position: 'absolute', right: sp.s16, bottom: sp.s4, maxWidth: card.feet },
   tag: { textAlign: 'center' },
   pace: { position: 'absolute', left: 0, top: 0, width: card.dot, height: card.dot, borderRadius: card.dot / 2, alignItems: 'center', justifyContent: 'center' },

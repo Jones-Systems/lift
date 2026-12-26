@@ -29,6 +29,8 @@ export type Answers = Readonly<{
   move: MinuteMove;
   minute: 'done' | 'some' | 'skipped' | null;
   reps: number;
+  /** Of those, the seated reaches, when both movements were done. Left out when `move` says it all. */
+  reaches?: number;
   seconds: number;
   feel: Feel | null;
   goals: readonly Goal[];
@@ -99,7 +101,9 @@ export function dayName(day: DayKey): string { return DAY_NAMES[day]; }
 
 /* ---------------- the minute ---------------- */
 
-export type Beat = Readonly<{ at: number; length: number; cue: string; detail: string; up: boolean; travel: number; rep: number }>;
+export type Beat = Readonly<{ at: number; length: number; cue: string; detail: string; up: boolean; travel: number; rep: number;
+  /** Back on the seat for a breath: nothing to follow. */
+  rest?: boolean }>;
 export const MINUTE_SECONDS = 60;
 export const MINUTE_REPS = 5;
 
@@ -108,25 +112,33 @@ const WORDS: Record<MinuteMove, { settle: [string, string]; up: [string, string]
     settle: ['Sit tall', 'Come to the front of the chair, feet flat.'],
     up: ['Stand up', 'Lean forward, then push the floor away.'],
     down: ['Sit down slowly', 'Reach back for the seat. Take your time.'],
-    end: ['And breathe', 'Shoulders loose. That was your minute.'],
+    end: ['And breathe', 'That was your minute. Shoulders loose.'],
   },
   reach: {
     settle: ['Sit tall', 'Feet flat, hands on your knees.'],
     up: ['Reach up', 'Only as high as feels nice. Breathe in.'],
     down: ['Float them down', 'Let your arms come down slowly. Breathe out.'],
-    end: ['And breathe', 'Shoulders loose. That was your minute.'],
+    end: ['And breathe', 'That was your minute. Shoulders loose.'],
   },
 };
-/** Sixty seconds: settle for 7, five easy repetitions of 9, then 8 to breathe. */
+/** What is said on the seat between repetitions. */
+const RESTS = ['That’s one. Breathe out.', 'Two done. Breathe out.', 'Three. Past halfway.', 'Four. One more to go.'] as const;
+/** Seconds: getting ready, going up and standing there, coming down slowly, a breath on the seat. */
+const PACE = { settle: 6.5, up: 3.5, down: 4.25, rest: 1.75, upTravel: 2.75, downTravel: 4 } as const;
+const EACH = PACE.up + PACE.down + PACE.rest;
+/** Sixty seconds: settle, five easy repetitions with a breath between them, and what is left to breathe at the end. */
 export function minuteScript(move: MinuteMove): Beat[] {
   const w = WORDS[move];
-  const beats: Beat[] = [{ at: 0, length: 7, cue: w.settle[0], detail: w.settle[1], up: false, travel: 0.6, rep: 0 }];
+  const beats: Beat[] = [];
+  let at = 0;
+  const add = (length: number, words: readonly [string, string], up: boolean, travel: number, rep: number, rest?: boolean) => { beats.push({ at, length, cue: words[0], detail: words[1], up, travel, rep, ...(rest ? { rest } : {}) }); at += length; };
+  add(PACE.settle, w.settle, false, 0.6, 0);
   for (let rep = 1; rep <= MINUTE_REPS; rep += 1) {
-    const at = 7 + (rep - 1) * 9;
-    beats.push({ at, length: 4, cue: w.up[0], detail: w.up[1], up: true, travel: 2.4, rep });
-    beats.push({ at: at + 4, length: 5, cue: w.down[0], detail: w.down[1], up: false, travel: 3, rep });
+    add(PACE.up, w.up, true, PACE.upTravel, rep);
+    add(PACE.down, w.down, false, PACE.downTravel, rep);
+    if (rep < MINUTE_REPS) add(PACE.rest, ['Rest', RESTS[rep - 1]], false, 0.4, rep, true);
   }
-  beats.push({ at: 52, length: 8, cue: w.end[0], detail: w.end[1], up: false, travel: 0.6, rep: MINUTE_REPS + 1 });
+  add(MINUTE_SECONDS - at, w.end, false, 0.6, MINUTE_REPS + 1, true);
   return beats;
 }
 export function beatAt(script: readonly Beat[], seconds: number): Beat {
@@ -134,9 +146,9 @@ export function beatAt(script: readonly Beat[], seconds: number): Beat {
   for (const beat of script) if (beat.at <= seconds) found = beat;
   return found;
 }
-/** A repetition counts once the person is most of the way back down. */
+/** A repetition counts once the person is back down. */
 export function repsAt(seconds: number): number {
-  return Math.max(0, Math.min(MINUTE_REPS, Math.floor((seconds - 7 + 1.5) / 9)));
+  return Math.max(0, Math.min(MINUTE_REPS, Math.floor((seconds - PACE.settle + EACH - PACE.up - PACE.downTravel) / EACH)));
 }
 
 /** Whether the main button is ready, and the friendly reason when it is not. */
@@ -147,7 +159,6 @@ export function ready(step: Step, a: Answers): string | null {
   if (step === 'care-check' && !a.worsening) return 'Pick one, or go back and skip this.';
   return null;
 }
-/** The next screen; the care check appears only when an area was named. */
 /** The versions of the minute that are fine for this person. Pain that is new, severe, worse or not yet sorted out keeps
  *  its area out of the minute too, wherever it is offered; with none left the minute is not offered at all. */
 const MINUTE_USES: Record<MinuteMove, readonly Area[]> = { stand: ['knees', 'hips', 'back', 'balance'], reach: ['shoulders', 'back'] };
@@ -155,6 +166,7 @@ export function minuteMoves(a: Answers): readonly MinuteMove[] {
   const held = a.care.length > 0 && a.worsening !== 'no';
   return (['stand', 'reach'] as const).filter((m) => !held || !MINUTE_USES[m].some((area) => a.care.includes(area)));
 }
+/** The next screen; the care check appears only when an area was named. */
 export function after(step: Step, a: Answers): Step {
   // Someone who came back from the plan to look at the minute returns to that plan, not to the questions.
   if (step === 'hello' && a.minute === 'skipped') return a.start ? 'plan' : 'want';

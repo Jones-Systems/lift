@@ -1,23 +1,22 @@
-// How much strength work before. The stripe climbs three terraces; the one that fits springs up under the person.
-import { useEffect, useRef } from 'react';
+// How much strength work before. The stripe climbs three easy terraces; the one that fits rises to meet the person,
+// who walks up to it and shows a movement of that kind.
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Reanimated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Icon } from '../../shared/icons';
 import { ready, STARTS, type Start } from '../model';
 import { heroHeight, NextBar, Page, type ScreenProps } from '../page';
 import { Person } from '../person';
 import { setsFor, type FigureMove } from '../plan';
-import { BEFORE_WHOLE, beforeLayout, bundle, questionsShape } from '../shapes/questions';
+import { BOX, WALK } from '../poses';
+import { BEFORE_WHOLE, beforeLayout, bundle, groundAt, questionsShape } from '../shapes/questions';
 import { round, size, sp, state, type, white } from '../tokens';
-import { Pop, softEase, Tap, Txt, useUi, Why } from '../ui';
+import { softEase, Tap, Txt, useUi, Why } from '../ui';
 import { art, q } from './questions.tokens';
-import { Choice, Ground, Hop, LAND, useRide } from './questionsRide';
+import { Choice, Ground, Hop, useLand, useRide } from './questionsRide';
 
-/** Person drawing: the soles sit this far down its box, as a share of its width. */
-const SOLES = 1.012;
-const FIGURE: Record<Start, FigureMove> = { new: 'calf', returning: 'march', regular: 'row' };
-/** The chair they hold stands to the right, so the pair is centred together. */
-const ASIDE: Record<Start, number> = { new: 0.15, returning: 0.02, regular: 0 };
+/** What they do once they get there: knees up, a hip hinge, a row with two light weights. */
+const FIGURE: Record<Start, FigureMove> = { new: 'march', returning: 'hinge', regular: 'row' };
 
 export function BeforeScreen({ answers, set, next, scrollY }: ScreenProps) {
   const ui = useUi();
@@ -25,7 +24,10 @@ export function BeforeScreen({ answers, set, next, scrollY }: ScreenProps) {
   const { y, person } = beforeLayout(ui, answers.start);
   const half = bundle(answers, ui, BEFORE_WHOLE) / 2;
   const chosen = STARTS.findIndex((x) => x.id === answers.start);
-  const reply = chosen < 0 ? 'Any of these is a good place to start.' : answers.start === 'regular' && setsFor(answers) < 3 ? 'Great. Two sets to begin with, then we build.' : STARTS[chosen].reply;
+  const land = useLand(questionsShape('before', answers, ui)!.points, ui.reduce, ui.large ? 0 : 0.5);
+  // The ground below the picture comes up as one piece with the hill.
+  const floor = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, groundAt(land.value, 0) * heroH + half - heroH) }] }));
+  const reply = chosen < 0 ? 'Any of these is a good place to start.' : answers.start === 'regular' && setsFor(answers) < 3 ? 'Two sets to begin with, then we build.' : STARTS[chosen].reply;
   const head = (
     <View style={[s.head, !ui.large && s.headIn]}>
       <Txt role="title" accessibilityRole="header" style={s.fill}>Done strength work before?</Txt>
@@ -33,13 +35,13 @@ export function BeforeScreen({ answers, set, next, scrollY }: ScreenProps) {
     </View>
   );
   return (
-    <Page heroH={heroH} scrollY={scrollY} footer={<>{ui.large ? null : <View style={[s.floor, { width: ui.width, left: (Math.min(ui.width, size.maxWidth) - ui.width) / 2 }]} />}<NextBar onNext={() => next()} note={ready('before', answers)} /></>}
+    <Page heroH={heroH} scrollY={scrollY} footer={<>{ui.large ? null : <Reanimated.View style={[s.floor, { width: ui.width, left: (Math.min(ui.width, size.maxWidth) - ui.width) / 2 }, floor]} />}<NextBar onNext={() => next()} note={ready('before', answers)} /></>}
       hero={(
         <View style={s.fill} accessibilityRole={ui.large ? undefined : 'radiogroup'}>
-          {ui.large ? null : <Ground points={questionsShape('before', answers, ui)!.points} width={ui.width} height={heroH} depth={heroH} offset={half - 1} color={art.paper} reduce={ui.reduce} />}
+          {ui.large ? null : <Ground land={land} width={ui.width} height={heroH} depth={heroH} offset={half - 1} color={art.paper} />}
           {ui.large ? null : <View pointerEvents="box-none">{head}</View>}
+          <Walker i={Math.max(0, chosen)} land={land} heroH={heroH} half={half} size={person} start={answers.start} />
           {ui.large ? null : STARTS.map((x, i) => <Terrace key={x.id} i={i} on={i === chosen} top={y[i] + half} heroH={heroH} onPress={() => set({ start: x.id })} />)}
-          <Climber i={Math.max(0, chosen)} y={y[Math.max(0, chosen)] - half} size={person} start={answers.start} />
         </View>
       )}>
       {ui.large ? (
@@ -48,8 +50,8 @@ export function BeforeScreen({ answers, set, next, scrollY }: ScreenProps) {
           <View style={s.stack} accessibilityRole="radiogroup">{STARTS.map((x) => <Choice key={x.id} label={x.title} detail={x.detail} name={`${x.title}. ${x.detail}`} on={x.id === answers.start} onPress={() => set({ start: x.id })} testID={`on4-start-${x.id}`} />)}</View>
         </>
       ) : null}
-      {ui.large ? null : <View style={[s.floor, s.under]} />}
-      <Hop on={reply} by={0.02} style={ui.large ? undefined : { minHeight: (ui.short ? type.body[1] : type.lead[1]) * 2 * Math.min(1.35, ui.scale) }}><Txt role={ui.short ? 'body' : 'lead'} accessibilityLiveRegion="polite" testID="on4-reply">{reply}</Txt></Hop>
+      {ui.large ? null : <Reanimated.View style={[s.floor, s.under, floor]} />}
+      <View style={ui.large ? undefined : { minHeight: (ui.short ? type.body[1] : type.lead[1]) * 2 * Math.min(1.35, ui.scale) }}><Txt role={ui.short ? 'body' : 'lead'} accessibilityLiveRegion="polite" testID="on4-reply">{reply}</Txt></View>
     </Page>
   );
 }
@@ -58,53 +60,84 @@ export function BeforeScreen({ answers, set, next, scrollY }: ScreenProps) {
 function Terrace({ i, on, top, heroH, onPress }: { i: number; on: boolean; top: number; heroH: number; onPress: () => void }) {
   const ui = useUi();
   const x = STARTS[i];
-  const y = useRide(top, ui.reduce);
+  const y = useRide(top, ui.reduce, top + heroH * 0.5);
   const ride = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const wide = ui.width / 3;
   const radio = ui.short ? sp.s28 : q.radio;
   return (
     <Reanimated.View style={[s.terrace, { width: wide, left: wide * i }, ride]}>
-      <Pop index={i}>
-        <Tap role="radio" on={on} label={`${x.title}. ${x.detail}`} onPress={onPress} testID={`on4-start-${x.id}`} style={[s.answer, { minHeight: Math.max(sp.s88, heroH - top - sp.s8) }]}>
-          <View style={[s.plate, ui.short && s.plateShort, on && { backgroundColor: ui.action }]}>
-            <Hop on={on} by={0.3} style={[s.radio, { width: radio, height: radio, borderColor: on ? white : ui.ink, backgroundColor: on ? white : state.clear }]}>{on ? <Icon name="check" size={radio * 0.6} color={ui.action} /> : null}</Hop>
-            <Txt role="strong" align="center" tone={on ? 'white' : 'ink'}>{x.title}</Txt>
-            <Txt role="meta" align="center" tone={on ? 'white' : 'soft'}>{x.detail}</Txt>
-          </View>
-        </Tap>
-      </Pop>
+      <Tap role="radio" on={on} label={`${x.title}. ${x.detail}`} onPress={onPress} testID={`on4-start-${x.id}`} style={[s.answer, { minHeight: Math.max(sp.s88, heroH - top - sp.s8) }]}>
+        <View style={[s.plate, ui.short && s.plateShort, on && { backgroundColor: ui.action }]}>
+          <Hop on={on} by={0.12} style={[s.radio, { width: radio, height: radio, borderColor: on ? white : ui.ink, backgroundColor: on ? white : state.clear }]}>{on ? <Icon name="check" size={radio * 0.6} color={ui.action} /> : null}</Hop>
+          <Txt role="strong" align="center" tone={on ? 'white' : 'ink'}>{x.title}</Txt>
+          <Txt role="meta" align="center" tone={on ? 'white' : 'soft'}>{x.detail}</Txt>
+        </View>
+      </Tap>
     </Reanimated.View>
   );
 }
 
-/** The person waves from the foot of the stripe, then hops to the answer. They ride the stripe's own spring, so it
- * gives as they land. */
-function Climber({ i, y, size: wide, start }: { i: number; y: number; size: number; start: Start | null }) {
+const HIP = 160;
+/** Walks along the stripe with one foot always planted on it, then shows the movement twice and stands easy. */
+function Walker({ i, land, heroH, half, size: wide, start }: { i: number; land: SharedValue<number[]>; heroH: number; half: number; size: number; start: Start | null }) {
   const ui = useUi();
-  const x = ((i + 0.5) / 3) * ui.width - wide / 2 - wide * (start ? ASIDE[start] : 0);
-  const at = useRide(y, ui.reduce);
-  const side = useSharedValue(x);
-  const air = useSharedValue(0);
-  const land = useSharedValue(0);
-  const still = useSharedValue(0);
-  const wave = useSharedValue(0);
-  const last = useRef(start);
+  const place = ((i + 0.5) / 3) * ui.width;
+  const loop = (WALK.loop * wide) / BOX.w;
+  const enters = !start && !ui.reduce;
+  // Where this walk began and ends, how far through its two-step loop it started, and how many loops it takes.
+  const from = useSharedValue(enters ? -loop / 2 : place), to = useSharedValue(place);
+  const begun = useSharedValue(0), loops = useSharedValue(1), along = useSharedValue(enters ? 0 : 1), rep = useSharedValue(0), face = useSharedValue(1);
+  const [move, setMove] = useState<FigureMove | 'walk'>(enters ? 'walk' : 'march');
+  const seen = useRef<{ start: Start | null; place: number } | null>(null);
+
   useEffect(() => {
-    if (last.current === start) { side.value = x; return; }
-    last.current = start;
-    if (ui.reduce) { side.value = x; return; }
-    side.value = withTiming(x, { duration: 420, easing: softEase, reduceMotion: ReduceMotion.Never });
-    air.value = withSequence(ReduceMotion.Never, withTiming(1, { duration: 190, reduceMotion: ReduceMotion.Never }), withTiming(0, { duration: 230, easing: (t) => { 'worklet'; return t * t; }, reduceMotion: ReduceMotion.Never }));
-    land.value = withSequence(ReduceMotion.Never, withTiming(-0.5, { duration: 190, reduceMotion: ReduceMotion.Never }), withTiming(0, { duration: 210, reduceMotion: ReduceMotion.Never }), withTiming(1, { duration: 70, reduceMotion: ReduceMotion.Never }), withSpring(0, LAND));
-  }, [start, x, ui.reduce, side, air, land]);
-  useEffect(() => { if (!start && !ui.reduce) wave.value = withDelay(500, withTiming(5, { duration: 2600, easing: Easing.linear, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never); }, [start, ui.reduce, wave]);
-  const tall = wide * 1.1;
-  // The top terrace is close to the title, so the hop up there stays low.
-  const arc = i === STARTS.length - 1 ? 10 : 30;
-  const motion = useAnimatedStyle(() => ({
-    transform: [{ translateX: side.value }, { translateY: at.value - wide * SOLES + 2 - air.value * arc }, { translateY: tall / 2 }, { scaleX: 1 + land.value * 0.07 }, { scaleY: 1 - land.value * 0.13 }, { translateY: -tall / 2 }],
-  }));
-  return <Reanimated.View pointerEvents="none" style={[s.over, motion]}><Person move={start ? FIGURE[start] : 'march'} t={start ? undefined : still} hail={start ? undefined : wave} size={wide} reduce={ui.reduce} weight={start === 'regular'} /></Reanimated.View>;
+    const was = seen.current;
+    seen.current = { start, place };
+    if (ui.reduce || (was && was.start === start) || (!was && start)) { from.value = place; to.value = place; along.value = 1; if (ui.reduce && start) setMove(FIGURE[start]); return undefined; }
+    const now = from.value + (to.value - from.value) * along.value;
+    const turned = (begun.value + loops.value * along.value) % 1;
+    const far = Math.abs(place - now);
+    const count = far < 2 ? 0 : Math.max(1, Math.round(far / loop + turned)) - turned;
+    const wait = rep.value > 0.03 ? 140 : 0;
+    const time = count ? 280 + count * 680 : 0;
+    rep.value = withTiming(0, { duration: 140, reduceMotion: ReduceMotion.Never });
+    if (count) {
+      from.value = now; to.value = place; begun.value = turned; loops.value = count;
+      along.value = 0;
+      along.value = withDelay(wait, withTiming(1, { duration: time, easing: Easing.bezier(0.36, 0.18, 0.5, 1), reduceMotion: ReduceMotion.Never }), ReduceMotion.Never);
+      face.value = withTiming(place < now ? -1 : 1, { duration: 130, reduceMotion: ReduceMotion.Never });
+    }
+    if (count) setMove('walk');
+    const stands = start ? undefined : setTimeout(() => setMove('march'), wait + time + 20);
+    if (!start) return () => clearTimeout(stands);
+    const half1 = 1150, reps = 2;
+    const shows = setTimeout(() => {
+      face.value = withTiming(1, { duration: 130, reduceMotion: ReduceMotion.Never });
+      setMove(FIGURE[start]);
+      const go = (v: number) => withTiming(v, { duration: half1, easing: softEase, reduceMotion: ReduceMotion.Never });
+      rep.value = withDelay(620, withRepeat(withSequence(go(1), go(0)), reps, false, undefined, ReduceMotion.Never), ReduceMotion.Never);
+    }, wait + time + 40);
+    const rests = setTimeout(() => setMove('march'), wait + time + 900 + half1 * 2 * reps);
+    return () => { clearTimeout(shows); clearTimeout(rests); };
+  }, [start, place, loop, ui.reduce, from, to, begun, loops, along, rep, face]);
+
+  // While walking the pose comes from how far they have come, so no foot ever slides.
+  const pose = useDerivedValue(() => (along.value > 0 && along.value < 1 ? (begun.value + loops.value * along.value) % 1 : rep.value));
+  const motion = useAnimatedStyle(() => {
+    const at = begun.value + loops.value * along.value;
+    const spot = (loop2: number) => from.value + ((to.value - from.value) * (loop2 - begun.value)) / (loops.value || 1);
+    // The body rises onto each foot as it takes the weight.
+    const foot = Math.floor(at * 2 + 0.0001) / 2, k = Math.max(0, Math.min(1, ((at - foot) * 2 - 0.24) / 0.52));
+    const ground = (x: number) => groundAt(land.value, x / ui.width) * heroH - half;
+    const a = ground(spot(foot)), b = ground(spot(foot + 0.5));
+    return {
+      transform: [
+        { translateX: from.value + (to.value - from.value) * along.value - wide / 2 }, { translateY: a + (b - a) * k * k * (3 - 2 * k) - (wide * (BOX.ground - 1)) / BOX.w },
+        { scaleX: face.value }, { translateX: (wide * (BOX.w / 2 - HIP)) / BOX.w },
+      ],
+    };
+  });
+  return <Reanimated.View pointerEvents="none" style={[s.over, motion]}><Person move={move} t={pose} size={wide} reduce={ui.reduce} weight={start === 'regular'} bands={5} shade={false} /></Reanimated.View>;
 }
 
 const s = StyleSheet.create({

@@ -104,7 +104,7 @@ function Flow({ start, answers, setAnswers }: { start: Step; answers: Answers; s
         <Bands shape={shape} width={ui.width} height={ui.height} drive={full ? drive : undefined} reduce={ui.reduce} />
       </Reanimated.View>
       <SheetHost>
-        <Header step={step} answers={answers} back={step !== 'hello' || trail.length > 1} onBack={back} onLook={() => set({ look: answers.look === 'easy' ? 'standard' : 'easy' })} />
+        <Header field={ui.easier ? easy.field : field[FIELDS[step]]} scrollY={scrollY} step={step} answers={answers} back={step !== 'hello' || trail.length > 1} onBack={back} onLook={() => set({ look: answers.look === 'easy' ? 'standard' : 'easy' })} />
         <View key={step} style={s.fill} testID={`on4-${step}`}>
           <Screen step={step} answers={answers} set={set} next={next} back={back} go={go} drive={drive} setReps={setReps} setStage={setStage} scrollY={scrollY} restart={restart} />
         </View>

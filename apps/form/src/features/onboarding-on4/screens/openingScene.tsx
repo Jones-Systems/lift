@@ -1,18 +1,21 @@
 // The picture the opening screens share. The whole screen is the scene: words in the open sky, the person on the
 // crest of a pale hill, and the controls lying on that hill, so nothing to read ever sits on a band.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import Reanimated, { Easing, ReduceMotion, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedProps, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BOX } from '../poses';
 import type { ScreenProps } from '../page';
-import type { StripeColor } from '../shapes/shape';
-import { easy, edge, ink, round, size as sizes, sp, stripe, white } from '../tokens';
+import { bandPath, nodes, NODES } from '../shapes/curve';
+import type { BandShape } from '../shapes/shape';
+import { easy, edge, round, size as sizes, sp, stripe, white } from '../tokens';
 import { Tap, Txt, useUi } from '../ui';
-import { card, hill, pops } from './opening.tokens';
+import { card, glow, hill } from './opening.tokens';
 
-const HOP = { mass: 1, stiffness: 210, damping: 15, reduceMotion: ReduceMotion.Never } as const;
+const APath = Reanimated.createAnimatedComponent(Path);
+/** One settle, no bounce: the way everything on these screens arrives. */
+export const SETTLE = { mass: 1, stiffness: 120, damping: 21, reduceMotion: ReduceMotion.Never } as const;
 
 type SceneProps = Pick<ScreenProps, 'setStage' | 'scrollY'> & {
   /** Words above the picture. */
@@ -23,12 +26,14 @@ type SceneProps = Pick<ScreenProps, 'setStage' | 'scrollY'> & {
   fit?: number;
   /** Extra art or marks inside the picture, in its own coordinates. */
   over?: (width: number, height: number) => ReactNode;
+  /** Pieces of the stripe drawn by the screen itself: behind the person and the hill, over the stripe. */
+  under?: (width: number, height: number) => ReactNode;
   /** What lies on the hill. */
   children: ReactNode;
   late?: boolean; minStage?: number; shift?: number;
 };
 
-export function Scene({ top, figure, fit = 0.84, over, children, setStage, scrollY, late = false, minStage, shift = 0 }: SceneProps) {
+export function Scene({ top, figure, fit = 0.84, over, under, children, setStage, scrollY, late = false, minStage, shift = 0 }: SceneProps) {
   const ui = useUi();
   const insets = useSafeAreaInsets();
   const [box, setBox] = useState({ y: 0, height: 0 });
@@ -38,7 +43,7 @@ export function Scene({ top, figure, fit = 0.84, over, children, setStage, scrol
   useEffect(() => { if (box.height) setStage(box.y, box.height); }, [box, setStage]);
   const onScroll = useAnimatedScrollHandler((e) => { scrollY.value = e.contentOffset.y; });
   const rise = useSharedValue(ui.reduce ? 1 : 0);
-  useEffect(() => { if (!ui.reduce) rise.value = withSpring(1, HOP); }, [rise, ui.reduce]);
+  useEffect(() => { if (!ui.reduce) rise.value = withSpring(1, SETTLE); }, [rise, ui.reduce]);
   const ground = useAnimatedStyle(() => ({ transform: [{ scaleY: 0.72 + rise.value * 0.28 }] }));
   const w = ui.width;
   const size = box.height ? Math.min(w * 0.92, (box.height * fit * BOX.w) / BOX.ground) : 0;
@@ -49,6 +54,7 @@ export function Scene({ top, figure, fit = 0.84, over, children, setStage, scrol
   return (
     <Reanimated.ScrollView onScroll={onScroll} scrollEventThrottle={16} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" bounces={false}>
       <View style={[s.top, { minHeight: kept }]} onLayout={(e) => { const height = Math.floor(e.nativeEvent.layout.height); if (height > kept) setHeld({ scale: ui.scale, width: ui.width, height }); }}>{top}</View>
+      {under && box.height ? <View pointerEvents="none" style={[s.under, { top: box.y, height: box.height }]}>{under(w, box.height)}</View> : null}
       <View style={[s.stage, { minHeight: minStage ?? (figure ? (ui.short && !ui.large ? card.stageShort : card.stageMin * (ui.large ? 1.4 : 1)) : 0) }]} pointerEvents="box-none"
         onLayout={(e) => { const { y, height } = e.nativeEvent.layout; if (Math.abs(y - box.y) > 1 || Math.abs(height - box.height) > 1) setBox({ y, height }); }}>
         {over && box.height ? <View style={StyleSheet.absoluteFill} pointerEvents="box-none">{over(w, box.height)}</View> : null}
@@ -74,42 +80,86 @@ export function Scene({ top, figure, fit = 0.84, over, children, setStage, scrol
 /** A small underlined way out. Two of them share a line even on a narrow phone. */
 export function Out({ label, onPress, testID, pill = false }: { label: string; onPress: () => void; testID?: string; pill?: boolean }) {
   const ui = useUi();
-  return <Tap label={label} onPress={onPress} testID={testID} style={[s.out, pill && [s.pill, { borderColor: ui.ink }]]}><Txt role="meta" align="center" style={pill ? undefined : s.under}>{label}</Txt></Tap>;
+  return <Tap label={label} onPress={onPress} testID={testID} style={[s.out, pill && [s.pill, { borderColor: ui.ink }]]}><Txt role="meta" align="center" style={pill ? undefined : s.line}>{label}</Txt></Tap>;
 }
 
-/** Short pieces of stripe thrown out from one point, once. They fall and are gone; nothing waits for them. */
-export function Burst({ x, y, reach, colors, count = 16, reduce }: { x: number; y: number; reach: number; colors: readonly StripeColor[]; count?: number; reduce: boolean }) {
+/** The stripe is drawn a little thinner on a low picture; pieces drawn here must match it. */
+const scaleOf = (height: number) => Math.min(1.15, Math.max(0.5, height / 320));
+/** Every band of a shape at rest or lifted, with its path and roughly how long that is. */
+function lay(shape: BandShape, points: readonly number[], width: number, height: number) {
+  const line = nodes(points), thick = shape.thick * scaleOf(height);
+  const widths = shape.colors.map((_, i) => shape.widths?.[i] ?? 1), total = widths.reduce((a, b) => a + b, 0);
+  let length = 0, before = 0;
+  for (let i = 1; i < NODES; i += 1) length += Math.hypot((line[i * 2] - line[i * 2 - 2]) * width, (line[i * 2 + 1] - line[i * 2 - 1]) * height);
+  const bands = shape.colors.map((color, i) => { const at = (before + widths[i] / 2 - total / 2) * thick * 0.97; before += widths[i]; return { color, wide: widths[i] * thick * 1.02, d: bandPath(line, width, height, at, 1) }; });
+  return { line, length: length * 1.12, bands, half: (total * thick * 0.97) / 2 };
+}
+const sky = (height: number) => ({ position: 'absolute', left: 0, top: -height * 1.5 }) as const;
+
+/** How long the one sweep on the win takes. */
+export const SWEEP = 1500;
+/** The whole stripe drawing itself along its line in one sweep, band just behind band. */
+export function Sweep({ shape, width, height, wait }: { shape: BandShape; width: number; height: number; wait: number }) {
+  const { bands, length } = useMemo(() => lay(shape, shape.lifted ?? shape.points, width, height), [shape, width, height]);
   const p = useSharedValue(0);
-  const [flying, setFlying] = useState(!reduce);
-  useEffect(() => { const timer = setTimeout(() => setFlying(false), 1400); return () => clearTimeout(timer); }, []);
-  useEffect(() => { if (!reduce) p.value = withTiming(1, { duration: 1300, easing: Easing.linear, reduceMotion: ReduceMotion.Never }); }, [p, reduce]);
-  if (!flying) return null;
-  return <View pointerEvents="none" style={[s.burst, { left: x, top: y }]}>{Array.from({ length: count }, (_, i) => <Piece key={i} i={i} count={count} p={p} reach={reach} color={stripe[colors[i % colors.length]]} />)}</View>;
+  useEffect(() => {
+    p.value = withDelay(wait, withTiming(1, { duration: SWEEP, easing: Easing.bezier(0.5, 0.05, 0.25, 1), reduceMotion: ReduceMotion.Never }), ReduceMotion.Never);
+    return () => cancelAnimation(p);
+  }, [p, wait]);
+  return (
+    <Svg width={width} height={height * 3} viewBox={`0 ${-height * 1.5} ${width} ${height * 3}`} style={sky(height)}>
+      {bands.map((b, i) => <Drawing key={b.color} d={b.d} length={length} wide={b.wide} color={stripe[b.color]} p={p} late={i * 0.035} />)}
+    </Svg>
+  );
 }
-function Piece({ i, count, p, reach, color }: { i: number; count: number; p: SharedValue<number>; reach: number; color: string }) {
-  const angle = (i / count) * Math.PI * 2 + (i % 3) * 0.19;
-  const far = reach * (0.72 + ((i * 37) % 11) / 24);
-  const spin = ((i % 5) - 2) * 130;
-  const motion = useAnimatedStyle(() => {
-    const out = 1 - Math.pow(1 - Math.min(1, p.value * 1.5), 3);
-    return { transform: [{ translateX: Math.cos(angle) * far * out }, { translateY: Math.sin(angle) * far * 0.56 * out - reach * 0.1 * out + p.value * p.value * reach * 0.26 }, { rotate: `${(angle * 180) / Math.PI + 90 + spin * p.value}deg` }, { scale: Math.min(1, p.value * 9) * Math.min(1, (1 - p.value) * 3.2) }] };
-  });
-  return <Reanimated.View style={[s.piece, { height: i % 2 ? pops.long : pops.short, backgroundColor: color }, motion]} />;
+function Drawing({ d, length, wide, color, p, late }: { d: string; length: number; wide: number; color: string; p: SharedValue<number>; late: number }) {
+  const props = useAnimatedProps(() => { const k = Math.max(0, Math.min(1, p.value * (1 + late) - late)); return { strokeDashoffset: length * (1 - k), strokeWidth: k > 0 ? wide : 0 }; });
+  return <APath animatedProps={props} d={d} stroke={color} strokeDasharray={[length, length]} strokeLinecap="butt" fill="none" />;
 }
 
-/** Something round that jumps into place: the count in, a finished repetition, the medal. */
-export function Hop({ children, style, delay = 0, leave }: { children: ReactNode; style?: object; delay?: number; leave?: number }) {
+/** A light that runs once along the stripe, or along one band of it, and is gone. */
+export function Glint({ shape, lifted = false, band, width, height, wait = 0 }: { shape: BandShape; lifted?: boolean; band?: number; width: number; height: number; wait?: number }) {
+  const { bands, length } = useMemo(() => lay(shape, lifted ? shape.lifted ?? shape.points : shape.points, width, height), [shape, lifted, width, height]);
+  const p = useSharedValue(0);
+  useEffect(() => { p.value = withDelay(wait, withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.Never }), ReduceMotion.Never); return () => cancelAnimation(p); }, [p, wait]);
+  const widest = bands.reduce((a, b, i) => (b.wide > bands[a].wide ? i : a), 0);
+  const lit = bands[Math.min(bands.length - 1, band ?? widest)];
+  const run = length * 0.2;
+  const props = useAnimatedProps(() => ({ strokeDashoffset: run - p.value * (length + run), strokeOpacity: glow.light * Math.min(1, p.value * 8, (1 - p.value) * 5) }));
+  return (
+    <Svg width={width} height={height * 3} viewBox={`0 ${-height * 1.5} ${width} ${height * 3}`} style={sky(height)}>
+      <APath animatedProps={props} d={lit.d} stroke={white} strokeWidth={Math.max(3, lit.wide * 0.3)} strokeDasharray={[run, length * 2]} strokeLinecap="round" fill="none" />
+    </Svg>
+  );
+}
+
+/** The next band, not made yet: only its outline, lying along the outside of the stripe and moving with it. */
+export function NextBand({ shape, width, height, drive, color, reduce }: { shape: BandShape; width: number; height: number; drive: SharedValue<number>; color: string; reduce: boolean }) {
+  const { half } = useMemo(() => lay(shape, shape.points, width, height), [shape, width, height]);
+  const rest = useMemo(() => nodes(shape.points), [shape]), up = useMemo(() => nodes(shape.lifted ?? shape.points), [shape]);
+  const show = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => { if (!reduce) show.value = withDelay(900, withTiming(1, { duration: 700, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never); }, [reduce, show]);
+  const wide = glow.next;
+  const at = (now: readonly number[], offset: number) => { 'worklet'; return bandPath(now, width, height, half + glow.gap + offset, 1); };
+  const lie = () => { 'worklet'; return rest.map((v, i) => v + (up[i] - v) * drive.value); };
+  const edges = useAnimatedProps(() => { const now = lie(); return { d: at(now, 0) + at(now, wide), strokeOpacity: show.value }; });
+  const inside = useAnimatedProps(() => ({ d: at(lie(), wide / 2), strokeOpacity: show.value * glow.faint }));
+  return (
+    <Svg width={width} height={height * 3} viewBox={`0 ${-height * 1.5} ${width} ${height * 3}`} style={sky(height)}>
+      <APath animatedProps={inside} stroke={white} strokeWidth={wide} fill="none" />
+      <APath animatedProps={edges} stroke={color} strokeWidth={2} fill="none" />
+    </Svg>
+  );
+}
+
+/** Something that arrives in place: grows a little and settles once. */
+export function Settle({ children, style, delay = 0 }: { children: ReactNode; style?: object; delay?: number }) {
   const { reduce } = useUi();
   const v = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => {
-    if (reduce) return;
-    const land = withDelay(delay, withSpring(1, { mass: 1, stiffness: 320, damping: 12, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never);
-    v.value = leave ? withSequence(land, withDelay(leave, withTiming(0, { duration: 180, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never)) : land;
-  }, [delay, leave, reduce, v]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ scale: v.value }, { rotate: `${(1 - v.value) * -14}deg` }] }));
+  useEffect(() => { if (!reduce) v.value = withDelay(delay, withSpring(1, { mass: 1, stiffness: 260, damping: 30, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never); }, [delay, reduce, v]);
+  const motion = useAnimatedStyle(() => ({ opacity: Math.min(1, v.value * 2), transform: [{ scale: 0.8 + v.value * 0.2 }] }));
   return <Reanimated.View style={[style, motion]}>{children}</Reanimated.View>;
 }
-export const disc = { alignItems: 'center', justifyContent: 'center', backgroundColor: white, borderColor: ink } as const;
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
@@ -125,7 +175,6 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: sizes.gutter, gap: sp.s8, width: '100%', maxWidth: sizes.maxWidth, alignSelf: 'center' },
   out: { minHeight: sizes.dot, justifyContent: 'center', paddingHorizontal: sp.s8 },
   pill: { backgroundColor: white, borderRadius: round.pill, borderWidth: edge.thin, paddingHorizontal: sp.s16 },
-  under: { textDecorationLine: 'underline' },
-  burst: { position: 'absolute' },
-  piece: { position: 'absolute', width: pops.wide, borderRadius: pops.wide / 2, marginLeft: -pops.wide / 2, marginTop: -pops.long / 2 },
+  under: { position: 'absolute', left: 0, right: 0 },
+  line: { textDecorationLine: 'underline' },
 });
