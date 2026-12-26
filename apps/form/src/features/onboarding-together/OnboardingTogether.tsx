@@ -10,14 +10,14 @@ import { Band } from './art/Band';
 import { Stage, type SceneName } from './art/Stage';
 import { LookProvider, Txt, useLook } from './look';
 import {
-  answer, changeLine, EMPTY, nextDay, pathFor, questionNumber, QUESTION_COUNT, RED_FLAGS, relationOf, sampleAnswers, SKIPPABLE, STEP_NAME, stepReady, todayIndex,
+  answer, changeLine, EMPTY, mateOf, needsCheck, nextDay, pathFor, questionNumber, QUESTION_COUNT, RED_FLAGS, sampleAnswers, SKIPPABLE, STEP_NAME, stepReady, todayIndex,
   type Answers, type Company, type InfoId, type StepId,
 } from './model';
-import { CompanyStep, InviteStep, KeepStep, NoteStep, SharingStep } from './screens/company';
+import { CompanyStep, FacesSheet, InviteStep, KeepStep, NoteStep, SharingStep } from './screens/company';
 import { ArriveStep, DoorStep, PlanStep, StartSheet, type Arrival } from './screens/plan';
 import { CareCheckStep, CarePauseStep, CareStep, ExperienceStep, FeelStep, GoalStep, LookStep, PlaceStep, WeekStep } from './screens/questions';
 import { bandGeo, easyScale, geo, motion, shellGeo as G, sp, type, type LookName } from './tokens';
-import { Btn, DirectionContext, InfoContext, InfoSheet, RevealContext, RoundBtn, Sheet } from './ui';
+import { Btn, DirectionContext, InfoContext, InfoSheet, MeContext, RevealContext, RoundBtn, Sheet } from './ui';
 
 /** `state` in the gallery address: a step, optionally with company and look, such as `plan`, `plan-group` or `week-easy`. */
 export function readState(state: string | undefined): { step: StepId; answers: Answers } {
@@ -59,6 +59,9 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   const [urgent, setUrgent] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [faces, setFaces] = useState(false);
+  /** A movement is open on the plan: the picture makes room for it. */
+  const [reading, setReading] = useState(false);
   const [missing, setMissing] = useState(false);
   const [arrival, setArrival] = useState<Arrival>(() => ({ kind: 'saved', when: nextDay(answers.days, todayIndex(new Date())), nudge: false }));
   const [box, setBox] = useState({ width: look.width, height: look.height });
@@ -78,6 +81,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
     const next = path[Math.max(0, Math.min(path.length - 1, to))];
     setDirection(to >= at ? 1 : -1);
     setMissing(false);
+    setReading(false);
     setStep(next);
     offset.current = 0;
     scroll.current?.scrollTo({ y: 0, animated: false });
@@ -102,7 +106,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
 
   const cover = step === 'welcome';
   const top = insets.top;
-  const share = step === 'company' ? (look.short ? G.companyShort : easy ? G.companyEasy : G.companyStage) : step === 'arrive' && arrival.kind !== 'started' ? G.arriveStage : look.short ? geo.stage.short : ROOMY.has(step) && !easy ? G.roomyStage : geo.stage.tall;
+  const share = reading ? G.readingStage : step === 'company' ? (look.short ? G.companyShort : easy ? G.companyEasy : G.companyStage) : step === 'arrive' && arrival.kind !== 'started' ? G.arriveStage : look.short ? geo.stage.short : ROOMY.has(step) && !easy ? G.roomyStage : geo.stage.tall;
   const ground = cover ? box.height - foot : Math.round(Math.max(G.minStage + top, box.height * (large ? geo.stage.large : share) + top * G.insetShare));
   groundRef.current = ground;
   // On a low stage the step count moves next to Back, so faces can use the rest of that row.
@@ -124,6 +128,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   const done = q ? q - 1 + (ready.ready ? 1 : 0) : cover ? 0 : QUESTION_COUNT;
   const amount = cover ? 0.04 : q ? (q - 1 + (ready.ready ? 1 : 0.35)) / (QUESTION_COUNT + 1) : 1.02;
   const ownActions = cover || step === 'invite' || step === 'keep' || step === 'door' || step === 'arrive';
+  const swappable = step === 'company' || step === 'sharing';
   const w = box.width;
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -146,7 +151,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
       case 'care-pause': return <CarePauseStep {...p} onUrgent={() => setUrgent(true)} />;
       case 'feel': return <FeelStep {...p} />;
       case 'look': return <LookStep {...p} />;
-      case 'plan': return <PlanStep {...p} today={today} />;
+      case 'plan': return <PlanStep {...p} today={today} onReading={setReading} />;
       case 'invite': return <InviteStep {...p} onNext={() => go(at + 1)} />;
       case 'keep': return <KeepStep a={answers} onNext={() => go(at + 1)} />;
       case 'door': return <DoorStep a={answers} today={today} onStart={() => setStarting(true)} onArrive={(x) => { setArrival(x); go(at + 1); }} />;
@@ -158,14 +163,15 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   return (
     <DirectionContext.Provider value={direction}>
       <InfoContext.Provider value={setInfo}>
+      <MeContext.Provider value={answers.me}>
         <View testID="onboarding-together" style={[s.root, Platform.OS === 'web' ? CLIP : null, { backgroundColor: c.cloth }]} onLayout={onLayout}>
-          <Stage scene={SCENE[step] ?? (step as SceneName)} company={cover || step === 'company' && !answers.company ? null : answers.company} friend={relationOf(answers).person}
+          <Stage scene={needsCheck(answers) && (step === 'plan' || step === 'arrive') ? 'care' : SCENE[step] ?? (step as SceneName)} company={cover || step === 'company' && !answers.company ? null : answers.company} me={answers.me} friend={mateOf(answers)}
             ground={ground} width={w} height={box.height} nod={nod} calm={easy} clear={cover ? words : undefined} beside={beside} />
 
           <Reanimated.View style={[s.page, { height: box.height * (1 + G.lift) }, page]} pointerEvents="none">
             <Svg width={w} height={geo.bow + 1}><Path d={`M0 ${geo.bow} Q ${w / 2} ${-geo.bow} ${w} ${geo.bow} V${geo.bow + 1} H0Z`} fill={c.cloth} /></Svg>
             <View style={[s.under, { backgroundColor: c.cloth }]} />
-            <View style={s.band}><Band width={w} amount={amount} beads={done} company={answers.company} friend={relationOf(answers).person} /></View>
+            <View style={s.band}><Band width={w} amount={amount} beads={done} company={answers.company} friend={mateOf(answers)} /></View>
           </Reanimated.View>
 
           {cover ? (
@@ -174,6 +180,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
             <ScrollView ref={scroll} key={step} testID={`together-step-${step}`} style={[s.scroll, { marginTop: ground + G.contentTop }]} contentContainerStyle={[s.content, ownActions && { flexGrow: 1, paddingBottom: insets.bottom + sp.s14 }]}
               keyboardShouldPersistTaps="handled" onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} showsVerticalScrollIndicator={false}>
               <RevealContext.Provider value={reveal}>{body()}</RevealContext.Provider>
+              {low && swappable ? <Btn kind="plain" label="Change who’s in the picture" onPress={() => setFaces(true)} testID="together-faces" /> : null}
               {large && !ownActions ? <Txt t="label" center tone="soft">{changeLine(step, answers)}</Txt> : null}
             </ScrollView>
           )}
@@ -186,7 +193,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
           ) : ownActions ? null : (
             <View style={[s.foot, { paddingBottom: insets.bottom + sp.s14, backgroundColor: c.cloth, boxShadow: `${G.footShadow} ${c.cloth}` }]}>
               {large && !missing ? null : <Reanimated.View style={[s.change, swayStyle]} accessibilityLiveRegion="polite">
-                <Txt t="label" center tone={missing ? 'action' : 'soft'} testID="together-change">{missing && ready.reason ? ready.reason : changeLine(step, answers)}</Txt>
+                <Txt t="label" center tone={missing ? 'action' : 'soft'} testID="together-change">{missing && ready.reason ? ready.reason : reading ? 'Swap anything that doesn’t suit you' : changeLine(step, answers)}</Txt>
               </Reanimated.View>}
               <Btn label={step === 'plan' ? 'I like it' : 'Continue'} waiting={!ready.ready} hint={ready.reason} onPress={next} testID="together-next" />
             </View>
@@ -201,7 +208,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
               </View>
             )}
             {cover ? <RoundBtn text={easy ? 'Standard look' : 'Easier to see'} label={easy ? 'Use the standard look' : 'Make it easier to see'} onPress={() => setAnswers((a) => ({ ...a, look: (easy ? 'standard' : 'easy') as LookName }))} testID="together-easy" />
-              : SKIPPABLE.has(step) ? <View style={low ? s.skipLow : undefined} onLayout={(e) => setSkipStart(Math.round(e.nativeEvent.layout.x))}><RoundBtn text="Skip" label="Skip this question" onPress={() => go(at + 1)} testID="together-skip" /></View> : low ? null : <View style={s.headerGap} />}
+              : SKIPPABLE.has(step) ? <View style={low ? s.skipLow : undefined} onLayout={(e) => setSkipStart(Math.round(e.nativeEvent.layout.x))}><RoundBtn text="Skip" label="Skip this question" onPress={() => go(at + 1)} testID="together-skip" /></View> : low ? null : swappable ? <RoundBtn text="Not you?" label="Change who’s in the picture" onPress={() => setFaces(true)} testID="together-faces" /> : <View style={s.headerGap} />}
           </View>
 
           <StartSheet a={answers} visible={starting} onClose={() => setStarting(false)} onConfirm={() => { setStarting(false); setArrival({ kind: 'started' }); go(at + 1); }} />
@@ -213,21 +220,23 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
           <Sheet visible={signIn} title="Welcome back" onClose={() => setSignIn(false)} testID="together-sign-in-sheet">
             <Txt center>Signing in opens here, and takes you straight to your plan.</Txt>
           </Sheet>
+          <FacesSheet a={answers} set={set} visible={faces} onClose={() => setFaces(false)} />
           <InfoSheet id={info} onClose={() => setInfo(null)} />
         </View>
+      </MeContext.Provider>
       </InfoContext.Provider>
     </DirectionContext.Provider>
   );
 }
 
 function Cover({ top, onBottom }: { top: number; onBottom: (y: number) => void }) {
-  const { width, scale, short } = useLook();
+  const { width, scale, short, large } = useLook();
   // The title keeps its two short lines on narrow phones and in the larger look by fitting the width first.
   const fit = Math.min(1, width / G.heroFit / Math.min(scale('hero'), easyScale));
   return (
     <View style={[s.cover, { paddingTop: top }]} pointerEvents="none" testID="together-step-welcome" onLayout={(e) => onBottom(Math.round(e.nativeEvent.layout.height))}>
       <Txt t="hero" center accessibilityRole="header" style={{ fontSize: type.hero.fontSize * scale('hero') * fit, lineHeight: type.hero.lineHeight * scale('hero') * fit }}>{'Come as you are.\nBring who you like.'}</Txt>
-      <Txt t={short ? 'body' : 'strong'} center>A strength plan that’s all yours, shared with someone or kept just for you.</Txt>
+      <Txt t={short ? 'body' : 'strong'} center>{large ? 'A strength plan that’s all yours.' : 'A strength plan that’s all yours, shared with someone or kept just for you.'}</Txt>
     </View>
   );
 }

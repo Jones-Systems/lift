@@ -8,7 +8,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { useLook } from '../look';
 import { headroom, moverClips, PARTS, samplePose, solvePose, type Clip, type MoveFigure, type PartName } from './moverClips';
-import { arrowFrom, box, ghostFade, moverRatio, scene, stackLift, walk, wardrobe, type MoverPerson, type Wardrobe } from './mover.tokens';
+import { arrowFrom, bone, box, ghostFade, headScale, moverRatio, scene, stackLift, walk, wardrobe, type MoverPerson, type Wardrobe } from './mover.tokens';
 
 export { moverRatio } from './mover.tokens';
 export type { MoveFigure } from './moverClips';
@@ -89,21 +89,21 @@ const Figure = memo(function Figure({ clip, solved, k, w, person, ghost }: Rig &
       {pull && <Strap {...p} {...pull} to="farGrip" tone={f === 'band-row' ? w.bandFar : scene.steelDark} />}
       {held === 'dumbbells' && <Part {...p} name="farGrip" reach={18} level><Dumbbell /></Part>}
 
-      <Part {...p} name="farUpper" reach={38}><Path d={limb(8.6, 7.6, 27, 0.8)} fill={w.topFar} /></Part>
+      <Part {...p} name="farUpper" reach={38}><Path d={limb(8, 6.9, 27, 0.6)} fill={w.topFar} /></Part>
       <Part {...p} name="farFore" reach={32}><ForeArm skin={w.skinFar} top={w.topFar} rib={w.topFarShade} /></Part>
       <Part {...p} name="farHand" reach={18}><Hand skin={w.skinFar} shade={w.skinShade} grip={grip && (!clip.farFlat || clip.nearFlat)} /></Part>
       <Part {...p} name="farShoe" reach={26}><Shoe upper={w.shoeFar} sole={w.soleFar} sock={w.soleFar} /></Part>
       <Part {...p} name="farShin" reach={46}><Shin tone={w.legsFar} hem={w.legsFar} /></Part>
-      <Part {...p} name="farThigh" reach={54}><Path d={limb(13, 9.8, 41, 1.2)} fill={w.legsFar} /></Part>
+      <Part {...p} name="farThigh" reach={54}><Path d={limb(12.6, 9, bone.thigh, 1.2)} fill={w.legsFar} /></Part>
 
-      <Part {...p} name="neck" reach={18}><Path d={neckPath} fill={w.skinShade} /></Part>
+      <Part {...p} name="neck" reach={21}><Path d={neckPath} fill={person === 'plum' ? w.hairShade : w.skinShade} /></Part>
       <Part {...p} name="pelvis" reach={32}><Path d={seatPath} fill={w.legs} /></Part>
       <Part {...p} name="nearShoe" reach={26}><Shoe upper={w.shoe} sole={w.sole} sock={w.sock} /></Part>
       <Part {...p} name="nearShin" reach={46}><Shin tone={w.legs} hem={w.legsShade} /></Part>
-      <Part {...p} name="nearThigh" reach={56}><Path d={limb(14.2, 9.9, 41, 1.6)} fill={w.legs} /><Path d="M4 12 C5 20 4.6 28 3.4 34" stroke={w.legsLight} strokeWidth={2.4} strokeLinecap="round" fill="none" opacity={0.7} /></Part>
+      <Part {...p} name="nearThigh" reach={56}><Path d={limb(13.6, 9.2, bone.thigh, 1.6)} fill={w.legs} /><Path d="M4 12 C5 20 4.6 28 3.4 34" stroke={w.legsLight} strokeWidth={2.4} strokeLinecap="round" fill="none" opacity={0.7} /></Part>
       <Part {...p} name="pelvis" reach={32}><Hem w={w} person={person} /></Part>
       <Part {...p} name="chest" reach={48}><Chest w={w} person={person} /></Part>
-      <Part {...p} name="head" reach={46}><HeadShape w={w} person={person} /></Part>
+      <Part {...p} name="head" reach={46}><G transform={`scale(${headScale})`}><HeadShape w={w} person={person} /></G></Part>
 
       {f === 'band-press' && <Strap {...p} from="back" to="nearGrip" tone={w.band} thick={4.4} />}
       {pull && <Strap {...p} {...pull} to="nearGrip" tone={f === 'band-row' ? w.band : scene.steelDark} />}
@@ -113,11 +113,11 @@ const Figure = memo(function Figure({ clip, solved, k, w, person, ghost }: Rig &
       {(f === 'band-press' || f === 'band-row') && <Part {...p} name="nearGrip" reach={18} level><Ellipse cx={0} cy={0} rx={3.4} ry={8.6} stroke={w.band} strokeWidth={3.6} fill="none" /></Part>}
       {held === 'handle' && <Part {...p} name="nearGrip" reach={18} level><Handle /></Part>}
 
-      <Part {...p} name="nearUpper" reach={42}><Path d={limb(10.2, 9, 27, 0.8)} fill={w.topShade} opacity={0.45} /></Part>
+      <Part {...p} name="nearUpper" reach={42}><Path d={sleevePath} stroke={w.topShade} strokeWidth={2.2} fill={w.topShade} opacity={0.45} /></Part>
       <Part {...p} name="nearFore" reach={34}><ForeArm skin={w.skin} top={w.topLight} rib={w.topShade} wrist={w.wrist} /></Part>
       <Part {...p} name="nearUpper" reach={40}>
-        <Path d={limb(9, 8, 27, 0.6)} fill={w.topLight} />
-        {person === 'coral' && <Path d="M-2 4 l2 2.2 l2 -2.2 M-2 11 l2 2.2 l2 -2.2 M-2 18 l2 2.2 l2 -2.2" stroke={w.topShade} strokeWidth={1.1} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity={0.6} />}
+        <Path d={sleevePath} fill={w.topLight} />
+        {person === 'coral' && <Path d="M-2 4 l2 2.2 l2 -2.2 M-2 11 l2 2.2 l2 -2.2 M-2 18 l2 2.2 l2 -2.2" stroke={w.topShade} strokeWidth={0.9} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity={0.45} />}
       </Part>
       <Part {...p} name="nearHand" reach={18}><Hand skin={w.skin} shade={w.skinShade} grip={grip} /></Part>
     </>
@@ -133,23 +133,23 @@ export function Posed({ solved, person = 'coral' }: { solved: readonly number[];
   };
   return (
     <>
-      <G {...at('farUpper')}><Path d={limb(8.6, 7.6, 27, 0.8)} fill={w.topFar} /></G>
+      <G {...at('farUpper')}><Path d={limb(8, 6.9, 27, 0.6)} fill={w.topFar} /></G>
       <G {...at('farFore')}><ForeArm skin={w.skinFar} top={w.topFar} rib={w.topFarShade} /></G>
       <G {...at('farHand')}><Hand skin={w.skinFar} shade={w.skinShade} grip={false} /></G>
       <G {...at('farShoe')}><Shoe upper={w.shoeFar} sole={w.soleFar} sock={w.soleFar} /></G>
       <G {...at('farShin')}><Shin tone={w.legsFar} hem={w.legsFar} /></G>
-      <G {...at('farThigh')}><Path d={limb(13, 9.8, 41, 1.2)} fill={w.legsFar} /></G>
-      <G {...at('neck')}><Path d={neckPath} fill={w.skinShade} /></G>
+      <G {...at('farThigh')}><Path d={limb(12.6, 9, bone.thigh, 1.2)} fill={w.legsFar} /></G>
+      <G {...at('neck')}><Path d={neckPath} fill={person === 'plum' ? w.hairShade : w.skinShade} /></G>
       <G {...at('pelvis')}><Path d={seatPath} fill={w.legs} /></G>
       <G {...at('nearShoe')}><Shoe upper={w.shoe} sole={w.sole} sock={w.sock} /></G>
       <G {...at('nearShin')}><Shin tone={w.legs} hem={w.legsShade} /></G>
-      <G {...at('nearThigh')}><Path d={limb(14.2, 9.9, 41, 1.6)} fill={w.legs} /></G>
+      <G {...at('nearThigh')}><Path d={limb(13.6, 9.2, bone.thigh, 1.6)} fill={w.legs} /></G>
       <G {...at('pelvis')}><Hem w={w} person={person} /></G>
       <G {...at('chest')}><Chest w={w} person={person} /></G>
-      <G {...at('head')}><HeadShape w={w} person={person} /></G>
-      <G {...at('nearUpper')}><Path d={limb(10.2, 9, 27, 0.8)} fill={w.topShade} opacity={0.6} /></G>
+      <G {...at('head')}><G transform={`scale(${headScale})`}><HeadShape w={w} person={person} /></G></G>
+      <G {...at('nearUpper')}><Path d={sleevePath} stroke={w.topShade} strokeWidth={2.2} fill={w.topShade} opacity={0.6} /></G>
       <G {...at('nearFore')}><ForeArm skin={w.skin} top={w.topLight} rib={w.topShade} wrist={w.wrist} /></G>
-      <G {...at('nearUpper')}><Path d={limb(9, 8, 27, 0.6)} fill={w.topLight} /></G>
+      <G {...at('nearUpper')}><Path d={sleevePath} fill={w.topLight} /></G>
       <G {...at('nearHand')}><Hand skin={w.skin} shade={w.skinShade} grip={false} /></G>
     </>
   );
@@ -228,13 +228,16 @@ function limb(r1: number, r2: number, length: number, full: number): string {
   const a = r1 + full, m = length * 0.4;
   return `M${-r1} 0 A${r1} ${r1} 0 0 1 ${r1} 0 C${r1} ${m} ${r2 + full * 0.4} ${length * 0.7} ${r2} ${length} A${r2} ${r2} 0 0 1 ${-r2} ${length} C${-r2 - full * 0.6} ${length * 0.7} ${-a} ${m} ${-r1} 0 Z`;
 }
-const neckPath = 'M-7 9 L-6.6 -9 L6.4 -9 L7 9 Z';
+const neckPath = 'M-7.6 8 C-5.8 2 -5.6 -6 -6.4 -15 L6.4 -15 C5.4 -7 6 0 8 8 Z';
+const sleevePath = 'M-7.8 -1 C-8 -7 -3.6 -9.6 1 -8.8 C6 -8 8.4 -3.6 8.4 1.4 C8.2 10 7.4 18 7 27 A7 7 0 0 1 -7 27 C-7.8 18 -8 8 -7.8 -1 Z';
 const seatPath = 'M-15.6 -8 C-18.4 1 -17 11 -8 14 C5 17 14 11 14.2 0 L13 -12 Z';
 const hemPath = 'M-14.8 -25 C-15 -16 -16.4 -8 -16.6 1 C-16.6 3.6 -16 5 -15 5.6 C-6 8.6 6 8.4 14.4 5 C15.2 0 15 -14 13.8 -25 Z';
-const chestPath = 'M-6 -38 C-10.6 -36.6 -13.8 -32 -14.6 -25 C-15.2 -17 -15.2 -9 -15 -2 C-14.8 3 -14.4 6 -13.8 10 L13.4 10 C14.6 4 15.4 -1 16 -7 C16.8 -13 17 -18 15.2 -24 C13.8 -30 11.4 -35.6 7 -38 C3 -39.4 -2 -39.4 -6 -38 Z';
+const chestPath = 'M-6 -37.4 C-10.4 -36 -13.4 -31.4 -14.2 -25 C-15.2 -17 -15.2 -9 -15 -2 C-14.8 3 -14.4 6 -13.8 10 L13.4 10 C14.6 4 15.4 -1 16 -7 C16.8 -13 17 -18 15.2 -24 C13.8 -30 11.4 -35.6 7 -38 C3 -39.4 -2 -39.4 -6 -38 Z';
+
+const closed = (person: MoverPerson) => person === 'coral' || person === 'plum';
 
 function Hem({ w, person }: { w: Wardrobe; person: MoverPerson }) {
-  return person === 'coral'
+  return closed(person)
     ? (
       <>
         <Path d={hemPath} fill={w.top} />
@@ -256,12 +259,14 @@ function Chest({ w, person }: { w: Wardrobe; person: MoverPerson }) {
     <>
       <Path d={chestPath} fill={w.top} />
       <Path d="M-14.6 -25 C-15.2 -17 -15.2 -9 -15 -2 C-14.8 3 -14.4 6 -13.8 10 L-8.6 10 C-8.6 0 -10 -10 -9.4 -24 C-9 -30 -8 -34 -6 -38 C-10.6 -36.6 -13.8 -32 -14.6 -25 Z" fill={w.topShade} opacity={0.5} />
-      {person === 'coral'
-        ? (
+      {person === 'plum' && <Path d="M-9.6 -36 C-9 -41 -6 -44 0 -44 C6 -44 9.4 -41 10 -36 C13.6 -31 15.4 -26 15.6 -21 C9 -17.6 -1 -19.6 -6 -25 C-8.6 -28 -10 -32 -9.6 -36 Z" fill={w.hair} />}
+      {person === 'plum' && <Path d="M-8 -36 C-3 -31 5 -29 12.6 -30 M-6.6 -30 C-1 -24.6 7 -22.6 15 -24" stroke={w.hairShade} strokeWidth={1.1} strokeLinecap="round" fill="none" />}
+      {closed(person)
+        ? person === 'coral' && (
           <>
-            <Path d="M8 -26 l1.8 2 l1.8 -2 M9.6 -17 l1.8 2 l1.8 -2 M8.6 -8 l1.8 2 l1.8 -2 M7.6 1 l1.8 2 l1.8 -2 M-12 -20 l1.8 2 l1.8 -2 M-10.6 -10 l1.8 2 l1.8 -2 M-9.6 0 l1.8 2 l1.8 -2" stroke={w.topShade} strokeWidth={1.2} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity={0.75} />
-            <Path d="M-8 -43 C-3 -45 5 -44.8 9 -42 C10.6 -39.6 10.6 -36.4 9.4 -34.4 C4 -32 -4 -32.2 -9 -35 C-10 -37.6 -9.6 -41 -8 -43 Z" fill={w.topLight} />
-            <Path d="M-5 -42 L-5.4 -35.6 M-0.6 -42.6 L-0.8 -34.6 M3.8 -42 L4 -34.8 M7.4 -41 L7.8 -36" stroke={w.topShade} strokeWidth={1.2} strokeLinecap="round" />
+            <Path d="M8 -26 l1.8 2 l1.8 -2 M9.6 -17 l1.8 2 l1.8 -2 M8.6 -8 l1.8 2 l1.8 -2 M7.6 1 l1.8 2 l1.8 -2 M-12 -20 l1.8 2 l1.8 -2 M-10.6 -10 l1.8 2 l1.8 -2 M-9.6 0 l1.8 2 l1.8 -2" stroke={w.topShade} strokeWidth={1} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity={0.5} />
+            <Path d="M-7 -41.4 C-3 -43 4.4 -42.8 7.8 -40.6 C9.2 -38.6 9.2 -36 8.4 -34.2 C4 -32.4 -3.6 -32.6 -8 -34.8 C-9 -37 -8.6 -39.8 -7 -41.4 Z" fill={w.topLight} />
+            <Path d="M-4.4 -40.8 L-4.8 -35 M-0.4 -41 L-0.6 -34.4 M3.6 -40.6 L3.8 -34.6" stroke={w.topShade} strokeWidth={1.2} strokeLinecap="round" />
           </>
         )
         : (
@@ -277,10 +282,10 @@ function Chest({ w, person }: { w: Wardrobe; person: MoverPerson }) {
 function ForeArm({ skin, top, rib, wrist }: { skin: string; top: string; rib: string; wrist?: readonly [string, string] }) {
   return (
     <>
-      <Path d={limb(6.6, 4.4, 22, 0.8)} fill={skin} />
-      {wrist && <><Path d="M-4.7 17 L4.7 17 L4.6 19 L-4.6 19 Z" fill={wrist[0]} /><Path d="M-4.6 18.8 L4.6 18.8 L4.5 20.6 L-4.5 20.6 Z" fill={wrist[1]} /></>}
-      <Path d="M-8 0 A8 8 0 0 1 8 0 L7.2 7 C3 8.8 -3 8.8 -7.2 7 Z" fill={top} />
-      <Path d="M-7.6 4.4 C-3 6.4 3 6.4 7.6 4.4 L7.2 8 C3 9.8 -3 9.8 -7.2 8 Z" fill={rib} />
+      <Path d={limb(5.9, 4, 22, 0.8)} fill={skin} />
+      {wrist && <><Path d="M-4.4 17.4 L4.4 17.4 L4.3 18.8 L-4.3 18.8 Z" fill={wrist[0]} /><Path d="M-4.3 18.7 L4.3 18.7 L4.2 19.9 L-4.2 19.9 Z" fill={wrist[1]} /></>}
+      <Path d="M-7 0 A7 7 0 0 1 7 0 L6.6 7 C3 8.6 -3 8.6 -6.6 7 Z" fill={top} />
+      <Path d="M-6.9 4.8 C-3 6.6 3 6.6 6.9 4.8 L6.6 7.8 C3 9.4 -3 9.4 -6.6 7.8 Z" fill={rib} />
     </>
   );
 }
@@ -289,15 +294,15 @@ function Hand({ skin, shade, grip }: { skin: string; shade: string; grip: boolea
   return grip
     ? (
       <>
-        <Path d="M-4.4 -1.4 C-6.4 2 -7 7.6 -4.6 11 C-2 13.6 3.4 13.6 5.8 10.8 C7.8 8 7.4 3.4 4.4 -1.4 Z" fill={skin} />
-        <Path d="M-2.2 11.6 L-1.6 8 M1.4 12 L1.6 8.2" stroke={shade} strokeWidth={1} strokeLinecap="round" />
-        <Path d="M4 2 C5.6 3.6 5.4 6.4 2.6 6.8" stroke={shade} strokeWidth={1.2} strokeLinecap="round" fill="none" />
+        <Path d="M-3.8 -1.6 C-5.4 1.4 -6 5.6 -5 8.8 C-4 11.6 0.8 12.4 4 11 C6.4 9.8 6.8 6.4 6 3.6 C5.4 1.6 4.6 0 3.8 -1.6 Z" fill={skin} />
+        <Path d="M-2.4 11 L-2 7.6 M0.6 11.6 L0.8 7.8 M3.4 11 L3.2 7.6" stroke={shade} strokeWidth={0.8} strokeLinecap="round" />
+        <Path d="M4.4 2.6 C5.2 4.4 4.4 6.4 1.6 6.4" stroke={shade} strokeWidth={0.9} strokeLinecap="round" fill="none" />
       </>
     )
     : (
       <>
-        <Path d="M-4.4 -1.4 C-6 3 -5.6 9 -4.4 12.6 C-3.4 15.6 0.6 16.4 2.2 14.4 C3.4 12.6 3.4 10.6 3.8 9 C6 10.2 8.2 8.8 7.8 6.4 C7.4 4 5.4 1.6 4.4 -1.4 Z" fill={skin} />
-        <Path d="M3.8 9 C3.4 7.6 3.4 6.4 3.8 5.2 M-1.4 14.6 L-1 10.4" stroke={shade} strokeWidth={1} strokeLinecap="round" fill="none" />
+        <Path d="M-3.8 -1.6 C-4.8 2 -4.8 5.4 -4.2 8.2 C-4 11 -3.8 13.2 -3 15.2 C-2.4 16.6 -0.8 16.6 -0.2 15.6 C0.8 16 1.8 15.2 2 14 C3 13 3.2 10.6 3.4 8.4 C4.6 9.8 6 10.6 6.9 9.6 C7.6 8.6 6.6 7 5.6 5 C4.8 3 4.4 0.6 3.8 -1.6 Z" fill={skin} />
+        <Path d="M-1.2 15.2 L-1 10.6 M1 14.6 L1.2 10.4 M3.4 8.4 C3.2 7.4 3.2 6.4 3.4 5.6" stroke={shade} strokeWidth={0.8} strokeLinecap="round" fill="none" />
       </>
     );
 }
@@ -305,8 +310,8 @@ function Hand({ skin, shade, grip }: { skin: string; shade: string; grip: boolea
 function Shin({ tone, hem }: { tone: string; hem: string }) {
   return (
     <>
-      <Path d="M-9.9 0 A9.9 9.9 0 0 1 9.9 0 C9.6 11 8.7 22 8.5 34 C4 36 -4 36 -8.8 34 C-9 24 -10.8 11 -9.9 0 Z" fill={tone} />
-      <Path d="M-8.9 30.6 C-4 32.6 4 32.6 8.7 30.6 L8.6 34 C4 36 -4 36 -8.8 34 Z" fill={hem} />
+      <Path d="M-9.2 0 A9.2 9.2 0 0 1 9.2 0 C8.8 12 7.8 24 7.6 36 C3.6 37.6 -3.6 37.6 -7.8 36 C-8 26 -10.2 12 -9.2 0 Z" fill={tone} />
+      <Path d="M-7.9 33.4 C-3.6 35 3.6 35 7.7 33.4 L7.6 36 C3.6 37.6 -3.6 37.6 -7.8 36 Z" fill={hem} />
     </>
   );
 }
@@ -314,45 +319,96 @@ function Shin({ tone, hem }: { tone: string; hem: string }) {
 function Shoe({ upper, sole, sock }: { upper: string; sole: string; sock: string }) {
   return (
     <>
-      <Ellipse cx={-0.4} cy={-4} rx={5.4} ry={6} fill={sock} />
-      <Path d="M-8.8 5 C-9.8 -1 -9 -5.4 -6.4 -6.8 C-3 -5.2 2.6 -5.2 5.8 -7 C8.4 -5 11.4 -2.6 15.4 -1.4 C20 0 22.8 2 22.8 5.4 Z" fill={upper} />
-      <Path d="M6.6 -4.6 L9.4 -1.4 M9.8 -3 L12 -0.4" stroke={sole} strokeWidth={1.5} strokeLinecap="round" />
-      <Path d="M-9.8 4.4 C-3 5.4 14 5.4 23.2 4.2 C24 6.8 22.6 8.2 20.2 8.2 L-6.8 8.2 C-9.6 8.2 -10.4 6.8 -9.8 4.4 Z" fill={sole} />
+      <Ellipse cx={-0.4} cy={-4} rx={5} ry={6} fill={sock} />
+      <Path d="M-7.8 5.6 C-8.6 0.6 -8.2 -3.8 -6 -5.6 C-3 -4.2 2 -4.4 4.8 -6 C7.4 -4.2 10 -1.4 14.4 -0.4 C18.6 0.6 21.2 2.6 21.4 5.6 Z" fill={upper} />
+      <Path d="M5.8 -3.8 L8.2 -1.4 M8.4 -2 L10.6 0" stroke={sole} strokeWidth={1.1} strokeLinecap="round" opacity={0.8} />
+      <Path d="M-8.4 5 C-2 5.8 14 5.8 21.6 4.8 C22.6 6.8 21.4 8 19.4 8 L-6.2 8 C-8.4 8 -9 6.8 -8.4 5 Z" fill={sole} />
     </>
   );
 }
 
-function HeadShape({ w, person }: { w: Wardrobe; person: MoverPerson }) {
-  const face = <Path d="M-8 2 C-13 -8 -12 -28 2 -31 C12 -32.4 17.6 -26 17.2 -19.6 C17.2 -18.4 18.4 -17 20 -14.6 C21 -12.8 20.2 -11.6 18.2 -11.6 C18.6 -10.4 18.4 -9.4 17.8 -8.6 C18.2 -7.2 17.6 -6.2 16.8 -5.8 C17.2 -2.6 15 1 11 2 C6 3.4 -2 5.4 -8 2 Z" fill={w.skin} />;
-  const features = (
-    <>
-      <Ellipse cx={8.4} cy={-9} rx={3.8} ry={2.8} fill={w.blush} opacity={0.5} />
-      <Ellipse cx={12.6} cy={-16.8} rx={1.6} ry={2.2} fill={w.feature} /><Circle cx={13.1} cy={-17.6} r={0.6} fill={w.sole} />
-      <Path d="M17.4 -11.4 C16.4 -11 15.8 -11.4 15.6 -12.2" stroke={w.skinShade} strokeWidth={1} strokeLinecap="round" fill="none" />
-    </>
-  );
+const Ear = ({ w }: { w: Wardrobe }) => (
+  <>
+    <Path d="M-4.8 -16.4 C-2 -18 0.8 -15.8 0 -12.6 C-0.8 -10 -3.8 -9.6 -4.8 -11.6 Z" fill={w.skin} />
+    <Path d="M-2.6 -14.8 C-1.2 -14.8 -1 -13 -2.2 -12.2" stroke={w.skinShade} strokeWidth={0.9} strokeLinecap="round" fill="none" />
+  </>
+);
+const cropPath = 'M16.4 -23.4 C17.4 -31.6 10 -38 0 -37.8 C-11.4 -37.6 -17 -28.4 -15.4 -18 C-14.6 -12 -12 -6 -8.8 -4 C-6.6 -5 -5.6 -8.6 -4.8 -12 L0 -13 C0.6 -18 3.4 -22.4 7.6 -24 C10.8 -25.2 13.6 -24.6 16.4 -23.4 Z';
+
+/** What goes over the face: hair, a scarf, a beard or glasses. */
+function headwear(w: Wardrobe, person: MoverPerson) {
   if (person === 'coral') {
     return (
       <>
-        <Path d="M-17 -4 C-21.6 -18 -17 -36.4 0 -37.4 C10 -37.6 16 -32 16.4 -24 L6 -10 C4 2 -6 9 -14 5 C-16 2.6 -16.6 0 -17 -4 Z" fill={w.hairShade} />
-        {face}{features}
-        <Path d="M10 -22.4 C11.8 -23.8 14 -23.6 15.4 -22.2" stroke={w.hairShade} strokeWidth={1.5} strokeLinecap="round" fill="none" />
-        <Path d="M12.2 -7 C13.4 -4.6 16 -4.8 17.2 -6.8" stroke={w.lip} strokeWidth={1.5} strokeLinecap="round" fill="none" />
-        <Path d="M15 -28.6 C11.4 -37.6 2 -40.4 -6 -38 C-17.6 -34.4 -21.8 -22 -20.4 -9 C-19.8 -2 -17.6 4 -13.4 6.6 C-8.6 7.6 0 6.8 4.2 3.8 C7.6 1 6.4 -3 4.6 -6.6 C2.8 -11 3.4 -18 8.4 -22 C11 -23.8 14 -24.4 17.4 -23.4 C17.4 -25.6 16.4 -27.4 15 -28.6 Z" fill={w.hair} />
-        <Path d="M3 -31.6 C-4.6 -26 -6.4 -13 -2.6 -4 C-1 0 0 3 -1 5.8 M-10.6 -31 C-16.4 -23 -16.4 -9 -12 1" stroke={w.hairShade} strokeWidth={1.1} strokeLinecap="round" fill="none" opacity={0.75} />
-        <Path d="M3 -31.6 C7 -35 12.6 -33 15 -28.6 C16.4 -27.4 17.4 -25.6 17.4 -23.4 C13 -26.6 8 -26 3.4 -21 C0 -17 -1 -12 0 -6 C-4 -14 -4.6 -26 3 -31.6 Z" fill={w.hairLight} />
+        <Path d="M16.4 -24 C15.8 -32 9 -38.2 -1 -38 C-12 -37.8 -19.2 -30 -18.8 -19 C-18.6 -11 -17.6 -5 -20 1 C-16.6 1.6 -14.6 1 -13.4 0 C-13.4 1.6 -14 2.6 -14.6 3.4 C-9.6 3.8 -5.4 3 -3.4 1 C-1.8 -2 -2.6 -6 -3.6 -9 L-4.6 -14 C-3.6 -17 -1.4 -18.4 0.6 -18 C4 -20.6 8 -23 16.4 -24 Z" fill={w.hair} />
+        <Path d="M-3.6 -9 C-2.6 -6 -1.8 -2 -3.4 1 C-5.4 3 -9.6 3.8 -14.6 3.4 C-14 2.6 -13.4 1.6 -13.4 0 C-10.6 -1.6 -7.4 -5.6 -4.6 -14 Z" fill={w.hairShade} />
+        <Path d="M4 -34.4 C10 -33.8 14.4 -29.6 15.6 -25.2 C8 -25.6 -1 -22 -7.6 -13.4 C-7.4 -21 -3.6 -29 4 -34.4 Z" fill={w.hairLight} />
+        <Path d="M4 -35 C-5.4 -31.6 -12.4 -22 -11.6 -8 M-1.6 -36 C-10.6 -33 -15.8 -25 -15.4 -14 M13 -27.4 C6 -27.6 -1.4 -24 -6.4 -16.6" stroke={w.hairShade} strokeWidth={0.8} strokeLinecap="round" fill="none" opacity={0.7} />
+        <Ear w={w} /><Circle cx={-2.6} cy={-8.8} r={1.1} fill={w.wrist[0]} />
+      </>
+    );
+  }
+  if (person === 'sky') {
+    return (
+      <>
+        <Path d="M-5 -13 C-2 -8.4 3 -7.4 7.4 -7.8 C10.8 -8.2 13.4 -10.4 17.7 -9.4 C18.2 -8.4 18.2 -7.8 17.8 -7 C18 -2.6 16.4 2.4 11.4 3.8 C5 5.4 -3 4 -7 -3 Z" fill={w.hair} />
+        <Path d="M13.4 -5.6 C14.6 -4.8 16 -4.9 17.2 -5.7" stroke={w.skinShade} strokeWidth={1.3} strokeLinecap="round" fill="none" />
+        <Path d={cropPath} fill={w.hair} />
+        <Path d="M-9 -30 l0.1 0 M-3.4 -33 l0.1 0 M3 -33.4 l0.1 0 M9 -30.6 l0.1 0 M-11.6 -23 l0.1 0 M-6 -25.6 l0.1 0 M0.6 -27.6 l0.1 0 M-10 -15.6 l0.1 0" stroke={w.hairLight} strokeWidth={1.5} strokeLinecap="round" opacity={0.7} />
+        <Ear w={w} />
+      </>
+    );
+  }
+  if (person === 'fern') {
+    return (
+      <>
+        <Path d="M-17 -15 C-23.6 -17 -27.6 -12 -26 -6.6 C-24.6 -1.4 -17.6 -0.4 -14 -4.6 C-11.4 -8 -12.6 -13.4 -17 -15 Z" fill={w.hairShade} />
+        <Path d="M-17.6 -13.6 C-22 -14.4 -25 -11 -24 -7.4 C-22.4 -8.4 -20 -10.4 -17.6 -13.6 Z" fill={w.hair} />
+        <Path d={cropPath} fill={w.hair} />
+        <Path d="M-14 -24 C-11 -32 -3 -35.6 5 -34 C-1 -31.6 -8 -26 -11 -13 C-13 -16 -14.4 -20 -14 -24 Z" fill={w.hairLight} opacity={0.75} />
+        <Path d="M12.4 -27 C4 -28.6 -4.6 -22 -11.4 -9 M6 -31 C-3 -30.6 -9.6 -23 -13 -13.6" stroke={w.hairShade} strokeWidth={0.9} strokeLinecap="round" fill="none" opacity={0.7} />
+        <Ear w={w} /><Circle cx={-2.6} cy={-8.8} r={1.2} fill={w.wrist[0]} />
+      </>
+    );
+  }
+  if (person === 'marigold') {
+    return (
+      <>
+        <Path d="M-1 -19.6 C-6 -23 -12 -23 -16.4 -19.6 C-17.6 -12 -14.6 -4.6 -8.6 -2.6 C-5.6 -3 -4.4 -5.6 -4 -9 Z" fill={w.hair} />
+        <Path d="M-13.6 -17 C-13.6 -11.6 -11.8 -7.4 -8.4 -5 M-9.4 -18.6 C-9.6 -14 -8.4 -10 -6.4 -7.6" stroke={w.hairShade} strokeWidth={0.9} strokeLinecap="round" fill="none" />
+        <Path d="M-8 -30.6 C-5 -33.6 -1 -34.6 3 -34.2" stroke={w.under} strokeWidth={2} strokeLinecap="round" fill="none" opacity={0.45} />
+        <Path d="M18 -9 C14.4 -9.6 10.6 -8.4 8 -4.6 C11.4 -3.4 15.6 -3.8 18.4 -6 C18.8 -7.2 18.6 -8.4 18 -9 Z" fill={w.hair} />
+        <Ear w={w} />
+        <Path d="M8.6 -16.4 C8.6 -20.4 10.6 -21.4 13 -21.2 C15.8 -21 16.8 -19.2 16.6 -16.4 C16.4 -13.4 14.8 -12.4 12.6 -12.4 C10 -12.4 8.6 -13.6 8.6 -16.4 Z M8.6 -17 L-1.6 -16" stroke={w.shoe} strokeWidth={1.2} strokeLinecap="round" fill="none" />
       </>
     );
   }
   return (
     <>
-      {face}{features}
-      <Path d="M9.6 -22.8 C11.6 -24.2 14 -24 15.6 -22.4" stroke={w.hair} strokeWidth={1.8} strokeLinecap="round" fill="none" />
-      <Path d="M-4 -13 C-1 -9.6 3 -8.6 7 -9 C10.4 -9.4 13 -11.4 17.6 -10.2 C18.4 -9 18.2 -8.2 17.8 -7.6 C18.4 -2.6 16.4 2.8 10.4 4.2 C3 5.6 -5 3 -7 -5 Z" fill={w.hair} />
-      <Path d="M12.6 -6.6 C13.8 -4.8 16 -5 17.2 -6.4" stroke={w.sole} strokeWidth={1.6} strokeLinecap="round" fill="none" />
-      <Path d="M17 -22.6 C19 -31.6 11 -39.8 0 -39.6 C-13 -39.4 -19.4 -29 -17.4 -18 C-16.6 -12 -13.6 -6 -9.6 -4.6 C-7 -5 -5.6 -8.6 -4.6 -12 L1 -13 C1.4 -18 4 -22 8 -23.4 C11 -24.4 14 -23.8 17 -22.6 Z" fill={w.hair} />
-      <Path d="M-10 -31 l0.1 0 M-4 -34 l0.1 0 M3 -34.4 l0.1 0 M9 -31.6 l0.1 0 M-13 -24 l0.1 0 M-7 -26 l0.1 0 M0 -28 l0.1 0 M-11 -16 l0.1 0" stroke={w.hairLight} strokeWidth={2} strokeLinecap="round" />
-      <Path d="M-4.6 -16.6 C-1.4 -18.4 1.6 -16 0.6 -12.6 C-0.4 -9.8 -3.6 -9.4 -4.6 -11.4 Z" fill={w.skin} /><Path d="M-2.4 -15 C-0.8 -15 -0.6 -13 -2 -12.2" stroke={w.skinShade} strokeWidth={1.1} strokeLinecap="round" fill="none" />
+      <Path d="M17 -25 C15.4 -34 8 -39 -1.4 -38.6 C-13 -38 -20 -29.4 -19.6 -18 C-19.2 -8 -15 -1 -10.6 8 L10 9 C12.6 7 13.6 4.6 13.8 2.2 C8 2 3.6 -1.6 2.4 -7.6 C1.4 -14 4.6 -22 17 -25 Z" fill={w.hair} />
+      <Path d="M17 -25 C8 -25.4 1 -20.6 0 -12.6 C-0.6 -4.6 4.6 3.4 13.4 4.4 C13.6 3.6 13.8 3 13.8 2.2 C8 2 3.6 -1.6 2.4 -7.6 C1.4 -14 4.6 -22 17 -25 Z" fill={w.hairShade} />
+      <Path d="M-15.6 -22 C-13 -31 -5 -35.6 4 -34.8 C-4 -32 -10.6 -24 -11.4 -12 C-14 -14.6 -16 -18 -15.6 -22 Z" fill={w.hairLight} opacity={0.8} />
+      <Path d="M-12 -4 C-8 1.6 -1 5.6 8 6.6 M-8 -14 C-7 -5 -2 1 6 4" stroke={w.hairShade} strokeWidth={0.9} strokeLinecap="round" fill="none" opacity={0.7} />
+    </>
+  );
+}
+
+const brow = { coral: 'hairShade', sky: 'hair', fern: 'hairShade', marigold: 'hair', plum: 'feature' } as const;
+
+/** The head in profile; 0,0 is the base of the skull. */
+function HeadShape({ w, person }: { w: Wardrobe; person: MoverPerson }) {
+  return (
+    <>
+      {person === 'marigold' && <Path d="M-13.6 -8 C-19 -22 -13 -37 1 -37 C11 -37 16.6 -31 16.4 -21 L4 -4 Z" fill={w.skin} />}
+      <Path d="M-8 3 C-12 -8 -11 -27 2 -31.4 C10.4 -33 15.6 -28.4 16.4 -22 C16.6 -20.4 16.2 -19.4 16.7 -18 C17.6 -15.8 19.8 -13.2 20.2 -11.8 C20.4 -10.6 19.2 -10.2 17.7 -10 C17.4 -9 17.6 -8.4 18 -7.6 C18.4 -6.8 18.2 -6.1 17.3 -5.6 C17.8 -4.8 17.7 -3.9 17 -3.4 C17.2 -1 16.4 1.4 13.8 2.2 C9 3.4 3 3 -1 6 Z" fill={w.skin} />
+      <Path d="M3 -3 C8 -1 12 -2 15.6 1 C14.6 2 14 2.2 13.8 2.2 C9 3.4 3 3 -1 6 L-4 4 Z" fill={w.skinShade} opacity={0.45} />
+      <Ellipse cx={9.4} cy={-10} rx={4} ry={2.6} fill={w.blush} opacity={0.18} />
+      <Ellipse cx={12.7} cy={-17} rx={1.2} ry={1.7} fill={w.feature} />
+      <Path d="M10.4 -18.2 C11.6 -19.4 13.4 -19.4 14.6 -18.4" stroke={w.feature} strokeWidth={0.9} strokeLinecap="round" fill="none" />
+      <Path d="M17.2 -10.6 C16.2 -10.4 15.6 -11 15.8 -12" stroke={w.skinShade} strokeWidth={1} strokeLinecap="round" fill="none" />
+      <Path d="M9.6 -22.8 C11.6 -24 13.8 -23.8 15.3 -22.8" stroke={w[brow[person]]} strokeWidth={1.3} strokeLinecap="round" fill="none" />
+      <Path d="M13.4 -5.4 C14.6 -4.6 16 -4.7 17.2 -5.5" stroke={w.lip} strokeWidth={1.2} strokeLinecap="round" fill="none" opacity={0.85} />
+      {headwear(w, person)}
     </>
   );
 }

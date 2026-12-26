@@ -11,5 +11,5 @@ export const hue = {
   wood: '#CF9A5F', woodDark: '#A9733C', woodLight: '#EBC592',
   steel: '#8FA5A2', steelDark: '#56706C', steelLight: '#CBD8D5',
   skin: '#F5C49C', skinShade: '#E2A47C', skinDeep: '#8A5B41', skinDeepShade: '#6B4230',
-  brown: '#5B3B28',
+  glass: '#CFE2E2', glassLight: '#E9F3F0', clay: '#D9AE82', clayDark: '#BD8D5F', wall: '#F3E0C2', wallShade: '#E4CBA5',
 } as const;

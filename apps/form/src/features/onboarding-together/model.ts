@@ -43,6 +43,9 @@ export type Answers = Readonly<{
   agreed: boolean;
   /** A separate yes to naming the together days in the invitation. */
   suggest: boolean;
+  /** Who stands for you, and for the person coming along, in the pictures. Only pictures: nothing else follows from it. */
+  me: PersonId;
+  mate: PersonId | null;
   note: NoteId | null;
   goals: readonly GoalId[];
   experience: Experience | null;
@@ -65,7 +68,7 @@ export type Answers = Readonly<{
 }>;
 
 export const EMPTY: Answers = {
-  company: null, relation: 'friend', groupKind: null, share: { moved: false, days: false, cheers: false }, agreed: false, suggest: false, note: null,
+  company: null, relation: 'friend', groupKind: null, share: { moved: false, days: false, cheers: false }, agreed: false, suggest: false, me: 'coral', mate: null, note: null,
   goals: [], experience: null, days: ['mon', 'wed', 'fri'], together: [], minutes: 35, place: null, kit: [],
   care: [], careNone: false, worsening: null, floor: null, bag: null, unit: 'kg', look: 'standard', invite: null, swaps: {},
 };
@@ -116,7 +119,8 @@ export function stepReady(step: StepId, a: Answers): { ready: boolean; reason?: 
 
 /** Applies an answer. Changing who or what is shared always takes back an earlier yes. */
 export function answer(a: Answers, patch: Partial<Answers>): Answers {
-  const next = { ...a, ...patch };
+  // Naming someone else brings their own picture back.
+  const next = { ...a, ...patch, ...('relation' in patch ? { mate: null } : null) };
   const shareChanged = 'share' in patch || 'company' in patch || 'relation' in patch || 'groupKind' in patch;
   if (shareChanged && !('agreed' in patch)) return { ...next, agreed: false, suggest: false, invite: null };
   if ('days' in patch) return { ...next, together: next.together.filter((d) => next.days.includes(d)), suggest: false, agreed: next.share.days ? false : next.agreed };
@@ -140,11 +144,19 @@ export const RELATIONS: readonly { id: Relation; label: string; noun: string; pe
   { id: 'friend', label: 'A friend', noun: 'your friend', person: 'plum' },
   { id: 'partner', label: 'My partner', noun: 'your partner', person: 'sky' },
   { id: 'parent', label: 'A parent', noun: 'your parent', person: 'marigold' },
-  { id: 'child', label: 'A son or daughter', noun: 'your son or daughter', person: 'fern' },
-  { id: 'sibling', label: 'A brother or sister', noun: 'your brother or sister', person: 'sky' },
+  { id: 'child', label: 'Son or daughter', noun: 'your son or daughter', person: 'fern' },
+  { id: 'sibling', label: 'Brother or sister', noun: 'your brother or sister', person: 'sky' },
   { id: 'other', label: 'Someone else', noun: 'your person', person: 'plum' },
 ];
 export const relationOf = (a: Answers) => RELATIONS.find((r) => r.id === a.relation) ?? RELATIONS[0];
+/** The person drawn beside you. */
+export const mateOf = (a: Answers): PersonId => a.mate ?? relationOf(a).person;
+/** The cast with you in the first woman's place, and her in yours, so the same face never appears twice. */
+export const faceFor = (a: Answers, id: PersonId): PersonId => (id === 'coral' ? a.me : id === a.me ? 'coral' : id);
+export const CAST: readonly { id: PersonId; label: string }[] = [
+  { id: 'coral', label: 'Silver hair, knitted jumper' }, { id: 'sky', label: 'Short dark hair and a beard' }, { id: 'fern', label: 'Red hair, green cardigan' },
+  { id: 'marigold', label: 'White hair and glasses' }, { id: 'plum', label: 'Russet headscarf' },
+];
 /** "your friend" or "your group"; null when going alone. */
 export function companyNoun(a: Answers): string | null {
   return a.company === 'friend' ? relationOf(a).noun : a.company === 'group' ? 'your group' : null;
@@ -160,7 +172,7 @@ export const SHARES: readonly { id: ShareKey; title: string; seen: string }[] = 
   { id: 'days', title: 'My days', seen: 'Planning Mon, Wed, Fri' },
   { id: 'cheers', title: 'Cheers', seen: 'Cheer' },
 ];
-export const NEVER_SHARED = ['Weights you lift', 'Sore spots', 'Missed days', 'Anything about your body'] as const;
+export const NEVER_SHARED = ['Weights', 'Sore spots', 'Anything about your body'] as const;
 
 export const NOTES: readonly { id: NoteId; text: string }[] = [
   { id: 'small', text: 'Small counts. Begin with one.' },
@@ -185,7 +197,7 @@ const GOAL_SLOT: Partial<Record<GoalId, Slot>> = { independent: 'steady', 'keep-
 const GOAL_NEEDS: Record<GoalId, Slot | null> = { independent: 'steady', 'keep-up-family': 'carry', stronger: 'legs', 'build-muscle': 'pull', 'less-pain': null };
 export const planName = (a: Answers): string => goalOf(a)?.plan ?? 'First Steps';
 
-export const EXPERIENCE_LIST = EXPERIENCE;
+export const EXPERIENCE_LIST = EXPERIENCE.map((e) => (e.value === 'regular' ? { ...e, detail: 'Ready to do a bit more' } : e));
 export const MINUTE_LIST: readonly { id: Minutes; moves: number }[] = [{ id: 20, moves: 4 }, { id: 35, moves: 5 }, { id: 45, moves: 7 }];
 
 export const PLACES: readonly { id: Place; title: string }[] = [
@@ -197,7 +209,7 @@ export const KITS: readonly { id: Kit; title: string }[] = [
 ];
 export const CARE_LIST: readonly { id: CareArea; title: string }[] = [
   ...AREAS.filter((x) => x.key !== 'other').map((x) => ({ id: x.key as CareArea, title: x.label })),
-  { id: 'balance', title: 'Feeling steady' }, { id: 'other', title: 'Something else' },
+  { id: 'balance', title: 'Balance' }, { id: 'other', title: 'Something else' },
 ];
 export const CHECKS: readonly { id: Worsening; title: string }[] = [
   { id: 'no', title: 'No, it’s been like this a while' }, { id: 'yes', title: 'Yes' }, { id: 'unsure', title: 'Not sure' },
@@ -241,7 +253,7 @@ const MOVES: readonly MoveDef[] = [
   { id: 'goblet-squat', slot: 'legs', name: 'Goblet squat', load: 'weight', factor: 1, needs: ['dumbbells', 'kettlebell'], hardOn: ['knee', 'hip', 'lower-back', 'elbow-wrist', 'balance'],
     cues: ['Hold the weight close to your chest.', 'Sit down between your feet, heels on the floor.', 'Push the floor away to stand tall.'] },
   { id: 'sit-to-stand', slot: 'legs', name: 'Sit to stand', load: 'none', hardOn: [],
-    cues: ['Sit near the front of a sturdy chair.', 'Lean forward a little, then stand up tall.', 'Lower yourself slowly. No dropping.'] },
+    cues: ['Sit near the front of a sturdy chair.', 'Lean forward a little, then stand up tall.', 'Lower yourself slowly, all the way.'] },
   { id: 'machine-press', slot: 'push', name: 'Seated chest press', load: 'machine', needs: ['machines'], hardOn: ['shoulder', 'neck', 'elbow-wrist'],
     cues: ['Set the handles level with your chest.', 'Press forward without locking your elbows.', 'Come back slowly.'] },
   { id: 'floor-press', slot: 'push', name: 'Floor press', load: 'weight', factor: 1, needs: ['dumbbells'], floor: true, hardOn: ['shoulder', 'neck', 'elbow-wrist'],
@@ -405,7 +417,7 @@ export function weekLine(days: readonly DayKey[]): string {
   if (!days.length) return 'Pick at least one day.';
   if (days.length > 4) return 'That’s a full week. Three days is plenty to begin with.';
   if (backToBack(days)) return 'Two days in a row is fine. A day between feels easier.';
-  return days.length === 1 ? 'One day is a real start.' : 'A day to rest between each one. Lovely.';
+  return days.length === 1 ? 'One day is a real start.' : 'A rest day after each one.';
 }
 
 /** The next workouts from today (Monday = 0), today included. */
@@ -422,16 +434,30 @@ export function nextDay(days: readonly DayKey[], today: number): string {
   const when = upcoming(days, today, 1, 1)[0]?.when ?? 'your next day';
   return when === 'Tomorrow' ? 'tomorrow' : when;
 }
+/** What a coming day says. Company is only ever a maybe here: nobody has answered yet. */
+export function dayNote(a: Answers, day: DayKey, first: boolean, minutes: number): string {
+  const asked = a.company === 'group' ? a.invite !== 'later' : a.invite === null || (a.invite === 'send' && a.suggest);
+  if (a.company !== 'solo' && a.together.includes(day) && asked) return a.invite === 'send' ? 'If they join' : 'Maybe together';
+  return first ? 'First one' : `${minutes} min`;
+}
 export const todayIndex = (date: Date): number => (date.getDay() + 6) % 7;
 
 export type Reason = Readonly<{ id: string; from: string; so: string }>;
+
+/** How many sets, in words, counted from the workout itself: a goal can add one for the legs or the back. */
+export function setsWords(a: Answers, w: Workout): string {
+  const least = Math.min(...w.moves.map((m) => m.sets.length));
+  const more = w.moves.filter((m) => m.sets.length > least).map((m) => (m.slot === 'legs' ? 'your legs' : 'your back'));
+  const count = least === 2 ? 'two' : 'three';
+  return `${count} ${a.experience === 'new' ? 'short ' : ''}sets of each${more.length ? `, and one more for ${listWords(more)}` : ''}`;
+}
 
 /** Why the plan looks like this: each line starts from something the person said. */
 export function reasons(a: Answers): Reason[] {
   const w = buildWorkout(a);
   const out: Reason[] = [];
   const area = areasPhrase(a.care.filter((x): x is InjuryArea => x !== 'balance' && x !== 'other'));
-  if (needsCheck(a)) out.push({ id: 'care', from: `You’re getting your ${area || 'sore spot'} checked first`, so: 'so anything that loads it will wait for you.' });
+  if (needsCheck(a)) out.push({ id: 'care', from: `Until you’ve had your ${area || 'sore spot'} checked`, so: 'anything that loads it waits.' });
   // A goal is only given as a reason when its part is really in this workout.
   a.goals.forEach((id) => {
     const need = GOAL_NEEDS[id];
@@ -440,9 +466,9 @@ export function reasons(a: Answers): Reason[] {
     out.push({ id, from, so: `so ${so}` });
   });
   if (!needsCheck(a) && w.moves.some((m) => m.gentler)) out.push({ id: 'care', from: 'You told us what’s sore', so: 'so we picked gentler versions.' });
-  if (a.experience) {
-    const e = { new: ['You’re new to this', 'so there are two short sets of each.'], returning: ['You’ve done some before', 'so the second set is a little shorter.'], regular: ['You move most weeks', 'so there are three sets of each.'] }[a.experience];
-    out.push({ id: 'experience', from: e[0], so: e[1] });
+  if (a.experience && w.moves.length) {
+    const from = { new: 'You’re new to this', returning: 'You’ve done some before', regular: 'You move most weeks' }[a.experience];
+    out.push({ id: 'experience', from, so: `so there are ${setsWords(a, w)}.` });
   }
   out.push({ id: 'days', from: `You chose ${listWords(a.days.map(dayShort))}`, so: a.days.length > 1 && !backToBack(a.days) ? 'so there’s a rest day after each one.' : 'so that’s when it’s waiting for you.' });
   if (a.kit.length) out.push({ id: 'kit', from: a.kit.includes('body') ? 'You have yourself' : `You have ${listWords(a.kit.map((k) => KITS.find((x) => x.id === k)!.title.toLowerCase()))}`, so: 'and that’s all this plan needs.' });
@@ -463,7 +489,7 @@ export function changeLine(step: StepId, a: Answers): string {
     }
     case 'note': return a.note ? 'Your note will be waiting with your plan' : 'Your plan, all yours';
     case 'goal': { const g = GOAL_LIST.find((x) => x.id === a.goals[a.goals.length - 1]); return g ? `“${planName(a)}”: ${g.change.charAt(0).toLowerCase()}${g.change.slice(1)}` : 'Your plan gets its name here'; }
-    case 'experience': return a.experience ? { new: 'Two short sets to begin with', returning: 'Two sets, the second a little shorter', regular: 'Three sets of each to begin with' }[a.experience] : `“${planName(a)}” is taking shape`;
+    case 'experience': return a.experience ? setsWords(a, w).replace(/^t/, 'T') : `“${planName(a)}” is taking shape`;
     case 'week': return a.days.length ? `${a.days.length} ${a.days.length === 1 ? 'day' : 'days'} a week, ${size}` : 'Waiting for your days';
     case 'place': return a.kit.length ? `Starts with ${listWords(w.moves.slice(0, 2).map((m) => m.name.toLowerCase()))}` : 'We’ll only use what you have';
     case 'care': case 'care-check': {
@@ -488,7 +514,7 @@ export const CDC_ADULTS = { label: 'CDC, Adult Activity: An Overview', url: 'htt
 
 export const INFO: Record<InfoId, Info> = {
   company: { title: 'Does it change my plan?', text: ['No. All three choices get the same full plan, made from your own answers.', 'It only changes who’s around it. You can switch any time.'] },
-  sharing: { title: 'What stays private?', text: ['Everything, until you say yes. We’ll check with you again before anything is shared.', 'What you lift, sore spots, missed days and anything about your body are never shown to anyone else.'] },
+  sharing: { title: 'What stays private?', text: ['Everything, until you say yes. We’ll check with you again before anything is shared.', 'What you lift, sore spots and anything about your body are never shown to anyone else. We never point out a missed day.'] },
   group: { title: 'What is a small group?', text: ['A few people who like the same kind of company. You choose the name they see.', 'There are no rankings, and you can leave whenever you like.'] },
   goal: { title: 'Why do we ask?', text: ['Your first pick names your plan and decides what comes early in each workout.', 'You can pick up to three, and change them later.'] },
   experience: { title: 'What does this change?', text: ['How many sets you start with, and whether your first moves use a weight.', 'There’s no wrong answer. Starting easy is a good plan.'] },

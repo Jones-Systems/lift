@@ -8,10 +8,11 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import type { PersonId } from './cast';
 import { useLook } from '../look';
 import type { Company } from '../model';
-import { bandGeo as B, geo, motion, thread } from '../tokens';
+import { bandGeo as B, beadTone, geo, motion, thread } from '../tokens';
 import { Pop } from '../ui';
 
-const BEADS = [thread.marigold, thread.sky, thread.plum, thread.fern, thread.coral, thread.marigold, thread.sky, thread.plum, thread.fern] as const;
+/** Plain wooden beads in two tones and one green, one for each answer. */
+const BEADS = ['wood', 'pale', 'green', 'wood', 'pale', 'green', 'wood', 'pale', 'green'].map((k) => beadTone[k as keyof typeof beadTone]);
 const round1 = (n: number) => Math.round(n * 10) / 10;
 export const edgeY = (x: number, width: number) => geo.bow * ((2 * x) / width - 1) ** 2;
 
@@ -84,7 +85,6 @@ export function Band({ width, amount, beads, company, friend }: { width: number;
             <Svg width={B.bead} height={B.bead} viewBox="0 0 17 17">
               <Circle cx={8.5} cy={8.5} r={8.2} fill={c.cloth} />
               <Circle cx={8.5} cy={8.5} r={6.7} fill={color} />
-              <Path d="M5 7.4c.7-1.8 2-2.7 3.8-2.7" stroke="#FFFFFF" strokeOpacity={0.75} strokeWidth={1.5} strokeLinecap="round" fill="none" />
             </Svg>
           </Pop>
         );

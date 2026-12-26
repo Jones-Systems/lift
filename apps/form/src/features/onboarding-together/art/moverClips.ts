@@ -97,10 +97,10 @@ const standHip = bone.ankle + bone.thigh + bone.shin - 0.25;
 
 const sit: Pose = { root: [94, 55], lean: 3, head: 0, near: flat(130), far: flat(132), nearHand: [128, 68], farHand: [131, 68] };
 const sitLean: Pose = { root: [99, 57], lean: 40, bend: 2, head: 18, near: flat(130), far: flat(132), nearHand: [170, 90], farHand: [172, 92] };
-const sitRise: Pose = { root: [115, 73], lean: 28, head: 10, near: flat(130), far: flat(132), nearHand: [168, 104], farHand: [170, 106] };
-const sitUp: Pose = { root: [129.5, standHip], lean: 0, head: 0, near: flat(130), far: flat(132), nearHand: [135, 84], farHand: [140, 85] };
+const sitRise: Pose = { root: [115, 75], lean: 28, head: 10, near: flat(130), far: flat(132), nearHand: [168, 104], farHand: [170, 106] };
+const sitUp: Pose = { root: [129.5, standHip], lean: 0, head: 0, near: flat(130), far: flat(132), nearHand: [135, 87.6], farHand: [140, 88.6] };
 
-const gobletUp: Pose = { root: [117, standHip], lean: 1, near: flat(118), far: flat(121), nearHand: [141, 131, -150], farHand: [142, 131, -150] };
+const gobletUp: Pose = { root: [117, standHip], lean: 1, near: flat(118), far: flat(121), nearHand: [141, 134.5, -150], farHand: [142, 134.5, -150] };
 const gobletDown: Pose = { root: [91, 49], lean: 29, bend: -5, head: 6, near: flat(118), far: flat(121), nearHand: [138, 88, -142], farHand: [139, 88, -142] };
 
 const wallHands = { nearHand: [173.6, 124, -176] as Hand, farHand: [173.6, 128, -176] as Hand };
@@ -117,8 +117,8 @@ const floorDown: Pose = { root: [140, 14], lean: -90, head: -88, ...lieLegs, nea
 const floorUp: Pose = { ...floorDown, nearHand: [93, 69], farHand: [97, 69], blade: 2 };
 
 const step = { near: flat(100), far: flat(126) };
-const bandIn: Pose = { root: [112, standHip - 2.4], lean: 4, ...step, nearHand: [139, 120], farHand: [142, 120], blade: -2 };
-const bandOut: Pose = { ...bandIn, nearHand: [171, 129], farHand: [174, 129], blade: 3 };
+const bandIn: Pose = { root: [112, standHip - 2.4], lean: 4, ...step, nearHand: [139, 123.5], farHand: [142, 123.5], blade: -2 };
+const bandOut: Pose = { ...bandIn, nearHand: [171, 132.5], farHand: [174, 132.5], blade: 3 };
 
 const seat = { near: flat(134), far: flat(138) };
 const chestIn: Pose = { root: [97, 57], lean: -6, head: 0, ...seat, nearHand: [122, 98], farHand: [124, 98], blade: -3 };
@@ -128,35 +128,35 @@ const rowBase = { root: [86, 80] as const, lean: 72, bend: -3, head: 58, near: f
 const rowDown: Pose = { ...rowBase, nearHand: [130, 44], blade: 3 };
 const rowUp: Pose = { ...rowBase, nearHand: [112, 61], blade: -3 };
 
-const pullOut: Pose = { root: [96, standHip - 3], lean: 2, head: 0, near: flat(88), far: flat(108), nearHand: [149, 116], farHand: [152, 116], blade: 4 };
-const pullIn: Pose = { ...pullOut, lean: -2, nearHand: [113, 109], farHand: [116, 109], blade: -5 };
+const pullOut: Pose = { root: [96, standHip - 3], lean: 2, head: 0, near: flat(88), far: flat(108), nearHand: [149, 119], farHand: [152, 119], blade: 4 };
+const pullIn: Pose = { ...pullOut, lean: -2, nearHand: [113, 112], farHand: [116, 112], blade: -5 };
 
 const cableFeet = { near: foot(140, 27, -58), far: foot(143, 27, -58) };
 const cableOut: Pose = { root: [76, 44], lean: 9, head: 4, ...cableFeet, nearHand: [136, 82], farHand: [139, 82], blade: 5 };
 const cableIn: Pose = { ...cableOut, lean: -4, head: 0, nearHand: [97, 75], farHand: [100, 75], blade: -5 };
 
-const squeezeOut: Pose = { root: [117, standHip], lean: 0, bend: 4, head: 3, near: flat(118), far: flat(121), nearHand: [147, 112], farHand: [150, 112], blade: 5 };
-const squeezeIn: Pose = { ...squeezeOut, bend: -5, head: -1, nearHand: [122, 113], farHand: [126, 113], blade: -6 };
+const squeezeOut: Pose = { root: [117, standHip], lean: 0, bend: 4, head: 3, near: flat(118), far: flat(121), nearHand: [147, 115.5], farHand: [150, 115.5], blade: 5 };
+const squeezeIn: Pose = { ...squeezeOut, bend: -5, head: -1, nearHand: [122, 116.5], farHand: [126, 116.5], blade: -6 };
 
 const hingeFeet = { near: flat(116), far: flat(119) };
-const hingeUp: Pose = { root: [115.5, standHip], lean: 0, head: 0, ...hingeFeet, nearHand: [124, 95], farHand: [128, 95] };
-const hingeDown: Pose = { root: [90, 81], lean: 66, bend: -4, head: 52, ...hingeFeet, nearHand: [104, 77], farHand: [108, 77] };
-const deadUp: Pose = { root: [115.5, standHip], lean: 0, head: 0, ...hingeFeet, nearHand: [122, 82.6], farHand: [126, 84] };
-const deadMid: Pose = { root: [102, 84.5], lean: 33, bend: -2, head: 24, ...hingeFeet, nearHand: [130, 72], farHand: [134, 73] };
-const deadDown: Pose = { root: [90, 77], lean: 66, bend: -4, head: 54, ...hingeFeet, nearHand: [132, 46], farHand: [136, 47] };
+const hingeUp: Pose = { root: [115.5, standHip], lean: 0, head: 0, ...hingeFeet, nearHand: [124, 98.5], farHand: [128, 98.5] };
+const hingeDown: Pose = { root: [89, 83.5], lean: 66, bend: -4, head: 52, ...hingeFeet, nearHand: [103, 79.5], farHand: [107, 79.5] };
+const deadUp: Pose = { root: [115.5, standHip], lean: 0, head: 0, ...hingeFeet, nearHand: [122, 86.1], farHand: [126, 87.5] };
+const deadMid: Pose = { root: [102, 87.5], lean: 33, bend: -2, head: 24, ...hingeFeet, nearHand: [130, 75], farHand: [134, 76] };
+const deadDown: Pose = { root: [89, 79.5], lean: 66, bend: -4, head: 54, ...hingeFeet, nearHand: [132, 46], farHand: [136, 47] };
 
 const bridgeLegs = { near: flat(168), far: flat(171), nearHand: [140, 6, -88] as Hand, farHand: [141, 6, -88] as Hand };
 const bridgeDown: Pose = { root: [86, 15], lean: -91, head: -90, ...bridgeLegs };
 const bridgeUp: Pose = { root: [86, 15], lean: -119, bend: 9, head: -90, ...bridgeLegs };
 
 const tall = { root: [115.5, standHip] as const, lean: 0, head: 0, near: flat(116), far: flat(119) };
-const marchLow: Pose = { ...tall, nearHand: [119, 84], farHand: [122, 84] };
-const marchNear: Pose = { ...tall, near: foot(147, 48, 12), nearHand: [100, 88], farHand: [142, 95] };
-const marchFar: Pose = { ...tall, far: foot(150, 48, 12), nearHand: [139, 95], farHand: [101, 88] };
+const marchLow: Pose = { ...tall, nearHand: [119, 87.5], farHand: [122, 87.5] };
+const marchNear: Pose = { ...tall, near: foot(147, 50, 12), nearHand: [100, 91.5], farHand: [142, 98.5] };
+const marchFar: Pose = { ...tall, far: foot(150, 50, 12), nearHand: [139, 98.5], farHand: [101, 91.5] };
 
 const beside = [146, 101, -80] as Hand;
-const liftLow: Pose = { ...tall, nearHand: [119, 84], farHand: beside };
-const liftHigh: Pose = { ...tall, near: foot(149, 55, 8), nearHand: [119, 84], farHand: beside };
+const liftLow: Pose = { ...tall, nearHand: [119, 87.5], farHand: beside };
+const liftHigh: Pose = { ...tall, near: foot(149, 57, 8), nearHand: [119, 87.5], farHand: beside };
 
 const heels = (pitch: number): Pose => ({
   root: plank([121, 0, pitch], 1.5 + pitch * 0.08), lean: 1.5 + pitch * 0.08, head: 0, near: [121, 0, pitch], far: [124, 0, pitch], nearHand: [142, 102, -84], farHand: [145, 102, -84],
@@ -182,7 +182,7 @@ const tread: readonly Foot[] = [
 const swing = [140, 135, 123, 111, 105, 110, 122, 134] as const;
 const stride = (k: number): Pose => ({
   root: [117, standHip - [1.6, 1, 0.1, 0.5][k % 4]], lean: 2, head: 0, near: tread[k], far: tread[(k + 4) % 8],
-  nearHand: [120 + [1, 0.6, 0, -0.6, -1, -0.6, 0, 0.6][k], 83], farHand: [swing[k], 84 + Math.abs(swing[k] - 122) * 0.24],
+  nearHand: [120 + [1, 0.6, 0, -0.6, -1, -0.6, 0, 0.6][k], 86.5], farHand: [swing[k], 87.5 + Math.abs(swing[k] - 122) * 0.24],
 });
 
 export const moverClips: Readonly<Record<MoveFigure, Clip>> = {
@@ -217,7 +217,7 @@ export const moveFigures = Object.keys(moverClips) as MoveFigure[];
 
 const onMat: Pose = { root: [92, 17], lean: -14, bend: 4, head: 2, near: flat(150), far: foot(163, 11, -62), nearHand: [127, 50], farHand: [66, 8] };
 const oneKnee: Pose = { root: [94, 50], lean: 9, head: 4, near: foot(56, 9, 172), far: flat(126), nearHand: [146, 99, -82], farHand: [118, 62, -60] };
-const beChair: Pose = { ...tall, nearHand: [146, 101, -80], farHand: [128, 84, -20] };
+const beChair: Pose = { ...tall, nearHand: [146, 101, -80], farHand: [128, 88, -20] };
 const picture = (pose: Pose, nearFlat: boolean): readonly number[] =>
   solvePose({ ...moverClips['knee-lift'], nearFlat, farFlat: nearFlat }, pack(pose));
 export const quietPoses = { mat: () => picture(onMat, false), knee: () => picture(oneKnee, true), stand: () => picture(beChair, true) } as const;

@@ -4,7 +4,9 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import { Linking, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
-import { Icon, type IconName } from '../shared/icons';
+import { Icon, iconSize, type IconName } from '../shared/icons';
+import { Mover, type MoverProps } from './art/Mover';
+import type { PersonId } from './art/cast';
 import { useLook, Txt } from './look';
 import { INFO, type InfoId } from './model';
 import { geo, motion, round, sp, stroke, uiGeo as G } from './tokens';
@@ -46,12 +48,17 @@ export function Knot({ on, children, style }: { on: boolean; children: ReactNode
   return <Reanimated.View style={[style, pulled]}>{children}</Reanimated.View>;
 }
 
-/** A mark that springs into place when it appears. */
-export function Pop({ children, style, delay = 0 }: { children: ReactNode; style?: StyleProp<ViewStyle>; delay?: number }) {
+/** Who stands for you in the pictures. */
+export const MeContext = createContext<PersonId>('coral');
+/** The moving figure, drawn as whoever stands for you. */
+export const Figure = (props: Omit<MoverProps, 'person'>) => <Mover {...props} person={useContext(MeContext)} />;
+
+/** A mark that springs into place when it appears. `soft` is for anything with words: it only settles, and never hides them. */
+export function Pop({ children, style, delay = 0, soft }: { children: ReactNode; style?: StyleProp<ViewStyle>; delay?: number; soft?: boolean }) {
   const { still } = useLook();
-  const k = useSharedValue(still ? 1 : 0);
+  const k = useSharedValue<number>(still ? 1 : soft ? G.knot.soft : 0);
   useEffect(() => { k.value = still ? 1 : withDelay(delay, withSpring(1, motion.knot)); }, [k, still, delay]);
-  const popped = useAnimatedStyle(() => ({ transform: [{ scale: k.value }, { rotate: `${(1 - k.value) * G.knot.turn}deg` }] }));
+  const popped = useAnimatedStyle(() => ({ transform: [{ scale: k.value }, { rotate: `${soft ? 0 : (1 - k.value) * G.knot.turn}deg` }] }));
   return <Reanimated.View style={[style, popped]}>{children}</Reanimated.View>;
 }
 
@@ -97,11 +104,11 @@ export function Btn({ label, onPress, kind = 'main', icon, waiting, testID, hint
 
 /** Round button that sits on the picture. */
 export function RoundBtn({ icon, text, label, onPress, testID }: { icon?: IconName; text?: string; label: string; onPress: () => void; testID?: string }) {
-  const { c } = useLook();
+  const { c, scale } = useLook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
       style={({ pressed }) => [text && !icon ? s.textRound : s.roundBtn, { backgroundColor: pressed ? c.pick : c.cloth }]}>
-      {icon ? <Icon name={icon} size="nav" color={c.ink} /> : null}
+      {icon ? <Icon name={icon} size={iconSize.nav * Math.min(scale('heading'), G.infoMaxScale)} color={c.ink} /> : null}
       {text ? <Txt t="strong">{text}</Txt> : null}
     </Pressable>
   );
@@ -268,7 +275,7 @@ const s = StyleSheet.create({
   infoDot: { borderRadius: round.full, alignItems: 'center', justifyContent: 'center' },
   heading: { gap: sp.s4 },
   words: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' },
-  last: { flexDirection: 'row', alignItems: 'center' },
+  last: { flexDirection: 'row', alignItems: 'center', gap: sp.s2 },
   sub: { flexDirection: 'row', alignItems: 'center', gap: sp.s2, minHeight: sp.s32 },
   layer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0 },

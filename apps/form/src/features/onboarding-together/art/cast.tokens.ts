@@ -96,7 +96,7 @@ export const life = {
   breath: 2600, breathLift: 1.6, blinkShut: 80, blinkOpen: 130, blinkEvery: 4300, blinkSpread: 1700,
   settle: 700, wave: 230,
   /** A reaction: a lean towards the others, a tilt of the head, a small nod and happy eyes. Never upward. */
-  nod: 150, nodDip: 5, sway: 6, cock: 7, glad: 1000,
+  nod: 150, nodDip: 2, sway: 5, cock: 6, glad: 1000,
   /** Between two others there is less room to lean before a face goes behind a shoulder. */
   swayBeside: 2, cockBeside: 5,
   /** Raising an arm: the forearm folds up first, so it never sweeps across a neighbour. */

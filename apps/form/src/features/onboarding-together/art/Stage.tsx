@@ -19,6 +19,8 @@ export type SceneName =
   | 'invite' | 'keep' | 'door' | 'cheer';
 export type StageProps = {
   scene: SceneName; company: 'friend' | 'group' | 'solo' | null; friend?: PersonId;
+  /** Which of the five is you: they take the leading place, and the usual lead takes theirs. */
+  me?: PersonId;
   ground: number; width: number; height: number; nod: number; calm?: boolean;
   /** Nobody's hair or raised hand goes above this y: the title sits there. */
   clear?: number;
@@ -31,14 +33,17 @@ const scenes = Object.keys(fieldFor) as SceneName[];
 /** Scenes where the bird has hopped onto your arm. */
 const perches: ReadonlySet<SceneName> = new Set<SceneName>(['note', 'experience', 'week', 'feel', 'look', 'invite', 'door']);
 const nowhere: Mark = { x: 0, rise: 0, k: 1, turn: 0, dip: 0 };
+/** You and coral stand in each other's place. */
+const other = (id: PersonId, me: PersonId): PersonId => (id === me ? 'coral' : id === 'coral' ? me : id);
+const trade = (all: Cast, me: PersonId): Cast => (me === 'coral' ? all : Object.fromEntries(Object.entries(all).map(([id, spot]) => [other(id as PersonId, me), spot])));
 const absolute = { position: 'absolute', left: 0, top: 0 } as const;
 
 type ActorProps = {
   id: PersonId; spot: Spot | null; mark: Mark | null; line: SharedValue<number>; width: number; still: boolean; nod: number; raised: boolean;
-  first: boolean; friend: PersonId; middleShare: number; crowded: boolean;
+  first: boolean; friend: PersonId; me: PersonId; middleShare: number; crowded: boolean;
 };
 /** One member of the cast: joins and leaves by the nearest side, and leans over to each new place. */
-const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, raised, first, friend, middleShare, crowded }: ActorProps) {
+const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, raised, first, friend, me, middleShare, crowded }: ActorProps) {
   const [last, setLast] = useState<{ spot: Spot; mark: Mark } | null>(spot && mark ? { spot, mark } : null);
   const [here, setHere] = useState(spot !== null);
   const present = spot !== null && mark !== null;
@@ -93,8 +98,8 @@ const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, rai
       <Person
         id={id} height={box.h * base} bleed still={still} nod={nod} pose={raised ? 'wave' : one.pose} gaze={one.gaze} side={one.side} dip={to.dip} high={one.high}
         tilt={(one.tilt ?? 0) - to.turn * stageFit.counter} mood={one.mood}
-        join={one.join === 'friend' ? friend : one.join} holds={id === 'coral'} toward={toward} close={crowded}
-        heldBy={by === 'friend' ? friend : by} heldSide={one.held?.[1]}
+        join={one.join && other(one.join === 'friend' ? friend : one.join, me)} holds={id === me} toward={toward} close={crowded}
+        heldBy={by && other(by === 'friend' ? friend : by, me)} heldSide={one.held?.[1]}
       />
     </Animated.View>
   );
@@ -204,7 +209,7 @@ function Companions({ here, perched, size, you, width, line, still }: Companions
   );
 }
 
-export function Stage({ scene, company, friend = 'sky', ground, width, height, nod, calm = false, clear, beside }: StageProps) {
+export function Stage({ scene, company, friend = 'sky', me = 'coral', ground, width, height, nod, calm = false, clear, beside }: StageProps) {
   const { still } = useLook();
   const { top } = useSafeAreaInsets();
   const from = beside?.left;
@@ -212,20 +217,21 @@ export function Stage({ scene, company, friend = 'sky', ground, width, height, n
   // Everyone rides on the page's edge: this line moves exactly as the page does.
   const line = useSharedValue(ground);
   useEffect(() => { line.value = still ? withTiming(ground, { duration: motion.calm }) : withSpring(ground, motion.sheet); }, [ground, still, line]);
-  const mate = friend === 'coral' ? 'sky' : friend;
+  // Places are written with coral in the lead; you and coral change places when you are someone else.
+  const mate = friend === 'coral' || friend === me ? (me === 'coral' ? 'sky' : me) : friend;
   const { spots, marks } = useMemo<{ spots: Cast; marks: Partial<Record<PersonId, Mark>> }>(() => {
     const free = clear === undefined ? Infinity : ground - clear;
     // When very large words fill the welcome, the picture steps aside for them.
     if (free < stageFit.noneBelow) return { spots: {}, marks: {} };
-    const under = places(scene, company, mate, calm || free < stageFit.fewBelow);
+    const under = trade(places(scene, company, mate, calm || free < stageFit.fewBelow), me);
     const below = layout(under, { ground, width, top, clear, tallHeader: from !== undefined });
     if (from === undefined || to === undefined) return { spots: under, marks: below };
     // On a low picture people stand beside the header text when that makes their faces clearly bigger.
-    const next = places(scene, company, mate, true);
+    const next = trade(places(scene, company, mate, true), me);
     const tall = layout(next, { ground, width, top, beside: { left: from, right: to } });
-    const bigger = (tall.coral?.k ?? 0) > (below.coral?.k ?? 0) * stageFit.worth;
+    const bigger = (tall[me]?.k ?? 0) > (below[me]?.k ?? 0) * stageFit.worth;
     return bigger ? { spots: next, marks: tall } : { spots: under, marks: below };
-  }, [scene, company, mate, calm, ground, width, top, clear, from, to]);
+  }, [scene, company, mate, me, calm, ground, width, top, clear, from, to]);
   const step = scenes.indexOf(scene);
   const [first, setFirst] = useState(true);
   useEffect(() => setFirst(false), []);
@@ -263,11 +269,11 @@ export function Stage({ scene, company, friend = 'sky', ground, width, height, n
       {cast.map((id) => (
         <Actor
           key={id} id={id} spot={spots[id] ?? null} mark={marks[id] ?? null} line={line} width={width} still={still} nod={counts[id] ?? 0}
-          raised={raised === id} first={first} friend={mate} middleShare={middleShare} crowded={all.length > 2}
+          raised={raised === id} first={first} friend={mate} me={me} middleShare={middleShare} crowded={all.length > 2}
         />
       ))}
       <Companions
-        here={solo} perched={perches.has(scene)} size={Math.min(width / stageFit.designWidth, Math.max(bits.smallest, marks.coral?.k ?? 1))} you={marks.coral}
+        here={solo} perched={perches.has(scene)} size={Math.min(width / stageFit.designWidth, Math.max(bits.smallest, marks[me]?.k ?? 1))} you={marks[me]}
         width={width} line={line} still={still}
       />
     </View>

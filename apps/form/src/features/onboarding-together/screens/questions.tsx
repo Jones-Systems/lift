@@ -2,16 +2,15 @@
 // week, what is on the shelf, gentler versions, the first weight, and the look of the app itself.
 import { useMemo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Mover } from '../art/Mover';
 import { Thing, type ThingName } from '../art/things';
 import { useLook, Txt } from '../look';
 import {
-  areasIntro, BAGS, buildWorkout, CARE_LIST, CHECK_NOTICE, CHECKS, DAY_KEYS, DAY_NAMES, dayShort, EXPERIENCE_LIST, firstWeight, FLOORS, GOAL_LIST,
+  areasIntro, BAGS, buildWorkout, CARE_LIST, CHECK_NOTICE, CHECKS, DAY_KEYS, DAY_NAMES, dayShort, EXPERIENCE_LIST, FLOORS, GOAL_LIST,
   kitFor, KITS, MINUTE_LIST, PLACES, toggle, toggleDay, toggleGoal, toggleKit, weekLine,
   type GoalId, type Kit, type Place,
 } from '../model';
-import { geo, looks, questionGeo as G, round, sp, stroke, type LookName } from '../tokens';
-import { Btn, Chip, Choice, Hand, Heading, Knot, Pop, SubHeading, TiedMark } from '../ui';
+import { geo, looks, questionGeo as G, round, sp, stroke, thread, type LookName } from '../tokens';
+import { Btn, Chip, Choice, Figure, Hand, Heading, Knot, Pop, SubHeading, TiedMark } from '../ui';
 import type { StepProps } from './company';
 
 /* ---------------- what it is for ---------------- */
@@ -19,16 +18,18 @@ import type { StepProps } from './company';
 const GOAL_ART: Record<GoalId, ThingName> = { independent: 'stairs', 'keep-up-family': 'hands', 'less-pain': 'spark', stronger: 'tree', 'build-muscle': 'barbell' };
 
 export function GoalStep({ a, set }: StepProps) {
-  const { large } = useLook();
+  const { large, narrow, easy } = useLook();
+  // Little room beside the words: the note goes under them instead.
+  const under = large || narrow || easy;
   const leads = (id: GoalId) => a.goals.length > 1 && a.goals[0] === id;
   return (
     <>
-      <Heading title="What’s it all for?" info="goal" lead="Pick up to three. Your first pick leads." />
+      <Heading title="What would you like?" info="goal" lead="Pick up to three. Your first pick leads." />
       <View style={s.list}>
         {GOAL_LIST.map((g, i) => (
           <Hand key={g.id} index={i + 1}>
             <Choice multi title={g.title} picked={a.goals.includes(g.id)} onPress={() => set({ goals: toggleGoal(a.goals, g.id) })}
-              art={<Thing name={GOAL_ART[g.id]} size={G.goalArt} />} detail={large && leads(g.id) ? 'This one leads' : undefined} right={!large && leads(g.id) ? <Pop><LeadTag /></Pop> : null} testID={`together-goal-${g.id}`} />
+              art={<Thing name={GOAL_ART[g.id]} size={G.goalArt} />} detail={under && leads(g.id) ? 'This one leads' : undefined} right={!under && leads(g.id) ? <Pop><LeadTag /></Pop> : null} testID={`together-goal-${g.id}`} />
           </Hand>
         ))}
       </View>
@@ -57,8 +58,11 @@ export function ExperienceStep({ a, set }: StepProps) {
         ))}
       </View>
       <Hand index={4}>
-        <View style={[s.first, large && s.firstLarge, { backgroundColor: c.sunken }]} accessibilityLiveRegion="polite">
-          <Mover figure={a.experience ? first.id : 'march'} size={G.firstArt} playing={!!a.experience} />
+        <View style={[s.first, large && s.firstLarge]} accessibilityLiveRegion="polite">
+          <View style={s.standing}>
+            <View style={[s.floor, { backgroundColor: c.sunken }]} />
+            <Figure figure={a.experience ? first.id : 'march'} size={G.firstArt} playing={!!a.experience} />
+          </View>
           <View style={large ? undefined : s.fill}>
             <Txt t="label" tone="soft">{a.experience ? 'Your first movement' : 'Every start is a good one'}</Txt>
             <Txt t="heading">{a.experience ? first.name : 'Pick the one that fits'}</Txt>
@@ -74,7 +78,10 @@ function SetDots({ count, text }: { count: number; text: string }) {
   const { c } = useLook();
   return (
     <View style={s.dots}>
-      {Array.from({ length: count }, (_, i) => <Pop key={`${count}-${i}`} delay={i * G.dotDelay}><View style={[s.dot, { backgroundColor: c.action }]} /></Pop>)}
+      <View style={s.beads}>
+        <View style={[s.beadLine, { backgroundColor: thread.coral }]} />
+        {Array.from({ length: count }, (_, i) => <Pop key={`${count}-${i}`} delay={i * G.dotDelay} style={s.beadGap}><View style={[s.dot, { backgroundColor: c.action }]} /></Pop>)}
+      </View>
       <Txt t="small" tone="soft">{`${count} sets: ${text}`}</Txt>
     </View>
   );
@@ -154,6 +161,7 @@ const KIT_ART: Record<Kit, ThingName> = { dumbbells: 'dumbbells', kettlebell: 'k
 
 export function PlaceStep({ a, set }: StepProps) {
   const { large, c } = useLook();
+  const usual = a.place !== null && a.place !== 'home' && a.kit.join() === kitFor('gym', []).join();
   const kits = KITS.filter((k) => k.id !== 'machines' || a.place !== 'home');
   return (
     <>
@@ -181,7 +189,7 @@ export function PlaceStep({ a, set }: StepProps) {
           })}
         </View>
       </Hand>
-      <Hand index={3}><Txt t="small" tone="soft" center>A wall and a sturdy chair are all you ever need.</Txt></Hand>
+      <Hand index={3}><Txt t="small" tone="soft" center accessibilityLiveRegion="polite">{usual ? 'We’ve ticked what most gyms have. Change anything.' : 'A wall and a sturdy chair are all you ever need.'}</Txt></Hand>
     </>
   );
 }
@@ -191,7 +199,7 @@ export function PlaceStep({ a, set }: StepProps) {
 export function CareStep({ a, set }: StepProps) {
   return (
     <>
-      <Heading title="Any sore spots?" info="care" lead="Old injuries, aches or wobbles. Skip it if you’d rather not say." />
+      <Heading title="Any sore spots?" info="care" lead="Old injuries, aches or feeling unsteady. Skip it if you’d rather not say." />
       <Hand index={1}>
         <Choice title="Nothing right now" picked={a.careNone} onPress={() => set({ careNone: !a.careNone, care: [] })} testID="together-care-none" />
       </Hand>
@@ -224,7 +232,7 @@ export function CarePauseStep({ a, onUrgent }: StepProps & { onUrgent: () => voi
     <>
       <Heading title="Let’s get that checked first" />
       <Hand index={1}>
-        <View style={[s.notice, { backgroundColor: c.careWash }]}><Txt tone="care">{CHECK_NOTICE(a.care)}</Txt></View>
+        <View style={[s.notice, { borderLeftColor: c.care }]}><Txt tone="care">{CHECK_NOTICE(a.care)}</Txt></View>
       </Hand>
       <Hand index={2} style={s.tight}>
         <Txt center>{w.moves.length ? 'We’ve left those out for now. You can finish setting up, and add them back once you’ve been seen.' : 'You can still finish setting up. Your workouts will wait until you’ve been seen.'}</Txt>
@@ -251,7 +259,7 @@ export function FeelStep({ a, set }: StepProps) {
         {BAGS.map((b) => <Oval key={b.id} title={b.title} art={<Thing name={`bag-${b.id}`} size={G.feelArt} />} picked={a.bag === b.id} onPress={() => set({ bag: a.bag === b.id ? null : b.id })} testID={`together-bag-${b.id}`} />)}
       </Hand>
       {a.bag ? <Hand index={0} style={s.units}>
-        <Txt t="strong" style={s.unitText}>{`First try: about ${firstWeight(a)}`}</Txt>
+        <Txt t="strong" style={s.unitText}>Show weights in</Txt>
         <View accessibilityRole="radiogroup" style={[s.unitPair, { backgroundColor: c.sunken }]}>
           {(['kg', 'lb'] as const).map((u) => (
             <Pressable key={u} testID={`together-unit-${u}`} accessibilityRole="radio" accessibilityState={{ checked: a.unit === u }} aria-checked={a.unit === u} accessibilityLabel={u === 'kg' ? 'Kilograms' : 'Pounds'} onPress={() => set({ unit: u })}
@@ -287,7 +295,7 @@ function LookSample({ name, title, picked, onPress }: { name: LookName; title: s
     <Knot on={picked} style={large ? undefined : s.fill}>
       <Pressable testID={`together-look-${name}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} aria-checked={picked} accessibilityLabel={title} onPress={onPress}>
         <View style={[s.sample, { borderColor: picked ? c.action : c.line, backgroundColor: big ? p.cloth : p.raised }]}>
-        <View style={[s.sampleSky, { backgroundColor: big ? G.sampleCalm : G.sampleWarm }]}><Mover figure="sit-to-stand" size={big ? G.sampleArtBig : G.sampleArt} playing={false} /></View>
+        <View style={[s.sampleSky, { backgroundColor: big ? G.sampleCalm : G.sampleWarm }]}><Figure figure="sit-to-stand" size={big ? G.sampleArtBig : G.sampleArt} playing={false} /></View>
         <Txt t={big ? 'title' : 'heading'} center style={{ color: p.ink }}>Sit to stand</Txt>
         <Txt t={big ? 'strong' : 'small'} center style={{ color: big ? p.ink : p.soft }}>2 sets of 8</Txt>
         <View style={[s.sampleBtn, { backgroundColor: p.action }]}><Txt t={big ? 'button' : 'label'} style={{ color: p.onAction }}>Next</Txt></View>
@@ -304,8 +312,13 @@ const s = StyleSheet.create({
   list: { gap: sp.s8 },
   lead: { borderRadius: round.full, paddingHorizontal: sp.s10, paddingVertical: sp.s2 },
   tight: { gap: sp.s6 },
-  first: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, borderRadius: round.card, paddingHorizontal: sp.s14, paddingVertical: sp.s8, minHeight: G.first },
-  firstLarge: { flexDirection: 'column', paddingVertical: sp.s16 },
+  first: { flexDirection: 'row', alignItems: 'center', gap: sp.s16, paddingHorizontal: sp.s8, minHeight: G.first },
+  standing: { alignItems: 'center', justifyContent: 'flex-end' },
+  floor: { position: 'absolute', left: 0, right: 0, bottom: 0, height: G.ground * 3, borderRadius: round.full },
+  firstLarge: { flexDirection: 'column' },
+  beads: { flexDirection: 'row', alignItems: 'center' },
+  beadLine: { position: 'absolute', left: 0, right: 0, height: sp.s4, borderRadius: round.full },
+  beadGap: { paddingHorizontal: sp.s6 },
   dots: { flexDirection: 'row', alignItems: 'center', gap: sp.s6, flexWrap: 'wrap' },
   dot: { width: G.dot, height: G.dot, borderRadius: round.full },
   days: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: sp.s4 },
@@ -322,7 +335,7 @@ const s = StyleSheet.create({
   corner: { position: 'absolute', top: -sp.s6, right: -sp.s2 },
   kits: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8, justifyContent: 'center' },
   kit: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: G.kit, borderRadius: round.full, borderWidth: stroke.pick, paddingLeft: sp.s10, paddingRight: sp.s16 },
-  notice: { borderRadius: round.card, padding: sp.s20 },
+  notice: { borderLeftWidth: sp.s4, paddingLeft: sp.s16, paddingVertical: sp.s4 },
   units: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: sp.s8 },
   unitText: { flexShrink: 1 },
   unitPair: { flexDirection: 'row', borderRadius: round.full, padding: sp.s2 },

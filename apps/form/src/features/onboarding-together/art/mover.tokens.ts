@@ -6,10 +6,13 @@ export const moverRatio = box.h / box.w;
 
 /** Segment lengths between joints, in figure units. */
 export const bone = {
-  waist: 20, chest: 28.6, neck: 36.4, skull: 7.4, upper: 27, fore: 22, palm: 7, thigh: 41, shin: 39,
+  waist: 20, chest: 28.6, neck: 36, skull: 11.4, upper: 27, fore: 22, palm: 7, thigh: 42.5, shin: 41,
   /** Ball of the foot from the ankle: forward and down. */
   toe: 14, ankle: 8,
 } as const;
+
+/** The head is drawn large for detail, then set to an adult size. */
+export const headScale = 0.84;
 
 /** The far arm and leg sit a touch higher on the page, so both sides read. */
 export const depth = { legX: 3, leg: 3, arm: 2 } as const;
@@ -28,17 +31,41 @@ export const wardrobe = {
     skin: '#F5C49C', skinFar: '#DD9D74', skinShade: '#E2A47C', blush: '#EA7B55', hair: '#EBEAE3', hairShade: '#BDBEB2', hairLight: '#FCFBF6',
     feature: '#3B2A20', lip: '#A8432F',
     top: thread.coral, topFar: '#C4592F', topFarShade: '#A84A26', topShade: '#CD5F33', topLight: '#F4946A', under: '#F4946A',
-    legs: '#3C6A87', legsFar: '#2A4D66', legsShade: '#315977', legsLight: '#5B8AA6',
-    shoe: '#F6B638', shoeFar: '#CC9020', sole: '#FFF9EA', soleFar: '#E3D8BC', sock: '#FFF6DF',
-    wrist: [thread.marigold, '#0B6957'], band: thread.fern, bandFar: '#2C6848',
+    legs: '#37617D', legsFar: '#27485E', legsShade: '#2D536C', legsLight: '#54809B',
+    shoe: '#2F5D51', shoeFar: '#21463C', sole: '#F4ECD8', soleFar: '#D9CFB4', sock: '#EFE5CC',
+    wrist: ['#E3A62F', '#0B6957'], band: thread.fern, bandFar: '#2C6848',
   },
   sky: {
     skin: '#8A5B41', skinFar: '#643C29', skinShade: '#6F4430', blush: '#BC5C3C', hair: '#2E211B', hairShade: '#1F1612', hairLight: '#4F3C32',
     feature: '#24150F', lip: '#57241C',
     top: thread.sky, topFar: '#34627E', topFarShade: '#294F67', topShade: '#376784', topLight: '#6496B3', under: '#FBF7EA',
-    legs: '#D9B77E', legsFar: '#AF8F58', legsShade: '#C5A268', legsLight: '#EACD9C',
-    shoe: thread.plum, shoeFar: '#7C3727', sole: '#FFF9EA', soleFar: '#E3D8BC', sock: '#FFF6DF',
-    wrist: ['#EC8758', thread.marigold], band: '#EC8758', bandFar: '#C4622F',
+    legs: '#C9A871', legsFar: '#9F8252', legsShade: '#B5945D', legsLight: '#DDC08D',
+    shoe: '#8A4431', shoeFar: '#6A3325', sole: '#F4ECD8', soleFar: '#D9CFB4', sock: '#EFE5CC',
+    wrist: ['#D97445', '#E3A62F'], band: '#EC8758', bandFar: '#C4622F',
+  },
+  fern: {
+    skin: '#F8D3B4', skinFar: '#DDA883', skinShade: '#E5B08C', blush: '#F0926F', hair: '#C9672C', hairShade: '#9F491B', hairLight: '#E08B4C',
+    feature: '#4A2C1E', lip: '#BA4E38',
+    top: thread.fern, topFar: '#2C6848', topFarShade: '#22533A', topShade: '#317050', topLight: '#62A17D', under: '#FFF3D9',
+    legs: '#4E6A78', legsFar: '#384F5B', legsShade: '#425C69', legsLight: '#718B98',
+    shoe: '#A9683A', shoeFar: '#82502C', sole: '#F4ECD8', soleFar: '#D9CFB4', sock: '#EFE5CC',
+    wrist: ['#E3A62F', '#EC8758'], band: '#E3A62F', bandFar: '#B27C19',
+  },
+  marigold: {
+    skin: '#DEB07F', skinFar: '#B98656', skinShade: '#C4925F', blush: '#D97A4C', hair: '#F4F0E4', hairShade: '#C9C2B0', hairLight: '#FFFFFF',
+    feature: '#3E2A1C', lip: '#95442E',
+    top: '#E3A62F', topFar: '#B27C19', topFarShade: '#936510', topShade: '#C68B1F', topLight: '#F0BE57', under: '#FBF7EA',
+    legs: '#5A6B5E', legsFar: '#414F45', legsShade: '#4D5D51', legsLight: '#7D8E80',
+    shoe: '#7A4A33', shoeFar: '#5C3626', sole: '#F4ECD8', soleFar: '#D9CFB4', sock: '#EFE5CC',
+    wrist: ['#A04A36', '#467C9B'], band: thread.fern, bandFar: '#2C6848',
+  },
+  plum: {
+    skin: '#BE8158', skinFar: '#93593A', skinShade: '#9D623F', blush: '#D2673F', hair: '#A9503A', hairShade: '#83392A', hairLight: '#C06A52',
+    feature: '#3A2015', lip: '#8C3A2B',
+    top: '#A9C49A', topFar: '#7F9C70', topFarShade: '#6A865C', topShade: '#8EAB7F', topLight: '#C3D8B7', under: '#C3D8B7',
+    legs: '#3A5A54', legsFar: '#28433E', legsShade: '#304E48', legsLight: '#5F7F78',
+    shoe: '#C4824A', shoeFar: '#976236', sole: '#F4ECD8', soleFar: '#D9CFB4', sock: '#EFE5CC',
+    wrist: ['#EC8758', '#0B6957'], band: '#EC8758', bandFar: '#C4622F',
   },
 } as const satisfies Record<string, Wardrobe>;
 export type MoverPerson = keyof typeof wardrobe;

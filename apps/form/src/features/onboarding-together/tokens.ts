@@ -127,7 +127,7 @@ export const motion = {
   /** Content passed from hand to hand. */
   hand: { stiffness: 230, damping: 24, mass: 1 },
   /** A stitch or a pick pulling tight. */
-  knot: { stiffness: 430, damping: 17, mass: 1 },
+  knot: { stiffness: 430, damping: 32, mass: 1 },
   sheet: { stiffness: 260, damping: 30, mass: 1 },
   step: 45,
   field: 620,
@@ -136,8 +136,8 @@ export const motion = {
 
 /** Geometry of the shared pieces in ui.tsx. */
 export const uiGeo = {
-  hand: { travel: 34, turn: 1.6, seen: 0.45 },
-  knot: { squeeze: 0.955, ms: 70, turn: -40 },
+  hand: { travel: 30, turn: 0.5, seen: 0.45 },
+  knot: { squeeze: 0.98, ms: 70, turn: -10, soft: 0.9 },
   press: 0.965,
   mark: 28,
   choice: 62,
@@ -158,33 +158,40 @@ export const bandGeo = {
   casing: 9,
   step: 3,
   pad: 14,
-  bead: 17,
+  bead: 13,
   faint: 3,
 } as const;
+
+export const beadTone = { wood: '#8A5A3C', pale: '#D9A766', green: '#0B6957' } as const;
 
 /** Steps about company. */
 export const companyGeo = {
   tinyBelow: 600, door: 102, doorShort: 78, doorTiny: 62, doorGap: 10, doorArch: 50, doorBase: 18, doorFace: 90, doorFaceShort: 66, doorFaceTiny: 52,
-  tile: 72, view: 96, viewFace: 72, viewTurn: '-1.2deg',
-  noteWidth: '46%', note: 136, noteShort: 104, noteTurn: [-2, 1.6, 1.4, -1.8], noteColor: ['#FFE9A6', '#DCEBD3', '#FFDDCB', '#DDF3F5'],
-  letterArt: 74, letterPad: 76,
+  tile: 72, view: 96, viewFace: 72, 
+  noteWidth: '46%', note: 136, noteShort: 104, noteColor: ['#FFE9A6', '#DCEBD3', '#FFDDCB', '#DDF3F5'],
+  letterArt: 74, letterPad: 76, doorFaceLarge: 60, fold: 2, tagHole: 18, tagLeft: 44, tagRadius: 16, thread: 3, threadLeft: 31,
+  castFace: 62, castRow: 80, castSlot: 56,
 } as const;
 
 /** The question steps. */
 export const questionGeo = {
-  goalArt: 42, first: 128, firstArt: 116, dot: 12, dotDelay: 70,
+  goalArt: 42, ground: 10, first: 128, firstArt: 116, dot: 12, dotDelay: 70,
   dayMax: 46, dayGap: 3, dayTarget: 60, dayThreadTop: 24,
   oval: 36, ovalMin: 66, placeArt: 58, kit: 52, kitArt: 32, feelArt: 56,
   sample: 236, sampleSky: 104, sampleArt: 92, sampleArtBig: 104, sampleWarm: '#FFD793', sampleCalm: '#FFF0D2',
 } as const;
 
+/** The tied-up plan on "Keep your plan safe". */
+export const parcelGeo = { knotSize: 40, knotTop: -7, ribbonTop: 6, ribbon: 12, stripe: 4, wordsTop: 34, pad: 18, gap: 4, lift: 12 } as const;
+
 /** The plan and the door. */
 export const planGeo = {
-  row: 72, thumb: 54, thumbBox: 58, figure: 220, cueDelay: 60, peek: 88, peekBox: 100, peekLarge: 160, noteTurn: '-1.4deg',
+  row: 72, thumb: 54, thumbBox: 58, figure: 220, cueDelay: 60, peek: 88, peekBox: 100, peekLarge: 160,
+  dayBead: 46, dayLine: 4,
 } as const;
 
 /** The page, header and footer of the flow. */
 export const shellGeo = {
-  welcomeFoot: 196, welcomeTop: 72, arriveStage: 0.5, companyStage: 0.35, companyShort: 0.27, companyEasy: 0.29, roomyStage: 0.33, insetShare: 0.6, lowStage: 150, heroFit: 390, minStage: 92, contentTop: 34, lift: 0.2,
+  welcomeFoot: 196, welcomeTop: 72, arriveStage: 0.5, companyStage: 0.35, readingStage: 0.13, companyShort: 0.27, companyEasy: 0.29, roomyStage: 0.33, insetShare: 0.6, lowStage: 150, heroFit: 390, minStage: 92, contentTop: 34, lift: 0.2,
   footShadow: '0 -14px 18px -6px', pill: 34,
 } as const;

@@ -37,7 +37,7 @@ const pair = {
   close: [lean('coral', 0.31, 0.92, 78, { tilt: 5, side: 'left' }), lean('friend', 0.69, 0.92, 74, { z: 2, tilt: -5 })],
   chat: [lean('coral', 0.3, 0.92, 74, { gaze: 'right', side: 'left' }), lean('friend', 0.7, 0.92, 78, { z: 2, gaze: 'left' })],
   read: [lean('coral', 0.34, 0.94, 88, { gaze: 'down', tilt: 4, side: 'left' }), lean('friend', 0.7, 0.88, 70, { z: 2, gaze: 'left', tilt: -2 })],
-  peer: [lean('coral', 0.29, 0.88, 70, { gaze: 'right', tilt: 3, side: 'left' }), lean('friend', 0.67, 0.94, 90, { z: 4, gaze: 'down', tilt: -4 })],
+  peer: [lean('coral', 0.29, 0.88, 70, { gaze: 'right', tilt: 3, side: 'left' }), lean('friend', 0.68, 0.92, 80, { z: 4, gaze: 'down', tilt: -3 })],
   arm: [
     lean('coral', 0.35, 0.94, 80, { tilt: 5, held: ['friend', 'left'], side: 'left' }),
     { id: 'friend', x: 0.68, size: 0.88, z: 2, pose: 'hug', side: 'left', line: 240, tilt: -6 },
@@ -85,7 +85,7 @@ const crowd = {
   ],
   hands: [
     lean('fern', 0.09, 0.57, 72, { z: 5, side: 'left', tilt: 2, mood: 'joy' }), lean('sky', 0.245, 0.6, 58, { z: 4, tilt: -3, side: 'left', mood: 'joy' }),
-    { id: 'coral', x: 0.505, size: 0.62, z: 1, pose: 'cheer', line: 262, high: true }, lean('marigold', 0.76, 0.59, 58, { z: 4, tilt: 2, mood: 'joy' }),
+    { id: 'coral', x: 0.505, size: 0.62, z: 1, pose: 'cheer', line: 248, high: true }, lean('marigold', 0.76, 0.59, 58, { z: 4, tilt: 2, mood: 'joy' }),
     lean('plum', 0.915, 0.57, 74, { z: 5, tilt: -2, mood: 'joy' }),
   ],
 } as const satisfies Record<string, readonly Spot[]>;
@@ -103,7 +103,7 @@ const trio = {
     lean('sky', 0.18, 0.84, 72, { side: 'left', tilt: 6, mood: 'joy' }), lean('coral', 0.5, 0.88, 80, { z: 4 }), lean('plum', 0.82, 0.84, 74, { tilt: -6, mood: 'joy' }),
   ],
   hands: [
-    lean('sky', 0.16, 0.78, 62, { z: 4, side: 'left', tilt: 2, mood: 'joy' }), { id: 'coral', x: 0.5, size: 0.8, z: 1, pose: 'cheer', line: 262, high: true },
+    lean('sky', 0.16, 0.78, 62, { z: 4, side: 'left', tilt: 2, mood: 'joy' }), { id: 'coral', x: 0.5, size: 0.8, z: 1, pose: 'cheer', line: 252, high: true },
     lean('plum', 0.86, 0.76, 66, { z: 4, tilt: -1, mood: 'joy' }),
   ],
 } as const satisfies Record<string, readonly Spot[]>;

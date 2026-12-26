@@ -22,14 +22,18 @@ export const Thing = memo(function Thing({ name, size }: { name: ThingName; size
 /** The soft patch of shade that lets a thing stand on the page. */
 const Shade = ({ w = 36, y = 91, x = 50 }: { w?: number; y?: number; x?: number }) => <Ellipse cx={x} cy={y} rx={w} ry={4.5} fill={hue.shadow} opacity={0.12} />;
 
+/** One dumbbell, lying along x. */
 function Weight({ x, y, turn, tone, dark, light }: { x: number; y: number; turn: number; tone: string; dark: string; light: string }) {
   return (
     <G transform={`translate(${x} ${y}) rotate(${turn})`}>
-      <Rect x={-22} y={-4.6} width={44} height={9.2} rx={3} fill={hue.steel} />
-      <Path d="M-14 -2 L14 -2" stroke={hue.steelLight} strokeWidth={2.4} /><Path d="M-13 -5 L-13 5 M13 -5 L13 5" stroke={hue.sun} strokeWidth={4} strokeLinecap="round" />
-      <Rect x={-36} y={-12} width={12} height={24} rx={5.5} fill={dark} /><Rect x={24} y={-12} width={12} height={24} rx={5.5} fill={dark} />
-      <Rect x={-28} y={-17} width={14} height={34} rx={6.5} fill={tone} /><Rect x={14} y={-17} width={14} height={34} rx={6.5} fill={tone} />
-      <Path d="M-23.5 -10 L-23.5 2 M18.5 -10 L18.5 2" stroke={light} strokeWidth={3.4} strokeLinecap="round" />
+      <Path d="M-18 -3.4 C-8 -4.6 8 -4.6 18 -3.4 L18 3.4 C8 4.6 -8 4.6 -18 3.4 Z" fill={hue.steel} />
+      <Path d="M-15 -2 C-6 -2.8 6 -2.8 15 -2" stroke={hue.steelLight} strokeWidth={1.6} strokeLinecap="round" fill="none" />
+      {[-1, 1].map((k) => (
+        <G key={k} transform={`translate(${26 * k} 0)`}>
+          <Path d="M-8.8 -11 L-5.8 -15.6 L6.6 -15.6 L9.6 -11 L9.6 11 L6.6 15.6 L-5.8 15.6 L-8.8 11 Z" fill={tone} />
+          <Path d="M-8.8 5 L9.6 5 L9.6 11 L6.6 15.6 L-5.8 15.6 L-8.8 11 Z" fill={dark} /><Path d="M-8.8 -7 L9.6 -7 L9.6 -11 L6.6 -15.6 L-5.8 -15.6 L-8.8 -11 Z" fill={light} />
+        </G>
+      ))}
     </G>
   );
 }
@@ -48,12 +52,14 @@ function OpenHand({ skin, shade, sleeve, sleeveDark }: { skin: string; shade: st
   );
 }
 
-/** The cast's own figure, sitting, kneeling or standing. */
+/** The movement figure, sitting, kneeling or standing. */
 function Quiet({ pose, x, y, side }: { pose: keyof typeof quietPoses; x: number; y: number; side: number }) {
   return (
     <G transform={`scale(${100 / side}) translate(${-x} ${-y})`}>
       <Ellipse cx={pose === 'mat' ? 118 : 122} cy={floor + 3} rx={pose === 'mat' ? 74 : 78} ry={6} fill={hue.shadow} opacity={0.12} />
-      {pose === 'mat' && <Path d={`M48 ${floor} C48 ${floor - 4} 52 ${floor - 4} 56 ${floor - 4} L184 ${floor - 4} C190 ${floor - 4} 191 ${floor + 5} 184 ${floor + 5} L54 ${floor + 5} C50 ${floor + 5} 48 ${floor + 3} 48 ${floor} Z`} fill={hue.fern} />}
+      {pose === 'mat' && (
+        <Path d={`M48 ${floor} C48 ${floor - 4} 52 ${floor - 4} 56 ${floor - 4} L184 ${floor - 4} C190 ${floor - 4} 191 ${floor + 5} 184 ${floor + 5} L54 ${floor + 5} C50 ${floor + 5} 48 ${floor + 3} 48 ${floor} Z`} fill={hue.fern} />
+      )}
       {pose !== 'mat' && <G transform="translate(0 -4)"><Chair x={144} /></G>}
       <Posed solved={quiet[pose]} />
     </G>
@@ -62,37 +68,81 @@ function Quiet({ pose, x, y, side }: { pose: keyof typeof quietPoses; x: number;
 const floor = box.ground;
 const quiet = { mat: quietPoses.mat(), knee: quietPoses.knee(), stand: quietPoses.stand() } as const;
 
+function Orange({ x, y, r }: { x: number; y: number; r: number }) {
+  return (
+    <G transform={`translate(${x} ${y}) scale(${r / 10})`}>
+      <Circle r={10} fill={hue.ember} /><Path d="M-6.4 -2 C-5.4 -5 -3 -6.6 0 -6.8" stroke={hue.emberLight} strokeWidth={2} strokeLinecap="round" fill="none" />
+      <Path d="M0.6 -9 C2 -13.4 6 -14.4 9 -13.2 C7.4 -9.6 4 -8 0.6 -9 Z" fill={hue.fernDark} />
+    </G>
+  );
+}
+
+const Loaf = ({ turn, x, y }: { turn: number; x: number; y: number }) => (
+  <G transform={`translate(${x} ${y}) rotate(${turn})`}>
+    <Path d="M-5.6 30 L-5.6 -12 C-5.6 -20 5.6 -20 5.6 -12 L5.6 30 Z" fill={hue.woodLight} />
+    <Path d="M2 -16.6 C4.6 -16 5.6 -14 5.6 -12 L5.6 30 L2 30 Z" fill={hue.wood} opacity={0.55} />
+    <Path d="M-3 -8 L2.4 -11 M-3 0 L2.4 -3 M-3 8 L2.4 5" stroke={hue.woodDark} strokeWidth={1.7} strokeLinecap="round" opacity={0.8} />
+  </G>
+);
+
+/** A canvas shopping bag, a little fuller each time. */
 function Tote({ full }: { full: 0 | 1 | 2 }) {
-  const shape = [
-    'M30 46 C28 60 27 74 30 87 C40 92 60 92 70 87 C73 74 72 60 70 46 C60 50 40 50 30 46 Z',
-    'M24 42 C20 58 20 74 24 88 C38 93 62 93 76 88 C80 74 80 58 76 42 C62 47 38 47 24 42 Z',
-    'M17 42 C8 58 9 76 18 88 C34 95 66 95 82 88 C91 76 92 58 83 42 C64 48 36 48 17 42 Z',
-  ][full];
+  const w = [21, 27, 34][full], top = [48, 45, 42][full], reach = [24, 26, 28][full];
+  const left = 50 - w, right = 50 + w;
+  const side = `C${right + 1.5} ${top + 16} ${right + 1.5} 76 ${right - 1} 87.4`;
   return (
     <>
-      <Shade w={[27, 34, 42][full]} />
-      {full === 0 && <><Circle cx={54} cy={42} r={10} fill={hue.ember} /><Path d="M54 33 C54 28 58 26 61 26" stroke={hue.fernDark} strokeWidth={3} strokeLinecap="round" fill="none" /></>}
-      {full === 1 && (
-        <>
-          <Path d="M58 48 L66 18" stroke={hue.woodLight} strokeWidth={13} strokeLinecap="round" /><Path d="M60 27 L68 30 M58 37 L66 40" stroke={hue.wood} strokeWidth={3} strokeLinecap="round" />
-          <Circle cx={36} cy={40} r={10} fill={hue.ember} /><Path d="M36 31 C36 27 38 25 41 25" stroke={hue.fernDark} strokeWidth={3} strokeLinecap="round" fill="none" />
-        </>
-      )}
+      <Shade w={w + 8} />
+      <Path d={`M${50 - w * 0.42} ${top + 3} C${50 - w * 0.4} ${top - reach * 1.24} ${50 + w * 0.5} ${top - reach * 1.24} ${50 + w * 0.52} ${top + 3}`} stroke={hue.denimDark} strokeWidth={3} fill="none" />
+      {full === 0 && <Orange x={55} y={45} r={9} />}
+      {full === 1 && <><Loaf x={63} y={38} turn={12} /><Orange x={39} y={42} r={9.5} /></>}
       {full === 2 && (
         <>
-          <Path d="M70 50 L79 14" stroke={hue.woodLight} strokeWidth={13} strokeLinecap="round" /><Path d="M73 24 L81 27 M70 35 L78 38" stroke={hue.wood} strokeWidth={3} strokeLinecap="round" />
-          <Path d="M43 48 L43 26 L46 20 L46 11 L54 11 L54 20 L57 26 L57 48 Z" fill={hue.paper} stroke={hue.paper} strokeWidth={3} strokeLinejoin="round" /><Rect x={44.5} y={7} width={11} height={7} rx={3} fill={hue.ember} />
-          <Path d="M41.6 30 L58.4 30 L58.4 40 L41.6 40 Z" fill={hue.emberLight} />
-          <Circle cx={27} cy={37} r={14} fill={hue.fern} /><Path d="M20 27 C17 34 18 42 21 48 M29 23 C28 32 29 40 31 47" stroke={hue.fernLight} strokeWidth={3} strokeLinecap="round" fill="none" />
+          <Loaf x={74} y={32} turn={14} />
+          <Path d="M44 48 L44 27 C44 23 47.4 22 47.4 18 L47.4 12 L54.6 12 L54.6 18 C54.6 22 58 23 58 27 L58 48 Z" fill={hue.paper} />
+          <Path d="M53 12 L54.6 12 L54.6 18 C54.6 22 58 23 58 27 L58 48 L53.4 48 Z" fill={hue.shade} />
+          <Rect x={46.6} y={8.4} width={8.8} height={5} rx={1.4} fill={hue.fern} /><Rect x={44} y={30} width={14} height={9} fill={hue.fernLight} />
+          <Path d="M17 45 C15 34 21 26 29 25 C37 25 41 32 40 46 Z" fill={hue.fern} />
+          <Path d="M22 43 C21 36 24 30 28 28 M31 43 C32 37 32 32 30 28" stroke={hue.fernLight} strokeWidth={1.8} strokeLinecap="round" fill="none" />
         </>
       )}
-      <Path d={shape} fill={hue.denim} />
-      <Path d={full === 2 ? 'M17 42 C36 48 64 48 83 42 L85 49 C64 55 36 55 15 49 Z' : full === 1 ? 'M24 42 C38 47 62 47 76 42 L77 49 C62 54 38 54 23 49 Z' : 'M30 46 C40 50 60 50 70 46 L71 52 C60 56 40 56 29 52 Z'} fill={hue.denimDark} />
-      <Path d={['M41 52 C39 26 34 14 46 12 C58 11 62 26 60 52', 'M36 50 C33 24 40 10 50 10 C60 10 67 24 64 50', 'M32 51 C28 22 38 6 50 6 C62 6 72 22 68 51'][full]} stroke={hue.denimLight} strokeWidth={4.6} strokeLinecap="round" fill="none" />
-      <Path d="M50 80 C42 74 40 69 43.6 66 C46.4 64 49 65.6 50 68 C51 65.6 53.6 64 56.4 66 C60 69 58 74 50 80 Z" fill={hue.sunLight} />
+      <Path d={`M${left} ${top} C${50 - w * 0.4} ${top + 2.6} ${50 + w * 0.4} ${top + 2.6} ${right} ${top} ${side} C${50 + w * 0.5} 91.4 ${50 - w * 0.5} 91.4 ${left + 1} 87.4 C${left - 1.5} 76 ${left - 1.5} ${top + 16} ${left} ${top} Z`} fill={hue.denim} />
+      <Path d={`M${right} ${top} ${side} C${50 + w * 0.8} 89 ${50 + w * 0.7} 89.4 ${50 + w * 0.6} 89.7 C${50 + w * 0.8} 76 ${50 + w * 0.74} ${top + 14} ${50 + w * 0.62} ${top + 1.6} Z`} fill={hue.denimDark} opacity={0.6} />
+      <Path d={`M${left - 0.4} ${top + 5} C${50 - w * 0.4} ${top + 7.6} ${50 + w * 0.4} ${top + 7.6} ${right + 0.5} ${top + 5}`} stroke={hue.denimLight} strokeWidth={1.2} strokeDasharray="2.4 2" fill="none" />
+      <Path d={`M${50 - w * 0.52} ${top + 15} C${50 - w * 0.56} ${top - reach} ${50 + w * 0.36} ${top - reach} ${50 + w * 0.38} ${top + 15}`} stroke={hue.denimLight} strokeWidth={3.4} strokeLinecap="round" fill="none" />
     </>
   );
 }
+
+/** A front door under a small porch roof, light from the left. */
+const Doorway = ({ plant = true }: { plant?: boolean }) => (
+  <>
+    <Rect x={13} y={13} width={74} height={77} rx={2} fill={hue.wall} /><Path d="M71 26 L87 26 L87 90 L71 90 Z" fill={hue.wallShade} opacity={0.55} />
+    <Path d="M13 40 L30 40 M13 58 L30 58 M13 76 L30 76 M70 40 L87 40 M70 58 L87 58" stroke={hue.wallShade} strokeWidth={1.2} />
+    <Rect x={31} y={28} width={38} height={61} fill={hue.paper} /><Path d="M65.6 28 L69 28 L69 89 L65.6 89 Z" fill={hue.wallShade} />
+    <Rect x={35} y={32} width={30} height={9} fill={hue.sun} /><Path d="M35 32 L48 32 L38 41 L35 41 Z" fill={hue.sunLight} /><Path d="M50 32 L50 41" stroke={hue.paper} strokeWidth={1.6} />
+    <Rect x={35} y={43.4} width={30} height={45.6} fill={hue.fern} /><Path d="M59.6 43.4 L65 43.4 L65 89 L59.6 89 Z" fill={hue.fernDark} opacity={0.5} />
+    <Path d="M39.4 48 L48 48 L48 63 L39.4 63 Z M52 48 L60.6 48 L60.6 63 L52 63 Z M39.4 70 L48 70 L48 84 L39.4 84 Z M52 70 L60.6 70 L60.6 84 L52 84 Z" fill={hue.fernDark} opacity={0.55} />
+    <Circle cx={61.6} cy={66.6} r={1.8} fill={hue.sunLight} />
+    <Path d="M22 27 L50 10 L78 27 L78 31 L50 15.4 L22 31 Z" fill={hue.ember} /><Path d="M50 10 L78 27 L78 31 L50 15.4 Z" fill={hue.emberDark} /><Path d="M27 28.2 L50 15.4 L73 28.2 Z" fill={hue.paper} />
+    <Path d="M20.4 44 L24.6 44 L25.6 52 L19.4 52 Z" fill={hue.sun} /><Path d="M19 43.6 L26 43.6 M22.5 40.4 L22.5 43" stroke={hue.steelDark} strokeWidth={1.8} strokeLinecap="round" />
+    <Rect x={27} y={88} width={46} height={3.4} rx={0.8} fill={hue.steelLight} />
+    {plant && (
+      <>
+        <Path d="M78 77 C74 70 74 62 77 55 C80 61 80.6 70 78 77 Z M78 77 C79 69 82.6 64 88 61 C88 68 84.6 74 78 77 Z M78 77 C76.6 71 73 67 69 65.6 C69 71.6 72.6 75.6 78 77 Z" fill={hue.fernDark} />
+        <Path d="M71.4 76 L85 76 L83.4 91 L73 91 Z" fill={hue.ember} /><Path d="M80.6 76 L85 76 L83.4 91 L79.6 91 Z" fill={hue.emberDark} />
+      </>
+    )}
+  </>
+);
+
+/** A dumbbell on its shelf, seen from the end. */
+const End = ({ x, y, r, tone, dark }: { x: number; y: number; r: number; tone: string; dark: string }) => (
+  <G transform={`translate(${x} ${y}) scale(${r / 10})`}>
+    <Path d="M-10 -4.4 L-4.4 -10 L4.4 -10 L10 -4.4 L10 4.4 L4.4 10 L-4.4 10 L-10 4.4 Z" fill={tone} /><Path d="M10 -4.4 L10 4.4 L4.4 10 L-4.4 10 L-8.6 5.8 Z" fill={dark} opacity={0.55} />
+    <Circle r={3} fill={hue.steelLight} opacity={0.8} />
+  </G>
+);
 
 const drawings: Record<ThingName, ReactNode> = {
   dumbbells: (
@@ -105,27 +155,27 @@ const drawings: Record<ThingName, ReactNode> = {
   kettlebell: (
     <>
       <Shade w={28} />
-      <Path d="M34 44 C24 8 76 8 66 44" stroke={hue.steelDark} strokeWidth={10} strokeLinecap="round" fill="none" />
-      <Path d="M35 26 C39 17 47 15 53 15.4" stroke={hue.steel} strokeWidth={3.4} strokeLinecap="round" fill="none" />
-      <Path d="M50 36 C70 36 79 50 78 65 C77 77 71 86 66 90 L34 90 C29 86 23 77 22 65 C21 50 30 36 50 36 Z" fill={hue.denim} />
-      <Path d="M66 90 L34 90 C31 87.6 28 84 26 80 C40 86 62 85 75 78 C72.6 83 69 87.6 66 90 Z" fill={hue.denimDark} />
-      <Path d="M31 60 C32 51 38 46 45 45" stroke={hue.denimLight} strokeWidth={5} strokeLinecap="round" fill="none" />
-      <Circle cx={54} cy={65} r={8} fill={hue.cream} />
+      <Path d="M36 46 C27 8 73 8 64 46" stroke={hue.steelDark} strokeWidth={8} strokeLinecap="round" fill="none" />
+      <Path d="M37.4 28 C40 19.6 46 17 52 17.2" stroke={hue.steel} strokeWidth={2.2} strokeLinecap="round" fill="none" />
+      <Path d="M50 37 C68 37 77.6 50 77 65 C76.4 77 71 85.6 65 90 L35 90 C29 85.6 23.6 77 23 65 C22.4 50 32 37 50 37 Z" fill={hue.denim} />
+      <Path d="M66 41.6 C74 46.6 77.4 55.6 77 65 C76.4 77 71 85.6 65 90 L46 90 C62 82 70 62 66 41.6 Z" fill={hue.denimDark} opacity={0.65} />
+      <Path d="M31 62 C31.4 53.4 36 47.6 43 45.6" stroke={hue.denimLight} strokeWidth={3} strokeLinecap="round" fill="none" />
+      <Circle cx={48} cy={66} r={9} stroke={hue.denimLight} strokeWidth={1.8} fill="none" />
     </>
   ),
   bands: (
     <>
       <Shade w={34} />
-      <Path d="M22 74 C8 52 18 18 42 16 C68 14 60 50 48 60 C36 72 40 88 58 86" stroke={hue.fernDark} strokeWidth={11} strokeLinecap="round" fill="none" />
-      <Path d="M78 72 C94 48 80 16 58 20 C36 24 42 48 54 60 C66 72 58 88 40 85 C32 84 26 80 22 74" stroke={hue.fern} strokeWidth={11} strokeLinecap="round" fill="none" />
-      <Path d="M80 64 C88 46 78 24 60 24" stroke={hue.fernLight} strokeWidth={3} strokeLinecap="round" fill="none" />
-      <Path d="M58 86 C68 85 74 80 78 72" stroke={hue.fern} strokeWidth={11} strokeLinecap="round" fill="none" />
+      <Path d="M22 74 C8 52 18 18 42 16 C68 14 60 50 48 60 C36 72 40 88 58 86" stroke={hue.fernDark} strokeWidth={8.4} strokeLinecap="round" fill="none" />
+      <Path d="M78 72 C94 48 80 16 58 20 C36 24 42 48 54 60 C66 72 58 88 40 85 C32 84 26 80 22 74" stroke={hue.fern} strokeWidth={8.4} strokeLinecap="round" fill="none" />
+      <Path d="M82 62 C88 46 78 21 60 21" stroke={hue.fernLight} strokeWidth={2} strokeLinecap="round" fill="none" />
+      <Path d="M58 86 C68 85 74 80 78 72" stroke={hue.fern} strokeWidth={8.4} strokeLinecap="round" fill="none" />
     </>
   ),
   chair: (
     <>
       <Shade w={34} />
-      <Path d="M31 12 L29 88 M67 56 L71 88 M38 56 L37 80 M64 14 L62 52" stroke={hue.woodDark} strokeWidth={7} strokeLinecap="round" />
+      <Path d="M31 12 L29 88 M67 56 L71 88 M38 56 L37 80 M64 14 L62 52" stroke={hue.woodDark} strokeWidth={5.4} strokeLinecap="round" />
       <Path d="M29 13 C40 8 56 8 66 13 C68 20 67 28 65 33 C54 29 42 29 31 33 C28 27 28 19 29 13 Z" fill={hue.wood} />
       <Path d="M35 18 C43 15 53 15 60 18" stroke={hue.woodLight} strokeWidth={3.4} strokeLinecap="round" fill="none" />
       <Path d="M25 58 C38 52 62 52 76 57 C78 61 77 65 74 66 C58 70 42 70 28 67 C24 65 23 61 25 58 Z" fill={hue.wood} />
@@ -149,52 +199,36 @@ const drawings: Record<ThingName, ReactNode> = {
   ),
   body: (
     <>
-      <Shade w={24} />
-      <Path d="M42 60 L36 85 M56 60 L64 85" stroke={hue.denim} strokeWidth={11} strokeLinecap="round" />
-      <Path d="M36 87 L29 88 M64 87 L72 88" stroke={hue.sun} strokeWidth={8} strokeLinecap="round" />
-      <Path d="M40 38 L22 18 M58 38 L77 18" stroke={hue.skin} strokeWidth={8} strokeLinecap="round" />
-      <Path d="M40 39 L31 29 M58 39 L68 28" stroke={hue.ember} strokeWidth={11} strokeLinecap="round" />
-      <Path d="M36 36 C42 32 57 32 63 36 C64 46 62 56 62 64 C54 67 44 67 36.6 64 C36.6 54 35 46 36 36 Z" fill={hue.ember} />
-      <Circle cx={49.6} cy={18.6} r={11.6} fill={hue.skin} />
-      <Path d="M37.6 20 C36 8 44 3 51 4 C60 5 63 12 61.6 20 C58 17 56 13 54.6 11 C50 15 43 16 37.6 20 Z" fill={hue.brown} />
-      <Path d="M45 23.4 C48 26.4 52 26.4 55 23.4" stroke={hue.ink} strokeWidth={2} strokeLinecap="round" fill="none" />
-      <Path d="M14 30 C10 24 11 16 15 11 M85 30 C89 24 88 16 84 11" stroke={hue.sun} strokeWidth={4} strokeLinecap="round" fill="none" />
+      <Shade w={22} />
+      <Path d="M39 52 L61 52 C62.4 64 61.6 76 59.6 87 L51.6 87 C51.8 77 51.4 68 50 61 C48.6 68 48.2 77 48.4 87 L40.4 87 C38.4 76 37.6 64 39 52 Z" fill={hue.denim} />
+      <Path d="M55 52 L61 52 C62.4 64 61.6 76 59.6 87 L55.6 87 C57 76 57.2 64 55 52 Z M50 61 L48.6 68 L48.2 58 Z" fill={hue.denimDark} opacity={0.7} />
+      <Path d="M35 91 C35 88 38 86 41 86 L48.6 86 L48.6 91 Z M65 91 C65 88 62 86 59 86 L51.4 86 L51.4 91 Z" fill={hue.fernDark} />
+      <Path d="M31.4 44 C30 50 29 55 29 60 M68.6 44 C70 50 71 55 71 60" stroke={hue.skin} strokeWidth={5} strokeLinecap="round" fill="none" />
+      <Path d="M43 27 C38 27.6 34.6 29.6 33 34 C31 39 29.4 44 28.6 49 L34.6 50 C35.6 46 36.8 43 38 40.4 L38 56 C45 58.4 55 58.4 62 56 L62 40.4 C63.2 43 64.4 46 65.4 50 L71.4 49 C70.6 44 69 39 67 34 C65.4 29.6 62 27.6 57 27 Z" fill={hue.ember} />
+      <Path d="M57 27 C62 27.6 65.4 29.6 67 34 C69 39 70.6 44 71.4 49 L65.4 50 C64.4 46 63.2 43 62 40.4 L62 56 C59.8 56.8 57.4 57.3 55 57.6 C58 47 58.6 36 55 27.4 Z" fill={hue.emberDark} opacity={0.55} />
+      <Path d="M45.6 20 L54.4 20 L54.4 27 C52 30 48 30 45.6 27 Z" fill={hue.skinShade} />
+      <Path d="M41.6 13 C41.6 6.6 45 4 50 4 C55 4 58.4 6.6 58.4 13 C58.4 19.6 54.6 24 50 24 C45.4 24 41.6 19.6 41.6 13 Z" fill={hue.skin} />
+      <Path d="M41 14 C39.6 6 44 1.6 50.6 1.8 C57 2 60.4 6.4 59 14 C58 11.4 57 9.6 55.6 8.4 C51 9.6 45.6 9.4 43.4 9 C42.2 10.4 41.4 12 41 14 Z" fill={hue.steelDark} />
+      <Path d="M46.8 18.4 C48.6 19.8 51.4 19.8 53.2 18.4" stroke={hue.brick} strokeWidth={1.2} strokeLinecap="round" fill="none" /><Path d="M46.6 13.6 l0.1 0 M53.4 13.6 l0.1 0" stroke={hue.ink} strokeWidth={1.8} strokeLinecap="round" />
     </>
   ),
-  home: (
-    <>
-      <Shade w={40} />
-      <Rect x={66} y={16} width={10} height={24} rx={3} fill={hue.woodDark} />
-      <Path d="M20 46 C30 42 70 42 80 46 L79 86 C79 89 77 91 74 91 L26 91 C23 91 21 89 21 86 Z" fill={hue.paper} /><Path d="M66 44 L80 46 L79 86 C79 89 77 91 74 91 L64 91 Z" fill={hue.shade} />
-      <Path d="M46 13 C49 10.6 52 10.6 55 13 L91 44 C94 48 91 52 86 51 C64 46 36 46 14 51 C9 52 6 48 10 44 Z" fill={hue.ember} />
-      <Path d="M46 13 C49 10.6 52 10.6 55 13 L60 17.6 C48 22 28 36 14 51 C9 52 6 48 10 44 Z" fill={hue.emberLight} opacity={0.55} />
-      <Path d="M42 91 L42 70 C42 60 60 60 60 70 L60 91 Z" fill={hue.fern} /><Circle cx={55.6} cy={77} r={2} fill={hue.sunLight} />
-      <Rect x={27} y={58} width={11} height={13} rx={4} fill={hue.sun} /><Rect x={65} y={58} width={10} height={13} rx={4} fill={hue.sun} />
-    </>
-  ),
+  home: <><Shade w={43} /><Doorway /></>,
   both: (
     <>
       <Shade w={43} />
-      <G transform="translate(-2 6) scale(0.72)">
-        <Rect x={66} y={16} width={10} height={24} rx={3} fill={hue.woodDark} />
-        <Path d="M20 46 C30 42 70 42 80 46 L79 112 C79 115 77 117 74 117 L26 117 C23 117 21 115 21 112 Z" fill={hue.paper} />
-        <Path d="M46 13 C49 10.6 52 10.6 55 13 L91 44 C94 48 91 52 86 51 C64 46 36 46 14 51 C9 52 6 48 10 44 Z" fill={hue.ember} />
-        <Path d="M46 13 C49 10.6 52 10.6 55 13 L60 17.6 C48 22 28 36 14 51 C9 52 6 48 10 44 Z" fill={hue.emberLight} opacity={0.55} />
-        <Path d="M27 117 L27 80 C27 68 47 68 47 80 L47 117 Z" fill={hue.fern} /><Circle cx={42} cy={95} r={2.4} fill={hue.sunLight} />
-        <Rect x={57} y={62} width={14} height={16} rx={4.4} fill={hue.sun} />
-      </G>
-      <G transform="translate(66 73) scale(0.8)"><Weight x={0} y={0} turn={-14} tone={hue.denim} dark={hue.denimDark} light={hue.denimLight} /></G>
+      <G transform="translate(-6 6) scale(0.94)"><Doorway plant={false} /></G>
+      <Ellipse cx={72} cy={89} rx={27} ry={3} fill={hue.shadow} opacity={0.22} />
+      <G transform="translate(71 78) scale(0.76)"><Weight x={0} y={0} turn={-8} tone={hue.denim} dark={hue.denimDark} light={hue.denimLight} /></G>
     </>
   ),
   gym: (
     <>
-      <Shade w={43} />
-      <Path d="M12 34 C12 29 15 27 19 27 L81 27 C85 27 88 29 88 34 L88 91 L12 91 Z" fill={hue.denim} />
-      <Path d="M20 48 L80 48 L80 91 L20 91 Z" fill={hue.sunLight} /><Path d="M20 48 L42 48 L20 74 Z M58 48 L68 48 L30 91 L20 91 L20 90 Z" fill={hue.cream} opacity={0.6} />
-      <Path d="M50 48 L50 91" stroke={hue.denimDark} strokeWidth={4} /><Path d="M44 66 L44 76 M56 66 L56 76" stroke={hue.denimDark} strokeWidth={3.4} strokeLinecap="round" />
-      <Rect x={14} y={11} width={72} height={27} rx={13.5} fill={hue.cream} />
-      <Rect x={32} y={22} width={36} height={5} rx={2.5} fill={hue.steelDark} /><Rect x={29} y={15.5} width={9} height={18} rx={4} fill={hue.ember} /><Rect x={62} y={15.5} width={9} height={18} rx={4} fill={hue.ember} />
-      <Rect x={24} y={19} width={7} height={11} rx={3} fill={hue.emberDark} /><Rect x={69} y={19} width={7} height={11} rx={3} fill={hue.emberDark} />
+      <Shade w={44} />
+      <Path d="M17 14 L17 88 M83 14 L83 88" stroke={hue.steelDark} strokeWidth={5} strokeLinecap="round" /><Path d="M9 89 L25 89 M75 89 L91 89" stroke={hue.steelDark} strokeWidth={4.4} strokeLinecap="round" />
+      {[31, 44, 57, 70].map((x) => <End key={x} x={x - 0.5} y={22} r={5.6} tone={hue.ember} dark={hue.emberDark} />)}
+      {[30, 50, 70].map((x) => <End key={x} x={x} y={44.4} r={7.6} tone={hue.denim} dark={hue.denimDark} />)}
+      {[29, 50, 71].map((x) => <End key={x} x={x} y={69.8} r={9.2} tone={hue.denim} dark={hue.denimDark} />)}
+      <Path d="M14 30 L86 30 M14 54 L86 54 M14 81 L86 81" stroke={hue.steel} strokeWidth={4.4} strokeLinecap="round" /><Path d="M15 29 L85 29 M15 53 L85 53 M15 80 L85 80" stroke={hue.steelLight} strokeWidth={1.4} strokeLinecap="round" />
     </>
   ),
   'bag-light': <Tote full={0} />,
@@ -206,20 +240,24 @@ const drawings: Record<ThingName, ReactNode> = {
   stairs: (
     <>
       <Shade w={44} />
-      <Path d="M62 46 L62 18 C62 6 88 6 88 18 L88 46 Z" fill={hue.fern} /><Path d="M67 46 L67 19 C67 12 83 12 83 19 L83 46 Z" fill={hue.sunLight} />
-      <Path d="M8 91 L8 78 C8 75 10 74 12 74 L27 74 L27 63 C27 60 29 59 31 59 L46 59 L46 49 C46 46 48 45 50 45 L90 45 C92.6 45 94 46.6 94 49 L94 91 Z" fill={hue.ember} />
-      <Path d="M8 80 L8 78 C8 75 10 74 12 74 L30 74 L30 80 Z M27 65 L27 63 C27 60 29 59 31 59 L49 59 L49 65 Z M46 51 L46 49 C46 46 48 45 50 45 L90 45 C92.6 45 94 46.6 94 49 L94 51 Z" fill={hue.emberLight} />
-      <Path d="M16 74 L16 50 M36 59 L36 35 M55 45 L55 21" stroke={hue.woodDark} strokeWidth={4.4} strokeLinecap="round" />
-      <Path d="M10 53 L16 49 L55 20" stroke={hue.wood} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <Rect x={61} y={7} width={29} height={39} fill={hue.wall} /><Rect x={64.4} y={11} width={22.2} height={35} fill={hue.fern} /><Path d="M82 11 L86.6 11 L86.6 46 L82 46 Z" fill={hue.fernDark} opacity={0.5} />
+      <Rect x={68} y={15} width={11} height={12} fill={hue.sunLight} /><Circle cx={69} cy={32} r={1.5} fill={hue.sunLight} />
+      <Path d="M8 91 L8 76 L27 76 L27 61 L46 61 L46 46 L94 46 L94 91 Z" fill={hue.wall} /><Path d="M8 91 L8 84 L27 84 L27 69 L46 69 L46 54 L94 54 L94 91 Z" fill={hue.wallShade} opacity={0.6} />
+      <Path d="M6 73.6 L29 73.6 L29 78 L6 78 Z M25 58.6 L48 58.6 L48 63 L25 63 Z M44 43.6 L95.6 43.6 L95.6 48 L44 48 Z" fill={hue.ember} />
+      <Path d="M16 73.6 L16 51 M35.6 58.6 L35.6 36 M55 43.6 L55 21" stroke={hue.woodDark} strokeWidth={2.8} />
+      <Path d="M10 54.6 L55 20.4" stroke={hue.wood} strokeWidth={4.6} strokeLinecap="round" />
     </>
   ),
   spark: (
     <>
-      <Path d="M16 64 C8 40 28 16 54 18 C80 20 90 48 74 66 C60 82 34 76 34 56 C34 42 50 36 58 46 C62 52 58 60 52 58" stroke={hue.emberLight} strokeWidth={13} strokeLinecap="round" fill="none" />
-      <Path d="M17 58 C14 38 30 20 53 21 C72 23 83 40 78 55" stroke={hue.sunLight} strokeWidth={5} strokeLinecap="round" fill="none" />
-      <Path d="M28 84 C40 92 58 92 70 84" stroke={hue.sun} strokeWidth={7} strokeLinecap="round" fill="none" />
-      <Path d="M89 14 C90 20 92 22 98 23 C92 24 90 26 89 32 C88 26 86 24 80 23 C86 22 88 20 89 14 Z" fill={hue.sun} />
-      <Path d="M10 8 C10.8 13 12 14 17 15 C12 16 10.8 17 10 22 C9.2 17 8 16 3 15 C8 14 9.2 13 10 8 Z" fill={hue.brick} />
+      <Shade w={26} x={54} />
+      <Circle cx={62} cy={42} r={33} fill={hue.sunLight} opacity={0.38} /><Circle cx={62} cy={42} r={23} fill={hue.sun} opacity={0.32} />
+      <Path d="M5 38 C24 33 44 30 58 31 C71 32 76 40 74.4 50 C72.6 62 68.6 72 67 83 L51 83 C51 72 51.6 64 52.4 56 C38 60 21 62 7 62.6 C3.4 55 3 45 5 38 Z" fill={hue.denim} />
+      <Path d="M7 62.6 C21 62 38 60 52.4 56 C51.6 64 51 72 51 83 L56 83 C56.6 70 58 60 61 50 C43 54.6 23 56.4 5.4 56.6 Z" fill={hue.denimDark} opacity={0.7} />
+      <Path d="M52.6 82.6 L65.4 82.6 L65.4 86 L52.6 86 Z" fill={hue.skinShade} /><Path d="M51 91.4 C50.4 87.4 51.4 85 53.4 84.4 C57.4 86 62.4 86 65.4 84 C68.4 87 77.4 87 79.4 91.4 Z" fill={hue.fernDark} />
+      <Path d="M20 13.6 C27 15 34 18.6 40 23 C47 23.6 56 25 63 28.4 C69 31.4 73.6 36.4 74 41 C74 43.6 71.6 44.4 69.6 43 C70 45.6 67.6 46.8 65.4 45.2 C65 47.4 62.4 47.8 60.4 46 C55 42.6 50 39.4 45 38.2 C38 36.6 28 33 18.4 28.6 Z" fill={hue.skin} />
+      <Path d="M56.4 33 C61.6 35.4 66.4 39 69.6 43 M51.6 35.4 C57 38 62 41.4 65.4 45.2 M41 23.4 C43 27.6 47.4 29.8 52 29.4" stroke={hue.skinShade} strokeWidth={1.7} strokeLinecap="round" fill="none" />
+      <Path d="M3 5 C11 6.6 19 9 26 12.6 C22.6 18.6 21 25 21.4 31.6 C15 30 9 27.4 3 24 Z" fill={hue.ember} /><Path d="M20.6 10.2 L26 12.6 C22.6 18.6 21 25 21.4 31.6 L16.4 30.2 C16 23 17.6 16 20.6 10.2 Z" fill={hue.emberDark} />
     </>
   ),
   hands: (
@@ -230,66 +268,71 @@ const drawings: Record<ThingName, ReactNode> = {
   ),
   tree: (
     <>
-      <Shade w={34} />
-      <Path d="M20 80 C20 60 28 46 44 47 C53 47.6 58 53 60 60 L58 34 C62 28 76 28 80 34 L83 64 C84 80 72 90 55 89 C40 88 28 88 20 80 Z" fill={hue.skin} />
-      <Path d="M43 58 C50 55 57 58.6 60 65" stroke={hue.skinShade} strokeWidth={3} strokeLinecap="round" fill="none" />
-      <Path d="M62 88.4 C74 87 83.6 78 83 64 L82 54 C82 70 74 80 58 83 Z" fill={hue.skinShade} opacity={0.5} />
-      <Path d="M56 36 C48 33 45.6 26 47.6 20 C49 12 57 7.4 66 8 C76 8.4 83 14 83 23 C83 31 78 37 70 37.6 C65 38 60 37.6 56 36 Z" fill={hue.skin} />
-      <Path d="M50 15 C54 13 60 13.4 63 16 M48 21.6 C53 19.4 59 19.8 62.6 22.4 M49.6 28.4 C54 26.4 59 26.6 62 28.8" stroke={hue.skinShade} strokeWidth={2.4} strokeLinecap="round" fill="none" />
-      <Path d="M80 18 C76 13.6 69 14.6 67 19 C65.4 23.6 68.6 27.6 73 28" stroke={hue.skinShade} strokeWidth={2.6} strokeLinecap="round" fill="none" />
-      <Path d="M58 40 L80.6 37.6 L81.2 43 L58.4 45.4 Z" fill={hue.fern} /><Path d="M66 39.2 L68 44.4 M73 38.4 L75 43.6" stroke={hue.sun} strokeWidth={2.6} />
-      <Path d="M7 62 C12 50 22 45 32 46 C29 60 29 76 34 89 C24 92.4 13 91 6 85 C4 77 4.6 69 7 62 Z" fill={hue.ember} />
-      <Path d="M27 44.6 C33 43.4 38 45 41 48 C37 62 38 76 43 88 C39 92.4 33 92.6 29.6 91.4 C24.6 78 23.6 59 27 44.6 Z" fill={hue.emberDark} />
-      <Path d="M89 32 L96 29 M90 44 L98 45 M86 20 L92 14" stroke={hue.sun} strokeWidth={4.4} strokeLinecap="round" />
+      <Shade w={33} x={46} />
+      <Path d="M26 57 C38 58 47 62 52.4 68 C53.6 58 55.6 48 59 38 L72.4 40 C74.4 54 74 68 70 79 C66.6 88 58 91 48 90 C40 89 32 88.6 24 89 Z" fill={hue.skin} />
+      <Path d="M24 82 C36 81 46 84 54 83 C63 81 66.6 64 67 39.2 L72.4 40 C74.4 54 74 68 70 79 C66.6 88 58 91 48 90 C40 89 32 88.6 24 89 Z" fill={hue.skinShade} opacity={0.7} />
+      <Path d="M45.6 63 C49.6 65 52 67.4 52.6 71.6" stroke={hue.skinShade} strokeWidth={2} strokeLinecap="round" fill="none" />
+      <G transform="translate(66 27) scale(0.92)"><Weight x={0} y={0} turn={-8} tone={hue.denim} dark={hue.denimDark} light={hue.denimLight} /></G>
+      <Path d="M57.6 41 C54.6 36 54 28 56 22.4 C59 18.6 70.6 17.4 74.6 20.4 C77 26 76.6 34 73.4 42 Z" fill={hue.skin} />
+      <Path d="M61 20 L61.6 30 M66 19 L66.6 29.4 M71 19.2 L71 29 M56.4 32 C62 29.6 68 31 70 35" stroke={hue.skinShade} strokeWidth={1.8} strokeLinecap="round" fill="none" />
+      <Path d="M5 58 C12 53 24 52 33 55 C30.4 66 30.6 79 33 90.4 C24 92.6 12 92.4 5.6 89.4 C2.6 79 2.4 67 5 58 Z" fill={hue.ember} />
+      <Path d="M27.6 53.8 L33 55 C30.4 66 30.6 79 33 90.4 L27.6 91.6 C25.4 79 25.4 66 27.6 53.8 Z" fill={hue.emberDark} />
     </>
   ),
   barbell: (
     <>
       <Shade w={44} y={82} />
-      <Path d="M3 50 L97 50" stroke={hue.steel} strokeWidth={6} strokeLinecap="round" /><Path d="M34 50 L66 50" stroke={hue.steelLight} strokeWidth={6} />
-      <Rect x={10} y={35} width={9} height={30} rx={4.4} fill={hue.sun} /><Rect x={81} y={35} width={9} height={30} rx={4.4} fill={hue.sun} />
-      <Rect x={17} y={27} width={10} height={46} rx={5} fill={hue.brick} /><Rect x={73} y={27} width={10} height={46} rx={5} fill={hue.brick} />
-      <Rect x={25} y={19} width={11} height={62} rx={5.5} fill={hue.ember} /><Rect x={64} y={19} width={11} height={62} rx={5.5} fill={hue.ember} />
-      <Path d="M30.5 28 L30.5 48 M69.5 28 L69.5 48" stroke={hue.emberLight} strokeWidth={3.4} strokeLinecap="round" />
+      <Path d="M4 50 L96 50" stroke={hue.steelDark} strokeWidth={4} strokeLinecap="round" /><Path d="M36 49 L64 49" stroke={hue.steelLight} strokeWidth={1.8} strokeLinecap="round" />
+      {[0, 74.6].map((x) => (
+        <G key={x} transform={x ? 'translate(100 0) scale(-1 1)' : undefined}>
+          <Rect x={11} y={36} width={6} height={28} rx={1.8} fill={hue.steel} /><Rect x={17.6} y={28} width={7.4} height={44} rx={2.2} fill={hue.denim} />
+          <Path d="M17.6 58 L25 58 L25 70 C25 71.2 24 72 22.8 72 L19.8 72 C18.6 72 17.6 71.2 17.6 70 Z" fill={hue.denimDark} /><Rect x={25.6} y={20} width={8.8} height={60} rx={2.6} fill={hue.ember} />
+          <Path d="M25.6 60 L34.4 60 L34.4 77.4 C34.4 79 33.4 80 32 80 L28 80 C26.6 80 25.6 79 25.6 77.4 Z" fill={hue.emberDark} /><Path d="M30 25 L30 46" stroke={hue.emberLight} strokeWidth={1.8} strokeLinecap="round" />
+        </G>
+      ))}
     </>
   ),
   letter: (
     <>
-      <Shade w={40} />
-      <Path d="M10 42 L50 14 L90 42 L88 86 C88 88 87 89 85 89 L15 89 C13 89 12 88 12 86 Z" fill={hue.sunDark} />
-      <Path d="M22 20 C40 17 60 17 78 20 L78 66 L22 66 Z" fill={hue.paper} />
-      <Path d="M32 30 C44 28 56 28 68 30 M32 39 C40 37.4 48 37.4 56 39" stroke={hue.shade} strokeWidth={4} strokeLinecap="round" fill="none" />
-      <Path d="M10 42 L42 66 L12 88 Z M90 42 L58 66 L88 88 Z" fill={hue.sun} />
-      <Path d="M12 88 L44 63 C48 60 52 60 56 63 L88 88 C87 89 86 89.4 85 89.4 L15 89.4 C14 89.4 13 89 12 88 Z" fill={hue.sunLight} />
-      <Path d="M50 80 C38 72 36 65 40.6 61 C44.6 58 48.6 60 50 64 C51.4 60 55.4 58 59.4 61 C64 65 62 72 50 80 Z" fill={hue.ember} />
+      <Shade w={42} />
+      <Path d="M9 42 L50 15 L91 42 L91 89 L9 89 Z" fill={hue.clayDark} />
+      <Path d="M20 17 L80 17 L80 68 L20 68 Z" fill={hue.paper} /><Path d="M75 17 L80 17 L80 68 L75 68 Z" fill={hue.shade} opacity={0.7} />
+      <Path d="M29 28 L55 28 M29 36 L67 36 M29 44 L63 44" stroke={hue.steel} strokeWidth={2} strokeLinecap="round" opacity={0.75} />
+      <Path d="M9 42 L50 70 L9 89 Z" fill={hue.woodLight} /><Path d="M91 42 L50 70 L91 89 Z" fill={hue.clay} />
+      <Path d="M9 89 L46 62.6 C48.6 60.8 51.4 60.8 54 62.6 L91 89 Z" fill={hue.wall} /><Path d="M9.6 88.4 L46 62.6 C48.6 60.8 51.4 60.8 54 62.6 L90.4 88.4" stroke={hue.clayDark} strokeWidth={1.2} fill="none" opacity={0.6} />
+      <Path d="M50 53.6 C55 52.8 60.4 57 60.6 62.6 C61 68.6 56 73.6 50 73.4 C44 73.4 39.2 68.6 39.6 62.8 C39.8 57.4 44.6 53.4 50 53.6 Z" fill={hue.brick} />
+      <Circle cx={50} cy={63.4} r={6} stroke={hue.brickDark} strokeWidth={1.4} fill="none" /><Path d="M43.4 59.6 C44.6 57.4 46.6 56.2 49 56" stroke={hue.emberLight} strokeWidth={1.4} strokeLinecap="round" fill="none" />
     </>
   ),
   phone: (
     <>
       <Shade w={24} />
-      <Rect x={28} y={10} width={44} height={80} rx={10} fill={hue.ink} /><Rect x={32} y={15} width={36} height={70} rx={6.5} fill={hue.denimLight} />
-      <Path d="M32 62 C44 54 56 70 68 60 L68 78.5 C68 82 65 85 61.5 85 L38.5 85 C35 85 32 82 32 78.5 Z" fill={hue.fernLight} />
-      <Path d="M48 22 L84 22 C90 22 93 26 93 31 L93 45 C93 50 90 54 84 54 L64 54 L54 63 L54 54 L48 54 C42 54 39 50 39 45 L39 31 C39 26 42 22 48 22 Z" fill={hue.ember} />
-      <Path d="M66 48 C55 41 53 35 57 31.4 C60.6 28.6 64.6 30.4 66 34 C67.4 30.4 71.4 28.6 75 31.4 C79 35 77 41 66 48 Z" fill={hue.paper} />
+      <Rect x={29} y={9} width={42} height={82} rx={7} fill={hue.ink} /><Rect x={32} y={13} width={36} height={74} rx={4} fill={hue.glass} /><Path d="M32 17 C32 14.6 33.6 13 36 13 L62 13 L32 58 Z" fill={hue.glassLight} />
+      <Rect x={36.6} y={62} width={20} height={9} rx={3} fill={hue.paper} /><Rect x={43.4} y={74.4} width={20} height={8} rx={3} fill={hue.fern} />
+      <Path d="M50 24 L88 24 C91 24 93 26 93 29 L93 48 C93 51 91 53 88 53 L62 53 L54.6 59.6 L54.6 53 L50 53 C47 53 45 51 45 48 L45 29 C45 26 47 24 50 24 Z" fill={hue.ember} />
+      <Path d="M53 33.4 L84 33.4 M53 42.6 L74 42.6" stroke={hue.paper} strokeWidth={3} strokeLinecap="round" />
     </>
   ),
   mug: (
     <>
-      <Shade w={32} x={46} />
-      <Path d="M36 28 C30 22 42 18 36 8 M54 28 C48 22 60 18 54 8" stroke={hue.shade} strokeWidth={5} strokeLinecap="round" fill="none" />
-      <Path d="M70 48 C92 42 92 78 66 74" stroke={hue.emberDark} strokeWidth={8} strokeLinecap="round" fill="none" />
-      <Path d="M17 38 L75 38 L73 74 C72 85 64 91 54 91 L38 91 C28 91 20 85 19 74 Z" fill={hue.ember} />
-      <Ellipse cx={46} cy={38} rx={29} ry={6} fill={hue.emberLight} /><Ellipse cx={46} cy={38.6} rx={24} ry={4} fill={hue.woodDark} />
-      <Path d="M46 78 C34 70 32 62 37 58 C41 55 44.6 57 46 61 C47.4 57 51 55 55 58 C60 62 58 70 46 78 Z" fill={hue.cream} />
+      <Shade w={36} x={48} />
+      <Path d="M39 30 C34.6 24 43 19.6 39 11 M52 28 C48.4 23 55.4 18 52 9" stroke={hue.steel} strokeWidth={2.2} strokeLinecap="round" fill="none" opacity={0.55} />
+      <Path d="M71 49 C88 45 88 72 68.6 71.4" stroke={hue.emberDark} strokeWidth={5} strokeLinecap="round" fill="none" />
+      <Path d="M19 40 L73 40 C73.6 58 71 74 62 87 C60.6 89 59 90 57 90 L35 90 C33 90 31.4 89 30 87 C21 74 18.4 58 19 40 Z" fill={hue.ember} />
+      <Path d="M62 41 L73 40 C73.6 58 71 74 62 87 C60.6 89 59 90 57 90 L46 90 C57 80 63 62 62 41 Z" fill={hue.emberDark} opacity={0.55} />
+      <Path d="M24.8 50 C25.2 58 27 66 30 72.4" stroke={hue.emberLight} strokeWidth={2.6} strokeLinecap="round" fill="none" />
+      <Path d="M24.6 76 C38 79 54 79 67.4 76 C66 80 64.2 83.8 62 87 C60.6 89 59 90 57 90 L35 90 C33 90 31.4 89 30 87 C27.8 83.8 26 80 24.6 76 Z" fill={hue.woodLight} />
+      <Path d="M57.6 77.4 L67.4 76 C66 80 64.2 83.8 62 87 C60.6 89 59 90 57 90 L49 90 C53 86.6 55.8 82 57.6 77.4 Z" fill={hue.wood} opacity={0.6} />
+      <Ellipse cx={46} cy={40} rx={27} ry={5.4} fill={hue.emberLight} /><Ellipse cx={46} cy={40.6} rx={24} ry={4} fill={hue.woodDark} />
     </>
   ),
   lock: (
     <>
       <Shade w={30} />
-      <Path d="M31 48 L31 34 C31 6 69 6 69 34 L69 48" stroke={hue.steel} strokeWidth={9} strokeLinecap="round" fill="none" />
-      <Path d="M22 52 C22 45 26 42 32 42 L68 42 C74 42 78 45 78 52 L78 76 C78 86 72 91 63 91 L37 91 C28 91 22 86 22 76 Z" fill={hue.sun} />
-      <Path d="M22 72 C38 80 62 80 78 72 L78 76 C78 86 72 91 63 91 L37 91 C28 91 22 86 22 76 Z" fill={hue.sunDark} opacity={0.6} />
-      <Path d="M50 77 C38 69 36 61.4 41 57.4 C45 54.4 48.6 56.4 50 60.4 C51.4 56.4 55 54.4 59 57.4 C64 61.4 62 69 50 77 Z" fill={hue.ink} />
+      <Path d="M33 48 L33 33 C33 9 67 9 67 33 L67 48" stroke={hue.steelDark} strokeWidth={6.4} fill="none" /><Path d="M32 44 L32 33 C32 21 39 14.6 47 13.8" stroke={hue.steelLight} strokeWidth={1.8} strokeLinecap="round" fill="none" />
+      <Rect x={23} y={43} width={54} height={47.6} rx={6} fill={hue.sun} />
+      <Path d="M66 43 L71 43 C74.4 43 77 45.6 77 49 L77 84.6 C77 88 74.4 90.6 71 90.6 L46 90.6 C60 84 67.6 66 66 43 Z" fill={hue.sunDark} opacity={0.65} /><Path d="M28 53 L28 74" stroke={hue.sunLight} strokeWidth={2.4} strokeLinecap="round" />
+      <Path d="M50 58 C46.6 58 44.4 60.4 44.4 63.4 C44.4 65.6 45.6 67.4 47.4 68.4 L45.8 77.6 L54.2 77.6 L52.6 68.4 C54.4 67.4 55.6 65.6 55.6 63.4 C55.6 60.4 53.4 58 50 58 Z" fill={hue.ink} />
     </>
   ),
 };

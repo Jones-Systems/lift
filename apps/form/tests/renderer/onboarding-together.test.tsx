@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { OnboardingTogether, readState } from '../../src/features/onboarding-together/OnboardingTogether';
 import {
-  answer, buildWorkout, changeLine, companyNoun, EMPTY, kitFor, needsCheck, pathFor, reasons, sampleAnswers, stepReady, toggleGoal, toggleKit, upcoming, weekLine,
+  answer, buildWorkout, changeLine, companyNoun, dayNote, EMPTY, faceFor, kitFor, needsCheck, pathFor, reasons, sampleAnswers, stepReady, toggleGoal, toggleKit, upcoming, weekLine,
   type Answers,
 } from '../../src/features/onboarding-together/model';
 
@@ -42,7 +42,7 @@ describe('better together model', () => {
     expect(buildWorkout(waiting).moves.length).toBeGreaterThan(0);
     expect(buildWorkout(waiting).minutes).toBeLessThan(35);
     expect(reasons(waiting).map((r) => r.id)).not.toContain('independent');
-    expect(reasons(waiting)[0]).toEqual({ id: 'care', from: 'You’re getting your knee checked first', so: 'so anything that loads it will wait for you.' });
+    expect(reasons(waiting)[0]).toEqual({ id: 'care', from: 'Until you’ve had your knee checked', so: 'anything that loads it waits.' });
   });
 
   test('the workout follows equipment, time, goal, experience and the floor answer', () => {
@@ -83,9 +83,37 @@ describe('better together model', () => {
     expect(reasons(base())[0]).toEqual({ id: 'independent', from: 'You want to stay independent', so: 'so steadiness comes early.' });
     expect(changeLine('feel', base())).toBe('First weight to try: 4 kg');
     expect(changeLine('sharing', base())).toBe('Nothing shared. Your plan is private');
-    expect(weekLine(['mon', 'wed', 'fri'])).toBe('A day to rest between each one. Lovely.');
+    expect(weekLine(['mon', 'wed', 'fri'])).toBe('A rest day after each one.');
     expect(upcoming(['mon', 'wed'], 2, 3).map((x) => x.when)).toEqual(['Today', 'Monday', 'Next Wednesday']);
     expect(upcoming(['mon', 'wed'], 1, 2).map((x) => x.when)).toEqual(['Tomorrow', 'Monday']);
+  });
+
+  test('the words about sets are counted from the workout itself', () => {
+    const said = (a: Answers) => reasons(a).find((x) => x.id === 'experience')!.so;
+    expect(said(base())).toBe('so there are two sets of each.');
+    const more = base({ goals: ['stronger', 'build-muscle'] });
+    expect(said(more)).toBe('so there are two sets of each, and one more for your legs and your back.');
+    expect(changeLine('experience', more)).toBe('Two sets of each, and one more for your legs and your back');
+    expect(buildWorkout(more).moves.filter((m) => m.sets.length === 3).map((m) => m.slot)).toEqual(['legs', 'pull']);
+    expect(said(base({ experience: 'regular', goals: ['stronger'] }))).toBe('so there are three sets of each, and one more for your legs.');
+  });
+
+  test('a coming day never claims company that nobody has agreed to', () => {
+    const wed = base({ together: ['wed'] });
+    expect(dayNote(wed, 'wed', false, 35)).toBe('Maybe together');
+    expect(dayNote({ ...wed, invite: 'later' }, 'wed', false, 35)).toBe('35 min');
+    expect(dayNote({ ...wed, invite: 'send', suggest: false }, 'wed', false, 35)).toBe('35 min');
+    expect(dayNote({ ...wed, invite: 'send', suggest: true }, 'wed', false, 35)).toBe('If they join');
+    expect(dayNote({ ...wed, company: 'solo' }, 'wed', true, 35)).toBe('First one');
+  });
+
+  test('faces are only pictures: they never touch the plan, the consent, or repeat a person', () => {
+    const yes = base({ agreed: true });
+    const me = answer(yes, { me: 'plum' });
+    expect(me.agreed).toBe(true);
+    expect(buildWorkout(me)).toEqual(buildWorkout(yes));
+    expect(['coral', 'plum'].map((x) => faceFor(me, x as 'coral' | 'plum'))).toEqual(['plum', 'coral']);
+    expect(answer({ ...me, mate: 'fern' }, { relation: 'parent' }).mate).toBeNull();
   });
 
   test('pickers keep to their rules', () => {
@@ -145,6 +173,15 @@ describe('better together flow', () => {
     await press('together-door-start');
     await press('together-start-yes');
     await waitFor(() => expect(screen.queryByText('Begin when you’re ready')).toBeTruthy());
+  });
+
+  test('anyone can stand for you in the picture', async () => {
+    await render(<OnboardingTogether state="company" />);
+    await press('together-faces');
+    await press('together-face-me-marigold');
+    expect(screen.getByTestId('together-face-me-marigold').props.accessibilityState).toMatchObject({ checked: true });
+    await press('together-faces-sheet-close');
+    await waitFor(() => expect(screen.queryByTestId('together-company-solo')).toBeTruthy());
   });
 
   test('inviting asks for a separate yes before anything is shared', async () => {
