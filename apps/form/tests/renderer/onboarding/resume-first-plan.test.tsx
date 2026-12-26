@@ -8,6 +8,8 @@ import { createSourceTrainingResources } from '../../../src/api/sourceTrainingRe
 import { FormTransport } from '../../../src/api/transport';
 import { FormRuntime } from '../../../src/FormRuntime';
 
+jest.mock('../../../src/features/baseline/store', () => ({ createBaselineStore: () => ({ load: async () => null }) }));
+
 // Setup finishes and asks for the first plan in two requests. The app can close between them, or before the second is answered.
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),

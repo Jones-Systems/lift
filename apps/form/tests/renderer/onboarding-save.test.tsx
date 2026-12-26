@@ -171,7 +171,7 @@ test.each<[string, Onboarding['step'], Onboarding['answers'], Onboarding['prefer
   ['injury-check', 'injuries', { injuryHistory: history(['knee'], null) }, {}],
   ['injury-pause', 'injuries', { injuryHistory: history(['knee'], 'yes') }, {}],
   ['coach', 'injuries', { injuryHistory: history(['knee'], 'no') }, {}],
-  ['plan', 'preferences', {}, { coachVoice: 'calm' }],
+  ['plan', 'preferences', { injuryHistory: '' }, { coachVoice: 'calm' }],
 ])('reopening setup shows the first question without an answer: %s', async (expected, step, answers, preferences) => {
   await mountOnboarding(step, expected, answers, preferences);
 });
@@ -306,7 +306,7 @@ async function backTo(page: string) {
 
 test.each<[Onboarding['step'], string, string, Onboarding['answers']]>([
   ['name', 'name', 'name', {}], ['measurements', 'age', 'body', { age: 44 }], ['goals', 'goals', 'experience', { goals: ['stronger'] }],
-  ['background', 'experience', 'injury', { trainingBackground: 'new' }], ['injuries', 'injury', 'injury', {}], ['preferences', 'coach', 'plan', {}],
+  ['background', 'experience', 'injury', { trainingBackground: 'new' }], ['injuries', 'injury', 'injury', {}], ['preferences', 'coach', 'plan', { injuryHistory: '' }],
 ])('while the save of %s has no answer, only Try again looks usable', async (step, page, reopened, answers) => {
   const f = await mountOnboarding(step, reopened, answers);
   await backTo(page);

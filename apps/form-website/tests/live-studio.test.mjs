@@ -13,6 +13,101 @@ const model = () => new StudioModel(saved());
 const tab = (destination, label = null) => ({ destination, label, icon: null });
 const html = m => renderPreview({ config: m.draft, flow: m.flow });
 
+// Drive the mounted shadow-root listeners with rows from the actual rendered markup.
+async function keyboardStudio(t) {
+  const roots = [];
+  class Element {
+    style = {};
+    listeners = {};
+    children = new Map();
+    rows = [];
+    append(node) { this.last = node; }
+    remove() {}
+    replaceChildren() {}
+    attachShadow() { const root = new Element(); roots.push(root); return root; }
+    querySelector(key) {
+      if (!this.children.has(key)) this.children.set(key, new Element());
+      return this.children.get(key);
+    }
+    addEventListener(type, handler) { this.listeners[type] = handler; }
+    setAttribute(key, value) { this[key] = value; }
+    removeAttribute(key) { delete this[key]; }
+    set innerHTML(markup) {
+      for (const row of this.rows) row.isConnected = false;
+      this.rows = [...markup.matchAll(/<(?:section|fieldset) [^>]*data-index="\d+"[^>]*>/g)].map(([tag]) => {
+        const row = new Element();
+        row.dataset = { id: tag.match(/data-id="([^"]+)"/)[1], index: tag.match(/data-index="(\d+)"/)[1] };
+        row.isConnected = true;
+        row.parentElement = this;
+        row.getRootNode = () => row.isConnected ? (this === roots[1].last ? roots[1] : roots[0]) : row;
+        return row;
+      });
+    }
+    querySelectorAll() { return this.rows; }
+  }
+  globalThis.document = Object.assign(new Element(), { createElement: () => new Element(), baseURI: 'https://form.invalid/' });
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+  t.after(() => { delete globalThis.document; delete globalThis.ResizeObserver; });
+  const view = await mountStudio(new Element(), { savedEnvelope: saved() });
+  t.after(view.destroy);
+  const [root, preview] = roots;
+  function grip(scope = preview, index = 0) {
+    const row = (scope === preview ? preview.last : root.last.querySelector('.inspector')).rows[index];
+    const handle = new Element();
+    handle.dataset = { act: 'grip', val: row.dataset.id };
+    handle.closest = selector => selector.includes('grip') ? handle : row;
+    handle.getRootNode = row.getRootNode;
+    Object.defineProperty(handle, 'isConnected', { get: () => row.isConnected });
+    handle.key = key => scope.listeners.keydown({ key, target: handle, preventDefault() {} });
+    return handle;
+  }
+  function click(act, val) {
+    const target = { dataset: { act, val }, closest: selector => selector === '[data-act]' ? target : null };
+    root.listeners.click({ target });
+  }
+  return { ...view, grip, click, root, preview };
+}
+
+test('switching from Home to Reports cancels a picked-up block without moving a tab', async t => {
+  const { model, grip, click } = await keyboardStudio(t);
+  const moveTab = t.mock.method(model, 'moveTab');
+  const home = grip();
+  home.key(' ');
+  home.key('ArrowDown');
+  click('screen', 'reports');
+  const reports = grip();
+  reports.key(' ');
+  assert.equal(moveTab.mock.callCount(), 0);
+  assert.equal(home.isConnected, false);
+  assert.equal(home['aria-pressed'], undefined);
+  assert.equal(reports['aria-pressed'], 'true');
+  reports.key('ArrowDown');
+  reports.key(' ');
+  assert.deepEqual(model.draft.reports.blocks.slice(0, 2).map(b => b.id), ['weeks', 'totals']);
+  assert.deepEqual(model.draft.home, config().home);
+  assert.deepEqual(model.draft.navigation, config().navigation);
+});
+
+test('Studio cancels a tab pickup on render and only drops from its original connected handle', async t => {
+  const { model, grip, click, root } = await keyboardStudio(t);
+  click('screen', 'navigation');
+  const old = grip(root);
+  old.key(' ');
+  old.key('ArrowDown');
+  click('mode', 'try_flow');
+  assert.equal(old['aria-pressed'], undefined);
+  click('mode', 'edit');
+  const first = grip(root), second = grip(root, 1);
+  first.key(' ');
+  first.key('ArrowDown');
+  second.key(' ');
+  assert.deepEqual(model.draft.navigation, config().navigation);
+  assert.equal(second['aria-pressed'], 'true');
+  second.key('ArrowUp');
+  second.key(' ');
+  assert.deepEqual(model.draft.navigation.items.slice(0, 2).map(item => item.destination), ['plans', 'home']);
+});
+
 test('both derived defaults and all five layout presets obey the v1 contract', () => {
   assert.equal(config().schema, 'form.ui-customization/v1');
   assert.deepEqual(config().navigation.items.map(t => t.destination), ['home', 'plans', 'workouts', 'coach', 'reports']);
@@ -406,6 +501,72 @@ test('shell transport routes, reset, and in-flight edits preserve the right revi
   assert.ok(await sync.reset());
   assert.deepEqual(m.draft, defaultUiConfig());
   assert.equal(m.saved.revision, 9);
+});
+
+test('editing after a failed Reset invalidates Retry and preserves the new draft', async () => {
+  const m = model(), keys = [];
+  const sync = createStudioSync(m, { transport: {
+    async resetUiCustomization(body, { idempotencyKey }) {
+      keys.push(idempotencyKey);
+      if (keys.length === 1) throw new Error('Offline');
+      return { revision: 8, config: defaultUiConfig() };
+    },
+  } });
+  assert.equal(await sync.reset(), false);
+  assert.match(renderHeader(m, sync, {}), /data-act="retry"/);
+  assert.ok(m.updateTab(0, { label: 'Mine' }));
+  const retried = await sync.retry();
+  assert.equal(m.draft.navigation.items[0].label, 'Mine');
+  assert.ok(m.dirty && m.canUndo);
+  assert.equal(retried, false);
+  assert.equal(keys.length, 1);
+  assert.doesNotMatch(renderHeader(m, sync, {}), /data-act="retry"/);
+  assert.ok(await sync.reset());
+  assert.notEqual(keys[0], keys[1]);
+  assert.deepEqual(m.draft, defaultUiConfig());
+});
+
+test('a failed Reset can retry the same confirmation only while the draft is unchanged', async () => {
+  const m = model(), keys = [];
+  const sync = createStudioSync(m, { transport: {
+    async resetUiCustomization(body, { idempotencyKey }) {
+      keys.push(idempotencyKey);
+      throw new Error('Offline');
+    },
+  } });
+  m.applyTheme('berry');
+  assert.equal(await sync.reset(), false);
+  assert.equal(await sync.retry(), false);
+  assert.equal(keys.length, 2);
+  assert.equal(keys[0], keys[1]);
+  assert.ok(m.undo());
+  assert.ok(m.redo());
+  assert.equal(await sync.retry(), false);
+  assert.equal(keys.length, 2);
+  assert.equal(m.draft.theme.preset, 'berry');
+});
+
+test('an in-flight Reset locks edits and history until defaults replace the whole draft', async () => {
+  const m = model(), response = Promise.withResolvers();
+  const sync = createStudioSync(m, { transport: { resetUiCustomization: () => response.promise } });
+  m.applyTheme('berry');
+  m.updateTab(0, { label: 'Before' });
+  m.undo();
+  const pending = sync.reset();
+  const renamed = m.updateTab(0, { label: 'Mine' });
+  const snapshot = m.draft;
+  const undone = m.undo(), redone = m.redo();
+  const header = renderHeader(m, sync, {});
+  response.resolve({ revision: 8, config: defaultUiConfig() });
+  assert.ok(await pending);
+  assert.deepEqual(m.draft, defaultUiConfig());
+  assert.deepEqual(m.draft, m.saved.config);
+  assert.equal(m.dirty || m.canUndo || m.canRedo, false);
+  assert.equal(snapshot.theme.preset, 'berry');
+  assert.equal(snapshot.navigation.items[0].label, null);
+  assert.deepEqual([renamed, undone, redone], [false, false, false]);
+  assert.match(header, /Resetting/);
+  assert.ok(m.updateTab(0, { label: 'After' }));
 });
 
 test('a changed destination at the two-tab minimum can be reverted in one operation', () => {

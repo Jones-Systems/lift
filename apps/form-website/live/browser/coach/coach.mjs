@@ -151,27 +151,35 @@ export function mountCoachView(container, {
   }
   async function edit(p, change) {
     if (busy || signal.aborted || workoutInProgress) return;
-    const id = p.proposalId, path = '/v1/plans/' + encodeURIComponent(p.planId) + '/edits' +
+    const id = p.proposalId, planPath = '/v1/plans/' + encodeURIComponent(p.planId);
+    const path = planPath + '/edits' +
       (change ? '/' + encodeURIComponent(change.changeId) + '/undo' : '');
     const body = change ? { expectedRevision: change.toRevision } :
       { expectedRevision: p.expectedPlanRevision, proposalId: id, operations: p.operations };
     const attempt = id + ':' + path;
-    if (!keys.has(attempt)) keys.set(attempt, crypto.randomUUID());
+    const retry = keys.has(attempt);
+    if (!retry) keys.set(attempt, crypto.randomUUID());
     busy = true;
     controls();
     render();
     status.textContent = 'Saving…';
     try {
-      const result = await request(path, { method: 'POST', body, headers: { 'Idempotency-Key': keys.get(attempt) } });
+      const { plan, ...receipt } = await request(path, { method: 'POST', body, headers: { 'Idempotency-Key': keys.get(attempt) } });
       if (signal.aborted) return;
+      // A replay identifies the edit, but its plan snapshot may predate a later write.
+      const current = retry && !change ? await request(planPath) : plan;
+      if (signal.aborted) return;
+      if (current.id !== p.planId || !Number.isSafeInteger(current.revision) || current.revision < receipt.toRevision)
+        throw new Error('Plan revision unavailable');
       keys.delete(attempt);
       notices.delete(id);
-      changes.set(id, { ...result, undoneAt: Boolean(change), restoredRevision: change && result.toRevision });
-      byId.set(p.planId, result.plan);
+      changes.set(id, { ...receipt, undoneAt: Boolean(change), restoredRevision: change && receipt.toRevision });
+      byId.set(p.planId, current);
       context();
-      status.textContent = result.plan.name + (change ? ' restored.' : ' is updated.');
-      try { await onPlanUpdated?.(result.plan); }
-      catch { status.textContent += ' Refresh to see it elsewhere.'; }
+      status.textContent = current.revision > receipt.toRevision ? 'Save confirmed. Showing newer revision ' + current.revision + '.' :
+        current.name + (change ? ' restored.' : ' is updated.');
+      try { await onPlanUpdated?.(current); }
+      catch { if (!signal.aborted) status.textContent += ' Refresh to see it elsewhere.'; }
     } catch (error) {
       if (signal.aborted) return;
       // A lost response is ambiguous. Only a matching history receipt can identify this edit.
@@ -179,22 +187,23 @@ export function mountCoachView(container, {
         status.textContent = 'Checking whether that saved…';
         try {
           const [current, recent] = await Promise.all([
-            request('/v1/plans/' + encodeURIComponent(p.planId)), request('/v1/coach/history?limit=20'),
+            request(planPath), request('/v1/coach/history?limit=20'),
           ]);
           if (signal.aborted) return;
           const receipt = recent.changes.find(row => row.planId === p.planId && row.proposalId === id &&
             (change ? row.changeId === change.changeId && row.undoneAt : row.fromRevision === p.expectedPlanRevision));
-          if (receipt && current.revision >= body.expectedRevision + 1) {
+          if (receipt && current.id === p.planId && current.revision >= body.expectedRevision + 1) {
             changes.set(id, receipt);
             byId.set(p.planId, current);
             context();
             notices.delete(id);
             keys.delete(attempt);
             status.textContent = 'Save confirmed.';
-            try { await onPlanUpdated?.(current); } catch { status.textContent += ' Refresh to see it elsewhere.'; }
+            try { await onPlanUpdated?.(current); } catch { if (!signal.aborted) status.textContent += ' Refresh to see it elsewhere.'; }
             return;
           }
         } catch { /* Keep the original key for a user-initiated retry. */ }
+        if (signal.aborted) return;
       }
       const message = error.code === 'workout_in_progress' ? 'Finish your workout first, then apply this.' :
         error.status === 409 || error.code === 'plan_changed_since_coach_edit' ? (change ? undoConflict : stale) :
@@ -225,6 +234,7 @@ export function mountCoachView(container, {
       more.textContent = 'Earlier messages';
       status.textContent = '';
     } catch {
+      if (signal.aborted) return;
       more.hidden = false;
       more.textContent = 'Retry history';
       status.textContent = 'Messages could not load. You can still type.';
@@ -246,9 +256,10 @@ export function mountCoachView(container, {
     try {
       turn = await request('/v1/coach/turn', { method: 'POST', body });
     } catch {
+      if (signal.aborted) return;
       status.textContent = 'Could not confirm your message. Check history before sending again.';
       return;
-    } finally { busy = false; controls(); }
+    } finally { if (!signal.aborted) { busy = false; controls(); } }
     if (signal.aborted) return;
     turns.push(turn);
     if (input.value.trim() === message) { input.value = ''; mode = 'text'; }

@@ -107,6 +107,8 @@ export class StudioModel {
   #redo = [];
   #saved;
   #draft;
+  #draftVersion = 0;
+  resetting = false;
   constructor(envelope = { revision: 0, config: defaultUiConfig() }) {
     this.acceptSaved(envelope);
     this.flow = createFlow(this.draft);
@@ -114,26 +116,34 @@ export class StudioModel {
 
   get saved() { return this.#saved; }
   get draft() { return this.#draft; }
+  get draftVersion() { return this.#draftVersion; }
   get dirty() { return !same(this.draft, this.saved.config); }
   get changes() { return diff(this.saved.config, this.draft); }
-  get canUndo() { return !!this.#undo.length; }
-  get canRedo() { return !!this.#redo.length; }
+  get canUndo() { return !this.resetting && !!this.#undo.length; }
+  get canRedo() { return !this.resetting && !!this.#redo.length; }
   get errors() { return validateUiConfig(this.draft); }
   get comfortWarning() {
     return this.draft.navigation.items.length === 6 ? 'Six tabs can feel crowded. Try shorter labels or fewer tabs.' : '';
   }
 
+  #setDraft(draft) {
+    this.#draft = freeze(draft);
+    this.#draftVersion++;
+  }
+
   acceptSaved(envelope, draft = envelope.config) {
+    if (this.resetting) return false;
     if (!Number.isSafeInteger(envelope.revision) || envelope.revision < 0 || validateUiConfig(envelope.config).length) {
       throw new Error('Invalid customization response');
     }
     this.#saved = freeze(structuredClone(envelope));
-    this.#draft = freeze(structuredClone(draft));
+    this.#setDraft(structuredClone(draft));
     this.#undo = [];
     this.#redo = [];
   }
 
   #edit(change) {
+    if (this.resetting) return false;
     const next = structuredClone(this.draft);
     change(next);
     if (same(next, this.draft)) return false;
@@ -144,20 +154,20 @@ export class StudioModel {
     this.#undo.push(this.draft);
     if (this.#undo.length > 50) this.#undo.shift();
     this.#redo = [];
-    this.#draft = freeze(next);
+    this.#setDraft(next);
     return true;
   }
 
   undo() {
     if (!this.canUndo) return false;
     this.#redo.push(this.draft);
-    this.#draft = this.#undo.pop();
+    this.#setDraft(this.#undo.pop());
     return true;
   }
   redo() {
     if (!this.canRedo) return false;
     this.#undo.push(this.draft);
-    this.#draft = this.#redo.pop();
+    this.#setDraft(this.#redo.pop());
     return true;
   }
   revertChange(id) {

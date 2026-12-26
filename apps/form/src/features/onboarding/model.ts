@@ -3,12 +3,12 @@ import type { Onboarding, Preferences, Profile } from '../../api/domain';
 
 export type OnboardingScreen =
   | 'name' | 'age' | 'body' | 'outcome-pain' | 'goals' | 'outcome-plans'
-  | 'experience' | 'injury' | 'injury-check' | 'injury-pause' | 'coach' | 'plan' | 'ready';
+  | 'experience' | 'injury' | 'injury-check' | 'injury-pause' | 'coach' | 'baseline' | 'plan' | 'ready';
 
 export const SCREEN_STEP: Record<OnboardingScreen, Onboarding['step']> = {
   name: 'name', age: 'measurements', body: 'measurements', 'outcome-pain': 'measurements',
   goals: 'goals', 'outcome-plans': 'goals', experience: 'background', injury: 'injuries',
-  'injury-check': 'injuries', 'injury-pause': 'injuries', coach: 'preferences', plan: 'preferences', ready: 'review',
+  'injury-check': 'injuries', 'injury-pause': 'injuries', coach: 'preferences', baseline: 'preferences', plan: 'preferences', ready: 'review',
 };
 
 export const QUESTION_NUMBER: Partial<Record<OnboardingScreen, number>> = {
@@ -40,7 +40,8 @@ function afterInjury(injury: InjuryAnswer): OnboardingScreen {
 export function resumeStack(draft: Draft): OnboardingScreen[] {
   const injury = parseInjury(draft.answers.injuryHistory);
   const path: OnboardingScreen[] = ['name', 'age', 'body', 'outcome-pain', 'goals', 'outcome-plans', 'experience', 'injury',
-    ...(hasInjuryDetail(injury) ? ['injury-check' as const, ...(needsPause(injury) ? ['injury-pause' as const] : [])] : []), 'coach', 'plan'];
+    ...(hasInjuryDetail(injury) ? ['injury-check' as const, ...(needsPause(injury) ? ['injury-pause' as const] : [])] : []), 'coach',
+    ...(needsPause(injury) ? [] : ['baseline' as const]), 'plan'];
   return path.slice(0, path.indexOf(resumeScreen(draft)) + 1);
 }
 

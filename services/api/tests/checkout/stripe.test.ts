@@ -109,6 +109,7 @@ function fixture(t: TestContext) {
   };
   const calls: string[] = [], posts: { key: string | null; body: URLSearchParams }[] = [];
   const state = { channel: 'none' as OtherChannel | 'throw', now: at, key, secret, fail: '', createStatus: 200,
+    cancel: () => Response.json({ ...subscription, status: 'canceled' }),
     hook: null as ((path: string) => Promise<void>) | null };
   const ports: StripePorts = {
     secret: name => name === 'TEST_KEY' ? state.key : name === 'TEST_SIGNATURE' ? state.secret : undefined,
@@ -116,10 +117,12 @@ function fixture(t: TestContext) {
     clock: () => state.now * 1000,
     fetch: async (url, init) => {
       const path = url.slice('https://api.stripe.com/v1/'.length);
-      calls.push(path);
+      calls.push(init.method === 'DELETE' ? 'DELETE ' + path : path);
       const headers = new Headers(init.headers);
       if (!url.startsWith('https://api.stripe.com/v1/') || init.redirect !== 'error' || headers.get('Stripe-Version') !== stripeApiVersion
         || headers.get('Authorization') !== 'Bearer ' + key || !responses[path]) throw new Error('unexpected request');
+      if (init.method === 'DELETE' && path === 'subscriptions/sub_one' && !init.body && !headers.has('Idempotency-Key'))
+        return state.cancel();
       if (init.method === 'POST' && path === 'checkout/sessions' && init.body instanceof URLSearchParams) {
         const body = init.body;
         posts.push({ key: headers.get('Idempotency-Key'), body });
@@ -918,6 +921,119 @@ test('a different invoice alone cannot settle a refund or grant a renewal, and u
   Object.assign(nextCharge, { refunded: true, amount_refunded: nextCharge.amount });
   assert.equal((await f.send(f.event(updated, f.subscription, 3))).code, 'stripe_revoked');
   assert.equal(f.observe().entitlement?.active, false);
+});
+
+const cancelCalls = ['account', 'subscriptions/sub_one', 'DELETE subscriptions/sub_one'];
+const lostDispute = { id: 'dp_one', object: 'dispute', livemode: false, charge: 'ch_one', amount: 2000, currency: 'usd', status: 'lost' };
+
+test('a full refund cancels the bound subscription once and commits unknown before dispatch', async t => {
+  const f = fixture(t);
+  await f.bind();
+  const refund = f.event('charge.refunded', { ...f.charge, amount_refunded: 2000, refunded: true }, 2);
+  assert.equal((await f.send(refund)).code, 'stripe_revoked');
+  const before = f.calls.length;
+  const state = f.db.prepare('SELECT state FROM stripe_web_cancellations').pluck();
+  const atSend: unknown[] = [];
+  f.state.cancel = () => {
+    atSend.push(f.db.inTransaction, state.get());
+    return Response.json({ ...f.subscription, status: 'canceled' });
+  };
+  await Promise.all([f.service().sendCancellations(), f.service().sendCancellations()]);
+  assert.deepEqual(atSend, [false, 'unknown']);
+  assert.equal(state.get(), 'canceled');
+  assert.deepEqual(f.db.prepare('SELECT status,revoked,cancel_at_period_end FROM stripe_web_subscriptions').get(),
+    { status: 'canceled', revoked: 1, cancel_at_period_end: 0 });
+  assert.equal((await f.send(refund)).code, 'stripe_event_replay');
+  await f.service().sendCancellations();
+  assert.deepEqual(f.calls.slice(before), cancelCalls);
+});
+
+test('a lost dispute retries a failed send only after a new subscription read', async t => {
+  const f = fixture(t);
+  await f.bind();
+  assert.equal((await f.send(f.event('charge.dispute.closed', lostDispute, 2))).code, 'stripe_revoked');
+  const before = f.calls.length;
+  const state = f.db.prepare('SELECT state FROM stripe_web_cancellations').pluck();
+  const succeed = f.state.cancel;
+  f.state.cancel = () => new Response(null, { status: 503 });
+  await f.service().sendCancellations();
+  assert.equal(state.get(), 'unknown');
+  await assert.rejects(f.checkout(), { code: 'already_subscribed_stripe' });
+  f.state.cancel = succeed;
+  await f.service().sendCancellations();
+  assert.equal(state.get(), 'canceled');
+  assert.deepEqual(f.calls.slice(before), [...cancelCalls, ...cancelCalls]);
+});
+
+test('a lost response is settled by readback without another cancellation', async t => {
+  const f = fixture(t);
+  await f.bind();
+  await f.send(f.event('charge.dispute.closed', lostDispute, 2));
+  const before = f.calls.length;
+  f.state.cancel = () => { f.subscription.status = 'canceled'; throw new Error('lost response'); };
+  await f.service().sendCancellations();
+  assert.equal(f.db.prepare('SELECT state FROM stripe_web_cancellations').pluck().get(), 'unknown');
+  await f.service().sendCancellations();
+  assert.equal(f.db.prepare('SELECT state FROM stripe_web_cancellations').pluck().get(), 'canceled');
+  assert.deepEqual(f.calls.slice(before), [...cancelCalls, 'account', 'subscriptions/sub_one']);
+});
+
+test('unverified accounts, subscriptions or cancellation replies cannot settle or target another customer', async t => {
+  const f = fixture(t);
+  await f.bind();
+  await f.send(f.event('charge.dispute.closed', lostDispute, 2));
+  const before = f.calls.length, state = f.db.prepare('SELECT state FROM stripe_web_cancellations').pluck();
+  const key = f.state.key;
+  f.state.key = 'sk_live_' + randomBytes(24).toString('hex');
+  await f.service().sendCancellations();
+  assert.equal(f.calls.length, before);
+  f.state.key = key;
+  f.responses.account!.id = 'acct_other';
+  await f.service().sendCancellations();
+  assert.deepEqual(f.calls.slice(before), ['account']);
+  f.responses.account!.id = config.stripeAccount;
+  f.state.fail = 'subscriptions/sub_one';
+  await f.service().sendCancellations();
+  assert.equal(state.get(), 'unknown');
+  f.state.fail = '';
+  const wrongIdentity = [{ customer: 'cus_other' }, { id: 'sub_other' }, { object: 'charge' }, { livemode: true }, { created: at }];
+  for (const patch of [...wrongIdentity, { status: 'incomplete_expired' }, { status: 'unexpected' }]) {
+    f.responses['subscriptions/sub_one'] = { ...f.subscription, ...patch };
+    await f.service().sendCancellations();
+    assert.equal(state.get(), 'unknown');
+  }
+  assert.ok(!f.calls.some(call => call.startsWith('DELETE')));
+  f.responses['subscriptions/sub_one'] = f.subscription;
+  const wrongReply = [...wrongIdentity, { status: 'active' }];
+  for (const patch of wrongReply) {
+    f.state.cancel = () => Response.json({ ...f.subscription, status: 'canceled', ...patch });
+    await f.service().sendCancellations();
+    assert.equal(state.get(), 'unknown');
+    assert.equal(f.db.prepare('SELECT status FROM stripe_web_subscriptions').pluck().get(), 'active');
+  }
+  assert.equal(f.calls.filter(call => call.startsWith('DELETE')).length, wrongReply.length);
+});
+
+test('a new dispute conflict during readback stops dispatch unless verified account closure independently requires it', async t => {
+  const f = fixture(t);
+  await f.bind();
+  await f.send(f.event('charge.dispute.closed', lostDispute, 2));
+  f.state.hook = async path => {
+    if (path !== 'subscriptions/sub_one') return;
+    f.state.hook = null;
+    await f.send(f.event('charge.dispute.closed', { ...lostDispute, status: 'won' }, 3));
+  };
+  await f.service().sendCancellations();
+  await f.service().sendCancellations();
+  assert.equal(f.observe().status, 'rejected');
+  assert.ok(!f.calls.some(call => call.startsWith('DELETE')));
+  f.disabled.set(actor.accountId, { accountId: actor.accountId, authUserId: actor.authUserId, epoch: 1, requestId: 'disable',
+    disabledAtMs: at * 1000, sequence: 1 });
+  assert.equal(f.service().lifecycle().suppress(actor.accountId, 1).status, 'complete');
+  await f.service().sendCancellations();
+  assert.equal(f.db.prepare('SELECT state FROM stripe_web_cancellations').pluck().get(), 'canceled');
+  assert.equal(f.calls.filter(call => call.startsWith('DELETE')).length, 1);
+  assert.equal(f.service().lifecycle().purge('disable', actor.accountId).reason, 'pending_external');
 });
 
 test('a late paid webhook records suppression without publishing or canceling externally', async t => {

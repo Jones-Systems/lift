@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in the shipped setup, 38 need a switch, 11 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 128 in all. 76 are in the shipped setup, 38 need a switch, 12 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -37,11 +37,12 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 | Onboarding: goals | Continue from the pain screen | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Onboarding: why plans matter (with sources) | Continue from goals | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Onboarding: training experience | Continue from the plans screen | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
-| Onboarding: anything to work around | Continue from experience | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
-| Onboarding: injury follow-up | After the injury answer, when it needs a follow-up | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: anything to work around | Continue from experience; Leave a starting check that needs a fresh answer | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: injury follow-up | After the injury answer, when it needs a follow-up; Reopen setup after saving details without a worsening answer | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Onboarding: pause for care | After the injury answers, when they point to care first | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Onboarding: coach style | After the injury questions | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
-| Onboarding: first plan | Continue from coach style | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: starting check (optional) | Continue from coach style, unless an injury needs checking first; Settings > Starting check | [features/baseline/BaselineFlow.tsx](../src/features/baseline/BaselineFlow.tsx) | Shipped |
+| Onboarding: first plan | Continue from the starting check, or from coach style when an injury needs checking first | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Onboarding: ready | Last screen; Go to Today | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Sources sheet | "Sources" link on either "why it matters" screen | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Urgent-care sheet | Pause-for-care screen > When to get urgent care | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
@@ -203,6 +204,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 | Gallery hub | Web `/?gallery=1` | [GalleryShell.tsx](../src/GalleryShell.tsx) | Web design gallery only |
 | Gallery page index | Web `?gallery=1&page=<unknown id>` | [gallery/registry.tsx](../src/gallery/registry.tsx) | Web design gallery only |
 | Foundation gallery page | Web `?gallery=1&page=foundation` | [features/shared/FoundationGallery.tsx](../src/features/shared/FoundationGallery.tsx) | Web design gallery only |
+| Starting check gallery page | Web `?gallery=1&page=baseline` | [features/baseline/BaselineGallery.tsx](../src/features/baseline/BaselineGallery.tsx) | Web design gallery only |
 | Paper figure gallery page | Web `?gallery=1&page=figure` | [features/shared/figure/FigureGallery.tsx](../src/features/shared/figure/FigureGallery.tsx) | Web design gallery only |
 | Starred cues gallery page | Web `?gallery=1&page=cues` | [features/cues/CuesGallery.tsx](../src/features/cues/CuesGallery.tsx) | Web design gallery only |
 | Trends gallery page | Web `?gallery=1&page=trends` | [features/progress/TrendsGallery.tsx](../src/features/progress/TrendsGallery.tsx) | Web design gallery only |

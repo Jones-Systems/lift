@@ -19,26 +19,33 @@ function bindTransport(transport) {
 export function createStudioSync(model, { transport, onSaved, onChange = () => {}, signal }) {
   const api = bindTransport(transport);
   let retry, conflict = null, status = 'idle';
+  const resetExpired = () => retry?.operation === 'reset' && retry.draftVersion !== model.draftVersion;
   const merge = () => mergeConflictingConfigs(model.saved.config, model.draft, conflict.config);
   function update(next, message) {
     status = next;
     if (!signal?.aborted) onChange(message);
   }
   async function send(operation) {
-    if (signal?.aborted || status === 'saving' || conflict) return false;
+    if (signal?.aborted || model.resetting || status === 'saving' || conflict) return false;
     if (operation === 'save' && (!model.dirty || model.errors.length)) return false;
     const expectedRevision = model.saved.revision, draft = model.draft;
     const body = operation === 'save' ? { expectedRevision, config: draft } : { expectedRevision };
     const fingerprint = JSON.stringify([operation, body]);
-    if (retry?.fingerprint !== fingerprint) retry = { operation, fingerprint, idempotencyKey: crypto.randomUUID() };
-    update('saving', 'Syncing changes…');
+    if (retry?.fingerprint !== fingerprint || resetExpired())
+      retry = { operation, fingerprint, draftVersion: model.draftVersion, idempotencyKey: crypto.randomUUID() };
+    model.resetting = operation === 'reset';
     let result;
     try {
-      result = await api[operation](body, { idempotencyKey: retry.idempotencyKey, signal });
+      try {
+        update('saving', model.resetting ? 'Resetting to defaults. Editing is paused.' : 'Syncing changes…');
+        result = await api[operation](body, { idempotencyKey: retry.idempotencyKey, signal });
+      } finally {
+        model.resetting = false;
+      }
       if (signal?.aborted) return false;
       if (result.revision !== expectedRevision + 1) throw new Error('Unexpected revision');
-      // An acknowledgement must not swallow edits made while the request was in flight.
-      model.acceptSaved(result, model.draft === draft ? result.config : model.draft);
+      // Only ordinary saves allow further edits while the request is in flight.
+      model.acceptSaved(result, operation === 'save' && model.draft !== draft ? model.draft : result.config);
     } catch (error) {
       if (signal?.aborted) return false;
       if (error?.code === 'stale_revision' || (error?.status === 409 && !error.code)) {
@@ -64,8 +71,10 @@ export function createStudioSync(model, { transport, onSaved, onChange = () => {
     return true;
   }
   return {
-    get status() { return status; }, get conflict() { return conflict; }, get merge() { return conflict && merge(); },
-    save: () => send('save'), reset: () => send('reset'), retry: () => retry ? send(retry.operation) : false,
+    get status() { return resetExpired() ? 'idle' : status; },
+    get conflict() { return conflict; }, get merge() { return conflict && merge(); },
+    save: () => send('save'), reset: () => send('reset'),
+    retry: () => retry && !resetExpired() ? send(retry.operation) : false,
     resolve(combine) {
       if (!conflict) return;
       const latest = conflict;
@@ -226,6 +235,7 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
 
   function render(message, keepInspector = false) {
     if (signal.aborted) return;
+    cancelDrag();
     const { flow, draft } = model;
     const { screen, id } = ui.target;
     if (screenRules[screen] && !draft[screen].blocks.some(block => block.id === id)) ui.target.id = draft[screen].blocks[0].id;
@@ -235,6 +245,7 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
     const active = focusRoot.activeElement, key = focusKey(active);
     const inspectorScroll = inspector.scrollTop, railScroll = rail.scrollTop;
     const expanded = !!inspector.querySelector('details[open]');
+    chrome.inert = model.resetting;
     find('header').innerHTML = renderHeader(model, sync, ui);
     find('.tools').innerHTML = renderToolbar(model, ui);
     rail.innerHTML = renderRail(model, ui.target);
@@ -271,7 +282,7 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
   }
   function click(event) {
     const target = event.target.closest('[data-act]');
-    if (!target || target.disabled) return;
+    if (!target || target.disabled || model.resetting) return;
     const { act, val } = target.dataset, { flow } = model;
     const item = target.closest('[data-id]')?.dataset;
     const index = Number(item?.index), id = item?.id;
@@ -330,12 +341,14 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
   }
   for (const scope of [root, preview]) scope.addEventListener('click', click, { signal });
   root.addEventListener('change', event => {
+    if (model.resetting) return;
     const input = event.target;
     if (!input.dataset.field || input.dataset.field === 'label') return;
     updateField(model, ui, input);
     render();
   }, { signal });
   root.addEventListener('input', event => {
+    if (model.resetting) return;
     const input = event.target;
     if (input.dataset.field === 'label' || input.type === 'color') {
       updateField(model, ui, input);
@@ -343,16 +356,26 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
     }
   }, { signal });
 
-  function reorder(el, index) {
-    const item = el.closest('[data-id]').dataset;
-    if (el.getRootNode() === preview) {
-      const screen = model.flow.overlay ?? model.flow.currentScreen;
-      model.moveBlock(screen, item.id, index);
-      selectScreen(screen, item.id);
-    } else model.moveTab(Number(item.index), index);
+  function owner(handle) {
+    if (!handle.isConnected || model.resetting) return;
+    const item = handle.closest('[data-index]')?.dataset;
+    if (!item?.id) return;
+    const scope = handle.getRootNode(), { flow, draft } = model;
+    const screen = flow.overlay ?? flow.currentScreen;
+    if (scope === preview && flow.mode === 'edit' && draft[screen]?.blocks?.[item.index]?.id === item.id)
+      return { domain: 'block', screen };
+    if (scope === root && ui.target.screen === 'navigation' && draft.navigation.items[item.index]?.destination === item.id)
+      return { domain: 'tab', screen: 'navigation' };
+  }
+  function reorder({ domain, screen, origin }, index) {
+    const { id, index: from } = origin.dataset;
+    if (domain === 'block') {
+      model.moveBlock(screen, id, index);
+      selectScreen(screen, id);
+    } else if (domain === 'tab') model.moveTab(Number(from), index);
     render('Moved to position ' + (index + 1));
   }
-  for (const scope of [root, preview]) installDrag(scope, reorder, live, signal);
+  const cancelDrag = installDrag([root, preview], owner, reorder, live, signal);
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || !host.isConnected) return;
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
@@ -379,7 +402,7 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
 
 export const mountStudioView = mountStudio;
 
-function installDrag(scope, reorder, live, signal) {
+function installDrag(scopes, owner, reorder, live, signal) {
   let drag;
   const row = el => el.closest('[data-index]');
   function clear() {
@@ -387,44 +410,65 @@ function installDrag(scope, reorder, live, signal) {
     drag.handle.removeAttribute('aria-pressed');
     drag.destination?.removeAttribute('data-drop');
     drag = null;
+    live.textContent = 'Move canceled.';
+  }
+  function valid() {
+    if (!drag) return false;
+    const { handle, origin, destination, domain, screen } = drag;
+    const current = owner(handle);
+    if (current?.domain === domain && current.screen === screen && row(handle) === origin &&
+        destination.isConnected && destination.parentElement === origin.parentElement) return true;
+    clear();
+    return false;
   }
   function pick(handle) {
     clear();
+    const source = owner(handle);
+    if (!source) return;
     const origin = row(handle);
-    drag = { handle, list: [...origin.parentElement.querySelectorAll('[data-index]')], destination: origin };
+    drag = { ...source, handle, origin, list: [...origin.parentElement.querySelectorAll('[data-index]')], destination: origin };
     handle.setAttribute('aria-pressed', 'true');
     live.textContent = 'Picked up. Use arrow keys to move, Space to drop or Escape to cancel.';
   }
   function mark(destination) {
-    if (!drag?.list.includes(destination)) return;
+    if (!valid() || !drag.list.includes(destination) || !destination.isConnected ||
+        destination.parentElement !== drag.origin.parentElement) return;
     drag.destination.removeAttribute('data-drop');
     drag.destination = destination;
     destination.setAttribute('data-drop', '');
     live.textContent = 'Position ' + (Number(destination.dataset.index) + 1);
   }
   function drop() {
-    const { handle, destination } = drag;
+    if (!valid()) return;
+    const source = drag;
     clear();
-    reorder(handle, Number(destination.dataset.index));
+    reorder(source, Number(source.destination.dataset.index));
   }
-  scope.addEventListener('keydown', event => {
+  function keydown(event) {
     const handle = event.target.closest('[data-act="grip"]');
     if (!handle || ![' ', 'ArrowDown', 'ArrowUp', 'Escape'].includes(event.key)) return;
+    if (drag && drag.handle !== handle) clear();
     if (!drag && event.key !== ' ') return;
     event.preventDefault();
-    if (event.key === 'Escape') { clear(); live.textContent = 'Move canceled.'; }
+    if (event.key === 'Escape') clear();
     else if (event.key === ' ') { if (drag) drop(); else pick(handle); }
     else mark(drag.list[Number(drag.destination.dataset.index) + (event.key === 'ArrowDown' ? 1 : -1)]);
-  }, { signal });
-  scope.addEventListener('dragstart', event => {
-    const handle = event.target.closest('[data-act="grip"]');
-    if (handle) { pick(handle); event.dataTransfer.setData('text/plain', handle.dataset.val); }
-  }, { signal });
-  scope.addEventListener('dragover', event => {
-    if (drag && row(event.target)) { event.preventDefault(); mark(row(event.target)); }
-  }, { signal });
-  scope.addEventListener('drop', event => {
-    if (drag) { event.preventDefault(); drop(); }
-  }, { signal });
-  scope.addEventListener('dragend', clear, { signal });
+  }
+  for (const scope of scopes) {
+    scope.addEventListener('keydown', keydown, { signal });
+    scope.addEventListener('dragstart', event => {
+      const handle = event.target.closest('[data-act="grip"]');
+      if (handle) { pick(handle); event.dataTransfer.setData('text/plain', handle.dataset.val); }
+    }, { signal });
+    scope.addEventListener('dragover', event => {
+      const destination = row(event.target);
+      if (drag?.list.includes(destination)) { event.preventDefault(); mark(destination); }
+    }, { signal });
+    scope.addEventListener('drop', event => {
+      if (drag && row(event.target) === drag.destination) { event.preventDefault(); drop(); }
+    }, { signal });
+    scope.addEventListener('dragend', clear, { signal });
+  }
+  signal.addEventListener('abort', clear, { once: true });
+  return clear;
 }

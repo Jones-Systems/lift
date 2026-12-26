@@ -72,7 +72,7 @@ function appLoader(h, subscriptions) {
     'expo-secure-store': { isAvailableAsync: unavailable, getItemAsync: unavailable, setItemAsync: unavailable, deleteItemAsync: unavailable },
     'expo-apple-authentication': { isAvailableAsync: unavailable, signInAsync: unavailable } };
   const leaves = new Map([
-    ['features/shared/ui', names], ['variants/a/components', names],
+    ['features/shared/ui', names], ['variants/a/components', names], ['features/baseline/BaselineFlow', names],
   ]);
   function load(name) {
     let file = path.resolve(appRoot, name);

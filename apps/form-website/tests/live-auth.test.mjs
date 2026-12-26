@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTransport } from '../live/browser/transport.mjs';
-import { createSession } from '../live/browser/session.mjs';
+import { api, createTransport } from '../live/browser/transport.mjs';
+import { createSession, session } from '../live/browser/session.mjs';
 import { social, nextPath, redeem, offerFor, checkout } from '../live/browser/auth-billing.mjs';
 import { navigation, applyTheme } from '../live/browser/app-shell.mjs';
 import { exportDraft, saveDraft } from '../live/browser/blog-composer.mjs';
@@ -36,6 +36,45 @@ test('same-origin cookie transport handles errors, headers and unsafe paths', as
   assert.equal(call.cache, 'no-store');
   assert.match(call.headers.get('Idempotency-Key'), /^[\da-f-]{36}$/);
 });
+test('authenticated 401 expires the session before body parsing and fences concurrent responses', async () => {
+  const page = new EventTarget(), pending = Promise.withResolvers(), order = [];
+  const client = createTransport({ page, fetchImpl: async path => {
+    if (path === '/api/auth/get-session') return Response.json({ user: { id: 'first' } });
+    if (path === '/v1/me') return Response.json({ accountId: 'first' });
+    if (path === '/v1/plans') return pending.promise;
+    const response = new Response(null, { status: 401 });
+    response.json = async () => {
+      order.push('body');
+      return { error: { code: 'unauthenticated' } };
+    };
+    return response;
+  } });
+  const session = createSession(client);
+  await session.refresh();
+  const ticket = client.generation();
+  page.addEventListener('sessionexpired', () => order.push([client.generation(), session.account]));
+  const late = client.get('/v1/plans');
+  await assert.rejects(client.get('/v1/stats'), { status: 401, code: 'unauthenticated' });
+  assert.deepEqual(order, [[ticket + 1, null], 'body']);
+  pending.resolve(new Response(null, { status: 401 }));
+  await assert.rejects(late, { code: 'account_changed' });
+  assert.equal(client.generation(), ticket + 1);
+  assert.equal(order.length, 2);
+});
+
+test('failed login, public capabilities and session probes do not signal session expiry', async () => {
+  const page = new EventTarget();
+  let expirations = 0;
+  page.addEventListener('sessionexpired', () => expirations++);
+  const client = createTransport({ page, fetchImpl: async path =>
+    path === '/api/auth/get-session' ? Response.json({ user: {} }) :
+      Response.json({}, { status: 401 }) });
+  await assert.rejects(client.post('/api/auth/sign-in/email', {}), { status: 401 });
+  await assert.rejects(client.get('/v1/capabilities?probe=1'), { status: 401 });
+  assert.equal(await createSession(client).refresh(), null);
+  assert.equal(expirations, 0);
+});
+
 test('sign out and account switches fence even a delayed body parse', async () => {
   let id = 'first';
   const waiting = Promise.withResolvers(),
@@ -137,6 +176,39 @@ test('promo reads back access and checkout requires a matching test offer and ho
   await assert.rejects(
     checkout(mock(() => ({ url: 'https://checkout.stripe.com/c/pay/cs_live_1' })).client, offer, 'stable'),
   );
+});
+test('a delayed yearly checkout resume requires fresh consent to the yearly terms', async (t) => {
+  const catalog = Promise.withResolvers();
+  const plan = { value: 'monthly' }, consent = { checked: false };
+  const button = { setAttribute(key, value) { this[key] = value; } };
+  const form = { elements: { plan, consent }, querySelector: () => button };
+  const nodes = { '#checkout': form, '#availability': {}, '#terms': {} };
+  t.mock.method(session, 'refresh', async () => ({ accountId: 'member' }));
+  t.mock.method(api, 'get', async (path) => {
+    if (path === '/v1/entitlements') return { accountId: 'member', active: [], grants: [] };
+    assert.equal(path, '/v1/purchases/web/catalog');
+    return catalog.promise;
+  });
+  globalThis.document = { querySelector: (selector) => nodes[selector] };
+  t.after(() => { delete globalThis.document; });
+  await import('../live/browser/auth-billing.mjs?delayed-catalog');
+  assert.match(nodes['#terms'].textContent, /^\$20\.00 today/);
+  consent.checked = true;
+  consent.onchange?.({ stopPropagation() {} });
+  catalog.resolve({ accountId: 'member', environment: 'test', resume: 'yearly',
+    plans: [{ plan: 'yearly', intent: 'a'.repeat(64), priceLabel: '$150.00 USD / year' }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(plan.value, 'yearly');
+  assert.match(nodes['#terms'].textContent, /^\$150\.00 today/);
+  assert.equal(consent.checked, false);
+  assert.equal(button['aria-disabled'], 'true');
+  consent.checked = true;
+  form.onchange();
+  assert.equal(button['aria-disabled'], 'false');
+  plan.value = 'monthly';
+  form.onchange();
+  assert.equal(consent.checked, false);
+  assert.equal(button['aria-disabled'], 'true');
 });
 test('draft identity survives blank, duplicate and edited slugs without evicting older work', () => {
   const store = new Map();

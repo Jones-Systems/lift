@@ -188,26 +188,27 @@ async function billing() {
   let catalog,
     active = false,
     accountId,
+    displayedPlan,
     attempt;
   function update() {
     const plan = form.elements.plan.value;
+    if (plan !== displayedPlan) {
+      form.elements.consent.checked = false;
+      displayedPlan = plan;
+    }
     const [amount, unit] = rates[plan];
     $('#terms').textContent =
       `$${amount}.00 today, then $${amount}.00 every ${unit} until canceled. No free trial. Cancel before renewal to keep access through the paid ${unit} and avoid the next charge.`;
     const enabled = !active && !!offerFor(catalog, accountId, plan);
-    cta.setAttribute('aria-disabled', String(!enabled));
-    if (accountId)
-      availability.textContent = active
-        ? 'Buying is paused while your current membership is active.'
-        : enabled
-          ? 'Stripe test mode only. No real charges.'
-          : 'Test checkout is not available for this plan on this server.';
+    cta.setAttribute('aria-disabled', String(!enabled || !form.elements.consent.checked));
+    if (!accountId) return;
+    if (active) availability.textContent = 'Buying is paused while your current membership is active.';
+    else if (!enabled) availability.textContent = 'Test checkout is not available for this plan on this server.';
+    else availability.textContent = form.elements.consent.checked
+      ? 'Stripe test mode only. No real charges.'
+      : 'Agree to automatic renewal to start test checkout. No real charges.';
   }
-  form.onchange = () => {
-    form.elements.consent.checked = false;
-    update();
-  };
-  form.elements.consent.onchange = (e) => e.stopPropagation();
+  form.onchange = update;
   update();
   const me = await session.refresh();
   if (!me) {
@@ -289,10 +290,11 @@ async function billing() {
     '#checkout',
     async ({ plan, consent }) => {
       const offer = offerFor(catalog, accountId, plan);
-      if (!offer || active || !consent) return;
+      if (!offer || active || !consent || plan !== displayedPlan) return;
       if (attempt?.intent !== offer.intent) attempt = { intent: offer.intent, key: crypto.randomUUID() };
       membership(await api.get('/v1/entitlements'));
-      if (!active) location.assign(await checkout(api, offer, attempt.key));
+      if (!active && plan === displayedPlan && form.elements.consent.checked)
+        location.assign(await checkout(api, offer, attempt.key));
     },
     availability,
     'Could not confirm test checkout. Check membership before retrying.',
