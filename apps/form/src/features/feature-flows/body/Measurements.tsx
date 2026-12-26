@@ -151,10 +151,11 @@ function useSceneLayout(choice: 'none' | 'closed' | 'open') {
   return useMemo(() => {
     const { screen, scene, steps } = measure;
     const tape = tapeShape(width, compact);
-    const fixed = screen.tabs + screen.gap + screen.parts + tape.height + steps.button - steps.tuck + steps.gap + (choice === 'none' ? screen.dock : choice === 'open' ? screen.dockChoiceOpen : screen.dockChoice);
+    const fixed = screen.tabs + screen.gap + screen.parts + tape.height + steps.button - steps.tuck + steps.gap + (choice === 'none' ? screen.dock : choice === 'open' ? screen.dockChoiceOpen : large ? screen.dockChoiceLarge : screen.dockChoice);
     const room = height - fixed - (height >= screen.tallFrom && choice === 'none' ? screen.privacy : 0);
     const chip = choice === 'none' ? scene.columnUnderChip : 0;
-    const least = large ? screen.heroMinLarge : screen.heroMin;
+    // While the choice is in the dock, large text leaves a short screen less: the figure gives way so the tape stays in view.
+    const least = !large ? screen.heroMin : choice === 'none' ? screen.heroMinLarge : screen.heroMinLargeChoice;
     const most = large ? screen.heroMaxLarge : screen.heroMax;
     const hero = Math.round(Math.min(most, Math.max(least, room)));
     const figureHeight = hero - scene.padTop - scene.padBottom;
@@ -277,12 +278,8 @@ function SaveButton({ dial, unit, disabled, onSave }: { dial: Dial; unit: Length
   const value = useDialValue(dial);
   const { large } = useFlowEnv();
   const label = `Save ${formatValue(value)} ${unit}`;
-  const reason = 'Turn on saving to keep this one.';
-  // At large text the switch right above already says it; a second line would push the tape off the screen.
-  return (
-    <ActionButton label={label} testID="measure-save" disabled={disabled} reason={large ? undefined : reason} onPress={onSave}
-      accessibilityLabel={disabled && large ? `${label}. ${reason}` : undefined} />
-  );
+  // Why Save is off is always written under it, at every text size; large text gets the same thing in fewer words.
+  return <ActionButton label={label} testID="measure-save" disabled={disabled} reason={large ? 'Turn on saving first.' : 'Turn on saving to keep this one.'} onPress={onSave} />;
 }
 
 /** One 0.1 step a press; holding it down keeps stepping until you let go. */

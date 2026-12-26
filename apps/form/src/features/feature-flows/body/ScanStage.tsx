@@ -3,7 +3,7 @@
 // redrawn while something moves. Every piece has the figure's white cut edge, so the room and the lifter are one paper.
 import { memo, type ReactNode, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { GradientFill } from '../kit';
@@ -92,7 +92,7 @@ export function Sun({ layout, notch, done, children }: { layout: RoomLayout; not
   const reduce = useReduceMotion();
   const { sun } = layout;
   const u = Math.min(1, notch / REPS.length);
-  // The first rep already lifts it clear of the hills, so its number is readable straight away.
+  // The first rep already lifts it clear of the flats, so its number is readable straight away.
   const lift = notch === 0 ? 0 : scan.room.sun.firstLift + (1 - scan.room.sun.firstLift) * ((notch - 1) / (REPS.length - 1));
   const target = done ? { x: sun.doneX, y: sun.doneY, r: sun.doneR }
     : { x: sun.x, y: sun.startY + (sun.topY - sun.startY) * lift, r: sun.fromR + (sun.toR - sun.fromR) * u };
@@ -110,19 +110,34 @@ export function Sun({ layout, notch, done, children }: { layout: RoomLayout; not
   return (
     <Reanimated.View style={[s.sun, place]}>
       <Reanimated.View style={[s.disc, size]} {...hidden}>
-        <Svg width={400} height={400} viewBox="-200 -200 400 400">
+        <Svg width={400} height={400} viewBox="-200 -200 400 400"><Circle r={done ? 122 : 116} fill={K.sunSoft} opacity={0.75} /></Svg>
+        {done ? <Rays /> : null}
+        <Svg width={400} height={400} viewBox="-200 -200 400 400" style={StyleSheet.absoluteFill}>
           <Defs>
             <LinearGradient id="scan-sun" x1="0" y1="0" x2="0" y2="1">
               <Stop offset={0} stopColor={K.sun} />
               <Stop offset={0.8} stopColor={K.sunLow} />
             </LinearGradient>
           </Defs>
-          <Circle r={done ? 122 : 116} fill={K.sunSoft} opacity={0.75} />
-          {done ? RAYS.map((ray) => <Path key={ray} d={ray} fill="none" stroke={K.sunRay} strokeWidth={scan.line.ray} strokeLinecap="round" />) : null}
           <Circle r={100} fill="url(#scan-sun)" stroke={K.cut} strokeWidth={3} />
         </Svg>
       </Reanimated.View>
       {children ? <View style={s.sunNumber}>{children}</View> : null}
+    </Reanimated.View>
+  );
+}
+
+/** The rays push out from behind the disc in one go, a beat after it starts to rise. */
+function Rays() {
+  const reduce = useReduceMotion();
+  const out = useSharedValue(reduce ? 1 : scan.motion.raysFrom);
+  useEffect(() => { out.value = reduce ? 1 : withDelay(scan.motion.raysWaitMs, withSpring(1, scan.motion.rays)); }, [out, reduce]);
+  const motion = useAnimatedStyle(() => ({ transform: [{ scale: out.value }] }));
+  return (
+    <Reanimated.View style={[StyleSheet.absoluteFill, motion]}>
+      <Svg width={400} height={400} viewBox="-200 -200 400 400">
+        {RAYS.map((ray) => <Path key={ray} d={ray} fill="none" stroke={K.sunRay} strokeWidth={scan.line.ray} strokeLinecap="round" />)}
+      </Svg>
     </Reanimated.View>
   );
 }

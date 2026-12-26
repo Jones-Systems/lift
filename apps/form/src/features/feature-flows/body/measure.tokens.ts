@@ -41,12 +41,14 @@ export const measure = {
     dock: 84,
     /** The dock while the person has not yet chosen whether to save. */
     dockChoice: 170,
+    dockChoiceLarge: 226,
     /** ... and with its four sentences open. */
     dockChoiceOpen: 384,
     privacy: 60,
     heroMin: 150,
     heroMax: 412,
     heroMinLarge: 236,
+    heroMinLargeChoice: 150,
     /** At large text the how-to moves out of the scene, so the figure and the number share it. */
     heroMaxLarge: 260,
     tallFrom: 760,
@@ -192,6 +194,7 @@ export const measure = {
     labelGapOn: 13,
     labelAside: 13,
     labelBox: 72,
+    labelEdge: 8,
     labelLine: 18,
     labelLineOn: 24,
     labelMaxScale: 1.6,
@@ -230,7 +233,7 @@ export const measure = {
     bin: flow.frame.target,
   },
 
-  consent: { icon: 34, rowGap: t.space.s12, gap: t.space.s12, maxHeight: 0.62, thread: 2.4 },
+  consent: { icon: 34, rowGap: t.space.s12, gap: t.space.s12, maxHeight: 0.62, maxHeightLarge: 0.42, thread: 2.4 },
   strip: { minHeight: flow.frame.target, gap: t.space.s8 },
   reading: { gap: t.space.s2, block: t.space.s12 },
   /** An empty trend: the figure takes what the words and the button leave. */

@@ -24,13 +24,15 @@ export function MeasureConsent({ on, onChange, open, onOpen }: {
   open: boolean; onOpen: (open: boolean) => void;
 }) {
   const { height, large } = useFlowEnv();
+  // One line at large text, so that the choice, Save and the tape share a small screen.
+  const title = large ? 'Allow saving' : 'Save my measurements';
   const seen = useRef(open);
   if (open) seen.current = true;
   const glyph = useGlyph('inline');
   return (
     <View testID="measure-consent" style={s.block}>
       {open ? (
-        <ScrollView style={[s.scroll, { maxHeight: height * measure.consent.maxHeight }]} contentContainerStyle={s.points} testID="measure-consent-points">
+        <ScrollView style={[s.scroll, { maxHeight: height * (large ? measure.consent.maxHeightLarge : measure.consent.maxHeight) }]} contentContainerStyle={s.points} testID="measure-consent-points">
           <Points />
         </ScrollView>
       ) : null}
@@ -38,7 +40,7 @@ export function MeasureConsent({ on, onChange, open, onOpen }: {
         <Pressable testID="measure-consent-more" accessibilityRole="button" accessibilityState={{ expanded: open }}
           accessibilityLabel={open ? 'Hide what saving means' : 'What saving means'} onPress={() => { haptic('selection'); onOpen(!open); }}
           style={({ pressed }) => [s.words, pressed && s.pressed]}>
-          <T role="bodyStrong">Save my measurements</T>
+          <T role="bodyStrong">{title}</T>
           <View style={s.more}>
             <T role="meta" tone="action" style={s.shrink}>{large ? (open ? 'Hide details' : 'What it means') : open ? 'Hide what this means' : 'See what this means'}</T>
             <Icon name={open ? 'chevron-down' : 'chevron-up'} size={glyph} color={t.color.action} />
@@ -46,7 +48,7 @@ export function MeasureConsent({ on, onChange, open, onOpen }: {
         </Pressable>
         <View style={s.control}>
           <T role="meta" tone={on ? 'ink' : 'secondary'} testID="measure-consent-toggle-state">{on ? 'On' : 'Off'}</T>
-          <Switch testID="measure-consent-toggle-switch" accessibilityLabel="Save my measurements" accessibilityHint="Off until you turn it on. You can turn it off again in Settings."
+          <Switch testID="measure-consent-toggle-switch" accessibilityLabel={title} accessibilityHint="Off until you turn it on. You can turn it off again in Settings."
             value={on} onValueChange={(next) => { haptic('selection'); if (next && !seen.current) onOpen(true); onChange(next); }}
             trackColor={{ true: t.color.action, false: t.color.controlBorder }} thumbColor={t.color.surface} />
         </View>

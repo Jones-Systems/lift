@@ -7,9 +7,9 @@ import { typeStyles } from '../../../variants/a/theme';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
 import { LinkAction, T, useFlowEnv, useTextPoints } from '../kit';
-import { Land } from './motion';
 import { COACH_OPENERS, COACH_OTHER, FILM } from './scanModel';
 import { Pill, Sheet, SheetChoice } from './ScanParts';
+import { Bump } from './ScanStage';
 import { scan } from './scan.tokens';
 
 export type HelpView = 'menu' | 'unwell' | 'today-done' | 'filming' | 'coach' | 'leave' | 'none-yet';
@@ -113,12 +113,12 @@ function Coach({ back }: { back: React.ReactNode }) {
       {lines.length ? (
         <View style={s.thread} accessibilityLiveRegion="polite" testID="scan-coach-lines">
           {lines.map((item) => (
-            <Land key={item.id} playKey={item.id} style={item.from === 'you' ? s.mineRow : s.theirsRow}>
+            <Bump key={item.id} playKey={item.id} soft>
               <View style={[s.bubble, item.from === 'you' ? s.mine : s.theirs]}>
                 <T tone={item.from === 'you' ? 'onAction' : 'ink'}>{item.text}</T>
                 {item.from === 'coach' ? <T role="caption" tone="secondary">Sample answer</T> : null}
               </View>
-            </Land>
+            </Bump>
           ))}
           {waiting ? <T role="meta" tone="secondary">The coach is writing…</T> : null}
         </View>
@@ -149,13 +149,12 @@ function Coach({ back }: { back: React.ReactNode }) {
 const s = StyleSheet.create({
   choices: { gap: scan.sheet.tight },
   thread: { gap: scan.sheet.tight },
-  mineRow: { alignItems: 'flex-end' },
-  theirsRow: { alignItems: 'flex-start' },
   bubble: { maxWidth: scan.sheet.bubbleMax, padding: scan.sheet.bubblePad, borderRadius: scan.sheet.bubble, borderCurve: 'continuous', gap: scan.gap.hair },
-  mine: { backgroundColor: scan.color.mine, borderBottomRightRadius: scan.sheet.bubbleTail },
-  theirs: { backgroundColor: scan.color.theirs, borderBottomLeftRadius: scan.sheet.bubbleTail },
+  mine: { alignSelf: 'flex-end', backgroundColor: scan.color.mine, borderBottomRightRadius: scan.sheet.bubbleTail },
+  theirs: { alignSelf: 'flex-start', backgroundColor: scan.color.theirs, borderBottomLeftRadius: scan.sheet.bubbleTail },
   openers: { flexDirection: 'row', flexWrap: 'wrap', gap: scan.sheet.tight },
   opener: {
+    maxWidth: '100%',
     minHeight: scan.control.round, justifyContent: 'center', paddingHorizontal: scan.sheet.rowPadX, paddingVertical: scan.sheet.tight,
     borderRadius: scan.sheet.rowRadius, backgroundColor: scan.color.selection,
   },

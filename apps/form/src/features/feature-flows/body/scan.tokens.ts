@@ -115,6 +115,10 @@ export const scan = {
     controlCap: flow.dock.textMaxScale,
     /** Second choices sit two to a row, so they grow a little less than the main action. */
     bareCap: 1.25,
+    /** On the narrowest screens a pair of controls shares 288 points, whatever the lettering. */
+    pairCap: 1.1,
+    note: { size: 15, line: 21 },
+    setLine: { size: 17, line: 24 },
     control: { size: 19, line: 25 },
     checkRow: 40,
     checkRowShort: 29,
@@ -124,15 +128,12 @@ export const scan = {
     tickGlyph: 0.72,
     tickRing: 2,
     count: { tall: 164, short: 98 },
-    countdown: { tall: 208, short: 124 },
-    countdownDrop: 84,
-    countdownDropShort: 96,
-    countdownShortWidth: 0.44,
+    countdown: { tall: 196, short: 118 },
     ring: 7,
   },
   strip: { line: 3.4, quiet: 2, dash: '1 6', padX: 5, dot: 4.5, label: 18, labelLine: 22, numberLift: t.space.s12, inset: t.space.s8 },
   /** The finish: the bowls strung on one thread across the room and held up. Sizes are points. */
-  garland: { line: 4, cased: 9, deep: { tall: 70, short: 42 }, sag: 24, hop: 9, sway: 7, number: 18, off: 16, restDrop: t.space.s16 },
+  garland: { line: 4, cased: 9, deep: { tall: 70, short: 42 }, sag: 24, hop: 9, sway: 7, number: 18, off: 16, restDrop: t.space.s16, fewest: 4 },
   guide: {
     /** Rig units across the scene, from the lifter's far side to the phone's. */
     acrossU: 372,
@@ -151,6 +152,7 @@ export const scan = {
     dragAcross: 0.62,
     shortScale: 0.84,
     compactScale: 0.7,
+    smallestScale: 0.54,
     fade: t.space.s20,
   },
   line: { cut: 1.6, thread: 3, guide: 1.6, outline: 3.4, underline: 9, ray: 5 },
@@ -178,6 +180,10 @@ export const scan = {
     bumpFrom: 0.55,
     bumpSoft: 0.84,
     stepAwayMs: 620,
+    /** The finished sun's rays wait behind it until it is on its way, then push out all at once. */
+    raysWaitMs: 260,
+    raysFrom: 0.76,
+    rays: { stiffness: 150, damping: 11, mass: 0.9 },
   },
   control: {
     radius: t.radius.capsule,
@@ -187,6 +193,8 @@ export const scan = {
     round: 44,
     timerDot: 10,
     timer: { size: 17, line: 24, cap: 1.25 },
+    timerTight: { size: 15, line: 21, cap: 1.1 },
+    chipPadXTight: t.space.s8,
     chipPadX: t.space.s12,
     chipPadY: t.space.s4,
     chipHeight: 32,

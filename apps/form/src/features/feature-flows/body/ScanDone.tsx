@@ -33,7 +33,7 @@ export function ScanDone({ layout, reps, lastPose, onReview, onAgain, onClose }:
   layout: RoomLayout; reps: number; lastPose: RefObject<LiftFrame | null>; onReview: () => void; onAgain: () => void; onClose: () => void;
 }) {
   const reduce = useReduceMotion();
-  const { gutter } = useFlowEnv();
+  const { gutter, compact, large } = useFlowEnv();
   const [shown, setShown] = useState(reduce ? reps : 0);
   const [risen, setRisen] = useState(reduce);
   const [asking, setAsking] = useState(false);
@@ -66,7 +66,7 @@ export function ScanDone({ layout, reps, lastPose, onReview, onAgain, onClose }:
               <Bump playKey={shown} soft><Words size={head.size} line={head.line} role="sectionTitle" style={styles.tabular}>{shown}</Words></Bump>
               <Words size={head.size} line={head.line} role="sectionTitle">{`${climbing} filmed`}</Words>
             </View>
-            <Words size={sub.size} line={sub.line} role="body">{`Set ${FILM.set} done. Your replay is ready.`}</Words>
+            <Words size={sub.size} line={sub.line} role="body">{large && !tall ? 'Your replay is ready.' : `Set ${FILM.set} done. Your replay is ready.`}</Words>
           </>
         )}
       </View>
@@ -81,8 +81,8 @@ export function ScanDone({ layout, reps, lastPose, onReview, onAgain, onClose }:
           <>
             <Pill label="See your replay" onPress={onReview} testID="scan-review" />
             <View style={styles.row}>
-              <Pill kind="bare" label="Film it again" onPress={onAgain} testID="scan-again" style={styles.half} />
-              <Pill kind="bare" label="Delete film" calm onPress={() => setAsking(true)} testID="scan-delete" style={styles.half} />
+              <Pill kind="bare" label="Film it again" onPress={onAgain} cap={compact ? scan.words.pairCap : undefined} testID="scan-again" style={styles.half} />
+              <Pill kind="bare" label="Delete film" calm onPress={() => setAsking(true)} cap={compact ? scan.words.pairCap : undefined} testID="scan-delete" style={styles.half} />
             </View>
           </>
         )}
@@ -113,7 +113,9 @@ function garland(layout: RoomLayout, gutter: number, reps: number, up: number, l
   const { width: W, tall, ox, oy, k } = layout;
   const S = scan.strip;
   const slot = (W - gutter * 2) / REPS.length;
-  const wide = (W * 0.98) / reps;
+  // A short set keeps its bowls bowl-shaped and hangs them in the middle, instead of stretching one across the room.
+  const wide = (W * 0.98) / Math.max(reps, G_.fewest);
+  const start = (W - wide * reps) / 2;
   const heldX = ox + HELD_AT[0] * k;
   const heldY = oy + HELD_AT[1] * k;
   const high = (x: number) => heldY + G_.sag * ((x - heldX) / (W / 2)) ** 2;
@@ -125,7 +127,7 @@ function garland(layout: RoomLayout, gutter: number, reps: number, up: number, l
   const ends: number[] = [];
   let length = 0;
   const bowls = Array.from({ length: reps }, (_, rep) => {
-    const from = lerp(gutter + slot * rep + S.padX, W * 0.01 + wide * (rep + 0.07), lift);
+    const from = lerp(gutter + slot * rep + S.padX, start + wide * (rep + 0.07), lift);
     const across = lerp(slot - S.padX * 2, wide * 0.86, lift);
     const deep = lerp(lying, G_.deep[tall ? 'tall' : 'short'], lift);
     const shape = shapeOf(rep);

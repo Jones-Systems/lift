@@ -18,7 +18,7 @@ export const CHECKS = ['Head and feet in view', 'Side-on to the phone', 'Bar in 
 export const TIPS = [
   { id: 'prop', short: 'Hip high', title: 'Prop your phone hip high', text: 'A chair and a few books work well. Lean the phone so it stands by itself.' },
   { id: 'back', short: 'Step back', title: 'Take three big steps back', text: 'Stop when your head and your feet both fit in the picture.' },
-  { id: 'side', short: 'Side-on', title: 'Have the phone to your side', text: 'Point one shoulder at it. From there it sees your bar and how low you go.' },
+  { id: 'side', short: 'Side-on', title: 'Stand side-on to it', text: 'Point one shoulder at the phone. It sees your bar and how low you go.' },
 ] as const;
 
 export const CAN_TELL = ['Where the bar travels', 'How low you go', 'How long each part takes'] as const;

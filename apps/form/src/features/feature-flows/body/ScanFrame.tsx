@@ -3,12 +3,12 @@
 // hands-free count gives them time to walk back; the figure takes the bar while it counts.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { G, Path } from 'react-native-svg';
+import Svg, { G, Path } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { T, useFlowEnv } from '../kit';
-import { Land } from './motion';
+import { Land, Thread, usePen } from './motion';
 import {
   ANKLE, CHECKS, clamp01, easeInOut, easeOut, foldRig, HOLDING, RACKED_BAR, standAt, STEP_LENGTH, takeBar, through, walkPose,
 } from './scanModel';
@@ -64,7 +64,7 @@ export function ScanFrame({ layout, onStart, onClose }: { layout: RoomLayout; on
 
       <View style={[styles.words, { top: layout.wordsTop, paddingHorizontal: gutter }]}>
         <Words size={head.size} line={head.line} role="sectionTitle" accessibilityRole="header" accessibilityLiveRegion="polite" testID="scan-frame-title">{title}</Words>
-        {counting ? (
+        {phase === 'counting' && large ? null : counting ? (
           <Words size={check.size} line={check.line} role="body" tone="secondary" testID="scan-frame-note">
             {phase === 'back' ? 'The count starts when you’re back in view.' : 'First rep whenever you’re ready.'}
           </Words>
@@ -80,7 +80,9 @@ export function ScanFrame({ layout, onStart, onClose }: { layout: RoomLayout; on
         <TopRow onClose={onClose}><View style={styles.fill} /><SampleNote /></TopRow>
       </View>
       <View style={[styles.controls, { bottom: layout.controlsBottom, paddingHorizontal: gutter }]}>
-        {counting ? null : <T role="meta" tone="secondary" style={styles.sideNote}>A side view, so the figure doesn’t turn.</T>}
+        {counting || oneAtATime ? null : (
+          <Words size={scan.words.note.size} line={scan.words.note.line} role="meta" tone="secondary" style={styles.sideNote}>A side view, so the figure doesn’t turn.</Words>
+        )}
         {counting
           ? <Pill kind="quiet" label="Cancel the count" icon="x" onPress={() => { setLeft(3); setPhase('clear'); }} testID="scan-cancel-count" />
           : phase === 'clear'
@@ -107,17 +109,23 @@ const Check = memo(function Check({ label, done, size, tall }: { label: string; 
   );
 });
 
-/** A giant number with a ring that is drawn round it like a pen, once a second. */
+/** A giant number with a ring drawn round it like a pen, once a second. It stands where the rep count will be. */
 function Countdown({ layout, left }: { layout: RoomLayout; left: number }) {
   const reduce = useReduceMotion();
   const size = scan.words.countdown[layout.tall ? 'tall' : 'short'];
+  const drawn = usePen({ playKey: left, durationMs: scan.motion.countMs });
+  const r = (size - scan.words.ring) / 2;
+  const ring = { d: `M0 ${-r} A${r} ${r} 0 1 1 -0.01 ${-r}`, length: 2 * Math.PI * r };
   return (
-    <View style={[styles.countdown, layout.tall
-      ? { left: 0, right: 0, top: layout.wordsTop + scan.words.countdownDrop }
-      : { left: 0, width: layout.width * scan.words.countdownShortWidth, top: layout.wordsTop + scan.words.countdownDropShort }]}>
+    <View style={[styles.countdown, { left: layout.sun.x - size / 2, top: layout.sun.topY - size / 2 }]}>
       <Bump playKey={reduce ? 0 : left}>
         <View style={{ width: size, height: size }}>
           <View style={styles.countDisc} />
+          <View style={styles.countRing}>
+            <Svg width={size} height={size} viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`}>
+              <Thread drawn={drawn} length={ring.length} d={ring.d} stroke={scan.color.thread} strokeWidth={scan.words.ring} />
+            </Svg>
+          </View>
           <View style={styles.countNumber}>
             <T fixed role="stat" accessibilityLiveRegion="assertive" style={{ fontSize: size * 0.72, lineHeight: size * 0.8 }} testID="scan-count">{left}</T>
           </View>
@@ -161,7 +169,7 @@ function FrameScene({ layout, phase, left, onCheck, onClear }: {
   const label = counting ? 'The paper figure takes the bar from the stand.' : 'The paper figure stands side-on under the bar, with head and feet inside the outline.';
   return (
     <LifterLayer layout={layout} solved={figure.solved} label={label}
-      behind={<><Outline closing={easeInOut(through(at, WALK_MS * 0.4, WALK_MS * 0.6))} drawn={drawn} clear={clamp01((at - CLEAR_AT) / 380)} /><Plate at={figure.bar} glow={spark} /></>}
+      behind={<>{counting ? null : <Outline closing={easeInOut(through(at, WALK_MS * 0.4, WALK_MS * 0.6))} drawn={drawn} clear={clamp01((at - CLEAR_AT) / 380)} />}<Plate at={figure.bar} glow={spark} /></>}
       front={at >= WALK_MS ? <BarEnd at={figure.bar} /> : null} />
   );
 }
@@ -194,5 +202,6 @@ const styles = StyleSheet.create({
   sideNote: { textAlign: 'center' },
   countdown: { position: 'absolute', alignItems: 'center', pointerEvents: 'none' },
   countDisc: { ...StyleSheet.absoluteFill, borderRadius: scan.control.radius, backgroundColor: scan.color.glass, borderWidth: scan.words.ring, borderColor: scan.color.sun },
+  countRing: { ...StyleSheet.absoluteFill },
   countNumber: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
 });

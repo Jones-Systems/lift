@@ -178,9 +178,11 @@ export function TrendChart({ entries, unit, selectedId, onSelect, width, height,
         const wide = G.labelBox * scaleText;
         const line = (on ? G.labelLineOn : G.labelLine) * scaleText;
         const gap = on ? G.labelGapOn : G.labelGap;
-        const left = Math.min(width - wide * 0.82, Math.max(G.tapeWidth - wide * 0.1, points[index][0] - wide / 2 + spot.aside * G.labelAside * scaleText));
+        const left = Math.max(G.tapeWidth - wide * 0.1, points[index][0] - wide / 2 + spot.aside * G.labelAside * scaleText);
+        // Near the screen's edge a value is set from the right, so that a wider typeface grows inwards.
+        const place = left + wide > width - G.labelEdge ? s.labelRight : { left };
         return (
-          <Value key={entries[index].id} waits={arriving && index === points.length - 1 ? grown : null} style={[s.label, { left, width: wide, top: spot.under ? points[index][1] + gap : points[index][1] - gap - line }]}>
+          <Value key={entries[index].id} waits={arriving && index === points.length - 1 ? grown : null} style={[s.label, place, { width: wide, top: spot.under ? points[index][1] + gap : points[index][1] - gap - line }]}>
             <T role={on ? 'bodyStrong' : 'caption'} tone={on ? 'ink' : 'secondary'} maxFontSizeMultiplier={G.labelMaxScale} numberOfLines={1} style={s.tabular}>
               {formatValue(fromCm(entries[index].cm, unit))}
             </T>
@@ -450,6 +452,7 @@ const s = StyleSheet.create({
   chart: { userSelect: 'none', cursor: 'pointer' },
   fill: { position: 'absolute', left: 0, top: 0 },
   column: { position: 'absolute', top: 0 },
+  labelRight: { right: G.labelEdge, alignItems: 'flex-end' },
   label: { position: 'absolute', alignItems: 'center', pointerEvents: 'none' },
   tabular: { fontVariant: ['tabular-nums'] },
   date: { position: 'absolute', alignItems: 'center', pointerEvents: 'none' },

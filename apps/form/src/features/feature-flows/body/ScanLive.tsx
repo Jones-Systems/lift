@@ -36,6 +36,7 @@ export function ScanLive({ layout, lastPose, onDone, onClose, onGuide }: {
 
   const onRep = useCallback((count: number) => { setDone(count); haptic(count >= REPS.length ? 'success' : 'medium'); }, []);
   const finish = () => (done > 0 ? onDone(done) : setHelp('none-yet'));
+  const timer = compact ? scan.control.timerTight : scan.control.timer;
   const { tall } = layout;
   const head = tall ? scan.words.head : scan.words.headShort;
   const check = tall ? scan.words.check : scan.words.checkShort;
@@ -57,9 +58,9 @@ export function ScanLive({ layout, lastPose, onDone, onClose, onGuide }: {
       <View style={[styles.top, { top: layout.wordsTop - scan.room.topRow - scan.room.wordsGap }]}>
         <TopRow onClose={() => setHelp('leave')} closeLabel="Stop filming and close">
           <View style={styles.fill}>
-            <View style={styles.timer} accessible accessibilityLabel={`Filming, ${seconds} seconds`} testID="scan-timer">
+            <View style={[styles.timer, compact && styles.timerTight]} accessible accessibilityLabel={`Filming, ${seconds} seconds`} testID="scan-timer">
               <View style={[styles.timerDot, help ? styles.timerDotPaused : null]} />
-              <Words size={scan.control.timer.size} line={scan.control.timer.line} cap={compact ? 1 : scan.control.timer.cap} role="bodyStrong" style={styles.tabular}>{`${help ? 'Paused' : 'Filming'} ${clock(seconds * 1000)}`}</Words>
+              <Words size={timer.size} line={timer.line} cap={timer.cap} role="bodyStrong" numberOfLines={1} style={styles.tabular}>{`${help ? 'Paused' : 'Filming'} ${clock(seconds * 1000)}`}</Words>
             </View>
           </View>
           <SampleNote />
@@ -73,8 +74,8 @@ export function ScanLive({ layout, lastPose, onDone, onClose, onGuide }: {
       </View>
 
       <View style={[styles.controls, { bottom: layout.controlsBottom, paddingHorizontal: gutter }]}>
-        <Pill kind="quiet" label="Pause" icon={large ? undefined : 'pause'} onPress={() => setHelp('menu')} testID="scan-pause" style={styles.pause} />
-        <Pill label="Finish set" onPress={finish} testID="scan-finish" style={styles.finish} />
+        <Pill kind="quiet" label="Pause" icon={large ? undefined : 'pause'} onPress={() => setHelp('menu')} cap={compact ? scan.words.bareCap : undefined} testID="scan-pause" style={styles.pause} />
+        <Pill label="Finish set" onPress={finish} cap={compact ? scan.words.bareCap : undefined} testID="scan-finish" style={styles.finish} />
       </View>
 
       {help ? (
@@ -206,6 +207,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start', minHeight: scan.control.chipHeight, flexDirection: 'row', alignItems: 'center', gap: scan.gap.tight,
     paddingHorizontal: scan.control.chipPadX, borderRadius: scan.control.radius, backgroundColor: scan.color.glass, boxShadow: scan.shadow.chip,
   },
+  timerTight: { paddingHorizontal: scan.control.chipPadXTight },
   timerDot: { width: scan.control.timerDot, height: scan.control.timerDot, borderRadius: scan.control.radius, backgroundColor: scan.color.danger },
   timerDotPaused: { backgroundColor: scan.color.control },
   strip: { position: 'absolute', flexDirection: 'row' },

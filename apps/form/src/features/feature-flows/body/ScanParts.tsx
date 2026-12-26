@@ -32,12 +32,12 @@ export function useStepName(name: string) {
 }
 
 /** A large pill on the picture. `main` is the luminous action; `quiet` is paper; `bare` is words with a full target. */
-export function Pill({ label, onPress, kind = 'main', icon, calm, testID, style, accessibilityLabel }: {
-  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'bare'; icon?: IconName; calm?: boolean; testID?: string;
+export function Pill({ label, onPress, kind = 'main', icon, calm, cap, testID, style, accessibilityLabel }: {
+  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'bare'; icon?: IconName; calm?: boolean; cap?: number; testID?: string;
   style?: StyleProp<ViewStyle>; accessibilityLabel?: string;
 }) {
   const grown = useControlScale();
-  const scale = kind === 'bare' ? Math.min(grown, scan.words.bareCap) : grown;
+  const scale = Math.min(grown, cap ?? (kind === 'bare' ? scan.words.bareCap : grown));
   const glyph = useGlyph('standard');
   const ink = kind === 'main' ? scan.color.onAction : calm ? scan.color.secondary : scan.color.ink;
   return (
@@ -78,8 +78,9 @@ export function TopRow({ onClose, children, closeLabel = 'Close filming' }: { on
 
 /** Says plainly that the picture is a sample. It is always on screen with the picture. */
 export function SampleNote({ text = 'Sample view', testID = 'scan-sample' }: { text?: string; testID?: string }) {
+  const { compact } = useFlowEnv();
   return (
-    <View style={s.sample} testID={testID}>
+    <View style={[s.sample, compact && s.sampleTight]} testID={testID}>
       <T fixed role="caption" tone="ink" accessibilityLabel={`${text}. Drawn with the paper figure. No camera is on.`}>{text}</T>
     </View>
   );
@@ -97,7 +98,7 @@ export function Sheet({ title, onClose, closeLabel, children, testID, footer, sc
   useEffect(() => { drop.value = reduce ? 0 : withSpring(0, scan.motion.sheet); }, [drop, reduce]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: drop.value }] }));
   return (
-    <View testID={testID} style={s.scrim}>
+    <View testID={testID} style={s.scrim} onAccessibilityEscape={onClose}>
       <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={s.scrimTouch} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetHost}>
         <Reanimated.View accessibilityViewIsModal style={[s.sheet, { paddingBottom: scan.sheet.padBottom + insets.bottom + scan.motion.sheetFrom, marginBottom: -scan.motion.sheetFrom }, motion]}>
@@ -158,6 +159,7 @@ const s = StyleSheet.create({
     boxShadow: scan.shadow.chip,
   },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: scan.gap.block, minHeight: scan.room.topRow },
+  sampleTight: { paddingHorizontal: C.chipPadXTight },
   topRowTight: { gap: scan.gap.tight },
   sample: {
     minHeight: C.chipHeight, justifyContent: 'center', paddingHorizontal: C.chipPadX, borderRadius: C.radius, backgroundColor: scan.color.glass, boxShadow: scan.shadow.chip,
@@ -166,13 +168,13 @@ const s = StyleSheet.create({
   scrimTouch: { ...StyleSheet.absoluteFill },
   sheetHost: { flex: 1, justifyContent: 'flex-end', pointerEvents: 'box-none' },
   sheet: {
-    maxHeight: scan.sheet.maxHeight, paddingTop: scan.sheet.padTop, paddingHorizontal: scan.sheet.padX, backgroundColor: scan.color.sheet,
+    maxHeight: scan.sheet.maxHeight, paddingTop: scan.sheet.padTop, backgroundColor: scan.color.sheet,
     borderTopLeftRadius: scan.sheet.radius, borderTopRightRadius: scan.sheet.radius, borderCurve: 'continuous', boxShadow: scan.shadow.sheet,
   },
   handle: { width: scan.sheet.handle.width, height: scan.sheet.handle.height, borderRadius: C.radius, backgroundColor: scan.color.selectionPressed, alignSelf: 'center' },
   sheetScroll: { flexGrow: 0, flexShrink: 1 },
-  sheetBody: { paddingTop: scan.sheet.gap, paddingBottom: scan.sheet.tight, gap: scan.sheet.gap },
-  sheetFooter: { paddingTop: scan.sheet.tight },
+  sheetBody: { paddingHorizontal: scan.sheet.padX, paddingTop: scan.sheet.gap, paddingBottom: scan.sheet.tight, gap: scan.sheet.gap },
+  sheetFooter: { paddingHorizontal: scan.sheet.padX, paddingTop: scan.sheet.tight },
   choice: {
     minHeight: scan.sheet.rowHeight, flexDirection: 'row', alignItems: 'center', gap: scan.sheet.rowGap, paddingHorizontal: scan.sheet.rowPadX,
     paddingVertical: scan.sheet.tight, borderRadius: scan.sheet.rowRadius, borderCurve: 'continuous', backgroundColor: scan.color.selection,

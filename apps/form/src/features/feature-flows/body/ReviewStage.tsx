@@ -35,6 +35,13 @@ export const LENS_NOTE: Record<Lens, string> = {
   pace: 'Each dot is 0.2 s. Wider gaps are faster.',
   angles: 'Angles as they look from the side.',
 };
+/** The same on a small phone: two short lines, so the words stay clear of the legs at the bottom of a rep. */
+const SHORT_LENS_NOTE: Record<Lens, string> = {
+  path: 'Dashed line: your\u00a0mid-foot.',
+  depth: 'Dashed line: your\u00a0knee height.',
+  pace: 'One dot every\u00a00.2\u00a0s.',
+  angles: 'As seen from\u00a0the\u00a0side.',
+};
 
 /** On the web the page keeps vertical drags for scrolling and hands sideways ones to the stage. */
 const SIDEWAYS = (Platform.OS === 'web' ? { touchAction: 'pan-y', userSelect: 'none', cursor: 'grab' } : null) as ViewStyle | null;
@@ -154,7 +161,9 @@ export function RepTitle({ player }: { player: Player }) {
 
 /** What the lines on the picture are. */
 export function LensNote({ lens }: { lens: Lens }) {
-  return <T role="caption" testID="review-lens-note">{LENS_NOTE[lens]}</T>;
+  const { compact, large } = useFlowEnv();
+  // Large text sets the note under the stage, where there is room for every word.
+  return <T role="caption" testID="review-lens-note">{(compact && !large ? SHORT_LENS_NOTE : LENS_NOTE)[lens]}</T>;
 }
 
 /** Who the pale figure is, while there is one. */
@@ -164,7 +173,7 @@ export function GhostKey({ player, lens }: { player: Player; lens: Lens }) {
   return (
     <View style={s.legend} testID="review-ghost-key">
       <View style={s.legendKey} />
-      <T role="caption" style={s.legendText}>{lens === 'pace' ? `Pale figure: rep ${ghost}, same second` : `Pale figure: rep ${ghost}`}</T>
+      <T role="caption" style={s.legendText}>{lens === 'pace' ? `Pale figure: rep\u00a0${ghost}, same second` : `Pale figure: rep\u00a0${ghost}`}</T>
     </View>
   );
 }

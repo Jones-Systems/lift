@@ -14,7 +14,7 @@ import { GradientFill, LinkAction, T, useFlowEnv, useLineGlyph } from '../kit';
 import { threadPath, type Pt } from './motion';
 import { PaperLifter } from './PaperLifter';
 import { Bump, flatPath, framePath } from './ScanStage';
-import { Pill, Round, Sheet, useStepName } from './ScanParts';
+import { Pill, Round, Sheet, useStepName, Words } from './ScanParts';
 import {
   ANKLE, CAN_TELL, CANT_TELL, clamp01, easeInOut, easeOut, FILM, FILM_LINE, foldRig, reachFor, standAt, STEP_LENGTH, through, TIPS, walkPose,
 } from './scanModel';
@@ -43,11 +43,11 @@ export function ScanGuide({ insetTop, insetBottom, onOpen, onClose }: { insetTop
           <Round icon="x" label="Close filming" onPress={onClose} testID="scan-close" />
           <View style={s.fill}>
             <T role="sectionTitle" accessibilityRole="header" testID="scan-guide-title">{`Film a ${FILM.exercise.toLowerCase()}`}</T>
-            <T role="bodyStrong" tone="secondary">{FILM_LINE}</T>
+            <Words size={scan.words.setLine.size} line={scan.words.setLine.line} role="bodyStrong" tone="secondary">{FILM_LINE}</Words>
           </View>
           {compact || large ? null : <T role="sectionTitle" {...hidden}>form</T>}
         </View>
-        <GuideScene width={width} tip={tip} onTip={setTip} scale={large ? G_.compactScale : roomy ? 1 : G_.shortScale} above={G_.aboveU + (roomy && !large ? G_.roomyU : 0)} />
+        <GuideScene width={width} tip={tip} onTip={setTip} scale={large ? (roomy ? G_.compactScale : G_.smallestScale) : roomy ? 1 : G_.shortScale} above={G_.aboveU + (roomy && !large ? G_.roomyU : 0)} />
         <View style={[s.below, { paddingHorizontal: gutter }]}>
           <TipPath tip={tip} onTip={setTip} width={width - gutter * 2} labels={!large && roomy} />
           <View style={roomy && !large ? s.tipRoom : null} accessibilityLiveRegion="polite" testID="scan-tip">
@@ -81,12 +81,12 @@ function Tell({ onClose }: { onClose: () => void }) {
     </View>
   ));
   return (
-    <Sheet title="What the camera can tell" onClose={onClose} closeLabel="Close" testID="scan-tell">
+    <Sheet title="What the camera can tell" onClose={onClose} closeLabel="Close" testID="scan-tell"
+      footer={<Pill kind="quiet" label="Got it" onPress={onClose} testID="scan-tell-close" />}>
       <View style={s.tellList}>{list(CAN_TELL, true)}</View>
       <T role="sectionTitle" accessibilityRole="header">And what it can’t</T>
       <View style={s.tellList}>{list(CANT_TELL, false)}</View>
       <T tone="secondary">It isn’t a score, and it doesn’t change your plan. The replay is a flat side view, so the figure can’t be turned.</T>
-      <Pill kind="quiet" label="Got it" onPress={onClose} testID="scan-tell-close" />
     </Sheet>
   );
 }
@@ -140,7 +140,7 @@ const REACH = 68;
 const DISTANCE = START_X + REACH - END_X;
 const VANISH = scan.guide.acrossU / 2;
 /** How far past the left edge the phone's view is drawn. */
-const OUT = 40;
+const OUT = 260;
 const TURN = (64 * Math.PI) / 180;
 const SEAT = 44;
 const CRATE = 18;
