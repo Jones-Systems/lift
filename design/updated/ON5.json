@@ -6,10 +6,10 @@
   "summary": "Your own week is the picture on every screen, and each answer colours, lifts or fills it until the plan is already there.",
   "changes": [
     "The week fills the top of every screen as one piece of coloured silk, from the first screen to the last.",
-    "Tap a day to add a session, pull it up for longer, or slide it to another day. Buttons do the same.",
+    "Tap a day to add a session, pull it up for longer, or slide it to another day. Labelled buttons do the same.",
     "Every answer changes the week: goals colour it, experience adds sets, equipment changes the marks, and sore spots bring kinder movements.",
-    "A small sun rolls from Monday to Sunday, one day for each of the seven questions.",
-    "The finished week says why it looks that way, and tapping a reason takes you back to change that answer.",
+    "The sun crosses the sky as the seven questions go by, then comes to rest on the first session.",
+    "The finished week says why it looks that way, and each reason leads back to its question. Every movement opens to a moving figure, its sets and a swap.",
     "An Aa button on every screen switches to a look that is easier to see."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web (output folder: apps/form/dist)",

@@ -26,7 +26,7 @@ export function PlanStep({ answers, session, keys, onMove, onReason }: { answers
       <View style={S.bleedHead} accessibilityLiveRegion="polite">
         <T role="head">{`${DAYS[session.day]}: ${session.name.toLowerCase()}`}</T>
         <View style={[S.row, large && S.tunerWrap]}>
-          <T role="note" tone="soft" style={large ? undefined : S.fill}>{`${session.minutes} minutes, with ${minuteWords(warmUpFor(answers))} warm-up. Tap a movement to see it.`}</T>
+          <T role="note" tone="soft" style={large ? undefined : S.fill}>{`${session.minutes} minutes, with ${minuteWords(warmUpFor(answers))} warm-up. Tap any movement.`}</T>
           <QuietButton filled label={adjusting ? 'Done' : 'Move'} hint={`Another day, or more or less time for ${DAYS[session.day]}`} icon={adjusting ? 'check' : 'calendar'} testID="week-adjust" onPress={() => setAdjusting(!adjusting)} />
         </View>
         {adjusting ? <Land>{keys}</Land> : null}
@@ -116,7 +116,7 @@ export function MoveSheet({ planned, answers, onClose, onSwap, colours }: { plan
           {move.cues.map((cue, i) => <Land key={cue} at={i}><T role="body">{cue}</T></Land>)}
         </View>
       </View>
-      <View style={S.setsRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={S.sheetBleed} contentContainerStyle={S.setsRow} accessibilityLabel={`${planned.sets.length} sets`}>
         {planned.sets.map((set, i) => (
           <Land key={i} at={i} style={[S.setItem, { minWidth: setWidth }]}>
             <View style={[S.setRound, { backgroundColor: easier ? p.quiet : [silks.everyday.pale, silks.comeback.pale, silks.people.pale, silks.muscle.pale][i % 4] }]}>
@@ -126,7 +126,7 @@ export function MoveSheet({ planned, answers, onClose, onSwap, colours }: { plan
             <T role="note" tone="soft" center>{set.load}</T>
           </Land>
         ))}
-      </View>
+      </ScrollView>
       <T role="note" tone="soft">{`${planned.why} ${move.unit === 'each side' ? 'Do each side. ' : ''}Rest about ${restFor(answers)} seconds between sets.${also.length > 1 ? ` It’s in ${list(also.map((d) => DAYS[d]))}, and a swap changes ${also.length > 2 ? 'them all' : 'both'}.` : ''}`}</T>
       {others.length ? (swapping ? (
         <View style={S.tight}>
@@ -158,7 +158,7 @@ export function FirstStep({ answers, day, reps, onRep }: { answers: Answers; day
   }
   const size = large ? Math.min(150, width * 0.36) : short ? 138 : Math.min(176, width * 0.46);
   const where = daysWith(answers, move.id);
-  const words = <T role="body" tone="soft">{done ? `${where.length ? `${move.name} is in your ${DAYS[where[0]]}, so you already know it.` : `That’s the pace of it. ${DAYS[day]} is the same, only longer.`}` : `${move.name}, three times, slowly. ${DAYS[day]}’s workout only starts when you say so.`}</T>;
+  const words = <T role="body" tone="soft">{done ? `${where.length ? `${move.name} is in your ${DAYS[where[0]]}, so you already know it.` : `That’s the pace of it. ${DAYS[day]} is the same, only longer.`}` : `${move.name}, three times, slowly. Your workout waits until you start it.`}</T>;
   return (
     <>
       {large ? null : words}
@@ -174,7 +174,7 @@ export function FirstStep({ answers, day, reps, onRep }: { answers: Answers; day
       </View>
       <View accessibilityLiveRegion="polite"><T role={reps ? 'head' : 'body'}>{reps ? APPLAUSE[Math.min(2, reps - 1)] : move.cues.join(' ')}</T></View>
       {large ? words : null}
-      <T role="note" tone="soft">If anything hurts, stop. That’s always the right call.</T>
+      <T role="note" tone="soft">If anything hurts, stop there.</T>
     </>
   );
 }
@@ -277,7 +277,7 @@ export function FirstWorkoutSheet({ session, answers, onClose, colours, when }: 
   const [said, setSaid] = useState(false);
   return (
     <SilkSheet title={`${DAYS[session.day]}: ${session.name.toLowerCase()}`} onClose={onClose} colours={colours} testID="week-first-sheet"
-      footer={<View style={[S.footerRow, large && S.footerStack]}><QuietButton label="Not now" testID="week-not-now" onPress={onClose} /><Button label="Start when I’m ready" testID="week-start-workout" onPress={() => setSaid(true)} /></View>}>
+      footer={<View style={[S.footerRow, large && S.footerStack]}><QuietButton label="Not now" testID="week-not-now" onPress={onClose} /><Button label="Start workout" testID="week-start-workout" onPress={() => setSaid(true)} /></View>}>
       <T role="body" tone="soft">{`${session.minutes} minutes, ${when}. ${session.moves.length} movements after ${minuteWords(warmUpFor(answers))} warm-up.`}</T>
       <View>
         {session.moves.map((planned) => (

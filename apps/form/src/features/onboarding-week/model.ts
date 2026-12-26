@@ -279,7 +279,7 @@ export function setCount(answers: Answers, minutes: Minutes): number {
 function setsFor(move: Move, count: number): PlannedSet[] {
   return Array.from({ length: count }, (_, i) => {
     const weighted = move.load !== 'bodyweight';
-    const load = !weighted ? 'Bodyweight' : move.load === 'band' ? 'Light band' : i === 0 ? 'Light' : i === 1 ? 'Same again' : 'A touch more, if easy';
+    const load = !weighted ? 'Bodyweight' : move.load === 'band' ? 'Light band' : i === 0 ? 'Light' : i === 1 ? 'Same again' : 'A little more';
     return { reps: weighted && move.unit !== 'steps' && i >= 2 ? move.reps - 2 : move.reps, load };
   });
 }
@@ -324,7 +324,7 @@ export function sessionFor(answers: Answers, day: number): PlannedSession | null
     const lead = answers.goals.find((goal) => LEANS[goal].includes(pattern));
     const why = answers.swaps[slot] === move.id ? 'You picked this one.'
       : cared.length && plain.id !== move.id ? `Instead of the ${plain.name.toLowerCase()}, to go easy on your ${cared[0].noun}.`
-        : lead ? `Here for ${GOALS.find((g) => g.id === lead)!.title.toLowerCase()}.`
+        : lead ? `Picked for “${GOALS.find((g) => g.id === lead)!.title}”.`
           : move.load === 'bodyweight' ? 'Nothing to set up. You bring the weight.' : `Uses your ${move.load === 'band' ? 'band' : move.load === 'machine' ? 'gym' : move.load}.`;
     used.add(move.id);
     moves.push({ slot, move, sets: setsFor(move, count + extra), why, changed: plain.id !== move.id, options });
