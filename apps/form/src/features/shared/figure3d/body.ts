@@ -2,10 +2,13 @@
 // sphere fits, knee and elbow are epicondyle midpoints, discs are disc centroids) plus the rest frame of
 // every segment. Nothing here knows about meshes, materials or a renderer.
 import { add, cross, dot, frame, len, mix, scale, sub, unit, type Quat, type Vec } from './math';
+import type { Group, Part } from './fit/person';
 
 export type Side = 'L' | 'R';
 export const SIDES: readonly Side[] = ['L', 'R'];
 export type AnatomyHeader = {
+  /** The model at rest, never the person being fitted. Height and parts in cm, crown above the floor in metres. */
+  figure?: { group: 'men' | 'women'; height: number; crown: number; parts: Record<Part, number> };
   joints: readonly { n: string; p: number; c: number[] }[];
   landmarks: Record<string, number[]>;
   /** Skin outline of the trunk at rest: [height, front depth, back depth]. */
@@ -15,12 +18,13 @@ export type AnatomyHeader = {
 };
 /** The share of body mass in each part. */
 export type SegmentMass = Record<'head' | 'trunk' | 'upperArm' | 'forearm' | 'hand' | 'thigh' | 'shank' | 'foot', number>;
+type Centres = Omit<SegmentMass, 'head' | 'foot'>;
 /**
  * How a person's body differs from the figure the engine's own measurements were read from: `size` for the whole and each
  * length, all as a multiple of the figure's. `skin` says where a point on the middle of the figure's trunk, neck or head
  * ends up: height, then forward. A bar, a plate, a bench and a dumbbell never grow.
  */
-export type Grown = { size: number; trunk: number; upper: number; fore: number; hand: number; thigh: number; shin: number; skin: (y: number, z: number) => [number, number]; mass: SegmentMass };
+export type Grown = { size: number; trunk: number; upper: number; fore: number; hand: number; thigh: number; shin: number; skin: (y: number, z: number) => [number, number]; mass: SegmentMass; centres: Centres };
 /** How a hand meets what it holds: a bar in the fingers, a bar on the heel of the palm, or a flat hand. */
 export type Hold = 'grip' | 'press' | 'palm';
 export const FINGERS = ['i', 'm', 'r', 'l'] as const;
@@ -43,7 +47,7 @@ export const LITTLE = 0.85;
 export const BACK = [0.0105, 0.0085, 0.0055] as const, THUMB_PAD = [[0.011, 0.01, 0.0095], [0.01, 0.0095, 0.007]] as const;
 
 export function createBody(header: AnatomyHeader): Body {
-  const grown = header.grown ?? ASIS, { size, hand } = grown;
+  const grown = header.grown ?? { ...ASIS, ...DISTRIBUTION[header.figure?.group ?? 'men'] }, { size, hand } = grown;
   // The scanned person is a few millimetres uneven side to side. Joint centres are averaged across the midline,
   // so both hands reach a bar at the same elbow angle. Renderers must bind to `rest` here, not to the raw file.
   const even = (raw: Record<string, Vec>): Record<string, Vec> => {
@@ -114,9 +118,22 @@ export function createBody(header: AnatomyHeader): Body {
   };
 }
 
-/** de Leva 1996, Table 4 (male): share of body mass and centre of mass along each segment. */
+/** Original model, one limb per share. Table 4 (1996, doi:10.1016/0021-9290(95)00178-6). */
 export const SEGMENT_MASS: SegmentMass = {
   head: 0.0694, trunk: 0.4346, upperArm: 0.0271, forearm: 0.0162, hand: 0.0061, thigh: 0.1416, shank: 0.0433, foot: 0.0137,
 };
+// The shin ends at the ankle joint, the hand at the middle knuckle.
+const men = {
+  mass: SEGMENT_MASS,
+  centres: { trunk: 0.4486, upperArm: 0.5772, forearm: 0.4574, hand: 0.79, thigh: 0.4095, shank: 0.4395 },
+};
+const women = {
+  mass: { head: 0.0668, trunk: 0.4257, upperArm: 0.0255, forearm: 0.0138, hand: 0.0056, thigh: 0.1478, shank: 0.0481, foot: 0.0129 },
+  centres: { trunk: 0.4151, upperArm: 0.5754, forearm: 0.4559, hand: 0.7474, thigh: 0.3612, shank: 0.4352 },
+};
+const mean = <T extends Record<string, number>>(a: T, b: T): T => Object.fromEntries(Object.keys(a).map((k) => [k, (a[k] + b[k]) / 2])) as T;
+export const DISTRIBUTION: Record<Group, { mass: SegmentMass; centres: Centres }> = {
+  men, women, everyone: { mass: mean(men.mass, women.mass), centres: mean(men.centres, women.centres) },
+};
 /** The figure as it was scanned. */
-const ASIS: Grown = { size: 1, trunk: 1, upper: 1, fore: 1, hand: 1, thigh: 1, shin: 1, skin: (y, z) => [y, z], mass: SEGMENT_MASS };
+const ASIS: Omit<Grown, 'mass' | 'centres'> = { size: 1, trunk: 1, upper: 1, fore: 1, hand: 1, thigh: 1, shin: 1, skin: (y, z) => [y, z] };
