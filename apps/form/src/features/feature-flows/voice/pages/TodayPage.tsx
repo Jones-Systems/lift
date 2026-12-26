@@ -40,7 +40,7 @@ export function TodayPage({ app, go }: PageProps) {
 /* ---------------- the week ---------------- */
 
 function Week({ week, finished, onOpen }: { week: readonly PlanDay[]; finished: boolean; onOpen: () => void }) {
-  const { large } = useFlowEnv();
+  const { large, gutter } = useFlowEnv();
   const w = today.week;
   const scale = large ? w.largeScale : 1;
   const row = (
@@ -56,7 +56,7 @@ function Week({ week, finished, onOpen }: { week: readonly PlanDay[]; finished: 
     </Pressable>
   );
   if (!large) return row;
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.weekScroll} contentContainerStyle={s.weekContent}>{row}</ScrollView>;
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[s.weekScroll, { marginHorizontal: -gutter }]} contentContainerStyle={[s.weekContent, { paddingHorizontal: gutter }]}>{row}</ScrollView>;
 }
 
 /* ---------------- today's workout ---------------- */
@@ -72,18 +72,18 @@ function TodaysWorkout({ app, width, onOpen }: { app: AppState; width: number; o
   const lead = now?.block ?? workout.blocks[0];
   const movement = lead ? MOVES[now ? now.set.move : lead.move].movement : 'squat';
   const title = now ? MOVES[now.set.move].name : workout.title;
-  const detail = now ? `Set ${now.setIndex + 1} of ${now.block.sets.length}` : finished ? `${done} ${done === 1 ? 'set' : 'sets'} done and saved` : null;
+  const detail = now ? `Set ${now.setIndex + 1} of ${now.block.sets.length}` : finished ? `${done} ${done === 1 ? 'set' : 'sets'} saved` : null;
   const glyph = useGlyph('standard');
   const tray = today.tray;
-  const figure = compact || large ? tray.figureCompact : tray.figure;
+  const figure = compact || large ? tray.figureCompact : finished ? tray.figureDone : tray.figure;
   return (
     <>
       <View>
-        <Pressable testID="today-workout" accessibilityRole="button" accessibilityLabel={`${title}${detail ? `, ${detail}` : ''}, ${workout.minutes} minutes`}
+        <Pressable testID="today-workout" accessibilityRole="button" accessibilityLabel={`${title}${detail ? `, ${detail}` : ''}${finished ? '' : `, ${workout.minutes} minutes`}`}
           accessibilityHint="Shows everything in it before you start" onPress={onOpen}
-          style={({ pressed }) => [s.tray, compact && s.trayCompact, { paddingBottom: tray.overlap + tray.gap }, pressed && s.trayPressed]}>
+          style={({ pressed }) => [s.tray, compact && s.trayCompact, { paddingBottom: tray.overlap + (active ? tray.gapActive : tray.gap) }, pressed && s.trayPressed]}>
           <GradientFill stops={tray.fill} radius={compact ? tray.radiusCompact : tray.radius} />
-          <View style={[s.figure, compact && s.figureCompact, large && s.figureLarge]} {...decor}>
+          <View style={[s.figure, finished && s.figureDone, compact && s.figureCompact, large && s.figureLarge]} {...decor}>
             <PaperFigure movement={movement} state={finished ? 'celebrate' : 'demo'} size={figure} />
           </View>
           <View style={[s.trayText, compact && s.trayTextCompact]}>
@@ -92,13 +92,15 @@ function TodaysWorkout({ app, width, onOpen }: { app: AppState; width: number; o
               {detail ? <T role="bodyStrong">{detail}</T> : null}
             </Turn>
           </View>
-          <View style={s.trayRow}>
-            <Target id={targets.minutes} radius={today.minutes.radius} style={s.minutesHost}>
-              <Turn face={workout.minutes}>
-                <View style={s.minutes}><OverFill><Icon name="clock-3" size={glyph} color={t.color.action} /></OverFill><T role="bodyStrong" numberOfLines={1}>{`${workout.minutes} min`}</T></View>
-              </Turn>
-            </Target>
-          </View>
+          {finished ? null : (
+            <View style={s.trayRow}>
+              <Target id={targets.minutes} radius={today.minutes.radius} style={s.minutesHost}>
+                <Turn face={workout.minutes}>
+                  <View style={s.minutes}><OverFill><Icon name="clock-3" size={glyph} color={t.color.action} /></OverFill><T role="bodyStrong" numberOfLines={1}>{`${workout.minutes} min`}</T></View>
+                </Turn>
+              </Target>
+            </View>
+          )}
           {active ? <Steps app={app} done={done} total={total} /> : null}
         </Pressable>
         <View style={s.hand}><Hand blocks={workout.blocks} hand={hand} current={now?.block.id ?? null} finished={finished} /></View>
@@ -157,19 +159,20 @@ const s = StyleSheet.create({
   head: { gap: today.headGap },
   first: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: today.gapCompact },
   week: { flexDirection: 'row' },
-  weekScroll: { flexGrow: 0, overflow: 'visible' },
+  weekScroll: { flexGrow: 0 },
   weekContent: { paddingVertical: today.week.paddingY },
   day: { flex: 1, alignItems: 'center', gap: today.week.gap },
   dayLarge: { width: today.week.column, alignItems: 'center', gap: today.week.gap },
   markBox: { alignItems: 'center', justifyContent: 'center' },
 
-  tray: { borderRadius: today.tray.radius, borderCurve: 'continuous', padding: today.tray.padding, gap: today.tray.textGap, boxShadow: today.tray.shadow },
-  trayCompact: { gap: today.tray.gap, borderRadius: today.tray.radiusCompact, padding: today.tray.paddingCompact },
+  tray: { minHeight: today.tray.minHeight, borderRadius: today.tray.radius, borderCurve: 'continuous', padding: today.tray.padding, gap: today.tray.textGap, boxShadow: today.tray.shadow },
+  trayCompact: { minHeight: today.tray.minHeightCompact, gap: today.tray.gap, borderRadius: today.tray.radiusCompact, padding: today.tray.paddingCompact },
   trayPressed: { transform: [{ scale: 0.985 }] },
   trayText: { width: `${today.tray.textShare * 100}%` },
   trayTextCompact: { width: `${today.tray.textShareCompact * 100}%` },
   trayRow: { flexDirection: 'row' },
   figure: { position: 'absolute', right: today.tray.figureRight, top: -today.tray.figureRise },
+  figureDone: { top: -today.tray.figureDoneRise },
   figureCompact: { top: -today.tray.figureRiseCompact },
   figureLarge: { top: today.tray.gap },
   minutesHost: { alignSelf: 'flex-start' },

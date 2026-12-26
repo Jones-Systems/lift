@@ -76,8 +76,8 @@ function Press({ on, children }: { on: boolean; children: ReactNode }) {
   return <Animated.View style={pressed}>{children}</Animated.View>;
 }
 
-function Ticket({ set, number, now, swapped, fresh, height, cut }: {
-  set: SetItem; number: number; now: boolean; swapped: boolean; fresh: boolean; height: number; cut: number;
+function Ticket({ set, number, now, swapped, fresh, height, cut, grow }: {
+  set: SetItem; number: number; now: boolean; swapped: boolean; fresh: boolean; height: number; cut: number; grow: number;
 }) {
   const move = MOVES[set.move];
   const [topLeft, topRight, bottomRight, bottomLeft] = c.cuts[cut % c.cuts.length];
@@ -87,7 +87,7 @@ function Ticket({ set, number, now, swapped, fresh, height, cut }: {
       minHeight: height, borderTopLeftRadius: topLeft, borderTopRightRadius: topRight, borderBottomRightRadius: bottomRight, borderBottomLeftRadius: bottomLeft,
     }]}>
       <T role={now ? 'bodyStrong' : 'meta'} tone={now ? 'ink' : 'secondary'} style={s.centre}>Set {number}</T>
-      {set.done ? <Stamp fresh={fresh} /> : swapped ? <HeldFigure movement={move.movement} size={c.figure} style={s.drawn} /> : null}
+      {set.done ? <Stamp fresh={fresh} /> : swapped ? <HeldFigure movement={move.movement} size={c.figure * grow} style={s.drawn} /> : null}
       {swapped ? <T role="meta" style={[s.centre, s.strong]}>{move.name}</T> : null}
       {set.done || swapped ? <T role="meta" style={s.centre}>{set.reps} reps</T> : (
         <View style={s.reps}>
@@ -101,14 +101,16 @@ function Ticket({ set, number, now, swapped, fresh, height, cut }: {
 }
 
 export function SetRow({ block, currentId, freshId, width }: { block: Block; currentId: string | null; freshId: string | null; width: number }) {
-  const { fontScale, gutter, compact } = useFlowEnv();
+  const { fontScale, gutter } = useFlowEnv();
   const scroller = useRef<ScrollView>(null);
   const reduce = useReduceMotion();
   const grow = 1 + Math.max(0, fontScale - 1) * c.growWithText;
   const plan = lay(block.sets, currentId, width, grow);
   const at = Math.max(0, block.sets.findIndex((set) => set.id === currentId));
   const { scrolls } = plan;
-  const start = Math.max(0, plan.lefts[at] - (compact || grow > 1 ? c.peek : 0));
+  // Shows as many of the coming sets as it can while the current one stays whole.
+  const end = Math.max(0, plan.total - width);
+  const start = end <= plan.lefts[at] ? end : Math.max(0, plan.lefts[at] - c.peek);
   useEffect(() => { if (scrolls) scroller.current?.scrollTo({ x: start, animated: !reduce }); }, [scrolls, start, reduce]);
   const row = (
     <View style={s.row}>
@@ -123,7 +125,7 @@ export function SetRow({ block, currentId, freshId, width }: { block: Block; cur
                 <Target id={targets.set(set.id)} radius={c.cuts[0][0]}>
                   <Press on={set.done}>
                     <Turn face={`${set.move}|${set.reps}|${set.kg}`}>
-                      <Ticket set={set} number={index + 1} now={now} swapped={swapped} fresh={set.id === freshId} height={height} cut={index} />
+                      <Ticket set={set} number={index + 1} now={now} swapped={swapped} fresh={set.id === freshId} height={height} cut={index} grow={grow} />
                       {swapped ? <View style={s.badge} {...hidden}><Icon name="repeat" size="inline" color={w.color.onBadge} /></View> : null}
                       {now ? <View style={s.tape} {...hidden} /> : null}
                     </Turn>

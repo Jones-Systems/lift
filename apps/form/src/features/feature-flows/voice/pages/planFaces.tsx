@@ -58,7 +58,7 @@ function WorkoutTicket({ day, done, minutes, width, minHeight, onLayout, onOpen 
   const item = day.item as PlanItem;
   const big = day.today && !done;
   const figure = big ? (compact || large ? k.figureTodayCompact : k.figureToday) : compact || large ? k.figureCompact : k.figure;
-  const room = done ? k.sealRoom : large ? (big ? k.textRoomTodayCompact : 0) : big ? (compact ? k.textRoomTodayCompact : k.textRoomToday) : compact ? k.textRoomCompact : k.textRoom;
+  const room = done ? k.sealRoom : large ? (big ? k.textRoomTodayCompact : k.sealRoom) : big ? (compact ? k.textRoomTodayCompact : k.textRoomToday) : compact ? k.textRoomCompact : k.textRoom;
   return (
     <PressFeedback kind="card" testID={`plan-day-${day.id}`} haptic="selection" onPress={onOpen} accessibilityLabel={`${day.long}: ${item.title}, ${minutes} minutes${done ? ', done' : ''}`}
       accessibilityHint="Opens every exercise and set" accessibilityState={{ expanded: false }} onLayout={(event) => onLayout(event.nativeEvent.layout.height)}

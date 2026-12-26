@@ -415,6 +415,7 @@ function Minutes({ days }: { days: readonly Day[] }) {
 
 /** A day: long sessions fill the jar, and every short snack is one seed resting on top, bigger for longer. */
 function Jar({ day, index, width, size, seen, on, onPress }: { day: Day; index: number; width: number; size: number; seen: boolean; on: boolean; onPress: () => void }) {
+  const { large } = useFlowEnv();
   const reduce = useReduceMotion();
   const points = useTextPoints('meta');
   const share = Math.min(1, day.long / p.jar.full);
@@ -443,7 +444,7 @@ function Jar({ day, index, width, size, seen, on, onPress }: { day: Day; index: 
             bottom={surface} left={size / 2 + (item - (day.snacks.length - 1) / 2) * p.jar.seedMax} />
         ))}
       </View>
-      <T role="caption" tone={on || day.today ? 'ink' : 'secondary'} style={s.oneLine}>{day.label}</T>
+      <T role="caption" tone={on || day.today ? 'ink' : 'secondary'} style={s.oneLine}>{large ? day.label.charAt(0) : day.label}</T>
     </Pressable>
   );
 }

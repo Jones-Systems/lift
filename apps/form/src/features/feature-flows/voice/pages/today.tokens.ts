@@ -20,7 +20,7 @@ export const today = {
 
   tray: {
     radius: 38, radiusCompact: 32, padding: t.space.s20, paddingCompact: t.space.s16, gap: t.space.s8,
-    figure: 198, figureCompact: 136, figureRise: 40, figureRiseCompact: 20, figureRight: -14, textGap: t.space.s14, textShare: 0.54, textShareCompact: 0.56,
+    figure: 198, figureCompact: 136, figureRise: 40, figureRiseCompact: 20, figureDone: 168, figureDoneRise: 10, figureRight: -14, textGap: t.space.s14, gapActive: t.space.s20, minHeight: 224, minHeightCompact: 178, textShare: 0.54, textShareCompact: 0.56,
     fill: [[0, light.color.glowSun, 1], [1, light.color.glowWarm, 1]],
     shadow: light.elevation.e1,
     /** How far the hand of cards reaches back up onto the tray. */

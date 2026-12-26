@@ -24,8 +24,7 @@ type Room = Readonly<{ width: number; compact: boolean; large: boolean; open: Da
 
 const isDone = (day: PlanDay, finished: boolean) => day.done || (day.today && finished);
 /** Everything a day's face is drawn from; when it changes the card turns over. */
-const faceOf = (day: PlanDay, finished: boolean, open: boolean, minutes: number) =>
-  (day.item ? `${day.item.id}|${minutes}|${isDone(day, finished)}${open ? '|open' : ''}` : 'free');
+const faceOf = (day: PlanDay, finished: boolean, minutes: number) => (day.item ? `${day.item.id}|${minutes}|${isDone(day, finished)}` : 'free');
 const minutesOf = (day: PlanDay, today: number) => (day.today ? today : day.item?.minutes ?? 0);
 
 /** Never three stones in a row: a day keeps its row when its neighbour changes size. */
@@ -60,7 +59,7 @@ function layWeek(week: readonly PlanDay[], room: Room, faces: Readonly<Record<st
     const width = whole ? room.width : day.item?.kind === 'strength' ? room.width - stone - gap : stone;
     const guess = open ? w.openGuess : !day.item ? (room.large ? w.listFree : stone) : day.item.kind === 'walk' ? (room.large ? w.listFree : w.walk)
       : isDone(day, room.finished) ? w.done : day.today ? w.today : w.planned;
-    const h = room.tall[`${day.id}|${faces[day.id]}|${width}`] ?? guess;
+    const h = room.tall[`${day.id}|${faces[day.id]}|${open && day.item !== null}|${width}`] ?? guess;
     const used = row.reduce((sum, item) => sum + item.w + gap, 0);
     if (row.length === PER_ROW || (row.length && used + width > room.width + 1)) flush();
     row.push({ id: day.id, w: width, h });
@@ -85,7 +84,7 @@ export function PlanPage({ app, update }: PageProps) {
 
   const measure = useCallback((key: string, height: number) => setTall((now) => (Math.abs((now[key] ?? 0) - height) < 1 ? now : { ...now, [key]: height })), []);
   const lay = (week: readonly PlanDay[]) => {
-    const faces = Object.fromEntries(week.map((day) => [day.id, faceOf(day, finished, open === day.id, minutesOf(day, app.workout.minutes))]));
+    const faces = Object.fromEntries(week.map((day) => [day.id, faceOf(day, finished, minutesOf(day, app.workout.minutes))]));
     return { faces, ...layWeek(week, { width, compact, large, open, finished, tall }, faces) };
   };
   // The same workout on a different day than a moment ago: its ticket hops across, and the day it lands on turns
@@ -105,6 +104,9 @@ export function PlanPage({ app, update }: PageProps) {
   }, [hop]);
   const week = hop && landed !== hop.key ? app.week.map((day) => (day.id === hop.to ? hop.was : day)) : app.week;
   const { faces, slots, height } = lay(week);
+  /** The day that was open last, so closing it folds it back and nothing else moves. */
+  const shut = useRef<DayId | null>(null);
+  useEffect(() => { if (open) shut.current = open; }, [open]);
   const first = app.week[0];
   const last = app.week[app.week.length - 1];
   const workouts = app.week.filter((day) => day.item);
@@ -123,16 +125,19 @@ export function PlanPage({ app, update }: PageProps) {
         {week.map((day, index) => {
           const done = isDone(day, finished);
           const slot = slots[day.id];
-          const key = `${day.id}|${faces[day.id]}|${slot.w}`;
+          const opened = open === day.id && day.item !== null;
+          const key = `${day.id}|${faces[day.id]}|${opened}|${slot.w}`;
           const minutes = minutesOf(day, app.workout.minutes);
           return (
-            <Place key={day.id} slot={slot}>
+            <Place key={day.id} id={day.id} slot={slot} open={open}>
               <Deal index={index}>
                 <Target id={targets.day(day.id)} radius={day.item ? plan.ticket.radius : plan.ticket.stoneRadius}>
                   <Turn face={faces[day.id]}>
-                    {open === day.id && day.item
-                      ? <OpenDay app={app} day={day} done={done} minutes={minutes} width={slot.w} update={update} onLayout={(value) => measure(key, value)} />
-                      : <DayFace day={day} done={done} minutes={minutes} width={slot.w} minHeight={minHeightOf(day, done, slot.w, compact, large)} onOpen={() => openDay(day.id)} onLayout={(value) => measure(key, value)} />}
+                    <Unfold key={opened ? 'open' : 'shut'} play={opened || shut.current === day.id} from={opened ? plan.motion.unfold : plan.motion.foldBack}>
+                      {opened
+                        ? <OpenDay app={app} day={day} done={done} minutes={minutes} width={slot.w} update={update} onLayout={(value) => measure(key, value)} />
+                        : <DayFace day={day} done={done} minutes={minutes} width={slot.w} minHeight={minHeightOf(day, done, slot.w, compact, large)} onOpen={() => openDay(day.id)} onLayout={(value) => measure(key, value)} />}
+                    </Unfold>
                   </Turn>
                 </Target>
               </Deal>
@@ -153,23 +158,46 @@ function minHeightOf(day: PlanDay, done: boolean, width: number, _compact: boole
   return done ? w.done : day.today ? w.today : w.planned;
 }
 
+/** Opening swings the big card down from its top edge at once; closing brings the ticket back the same way, smaller. */
+function Unfold({ play, from, children }: { play: boolean; from: number; children: ReactNode }) {
+  const reduce = useReduceMotion();
+  const angle = useSharedValue(0);
+  const fade = useSharedValue(1);
+  useLayoutEffect(() => {
+    if (!play) return;
+    if (reduce) { fade.value = 0; fade.value = withTiming(1, fadeTiming(true)); return; }
+    angle.value = from;
+    angle.value = withSpring(0, voice.motion.soft);
+    // Plays once, when this face of the day appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const swing = useAnimatedStyle(() => ({ opacity: fade.value, transformOrigin: 'top', transform: [{ perspective: voice.motion.perspective }, { rotateX: `${angle.value}deg` }] }));
+  return <Animated.View style={swing}>{children}</Animated.View>;
+}
+
 /** Holds a day at its place in the week and lets it glide when the week is laid out again. */
-function Place({ slot, children }: { slot: Slot; children: ReactNode }) {
+function Place({ id, slot, open, children }: { id: DayId; slot: Slot; open: DayId | null; children: ReactNode }) {
   const reduce = useReduceMotion();
   const x = useSharedValue(slot.x);
   const y = useSharedValue(slot.y);
-  const width = useRef<number | null>(null);
+  const before = useRef<{ w: number; open: DayId | null } | null>(null);
   useLayoutEffect(() => {
-    const before = width.current;
-    width.current = slot.w;
-    if (before === null || reduce) { x.value = slot.x; y.value = slot.y; return; }
-    // A day changing size folds its old face where it was, then glides.
-    const wait = before === slot.w ? 0 : voice.motion.turnOut;
+    const was = before.current;
+    before.current = { w: slot.w, open };
+    if (!was || reduce) { x.value = slot.x; y.value = slot.y; return; }
+    if (was.open !== open) {
+      // Opening or closing: the day itself takes its new width at once, the others make room without a bounce.
+      x.value = id === open || id === was.open ? slot.x : withSpring(slot.x, voice.motion.soft);
+      y.value = withSpring(slot.y, voice.motion.soft);
+      return;
+    }
+    // A day the coach is changing folds its old face where it was, then glides.
+    const wait = was.w === slot.w ? 0 : voice.motion.turnOut;
     x.value = withDelay(wait, withSpring(slot.x, plan.motion.slot));
-    y.value = withDelay(wait, withSpring(slot.y, plan.motion.slot));
-  }, [slot.x, slot.y, slot.w, reduce, x, y]);
+    y.value = withDelay(wait, withSpring(slot.y, open ? voice.motion.soft : plan.motion.slot));
+  }, [id, slot.x, slot.y, slot.w, open, reduce, x, y]);
   const at = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }] }));
-  return <Animated.View style={[s.place, { width: slot.w }, at]}>{children}</Animated.View>;
+  return <Animated.View style={[s.place, { width: slot.w, zIndex: id === open ? 1 : 0 }, at]}>{children}</Animated.View>;
 }
 
 /** The path the week follows, through the middle of every day. It redraws softly when the week changes. */
@@ -200,10 +228,13 @@ function Trail({ week, slots, width, height }: { week: readonly PlanDay[]; slots
 function HopTicket({ hop }: { hop: Hop }) {
   const h = plan.hop;
   const go = useSharedValue(0);
+  const shown = useSharedValue(1);
   const [away, setAway] = useState(false);
   useEffect(() => {
     go.value = withTiming(1, timingConfig(h.time, false, motionEasing.inOut));
-    const id = setTimeout(() => setAway(true), h.time);
+    // Stays on its new day until the card underneath has swung in.
+    shown.value = withDelay(h.time, withTiming(0, timingConfig(h.fade, false)));
+    const id = setTimeout(() => setAway(true), h.time + h.fade);
     return () => clearTimeout(id);
     // One hop per ticket.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -213,7 +244,7 @@ function HopTicket({ hop }: { hop: Hop }) {
   const bx = hop.b.x + (hop.b.w - h.width) / 2;
   const by = hop.b.y + (hop.b.h - h.height) / 2;
   const fly = useAnimatedStyle(() => ({
-    opacity: Math.min(1, (1 - go.value) * 6),
+    opacity: shown.value,
     transform: [
       { translateX: ax + (bx - ax) * go.value },
       { translateY: ay + (by - ay) * go.value - Math.sin(go.value * Math.PI) * h.lift },
@@ -240,7 +271,7 @@ function Under({ height, children }: { height: number; children: ReactNode }) {
     last.current = height;
     if (!by || reduce) return;
     y.value += by;
-    y.value = withSpring(0, plan.motion.slot);
+    y.value = withSpring(0, voice.motion.soft);
   }, [height, reduce, y]);
   const glide = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   return <Animated.View style={glide}>{children}</Animated.View>;

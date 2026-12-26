@@ -9,12 +9,12 @@ import { haptic, motionEasing, timingConfig } from '../../../shared/motion';
 import { AnimatedNumber } from '../../../shared/motionPrimitives';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { LinkAction, T, useFlowEnv, useTextPoints } from '../../kit';
-import { Target, type PageProps } from '../contract';
+import { Target, useStage, type PageProps } from '../contract';
 import { currentSet, loadWords, MOVES, setTotals, targets, type AppState } from '../model';
 import { Deal, Turn } from '../turn';
 import { unlogSet } from './workoutActive';
 import { amountWords, HeldFigure } from './workoutFigure';
-import { carryOn, elapsedMs, useRun } from './workoutRest';
+import { carryOn, useRun, workedMinutes } from './workoutRest';
 import { workout as w } from './workout.tokens';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, pointerEvents: 'none' as const };
@@ -22,6 +22,7 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: '
 /* ---------------- ready ---------------- */
 
 export function ReadyWorkout({ app }: PageProps) {
+  const reduce = useReduceMotion();
   const { compact, large, width: column, gutter } = useFlowEnv();
   const r = w.ready;
   const stone = compact ? r.stoneCompact : r.stone;
@@ -46,6 +47,7 @@ export function ReadyWorkout({ app }: PageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blocks, heights, stone, gap, large]);
   const hero = compact ? r.heroCompact : r.hero;
+  const first = MOVES[blocks[0]?.move ?? 'goblet-squat'].movement;
   return (
     <View testID="voice-ready" style={{ gap: compact ? w.gap.page : w.gap.wide }}>
       <View style={s.readyHead}>
@@ -57,7 +59,7 @@ export function ReadyWorkout({ app }: PageProps) {
         {large ? null : (
           <View style={[s.hero, { width: hero, height: hero }]}>
             <Svg {...hidden} width={hero} height={hero} viewBox={`0 0 ${w.stage.box} ${w.stage.box}`} style={StyleSheet.absoluteFill}><Path d={w.stage.blobs.hinge} fill={w.color.blob} /></Svg>
-            <PaperFigure decorative movement={MOVES[blocks[0]?.move ?? 'goblet-squat'].movement} state="demo" size={hero * r.heroFigure} />
+            {reduce ? <HeldFigure movement={first} size={hero * r.heroFigure} /> : <PaperFigure decorative movement={first} state="demo" size={hero * r.heroFigure} />}
           </View>
         )}
       </View>
@@ -159,13 +161,14 @@ const lifted = (app: AppState) => app.workout.blocks.flatMap((block) => block.se
 export function FinishedWorkout({ app, update }: PageProps) {
   const reduce = useReduceMotion();
   const run = useRun();
+  const { changed, undo } = useStage();
   const { compact, large, width: column, gutter } = useFlowEnv();
   const small = compact || large;
   const f = w.finish;
   const { done } = setTotals(app);
   const early = currentSet(app) !== null;
   const { kg, reps } = lifted(app);
-  const minutes = Math.max(1, Math.round(elapsedMs(run.heldAt ?? Date.now()) / 60000));
+  const minutes = workedMinutes();
   const p = useSharedValue(reduce ? 1 : 0);
   const sun = useSharedValue(reduce ? 1 : 0);
   useEffect(() => {
@@ -217,7 +220,12 @@ export function FinishedWorkout({ app, update }: PageProps) {
         {upcoming?.item ? <T role="meta" tone="secondary" style={s.middle}>Next up: {upcoming.item.title}, {upcoming.long}</T> : null}
         {early || lastLogged ? (
           <LinkAction testID="voice-finish-back" label={early ? 'Go back to my workout' : 'Undo that last set'} icon="undo-2" tone="secondary" style={s.middleLink}
-            onPress={() => { update((now) => (early || !lastLogged ? { ...now, workout: { ...now.workout, status: 'active' } } : unlogSet(now, lastLogged))); carryOn(); }} />
+            onPress={() => {
+              // When the coach wrapped it up, its own undo also clears its note.
+              if (early && changed) undo();
+              else update((now) => (early || !lastLogged ? { ...now, workout: { ...now.workout, status: 'active' } } : unlogSet(now, lastLogged)));
+              carryOn();
+            }} />
         ) : null}
       </View>
     </View>

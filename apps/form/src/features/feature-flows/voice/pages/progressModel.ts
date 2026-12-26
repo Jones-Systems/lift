@@ -3,6 +3,7 @@
 // bodyweight moves have no weight, so they are counted in repetitions. All of it is invented sample content.
 import { useSyncExternalStore } from 'react';
 import { MOVES, type AppState, type LiftId, type MoveId, type RangeId, type SetItem } from '../model';
+import { workedMinutes } from './workoutRest';
 
 /* ---------------- history open or closed ---------------- */
 
@@ -122,9 +123,7 @@ export function entriesOf(app: AppState): readonly Entry[] {
   if (app.workout.status !== 'finished') return LOG;
   const moves = blockMoves(app, (set) => set.done);
   if (!moves.length) return LOG;
-  const all = app.workout.blocks.flatMap((block) => block.sets);
-  const share = all.filter((set) => set.done).length / all.length;
-  return [{ id: 'today', at: TODAY, title: app.workout.title, minutes: Math.max(1, Math.round(app.workout.minutes * share)), kind: 'strength', moves, fresh: true }, ...LOG];
+  return [{ id: 'today', at: TODAY, title: app.workout.title, minutes: workedMinutes(), kind: 'strength', moves, fresh: true }, ...LOG];
 }
 
 const weekOf = (at: number) => WEEKS - 1 + Math.floor(at / 7);
@@ -195,7 +194,7 @@ export const NB = '\u00a0';
 export const platesFor = (value: number, plate: number) => {
   const whole = Math.floor(value / plate);
   const rest = value / plate - whole;
-  return whole + (rest < 0.2 ? 0 : Math.max(0.4, rest));
+  return whole + (rest < 0.25 ? 0 : Math.max(0.55, rest));
 };
 
 export const grouped = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');

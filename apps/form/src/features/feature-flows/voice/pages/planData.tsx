@@ -80,3 +80,15 @@ export function swapExercise(day: PlanDay, exercise: PlanExercise, to: MoveId, u
   const next = was && was.move === to ? was : { ...exercise, move: to, sets: exercise.sets.map(change) };
   set({ ...view, swapped: { ...view.swapped, [exercise.id]: next } });
 }
+
+/** Changes one set's reps or weight. A set that is already done stays as it was. */
+export function changeSet(day: PlanDay, exercise: PlanExercise, index: number, by: Readonly<{ reps?: number; kg?: number }>, update: (edit: (app: AppState) => AppState) => void) {
+  const change = <S extends PlanSet>(item: S, at: number): S => (at !== index || item.done ? item : {
+    ...item, reps: Math.min(30, Math.max(1, item.reps + (by.reps ?? 0))), kg: item.kg === null ? null : Math.max(2, item.kg + (by.kg ?? 0)),
+  });
+  if (day.today) {
+    update((app) => ({ ...app, workout: { ...app.workout, blocks: app.workout.blocks.map((block) => (block.id === exercise.id ? { ...block, sets: block.sets.map(change) } : block)) } }));
+    return;
+  }
+  set({ ...view, swapped: { ...view.swapped, [exercise.id]: { ...exercise, sets: exercise.sets.map(change) } } });
+}

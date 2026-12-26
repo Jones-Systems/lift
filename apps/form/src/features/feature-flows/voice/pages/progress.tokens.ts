@@ -18,7 +18,7 @@ export const progress = {
 
   chart: {
     /** The plot takes whatever height is left once the words and controls have theirs. */
-    chrome: 700, short: 640, plotMin: 112, plotMax: 236, plotLarge: 170,
+    chrome: 712, short: 640, plotMin: 112, plotMax: 236, plotLarge: 170,
     number: 26, numberGap: 5, numberLarge: 44,
     mat: 38, matLarge: 56, matRadius: 19, matLargeRadius: 28,
     labelX: t.space.s8, labelY: t.space.s4, labelRadius: 14,

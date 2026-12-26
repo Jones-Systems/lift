@@ -45,6 +45,8 @@ export const rememberRun = (app: AppState) => { known = app.workout.blocks; };
 
 export const startRun = () => set(fresh(0));
 export const elapsedMs = (now: number) => Math.max(0, (run.heldAt ?? now) - run.zero);
+/** Whole minutes spent on this workout so far: the finish page and the history both say this number. */
+export const workedMinutes = () => Math.max(1, Math.round(elapsedMs(Date.now()) / 60000));
 /** Time left in the rest, in ms, as it stands now or at the pause. */
 export const restLeft = (rest: Rest, heldAt: number | null, now: number) => Math.max(0, rest.endsAt - (heldAt ?? now));
 

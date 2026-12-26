@@ -31,13 +31,14 @@ const RunClock = ({ held }: { held: boolean }) => {
 };
 
 function TopLine({ title, held, onPause }: { title: string; held: boolean; onPause: () => void }) {
-  const { large } = useFlowEnv();
+  const { large, compact } = useFlowEnv();
   return (
     <Target id={targets.finish}>
       <View style={s.top}>
         <View style={large ? s.nameLarge : s.name}>
           <RunClock held={held} />
-          <T role="meta" tone="secondary" style={s.title}>{held ? 'Paused' : title}</T>
+          {/* On a small screen with large text, the room goes to the movement and its sets instead. */}
+          {large && compact && !held ? null : <T role="meta" tone="secondary" style={s.title}>{held ? 'Paused' : title}</T>}
         </View>
         <PressFeedback testID="voice-pause" accessibilityLabel={held ? 'Resume workout' : 'Pause workout'} onPress={held ? carryOn : onPause} haptic="selection" style={[s.round, held && s.roundHeld]}>
           <Icon name={held ? 'play' : 'pause'} />

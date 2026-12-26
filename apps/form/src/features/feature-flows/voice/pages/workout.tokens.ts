@@ -60,7 +60,7 @@ export const workout = {
   sets: {
     /** How long a finished exercise's tickets stay before the next ones are dealt (ms). */
     linger: 1300,
-    gap: 7, done: 66, doneWords: 84, now: 114, next: 76, nextWords: 92, minFit: 0.94, maxFit: 1.25, growWithText: 0.9,
+    gap: 7, done: 66, doneWords: 84, now: 112, next: 76, nextWords: 99, minFit: 0.94, maxFit: 1.25, growWithText: 0.9,
     heightDone: 126, heightNext: 142, heightNow: 158, lift: -4, padX: 6, padXNow: 10, padY: t.space.s12,
     figure: 66, figureTop: -16, figureBottom: -5, stamp: 36, stampFrom: 2.1, stampTurn: -14, tapeW: 44, tapeH: 14, tapeTop: -6, tapeTurn: '-4deg',
     badge: 26, badgeTop: -7, badgeRight: -5, room: 18, peek: 34,

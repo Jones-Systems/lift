@@ -74,17 +74,18 @@ export function MoveStage({ moveId, block, set, setIndex, peek, paused, width }:
               </Svg>
             </View>
             <View style={[s.figure, { left: (art - tall) / 2 }]}>
-              {reduce ? <HeldFigure movement={move.movement} size={tall} label={label} />
-                : <PaperFigure testID="voice-stage-figure" movement={move.movement} state="demo" paused={paused} size={tall} label={label} />}
+              {reduce || paused ? <HeldFigure movement={move.movement} size={tall} label={label} />
+                : <PaperFigure testID="voice-stage-figure" movement={move.movement} state="demo" size={tall} label={label} />}
             </View>
           </View>
         )}
         words={(
-          <Turn face={paused ? 'paused' : `${set.reps}|${set.kg}|${peek ?? ''}`}>
-            {paused ? (
+          <Turn face={paused && !peek ? 'paused' : `${set.reps}|${set.kg}|${peek ?? ''}`}>
+            {paused && !peek ? (
               <View style={s.lines}>
                 <T role={compact ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">Paused</T>
-                <T>Take all the time you need. Your place is saved.</T>
+                <T>Take all the time you need.</T>
+                <T role="bodyStrong">{`Next, set ${setIndex + 1}: ${move.name}`}</T>
               </View>
             ) : (
               <View style={s.lines}>
@@ -105,12 +106,14 @@ export function MoveStage({ moveId, block, set, setIndex, peek, paused, width }:
 const Ring = Animated.createAnimatedComponent(Circle);
 
 /** The light around the sun: full when the rest begins, gone when it ends. */
-function Light({ rest, heldAt, size }: { rest: Rest; heldAt: number | null; size: number }) {
+function Light({ rest, heldAt, over, size }: { rest: Rest; heldAt: number | null; over: boolean; size: number }) {
   const line = w.rest.ring;
   const radius = (size - line) / 2;
   const around = 2 * Math.PI * radius;
   const share = useSharedValue(restLeft(rest, heldAt, Date.now()) / rest.totalMs);
   const { endsAt, totalMs } = rest;
+  // The words follow the real clock; if the app was away, the light catches up with them here.
+  useEffect(() => { if (over) { cancelAnimation(share); share.value = 0; } }, [over, share]);
   useEffect(() => {
     const left = restLeft({ ...rest, endsAt, totalMs }, heldAt, Date.now());
     const now = left / totalMs;
@@ -198,7 +201,7 @@ export function RestStage({ rest, heldAt, doneNumber, next, width, onUndo }: {
   const left = restLeft(rest, heldAt, Math.max(now, rest.startedAt));
   const over = left <= 0;
   const beat = (Math.max(0, now - rest.startedAt)) % (w.rest.breathIn + w.rest.breathOut);
-  const line = paused ? 'Paused' : over ? 'Ready when you are' : beat < w.rest.breathIn ? 'Breathe in…' : '…and out';
+  const line = paused ? 'Paused' : over ? 'All rested' : beat < w.rest.breathIn ? 'Breathe in…' : '…and out';
   const art = artSize(width, compact, large);
   const then = next.sameMove ? `Then set ${next.number}` : `Then ${MOVES[next.move].name}`;
   return (
@@ -208,7 +211,7 @@ export function RestStage({ rest, heldAt, doneNumber, next, width, onUndo }: {
           <Ready on={over}>
             <View style={{ width: art, height: art }}>
               <Breathing still={reduce || paused} size={art} />
-              <View {...hidden} style={[s.ringBox, { left: (art * (1 - w.rest.ringShare)) / 2, top: (art * (1 - w.rest.ringShare)) / 2 }]}><Light rest={rest} heldAt={heldAt} size={art * w.rest.ringShare} /></View>
+              <View {...hidden} style={[s.ringBox, { left: (art * (1 - w.rest.ringShare)) / 2, top: (art * (1 - w.rest.ringShare)) / 2 }]}><Light rest={rest} heldAt={heldAt} over={over} size={art * w.rest.ringShare} /></View>
             </View>
           </Ready>
         </View>
@@ -216,7 +219,7 @@ export function RestStage({ rest, heldAt, doneNumber, next, width, onUndo }: {
       words={(
         <View style={s.lines}>
           <Turn face={line}><T role="bodyStrong" tone="action">{line}</T></Turn>
-          {over ? <T>Take a little longer if you like.</T> : (
+          {over ? <T>Go whenever you feel ready.</T> : (
             <T role={compact || large ? 'pageTitle' : 'stat'} accessibilityRole="timer" accessibilityLabel={`${clock(Math.ceil(left / 1000))} of rest left`} style={s.count}>{clock(Math.ceil(left / 1000))}</T>
           )}
           <Turn face={then}><T role="bodyStrong">{then}</T></Turn>

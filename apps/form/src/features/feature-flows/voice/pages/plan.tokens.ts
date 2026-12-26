@@ -28,13 +28,13 @@ export const plan = {
     padding: t.space.s16, paddingCompact: t.space.s12, gap: t.space.s12, headGap: t.space.s8, close: 48, closeFill: light.color.surfaceSunken,
     tab: 60, tabCompact: 54, tabFigure: 50, tabGap: t.space.s8, tabDisc: 48, tabFill: light.color.surfaceSunken, tabOn: t.color.art.shirt,
     figure: 128, figureCompact: 108, disc: 112, discCompact: 94, discFill: light.color.glowAqua,
-    set: 66, setGap: t.space.s8, setRadius: 24, setPadY: t.space.s8, setFill: light.color.glowSun, setDone: t.color.selection, setMinHeight: 58,
+    set: 66, setCompact: 56, setLarge: 132, setStroke: 2, step: 48, settle: 380, setGap: t.space.s8, setRadius: 24, setPadY: t.space.s8, setFill: light.color.glowSun, setDone: t.color.selection, setMinHeight: 58,
     fill: light.color.surface, shadow: light.elevation.e3,
   },
 
   next: { width: 158, minHeight: 96, gap: t.space.s12, radius: 26, padding: t.space.s14, tilt: 1.3, largeWidth: 250, fills: [light.color.surface, light.color.glowSun, light.color.surfaceTint], bleed: t.space.s8, shadow: light.elevation.e1 },
 
-  hop: { width: 176, height: 68, radius: 24, figure: 60, padX: t.space.s12, time: 430, lift: 54, tilt: 13, turnAfter: 270 },
+  hop: { width: 176, height: 68, radius: 24, figure: 60, padX: t.space.s12, time: 430, fade: 140, lift: 54, tilt: 13, turnAfter: 250 },
 
-  motion: { slot: voice.motion.turn },
+  motion: { slot: voice.motion.turn, unfold: -58, foldBack: -40 },
 } as const;

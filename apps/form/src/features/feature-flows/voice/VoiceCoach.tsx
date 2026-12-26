@@ -16,6 +16,7 @@ import { actionsFor, Bubble, ChangeNote, Chip, Openers, takesOpeners, TalkField 
 import { StageContext, type PageProps, type StageApi } from './contract';
 import { PAUSE_OPENERS, sampleApp, type AppState, type PageId, type TargetId } from './model';
 import { PlanPage, PlanSeat } from './pages/PlanPage';
+import { useHistoryOpen } from './pages/progressModel';
 import { ProgressPage, ProgressSeat } from './pages/ProgressPage';
 import { TodayPage, TodaySeat } from './pages/TodayPage';
 import { WorkoutPage, WorkoutSeat } from './pages/WorkoutPage';
@@ -102,7 +103,8 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const { phase, isOpen } = coach;
   const bar = placement === 'bar';
   const short = height < voice.shortScreen;
-  useScreenReport(report ? PHASE_SCREEN[phase] ?? PAGE_SCREEN[app.page] : null);
+  const history = useHistoryOpen() && app.page === 'progress';
+  useScreenReport(report ? PHASE_SCREEN[phase] ?? (history ? 'History' : PAGE_SCREEN[app.page]) : null);
 
   const update = useCallback((edit: (now: AppState) => AppState) => setApp(edit), []);
   const go = useCallback((next: PageId) => { coach.close(); setApp((now) => ({ ...now, page: next })); }, [coach]);
@@ -117,6 +119,9 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const [bubbleHeight, setBubbleHeight] = useState(0);
   const bubble = useRef(0);
   const register = useCallback((id: TargetId, node: View | null) => { if (node) nodes.current.set(id, node); else nodes.current.delete(id); }, []);
+
+  /* History opens, and closes, at its top. */
+  useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [history]);
 
   const reply = coach.reply;
   const looking = useMemo<readonly TargetId[]>(() => (phase === 'thinking' && reply ? reply.looking : []), [phase, reply]);
@@ -170,8 +175,9 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
     return () => { clearTimeout(first); if (again) clearInterval(again); };
   }, [working, step, isHeld, reduce, toss]);
 
-  const changed = coach.undoable && !isOpen && coach.undoable.page === app.page && coach.undoable.reply.mark ? { mark: coach.undoable.reply.mark, page: coach.undoable.page } : null;
-  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed: null, undo: coach.undo }), [register, looking, working, coach.undo]);
+  const { undoable } = coach;
+  const changed = useMemo(() => (undoable?.reply.mark && !isOpen && undoable.page === app.page ? { mark: undoable.reply.mark, page: undoable.page } : null), [undoable, isOpen, app.page]);
+  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed, undo: coach.undo }), [register, looking, working, changed, coach.undo]);
 
   const { Page, Seat } = PAGES[app.page];
   const actions = actionsFor(coach);

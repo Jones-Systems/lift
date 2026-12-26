@@ -8,6 +8,7 @@ import { ActionButton, useFlowEnv } from '../../kit';
 import type { PageProps } from '../contract';
 import { currentSet, logSet, setTotals } from '../model';
 import { Turn } from '../turn';
+import { showHistory } from './progressModel';
 import { ActiveWorkout } from './workoutActive';
 import { FinishedWorkout, ReadyWorkout } from './workoutEnds';
 import { carryOn, endRest, hold, logged, look, openRun, rememberRun, startRest, startRun, useRun } from './workoutRest';
@@ -41,10 +42,10 @@ export function WorkoutSeat({ app, update, go }: PageProps) {
     if (status === 'ready') {
       return { id: 'start', label: large ? 'Start' : 'Start workout', full: `Start ${app.workout.title}`, press: () => { startRun(); update((state) => ({ ...state, workout: { ...state.workout, status: 'active' } })); } };
     }
-    if (status === 'finished' || !now) return { id: 'history', label: large ? 'History' : compact ? 'See your history' : 'See it in your history', full: 'See it in your history', press: () => go('progress') };
+    if (status === 'finished' || !now) return { id: 'history', label: large ? 'History' : compact ? 'See your history' : 'See it in your history', full: 'See it in your history', press: () => { showHistory(); go('progress'); } };
     if (run.heldAt !== null) return { id: 'resume', label: 'Resume', full: 'Resume your workout', press: carryOn };
     const number = now.setIndex + 1;
-    if (run.viewing && run.viewing !== now.block.id) return { id: 'back', label: `Back to set ${number}`, full: `Back to set ${number}`, press: () => look(null) };
+    if (run.viewing && run.viewing !== now.block.id) return { id: 'back', label: large && compact ? 'Back' : `Back to set ${number}`, full: `Back to set ${number}`, press: () => look(null) };
     const { rest } = run;
     if (rest) {
       return { id: 'ready', label: large && compact ? 'Ready' : 'I’m ready', full: `I’m ready for set ${number}`, press: () => { if (Date.now() - rest.startedAt > w.rest.guard) endRest(); } };

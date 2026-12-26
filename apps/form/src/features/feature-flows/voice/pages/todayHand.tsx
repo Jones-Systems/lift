@@ -119,11 +119,13 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
     ready.current = true;
     if (first || reduce) { x.value = slot.x; y.value = slot.y; w.value = slot.w; tilt.value = slot.tilt; return; }
     // The card that is leaving gets a head start, so it is seen folding before the others close up.
-    x.value = withDelay(m.head, withSpring(slot.x, m.spring));
-    y.value = withDelay(m.head, withSpring(slot.y, m.spring));
+    // Changing rows is a longer trip, so it settles without swinging past the edge.
+    const travel = mode === 'fan' ? m.spring : m.soft;
+    x.value = withDelay(m.head, withSpring(slot.x, travel));
+    y.value = withDelay(m.head, withSpring(slot.y, travel));
     w.value = withDelay(m.head, withSpring(slot.w, m.soft));
     tilt.value = withDelay(m.head, withSpring(slot.tilt, m.spring));
-  }, [slot.x, slot.y, slot.w, slot.tilt, reduce, x, y, w, tilt]);
+  }, [slot.x, slot.y, slot.w, slot.tilt, mode, reduce, x, y, w, tilt]);
   useEffect(() => { out.value = gone ? withTiming(1, reduce ? fadeTiming(true) : timingConfig(m.tuck, false, motionEasing.inOut)) : withTiming(0, fadeTiming(reduce)); }, [gone, reduce, out]);
   useEffect(() => { lift.value = reduce ? (current ? 1 : 0) : withSpring(current ? 1 : 0, m.hop); }, [current, reduce, lift]);
   const moving = useAnimatedStyle(() => ({
@@ -144,7 +146,8 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
   const total = block.sets.length;
   const done = block.sets.filter((item) => item.done).length;
   const complete = finished ? done > 0 : done === total;
-  const progress = done > 0 && !complete ? `${done} of ${total} done` : `${total} sets`;
+  const partial = done > 0 && done < total;
+  const progress = partial ? `${done} of ${total}` : `${total} sets`;
   const list = mode === 'list';
   const disc = h.discs[Math.max(0, ORDER.indexOf(block.id)) % h.discs.length];
   const name = <T role="meta" style={[lettering.strong, s.name]}>{move.name}</T>;
@@ -153,7 +156,7 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
     <Animated.View style={[s.slot, { zIndex: gone ? 0 : index + 1 }, moving]} pointerEvents="none">
       <Target id={targets.block(block.id)} radius={h.radius}>
         <Turn face={`${block.move}|${progress}`}>
-          <View accessible accessibilityLabel={`${move.name}, ${progress}`} style={[s.card, list ? null : { minHeight: slot.h, paddingRight: h.padX + slot.covered }, current && s.cardNow]}>
+          <View accessible accessibilityLabel={`${move.name}, ${progress}${partial ? ' sets done' : complete ? ' done' : ''}`} style={[s.card, list ? null : { minHeight: slot.h, paddingRight: h.padX + slot.covered }, current && s.cardNow]}>
             <View style={list ? s.row : s.column} onLayout={(event) => onMeasure(block.id, event.nativeEvent.layout.height + (h.padTop + h.ring) * 2)}>
               <Animated.View style={[s.art, grown]}>
                 <View style={[s.disc, { backgroundColor: disc }]} />
@@ -163,7 +166,7 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
             </View>
           </View>
         </Turn>
-        {complete ? <View style={s.tick} {...decor}><Icon name="check" size="inline" color={today.week.doneInk} /></View> : null}
+        {complete ? <View style={[s.tick, { right: h.tickInset + slot.covered }]} {...decor}><Icon name="check" size="inline" color={today.week.doneInk} /></View> : null}
       </Target>
     </Animated.View>
   );
@@ -184,7 +187,7 @@ const s = StyleSheet.create({
   name: { textAlign: 'center' },
   centred: { textAlign: 'center' },
   tick: {
-    position: 'absolute', top: h.tickInset, right: h.tickInset, width: h.tick, height: h.tick, borderRadius: h.tick, alignItems: 'center', justifyContent: 'center',
+    position: 'absolute', top: h.tickInset, width: h.tick, height: h.tick, borderRadius: h.tick, alignItems: 'center', justifyContent: 'center',
     backgroundColor: today.week.done,
   },
 });
