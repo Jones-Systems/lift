@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "slug": "sample-training-log",
+  "title": "Sample: Read a training log at a glance",
+  "area": "training-log",
+  "summary": "Find the date, exercise and unit first. Then read each set from left to right.",
+  "sections": [
+    {
+      "heading": "Follow one row",
+      "paragraphs": [
+        "In this sample, three columns show the exercise, sets and repetitions. [[s1]]"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "kind": "observational_study",
+      "title": "Sample worksheet (fictional)",
+      "url": "https://example.org/sample-training-log",
+      "accessed": "2026-01-15"
+    }
+  ],
+  "contentHash": "7de76f828700812549365d5aaf6398d97dc3e6c9b3fc0b044e21faf942819524"
+}

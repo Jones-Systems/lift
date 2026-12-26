@@ -1,1 +1,2 @@
 apps/form/src/api/tests/community-group-role-controller.test.cjs
+apps/form/src/api/tests/library.test.cjs

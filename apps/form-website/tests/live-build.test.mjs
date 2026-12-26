@@ -29,7 +29,8 @@ function htmlCheck(html, manifest) {
       ids.add(id);
     }
     const path = attrs.match(/\s(?:src|href)="(\/[^"#]*)/)?.[1];
-    if (path) assert.ok(manifest.routes[path] || manifest.files.includes(path.slice(1)), path);
+    if (path === '/app/exercises/') assert.equal(manifest.routes['/app/*'], 'app/index.html');
+    else if (path) assert.ok(manifest.routes[path] || manifest.files.includes(path.slice(1)), path);
   }
   assert.deepEqual(stack, []);
 }
@@ -94,6 +95,7 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
   }
   assert.equal(manifest.routes['/'], 'index.html');
   for (const slug of [
+    'library',
     'blog',
     'blog/compose',
     'journal',
@@ -113,6 +115,11 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
   }
   for (const alias of ['/studio/*', '/app/*']) assert.equal(manifest.routes[alias], 'app/index.html');
   const shell = await read('app/index.html');
+  assert.match(await read('library/index.html'), /The first articles are still being checked\./);
+  assert.ok(!manifest.files.some(file => file.startsWith('library/sample-') || file.endsWith('.json')));
+  assert.ok(shell.includes('./library/index.mjs'));
+  assert.ok(shell.includes('href="/assets/styles/library.css"'));
+  assert.doesNotMatch(shell.replace(/<template id="subscription">[\s\S]*?<\/template>/, ''), /styles\/public\.css/);
   assert.ok(shell.includes('href="/assets/styles/app-look.css"'));
   assert.match(shell, /<template id="subscription">[\s\S]*Form Plus Subscription Required/);
   for (const label of ['Weekly', '$7', 'Monthly', '$20', 'Yearly', '$150', 'automatic renewal', 'Redeem code',
@@ -138,4 +145,22 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
   }
   assert.equal(count, 7);
   await assert.rejects(buildLiveSite({ output }), /empty output/);
+});
+
+test('opt-in sample articles are complete CSP-clean documents, with no JSON assets', async t => {
+  const output = await mkdtemp(join(homedir(), '.library-build-test-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const libraryRoot = fileURLToPath(new URL('fixtures/library-sample', import.meta.url));
+  const manifest = await buildLiveSite({ output, env: { FORM_PUBLISHED_LIBRARY: libraryRoot } });
+  assert.ok(!manifest.files.some(file => file.endsWith('.json')));
+  const pages = manifest.files.filter(file => file.startsWith('library/') && file.endsWith('.html'));
+  assert.equal(pages.length, 4);
+  for (const file of pages) {
+    const html = await readFile(join(output, file), 'utf8');
+    htmlCheck(html, manifest);
+    assert.equal(manifest.routes['/' + file.replace('index.html', '')], file);
+    assert.match(html, /Sample:/);
+    assert.match(html, /library\.css/);
+    assert.doesNotMatch(html, /strength rating|evidence grade|\bsure\b/i);
+  }
 });
