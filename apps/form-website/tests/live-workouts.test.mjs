@@ -332,7 +332,9 @@ async function openLogger(t,send,storage = new Map(),session = workout()) {
     if (!elements.has(selector)) elements.set(selector,{firstChild:form,querySelector:child => find(selector+' '+child)})
     return elements.get(selector)
   }
-  const root = {querySelector:find,insertAdjacentHTML(_,html) { this.innerHTML = html+this.innerHTML }}
+  const root = {querySelector:find,insertAdjacentHTML(_,html) { this.innerHTML = html+this.innerHTML },
+    get innerHTML() { return this.html },
+    set innerHTML(html) { elements.clear(); this.html = html }}
   for (const [key,value] of Object.entries({
     window:{addEventListener() {}},document:{querySelector:() => null},
     sessionStorage:{getItem:k => storage.get(k),setItem:(k,v) => storage.set(k,v),removeItem:k => storage.delete(k)},
@@ -354,9 +356,8 @@ async function openLogger(t,send,storage = new Map(),session = workout()) {
     }}
   await workoutStarter(root,ctx)(session,true)
   await ready
-  const pending = find('[data-pending]')
   const click = async dataset => {
-    pending.onclick({target:{dataset}})
+    find('[data-pending]').onclick({target:{dataset}})
     await new Promise(resolve => setImmediate(resolve))
   }
   const save = async () => {
@@ -364,7 +365,7 @@ async function openLogger(t,send,storage = new Map(),session = workout()) {
     await new Promise(resolve => setImmediate(resolve))
   }
   const finish = () => find('[data-finish]').onclick({target:find('[data-finish]')})
-  return {session,calls,prompts,storage,pending,click,save,finish,find,root}
+  return {session,calls,prompts,storage,get pending() { return find('[data-pending]') },click,save,finish,find,root}
 }
 
 test('a revision gap blocks completion until a full session refresh includes concurrent sets',async t => {
@@ -434,6 +435,85 @@ test('a session completed elsewhere shows the final summary and the rejection re
   assert.match(f.root.innerHTML,/session_completed.*Workout finished/s)
   assert.doesNotMatch(f.root.innerHTML,/Retry save|Finish workout/)
   assert.equal(f.storage.size,0)
+})
+
+async function completeDuringEdit(t,patch) {
+  const set = {id:'existing',revision:1,setNumber:1,occurrenceId:'a',status:'confirmed',reps:7,weightKg:10}
+  const session = {...workout(),sets:[set],revision:2}
+  const draft = setCommand(session,'b',{reps:5,weightKg:10},true)
+  const storage = new Map([['form.pending.owner.s1',JSON.stringify([draft])]])
+  const f = await openLogger(t,(path,method) => {
+    if (method==='PATCH') return patch(set)
+    if (method==='POST') throw Object.assign(new Error(),{status:409,code:'session_completed'})
+    return {...workout(),sets:[set,{...draft[2],revision:1,setNumber:1}],status:'completed',revision:4,
+      completedAt:'2026-03-08T02:15:00Z'}
+  },storage,session)
+  f.find('[data-sets]').onclick({target:{dataset:{edit:set.id}}})
+  await f.save()
+  await f.save()
+  assert.match(f.root.innerHTML,/Workout finished.*7 reps/s)
+  assert.doesNotMatch(f.root.innerHTML,/Finish workout/)
+  assert.equal(f.storage.get('form.pending.owner.s1'),JSON.stringify([f.calls[1]]))
+  return f
+}
+
+test('remote completion preserves an uncertain edit for same-key retry until explicitly rejected',async t => {
+  let attempts = 0
+  const f = await completeDuringEdit(t,() => {
+    if (++attempts===1) throw new TypeError('lost reply')
+    throw Object.assign(new Error(),{status:409,code:'stale_revision'})
+  })
+  const edit = f.calls[1]
+  assert.equal(edit[1],'PATCH')
+  assert.match(f.root.innerHTML,/Retry save/)
+  await f.click({retry:edit[3]})
+  assert.deepEqual(f.calls[4],edit)
+  assert.equal(f.storage.size,0)
+  assert.match(f.root.innerHTML,/stale_revision.*Discard/s)
+  await f.click({discard:edit[3]})
+  assert.doesNotMatch(f.root.innerHTML,/stale_revision|Retry save/)
+})
+
+test('a delayed edit receipt updates the completed summary and volume from 7 to 8 reps',async t => {
+  const reply = Promise.withResolvers()
+  const f = await completeDuringEdit(t,() => reply.promise)
+  assert.match(f.root.innerHTML,/Check save/)
+  await f.click({check:''})
+  assert.deepEqual(f.calls.at(-1),['/v1/workout-sessions/s1'])
+  assert.equal(f.storage.get('form.pending.owner.s1'),JSON.stringify([f.calls[1]]))
+  reply.resolve({set:{...f.session.sets[0],revision:2,reps:8},sessionRevision:5})
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(f.root.innerHTML,/Workout finished.*Volume 80 kg.*8 reps/s)
+  assert.doesNotMatch(f.root.innerHTML,/7 reps|Saving…|Retry save/)
+  assert.equal(f.session.revision,5)
+  assert.equal(f.storage.size,0)
+})
+
+test('reopening a completed workout can retry an uncertain addition and a removal independently',async t => {
+  const set = {id:'existing',revision:1,setNumber:1,occurrenceId:'a',status:'confirmed',reps:7,weightKg:10}
+  const session = {...workout(),sets:[set],status:'completed',revision:3}
+  const add = setCommand(session,'b',{reps:5,weightKg:10},false)
+  const remove = setCommand(session,'a',null,false,set)
+  const storage = new Map([['form.pending.owner.s1',JSON.stringify([add,remove])]])
+  let limited = true
+  const f = await openLogger(t,(path,method) => {
+    if (!method) return session
+    if (path.endsWith('/void')) return {set:{...set,revision:2,status:'voided'},sessionRevision:4}
+    if (limited) throw Object.assign(new Error(),{status:429})
+    throw Object.assign(new Error(),{status:409,code:'session_completed'})
+  },storage,session)
+  await f.click({retry:add[3]})
+  assert.deepEqual(f.calls[1],add)
+  assert.equal(storage.get('form.pending.owner.s1'),JSON.stringify([add,remove]))
+  await f.click({retry:remove[3]})
+  assert.deepEqual(f.calls[2],remove)
+  assert.match(f.root.innerHTML,/0 confirmed sets.*Removed/s)
+  assert.equal(storage.get('form.pending.owner.s1'),JSON.stringify([add]))
+  limited = false
+  await f.click({retry:add[3]})
+  assert.deepEqual(f.calls[3],add)
+  assert.match(f.root.innerHTML,/session_completed.*Discard/s)
+  assert.equal(storage.size,0)
 })
 
 test('network and server failures keep the exact command and idempotency key for retry',async t => {

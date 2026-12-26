@@ -61,17 +61,22 @@ function duration(context: CoachContext, plan: EditablePlan, minutes: number) {
       : 'Leave more time for setup and recovery without automatically increasing the load or set count.');
 }
 
-type Target = { kind: 'sets' | 'reps' | 'load'; amount: number; high: number; direction: -1 | 0 | 1 };
+const setVerb = /^set\s+(?!of\b)/;
+const adjustmentVerb = /\b(increase|raise|decrease|lower|change|adjust|reduce|drop|make|cut|add|remove|bump)\b/;
+const commandText = (text: string) => text.replace(/^(?:(?:can|could|would)\s+you\s+)?(?:please\s+)?/, '');
+type Target = { kind: 'sets' | 'reps' | 'load'; amount: number; high: number; direction: -1 | 0 | 1; subject: string };
 
 function parseTargets(clauses: string[], unit: 'kg' | 'lb'): Target[] | null {
   const targets: Target[] = [];
-  for (const clause of clauses) {
+  for (const raw of clauses) {
+    const clause = commandText(raw).replace(/\ba\s+set\b/, '1 set');
     const up = /\b(add|increase|raise|bump)\b/.test(clause);
     const down = /\b(decrease|reduce|drop|lower|remove|cut)\b/.test(clause);
     const by = /\bby\s+\d/.test(clause), absolute = /\b(?:to|at)\s+\d/.test(clause);
     if (/\bor\b|(?:^|\s)[+-]\s*\d/.test(clause) || (up && down) || (by && (absolute || !(up || down)))) return null;
-    if (targets.some(t => t.direction) && !up && !down && !absolute && !/\b(set|make|change)\b/.test(clause)) return null;
-    const direction = absolute ? 0 : up ? 1 : down ? -1 : 0;
+    const shared = /^\d+\s*sets?[.!?]?$/.test(clause) ? targets.at(-1)?.direction : undefined;
+    const direction = absolute ? 0 : up ? 1 : down ? -1 : shared ?? 0;
+    if (targets.some(t => t.direction) && !direction && !absolute && !setVerb.test(clause) && !/\b(make|change)\b/.test(clause)) return null;
     const sets = clause.match(/\b(\d+)\s*sets?\b/) ?? clause.match(/\bsets\s+(?:(?:by|to)\s+)?(\d+)\b/);
     const reps = clause.match(/\b(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\s*reps?\b/) ??
       clause.match(/\breps?\s+(?:(?:by|to)\s+)?(\d+)(?:\s*(?:-|–|to)\s*(\d+))?\b/);
@@ -84,7 +89,9 @@ function parseTargets(clauses: string[], unit: 'kg' | 'lb'): Target[] | null {
     const kind = sets ? 'sets' : reps ? 'reps' : 'load';
     if (targets.some(target => target.kind === kind)) return null;
     const amount = Number(match[1]) * (load && /^(lb|pound)/.test(load[2] ?? unit) ? kilogramsPerPound : 1);
-    targets.push({ kind, amount, high: Number(reps?.[2] ?? amount), direction });
+    const subject = words(rest.replace(setVerb.test(clause) ? setVerb : adjustmentVerb, '')
+      .replace(/\b(?:every exercise|all exercises|the|my|it|for|to|at|by|on|of|weight|load|please)\b/g, ' '));
+    targets.push({ kind, amount, high: Number(reps?.[2] ?? amount), direction, subject });
   }
   return targets.length ? targets : null;
 }
@@ -113,12 +120,13 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
   const text = input.message.toLowerCase(), plan = context.plan;
   if (/\b(don't|don’t|do not|never)\b/.test(text)) return null;
   const time = text.match(/\b(\d+)\s*(?:-\s*)?(?:minutes?|mins?)\b/);
-  const editTime = (time && /\b(shorten|lengthen|extend|cut|trim|only have|have only|only got|have just|make|reduce|add|increase|change|set)\b/.test(text)) ||
+  const setCommand = setVerb.test(commandText(text));
+  const editTime = (time && (setCommand || /\b(shorten|lengthen|extend|cut|trim|only have|have only|only got|have just|make|reduce|add|increase|change)\b/.test(text))) ||
     /\b(shorten|lengthen|extend)\b.{0,40}\b(workout|session|today|plan)\b/.test(text);
   const swap = text.match(/\b(?:swap|replace|substitute)\s+(.+?)\s+(?:for|with|to)\s+(.+)/);
   const move = text.match(/\b(?:put|move|place|reorder)\s+(.+?)\s+(?:(before|after)\s+(.+)|(first|last)\b)/);
   const adjust = /\b(?:sets?|reps?|weight|load|kg|kgs|lb|lbs|pounds?|kilograms?)\b/.test(text) &&
-    /\b(increase|raise|decrease|lower|change|adjust|reduce|set|drop|make|cut|add|remove|bump)\b/.test(text);
+    (setCommand || adjustmentVerb.test(text));
   const add = text.match(/\badd\s+(.+)/), remove = text.match(/\b(?:remove|delete|drop)\s+(.+)/);
   if (!editTime && !swap && !move && !adjust && !add && !remove) return null;
   if (!plan) return context.plans.length ? 'Which saved plan should I change? Choose a plan or name it in your request.' :
@@ -126,11 +134,11 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
   if ('schema' in plan) return 'This plan uses a source prescription. Choose an editable plan to make changes.';
   const name = (item: PlanItem) => context.exerciseName(item.exerciseId);
   const inPlan = context.exercises.filter(exercise => plan.items.some(item => item.exerciseId === exercise.id));
-  const find = (phrase: string, selected?: string) => {
-    const exercise = mentionedExercise(phrase, inPlan);
-    const matches = plan.items.filter(item => selected ? item.id === selected : exercise && item.exerciseId === exercise.id);
+  const uniqueItem = (exercise?: CoachExercise, selected?: string) => {
+    const matches = plan.items.filter(item => selected ? item.id === selected : item.exerciseId === exercise?.id);
     return matches.length === 1 ? matches[0] : undefined;
   };
+  const find = (phrase: string, selected?: string) => uniqueItem(mentionedExercise(phrase, inPlan), selected);
   if (editTime) {
     if (!time) {
       if (/\d/.test(text)) return 'How many minutes do you want for this workout?';
@@ -161,19 +169,25 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
       summary, ['All exercises, targets and time.'], [summary], 'Change the order to match your preferred sequence without changing training volume.');
   }
   if (adjust) {
-    const item = find(text, input.itemId);
+    const clauses = text.split(/[,;]|\b(?:and|then)\b|\.(?=\s)|(?<=\bsets?)\s+of\s+|(?<=\breps?)\s+(?=at\s+\d)/)
+      .map(clause => clause.trim()).filter(Boolean);
+    const parsed = parseTargets(clauses, context.preferences.loadUnit);
+    if (!parsed) return 'What set count, rep range or weight do you want? Give each target or say how much to increase or decrease it.';
+    let item = plan.items.find(target => target.id === input.itemId);
+    for (const { subject } of parsed) {
+      if (!subject) continue;
+      const named = mentionedExercise(subject, inPlan);
+      const tokens = new Set(named ? words(named.name + ' ' + named.id).split(' ') : []);
+      if (!named || !subject.split(' ').every(token => tokens.has(token)))
+        return 'I couldn’t match “' + subject + '” to an exercise in this plan. ' + identify;
+      if (item && item.exerciseId !== named.id) return identify;
+      item ??= uniqueItem(named);
+      if (!item) return identify;
+    }
     const all = /^(?:please )?(?:drop|change|set|reduce|increase|adjust|do|make) (?:to )?(?:\d+ sets?|reps? (?:to )?\d+(?:[-–]\d+)?)\s*[.!?]?$/.test(text) ||
       /\b(every exercise|all exercises)\b/.test(text);
     const selected = item ? [item] : all || plan.items.length === 1 ? plan.items : [];
     if (!selected.length) return identify;
-    const clauses = text.split(/[,;]|\b(?:and|then)\b|\.(?=\s)|(?<=\bsets?)\s+of\s+|(?<=\breps?)\s+(?=at\s+\d)/)
-      .map(clause => clause.trim()).filter(Boolean);
-    for (const clause of clauses) {
-      const named = mentionedExercise(clause, inPlan);
-      if (named && selected.some(target => target.exerciseId !== named.id)) return identify;
-    }
-    const parsed = parseTargets(clauses, context.preferences.loadUnit);
-    if (!parsed) return 'What set count, rep range or weight do you want? Give each target or say how much to increase or decrease it.';
     const updates = selected.map(target => targets(parsed, target));
     const changed = updates.map((update, i) => `${name(selected[i]!)} — ${update.changed.join(', ')}.`);
     return proposed(context, plan, updates.map(update => update.change), changed.length === 1 ? changed[0]! : `Update targets for ${changed.length} exercises.`,

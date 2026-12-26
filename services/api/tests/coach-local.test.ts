@@ -219,6 +219,34 @@ test('Coach interprets the direction and amount of each target independently', a
   assert.deepEqual(f.current(), f.plan);
 });
 
+test('a trailing singular set shares the preceding increase or reduction', async t => {
+  const f = setup(t);
+  for (const [message, setTarget, targetKg] of [
+    ['Increase squat by 5 kg and 1 set', 5, 25],
+    ['Reduce squat by 5 kg and 1 set', 3, 15],
+    ['Increase squat by 5 kg and a set', 5, 25],
+  ] as const) {
+    const { proposal } = await f.turn(message);
+    assert.deepEqual(proposal?.previewItems, [{ ...f.plan.items[0], setTarget, targetKg }, ...f.plan.items.slice(1)], message);
+  }
+  assert.deepEqual(f.current(), f.plan);
+});
+
+test('an exercise missing from the plan never inherits the previous or selected item', async t => {
+  const f = setup(t);
+  for (const [message, missing, selection] of [
+    ['Set squat to 3 sets and increase deadlift by 5 kg', /deadlift/i, {}],
+    ['Set squat to 3 sets and increase leg press by 5 kg', /leg press/i, { itemId: 'item-0' }],
+    ['Increase lunge by 5 kg', /lunge/i, { itemId: 'item-0' }],
+  ] as const) {
+    const answer = await f.turn(message, selection);
+    assert.equal(answer.proposal, null, message);
+    assert.match(answer.reply, missing);
+    assert.match(answer.reply, /\?/);
+  }
+  assert.deepEqual(f.current(), f.plan);
+});
+
 test('ambiguous requests and out-of-range targets leave the plan alone', async t => {
   const f = setup(t);
   for (const message of ['add dumbbell', 'put rows before rows', 'set squat to 55 sets', 'shorten today to 2 minutes',

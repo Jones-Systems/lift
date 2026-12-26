@@ -74,7 +74,7 @@ export function acceptSet(session,receipt) {
   return true
 }
 
-const rejected = error => error?.status>=400 && error.status<500 && error.status!==408
+const rejected = error => error?.status>=400 && error.status<500 && error.status!==408 && error.status!==429
 const reason = error => ({
   set_limit_reached:'This movement already has 100 sets.',
   stale_revision:'The workout changed on another device.',
@@ -82,18 +82,24 @@ const reason = error => ({
   invalid_request:'Check the set details.'
 })[error.code] ?? 'The server declined this change.'
 
+function targetsSet(session,[url,method,body],id) {
+  if (body.next===true) return body.id===id
+  const edit = path(session)+'/sets/'+encodeURIComponent(id)
+  return (method==='PATCH' && url===edit) || (method==='POST' && url===edit+'/void')
+}
+
+function recordedAddition(session,[,,body,key]) {
+  return body.next===true && session.sets.some(set => set.id===key)
+}
+
 function canRetry(session,command) {
   if (!Array.isArray(command) || command.length!==4) return false
   const [url,method,body,key] = command
   if (!key || typeof key!=='string' || !body) return false
   const sets = path(session)+'/sets'
-  if (body.next===true) return url===sets && method==='POST' && body.id===key &&
-    !session.sets.some(s => s.id===key)
+  if (body.next===true) return url===sets && method==='POST' && body.id===key && !recordedAddition(session,command)
   if (!Number.isInteger(body.expectedRevision)) return false
-  return session.sets.some(s => {
-    const edit = sets+'/'+encodeURIComponent(s.id)
-    return (method==='PATCH' && url===edit) || (method==='POST' && url===edit+'/void')
-  })
+  return session.sets.some(s => targetsSet(session,command,s.id))
 }
 
 export function workoutStarter(root,ctx) {
@@ -113,7 +119,6 @@ export function workoutStarter(root,ctx) {
           own ? ctx.get(customPath(session.id)) : {items:[]}])
         const items = [...standard.items.filter(x => !x.id.startsWith('cx_')),...frozen.items]
         const scoped = {...ctx,names:new Map(items.map(x => [x.id,x.name]))}
-        if (session.status==='completed') return summary(root,scoped,session)
         logger(root,scoped,session,new Map(items.map(x => [x.id,x])))
       })
     } catch {
@@ -128,12 +133,6 @@ export function workouts(root,ctx) {
   dashboard(root,ctx,'workouts',workoutStarter(root,ctx))
 }
 
-function summary(root,ctx,session) {
-  root.innerHTML = '<section class="tr-card"><h2>Workout finished</h2>'+sessionDetails(session,ctx,ctx.names)+
-    '<button data-nav="home">Done</button><button data-nav="reports">See progress</button></section>'
-  root.querySelector('details').open = true
-}
-
 function logger(root,ctx,session,library) {
   const settings = ctx.config.workouts?.session ?? {}
   const pending = new Map(), rejections = new Map()
@@ -146,10 +145,11 @@ function logger(root,ctx,session,library) {
     <div data-pending></div><p role="alert" id="workout-status"></p><button data-finish aria-describedby="workout-status">Finish workout</button></section>
     <aside class="tr-stack"><div class="tr-card tr-rest"></div><div class="tr-card" data-cues></div></aside></div>`
   const find = selector => root.querySelector(selector)
-  const rest = find('.tr-rest'), cues = find('[data-cues]'), entry = find('[data-entry]'), alert = find('[role=alert]')
+  const rest = find('.tr-rest'), cues = find('[data-cues]'), entry = find('[data-entry]')
+  let alert = find('[role=alert]')
   rest.hidden = settings.showRestTimer===false
   cues.hidden = settings.showCues===false
-  const timer = rest.hidden ? null : restTimer(rest,ctx)
+  const timer = rest.hidden || session.status==='completed' ? null : restTimer(rest,ctx)
   const selected = () => session.occurrences[index]
   const sets = () => session.sets.filter(s => s.occurrenceId===selected().id).sort((a,b) => a.setNumber-b.setNumber)
   const name = o => h(exerciseName(o.exerciseId,ctx.names))
@@ -173,17 +173,35 @@ function logger(root,ctx,session,library) {
   }
   find('nav').onclick = e => { if (e.target.dataset.index) select(+e.target.dataset.index) }
 
-  function drawRows() {
-    find('[data-sets]').innerHTML = requiredRevision ? '' : sets().map(s => `<div class="tr-row">${setLabel(s,unit)}
-      ${s.status==='voided' ? '' : `<button data-edit="${h(s.id)}">Edit</button><button data-void="${h(s.id)}">Remove</button>`}</div>`).join('')
-    find('[data-pending]').innerHTML = [...pending].map(([key,{command,failed}]) =>
-      `<p>${h(command[2].reps ?? 'Remove')} · ${failed ? `Save unconfirmed. <button data-retry="${h(key)}">Retry save</button>` : 'Saving…'}</p>`).join('') +
+  function pendingRows() {
+    const check = session.status==='completed' && !requiredRevision ? ' <button data-check>Check save</button>' : ''
+    return [...pending].map(([key,{command,failed}]) => {
+      const status = failed ? `Save unconfirmed. <button data-retry="${h(key)}">Retry save</button>` : 'Saving…'+check
+      return `<p>${h(command[2].reps ?? 'Remove')} · ${status}</p>`
+    }).join('') +
       [...rejections].map(([key,reason]) => `<p role="alert">${h(reason)} <button data-discard="${h(key)}">Discard</button></p>`).join('')
+  }
+  function summary() {
+    root.innerHTML = '<p role="alert"></p><div data-pending>'+pendingRows()+'</div>'+
+      '<section class="tr-card"><h2>Workout finished</h2>'+sessionDetails(session,ctx,ctx.names)+
+      '<button data-nav="home">Done</button><button data-nav="reports">See progress</button></section>'
+    find('details').open = true
+    find('[data-pending]').onclick = onPending
+    alert = find('[role=alert]')
+  }
+  function drawRows() {
+    if (session.status==='completed') {
+      if (!requiredRevision) return summary()
+    } else {
+      find('[data-sets]').innerHTML = requiredRevision ? '' : sets().map(s => `<div class="tr-row">${setLabel(s,unit)}
+        ${s.status==='voided' ? '' : `<button data-edit="${h(s.id)}">Edit</button><button data-void="${h(s.id)}">Remove</button>`}</div>`).join('')
+    }
+    find('[data-pending]').innerHTML = pendingRows()
   }
   find('[data-sets]').onclick = e => {
     const {edit,void:id} = e.target.dataset
     const s = sets().find(x => x.id===(edit || id))
-    if (!s || [...pending.values()].some(p => p.command[0].split('/').includes(s.id))) return
+    if (!s || [...pending.values()].some(p => targetsSet(session,p.command,s.id))) return
     if (edit) { editing = s; drawEntry() }
     else if (confirm('Remove set '+s.setNumber+'? It won’t count toward your totals. This can’t be undone.')) {
       if (editing===s) { editing = null; drawEntry() }
@@ -213,14 +231,17 @@ function logger(root,ctx,session,library) {
     catch { alert.textContent = 'Storage unavailable.' }
   },{ capture:true,signal:ctx.signal })
   window.addEventListener('beforeunload',e => { if (pending.size) { e.preventDefault(); e.returnValue = true } },{signal:ctx.signal})
+  if (session.status==='completed') return summary()
   function lockEntry(locked) {
     for (const area of [entry,find('nav'),find('[data-sets]')]) area.inert = locked
   }
   async function refresh(minimum = session.revision) {
     const ticket = ++refreshTicket
     requiredRevision = Math.max(requiredRevision,minimum)
-    lockEntry(true)
-    find('[data-finish]').disabled = true
+    if (session.status!=='completed') {
+      lockEntry(true)
+      find('[data-finish]').disabled = true
+    }
     alert.textContent = 'Refreshing workout before you can continue…'
     drawRows()
     try {
@@ -235,16 +256,14 @@ function logger(root,ctx,session,library) {
       alert.querySelector('button').onclick = () => refresh()
       return
     }
-    if (session.status==='completed') {
-      pending.clear()
-      persist()
-      timer?.stop()
-      summary(root,ctx,session)
-      for (const reason of rejections.values()) root.insertAdjacentHTML('afterbegin',`<p role="alert">${h(reason)}</p>`)
-      return
-    }
+    for (const [key,{command}] of pending) if (recordedAddition(session,command)) pending.delete(key)
+    persist()
     requiredRevision = 0
     alert.textContent = ''
+    if (session.status==='completed') {
+      timer?.stop()
+      return summary()
+    }
     lockEntry(false)
     find('[data-finish]').disabled = false
     select(index)
@@ -258,10 +277,14 @@ function logger(root,ctx,session,library) {
     let receipt
     try {
       receipt = await ctx.request(...command)
-      if (!receipt?.set?.id || !Number.isInteger(receipt.sessionRevision)) throw new Error('Invalid set receipt')
+      if (!receipt?.set?.id || !targetsSet(session,command,receipt.set.id) ||
+          !Number.isInteger(receipt.set.revision) || !Number.isInteger(receipt.sessionRevision)) throw new Error('Invalid set receipt')
     } catch (error) {
-      if (ctx.signal.aborted || session.status==='completed') return
-      if (rejected(error)) {
+      if (ctx.signal.aborted || !pending.has(key)) return
+      const definitive = session.status==='completed'
+        ? error?.status===409 && ['session_completed','stale_revision'].includes(error.code)
+        : rejected(error)
+      if (definitive) {
         pending.delete(key)
         rejections.set(key,`Set change rejected. ${reason(error)} (${error.code ?? error.status})`)
         persist()
@@ -270,19 +293,21 @@ function logger(root,ctx,session,library) {
       pending.set(key,{command,failed:true})
       return drawRows()
     }
-    if (ctx.signal.aborted || session.status==='completed') return
+    if (ctx.signal.aborted) return
     pending.delete(key)
     persist()
-    if (command[2].status==='confirmed') timer?.start()
+    if (session.status!=='completed' && command[2].status==='confirmed') timer?.start()
     if (requiredRevision || !acceptSet(session,receipt)) return refresh(receipt.sessionRevision)
     if (!pending.size) alert.textContent = ''
     drawRows()
   }
-  find('[data-pending]').onclick = e => {
+  function onPending(e) {
+    if ('check' in e.target.dataset) return refresh()
     if (rejections.delete(e.target.dataset.discard)) return drawRows()
     const saved = pending.get(e.target.dataset.retry)
     if (saved?.failed) send(saved.command)
   }
+  find('[data-pending]').onclick = onPending
 
   function drawEntry(seed) {
     const o = selected(), prior = seed ?? editing ?? sets().filter(s => s.status!=='voided').at(-1)
@@ -353,7 +378,8 @@ function logger(root,ctx,session,library) {
     try {
       const result = await ctx.request(path(session)+'/complete','POST',{expectedRevision:session.revision},completionKey)
       timer?.stop()
-      summary(root,ctx,result)
+      Object.assign(session,result)
+      summary()
     } catch (error) {
       if (ctx.signal.aborted) return
       if (rejected(error)) {
