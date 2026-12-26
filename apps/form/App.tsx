@@ -29,7 +29,14 @@ export default function App() {
     : null;
   const gallery = query?.get('gallery') === '1';
   const launch = journeyLaunch(query);
-  const fontsReady = useFormFonts(!gallery && !!launch?.local);
+  // The movement library and learning center preview (LB1) sits beside the other journeys.
+  const discover = query?.get('design') === 'lb1' ? query : null;
+  const fontsReady = useFormFonts(!!discover || !gallery && !!launch?.local);
+  if (discover) {
+    if (!fontsReady) return null;
+    const { DiscoverRoot } = require('./src/discover') as typeof import('./src/discover');
+    return <DiscoverRoot query={discover} />;
+  }
   const capture = query?.get('capture') === '3';
   const large = query?.get('device') === 'iphone-17-pro-max';
   const frame = (

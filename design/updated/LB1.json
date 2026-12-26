@@ -1,0 +1,56 @@
+{
+  "code": "LB1",
+  "new": true,
+  "title": "Cut Paper: movement library, learning center and More",
+  "state": "draft",
+  "summary": "A bright cut-paper home for every movement and article, opened from a new More button.",
+  "changes": [
+    "Every movement is shown by a moving person standing on a piece of coloured paper.",
+    "Three dots in the bottom bar open the library, learning center, history and settings.",
+    "Small filled question marks explain a word and lead to the matching article or movement.",
+    "The colours and lettering follow the family shared by Open Mat, Harbor, Dawn and Grove."
+  ],
+  "build": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 EXPO_NO_BUNDLE_SPLITTING=1 npm run web -- --max-workers 2 --output-dir dist/lb1 (output folder: apps/form/dist/lb1)",
+  "screens": [
+    {
+      "title": "Movement library",
+      "path": "?design=lb1&screen=library"
+    },
+    {
+      "title": "More menu",
+      "path": "?design=lb1&screen=more"
+    },
+    {
+      "title": "Settings",
+      "path": "?design=lb1&screen=settings"
+    },
+    {
+      "title": "Today, with question marks",
+      "path": "?design=lb1&screen=today"
+    },
+    {
+      "title": "A question mark note, open",
+      "path": "?design=lb1&screen=today&note=plan"
+    },
+    {
+      "title": "Workout tab",
+      "path": "?design=lb1&screen=workout"
+    },
+    {
+      "title": "Before a workout starts",
+      "path": "?design=lb1&screen=start"
+    },
+    {
+      "title": "Progress",
+      "path": "?design=lb1&screen=progress"
+    },
+    {
+      "title": "History",
+      "path": "?design=lb1&screen=history"
+    },
+    {
+      "title": "Ask the coach",
+      "path": "?design=lb1&screen=coach"
+    }
+  ]
+}
