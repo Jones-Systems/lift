@@ -12,6 +12,7 @@ import { safetyReply } from '../../../src/coach/rules.js';
 import type { GroundedAnswer } from '../../../src/grounding/answer.js';
 import { openLiveJournal } from '../../../src/voice-coaching/realtime/journal.js';
 import { classifyRealtimeFailure, createDisabledRealtimeProvider, createLiveProvider } from '../../../src/voice-coaching/realtime/provider.js';
+import { unavailable } from '../../../src/voice-coaching/realtime/screen.js';
 import { liveRoutes } from '../../../src/voice-coaching/realtime/routes.js';
 import { createLiveSessions } from '../../../src/voice-coaching/realtime/sessions.js';
 
@@ -72,7 +73,7 @@ function fixture(t: TestContext, path = ':memory:') {
         assertAuthorized() {}, assertDisclosureAllowed() { assert.ok(state.disclosed); },
         maxTextCharacters: 1024, maxProviderTextBytes: 4096,
       },
-      approvedSpeech(text) { assert.match(text, /informative/); return 'Approved reply.'; },
+      commentary(text) { assert.match(text, /informative/); return 'Approved reply.'; },
     } : undefined,
   });
   t.after(() => sessions.close());
@@ -85,7 +86,8 @@ function fixture(t: TestContext, path = ':memory:') {
   };
   return { sessions, journal, key, operation, sockets, posts, reports, state, active, start,
     advance(ms: number) { state.now += ms; sessions.tick(); },
-    status: (action: 'events' | 'stop' | 'interrupt' = 'events') => sessions.status(actor, key, action, signal) };
+    status: (action: 'events' | 'stop' | 'resume' = 'events', revision = -1, warningId = '') =>
+      sessions.status(actor, key, action, signal, revision, warningId) };
 }
 
 test('default provider checks the original scope and cannot create or control a session', async () => {
@@ -96,7 +98,7 @@ test('default provider checks the original scope and cannot create or control a 
   assert.deepEqual(provider.capability, { available: false, provider: 'openai-live', reason: 'transport_policy_pending' });
   const attempt = () => provider.createCall(scope, { safetyId: 'synthetic', offer }, () => assert.fail());
   assert.deepEqual(await attempt(), { kind: 'not_dispatched', reason: 'transport_policy_pending' });
-  assert.throws(() => provider.attach('synthetic', { ready() {}, lost() {}, event() {}, audio() {}, inputActivity() {} }), /live_disabled/);
+  assert.throws(() => provider.attach('synthetic', { ready() {}, lost() {}, event() {}, heartbeat() {} }), /live_disabled/);
   abort.abort();
   await assert.rejects(attempt());
   assert.equal(checks, 2);
@@ -148,7 +150,7 @@ test('the server clock warns and closes after one hour even with ongoing presenc
   const f = fixture(t), socket = await f.start();
   for (let i = 1; i < 720; i++) {
     f.advance(5000);
-    const result = await f.status('interrupt');
+    const result = await f.status();
     assert.equal(result.remainingMs, 3600000 - i * 5000);
     assert.equal(result.warningSeconds, i >= 708 ? 60 : i >= 660 ? 300 : null);
   }
@@ -165,7 +167,7 @@ test('a provider close ends early and only the terminal cumulative total settles
   const f = fixture(t), socket = await f.start();
   for (const seconds of [12, 15, 15]) socket.receive('session.usage.updated', { usage: { seconds } });
   assert.equal(f.journal.final(f.operation), undefined);
-  assert.equal((await f.status('interrupt')).billableSeconds, 15);
+  assert.equal((await f.status()).billableSeconds, 15);
   socket.closed();
   assert.deepEqual(f.journal.final(f.operation), { terminal: 'final', seconds: 33, active_seconds: 30, paused_seconds: 3 });
   assert.equal(socket.sent.length, 0);
@@ -173,7 +175,7 @@ test('a provider close ends early and only the terminal cumulative total settles
   await assert.rejects(f.start(), /already_requested/);
 });
 
-for (const reason of ['provider expiry', 'app crash', 'session revoked', 'rights revoked', 'server drain', 'missing input transcript', 'missing output transcript']) {
+for (const reason of ['provider expiry', 'app crash', 'session revoked', 'rights revoked', 'server drain']) {
   test('the server stops on ' + reason, async t => {
     const f = fixture(t), socket = await f.start();
     switch (reason) {
@@ -182,13 +184,6 @@ for (const reason of ['provider expiry', 'app crash', 'session revoked', 'rights
       case 'session revoked': f.state.valid = false; break;
       case 'rights revoked': f.state.allowed = false; break;
       case 'server drain': f.sessions.drain(); break;
-      case 'missing input transcript':
-        socket.receive('session.input_audio.append', { audio: Buffer.alloc(480, 64).toString('base64') });
-        f.advance(5000);
-        break;
-      default:
-        socket.receive('session.output_audio.delta', { delta: Buffer.alloc(480).toString('base64'), start_ms: 0, end_ms: 10 });
-        f.advance(5000);
     }
     f.sessions.tick();
     assert.deepEqual(socket.sent, [{ type: 'session.close' }]);
@@ -236,31 +231,37 @@ test('exclusive owner recovers interrupted calls only to close and wait for fina
   t.after(() => rmSync(root, { recursive: true, force: true }));
 });
 
-test('split and overlapping safety fragments preempt audio and survive the close handshake', async t => {
+test('a split warning during speech wakes a pending request and a new question is possible after acknowledgement', async t => {
   const f = fixture(t), socket = await f.start();
+  socket.receive('session.output_transcript.delta', { delta: 'Hello', start_ms: 1, end_ms: 100 });
   socket.input('My che', { event_id: 'first' });
   socket.input('My che', { event_id: 'first' });
-  const waiting = f.status();
-  socket.input('st hurts');
-  assert.equal((await waiting).safetyReply, safetyReply('My chest hurts'));
-  assert.deepEqual(socket.sent, [{ type: 'session.close' }]);
-  socket.closed();
-  const done = await f.status('stop');
-  assert.equal(done.safetyReply, safetyReply('My chest hurts'));
-  assert.deepEqual(done.audio, []);
+  const waiting = f.status('events', 0);
+  socket.input('st hurts', { event_id: 'second' });
+  const result = await waiting;
+  assert.equal(result.warning?.reply, safetyReply('My chest hurts'));
+  assert.equal(result.state, 'live');
+  assert.equal(socket.sent[0]?.type, 'session.instructions.append');
+  assert.ok((await f.status('resume', 0, 'stale')).warning);
+  assert.equal((await f.status('resume', 0, 'second')).warning, null);
+  socket.input('Hello again');
+  assert.equal((await f.status()).warning, null);
   assert.equal(f.state.requests, 0);
 });
 
-test('a safety fragment in flight while closing takes precedence over the timeout', async t => {
+test('output screening also catches a warning, and hour expiry cannot erase a warning in flight', async t => {
   const f = fixture(t), socket = await f.start();
-  socket.input('I am inj');
-  f.advance(10_000);
-  socket.input('ured');
+  for (let i = 1; i < 720; i++) { f.advance(5000); await f.status(); }
+  socket.receive('session.output_transcript.delta', { delta: 'You are inj', start_ms: 10, end_ms: 30 });
+  f.advance(5000);
+  socket.receive('session.output_transcript.delta', { delta: 'ured', start_ms: 25, end_ms: 40 });
   socket.closed();
-  assert.equal((await f.status()).safetyReply, safetyReply('I am injured'));
+  const result = await f.status();
+  assert.equal(result.warning?.reply, safetyReply('You are injured'));
+  assert.equal(result.state, 'closed');
 });
 
-test('sideband loss or malformed input stops playback and reattaches only to close', async t => {
+test('malformed input stops playback and reattaches only to close', async t => {
   const f = fixture(t), socket = await f.start();
   socket.input('example', { end_ms: -1 });
   assert.equal((await f.status()).state, 'ending');
@@ -273,8 +274,12 @@ test('sideband loss or malformed input stops playback and reattaches only to clo
   assert.ok(f.journal.final(f.operation));
 });
 
-test('deduplicated client delegation gates reflected PCM on approved, matching output with no message accounting', async t => {
+test('noise, greetings, interruption and paraphrased speech keep the call open without an audio relay', async t => {
   const f = fixture(t), socket = await f.start();
+  socket.receive('session.input_audio.append', { audio: Buffer.alloc(480, 64).toString('base64') });
+  f.advance(8000);
+  assert.equal((await f.status()).state, 'live');
+  socket.receive('session.output_transcript.delta', { delta: 'Hello!', start_ms: 0, end_ms: 100 });
   socket.input('How can I train?');
   const event = { event_id: 'one', delegation: { id: 'task', target: 'client' }, offset_ms: 125 };
   socket.receive('session.delegation.created', event);
@@ -282,23 +287,51 @@ test('deduplicated client delegation gates reflected PCM on approved, matching o
   await flush();
   assert.equal(f.state.requests, 1);
   assert.deepEqual(socket.sent, [{ type: 'session.commentary.append', delegation_id: 'task', content: 'Approved reply.' }]);
-  const pcm = Buffer.alloc(480).toString('base64');
-  socket.receive('session.output_audio.delta', { delta: pcm, start_ms: 1000, end_ms: 1010 });
-  socket.receive('session.output_transcript.delta', { delta: 'Approved ', start_ms: 1000, end_ms: 1008 });
-  const waiting = f.status();
-  socket.receive('session.output_transcript.delta', { delta: 'reply.', start_ms: 1006, end_ms: 1015 });
-  assert.deepEqual((await waiting).audio, [pcm]);
-  socket.receive('session.output_transcript.delta', { delta: 'Unapproved', start_ms: 1016, end_ms: 1020 });
+  socket.receive('session.output_audio.delta', { delta: 'ignored' });
+  socket.receive('session.output_transcript.delta', { delta: 'Sure, here is a paraphrase.', start_ms: 1000, end_ms: 1015 });
+  socket.input('Wait');
+  const result = await f.status();
+  assert.equal(result.state, 'live');
+  assert.equal('audio' in result, false);
+  assert.equal(result.outputThrough, 1015);
+});
+
+test('a short control loss mutes until replay and the correlated barrier, suppressing duplicate events', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('My che', { event_id: 'fragment' });
+  const waiting = f.status('events', 0);
+  socket.terminate();
+  assert.equal((await waiting).state, 'reconnecting');
+  await flush();
+  const next = f.active();
+  next.input('My che', { event_id: 'fragment' });
+  next.receive('session.instructions.appended', { client_event_id: 'old' });
+  assert.equal((await f.status()).state, 'reconnecting');
+  f.advance(2000);
+  next.receive('session.instructions.appended', { client_event_id: next.sent[0]!.event_id });
+  assert.equal((await f.status()).state, 'live');
+  next.input('st hurts');
+  assert.equal((await f.status()).warning?.reply, safetyReply('My chest hurts'));
+  assert.equal(f.posts.length, 1);
+});
+
+test('missing replay acknowledgement ends the conversation before the three-second window expires', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.terminate();
+  await flush();
+  f.advance(2500);
   assert.equal((await f.status()).state, 'ending');
+  assert.equal(f.active().sent.at(-1)?.type, 'session.close');
 });
 
 for (const permission of ['grounded', 'disclosed'] as const) {
-  test('missing ' + permission + ' permission fails closed', async t => {
+  test('missing ' + permission + ' permission gives no advice and lets the caller continue', async t => {
     const f = fixture(t), socket = await f.start();
     f.state[permission] = false;
     socket.input('How can I train?');
     socket.receive('session.delegation.created', { delegation: { id: 'task', target: 'client' }, offset_ms: 125 });
     await flush();
-    assert.deepEqual(socket.sent, [{ type: 'session.close' }]);
+    assert.equal(socket.sent[0]?.content, unavailable);
+    assert.equal((await f.status()).state, 'live');
   });
 }

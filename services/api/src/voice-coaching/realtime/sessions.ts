@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { DomainError } from '../../errors.js';
 import type { AccountContext, LifecycleBindings } from '../../lifecycle/types.js';
 import { CoachingSessionController } from '../session-controller.js';
 import type { LiveJournal } from './journal.js';
 import type { LiveControl, LiveEvent, RealtimeProvider } from './provider.js';
-import { delegatedSpeech, LiveScreen, type LiveGrounding } from './screen.js';
+import { lookup, LiveScreen, type LiveGrounding } from './screen.js';
 
 const hour = 60 * 60 * 1000;
 const lease = 10_000;
@@ -30,7 +31,10 @@ type Call = {
   nextCheck: number;
   attempts: number;
   seconds: number;
-  inputDue?: number;
+  lastContact: number;
+  reconnect?: { until: number; barrier: string };
+  revision: number;
+  generation: number;
   deadline?: ReturnType<typeof setTimeout>;
   started: boolean;
   wake?: () => void;
@@ -45,22 +49,35 @@ export function createLiveSessions(bindings: Bindings) {
   const make = (operation: string): Call => ({
     operation, expires: now() + hour, presence: now() + lease,
     screen: new LiveScreen(), seen: new Set(), ending: false, confirmed: false,
-    nextCheck: 0, attempts: 0, seconds: 0, started: false,
+    lastContact: now(), revision: 0, generation: 0, nextCheck: 0, attempts: 0, seconds: 0, started: false,
   });
   function current(call: Call) {
     if (call.ending || !call.owner) return false;
     try {
       call.owner.scope.assertCurrent();
       bindings.authorize(call.owner.scope.actor);
-      if (!draining && now() < Math.min(call.expires, call.presence, call.inputDue ?? Infinity) && !call.screen.stalled(now())) return true;
+      if (!draining && now() < Math.min(call.expires, call.presence, call.reconnect?.until ?? Infinity)) return true;
     } catch { /* Revocation, deletion and unavailable authorization all end the call. */ }
     end(call);
     return false;
   }
 
-  function lost(call: Call) {
+  function changed(call: Call) {
+    call.revision++;
+    call.wake?.();
+  }
+
+  function lost(call: Call, recoverable = false) {
     call.control?.disconnect();
     delete call.control;
+    // Keep a margin for transport latency. A correlated command acknowledgement follows the replay.
+    const until = call.lastContact + 2500;
+    if (recoverable && call.started && !call.reconnect && now() < until && current(call)) {
+      call.reconnect = { until, barrier: randomUUID() };
+      changed(call);
+      attach(call);
+      return;
+    }
     end(call);
     if (!call.confirmed) {
       if (!call.attempts) report('live_close_unconfirmed');
@@ -77,8 +94,7 @@ export function createLiveSessions(bindings: Bindings) {
     call.ending = true;
     clearTimeout(call.deadline);
     call.owner?.stop('live_ended');
-    call.screen.interrupt();
-    call.wake?.();
+    changed(call);
     call.attached?.(false);
     if (call.control && !call.confirmed) closeRemote(call);
     else call.nextCheck = now() + 60_000;
@@ -101,21 +117,33 @@ export function createLiveSessions(bindings: Bindings) {
       end(call);
       call.control?.disconnect();
       call.nextCheck = now() + 60_000;
-      call.wake?.();
+      changed(call);
       return;
     }
     if (call.seen.size > 50_000) return end(call);
     call.seen.add(event.event_id);
-    // Input in flight during the deadline/close handshake can still carry a warning.
-    if (event.type === 'session.input_transcript.delta' && call.owner) {
-      if (event.delta.trim()) delete call.inputDue;
-      call.screen.inputDelta(event.delta);
-      if (call.screen.safety) end(call);
-      call.wake?.();
+    if (event.type === 'session.input_transcript.delta' || event.type === 'session.output_transcript.delta') {
+      // Late fragments during close still matter. An hour ending cannot revoke a safety reply.
+      if (!call.owner || call.screen.warning) return;
+      const input = event.type === 'session.input_transcript.delta';
+      if (input) call.generation++;
+      call.screen.append(input ? 'input' : 'output', event.delta, event.end_ms, event.event_id);
+      if (call.screen.warning) {
+        changed(call);
+        if (current(call) && !call.reconnect) call.control!.instruct(randomUUID(),
+          'Stop speaking. The app is giving a fixed safety warning. Do not repeat it or advise through symptoms. Wait for another question.');
+      }
       return;
     }
     if (!current(call)) return;
     switch (event.type) {
+      case 'session.instructions.appended':
+        if (call.reconnect && event.client_event_id === call.reconnect.barrier) {
+          delete call.reconnect;
+          call.lastContact = now();
+          changed(call);
+        }
+        break;
       case 'session.updated':
       case 'session.started':
         call.started ||= event.type === 'session.started';
@@ -125,21 +153,12 @@ export function createLiveSessions(bindings: Bindings) {
       case 'session.usage.updated':
         call.seconds = event.usage.seconds;
         break;
-      case 'session.output_transcript.delta':
-        call.screen.outputDelta(event, now());
-        if (call.screen.safety) end(call);
-        call.wake?.();
-        break;
       case 'session.delegation.created': {
-        const { screen, owner } = call;
-        if (!screen.transcript || !owner) return end(call);
-        screen.interrupt();
-        const generation = screen.generation;
-        void delegatedSpeech(owner.scope, screen.transcript, bindings.grounding).then(speech => {
-          if (!current(call) || screen.generation !== generation) return;
-          screen.authorize(speech);
-          if (screen.safety) return end(call);
-          call.control!.answer(event.delegation.id, speech);
+        const { screen, owner, generation } = call;
+        if (!owner || screen.warning) return;
+        void lookup(owner.scope, screen.input, bindings.grounding).then(content => {
+          if (!current(call) || screen.warning || call.reconnect || generation !== call.generation) return;
+          call.control!.answer(event.delegation.id, content);
         }).catch(() => end(call));
         break;
       }
@@ -151,24 +170,23 @@ export function createLiveSessions(bindings: Bindings) {
     try {
       call.control = provider.attach(call.providerId!, {
         ready() {
-          if (!current(call)) closeRemote(call);
-          else call.attached?.(true);
-        },
-        lost: () => lost(call),
-        event: event => observe(call, event),
-        inputActivity() {
-          if (!call.ending) call.inputDue ??= now() + 5000;
-        },
-        audio(frame) {
-          if (current(call)) {
-            call.screen.audio(frame, now());
-            if (call.screen.ready) call.wake?.();
+          if (call.ending) { closeRemote(call); return; }
+          if (!current(call)) return;
+          if (call.reconnect) {
+            try { call.control!.instruct(call.reconnect.barrier, 'Wait for the caller before continuing. Keep all coaching and safety rules.'); }
+            catch { lost(call); }
+          } else {
+            call.lastContact = now();
+            call.attached?.(true);
           }
         },
+        lost: recoverable => lost(call, recoverable),
+        heartbeat() { if (!call.reconnect) call.lastContact = now(); },
+        event: event => observe(call, event),
       });
     } catch { lost(call); }
   }
-  // Reattachment is cleanup only. Three seconds of replay cannot prove uninterrupted supervision.
+  // A restart has no continuous transcript or proven last contact. Recovery is always close-only.
   for (const { operation, provider: providerId } of journal.pending()) {
     if (!providerId) { report('live_create_unknown'); continue; }
     const call = make(operation);
@@ -224,7 +242,7 @@ export function createLiveSessions(bindings: Bindings) {
     }
   }
 
-  async function status(actor: AccountContext, key: string, action: 'events' | 'stop' | 'interrupt', signal: AbortSignal) {
+  async function status(actor: AccountContext, key: string, action: 'events' | 'stop' | 'resume', signal: AbortSignal, revision = -1, warningId = '') {
     lifecycle.assertActive(actor);
     const operation = journal.operation(actor.accountId, key);
     const call = calls.get(operation), original = call?.owner?.scope.actor;
@@ -233,8 +251,11 @@ export function createLiveSessions(bindings: Bindings) {
     if (action === 'stop') end(call);
     if (current(call)) {
       call.presence = now() + lease;
-      if (action === 'interrupt') { call.screen.interrupt(); call.wake?.(); }
-      if (action === 'events' && !call.screen.ready) {
+      if (action === 'resume' && !call.reconnect && call.screen.warning?.id === warningId) {
+        call.screen.resume(warningId);
+        changed(call);
+      }
+      if (action === 'events' && revision === call.revision) {
         if (call.wake) throw new DomainError(409, 'live_poll_pending');
         await new Promise<void>(resolve => {
           const wake = () => {
@@ -255,11 +276,11 @@ export function createLiveSessions(bindings: Bindings) {
     const active = current(call);
     const remainingMs = active ? Math.max(0, Math.floor(call.expires - now())) : 0;
     return {
-      state: call.confirmed ? 'closed' : active ? 'live' : 'ending',
+      state: call.confirmed ? 'closed' : !active ? 'ending' : call.reconnect ? 'reconnecting' : 'live',
       remainingMs, billableSeconds: call.seconds,
       warningSeconds: active && remainingMs <= 300_000 ? (remainingMs <= 60_000 ? 60 : 300) : null,
-      safetyReply: call.screen.safety, generation: call.screen.generation,
-      audio: active && call.started && action === 'events' ? call.screen.takeAudio() : [],
+      warning: call.screen.warning, revision: call.revision,
+      inputThrough: call.screen.inputThrough, outputThrough: call.screen.outputThrough,
     };
   }
   return {

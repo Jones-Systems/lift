@@ -35,7 +35,9 @@ const key = z.uuid();
 const request = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('start'), operationId: key, sdp: z.string().max(60_000)
     .regex(/^v=0\r?\n/).regex(/^m=audio /m).regex(/^m=application /m).refine(s => !/^m=(?!audio |application )/m.test(s)) }),
-  z.strictObject({ action: z.enum(['events', 'stop', 'interrupt']), operationId: key }),
+  z.strictObject({ action: z.literal('events'), operationId: key, revision: z.int().min(-1) }),
+  z.strictObject({ action: z.literal('resume'), operationId: key, warningId: z.string().min(1).max(256) }),
+  z.strictObject({ action: z.literal('stop'), operationId: key }),
 ]);
 
 export function liveRoutes<E extends Env>(sessions: LiveSessions, context: (c: Context<E>) => AccountContext) {
@@ -51,7 +53,8 @@ export function liveRoutes<E extends Env>(sessions: LiveSessions, context: (c: C
     c.header('Cache-Control', 'no-store');
     return c.json(input.action === 'start'
       ? await sessions.start(actor, input.operationId, input.sdp, c.req.raw.signal)
-      : await sessions.status(actor, input.operationId, input.action, c.req.raw.signal));
+      : await sessions.status(actor, input.operationId, input.action, c.req.raw.signal,
+        input.action === 'events' ? input.revision : -1, input.action === 'resume' ? input.warningId : ''));
   });
   return app;
 }

@@ -1,6 +1,5 @@
 import WebSocket from 'ws';
 import { z } from 'zod';
-import type { AudioFrame } from './screen.js';
 import type { CoachingRequestScope, ProviderOutcome } from '../contracts.js';
 
 export type RealtimeFailureEvidence =
@@ -25,15 +24,13 @@ export type LiveUsage = z.infer<typeof usage>;
 
 export type LiveListener = {
   ready(): void;
-  lost(): void;
+  lost(recoverable: boolean): void;
   event(event: LiveEvent): void;
-  audio(frame: AudioFrame): void;
-  inputActivity(): void;
+  heartbeat(): void;
 };
-const reflected = z.object({ delta: z.base64().min(4).max(256_000), start_ms: count, end_ms: count })
-  .refine(f => f.end_ms > f.start_ms && Buffer.byteLength(f.delta, 'base64') === 48 * (f.end_ms - f.start_ms));
 const events = z.discriminatedUnion('type', [
   z.object({ type: z.enum(['session.started', 'session.updated']), session: snapshot }),
+  z.object({ type: z.literal('session.instructions.appended'), client_event_id: id.optional() }),
   z.object({ type: z.literal('session.closed'), session: snapshot, usage, reason: id }),
   z.object({ type: z.literal('session.usage.updated'), usage }),
   z.object({ type: z.literal('session.delegation.created'), delegation: z.object({ id, target: z.literal('client') }), offset_ms: count }),
@@ -42,6 +39,7 @@ const events = z.discriminatedUnion('type', [
 export type LiveEvent = z.infer<typeof events> & { event_id: string };
 export interface LiveControl {
   answer(delegationId: string, content: string): void;
+  instruct(eventId: string, content: string): void;
   closeSession(): void;
   disconnect(): void;
 }
@@ -89,9 +87,11 @@ export function createLiveProvider(settings: LiveSettings, network: LiveNetwork 
             session: {
               model, audio: { output: { voice } }, store: false, safety_identifier: safetyId,
               delegation: { type: 'client' }, wake_policy: { type: 'speech' }, idle_timeout_s: 30,
-              instructions: 'Delegate every question to the server. Speak only its exact commentary. Never improvise advice or change a plan.',
+              instructions: 'Converse naturally as a workout coach. Before stating training facts, numbers, research or anything ' +
+                'about the caller’s plan, always delegate to the backend. Use only its result and keep all qualifications. ' +
+                'If unavailable say you cannot check right now. Never change a plan, diagnose or advise through symptoms.',
               client: { data_channel: { allowed_client_events: [],
-                allowed_server_events: ['session.started', 'session.closed', 'error'].map(type => ({ type })) } },
+                allowed_server_events: ['session.started', 'session.closed', 'session.input_transcript.delta', 'session.output_transcript.delta', 'error'].map(type => ({ type })) } },
             },
             transport: { type: 'webrtc', sdp: offer },
           }),
@@ -117,42 +117,33 @@ export function createLiveProvider(settings: LiveSettings, network: LiveNetwork 
         clearInterval(heartbeat);
         socket.terminate();
       };
-      const lost = () => {
+      const lost = (recoverable = true) => {
         if (done) return;
         disconnect();
-        listener.lost();
+        listener.lost(recoverable);
       };
       const heartbeat = setInterval(() => {
         if (socket.readyState !== WebSocket.OPEN) return;
         if (!alive) return lost();
         alive = false;
         try { socket.ping(); } catch { lost(); }
-      }, 2000);
-      socket.on('pong', () => { alive = true; });
-      socket.on('error', lost).on('close', lost);
+      }, 500);
+      socket.on('pong', () => { alive = true; listener.heartbeat(); });
+      socket.on('error', () => lost()).on('close', () => lost());
       socket.on('open', () => { if (!done) listener.ready(); });
       socket.on('message', (data, binary) => {
         if (done) return;
         try {
           if (binary) throw new Error('binary');
           const raw = JSON.parse(data.toString());
-          // Audio reflection has no event ID. Input is never retained. Output goes through the playback gate.
-          if (raw.type === 'session.input_audio.append') {
-            // Conservative loss detector, not speech recognition. Loud background noise can also trip it.
-            const pcm = Buffer.from(z.base64().max(256_000).parse(raw.audio), 'base64');
-            if (!pcm.length || pcm.length % 2) throw new Error('invalid_audio');
-            for (let i = 0; i < pcm.length; i += 2) {
-              if (Math.abs(pcm.readInt16LE(i)) > 1000) { listener.inputActivity(); break; }
-            }
-            return;
-          }
-          if (raw.type === 'session.output_audio.delta') return listener.audio(reflected.parse(raw));
+          // WebRTC carries all audio. Reflected PCM is never played, analyzed, forwarded or retained.
+          if (raw.type === 'session.input_audio.append' || raw.type === 'session.output_audio.delta') return;
           if (['info', 'session.paused', 'session.resumed', 'session.commentary.appended'].includes(raw.type)) return;
           const event = events.parse(raw);
           if ('session' in event && event.session.id !== providerId) throw new Error('wrong_session');
           if ('delta' in event) fragment.parse(event);
           listener.event({ ...event, event_id: id.parse(raw.event_id) });
-        } catch { lost(); }
+        } catch { lost(false); }
       });
       function send(command: object) {
         if (done || socket.readyState !== WebSocket.OPEN) throw new Error('live_disconnected');
@@ -160,6 +151,7 @@ export function createLiveProvider(settings: LiveSettings, network: LiveNetwork 
       }
       return {
         disconnect,
+        instruct: (event_id, content) => send({ type: 'session.instructions.append', event_id, delegation_id: null, content }),
         closeSession: () => send({ type: 'session.close' }),
         answer: (delegation_id, content) => send({ type: 'session.commentary.append', delegation_id, content }),
       };

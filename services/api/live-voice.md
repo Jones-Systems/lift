@@ -9,10 +9,10 @@ The phone receives SDP only after the server has saved the provider ID and
 attached. The server measures one hour from admission, including negotiation,
 silence and standby. Earlier provider expiry wins. Authenticated status requests
 renew a short presence lease and carry remaining time, five-minute and one-minute
-warnings, playback decisions and any fixed safety reply.
+warnings, control state and any fixed safety reply.
 
 One server process exclusively owns a dedicated durable SQLite journal. Reserve
-before dispatch. Never retry creation after uncertain dispatch. Recover known
+before dispatch. Never retry creation after uncertain dispatch. After restart, recover known
 open IDs by attaching **only to close**, even in drain mode. Keep the ID and
 block a second call until the provider confirms closure. A crash between
 provider acceptance and durable ID capture cannot be made atomic with HTTP.
@@ -20,12 +20,17 @@ No answer has reached the phone at that point. Keep the unknown reservation
 for operator reconciliation. Neither client disconnect nor a close command
 proves billing ended.
 
-Use client delegation. Only Lift may supply grounded coaching text. Keep remote
-playback gated, screen rolling input and output independently with the shared
-safety rules, and terminate on lost supervision. A fixed reply travels outside
-model audio and survives call teardown. Tests use synthetic events, an injected
-clock, the real route and an isolated journal. Real provider timing, transcript
-accuracy, audio isolation and native compatibility require separate qualification.
+The phone plays WebRTC audio directly. Normal conversation and interruption
+stay on the media path. Client delegation asks Lift for facts, numbers, research
+and plan details. The instructions require grounded facts and forbid plan changes.
+No plan-writing tools are available. A missing, rejected or oversized lookup
+returns an inability to check, and conversation continues.
+
+Lift screens both rolling transcripts using the same coach rules as text.
+On detection, wake the pending phone request, mute both tracks on the device
+and speak the exact fixed text locally. Keep it on screen through teardown.
+An explicit resume referencing that warning permits another question.
+The clock keeps running during a warning. Only live media ends at the deadline.
 
 ## What to supply
 
@@ -40,20 +45,18 @@ accuracy, audio isolation and native compatibility require separate qualificatio
   configuration no Live routes, journal, timers or provider requests exist.
 - The grounding hook must map transcript context to a reviewed retrieval
   request, supply the same currentness and disclosure guards as standard
-  coaching, and select a short approved spoken answer preserving qualifications
-  and conflicts. That private mapping is **missing**. Missing evidence, gaps or
-  rejected disclosure end the call. A model-generated claim cannot grant itself
-  permission to play.
-- Use a qualified native client with a muted remote track, local speech,
-  interruptible mono PCM16LE playback at 24 kHz and an authenticated, non-retrying
-  transport. Review audio consent, privacy notices and retention before release.
+  coaching, and return short commentary preserving qualifications
+  and conflicts. That private mapping is **missing**. The provider can paraphrase
+  commentary. The 500-byte bound conservatively fits a 500-token append.
+- Use a qualified native client with reliable local track muting and speech,
+  background and call notifications and an authenticated, non-retrying transport. Review audio consent, privacy notices and retention before release.
   This code adds no screen.
 
 Use POST `/v1/coaching/live/session` with a fresh UUID `operationId` per attempt.
 `action: 'start'` includes an audio-only `sdp` offer with an `oai-events` channel.
-Apply the answer. Keep one `events` request outstanding, wait for
-`session.started`, use `interrupt` to discard interrupted speech and `stop` to
-end. A new operation ID cannot bypass a pending call. Only `closed` confirms
+Apply the answer. Keep one `events` request outstanding with the last
+`revision` (initially -1), wait for `session.started`, use `resume` with
+`warningId` after a warning and `stop` to end. A new operation ID cannot bypass a pending call. Only `closed` confirms
 termination. Never retry a lost start. After ten seconds without presence the
 server closes the call.
 
@@ -79,12 +82,20 @@ time from them. No conversation content is stored.
 With separate approval and a real key, check creation, standby wake, restricted
 events, delegation timing, repeated interruptions, transcript loss, expiry,
 one-hour cutoff, revocation, deletion, phone calls, restart and final charges
-against provider records. Verify exact safety speech even at timeout. Reflected
-audio is held until the output transcript matches the entire approved response.
-This adds latency. Model paraphrases can stop the session. Missing, late or
-incorrect transcripts, timestamp alignment and dropped frames can still cause
-missed warnings or incorrect playback. These properties remain unproven.
-Keep disabled unless device and provider tests establish acceptable behavior.
+against provider records. Verify exact safety speech even at timeout.
+Measure detection-to-mute delay and unsupported claims in a noisy gym, including
+late and overlapping phrases. The model can say words before a match arrives.
+Free speech cannot be checked sentence by sentence in advance. Prompting alone
+cannot guarantee delegation. A transcript can omit symptoms entirely.
+
+A sideband loss wakes the phone to mute. Reattach once and deduplicate by event
+ID. Require acknowledgement of a new instruction after replay within 2.5 seconds
+of last contact, inside the documented three seconds. Otherwise close. Verify
+replay ordering, acknowledgement and phone mute latency before relying on this.
+A lost phone control request also mutes locally. Gym noise and silence have no
+transcript deadline. The phone compares delivered transcript ranges with the
+server's progress. Persistent divergence, or sustained model speech without
+captions, ends the call. A missing phrase on both streams can still go unnoticed.
 
 To switch off, first stop new phone starts, then use `mode: 'drain'` with the
 same credentials and storage. Restart attaches only to close pending IDs.
