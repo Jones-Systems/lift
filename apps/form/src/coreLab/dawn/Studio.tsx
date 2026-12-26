@@ -3,6 +3,11 @@ import { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 // The room is built in paper layers, with a key light from the upper left.
 // The window frame and the bands of light on the floor share a vanishing point.
 export function WindowLight() {
+  return <G><WindowSky /><WindowSun /><WindowHills /><Curtain /></G>;
+}
+
+// The same layers one by one, for a scene that moves them.
+export function WindowSky() {
   return (
     <G>
       <Path fill="#F8E8C9" d="M36 232C47 177 18 107 66 52C100 13 151 28 185 18C241 1 315 7 338 77C352 120 331 151 361 196L370 239Z" />
@@ -11,15 +16,36 @@ export function WindowLight() {
       <Path fill="#FFFEF8" d="M63 231L62 127C62 58 113 16 178 16C247 16 293 63 293 127L293 232Z" />
       <Path fill="#ACDAD8" d="M73 222L72 127C71 68 118 27 178 27C239 27 282 69 282 127L282 222Z" />
       <Path fill="#D3EEEA" d="M82 222L81 128C79 75 124 33 181 33C236 33 279 75 282 127L282 222Z" />
+    </G>
+  );
+}
+
+export function WindowSun() {
+  return (
+    <G>
       <Circle cx={151} cy={113} r={68} fill="#FBEAB7" />
       <Circle cx={148} cy={109} r={63} fill="#FFD266" />
       <Path fill="#FFBB48" d="M87 124Q143 136 210 102C215 151 154 193 110 159Q91 145 87 124Z" />
+    </G>
+  );
+}
+
+export function WindowHills() {
+  return (
+    <G>
       <Path fill="#FFF7DF" d="M73 150Q84 143 104 148C130 154 158 137 176 142C199 148 212 130 236 139L282 154V222H74Z" />
       <Path fill="#FFDFAC" d="M74 186C117 197 126 162 165 164C212 166 237 169 282 144V222H74Z" />
       <Path fill="#F7BE91" d="M74 196Q100 181 124 190T197 197Q240 163 282 175V223H74Z" />
       <Path fill="#FFFDF2" d="M97 54L104 48L107 226H99ZM242 45L249 53L251 226H243ZM73 126L282 123V130L73 133Z" />
       <Path fill="#FFFDF5" d="M53 219L301 217L308 225L54 229Z" />
       <Path fill="#E2BA84" d="M54 229L308 225L302 230L55 235Z" />
+    </G>
+  );
+}
+
+export function Curtain() {
+  return (
+    <G>
       <Path fill="#FFEAB9" d="M279 41C321 116 264 164 289 229Q311 244 349 226C316 161 365 89 308 45Z" />
       <Path fill="#F8CC87" d="M288 42C347 118 278 169 308 237L330 233C296 169 365 93 288 42Z" />
       <Path fill="#FFF8DE" d="M302 45C354 97 319 153 322 179C322 143 365 94 302 45Z" />
@@ -58,9 +84,16 @@ export function Mat() {
 }
 
 function RubberPlant() {
+  return <G><PlantShadow /><PlantLeaves /><PlantPot /></G>;
+}
+
+export function PlantShadow() {
+  return <Ellipse cx={42} cy={251} rx={38} ry={5} fill="#E1BF95" />;
+}
+
+export function PlantLeaves() {
   return (
     <G>
-      <Ellipse cx={42} cy={251} rx={38} ry={5} fill="#E1BF95" />
       <Path d="M42 225Q37 167 26 139M39 217Q39 162 72 144M42 224L11 177M42 219Q50 190 74 183" stroke="#306959" strokeWidth={3} fill="none" />
       <Path fill="#589376" d="M36 172C37 151 7 156 14 112C49 128 34 151 36 172Z" />
       <Path fill="#2C695A" d="M36 172C34 155 7 153 14 112Q28 155 36 172Z" />
@@ -70,6 +103,13 @@ function RubberPlant() {
       <Path fill="#6F9F7D" d="M31 206L1 161Q27 164 31 206Z" />
       <Path fill="#4D967D" d="M45 211Q58 165 92 178Q81 205 45 211Z" />
       <Path fill="#216052" d="M45 211Q70 188 92 178Q80 206 45 211Z" />
+    </G>
+  );
+}
+
+export function PlantPot() {
+  return (
+    <G>
       <Path fill="#D07D59" d="M12 210L69 207L61 247Q40 256 22 249Z" />
       <Path fill="#F7AE79" d="M12 210L44 209L44 251L22 249Z" />
       <Path fill="#FBD3A4" d="M12 210L69 207L66 218Q41 222 14 219Z" />

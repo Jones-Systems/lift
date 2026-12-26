@@ -1,0 +1,31 @@
+{
+  "code": "M3",
+  "title": "Dawn",
+  "state": "draft",
+  "summary": "Dawn keeps its sunrise home screen and soft light, and every other screen now does its own job with room to breathe.",
+  "changes": [
+    "Edit workout now edits the workout itself: swap, reorder, add or remove movements, and set the weight and reps for each set.",
+    "Settings and the weekly schedule have their own clearly named screens, and the calendar sits high on Today.",
+    "The Workout tab shows what is in the workout and waits for you to start it.",
+    "During a workout the movement and its steps stay at the top while you log, and rest has something to do.",
+    "Finishing celebrates the workout, then offers to open it in History.",
+    "Progress has real charts for weight lifted and minutes, and Coach always has a text box."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Today", "path": "?studio=dawn&at=today" },
+    { "title": "Workout tab", "path": "?studio=dawn&at=ready" },
+    { "title": "During a workout", "path": "?studio=dawn&at=workout" },
+    { "title": "Rest", "path": "?studio=dawn&at=rest" },
+    { "title": "Pause", "path": "?studio=dawn&at=pause" },
+    { "title": "Finish", "path": "?studio=dawn&at=finish" },
+    { "title": "Plan", "path": "?studio=dawn&at=plan" },
+    { "title": "Edit workout", "path": "?studio=dawn&at=edit" },
+    { "title": "Weekly schedule", "path": "?studio=dawn&at=schedule" },
+    { "title": "Progress", "path": "?studio=dawn&at=progress" },
+    { "title": "History", "path": "?studio=dawn&at=history" },
+    { "title": "Coach", "path": "?studio=dawn&at=coach" },
+    { "title": "Settings", "path": "?studio=dawn&at=settings" },
+    { "title": "Exercise snack", "path": "?studio=dawn&at=snack" }
+  ]
+}

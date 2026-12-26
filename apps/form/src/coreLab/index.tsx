@@ -7,6 +7,7 @@ import { IllustrationProvider } from '../features/shared/illustration';
 import { haptic } from '../features/shared/motion';
 import { AthleteEdition, studioAthlete } from './athlete';
 import { dawn } from './dawn';
+import { DawnJourney } from './dawn/journey';
 import { pace } from './pace';
 import { grove } from './grove';
 import { Intake } from './intake';
@@ -38,7 +39,8 @@ export function CoreLab({ launch, leave }: { launch: Launch; leave?: () => void 
       <StudioOptions.Provider value={{ mode: launch.mode ?? 'basic' }}>
         <AthleteEdition.Provider value={launch.edition}>
           <IllustrationProvider renderers={renderers}>
-            <Journey key={launch.edition + launch.at} {...launch} leave={leave} />
+            {launch.edition === 'dawn' ? <DawnJourney key={launch.screen ?? launch.at} {...launch} leave={leave} />
+              : <Journey key={launch.edition + launch.at} {...launch} leave={leave} />}
           </IllustrationProvider>
         </AthleteEdition.Provider>
       </StudioOptions.Provider>

@@ -1,0 +1,55 @@
+import { createContext, useContext } from 'react';
+import type { Direction, Plan, Profile, Session } from '../../contract';
+import type { Schedule } from '../../Reschedule';
+import type { Ahead, DayMark, Slot, Snack } from './model';
+
+/** Every address inside the Dawn journey. Each one opens directly with `?studio=dawn&at=<name>`. */
+export const screens = [
+  'welcome', 'intake', 'today', 'plan', 'ready', 'workout', 'coach', 'progress', 'history', 'edit', 'finish',
+  'settings', 'schedule', 'snack', 'groups', 'account', 'body', 'conflict',
+] as const;
+export type Screen = typeof screens[number];
+/** Why the coach was opened, so the first words fit. */
+export type CoachTopic = 'unwell' | 'not-working' | 'open';
+
+export type DawnState = {
+  design: Direction; reduced: boolean; now: number;
+  profile: Profile; setProfile(next: Profile): void;
+  /** Today's workout as the person has edited it. */
+  plan: Plan;
+  /** Every workout in the rotation, edits included. */
+  plans: Record<Slot, Plan>; setPlan(slot: Slot, plan: Plan): void; resetPlan(slot: Slot): void; edited(slot: Slot): boolean;
+  /** The workout the Edit screen shows. */
+  editing: Slot;
+  upcoming: Ahead[]; week: DayMark[];
+  active: Session | null; setActive(session: Session): void;
+  history: Session[]; latest: Session | null; snacks: Snack[]; addSnack(snack: Snack): void;
+  group: { title: string; update: string };
+  schedule: Schedule; scheduleText?: string; reschedule?(): void;
+  /** Which saved workout the Finish or History screen should show. */
+  focus?: string;
+  topic: CoachTopic;
+  cues: Readonly<Record<string, string>>; pickCue(moveId: string, cue: string): void;
+  go: {
+    back(): void; today(): void; plan(): void; progress(): void; settings(): void; schedule(): void; snack(): void;
+    groups(shareId?: string): void; account(): void; body(): void; setup(): void;
+    /** Opens the page that names today's workout and lists it. Nothing starts from here. */
+    ready(): void;
+    /** Starts, or returns to, a workout. Call it only from a button that says so. */
+    start(resume?: Session): void;
+    edit(slot?: Slot): void; coach(topic?: CoachTopic): void; history(focus?: string): void; finish(id: string): void;
+  };
+  /** Tells an enclosing review page which screen shows. Call it for states inside a screen, such as `rest`. */
+  report(name: string): void;
+  /** Returns false when nothing was written. */
+  save(session: Session): boolean | void;
+  resumable(session: Session): boolean;
+};
+
+const Context = createContext<DawnState | null>(null);
+export const DawnProvider = Context.Provider;
+export function useDawn(): DawnState {
+  const state = useContext(Context);
+  if (!state) throw Error('Dawn screens need the Dawn journey');
+  return state;
+}

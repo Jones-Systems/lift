@@ -21,6 +21,8 @@ export type Move = {
   kg: number; cue: string; weighted: boolean;
   /** Alternative reminders for the same movement. `cue` is the default. */
   cues?: readonly string[];
+  /** What each planned set asks for, when sets differ. Without it every set is `reps` at `kg`. */
+  targets?: readonly { reps: number; kg: number }[];
 };
 export type Plan = { name: string; minutes: number; moves: Move[]; total: number; reason: string };
 /** `split` is the seconds from the previous confirmation to this one, when the set was logged live. */

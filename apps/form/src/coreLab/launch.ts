@@ -8,6 +8,8 @@ export type Launch = {
   mode?: 'basic' | 'advanced';
   /** Rehearses one failed save so its recovery can be reviewed. The walkthrough never contacts a service. */
   fault?: 'save';
+  /** The requested screen as written. Dawn opens a few more screens directly than `at` lists. */
+  screen?: string;
 };
 
 // Authenticated editions are build choices. A studio URL can open sample
@@ -25,6 +27,7 @@ export function launchOptions(query: URLSearchParams | null): Launch | null {
   return {
     edition, at, still: query?.get('motion') === 'reduce',
     mode: query?.get('mode') === 'advanced' ? 'advanced' : 'basic',
+    ...(edition === 'dawn' && query?.get('at') ? { screen: query.get('at')! } : {}),
     ...(query?.get('fault') === 'save' ? { fault: 'save' as const } : {}),
   };
 }

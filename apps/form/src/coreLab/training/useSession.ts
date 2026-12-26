@@ -23,7 +23,10 @@ function nextSet({ plan, entries }: Session) {
   const move = plan.moves[index];
   const done = entries.filter(e => e.moveId === move.id);
   const previous = done.at(-1);
-  const draft: Entry = previous ?? { moveId: move.id, reps: move.reps, kg: move.weighted ? move.kg : 0 };
+  // A plan with its own numbers for this set leads. Otherwise the last set carries over.
+  const target = move.targets?.[done.length];
+  const draft: Entry = target ? { moveId: move.id, reps: target.reps, kg: move.weighted ? target.kg : 0 }
+    : previous ?? { moveId: move.id, reps: move.reps, kg: move.weighted ? move.kg : 0 };
   return { move, index, number: done.length + 1, previous, draft };
 }
 

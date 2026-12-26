@@ -6,7 +6,7 @@ import { Groups } from '../../src/coreLab/groups';
 import { pace } from '../../src/coreLab/pace';
 import * as typeScale from '../../src/coreLab/typeScale';
 
-const open = (at: Visit) => render(<CoreLab launch={{ edition: 'dawn', at, still: true }} />);
+const open = (at: Visit) => render(<CoreLab launch={{ edition: 'grove', at, still: true }} />);
 const press = (name: string | RegExp, role: 'button' | 'radio' | 'checkbox' | 'tab' = 'button') =>
   fireEvent.press(screen.getByRole(role, { name, disabled: false }));
 
@@ -34,7 +34,7 @@ describe('CoreLab groups', () => {
     jest.spyOn(Date, 'now').mockReturnValue(new Date(2026, 5, 10, 12).getTime());
     await open('recap');
     expect(screen.getByText('Full-body strength')).toBeTruthy();
-    await press('Share a win with a group');
+    await press('Share a win');
     await press('Choose Morning Crew. Post as Bluebird');
     await press(win, 'radio');
     await press('Preview post');
@@ -44,7 +44,7 @@ describe('CoreLab groups', () => {
     expect(screen.queryByText(/Alex|Full-body strength|\d+ (sets|reps)/)).toBeNull();
   }
 
-  test.each(['dawn', 'pace', 'grove'] as const)('%s keeps check-ins whole on the Groups row and speaks the plain words', async edition => {
+  test.each(['pace', 'grove'] as const)('%s keeps check-ins whole on the Groups row and speaks the plain words', async edition => {
     await render(<CoreLab launch={{ edition, at: 'today', still: true }} />);
     // A word joiner after the hyphen stops a wrap inside check-ins. The label stays plain text.
     const row = screen.getByRole('button', { name: /^Morning Crew\. 4 of 5 group check-ins$|^Groups\. Morning Crew +· +4 of 5 group check-ins$/ });
@@ -162,12 +162,12 @@ describe('CoreLab groups', () => {
     expect(screen.getByRole('button', { name: /^Choose Morning Crew/ })).toBeTruthy();
   });
 
-  test('Dawn confirms the same note separately for another group and forgets only the group left', async () => {
+  test('Grove confirms the same note separately for another group and forgets only the group left', async () => {
     await previewWin();
     await press('Share with Morning Crew');
     await settle();
     await press('Back to recap');
-    await press('Share a win with a group');
+    await press('Share a win');
     await press('Find another group');
     await press(/^Preview Steady Steps\./);
     await press('Firefly', 'radio');
@@ -183,7 +183,7 @@ describe('CoreLab groups', () => {
     await press('Share with Steady Steps');
     await settle();
     await press('Back to recap');
-    await press('Share a win with a group');
+    await press('Share a win');
     expect(screen.getAllByText(win)).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'View in Activity · Morning Crew' })).toBeTruthy();
     await press('View in Activity · Steady Steps');
@@ -191,7 +191,7 @@ describe('CoreLab groups', () => {
     await press('Manage');
     await press('Leave group');
     await press('Leave group');
-    await press('Share a win with a group');
+    await press('Share a win');
     expect(screen.queryByText(/Steady Steps|Firefly/)).toBeNull();
     await press('View in Activity');
     expect(screen.getByText('Bluebird (you)')).toBeTruthy();
@@ -200,7 +200,7 @@ describe('CoreLab groups', () => {
 
   test('joining from a recap carries the group into the draft and Activity returns to the same private recap', async () => {
     await open('partial');
-    await press('Share a win with a group');
+    await press('Share a win');
     await press('Find another group');
     await press(/^Preview Steady Steps\./);
     await press('Firefly', 'radio');
