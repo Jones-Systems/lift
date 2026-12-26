@@ -133,10 +133,14 @@ describe('pre-set clip setup', () => {
     expect(check(far, 'squat')).toEqual({ status: 'not_ready', reasons: [{ code: 'too_far' }] });
   });
 
-  test('presses need the arm chain, and overhead alignment also needs the foot', () => {
-    expect(check(preSetFrames('bench_press').map(frame => edit(frame, 'rightKnee')), 'bench_press')).toEqual(ready);
-    expect(check(preSetFrames('bench_press').map(frame => edit(frame, 'rightWrist')), 'bench_press'))
+  test('presses need the arm and torso, and overhead alignment also needs the foot', () => {
+    const bench = preSetFrames('bench_press');
+    expect(check(bench.map(frame => edit(frame, 'rightKnee')), 'bench_press')).toEqual(ready);
+    expect(check(bench.map(frame => edit(frame, 'rightWrist')), 'bench_press'))
       .toEqual({ status: 'not_ready', reasons: [{ code: 'joint_not_seen', part: 'wrist', side: 'right' }] });
+    const hipHidden = bench.map(frame => edit(edit(frame, 'leftHip', { confidence: 0.7 }), 'rightHip'));
+    expect(check(hipHidden, 'bench_press'))
+      .toEqual({ status: 'not_ready', reasons: [{ code: 'joint_not_seen', part: 'hip', side: 'right' }] });
     expect(check(preSetFrames('overhead_press').map(frame => edit(frame, 'rightToe', { source: 'inferred' })), 'overhead_press'))
       .toEqual({ status: 'not_ready', reasons: [{ code: 'joint_not_seen', part: 'foot', side: 'right' }] });
   });

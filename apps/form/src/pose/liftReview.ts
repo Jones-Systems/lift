@@ -163,10 +163,12 @@ function preSetBar(bar: PreSetFrame['bar']): Visibility {
   return atFrameEdge(bar) ? 'cut_off' : 'seen';
 }
 
-/** Overhead bar alignment needs the foot. A bench review needs only the arm chain. */
+/** Pressing needs the arm and torso in view. Overhead bar alignment also needs the foot. */
 function preSetParts(exercise: ExerciseKind, side: Side): SetupPart[] {
   const chain = chainOf(side);
-  const parts = exercise === 'overhead_press' ? [...ARM_CHAIN, 'hip', 'ankle'] as const : chainParts(exercise);
+  const pressParts = [...ARM_CHAIN, 'hip'] as const;
+  const parts = exercise === 'overhead_press' ? [...pressParts, 'ankle'] as const
+    : exercise === 'bench_press' ? pressParts : LEG_CHAIN;
   const required: SetupPart[] = parts.map(part => ({ part, joints: [chain[part]], side }));
   if (exercise !== 'bench_press') required.push({ part: 'foot', joints: [chain.heel, chain.toe], side });
   return required;
