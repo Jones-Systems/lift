@@ -77,7 +77,12 @@ export function createWearablePersistence(deps: WearablePersistenceDependencies)
     }); },
     measures: (ctx,from,to,limit) => read(ctx,()=>{
       integer(limit);if(limit>1001)fail('health_summary_limit',413);
-      return (db.prepare('SELECT data FROM wearable_measures WHERE account_id=? AND day>=? AND day<=? ORDER BY day,connection_id,record_id LIMIT ?')
+      // A raw page can contain only tombstones or old generations and hide every current measurement.
+      return (db.prepare(`SELECT m.data FROM wearable_measures m
+        JOIN wearable_connections c ON c.account_id=m.account_id AND c.connection_id=m.connection_id AND c.generation=m.generation
+        WHERE m.account_id=? AND m.day>=? AND m.day<=?
+          AND json_extract(m.data,'$.deleted')=0 AND json_extract(c.data,'$.connected')=1
+        ORDER BY m.day,m.connection_id,m.record_id LIMIT ?`)
         .all(ctx.accountId,from,to,limit) as {data:string}[]).map(row=>decode<StoredMeasure>(row)!);
     }),
     receipt: (ctx,key) => read(ctx,()=>receipt(ctx,key)),

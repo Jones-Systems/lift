@@ -22,10 +22,8 @@ export function createFeedbackComparisonInputs(deps: FeedbackServiceDependencies
   for (const recipe of recipes) if (recipe.comparisonIds && (!Array.isArray(recipe.comparisonIds)
       || recipe.comparisonIds.some(id => !text(id)) || new Set(recipe.comparisonIds).size !== recipe.comparisonIds.length)) failure();
 
-  return function prepare(context: AccountContext, records: readonly FeedbackRecord[], bindings: ReadonlyMap<string, FeedbackBinding | null>,
-    graph: readonly DerivedFeedback[]) {
-    const recordMap = new Map(records.map(record => [record.recordId, record]));
-    const roots = new Map(graph.map(node => [node.id, node.lineage.map(source => source.recordId)]));
+  return function prepare(context: AccountContext, recordMap: ReadonlyMap<string, FeedbackRecord>,
+    bindings: ReadonlyMap<string, FeedbackBinding | null>, roots: ReadonlyMap<string, readonly string[]>) {
     function readAll(): Map<string, FeedbackComparisonLineage[]> {
       const observed = new Map<string, ComparisonRead | null>();
       for (const id of new Set(recipes.flatMap(recipe => recipe.comparisonIds ?? []))) {

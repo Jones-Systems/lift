@@ -21,6 +21,12 @@ CREATE TABLE IF NOT EXISTS body_scan_receipts (
 
 export const BODY_SCAN_CAPACITY = 100;
 export type SavedBodyScan = BodyScanSaveRequest & { id: string; createdAt: string };
+type ScanRow = { id: string; assessment: string; createdAt: string };
+const selectScans = 'SELECT id, assessment, created_at AS createdAt FROM body_scan_results WHERE account_id=?';
+const recentScans = `${selectScans} ORDER BY created_at DESC, rowid DESC LIMIT ?`;
+const decodeScan = (row: ScanRow): SavedBodyScan => ({
+  id: row.id, createdAt: row.createdAt, ...(JSON.parse(row.assessment) as BodyScanSaveRequest),
+});
 
 // Media-like keys or long strings are refused with a dedicated code before schema parsing so a client that tries to
 // send a photo learns that photos are never accepted here, not merely that a field is unknown.
@@ -48,12 +54,17 @@ export function bodyScanTablesPresent(db: Sqlite): boolean {
 }
 
 export function createBodyScans(db: Sqlite, now: () => Date = () => new Date()) {
-  let present = bodyScanTablesPresent(db);
-  const ensure = () => { if (!present) { db.exec(bodyScanSchemaSql); present = true; } };
+  // Another handle can create the tables. Only cache their presence after the outer transaction commits.
+  let present = !db.inTransaction && bodyScanTablesPresent(db);
+  const hasTables = () => {
+    if (present) return true;
+    const found = bodyScanTablesPresent(db);
+    if (!db.inTransaction) present = found;
+    return found;
+  };
   const read = (accountId: string, id: string): SavedBodyScan | null => {
-    const row = db.prepare('SELECT id, assessment, created_at AS createdAt FROM body_scan_results WHERE account_id=? AND id=?')
-      .get(accountId, id) as { id: string; assessment: string; createdAt: string } | undefined;
-    return row ? { id: row.id, createdAt: row.createdAt, ...(JSON.parse(row.assessment) as BodyScanSaveRequest) } : null;
+    const row = db.prepare(`${selectScans} AND id=?`).get(accountId, id) as ScanRow | undefined;
+    return row ? decodeScan(row) : null;
   };
   const key = (value: unknown) => {
     const parsed = idempotencyKey.safeParse(value);
@@ -65,7 +76,8 @@ export function createBodyScans(db: Sqlite, now: () => Date = () => new Date()) 
     const commandKey = key(rawKey);
     const hash = createHash('sha256').update(JSON.stringify({ operation, intent })).digest('hex');
     // Another server may have closed the account since the route checked it, so the check and the write share a transaction.
-    return withActiveWrite(db, actor, () => {
+    const result = withActiveWrite(db, actor, () => {
+      if (operation === 'save' && !hasTables()) db.exec(bodyScanSchemaSql);
       const prior = db.prepare('SELECT intent_hash, scan_id FROM body_scan_receipts WHERE account_id=? AND key=?')
         .get(actor.accountId, commandKey) as { intent_hash: string; scan_id: string } | undefined;
       if (prior) {
@@ -77,6 +89,8 @@ export function createBodyScans(db: Sqlite, now: () => Date = () => new Date()) 
         .run(actor.accountId, commandKey, hash, operation, value.scanId, now().toISOString());
       return value.result;
     });
+    if (!db.inTransaction) present = true;
+    return result;
   };
 
   return {
@@ -85,8 +99,6 @@ export function createBodyScans(db: Sqlite, now: () => Date = () => new Date()) 
       const parsed = bodyScanSaveRequestSchema.safeParse(raw);
       if (!parsed.success) throw new DomainError(422, 'body_scan_invalid_input');
       const input = parsed.data;
-      key(rawKey);
-      ensure();
       return receipt(actor, rawKey, 'save', input, () => {
         const { n } = db.prepare('SELECT count(*) AS n FROM body_scan_results WHERE account_id=?').get(actor.accountId) as { n: number };
         if (n >= BODY_SCAN_CAPACITY) throw new DomainError(409, 'body_scan_capacity');
@@ -101,23 +113,21 @@ export function createBodyScans(db: Sqlite, now: () => Date = () => new Date()) 
       });
     },
     list(actor: AccountContext): { items: SavedBodyScan[] } {
-      if (!present) return { items: [] };
-      const rows = db.prepare('SELECT id FROM body_scan_results WHERE account_id=? ORDER BY created_at DESC, rowid DESC LIMIT ?')
-        .all(actor.accountId, BODY_SCAN_CAPACITY) as { id: string }[];
-      return { items: rows.map(row => read(actor.accountId, row.id)!) };
+      if (!hasTables()) return { items: [] };
+      const rows = db.prepare(recentScans).all(actor.accountId, BODY_SCAN_CAPACITY) as ScanRow[];
+      return { items: rows.map(decodeScan) };
     },
     latest(actor: AccountContext): { scan: SavedBodyScan | null } {
-      if (!present) return { scan: null };
-      const row = db.prepare('SELECT id FROM body_scan_results WHERE account_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1')
-        .get(actor.accountId) as { id: string } | undefined;
-      return { scan: row ? read(actor.accountId, row.id) : null };
+      if (!hasTables()) return { scan: null };
+      const row = db.prepare(recentScans).get(actor.accountId, 1) as ScanRow | undefined;
+      return { scan: row ? decodeScan(row) : null };
     },
     delete(actor: AccountContext, rawId: string, rawKey: unknown): { deleted: true; id: string } {
       const parsed = scanId.safeParse(rawId);
       if (!parsed.success) throw new DomainError(404, 'body_scan_not_found');
       const id = parsed.data;
       key(rawKey);
-      if (!present) throw new DomainError(404, 'body_scan_not_found');
+      if (!hasTables()) throw new DomainError(404, 'body_scan_not_found');
       return receipt(actor, rawKey, 'delete', { id }, () => {
         // Scoped by account: another account's scan is indistinguishable from a missing one.
         if (!db.prepare('DELETE FROM body_scan_results WHERE account_id=? AND id=?').run(actor.accountId, id).changes) {
@@ -129,7 +139,7 @@ export function createBodyScans(db: Sqlite, now: () => Date = () => new Date()) 
     /** Account erasure for compositions that own deletion. Removes every derived scan and receipt. */
     erase(accountId: string): number {
       let count = 0;
-      if (!present) return count;
+      if (!hasTables()) return count;
       for (const table of bodyScanOwnedTables) count += db.prepare(`DELETE FROM ${table} WHERE account_id=?`).run(accountId).changes;
       return count;
     },
