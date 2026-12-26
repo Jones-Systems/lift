@@ -405,6 +405,32 @@ test('a legacy saved plan opens alongside a newer plan only after checking ident
   assert.deepEqual(f.opened, [plan.id]);
 });
 
+test('a partial exercise on an unrelated v2 plan does not block reopening the verified legacy plan', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const plan = receipt().plan;
+  const future = { id: 'future', schema: 'form.source-prescription-plan/v2', items: [{ id: 'i', exerciseId: 'squat' }] };
+  const f = await fixture();
+  f.read = () => ({ items: [future, plan] });
+  assert.deepEqual(await f.destination.openSavedPlan(), { status: 'opened' });
+  assert.deepEqual(f.cache, [plan]);
+  assert.deepEqual(f.opened, [plan.id]);
+  for (const fields of [{ exerciseId: '' }, { setTarget: 21 }, { targetKg: -1 }, { repMin: 10, repMax: 5 }]) {
+    future.items = [{ id: 'i', exerciseId: 'squat', ...fields }];
+    assert.deepEqual(await f.destination.openSavedPlan(), { status: 'unavailable', reason: 'invalid_readback' });
+  }
+});
+
+test('legacy readback refuses an unrelated newer plan naming another account in nested metadata', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const f = await fixture();
+  const future = { id: 'future', schema: 'form.source-prescription-plan/v2', origin: { kind: 'coach', details: [{ accountId: 'other' }] } };
+  f.read = () => ({ items: [receipt().plan, future] });
+  assert.deepEqual(await f.destination.openSavedPlan(), { status: 'unavailable', reason: 'invalid_readback' });
+  assert.deepEqual(f.opened, []);
+  future.origin.details[0].accountId = 'original';
+  assert.deepEqual(await f.destination.openSavedPlan(), { status: 'opened' });
+});
+
 test('another plan newer than the app does not stop the saved plan from opening, and a saved plan that is itself newer is never opened', async t => {
   t.mock.method(console, 'warn', () => {});
   const newer = id => ({ ...sourceReceipt().plan, id, schema: 'form.source-prescription-plan/v2' });

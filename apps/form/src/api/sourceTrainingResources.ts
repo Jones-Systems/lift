@@ -161,14 +161,9 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
       for (let i = 0; i < row.items.length; i++) {
         const entry = entries[String(i)];
         if (!entry || !Object.hasOwn(entry, 'value') || !entry.enumerable) return badInput();
-        const plan = record(entry.value);
-        if (Object.hasOwn(plan, 'accountId')) {
-          if (accountId === undefined || plan.accountId !== accountId) return badInput();
-          delete plan.accountId;
-        }
-        sent.push(plan);
+        sent.push(entry.value);
       }
-      const { items, newer } = replyItems('plan', sent, readPlan, { asked: { accountId }, keep: ['archived'] });
+      const { items, newer } = replyItems('plan', sent, item => readPlan(item, accountId), { asked: { accountId }, keep: ['archived'] });
       if (new Set([...items, ...newer].map(item => item.id)).size !== sent.length) return badInput();
       const inUse = newer.filter(plan => plan.archived !== true).map(plan => plan.id);
       return { items, ...(inUse.length ? { newer: inUse } : {}) };

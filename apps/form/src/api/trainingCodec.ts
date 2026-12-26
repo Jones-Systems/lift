@@ -9,7 +9,8 @@ import type {
 
 const invalid = (): never => { throw new Error('invalid_training_value'); };
 const has = (row: Record<string, unknown>, key: string): boolean => Object.hasOwn(row, key);
-function data(value: unknown, ancestors = new Set<object>()): unknown {
+type PlanReadScope = Readonly<{ accountId: string | undefined }>;
+function data(value: unknown, scope?: PlanReadScope, ancestors = new Set<object>()): unknown {
   if (value === null || typeof value !== 'object') {
     if (typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint') return invalid();
     return value;
@@ -29,14 +30,19 @@ function data(value: unknown, ancestors = new Set<object>()): unknown {
       for (let i = 0; i < length; i++) {
         const descriptor = descriptors[String(i)];
         if (!descriptor || !descriptor.enumerable) return invalid();
-        result.push(data(descriptor.value, ancestors));
+        result.push(data(descriptor.value, scope, ancestors));
       }
       return result;
     }
     const result: Record<string, unknown> = Object.create(null);
     for (const [key, descriptor] of Object.entries(descriptors)) {
       if (!descriptor.enumerable) return invalid();
-      result[key] = data(descriptor.value, ancestors);
+      // Check even fields a newer plan kind will discard. Only a scoped read can accept an echoed account.
+      if (scope && key === 'accountId') {
+        if (scope.accountId === undefined || descriptor.value !== scope.accountId) return invalid();
+        continue;
+      }
+      result[key] = data(descriptor.value, scope, ancestors);
     }
     return result;
   } finally { ancestors.delete(value); }
@@ -191,16 +197,15 @@ function planDuration(value: unknown, object: Read) {
 }
 function newerPlanItem(value: unknown, object: Read) {
   const row = object(value, ['id'], [...SOURCE_ITEM, ...LEGACY_ITEM]);
-  if (has(row, 'native')) knownVariant(() => sourceItem(row, object));
-  else if (has(row, 'exerciseId')) legacyItem(row, object);
-  else {
-    if (has(row, 'registeredDomain')) registeredDomain(row.registeredDomain, object);
-    if (has(row, 'load')) knownVariant(() => load(row.load, object));
-    if (has(row, 'setTarget')) num(row.setTarget, 1, 20);
-    const min = has(row, 'repMin') ? num(row.repMin, 1, 100) : 1;
-    if (has(row, 'repMax')) num(row.repMax, min, 100);
-    if (has(row, 'targetKg')) num(row.targetKg, 0, 500, false);
-  }
+  const prescription = has(row, 'native') ? native(row.native, object) : undefined;
+  const domain = has(row, 'registeredDomain') ? registeredDomain(row.registeredDomain, object) : undefined;
+  if (prescription && domain && prescription.exercise_id !== domain.identity.nativeId) return invalid();
+  if (has(row, 'load')) knownVariant(() => load(row.load, object));
+  if (has(row, 'exerciseId')) id(row.exerciseId);
+  if (has(row, 'setTarget')) num(row.setTarget, 1, 20);
+  const min = has(row, 'repMin') ? num(row.repMin, 1, 100) : 1;
+  if (has(row, 'repMax')) num(row.repMax, min, 100);
+  if (has(row, 'targetKg')) num(row.targetKg, 0, 500, false);
   return id(row.id);
 }
 function plan(value: unknown, object: Read): StoredPlan {
@@ -469,8 +474,8 @@ function movementGroupWeek(value: unknown): MovementGroupWeek {
     typicalRange: { min, max }, items: sent.filter(known), unmapped: setCounts(row.unmapped),
     ...(sent.some(item => !known(item) && item.confirmedSets > 0) ? { moreGroups: true as const } : {}) };
 }
-function decode<T>(value: unknown, parse: (value: unknown) => T): T {
-  try { return parse(data(value)); }
+function decode<T>(value: unknown, parse: (value: unknown) => T, scope?: PlanReadScope): T {
+  try { return parse(data(value, scope)); }
   catch (cause) {
     const error = new ApiError(0, 'training_response_invalid', 'The training response could not be verified. Keep the original command before retrying.', true);
     throw isNewerThanApp(cause) ? newerThanApp(error) : error;
@@ -485,7 +490,7 @@ export const decodeSetReceipt = (value: unknown): StoredSetReceipt => decode(val
   return { set: set(row.set, exact), sessionRevision: num(row.sessionRevision) };
 });
 /** A saved plan or workout that is only read, never the reply that confirms a change to it. */
-export const readPlan = (value: unknown): StoredPlan => decode(value, value => plan(value, object));
+export const readPlan = (value: unknown, accountId?: string): StoredPlan => decode(value, value => plan(value, object), { accountId });
 export const readWorkoutSession = (value: unknown): StoredWorkoutSession => decode(value, value => session(value, object));
 export const decodeHistory = (value: unknown): StoredHistory => decode(value, value => {
   const row = object(value, ['items', 'nextBefore']);

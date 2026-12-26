@@ -96,12 +96,9 @@ export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinati
         if (!page || !Array.isArray(page.items)) return unavailable('invalid_readback');
         // Source training has already separated newer plans. The legacy resource returns the raw list.
         const { items: entries, newer } = replyItems('plan', page.items, item => {
-          if (!item || typeof item !== 'object' || Array.isArray(item)) throw Error('invalid_readback');
-          const { accountId, ...plan } = item as Record<string, unknown>;
-          if (accountId !== undefined && accountId !== binding.accountId) throw Error('invalid_readback');
-          const validated = readPlan(plan);
+          const validated = readPlan(item, binding.accountId);
           // The reader leaves out fields this app does not know. What it kept must be exactly what the server sent.
-          if (!within(validated, plan)) throw Error('invalid_readback');
+          if (!within(validated, item)) throw Error('invalid_readback');
           return copy(validated) as StoredPlan;
         }, { asked: { accountId: binding.accountId } });
         const omitted = newer.map(plan => plan.id);

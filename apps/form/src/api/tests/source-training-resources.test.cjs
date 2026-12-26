@@ -247,6 +247,33 @@ for (const change of [{ items: [{ id: 'x', setTarget: 0 }] }, { items: [{ id: 'x
   });
 }
 
+test('a v2 item can keep its native prescription without the other v1 item fields', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const future = { id: 'later', schema: 'form.source-prescription-plan/v2', items: [{ id: 'i', native: item.native }] };
+  const f = await fixture(() => ({ items: [legacyPlan(), future] }));
+  assert.deepEqual(await f.source.plans(), { items: [legacyPlan()], newer: ['later'] });
+  for (const fields of [{ exerciseId: 'bad:id' }, { exerciseId: 'squat', setTarget: 0 }, { native: { ...item.native, sets: 0 } },
+    { native: item.native, registeredDomain: { ...item.registeredDomain, identity: { ...item.registeredDomain.identity, nativeId: 'wrong' } } }]) {
+    future.items = [{ id: 'i', ...fields }];
+    await assert.rejects(f.source.plans(), { code: 'training_response_invalid' });
+  }
+});
+
+for (const change of [
+  { origin: { kind: 'coach', accountId: 'ben' } },
+  { duration: { kind: 'exact', minutes: 20, accountId: 'ben' } },
+  { items: [{ ...item, load: { kind: 'later', details: [{ accountId: 'ben' }] } }] },
+  { schema: 'form.source-prescription-plan/v2', blocks: [{ options: { accountId: 'ben' } }] },
+]) {
+  test(`a newer plan refuses a conflicting nested account in ${Object.keys(change).at(-1)}`, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const f = await fixture(() => ({ items: [legacyPlan(), { ...plan(), ...change }] }));
+    await assert.rejects(f.source.plans('ada'), { code: 'training_response_invalid' });
+    await assert.rejects(f.source.plans(), { code: 'training_response_invalid' });
+    assert.deepEqual(await f.source.plans('ben'), { items: [legacyPlan()], newer: ['plan_1'] });
+  });
+}
+
 test('matching row accounts are projected before reading plans of either version', async t => {
   t.mock.method(console, 'warn', () => {});
   const coach = { ...plan(), origin: { kind: 'coach' }, accountId: 'ada' };
