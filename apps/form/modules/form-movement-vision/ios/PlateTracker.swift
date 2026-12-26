@@ -196,7 +196,8 @@ private struct PlateLuma {
 /// Keep the tap unchanged for recovery, even when the plate turns during a continuous track.
 private struct PlatePatch {
   private static let minimumVariance = 36.0
-  private let step: Int
+  let step: Int
+  let origin: CGPoint
   private let samples: [(x: Int, y: Int)]
   private let allowedX: Range<Int>, allowedY: Range<Int>
   private let seed: [Double]
@@ -227,6 +228,7 @@ private struct PlatePatch {
     allowedX = -left..<(image.width - right)
     allowedY = -top..<(image.height - bottom)
     self.step = step
+    origin = center
     self.samples = samples
     let values = samples.map { Double(image.pixels[(x + $0.x) * image.dx + (y + $0.y) * image.dy]) }
     guard let patch = Self.normalized(values) else { return nil }
@@ -245,7 +247,7 @@ private struct PlatePatch {
     return centered.map { $0 / sqrt(energy) }
   }
 
-  mutating func match(_ image: PlateLuma, near prediction: CGPoint, recovering: Bool, fast: Bool)
+  mutating func match(_ image: PlateLuma, near prediction: CGPoint, recovering: Bool, fast: Bool, atOrigin: Bool = false)
     -> (point: CGPoint, confidence: Double)? {
     let offsets = samples.map { $0.x * image.dx + $0.y * image.dy }
     let template = recovering ? seed : recent
@@ -280,7 +282,8 @@ private struct PlatePatch {
       }
     }
     // The coarse search stays bounded at camera resolutions. Refine down to one pixel.
-    search(fast ? 8 : 12, step)
+    // Look beyond the allowed return area as well, to detect competing sleeves.
+    search(atOrigin ? 24 : (fast ? 8 : 12), step)
     var spacing = step
     while spacing > 1 {
       spacing = (spacing + 1) / 2
@@ -313,6 +316,7 @@ final class PlateTracker {
   private var lastTimestamp = 0.0
   private var lastAcceptedTimestamp = 0.0
   private var recovering = false
+  private var pendingReturn: (point: CGPoint, frames: Int)?
 
   init(anchor: PlateAnchor, trackingLevel: VNRequestTrackingLevel) {
     self.anchor = anchor
@@ -334,6 +338,7 @@ final class PlateTracker {
       PlatePatch($0, center: estimate.center, rim: estimate.method == .contour ? estimate.radius : nil)
     }
     recovering = false
+    pendingReturn = nil
     filter = BarKalmanFilter(center: estimate.center, scale: Double(max(imageSize.width, imageSize.height)))
     let measured = estimate.method == .contour
     let pixelsPerMeter = anchor.diameterMm.flatMap { measured ? Double(side) / ($0 / 1000) : nil }
@@ -350,6 +355,7 @@ final class PlateTracker {
   func track(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double) -> BarTrackPoint {
     guard started, var filter, timestampSec.isFinite, timestampSec > lastTimestamp else {
       recovering = true
+      pendingReturn = nil
       return .occluded(timestampSec)
     }
     let dt = min(max(timestampSec - lastTimestamp, 1.0 / 240), Self.maximumGapSec)
@@ -360,25 +366,63 @@ final class PlateTracker {
     let elapsed = timestampSec - lastAcceptedTimestamp
     let scale = Double(max(imageSize.width, imageSize.height))
     let variance = pow(scale * 0.001, 2)
-    // A long loss requires another tap. A dropped frame must also confirm the original view.
-    recovering = recovering || dt > 0.1
-    guard elapsed <= Self.maximumGapSec, var candidate = patch,
+    // After a long gap the prediction is stale. Only look for the original view at
+    // the original tap, where the plate can settle between reps. Never search the frame.
+    let longLoss = elapsed > Self.maximumGapSec
+    if dt > 0.1 { pendingReturn = nil }
+    recovering = recovering || dt > 0.1 || longLoss
+    guard var candidate = patch,
       let match = PlateLuma.read(pixelBuffer, orientation, { image -> (point: CGPoint, confidence: Double)? in
         guard CGSize(width: image.width, height: image.height) == imageSize else { return nil }
-        return candidate.match(image, near: filter.position, recovering: recovering, fast: trackingLevel == .fast)
-      }),
-      (!recovering || filter.mahalanobis(match.point, measurementVariance: variance) <= 16),
-      hypot(match.point.x - filter.position.x, match.point.y - filter.position.y) <= scale * (2 * dt + 0.02)
-    else {
+        return candidate.match(image, near: longLoss ? candidate.origin : filter.position, recovering: recovering,
+          fast: trackingLevel == .fast, atOrigin: longLoss)
+      }) else {
+      pendingReturn = nil
       recovering = true
       filter.coast(within: imageSize)
       return .occluded(timestampSec)
     }
+
+    if longLoss {
+      guard confirmReturn(match.point, confidence: match.confidence, patch: candidate) else {
+        filter.coast(within: imageSize)
+        return .occluded(timestampSec)
+      }
+      filter = BarKalmanFilter(center: match.point, scale: scale)
+    } else {
+      guard (!recovering || filter.mahalanobis(match.point, measurementVariance: variance) <= 16),
+        hypot(match.point.x - filter.position.x, match.point.y - filter.position.y) <= scale * (2 * dt + 0.02)
+      else {
+        recovering = true
+        filter.coast(within: imageSize)
+        return .occluded(timestampSec)
+      }
+      filter.update(match.point, measurementVariance: variance)
+    }
     patch = candidate
-    filter.update(match.point, measurementVariance: variance)
     recovering = false
     lastAcceptedTimestamp = timestampSec
     return point(filter.position, timestampSec, match.confidence)
+  }
+
+  /// Require four consecutive, distinct matches near the tap. Compare with the first
+  /// position, not the last, so a passing object cannot walk the acceptance window.
+  private func confirmReturn(_ point: CGPoint, confidence: Double, patch: PlatePatch) -> Bool {
+    let step = CGFloat(patch.step)
+    guard confidence >= 0.85, hypot(point.x - patch.origin.x, point.y - patch.origin.y) <= 8 * step else {
+      pendingReturn = nil
+      return false
+    }
+    guard let pending = pendingReturn, hypot(point.x - pending.point.x, point.y - pending.point.y) <= 2 * step else {
+      pendingReturn = (point, 1)
+      return false
+    }
+    if pending.frames < 3 {
+      pendingReturn = (pending.point, pending.frames + 1)
+      return false
+    }
+    pendingReturn = nil
+    return true
   }
 
   func finish() {

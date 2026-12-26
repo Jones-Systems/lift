@@ -9,7 +9,8 @@ func check(_ condition: Bool, _ description: String) {
 }
 
 // The sleeve is smaller than the fallback region. The high-contrast rack behind it never moves.
-func frame(_ y: Int?, inverted: Bool = false, rotated: Bool = false, light: Int = 0, rack: Bool = true) -> CVPixelBuffer {
+func frame(_ y: Int?, inverted: Bool = false, rotated: Bool = false, light: Int = 0, rack: Bool = true,
+  angle: Double? = nil) -> CVPixelBuffer {
   var result: CVPixelBuffer?
   let width = rotated ? 480 : 320, height = rotated ? 320 : 480
   CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
@@ -20,6 +21,7 @@ func frame(_ y: Int?, inverted: Bool = false, rotated: Bool = false, light: Int 
   memset(CVPixelBufferGetBaseAddressOfPlane(buffer, 1), 128, CVPixelBufferGetBytesPerRowOfPlane(buffer, 1) * height / 2)
   let pixels = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)!.assumingMemoryBound(to: UInt8.self)
   let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+  let markX = Int(10 * cos(angle ?? 0)), markY = Int(10 * sin(angle ?? 0))
   for row in 0..<height {
     for col in 0..<width {
       let x = (rotated ? 319 - row : col) - 160
@@ -29,6 +31,7 @@ func frame(_ y: Int?, inverted: Bool = false, rotated: Bool = false, light: Int 
       var value = rack && abs(x) > 20 && v % 24 < 12 ? 240 : 40
       if r2 < 21 * 21 {
         value = r2 < 7 * 7 || (r2 > 13 * 13 && r2 < 17 * 17) ? 220 : 70
+        if angle != nil && (x - markX) * (x - markX) + (dy - markY) * (dy - markY) < 9 { value = 165 }
         if inverted { value = 255 - value }
       }
       pixels[row * stride + col] = UInt8(clamping: value + light)
@@ -66,7 +69,11 @@ for rotated in [false, true] {
   let path = PlateTracker.fillingShortGaps([before, gap, recovered])
   check(path[1].source == .interpolated, "only recorded playback bridges a short loss")
   for _ in 0..<25 { check(next(181, inverted: true).source == .occluded, "relocked onto a different sleeve") }
-  check(next(181).source == .occluded, "after prolonged loss a new tap is required")
+  check(next(181).source == .occluded, "a match away from the starting position cannot restart tracking")
+  for _ in 0..<3 { check(next(360).source == .occluded, "a glimpse must not restart tracking") }
+  check(next(nil).source == .occluded, "another obstruction interrupts confirmation")
+  for _ in 0..<3 { check(next(360).source == .occluded, "need consecutive matches after the interruption") }
+  check(follows(next(360), 360), "a stable return to the tap should start a fresh track")
   tracker.finish()
 }
 // A plate near the floor can be partially outside the frame. Keep the visible part of the seed.
@@ -88,6 +95,40 @@ check(repeated.start(frame(nil), orientation: .up, timestampSec: 0).source == .t
 check(repeated.track(frame(nil), orientation: .up, timestampSec: 0.02).source == .occluded, "ambiguous match")
 _ = repeated.track(frame(nil, rack: false), orientation: .up, timestampSec: 0.04)
 check(repeated.track(frame(nil), orientation: .up, timestampSec: 0.08).source == .occluded, "ambiguous recovery")
+
+for i in 1...24 {
+  check(repeated.track(frame(nil), orientation: .up, timestampSec: 0.08 + Double(i) / 30).source == .occluded,
+    "a long absence cannot make repeated edges distinct")
+}
+
+// Six reps with floor and top pauses, a rotating mark and gradual exposure changes. Block rep three.
+func checkSet(blocked: Range<Int>) {
+  let tracker = PlateTracker(anchor: PlateAnchor(x: 0.5, y: 0.75, diameterMm: nil), trackingLevel: .accurate)
+  let cycle = 132
+  var raw = [BarTrackPoint]()
+  for i in 0..<(6 * cycle) {
+    let phase = i % cycle
+    let progress = min(max(min(phase - 24, 114 - phase), 0), 36)
+    let y = Int((270 + 90 * cos(Double.pi * Double(progress) / 36)).rounded())
+    let pixels = frame(blocked.contains(i) ? nil : y, light: i / 30, angle: Double(i) * 0.006)
+    let point = i == 0 ? tracker.start(pixels, orientation: .up, timestampSec: 0)
+      : tracker.track(pixels, orientation: .up, timestampSec: Double(i) / 30)
+    raw.append(point)
+    if blocked.contains(i) { check(point.source == .occluded, "reported an invisible plate") }
+    if let p = point.location {
+      check(hypot(p.x * 320 - 160, p.y * 480 - Double(y)) <= 0.08 * 180, "wrong plate in set")
+    } else if (i / cycle != 2) && (24...114).contains(phase) {
+      check(false, "lost a visible rep before or after the blockage")
+    }
+  }
+  let filled = PlateTracker.fillingShortGaps(raw)
+  check(blocked.allSatisfy { filled[$0].source == .occluded }, "interpolated across a long loss")
+  tracker.finish()
+}
+for (phase, length) in [(4, 21), (42, 45), (60, 90)] {
+  let start = 2 * 132 + phase
+  checkSet(blocked: start..<(start + length))
+}
 
 if !failures.isEmpty {
   print(Set(failures).sorted().joined(separator: "\n"))
