@@ -30,7 +30,7 @@ export function Tabs({ current, select }: { current: Tab; select(tab: Tab): void
           <Tap key={key} role="tab" label={label} state={{ selected: on }} feel="selection" testID={'tab-' + key} onPress={() => select(key)}
             style={[s.tab, wrap && s.wideTab]}>
             <Icon name={icon} size={p.size.icon} color={on ? p.theme.action : p.theme.muted} />
-            <Txt role="small" color={on ? p.theme.accent : p.theme.muted} style={on && s.on} center>{label}</Txt>
+            <Txt role="small" color={on ? p.theme.action : p.theme.muted} style={on && s.on} center>{label}</Txt>
           </Tap>
         );
       })}

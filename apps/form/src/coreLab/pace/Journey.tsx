@@ -11,13 +11,14 @@ import { Intake } from '../intake';
 import { Notice } from '../kit';
 import type { Launch } from '../launch';
 import { Account } from '../Profile';
-import { Reschedule, scheduleLabel, unmoved, type Schedule } from '../Reschedule';
+import { scheduleLabel, unmoved, type Schedule } from '../Reschedule';
 import { PaceProvider, useScreenName, type Crew, type PaceApp, type Route, type Stage } from './app';
 import { Coach } from './Coach';
 import { EditWorkout } from './EditWorkout';
 import { History } from './History';
 import { Button, p, Txt } from './kit';
 import { paceHistory, planFor, upcoming as comingUp, type PacePlan, type PaceSession } from './model';
+import { MoveWorkout } from './Move';
 import { Plan } from './Plan';
 import { theme } from './print';
 import { Profile as ProfilePage } from './Profile';
@@ -218,7 +219,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
         </View>}
         {tab && !fromWorkout && <Tabs current={tab} select={to => app.go(to === 'workout' ? 'ready' : to)} />}
         {rescheduling && (
-          <Reschedule theme={theme} now={now} name={(active?.plan ?? plan).name} current={schedule}
+          <MoveWorkout now={now} name={(active?.plan ?? plan).name} current={schedule}
             logged={active?.entries.length ?? 0} save={reschedule} close={() => setRescheduling(false)} />
         )}
       </SafeAreaView>

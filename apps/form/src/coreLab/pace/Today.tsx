@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { useAppActive } from '../../features/training/useAppActive';
@@ -54,7 +54,7 @@ function Rested() {
   );
 }
 
-function Workout({ short }: { short: boolean }) {
+function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
   const app = usePace();
   const { active, latest, now, profile } = app;
   const large = useLarge();
@@ -102,7 +102,7 @@ function Workout({ short }: { short: boolean }) {
     <View accessibilityLiveRegion="polite">
       <Txt role="strong">{move.name}</Txt>
       <Txt role="detail" color={p.theme.muted}>
-        {active && doneOf(move.id) < move.sets ? `Set ${setNow} of ${move.sets} is next` : moveWords(move, profile.unit)}
+        {active && doneOf(move.id) < move.sets ? `Set ${setNow} of ${move.sets} is next` : moveWords(move, profile.unit).replace(/ · (?=[^·]*$)/, '\n')}
       </Txt>
     </View>
   );
@@ -110,7 +110,7 @@ function Workout({ short }: { short: boolean }) {
     <>
       <View style={s.title}>
         <Txt role="display">{plan.name}</Txt>
-        <Txt role="detail" color={p.theme.muted}>{status}</Txt>
+        {(!short || active || saved || app.moved) && <Txt role="detail" color={p.theme.muted}>{status}</Txt>}
       </View>
       <View style={s.spread}>
         <View style={s.side}>
@@ -124,9 +124,11 @@ function Workout({ short }: { short: boolean }) {
       {large && words}
       <ExerciseRail moves={moves} doneOf={doneOf} picked={index} pick={i => pick(moves[i].id)} current={active ? current : -1} />
       <Button label={start.label} onPress={start.go} trail="arrow-right" testID="pace-workout" />
+      {short && crew}
       <View style={s.quiet}>
         {quiet.map(([label, press, id]) => <Button key={id} kind="plain" compact label={label} onPress={press} testID={id} style={s.link} />)}
       </View>
+      {!short && crew}
     </>
   );
 }
@@ -140,23 +142,28 @@ export function Today() {
   const name = app.profile.name.trim();
   const short = height < 740;
   const week = app.history.filter(item => !item.snack);
+  const crew = (
+    <Stride from="right">
+      <Tap label={`${app.groupTitle}. ${app.groupNote}`} onPress={() => app.go('groups')} testID="pace-groups" give={0.98} style={[s.crew, large && s.stack]}>
+        <View style={s.words}>
+          <View style={s.inline}><Txt role="strong">{app.groupTitle}</Txt><Icon name="chevron-right" size={18} color={p.theme.muted} /></View>
+          <Txt role="detail" color={p.theme.muted}>{app.groupNote}</Txt>
+        </View>
+        {app.crew && <CrewLane crew={app.crew} />}
+      </Tap>
+    </Stride>
+  );
   return (
     <LapScroll testID="today" style={s.page} contentContainerStyle={[s.content, short && s.contentShort]}>
       <View style={s.top}>
-        <Txt role="title" header>{name && !large ? `${hello}, ${name}` : hello}</Txt>
+        <View style={s.brand}>
+          <Txt role="title" header>form</Txt>
+          <Txt role="detail" color={p.theme.muted} style={s.hello}>{name && !large ? `${hello}, ${name}` : hello}</Txt>
+        </View>
         <Round icon="user-round" label="Profile" onPress={() => app.go('profile')} testID="pace-profile" />
       </View>
       <WeekPath now={app.now} days={app.profile.days} saved={week} width={Math.min(width, 402) - p.space.l * 2} onPress={() => app.go('plan')} />
-      {app.plan.total === 0 && !app.active && !app.latest ? <Rested /> : <Workout short={short} />}
-      <Stride from="right">
-        <Tap label={`${app.groupTitle}. ${app.groupNote}`} onPress={() => app.go('groups')} testID="pace-groups" give={0.98} style={[s.crew, large && s.stack]}>
-          <View style={s.words}>
-            <View style={s.inline}><Txt role="strong">{app.groupTitle}</Txt><Icon name="chevron-right" size={18} color={p.theme.muted} /></View>
-            <Txt role="detail" color={p.theme.muted}>{app.groupNote}</Txt>
-          </View>
-          {app.crew && <CrewLane crew={app.crew} />}
-        </Tap>
-      </Stride>
+      {app.plan.total === 0 && !app.active && !app.latest ? <><Rested />{crew}</> : <Workout short={short} crew={crew} />}
       <Stride>
         <Tap label={`Progress. ${plural(app.week, 'workout')} this week`} onPress={() => app.go('progress')} testID="pace-progress" give={0.98} style={[s.crew, large && s.stack]}>
           <WeekBars now={app.now} history={app.history} />
@@ -176,6 +183,8 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: p.space.l, paddingTop: p.space.xs, paddingBottom: p.space.ml, gap: p.space.s },
   contentShort: { gap: p.space.xs },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: p.space.s, minHeight: p.size.touch },
+  brand: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.space.m, flex: 1 },
+  hello: { flexShrink: 1 },
   title: { gap: p.space.xxs },
   spread: { flexDirection: 'row', alignItems: 'center', marginRight: -p.space.l },
   stack: { flexDirection: 'column', alignItems: 'stretch', marginRight: 0 },

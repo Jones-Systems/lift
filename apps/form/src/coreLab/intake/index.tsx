@@ -16,6 +16,8 @@ export function Intake(props: IntakeProps) {
   const { design, reduced, profile, update, plan, initialStep = 'practice', finish: exit, openBody, openAccount } = props;
   const scroll = useRef<ScrollView>(null);
   const { theme } = design;
+  // Pace speaks a little more softly than the other two.
+  const friendly = theme.id === 'pace';
   const [path, setPath] = useState<Step[]>([initialStep]);
   const [reps, setReps] = useState(PRACTICE_REPS);
   const [practice, setPractice] = useState<'draft' | 'typing' | 'confirmed' | 'reviewed'>('draft');
@@ -85,15 +87,17 @@ export function Intake(props: IntakeProps) {
       case 'practice':
         return {
           title: confirmed ? 'That’s one set.' : 'Try a practice set.',
-          lead: confirmed ? 'In a workout, confirm after the last rep. This practice set won’t be saved.'
-            : 'Adjust the reps if you like, then confirm the whole set in one tap.',
+          lead: friendly ? (confirmed ? 'In a workout, one tap after your last rep logs the set. This one was only for practice.'
+              : 'Change the reps if you like, then log the whole set with one tap.')
+            : confirmed ? 'In a workout, confirm after the last rep. This practice set won’t be saved.'
+              : 'Adjust the reps if you like, then confirm the whole set in one tap.',
           hero: true,
           art: confirmed ? { kind: 'recap', count: 1, total: 1 }
             : { kind: 'practice', movement: 'squat', count: 0, total: 1 },
           children: <Practice theme={theme} reps={reps} confirmed={confirmed} typing={typing}
             change={setReps} onEditing={active => setPractice(active ? 'typing' : 'draft')} undo={undoPractice} />,
           primary: typing ? null : confirmed ? { label: 'Set up my plan', onPress: () => go('goal') }
-            : { label: 'Confirm set', hint: `Confirm ${countLabel(reps, 'rep')} for this practice squat`,
+            : { label: friendly ? 'Log this set' : 'Confirm set', hint: `${friendly ? 'Logs' : 'Confirm'} ${countLabel(reps, 'rep')} for this practice squat`,
               onPress: confirmPractice, testID: 'intake-confirm-set' },
           secondary: confirmed ? { label: 'See sample progress', onPress: () => go('sample') }
             : { label: 'Skip practice', onPress: () => go('goal') },

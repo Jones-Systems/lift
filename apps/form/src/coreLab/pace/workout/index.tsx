@@ -1,5 +1,85 @@
-import { Head, Page } from '../kit';
+import { useEffect, useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Icon } from '../../../features/shared/icons';
+import type { Session } from '../../contract';
+import { usePace } from '../app';
+import { Button, Page, Head, p, Round, Txt } from '../kit';
+import { clock } from '../model';
+import { Counter, Tap } from '../motion';
+import { Paused } from './Paused';
+import { Rest } from './Rest';
+import { Review } from './Review';
+import { SetScreen } from './SetScreen';
+import { Track } from './Track';
+import { useSession, type Live } from './useSession';
 
-export function Workout() {
-  return <Page><Head title="Workout" /></Page>;
+/** Time in the workout. While the clock runs, tapping it pauses. */
+function Timer({ live }: { live: Live }) {
+  const { elapsed, running, pause } = live;
+  const [seconds, setSeconds] = useState(elapsed);
+  useEffect(() => {
+    setSeconds(elapsed());
+    if (!running) return;
+    const timer = setInterval(() => setSeconds(elapsed()), 1000);
+    return () => clearInterval(timer);
+  }, [elapsed, running]);
+  const time = clock(seconds);
+  const figures = <Counter value={time} size={p.type.lead[0]} label={`${time} in this workout`} color={running ? p.theme.ink : p.theme.muted} />;
+  if (!running) return <View style={s.timer}>{figures}</View>;
+  return (
+    <Tap onPress={pause} label="Pause workout" hint={`${time} so far`} testID="workout-pause" style={[s.timer, s.running]}>
+      <Icon name="pause" size={18} color={p.theme.ink} />{figures}
+    </Tap>
+  );
 }
+
+function Open({ session }: { session: Session }) {
+  const live = useSession(session);
+  const window = useWindowDimensions();
+  const [view, setView] = useState({ width: Math.min(window.width, 440), height: window.height });
+  const short = view.height < 720;
+  const { stage } = live;
+  return (
+    <View testID="workout" style={s.page} onLayout={({ nativeEvent: { layout } }) => {
+      if (layout.width && layout.height && (layout.width !== view.width || layout.height !== view.height)) setView({ width: layout.width, height: layout.height });
+    }}>
+      <View style={s.bar}>
+        <View style={s.side}><Round icon="chevron-left" label={stage === 'review' ? 'Back' : 'Leave for now'} hint={stage === 'review' ? undefined : 'Your workout stays open'} onPress={stage === 'review' ? live.cancelReview : live.leave} /></View>
+        <Timer live={live} />
+        <View style={[s.side, s.end]}>
+          {stage !== 'review' && <Button kind="plain" compact label="Finish" hint="Look back at your sets before saving" onPress={live.review} testID="workout-finish" style={s.finish} />}
+        </View>
+      </View>
+      <Track plan={live.plan} done={live.entries.length} width={view.width} short={short} />
+      {stage === 'set' && <SetScreen key={live.changing ? `again-${live.changing.at}` : `set-${live.entries.length}`} live={live} short={short} />}
+      {stage === 'rest' && <Rest key={live.entries.length} live={live} view={view} short={short} />}
+      {stage === 'paused' && <Paused live={live} view={view} short={short} />}
+      {stage === 'review' && <Review live={live} view={view} short={short} />}
+    </View>
+  );
+}
+
+/** The open workout. It stays mounted behind the coach, so nothing is lost while someone asks a question. */
+export function Workout() {
+  const { active, back, go } = usePace();
+  if (!active) return null;
+  if (!active.plan.moves.length) return (
+    <Page>
+      <Head back={back} />
+      <Txt role="display">{active.plan.name}</Txt>
+      <Txt>Nothing is planned right now. The coach can help you find something that feels good.</Txt>
+      <Button label="Ask the coach" onPress={() => go('coach', 'workout')} />
+    </Page>
+  );
+  return <Open key={active.id} session={active} />;
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, minHeight: 0, backgroundColor: p.theme.paper },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: p.space.ml, paddingTop: p.space.s },
+  side: { minWidth: p.space.huge * 2 },
+  end: { alignItems: 'flex-end' },
+  finish: { paddingHorizontal: p.space.s },
+  timer: { minHeight: p.size.touch, flexDirection: 'row', alignItems: 'center', gap: p.space.s, paddingHorizontal: p.space.ml, borderRadius: p.radius.pill },
+  running: { backgroundColor: p.theme.soft },
+});

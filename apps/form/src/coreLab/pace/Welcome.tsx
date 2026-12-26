@@ -1,51 +1,54 @@
-import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { WelcomeProps } from '../contract';
-import { useStudioFontScale } from '../typeScale';
-import { Link, Masthead, Page, Primary, gutter, print, theme, useColumn } from './print';
-import { Scene } from './Scene';
+import { Button, Page, Txt, useLarge } from './kit';
+import { p } from './pace.tokens';
+import { Masthead } from './print';
+import { previewText } from './textSize';
+import { w } from './welcome.tokens';
+import { SunriseLap } from './welcomeLap';
 
+/** First hello: a morning stroll round the lap, a warm line and a way in. */
 export function Welcome({ reduced, onStart, onQuick, onSignIn }: WelcomeProps) {
-  const { width, height, onLayout } = useColumn();
-  const fontScale = useStudioFontScale();
-  const large = fontScale > 1.2;
-  const size = Math.floor(Math.min(70, (width - gutter * 2) / Math.max(5.35, 5.2 * fontScale)));
-  const stage = Math.round(Math.min(344, width * 0.8, height * (large ? 0.28 : 0.42)));
-  const paired = width >= 380 && !large;
+  const screen = useWindowDimensions();
+  const [room, setRoom] = useState({ width: Math.min(screen.width, 440), height: screen.height });
+  const large = useLarge();
+  const small = room.height < 720;
+  const height = Math.round(room.height * (large ? w.scene.large : small ? w.scene.small : w.scene.share)) - (small ? 0 : w.scene.topBar / 2);
+  const figure = Math.min(room.width * 0.66, height * (small ? w.athlete.small : w.athlete.share));
+  const [fontSize, lineHeight] = (small || large ? w.type.small : w.type.headline).map(size => size * previewText);
   return (
-    <Page onLayout={onLayout}>
-      <View style={print.masthead}>
-        <Masthead title="Form" />
-        <Link label="Sign in" onPress={onSignIn} testID="pace-sign-in" />
-      </View>
-      <View style={s.poster}>
-        <Scene kind="welcome" height={stage} reduced={reduced} />
-        <View style={[print.inset, s.copy]}>
-          <Text accessibilityRole="header"
-            style={[s.headline, { fontSize: size, lineHeight: size + 4, letterSpacing: -size * 0.045 }]}>
-            Strength,{'\n'}<Text style={s.emphasis}>set by set.</Text>
-          </Text>
-          <Text style={print.body}>
-            Pick the days you can train. Form builds a plan that fits your week.
-          </Text>
+    <View style={s.fill} onLayout={({ nativeEvent: { layout } }) => {
+      if (layout.width && layout.height) setRoom({ width: layout.width, height: layout.height });
+    }}>
+      <Page style={s.page} foot={(
+        <View style={s.foot}>
+          <Button label="Get started" onPress={onStart} testID="pace-start" />
+          <Button kind="plain" label="Have a look around" onPress={onQuick} testID="pace-quick" />
         </View>
-      </View>
-      <View style={[print.inset, s.actions, paired && s.paired]}>
-        <View style={paired && s.fill}>
-          <Primary label="Get started" onPress={onStart} testID="pace-start" />
+      )}>
+        <View style={s.top}>
+          <Masthead title="Form" />
+          <Button kind="plain" label="Sign in" onPress={onSignIn} testID="pace-sign-in" style={s.sign} />
         </View>
-        <Link label="Quick demo" icon="circle-play" onPress={onQuick} testID="pace-quick" />
-      </View>
-    </Page>
+        <View style={[s.scene, { marginTop: -w.scene.topBar }]}>
+          <SunriseLap key={`${room.width}-${Math.round(height / 40)}`} width={room.width} height={height + w.scene.topBar} figure={figure} reduced={reduced} />
+        </View>
+        <View style={s.words}>
+          <Txt role="hero" header center style={{ fontSize, lineHeight }}>Get stronger at your own pace</Txt>
+          <Txt center color={p.theme.muted}>Short, friendly workouts that fit your week.</Txt>
+        </View>
+      </Page>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  poster: { flexGrow: 1, justifyContent: 'space-evenly', gap: v3.space.s16, paddingTop: v3.space.s12, paddingBottom: v3.space.s24 },
-  copy: { gap: v3.space.s16 },
-  headline: { color: theme.ink, fontFamily: theme.display },
-  emphasis: { color: theme.action },
-  actions: { gap: v3.space.s8 },
-  paired: { flexDirection: 'row', gap: v3.space.s20, alignItems: 'center' },
   fill: { flex: 1 },
+  page: { flexGrow: 1, gap: 0, paddingBottom: p.space.s },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: p.size.touch, zIndex: 1 },
+  sign: { marginRight: -p.space.ml },
+  scene: { marginHorizontal: -p.space.l },
+  words: { flexGrow: 1, justifyContent: 'center', gap: p.space.s, marginTop: -w.scene.tuck },
+  foot: { gap: p.space.xxs },
 });

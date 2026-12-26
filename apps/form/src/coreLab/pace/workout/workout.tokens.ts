@@ -1,0 +1,20 @@
+// Sizes and tones that only the open workout uses. Everything shared lives in ../pace.tokens.
+export const w = {
+  track: { high: 72, low: 60, mark: 46, tightMark: 38, now: 1.2, later: 0.84, lane: 14, dot: 8, bead: 20, ring: 3, wave: 6, finish: 26, edge: 20 },
+  stage: { min: 132, minLarge: 170, lane: 13, gap: 3, tilt: 0.3, play: 48 },
+  chip: { wide: 100, high: 54, line: 6 },
+  step: { high: 66, highShort: 60, button: 52, buttonShort: 48, number: 40, half: 34, third: 28, fourth: 22 },
+  field: { size: 44, high: 72, wide: 150 },
+  loop: { most: 268, least: 176, lane: 30, laneShort: 24, prints: 30, sole: [11, 6.5], heel: [4.5, 5.5], clock: 58, clockShort: 44, athlete: 168 },
+  next: { mark: 58 },
+  tick: 44,
+  pause: { art: 176, artShort: 116, choice: 72, icon: 48, inset: 40, bench: 1 },
+  review: { row: 58, figure: 58, stagger: 22, art: 150, set: 46, number: 40, dot: 12 },
+  swap: { mark: 84, wide: 104 },
+  shadow: '#193d3814',
+  glass: '#ffffffb3',
+  bottle: '#86cfcd',
+  wood: '#c98a4b',
+  woodDeep: '#9a6430',
+  negative: -20,
+} as const;

@@ -7,36 +7,57 @@ import { figureCycleMs, figureDemoCycles, PaperFigure, type FigureMovement } fro
 import { motionEasing, timingConfig } from '../../features/shared/motion';
 import { MotionProvider, useReduceMotion } from '../../features/shared/motionProvider';
 import type { SceneProps } from '../contract';
+import { p } from './pace.tokens';
 import { colors, theme, useColumn } from './print';
 
 type Kind = SceneProps['kind'];
 
-// An inclined bend, printed in three inks with the paper left visible between lanes.
+const beds: Record<string, string> = {
+  [colors.mustard]: p.color.sunBed, [colors.tomato]: p.color.coralBed, [colors.pool]: p.color.skyBed, [colors.peach]: p.color.lilacBed, [colors.mint]: p.color.mintBed,
+};
+
+// A bend of track with rounded lanes. Paper shows between them, as it does everywhere in Pace.
 function Bend({ y, tilt, radius, weight, cool = false }: {
   y: number; tilt: number; radius: number; weight: number; cool?: boolean;
 }) {
-  const inks = cool ? [colors.denim, colors.pool, colors.pool] : [colors.tomato, colors.tomato, colors.peach];
+  const inks = cool ? [colors.mint, colors.pool, colors.peach] : [colors.mustard, colors.tomato, colors.pool];
   return (
     <G rotation={tilt} origin={`0, ${y}`}>
       {inks.map((ink, i) => {
-        const r = radius - i * (weight + 3);
+        const r = radius - i * (weight + 4);
         return (
-          <Path key={i} d={`M1400 ${y-r} H-34 A${r} ${r} 0 0 0 -34 ${y+r} H1400`}
-            stroke={ink} strokeWidth={weight} fill="none" />
+          <Path key={i} d={`M1400 ${y - r} H-34 A${r} ${r} 0 0 0 -34 ${y + r} H1400`}
+            stroke={ink} strokeWidth={weight} strokeLinecap="round" fill="none" />
         );
       })}
-      <Path d={`M124 ${y+radius+weight} l13 ${-3*weight-10} m-2 ${3*weight+10} l13 ${-3*weight-10}`}
-        stroke={theme.paper} strokeWidth={4} />
     </G>
   );
 }
 
-function Burst() {
+// Two easy lanes that rise and fall across the page.
+function Hills({ y, weight, inks }: { y: number; weight: number; inks: string[] }) {
   return (
     <>
-      <Circle cx={0} cy={146} r={94} fill={colors.mustard} />
-      <Path d="M-110 62l-26-28 M-120 95l-50-18 M-130 130l-28-2 M115 77l30-29 M126 117l50-12 M122 155l30 6"
-        strokeWidth={10} stroke={colors.tomato} />
+      {inks.map((ink, i) => (
+        <Path key={ink} d={`M-1400 ${y + i * (weight + 5)}H-300C-170 ${y + i * (weight + 5)} -150 ${y - 46 + i * (weight + 5)} -20 ${y - 46 + i * (weight + 5)}S150 ${y + i * (weight + 5)} 290 ${y + i * (weight + 5)}H1400`}
+          stroke={ink} strokeWidth={weight} strokeLinecap="round" fill="none" />
+      ))}
+    </>
+  );
+}
+
+const Sun = ({ x, y, r }: { x: number; y: number; r: number }) => <Circle cx={x} cy={y} r={r} fill={colors.mustard} />;
+
+// Little marks thrown up around someone who has just finished.
+function Cheer() {
+  const marks = [[-128, 74], [-150, 128], [-104, 34], [122, 60], [150, 112], [96, 26]];
+  return (
+    <>
+      <Circle cx={0} cy={146} r={104} fill={beds[colors.mustard]} />
+      <Circle cx={0} cy={146} r={84} fill={colors.mustard} />
+      {marks.map(([x, y], i) => (
+        <Path key={i} d={`M${x} ${y}l${x * 0.14} ${(y - 146) * 0.16}`} strokeWidth={11} strokeLinecap="round" stroke={[colors.tomato, colors.pool, colors.mint][i % 3]} />
+      ))}
     </>
   );
 }
@@ -46,57 +67,51 @@ function Print({ kind }: { kind: Kind }) {
     case 'welcome':
       return (
         <>
-          <Bend y={158} tilt={-15} radius={102} weight={22} />
-          <Circle cx={28} cy={147} r={103} fill={colors.pool} />
-          <Circle cx={76} cy={100} r={45} fill={colors.mustard} />
-          <Path d="M-166 103h-45m38 16h-92m90 16h-28" stroke={theme.ink} strokeWidth={6} />
-          <Path d="M98 66l16-31m2 47 38-35m-27 54 24-9" stroke={theme.ink} strokeWidth={7} />
+          <Bend y={158} tilt={-11} radius={112} weight={19} />
+          <Circle cx={6} cy={152} r={84} fill={beds[colors.pool]} />
+          <Sun x={82} y={86} r={27} />
         </>
       );
     case 'today':
       return (
         <>
-          <Bend y={161} tilt={-16} radius={96} weight={17} />
-          <Circle cx={8} cy={145} r={94} fill={colors.pool} />
-          <Path d="M86 128l36-78h16l-36 78zm26 0 36-78h16l-36 78z" fill={colors.mustard} />
+          <Bend y={161} tilt={-11} radius={104} weight={16} />
+          <Circle cx={4} cy={150} r={80} fill={beds[colors.pool]} />
+          <Sun x={74} y={86} r={24} />
         </>
       );
     case 'practice':
       return (
         <>
-          <Circle cx={0} cy={164} r={105} fill={colors.pool} />
-          <Path d="M-156 202h-124m134 21h-198m500-21h124m-134 21h198" stroke={colors.peach} strokeWidth={10} />
+          <Hills y={206} weight={14} inks={[colors.mustard, colors.tomato, colors.pool]} />
+          <Circle cx={0} cy={158} r={104} fill={beds[colors.pool]} />
+          <Sun x={72} y={74} r={24} />
         </>
       );
     case 'workout':
-      return (
-        <>
-          <Path d="M-145 251H-1400M145 251H1400" stroke={colors.pool} strokeWidth={6} />
-          <Path d="M-170 246v-20m-19 20v-10m-19 10v-10m-19 10v-20M170 246v-20m19 20v-10m19 10v-10m19 10v-20"
-            stroke={colors.denim} strokeWidth={4} />
-        </>
-      );
+      return <><Circle cx={0} cy={150} r={112} fill={beds[colors.pool]} /><Sun x={84} y={64} r={22} /></>;
     case 'ready':
-      return <Burst />;
+      return <><Hills y={214} weight={13} inks={[colors.mint, colors.pool]} /><Cheer /></>;
     case 'recap':
-      return <><Bend y={153} tilt={-9} radius={83} weight={12} cool /><Burst /></>;
+      return <><Bend y={153} tilt={-9} radius={112} weight={13} cool /><Cheer /></>;
     case 'community':
       return (
         <>
-          <Bend y={176} tilt={0} radius={85} weight={14} cool />
-          <Circle cx={-104} cy={145} r={74} fill={colors.peach} />
-          <Circle cx={86} cy={120} r={92} fill={colors.mustard} />
+          <Hills y={214} weight={15} inks={[colors.mint, colors.pool, colors.peach]} />
+          <Circle cx={-104} cy={150} r={78} fill={beds[colors.tomato]} />
+          <Circle cx={86} cy={130} r={92} fill={beds[colors.mustard]} />
         </>
       );
     case 'progress':
       return (
         <>
-          <Path d="M-1400 260H-234C-68 260 42 52 220 52H1400" stroke={colors.peach} strokeWidth={22} fill="none" />
-          <Path d="M-1400 290H-234C-68 290 42 82 220 82H1400" stroke={colors.tomato} strokeWidth={22} fill="none" />
+          {[colors.mustard, colors.tomato, colors.pool].map((ink, i) => (
+            <Path key={ink} d={`M-1400 ${232 + i * 23}H-234C-68 ${232 + i * 23} 42 ${40 + i * 23} 220 ${40 + i * 23}H1400`} stroke={ink} strokeWidth={18} strokeLinecap="round" fill="none" />
+          ))}
         </>
       );
     case 'plan':
-      return <Bend y={150} tilt={-8} radius={88} weight={13} cool />;
+      return <Bend y={150} tilt={-8} radius={96} weight={14} cool />;
   }
 }
 
@@ -135,7 +150,7 @@ export function Scene({ kind, height, reduced, count, total, movement }: ScenePr
   const size = Math.min(width, height * (kind === 'welcome' ? 0.92 : 1));
   const span = width * 300 / Math.max(1, height);
   const move = movement ?? (kind === 'welcome' ? 'split' : kind === 'practice' || kind === 'today' ? 'squat' : 'stand');
-  const showMarks = kind === 'practice' || kind === 'workout' || kind === 'progress' || kind === 'plan';
+  const showMarks = kind === 'workout' || kind === 'progress' || kind === 'plan';
   const marks = showMarks && count !== undefined ? total ?? 0 : 0;
   return (
     <View onLayout={onLayout} style={[s.frame, { height }]} pointerEvents="none"
@@ -145,7 +160,7 @@ export function Scene({ kind, height, reduced, count, total, movement }: ScenePr
           <Print kind={kind} />
           {Array.from({ length: marks }, (_, i) => (
             <Path key={i} d={`M${-span * 0.43} ${260 - (i + 0.5) * 220 / marks}h${i < (count ?? 0) ? 42 : 22}`}
-              stroke={i < (count ?? 0) ? theme.action : theme.line} strokeWidth={Math.min(12, 150 / marks)} />
+              stroke={i < (count ?? 0) ? colors.mint : theme.line} strokeLinecap="round" strokeWidth={Math.min(12, 150 / marks)} />
           ))}
         </Svg>
       </View>

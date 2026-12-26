@@ -25,11 +25,11 @@ export function Txt({ children, role = 'body', color = p.theme.ink, center, styl
   children: ReactNode; role?: Role; color?: string; center?: boolean; style?: StyleProp<TextStyle>; lines?: number; header?: boolean; live?: boolean;
 }) {
   const heading = role === 'hero' || role === 'display' || role === 'title' || role === 'lead';
-  const [fontSize, lineHeight] = p.type[role].map(size => size * previewText);
+  const [fontSize, lineHeight, letterSpacing] = p.type[role].map(size => size * previewText);
   return (
     <Text accessibilityRole={header ?? (role === 'display' || role === 'title') ? 'header' : undefined} numberOfLines={lines}
       accessibilityLiveRegion={live ? 'polite' : undefined}
-      style={[{ fontSize, lineHeight, color, fontFamily: heading ? p.theme.display : role === 'strong' ? p.theme.bold : p.theme.body },
+      style={[{ fontSize, lineHeight, letterSpacing, color, fontFamily: heading ? p.theme.display : role === 'button' ? p.font.strong : role === 'strong' ? p.theme.bold : p.theme.body },
         center && s.centerText, s.shrink, style]}>
       {children}
     </Text>
@@ -52,7 +52,7 @@ export function Button({ label, text, onPress, kind = 'primary', icon, trail, di
     <Tap label={label} hint={hint} onPress={onPress} disabled={disabled} testID={testID}
       style={[s.button, (compact || kind === 'plain') && s.compact, { backgroundColor: fill }, disabled && s.off, grow && s.grow, style]}>
       {icon && <Icon name={icon} size={p.size.iconS + 2} color={ink} />}
-      <Txt role={compact ? 'strong' : 'lead'} color={ink} center>{text ?? label}</Txt>
+      <Txt role={compact ? 'strong' : 'button'} color={ink} center>{text ?? label}</Txt>
       {trail && <Icon name={trail} size={p.size.iconS + 2} color={ink} />}
     </Tap>
   );

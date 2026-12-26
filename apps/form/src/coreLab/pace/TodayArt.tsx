@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { useAppActive } from '../../features/onboarding/v3/useAppActive';
@@ -132,16 +132,18 @@ function Runner({ name, you, done, i, x, y, play }: { name: string; you?: boolea
 /** The crew along one lane. Everyone who has checked in is past the ribbon. */
 export function CrewLane({ crew }: { crew: Crew }) {
   const { ref, seen } = useSeen();
+  // The crew runs a little closer together on a narrow phone, so its name keeps to one line.
+  const wide = useWindowDimensions().width < t.narrow ? t.crewLaneSmall : t.crewLane;
   const order = [...crew.members].sort((a, b) => Number(a.done) - Number(b.done));
-  const each = (t.crewLane - t.face) / Math.max(1, order.length - 1);
+  const each = (wide - t.face) / Math.max(1, order.length - 1);
   const y = (i: number) => 9 + Math.sin(i * 1.3 + 0.6) * 6;
   const waiting = order.filter(member => !member.done).length;
   const share = crew.members.filter(member => member.done).length / crew.members.length;
-  const d = `M4 ${t.crewHigh - 20}Q${t.crewLane * 0.3} ${t.crewHigh} ${t.crewLane * 0.55} ${t.crewHigh - 16}T${t.crewLane - 4} ${t.crewHigh - 18}`;
+  const d = `M4 ${t.crewHigh - 20}Q${wide * 0.3} ${t.crewHigh} ${wide * 0.55} ${t.crewHigh - 16}T${wide - 4} ${t.crewHigh - 18}`;
   return (
-    <View ref={ref} collapsable={false} style={s.crew} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Svg width={t.crewLane} height={t.crewHigh} style={StyleSheet.absoluteFill}>
-        <Lane d={d} length={t.crewLane * 1.04} width={9} color={p.color.sky} bed={p.color.skyBed} share={share} play={seen} duration={900} />
+    <View ref={ref} collapsable={false} style={[s.crew, { width: wide }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Svg width={wide} height={t.crewHigh} style={StyleSheet.absoluteFill}>
+        <Lane d={d} length={wide * 1.04} width={9} color={p.color.sky} bed={p.color.skyBed} share={share} play={seen} duration={900} />
       </Svg>
       {order.map((member, i) => <Runner key={member.name} {...member} i={order.length - i} x={i * each} y={y(i) - (i < waiting ? 0 : 1)} play={seen} />)}
     </View>
@@ -184,7 +186,7 @@ const s = StyleSheet.create({
   planned: { borderWidth: p.size.ring, borderColor: p.color.sun },
   plain: { borderWidth: p.size.ring, borderColor: p.theme.line },
   badge: { position: 'absolute', right: -p.space.xs, bottom: -p.space.xxs, width: p.size.bead + p.space.xxs, height: p.size.bead + p.space.xxs, borderRadius: p.size.bead, backgroundColor: p.color.mint, alignItems: 'center', justifyContent: 'center', borderWidth: p.size.ring, borderColor: p.theme.paper },
-  crew: { width: t.crewLane, height: t.crewHigh },
+  crew: { height: t.crewHigh },
   runner: { position: 'absolute' },
   you: { width: t.face, height: t.face, borderRadius: t.face, alignItems: 'center', justifyContent: 'center', backgroundColor: p.color.sunBed, borderWidth: p.size.ring, borderColor: p.color.sun, borderStyle: 'dashed' },
 });

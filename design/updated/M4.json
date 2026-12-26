@@ -22,8 +22,16 @@
       "path": "?studio=pace&at=today&view=active"
     },
     {
+      "title": "Finished",
+      "path": "?studio=pace&at=recap"
+    },
+    {
       "title": "Groups",
       "path": "?studio=pace&at=groups"
+    },
+    {
+      "title": "Welcome",
+      "path": "?studio=pace&at=welcome"
     }
   ]
 }

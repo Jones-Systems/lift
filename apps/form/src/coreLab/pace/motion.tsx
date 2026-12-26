@@ -187,7 +187,7 @@ function Cell({ mark, style, high, wide, index, fresh, limit }: {
   const entering = useAnimatedStyle(() => ({ transform: [{ translateY: high * 0.9 * (1 - turn.value) }] }));
   const leaving = useAnimatedStyle(() => ({ transform: [{ translateY: -high * turn.value }] }));
   return (
-    <View style={[s.cell, { height: high }, wide !== undefined && { width: wide }]}>
+    <View style={[s.cell, { height: high }, wide !== undefined && { minWidth: wide }]}>
       <Animated.View style={entering}><Text style={style} maxFontSizeMultiplier={limit}>{now}</Text></Animated.View>
       {was !== now && was !== ' ' && <Animated.View style={[StyleSheet.absoluteFill, s.center, leaving]}><Text style={style} maxFontSizeMultiplier={limit}>{was}</Text></Animated.View>}
     </View>
@@ -196,7 +196,7 @@ function Cell({ mark, style, high, wide, index, fresh, limit }: {
 
 /**
  * A number that turns over like a lap counter: only the figures that changed roll. Figures sit in equal
- * cells, so a running clock never jitters. Screen readers get `label`, or the plain text.
+ * cells that widen for a wider typeface, so a running clock never jitters. Screen readers get `label`, or the plain text.
  */
 export function Counter({ value, size, color = p.theme.ink, label, fresh = false, align = 'left', maxScale = 1.4, testID }: {
   value: string; size: number; color?: string; label?: string;
@@ -207,14 +207,16 @@ export function Counter({ value, size, color = p.theme.ink, label, fresh = false
   const high = Math.ceil(size * scale * 1.22);
   // On a phone the system scales the drawn text itself, up to the same limit as the cells.
   const drawn = size * (previewText > 1 ? scale : 1);
-  const style = { fontFamily: p.font.figure, fontSize: drawn, lineHeight: Math.ceil(drawn * 1.22), color, textAlign: 'center' as const };
+  const style = {
+    fontFamily: p.font.figure, fontSize: drawn, lineHeight: Math.ceil(drawn * 1.22), color, textAlign: 'center' as const, fontVariant: ['tabular-nums' as const],
+  };
   return (
     <View accessible accessibilityLabel={label ?? value} testID={testID}
       style={[s.counter, align === 'center' && s.middle, align === 'right' && s.end]}>
       {[...value].map((mark, i) => (
         // Count places from the right, so 9 becoming 10 rolls the units and adds a ten.
         <Cell key={value.length - i} mark={mark} limit={maxScale} index={i} fresh={fresh} high={high} style={style}
-          wide={/\d/.test(mark) ? Math.ceil(size * scale * 0.62) : undefined} />
+          wide={/\d/.test(mark) ? Math.ceil(size * scale * 0.64) : undefined} />
       ))}
     </View>
   );
