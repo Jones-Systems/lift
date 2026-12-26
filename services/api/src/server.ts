@@ -821,6 +821,18 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     };
     closeAbandonedTurns(runtime !== undefined);
     deletion?.resume();
+    // Only the admitted test commerce host can send. Recover committed work on
+    // startup and pick up new cancellations outside webhook and lifecycle writes.
+    const cancellations = new AbortController();
+    const sendCancellations = () => {
+      void commerce?.sendStripeCancellations(cancellations.signal).catch(() => {
+        if (!cancellations.signal.aborted) writeLine('Stripe cancellations could not be checked. The server will try again.');
+      });
+    };
+    const cancellationTimer = commerce ? setInterval(sendCancellations, 60_000) : undefined;
+    cancellationTimer?.unref();
+    sendCancellations();
+    const stopCancellations = () => { clearInterval(cancellationTimer); cancellations.abort(); };
     const deletionTimer = deletion ? setInterval(() => { closeAbandonedTurns(false); deletion.resume(); }, deletionRetryMs) : undefined;
     deletionTimer?.unref();
     return { ...(lifecycle?{lifecycle}:{}), ...(deletion?{accountDeletion:deletion}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
@@ -839,13 +851,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         };
         return app.fetch(new Request(request.url, init));
       }, stop: async waitMs => {
-        stopping=true;
+        stopping=true; stopCancellations();
         for(const end=performance.now()+waitMs; activeRequests && performance.now()<end;) await delay(20);
         // A request that never ends must not keep the server from starting again. Once the database is closed it can save nothing.
         if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); finishOwnTurns();
         if(runtime) runtime.close(true); else if(db.open) db.close();
       }, close: (clean=true) => {
-        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); if(clean) finishOwnTurns();
+        if(closing) return; closing=true; stopCancellations(); clearInterval(deletionTimer); nutrition?.close(); if(clean) finishOwnTurns();
         if(activeRequests) { runtime?.close(false); if(db.open) db.close(); throw new Error('Requests must drain before clean close'); }
         if(runtime) runtime.close(clean); else if(db.open) db.close();
       } };
