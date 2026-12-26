@@ -15,6 +15,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import unittest.mock
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
@@ -458,6 +459,21 @@ class ShadowTests(Fixture):
         self.assertEqual(result["closure_roots"], ["apps/form", "services/api"])
         self.assertEqual(result["changed_inputs"], ["closure:services/api"])
         self.assertEqual(result["would_skip"], "false")
+
+    def test_failed_import_search_is_unknown_and_only_exit_one_means_no_matches(self):
+        run = subprocess.run
+        for failed_pattern in (impact.STATIC_IMPORT, impact.DYNAMIC_IMPORT):
+            for code, expected in ((1, ("true", "shadow-only-dependency-closure-unverified")),
+                                   (2, ("unknown", "git-object-unavailable")),
+                                   (128, ("unknown", "git-object-unavailable"))):
+                def search(args, **kwargs):
+                    if "grep" in args and failed_pattern in args:
+                        raise subprocess.CalledProcessError(code, args)
+                    return run(args, **kwargs)
+                with self.subTest(code=code, pattern=failed_pattern), \
+                        unittest.mock.patch.object(impact.subprocess, "run", search):
+                    result = self.shadow()
+                    self.assertEqual((result["would_skip"], result["reason"]), expected)
 
     def test_type_only_cross_area_imports_stay_contained_while_runtime_imports_extend(self):
         self.write(
