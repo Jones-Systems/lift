@@ -52,7 +52,8 @@ export type FormAccountAppProps = {
   /** Source training actions require an explicitly supplied source-aware presentation. */
   renderSourceTraining?: SourceTrainingRenderer;
   /** Optional body-assessment seam; absent means no entry point is shown. */
-  renderBody?: (ctx: FeatureSlotContext) => ReactNode;
+  renderBody?: (ctx: FeatureSlotContext, entry?: 'scan') => ReactNode;
+  offerBodyScan?: boolean;
   /** Community lane (groups/privacy). Navigation seam only; absent means no entry point. */
   renderCommunity?: (ctx: FeatureSlotContext) => ReactNode;
   /** Activity lane (logging/catalog/streaks). Navigation seam only; absent means no entry point. */
@@ -225,6 +226,8 @@ export type HomeSlotContext = {
   cueEdits?: number;
   openSettings(): void;
   openBody?: () => void;
+  /** Only while Home is in front and the built-in guided photo flow is enabled. */
+  openBodyScan?: () => void;
   openCommunity?: () => void;
   openActivity?: () => void;
   reload(): Promise<void>;

@@ -2716,6 +2716,68 @@
       "notes": "The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action opens the reported workout. Notices about waiting or refused sets stay visible when the card is hidden. With Workout hidden from the tab bar, Return to open workout goes directly to the local session even if Resume shows a newer one."
     },
     {
+      "id": "today.first-workout-scan",
+      "kind": "feature",
+      "title": "Before your first workout",
+      "area": "today",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/screens.tsx",
+          "symbol": "function FirstWorkoutScan"
+        },
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "const emptyHistory"
+        },
+        {
+          "path": "apps/form/src/features/training/firstWorkoutScan.ts",
+          "symbol": "function useFirstWorkoutScan"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-first-workout-scan",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-start-body-scan",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-skip-body-scan",
+          "file": "apps/form/src/features/training/screens.tsx"
+        }
+      ],
+      "accessibleNames": [
+        {
+          "name": "Start Body Scan",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "name": "Not now",
+          "file": "apps/form/src/features/training/screens.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Today, above Create a plan or Start"
+      ],
+      "states": [
+        "offered after confirmed empty history, no active workout and no saved scan",
+        "hidden during loading or after a failed check",
+        "dismissed on this phone for this account"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "switch",
+      "switch": "build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/today.md",
+      "notes": "Use a fresh account after onboarding. Start Body Scan opens consent. Back and Cancel return to Today. Creating a plan or starting a workout needs no scan. Not now survives a restart and leaves Body assessment available. Use another fresh account to repeat the journey."
+    },
+    {
       "id": "today.entry-rows",
       "kind": "feature",
       "title": "Entry rows under Today",
@@ -4990,12 +5052,14 @@
         }
       ],
       "entryPoints": [
-        "Body assessment overview > Body Scan"
+        "Body assessment overview > Body Scan",
+        "Today > Before your first workout > Start Body Scan"
       ],
       "states": [
         "default",
         "height filled in from the profile",
-        "retake, with the choices and height kept"
+        "retake, with the choices and height kept",
+        "Back or Cancel returns to the entry point"
       ],
       "variants": {
         "appMode": "n/a",
