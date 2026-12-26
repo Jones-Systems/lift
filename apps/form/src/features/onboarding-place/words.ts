@@ -1,0 +1,72 @@
+// The flow's longer words: the short explanations behind each question mark, the safety wording and its sources.
+// Health statements and citations are the ones the current onboarding already carries; nothing new is claimed.
+import type { GoalKey, Place, Experience, GearId } from './model';
+
+export type InfoId = 'movement' | 'light' | 'hopes' | 'trail' | 'week' | 'gear' | 'gentle' | 'you' | 'keep' | 'urgent';
+
+export const INFO: Readonly<Record<InfoId, { title: string; body: readonly string[]; bullets?: readonly string[]; sources?: true; foot?: string }>> = {
+  movement: {
+    title: 'Why movement matters',
+    body: [
+      'For many long-lasting back, hip and knee problems, guidelines recommend exercise.',
+      'Strength around a sore spot can help you do more of what you want. Our aim is less pain getting in your way, built up at your pace.',
+    ],
+    sources: true, foot: 'General information, not medical advice.',
+  },
+  light: {
+    title: 'Two kinds of light',
+    body: ['Soft light is the standard look. Bright and clear has bigger words, stronger contrast and a calmer picture.', 'Tap the sun at the top to switch, any time. Your phone’s own text size works with both.'],
+  },
+  hopes: { title: 'Why we ask', body: ['Your first pick decides what your workout starts with. The others shape the rest of it.', 'You can change these whenever life changes.'] },
+  trail: { title: 'Why we ask', body: ['It sets how many sets you start with, how light the first weights are, and which version of each movement you see first.', 'Everyone starts a little lighter than they need to. That’s on purpose.'] },
+  week: { title: 'How many days?', body: ['Two or three is a friendly start. We leave a day between them whenever the week allows it.', 'You can move days around later. Missing one is fine.'] },
+  gear: { title: 'What it changes', body: ['We only plan movements you can do with what’s there. Pick “Just me” and everything uses your own body.', 'Buy nothing for this. You can add things later.'] },
+  gentle: {
+    title: 'Why we ask',
+    body: ['We use this to choose movements that go easy on those areas. It isn’t a diagnosis, and you can skip it.', 'It stays with your answers on this phone unless you choose to save your plan.'],
+  },
+  you: {
+    title: 'What these change',
+    body: ['Age sets how long you rest between sets and how long the warm-up is. Weight only nudges your first weights, so we ask it only when there are weights around.', 'We don’t ask your height, because nothing in your plan uses it.', 'Leave either one blank and we’ll use a middle setting.'],
+  },
+  keep: { title: 'What saving does', body: ['Saving makes an account. Your answers and your plan go with it, so they’re there on your next phone too.', 'Until then your answers stay on this phone. You can save later in Settings.'] },
+  urgent: {
+    title: 'Get help now',
+    body: ['Stop exercising and call 911 or go to an emergency department if you have any one of these:'],
+    bullets: [
+      'Chest pain or pressure, severe or unusual shortness of breath, or fainting',
+      'Sudden weakness or numbness in your face, arm or leg, or trouble speaking',
+      'New numbness around your groin or buttocks, or new bladder or bowel problems',
+      'Severe or unexpected muscle pain, marked weakness, or dark tea- or cola-colored urine',
+      'A limb that looks deformed, or is cold, pale or numb',
+    ],
+    foot: 'Form can’t assess symptoms. If you’re unsure, contact a clinician.',
+  },
+};
+
+export const SOURCES = [
+  { text: 'WHO guideline for non-surgical management of chronic primary low back pain in adults (2023)', url: 'https://iris.who.int/items/a7238f6b-e9f8-4d15-9ead-0f8769610e6d' },
+  { text: 'NICE NG226: Osteoarthritis in over 16s (2022)', url: 'https://www.nice.org.uk/guidance/ng226/chapter/recommendations' },
+  { text: 'Hayden et al., Cochrane 2021: Exercise therapy for chronic low back pain', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8477273' },
+] as const;
+
+/** What the view says back when a hope is added. */
+export const HOPE_REPLY: Readonly<Record<GoalKey, string>> = {
+  'less-pain': 'A smooth path rolls out to the water.',
+  stronger: 'Big stones, stacked one by one.',
+  'keep-up-family': 'Up goes a kite. Someone’s glad you’re coming.',
+  independent: 'Steps to your own front door.',
+  'build-muscle': 'Even the mountains stood up taller.',
+};
+export const TRAIL_REPLY: Readonly<Record<Experience, string>> = {
+  new: 'The foot of the trail. Everyone starts here.',
+  returning: 'Part way up. Your legs remember more than you think.',
+  regular: 'Nearly at the top. Let’s keep it interesting.',
+};
+export const PLACE_REPLY: Readonly<Record<Place, string>> = {
+  home: 'Four walls and a good window.', outside: 'Fresh air it is. Trees for company.', gym: 'High ceilings, big windows, room to move.',
+};
+export const GEAR_REPLY: Readonly<Record<GearId, string>> = {
+  chair: 'The most useful thing in the room.', bench: 'A bench. Good for more than sitting.', bands: 'Bands, hung up and ready.', dumbbells: 'Dumbbells. We’ll start light.',
+  kettlebell: 'A kettlebell lands softly.', barbell: 'The bar’s on its stand.', machines: 'A cable tower, for smooth pulls.',
+};

@@ -1,0 +1,85 @@
+{
+  "code": "ON1",
+  "new": true,
+  "title": "Onboarding: A place that changes around you",
+  "state": "draft",
+  "summary": "One continuous scene runs from first light to evening, and every answer changes the place itself.",
+  "changes": [
+    "The picture fills the whole screen, and the questions sit right on the ground of it.",
+    "Each hope adds something to the view, and choosing home, outside or a gym builds that place around you.",
+    "Equipment and gentle touches for sore spots arrive in the room as you pick them.",
+    "Small question marks explain why each thing is asked, and every sensitive question can be skipped.",
+    "Your first plan gives a reason for every movement, and you can swap any of them.",
+    "The first workout waits for you. It only opens after you say yes to a list of what’s in it."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npm run web",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "First light: welcome",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=welcome"
+    },
+    {
+      "title": "How’s the light? Standard or easier to see",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=light"
+    },
+    {
+      "title": "What you want strength for",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=hopes"
+    },
+    {
+      "title": "Your experience, on the trail",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=trail"
+    },
+    {
+      "title": "Your days and minutes",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=week"
+    },
+    {
+      "title": "Where you’ll move",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=place"
+    },
+    {
+      "title": "What equipment is there",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=gear"
+    },
+    {
+      "title": "Anything to be careful about",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=gentle"
+    },
+    {
+      "title": "Is it new, severe or getting worse?",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=gentle-check"
+    },
+    {
+      "title": "Getting it checked first",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=gentle-rest"
+    },
+    {
+      "title": "A little about you",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=you"
+    },
+    {
+      "title": "Your plan, with reasons",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=plan"
+    },
+    {
+      "title": "Keep it, or not now",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=keep"
+    },
+    {
+      "title": "When to begin",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=evening"
+    },
+    {
+      "title": "All set for the evening",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=evening-done"
+    },
+    {
+      "title": "After choosing to start",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=evening-begin"
+    }
+  ]
+}
